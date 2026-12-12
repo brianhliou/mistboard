@@ -442,8 +442,8 @@ test('ratedSeekError: the one rated gate for correspondence create and accept', 
   // Rated correspondence since 2026-12-01.
   assert.equal(ratedSeekError('gomoku', threeDays, true), null);
   assert.equal(ratedSeekError('three-kingdoms-banqi', threeDays, true), null);
-  // FFQ banqi has no rating pool: still refused.
-  assert.equal(ratedSeekError('ffq-banqi', threeDays, true), 'rated_unsupported_spec');
+  // FFQ banqi rates correspondence in its own pool since 2026-12-12.
+  assert.equal(ratedSeekError('ffq-banqi', threeDays, true), null);
   // The server-wide rated switch, as the live lobby.
   assert.equal(ratedSeekError('xiangqi', threeDays, false), 'rated_disabled');
   // Not correspondence-rated (casual-only or not eligible): refused, never downgraded.

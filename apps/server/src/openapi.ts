@@ -922,7 +922,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           query(
             'variant',
             { type: 'string' },
-            'Rating pool, e.g. `xiangqi`, or casual activity spec `ffq-banqi`; unknown values list every variant.',
+            'Rating pool, e.g. `xiangqi` or `ffq_banqi`; unknown values list every variant.',
           ),
           query(
             'result',

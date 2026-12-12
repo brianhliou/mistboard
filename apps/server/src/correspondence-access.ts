@@ -6,8 +6,8 @@ import { getPool } from './persistence-db.js';
 import { threeKingdomsBanqiAdmits } from './three-kingdoms-banqi-access.js';
 import { correspondenceTenantForSpecId } from './variant-tenant/registry.js';
 
-// Decided 2026-11-15 (#994): signed-in FFQ live players may also play casual
-// correspondence. Insider read privileges remain separate; TK admins may test
+// Decided 2026-11-15 (#994): signed-in FFQ live players may also play
+// correspondence, rated in its own pool since 2026-12-12. Insider read privileges remain separate; TK admins may test
 // while its public flag is off. Go 9x9 (#1231) has the same gate.
 export async function mayPlayCorrespondence(
   user: UserAccount | null,

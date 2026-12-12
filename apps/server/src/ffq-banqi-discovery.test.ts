@@ -267,6 +267,7 @@ function roomFor(
   setup: ReturnType<typeof createFFQBanqiDeal>,
   correspondence = false,
   finished = false,
+  rated = false,
 ) {
   const moves: FFQBanqiMove[] = Array.from({ length: 32 }, (_, index) => index)
     .filter((index) => !(FFQ_BANQI_FACE_UP_SQUARES as readonly number[]).includes(index))
@@ -280,6 +281,7 @@ function roomFor(
       roomId: ROOM,
       gameSpecId: FFQ_BANQI_SPEC_ID,
       setup: { deal: setup },
+      ...(rated ? { rated: true } : {}),
       timeControl: {
         initialMs: correspondence ? 259_200_000 : 300_000,
         incrementMs: correspondence ? 0 : 5_000,
@@ -361,6 +363,22 @@ test('launched FFQ discovery lists correspondence while live TV stays masked and
   assert.deepEqual(
     await filterReplayableGames([{ ...rows[0]!, timeControl: { daysPerMove: 3 } }], deps),
     [{ ...rows[0]!, timeControl: { daysPerMove: 3 } }],
+  );
+  // Rated since 2026-12-12: a rated room's TV payload says so, and the rated
+  // flag widens nothing. The whole payload is still identical across two deals
+  // that differ only in a covered piece.
+  const ratedPayload = ffqBanqiLiveWatchPayloadFor(ROOM, roomFor(deal, false, false, true));
+  assert.ok(ratedPayload);
+  assert.equal((payload.game as { rated: boolean }).rated, false);
+  assert.equal((ratedPayload.game as { rated: boolean }).rated, true);
+  assert.equal(
+    JSON.stringify(ratedPayload),
+    JSON.stringify(ffqBanqiLiveWatchPayloadFor(ROOM, roomFor(swapped, false, false, true))),
+  );
+  assert.equal(
+    JSON.stringify(ratedPayload),
+    serialized.replace('"rated":false', '"rated":true'),
+    'the rated flag is the only difference from the casual payload',
   );
   process.env[FLAG] = 'false';
   assert.equal(ffqBanqiLiveWatchPayloadFor(ROOM, room), null);

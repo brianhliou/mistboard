@@ -9,9 +9,10 @@
 // be a narrowing of the page in hand.
 
 import type { RatingVariant } from '@mistboard/game';
+import type { ProfileActivityVariantId } from './variants.js';
 
 // Profile filters include casual activity without widening any rated surface.
-export type ProfileGamesVariant = RatingVariant | 'ffq-banqi';
+export type ProfileGamesVariant = RatingVariant | ProfileActivityVariantId;
 
 /** The counts above the list, each one a filter; only one is on at a time, and
  *  null is every game. */

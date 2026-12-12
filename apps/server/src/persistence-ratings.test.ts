@@ -1,6 +1,7 @@
 import {
   CHINESE_CHECKERS_SPEC_ID,
   correspondenceTimeControl,
+  FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   GO_SPEC_ID,
   isPublicGameSpec,
@@ -83,6 +84,27 @@ test('Go uses its own live pools and its own correspondence pool (#1231)', () =>
   }
   assert.deepEqual(bucketForGame({ variant: GO_SPEC_ID, ...correspondenceTimeControl(3) }), {
     variant: 'go',
+    timeClass: 'correspondence',
+  });
+});
+
+// Rated 2026-12-12 (migration 233): every offered Fanfanqi preset rates in its
+// own pool, never plain banqi's. Planted: before, bucketForGame returned null.
+test('Fanfanqi uses its own live pools for every offered preset and its own correspondence pool', () => {
+  for (const [initialMs, incrementMs, timeClass] of [
+    [60_000, 1_000, 'bullet'],
+    [180_000, 2_000, 'blitz'],
+    [300_000, 5_000, 'rapid'],
+    [600_000, 5_000, 'rapid'],
+    [1_800_000, 20_000, 'classical'],
+  ] as const) {
+    assert.deepEqual(bucketForGame({ variant: FFQ_BANQI_SPEC_ID, initialMs, incrementMs }), {
+      variant: 'ffq_banqi',
+      timeClass,
+    });
+  }
+  assert.deepEqual(bucketForGame({ variant: FFQ_BANQI_SPEC_ID, ...correspondenceTimeControl(3) }), {
+    variant: 'ffq_banqi',
     timeClass: 'correspondence',
   });
 });
@@ -419,6 +441,149 @@ definePersistenceTests('ratings', () => {
       assert.ok(profile);
       assert.equal(
         profile.ratings.some((rating) => rating.variant === 'go'),
+        listed,
+      );
+    } finally {
+      await client.end();
+    }
+  });
+
+  // Rated 2026-12-12. Planted: without migration 233 the first rated write
+  // fails the user_ratings CHECK; before the spec was rated, nobody moved.
+  test('Fanfanqi rates both seats in its own pool; casual, PvE and bots do not move it', async () => {
+    const now = new Date();
+    for (const id of ['ffqred', 'ffqblack', 'ffqother']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        now,
+      });
+    }
+    const seats = (red: string, black: string) =>
+      (['red', 'black'] as const).map((color) => {
+        const id = color === 'red' ? red : black;
+        return {
+          color,
+          displayName: id,
+          subjectType: 'user' as const,
+          subjectId: id,
+          visibility: 'public' as const,
+        };
+      });
+    const summary = {
+      variant: FFQ_BANQI_SPEC_ID,
+      mode: 'pvp' as const,
+      rated: true,
+      result: 'red-wins' as const,
+      termination: 'points' as const,
+      plyCount: 40,
+      startedAt: now,
+      endedAt: now,
+      initialMs: 180_000,
+      incrementMs: 2_000,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: seats('ffqred', 'ffqblack'),
+    };
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const ratings = async () =>
+        (
+          await client.query<{
+            user_id: string;
+            variant: string;
+            time_class: string;
+            elo_rating: number;
+            games_played: number;
+          }>(
+            `SELECT user_id, variant, time_class, elo_rating, games_played FROM user_ratings
+             WHERE user_id IN ('ffqred', 'ffqblack', 'ffqother') ORDER BY user_id, time_class`,
+          )
+        ).rows;
+
+      await recordGameEnd('ffq-rated-blitz', summary);
+      const afterWin = await ratings();
+      assert.deepEqual(
+        afterWin.map((row) => [row.user_id, row.variant, row.time_class]),
+        [
+          ['ffqblack', 'ffq_banqi', 'blitz'],
+          ['ffqred', 'ffq_banqi', 'blitz'],
+        ],
+      );
+      assert.ok(afterWin.find((row) => row.user_id === 'ffqred')!.elo_rating > 1500);
+      assert.ok(afterWin.find((row) => row.user_id === 'ffqblack')!.elo_rating < 1500);
+      const participants = await client.query<{ color: string; elo_after: number | null }>(
+        'SELECT color, elo_after FROM game_participants WHERE game_id = $1 ORDER BY color',
+        ['ffq-rated-blitz'],
+      );
+      assert.deepEqual(
+        participants.rows.map((row) => [row.color, row.elo_after !== null]),
+        [
+          ['black', true],
+          ['red', true],
+        ],
+      );
+
+      // Casual, PvE (even a malformed rated one) and a bot seat move nobody.
+      await recordGameEnd('ffq-casual', { ...summary, rated: false });
+      await recordGameEnd('ffq-pve', { ...summary, mode: 'pve' });
+      await recordGameEnd('ffq-bot', {
+        ...summary,
+        mode: 'pve',
+        participants: [
+          seats('ffqred', 'ffqblack')[0]!,
+          {
+            color: 'black' as const,
+            displayName: 'Level 1',
+            subjectType: 'bot' as const,
+            subjectId: 'misty-ffq-banqi-level-1',
+            visibility: 'public' as const,
+          },
+        ],
+      });
+      assert.deepEqual(await ratings(), afterWin);
+
+      // Rated correspondence writes the Fanfanqi correspondence pool only.
+      await recordGameEnd('ffq-rated-correspondence', {
+        ...summary,
+        participants: seats('ffqother', 'ffqblack'),
+        ...correspondenceTimeControl(3),
+      });
+      const afterCorrespondence = await ratings();
+      assert.deepEqual(
+        afterCorrespondence
+          .filter((row) => row.time_class === 'correspondence')
+          .map((row) => [row.user_id, row.variant]),
+        [
+          ['ffqblack', 'ffq_banqi'],
+          ['ffqother', 'ffq_banqi'],
+        ],
+      );
+      assert.deepEqual(
+        afterCorrespondence.filter((row) => row.time_class !== 'correspondence'),
+        afterWin,
+        'the live blitz pool is untouched by a correspondence game',
+      );
+
+      // Public spec: the pool is on the ladders and the profile rail.
+      const listed = isPublicGameSpec(FFQ_BANQI_SPEC_ID);
+      const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
+      assert.equal(
+        ladders.some((entry) => entry.variant === 'ffq_banqi'),
+        listed,
+      );
+      const profile = await getUserProfileByHandle('ffqred', null);
+      assert.ok(profile);
+      assert.equal(
+        profile.ratings.some((rating) => rating.variant === 'ffq_banqi'),
         listed,
       );
     } finally {

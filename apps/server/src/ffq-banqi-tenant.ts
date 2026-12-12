@@ -1,5 +1,6 @@
 /**
- * Hidden FFQ banqi tenant with admin-only PvP and casual PvE (#809).
+ * FFQ banqi tenant (#809): PvP, rated in its own pool since 2026-12-12, and
+ * casual PvE.
  * The shared access policy lives in ffq-banqi-access.ts.
  * The crypto deal is server-secret; snapshots and per-ply history remain
  * masked for both seats and observers, including after any game ending.

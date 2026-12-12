@@ -33,7 +33,8 @@ describe('openChallengeDialog', () => {
     expect(variant?.value).toBe('xiangqi');
   });
 
-  it('offers Fanfanqi to non-admin live players and always sends it casual', () => {
+  // Rated in its own pool since 2026-12-12, correspondence included.
+  it('offers Fanfanqi to non-admin live players and sends it rated when picked', () => {
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
     setResolvedAdmin(false);
     setRatedModeEnabled(true, true);
@@ -47,12 +48,12 @@ describe('openChallengeDialog', () => {
     variant.dispatchEvent(new Event('change'));
     expect(variant.value).toBe('ffq-banqi');
     const rating = dialog.querySelector<HTMLSelectElement>('select[aria-label="Rating"]')!;
-    expect(rating.value).toBe('casual');
-    expect(rating.querySelector<HTMLOptionElement>('option[value="rated"]')?.disabled).toBe(true);
+    expect(rating.querySelector<HTMLOptionElement>('option[value="rated"]')?.disabled).toBe(false);
+    rating.value = 'rated';
+    rating.dispatchEvent(new Event('change'));
     dialog.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.click();
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(body).toMatchObject({ targetHandle: 'alice', gameSpecId: 'ffq-banqi' });
-    expect(body.rated).not.toBe(true);
+    expect(body).toMatchObject({ targetHandle: 'alice', gameSpecId: 'ffq-banqi', rated: true });
   });
 
   it('posts a directed challenge addressed by target handle on send', () => {

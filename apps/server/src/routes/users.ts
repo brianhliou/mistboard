@@ -58,8 +58,9 @@ export function profileHiddenAccess(
   };
 }
 
-// The profile Games tab's casual activity filter (?variant=ffq-banqi; Chinese
-// checkers filters through its rating pool since #1232). Only narrows the list: which hidden games may be
+// The profile Games tab's casual activity filter, for a casual-only variant (none
+// today: Chinese checkers since #1232 and Fanfanqi since 2026-12-12 filter
+// through their rating pools). Only narrows the list: which hidden games may be
 // listed at all is profileListedHiddenSpecs' decision, never this parameter's.
 export function profileActivityVariantParam(value: string | null): ProfileActivitySpecId | null {
   return isProfileActivitySpecId(value) ? value : null;

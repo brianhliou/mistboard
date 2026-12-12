@@ -168,7 +168,7 @@ export type RatingPoolBaseId =
   | 'jungle_flip'
   // Migration 195 adds the live Three Kingdoms Banqi pool.
   | 'three_kingdoms_banqi'
-  // Reserved metadata only; excluded from RatingVariant and RATED_POOL_BASES.
+  // Migration 233 added it to the user_ratings CHECK (rated 2026-12-12).
   | 'ffq_banqi'
   | 'fortress_xiangqi'
   | 'mahjong_hk'
@@ -195,7 +195,7 @@ export type GameSpecId =
   | 'dark-xiangqi'
   | 'jieqi'
   | 'banqi'
-  // Fanfanqi: public casual live play with hidden identities and HP scoring.
+  // Fanfanqi: public live play with hidden identities and HP scoring.
   | 'ffq-banqi'
   | 'jungle'
   | 'jungle-flip'
@@ -629,9 +629,10 @@ export const GAME_SPECS: readonly GameSpec[] = [
     runtimeStatus: 'live',
   },
   {
-    // Public casual live play: fixed inks, four initial reveals, 60 HP,
+    // Public live play: fixed inks, four initial reveals, 60 HP,
     // capture-only cannons, 30-ply draw and four consecutive chases.
-    // Ratings, public correspondence, studies and exports remain closed.
+    // Rated in its own pool since 2026-12-12 (migration 233), live and
+    // correspondence; studies and exports remain closed.
     id: FFQ_BANQI_SPEC_ID,
     publicName: 'Fanfanqi',
     family: 'xiangqi',
@@ -643,6 +644,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'ffq_banqi',
+    rated: true,
     publicSurface: 'casual',
     runtimeStatus: 'live',
   },
@@ -1089,6 +1091,8 @@ export type RatingVariant = Extract<
   | 'chinese_checkers'
   // Migration 226 (#1231).
   | 'go'
+  // Migration 233 (rated 2026-12-12).
+  | 'ffq_banqi'
 >;
 
 // The active rated-pool set, derived from the `rated` flag. This is the ONE

@@ -74,13 +74,13 @@ describe('variant markers', () => {
     expect(row).toMatchObject({ enabled: false, onLeaderboard: open, onProfile: open });
   });
 
-  it('gives FFQ its own marker without a public variant row', () => {
+  it('gives FFQ its own marker, shared with its rated variant row', () => {
     const id = 'ffq-banqi';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(variantMiniIdForGameSpec(id)).toBe(id);
     expect(isVariantMarkerId(id)).toBe(true);
     expect(renderVariantMarker(id)).toContain("url('/variant-markers/final/128/ffq-banqi.png')");
-    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(VARIANTS.find((variant) => variant.gameSpecId === id)?.miniId).toBe(id);
   });
 
   it('shares the Gomoku marker with TV with its public rating definition', () => {

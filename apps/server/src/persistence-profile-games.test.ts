@@ -178,7 +178,9 @@ test('game page cursors accept only a timestamp and id tuple (#630)', () => {
 });
 
 definePersistenceTests('profile games filters', () => {
-  test('Fanfanqi profile activity agrees with its filtered games across private seats and results', async () => {
+  // Rated in its own pool since 2026-12-12: Fanfanqi games reach the profile
+  // through the pool filter like every rated variant, never an activity row.
+  test('Fanfanqi profile games filter by its pool across private seats and results', async () => {
     await seedUsers();
     for (const [id, result, color, visibility] of [
       ['ffq_win', 'red-wins', 'red', 'public'],
@@ -216,15 +218,13 @@ definePersistenceTests('profile games filters', () => {
     await sql(`INSERT INTO events (room_id, seq, type, payload)
       VALUES ('ffq_correspondence_public', 0, 'room-created', '{"timeControl":{"daysPerMove":1}}')`);
     // A finished public correspondence game counts like a live one (decided 2026-11-15).
-    const activity = { variant: 'ffq-banqi', totalGamesPlayed: 4, wins: 2, draws: 1, losses: 1 };
     const visitor = await getUserProfileByHandle('alice', null);
-    assert.deepEqual(visitor?.activity, [activity]);
-    assert.deepEqual(visitor?.ratings, []);
-    const own = await getUserProfileByHandle('alice', 'u_alice');
-    assert.deepEqual(own?.activity, [{ ...activity, totalGamesPlayed: 6, wins: 4 }]);
-    const filters = { activityVariant: 'ffq-banqi' as const };
+    assert.deepEqual(visitor?.activity, []);
+    const filters = { ratingVariant: 'ffq_banqi' as const };
     const page = await getUserGamesPage('alice', null, 0, 50, filters);
-    assert.equal(page?.total, visitor?.activity[0]?.totalGamesPlayed);
+    assert.equal(page?.total, 4);
+    const own = await getUserGamesPage('alice', 'u_alice', 0, 50, filters);
+    assert.equal(own?.total, 6, 'the owner also sees the private seat and the private game');
     for (const result of ['win', 'draw', 'loss'] as const) {
       const filtered = await getUserGamesPage('alice', null, 0, 50, { ...filters, result });
       assert.equal(filtered?.total, result === 'win' ? 2 : 1);
@@ -599,7 +599,7 @@ definePersistenceTests('profile games filters', () => {
       { ratingVariant: 'xiangqi' },
       { ratingVariant: 'fog' },
       { ratingVariant: 'chinese_checkers' },
-      { activityVariant: 'ffq-banqi' },
+      { ratingVariant: 'ffq_banqi' },
       { opponent: 'bob' },
       { endedOnOrAfterDay: '2026-08-07', timeZone: 'UTC' },
     ];

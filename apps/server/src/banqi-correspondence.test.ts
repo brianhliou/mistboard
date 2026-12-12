@@ -38,10 +38,11 @@ import './variant-tenant/register-tenants.js';
 
 type Room = TenantRuntimeRoom<string, string, unknown, TenantGameStateLike<string>, string>;
 const specs = ['ffq-banqi', 'three-kingdoms-banqi'] as const;
-// FFQ correspondence uses its runtime room gate and stays casual-only; Three Kingdoms
-// Banqi rates correspondence in its own pool since 2026-12-01.
+// FFQ correspondence uses its runtime room gate; both rate correspondence in
+// their own pools (Three Kingdoms Banqi since 2026-12-01, Fanfanqi since
+// 2026-12-12).
 const restricted = ['ffq-banqi'] as const;
-const ratesCorrespondence = (spec: (typeof specs)[number]) => spec === 'three-kingdoms-banqi';
+const ratesCorrespondence = (_spec: (typeof specs)[number]) => true;
 const admin = { id: 'admin', accountRole: 'admin' } as UserAccount;
 const player = { id: 'player', accountRole: 'player' } as UserAccount;
 const ctx = { refusesCreate: () => false, drainDeadlineMs: () => null };
@@ -57,7 +58,7 @@ function flags(t: TestContext, enabled: boolean) {
   }
 }
 
-test('restricted correspondence membership is derived, casual and fail-closed', () => {
+test('restricted correspondence membership is derived and fail-closed', () => {
   // Go 9x9 (#1231) is the other restricted spec, covered in
   // go-correspondence.test.ts. Chinese checkers (#1232) left the set at its launch.
   assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [...restricted, 'go']);
@@ -223,7 +224,7 @@ for (const spec of specs) {
       ratesCorrespondence(spec),
       ratesCorrespondence(spec)
         ? 'a rated seek seats a rated room'
-        : 'even an internal caller cannot rate the playtest',
+        : 'an internal caller cannot rate a casual-only variant',
     );
     const room = registration.rooms.get(created.room.id) as unknown as Room;
     for (let ply = 0; ply < 2; ply++) {
@@ -455,11 +456,12 @@ for (const action of [
       if (sql.includes('AS opponent_name')) return { rows: [] };
       if (sql.includes('AS marked')) return { rows: [{ marked: false }] };
       if (sql.includes('SELECT 1 AS one FROM users')) return { rows: [{ one: 1 }] };
+      if (sql.includes('AS locked')) return { rows: [{ locked: false }] };
       if (sql.includes('FROM user_relations')) return { rows: [] };
       if (sql.startsWith('INSERT INTO correspondence_seeks')) {
         inserts++;
         assert.equal(args[2], 'ffq-banqi');
-        assert.equal(args[8], false);
+        assert.equal(args[8], rated);
         return { rows: [], rowCount: 1 };
       }
       if (sql.startsWith('DELETE FROM correspondence_seeks')) {
@@ -493,12 +495,12 @@ for (const action of [
       args,
     ) => {
       creates++;
-      assert.equal(args.rated, false);
+      assert.equal(args.rated, rated);
       assert.deepEqual(args.first, { userId: 'creator' });
       assert.deepEqual(args.second, { userId: player.id });
       return {
         ok: true,
-        room: { id: 'ffq_open', gameSpecId: 'ffq-banqi', rated: false },
+        room: { id: 'ffq_open', gameSpecId: 'ffq-banqi', rated },
         seats: { first: 'red', second: 'black' },
       };
     };
@@ -521,16 +523,13 @@ for (const action of [
           'board',
           { skipChallengeEmail: true },
         );
-    if (rated) {
-      assert.deepEqual(result, { status: 501, body: { error: 'rated_unsupported_spec' } });
-      assert.equal(inserts + consumes + creates, 0, 'rated refusal precedes any write or room');
-    } else {
-      assert.equal(result.status, 201);
-      assert.equal(result.body.rated ?? (result.body.seek as { rated: boolean }).rated, false);
-      assert.equal(inserts, action === 'accept' ? 0 : 1);
-      assert.equal(consumes, action === 'accept' ? 1 : 0);
-      assert.equal(creates, action === 'accept' ? 1 : 0);
-    }
+    // Rated since 2026-12-12: a rated seek, challenge or accept goes through
+    // like a casual one and seats a rated room.
+    assert.equal(result.status, 201, JSON.stringify(result.body));
+    assert.equal(result.body.rated ?? (result.body.seek as { rated: boolean }).rated, rated);
+    assert.equal(inserts, action.endsWith('accept') ? 0 : 1);
+    assert.equal(consumes, action.endsWith('accept') ? 1 : 0);
+    assert.equal(creates, action.endsWith('accept') ? 1 : 0);
     assert.equal(await mayPlayCorrespondence(null, 'ffq-banqi'), false);
     assert.equal(await mayPlayCorrespondenceByUserId('missing', 'ffq-banqi'), false);
     assert.equal(await mayPlayCorrespondenceByUserId('target', 'ffq-banqi'), true);

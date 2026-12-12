@@ -269,7 +269,7 @@ describe('profile rating chart', () => {
     await vi.waitFor(() => expect(lines(el)[0]).toHaveLength(3));
     for (const [variant, label] of [
       ['xiangqi', 'Xiangqi'],
-      ['ffq-banqi', 'Fanfanqi'],
+      ['ffq_banqi', 'Fanfanqi'],
     ] as const) {
       showVariant(variant);
       await vi.waitFor(() => expect(emptyText(el)).toBe('No rating history yet'));

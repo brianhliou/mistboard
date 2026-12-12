@@ -49,7 +49,9 @@ describe('profile page', () => {
     document.body.innerHTML = '';
   });
 
-  it('shows public Fanfanqi activity with its games count, never ratings', async () => {
+  // Rated in its own pool since 2026-12-12: Fanfanqi reaches the rail as a
+  // rating row, never a casual activity row, and its games load by its pool.
+  it('shows the Fanfanqi rating row and loads its games by pool', async () => {
     vi.resetModules();
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
     vi.stubEnv('VITE_BANQI_ENABLED', 'true');
@@ -70,76 +72,64 @@ describe('profile page', () => {
                     profileVisibility: 'public',
                     createdAt: '2026-01-01T00:00:00Z',
                   },
-                  ratings: [],
-                  activity: [
-                    { variant: 'ffq-banqi', totalGamesPlayed: 23, wins: 12, draws: 3, losses: 8 },
+                  ratings: [
+                    {
+                      variant: 'ffq_banqi',
+                      timeClass: 'blitz',
+                      eloRating: 1563,
+                      ratedGamesPlayed: 20,
+                      totalGamesPlayed: 23,
+                      provisional: false,
+                    },
                   ],
+                  activity: [],
                   games: [],
                   gamesTotal: 23,
                 },
               }
             : url.pathname.endsWith('/activity')
               ? { days: [], nextBefore: null }
-              : {
-                  games: [],
-                  total: 23,
-                  gameCounts: {
-                    all: 23,
-                    wins: 12,
-                    losses: 8,
-                    draws: 3,
-                    rated: 0,
-                    withPlayers: 23,
-                    withBots: 0,
+              : url.pathname.endsWith('/rating-history')
+                ? { points: [] }
+                : {
+                    games: [],
+                    total: 23,
+                    gameCounts: {
+                      all: 23,
+                      wins: 12,
+                      losses: 8,
+                      draws: 3,
+                      rated: 20,
+                      withPlayers: 23,
+                      withBots: 0,
+                    },
                   },
-                },
         ),
       );
     });
     const root = document.createElement('main');
     await mountProfile(root, 'alice');
-    const row = root.querySelector<HTMLButtonElement>('.pf-row[data-variant="ffq-banqi"]');
+    const row = root.querySelector<HTMLButtonElement>('.pf-row[data-variant="ffq_banqi"]');
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain('Fanfanqi');
-    expect(row?.textContent).toContain('23 games');
-    expect(row?.classList.contains('pf-row-empty')).toBe(false);
-    expect(row?.querySelector('.pf-row-stats b, .pf-row-pace')).toBeNull();
+    expect(row?.textContent).toContain('1563');
+    expect(root.querySelector('.pf-row[data-variant="ffq-banqi"]')).toBeNull();
     row?.click();
     await vi.waitFor(() =>
       expect(
         requests.some(
           (url) =>
-            url.pathname.endsWith('/games') && url.searchParams.get('variant') === 'ffq-banqi',
-        ),
-      ).toBe(true),
-    );
-    expect(
-      requests.some(
-        (url) =>
-          url.pathname.endsWith('/rating-history') &&
-          url.searchParams.get('variant') === 'ffq-banqi',
-      ),
-    ).toBe(false);
-    const wins = () => root.querySelector<HTMLButtonElement>('.pgames-cell[data-show="win"]');
-    await vi.waitFor(() => expect(wins()?.textContent).toContain('12'));
-    wins()?.click();
-    await vi.waitFor(() =>
-      expect(
-        requests.some(
-          (url) =>
-            url.pathname.endsWith('/games') &&
-            url.searchParams.get('variant') === 'ffq-banqi' &&
-            url.searchParams.get('result') === 'win',
+            url.pathname.endsWith('/games') && url.searchParams.get('variant') === 'ffq_banqi',
         ),
       ).toBe(true),
     );
     const { leaderboardVariants } = await import('./variants.js');
-    expect(leaderboardVariants.some((variant) => variant.gameSpecId === 'ffq-banqi')).toBe(false);
+    expect(leaderboardVariants.some((variant) => variant.gameSpecId === 'ffq-banqi')).toBe(true);
     const { RATING_VARIANT_LABEL_KEY } = await import('./champion-crowns.js');
-    expect(Object.keys(RATING_VARIANT_LABEL_KEY)).not.toContain('ffq_banqi');
+    expect(Object.keys(RATING_VARIANT_LABEL_KEY)).toContain('ffq_banqi');
   });
 
-  it('omits the Fanfanqi row when its spec is hidden, even with activity in the payload', async () => {
+  it('omits the Fanfanqi rating row when its spec is hidden, even with a rating in the payload', async () => {
     vi.resetModules();
     const { gameSpecForId } = await import('@mistboard/game');
     const spec = gameSpecForId('ffq-banqi');
@@ -148,8 +138,18 @@ describe('profile page', () => {
       spec.publicSurface = 'hidden';
       vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
       const section = await profilePage({
-        activity: [{ variant: 'ffq-banqi', totalGamesPlayed: 23, wins: 12, draws: 3, losses: 8 }],
+        ratings: [
+          {
+            variant: 'ffq_banqi',
+            timeClass: 'blitz',
+            eloRating: 1563,
+            ratedGamesPlayed: 20,
+            totalGamesPlayed: 23,
+            provisional: false,
+          },
+        ],
       });
+      expect(section.querySelector('[data-variant="ffq_banqi"]')).toBeNull();
       expect(section.querySelector('[data-variant="ffq-banqi"]')).toBeNull();
     } finally {
       spec.publicSurface = surface;

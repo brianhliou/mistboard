@@ -1,4 +1,4 @@
-/** FFQ live and casual correspondence share play admission, separate from insider reads. */
+/** FFQ live and correspondence share play admission, separate from insider reads. */
 import {
   type BanqiColor,
   FFQ_BANQI_DEFAULT_ENGINE_ID,
@@ -47,6 +47,7 @@ export async function createFFQBanqiRoom(
   timeControl?: RoomTimeControl,
   creatorPreference?: BanqiColor | 'random',
   engine?: { engineId: string; seat: BanqiColor; botId?: string },
+  rated = false,
 ) {
   if (!ffqBanqiAdmits(accountUser)) {
     return { ok: false, error: 'ffq_banqi_disabled' } as const;
@@ -65,7 +66,9 @@ export async function createFFQBanqiRoom(
       recordPersistenceError: (id, seq, type, err) =>
         recordTenantPersistenceError(ffqBanqiTenant, id, seq, type, err),
     },
-    { timeControl, creatorPreference, engine, rated: false },
+    // Rated in its own pool since 2026-12-12. A bot game is never rated; a game
+    // between people only when asked for, through the route's rated gate.
+    { timeControl, creatorPreference, engine, rated: engine ? false : rated },
   );
 }
 
@@ -73,7 +76,9 @@ export function getOrLoadFFQBanqiRoom(roomId: string) {
   return getOrLoadTenantRoom(ffqBanqiTenant, ffqBanqiRooms, roomId);
 }
 
-// Native engines and public bot profiles share the same casual-only factory.
+// Native engines and public bot profiles share the same factory. A rated
+// request goes through the route's shared rated gate (PvP only, signed in, a
+// rated pace).
 const route = createTenantRoomsRoute<
   TenantCreateHttpContext & { accountUser: persistence.UserAccount | null },
   BanqiColor | 'random',
@@ -95,8 +100,8 @@ const route = createTenantRoomsRoute<
         : undefined,
     seats: ['red', 'black'],
   },
-  createRoom: (ctx, { timeControl, preferredColor, engine }) =>
-    createFFQBanqiRoom(ctx.accountUser, timeControl, preferredColor, engine),
+  createRoom: (ctx, { timeControl, preferredColor, engine, rated }) =>
+    createFFQBanqiRoom(ctx.accountUser, timeControl, preferredColor, engine, rated),
 });
 
 registerVariantTenant({
@@ -178,11 +183,13 @@ registerVariantTenant({
   get lobby() {
     if (!ffqBanqiAdmits(null)) return null;
     return {
-      supportsRated: false,
+      // Find opponent and live challenges, casual or rated, on the offered
+      // presets only (no custom clocks).
+      supportsRated: true,
       allowsTimeControl: (timeControl: RoomTimeControl) =>
         timeControl.daysPerMove === undefined && isAllowedFullTimeControl(timeControl),
-      createRoom: async (timeControl: RoomTimeControl | undefined) => {
-        const created = await createFFQBanqiRoom(null, timeControl, 'random');
+      createRoom: async (timeControl: RoomTimeControl | undefined, rated?: boolean) => {
+        const created = await createFFQBanqiRoom(null, timeControl, 'random', undefined, rated);
         if (!created.ok) throw new Error(`ffq_banqi_room_create_failed:${created.error}`);
         return { id: created.room.id, region: 'global' };
       },
@@ -213,7 +220,6 @@ registerVariantTenant({
       getOrLoadRoom: getOrLoadFFQBanqiRoom,
       lifecycleCtx: ffqBanqiWs.lifecycleCtx,
       seatBoard: true,
-      casualOnly: true,
     },
   ),
 });

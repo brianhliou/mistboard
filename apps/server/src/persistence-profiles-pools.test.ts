@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
-import { GAME_SPECS, gameSpecForId, RATED_POOL_BASES, ratingPoolForSpec } from '@mistboard/game';
+import { GAME_SPECS, RATED_POOL_BASES, ratingPoolForSpec } from '@mistboard/game';
 import { close, getPool, init } from './persistence-db.js';
 import { GAME_VARIANTS_BY_RATING_POOL } from './persistence-profiles.js';
 import { tryHandle } from './routes/users.js';
@@ -30,18 +30,22 @@ test('no stored variant is counted in two pools', () => {
   }
 });
 
-test('public Fanfanqi profile activity counts all visible games without a rating or hidden data', async (t) => {
+// Fanfanqi was rated in its own pool on 2026-12-12 (migration 233). Its games
+// reach a profile through the rating rail like every rated variant: no casual
+// activity row is read or served, the Games tab filters it by pool, and the
+// profile payload carries no hidden data.
+test('Fanfanqi profile games go through its rating pool, never an activity row or hidden data', async (t) => {
   init('postgres://localhost/profile_activity_test');
   t.after(close);
-  const spec = gameSpecForId('ffq-banqi');
-  const surface = spec.publicSurface;
   const previousFlag = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
   process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
   t.after(() => {
-    spec.publicSurface = surface;
     if (previousFlag === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
     else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFlag;
   });
+  assert.equal(ratingPoolForSpec('ffq-banqi'), 'ffq_banqi');
+  assert.ok(RATED_POOL_BASES.some((pool: string) => pool === 'ffq_banqi'));
+  assert.deepEqual(GAME_VARIANTS_BY_RATING_POOL.ffq_banqi, ['ffq-banqi']);
   let activityReads = 0;
   let gamesSql = '';
   let gamesParams: unknown[] = [];
@@ -58,28 +62,7 @@ test('public Fanfanqi profile activity counts all visible games without a rating
           },
         ],
       };
-    if (sql.includes('AS wins')) {
-      activityReads++;
-      assert.match(sql, /games.status = 'completed'/);
-      assert.match(sql, /games.variant = ANY\(\$2::text\[\]\)/);
-      assert.deepEqual(params, ['alice-id', ['ffq-banqi']]);
-      assert.match(sql, /games.visibility <> 'private'/);
-      assert.match(sql, /game_participants.visibility <> 'private'/);
-      assert.match(sql, /FILTER \(WHERE .*games.result = 'draw'/s);
-      assert.doesNotMatch(sql, /SELECT\s+payload|board|deal|setup/);
-      return {
-        rows: [
-          {
-            variant: 'ffq-banqi',
-            games_played: '23',
-            wins: '12',
-            draws: '3',
-            losses: '8',
-            deal: 'secret-deal',
-          },
-        ],
-      };
-    }
+    if (sql.includes('AS wins')) activityReads++;
     if (sql.includes('WITH matching_games')) {
       gamesSql = sql;
       gamesParams = params;
@@ -113,34 +96,19 @@ test('public Fanfanqi profile activity counts all visible games without a rating
     return JSON.parse(body);
   }
   const publicProfile = await request('/api/users/alice/profile');
-  assert.deepEqual(publicProfile.profile.activity, [
-    {
-      variant: 'ffq-banqi',
-      totalGamesPlayed: 23,
-      wins: 12,
-      draws: 3,
-      losses: 8,
-    },
-  ]);
-  assert.deepEqual(publicProfile.profile.ratings, []);
-  assert.deepEqual(publicProfile.profile.user.champions, []);
+  assert.deepEqual(publicProfile.profile.activity, []);
+  assert.equal(activityReads, 0, 'no casual activity query runs');
   assert.doesNotMatch(
     JSON.stringify(publicProfile),
     /secret-deal|"deal"|"setup"|"board"|"position"/,
   );
   await request('/api/users/alice/games?variant=ffq-banqi&result=win');
-  assert.ok(gamesParams.includes('ffq-banqi'));
-  assert.match(gamesSql, /AND games.variant = \$4/);
-  // Public Fanfanqi games list like any variant once it is public; private ones never do.
+  assert.ok(gamesParams.includes('ffq_banqi'), 'the Games tab filters by the pool');
+  assert.ok(!gamesParams.includes('ffq-banqi'), 'never by an activity variant');
+  assert.match(gamesSql, /'ffq-banqi'/, 'the pool CASE maps the stored variant');
   assert.match(
     gamesSql,
     /games.visibility <> 'private'/,
     'private games stay off the public profile',
   );
-  spec.publicSurface = 'hidden';
-  const hiddenProfile = await request('/api/users/alice/profile');
-  assert.deepEqual(hiddenProfile.profile.activity, []);
-  assert.equal(activityReads, 1, 'hidden activity is not queried');
-  assert.equal(ratingPoolForSpec('ffq-banqi'), null);
-  assert.ok(!RATED_POOL_BASES.some((pool: string) => pool === 'ffq_banqi'));
 });

@@ -39,6 +39,7 @@ import {
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
+  ffqBanqiEnabled,
   goEnabled,
   jieqiEnabled,
   jungleEnabled,
@@ -46,6 +47,7 @@ import {
   threeKingdomsBanqiEnabled,
   xiangqiEnabled,
 } from './feature-flags.js';
+import type { I18nKey } from './i18n/catalog.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 
 // The rated-pool union lives on the game spec now (single source of truth). Kept
@@ -96,6 +98,7 @@ const xiangqiMahjongSpec = gameSpecForId(XIANGQI_MAHJONG_SPEC_ID);
 const xiangqiMahjongPublic = isPublicGameSpec(XIANGQI_MAHJONG_SPEC_ID);
 const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chineseCheckersEnabled();
 const goOpen = isPublicGameSpec(GO_SPEC_ID) && goEnabled();
+const ffqBanqiOpen = isPublicGameSpec(FFQ_BANQI_SPEC_ID) && ffqBanqiEnabled();
 
 // Marker coverage is broader than the rated/current variant registry: the play
 // picker can surface casual tenants, and rules/articles can reference variants
@@ -116,7 +119,7 @@ export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniI
   [DARK_XIANGQI_SPEC_ID]: 'dark-xiangqi',
   [JIEQI_SPEC_ID]: 'jieqi',
   [BANQI_SPEC_ID]: 'banqi',
-  // Hidden admin playtest: its marker, without a public play or rating row.
+  // Shared by play and rating surfaces.
   'ffq-banqi': 'ffq-banqi',
   [JUNGLE_SPEC_ID]: 'jungle',
   [JUNGLE_FLIP_SPEC_ID]: 'jungle-flip',
@@ -174,6 +177,18 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: banqiOn,
     onProfile: banqiOn,
+  },
+  // Fanfanqi: rated in its own pool since 2026-12-12. The grids show it while
+  // the spec is public and its flag (the kill switch) is on.
+  {
+    id: currentRatingVariantForSpec(FFQ_BANQI_SPEC_ID),
+    gameSpecId: FFQ_BANQI_SPEC_ID,
+    apiParam: FFQ_BANQI_SPEC_ID,
+    label: gameSpecForId(FFQ_BANQI_SPEC_ID).publicName,
+    miniId: 'ffq-banqi',
+    enabled: false,
+    onLeaderboard: ffqBanqiOpen,
+    onProfile: ffqBanqiOpen,
   },
   {
     id: currentRatingVariantForSpec(THREE_KINGDOMS_BANQI_SPEC_ID),
@@ -339,25 +354,19 @@ export const profileRatingVariants = VARIANTS.filter((v) => v.onProfile);
 
 // Profile activity can exist without a rating pool. Keep this registry apart
 // from VARIANTS so casual-only games never reach ladders or champion crowns.
-// Chinese checkers left this list when it got a rating pool (#1232): its games,
-// casual ones included, reach a profile through its VARIANTS entry.
-export type ProfileActivityVariantId = typeof FFQ_BANQI_SPEC_ID;
+// Chinese checkers (#1232) and Fanfanqi (2026-12-12) left this list when they
+// got rating pools: their games, casual ones included, reach a profile through
+// their VARIANTS entries. Empty until the next public casual-only variant.
+export type ProfileActivityVariantId = never;
 
 export interface ProfileActivityVariantDef {
   id: ProfileActivityVariantId;
   gameSpecId: ProfileActivityVariantId;
   miniId: VariantMiniId;
-  labelKey: 'variant.ffqBanqi.name';
+  labelKey: I18nKey;
 }
 
-export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [
-  {
-    id: FFQ_BANQI_SPEC_ID,
-    gameSpecId: FFQ_BANQI_SPEC_ID,
-    miniId: 'ffq-banqi',
-    labelKey: 'variant.ffqBanqi.name',
-  },
-];
+export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [];
 
 function profileActivityVariantOpen(id: ProfileActivityVariantId): boolean {
   return isPublicGameSpec(id);
