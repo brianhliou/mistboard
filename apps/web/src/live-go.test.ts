@@ -19,6 +19,7 @@ import type {
 const socket = vi.hoisted(() => ({
   options: null as TenantSocketClientOptions | null,
   sent: [] as unknown[],
+  connection: 'connected' as 'connecting' | 'connected' | 'disconnected',
 }));
 vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./variant-tenant/socket-client.js')>();
@@ -35,7 +36,7 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
           socket.sent.push(payload);
           return true;
         },
-        connection: () => 'connected',
+        connection: () => socket.connection,
         noticeTier: () => 'none',
         closeReason: () => '',
         clientId: () => 'test-client',
@@ -80,6 +81,7 @@ async function mount(state: GoRoomState, log: readonly Logged[], seat: GoColor) 
   window.history.replaceState(null, '', `/room/${ROOM}`);
   socket.sent = [];
   socket.options = null;
+  socket.connection = 'connected';
   vi.resetModules();
   const { bootstrapGoLiveRoom } = await import('./live-go.js');
   bootstrapGoLiveRoom();
@@ -170,10 +172,12 @@ describe('Go live room', () => {
     expect(pass?.disabled).toBe(false);
     expect(controls()?.querySelector('[data-game-action="draw"]')).toBeNull();
     expect(document.querySelector('.board-shell ~ *')?.textContent ?? '').not.toContain('Pass');
-    tap(E5);
-    expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
     press('[data-go-pass]');
-    expect(moves().at(-1)).toEqual({ type: 'move', action: 'pass' });
+    expect(moves()).toEqual([{ type: 'move', action: 'pass' }]);
+    tap(E5);
+    expect(moves().at(-1)).toEqual({ type: 'move', to: 'E5' });
+    // The stone stands played until the server answers, so Pass is not offered.
+    expect(controls()?.querySelector<HTMLButtonElement>('[data-go-pass]')?.disabled).toBe(true);
   });
 
   it('places then confirms at phone width', async () => {
@@ -530,5 +534,176 @@ describe('Go live room: rules link', () => {
     expect(rulesLink()?.getAttribute('href') ?? null).toBe(
       isPublicGameSpec('go') ? '/rules/go' : null,
     );
+  });
+});
+
+// The player's own stone plays the moment it is placed (2026-12-11), as the
+// Chinese checkers room's marble does (9a9306970): on prod the board froze for
+// one network round trip (270 ms and more) before the stone appeared, because
+// it was drawn only from the server's echo. The echo then changes nothing on
+// the board, and a refusal, a fallen clock, a dropped socket, another position
+// or no answer at all puts the server's board back.
+describe('Go live room: own stone at its placing', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const board = () => document.querySelector<HTMLElement>('.go-live-board');
+  /** The stones on screen, as point → colour (ghosts and the hover stone excluded). */
+  const stonesOnScreen = () =>
+    Object.fromEntries(
+      [...document.querySelectorAll<SVGElement>('[data-go-stone]')].map((el) => [
+        el.getAttribute('data-go-stone'),
+        el.classList.contains('go-stone--black') ? 'black' : 'white',
+      ]),
+    );
+  const stonesOf = (state: GoRoomState) =>
+    Object.fromEntries(
+      state.go.board.flatMap((color, point) => (color ? [[String(point), color]] : [])),
+    );
+  const live = () => document.querySelectorAll('[data-go-point][aria-disabled="false"]').length;
+
+  function echoOf(state: GoRoomState, log: readonly Logged[], point: number) {
+    const color = state.go.turn;
+    const move = canonicalGoRoomMove(state, { type: 'place', point }, color);
+    if (!move) throw new Error(`refused ${point}`);
+    const next = applyGoRoomMove(state, move);
+    const ply = log.length + 1;
+    return {
+      next,
+      frame: {
+        type: 'event-appended',
+        seat: color,
+        event: { type: 'move-played', color, move, at: ply, ply },
+        state: getGoPlayerView(next, color),
+      } as unknown as TenantSocketFrame,
+    };
+  }
+
+  async function placed(points: readonly (number | 'pass')[], point: number) {
+    const { state, log } = play(points);
+    const options = await mount(state, log, state.go.turn);
+    expect(live()).toBeGreaterThan(0);
+    tap(point);
+    return { state, options, echo: echoOf(state, log, point) };
+  }
+
+  it('shows the stone before the server answers, and the echo changes nothing', async () => {
+    const { state, options, echo } = await placed([], E5);
+    expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
+    // At once, with no echo: the stone stands on E5 with the last-move mark.
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+    expect(stonesOnScreen()).not.toEqual(stonesOf(state));
+    expect(document.querySelector('[data-go-last]')?.getAttribute('data-go-last')).toBe(String(E5));
+    // Nothing on the board takes a tap until the server answers.
+    expect(live()).toBe(0);
+    tap(E6);
+    expect(moves()).toHaveLength(1);
+    const before = board()?.innerHTML;
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(board()?.innerHTML).toBe(before);
+    // The echo, not the timer, holds the board from here.
+    vi.advanceTimersByTime(10_000);
+    options.render();
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+  });
+
+  it('takes the captured stone off at once', async () => {
+    // White's A1 has one liberty left, A2: Black takes it there.
+    const { state, echo } = await placed([B1, 0, E5, E6], A2);
+    expect(state.go.board[0]).toBe('white');
+    expect(echo.next.go.board[0]).toBeNull();
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+    expect(stonesOnScreen()['0']).toBeUndefined();
+  });
+
+  it('draws the stone at Confirm on a phone, not at the first tap', async () => {
+    phone(true);
+    const { state, log } = play([]);
+    await mount(state, log, 'black');
+    tap(E5);
+    expect(moves()).toEqual([]);
+    expect(stonesOnScreen()).toEqual({});
+    expect(document.querySelector('[data-go-ghost]')?.getAttribute('data-go-ghost')).toBe(
+      String(E5),
+    );
+    press('[data-go-confirm]');
+    expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
+    expect(stonesOnScreen()).toEqual(stonesOf(echoOf(state, log, E5).next));
+    expect(document.querySelector('[data-go-ghost]')).toBeNull();
+  });
+
+  it("puts the server's board back when the move is refused", async () => {
+    for (const message of [
+      { type: 'go-forbidden', point: 'E5', reason: 'superko' },
+      { type: 'move-rejected' },
+    ]) {
+      const { state, options, echo } = await placed([], E5);
+      expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+      options.onServerMessage?.(message);
+      expect(stonesOnScreen()).toEqual(stonesOf(state));
+      // The turn is the player's again.
+      expect(live()).toBeGreaterThan(0);
+      window.dispatchEvent(new Event('pagehide'));
+    }
+  });
+
+  it("puts the server's board back after the timeout with no answer", async () => {
+    const { state, options, echo } = await placed([], E5);
+    vi.advanceTimersByTime(4_999);
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+    vi.advanceTimersByTime(1);
+    expect(stonesOnScreen()).toEqual(stonesOf(state));
+    expect(live()).toBeGreaterThan(0);
+    // A late echo then draws the stone as any arriving move does.
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+  });
+
+  it("puts the server's board back when the socket drops", async () => {
+    const { state, options, echo } = await placed([], E5);
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+    socket.connection = 'disconnected';
+    options.render();
+    expect(stonesOnScreen()).toEqual(stonesOf(state));
+    // Back up, the stone stays off: the server never answered it.
+    socket.connection = 'connected';
+    options.render();
+    expect(stonesOnScreen()).toEqual(stonesOf(state));
+  });
+
+  it("puts the server's board back when the clock falls first", async () => {
+    const { state, options, echo } = await placed([], E5);
+    expect(stonesOnScreen()).toEqual(stonesOf(echo.next));
+    options.applySnapshot({
+      type: 'snapshot',
+      seat: 'black',
+      state: getGoPlayerView(
+        { ...state, status: { type: 'finished', winner: 'white', reason: 'timeout' } },
+        'black',
+      ),
+    } as unknown as TenantSocketFrame);
+    options.render();
+    expect(stonesOnScreen()).toEqual(stonesOf(state));
+  });
+
+  it("puts the server's board back when a different position arrives", async () => {
+    // A server ply that is not this stone: White's pass logged first.
+    const { state, log } = play([E5]);
+    const options = await mount(state, log, 'white');
+    tap(E6);
+    expect(stonesOnScreen()[String(E6)]).toBe('white');
+    const move = canonicalGoRoomMove(state, { type: 'pass' }, 'white');
+    if (!move) throw new Error('pass refused');
+    const next = applyGoRoomMove(state, move);
+    options.applyEvent({
+      type: 'event-appended',
+      seat: 'white',
+      event: { type: 'move-played', color: 'white', move, at: 2, ply: 2 },
+      state: getGoPlayerView(next, 'white'),
+    } as unknown as TenantSocketFrame);
+    options.render();
+    expect(stonesOnScreen()).toEqual(stonesOf(next));
   });
 });
