@@ -17,6 +17,7 @@ import { servePositionOgImage } from './og-position.js';
 import * as persistence from './persistence.js';
 import { type PrerenderRoute, readPrerenderRoutes } from './prerender-routes.js';
 import { RequestBodyTooLargeError } from './routes/lib.js';
+import { isSecurityTxtRequest, securityTxt } from './security-txt.js';
 import type { DrainController } from './server-drain.js';
 import {
   clientIpForRateLimit,
@@ -558,6 +559,15 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     if (pathname === '/robots.txt') {
       response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
       response.end(robotsTxt(options.publicHost));
+      return;
+    }
+
+    if (isSecurityTxtRequest(pathname)) {
+      response.writeHead(200, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'public, max-age=86400',
+      });
+      response.end(securityTxt(options.publicHost));
       return;
     }
 
