@@ -10,21 +10,21 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   `abandon accept account accounts achievements activity admin analysis annotations api
   approve artifacts atomic-xiangqi attempt auth banqi block blocks boards bots broadcast
   broadcast-push broadcasts calendar categories category chapters chat checkout
-  chinese-checkers classical closure club coaches complete config confirm correspondence
+  chinese-checkers classical close closure club coaches complete config confirm correspondence
   crazyhouse-xiangqi crosstable current daily dark-xiangqi dashboard data decisions decline
   deploys display-preferences duck-xiangqi email engine-monthly engines eve-games events
   explorer export export.json export.pgn failed fair-play favorite favorites feedback
   ffq-banqi finished fog fog-xiangqi follow followers following fortress-xiangqi forum
   from-game game game-data game-moves games generate go gomoku hide historical-xiangqi
   history host import inbox incoming invite jieqi jobs json jungle jungle-flip latest
-  latest-posts leaderboard lifecycle live live-invites live-stats lobby logout me mine
+  latest-posts leaderboard lifecycle live live-invites live-stats lobby logout mark me mine
   moderation monthly my-request notifications oembed online online-following openapi.json
   opponents path pathname patron pgn ping play playable player players poll portal posts
   practice preferences prewake profile public public-profile puzzle-rating-history puzzles
   quality query quick-pair ramp rating rating-history readouts recent redirect reject
   relations report reports requests resend reveal review rooms rounds schedule search seeks
   seen server-status sessions sgf showcase slug snapshot staff start stats status storm
-  streak stripe studies study subscribe summary tablebase threads three-kingdoms-banqi
+  streak stripe studies study subscribe summary tablebase target threads three-kingdoms-banqi
   timeout titles topics translate unread-count unsubscribe users variant-order verify
   washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(/\s+/),
 );
