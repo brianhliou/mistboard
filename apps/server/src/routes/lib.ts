@@ -22,6 +22,7 @@ import type { DeployGateCensus, DrainCreate } from './../deploy-gate.js';
 import * as persistence from './../persistence.js';
 import { isAdminDebugToken, isProductionLikeRuntime } from './../server-policy.js';
 import type { LobbyTicket, Room } from './../server-types.js';
+import type { VariantTenantRegistration } from './../variant-tenant/registry.js';
 import type { BroadcastViewerStats } from './../xiangqi-broadcast-viewers.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -37,7 +38,7 @@ export const maxRoomClockIncrementMs = LIVE_PACE_MAX_INCREMENT_MS;
 //
 // A custom pace (two sliders) is not a preset, so every caller of this list
 // refuses it: live challenges and both fog rooms. The lobby takes one on its
-// own rule (routes/lobby.ts lobbyTakesCustomPace, #1398).
+// own rule (lobbyTakesCustomPace below, #1398).
 const ALLOWED_FULL_TIME_CONTROL_IDS: ReadonlySet<TimeControlId> = new Set(
   TIME_CONTROLS.map((tc) => tc.id),
 );
@@ -312,6 +313,20 @@ export function isAllowedFullTimeControl(tc: RoomTimeControl): boolean {
 // offer all three; an older narrower allowlist is what this used to describe.)
 export function isAllowedRatedTimeControl(tc: RoomTimeControl): boolean {
   return isRatedTimeControl(tc);
+}
+
+/**
+ * Whether this lobby takes a custom pace (#1398): Fog Chess and every tenant
+ * whose lobby offers the full preset list. A tenant with its own pace rule
+ * (Xiangqi Mahjong's table clocks, FFQ banqi's private playtest) keeps it. Read
+ * by the lobby route and by the tenant rematch (rematch-context.ts), so a rated
+ * custom game rematches rated exactly where the lobby would seek it.
+ */
+export function lobbyTakesCustomPace(
+  registration: Pick<VariantTenantRegistration, 'lobby'> | null,
+): boolean {
+  if (!registration) return true;
+  return registration.lobby?.allowsTimeControl === isAllowedFullTimeControl;
 }
 
 export function parseRoomTimeControl(value: unknown): RoomTimeControl | null {

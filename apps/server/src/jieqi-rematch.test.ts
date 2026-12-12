@@ -27,7 +27,10 @@ import {
   finalizeTenantRematchIfReady,
   type TenantRematchContext,
 } from './variant-tenant/rematch.js';
-import { registeredTenantRematchContext } from './variant-tenant/rematch-context.js';
+import {
+  registeredTenantRematchContext,
+  rematchStaysRated,
+} from './variant-tenant/rematch-context.js';
 import { createTenantRuntimeRoomFromEvents, tenantRoomPairing } from './variant-tenant/runtime.js';
 import { mintTenantSeatToken } from './variant-tenant/seat-session.js';
 
@@ -335,17 +338,58 @@ test('jieqi rematch context: rated carries over only while the rated switch and 
     const tenPlusFive = await jieqiRematchContext.createRoom(TEN_PLUS_FIVE, true);
     assert.ok(tenPlusFive.ok);
     assert.equal(tenPlusFive.room.rated, true, 'rated 10+5 stays rated');
+    // Every preset rates, and a custom clock rates where the lobby takes one
+    // (#1398); a clock outside the live range never does.
     const offPace = await jieqiRematchContext.createRoom(
-      { initialMs: 900_000, incrementMs: 10_000 },
+      { initialMs: 4 * 60 * 60_000, incrementMs: 10_000 },
       true,
     );
     assert.ok(offPace.ok);
-    assert.equal(offPace.room.rated, false, 'a pace with no rated pool rematches casual');
+    assert.equal(offPace.room.rated, false, 'a clock past the live range rematches casual');
     process.env.MISTBOARD_RATED_ENABLED = 'false';
     const switchedOff = await jieqiRematchContext.createRoom(
       { initialMs: 60_000, incrementMs: 1_000 },
       true,
     );
+    assert.ok(switchedOff.ok);
+    assert.equal(switchedOff.room.rated, false, 'rated switched off rematches casual');
+  } finally {
+    if (prior === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+    else process.env.MISTBOARD_RATED_ENABLED = prior;
+  }
+});
+
+// #1398: a rated online seek may be a custom clock, rated by its estimated
+// length; its rematch stays rated where the lobby takes a custom clock.
+test('jieqi rematch context: a rated custom clock rematches rated (#1398)', async () => {
+  const prior = process.env.MISTBOARD_RATED_ENABLED;
+  const jieqiRematchContext = registeredTenantRematchContext<
+    'jieqi',
+    JieqiColor,
+    JieqiMove,
+    JieqiGameState,
+    string,
+    JieqiLiveRoom['clients'] extends Set<infer Client> ? Client : never
+  >(`${jieqiTenant.roomIdPrefix}probe`, () => {});
+  assert.ok(jieqiRematchContext);
+  const custom = { initialMs: 480_000, incrementMs: 3_000 };
+  try {
+    process.env.MISTBOARD_RATED_ENABLED = 'true';
+    const rated = await jieqiRematchContext.createRoom(custom, true);
+    assert.ok(rated.ok);
+    assert.equal(rated.room.rated, true, 'rated 8+3 custom stays rated');
+    const casual = await jieqiRematchContext.createRoom(custom, false);
+    assert.ok(casual.ok);
+    assert.equal(casual.room.rated, false, 'a casual custom game rematches casual');
+    // Only a lobby that takes a custom clock rates one, and never correspondence.
+    assert.equal(rematchStaysRated(true, true, custom, false), false);
+    assert.equal(rematchStaysRated(true, true, custom, true), true);
+    assert.equal(
+      rematchStaysRated(true, true, { initialMs: 0, incrementMs: 0, daysPerMove: 3 }, true),
+      false,
+    );
+    process.env.MISTBOARD_RATED_ENABLED = 'false';
+    const switchedOff = await jieqiRematchContext.createRoom(custom, true);
     assert.ok(switchedOff.ok);
     assert.equal(switchedOff.room.rated, false, 'rated switched off rematches casual');
   } finally {

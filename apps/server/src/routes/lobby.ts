@@ -25,9 +25,9 @@ import {
 import { createAsLobbyMatch } from './../variant-tenant/room-factory.js';
 import {
   type HttpApiContext,
-  isAllowedFullTimeControl,
   isAllowedRatedTimeControl,
   isAllowedTimeControl,
+  lobbyTakesCustomPace,
   parseRoomTimeControl,
   readJsonBody,
   requireMethod,
@@ -82,15 +82,9 @@ function scheduleSeekExpiry(ctx: HttpApiContext, ticket: LobbyTicket): void {
   seekTimers.set(ticket, timer);
 }
 
-/**
- * Whether this lobby takes a custom pace (#1398): Fog Chess and every tenant
- * whose lobby offers the full preset list. A tenant with its own pace rule
- * (Xiangqi Mahjong's table clocks, FFQ banqi's private playtest) keeps it.
- */
-export function lobbyTakesCustomPace(registration: VariantTenantRegistration | null): boolean {
-  if (!registration) return true;
-  return registration.lobby?.allowsTimeControl === isAllowedFullTimeControl;
-}
+// Whether this lobby takes a custom pace (#1398); lives in lib.ts so the tenant
+// rematch reads the same rule.
+export { lobbyTakesCustomPace };
 
 function lobbyNow(ctx: HttpApiContext): number {
   return ctx.now?.() ?? Date.now();
