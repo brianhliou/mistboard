@@ -82,12 +82,53 @@ export async function planXiangqiPositionPublication(
   return { packetSha256, total: packet.items.length, alreadyPublished, nextSequence, items };
 }
 
+/**
+ * Rows per multi-row INSERT. A puzzle row binds 7 parameters (3,500 per
+ * statement, far under Postgres's 65,535 limit) and a few KB of JSON, so a
+ * statement stays around a megabyte while a 3,000-item wave takes 6 round
+ * trips per table instead of 6,000 in all.
+ */
+export const XIANGQI_POSITION_PUBLICATION_BATCH_SIZE = 500;
+
+/** `($1, $2), ($3, $4)` for rows of bound values; `row` places one row's placeholders. */
+function valuesList(rows: unknown[][], row: (placeholders: string[]) => string): string {
+  let n = 0;
+  return rows.map((values) => row(values.map(() => `$${++n}`))).join(', ');
+}
+
+function positionReceipt(packet: XiangqiPositionPacket, item: XiangqiPositionAnyPublicationItem) {
+  return packet.version === XIANGQI_POSITION_PACKET_V2_VERSION
+    ? {
+        version: packet.version,
+        source: packet.source,
+        profile: packet.profile,
+        engine: packet.engine,
+        verdict: (item as XiangqiPositionV2PublicationItem).verdict,
+        review: item.review,
+      }
+    : {
+        version: packet.version,
+        source: packet.source,
+        engine: packet.engine,
+        admissionProfile: packet.admissionProfile,
+        verificationProfile: packet.verificationProfile,
+        verify: (item as XiangqiPositionPublicationItem).verify,
+        audit: (item as XiangqiPositionPublicationItem).audit,
+        review: item.review,
+      };
+}
+
 export async function publishXiangqiPositionPacket(input: {
   packet: XiangqiPositionPacket;
   expectedTotal: number;
   expectedPacketSha256: string;
   operatorNote: string;
+  /** Rows per INSERT statement; tests lower it to cross a batch boundary. */
+  batchSize?: number;
 }) {
+  const batchSize = input.batchSize ?? XIANGQI_POSITION_PUBLICATION_BATCH_SIZE;
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1)
+    throw new Error('Publication batch size must be a positive integer');
   if (
     !Number.isSafeInteger(input.expectedTotal) ||
     input.expectedTotal < 1 ||
@@ -105,46 +146,45 @@ export async function publishXiangqiPositionPacket(input: {
     const plan = await planXiangqiPositionPublication(db, packet);
     if (plan.total !== input.expectedTotal || plan.packetSha256 !== input.expectedPacketSha256)
       throw new Error('Publication count or packet hash changed');
-    let seq = plan.nextSequence;
-    for (const item of plan.items) {
-      const p = item.puzzle;
+    // Multi-row statements in the same transaction: one round trip per batch
+    // instead of two per item (#1400). A batch's puzzle rows land before the
+    // receipts that reference them.
+    const operatorNote = input.operatorNote.trim();
+    for (let start = 0; start < plan.items.length; start += batchSize) {
+      const batch = plan.items.slice(start, start + batchSize);
+      const puzzles: unknown[][] = batch.map((item, i) => {
+        const p = item.puzzle;
+        return [
+          p.id,
+          p.title,
+          plan.nextSequence + start + i,
+          p.goal.type,
+          p.themes,
+          p.solution.length,
+          JSON.stringify(p),
+        ];
+      });
       await db.query(
         `INSERT INTO puzzles (id, variant, title, seq, goal_type, themes, solution_plies, data, source_kind, mined_at, position_only)
-         VALUES ($1, 'xiangqi', $2, $3, $4, $5, $6, $7::json, 'mined', now(), true)`,
-        [p.id, p.title, seq++, p.goal.type, p.themes, p.solution.length, JSON.stringify(p)],
+         VALUES ${valuesList(puzzles, (n) => `(${n[0]}, 'xiangqi', ${n[1]}, ${n[2]}, ${n[3]}, ${n[4]}, ${n[5]}, ${n[6]}::json, 'mined', now(), true)`)}`,
+        puzzles.flat(),
       );
-      const receipt =
-        packet.version === XIANGQI_POSITION_PACKET_V2_VERSION
-          ? {
-              version: packet.version,
-              source: packet.source,
-              profile: packet.profile,
-              engine: packet.engine,
-              verdict: (item as XiangqiPositionV2PublicationItem).verdict,
-              review: item.review,
-            }
-          : {
-              version: packet.version,
-              source: packet.source,
-              engine: packet.engine,
-              admissionProfile: packet.admissionProfile,
-              verificationProfile: packet.verificationProfile,
-              verify: (item as XiangqiPositionPublicationItem).verify,
-              audit: (item as XiangqiPositionPublicationItem).audit,
-              review: item.review,
-            };
-      await db.query(
-        `INSERT INTO xiangqi_position_publications
-         (puzzle_id, packet_sha256, puzzle_sha256, position_key, receipt, operator_note)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-        [
+      const receipts: unknown[][] = batch.map((item) => {
+        const p = item.puzzle;
+        return [
           p.id,
           plan.packetSha256,
           xiangqiPositionPuzzleHash(p),
           standardXiangqiPositionKey(p.initial),
-          JSON.stringify(receipt),
-          input.operatorNote.trim(),
-        ],
+          JSON.stringify(positionReceipt(packet, item)),
+          operatorNote,
+        ];
+      });
+      await db.query(
+        `INSERT INTO xiangqi_position_publications
+         (puzzle_id, packet_sha256, puzzle_sha256, position_key, receipt, operator_note)
+         VALUES ${valuesList(receipts, (n) => `(${n[0]}, ${n[1]}, ${n[2]}, ${n[3]}, ${n[4]}::jsonb, ${n[5]})`)}`,
+        receipts.flat(),
       );
     }
     return {
