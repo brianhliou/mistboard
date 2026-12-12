@@ -166,6 +166,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   // The dial in flight, until it opens or fails, so a dial replaced before
   // either is reported too.
   let pendingDial: { socket: WebSocket; url: string; dialedAt: number } | null = null;
+  let reportedFirstOpen = false;
 
   let socket: WebSocket | null = null;
   let openTimer: number | null = null;
@@ -241,6 +242,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       pendingDial = null;
       failedOpens = 0;
       clearOpenTimer();
+      recordFirstOpen(socketUrl, dialedAt);
       // An open socket needs no pending teardown, whatever armed one.
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
@@ -300,6 +302,24 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       window.clearTimeout(openTimer);
       openTimer = null;
     }
+  }
+
+  // The first socket this page opens, once per client: how long the dial took
+  // (DNS, TCP, TLS and the upgrade; a WebSocket has no resource-timing entry)
+  // and when, from navigation start, the socket came up. dnsHint says whether
+  // the page carried a dns-prefetch link (the room shell does since
+  // 2026-12-12), so the dial time can be compared with and without it. Later
+  // reconnects are not reported: the name is resolved by then.
+  function recordFirstOpen(url: string, dialedAt: number): void {
+    if (reportedFirstOpen) return;
+    reportedFirstOpen = true;
+    track('socket_opened', {
+      host: hostOf(url),
+      hostIndex,
+      dialMs: Date.now() - dialedAt,
+      sinceNavigationMs: Math.round(globalThis.performance?.now?.() ?? 0),
+      dnsHint: document.querySelector('link[rel="dns-prefetch"]') !== null,
+    });
   }
 
   // A socket that closed or timed out without ever opening. Every one is

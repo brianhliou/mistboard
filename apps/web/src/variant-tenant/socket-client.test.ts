@@ -922,7 +922,11 @@ describe('tenant socket client', () => {
     drainBackoff();
     lastSocket().open();
     expect(new Set(hostsDialed())).toEqual(new Set(['socket.example.test']));
-    expect(track).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
+    // Only the first open of the three is reported.
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === 'socket_opened')).toHaveLength(
+      1,
+    );
   });
 
   it('a single failed open redials the primary, not the fallback', () => {
@@ -932,7 +936,10 @@ describe('tenant socket client', () => {
     drainBackoff();
     lastSocket().open();
     expect(hostsDialed()).toEqual(['socket.example.test', 'socket.example.test']);
-    expect(track).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(track).mock.calls.map(([name]) => name)).toEqual([
+      'socket_connect_failed',
+      'socket_opened',
+    ]);
   });
 
   it('a later room in the same tab starts on the fallback host', () => {
@@ -1115,7 +1122,7 @@ describe('tenant socket client', () => {
     vi.mocked(track).mockClear();
     lastSocket().open();
     client.reconnectNow();
-    expect(track).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
   });
 
   it('the open timeout is disarmed by a successful open', () => {
@@ -1125,7 +1132,39 @@ describe('tenant socket client', () => {
     vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS * 2);
     expect(client.connection()).toBe('connected');
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(track).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
+  });
+
+  it('reports the first open with its dial time and whether the page carried a dns-prefetch', () => {
+    const hint = document.createElement('link');
+    hint.rel = 'dns-prefetch';
+    hint.href = 'https://socket.example.test';
+    document.head.append(hint);
+    try {
+      const { client } = makeClient({ socketUrls: HOSTS });
+      client.connect();
+      vi.advanceTimersByTime(120);
+      lastSocket().open();
+      expect(track).toHaveBeenCalledWith(
+        'socket_opened',
+        expect.objectContaining({
+          host: 'socket.example.test',
+          hostIndex: 0,
+          dialMs: 120,
+          dnsHint: true,
+        }),
+      );
+    } finally {
+      hint.remove();
+    }
+    vi.mocked(track).mockClear();
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    lastSocket().open();
+    expect(track).toHaveBeenCalledWith(
+      'socket_opened',
+      expect.objectContaining({ dnsHint: false }),
+    );
   });
 });
 
