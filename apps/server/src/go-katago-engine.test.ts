@@ -49,6 +49,14 @@ function fakeKatago(
     spawns += 1;
     nets.push(net);
     let alive = true;
+    // A real child's stdout keeps the event loop alive while a command is out
+    // (refStream). Without a stand-in, Node 22 ends the file mid-'hang' because
+    // the deadline timer is unref'd. Capped so a broken test cannot hold the run.
+    let busy: NodeJS.Timeout | undefined;
+    const setBusy = (active: boolean) => {
+      clearTimeout(busy);
+      busy = active && alive ? setTimeout(() => {}, 10_000) : undefined;
+    };
     const emit = (text: string) =>
       setImmediate(() => {
         if (alive) handlers.onData(text);
@@ -56,6 +64,7 @@ function fakeKatago(
     const die = (reason: string) => {
       if (!alive) return;
       alive = false;
+      setBusy(false);
       setImmediate(() => handlers.onExit(reason));
     };
     const answer = (command: string) => {
@@ -90,7 +99,7 @@ function fakeKatago(
         if (alive) kills += 1;
         die('killed');
       },
-      setActive() {},
+      setActive: setBusy,
     };
   };
   return {

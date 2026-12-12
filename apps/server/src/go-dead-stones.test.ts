@@ -31,6 +31,13 @@ function fakeKatago(dead: (call: number) => string) {
   let reads = 0;
   const spawner: GtpSpawner = (_net, handlers) => {
     let alive = true;
+    // A real child's stdout keeps the event loop alive while a command is out;
+    // without this stand-in Node 22 ends the file during a 'hang'. Capped at 10s.
+    let busy: NodeJS.Timeout | undefined;
+    const setBusy = (active: boolean) => {
+      clearTimeout(busy);
+      busy = active && alive ? setTimeout(() => {}, 10_000) : undefined;
+    };
     const emit = (text: string) =>
       setImmediate(() => {
         if (alive) handlers.onData(text);
@@ -51,9 +58,10 @@ function fakeKatago(dead: (call: number) => string) {
       },
       kill() {
         alive = false;
+        setBusy(false);
         setImmediate(() => handlers.onExit('killed'));
       },
-      setActive() {},
+      setActive: setBusy,
     };
   };
   return {
