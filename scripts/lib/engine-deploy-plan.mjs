@@ -179,7 +179,6 @@ export function compareEngine(base, head, run = commandOutput) {
   const files = [
     ...new Map(pages.flatMap((page) => page.files).map((file) => [file.filename, file])).values(),
   ];
-  // GitHub limits compare files to 300; never label a truncated diff complete.
   if (
     pages.some(
       (page) =>
@@ -187,7 +186,6 @@ export function compareEngine(base, head, run = commandOutput) {
         page.base !== base ||
         page.mergeBase !== base,
     ) ||
-    files.length >= 300 ||
     commits.length !== pages[0].total_commits ||
     commits.at(-1)?.sha !== head
   ) {
@@ -195,9 +193,13 @@ export function compareEngine(base, head, run = commandOutput) {
       'Engine comparison is divergent, truncated or incomplete; verify the baseline.',
     );
   }
+  // GitHub stops a compare's file list at 300. The commit list above is complete,
+  // so list every commit's own files instead: their union covers the net diff
+  // (it may also show a file changed and changed back, which only over-reports).
+  const listed = files.length >= 300 ? commitFiles(commits, run) : files;
   return {
     commits,
-    files: files.map((file) => ({
+    files: listed.map((file) => ({
       ...file,
       kind:
         file.previous_filename && engineFileKind(file.previous_filename) !== 'lab'
@@ -205,6 +207,36 @@ export function compareEngine(base, head, run = commandOutput) {
           : engineFileKind(file.filename),
     })),
   };
+}
+
+// A single commit's file list stops at 3000; past that, refuse like a truncated compare.
+const COMMIT_FILE_LIMIT = 3000;
+
+function commitFiles(commits, run) {
+  const byName = new Map();
+  for (const commit of commits) {
+    const files = run('gh', [
+      'api',
+      `repos/${ENGINE_REPO}/commits/${commit.sha}?per_page=100`,
+      '--paginate',
+      '--jq',
+      '[.files[]? | {filename, previous_filename, status}] | tojson',
+    ])
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((line) => JSON.parse(line));
+    if (!Array.isArray(files) || files.length >= COMMIT_FILE_LIMIT) {
+      throw new Error(
+        `Engine commit ${commit.sha} lists ${files.length ?? 'no'} files; its file list may be truncated, verify the baseline.`,
+      );
+    }
+    for (const file of files) {
+      const seen = byName.get(file.filename);
+      // Keep a rename's source path: a runtime file renamed into lab/ stays runtime.
+      byName.set(file.filename, seen?.previous_filename ? seen : file);
+    }
+  }
+  return [...byName.values()];
 }
 
 export function compareWorker(base, head, run = commandOutput) {
