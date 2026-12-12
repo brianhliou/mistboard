@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { GO_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
+import { GO_SPEC_ID, gameSpecForId, isPublicGameSpec } from '@mistboard/game';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
 import { goAdmits, isGoGame } from './go-access.js';
 import { goRooms } from './go-registration.js';
@@ -130,19 +130,17 @@ test('the admit rule: admin only with the flag off, everyone with it on', async 
   });
 });
 
-test('the spec stays hidden and the request gate refuses it like a disabled variant', async () => {
-  assert.equal(isPublicGameSpec(GO_SPEC_ID), false, 'go is not a public spec');
+test('kill switch: with the flag off the request gate refuses launched Go like a disabled variant', async () => {
+  assert.equal(isPublicGameSpec(GO_SPEC_ID), true, 'go is a public spec');
   await withFlag(undefined, async () => {
     const gate = gateGameSpecRequest({ gameSpecId: GO_SPEC_ID });
     assert.equal(gate.type, 'reject', JSON.stringify(gate));
     const reg = registration();
     assert.equal(reg.admitsConnection, goAdmits);
-    // Every listing surface (TV, current games, bot profiles) reads this.
     assert.equal(reg.enabled(), false);
     // The lobby exists (#1231) but its route admits on enabled() alone, so
     // nobody, admin included, posts a Go seek while the flag is off.
     assert.equal(reg.lobby?.supportsRated, true);
-    // Correspondence is open to admins (go-correspondence.test.ts).
     assert.equal(typeof reg.createCorrespondenceGameForSeek, 'function');
   });
 });
@@ -407,17 +405,27 @@ test('real-time seeks and challenges: shut with the flag off, admin included; op
     else process.env.MISTBOARD_RATED_ENABLED = before;
   }
   // A correspondence seek and a correspondence friend challenge share this
-  // check: Go is restricted (role gated), never on the public eligible list.
-  assert.equal(CORRESPONDENCE_ELIGIBLE_SPECS.has(GO_SPEC_ID), false);
-  assert.equal(CORRESPONDENCE_RESTRICTED_SPECS.has(GO_SPEC_ID), true);
+  // check: launched Go is on the public eligible list, not the role-gated one.
+  assert.equal(CORRESPONDENCE_ELIGIBLE_SPECS.has(GO_SPEC_ID), true);
+  assert.equal(CORRESPONDENCE_RESTRICTED_SPECS.has(GO_SPEC_ID), false);
   assert.equal(
-    CORRESPONDENCE_ELIGIBLE_SPECS.has('xiangqi'),
+    CORRESPONDENCE_RESTRICTED_SPECS.has('ffq-banqi'),
     true,
-    'planted: a public variant takes seeks',
+    'planted: a hidden variant stays role gated',
   );
 });
 
-test('listings: every list helper drops a Go game while its spec is hidden', async () => {
+test('listings: launched Go is listed; every list helper drops it when its spec is hidden', async (t) => {
+  assert.equal(isUnlistedPlaytestGame({ roomId: 'go_listed', variant: GO_SPEC_ID }), false);
+  assert.doesNotMatch(notHiddenPlaytestGame('g'), /'go'/);
+
+  // Planted: the same helpers with the spec put back to hidden.
+  const spec = gameSpecForId(GO_SPEC_ID) as { publicSurface: string };
+  const surface = spec.publicSurface;
+  spec.publicSurface = 'hidden';
+  t.after(() => {
+    spec.publicSurface = surface;
+  });
   const go = { roomId: 'go_listed', variant: GO_SPEC_ID };
   const xiangqi = { roomId: 'xq_listed', variant: 'xiangqi' };
   assert.equal(isGoGame(go), true);

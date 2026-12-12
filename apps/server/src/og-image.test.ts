@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { ADMIN_ONLY_STUDY_SPEC_IDS, type GameSpecId } from '@mistboard/game';
 import { ARTICLE_META } from './article-meta.js';
 import {
   fitStudyTitleLines,
@@ -1024,12 +1025,30 @@ test('a game card without a board names its own game', () => {
   }
 });
 
-// Go is admin-only until its launch (#1231): its study has no share card, and
-// neither does any other chapter of a study that holds a Go chapter.
-test('a study with an admin-only chapter gets no share card', () => {
+/** Puts Go back on the admin-only study list for one test, as before its launch. */
+function regateGoStudies(t: { after(fn: () => void): void }) {
+  const list = ADMIN_ONLY_STUDY_SPEC_IDS as GameSpecId[];
+  list.push('go');
+  t.after(() => {
+    list.splice(list.indexOf('go'), 1);
+  });
+}
+
+// Go studies left the admin-only list at launch (#1231). The gate itself still
+// works for an id put back on it: no share card for its study, nor for any other
+// chapter of a study that holds one.
+test('a study with an admin-only chapter gets no share card', (t) => {
   const xiangqi = { id: 'x', ordinal: 0, variant: 'xiangqi' };
   const go = { id: 'g', ordinal: 1, variant: 'go' };
   assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi] })?.id, 'x');
+  // Only a xiangqi chapter has a card, so the launched study shows that one.
+  assert.equal(
+    studyOgChapter({ visibility: 'public', chapters: [xiangqi, go] })?.id,
+    'x',
+    'launched',
+  );
+
+  regateGoStudies(t);
   assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }), null);
   assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }, 'g'), null);
   assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi, go] }, 'x'), null);

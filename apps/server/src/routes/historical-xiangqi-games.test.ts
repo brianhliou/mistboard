@@ -355,6 +355,7 @@ test('searchable variants are the launched channels in the canonical shelf order
     'CHINESE_CHECKERS',
     'XIANGQI_MAHJONG',
     'MAHJONG',
+    'GO',
     'GOMOKU',
   ];
   const saved = flags.map((flag) => process.env[`MISTBOARD_${flag}_ENABLED`]);

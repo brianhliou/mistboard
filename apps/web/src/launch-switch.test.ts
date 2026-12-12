@@ -201,21 +201,22 @@ async function goListedOnWeb() {
   };
 }
 
-it('Go is admin only: hidden everywhere on the web, even with its flag on (#1231)', async () => {
+it('Go is launched: public, rated, on the shelf and correspondence-eligible (#1231)', async () => {
   vi.stubEnv('VITE_GO_ENABLED', 'true');
   const game = await import('@mistboard/game');
   expect(game.gameSpecForId('go')).toMatchObject({
-    publicSurface: 'hidden',
+    publicSurface: 'casual',
     runtimeStatus: 'live',
     rated: true,
   });
   expect(game.isCorrespondenceRatedSpec('go')).toBe(true);
-  expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).not.toContain('go');
-  expect(game.ADMIN_ONLY_STUDY_SPEC_IDS).toContain('go');
+  expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('go');
+  expect(game.ADMIN_ONLY_STUDY_SPEC_IDS).not.toContain('go');
   const listed = await goListedOnWeb();
-  expect(listed).toEqual(everyValue(listed, false));
+  expect(listed).toEqual(everyValue(listed, true));
   const flair = await import('./flair.js');
-  expect(flair.isFlairKey('variant-go')).toBe(false);
+  expect(flair.isFlairKey('variant-go')).toBe(true);
+  expect(flair.flairOfferedInPicker('variant-go')).toBe(true);
   vi.unstubAllEnvs();
 });
 
