@@ -26,13 +26,16 @@ import {
   renderGoBoardSvg,
 } from '@mistboard/board-render';
 import {
+  applyGoRoomMove,
   formatGoPoint,
   GO_ROOM_SIZE,
   GO_SPEC_ID,
   type GoColor,
   type GoPlayerView,
   type GoRoomMove,
+  type GoRoomState,
   type GoState,
+  getGoPlayerView,
   goGameFromWire,
   isGoColor,
   isGoRoomMove,
@@ -73,6 +76,18 @@ let panel: HTMLElement | null = null;
 // a moment after that, so a click aimed at one marking never lands on the next.
 let marking: { key: string; changedAt: number } | null = null;
 const MARKING_SETTLE_MS = 1_000;
+// The player's own stone, shown as played from the moment it is placed (a tap,
+// or Confirm on a phone), not one network round trip later when the server
+// echoes it (270 ms and more on prod, the board frozen meanwhile). The kernel
+// the server uses plays it on the full history (captures, suicide, superko).
+// Drawn over the server's view while that view is still the position it was
+// played on, the game is on and the socket is up; the echo (a new position), a
+// refusal, a clock that fell, a dropped socket or OWN_MOVE_TIMEOUT_MS without
+// an answer puts the server's board back.
+let ownMove: { key: string; view: GoView; timer: ReturnType<typeof setTimeout> } | null = null;
+// A server that never answers a move (one it refuses without a notice) gets
+// its own board back after this long.
+export const OWN_MOVE_TIMEOUT_MS = 5000;
 
 function oppositeColor(color: GoColor): GoColor {
   return color === 'black' ? 'white' : 'black';
@@ -86,6 +101,56 @@ function kernelFor(view: GoView): GoState | null {
   const key = viewPositionKey(view);
   if (kernel?.key !== key) kernel = { key, game: goGameFromWire(view.game) };
   return kernel.game;
+}
+
+/** The view after the player's own stone, as the kernel plays it; null for a
+ *  stone it refuses. */
+function viewAfterOwnMove(view: GoView, game: GoState, point: number): GoView | null {
+  const { game: _wire, perspective, spectator, legalPoints: _legal, score: _score, ...rest } = view;
+  const room: GoRoomState = { ...rest, go: game };
+  const next = applyGoRoomMove(room, { type: 'place', point });
+  return next === room ? null : getGoPlayerView(next, perspective, spectator);
+}
+
+function dropOwnMove(): void {
+  if (ownMove) clearTimeout(ownMove.timer);
+  ownMove = null;
+}
+
+/** The own move still waiting on the server, or null (dropping it) once the
+ *  server's view moved on, the game stopped or the socket went. */
+function pendingOwnMove(): typeof ownMove {
+  if (!ownMove) return null;
+  const view = core?.state.view;
+  if (
+    !view ||
+    viewPositionKey(view) !== ownMove.key ||
+    view.status.type !== 'playing' ||
+    core?.connection() !== 'connected'
+  ) {
+    dropOwnMove();
+    return null;
+  }
+  return ownMove;
+}
+
+/** Send the stone and show it played at once; a send the socket refuses shows nothing. */
+function playOwnMove(view: GoView, game: GoState, point: number): void {
+  if (!core) return;
+  dropOwnMove();
+  if (!core.send({ type: 'move', to: formatGoPoint(point, GO_ROOM_SIZE) })) return;
+  const after = viewAfterOwnMove(view, game, point);
+  if (!after) return;
+  const key = viewPositionKey(view);
+  ownMove = {
+    key,
+    view: after,
+    timer: setTimeout(() => {
+      if (ownMove?.key !== key) return;
+      dropOwnMove();
+      core?.renderAll();
+    }, OWN_MOVE_TIMEOUT_MS),
+  };
 }
 
 function inScoring(view: GoView | null): boolean {
@@ -186,7 +251,8 @@ function showBubble(point: number, reason: GoForbiddenReason): void {
 
 function step(event: GoInputEvent): void {
   const view = core?.state.view;
-  if (!core || !view) return;
+  // The board takes nothing while the player's own stone waits on the server.
+  if (!core || !view || pendingOwnMove()) return;
   const game = kernelFor(view);
   if (!game) return;
   if (event.type === 'tap' || event.type === 'confirm' || event.type === 'cancel') clearBubble();
@@ -195,7 +261,7 @@ function step(event: GoInputEvent): void {
   input = next.state;
   const effect = next.effect;
   if (effect?.type === 'play') {
-    core.send({ type: 'move', to: formatGoPoint(effect.point, GO_ROOM_SIZE) });
+    playOwnMove(view, game, effect.point);
   } else if (effect?.type === 'set-dead' && event.type === 'tap' && event.point !== null) {
     // The server toggles the whole group through the tapped stone.
     core.send({
@@ -209,7 +275,7 @@ function step(event: GoInputEvent): void {
 }
 
 function sendAction(action: 'pass' | 'accept' | 'resume'): void {
-  if (!core || !canActLive()) return;
+  if (!core || !canActLive() || pendingOwnMove()) return;
   clearBubble();
   input = createGoInputState(input.mode);
   // An accept names the marking on screen; the server refuses it if the other
@@ -385,7 +451,12 @@ function gameActions(): TenantGameActions | null {
   if (!seated) return null;
   const { view, seat } = seated;
   if (inScoring(view)) return { kind: 'panel', elements: [scoringPanel(view, seat)] };
-  const myTurn = canActLive() && view.status.type === 'playing' && view.status.turn === seat;
+  // Not while the player's own stone waits on the server: it is shown played.
+  const myTurn =
+    canActLive() &&
+    !pendingOwnMove() &&
+    view.status.type === 'playing' &&
+    view.status.turn === seat;
   // The board resets the input on a new position after this row is built, so
   // a ghost from an older position is not offered here.
   if (input.ghost !== null && myTurn && positionKey === viewPositionKey(view)) {
@@ -505,6 +576,11 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
     if (typeof frame.pveEngineId === 'string') pveEngineId = frame.pveEngineId;
   },
   onServerMessage: (message) => {
+    // The referee refused a move: the stone shown at once comes off again.
+    if ((message.type === 'go-forbidden' || message.type === 'move-rejected') && ownMove) {
+      dropOwnMove();
+      core?.renderAll();
+    }
     if (message.type !== 'go-forbidden' || typeof message.point !== 'string') return;
     const reason = message.reason;
     if (reason !== 'ko' && reason !== 'superko' && reason !== 'suicide') return;
@@ -520,6 +596,7 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
     input = createGoInputState(input.mode);
     positionKey = '';
     kernel = null;
+    dropOwnMove();
     clearBubble();
     panelObserver?.disconnect();
     panelObserver = null;
@@ -540,6 +617,14 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
     refs.board.setAttribute('aria-label', t('live.goBoard'));
     if (!view) {
       refs.board.innerHTML = '';
+      return;
+    }
+    // The player's own stone, placed and not yet answered, stands played on
+    // the live board, which takes no input until the answer.
+    const own = core?.replay.isLive() ? pendingOwnMove() : null;
+    if (own) {
+      refs.board.innerHTML = boardHtml(own.view, false);
+      positionBubble();
       return;
     }
     const key = viewPositionKey(view);

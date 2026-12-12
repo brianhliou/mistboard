@@ -263,13 +263,53 @@ describe('custom time in the Play a game window', () => {
     expect(custom().hidden).toBe(true);
   });
 
-  it.each(['dark-chess', 'dark-xiangqi'])('is not offered in a Fog room (%s)', (gameSpecId) => {
-    vi.stubEnv('VITE_DARK_XIANGQI_ENABLED', 'true');
-    for (const mode of ['pve', 'pvp'] as const) {
-      open(mode, { initialGameSpecId: gameSpecId as 'dark-chess' });
-      expect(custom().hidden, mode).toBe(true);
-    }
-  });
+  // Decided 2026-12-12: Fog takes Custom too. A friend game has the full range;
+  // a bot game never goes below the Fog bots' floor of 5+5 (#283), which the
+  // server also refuses.
+  it.each(['dark-chess', 'dark-xiangqi'])(
+    'is offered for a Fog friend game with the full range (%s)',
+    async (gameSpecId) => {
+      vi.stubEnv('VITE_DARK_XIANGQI_ENABLED', 'true');
+      open('pvp', { initialGameSpecId: gameSpecId as 'dark-chess' });
+      expect(custom().hidden).toBe(false);
+      custom().click();
+      expect(sliders().hidden).toBe(false);
+      expect(inputs().map((input) => input.min)).toEqual(['0', '0']);
+      slide(0.5, 0);
+      expect(await start()).toMatchObject({
+        mode: 'pvp',
+        rated: false,
+        timeControl: { initialMs: 30_000, incrementMs: 0 },
+      });
+    },
+  );
+
+  it.each(['dark-chess', 'dark-xiangqi'])(
+    'is offered for a Fog bot game, held at 5 minutes and 5 s a move (%s)',
+    async (gameSpecId) => {
+      vi.stubEnv('VITE_DARK_XIANGQI_ENABLED', 'true');
+      open('pve', { initialGameSpecId: gameSpecId as 'dark-chess' });
+      expect(custom().hidden).toBe(false);
+      custom().click();
+      expect(sliders().hidden).toBe(false);
+      const [minutes, seconds] = inputs();
+      expect(minutes.min).toBe(String(CUSTOM_INITIAL_STEPS_MS.indexOf(300_000)));
+      expect(seconds.min).toBe(String(CUSTOM_INCREMENT_STEPS_MS.indexOf(5_000)));
+      // A pace under the floor, set from outside the thumb's travel, reads as the floor.
+      minutes.value = '0';
+      minutes.dispatchEvent(new Event('input', { bubbles: true }));
+      seconds.value = '0';
+      seconds.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(minutes.getAttribute('aria-valuetext')).toMatch(/^5, /);
+      expect(seconds.getAttribute('aria-valuetext')).toMatch(/^5, /);
+      slide(45, 15);
+      expect(await start()).toMatchObject({
+        mode: 'pve',
+        rated: false,
+        timeControl: { initialMs: 2_700_000, incrementMs: 15_000 },
+      });
+    },
+  );
 
   it('gives way to the presets on Rated and comes back on Casual', async () => {
     open('pvp');

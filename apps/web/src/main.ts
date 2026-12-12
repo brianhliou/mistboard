@@ -348,7 +348,13 @@ const wantsPuzzleDashboard = path === '/puzzles/dashboard';
 const wantsPuzzles = path === '/puzzles' || page === 'puzzles' || puzzleId !== null;
 // Behind the correspondence build flag (soft launch). The nav bell + this
 // dashboard share the gate; the route is invisible until the flag is on.
-const wantsCorrespondence = correspondenceEnabled() && path === '/correspondence';
+// Locale-prefixed too (#1359): localeFromPath() lands /zh-hans/correspondence
+// on the Chinese page.
+const wantsCorrespondence =
+  correspondenceEnabled() &&
+  (path === '/correspondence' ||
+    path === '/zh-hans/correspondence' ||
+    path === '/zh-hant/correspondence');
 // The challenge landing page (/challenge/:id) rides the correspondence flag:
 // challenges are correspondence seeks, so the surface is invisible until it is on.
 const challengeId =
@@ -367,6 +373,8 @@ const wantsOps = path === '/ops' || path === '/metrics' || path === '/readouts';
 // Title verification: player-facing request form. Linked from profile copy,
 // no nav entry.
 const wantsVerifyTitle = path === '/verify-title';
+// Player report form (/report?username=...), reached from a profile's More menu.
+const wantsReportPlayer = path === '/report';
 // Streamers directory: /streamer (public list). Basic empty-state scaffold for
 // now (apps/web/src/streamer.ts), linked from the Watch nav.
 const wantsStreamer = path === '/streamer';
@@ -381,6 +389,9 @@ const coachHandle = coachMatch?.[1] ? decodeURIComponent(coachMatch[1]) : null;
 // Unlisted admin review queue for title requests. No nav entry; admin-gated by
 // /api/admin/titles (open in local dev). Direct-URL only.
 const wantsTitlesAdmin = path === '/titles';
+// Unlisted admin review queue for player reports. No nav entry; admin-gated by
+// /api/admin/reports (open in local dev). Direct-URL only.
+const wantsReportsAdmin = path === '/reports';
 // Unlisted admin engine tracker. No nav entry; admin-gated by /api/admin/engines
 // (open in local dev). Direct-URL only.
 const wantsEngines = path === '/engines';
@@ -634,6 +645,11 @@ if (replaySample) {
   void mountOrReport(() =>
     import('./verify-title.js').then(({ mountVerifyTitle }) => mountVerifyTitle(appRoot)),
   );
+} else if (wantsReportPlayer) {
+  setTitleKey('report.heading');
+  void mountOrReport(() =>
+    import('./report-player.js').then(({ mountReportPlayer }) => mountReportPlayer(appRoot)),
+  );
 } else if (wantsStreamer) {
   setTitleKey('streamer.heading');
   void mountOrReport(() =>
@@ -657,6 +673,11 @@ if (replaySample) {
   setTitle('Title verification');
   void mountOrReport(() =>
     import('./titles-admin.js').then(({ mountTitlesAdmin }) => mountTitlesAdmin(appRoot)),
+  );
+} else if (wantsReportsAdmin) {
+  setTitle('Player reports');
+  void mountOrReport(() =>
+    import('./reports-admin.js').then(({ mountReportsAdmin }) => mountReportsAdmin(appRoot)),
   );
 } else if (wantsAccountsAdmin) {
   setTitle('Accounts');
@@ -730,7 +751,7 @@ if (replaySample) {
     import('./inbox.js').then(({ mountInbox }) => mountInbox(appRoot, inboxHandle)),
   );
 } else if (wantsCorrespondence) {
-  setTitle('Correspondence');
+  setTitleKey('correspondence.heading');
   void mountOrReport(() =>
     import('./correspondence.js').then(({ mountCorrespondence }) => mountCorrespondence(appRoot)),
   );

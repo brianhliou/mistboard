@@ -150,6 +150,16 @@ const ENGINE_MIN_INCREMENT_MS: Readonly<Partial<Record<GameSpecId, number>>> = {
   [DARK_XIANGQI_SPEC_ID]: 5_000,
 };
 
+// The smallest starting clock an engine game on a floored spec may run at.
+// Every preset whose increment clears the floor above already starts at 5
+// minutes or more, so this binds only a custom pace (#1375): decided
+// 2026-12-12, a Fog bot game takes Custom time but never below 5+5, the pace
+// the floor was first pinned to. Human Fog games keep the full custom range.
+const ENGINE_MIN_INITIAL_MS: Readonly<Partial<Record<GameSpecId, number>>> = {
+  [DARK_CHESS_SPEC_ID]: 300_000,
+  [DARK_XIANGQI_SPEC_ID]: 300_000,
+};
+
 /** Every spec whose engine carries an increment floor. Exported so
  *  conformance tests can assert each still offers a pace that clears it. */
 export const ENGINE_FLOORED_GAME_SPEC_IDS: readonly GameSpecId[] = Object.keys(
@@ -256,17 +266,25 @@ export function engineMinIncrementMs(gameSpecId: GameSpecId | string): number {
   return ENGINE_MIN_INCREMENT_MS[gameSpecId as GameSpecId] ?? 0;
 }
 
+/** The smallest starting clock an engine game on this spec may run at (0 = any). */
+export function engineMinInitialMs(gameSpecId: GameSpecId | string): number {
+  return ENGINE_MIN_INITIAL_MS[gameSpecId as GameSpecId] ?? 0;
+}
+
 /**
  * Whether an engine game for this spec may run at this pace. Unfloored specs
  * accept anything (their own variant allowlist still applies); a floored spec
- * accepts any pace whose increment clears the floor. Correspondence is out of
- * scope — no engine plays it.
+ * accepts any pace whose increment and starting clock clear its floors.
+ * Correspondence is out of scope — no engine plays it.
  */
 export function isAllowedEngineTimeControl(
   gameSpecId: GameSpecId | string,
-  tc: Pick<RoomTimeControl, 'incrementMs'>,
+  tc: Pick<RoomTimeControl, 'initialMs' | 'incrementMs'>,
 ): boolean {
-  return tc.incrementMs >= engineMinIncrementMs(gameSpecId);
+  return (
+    tc.incrementMs >= engineMinIncrementMs(gameSpecId) &&
+    tc.initialMs >= engineMinInitialMs(gameSpecId)
+  );
 }
 
 export function findTimeControl(

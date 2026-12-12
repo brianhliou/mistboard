@@ -487,23 +487,65 @@ test('a fog PvE create that names no side seats the human as White', async () =>
   assert.deepEqual(engineSeats, ['black', 'white']);
 });
 
-test('fog chess rooms refuse a custom pace for bot and friend rooms alike (#1375)', async () => {
-  for (const mode of ['pve', 'pvp']) {
+// Custom time (#1375), decided 2026-12-12: a casual Fog Chess game takes any
+// pace in the room clock range, and a bot game any custom pace at or above the
+// engine floor of 5 minutes and 5 s a move (#283).
+test('fog chess rooms take a custom pace, a bot game only at or above 5+5 (#1375)', async () => {
+  const startedPaces: (RoomTimeControl | undefined)[] = [];
+  const base = createContext({
+    createRoom: async (mode, _variant, _engineId, timeControl) => {
+      startedPaces.push(timeControl);
+      return roomFixture({ id: 'custom-room', mode, timeControl });
+    },
+  });
+  const ctx: HttpApiContext = { ...base, databaseRequired: false };
+  const create = async (mode: 'pve' | 'pvp', timeControl: RoomTimeControl) => {
     const response = captureResponse();
     const handled = await tryHandle(
-      createContext(),
-      jsonPost({
-        mode,
-        variant: 'dark-chess',
-        timeControl: { initialMs: 2_700_000, incrementMs: 15_000 },
-      }),
+      ctx,
+      jsonPost({ mode, variant: 'dark-chess', rated: false, timeControl }),
       response,
       '/api/rooms',
     );
     assert.equal(handled, true);
-    assert.equal(response.status, 400, mode);
-    assert.deepEqual(JSON.parse(response.body), { error: 'time_control_unsupported' }, mode);
+    return response;
+  };
+
+  // A friend game: no floor, anywhere in the room clock range.
+  for (const timeControl of [
+    { initialMs: 30_000, incrementMs: 0 },
+    { initialMs: 2_700_000, incrementMs: 15_000 },
+  ]) {
+    const response = await create('pvp', timeControl);
+    assert.equal(response.status, 201, JSON.stringify(timeControl));
   }
+
+  // A bot game under 5 minutes or under 5 s a move is refused before a room exists.
+  for (const timeControl of [
+    { initialMs: 240_000, incrementMs: 10_000 },
+    { initialMs: 1_200_000, incrementMs: 3_000 },
+    { initialMs: 30_000, incrementMs: 0 },
+  ]) {
+    const response = await create('pve', timeControl);
+    assert.equal(response.status, 400, JSON.stringify(timeControl));
+    assert.deepEqual(JSON.parse(response.body), { error: 'engine_time_control_unsupported' });
+  }
+
+  // At or above the floor it starts, at exactly the pace asked for.
+  for (const timeControl of [
+    { initialMs: 300_000, incrementMs: 8_000 },
+    { initialMs: 2_700_000, incrementMs: 15_000 },
+  ]) {
+    const response = await create('pve', timeControl);
+    assert.equal(response.status, 201, JSON.stringify(timeControl));
+  }
+
+  assert.deepEqual(startedPaces, [
+    { initialMs: 30_000, incrementMs: 0 },
+    { initialMs: 2_700_000, incrementMs: 15_000 },
+    { initialMs: 300_000, incrementMs: 8_000 },
+    { initialMs: 2_700_000, incrementMs: 15_000 },
+  ]);
 });
 
 test('room creation rejects a fog chess bot game at a pace the engine cannot honor', async () => {

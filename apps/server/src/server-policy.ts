@@ -597,6 +597,9 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/following'),
   exact('/notifications'),
   exact('/correspondence'),
+  // #1359: the page's copy is in the zh catalogs, so it answers in both scripts.
+  exact('/zh-hans/correspondence'),
+  exact('/zh-hant/correspondence'),
   prefix('/challenge/'),
   exact('/player'),
   exact('/player/rating-stats'),
@@ -613,6 +616,8 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/metrics'),
   exact('/verify-title'),
   exact('/titles'),
+  exact('/report'),
+  exact('/reports'),
   // Coach directory: /coach (list), /coach/edit (own editor), /coach/:handle
   // (public detail). All three are SPA client routes (apps/web/src/coach.ts).
   exact('/coach'),
@@ -805,12 +810,16 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/following' ||
     normalized === '/notifications' ||
     normalized === '/correspondence' ||
+    normalized === '/zh-hans/correspondence' ||
+    normalized === '/zh-hant/correspondence' ||
     normalized.startsWith('/challenge/') ||
     // Utility pages with nothing to find in search: the connection-lag
     // diagnostic and the title-verification form. They served the homepage
     // title until 2026-10-24, and Bing filed them as duplicates of it.
     normalized === '/lag' ||
     normalized === '/verify-title' ||
+    // The player report form: signed-in only, and empty without a player.
+    normalized === '/report' ||
     // Unlisted since 2026-11-25: the rating distribution stays reachable by
     // URL, but nothing links it and search should drop it.
     normalized === '/player/rating-stats' ||
@@ -832,6 +841,7 @@ export function isNoFollowRoute(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   return (
     normalized === '/titles' ||
+    normalized === '/reports' ||
     normalized === '/engines' ||
     /^\/engine\/[^/]+$/.test(normalized) ||
     normalized === '/accounts' ||

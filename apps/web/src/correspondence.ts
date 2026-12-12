@@ -52,6 +52,7 @@ import {
   type HostDeepLink,
   type HostInfo,
   hostDeepLinkGame,
+  hostDeepLinkPath,
   hostRefusalText,
   parseHostDeepLink,
   startHostGame,
@@ -1245,16 +1246,23 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   intro.append(buildHostPhoto(), text);
   panel.append(intro);
 
+  // The server's list is what the host plays; drop anything this build does not
+  // offer, in the canonical shelf order Post a seek and Play a game use.
+  const specIds = hostCardSpecIds(info);
   // A linked game the host does not offer is ignored: the card is as it was.
-  const linkedGame = hostDeepLinkGame(options.preselect, hostCardSpecIds(info));
+  const linkedGame = hostDeepLinkGame(options.preselect, specIds);
   if (!info.signedIn) {
+    // Signing in here asks for the host (#1355): the way back is the ?play=host
+    // link with the game the form would start on, so the signed-in draw reopens
+    // the host form as the deep link does, inline or after a full-page sign-in.
+    const resumePath = hostDeepLinkPath(linkedGame ?? specIds[0] ?? null);
     const signIn = document.createElement('a');
     signIn.className = 'correspondence-btn correspondence-host-signin';
-    signIn.href = loginHrefForCurrentPage();
+    signIn.href = loginHrefWithReferrer(resumePath);
     signIn.textContent = linkedGame
       ? t('correspondence.hostSignInVariant', { variant: variantDisplayLabel(linkedGame) })
       : t('correspondence.hostSignIn');
-    signInOnThisPage(signIn);
+    signInOnThisPage(signIn, () => history.replaceState(history.state, '', resumePath));
     panel.append(signIn);
     return panel;
   }
@@ -1266,9 +1274,6 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     return panel;
   }
 
-  // The server's list is what the host plays; drop anything this build does not
-  // offer, in the canonical shelf order Post a seek and Play a game use.
-  const specIds = hostCardSpecIds(info);
   const status = document.createElement('p');
   status.className = 'correspondence-form-status';
   status.setAttribute('role', 'status');

@@ -1,4 +1,4 @@
-import { GO_DEFAULT_KOMI, isPublicGameSpec } from '@mistboard/game';
+import { GO_DEFAULT_KOMI } from '@mistboard/game';
 import {
   GO_CAPTURE_AFTER_SVG,
   GO_CAPTURE_BEFORE_SVG,
@@ -23,9 +23,7 @@ export const goArticle: Article = {
   summary:
     'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.',
   showSummaryOnPage: false,
-  // A draft is a 404 in production. It publishes with the launch switch; set the
-  // date below to the launch day in the same commit.
-  status: isPublicGameSpec('go') ? 'published' : 'draft',
+  status: 'published',
   publishedAt: '2026-12-12',
   audience: 'Players learning Go on Mistboard.',
   thumbnail: { kind: 'svg', svg: GO_CAPTURE_BEFORE_SVG },

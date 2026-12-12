@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { broadcastRecordsCredit, xiangqiBroadcastRoundStart } from '@mistboard/game';
 import { clientIpForRateLimit, createAuthRateLimiter } from '../auth-rate-limit.js';
+import { observeBackgroundJob } from '../obs.js';
 import * as persistence from './../persistence.js';
 import { cachedPlayers } from '../player-pages.js';
 import { playerPuzzleCount } from '../puzzle-store.js';
@@ -658,10 +659,14 @@ function boardEvaluation(
 
 // Live counts on a card may trail by up to 15s; a board page and its stream
 // read the boards directly, so nothing a viewer watches is stale.
-const cachedXiangqiBroadcastIndex = staleWhileRevalidate(() => xiangqiBroadcastIndexForApi(), {
-  freshMs: 15_000,
-  staleMs: 10 * 60_000,
-});
+const cachedXiangqiBroadcastIndex = staleWhileRevalidate(
+  () =>
+    observeBackgroundJob('xiangqi_broadcast_index_refresh', () => xiangqiBroadcastIndexForApi()),
+  {
+    freshMs: 15_000,
+    staleMs: 10 * 60_000,
+  },
+);
 
 /** `?view=home`: only what the homepage's broadcast cards read
  *  (apps/web/src/landing-event-banners.ts BroadcastTourSummary). The full index

@@ -240,16 +240,16 @@ test('surfaces show no correspondence ladder while rated correspondence is held'
 });
 
 test('launched Gomoku has a public pool and every live lobby pace has its own bucket', () => {
-  // The one private pool is hidden Go (#1231); every other rated pool, Gomoku's
-  // and Chinese checkers' included, is public.
-  const hidden = ['go'];
-  assert.deepEqual(PRIVATE_RATING_POOLS, hidden);
+  // No pool is private since Go launched (#1231); every rated pool, Gomoku's,
+  // Chinese checkers' and Go's included, is public.
+  assert.deepEqual(PRIVATE_RATING_POOLS, []);
   assert.equal(isPublicRatingPool('gomoku'), true);
   assert.equal(parseRatingVariant('gomoku'), 'gomoku');
   assert.equal(parseRatingVariant('chinese_checkers'), 'chinese_checkers');
-  assert.equal(publicRatingPoolSql('r.variant'), "r.variant NOT IN ('go')");
+  assert.equal(parseRatingVariant('go'), 'go');
+  assert.equal(publicRatingPoolSql('r.variant'), 'TRUE');
   for (const pool of RATED_POOL_BASES) {
-    assert.equal(isPublicRatingPool(pool), !hidden.includes(pool), pool);
+    assert.equal(isPublicRatingPool(pool), true, pool);
   }
   for (const [initialMs, incrementMs, timeClass] of [
     [60_000, 1_000, 'bullet'],

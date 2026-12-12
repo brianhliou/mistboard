@@ -18,6 +18,7 @@ import { resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
 import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
+import { engineRetryDelayMs, writeEngineEvent } from './engine-write-backoff.js';
 import {
   GOMOKU_ANALYSIS_HASH_BYTES,
   type GomokuAnalysisOptions,
@@ -195,6 +196,7 @@ export function scheduleGomokuEngineMove(
 ): void {
   const seat = engineSeat(room);
   if (room.engineTimer || thinking.has(room) || seat === null || !engineToMove(room, seat)) return;
+  // At once, unless the bot's last move write failed: then it backs off (#1396).
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playGomokuEngineMoveIfReady(ctx, room, provider).catch((error: Error) => {
@@ -206,7 +208,7 @@ export function scheduleGomokuEngineMove(
         error: engineErrorText(error),
       });
     });
-  }, 0);
+  }, engineRetryDelayMs(room));
   room.engineTimer.unref();
 }
 
@@ -378,7 +380,7 @@ export async function playGomokuEngineMoveIfReady(
       }),
       ...replyPacePayload(pace),
     });
-    const seq = await ctx.appendEvent(room, event);
+    const seq = await writeEngineEvent(room, () => ctx.appendEvent(room, event));
     if (seq >= 0) ctx.broadcastEventAppended(room, event, seq);
   } finally {
     thinking.delete(room);

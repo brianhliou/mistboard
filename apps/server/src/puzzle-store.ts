@@ -38,6 +38,7 @@ import {
   seedPuzzleContentHash,
 } from '@mistboard/game/puzzle-seed';
 import type pg from 'pg';
+import { observeBackgroundJob } from './obs.js';
 import { getPool, isInitialized, withTransaction } from './persistence-db.js';
 
 export type StoredPuzzle = JunglePuzzle | XiangqiPuzzle;
@@ -295,7 +296,7 @@ export async function getPuzzleStore(): Promise<PuzzleStoreSnapshot> {
   const current = snapshot?.source === 'database' ? snapshot : null;
   if (current && Date.now() - snapshotLoadedAt < SNAPSHOT_TTL_MS) return current;
   if (!inFlight) {
-    inFlight = loadFromDatabase().finally(() => {
+    inFlight = observeBackgroundJob('puzzle_snapshot_load', loadFromDatabase).finally(() => {
       inFlight = null;
     });
   }

@@ -139,9 +139,9 @@ export function gomokuEnabled(): boolean {
   return process.env.MISTBOARD_GOMOKU_ENABLED === 'true';
 }
 
-// Go 9x9 (#1231) runtime switch, off by default and off in prod while Go is
-// admin only: only admins are admitted (go-access.ts). Listings, ratings and TV
-// derive from publicSurface alone. The public launch turns both on together.
+// Go 9x9 (#1231) runtime kill switch, off by default. The spec is public, so
+// listings, ratings and TV derive from publicSurface alone; this must be on in
+// prod for anyone to play. Off, only admins are admitted (go-access.ts).
 export function goEnabled(): boolean {
   return process.env.MISTBOARD_GO_ENABLED === 'true';
 }
