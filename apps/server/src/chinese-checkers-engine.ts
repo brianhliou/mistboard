@@ -25,6 +25,7 @@ import {
   replyPace,
 } from './engine-reply-pacing.js';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
+import { engineRetryDelayMs, writeEngineEvent } from './engine-write-backoff.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
 
@@ -118,6 +119,7 @@ export function scheduleChineseCheckersEngineMove(
 ): void {
   const seat = engineSeat(room);
   if (room.engineTimer || thinking.has(room) || seat === null || !engineToMove(room, seat)) return;
+  // At once, unless the bot's last move write failed: then it backs off (#1396).
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playChineseCheckersEngineMoveIfReady(ctx, room, provider, pacer).catch((error: Error) => {
@@ -129,7 +131,7 @@ export function scheduleChineseCheckersEngineMove(
         error: engineErrorText(error),
       });
     });
-  }, 0);
+  }, engineRetryDelayMs(room));
   room.engineTimer.unref();
 }
 
@@ -212,7 +214,7 @@ export async function playChineseCheckersEngineMoveIfReady(
         ply: state.ply,
         error: failure,
       });
-    const seq = await ctx.appendEvent(room, event);
+    const seq = await writeEngineEvent(room, () => ctx.appendEvent(room, event));
     if (seq >= 0) ctx.broadcastEventAppended(room, event, seq);
   } finally {
     thinking.delete(room);
