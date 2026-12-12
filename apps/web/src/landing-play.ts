@@ -12,7 +12,6 @@ import {
   DEFAULT_DAYS_PER_MOVE,
   DUCK_XIANGQI_SPEC_ID,
   defaultEngineTimeControl,
-  engineMinIncrementMs,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
@@ -20,6 +19,7 @@ import {
   GOMOKU_SPEC_ID,
   gameSpecForId,
   isAllowedEngineTimeControl,
+  isCustomLivePace,
   JIEQI_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
@@ -311,12 +311,13 @@ export function allowedTimePresetIds(
 }
 // Whether an online seek in this variant may carry a custom clock (#1398), as
 // the server's lobbyTakesCustomPace asks: its lobby offers every preset. Xiangqi
-// Mahjong's lobby and FFQ banqi's keep to their own clocks.
+// Mahjong's lobby and FFQ banqi's keep to their own clocks. A people game has no
+// bot floor, so Fog Chess and Fog Xiangqi take any clock here (decided
+// 2026-12-12); the bot offer while a seek waits keeps the floor (joinLobbyFromPlay).
 export function lobbyTakesCustomPace(gameSpecId: LandingGameSpecId): boolean {
   return (
     gameSpecId !== FFQ_BANQI_SPEC_ID &&
     gameSpecId !== XIANGQI_MAHJONG_SPEC_ID &&
-    engineMinIncrementMs(gameSpecId) === 0 &&
     variantTakesCustomPace(allowedTimePresetIds(gameSpecId, false, 'lobby'))
   );
 }
@@ -4894,8 +4895,13 @@ export function joinLobbyFromPlay(
     : setup;
   const engineRepaced = engineSetup !== setup;
 
+  // A custom clock (#1398) is the seeker's own pick, so the offer never swaps it
+  // for the bot default: where the bot cannot play it (the Fog floor, 5+5), no
+  // bot is offered at all.
+  const customBelowEngineFloor =
+    engineRepaced && isCustomLivePace(setup.timeControl.initialMs, setup.timeControl.incrementMs);
   const botFallback = opts?.botFallback;
-  const hasFallback = Boolean(engineId || botFallback);
+  const hasFallback = !customBelowEngineFloor && Boolean(engineId || botFallback);
   const acceptEngineOffer = (playButton: HTMLButtonElement) => {
     if (!hasFallback) return;
     track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });

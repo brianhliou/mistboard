@@ -54,7 +54,6 @@ import {
   type CustomPace,
   normalizeStoredCustomPace,
   type PaceSliders,
-  variantTakesCustomPace,
 } from './landing-pace-sliders.js';
 import {
   allowedTimePresetIds,
@@ -1601,10 +1600,8 @@ export function buildPlayPanel(
     };
     // Casual seekers get the 15 s "play a bot instead" offer; a rated seeker
     // asked for a rated game, so it is not offered there. A custom clock is
-    // offered a bot only where bot games take one.
-    const botTakesClock =
-      !isCustom(pace) || variantTakesCustomPace(allowedTimePresetIds(gameSpecId, false, 'pve'));
-    const fallbackBot = mode === 'casual' && botTakesClock ? ladderFor(gameSpecId) : [];
+    // offered a bot only where the bot can play it (joinLobbyFromPlay).
+    const fallbackBot = mode === 'casual' ? ladderFor(gameSpecId) : [];
     const policyBot = landingBotOffer(gameSpecId)?.botId;
     const botId = fallbackBot.find((r) => r.botId === policyBot)?.botId ?? fallbackBot[0]?.botId;
     searching = joinLobbyFromPlay(

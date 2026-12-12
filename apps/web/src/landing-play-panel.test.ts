@@ -1409,6 +1409,11 @@ describe('homepage play panel', () => {
     expect(live('xiangqi').at(-1)).toEqual({ kind: 'live', id: 'custom' });
     expect(live('jieqi').at(-1)).toEqual({ kind: 'live', id: 'custom' });
     expect(lobbyTakesCustomPace('xiangqi')).toBe(true);
+    // Go offers every preset since 30+20 joined it.
+    expect(lobbyTakesCustomPace('go')).toBe(true);
+    // A Fog seek is a people game: no bot floor, so any clock (decided 2026-12-12).
+    expect(lobbyTakesCustomPace('dark-chess')).toBe(true);
+    expect(lobbyTakesCustomPace('dark-xiangqi')).toBe(true);
     // Xiangqi Mahjong plays two clocks and FFQ banqi keeps its own.
     expect(lobbyTakesCustomPace('xiangqi-mahjong')).toBe(false);
     expect(live('xiangqi-mahjong').some((p) => p.kind === 'live' && p.id === 'custom')).toBe(false);
