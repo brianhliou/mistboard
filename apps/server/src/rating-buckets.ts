@@ -4,6 +4,7 @@ import {
   GAME_SPECS,
   type GameSpecId,
   isCorrespondenceRatedSpec,
+  isCustomLivePace,
   isPublicGameSpec,
   isRatedPoolBase,
   maybeGameSpecForId,
@@ -11,6 +12,7 @@ import {
   type RatedTimeClass,
   type RatingVariant,
   ratingPoolForSpec,
+  timeClassForPace,
 } from '@mistboard/game';
 import { correspondenceRatedEnabled } from './feature-flags.js';
 import { ALLOWLISTED_GAME_SPEC_IDS } from './persistence-variant-access.js';
@@ -21,8 +23,9 @@ import { ALLOWLISTED_GAME_SPEC_IDS } from './persistence-variant-access.js';
 export type { RatingVariant } from '@mistboard/game';
 // RatedTimeClass plus 'correspondence' is what user_ratings.time_class accepts
 // (migrations 026, 160, 228). The type says which classes exist, not which games
-// rate: a custom 25+0 classifies as 'classical' too, and bucketForGame refuses it
-// because it matches no rated preset.
+// rate: whether a game rates is decided when its room is made. A rated custom
+// lobby game (#1398, a custom 25+0 say) files under the class its estimated
+// length falls in, 'classical' for that one.
 //
 // 'correspondence' is its own pool per variant (Brian, 2026-10-02): days-per-move
 // games never share a ladder with any live pace. It is not a live pace, so it is
@@ -81,10 +84,21 @@ export function bucketForGame(input: BucketInput): RatingBucket | null {
     const variant = gameSpec ? ratingPoolForSpec(gameSpec.id) : null;
     return variant ? { variant, timeClass: CORRESPONDENCE_RATING_TIME_CLASS } : null;
   }
-  // Fail closed twice over: an unofficial pace and a pace whose spec is not
-  // rated both yield no bucket, so the game is simply not rated.
+  // A preset files under its own class, and a preset that is not rated yields no
+  // bucket. A custom live pace (#1398: only a rated lobby seek makes one rated)
+  // files under the class its estimated length falls in, the same bands the
+  // pace label uses. Anything else (a pace outside the live clock range) yields
+  // no bucket, so the game is simply not rated.
   const spec = findTimeControl(input.initialMs, input.incrementMs);
-  if (!spec?.rated) return null;
+  let timeClass: RatedTimeClass;
+  if (spec) {
+    if (!spec.rated) return null;
+    timeClass = spec.timeClass;
+  } else if (isCustomLivePace(input.initialMs, input.incrementMs)) {
+    timeClass = timeClassForPace(input.initialMs as number, input.incrementMs as number);
+  } else {
+    return null;
+  }
   // Same for a casual-only game spec (no active rating pool) and for a variant
   // string the registry no longer knows: no bucket rather than mis-crediting
   // the game to fog. Until 2026-09-12 an unknown variant fell back to the
@@ -95,7 +109,7 @@ export function bucketForGame(input: BucketInput): RatingBucket | null {
   if (!gameSpec) return null;
   const variant = ratingPoolForSpec(gameSpec.id);
   if (!variant) return null;
-  return { variant, timeClass: spec.timeClass };
+  return { variant, timeClass };
 }
 
 // The pools of allowlisted specs (139): rated, written like any other pool, and

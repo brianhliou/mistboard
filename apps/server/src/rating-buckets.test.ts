@@ -101,9 +101,19 @@ test('bucketForGame buckets each rated live pace into its own time class', () =>
   );
 });
 
-test('bucketForGame yields no bucket for an unofficial or correspondence pace', () => {
-  // Off-menu pace: no spec, so no bucket.
+test('bucketForGame yields no bucket for a pace outside the live range or correspondence', () => {
+  // No variant: no pool, custom pace or not.
   assert.equal(bucketForGame({ initialMs: 240_000, incrementMs: 0 }), null);
+  // Outside the room clock range (10 s to 180 min, increment up to 60 s).
+  assert.equal(bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 5_000, incrementMs: 0 }), null);
+  assert.equal(
+    bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 181 * 60_000, incrementMs: 0 }),
+    null,
+  );
+  assert.equal(
+    bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 300_000, incrementMs: 61_000 }),
+    null,
+  );
   // Correspondence cadences are days-per-move; their ms values match no live
   // spec, which is what keeps correspondence casual by construction (the
   // perfect-information correspondence allowance rests on it).
@@ -185,23 +195,36 @@ test('the correspondence time class parses and is listed after the live paces', 
   ]);
 });
 
-test('a 30+20 game rates as Classical, and a custom pace rates nowhere', () => {
+test('a 30+20 game rates as Classical, and a custom pace rates by its estimated length (#1398)', () => {
   assert.deepEqual(
     bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 1_800_000, incrementMs: 20_000 }),
     { variant: gameSpecForId(XIANGQI_SPEC_ID).ratingPoolBase, timeClass: 'classical' },
   );
-  for (const [initialMs, incrementMs] of [
-    [1_500_000, 0],
-    [1_800_000, 0],
-    [5_400_000, 30_000],
-    [30_000, 0],
+  // Estimate = start + 40 increments: bullet under 180 s, blitz under 480 s,
+  // rapid under 1500 s, classical from there.
+  for (const [initialMs, incrementMs, timeClass] of [
+    [30_000, 0, 'bullet'], // 30 s
+    [120_000, 1_000, 'bullet'], // 160 s
+    [240_000, 2_000, 'blitz'], // 320 s
+    [420_000, 3_000, 'rapid'], // 540 s
+    [1_500_000, 0, 'classical'], // 1500 s
+    [5_400_000, 30_000, 'classical'],
   ] as const) {
-    assert.equal(
+    assert.deepEqual(
       bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs, incrementMs }),
-      null,
+      { variant: gameSpecForId(XIANGQI_SPEC_ID).ratingPoolBase, timeClass },
       `${initialMs}+${incrementMs}`,
     );
   }
+  // FFQ banqi has no rating pool, so no pace rates it.
+  assert.equal(
+    bucketForGame({ variant: 'ffq-banqi', initialMs: 420_000, incrementMs: 3_000 }),
+    null,
+  );
+  assert.equal(
+    bucketForGame({ variant: 'ffq-banqi', initialMs: 180_000, incrementMs: 2_000 }),
+    null,
+  );
 });
 
 test('the newest user_ratings time class CHECK admits every class the code can write', () => {

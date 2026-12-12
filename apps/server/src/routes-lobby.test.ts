@@ -240,19 +240,18 @@ test('lobby: the matched chess room is created inside the lobby pairing scope (#
 test('lobby: chess requests with different time controls do not match', async () => {
   const { ctx, chessCalls } = testContext();
   await post(ctx, { timeControl: tc }); // 3+2
-  // 1+1 is a different allowed bucket. An off-menu TC like 1+0 is rejected
-  // while the official 1+1 / 3+2 / 5+5 controls remain available.
+  // 1+1 is a different allowed bucket: seeks pair only at the exact same clock.
   const other = await post(ctx, { timeControl: { initialMs: 60000, incrementMs: 1000 } });
   assert.equal(other.status, 202);
   assert.equal(chessCalls.length, 0);
   assert.equal(ctx.lobbyQueue.length, 2);
 });
 
-test('lobby: chess request with an off-menu time control is rejected', async () => {
+test('lobby: chess request with a pace outside the room clock range is rejected', async () => {
   const { ctx } = testContext();
-  // 1+0 is not an official playable TC — matchmaking must reject it so the queue
-  // can't fragment into off-menu buckets.
-  const res = await post(ctx, { timeControl: { initialMs: 60000, incrementMs: 0 } });
+  // A custom pace is a seek of its own (#1398), but only inside the range a room
+  // accepts: 10 s to 180 min to start, up to 60 s a move.
+  const res = await post(ctx, { timeControl: { initialMs: 5_000, incrementMs: 0 } });
   assert.equal(res.status, 400);
   assert.equal(ctx.lobbyQueue.length, 0);
 });
@@ -370,7 +369,7 @@ test('lobby: two Jungle requests match into a Jungle room', async () => {
   });
 });
 
-test('lobby: Jungle allows 5+5 and rejects off-menu time controls', async () => {
+test('lobby: Jungle allows 5+5, a custom 1+0 waits on its own, and an out-of-range pace is refused', async () => {
   await withJungleFlag(true, async () => {
     const { ctx, jungleCalls } = testContext();
     const rapid = await post(ctx, {
@@ -378,13 +377,19 @@ test('lobby: Jungle allows 5+5 and rejects off-menu time controls', async () => 
       timeControl: { initialMs: 300000, incrementMs: 5000 },
     });
     assert.equal(rapid.status, 202);
-    const offMenu = await post(ctx, {
+    const custom = await post(ctx, {
       gameSpecId: JUNGLE_SPEC_ID,
       timeControl: { initialMs: 60000, incrementMs: 0 },
     });
-    assert.equal(offMenu.status, 400);
-    assert.deepEqual(responseJson(offMenu), { error: 'time_control_unsupported' });
+    assert.equal(custom.status, 202);
+    const outOfRange = await post(ctx, {
+      gameSpecId: JUNGLE_SPEC_ID,
+      timeControl: { initialMs: 60000, incrementMs: 61_000 },
+    });
+    assert.equal(outOfRange.status, 400);
+    assert.deepEqual(responseJson(outOfRange), { error: 'invalid_time_control' });
     assert.equal(jungleCalls.length, 0);
+    assert.equal(ctx.lobbyQueue.length, 2);
   });
 });
 
