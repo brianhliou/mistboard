@@ -101,6 +101,11 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     },
   ],
   'apps/web/src/announcement-i18n.ts': [
+    // 2026-12-11 News: the Fanfanqi analysis board, both scripts.
+    { sentence: '翻翻棋和三国暗棋有了分析棋盘。', count: 1 },
+    { sentence: "'Open the Fanfanqi board': '打开翻翻棋分析棋盘',", count: 1 },
+    { sentence: '翻翻棋和三國暗棋有了分析棋盤。', count: 1 },
+    { sentence: "'Open the Fanfanqi board': '開啟翻翻棋分析棋盤',", count: 1 },
     // 2026-11-26 News: Fanfanqi review and correspondence, both scripts.
     { sentence: '翻翻棋复盘现在会显示更好的着法。', count: 1 },
     {

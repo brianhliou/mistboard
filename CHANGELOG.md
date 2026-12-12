@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Set your own time for casual games against a bot or by invite link, from 30 seconds to 3 hours with up to 60 seconds a move ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- 30+20 is a new time control, with its own Classical rating ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Beating a Chinese Checkers bot now earns a medal for that level and offers the next one ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Chinese Checkers is open to everyone, against bots from Level 1 to Level 7 or other players, rated or casual, with a rules page and an analysis board ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Beating a bot at a new level upgrades that variant's ladder achievement, and the end of the game points you to the next level ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Jungle pieces can show their rank numbers, switched on in the Pieces menu ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -30,6 +33,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The Chinese Checkers rules page shows three sample games between bots, with every move graded ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - The board editor has Starting deal and Free edit modes for hidden-piece games, and now covers Fanfanqi and Gomoku ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - A finished game can start a new study or join one of yours in one click, in Xiangqi, Jieqi, Banqi, Flip Jungle, Fanfanqi and Three Kingdoms banqi ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Study notes sit under the move they belong to ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -47,6 +51,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Broadcast boards show each player's photo, title and rating beside the name, where we have them ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Jungle boards in articles, studies and embeds redraw at once when you change your piece set ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - The Games tab on a profile filters by variant and date range, and the filters stay in the address ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Fanfanqi has an analysis board, with the deal carried in the link so flips turn up the same pieces ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The analysis engine can show the threat, the other side's best move if it were their turn, from a target button or the x key ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -67,6 +73,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- Profiles have a new look, with a rating chart, a day-by-day activity list and a Games tab you can filter by result ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- A finished game in a profile's Games tab shows its final board, with every piece named ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- The leaderboard shows all five speeds side by side, with the players online in one line above ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Signed-in players can translate homepage chat lines written in another language, and switch back to the original ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - A notifications page lists your achievements, forum replies and new followers by day, with mark all as read ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The inbox shows who is online as it changes, and unread conversations carry a bar on their left edge ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -101,6 +110,15 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Studies show captured pieces beside the board, and Banqi, Fanfanqi, Three Kingdoms Banqi and Flip Jungle studies list the pieces still face-down ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Bot levels are listed strongest first in every game ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Games where a player is thinking for a long time stay on the games list ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Games that start at 0:30 or 1:30 show the right time in their labels ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- In Chinese Checkers your own move shows the moment you release the piece ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Chinese Checkers bots wait beside home when your piece still holds one of its holes, instead of wandering ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- The site no longer pauses for a moment when the puzzle list refreshes ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- Profile day filters and puzzle streaks now work for players whose browser reports an older time zone name, such as those in Vietnam and India ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- A faulty player connection no longer interrupts other games ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - The homepage board stays on a live Fanfanqi game instead of cutting away and back ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Restarting a practice exercise that the other side opens no longer shows an error ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Embedded Fog Xiangqi games open on the true position ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
@@ -136,6 +154,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Deploys wait up to 30 minutes for a connected player who is still thinking ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
+- A study can carry a release date, so it goes public together with the article it was made for ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Games started against the house correspondence account are now recorded as their own event ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - English articles and rules pages no longer download the Chinese translation dictionaries, cutting what they load by about 2.5 MB (#1352) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Unchanged script files keep their names across releases, so returning visitors and crawlers fetch less after a ship (#1352) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
