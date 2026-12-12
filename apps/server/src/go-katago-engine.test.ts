@@ -4,6 +4,7 @@ import {
   createGoState,
   GO_KATAGO_FALLBACK_LEVELS,
   type GoBotDecision,
+  type GoKatagoNet,
   type GoMove,
   type GoState,
   goKatagoLevelSpec,
@@ -12,6 +13,7 @@ import {
   resumeGoPlay,
 } from '@mistboard/game';
 import type { GoSearchOptions } from './go-bot-search-worker.js';
+import { readGoDeadStones } from './go-dead-stones.js';
 import {
   GO_KATAGO_IMAGE_ENV,
   type GoBotSearch,
@@ -22,6 +24,7 @@ import {
   goKatagoProcessArgs,
   resolveGoKatagoConfig,
   searchGoBotMove,
+  warmGoDeadRead,
   warmGoKatago,
 } from './go-katago-engine.js';
 
@@ -34,8 +37,9 @@ type Behaviour = string | 'hang' | 'crash';
 function fakeKatago(
   options: {
     rules?: string;
-    /** Milliseconds before the rules reply, as a slow net load. */
-    startMs?: number;
+    /** Milliseconds before the rules reply, as a slow net load; per net when
+     * a record. */
+    startMs?: number | Partial<Record<GoKatagoNet, number>>;
     genmove?: (call: number) => Behaviour;
     refuse?: (command: string) => boolean;
   } = {},
@@ -70,10 +74,12 @@ function fakeKatago(
     const answer = (command: string) => {
       if (command === 'kata-get-rules') {
         const reply = `= ${options.rules ?? RULES_OK}\n\n`;
-        if (!options.startMs) return emit(reply);
+        const startMs =
+          typeof options.startMs === 'number' ? options.startMs : options.startMs?.[net];
+        if (!startMs) return emit(reply);
         return void setTimeout(() => {
           if (alive) handlers.onData(reply);
-        }, options.startMs);
+        }, startMs);
       }
       if (command.startsWith('genmove')) {
         genmoves += 1;
@@ -356,6 +362,76 @@ test("warming starts only the level's own process, and a failed start is not thr
   await warmGoKatago(4, slowProvider, 50);
   assert.ok(Date.now() - started < 250, 'the wait is capped');
   slowProvider.close();
+});
+
+/** A position two passes closed, as the dead-stone read gets it. */
+const ended = () => play(empty(), 'E5', 'C3', 'pass', 'pass');
+const deadReads = (fake: { commands: string[] }) =>
+  fake.commands.filter((command) => command === 'final_status_list dead').length;
+
+test('the dead-stone read runs on a warm small net when large is cold, inside the cap', async () => {
+  // Large loads slower than the whole cap, as on prod (1.3 s against 1.5 s).
+  const fake = fakeKatago({ startMs: { large: 400 } });
+  const provider = bothNets(fake.spawner);
+  await warmGoKatago(4, provider); // levels 4 to 6 play small on a server without human
+  assert.deepEqual(fake.nets, ['small']);
+  const started = Date.now();
+  const dead = await readGoDeadStones(ended(), { provider, capMs: 200 });
+  assert.deepEqual(dead, [], 'the read landed rather than falling back');
+  assert.ok(Date.now() - started < 200);
+  assert.deepEqual(fake.nets, ['small'], 'large was never started');
+  assert.equal(deadReads(fake), 2);
+  provider.close();
+});
+
+test('a warm large net still takes the read, and an idle small one beats a busy large one', async () => {
+  const fake = fakeKatago({ genmove: (call) => (call === 2 ? 'hang' : 'E5') });
+  const provider = bothNets(fake.spawner);
+  await warmGoKatago(7, provider);
+  await warmGoKatago(4, provider);
+  assert.equal(provider.deadReadNet(), 'large');
+  assert.deepEqual(await readGoDeadStones(ended(), { provider, capMs: 200 }), []);
+  assert.deepEqual(fake.nets, ['large', 'small'], 'nothing new started');
+
+  await searchGoBotMove(afterPass(), { level: 7, seed: 0, timeMs: 1_000 }, { provider });
+  // Another room's search holds large; the read goes to small, not behind it.
+  const search = searchGoBotMove(afterPass(), { level: 7, seed: 0, timeMs: 300 }, { provider });
+  assert.equal(provider.deadReadNet(), 'small');
+  assert.deepEqual(await readGoDeadStones(ended(), { provider, capMs: 100 }), []);
+  await search;
+  provider.close();
+});
+
+test('with both nets cold the read starts small only, and a first pass warms it ahead', async () => {
+  const fake = fakeKatago({ startMs: { small: 50, large: 400 } });
+  const provider = bothNets(fake.spawner);
+  assert.equal(provider.deadReadNet(), 'small');
+  assert.deepEqual(await readGoDeadStones(ended(), { provider, capMs: 200 }), []);
+  assert.deepEqual(fake.nets, ['small'], 'the cheaper net, never large');
+  provider.close();
+
+  // The pre-warm at the human's pass: starts small, never waits on it, and
+  // the read then finds it up or starting rather than starting a second one.
+  const warmed = fakeKatago({ startMs: { small: 100 } });
+  const ahead = bothNets(warmed.spawner);
+  const started = Date.now();
+  warmGoDeadRead(ahead);
+  assert.ok(Date.now() - started < 50, 'the warm never blocks the caller');
+  assert.equal(ahead.session('small').status(), 'starting');
+  assert.deepEqual(await readGoDeadStones(ended(), { provider: ahead, capMs: 200 }), []);
+  assert.deepEqual(warmed.nets, ['small']);
+  // With a net already up the warm starts nothing.
+  await warmGoKatago(7, ahead);
+  warmGoDeadRead(ahead);
+  assert.deepEqual(warmed.nets, ['small', 'large']);
+  warmGoDeadRead(null);
+  ahead.close();
+
+  // A server with only large still reads on it.
+  const largeOnly = new GoKatagoProvider(new Set(['large']), fakeKatago().spawner);
+  assert.equal(largeOnly.deadReadNet(), 'large');
+  assert.equal(new GoKatagoProvider(new Set(['human']), fakeKatago().spawner).deadReadNet(), null);
+  largeOnly.close();
 });
 
 test('an idle process is stopped, and the next move starts it again', async () => {
