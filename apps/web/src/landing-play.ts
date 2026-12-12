@@ -82,6 +82,7 @@ import { createLandingLiveChallenge } from './landing-live-challenge.js';
 import {
   buildPaceSliders,
   type CustomPace,
+  customPaceFloor,
   normalizeStoredCustomPace,
   variantTakesCustomPace,
 } from './landing-pace-sliders.js';
@@ -2486,17 +2487,16 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       customButton.focus();
     },
   });
-  // Casual games against a bot or by invite link. The lobby, rated games,
-  // challenges to a named player and Fog rooms take presets only, and the server
-  // refuses anything else there.
+  // Casual games against a bot or by invite link. The lobby, rated games and
+  // challenges to a named player take presets only, and the server refuses
+  // anything else there. The variant's casual human offer decides, not the bot
+  // one: a bot with a pace floor (Fog) still takes Custom, with sliders that
+  // start at the floor (syncCustomTime).
   const customAvailable = () =>
     (choice.mode === 'pve' || (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
     !rated &&
     selectedTimeMode === 'realtime' &&
-    variantTakesCustomPace(
-      selectedGameSpecId,
-      allowedTimePresetIds(selectedGameSpecId, false, choice.mode),
-    );
+    variantTakesCustomPace(allowedTimePresetIds(selectedGameSpecId, false, 'pvp'));
   const activeCustomPace = (): CustomPace | null =>
     customOpen && customAvailable() ? paceSliders.pace() : null;
 
@@ -2548,6 +2548,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // sync (rated keeps only rated-eligible paces, and a pick that is no longer offered falls back to 3+2).
   // Presets or sliders, and the line under Time that goes with them.
   syncCustomTime = () => {
+    paceSliders.setFloor(customPaceFloor(selectedGameSpecId, choice.mode));
     const corrActive = selectedTimeMode === 'correspondence';
     const custom = activeCustomPace() !== null;
     presetGroup.hidden = corrActive || custom;
