@@ -19,7 +19,7 @@ import {
   positiveMsFromEnv,
   waitForEngineAwake,
 } from './fog-engine-wake.js';
-import { logger } from './obs.js';
+import { logger, observeBackgroundJob } from './obs.js';
 
 const ENGINE_TURN_PATH = '/internal/engine/turn';
 const ENGINE_OBSERVE_PATH = '/internal/engine/observe';
@@ -492,7 +492,7 @@ function holdFogEngineSeat(reservationId: string, at: number = Date.now()): void
   if (fogKeepaliveTimer === null) {
     fogKeepaliveTimer = setInterval(
       () => {
-        void runFogEngineKeepaliveTick();
+        void observeBackgroundJob('fog_engine_keepalive', () => runFogEngineKeepaliveTick());
       },
       positiveMsFromEnv(process.env.MISTBOARD_FOG_ENGINE_KEEPALIVE_MS, FOG_KEEPALIVE_INTERVAL_MS),
     );
