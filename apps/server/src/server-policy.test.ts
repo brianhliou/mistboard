@@ -554,6 +554,8 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/following',
   '/notifications',
   '/correspondence',
+  '/zh-hans/correspondence',
+  '/zh-hant/correspondence',
   '/challenge/abc123',
   '/lag',
   '/verify-title',

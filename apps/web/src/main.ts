@@ -348,7 +348,13 @@ const wantsPuzzleDashboard = path === '/puzzles/dashboard';
 const wantsPuzzles = path === '/puzzles' || page === 'puzzles' || puzzleId !== null;
 // Behind the correspondence build flag (soft launch). The nav bell + this
 // dashboard share the gate; the route is invisible until the flag is on.
-const wantsCorrespondence = correspondenceEnabled() && path === '/correspondence';
+// Locale-prefixed too (#1359): localeFromPath() lands /zh-hans/correspondence
+// on the Chinese page.
+const wantsCorrespondence =
+  correspondenceEnabled() &&
+  (path === '/correspondence' ||
+    path === '/zh-hans/correspondence' ||
+    path === '/zh-hant/correspondence');
 // The challenge landing page (/challenge/:id) rides the correspondence flag:
 // challenges are correspondence seeks, so the surface is invisible until it is on.
 const challengeId =
@@ -730,7 +736,7 @@ if (replaySample) {
     import('./inbox.js').then(({ mountInbox }) => mountInbox(appRoot, inboxHandle)),
   );
 } else if (wantsCorrespondence) {
-  setTitle('Correspondence');
+  setTitleKey('correspondence.heading');
   void mountOrReport(() =>
     import('./correspondence.js').then(({ mountCorrespondence }) => mountCorrespondence(appRoot)),
   );

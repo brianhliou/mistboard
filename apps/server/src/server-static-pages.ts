@@ -559,6 +559,24 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     description:
       'Play a casual correspondence game against Brian H. Liou at 2 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
     imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    localeGroup: '/correspondence',
+  },
+  // #1359: the same page in Chinese; noindex like the English one.
+  '/zh-hans/correspondence': {
+    title: '与 Brian H. Liou 下通信对局 | Mistboard',
+    description:
+      '与 Brian H. Liou 下一盘休闲通信对局，每步 2 天：象棋或其变体。他是真人，不是机器人。选择游戏和执子方，对局立即开始。',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    htmlLang: 'zh-Hans',
+    localeGroup: '/correspondence',
+  },
+  '/zh-hant/correspondence': {
+    title: '與 Brian H. Liou 下通信對局 | Mistboard',
+    description:
+      '與 Brian H. Liou 下一盤休閒通信對局，每步 2 天：象棋或其變體。他是真人，不是機器人。選擇遊戲和執子方，對局立即開始。',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    htmlLang: 'zh-Hant',
+    localeGroup: '/correspondence',
   },
   '/games/search': {
     // Unfiltered, this route lists the most recently finished games across

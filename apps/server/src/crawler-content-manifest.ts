@@ -135,6 +135,14 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/correspondence',
   },
   {
+    routeId: '/zh-hans/correspondence',
+    path: '/zh-hans/correspondence',
+  },
+  {
+    routeId: '/zh-hant/correspondence',
+    path: '/zh-hant/correspondence',
+  },
+  {
     routeId: '/challenge/*',
     path: '/challenge/crawler',
   },

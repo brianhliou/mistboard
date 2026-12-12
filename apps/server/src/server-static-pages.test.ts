@@ -1345,6 +1345,65 @@ test('/correspondence previews the house game in its title, description and shar
   assert.match(response.body, /<meta name="robots" content="noindex/);
 });
 
+test('the correspondence page serves all three locales, each distinct and cross-linked (#1359)', async () => {
+  // Until #1359 only /correspondence was routable: the page's copy was in the
+  // zh catalogs, but /zh-hans/correspondence and /zh-hant/correspondence 404'd.
+  const staticDir = await staticDirWithPreloadManifest();
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const route of ['/correspondence', '/zh-hans/correspondence', '/zh-hant/correspondence']) {
+    assert.ok(isClientRoute(route), `${route} would 404 on a direct hit in production`);
+    const response = captureResponse();
+    const served = await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname: route,
+      publicHost: 'https://mistboard.com',
+    });
+    assert.equal(served, true, `${route} fell through to the plain shell`);
+    const title = response.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    assert.ok(title && title !== 'Mistboard', `${route} serves the default title`);
+    titles.add(title);
+    descriptions.add(
+      response.body.match(/<meta\s+name="description"\s+content="([^"]*)"/)?.[1] ?? '',
+    );
+    assert.ok(
+      response.body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+      `${route} is missing its self canonical`,
+    );
+    for (const [lang, href] of [
+      ['en', 'https://mistboard.com/correspondence'],
+      ['zh-Hans', 'https://mistboard.com/zh-hans/correspondence'],
+      ['zh-Hant', 'https://mistboard.com/zh-hant/correspondence'],
+      ['x-default', 'https://mistboard.com/correspondence'],
+    ]) {
+      assert.ok(
+        response.body.includes(`<link rel="alternate" hreflang="${lang}" href="${href}">`),
+        `${route} is missing the ${lang} alternate`,
+      );
+    }
+    const lang = route.startsWith('/zh-hans')
+      ? 'zh-Hans'
+      : route.startsWith('/zh-hant')
+        ? 'zh-Hant'
+        : 'en';
+    assert.match(response.body, new RegExp(`<html lang="${lang}">`));
+    // Each language previews the house game with its own card, and stays out
+    // of search like the English page.
+    assert.ok(
+      response.body.includes(
+        `<meta property="og:image" content="https://mistboard.com${CORRESPONDENCE_OG_IMAGE_PATH}"`,
+      ),
+      `${route} lost its share card`,
+    );
+    assert.match(response.body, /<meta name="robots" content="noindex/);
+    assert.ok(!SITEMAP_STATIC_ROUTES.includes(route), `${route} is noindex but in the sitemap`);
+  }
+  assert.equal(titles.size, 3, 'titles must not fall back to English');
+  assert.equal(descriptions.size, 3, 'descriptions must not fall back to English');
+  assert.ok(!isClientRoute('/zh-hans/correspondence/anything'));
+});
+
 for (const [pathname, title, description] of [
   [
     '/play',
