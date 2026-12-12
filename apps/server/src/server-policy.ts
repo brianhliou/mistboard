@@ -597,6 +597,9 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/following'),
   exact('/notifications'),
   exact('/correspondence'),
+  // #1359: the page's copy is in the zh catalogs, so it answers in both scripts.
+  exact('/zh-hans/correspondence'),
+  exact('/zh-hant/correspondence'),
   prefix('/challenge/'),
   exact('/player'),
   exact('/player/rating-stats'),
@@ -807,6 +810,8 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/following' ||
     normalized === '/notifications' ||
     normalized === '/correspondence' ||
+    normalized === '/zh-hans/correspondence' ||
+    normalized === '/zh-hant/correspondence' ||
     normalized.startsWith('/challenge/') ||
     // Utility pages with nothing to find in search: the connection-lag
     // diagnostic and the title-verification form. They served the homepage
