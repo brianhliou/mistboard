@@ -4,7 +4,6 @@ import {
   GOMOKU_DEALT_OPENINGS,
   GOMOKU_OPENINGS,
   getGomokuPlayerView,
-  isPublicGameSpec,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import openingPool from '../../../packages/game/src/gomoku-openings.json' with { type: 'json' };
@@ -149,9 +148,7 @@ describe('public Gomoku rules page', () => {
         a.getAttribute('href'),
       );
       expect(tileHrefs).toEqual(railHrefs);
-      // After Go, or where Go will sit while it is hidden.
-      const before = isPublicGameSpec('go') ? 'go' : 'xiangqi-mahjong-32';
-      expect(railHrefs[railHrefs.indexOf(`${prefix}/rules/${before}`) + 1]).toBe(href);
+      expect(railHrefs[railHrefs.indexOf(`${prefix}/rules/go`) + 1]).toBe(href);
     },
   );
 

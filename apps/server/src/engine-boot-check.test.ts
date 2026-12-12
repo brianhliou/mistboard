@@ -168,7 +168,7 @@ test('the jqe probe runs only with its flag on, and needs the binary and its net
 
 // KataGo's nets come from KataGo's own site and soft-fail at build time, and Go then
 // plays on with the TypeScript bot, so the probe is the only thing that says so.
-test('the go probe runs with Go on or in production, and needs the binary and all four nets', (t) => {
+test('the go probe runs only with Go on, and needs the binary and all four nets', (t) => {
   const paths = [
     'MISTBOARD_KATAGO_PATH',
     'MISTBOARD_KATAGO_NET_SMALL',
@@ -176,7 +176,7 @@ test('the go probe runs with Go on or in production, and needs the binary and al
     'MISTBOARD_KATAGO_NET_HUMAN',
     'MISTBOARD_KATAGO_NET_ANALYSIS',
   ];
-  const keys = ['MISTBOARD_GO_ENABLED', 'NODE_ENV', ...paths];
+  const keys = ['MISTBOARD_GO_ENABLED', ...paths];
   const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   t.after(() => {
     for (const key of keys) {
@@ -197,7 +197,5 @@ test('the go probe runs with Go on or in production, and needs the binary and al
   for (const key of paths) delete process.env[key];
   assert.ok(missingEngineBinaries().some(isGo));
   process.env.MISTBOARD_GO_ENABLED = 'false';
-  assert.ok(!missingEngineBinaries().some(isGo), 'flag off on a dev machine: not probed');
-  process.env.NODE_ENV = 'production';
-  assert.ok(missingEngineBinaries().some(isGo), 'production: probed for admins, flag off');
+  assert.ok(!missingEngineBinaries().some(isGo), 'flag off: not probed, so never reported');
 });

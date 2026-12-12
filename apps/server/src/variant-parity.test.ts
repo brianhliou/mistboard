@@ -291,25 +291,27 @@ function mockParityDb(t: test.TestContext): void {
   });
 }
 
+// FFQ banqi and Go close their rooms while their flags are off, as in production.
+function withEnv(t: test.TestContext, name: string, value: string): void {
+  const previous = process.env[name];
+  process.env[name] = value;
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+}
+
 test('variant parity: shared room HTTP surfaces (chat, favorite, crosstable) stay open for every public playable variant', async (t) => {
   mockParityDb(t);
-  const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-  process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
-  t.after(() => {
-    if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
-  });
+  withEnv(t, 'MISTBOARD_FFQ_BANQI_ENABLED', 'true');
+  withEnv(t, 'MISTBOARD_GO_ENABLED', 'true');
   await assertSharedRoomSurfaces(declarations);
 });
 
 test('variant parity rejects a public variant whose HTTP guard closes room chat', async (t) => {
   mockParityDb(t);
-  const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-  process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'false';
-  t.after(() => {
-    if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
-  });
+  withEnv(t, 'MISTBOARD_FFQ_BANQI_ENABLED', 'false');
+  withEnv(t, 'MISTBOARD_GO_ENABLED', 'true');
   await assert.rejects(() => assertSharedRoomSurfaces(declarations), {
     code: 'ERR_ASSERTION',
     message: /ffq-banqi.*player chat/,

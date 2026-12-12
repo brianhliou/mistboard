@@ -8,7 +8,6 @@ import {
   type GoRoomMove,
   type GoRoomState,
   getGoPlayerView,
-  isPublicGameSpec,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -523,12 +522,9 @@ describe('Go live room: rules link', () => {
   const rulesLink = () =>
     document.querySelector<HTMLAnchorElement>('a.game-meta-card__variant-link');
 
-  it('links the variant name to the rules page once Go is public', async () => {
+  it('links the variant name to the rules page', async () => {
     const { state, log } = play([]);
     await mount(state, log, 'black');
-    expect(document.querySelector('.game-meta-card__variant')).not.toBeNull();
-    expect(rulesLink()?.getAttribute('href') ?? null).toBe(
-      isPublicGameSpec('go') ? '/rules/go' : null,
-    );
+    expect(rulesLink()?.getAttribute('href')).toBe('/rules/go');
   });
 });

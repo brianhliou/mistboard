@@ -13,7 +13,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 // variant must have a rules page and link its name to it on the info card.
 const NO_RULES_PAGE: Partial<Record<GameSpecId, string>> = {
   chess: 'study-only, never a room; /rules/chess is the chess primer, not this spec',
-  go: 'admin only (#1231); its rules page is a draft until the launch',
 };
 
 /** Every build flag that puts an unlaunched variant on the site, on. */
@@ -95,12 +94,13 @@ describe('the info card links every variant name to its rules page', () => {
     expect(articles.some((a) => a.kind === 'rules' && a.slug === 'chinese-checkers')).toBe(true);
   });
 
-  it('gives hidden Go no rules link, flag or no flag (#1231)', () => {
-    // The spec is the switch: production serves no /rules/go to link to.
-    for (const flag of ['false', 'true']) {
-      vi.stubEnv('VITE_GO_ENABLED', flag);
-      expect(localizedRulesHref('go')).toBeNull();
-    }
+  it('links Go to the rules page of the reader’s language', () => {
+    // The launched spec is the switch, so the link stays with the play flag off.
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    expect(localizedRulesHref('go')).toBe('/rules/go');
+    vi.stubGlobal('location', { pathname: '/zh-hant/rules', search: '' });
+    expect(localizedRulesHref('go')).toBe('/zh-hant/rules/go');
+    vi.unstubAllGlobals();
   });
 
   it('the room, replay and review cards all take their link from localizedRulesHref', () => {
