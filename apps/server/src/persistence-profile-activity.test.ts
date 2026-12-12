@@ -1,6 +1,7 @@
 // The profile's Activity tab (#1383): what each day says, and what it must not.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { GO_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
 import { createUser, getUserProfileActivity, getUserProfileByHandle } from './persistence.js';
 import { PROFILE_ACTIVITY_DAYS } from './persistence-profile-activity.js';
 import {
@@ -309,7 +310,8 @@ definePersistenceTests('profile activity', () => {
 
   // A game still hidden behind its flag (#1231): the day, the list, the counts,
   // the ratings and the studies all leave it out, the player's own read too.
-  test('a Go game, rating and study show on no profile while Go is hidden', async () => {
+  // Once Go is public the same game is listed.
+  test('a Go game, rating and study follow the Go launch switch on every profile read', async () => {
     await seedUsers();
     await seedGame(
       'go_hidden',
@@ -333,6 +335,12 @@ definePersistenceTests('profile activity', () => {
        VALUES ('u_alice', 'go', 'blitz', 1777, 80, 0.06, 9)`,
     );
 
+    if (isPublicGameSpec(GO_SPEC_ID)) {
+      const listed = JSON.parse((await call('/api/users/alice/games', 'counts=1')).body);
+      assert.equal(listed.total, 2);
+      assert.ok(JSON.stringify(listed).includes('go_hidden'));
+      return;
+    }
     for (const path of ['/profile', '/games', '/activity']) {
       const { status, body } = await call(`/api/users/alice${path}`, 'boards=1&counts=1');
       assert.equal(status, 200, path);
