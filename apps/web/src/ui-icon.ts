@@ -13,6 +13,7 @@ import {
   ChessKnight,
   Crown,
   createElement,
+  Flag,
   Flame,
   GraduationCap,
   Handshake,
@@ -83,6 +84,7 @@ export type UiIconName =
   | 'profile-follow'
   | 'profile-location'
   | 'profile-message'
+  | 'profile-report'
   | 'profile-saved'
   | 'profile-search'
   | 'profile-study'
@@ -140,6 +142,7 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   'profile-follow': UserPlus,
   'profile-location': MapPin,
   'profile-message': MessageSquare,
+  'profile-report': Flag,
   'profile-saved': Bookmark,
   'profile-search': Search,
   'profile-study': BookOpen,

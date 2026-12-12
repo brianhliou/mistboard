@@ -17,7 +17,13 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dispatchAlertEmail, logEnginePoolWait, logger, recordEnginePoolWait } from './obs.js';
+import {
+  dispatchAlertEmail,
+  logEnginePoolWait,
+  logger,
+  observeBackgroundJobSync,
+  recordEnginePoolWait,
+} from './obs.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -1503,7 +1509,10 @@ export class UciWarmSessionCache {
       config.idleTtlMs ?? 10 * 60_000,
       config.extraIdleTtlMs ?? Number.POSITIVE_INFINITY,
     );
-    this.sweeper = setInterval(() => this.sweep(), Math.max(1_000, Math.min(60_000, ttl / 2)));
+    this.sweeper = setInterval(
+      () => observeBackgroundJobSync('uci_session_sweep', () => this.sweep()),
+      Math.max(1_000, Math.min(60_000, ttl / 2)),
+    );
     this.sweeper.unref();
   }
 

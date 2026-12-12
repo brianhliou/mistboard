@@ -292,4 +292,44 @@ describe('signed-out offers', () => {
     expect(hostDialog(root)?.open).toBe(false);
     expect(window.location.search).toBe('');
   });
+
+  // #1355: on the plain address, signing in from the host card used to redraw
+  // with the host form gone and its tile below the fold.
+  it('signing in from the host card on the plain page opens the host dialog', async () => {
+    window.history.replaceState(null, '', '/correspondence?utm_source=blog');
+    stubFetch();
+    setInlineSignInFormLoaderForTest(async () => ({ buildInlineLoginForm: stubSignInForm }));
+    const root = await mount();
+    const signIn = root.querySelector<HTMLAnchorElement>(
+      '.correspondence-host a.correspondence-host-signin',
+    );
+    // A full-page sign-in comes back to the same pick.
+    expect(signIn?.getAttribute('href')).toContain(
+      encodeURIComponent('/correspondence?utm_source=blog&play=host&game=xiangqi'),
+    );
+    signIn!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('.stub-sign-in')!.click();
+    await settle();
+
+    expect(root.querySelector('.correspondence-shell.is-signed-out')).toBeNull();
+    await vi.waitFor(() => expect(hostDialog(root)?.open).toBe(true));
+    expect(pickedVariant(hostDialog(root)!)).toBe('xiangqi');
+    expect(
+      root.querySelector<HTMLDialogElement>('dialog[open]:not(:has(.correspondence-host))'),
+    ).toBeNull();
+    expect(window.location.search).toBe('?utm_source=blog&play=host&game=xiangqi');
+  });
+
+  it('the host card sign-in changes the address only once it succeeds', async () => {
+    window.history.replaceState(null, '', '/correspondence');
+    stubFetch();
+    setInlineSignInFormLoaderForTest(async () => ({ buildInlineLoginForm: stubSignInForm }));
+    const root = await mount();
+    root
+      .querySelector<HTMLAnchorElement>('.correspondence-host a.correspondence-host-signin')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+    expect(window.location.search).toBe('');
+  });
 });

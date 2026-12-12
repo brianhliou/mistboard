@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { createGomokuRoomState, gomokuFen } from '@mistboard/game';
+import {
+  ADMIN_ONLY_STUDY_SPEC_IDS,
+  createGomokuRoomState,
+  type GameSpecId,
+  gomokuFen,
+} from '@mistboard/game';
 import { close, getPool, init } from './persistence-db.js';
 import {
   adminOnlyStudyVariantAdmits,
@@ -348,10 +353,19 @@ test('chapter tags keep the allowlist and drop everything else', () => {
   assert.equal(parseChapterTags({ event: everyPoint }).event?.length, 120);
 });
 
-// Go (#1231) is unlaunched: its studies follow the room rule (go-access.ts),
-// an admin account only while the playtest flag is off. The real gate runs
-// here, not a stub, so a member and a guest are refused by goAdmits itself.
-test('a Go study reads as missing to a guest or member on every study route', async (t) => {
+/** Puts Go back on the admin-only study list for one test, as before its launch. */
+function regateGoStudies(t: { after(fn: () => void): void }) {
+  const list = ADMIN_ONLY_STUDY_SPEC_IDS as GameSpecId[];
+  list.push('go');
+  t.after(() => {
+    list.splice(list.indexOf('go'), 1);
+  });
+}
+
+// Go studies left the admin-only list at launch (#1231): a guest reads one and a
+// member creates one with the flag off. With Go put back on the list, the real
+// gate (go-access.ts), not a stub, hides the same study from both.
+test('a Go study is open once launched, and reads as missing on every study route when admin-only', async (t) => {
   init('postgres://mistboard@127.0.0.1:9/never');
   t.after(close);
   const flag = process.env.MISTBOARD_GO_ENABLED;
@@ -421,6 +435,18 @@ test('a Go study reads as missing to a guest or member on every study route', as
     '/api/studies/gostudy/chapters/gochapter/decisions',
   ];
   const cookie = 'mistboard_session=member.test-token';
+  // The bare chapter path answers edits only (PATCH, DELETE), so a read of it is
+  // not one of the launched pages; hidden, it still has to look absent.
+  for (const path of paths.filter((path) => !path.endsWith('/gochapter'))) {
+    for (const who of [undefined, cookie]) {
+      const response = await get(path, who);
+      // The fixture stores no bot decisions, which that route answers with 204.
+      const expected = path.endsWith('/decisions') ? 204 : 200;
+      assert.equal(response.status, expected, `launched: ${who ? 'member' : 'guest'} ${path}`);
+    }
+  }
+
+  regateGoStudies(t);
   for (const path of paths) {
     for (const who of [undefined, cookie]) {
       const response = await get(path, who);
@@ -458,7 +484,10 @@ test('a Go study reads as missing to a guest or member on every study route', as
   assert.equal(created.status, 201, created.body);
 });
 
-test('admin-only study variants admit by their own rule, else admins only', () => {
+test('admin-only study variants admit by their own rule, else admins only', (t) => {
+  // Launched Go is no longer one, so the crawler surfaces serve its studies.
+  assert.equal(studyHasAdminOnlyChapter({ chapters: [{ variant: 'go' }] }), false);
+  regateGoStudies(t);
   type Viewer = Parameters<typeof adminOnlyStudyVariantAdmits>[1];
   // Only the role matters to the rule; the rest of the account is never read.
   const member = {

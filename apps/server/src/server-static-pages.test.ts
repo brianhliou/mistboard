@@ -4,7 +4,13 @@ import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { type JunglePuzzle, puzzleShortCode, type XiangqiPuzzle } from '@mistboard/game';
+import {
+  ADMIN_ONLY_STUDY_SPEC_IDS,
+  type GameSpecId,
+  type JunglePuzzle,
+  puzzleShortCode,
+  type XiangqiPuzzle,
+} from '@mistboard/game';
 import { loadSeedPuzzleRegistry } from '@mistboard/game/puzzle-seed';
 import { parseArticleSchedule, resetArticleScheduleCache } from './article-schedule.js';
 import {
@@ -1345,6 +1351,65 @@ test('/correspondence previews the house game in its title, description and shar
   assert.match(response.body, /<meta name="robots" content="noindex/);
 });
 
+test('the correspondence page serves all three locales, each distinct and cross-linked (#1359)', async () => {
+  // Until #1359 only /correspondence was routable: the page's copy was in the
+  // zh catalogs, but /zh-hans/correspondence and /zh-hant/correspondence 404'd.
+  const staticDir = await staticDirWithPreloadManifest();
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const route of ['/correspondence', '/zh-hans/correspondence', '/zh-hant/correspondence']) {
+    assert.ok(isClientRoute(route), `${route} would 404 on a direct hit in production`);
+    const response = captureResponse();
+    const served = await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname: route,
+      publicHost: 'https://mistboard.com',
+    });
+    assert.equal(served, true, `${route} fell through to the plain shell`);
+    const title = response.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    assert.ok(title && title !== 'Mistboard', `${route} serves the default title`);
+    titles.add(title);
+    descriptions.add(
+      response.body.match(/<meta\s+name="description"\s+content="([^"]*)"/)?.[1] ?? '',
+    );
+    assert.ok(
+      response.body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+      `${route} is missing its self canonical`,
+    );
+    for (const [lang, href] of [
+      ['en', 'https://mistboard.com/correspondence'],
+      ['zh-Hans', 'https://mistboard.com/zh-hans/correspondence'],
+      ['zh-Hant', 'https://mistboard.com/zh-hant/correspondence'],
+      ['x-default', 'https://mistboard.com/correspondence'],
+    ]) {
+      assert.ok(
+        response.body.includes(`<link rel="alternate" hreflang="${lang}" href="${href}">`),
+        `${route} is missing the ${lang} alternate`,
+      );
+    }
+    const lang = route.startsWith('/zh-hans')
+      ? 'zh-Hans'
+      : route.startsWith('/zh-hant')
+        ? 'zh-Hant'
+        : 'en';
+    assert.match(response.body, new RegExp(`<html lang="${lang}">`));
+    // Each language previews the house game with its own card, and stays out
+    // of search like the English page.
+    assert.ok(
+      response.body.includes(
+        `<meta property="og:image" content="https://mistboard.com${CORRESPONDENCE_OG_IMAGE_PATH}"`,
+      ),
+      `${route} lost its share card`,
+    );
+    assert.match(response.body, /<meta name="robots" content="noindex/);
+    assert.ok(!SITEMAP_STATIC_ROUTES.includes(route), `${route} is noindex but in the sitemap`);
+  }
+  assert.equal(titles.size, 3, 'titles must not fall back to English');
+  assert.equal(descriptions.size, 3, 'descriptions must not fall back to English');
+  assert.ok(!isClientRoute('/zh-hans/correspondence/anything'));
+});
+
 for (const [pathname, title, description] of [
   [
     '/play',
@@ -1407,6 +1472,7 @@ for (const [pathname, title, description] of [
 
 for (const pathname of [
   '/titles',
+  '/reports',
   '/engines',
   '/engine/PRIVATE_ENGINE_SENTINEL',
   '/accounts',
@@ -3107,9 +3173,19 @@ test('a chapter page canonicalises to its study root in the same locale, and is 
   }
 });
 
-// Go (#1231) is unlaunched: a public Go study's page meta, canonical and card
-// would publish it to crawlers, so its page is the bare shell, unlisted too.
-test('a Go study page serves the bare shell: no title, card or canonical', async () => {
+/** Puts Go back on the admin-only study list for one test, as before its launch. */
+function regateGoStudies(t: { after(fn: () => void): void }) {
+  const list = ADMIN_ONLY_STUDY_SPEC_IDS as GameSpecId[];
+  list.push('go');
+  t.after(() => {
+    list.splice(list.indexOf('go'), 1);
+  });
+}
+
+// An admin-only variant's study page is the bare shell, public or unlisted: its
+// meta, canonical and card would publish it to crawlers. Go left that list at
+// launch (#1231), so it is put back here; off the list, the same study has its title.
+test('an admin-only study page serves the bare shell: no title, card or canonical', async (t) => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
   for (const visibility of ['public', 'unlisted'] as const) {
@@ -3120,6 +3196,20 @@ test('a Go study page serves the bare shell: no title, card or canonical', async
     study.visibility = visibility;
     study.chapters[0]!.variant = 'go';
     study.chapters[0]!.name = 'Level 7 vs level 8';
+    if (visibility === 'public') {
+      const launched = captureResponse();
+      await serveStudyPage({
+        studyId: 'S1',
+        chapterId: undefined,
+        response: launched,
+        staticDir,
+        publicHost: 'https://mistboard.com',
+        getStudy: async () => study as unknown as StudyWithChapters,
+      });
+      assert.match(launched.body, /Compositions/, 'launched');
+      assert.match(launched.body, /rel="canonical"/, 'launched');
+      regateGoStudies(t);
+    }
     for (const chapterId of [undefined, 'cAA']) {
       const response = captureResponse();
       await serveStudyPage({

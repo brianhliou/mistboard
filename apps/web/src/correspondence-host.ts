@@ -62,6 +62,20 @@ export function parseHostDeepLink(search: string): HostDeepLink | null {
   return { gameSpecId: game ? game : null };
 }
 
+/** The current address as a ?play=host link (other params kept), with the game
+ *  set when one is given: what signing in from the host card returns to, so the
+ *  signed-in draw opens the host form the way the deep link does (#1355). */
+export function hostDeepLinkPath(
+  gameSpecId: string | null,
+  at: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location,
+): string {
+  const params = new URLSearchParams(at.search);
+  params.set(HOST_PLAY_PARAM, HOST_PLAY_VALUE);
+  if (gameSpecId) params.set(HOST_GAME_PARAM, gameSpecId);
+  else params.delete(HOST_GAME_PARAM);
+  return `${at.pathname}?${params.toString()}${at.hash}`;
+}
+
 /** The link's game when it is one of the card's variants, else null. */
 export function hostDeepLinkGame(
   gameSpecId: string | null | undefined,

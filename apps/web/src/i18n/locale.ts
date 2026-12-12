@@ -246,7 +246,7 @@ export type LocaleSwitchNavigation = { kind: 'navigate'; href: string } | { kind
 // stored. Only the routes isContentPath lists (home, /rules, /blog,
 // /learn/xiangqi, /practice, /bots, /champions, /videos, the About pages with
 // zh copies, the study list and its permalinks, the launched analysis boards,
-// editors, players and broadcasts) carry a locale prefix, so on every
+// editors, players, broadcasts and the correspondence page) carry a locale prefix, so on every
 // other route localizedHref hands back the current URL unchanged. Assigning an identical
 // URL to location.href normally reloads, but when the URL carries a fragment
 // (/feed#id, /learn#/stage, /api-docs#tag) the browser treats it as a
@@ -362,6 +362,8 @@ function isContentPath(pathname: string): boolean {
     pathname === '/data/about' ||
     pathname === '/washington-xiangqi' ||
     pathname === '/videos' ||
+    // 通信对局: the correspondence page (#1359); a challenge invite stays bare.
+    pathname === '/correspondence' ||
     // The study list and its permalinks (/zh-hans/study, /zh-hans/study/:id).
     pathname === '/study' ||
     pathname.startsWith('/study/') ||

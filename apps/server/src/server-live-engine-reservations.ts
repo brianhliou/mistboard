@@ -11,7 +11,7 @@ import {
   requestInternalEngineTurn,
   wakeInternalEngineIfIdle,
 } from './internal-engine-client.js';
-import { engineCounters, logger } from './obs.js';
+import { engineCounters, logger, observeBackgroundJob } from './obs.js';
 
 export function canonicalLiveEngineVersionId(clientId: string): string {
   if (clientId === 'random-engine') return 'builtin-random-legal';
@@ -181,7 +181,7 @@ export function startThinkingEngineSeatRenewal(
   rooms: () => Iterable<LiveEngineReservationSet & DeployGateRoom>,
 ): () => void {
   const timer = setInterval(() => {
-    void renewThinkingEngineSeats(rooms());
+    void observeBackgroundJob('engine_seat_renewal', () => renewThinkingEngineSeats(rooms()));
   }, SEAT_RENEWAL_INTERVAL_MS);
   timer.unref?.();
   return () => clearInterval(timer);

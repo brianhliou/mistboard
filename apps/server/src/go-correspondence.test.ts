@@ -1,14 +1,14 @@
-// Correspondence Go between two admins (#1231). Go joins correspondence as a
-// restricted spec while it is hidden: the seek, challenge and accept routes
-// admit only accounts goAdmits passes, a rated seek passes the same rated checks
-// as any rated spec, and an open Go seek is invisible to a guest and a non-admin. The game
-// itself runs the kernel's two-pass scoring under days-per-move clocks: the
-// pass that ends play stamps the dead-stone proposal, either seat may resume,
-// and two accepts finish the game on points.
+// Correspondence Go (#1231). Launched, Go is an eligible correspondence spec
+// like any public variant: everyone sees an open seek, a signed-in player posts
+// and accepts one, and a rated seek passes the same rated checks as any rated
+// spec. MISTBOARD_GO_ENABLED stays the kill switch: off, no seek can be posted
+// or accepted, and a refused accept leaves the seek standing. The game itself
+// runs the kernel's two-pass scoring under days-per-move clocks: the pass that
+// ends play stamps the dead-stone proposal, either seat may resume, and two
+// accepts finish the game on points.
 //
-// Planted failure: with MISTBOARD_GO_ENABLED on (the dev pair, where everyone
-// may open a Go room) the same seek is visible to a non-admin and the same
-// create passes the gate, so a test that refused for an unrelated reason fails.
+// Planted failure: each refusal with the flag off is repeated with it on and
+// must pass, so a test that refused for an unrelated reason fails.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import {
@@ -73,10 +73,10 @@ function registration() {
   return found;
 }
 
-test('Go is a restricted correspondence spec that may be rated', () => {
-  assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(GO_SPEC_ID), true);
-  assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(GO_SPEC_ID), false);
-  assert.equal(isCorrespondenceAllowlistedSpec(GO_SPEC_ID), false, 'role gated, not granted');
+test('Go is an eligible correspondence spec that may be rated', () => {
+  assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(GO_SPEC_ID), false);
+  assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(GO_SPEC_ID), true);
+  assert.equal(isCorrespondenceAllowlistedSpec(GO_SPEC_ID), false, 'no grant needed');
   assert.equal(isCorrespondenceRatedSpec(GO_SPEC_ID), true);
   assert.equal(ratedSeekError(GO_SPEC_ID, correspondenceTimeControl(3), true), null);
   assert.equal(
@@ -88,62 +88,63 @@ test('Go is a restricted correspondence spec that may be rated', () => {
   assert.equal(typeof registration().sweepDueDeadline, 'function');
 });
 
-test('Go seeks: a guest and a non-admin see none and cannot post; an admin can', async (t) => {
+test('Go seeks: everyone sees one, a player posts one, and the kill switch refuses every post', async (t) => {
   flag(t, false);
   const seeks = [{ gameSpecId: 'xiangqi' }, { gameSpecId: GO_SPEC_ID }];
-  assert.deepEqual(await seeksVisibleTo(seeks, null), [{ gameSpecId: 'xiangqi' }]);
-  assert.deepEqual(await seeksVisibleTo(seeks, player), [{ gameSpecId: 'xiangqi' }]);
-  assert.deepEqual(await seeksVisibleTo(seeks, admin), seeks);
-  assert.equal(await mayPlayCorrespondence(null, GO_SPEC_ID), false);
+  // Launched: the list filter is the eligible set, which no flag narrows.
+  assert.deepEqual(await seeksVisibleTo(seeks, null), seeks);
+  assert.deepEqual(await seeksVisibleTo(seeks, player), seeks);
   assert.equal(await mayPlayCorrespondence(player, GO_SPEC_ID), false);
-  assert.equal(await mayPlayCorrespondence(admin, GO_SPEC_ID), true);
-  // The signed-out challenge landing page reads through the same filter
-  // (anonymousChallengePreviewFor: seeksVisibleTo with no user).
-  assert.deepEqual(
-    await createSeekResult(ctx, player, { gameSpecId: GO_SPEC_ID, daysPerMove: 3 }, 'board'),
-    { status: 403, body: { error: 'variant_not_granted' } },
-  );
-  // An admin passes the gate and reaches term parsing. With both rated
-  // switches on, a rated seek passes every rated check and reaches the drain
-  // check, the last step before any write.
+  // Rated is no way round the kill switch, with both rated switches on.
   env(t, 'MISTBOARD_RATED_ENABLED', 'true');
   env(t, 'MISTBOARD_CORRESPONDENCE_RATED_ENABLED', 'true');
+  for (const rated of [false, true]) {
+    for (const user of [player, admin]) {
+      assert.deepEqual(
+        await createSeekResult(
+          ctx,
+          user,
+          { gameSpecId: GO_SPEC_ID, daysPerMove: 3, rated },
+          'board',
+        ),
+        { status: 404, body: { error: 'variant_disabled' } },
+        `${user.id} rated ${rated}`,
+      );
+    }
+  }
+
+  process.env[FLAG] = 'true';
+  assert.equal(await mayPlayCorrespondence(null, GO_SPEC_ID), false, 'a guest has no account');
+  assert.equal(await mayPlayCorrespondence(player, GO_SPEC_ID), true);
+  // A player passes the gate and reaches term parsing; a rated seek passes
+  // every rated check and reaches the drain check, the last step before a write.
   assert.deepEqual(
-    await createSeekResult(ctx, admin, { gameSpecId: GO_SPEC_ID, daysPerMove: 0 }, 'board'),
+    await createSeekResult(ctx, player, { gameSpecId: GO_SPEC_ID, daysPerMove: 0 }, 'board'),
     { status: 400, body: { error: 'invalid_days_per_move' } },
   );
   const draining = { refusesCreate: () => true, drainDeadlineMs: () => 1 };
   assert.deepEqual(
     await createSeekResult(
       draining,
-      admin,
+      player,
       { gameSpecId: GO_SPEC_ID, daysPerMove: 3, rated: true },
       'board',
     ),
     { status: 503, body: { error: 'server_draining', restartAt: 1 } },
   );
-
-  // Planted: the dev flag opens the same seek and the same post to a non-admin.
-  process.env[FLAG] = 'true';
-  assert.deepEqual(await seeksVisibleTo(seeks, player), seeks);
-  assert.deepEqual(
-    await createSeekResult(ctx, player, { gameSpecId: GO_SPEC_ID, daysPerMove: 0 }, 'board'),
-    { status: 400, body: { error: 'invalid_days_per_move' } },
-  );
 });
 
-test('Go accept and challenge: both seats must be admins, checked before the seek is consumed', async (t) => {
+test('Go accept: two players play once launched; switched off, the seek is refused and left standing', async (t) => {
   flag(t, false);
   init('postgres://mistboard@127.0.0.1:9/never-connect');
   t.after(close);
-  let creatorRole = 'player';
   let consumed = 0;
   let creates = 0;
   t.mock.method(getPool(), 'query', async (sql: string, args: unknown[]) => {
     if (sql.includes('account_role AS')) {
       assert.ok(sql.includes('closed_at IS NULL'));
       if (args[0] === 'missing') return { rows: [] };
-      return { rows: [{ accountRole: args[0] === 'creator' ? creatorRole : 'player' }] };
+      return { rows: [{ accountRole: 'player' }] };
     }
     if (sql.includes('SELECT 1 AS one FROM users')) return { rows: [{ one: 1 }] };
     if (sql.includes('FROM user_relations')) return { rows: [] };
@@ -180,7 +181,7 @@ test('Go accept and challenge: both seats must be admins, checked before the see
     creates += 1;
     assert.equal(args.rated, false);
     assert.deepEqual(args.first, { userId: 'creator' });
-    assert.deepEqual(args.second, { userId: admin.id });
+    assert.deepEqual(args.second, { userId: player.id });
     return {
       ok: true,
       room: { id: 'go_corr', gameSpecId: GO_SPEC_ID, rated: false },
@@ -191,30 +192,19 @@ test('Go accept and challenge: both seats must be admins, checked before the see
     registered.createCorrespondenceGameForSeek = originalCreate;
   });
 
-  assert.equal(await mayPlayCorrespondenceByUserId('target', GO_SPEC_ID), false);
-  assert.equal(await mayPlayCorrespondenceByUserId('missing', GO_SPEC_ID), false);
-  assert.deepEqual(
-    await createSeekResult(
-      ctx,
-      admin,
-      { gameSpecId: GO_SPEC_ID, daysPerMove: 3, targetUserId: 'target' },
-      'board',
-    ),
-    { status: 403, body: { error: 'target_variant_not_granted' } },
-  );
-  assert.deepEqual(await acceptSeekResult(ctx, player, 'seek_go'), {
-    status: 403,
-    body: { error: 'variant_not_granted' },
-  });
-  assert.deepEqual(await acceptSeekResult(ctx, admin, 'seek_go'), {
-    status: 409,
-    body: { error: 'opponent_variant_not_granted' },
-  });
+  assert.equal(await mayPlayCorrespondenceByUserId('creator', GO_SPEC_ID), false);
+  for (const user of [player, admin]) {
+    assert.deepEqual(await acceptSeekResult(ctx, user, 'seek_go'), {
+      status: 404,
+      body: { error: 'variant_disabled' },
+    });
+  }
   assert.equal(consumed + creates, 0, 'a refused accept leaves the seek standing');
 
-  creatorRole = 'admin';
+  process.env[FLAG] = 'true';
   assert.equal(await mayPlayCorrespondenceByUserId('creator', GO_SPEC_ID), true);
-  const accepted = await acceptSeekResult(ctx, admin, 'seek_go');
+  assert.equal(await mayPlayCorrespondenceByUserId('missing', GO_SPEC_ID), false);
+  const accepted = await acceptSeekResult(ctx, player, 'seek_go');
   assert.equal(accepted.status, 201, JSON.stringify(accepted));
   assert.equal(accepted.body.rated, false);
   assert.equal(consumed, 1);

@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { basename, join } from 'node:path';
+import { constants as perfConstants } from 'node:perf_hooks';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import type { EngineAlertEmailPayload } from './engine-alert-email.js';
 import { alertThrottleKey } from './engine-alert-email.js';
+import { HTTP_ROUTE_WORDS } from './http-route-words.js';
 import {
   AuthCounters,
+  cpuStallFields,
   EngineCounters,
   engineAlertFields,
+  GcPauses,
   httpRoutePattern,
   InFlightWork,
   inFlightWork,
@@ -22,6 +29,7 @@ import {
   wsCounters,
 } from './obs.js';
 import { createHttpRequestHandler } from './server-http.js';
+import { startThinkingEngineSeatRenewal } from './server-live-engine-reservations.js';
 
 test('daily RTT retains raw samples across metrics ticks and weights regions by sample count', () => {
   const at = Date.parse('2026-10-23T12:00:00Z');
@@ -284,8 +292,8 @@ test('HTTP work labels redact ids, queries, unknown paths and methods', (t) => {
   const serialized = tracker.across([{ start: 1000, end: 2000 }], 2000).work;
   assert.ok(!serialized.includes('private-'), serialized);
   assert.ok(serialized.includes('/study/:id/:chapterId'));
-  assert.ok(serialized.includes('/api/xiangqi/games/:id/analysis/jobs/:jobId'));
-  assert.ok(serialized.includes('/api/:unclassified'));
+  assert.ok(serialized.includes('/api/xiangqi/games/:id/analysis/jobs/:id'));
+  assert.ok(serialized.includes('/api/:id/:id'));
   assert.ok(serialized.includes('OTHER'));
   assert.equal(
     httpRoutePattern('/zh-hans/study/games/analysis?email=private'),
@@ -532,4 +540,160 @@ test('a spike of known engine failures warns once, then re-arms after the hour c
 test('the spike email has its own throttle bucket, apart from other engine warnings', () => {
   const spike = { severity: 'warning', alert_kind: 'engine_known_failure_spike' } as const;
   assert.notEqual(alertThrottleKey(spike), alertThrottleKey({ severity: 'warning' }));
+});
+
+test('an /api route logs its matched pattern and an unknown path still buckets (#1379)', () => {
+  for (const [url, label] of [
+    [
+      '/api/xiangqi/broadcasts/boards/private-board-7f3a/events?since=private-cursor',
+      '/api/xiangqi/broadcasts/boards/:id/events',
+    ],
+    ['/api/players/private-handle/rating-history', '/api/players/:id/rating-history'],
+    ['/api/studies/private-study/chapters/private-chapter', '/api/studies/:id/chapters/:id'],
+    ['/api/forum/topics/', '/api/forum/topics'],
+    ['/api', '/api'],
+    ['/api/private-unknown-route', '/api/:id'],
+    ['/api/games/a/b/c/d/e/f/g/h/i', '/api/games/:id/:id/:id/:id/:id/:id/:rest'],
+    ['/private-unknown-page/private-id', '/:unclassified'],
+  ]) {
+    assert.equal(httpRoutePattern(url), label, url);
+  }
+  // Planted failure: a raw id, query or handle in the label fails here.
+  const tracker = new InFlightWork();
+  tracker.startHttp('GET', '/api/xiangqi/broadcasts/boards/private-board-7f3a/events', 1000);
+  tracker.startHttp('GET', '/api/players/private-handle/rating-history?x=private-q', 1000);
+  const serialized = tracker.across([{ start: 1000, end: 2000 }], 2000).work;
+  assert.ok(!serialized.includes('private-'), serialized);
+  assert.ok(serialized.includes('/api/xiangqi/broadcasts/boards/:id/events'), serialized);
+});
+
+test('every literal /api path segment in the server source is a route word', () => {
+  // Under `npm test` this file runs from dist; the routes are read from src.
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  const srcDir = basename(here.replace(/\/$/, '')) === 'dist' ? join(here, '..', 'src') : here;
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (path.endsWith('.ts') && !path.endsWith('.test.ts')) files.push(path);
+    }
+  };
+  walk(srcDir);
+  assert.ok(files.length > 50, `found only ${files.length} source files in ${srcDir}`);
+  const missing = new Set<string>();
+  const check = (segment: string) => {
+    if (!/^[a-z][a-z0-9_-]*(\.[a-z0-9]+)?$/.test(segment)) return;
+    if (!HTTP_ROUTE_WORDS.has(segment)) missing.add(segment);
+  };
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/['"`](\/api\/[^'"`]*)['"`]/g)) {
+      for (const segment of match[1]!.split('/')) check(segment);
+    }
+    for (const match of source.matchAll(/api\\\/[^\n]*/g)) {
+      // The regex literal ends at its first unescaped slash.
+      const body = match[0].split(/(?<!\\)\/[dgimsuy]*[,;).\s]/)[0]!.replace(/\\\//g, '/');
+      for (const segment of body.split('/')) {
+        for (const word of segment.replace(/[()?:^$+*[\]]/g, ' ').split(/[|\s]+/)) check(word);
+      }
+    }
+  }
+  assert.deepEqual([...missing].sort(), [], 'add these to apps/server/src/http-route-words.ts');
+});
+
+test('GC pauses and CPU time are summed over the stall windows only', () => {
+  const gc = new GcPauses();
+  gc.record(1000, 4, perfConstants.NODE_PERFORMANCE_GC_MINOR);
+  gc.record(1050, 30.25, perfConstants.NODE_PERFORMANCE_GC_MAJOR);
+  gc.record(5000, 99, perfConstants.NODE_PERFORMANCE_GC_MAJOR); // outside every window
+  const windows = [
+    { start: 990, end: 1100, cpuUserUs: 80_000, cpuSystemUs: 5_500 },
+    { start: 2000, end: 2050, cpuUserUs: 1_000, cpuSystemUs: 0 },
+  ];
+  assert.deepEqual(gc.across(windows), {
+    gc_count: 2,
+    gc_pause_ms: 34.3,
+    gc_pause_max_ms: 30.3,
+    gc_pause_max_kind: 'major',
+    gc_pauses_dropped: 0,
+  });
+  assert.deepEqual(cpuStallFields(windows), {
+    cpu_window_ms: 160,
+    cpu_user_ms: 81,
+    cpu_system_ms: 5.5,
+  });
+  gc.endTick();
+  assert.equal(gc.across(windows).gc_count, 0);
+  assert.equal(gc.across(windows).gc_pause_max_kind, 'none');
+  for (let i = 0; i < 1100; i += 1) gc.record(1000, 1, -1);
+  assert.equal(gc.across(windows).gc_pauses_dropped, 76);
+  assert.equal(gc.across(windows).gc_pause_max_kind, 'other');
+  gc.record(1060, 50, perfConstants.NODE_PERFORMANCE_GC_MAJOR); // a full buffer keeps the newest
+  assert.equal(gc.across(windows).gc_pause_max_kind, 'major');
+  assert.equal(gc.across(windows).gc_count, 1024);
+});
+
+test('a busy loop stall logs its GC pauses and CPU time on the loop_stall line', async (t) => {
+  t.mock.method(process, 'uptime', () => 121);
+  const previousLimit = process.env.MISTBOARD_ALERT_LOOP_LAG_P99_MS;
+  process.env.MISTBOARD_ALERT_LOOP_LAG_P99_MS = '15';
+  t.after(() => {
+    if (previousLimit === undefined) delete process.env.MISTBOARD_ALERT_LOOP_LAG_P99_MS;
+    else process.env.MISTBOARD_ALERT_LOOP_LAG_P99_MS = previousLimit;
+  });
+  const logs: Record<string, unknown>[] = [];
+  t.mock.method(logger, 'warn', (fields: Record<string, unknown>) => {
+    logs.push(fields);
+  });
+  t.mock.method(logger, 'info', () => {});
+  const stop = startObservability({ roomCount: () => 0, wsClientCount: () => 0 }, 100, () => {});
+  t.after(stop);
+  await delay(30);
+  // Allocate short-lived objects for 150 ms: CPU-bound, and the young
+  // generation fills many times over, so scavenges land inside the stall.
+  const until = Date.now() + 150;
+  let sink = 0;
+  while (Date.now() < until) {
+    const garbage = Array.from({ length: 512 }, (_, i) => ({ i }));
+    sink += garbage.length;
+  }
+  assert.ok(sink > 0);
+  const stalled = (entry: Record<string, unknown>) =>
+    entry.kind === 'loop_stall' && Number(entry.cpu_window_ms) >= 100;
+  for (let i = 0; i < 20 && !logs.some(stalled); i += 1) await delay(20);
+  const line = logs.find(stalled);
+  assert.ok(line, JSON.stringify(logs));
+  for (const field of [
+    'gc_count',
+    'gc_pause_ms',
+    'gc_pause_max_ms',
+    'gc_pauses_dropped',
+    'cpu_window_ms',
+    'cpu_user_ms',
+    'cpu_system_ms',
+  ]) {
+    assert.equal(typeof line[field], 'number', field);
+  }
+  assert.equal(typeof line.gc_pause_max_kind, 'string');
+  assert.ok(Number(line.gc_count) >= 1, JSON.stringify(line));
+  assert.ok(Number(line.cpu_user_ms) + Number(line.cpu_system_ms) >= 20, JSON.stringify(line));
+});
+
+test('the engine seat renewal timer shows as in-flight work while it runs', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let seen = '';
+  const stop = startThinkingEngineSeatRenewal(() => {
+    seen = inFlightWork.across([{ start: 0, end: Date.now() + 1 }]).work;
+    return [];
+  });
+  t.after(stop);
+  t.mock.timers.tick(5 * 60_000);
+  assert.ok(
+    JSON.parse(seen).some(
+      (span: { kind: string; name: string }) =>
+        span.kind === 'job' && span.name === 'engine_seat_renewal',
+    ),
+    seen,
+  );
 });

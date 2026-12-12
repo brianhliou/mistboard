@@ -196,6 +196,11 @@ describe('locale helpers', () => {
     expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/zh-hans/editor/jieqi');
     expect(localizedHref('/editor/fortress-xiangqi', 'zh-Hans')).toBe('/editor/fortress-xiangqi');
     expect(localizedHref('/editor', 'zh-Hans')).toBe('/editor');
+    // #1359: the correspondence page; a challenge invite stays English.
+    expect(localizedHref('/correspondence', 'zh-Hans')).toBe('/zh-hans/correspondence');
+    expect(localizedHref('/correspondence?new=1', 'zh-Hant')).toBe('/zh-hant/correspondence?new=1');
+    expect(localizedHref('/zh-hant/correspondence', 'en')).toBe('/correspondence');
+    expect(localizedHref('/challenge/abc123', 'zh-Hans')).toBe('/challenge/abc123');
     // #1314: the player index and each player page; the teams pages stay English.
     expect(localizedHref('/players', 'zh-Hant')).toBe('/zh-hant/players');
     expect(localizedHref('/players/yin-sheng', 'zh-Hans')).toBe('/zh-hans/players/yin-sheng');

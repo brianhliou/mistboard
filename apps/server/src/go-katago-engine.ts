@@ -23,6 +23,14 @@
 // 200 MB and the human process about 900 MB. warmGoKatago starts the level's
 // process when a bot room is created and again before a bot move.
 //
+// The dead-stone read at the end of a game (go-dead-stones.ts) takes whichever
+// of large and small is already up, large first, and starts small only when
+// neither is: measured on an M-series Mac (2026-12-11), small starts in 0.26 s
+// and reads both sides in 0.22 s, large in 0.69 s and 0.7 s, and prod is about
+// twice as slow (a large start took 1.3 s there), so a cold large read never
+// fits the read's 1.5 s cap. warmGoDeadRead starts that net when the human
+// passes, beside the bot's search for its reply.
+//
 // Every request replays the position from the server's canonical moves
 // (clear_board, komi, play ...): nothing the engine remembers from another
 // game or room is trusted. The reply is checked against the kernel. A timeout,
@@ -249,6 +257,15 @@ export class GoKatagoSession {
         );
       return goKatagoAgreedDead(reads[0], reads[1]);
     });
+  }
+
+  /** 'stopped' (no process), 'starting' (a start running, or queued by a
+   * request that will run one), 'idle' (up, nothing asked) or 'busy' (up, a
+   * request in flight or queued). */
+  status(): 'stopped' | 'starting' | 'idle' | 'busy' {
+    if (this.starting || (!this.transport && this.pending > 0)) return 'starting';
+    if (!this.transport) return 'stopped';
+    return this.pending > 0 ? 'busy' : 'idle';
   }
 
   /** Start the process ahead of its next move; resolves once it answers, at
@@ -520,12 +537,35 @@ export class GoKatagoProvider {
     };
   }
 
-  /** Dead stones in a position two passes closed, from the large net when
-   * this server has it, else the small one. */
+  /** Dead stones in a position two passes closed, on deadReadNet's process. */
   deadStones(ended: GoState, timeoutMs: number): Promise<number[]> {
-    const net: GoKatagoNet = this.nets.has('large') ? 'large' : 'small';
-    if (!this.nets.has(net)) return Promise.reject(new Error('KataGo has no net'));
+    const net = this.deadReadNet();
+    if (!net) return Promise.reject(new Error('KataGo has no net'));
     return this.session(net).deadStones(ended, timeoutMs);
+  }
+
+  /**
+   * The net a dead-stone read runs on: a process already up, large before
+   * small and an idle one before one busy with another room's search; else
+   * one already starting; else small, the cheaper to start (large only on a
+   * server without small). The human process is never used: its search keys
+   * are a level's, not a read's. Null without either net.
+   */
+  deadReadNet(): 'large' | 'small' | null {
+    const nets = (['large', 'small'] as const).filter((net) => this.nets.has(net));
+    const status = (net: GoKatagoNet) => this.sessions.get(net)?.status() ?? 'stopped';
+    for (const wanted of ['idle', 'busy', 'starting'] as const) {
+      const found = nets.find((net) => status(net) === wanted);
+      if (found) return found;
+    }
+    return nets.includes('small') ? 'small' : (nets[0] ?? null);
+  }
+
+  /** Start the dead-stone read's net when none is up or starting; resolves at
+   * once when one is. */
+  async warmDeadRead(): Promise<void> {
+    const net = this.deadReadNet();
+    if (net) await this.session(net).warm();
   }
 
   /** Start the process `level` plays on, or resolve at once when it is up. The
@@ -593,6 +633,22 @@ export async function warmGoKatago(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** After the human's pass, before the bot answers it: start the net the
+ * dead-stone read will run on if the bot passes back, so that read finds it
+ * up. Nothing starts when a net is already up (levels 6 to 8 keep large up).
+ * Never waits for the start and never throws. */
+export function warmGoDeadRead(provider: GoKatagoProvider | null = goKatagoProvider()): void {
+  if (!provider) return;
+  provider.warmDeadRead().catch((error: Error) => {
+    logger.warn({
+      kind: 'go_katago_warm_failed',
+      net: 'dead-read',
+      error: error.message,
+      at: Date.now(),
+    });
+  });
 }
 
 /**

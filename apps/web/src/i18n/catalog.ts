@@ -92,6 +92,7 @@ const APP_I18N_DOMAIN_DEFS: readonly AppI18nDomainDef[] = [
       'chat',
       'title',
       'verifyTitle',
+      'report',
       'coach',
       'streamer',
       'challenge',

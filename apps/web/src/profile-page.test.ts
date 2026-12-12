@@ -431,21 +431,25 @@ describe('profile strip', () => {
   it('gives a signed-in visitor challenge, message and follow, with the rest under More', () => {
     const strip = buildProfileStrip(profile({ relation: visitor }), {}, 'en');
     expect(actions(strip)).toEqual(['challenge', 'message', 'follow', 'more']);
-    expect(actions(strip, true)).toEqual(['search-games', 'block']);
+    expect(actions(strip, true)).toEqual(['search-games', 'block', 'report']);
+    expect(strip.querySelector('[data-action="report"]')?.textContent).toBe('Report player');
+    expect(strip.querySelector('[data-action="report"]')?.getAttribute('href')).toBe(
+      '/report?username=alice',
+    );
     const menu = strip.querySelector<HTMLElement>('.pf-menu')!;
     expect(menu.hidden).toBe(true);
     strip.querySelector<HTMLButtonElement>('[data-action="more"]')!.click();
     expect(menu.hidden).toBe(false);
   });
 
-  it('leaves a blocked player nothing but the way to unblock', () => {
+  it('leaves a blocked player only the ways to unblock and report', () => {
     const strip = buildProfileStrip(
       profile({ relation: { following: false, blocked: true } }),
       {},
       'en',
     );
     const offered = [...actions(strip), ...actions(strip, true)].filter((id) => id !== 'more');
-    expect(offered).toEqual(['block']);
+    expect(offered).toEqual(['block', 'report']);
     expect(strip.querySelector('[data-action="block"]')?.textContent).toBe('Unblock');
   });
 

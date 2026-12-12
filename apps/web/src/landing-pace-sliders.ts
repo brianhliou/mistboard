@@ -1,9 +1,11 @@
 // Custom time (#1375): the two sliders that stand in for the preset chips in the
 // "Play a game" window's Time control row. Casual bot and invite-link games
 // only; landing-play.ts decides when the row may show them, and the server
-// refuses a custom pace everywhere else.
+// refuses a custom pace everywhere else. A bot whose engine has a pace floor
+// (the Fog bots, 5+5) gets sliders that start at that floor.
 import {
   engineMinIncrementMs,
+  engineMinInitialMs,
   startClockLabel,
   TIME_CONTROLS,
   type TimeClass,
@@ -49,23 +51,32 @@ export function normalizeStoredCustomPace(value: unknown): CustomPace | undefine
     : undefined;
 }
 
-/** Whether a variant's casual bot and invite games take any pace. Two kinds do
- *  not: a Fog room, whose server route takes presets only (its bot cannot play
- *  without an increment), and a variant that offers only some of the presets. */
-export function variantTakesCustomPace(
-  gameSpecId: string,
-  offeredPresetIds: ReadonlySet<string>,
-): boolean {
-  return (
-    engineMinIncrementMs(gameSpecId) === 0 &&
-    TIME_CONTROLS.every((preset) => offeredPresetIds.has(preset.id))
-  );
+/** Whether a variant's casual bot and invite games take a custom pace: every
+ *  variant that offers all of the presets to a casual human game. A bot with a
+ *  pace floor still takes one, above the floor (customPaceFloor). */
+export function variantTakesCustomPace(offeredPresetIds: ReadonlySet<string>): boolean {
+  return TIME_CONTROLS.every((preset) => offeredPresetIds.has(preset.id));
+}
+
+/** The slowest the sliders may go for this game: the engine's floor for a bot
+ *  game (Fog: 5 minutes and 5 s a move, #283), no floor for a human one. The
+ *  create route refuses the same paces (isAllowedEngineTimeControl). */
+export function customPaceFloor(gameSpecId: string, mode: string): CustomPace {
+  return mode === 'pve'
+    ? {
+        initialMs: engineMinInitialMs(gameSpecId),
+        incrementMs: engineMinIncrementMs(gameSpecId),
+      }
+    : { initialMs: 0, incrementMs: 0 };
 }
 
 export type PaceSliders = {
   element: HTMLElement;
   pace(): CustomPace;
   setPace(pace: CustomPace): void;
+  /** Hold both sliders at or above this pace. The pace last asked for is kept,
+   *  so lowering the floor again brings it back. */
+  setFloor(floor: CustomPace): void;
   /** The speed the current pace counts as, in the reader's language. */
   speedLabel(): string;
   focus(): void;
@@ -113,21 +124,31 @@ export function buildPaceSliders(options: {
     minutes.show(startClockLabel(minutes.value()), label);
     seconds.show(String(seconds.value() / 1_000), label);
   };
+  // The pace last asked for, by a drag or by setPace; a floor never overwrites it.
+  let wanted: CustomPace = options.initial;
   for (const slider of [minutes, seconds]) {
     slider.input.addEventListener('input', () => {
+      wanted = pace();
       sync();
       options.onChange();
     });
   }
   const setPace = (next: CustomPace) => {
+    wanted = next;
     minutes.setValue(next.initialMs);
     seconds.setValue(next.incrementMs);
     sync();
   };
+  const setFloor = (floor: CustomPace) => {
+    const keep = wanted;
+    minutes.setMin(floor.initialMs);
+    seconds.setMin(floor.incrementMs);
+    setPace(keep);
+  };
   setPace(options.initial);
 
   element.append(back, minutes.element, seconds.element, speed);
-  return { element, pace, setPace, speedLabel, focus: () => minutes.input.focus() };
+  return { element, pace, setPace, setFloor, speedLabel, focus: () => minutes.input.focus() };
 }
 
 function buildStepSlider(name: string, steps: readonly number[]) {
@@ -155,22 +176,32 @@ function buildStepSlider(name: string, steps: readonly number[]) {
   track.append(input);
   element.append(head, track);
 
+  // The first step the slider may reach. The input's own min carries it, so the
+  // thumb's travel starts there; reads clamp too, for a value set before it.
+  let minIndex = 0;
+  const index = () => Math.max(minIndex, Number(input.value));
   return {
     element,
     input,
-    value: () => steps[Number(input.value)]!,
+    value: () => steps[index()]!,
     setValue(value: number) {
       // The closest step, so a pace the list does not hold still lands near it.
-      let best = 0;
-      for (let i = 1; i < steps.length; i++) {
+      let best = minIndex;
+      for (let i = minIndex + 1; i < steps.length; i++) {
         if (Math.abs(steps[i]! - value) < Math.abs(steps[best]! - value)) best = i;
       }
       input.value = String(best);
     },
+    setMin(value: number) {
+      const at = steps.findIndex((step) => step >= value);
+      minIndex = at === -1 ? steps.length - 1 : at;
+      input.min = String(minIndex);
+    },
     show(value: string, speed: string) {
       shown.textContent = value;
       input.setAttribute('aria-valuetext', `${value}, ${speed}`);
-      track.style.setProperty('--pace-fill', String(Number(input.value) / (steps.length - 1)));
+      const span = steps.length - 1 - minIndex;
+      track.style.setProperty('--pace-fill', String(span > 0 ? (index() - minIndex) / span : 1));
     },
   };
 }

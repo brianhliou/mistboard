@@ -6,7 +6,7 @@ import {
   localizeAnnouncement,
   localizeAnnouncementString,
 } from './announcement-i18n.js';
-import { allAnnouncements, GO_LAUNCH_ANNOUNCEMENT } from './announcements.js';
+import { allAnnouncements } from './announcements.js';
 
 // Announcements are authored in English and translated in announcement-i18n.ts.
 // Two directions are checked, and both matter:
@@ -24,9 +24,7 @@ function truncate(text: string): string {
 
 function liveStrings(): Set<string> {
   const strings = new Set<string>();
-  // The Go launch entry is held back until Go is public; its translations are
-  // checked now so the launch cannot ship a gap.
-  for (const entry of [...allAnnouncements(), GO_LAUNCH_ANNOUNCEMENT]) {
+  for (const entry of allAnnouncements()) {
     strings.add(entry.headline);
     if (entry.body) strings.add(entry.body);
     if (entry.cta) strings.add(entry.cta);

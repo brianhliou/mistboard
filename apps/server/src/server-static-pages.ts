@@ -28,6 +28,7 @@ import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
+import { observeBackgroundJob } from './obs.js';
 import { broadcastPageMeta } from './og-broadcast.js';
 import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import {
@@ -559,6 +560,24 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     description:
       'Play a casual correspondence game against Brian H. Liou at 2 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
     imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    localeGroup: '/correspondence',
+  },
+  // #1359: the same page in Chinese; noindex like the English one.
+  '/zh-hans/correspondence': {
+    title: '与 Brian H. Liou 下通信对局 | Mistboard',
+    description:
+      '与 Brian H. Liou 下一盘休闲通信对局，每步 2 天：象棋或其变体。他是真人，不是机器人。选择游戏和执子方，对局立即开始。',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    htmlLang: 'zh-Hans',
+    localeGroup: '/correspondence',
+  },
+  '/zh-hant/correspondence': {
+    title: '與 Brian H. Liou 下通信對局 | Mistboard',
+    description:
+      '與 Brian H. Liou 下一盤休閒通信對局，每步 2 天：象棋或其變體。他是真人，不是機器人。選擇遊戲和執子方，對局立即開始。',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    htmlLang: 'zh-Hant',
+    localeGroup: '/correspondence',
   },
   '/games/search': {
     // Unfiltered, this route lists the most recently finished games across
@@ -1886,7 +1905,9 @@ export function sitemapSectionCache(
   staticDir: string,
   opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
 ): () => Promise<SitemapEntry[]> {
-  return staleWhileRevalidate(opts.load ?? sectionLoader(section, staticDir), {
+  const load = opts.load ?? sectionLoader(section, staticDir);
+  // A refresh outlives the request that found the copy stale (#1379).
+  return staleWhileRevalidate(() => observeBackgroundJob('sitemap_section_refresh', load), {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,
     ...(opts.now ? { now: opts.now } : {}),
@@ -1929,9 +1950,11 @@ export function warmSitemaps(
   const started = new Promise<void>((resolve) => {
     start = resolve;
   });
-  const done = started.then(async () => {
-    for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
-  });
+  const done = started.then(() =>
+    observeBackgroundJob('sitemap_warmup', async () => {
+      for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
+    }),
+  );
   const timer = setTimeout(start, opts.delayMs ?? 10_000);
   timer.unref();
   return { timer, done };

@@ -12,6 +12,7 @@ import {
   DEFAULT_DAYS_PER_MOVE,
   DUCK_XIANGQI_SPEC_ID,
   defaultEngineTimeControl,
+  engineMinIncrementMs,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
@@ -82,6 +83,7 @@ import { createLandingLiveChallenge } from './landing-live-challenge.js';
 import {
   buildPaceSliders,
   type CustomPace,
+  customPaceFloor,
   normalizeStoredCustomPace,
   variantTakesCustomPace,
 } from './landing-pace-sliders.js';
@@ -314,7 +316,8 @@ export function lobbyTakesCustomPace(gameSpecId: LandingGameSpecId): boolean {
   return (
     gameSpecId !== FFQ_BANQI_SPEC_ID &&
     gameSpecId !== XIANGQI_MAHJONG_SPEC_ID &&
-    variantTakesCustomPace(gameSpecId, allowedTimePresetIds(gameSpecId, false, 'lobby'))
+    engineMinIncrementMs(gameSpecId) === 0 &&
+    variantTakesCustomPace(allowedTimePresetIds(gameSpecId, false, 'lobby'))
   );
 }
 // Dark chess is always offered. Integrated tenant variants join the normal play
@@ -2498,18 +2501,17 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   });
   // Casual games against a bot or by invite link, and online seeks casual or
   // rated (#1398: a rated one rates by its estimated length). Other rated
-  // games, challenges to a named player and Fog rooms take presets only, and
-  // the server refuses anything else there.
+  // games and challenges to a named player take presets only, and the server
+  // refuses anything else there. The variant's casual human offer decides, not
+  // the bot one: a bot with a pace floor (Fog) still takes Custom, with sliders
+  // that start at the floor (syncCustomTime).
   const customAvailable = () =>
     (choice.mode === 'pve' ||
       (choice.mode === 'lobby' && lobbyTakesCustomPace(selectedGameSpecId)) ||
       (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
     (!rated || choice.mode === 'lobby') &&
     selectedTimeMode === 'realtime' &&
-    variantTakesCustomPace(
-      selectedGameSpecId,
-      allowedTimePresetIds(selectedGameSpecId, false, choice.mode),
-    );
+    variantTakesCustomPace(allowedTimePresetIds(selectedGameSpecId, false, 'pvp'));
   const activeCustomPace = (): CustomPace | null =>
     customOpen && customAvailable() ? paceSliders.pace() : null;
 
@@ -2561,6 +2563,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // sync (rated keeps only rated-eligible paces, and a pick that is no longer offered falls back to 3+2).
   // Presets or sliders, and the line under Time that goes with them.
   syncCustomTime = () => {
+    paceSliders.setFloor(customPaceFloor(selectedGameSpecId, choice.mode));
     const corrActive = selectedTimeMode === 'correspondence';
     const custom = activeCustomPace() !== null;
     presetGroup.hidden = corrActive || custom;

@@ -522,7 +522,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Find opponent only with the build flag, never on the admin hint alone:
       // the server's lobby admits Go only while MISTBOARD_GO_ENABLED is on, so
       // an admin on a flag-off build is offered the bot and friend games only.

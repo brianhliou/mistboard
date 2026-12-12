@@ -1603,8 +1603,7 @@ export function buildPlayPanel(
     // asked for a rated game, so it is not offered there. A custom clock is
     // offered a bot only where bot games take one.
     const botTakesClock =
-      !isCustom(pace) ||
-      variantTakesCustomPace(gameSpecId, allowedTimePresetIds(gameSpecId, false, 'pve'));
+      !isCustom(pace) || variantTakesCustomPace(allowedTimePresetIds(gameSpecId, false, 'pve'));
     const fallbackBot = mode === 'casual' && botTakesClock ? ladderFor(gameSpecId) : [];
     const policyBot = landingBotOffer(gameSpecId)?.botId;
     const botId = fallbackBot.find((r) => r.botId === policyBot)?.botId ?? fallbackBot[0]?.botId;
