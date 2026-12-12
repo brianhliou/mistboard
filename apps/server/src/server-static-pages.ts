@@ -28,6 +28,7 @@ import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
+import { sendHtml } from './html-response.js';
 import { SITEMAP_SLICE_MS, serialQueue, sliceYielder } from './loop-yield.js';
 import { observeBackgroundJob } from './obs.js';
 import { broadcastPageMeta } from './og-broadcast.js';
@@ -1441,15 +1442,16 @@ export async function serveSpaShellWithRoutePreloads(params: {
     STATIC_ROUTE_BODIES[params.pathname.replace(/\/+$/, '') || '/'] ??
     (await (params.routeBody ?? botsDirectoryBody)(params.pathname).catch(() => null));
   if (body) html = html.replace('<div id="app"></div>', crawlerCopyRoot(body));
-  params.response.writeHead(200, {
-    'content-type': 'text/html; charset=utf-8',
-    ...(nofollow
+  await sendHtml(
+    params.response,
+    200,
+    html,
+    nofollow
       ? { 'x-robots-tag': 'noindex, nofollow' }
       : noindex
         ? { 'x-robots-tag': 'noindex, follow' }
-        : {}),
-  });
-  params.response.end(html);
+        : {},
+  );
   return true;
 }
 
@@ -1490,8 +1492,7 @@ export async function serveGamePage(params: {
   });
   if (preloadLinks) html = html.replace('</head>', `${preloadLinks}</head>`);
 
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // /study/:id — a public study gets its own title/description (the study name is
@@ -1634,8 +1635,7 @@ export async function serveStudyPage(params: {
   });
   if (preloadLinks) html = html.replace('</head>', `${preloadLinks}</head>`);
 
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // Serves the SPA shell with a 404 status for an unknown page navigation, so the
@@ -1655,8 +1655,7 @@ export async function serveNotFoundShell(params: {
     html.replace(/<title>[^<]*<\/title>/, '<title>Page not found · Mistboard</title>'),
     'noindex, follow',
   );
-  params.response.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 404, html);
 }
 
 // 410 for a page that existed and is not coming back (a retired variant's
@@ -1672,8 +1671,7 @@ export async function serveGoneShell(params: {
     html.replace(/<title>[^<]*<\/title>/, '<title>Page retired · Mistboard</title>'),
     'noindex, nofollow',
   );
-  params.response.writeHead(410, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 410, html);
 }
 
 function gamePageParticipantName(game: persistence.GameRecord, color: Color): string {
@@ -1727,8 +1725,7 @@ export async function servePrerenderedPage(params: {
       (_match, root, end) => `${root}<div class="crawler-copy">${practice}</div>${end}`,
     );
   }
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // The sitemap is an index of sections rather than one list, so Search
@@ -2113,8 +2110,7 @@ export async function serveArticlePage(params: {
       : [params.staticDir, canonicalBase, `${params.slug}.html`];
     const prerendered = await fs.readFile(resolve(...segments), 'utf-8').catch(() => null);
     if (prerendered !== null) {
-      params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      params.response.end(prerendered);
+      await sendHtml(params.response, 200, prerendered);
       return;
     }
 
@@ -2154,8 +2150,7 @@ export async function serveArticlePage(params: {
       html = setRobotsMeta(html, 'noindex, follow');
     }
   }
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // Preserve the baked index and all its styles when a schedule advances. The
@@ -2241,8 +2236,9 @@ export async function serveArticlesIndexPage(params: {
       .readFile(resolve(params.staticDir, bakedFile), 'utf-8')
       .catch(() => null);
     if (prerendered !== null) {
-      params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      params.response.end(
+      await sendHtml(
+        params.response,
+        200,
         await supplementArticleIndex(
           prerendered,
           params.staticDir,
@@ -2268,8 +2264,9 @@ export async function serveArticlesIndexPage(params: {
       params.view === 'community' ? '/community' : ''
     }`,
   });
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(
+  await sendHtml(
+    params.response,
+    200,
     await supplementArticleIndex(html, params.staticDir, 'article', langKey, params.view),
   );
 }
@@ -2293,8 +2290,7 @@ export async function serveContentLanguageIndexPage(params: {
     .readFile(resolve(params.staticDir, `blog/${params.slug}.html`), 'utf-8')
     .catch(() => null);
   if (prerendered !== null) {
-    params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    params.response.end(prerendered);
+    await sendHtml(params.response, 200, prerendered);
     return;
   }
   const url = `${params.publicHost}/blog/${params.slug}`;
@@ -2302,8 +2298,7 @@ export async function serveContentLanguageIndexPage(params: {
   html = html.replace('<html lang="en">', `<html lang="${meta.htmlLang}">`);
   html = injectPageMeta(html, { title: meta.title, description: meta.description, url });
   html = html.replace('</head>', `<link rel="canonical" href="${url}"></head>`);
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 export async function serveRulesIndexPage(params: {
@@ -2325,8 +2320,9 @@ export async function serveRulesIndexPage(params: {
       .readFile(resolve(params.staticDir, bakedFile), 'utf-8')
       .catch(() => null);
     if (prerendered !== null) {
-      params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      params.response.end(
+      await sendHtml(
+        params.response,
+        200,
         await supplementArticleIndex(prerendered, params.staticDir, 'rules', langKey),
       );
       return;
@@ -2351,8 +2347,11 @@ export async function serveRulesIndexPage(params: {
     '</head>',
     `<link rel="canonical" href="${url}">${localeAlternateLinks(params.publicHost, '/rules')}</head>`,
   );
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(await supplementArticleIndex(html, params.staticDir, 'rules', langKey));
+  await sendHtml(
+    params.response,
+    200,
+    await supplementArticleIndex(html, params.staticDir, 'rules', langKey),
+  );
 }
 
 function escapeHtml(str: string): string {
