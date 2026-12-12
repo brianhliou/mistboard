@@ -26,6 +26,7 @@ import {
   prerenderRouteManifest,
 } from './prerender-routes.mjs';
 import { writePrerenderSitemap } from './prerender-sitemap.mjs';
+import { socketDnsPrefetchOrigins } from './route-dns-prefetch.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const distDir = resolve(__dirname, '..', 'dist');
@@ -269,7 +270,9 @@ function dynamicChunkAssetLinks(
 // this table just serves the plain shell (graceful degradation).
 const ROUTE_PRELOADS = [
   { pattern: '^/watch$', module: 'src/watch-route.ts' },
-  { pattern: '^/room(?:/[^/]+)?$', module: 'src/live.ts' },
+  // opensSocket: the room dials the game socket host, so its shell also gets a
+  // dns-prefetch for that host (route-dns-prefetch.mjs).
+  { pattern: '^/room(?:/[^/]+)?$', module: 'src/live.ts', opensSocket: true },
   // /game/:id mounts the replay/review surface through landing.ts (mountGame),
   // which statically pulls the shared replay + board graph.
   { pattern: '^/game/[^/]+$', module: 'src/landing.ts' },
@@ -294,8 +297,8 @@ const ROUTE_PRELOADS = [
   { pattern: '^/changelog(?:/\\d{4}-\\d{2})?$', module: 'src/changelog-page.ts' },
 ];
 
-async function writeRoutePreloadManifest(manifest, shellHtml) {
-  const routes = ROUTE_PRELOADS.map(({ pattern, module }) => {
+async function writeRoutePreloadManifest(manifest, shellHtml, socketOrigins) {
+  const routes = ROUTE_PRELOADS.map(({ pattern, module, opensSocket }) => {
     if (!manifest[module]) {
       throw new Error(
         `route-preload manifest: "${module}" is not in the build manifest (route ${pattern}); ` +
@@ -305,6 +308,7 @@ async function writeRoutePreloadManifest(manifest, shellHtml) {
     const { css, js } = collectRouteAssets(manifest, module);
     return {
       pattern,
+      ...(opensSocket && socketOrigins.length > 0 ? { dnsPrefetch: socketOrigins } : {}),
       css: css.filter((file) => !shellHtml.includes(file)),
       js: js.filter((file) => !shellHtml.includes(file)),
     };
@@ -446,7 +450,13 @@ try {
     );
   }
 
-  await writeRoutePreloadManifest(manifest, shell);
+  // server.config.env is the production env Vite resolved (process env over
+  // .env files), the same values the client bundle was built with.
+  await writeRoutePreloadManifest(
+    manifest,
+    shell,
+    socketDnsPrefetchOrigins(server.config.env.VITE_MISTBOARD_WS_URL),
+  );
 
   // zh catalogs live in lazy per-locale chunks (i18n/catalog.ts); main.ts gates
   // every localized mount on that fetch. The prerender knows each page's locale,

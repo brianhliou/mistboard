@@ -1327,6 +1327,64 @@ test('serveSpaShellWithRoutePreloads injects hints into the shell head for a kno
   assert.match(response.body, /<div id="app"><div class="crawler-copy"><main><h1>/);
 });
 
+test('a room shell carries a dns-prefetch for the game socket host; bad values and other routes get none', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  await writeFile(
+    join(staticDir, 'route-preload-manifest.json'),
+    JSON.stringify({
+      version: 1,
+      routes: [
+        {
+          pattern: '^/room(?:/[^/]+)?$',
+          // The real origin, then planted values the server must drop: a
+          // non-http scheme, an attribute break-out, a non-string, garbage.
+          dnsPrefetch: [
+            'https://socket.mistboard.com',
+            'javascript:alert(1)',
+            'https://x.test/"><script>alert(1)</script>',
+            42,
+            'not a url',
+          ],
+          css: ['assets/live-abc.css'],
+          js: ['assets/live-abc.js'],
+        },
+        { pattern: '^/watch$', js: ['assets/watch-route-abc.js'] },
+      ],
+    }),
+  );
+
+  const room = captureResponse();
+  const served = await serveSpaShellWithRoutePreloads({
+    response: room,
+    staticDir,
+    pathname: '/room/abc123',
+    publicHost: 'https://mistboard.com',
+    gameMeta: async () => null,
+  });
+  assert.equal(served, true);
+  assert.equal(room.status, 200);
+  const head = room.body.slice(0, room.body.indexOf('</head>'));
+  assert.ok(
+    head.includes('<link rel="dns-prefetch" href="https://socket.mistboard.com">'),
+    'room head names the socket host',
+  );
+  // The break-out value parses as a URL; only its escaped origin survives.
+  assert.equal(head.match(/rel="dns-prefetch"/g)?.length, 2);
+  assert.ok(head.includes('<link rel="dns-prefetch" href="https://x.test">'));
+  assert.ok(!head.includes('javascript:'));
+  assert.ok(!room.body.includes('<script>alert(1)'));
+  // The hint leads the route's links, ahead of the stylesheets and preloads.
+  assert.ok(
+    head.indexOf('rel="dns-prefetch"') < head.indexOf('href="/assets/live-abc.css"'),
+    'dns-prefetch comes first',
+  );
+
+  const watch = captureResponse();
+  await serveSpaShellWithRoutePreloads({ response: watch, staticDir, pathname: '/watch' });
+  assert.ok(!watch.body.includes('dns-prefetch'), 'a route without a socket gets no hint');
+});
+
 test('serveSpaShellWithRoutePreloads gives a route with meta its own title and canonical url', async () => {
   const staticDir = await staticDirWithPreloadManifest();
   const response = captureResponse();

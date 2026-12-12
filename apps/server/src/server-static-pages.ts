@@ -947,7 +947,31 @@ export function injectPageMeta(html: string, meta: PageMeta): string {
 // helper dedupes by href, so nothing double-loads. A missing/older-build
 // manifest, an unmatched route, or a malformed file all degrade to the plain
 // shell.
-type RoutePreloadEntry = { pattern: string; css?: string[]; js?: string[] };
+// dnsPrefetch: origins a route's page dials that are not the page's own, so the
+// browser resolves them while the head parses rather than when the page first
+// connects. The room lists the game socket host (socket.mistboard.com in prod,
+// apps/web/scripts/route-dns-prefetch.mjs), which a cold room otherwise looks
+// up only when the socket opens, 3 to 4 s in.
+type RoutePreloadEntry = {
+  pattern: string;
+  css?: string[];
+  js?: string[];
+  dnsPrefetch?: string[];
+};
+
+/** A dns-prefetch link for an http(s) origin; null for anything else, so a
+ *  malformed manifest value never reaches the HTML. */
+function dnsPrefetchLink(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  return `<link rel="dns-prefetch" href="${escapeHtml(url.origin)}">`;
+}
 
 export async function routePreloadLinksForPath(params: {
   staticDir: string;
@@ -977,6 +1001,9 @@ export async function routePreloadLinksForPath(params: {
     }
     if (!matches) continue;
     const links = [
+      ...(Array.isArray(route.dnsPrefetch) ? route.dnsPrefetch : [])
+        .map(dnsPrefetchLink)
+        .filter((link): link is string => link !== null),
       ...(route.css ?? []).map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
       ...(route.js ?? []).map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`),
     ];
