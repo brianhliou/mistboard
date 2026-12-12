@@ -878,10 +878,11 @@ export async function tryHandle(
     return true;
   }
 
-  // Solution-exposure endpoint (lichess "view solution" / "get a hint"). This is
-  // the only route that returns solution move data on request; the detail +
-  // attempt routes stay solution-hidden. (The streak route sends one puzzle's
-  // line only with the miss that has already locked its run.) `mode:'solution'` returns the full line; `mode:'hint'`
+  // Solution-exposure endpoint (lichess "view solution" / "get a hint"). The
+  // detail route also carries the line since #1401 (the client grades a move at
+  // the click, Lichess parity); this route is what BOOKS taking help. Storm and
+  // Streak payloads stay solution-hidden (the streak route sends one puzzle's
+  // line only with the miss that has already locked its run). `mode:'solution'` returns the full line; `mode:'hint'`
   // returns just the next correct move for the given played-ply count. Either
   // action books a FAILED rated attempt for the user (idempotent per user+puzzle
   // via ON CONFLICT DO NOTHING, so a prior wrong-move fail or a later solve is a
@@ -941,7 +942,14 @@ export async function tryHandle(
     writeJson(response, 404, { error: 'not_found' });
     return true;
   }
-  writeJson(response, 200, { puzzle: await puzzleDetail(puzzle) });
+  // The one payload that carries the solution (#1401, decided 2026-12-12):
+  // the page that grades on /attempt (session, practice chips, failed-puzzle
+  // replay) shows the verdict at the click and the attempt route stays the
+  // record. Storm, Streak and the daily slot keep the solution-hidden detail.
+  // Both puzzle variants (Jungle, standard xiangqi) are open-board.
+  writeJson(response, 200, {
+    puzzle: { ...(await puzzleDetail(puzzle)), solution: puzzle.solution },
+  });
   return true;
 }
 

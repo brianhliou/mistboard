@@ -226,10 +226,17 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             description: 'The variant’s full game state at the puzzle start.',
           },
           sourceGame: { type: 'object', description: 'Attribution for mined puzzles.' },
+          solution: {
+            type: 'array',
+            items: { type: 'object' },
+            description:
+              'The full line, solver moves on even plies. Only on `/api/puzzles/{id}`, where the client grades a move at once; the attempt route stays the record.',
+          },
         },
       },
     ],
-    description: 'The solution is never included; it is revealed by a solving action.',
+    description:
+      'Storm, Streak and the daily slot leave out the solution; it is revealed by a solving action.',
   };
 
   const studySummary: Schema = {

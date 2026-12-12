@@ -95,8 +95,14 @@ test('storm preloads only the next two solution-hidden details and restores acce
     started.upcoming.map((p: { id: string }) => p.id),
     rest.slice(0, 2).map((p) => p.id),
   );
+  // The same projection as the detail route, less the solution only the detail
+  // route carries (#1401).
   for (const detail of started.upcoming) {
-    assert.deepEqual(detail, JSON.parse((await route(`/api/puzzles/${detail.id}`)).body).puzzle);
+    const { solution, ...hidden } = JSON.parse(
+      (await route(`/api/puzzles/${detail.id}`)).body,
+    ).puzzle;
+    assert.ok(Array.isArray(solution));
+    assert.deepEqual(detail, hidden);
   }
   assert.equal(started.progress, null);
   const moved = JSON.parse(
@@ -1108,7 +1114,7 @@ test('daily puzzle route rejects unsupported slots', async () => {
   assert.deepEqual(JSON.parse(response.body), { error: 'invalid_slot' });
 });
 
-test('puzzle detail returns the starting position but not the solution', async () => {
+test('puzzle detail returns the starting position and the solution line (#1401)', async () => {
   const puzzle = XIANGQI_PUZZLES[0]!;
   const response = await route(`/api/puzzles/${puzzle.id}`);
   const body = JSON.parse(response.body) as {
@@ -1127,7 +1133,9 @@ test('puzzle detail returns the starting position but not the solution', async (
     puzzle.initial.status.type === 'playing' ? puzzle.initial.status.turn : null,
   );
   assert.deepEqual(body.puzzle.initial.board, puzzle.initial.board);
-  assert.equal(body.puzzle.solution, undefined);
+  // The page grades a move at the click (decided 2026-12-12, Lichess parity);
+  // /attempt stays the record.
+  assert.deepEqual(body.puzzle.solution, puzzle.solution);
   // Persistence off: no stored source game, so no setup move (the client then
   // shows `initial` at once, as before #664).
   assert.equal((body.puzzle as { setupMove?: unknown }).setupMove, undefined);
@@ -1168,8 +1176,9 @@ test('a credit puzzle detail publishes exactly one setup move and no source-game
   assert.deepEqual(detail.setupMove, setupMove);
   assert.deepEqual(detail.initial.lastMove, { from: 'g6', to: 'g5' });
   assert.equal(detail.credit.url, puzzle.credit!.url);
-  for (const key of ['sourceGame', 'history', 'moveLog', 'solution'])
+  for (const key of ['sourceGame', 'history', 'moveLog'])
     assert.ok(!response.body.includes(`"${key}"`), key);
+  assert.deepEqual(detail.solution, puzzle.solution);
   assert.doesNotMatch(queries.join('\n'), /historical_xiangqi_games/);
 });
 
@@ -1299,20 +1308,20 @@ test('puzzle routes reject non-GET methods', async () => {
 // invariant plus the new hint/solution payload shapes. Standard xiangqi is the
 // priority variant, so it leads.
 
-test('reveal endpoint returns the full solution line, and it is the only leak path', async () => {
+test('reveal endpoint returns the full solution line, which the detail route also carries', async () => {
   const puzzle = XIANGQI_PUZZLES[0];
   assert.ok(puzzle, 'expected a mined standard-xiangqi puzzle');
 
-  // Detail route stays solution-hidden: count only, no move data.
+  // The detail route carries the line for grading at the click (#1401).
   const detail = await route(`/api/puzzles/${puzzle.id}`);
   const detailBody = JSON.parse(detail.body) as {
     puzzle: { solution?: unknown; solutionPlyCount: number };
   };
   assert.equal(detail.status, 200);
-  assert.equal(detailBody.puzzle.solution, undefined);
+  assert.deepEqual(detailBody.puzzle.solution, puzzle.solution);
   assert.equal(detailBody.puzzle.solutionPlyCount, puzzle.solution.length);
 
-  // Reveal route is the one place the line is exposed.
+  // The reveal route books taking the answer and returns the same line.
   const reveal = await route(`/api/puzzles/${puzzle.id}/reveal`, 'POST', { mode: 'solution' });
   const revealBody = JSON.parse(reveal.body) as { solution: unknown[]; rating?: unknown };
   assert.equal(reveal.status, 200);

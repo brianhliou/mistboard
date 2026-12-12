@@ -65,6 +65,7 @@ import {
 } from './puzzles/api.js';
 import { feedbackPanel, puzzlePlayPosition } from './puzzles/detail-panels.js';
 import { explorationState, exploreMove } from './puzzles/exploration.js';
+import { gradePuzzleLocally, isInstantVerdict, sameVerdict } from './puzzles/local-grade.js';
 import { keepActivePuzzleMoveInView, moveListPanel } from './puzzles/move-list.js';
 import { puzzlePhoneMenuHead, puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import { type QueuePanelProps, renderQueuePanel } from './puzzles/queue-panel.js';
@@ -1465,6 +1466,67 @@ function trackPuzzleAttempted(session: PuzzleSession, outcome: PuzzleAttemptOutc
   );
 }
 
+type AttemptSubmission = Awaited<ReturnType<typeof submitPuzzleAttempt>> & {
+  solution?: PuzzleMove[];
+};
+
+// What a verdict changes on the session, kept so a server verdict that differs
+// from the one shown at the click can put the board back before replacing it.
+const VERDICT_KEYS = [
+  'state',
+  'playedMoves',
+  'solverMoves',
+  'viewPly',
+  'solved',
+  'failed',
+  'revealed',
+  'revealedFromPly',
+  'focusNext',
+  'feedback',
+  'wrongTries',
+  'wrongMove',
+  'wrongPreview',
+  'pendingReplyPly',
+  'selectedSquare',
+  'selectedDrop',
+] as const satisfies readonly (keyof PuzzleSession)[];
+
+type VerdictSnapshot = Pick<PuzzleSession, (typeof VERDICT_KEYS)[number]>;
+
+// The board as it stood before a move: its verdict fields, piece count and line.
+type VerdictBefore = {
+  snapshot: VerdictSnapshot;
+  pieceCount: number;
+  playedCount: number;
+  state: PuzzleState;
+};
+
+function verdictBefore(session: PuzzleSession): VerdictBefore {
+  const snapshot: Partial<Record<keyof PuzzleSession, unknown>> = {};
+  for (const key of VERDICT_KEYS) snapshot[key] = session[key];
+  return {
+    snapshot: snapshot as VerdictSnapshot,
+    pieceCount: puzzlePieceCount(session.state),
+    playedCount: session.playedMoves.length,
+    state: session.state,
+  };
+}
+
+// Send one attempt record behind any still out, so the server books moves in
+// the order they were played while the board runs ahead on local verdicts. A
+// record queued behind one whose verdict was replaced is not sent (null).
+function queueAttemptRecord(
+  session: PuzzleSession,
+  send: () => Promise<AttemptSubmission>,
+): Promise<AttemptSubmission | null> {
+  const epoch = session.attemptEpoch ?? 0;
+  const run = (session.attemptQueue ?? Promise.resolve()).then(() =>
+    (session.attemptEpoch ?? 0) === epoch ? send() : null,
+  );
+  session.attemptQueue = run.catch(() => undefined);
+  return run;
+}
+
 async function submitMove(
   session: PuzzleSession,
   move: PuzzleMove,
@@ -1483,6 +1545,58 @@ async function submitMove(
   )
     return;
   session.setupIntro = null;
+  const before = verdictBefore(session);
+  const nextSolverMoves = [...session.solverMoves, move];
+  const send = (): Promise<AttemptSubmission> =>
+    opts.submitAttempt
+      ? opts.submitAttempt(session.puzzle.id, nextSolverMoves, session.qualitySessionId)
+      : session.practice
+        ? submitPuzzleAttempt(session.puzzle.id, nextSolverMoves, undefined, false)
+        : submitPuzzleAttempt(session.puzzle.id, nextSolverMoves, session.qualitySessionId);
+
+  // The page holds the line (#1401): a move on it, or a plain miss, gets its
+  // verdict now, and the server's answer only books it (or, if it disagrees,
+  // replaces it). An unstored mate waits for the server, as Storm and Streak
+  // boards (no line in their payload) do for every move.
+  const local = gradePuzzleLocally(session.puzzle, nextSolverMoves);
+  if (local && isInstantVerdict(local)) {
+    const epoch = session.attemptEpoch ?? 0;
+    const missLine =
+      opts.missShowsSolution && !local.ok && local.code === 'incorrect-move'
+        ? session.puzzle.solution
+        : undefined;
+    applyAttemptVerdict(session, local, missLine, before, renderSession, onSolved, opts);
+    const revealedByVerdict = session.revealed;
+    const submitted = await queueAttemptRecord(session, send).catch(
+      (error: unknown): AttemptSubmission | typeof PLAY_LOCKED | null =>
+        // Unbooked, but the verdict stands: the next move sends the whole line
+        // again, and the page never says a found move could not be checked.
+        error instanceof PuzzlePlayDisabledError ? PLAY_LOCKED : null,
+    );
+    if (!submitted || session.locked || (session.attemptEpoch ?? 0) !== epoch) return;
+    if (submitted === PLAY_LOCKED) {
+      // Refused, so not taken: the board goes back to before the move.
+      replaceVerdict(session, before);
+      return showPlayLocked(session, renderSession);
+    }
+    if (submitted.rating) reportAttemptRating(submitted.rating);
+    // Agreement only books the move. A hint or reveal taken since then has
+    // moved the board on, so a late disagreement is not repainted over it.
+    if (sameVerdict(local, submitted.attempt) || session.revealed !== revealedByVerdict) return;
+    // The server is the record: its verdict replaces the one shown.
+    replaceVerdict(session, before);
+    applyAttemptVerdict(
+      session,
+      submitted.attempt,
+      submitted.solution,
+      before,
+      renderSession,
+      onSolved,
+      opts,
+    );
+    return;
+  }
+
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.checkingMove') };
   // Draw the move now; the verdict (✓, ✗ and take-back, the reply) follows the
@@ -1491,16 +1605,7 @@ async function submitMove(
   session.selectedSquare = null;
   session.selectedDrop = null;
   renderSession();
-  const beforeCount = puzzlePieceCount(session.state);
-  const playedCountBefore = session.playedMoves.length;
-  const stateBefore = session.state;
-  const nextSolverMoves = [...session.solverMoves, move];
-  const submitted = await (opts.submitAttempt
-    ? opts.submitAttempt(session.puzzle.id, nextSolverMoves, session.qualitySessionId)
-    : session.practice
-      ? submitPuzzleAttempt(session.puzzle.id, nextSolverMoves, undefined, false)
-      : submitPuzzleAttempt(session.puzzle.id, nextSolverMoves, session.qualitySessionId)
-  ).catch((error: unknown) => {
+  const submitted = await queueAttemptRecord(session, send).catch((error: unknown) => {
     session.pendingMove = null;
     if (session.locked) return null;
     if (error instanceof PuzzlePlayDisabledError) return PLAY_LOCKED;
@@ -1512,9 +1617,39 @@ async function submitMove(
   session.pendingMove = null;
   if (!submitted || session.locked) return;
   if (submitted === PLAY_LOCKED) return showPlayLocked(session, renderSession);
-  const { attempt, rating } = submitted;
+  if (submitted.rating) reportAttemptRating(submitted.rating);
   // A mode submitter can send the line on a terminal miss (streak or replay).
-  const { solution } = submitted as { solution?: PuzzleMove[] };
+  applyAttemptVerdict(
+    session,
+    submitted.attempt,
+    submitted.solution,
+    before,
+    renderSession,
+    onSolved,
+    opts,
+  );
+}
+
+// Put the board back to before a move whose verdict is being replaced, and
+// drop the records queued after it: they were for a line that no longer stands.
+function replaceVerdict(session: PuzzleSession, before: VerdictBefore): void {
+  Object.assign(session, before.snapshot);
+  session.attemptEpoch = (session.attemptEpoch ?? 0) + 1;
+  session.attemptQueue = null;
+}
+
+// Paint one verdict: ✓ (its sound, then the scripted reply after a pause) or ✗
+// (its sound, then the take-back), from the page's grader or the server's.
+function applyAttemptVerdict(
+  session: PuzzleSession,
+  attempt: PuzzleAttempt,
+  // The line to play out on a terminal miss (Streak, failed-puzzle replay).
+  solution: readonly PuzzleMove[] | undefined,
+  before: VerdictBefore,
+  renderSession: () => void,
+  onSolved: ((id: string) => void) | undefined,
+  opts: PuzzleSolverOptions,
+): void {
   session.submitting = false;
   session.selectedSquare = null;
   session.selectedDrop = null;
@@ -1533,7 +1668,7 @@ async function submitMove(
     session.viewPly = session.playedMoves.length;
     // With a scripted reply, hold on the solver's move (its ✓) first; the reply
     // glides in after REPLY_PAUSE_MS. Input stays blocked until then.
-    if (!opts.fast && session.playedMoves.length - playedCountBefore >= 2) session.viewPly -= 1;
+    if (!opts.fast && session.playedMoves.length - before.playedCount >= 2) session.viewPly -= 1;
     if (attempt.complete) {
       session.solved = true;
       session.focusNext = true;
@@ -1555,7 +1690,7 @@ async function submitMove(
     playSound(
       attempt.complete
         ? 'puzzle-solved'
-        : puzzlePieceCount(session.state) < beforeCount
+        : puzzlePieceCount(session.state) < before.pieceCount
           ? 'capture'
           : 'move',
     );
@@ -1565,7 +1700,7 @@ async function submitMove(
     // the answer out from the ply that went wrong, like a reveal.
     session.failed = true;
     session.wrongMove = { ply: session.playedMoves.length, move: attempt.move };
-    if (!opts.fast) session.wrongPreview = positionAfterMove(session, stateBefore, attempt.move);
+    if (!opts.fast) session.wrongPreview = positionAfterMove(session, before.state, attempt.move);
     showSolutionLine(session, solution, session.playedMoves.length);
     session.feedback = { kind: 'bad', text: t('puzzle.tryAnotherMove') };
     playSound('learn-failure');
@@ -1575,7 +1710,7 @@ async function submitMove(
     if (attempt.code === 'incorrect-move') {
       const ply = session.playedMoves.length;
       session.wrongTries = [...(session.wrongTries ?? []), { ply, move: attempt.move }];
-      if (!opts.fast) session.wrongPreview = positionAfterMove(session, stateBefore, attempt.move);
+      if (!opts.fast) session.wrongPreview = positionAfterMove(session, before.state, attempt.move);
     }
     // Persist the failed state so the escape hatches (hint / view solution /
     // next) survive the piece-select feedback reset on the next render.
@@ -1592,7 +1727,6 @@ async function submitMove(
     session.locked = true;
     trackPuzzleAttempted(session, 'failed');
   }
-  if (rating) reportAttemptRating(rating);
   // The solver's own move lands instantly (they just chose it); the scripted
   // reply waits under the ✓, then glides. A wrong try waits under its ✗, then
   // glides back; Streak's ending miss then plays the answer out.
@@ -1639,7 +1773,7 @@ function confirmPuzzleHelp(
 }
 
 // Highlight the correct piece to move for the current ply (lichess "get a hint").
-// The move is computed server-side (the client never holds the solution); the
+// The move is computed server-side, which books the help taken; the
 // hint books a failed rated attempt on the first terminal action (idempotent
 // server-side, so it never double-counts a prior wrong-move fail). The user may
 // then play the highlighted piece, take the full solution, or move on.
@@ -1651,6 +1785,8 @@ async function requestHint(session: PuzzleSession, renderSession: () => void): P
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.fetchingHint') };
   renderSession();
+  // Moves graded at the click are booked first, so the help lands after them.
+  await session.attemptQueue;
   const hinted = await (session.practice
     ? fetchPuzzleHint(session.puzzle.id, session.playedMoves.length, undefined, false)
     : fetchPuzzleHint(session.puzzle.id, session.playedMoves.length, session.qualitySessionId)
@@ -1690,6 +1826,8 @@ async function revealSolution(session: PuzzleSession, renderSession: () => void)
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.loadingSolution') };
   renderSession();
+  // Moves graded at the click are booked first, so the reveal lands after them.
+  await session.attemptQueue;
   const revealed = await (session.practice
     ? fetchPuzzleSolution(session.puzzle.id, undefined, false)
     : fetchPuzzleSolution(session.puzzle.id, session.qualitySessionId)
@@ -1844,7 +1982,10 @@ function playPuzzleReply(
   reply: PuzzleMove,
 ): void {
   const held = session.viewPly;
+  const epoch = session.attemptEpoch ?? 0;
   window.setTimeout(() => {
+    // The server replaced the verdict this reply followed: it is not played.
+    if ((session.attemptEpoch ?? 0) !== epoch) return;
     session.pendingReplyPly = null;
     if (session.locked || !isPaintedPuzzleSession(session)) return;
     // A step through the list in the pause leaves the cursor where it was put.
@@ -2263,7 +2404,11 @@ export type PuzzleSolverOptions = {
     id: string,
     moves: readonly PuzzleMove[],
     qualitySessionId?: string,
-  ) => Promise<Awaited<ReturnType<typeof submitPuzzleAttempt>> & { solution?: PuzzleMove[] }>;
+  ) => Promise<AttemptSubmission>;
+  // A wrong move ends the attempt and plays the answer out (the failed-puzzle
+  // replay): with the line in the payload, that happens at the click, before
+  // the submitter's own answer, which still books the attempt.
+  missShowsSolution?: boolean;
   onAttempt?: (attempt: PuzzleAttempt) => void;
   // Runs after each render of the board panel (streak adds its run chips).
   afterRender?: (host: HTMLElement, session: PuzzleSession) => void;
@@ -2503,6 +2648,7 @@ async function mountFailedPuzzleReplay(frame: ReturnType<typeof buildPuzzlesFram
         recordVisit: true,
         analysis: false,
         navigation,
+        missShowsSolution: true,
         submitAttempt: async (id, moves, sessionId) => {
           const result = await submitPuzzleAttempt(id, moves, sessionId);
           if (!result.attempt.ok && result.attempt.code === 'incorrect-move') {
