@@ -28,6 +28,7 @@ import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
+import { observeBackgroundJob } from './obs.js';
 import { broadcastPageMeta } from './og-broadcast.js';
 import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import {
@@ -1886,7 +1887,9 @@ export function sitemapSectionCache(
   staticDir: string,
   opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
 ): () => Promise<SitemapEntry[]> {
-  return staleWhileRevalidate(opts.load ?? sectionLoader(section, staticDir), {
+  const load = opts.load ?? sectionLoader(section, staticDir);
+  // A refresh outlives the request that found the copy stale (#1379).
+  return staleWhileRevalidate(() => observeBackgroundJob('sitemap_section_refresh', load), {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,
     ...(opts.now ? { now: opts.now } : {}),
@@ -1929,9 +1932,11 @@ export function warmSitemaps(
   const started = new Promise<void>((resolve) => {
     start = resolve;
   });
-  const done = started.then(async () => {
-    for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
-  });
+  const done = started.then(() =>
+    observeBackgroundJob('sitemap_warmup', async () => {
+      for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
+    }),
+  );
   const timer = setTimeout(start, opts.delayMs ?? 10_000);
   timer.unref();
   return { timer, done };

@@ -15,6 +15,7 @@ import { personNameForLocale } from '@mistboard/game';
 
 import { createHash } from 'node:crypto';
 import { type BoardLocale, boardCopy } from './board-text-copy.js';
+import { observeBackgroundJob } from './obs.js';
 import * as persistence from './persistence.js';
 import type {
   XiangqiPlayerBoardRecord,
@@ -619,7 +620,9 @@ export function playerIndexCache(
   });
 }
 
-export const cachedPlayers = playerIndexCache(() => persistence.listXiangqiPlayers());
+export const cachedPlayers = playerIndexCache(() =>
+  observeBackgroundJob('player_pages_refresh', () => persistence.listXiangqiPlayers()),
+);
 
 export function livePlayerSources(staticDir: string): PlayerPageSources {
   return {
