@@ -26,7 +26,12 @@ import type {
   ThreeKingdomsBanqiSquare,
   ThreeKingdomsBanqiStatus,
 } from '@mistboard/game';
-import { threeKingdomsBanqiMoveLabel } from '@mistboard/game';
+import {
+  oppositeBanqiSeat,
+  THREE_KINGDOMS_BANQI_POINTS,
+  THREE_KINGDOMS_BANQI_RULES,
+  threeKingdomsBanqiMoveLabel,
+} from '@mistboard/game';
 import './live-xiangqi.css';
 import { renderBanqiMaterial } from './banqi-material.js';
 import { banqiBoardAsPlayed } from './banqi-reveal-odds.js';
@@ -163,6 +168,45 @@ const tkWebTenant: WebVariantTenant<BanqiSeat> = {
   // target beside the name was one line too many (#823).
 };
 
+/** The board after this seat's own move of a face-up piece, drawn at the
+ *  click (#1397). A flip is never predicted: its face is the server's to tell.
+ *  A face-up piece only lands on an empty point or takes a face-up enemy (a
+ *  covered tile cannot be taken), so the mover knows the board and the score
+ *  it leaves. The chase rule needs the history, so the drawn board stays in
+ *  play and the server's answer carries any finish. */
+function viewAfterOwnThreeKingdomsMove(
+  view: ThreeKingdomsBanqiWireView,
+  payload: unknown,
+): ThreeKingdomsBanqiWireView | null {
+  const sent = payload as { from?: unknown; to?: unknown } | null;
+  const move = view.legalMoves.find((legal) => legal.from === sent?.from && legal.to === sent?.to);
+  if (!move || move.from === move.to || view.status.type !== 'playing') return null;
+  const seat = view.status.turn;
+  const moved = view.board[move.from];
+  const target = view.board[move.to];
+  if (!moved || moved.faceDown || target?.faceDown) return null;
+  const board = { ...view.board, [move.to]: moved };
+  delete board[move.from];
+  const ply = view.ply + 1;
+  return {
+    ...view,
+    board,
+    scores: target
+      ? { ...view.scores, [seat]: view.scores[seat] + THREE_KINGDOMS_BANQI_POINTS[target.role] }
+      : view.scores,
+    captured: target
+      ? [...view.captured, { owner: target.color, role: target.role }]
+      : view.captured,
+    noProgressClock:
+      target && THREE_KINGDOMS_BANQI_RULES.captureResetsNoProgress ? 0 : view.noProgressClock + 1,
+    legalMoves: [],
+    ply,
+    moveNumber: Math.floor(ply / 2) + 1,
+    status: { type: 'playing', turn: oppositeBanqiSeat(seat) },
+    lastMove: move,
+  };
+}
+
 const client = createTenantLiveClient<
   BanqiSeat,
   ThreeKingdomsBanqiWireView,
@@ -172,6 +216,15 @@ const client = createTenantLiveClient<
   gameSpecId: 'three-kingdoms-banqi',
   defaultRoomId: 'tkb_dev',
   boardClass: 'tk-banqi-live-board',
+  // The glide plays at the click; the echo then plays nothing.
+  ownMove: {
+    mode: 'instant',
+    predict: viewAfterOwnThreeKingdomsMove,
+    moveOf: (payload) => {
+      const { from, to } = payload as ThreeKingdomsBanqiMove;
+      return { from, to };
+    },
+  },
   chrome: {
     roomMode: () => roomMode,
   },
@@ -200,9 +253,9 @@ const client = createTenantLiveClient<
   // general read as noise (removed 2026-11-07).
   renderBoard,
   // Banqi's glides (pieceAnimation pref), live and on scrubs. Unlike banqi,
-  // the room's own moves glide too: nothing draws a move before the server
-  // echoes it (a dropped piece snaps back to its origin until then), so the
-  // echo is the first time the piece moves and gliding it is not a replay.
+  // the room's own moves glide too: a board move glides at the click, when it
+  // is drawn (#1397), and its echo plays nothing; an own flip waits for the
+  // server and turns over when it answers.
   animateBoard: (liveRefs, view, takePendingAnimation) => {
     if (!view || draggingFrom) return;
     const pending = takePendingAnimation();
@@ -466,8 +519,8 @@ function installInteraction(liveRefs: LiveRefs): void {
     onSquareClick: (square) => {
       const view = core?.state.view;
       if (!view) return;
-      handleSquareClick(view, square as Square);
-      renderBoard(liveRefs, view);
+      if (handleSquareClick(view, square as Square)) core?.renderAll();
+      else renderBoard(liveRefs, core?.displayedView() ?? view);
     },
     canDragFrom: (square) => canDrag(square as Square),
     ghostHtml: (square) => {
@@ -477,14 +530,16 @@ function installInteraction(liveRefs: LiveRefs): void {
     onDragStart: (from) => {
       selectedSquare = from as Square;
       draggingFrom = from as Square;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
     onDrop: (from, to) => drop(liveRefs, from as Square, to as Square | null),
   });
 }
 
 function myTurn(view: ThreeKingdomsBanqiWireView): BanqiSeat | null {
-  if (!core?.replay.isLive() || core.connection() !== 'connected') return null;
+  // canActNow is false while this seat's own move waits on the server (#1397).
+  if (!core?.canActNow() || core.connection() !== 'connected') return null;
   const seat = core.state.seat;
   if (!isSeat(seat) || view.status.type !== 'playing' || view.status.turn !== seat) return null;
   return seat;
@@ -500,10 +555,12 @@ function canDrag(square: Square): boolean {
   return !!entry && !entry.faceDown && !!ink && entry.color === ink;
 }
 
-function sendMove(view: ThreeKingdomsBanqiWireView, move: ThreeKingdomsBanqiMove): void {
+/** True when the move went out (a board move is then drawn played). */
+function sendMove(view: ThreeKingdomsBanqiWireView, move: ThreeKingdomsBanqiMove): boolean {
   selectedSquare = null;
-  core?.send({ type: 'move', from: move.from, to: move.to });
+  if (!core?.send({ type: 'move', from: move.from, to: move.to })) return false;
   playSound(move.from === move.to ? 'flip' : view.board[move.to] ? 'capture' : 'move');
+  return true;
 }
 
 function drop(liveRefs: LiveRefs, from: Square, to: Square | null): void {
@@ -513,39 +570,42 @@ function drop(liveRefs: LiveRefs, from: Square, to: Square | null): void {
     to && view
       ? view.legalMoves.find((m) => m.from === from && m.to === to && m.to !== m.from)
       : undefined;
-  if (move && view) sendMove(view, move);
-  else selectedSquare = null;
-  if (core?.state.view) renderBoard(liveRefs, core.state.view);
+  if (move && view && myTurn(view) && sendMove(view, move)) {
+    core?.renderAll();
+    return;
+  }
+  selectedSquare = null;
+  const shown = core?.displayedView();
+  if (shown) renderBoard(liveRefs, shown);
 }
 
-function handleSquareClick(view: ThreeKingdomsBanqiWireView, square: Square): void {
+/** True when the click sent a board move (which the board then draws played). */
+function handleSquareClick(view: ThreeKingdomsBanqiWireView, square: Square): boolean {
   const seat = myTurn(view);
   if (!seat) {
     selectedSquare = null;
-    return;
+    return false;
   }
   const entry = view.board[square];
   if (entry?.faceDown) {
     const flip = view.legalMoves.find((m) => m.from === square && m.to === square);
     if (flip) sendMove(view, flip);
     else selectedSquare = null;
-    return;
+    return false;
   }
   const ink = seatInk(seat, view);
   if (entry && !entry.faceDown && ink && entry.color === ink) {
     selectedSquare = square;
-    return;
+    return false;
   }
   if (selectedSquare) {
     const move = view.legalMoves.find(
       (m) => m.from === selectedSquare && m.to === square && m.to !== m.from,
     );
-    if (move) {
-      sendMove(view, move);
-      return;
-    }
+    if (move) return sendMove(view, move);
   }
   selectedSquare = null;
+  return false;
 }
 
 function isMoveEvent(event: TenantLiveEvent): event is TkMoveEvent {

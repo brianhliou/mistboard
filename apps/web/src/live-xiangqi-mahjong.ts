@@ -546,6 +546,8 @@ const client = createTenantLiveClient<XmjSeat, XmjPlayerView, XmjMove>({
   gameSpecId: XIANGQI_MAHJONG_SPEC_ID,
   defaultRoomId: 'xmj_dev',
   boardClass: 'xiangqi-mahjong-live-board',
+  // #1397, to revisit: the server owns what follows a discard.
+  ownMove: { mode: 'server-decided', reason: "its turn flow after a discard is the server's" },
   chrome: {
     roomMode: () => roomMode,
     forfeitDeadline: () => forfeitDeadline,

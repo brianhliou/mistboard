@@ -583,13 +583,18 @@ describe('hidden Gomoku live room', () => {
       await mount(state, seat);
       expect(document.querySelectorAll('[data-square]')).toHaveLength(225);
       expect(document.getElementById('app')?.classList.contains('live-route--gomoku')).toBe(true);
-      click('h8');
-      expect(sentMoves()).toEqual([{ type: 'move', to: 'h8' }]);
       const target = document.querySelector('[data-square="i8"] .gomoku-hit');
       target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      expect(sentMoves()).toContainEqual({ type: 'move', to: 'i8' });
-      // No speculative placement: only the next server frame can put a stone down.
-      expect(document.querySelectorAll('[data-piece-square]')).toHaveLength(state.ply);
+      expect(sentMoves()).toEqual([{ type: 'move', to: 'i8' }]);
+      // The stone shows at once (#1397), and the board takes no second stone
+      // until the server answers.
+      expect(document.querySelectorAll('[data-piece-square]')).toHaveLength(state.ply + 1);
+      expect(document.querySelector('[data-piece-square="i8"]')).not.toBeNull();
+      click('h8');
+      expect(sentMoves()).toEqual([{ type: 'move', to: 'i8' }]);
+      await mount(state, seat);
+      click('h8');
+      expect(sentMoves()).toEqual([{ type: 'move', to: 'h8' }]);
     },
   );
 
@@ -747,5 +752,59 @@ describe('hidden Gomoku setup conformance', () => {
         );
       }
     }
+  });
+});
+
+// #1397: the placed stone shows at the click, before the server answers.
+describe('Gomoku own move at the click', () => {
+  const stone = (square: string) => document.querySelector(`[data-piece-square="${square}"]`);
+  const echo = (options: TenantSocketClientOptions) => {
+    options.applyEvent({
+      type: 'event-appended',
+      seat: 'black',
+      state: getGomokuPlayerView(position(1), 'black'),
+      event: { type: 'move-played', color: 'black', move: { to: 'a1' }, at: 1, ply: 1 },
+    } as TenantSocketFrame);
+    options.render();
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('draws the stone before the echo, and the echo leaves the board as it is', async () => {
+    const options = await mount(position(0), 'black');
+    click('a1');
+    expect(sentMoves()).toEqual([{ type: 'move', to: 'a1' }]);
+    expect(stone('a1')).not.toBeNull();
+    // No second stone while the first is out.
+    click('h8');
+    expect(sentMoves()).toHaveLength(1);
+    const before = document.querySelector('.gomoku-live-board')?.innerHTML;
+    echo(options);
+    expect(document.querySelector('.gomoku-live-board')?.innerHTML).toBe(before);
+  });
+
+  it('takes the stone back on a rejection', async () => {
+    const options = await mount(position(0), 'black');
+    click('a1');
+    expect(stone('a1')).not.toBeNull();
+    options.onServerMessage?.({ type: 'move-rejected', reason: 'illegal' });
+    options.render();
+    expect(stone('a1')).toBeNull();
+    click('h8');
+    expect(sentMoves()).toEqual([
+      { type: 'move', to: 'a1' },
+      { type: 'move', to: 'h8' },
+    ]);
+  });
+
+  it('takes the stone back after 5 s with no answer', async () => {
+    vi.useFakeTimers();
+    await mount(position(0), 'black');
+    click('a1');
+    expect(stone('a1')).not.toBeNull();
+    vi.advanceTimersByTime(5_000);
+    expect(stone('a1')).toBeNull();
   });
 });

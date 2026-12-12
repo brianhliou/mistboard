@@ -13,6 +13,7 @@ import {
   FORTRESS_XIANGQI_SPEC_ID,
   type FortressXiangqiColor,
   type FortressXiangqiDropRole,
+  type FortressXiangqiGameState,
   type FortressXiangqiMove,
   type FortressXiangqiPlayerView,
   type FortressXiangqiSquare,
@@ -83,6 +84,34 @@ const fortressWebTenant: WebVariantTenant<FortressXiangqiColor> = {
   selectInstruction: 'live.selectFortress',
 };
 
+/** The board after this seat's own move or drop, drawn at the click (#1397).
+ *  Open information: the mover knows the whole result. Repetition and the
+ *  chasing rule need the game's history, which the view lacks, so a game they
+ *  end shows ended when the server says so. */
+function viewAfterOwnFortressMove(
+  view: FortressXiangqiPlayerView,
+  payload: unknown,
+): FortressXiangqiPlayerView | null {
+  const sent = payload as { from?: unknown; to?: unknown; drop?: unknown } | null;
+  const move = view.legalMoves.find((legal) =>
+    'drop' in legal
+      ? legal.drop === sent?.drop && legal.to === sent?.to
+      : sent?.drop === undefined && legal.from === sent?.from && legal.to === sent?.to,
+  );
+  if (!move) return null;
+  const state: FortressXiangqiGameState = {
+    id: view.id,
+    board: view.board,
+    hands: view.hands,
+    status: view.status,
+    moveNumber: view.moveNumber,
+    ...(view.lastMove ? { lastMove: view.lastMove } : {}),
+    positionCounts: {},
+  };
+  const next = applyFortressXiangqiMove(state, move);
+  return next === state ? null : getFortressXiangqiPlayerView(next, view.perspective);
+}
+
 const client = createTenantLiveClient<
   FortressXiangqiColor,
   FortressXiangqiPlayerView,
@@ -92,6 +121,7 @@ const client = createTenantLiveClient<
   gameSpecId: FORTRESS_XIANGQI_SPEC_ID,
   defaultRoomId: 'fxq_dev',
   boardClass: 'fortress-xiangqi-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnFortressMove },
   chrome: {
     roomMode: () => roomMode,
     forfeitDeadline: () => forfeitDeadline,
@@ -286,7 +316,8 @@ function installBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   installBoardDrag({
@@ -302,7 +333,7 @@ function installBoardInteraction(liveRefs: LiveRefs): void {
       selectedDropRole = null;
       selectedSquare = from as FortressXiangqiSquare;
       draggingFrom = from as FortressXiangqiSquare;
-      renderBoard(liveRefs, core?.state.view ?? null);
+      renderBoard(liveRefs, core?.displayedView() ?? null);
     },
     onDrop: (from, to) =>
       dropPiece(from as FortressXiangqiSquare, to as FortressXiangqiSquare | null),
@@ -417,6 +448,8 @@ function dropReservePiece(role: FortressXiangqiDropRole, to: string | null): voi
 function canInteract(view: FortressXiangqiPlayerView): boolean {
   return (
     !!core &&
+    // False while this seat's own move waits on the server (#1397).
+    core.canActNow() &&
     core.replay.isLive() &&
     core.connection() === 'connected' &&
     view.status.type === 'playing' &&

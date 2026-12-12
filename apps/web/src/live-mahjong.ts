@@ -209,6 +209,11 @@ const client = createTenantLiveClient<MahjongSeat, MahjongPlayerView, MahjongMov
   gameSpecId: MAHJONG_SPEC_ID,
   defaultRoomId: 'mj_dev',
   boardClass: 'mahjong-live-board',
+  // Draws are hidden and claim windows open on the server's word (#1397).
+  ownMove: {
+    mode: 'server-decided',
+    reason: "the next tile and every claim window are the server's to decide",
+  },
   chrome: {
     roomMode: () => roomMode,
     forfeitDeadline: () => forfeitDeadline,

@@ -303,8 +303,44 @@ export type TenantReplayCaptureConfig<V> = {
   ): number;
 };
 
+/**
+ * How long the player's own move, shown at the click, waits for the server
+ * before the server's board is put back (a server that drops an illegal or
+ * out-of-turn move sends no answer at all).
+ */
+export const OWN_MOVE_TIMEOUT_MS = 5000;
+
+/**
+ * Whether the player's own move is drawn at the click (#1397), declared by
+ * every live client so a new game cannot forget to decide it.
+ *
+ *   - 'instant': on a sent `{ type: 'move' }`, the core draws `predict`'s view
+ *     at once and the board takes no input until the server answers. The
+ *     server's view returns on a 'move-rejected' (or the tenant's own refusal,
+ *     `isRefusal`), the status leaving playing, the socket not connected, a new
+ *     server position that is not this move, or OWN_MOVE_TIMEOUT_MS with no
+ *     answer. The echo of a move already shown neither animates again nor arms
+ *     the finishing glide. `predict` reads only the view the server sent this
+ *     seat and returns null for a move whose result the mover cannot know (a
+ *     flip, a reveal): that move waits for the server, as before. `moveOf`
+ *     names the move to animate at the click (the glide the echo used to
+ *     play); without it the move is drawn in place.
+ *   - 'server-decided': the server alone knows what a move does here (fog:
+ *     what the move reveals). Every move waits for the server's answer.
+ */
+export type TenantOwnMoveConfig<V, M> =
+  | {
+      mode: 'instant';
+      predict(view: V, payload: unknown): V | null;
+      moveOf?(payload: unknown, predicted: V): M | null;
+      isRefusal?(message: { type: string; [key: string]: unknown }): boolean;
+    }
+  | { mode: 'server-decided'; reason: string };
+
 export type TenantLiveClientConfig<C extends string, V extends TenantWebView<C>, M> = {
   tenant: WebVariantTenant<C>;
+  /** Required: whether the player's own move shows at the click (TenantOwnMoveConfig). */
+  ownMove: TenantOwnMoveConfig<V, M>;
   gameSpecId: string;
   /** Dev fallback room id when the URL carries none (e.g. 'jgl_dev'). */
   defaultRoomId: string;
@@ -468,9 +504,83 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
 
   const replay = createTenantReplayController<V>();
 
+  // The player's own move, drawn at the click (config.ownMove 'instant'): the
+  // server position it was played on (`baseKey`, by replayCapture.positionKey)
+  // and the view after it. Shown while the server's view is still that
+  // position, the game is on and the socket is up (pendingOwnMove).
+  let ownMove: {
+    gameId: string;
+    baseKey: string;
+    view: V;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+
+  function dropOwnMove(): void {
+    if (ownMove) clearTimeout(ownMove.timer);
+    ownMove = null;
+  }
+
+  /** The view after the own move still waiting on the server, or null (dropping
+   *  it) once the server's view moved on, the game stopped or the socket went. */
+  function pendingOwnMove(): V | null {
+    if (!ownMove) return null;
+    const view = state.view;
+    if (
+      !view ||
+      view.id !== ownMove.gameId ||
+      view.status.type !== 'playing' ||
+      connection() !== 'connected' ||
+      config.replayCapture.positionKey(view) !== ownMove.baseKey
+    ) {
+      dropOwnMove();
+      return null;
+    }
+    return ownMove.view;
+  }
+
+  function startOwnMove(base: V, payload: unknown): void {
+    const own = config.ownMove;
+    if (own.mode !== 'instant') return;
+    let predicted: V | null = null;
+    try {
+      predicted = own.predict(base, payload);
+    } catch {
+      predicted = null;
+    }
+    if (!predicted) return;
+    const baseKey = config.replayCapture.positionKey(base);
+    const entry = {
+      gameId: base.id,
+      baseKey,
+      view: predicted,
+      timer: setTimeout(() => {
+        if (ownMove !== entry) return;
+        dropOwnMove();
+        renderAll();
+      }, OWN_MOVE_TIMEOUT_MS),
+    };
+    ownMove = entry;
+    const seat = state.seat;
+    const move = own.moveOf?.(payload, predicted) ?? null;
+    if (move && tenant.isColor(seat)) pendingLiveAnimation = { move, color: seat };
+  }
+
   function send(payload: unknown): boolean {
-    if (state.paused && (payload as { type?: unknown } | null)?.type === 'move') return false;
-    return socket?.send(payload) ?? false;
+    const isMove = (payload as { type?: unknown } | null)?.type === 'move';
+    if (state.paused && isMove) return false;
+    // One own move in flight at a time: the board shows it played.
+    if (isMove && pendingOwnMove()) return false;
+    // A correspondence room holds the move for its own confirm and preview.
+    const base =
+      isMove &&
+      config.ownMove.mode === 'instant' &&
+      state.timeControl?.daysPerMove === undefined &&
+      canActNow()
+        ? state.view
+        : null;
+    const sent = socket?.send(payload) ?? false;
+    if (sent && base) startOwnMove(base, payload);
+    return sent;
   }
 
   function connection(): TenantConnectionState {
@@ -498,14 +608,15 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
   }
 
   function displayedView(): V | null {
-    return replay.isLive()
-      ? correspondencePreview(state.room, state.view)
-      : replay.currentView(state.view);
+    if (!replay.isLive()) return replay.currentView(state.view);
+    return pendingOwnMove() ?? correspondencePreview(state.room, state.view);
   }
 
   function canActNow(): boolean {
     const view = state.view;
     if (!view || !replay.isLive() || !tenant.isColor(state.seat)) return false;
+    // The board takes nothing while the player's own move waits on the server.
+    if (pendingOwnMove()) return false;
     if (view.status.type !== 'playing' || state.paused || connection() !== 'connected')
       return false;
     // Tenants that let several seats act at once (mahjong claim windows) answer
@@ -654,6 +765,9 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
   function applyEventFrame(frame: TenantLiveFrame<C, V>): void {
     holdUntilDrawn();
     const events = state.events;
+    // Read before the frame lands: whether the board already shows this seat's
+    // own move on the position the event is played from.
+    const shownOwnMove = pendingOwnMove() !== null;
     applyFrame(frame);
     state.events = events;
     if (frame.event) {
@@ -662,7 +776,14 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       // chose to send this client (isMoveEvent gates the shape). Redacted or
       // non-move events never arm the channel, and nothing here diffs boards.
       if (moveList.isMoveEvent(frame.event)) {
-        pendingLiveAnimation = { move: frame.event.move, color: frame.event.color };
+        if (shownOwnMove && frame.event.color === state.seat) {
+          // The echo of the player's own move: it was drawn (and animated) at
+          // the click, so it does not play again.
+          dropOwnMove();
+          pendingLiveAnimation = null;
+        } else {
+          pendingLiveAnimation = { move: frame.event.move, color: frame.event.color };
+        }
       }
     }
     config.onEventApplied?.();
@@ -730,6 +851,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     lastCapturedView = null;
     lastCapturedKey = null;
     pendingLiveAnimation = null;
+    dropOwnMove();
     lastDisplayedView = null;
     lifecycleEffects?.destroy();
     lifecycleEffects = null;
@@ -795,13 +917,28 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
         holdUntilDrawn();
         const before = state.view;
         const movesSeen = state.events.filter(moveList.isMoveEvent).length;
+        const shownOwnMove = pendingOwnMove() !== null;
         applyFrame(frame as TenantLiveFrame<C, V>);
         rebuildReplayHistory(frame as TenantLiveFrame<C, V>);
-        armFinishingMove(before, movesSeen);
+        // A finishing own move the board already shows does not glide again.
+        const last = state.events.filter(moveList.isMoveEvent).at(-1);
+        if (!(shownOwnMove && last?.color === state.seat)) armFinishingMove(before, movesSeen);
         config.onSnapshotApplied?.();
       },
       applyEvent: (frame) => applyEventFrame(frame as TenantLiveFrame<C, V>),
-      ...(config.onServerMessage ? { onServerMessage: config.onServerMessage } : {}),
+      onServerMessage: (message) => {
+        // The server refused the move: its own board comes back (the socket
+        // renders after every message).
+        const own = config.ownMove;
+        if (
+          ownMove &&
+          (message.type === 'move-rejected' ||
+            (own.mode === 'instant' && own.isRefusal?.(message) === true))
+        ) {
+          dropOwnMove();
+        }
+        config.onServerMessage?.(message);
+      },
       onRematchState: (message) => {
         rematch?.applyState(message);
         config.onRematchState?.(message);

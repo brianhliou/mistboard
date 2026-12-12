@@ -520,6 +520,13 @@ const client = createTenantLiveClient<
   gameSpecId: CHINESE_CHECKERS_SPEC_ID,
   defaultRoomId: 'ccp_dev',
   boardClass: 'cc-live-board',
+  // Chinese checkers already draws its own move at the click with its own
+  // layer (#1397): a tap glides the hop chain, a drop lands without one, and
+  // the rollback replays its own timing. The shared layer would lose the drop.
+  ownMove: {
+    mode: 'server-decided',
+    reason: 'draws its own move at the click with its own layer',
+  },
   chrome: { roomMode: () => roomMode },
   onFrame: (frame) => {
     if (frame.roomMode === 'pvp' || frame.roomMode === 'pve') roomMode = frame.roomMode;

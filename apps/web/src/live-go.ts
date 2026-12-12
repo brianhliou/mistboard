@@ -570,6 +570,9 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
   gameSpecId: GO_SPEC_ID,
   defaultRoomId: 'go_dev',
   boardClass: 'go-live-board',
+  // #1397: Go's own move at the click lands with its launch branch; until
+  // then the board waits for the server, as before.
+  ownMove: { mode: 'server-decided', reason: 'migrated with the Go launch branch' },
   chrome: { roomMode: () => roomMode },
   onFrame: (frame) => {
     if (frame.roomMode === 'pvp' || frame.roomMode === 'pve') roomMode = frame.roomMode;

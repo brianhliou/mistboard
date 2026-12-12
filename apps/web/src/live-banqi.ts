@@ -175,11 +175,43 @@ const banqiWebTenant: WebVariantTenant<BanqiSeat> = {
   showPregameTurn: true,
 };
 
+/** The board after this seat's own move of a face-up piece, drawn at the
+ *  click (#1397). A flip is never predicted: its face is the server's to tell.
+ *  A face-up piece only lands on an empty square or takes a face-up enemy, so
+ *  the mover knows the board it leaves. Whether it ends the game can turn on
+ *  the face-down tiles, and the chase rule needs the history, so the drawn
+ *  board stays in play and the server's answer carries both. */
+function viewAfterOwnBanqiMove(view: BanqiWireView, payload: unknown): BanqiWireView | null {
+  const sent = payload as { from?: unknown; to?: unknown } | null;
+  const move = view.legalMoves.find((legal) => legal.from === sent?.from && legal.to === sent?.to);
+  if (!move || move.from === move.to || view.status.type !== 'playing') return null;
+  const moved = view.board[move.from];
+  const target = view.board[move.to];
+  if (!moved || moved.faceDown || target?.faceDown) return null;
+  const board = { ...view.board, [move.to]: moved };
+  delete board[move.from];
+  const ply = view.ply + 1;
+  const { forbiddenMoves: _forbidden, ...rest } = view;
+  return {
+    ...rest,
+    board,
+    captured: target
+      ? [...view.captured, { owner: target.color, role: target.role }]
+      : view.captured,
+    legalMoves: [],
+    ply,
+    moveNumber: Math.floor(ply / 2) + 1,
+    status: { type: 'playing', turn: ply % 2 === 0 ? 'red' : 'black' },
+    lastMove: move,
+  };
+}
+
 const client = createTenantLiveClient<BanqiSeat, BanqiWireView, BanqiMove>({
   tenant: banqiWebTenant,
   gameSpecId: 'banqi',
   defaultRoomId: 'bq_dev',
   boardClass: 'banqi-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnBanqiMove },
   chrome: {
     roomMode: () => roomMode,
   },
@@ -459,29 +491,31 @@ function clearChaseNotice(): void {
   chaseBubble?.clear();
 }
 
-function handleSquareClick(view: BanqiWireView, square: BanqiSquare): void {
-  if (!core?.replay.isLive() || core.connection() !== 'connected') return;
+/** True when the click sent a move (which the board then draws, played or waiting). */
+function handleSquareClick(view: BanqiWireView, square: BanqiSquare): boolean {
+  // canActNow is false while this seat's own move waits on the server (#1397).
+  if (!core?.canActNow() || core.connection() !== 'connected') return false;
   const result = banqiClickResult(view, core.state.seat, selectedSquare, square);
-  if (result.kind === 'noop') return;
+  if (result.kind === 'noop') return false;
   if (result.kind === 'forbidden') {
     // Nothing is sent: the selection stays so the cross stays in view, and the
     // bubble over it says why the move did not happen.
     showChaseNotice(view, square, selectedSquare);
-    return;
+    return false;
   }
   clearChaseNotice();
   if (result.kind === 'select') {
     selectedSquare = result.square;
-    return;
+    return false;
   }
   if (result.kind === 'clear') {
     selectedSquare = null;
-    return;
+    return false;
   }
   selectedSquare = null;
-  if (core.send({ type: 'move', from: result.move.from, to: result.move.to })) {
-    playSound(soundForOwnBanqiMove(view, result.move));
-  }
+  if (!core.send({ type: 'move', from: result.move.from, to: result.move.to })) return false;
+  playSound(soundForOwnBanqiMove(view, result.move));
+  return true;
 }
 
 // Click + drag, delegated to the persistent board container once at mount so they
@@ -493,7 +527,8 @@ function installBanqiBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   installBoardDrag({
@@ -502,8 +537,8 @@ function installBanqiBoardInteraction(liveRefs: LiveRefs): void {
     onSquareClick: (square) => {
       const view = core?.state.view;
       if (!view) return;
-      handleSquareClick(view, square as BanqiSquare);
-      renderBoard(liveRefs, view);
+      if (handleSquareClick(view, square as BanqiSquare)) core?.renderAll();
+      else renderBoard(liveRefs, core?.displayedView() ?? view);
       // Shown after the render so it anchors to the cross just drawn.
       if (chaseNotice)
         chaseBubble?.show(chaseNotice.square, chaseNotice.from, t('live.banqiChaseForbidden'));
@@ -517,7 +552,8 @@ function installBanqiBoardInteraction(liveRefs: LiveRefs): void {
     onDragStart: (from) => {
       selectedSquare = from as BanqiSquare;
       draggingFrom = from as BanqiSquare;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
     onDrop: (from, to) => dropBanqiPiece(liveRefs, from as BanqiSquare, to as BanqiSquare | null),
   });
@@ -527,7 +563,7 @@ function installBanqiBoardInteraction(liveRefs: LiveRefs): void {
 // click-only (a flip is a self-move, not a drag to another square).
 function canDragBanqiPiece(square: BanqiSquare): boolean {
   const view = core?.state.view;
-  if (!view || !core?.replay.isLive() || core.connection() !== 'connected') return false;
+  if (!view || !core?.canActNow() || core.connection() !== 'connected') return false;
   if (!isBanqiSeat(core.state.seat)) return false;
   if (view.status.type !== 'playing' || view.status.turn !== core.state.seat) return false;
   const entry = view.board[square];
@@ -544,12 +580,12 @@ function dropBanqiPiece(liveRefs: LiveRefs, from: BanqiSquare, to: BanqiSquare |
     to && view
       ? view.legalMoves.find((m) => m.from === from && m.to === to && m.to !== m.from)
       : undefined;
-  if (move && view && core) {
+  let sent = false;
+  if (move && view && core?.canActNow()) {
     selectedSquare = null;
     clearChaseNotice();
-    if (core.send({ type: 'move', from: move.from, to: move.to })) {
-      playSound(soundForOwnBanqiMove(view, move));
-    }
+    sent = core.send({ type: 'move', from: move.from, to: move.to });
+    if (sent) playSound(soundForOwnBanqiMove(view, move));
   } else if (to && view && banqiForbiddenMove(view, from, to)) {
     // Dropped on a 長捉 cross: keep the piece selected and say why.
     selectedSquare = from;
@@ -558,7 +594,11 @@ function dropBanqiPiece(liveRefs: LiveRefs, from: BanqiSquare, to: BanqiSquare |
     selectedSquare = null;
     clearChaseNotice();
   }
-  if (core?.state.view) renderBoard(liveRefs, core.state.view);
+  if (sent) core?.renderAll();
+  else {
+    const shown = core?.displayedView();
+    if (shown) renderBoard(liveRefs, shown);
+  }
   if (chaseNotice)
     chaseBubble?.show(chaseNotice.square, chaseNotice.from, t('live.banqiChaseForbidden'));
 }
