@@ -26,7 +26,10 @@ import { type GoKatagoProvider, goKatagoProvider } from './go-katago-engine.js';
 import { logger } from './obs.js';
 
 /** Hard cap on one read: the queue behind other rooms' moves, a cold start
- * and both reads. Warm, the two reads on the b10 net take about 0.6 s. */
+ * and both reads. Warm, the two reads take about 0.7 s on the b10 net and
+ * 0.22 s on b6 (M-series Mac); a cold b10 start took about 1.3 s on prod
+ * (2026-12-12), so the read runs on a process already up and cold-starts
+ * only b6 (GoKatagoProvider.deadReadNet). */
 export const GO_DEAD_READ_CAP_MS = 1_500;
 /** Rooms with a held read at once; the oldest goes first. */
 const MAX_HELD_READS = 256;
