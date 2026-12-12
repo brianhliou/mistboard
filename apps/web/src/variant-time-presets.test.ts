@@ -36,8 +36,8 @@ describe('clock presets on the landing page', () => {
     expect(go).toBeDefined();
     const planted = go!.landing!.timePresetIds.filter((id) => id !== '30m20');
     expect(missingPresets('go', planted)).toEqual(['30m20']);
-    expect(variantTakesCustomPace('go', new Set(planted))).toBe(false);
-    expect(variantTakesCustomPace('go', new Set(go!.landing!.timePresetIds))).toBe(true);
+    expect(variantTakesCustomPace(new Set(planted))).toBe(false);
+    expect(variantTakesCustomPace(new Set(go!.landing!.timePresetIds))).toBe(true);
   });
 
   it('names a real variant for every partial-preset exception', () => {
