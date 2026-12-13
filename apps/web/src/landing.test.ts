@@ -251,7 +251,7 @@ describe('landing shell', () => {
   });
 
   it.each(['true', 'false'])(
-    'prerenders first-paint TK rows without a roster (%s), Gomoku last and Fog absent on both tabs',
+    'prerenders first-paint TK rows without a roster (%s), Gomoku in place and Fog absent on both tabs',
     (flag) => {
       vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
       vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', flag);
@@ -266,10 +266,17 @@ describe('landing shell', () => {
         const specs = [...shell.querySelectorAll<HTMLElement>(selector)].map(
           (el) => el.dataset.gameSpec,
         );
-        expect(specs.at(-1)).toBe('gomoku');
         expect(specs.includes('three-kingdoms-banqi')).toBe(flag === 'true');
-        if (flag === 'true') {
-          expect(specs.indexOf('three-kingdoms-banqi')).toBe(specs.indexOf('banqi') + 1);
+        if (selector === '.pp-row-bot') {
+          // The computer tab lists eight games in the default order
+          // (decided 2026-12-11); Gomoku is the fourth.
+          expect(specs).toHaveLength(8);
+          expect(specs.slice(0, 4)).toEqual(['jieqi', 'xiangqi', 'banqi', 'gomoku']);
+        } else {
+          expect(specs.at(-1)).toBe('gomoku');
+          if (flag === 'true') {
+            expect(specs.indexOf('three-kingdoms-banqi')).toBe(specs.indexOf('banqi') + 1);
+          }
         }
         for (const spec of ['dark-xiangqi', 'dark-chess', 'ffq-banqi']) {
           expect(specs).not.toContain(spec);

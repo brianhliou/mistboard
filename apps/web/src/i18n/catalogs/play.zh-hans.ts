@@ -978,6 +978,7 @@ export const ZH_HANS_PLAY = {
   'lobby.panelTabComputer': '与电脑对弈',
   'lobby.panelTabPerson': '与真人对弈',
   'lobby.panelPlayAgain': '再来一局',
+  'lobby.panelAllGames': '全部棋种',
   'lobby.panelPlayerWaiting': '有玩家在等待',
   'lobby.panelPlay': '开始',
   'lobby.panelFind': '匹配',

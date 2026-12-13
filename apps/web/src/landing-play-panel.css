@@ -485,6 +485,40 @@
   color: #221a08;
 }
 
+/* The computer tab's last row: every game, as tiles, in the Play a game
+   window (decided 2026-12-11). A row, not a button chip, so it lines up with
+   the game rows above it. */
+.pp-all-games {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 var(--pp-pad);
+  border: 0;
+  background: none;
+  color: var(--site-accent-strong);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pp-all-games::after {
+  margin-left: 6px;
+  content: "›";
+}
+
+.pp-all-games:hover {
+  background: var(--site-hover);
+}
+
+.pp-all-games:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -2px;
+}
+
 /* ── Rows that exist only when true ── */
 .pp-feature {
   display: grid;
@@ -859,26 +893,27 @@
   }
 }
 
-/* Three-column hero: preserve the ten-row footprint when fewer games are
-   listed (#1016). The shared card's floor plus the in-flow tab strip sets the
-   grid row's minimum, which the side rails stretch to (landing.css). Both tabs
-   share this card; rows keep their natural height and spare room stays below
-   them. Longer lists still grow the band without an internal scrollbar. */
+/* Three-column hero: the computer tab holds eight game rows and the All
+   games row under them (decided 2026-12-11; ten rows before, #1016). A Play
+   again or waiting row takes one of the eight (landing-play-panel.ts), so the
+   card is one height whatever the list holds. The shared card's floor plus
+   the in-flow tab strip sets the grid row's minimum, which the side rails
+   stretch to (landing.css). */
 @media (min-width: 1241px) {
   .landing-demo .pp-board {
     --pp-icon: 34px;
-    --pp-row-height: 40px;
     /* Every row is this tall whether or not it shows "N playing": the name
        (15px) and the count (10.5px) at 1.45 are 37px, so a counted row never
-       grows and the list never shifts (decided 2026-12-01). Nine rows still
-       fit the card's ten-row floor above. */
+       grows and the list never shifts (decided 2026-12-01). */
     --pp-row-min: 44px;
-    --pp-min-rows: 10;
+    /* Eight game rows and All games, each exactly --pp-row-min, fill the
+       floor to the pixel: no strip under the last row. */
+    --pp-min-rows: 9;
     --pp-card-border-width: 1px;
   }
 
   .landing-demo .pp-card {
-    min-height: calc(var(--pp-min-rows) * var(--pp-row-height) + 2 * var(--pp-card-border-width));
+    min-height: calc(var(--pp-min-rows) * var(--pp-row-min) + 2 * var(--pp-card-border-width));
     border-width: var(--pp-card-border-width);
   }
 
@@ -888,21 +923,24 @@
   }
 
   .landing-demo .pp-view-computer .pp-row {
-    /* Rows share what the card's floor leaves over (nine 44px rows in 400px
-       is 4px), so no strip shows under the last row; a tenth row and the
-       cap keep any row from stretching far. */
+    /* Rows share anything a taller band leaves over, up to 4px each, so no
+       strip shows under the list. */
     flex: 1 0 auto;
     min-height: var(--pp-row-min);
     max-height: calc(var(--pp-row-min) + 4px);
   }
 
-  /* The last row ends on the card's own edge: its rule would double it. */
-  .landing-demo .pp-view-computer .pp-row:last-child {
-    border-bottom-color: transparent;
+  /* A Play again or waiting row stands in for a game row at a game row's
+     height, so swapping one in never moves the card's edge. */
+  .landing-demo .pp-view-computer .pp-feature {
+    box-sizing: border-box;
+    height: var(--pp-row-min);
+    padding-block: 0;
   }
 
-  .landing-demo .pp-feature {
-    padding-block: 4px;
+  /* All games ends on the card's own edge, so it carries no rule. */
+  .landing-demo .pp-all-games {
+    min-height: var(--pp-row-min);
   }
 }
 

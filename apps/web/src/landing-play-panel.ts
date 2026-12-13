@@ -1,4 +1,5 @@
 import {
+  BANQI_SPEC_ID,
   canonicalVariantOrderIndex,
   compactPaceLabel,
   DARK_CHESS_SPEC_ID,
@@ -9,11 +10,16 @@ import {
   FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   type GameSpecId,
+  GOMOKU_SPEC_ID,
   isPublicGameSpec,
+  JIEQI_SPEC_ID,
+  JUNGLE_SPEC_ID,
   RATED_TIME_CONTROLS,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   TIME_CONTROLS,
   type TimeControlId,
+  XIANGQI_MAHJONG_SPEC_ID,
+  XIANGQI_SPEC_ID,
 } from '@mistboard/game';
 import { track } from './analytics.js';
 import { articleIsLive } from './articles/publish-time.js';
@@ -65,13 +71,19 @@ import {
   landingVariantSupportsRated,
   navigateFromLanding,
   type OpenLobbyRequest,
+  openAllGamesSetupDialog,
+  type PlayableEngine,
   postCorrespondenceSeekFromPlay,
   variantLabelForGameSpec,
 } from './landing-play.js';
 import { type ProfileTarget, playerNameEl, profileTargetFor } from './profile-link.js';
 import { setJungleEngineOptions } from './variant-tenant/registry.js';
 import './landing-play-panel.css';
-import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
+import {
+  lastPlayedVariant,
+  recentlyPlayedVariants,
+  withLastPlayedFirst,
+} from './last-played-variant.js';
 import { fetchLiveStats } from './live-stats-client.js';
 import { type LastBotGame, lastBotGame, rememberedPveEngine } from './pve-memory.js';
 import {
@@ -321,6 +333,41 @@ export function orderPanelSpecs(specs: readonly string[]): string[] {
   );
 }
 
+/** How many game rows the Play the computer tab shows (decided 2026-12-11).
+ *  A Play again or "A player is waiting" row takes one of them, so the card
+ *  keeps one height; every other game is one click away under All games. */
+export const HOME_GAME_ROWS = 8;
+
+/** The computer tab's default rows, in order (decided 2026-12-11). An id the
+ *  build does not offer (unlaunched, gated, no bot) is skipped and the next
+ *  offered game fills its row. */
+export const HOME_DEFAULT_ROW_SPECS: readonly GameSpecId[] = [
+  JIEQI_SPEC_ID,
+  XIANGQI_SPEC_ID,
+  BANQI_SPEC_ID,
+  GOMOKU_SPEC_ID,
+  JUNGLE_SPEC_ID,
+  THREE_KINGDOMS_BANQI_SPEC_ID,
+  FFQ_BANQI_SPEC_ID,
+  XIANGQI_MAHJONG_SPEC_ID,
+];
+
+/** The games the computer tab lists, top first: the ones this browser played
+ *  most recently, then the defaults, then any other offered game in the
+ *  canonical order. Only ids in `offered` (already in canonical order) appear. */
+export function homeComputerRows(
+  offered: readonly string[],
+  recent: readonly string[],
+  slots: number = HOME_GAME_ROWS,
+): string[] {
+  const out: string[] = [];
+  for (const id of [...recent, ...HOME_DEFAULT_ROW_SPECS, ...offered]) {
+    if (out.length >= slots) break;
+    if (offered.includes(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
 /** Bot paces a variant can start, slowest last, plus its default. */
 export function panelBotPaces(gameSpecId: LandingGameSpecId): {
   ids: TimeControlId[];
@@ -434,6 +481,9 @@ export function buildPlayPanel(
     /** The tab to open on, when it is not the stored one: a rebuild after an
      *  in-place sign-in keeps the player where they were. */
     initialTab?: PanelTab;
+    /** The playable engines the All games row hands the setup window (the
+     *  homepage's live roster once it lands; the built-in fallback until then). */
+    engines?: () => PlayableEngine[];
   } = {},
 ): HTMLElement {
   const stored = readStored();
@@ -504,6 +554,7 @@ export function buildPlayPanel(
   // A returning player's last game leads both lists (#1215; the computer list
   // from 2026-11-17); every pace lookup keeps the canonical order.
   const lastPlayed = lastPlayedVariant();
+  const recentlyPlayed = recentlyPlayedVariants();
   const orderedLastFirst = (): LandingGameSpecId[] =>
     withLastPlayedFirst(
       ordered().map((gameSpecId) => ({ gameSpecId })),
@@ -772,7 +823,14 @@ export function buildPlayPanel(
   featureSlot.className = 'pp-features';
   const botRows = document.createElement('div');
   botRows.className = 'pp-scroll';
-  computerView.append(featureSlot, botRows);
+  // Every game, as tiles, in the Play a game window (decided 2026-12-11): the
+  // list above holds eight, so this row is how the rest are reached.
+  const allGames = button('pp-all-games', t('lobby.panelAllGames', {}, locale));
+  // The window's setup_dialog_opened event names this row as its source.
+  allGames.addEventListener('click', () => {
+    openAllGamesSetupDialog(options.engines?.() ?? [], locale);
+  });
+  computerView.append(featureSlot, botRows, allGames);
 
   const botState = new Map<
     string,
@@ -829,21 +887,34 @@ export function buildPlayPanel(
       preferredColor: 'random',
     };
   };
+  // A game earns a row when it can seat a bot at a pace the panel offers.
+  const botRowOffered = (gameSpecId: LandingGameSpecId): boolean => {
+    const rosterPending = gameSpecId === FFQ_BANQI_SPEC_ID && ffqRowPending();
+    if (
+      !rosterPending &&
+      gameSpecId !== THREE_KINGDOMS_BANQI_SPEC_ID &&
+      !landingVariantSupportsPve(gameSpecId)
+    )
+      return false;
+    return ladderFor(gameSpecId).length > 0 && panelBotPaces(gameSpecId).ids.length > 0;
+  };
+  // Eight rows, recent games first (decided 2026-12-11). A feature row above
+  // takes the last one's place, so the list never pushes the card taller.
+  const fitBotRows = (): void => {
+    const room = Math.max(0, HOME_GAME_ROWS - featureSlot.childElementCount);
+    Array.from(botRows.children).forEach((row, i) => {
+      (row as HTMLElement).hidden = i >= room;
+    });
+  };
   const renderBotRows = (): void => {
     botRows.replaceChildren();
     playingEls.clear();
-    for (const gameSpecId of orderedLastFirst()) {
+    const offered = ordered().filter(botRowOffered);
+    for (const id of homeComputerRows(offered, recentlyPlayed)) {
+      const gameSpecId = id as LandingGameSpecId;
       const rosterPending = gameSpecId === FFQ_BANQI_SPEC_ID && ffqRowPending();
-      if (
-        !rosterPending &&
-        gameSpecId !== THREE_KINGDOMS_BANQI_SPEC_ID &&
-        !landingVariantSupportsPve(gameSpecId)
-      )
-        continue;
       const ladder = ladderFor(gameSpecId);
-      if (ladder.length === 0) continue;
       const paces = panelBotPaces(gameSpecId);
-      if (paces.ids.length === 0) continue;
       const label = labelFor(gameSpecId);
       let state = botState.get(gameSpecId);
       // A ladder that grew when the roster arrived re-resolves the pick from
@@ -956,6 +1027,7 @@ export function buildPlayPanel(
       row.append(marker(gameSpecId, label), name, levelStep, clockStep, play);
       botRows.append(row);
     }
+    fitBotRows();
     paintPlaying();
   };
 
@@ -1046,6 +1118,7 @@ export function buildPlayPanel(
       noteSeekPromptShown(waiting);
     }
     featureSlot.replaceChildren(...rows);
+    fitBotRows();
   };
 
   // The "A player is waiting" row is the play panel's seek prompt (#1194): for

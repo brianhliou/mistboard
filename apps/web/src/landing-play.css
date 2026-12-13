@@ -1740,6 +1740,24 @@ html.landing-setup-open body {
   border-top-right-radius: var(--setup-inner-radius);
 }
 
+/* Desktop: seven tiles a row (decided 2026-12-11), so the homepage panel's
+   All games row opens on every game at a glance. Three rows are 21 games;
+   past that the grid scrolls inside its own cap and Start stays in view. */
+@media (min-width: 960px) {
+  .landing-setup-dialog.landing-setup-dialog--open {
+    width: min(100%, 880px);
+  }
+  .landing-setup-dialog--open .landing-variant-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .landing-setup-dialog--open .landing-variant-card:nth-child(5) {
+    border-top-right-radius: 0;
+  }
+  .landing-setup-dialog--open .landing-variant-card:nth-child(7) {
+    border-top-right-radius: var(--setup-inner-radius);
+  }
+}
+
 /* The panel's top stays put while rows below Opponent come and go (Bot row,
    Real time / Correspondence, Game type), so nothing above them jumps. The
    offset centres the tallest panel, a signed-in Friend game with its Send to

@@ -18,11 +18,18 @@ import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { landingBotLadder } from './landing-bot-policy.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
-import { enabledLandingVariantGameSpecs, setRoomNavigator } from './landing-play.js';
+import {
+  closeActiveLandingDialog,
+  enabledLandingVariantGameSpecs,
+  setRoomNavigator,
+} from './landing-play.js';
 import {
   buildPlayPanel,
   CORR_CARD_MIN_READABLE_PX,
   gridColumnCount,
+  HOME_DEFAULT_ROW_SPECS,
+  HOME_GAME_ROWS,
+  homeComputerRows,
   orderPanelSpecs,
   panelBotPaces,
   panelPersonPaces,
@@ -188,6 +195,173 @@ describe('homepage play panel', () => {
     if (!noBot) return;
     window.localStorage.setItem('mistboard:last-played-variant', String(noBot));
     expect(specsOf(buildPlayPanel('en', { hydrate: false }), '.pp-row-bot')).toEqual(bots);
+  });
+
+  describe('eight game rows (decided 2026-12-11)', () => {
+    const botSpecs = (board: HTMLElement, visibleOnly = false): string[] =>
+      [...board.querySelectorAll<HTMLElement>('.pp-row-bot')]
+        .filter((el) => !visibleOnly || !el.hidden)
+        .map((el) => el.dataset.gameSpec as string);
+    const defaults = [
+      'jieqi',
+      'xiangqi',
+      'banqi',
+      'gomoku',
+      'jungle',
+      'three-kingdoms-banqi',
+      'ffq-banqi',
+      'xiangqi-mahjong',
+    ];
+
+    // Every default on, as in production (the test build leaves some flags off).
+    const offerDefaults = (): void => {
+      for (const flag of ['XIANGQI', 'GOMOKU', 'XIANGQI_MAHJONG', 'THREE_KINGDOMS_BANQI']) {
+        vi.stubEnv(`VITE_${flag}_ENABLED`, 'true');
+      }
+    };
+
+    it('names the eight defaults in order, all ids the registry knows', () => {
+      expect(HOME_DEFAULT_ROW_SPECS).toEqual(defaults);
+      expect(HOME_GAME_ROWS).toBe(8);
+      for (const id of HOME_DEFAULT_ROW_SPECS) expect(gameSpecForId(id).id).toBe(id);
+    });
+
+    it('fills a skipped default from the next offered game and lists recent games first', () => {
+      const offered = orderPanelSpecs([
+        ...defaults.filter((id) => id !== 'gomoku'),
+        'duck-xiangqi',
+        'jungle-flip',
+      ]);
+      // Gomoku not offered: its row goes to the first offered non-default.
+      expect(homeComputerRows(offered, [])).toEqual([
+        'jieqi',
+        'xiangqi',
+        'banqi',
+        'jungle',
+        'three-kingdoms-banqi',
+        'ffq-banqi',
+        'xiangqi-mahjong',
+        orderPanelSpecs(['duck-xiangqi', 'jungle-flip'])[0],
+      ]);
+      // Recent first, most recent leading; an unoffered recent id is skipped
+      // and a recent default is not listed twice.
+      expect(homeComputerRows(offered, ['jungle-flip', 'gomoku', 'banqi'])).toEqual([
+        'jungle-flip',
+        'banqi',
+        'jieqi',
+        'xiangqi',
+        'jungle',
+        'three-kingdoms-banqi',
+        'ffq-banqi',
+        'xiangqi-mahjong',
+      ]);
+      expect(homeComputerRows(['jieqi', 'banqi'], ['nope'])).toEqual(['jieqi', 'banqi']);
+    });
+
+    it('shows the eight defaults then All games on a first visit', () => {
+      offerDefaults();
+      setFFQBanqiEngineOptions(
+        [1, 4].map((level) => ({
+          id: `misty-ffq-banqi-level-${level}`,
+          name: `Misty Level ${level}`,
+          familyName: 'Misty',
+          kind: 'container',
+        })),
+      );
+      try {
+        const board = buildPlayPanel('en', { hydrate: false });
+        const offered = orderPanelSpecs(
+          enabledLandingVariantGameSpecs('pvp', 'en').map((v) => v.gameSpecId),
+        );
+        const expected = homeComputerRows(
+          offered.filter((id) => defaults.includes(id) || id !== 'ffq-banqi'),
+          [],
+        );
+        expect(botSpecs(board)).toHaveLength(8);
+        expect(botSpecs(board, true)).toHaveLength(8);
+        // Each default the build offers holds its place.
+        const shown = botSpecs(board);
+        expect(shown.filter((id) => defaults.includes(id))).toEqual(
+          defaults.filter((id) => shown.includes(id)),
+        );
+        expect(shown.slice(0, 3)).toEqual(expected.slice(0, 3));
+        const view = board.querySelector('.pp-view-computer')!;
+        const all = view.lastElementChild as HTMLButtonElement;
+        expect(all.className).toBe('pp-all-games');
+        expect(all.textContent).toBe('All games');
+      } finally {
+        setFFQBanqiEngineOptions([]);
+      }
+    });
+
+    it('moves recently played games to the top, most recent first', () => {
+      offerDefaults();
+      const fresh = botSpecs(buildPlayPanel('en', { hydrate: false }));
+      expect(fresh).toHaveLength(8);
+      const tail = fresh.at(-1)!;
+      window.localStorage.setItem(
+        'mistboard:recent-played-variants',
+        JSON.stringify([tail, 'banqi']),
+      );
+      const returning = botSpecs(buildPlayPanel('en', { hydrate: false }));
+      expect(returning).toEqual(
+        [tail, 'banqi', ...fresh.filter((id) => id !== tail && id !== 'banqi')].slice(0, 8),
+      );
+    });
+
+    it('gives one of the eight rows to Play again, so the card keeps its height', () => {
+      offerDefaults();
+      localStorage.setItem(
+        'mistboard:last-bot-game',
+        JSON.stringify({
+          gameSpecId: 'jieqi',
+          botId: 'pikafish-jieqi-level-5',
+          timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+        }),
+      );
+      const board = buildPlayPanel('en', { hydrate: false });
+      expect(board.querySelectorAll('.pp-features > .pp-feature-again')).toHaveLength(1);
+      expect(botSpecs(board)).toHaveLength(8);
+      const visible = botSpecs(board, true);
+      expect(visible).toHaveLength(7);
+      expect(visible).toEqual(botSpecs(board).slice(0, 7));
+    });
+
+    it.each([
+      ['en', 'All games'],
+      ['zh-Hans', '全部棋种'],
+      ['zh-Hant', '全部棋種'],
+    ] as const)('labels the All games row in %s', (locale, label) => {
+      const board = buildPlayPanel(locale, { hydrate: false });
+      expect(board.querySelector('.pp-all-games')?.textContent).toBe(label);
+    });
+
+    it('opens the Play a game window on every game from All games', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ requests: [] })),
+      );
+      const tracked = vi.spyOn(analytics, 'track');
+      const board = buildPlayPanel('en', { hydrate: false });
+      document.body.append(board);
+      board.querySelector<HTMLButtonElement>('.pp-all-games')!.click();
+      const dialog = document.querySelector('.landing-setup-dialog');
+      expect(dialog).not.toBeNull();
+      expect(tracked).toHaveBeenCalledWith(
+        'setup_dialog_opened',
+        expect.objectContaining({ source: 'panel-all-games', mode: 'pve' }),
+      );
+      const tiles = [
+        ...dialog!.querySelectorAll<HTMLElement>('.landing-variant-card[data-game-spec]'),
+      ].map((el) => el.dataset.gameSpec);
+      // More games than the panel lists, every panel row among them.
+      expect(tiles.length).toBeGreaterThan(8);
+      for (const id of botSpecs(board)) expect(tiles).toContain(id);
+      closeActiveLandingDialog('dismissed');
+      await flush();
+      // A later test's spyOn would reuse this spy and its calls.
+      tracked.mockRestore();
+    });
   });
 
   it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(
@@ -392,7 +566,9 @@ describe('homepage play panel', () => {
     const bots = [...board.querySelectorAll<HTMLElement>('.pp-row-bot')].map(
       (el) => el.dataset.gameSpec,
     );
-    expect(bots).toEqual(orderPanelSpecs(expected));
+    // Eight rows (decided 2026-12-11); every other bot game is under All games.
+    expect(bots).toEqual(homeComputerRows(orderPanelSpecs(expected), []));
+    expect(bots).toHaveLength(Math.min(HOME_GAME_ROWS, expected.length));
     for (const spec of bots) {
       expect(firstPaintBots, `${spec} must already have a row before the live roster`).toContain(
         spec,
@@ -400,8 +576,6 @@ describe('homepage play panel', () => {
     }
     // No row is added, dropped or moved once the rosters answer.
     expect(firstPaintBots).toEqual(bots);
-    const banqiFamily = firstPaintBots.filter((spec) => spec !== 'ffq-banqi');
-    expect(banqiFamily.indexOf('three-kingdoms-banqi')).toBe(banqiFamily.indexOf('banqi') + 1);
     // A generic fallback row is not coverage if its bot does not play this
     // spec. In particular, TK cannot send Misty's public-profile botId.
     for (const spec of expected) {
@@ -437,9 +611,7 @@ describe('homepage play panel', () => {
     ]) {
       expect(board.querySelector(`[data-game-spec="${spec}"]`)).toBeNull();
     }
-    expect(bots.at(-1)).toBe('gomoku');
     expect(people.at(-1)).toBe('gomoku');
-    expect(banqiFamily.indexOf('three-kingdoms-banqi')).toBe(banqiFamily.indexOf('banqi') + 1);
   });
 
   it('omits flag-off variants and hidden playtests from both tabs', () => {
@@ -489,7 +661,7 @@ describe('homepage play panel', () => {
   });
 
   it.each(['true', 'false'])(
-    'paints the static TK Levels 1-7 after Banqi only with the public flag (%s), before any engine response',
+    'paints the static TK Levels 1-7 in its default row only with the public flag (%s), before any engine response',
     (flag) => {
       vi.useFakeTimers();
       vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', flag);
@@ -506,7 +678,7 @@ describe('homepage play panel', () => {
         return;
       }
       const tk = row(board, 'three-kingdoms-banqi');
-      expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('banqi');
+      expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('jungle');
       expect(stepValue(tk, 'level')).toBe('Level 4');
       expect(tk.querySelector('.pp-step-tag')).toBeNull();
       const easier = tk.querySelectorAll<HTMLButtonElement>('.pp-step-level .pp-step-btn')[0]!;
@@ -525,7 +697,7 @@ describe('homepage play panel', () => {
     },
   );
 
-  it('hydrates the TK row after Banqi, defaults to Level 4, and starts the exact engine-only pick', async () => {
+  it('hydrates the TK row in its default place, defaults to Level 4, and starts the exact engine-only pick', async () => {
     vi.useFakeTimers();
     vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
     const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) =>
@@ -544,7 +716,7 @@ describe('homepage play panel', () => {
     expect(stepValue(row(board, 'three-kingdoms-banqi'), 'level')).toBe('Level 4');
     await vi.advanceTimersByTimeAsync(0);
     const tk = row(board, 'three-kingdoms-banqi');
-    expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('banqi');
+    expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('jungle');
     expect(tk.querySelector('.pp-step-main')?.textContent).toBe('Misty');
     expect(stepValue(tk, 'level')).toBe('Level 4');
     expect(stepValue(tk, 'clock')).toBe('10+5');
@@ -917,14 +1089,22 @@ describe('homepage play panel', () => {
     expect(panelCss).not.toMatch(/^\.pp-thumb \{/m);
   });
 
-  it('reserves ten natural-height rows on the shared card only in the three-column hero', () => {
+  it('reserves eight game rows and All games on the shared card only in the three-column hero', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     const desktop = css.match(/@media \(min-width: 1241px\) \{([\s\S]*?)^\}/m)?.[1] ?? '';
-    expect(desktop).toMatch(/--pp-min-rows: 10;/);
-    expect(desktop).toMatch(/--pp-row-height: 40px;/);
+    expect(desktop).toMatch(new RegExp(`--pp-min-rows: ${HOME_GAME_ROWS + 1};`));
+    expect(desktop).toMatch(/--pp-row-min: 44px;/);
     expect(desktop).toMatch(/--pp-card-border-width: 1px;/);
     expect(desktop).toMatch(
-      /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-height\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
+      /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-min\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
+    );
+    // A Play again or waiting row is exactly a game row's height, and All
+    // games is a row too, so the floor is filled to the pixel.
+    expect(desktop).toMatch(
+      /\.landing-demo \.pp-view-computer \.pp-feature \{[^}]*height: var\(--pp-row-min\);/,
+    );
+    expect(desktop).toMatch(
+      /\.landing-demo \.pp-all-games \{[^}]*min-height: var\(--pp-row-min\);/,
     );
     expect(desktop).toMatch(
       /\.landing-demo \.pp-view-computer \.pp-row \{[^}]*flex: 1 0 auto;\s*min-height: var\(--pp-row-min\);\s*max-height: calc\(var\(--pp-row-min\) \+ 4px\);/,
@@ -1807,8 +1987,7 @@ describe('homepage play panel', () => {
       (row) => row.dataset.gameSpec as string,
     );
     expect(specs.length).toBeGreaterThan(1);
-    expect(specs).toEqual(orderPanelSpecs(specs));
-    expect(specs[0]).toBe('xiangqi');
+    expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'banqi']);
   });
 
   // Prod, 2026-10-09: a guest's seek outlived the bot game the same tab

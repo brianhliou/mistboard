@@ -882,10 +882,17 @@ export function buildLandingStage(
   // The bot-first play panel (#491) is the default; `?hero=lobby` brings the
   // lichess-shaped tabs back on a device (playPanelEnabled).
   const panelListsYourMove = !phone && playPanelEnabled();
+  // The panel's All games row opens the setup window on the roster that is
+  // current when it is clicked (applyEngines below swaps it in).
+  let panelEngines = engines;
   if (!phone) {
     lobbyPanel.append(
       panelListsYourMove
-        ? buildPlayPanel(locale, { hydrate: !opts.skipLiveWidgets, yourMove })
+        ? buildPlayPanel(locale, {
+            hydrate: !opts.skipLiveWidgets,
+            yourMove,
+            engines: () => panelEngines,
+          })
         : buildLobbyPanel(locale, { hydrate: !opts.skipLiveWidgets }),
     );
   }
@@ -1081,6 +1088,7 @@ export function buildLandingStage(
   // Swap the play panel in place once the real playable engines arrive (the shell
   // renders first with a built-in fallback).
   const applyEngines = (next: PlayableEngine[]): void => {
+    panelEngines = next;
     const replacement = buildLandingPlayPanel(next, { locale, showLobbyRequests: false });
     playPanel.replaceWith(replacement);
     playPanel = replacement;

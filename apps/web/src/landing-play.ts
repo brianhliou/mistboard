@@ -129,8 +129,15 @@ export type PlayableEngine = WebTenantEngineOption;
 
 // Which door opened the dialog, for the setup_dialog_opened event: the hero
 // button, a deep link (?play=...), the correspondence tab's create button, or
-// the dialog's own mode switcher. Absent means an internal reopen.
-type LandingSetupSource = 'hero' | 'deep-link' | 'nav' | 'correspondence' | 'mode-switch';
+// the dialog's own mode switcher, or the play panel's All games row. Absent
+// means an internal reopen.
+type LandingSetupSource =
+  | 'hero'
+  | 'deep-link'
+  | 'nav'
+  | 'correspondence'
+  | 'mode-switch'
+  | 'panel-all-games';
 
 export type LandingPlayChoice = {
   engineId?: string;
@@ -1886,6 +1893,20 @@ function lobbySetupChoice(
     modeSwitcher: true,
     ratedDisabled: !isRatedModeEnabled(),
   };
+}
+
+/** The play panel's All games row: the Play a game dialog against the
+ *  computer, every game in its tile grid. */
+export function openAllGamesSetupDialog(engines: PlayableEngine[], locale: Locale): void {
+  const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
+  openLandingSetupDialog({
+    engineId: availableEngines[0]?.id,
+    engines: availableEngines,
+    locale,
+    mode: 'pve',
+    modeSwitcher: true,
+    source: 'panel-all-games',
+  });
 }
 
 /** The nav's Create a game, handled on the homepage without a reload. */

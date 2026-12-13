@@ -1072,6 +1072,7 @@ export const EN_PLAY = {
   'lobby.panelTabComputer': 'Play the computer',
   'lobby.panelTabPerson': 'Play a person',
   'lobby.panelPlayAgain': 'Play again',
+  'lobby.panelAllGames': 'All games',
   'lobby.panelPlayerWaiting': 'A player is waiting',
   'lobby.panelPlay': 'Play',
   'lobby.panelFind': 'Find',

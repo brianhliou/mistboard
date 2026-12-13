@@ -978,6 +978,7 @@ export const ZH_HANT_PLAY = {
   'lobby.panelTabComputer': '與電腦對弈',
   'lobby.panelTabPerson': '與真人對弈',
   'lobby.panelPlayAgain': '再來一局',
+  'lobby.panelAllGames': '全部棋種',
   'lobby.panelPlayerWaiting': '有玩家在等待',
   'lobby.panelPlay': '開始',
   'lobby.panelFind': '配對',
