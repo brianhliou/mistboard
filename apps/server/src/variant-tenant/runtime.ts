@@ -20,6 +20,8 @@ import {
   isAbortReason,
   isRetiredGameSpec,
   isRoomPairing,
+  lagCreditForMove,
+  lagQuotaAfterCredit,
   maybeGameSpecForId,
 } from '@mistboard/game';
 import { countDeployGatingRooms, resumablePveRoomPredicate } from '../deploy-gate.js';
@@ -120,12 +122,24 @@ export function nextTenantClockForMove<C extends string>(
   // The tenant's clockRunsFrom answer: when that owner's clock starts. Never
   // before `at`; absent means at once.
   ownerRunsFrom?: number,
+  // The move event's lagCreditMs (#1411). Undefined charges exactly as before.
+  lagCreditMs?: number,
 ): TenantClockState<C> | undefined {
   if (!clock) return clock;
+  // Re-clamped against the cap, the quota and the elapsed time, so replaying a
+  // stored credit gives back the same value and a forged one gains no more.
+  const credit =
+    lagCreditMs === undefined
+      ? undefined
+      : lagCreditForMove(clock, movedColor, at, lagCreditMs, policy);
+  const charged = credit === undefined ? clock : withLagQuotaAfterCredit(clock, movedColor, credit);
+  // The mover is charged up to `at - credit`; credit never exceeds the elapsed
+  // time, so that is never before runningSince.
+  const chargedAt = at - (credit ?? 0);
   if (nextOwner !== undefined) {
     const next = nextOwnerDrivenClock(
       tenant,
-      clock,
+      charged,
       at,
       movedColor,
       prevMoveNumber,
@@ -134,6 +148,7 @@ export function nextTenantClockForMove<C extends string>(
       nextOwner,
       !interlude.before,
       Math.max(at, ownerRunsFrom ?? at),
+      chargedAt,
     );
     if (interlude.after) {
       return interlude.before ? next : { ...next, heldMs: next.remainingMs };
@@ -165,7 +180,7 @@ export function nextTenantClockForMove<C extends string>(
     return { ...clock, remainingMs };
   }
   if (clock.activeColor !== movedColor || clock.runningSince === null) return clock;
-  const remaining = Math.max(0, tenantClockRemainingMs(clock, movedColor, at));
+  const remaining = Math.max(0, tenantClockRemainingMs(clock, movedColor, chargedAt));
   const nextActiveColor = nextStatus.type === 'playing' ? nextStatus.turn : null;
   // A game-ending move keeps the spent value under both policies; the
   // days-per-move reset only matters when the mover will move again.
@@ -176,7 +191,7 @@ export function nextTenantClockForMove<C extends string>(
         ? clock.initialMs
         : remaining + clock.incrementMs;
   return {
-    ...clock,
+    ...charged,
     activeColor: nextActiveColor,
     remainingMs: {
       ...clock.remainingMs,
@@ -212,6 +227,8 @@ function nextOwnerDrivenClock<C extends string>(
   nextOwner: C | null,
   earnsTime: boolean,
   runsFrom: number,
+  // When the running seat stops paying: `at`, less any lag credit (#1411).
+  chargedAt: number = at,
 ): TenantClockState<C> {
   const playing = nextStatus.type === 'playing';
   const owner = playing ? nextOwner : null;
@@ -232,7 +249,10 @@ function nextOwnerDrivenClock<C extends string>(
   const remainingMs = { ...clock.remainingMs };
   const running = clock.activeColor;
   if (running !== null && clock.runningSince !== null) {
-    const spent = Math.max(0, tenantClockRemainingMs(clock, running, at));
+    const spent = Math.max(
+      0,
+      tenantClockRemainingMs(clock, running, running === movedColor ? chargedAt : at),
+    );
     const handsOn = running === movedColor && owner !== running;
     remainingMs[running] =
       handsOn && playing && earnsTime
@@ -247,6 +267,14 @@ function nextOwnerDrivenClock<C extends string>(
     remainingMs,
     runningSince: playing ? ownerSince : null,
   };
+}
+
+function withLagQuotaAfterCredit<C extends string>(
+  clock: TenantClockState<C>,
+  movedColor: C,
+  credit: number,
+): TenantClockState<C> {
+  return { ...clock, lagQuotaMs: lagQuotaAfterCredit(clock, movedColor, credit) };
 }
 
 export function expireTenantClock<C extends string>(
@@ -729,6 +757,7 @@ export function applyTenantEvent<
           tenant.clockOwner && tenant.clockRunsFrom
             ? tenant.clockRunsFrom(nextState, event.at, projection.state)
             : undefined,
+          event.lagCreditMs,
         ),
       state: nextState,
     };

@@ -16,7 +16,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { clockPolicyKindFor } from '@mistboard/game';
+import { clockPolicyKindFor, lagCreditForMove } from '@mistboard/game';
 import type { WebSocket } from 'ws';
 import { currentAccountUser } from '../account-session.js';
 import { logger, wsCounters } from '../obs.js';
@@ -664,12 +664,23 @@ export function createTenantWsRuntime<
       if (rejection) sendPayload(client, rejection);
       return;
     }
+    const at = tenant.rules.moveEventAt?.(canonical, Date.now()) ?? Date.now();
+    // Lag compensation (#1411): this path only takes human moves (engine seats
+    // were refused above), so a reported round trip may be credited, capped.
+    const lagCreditMs = lagCreditForMove(
+      room.projection.clock,
+      mover,
+      at,
+      message.lagMs,
+      clockPolicyKindFor(room.projection.timeControl),
+    );
     const event: TenantRoomEvent<C, M, Spec> = {
       type: 'move-played',
-      at: tenant.rules.moveEventAt?.(canonical, Date.now()) ?? Date.now(),
+      at,
       roomId: room.id,
       color: mover,
       move: canonical,
+      ...(lagCreditMs !== undefined ? { lagCreditMs } : {}),
     };
     let seq: number;
     try {

@@ -89,6 +89,9 @@ export type ClockState = {
   initialMs: number;
   remainingMs: Record<Color, number>;
   runningSince: number | null;
+  /** Lag compensation quota left per seat (#1411, LAG_COMPENSATION in
+   *  clocks.ts). Absent until a seat's first credited move. */
+  lagQuotaMs?: Partial<Record<Color, number>>;
 };
 
 export type GameEndReason =

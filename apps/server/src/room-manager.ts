@@ -1,12 +1,14 @@
 import {
   type Color,
   capturedRoleFor,
+  clockPolicyKindFor,
   clockRemainingMs,
   createClock,
   expireClock,
   freezeClock,
   type GameEvent,
   isGameEndReason,
+  lagCreditForMove,
   type Move,
   nextClockForMove,
   type PieceRole,
@@ -1137,6 +1139,8 @@ type ClientMoveMessage = {
   from: string;
   to: string;
   promotion?: string;
+  /** The client's smoothed round trip (#1411); unvalidated, see lagCreditForMove. */
+  lagMs?: unknown;
 };
 
 export async function playMove(
@@ -1176,12 +1180,24 @@ export async function playMove(
     requestedMove,
   );
   if (nextState === room.projection.state) return;
+  // Lag compensation (#1411): a human move on a running live clock is credited
+  // its reported round trip, capped. Engine moves are appended elsewhere and
+  // never carry one.
+  const lagCreditMs = lagCreditForMove(
+    room.projection.state.clock,
+    moveColor,
+    now,
+    move.lagMs,
+    clockPolicyKindFor(room.projection.timeControl),
+  );
   const nextClock = nextClockForMove(
     room.projection.state.clock,
     now,
     moveColor,
     room.projection.state.moveNumber,
     nextState.status,
+    undefined,
+    lagCreditMs,
   );
   const captured = capturedRoleFor(room.projection.state, nextState.lastMove ?? requestedMove);
 
@@ -1194,6 +1210,7 @@ export async function playMove(
     color: moveColor,
     move: nextState.lastMove ?? requestedMove,
     ...(captured ? { capturedRole: captured } : {}),
+    ...(lagCreditMs !== undefined ? { lagCreditMs } : {}),
   });
   broadcastEventAppended(ctx, room, fromSeq);
   scheduleRandomEngineMove(ctx, room);

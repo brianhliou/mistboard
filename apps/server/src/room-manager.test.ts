@@ -1964,3 +1964,98 @@ test('playRandomEngineMoveIfReady: suppresses duplicate scheduling while thinkin
   assert.equal(room.events.length, eventsBefore, 'stale ply-0 response must not append on ply 2');
   assert.deepEqual(room.projection.state.status, { type: 'playing', turn: 'white' });
 });
+
+// ── Lag compensation (#1411) ──────────────────────────────────────────────────
+
+const LAG_THINK_MS = 5_000;
+
+function lagRoom(id: string, whiteClientId = 'w', blackClientId = 'b'): Room {
+  const armedAt = Date.now() - LAG_THINK_MS;
+  return makeRoom(id, 'dark-chess', [
+    { type: 'room-created', at: armedAt - 3, roomId: id, variant: 'dark-chess' },
+    { type: 'seat-assigned', at: armedAt - 2, roomId: id, clientId: whiteClientId, seat: 'white' },
+    { type: 'seat-assigned', at: armedAt - 1, roomId: id, clientId: blackClientId, seat: 'black' },
+    { type: 'clock-started', at: armedAt, roomId: id, clock: armedClock(armedAt, 60_000, 0) },
+  ]);
+}
+
+function lastMoveEvent(room: Room): Extract<GameEvent, { type: 'move-played' }> {
+  const event = room.events.at(-1);
+  assert.equal(event?.type, 'move-played');
+  return event as Extract<GameEvent, { type: 'move-played' }>;
+}
+
+function withoutMoveClocks(events: GameEvent[]): GameEvent[] {
+  return events.map((event) => {
+    if (event.type !== 'move-played') return event;
+    const { clock: _clock, ...rest } = event;
+    return rest;
+  });
+}
+
+test('playMove: a reported 300 ms lag is credited to the mover and stored on the event', async () => {
+  const room = lagRoom('lag-credit');
+  const client = makeClient('w', 'white', true, 'lag-credit');
+  room.clients.add(client);
+  const runningSince = room.projection.state.clock?.runningSince ?? 0;
+
+  await playMove(makeCtx(), room, client, { type: 'move', from: 'e2', to: 'e4', lagMs: 300 });
+  clearAbortTimer(room);
+
+  const event = lastMoveEvent(room);
+  assert.equal(event.lagCreditMs, 300);
+  const elapsed = event.at - runningSince;
+  assert.ok(elapsed >= LAG_THINK_MS);
+  assert.equal(room.projection.state.clock?.remainingMs.white, 60_000 - elapsed + 300);
+  assert.equal(event.clock?.remainingMs.white, 60_000 - elapsed + 300);
+  // Replay without the stored clocks reproduces the live one from the credit.
+  assert.deepEqual(
+    replayGameEvents(withoutMoveClocks(room.events)).state.clock,
+    room.projection.state.clock,
+  );
+});
+
+test('playMove: a forged lag is capped and a garbage lag is ignored', async () => {
+  const forged = lagRoom('lag-forged');
+  const white = makeClient('w', 'white', true, 'lag-forged');
+  forged.clients.add(white);
+  await playMove(makeCtx(), forged, white, { type: 'move', from: 'e2', to: 'e4', lagMs: 10_000 });
+  clearAbortTimer(forged);
+  assert.equal(lastMoveEvent(forged).lagCreditMs, 1_000);
+
+  const garbage = lagRoom('lag-garbage');
+  const white2 = makeClient('w', 'white', true, 'lag-garbage');
+  garbage.clients.add(white2);
+  const runningSince = garbage.projection.state.clock?.runningSince ?? 0;
+  await playMove(makeCtx(), garbage, white2, {
+    type: 'move',
+    from: 'e2',
+    to: 'e4',
+    lagMs: { ms: 300 },
+  });
+  clearAbortTimer(garbage);
+  const event = lastMoveEvent(garbage);
+  assert.equal('lagCreditMs' in event, false);
+  assert.equal(
+    garbage.projection.state.clock?.remainingMs.white,
+    60_000 - (event.at - runningSince),
+  );
+  assert.equal(garbage.projection.state.clock?.lagQuotaMs, undefined);
+});
+
+test('playRandomEngineMoveIfReady: an engine move never carries a lag credit', async () => {
+  const engineId = 'builtin-random-legal';
+  const room = lagRoom('lag-engine', engineId, 'human');
+  room.mode = 'pve';
+  room.randomEngine = true;
+  room.pveEngineId = engineId;
+  const runningSince = room.projection.state.clock?.runningSince ?? 0;
+
+  await playRandomEngineMoveIfReady(makeCtx(), room);
+  clearAbortTimer(room);
+
+  const event = lastMoveEvent(room);
+  assert.equal(event.color, 'white');
+  assert.equal('lagCreditMs' in event, false);
+  assert.equal(room.projection.state.clock?.remainingMs.white, 60_000 - (event.at - runningSince));
+});
