@@ -254,6 +254,10 @@ type RoomCreationFailure = FirstMoveOwedFailure & {
 };
 
 const ENGINE_SEAT_RETRY_MS = 3_000;
+// A room POST that answers inside this window starts the game with no status
+// text at all; only a slower start says "Creating" and, for a bot game,
+// "Checking bot availability." (a text that flashed for one frame read as noise).
+const SLOW_START_NOTICE_MS = 600;
 export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) => ({
   id: tc.id,
   label: tc.label,
@@ -4439,11 +4443,24 @@ async function createRoomFromPlay(
   const originalText = label?.textContent ?? button.textContent ?? '';
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
-  setButtonLabel(button, t('setup.creating', {}, locale));
   if (status) {
     status.hidden = false;
-    status.textContent = mode === 'pve' ? t('setup.checkingEngineSeats', {}, locale) : '';
+    status.textContent = '';
   }
+  // The button is disabled at once (no double start); its label and the status
+  // line change only if the start is still pending after SLOW_START_NOTICE_MS.
+  let slowNotice: number | undefined = window.setTimeout(() => {
+    slowNotice = undefined;
+    setButtonLabel(button, t('setup.creating', {}, locale));
+    if (status?.isConnected && mode === 'pve') {
+      status.textContent = t('setup.checkingEngineSeats', {}, locale);
+    }
+  }, SLOW_START_NOTICE_MS);
+  const cancelSlowNotice = () => {
+    if (slowNotice === undefined) return;
+    window.clearTimeout(slowNotice);
+    slowNotice = undefined;
+  };
   try {
     // Any game this page starts ends the seeks it has open (lobby-seek-registry).
     const withdrawing = withdrawLobbySeeks();
@@ -4459,6 +4476,7 @@ async function createRoomFromPlay(
         },
         {
           onRestarting: () => {
+            cancelSlowNotice();
             if (status?.isConnected) status.textContent = t('setup.serverRestarting', {}, locale);
             setButtonLabel(button, t('setup.waitingForRestart', {}, locale));
           },
@@ -4467,6 +4485,7 @@ async function createRoomFromPlay(
       );
       if (status && !status.isConnected) return;
       if (response.ok) {
+        cancelSlowNotice();
         const data = (await response.json()) as { url?: string };
         if (!data.url) throw new Error('room creation did not return a URL');
         rememberBotRoomRequest(requestBody);
@@ -4476,6 +4495,7 @@ async function createRoomFromPlay(
       }
       const failure = await readRoomCreationFailure(response);
       if (mode === 'pve' && failure.error === 'engine_busy' && status?.isConnected) {
+        cancelSlowNotice();
         status.textContent = t('setup.engineSeatsActive', {}, locale);
         setButtonLabel(button, t('setup.waitingForSeat', {}, locale));
         await sleep(ENGINE_SEAT_RETRY_MS);
@@ -4485,6 +4505,7 @@ async function createRoomFromPlay(
       throw roomCreationError(response.status, failure);
     }
   } catch (err) {
+    cancelSlowNotice();
     console.warn(err);
     if (status?.isConnected) {
       status.textContent = roomCreationStatusText(err, mode);
@@ -4496,6 +4517,8 @@ async function createRoomFromPlay(
       if (button.disabled) return;
       setButtonLabel(button, originalText);
     }, 1800);
+  } finally {
+    cancelSlowNotice();
   }
 }
 
