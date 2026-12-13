@@ -1,3 +1,14 @@
+import {
+  chineseCheckersViewBox,
+  goBoardGeometry,
+  renderChineseCheckersBoardSvg,
+  renderGoBoardSvg,
+} from '@mistboard/board-render';
+import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
+  createChineseCheckersGame,
+  type GoColor,
+} from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { buildStudyThumbnail, type StudyPreviewGrid } from './study-thumbnails.js';
 
@@ -58,6 +69,13 @@ describe('Gomoku study thumbnails', () => {
   });
 });
 
+/** Markup as the DOM serialises it, to compare with a card's innerHTML. */
+function parsed(svg: string): string {
+  const holder = document.createElement('span');
+  holder.innerHTML = svg;
+  return holder.innerHTML;
+}
+
 describe('Go study thumbnails', () => {
   const thumbnail = (cells: string, files = 9) =>
     buildStudyThumbnail('go-study', 'test-thumb', 'lazy', {
@@ -65,21 +83,28 @@ describe('Go study thumbnails', () => {
       fen: null,
       grid: { shape: 'go', files, ranks: files, cells },
     });
+  // Black on the top-left point (A9), White on the centre (E5).
+  const cells = `b${'.'.repeat(39)}r${'.'.repeat(40)}`;
 
-  it('draws 9x9 intersections, black stones black and white stones white', () => {
-    const el = thumbnail(`b${'.'.repeat(39)}r${'.'.repeat(40)}`);
+  it('is the live Go board, drawn static, black top left and white in the centre', () => {
+    const el = thumbnail(cells);
     expect(el?.dataset.boardShape).toBe('go');
-    expect(el?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 92 92');
-    const path = el?.querySelector('.study-thumbnail__grid')?.getAttribute('d') ?? '';
-    expect(path.match(/M/g)).toHaveLength(18);
-    const at = (ink: string) =>
-      [...el!.querySelectorAll(`.study-thumbnail__${ink}`)].map((stone) => [
-        stone.getAttribute('cx'),
-        stone.getAttribute('cy'),
-      ]);
-    expect(at('black')).toEqual([['6', '6']]);
-    expect(at('white')).toEqual([['46', '46']]);
-    expect(el?.querySelector('.study-thumbnail__red')).toBeNull();
+    const board = new Array<GoColor | null>(81).fill(null);
+    board[72] = 'black';
+    board[40] = 'white';
+    // The renderer's own markup, so a hand-drawn copy cannot come back.
+    expect(el?.innerHTML).toBe(
+      parsed(renderGoBoardSvg({ size: 9, board }, { coordinates: false, includeStyle: false })),
+    );
+    const svg = el?.querySelector('svg');
+    expect(svg?.classList.contains('go-board')).toBe(true);
+    const edge = goBoardGeometry(9, false).edge;
+    expect(svg?.getAttribute('viewBox')).toBe(`0 0 ${edge} ${edge}`);
+    expect(el?.style.aspectRatio).toBe(`${edge} / ${edge}`);
+    expect(el?.querySelector('.go-coordinate, .go-last, .go-hit')).toBeNull();
+    // Its stylesheet is in the page once, however many cards draw.
+    thumbnail(cells);
+    expect(document.querySelectorAll('style[data-go-board-css]')).toHaveLength(1);
   });
 
   it('falls back to the marker for a 13x13 or 19x19 root', () => {
@@ -97,30 +122,37 @@ describe('Chinese checkers study thumbnails', () => {
     });
   const start = `${'b'.repeat(10)}${'.'.repeat(29)}${'r'.repeat(10)}`;
 
-  it('has the live board proportions, not equilateral rows', () => {
-    const el = thumbnail(start);
-    const [, , w, h] = (el?.querySelector('svg')?.getAttribute('viewBox') ?? '')
-      .split(' ')
-      .map(Number);
-    // Holes span 6 spacings wide and 12 rows of CHINESE_CHECKERS_ROW_FRACTION tall
-    // (about 1.29 to 1); equilateral rows would make the card about 1.6 to 1.
-    expect(h / w).toBeGreaterThan(1.1);
-    expect(h / w).toBeLessThan(1.35);
-  });
-
-  it('draws the diamond: ten blue at the top, ten red at the bottom, 29 empty holes', () => {
+  it('is the live board at the start: the renderer draws the kernel start position', () => {
     const el = thumbnail(start);
     expect(el?.dataset.boardShape).toBe('chinese-checkers');
-    const blue = [...el!.querySelectorAll('.study-thumbnail__blue')];
-    const red = [...el!.querySelectorAll('.study-thumbnail__red')];
-    expect(blue).toHaveLength(10);
-    expect(red).toHaveLength(10);
-    const holes = el?.querySelector('.study-thumbnail__hole')?.getAttribute('d') ?? '';
-    expect(holes.match(/M/g)).toHaveLength(29);
-    // The single top hole is centred; blue sits above red.
-    const svgWidth = Number(el?.querySelector('svg')?.getAttribute('viewBox')?.split(' ')[2]);
-    expect(Number(blue[0]!.getAttribute('cx'))).toBe(svgWidth / 2);
-    expect(Number(blue[0]!.getAttribute('cy'))).toBeLessThan(Number(red[0]!.getAttribute('cy')));
+    const state = createChineseCheckersGame();
+    // The renderer's own markup for the same position, so the grid maps onto
+    // the right hole ids and a hand-drawn copy cannot come back.
+    expect(el?.innerHTML).toBe(
+      parsed(
+        renderChineseCheckersBoardSvg({
+          board: state.board,
+          piecesPerSide: CHINESE_CHECKERS_DEFAULT_RULES.piecesPerSide,
+        }),
+      ),
+    );
+    const svg = el?.querySelector('svg');
+    expect(svg?.classList.contains('cc-board')).toBe(true);
+    const { minX, minY, width, height } = chineseCheckersViewBox();
+    expect(svg?.getAttribute('viewBox')).toBe(`${minX} ${minY} ${width} ${height}`);
+    expect(el?.style.aspectRatio).toBe(`${width} / ${height}`);
+    expect(el?.querySelectorAll('.cc-piece--red')).toHaveLength(10);
+    expect(el?.querySelectorAll('.cc-piece--blue')).toHaveLength(10);
+    expect(el?.querySelector('.cc-last, .cc-selected, .cc-hint, [role="button"]')).toBeNull();
+  });
+
+  it('puts the top cell on the top hole and red below blue', () => {
+    const el = thumbnail(`b${'.'.repeat(47)}r`);
+    const [blue] = [...el!.querySelectorAll('.cc-piece--blue')];
+    const [red] = [...el!.querySelectorAll('.cc-piece--red')];
+    expect(Number(blue!.getAttribute('cx'))).toBe(0);
+    expect(Number(red!.getAttribute('cx'))).toBe(0);
+    expect(Number(blue!.getAttribute('cy'))).toBeLessThan(Number(red!.getAttribute('cy')));
   });
 
   it('refuses a grid that is not 49 holes', () => {

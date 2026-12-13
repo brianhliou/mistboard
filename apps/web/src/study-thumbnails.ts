@@ -1,9 +1,19 @@
 import './study-thumbnails.css';
 import {
-  CHINESE_CHECKERS_ROW_FRACTION,
-  chineseCheckersNeighbourScale,
+  chineseCheckersViewBox,
+  goBoardGeometry,
+  renderChineseCheckersBoardSvg,
+  renderGoBoardSvg,
 } from '@mistboard/board-render';
-import { hasOwnKey, parseStandardXiangqiFen } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
+  CHINESE_CHECKERS_HOLES,
+  type ChineseCheckersSide,
+  type GoColor,
+  hasOwnKey,
+  parseStandardXiangqiFen,
+} from '@mistboard/game';
+import { installGoBoardCss } from './go-board-markers.js';
 import { isVariantMarkerId, renderVariantMarker } from './variant-markers.js';
 
 // A study card's thumbnail, in precedence order:
@@ -26,7 +36,10 @@ import { isVariantMarkerId, renderVariantMarker } from './variant-markers.js';
 // endgames read as sparse, compositions as lopsided, openings as full. That is
 // what a card thumbnail is for, and it is why the board draws pieces as solid
 // discs on a faint grid instead of reusing the glyph-drawn OG board: at ~6 px a
-// glyph inside a disc only greys the disc out. A face-down piece is the back of
+// glyph inside a disc only greys the disc out. Go and Chinese checkers pieces
+// are already plain discs, so their cards are the live board itself
+// (renderGoBoardSvg, renderChineseCheckersBoardSvg), drawn static: no
+// coordinates, no last move, no hit buttons. A face-down piece is the back of
 // a tile: a brown disc, ringed in its side's colour where the side is public
 // (jieqi) and plain where it is not (banqi, flip jungle, three kingdoms banqi). The server sends
 // discs only, never roles, so nothing hidden can reach this drawing.
@@ -192,6 +205,7 @@ function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
   if (!spec || grid.files !== spec.files || grid.ranks !== spec.ranks) return null;
   if (grid.shape === 'chinese-checkers') return chineseCheckersSvg(grid.cells);
   if (typeof grid.cells !== 'string' || grid.cells.length !== spec.files * spec.ranks) return null;
+  if (grid.shape === 'go') return goSvg(grid.cells);
   const margin = spec.points ? POINT_MARGIN : SQUARE_MARGIN;
   const width = (spec.points ? spec.files - 1 : spec.files) * CELL + 2 * margin;
   const height = (spec.points ? spec.ranks - 1 : spec.ranks) * CELL + 2 * margin;
@@ -211,7 +225,7 @@ function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
         grid.cells.charAt(row * spec.files + col),
         cx(col),
         cy(row),
-        chess || grid.shape === 'gomoku' || grid.shape === 'go',
+        chess || grid.shape === 'gomoku',
       );
       if (disc) parts.push(disc);
     }
@@ -220,49 +234,47 @@ function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
   return { svg: parts.join(''), shape: grid.shape, width, height };
 }
 
-/** The 49-hole diamond: 13 rows of 1, 2 .. 7 .. 2, 1 holes, top row first,
- *  rows CELL * CHINESE_CHECKERS_ROW_FRACTION apart, the live board's flatter
- *  shape, so the card has the board's proportions. Red
- *  starts at the bottom corner, blue at the top. */
-const CC_ROWS = 13;
-const CC_HOLES = 49;
-/** Diagonal neighbours sit closer than a spacing on the flatter board, so the
- *  disc shrinks by that distance, as the live board's marbles do. */
-const CC_DISC_R =
-  Math.round(DISC_R * chineseCheckersNeighbourScale(CHINESE_CHECKERS_ROW_FRACTION) * 100) / 100;
-function chineseCheckersSvg(cells: string): BoardSvg | null {
-  if (typeof cells !== 'string' || cells.length !== CC_HOLES) return null;
-  const rowStep = CELL * CHINESE_CHECKERS_ROW_FRACTION;
-  const width = 6 * CELL + 2 * POINT_MARGIN;
-  const height = Math.round(((CC_ROWS - 1) * rowStep + 2 * POINT_MARGIN) * 10) / 10;
-  const fixed = (value: number) => Math.round(value * 100) / 100;
-  const parts: string[] = [
-    `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`,
-    `<rect class="study-thumbnail__wood" x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="2"/>`,
-  ];
-  const holes: string[] = [];
-  const discs: string[] = [];
-  let index = 0;
-  for (let row = 0; row < CC_ROWS; row += 1) {
-    const count = Math.min(row, CC_ROWS - 1 - row) + 1;
-    for (let slot = 0; slot < count; slot += 1) {
-      const x = fixed(width / 2 + (slot - (count - 1) / 2) * CELL);
-      const y = fixed(POINT_MARGIN + row * rowStep);
-      const cell = cells.charAt(index);
-      index += 1;
-      if (cell === 'r' || cell === 'b') {
-        const side = cell === 'r' ? 'red' : 'blue';
-        discs.push(
-          `<circle class="study-thumbnail__${side}" cx="${x}" cy="${y}" r="${CC_DISC_R}"/>`,
-        );
-      } else {
-        holes.push(`M${x} ${y}m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0`);
-      }
+/** Go on the live board's renderer (go-board.ts). The cells run top rank
+ *  first; the renderer's board runs from the bottom-left point, as the kernel
+ *  stores it. Its CSS (GO_BOARD_CSS) goes into the page once, as the live
+ *  room and the profile boards load it. */
+function goSvg(cells: string): BoardSvg {
+  const size = 9;
+  const board: (GoColor | null)[] = [];
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      const cell = cells.charAt((size - 1 - row) * size + col);
+      board.push(cell === 'b' ? 'black' : cell === 'r' ? 'white' : null);
     }
   }
-  if (holes.length) parts.push(`<path class="study-thumbnail__hole" d="${holes.join('')}"/>`);
-  parts.push(...discs, '</svg>');
-  return { svg: parts.join(''), shape: 'chinese-checkers', width, height };
+  installGoBoardCss();
+  const { edge } = goBoardGeometry(size, false);
+  const svg = renderGoBoardSvg({ size, board }, { coordinates: false, includeStyle: false });
+  return { svg, shape: 'go', width: edge, height: edge };
+}
+
+/** The 49-hole diamond's hole ids in the grid's order: top row first, each
+ *  row left to right (server study-preview-board.ts sends the same order).
+ *  Unflipped, Red's home is the bottom corner and Blue's the top. */
+const CC_GRID_ORDER: readonly number[] = [...CHINESE_CHECKERS_HOLES]
+  .sort((a, b) => b.r - a.r || a.q - a.s - (b.q - b.s))
+  .map((hole) => hole.id);
+
+/** Chinese checkers on the live board's renderer (chinese-checkers-board.ts),
+ *  which paints with inline styles on the site's board tokens. */
+function chineseCheckersSvg(cells: string): BoardSvg | null {
+  if (typeof cells !== 'string' || cells.length !== CC_GRID_ORDER.length) return null;
+  const board = new Array<ChineseCheckersSide | null>(CC_GRID_ORDER.length).fill(null);
+  CC_GRID_ORDER.forEach((id, index) => {
+    const cell = cells.charAt(index);
+    board[id] = cell === 'r' ? 'red' : cell === 'b' ? 'blue' : null;
+  });
+  const svg = renderChineseCheckersBoardSvg({
+    board,
+    piecesPerSide: CHINESE_CHECKERS_DEFAULT_RULES.piecesPerSide,
+  });
+  const { width, height } = chineseCheckersViewBox();
+  return { svg, shape: 'chinese-checkers', width, height };
 }
 
 function discSvg(cell: string, x: number, y: number, chess: boolean): string | null {
