@@ -28,6 +28,7 @@ import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
+import { SITEMAP_SLICE_MS, serialQueue, sliceYielder } from './loop-yield.js';
 import { observeBackgroundJob } from './obs.js';
 import { broadcastPageMeta } from './og-broadcast.js';
 import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
@@ -1801,7 +1802,9 @@ async function listEveryPublicStudy(): Promise<persistence.PublicStudySummary[]>
 // told a crawler the alternates existed and then never pointed at them.
 async function studySitemapEntries(): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   for (const summary of await listEveryPublicStudy()) {
+    await yieldSlice();
     const study = await persistence.getStudyById(summary.id);
     if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) continue;
     const basePath = `/study/${encodeURIComponent(study.id)}`;
@@ -1898,6 +1901,13 @@ function sectionLoader(
   }
 }
 
+// Section rebuilds take turns. Each is half an hour fresh, so after a boot they
+// all fall stale together, and on prod (2026-12-13, #1379) four ran at once.
+// Every loader hands the loop back after a slice, but four yielding together
+// resume in the same loop turn and run their slices back to back; one at a
+// time keeps a turn to one slice of sitemap work.
+const oneSectionAtATime = serialQueue();
+
 /** One section's stale-while-revalidate cache. serveSitemap keeps one per
  *  section and staticDir; tests pass their own loader and clock. */
 export function sitemapSectionCache(
@@ -1907,7 +1917,9 @@ export function sitemapSectionCache(
 ): () => Promise<SitemapEntry[]> {
   const load = opts.load ?? sectionLoader(section, staticDir);
   // A refresh outlives the request that found the copy stale (#1379).
-  return staleWhileRevalidate(() => observeBackgroundJob('sitemap_section_refresh', load), {
+  const refresh = () =>
+    oneSectionAtATime(() => observeBackgroundJob('sitemap_section_refresh', load));
+  return staleWhileRevalidate(refresh, {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,
     ...(opts.now ? { now: opts.now } : {}),
@@ -1964,7 +1976,9 @@ export function warmSitemaps(
 async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> {
   if (!persistence.isInitialized()) return [];
   const entries: SitemapEntry[] = [];
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   for (const entry of playerSitemapEntries(await cachedPlayers())) {
+    await yieldSlice();
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await livePlayerPage(entry.path, staticDir);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
@@ -1981,7 +1995,9 @@ async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> 
 async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
   if (!persistence.isInitialized()) return [];
   const entries: SitemapEntry[] = [];
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   for (const entry of broadcastSitemapEntries(await listBroadcastRoundDates())) {
+    await yieldSlice();
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await liveBroadcastPage(entry.path);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
