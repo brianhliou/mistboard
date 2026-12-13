@@ -1335,7 +1335,7 @@ test('/correspondence previews the house game in its title, description and shar
     'name="twitter:description"',
   ]) {
     const content = response.body.match(new RegExp(`<meta\\s+${tag}\\s+content="([^"]*)"`))?.[1];
-    assert.match(content ?? '', /Brian H\. Liou at 2 days per move/, tag);
+    assert.match(content ?? '', /Brian H\. Liou at 3 days per move/, tag);
   }
   // Its own card (#1357), not the site card the shell carries.
   for (const tag of ['property="og:image"', 'name="twitter:image"']) {

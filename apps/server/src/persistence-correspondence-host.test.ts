@@ -1,6 +1,6 @@
 /**
  * Play the host, end to end against Postgres: a player's POST starts a real
- * casual 2-day game with the host account in the seat the player did not pick,
+ * casual 3-day game with the host account in the seat the player did not pick,
  * the host's challenge seek is gone afterwards, and countHostCorrespondenceGames
  * sees the game toward both caps.
  */
@@ -26,7 +26,7 @@ process.env.MISTBOARD_XIANGQI_ENABLED = 'true';
 process.env.MISTBOARD_CORRESPONDENCE_HOST_HANDLE = '@ch-host';
 
 definePersistenceTests('correspondence host', () => {
-  test('a player starts a casual 2-day game against the host, who takes the other side', async () => {
+  test('a player starts a casual 3-day game against the host, who takes the other side', async () => {
     const host = await seedUser('ch-host', 'Host');
     const ann = await seedUser('ch-ann', 'Ann');
     const bo = await seedUser('ch-bo', 'Bo');
@@ -51,7 +51,7 @@ definePersistenceTests('correspondence host', () => {
     });
     assert.equal(started.status, 201, JSON.stringify(started.json));
     assert.equal(started.json.rated, false);
-    assert.equal(started.json.daysPerMove, 2);
+    assert.equal(started.json.daysPerMove, 3);
     const roomId = started.json.roomId as string;
 
     const { rows: seats } = await getPool().query<{ user_id: string; seat: string }>(

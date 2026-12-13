@@ -30,7 +30,7 @@ import { type HttpApiContext, readJsonBody, requirePersistence, writeJson } from
 //   GET  /api/correspondence/host   is it on, who is the host, room left for you
 //   POST /api/correspondence/host   start a game: { gameSpecId, side }
 export const HOST_PATH = '/api/correspondence/host';
-export const HOST_DAYS_PER_MOVE = 2;
+export const HOST_DAYS_PER_MOVE = 3;
 // The host's load: active correspondence games he is seated in, any opponent.
 export const HOST_MAX_ACTIVE_GAMES = 30;
 // One player cannot take every slot.
