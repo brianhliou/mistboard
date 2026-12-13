@@ -90,8 +90,10 @@ const BOARD_DIR = '/piece-sets/jungle/dobutsu/board';
  *  "Dobutsu Minimal" edition (2026-07-02); v3 = the same art palette-quantized
  *  (2026-12-13). */
 const PIECES_VERSION = 3;
-/** Cache-buster for board terrain PNGs; bump when board art in public/ changes. */
-const BOARD_VERSION = 2;
+/** Cache-buster for board terrain PNGs; bump when board art in public/ changes.
+ *  v3 = grass, water, den and trap palette-quantized (2026-12-13); flip-board
+ *  kept its original bytes because the quantized one failed the banding gate. */
+const BOARD_VERSION = 3;
 
 /** Dobutsu animal cutout href. */
 export function jungleDobutsuPieceHref(color: JungleColor, role: JunglePieceRole): string {
