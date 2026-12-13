@@ -35,6 +35,17 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
+  'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
+  'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
+    '实时对局和通信对局都可以，使用单独的等级分。与已登录的棋手开局时选择计分即可。',
+  'Go has an analysis board and a board editor.': '围棋有了分析棋盘和棋盘编辑器。',
+  'Save a finished game as a study from its review, with komi and dead stones kept. Every computer level now plays KataGo, and the easier ones play like people of that strength.':
+    '在对局复盘里可以把下完的对局存为研习，贴目和死子都会保留。现在每个等级的机器人都由 KataGo 下棋，较低的等级会像相应水平的人一样下棋。',
+  'Open the Go board': '打开围棋分析棋盘',
+  'Set your own time when you look for an opponent.': '在线找对手时也可以自己设定用时。',
+  'Custom clocks now work for games against people online, rated by the length of the clock.':
+    '与在线棋手对局现在也能自定义用时，按用时长短计入相应的等级分。',
   // ── 2026-12-11 ── 研习 / 分析棋盘 / 古典 follow the study, analysis and time-class strings.
   'Translate the homepage chat.': '翻译首页聊天。',
   'Signed in, you can read messages in your own language and switch back to the original.':
@@ -661,6 +672,17 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-13 ──
+  'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
+  'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
+    '即時對局和通信對局都可以，使用單獨的等級分。與已登入的棋手開局時選擇計分即可。',
+  'Go has an analysis board and a board editor.': '圍棋有了分析棋盤和棋盤編輯器。',
+  'Save a finished game as a study from its review, with komi and dead stones kept. Every computer level now plays KataGo, and the easier ones play like people of that strength.':
+    '在對局復盤裡可以把下完的對局存為研習，貼目和死子都會保留。現在每個等級的機器人都由 KataGo 下棋，較低的等級會像相應水平的人一樣下棋。',
+  'Open the Go board': '打開圍棋分析棋盤',
+  'Set your own time when you look for an opponent.': '在線找對手時也可以自己設定用時。',
+  'Custom clocks now work for games against people online, rated by the length of the clock.':
+    '與在線棋手對局現在也能自訂用時，按用時長短計入相應的等級分。',
   // ── 2026-12-11 ── 研习 / 分析棋盘 / 古典 follow the study, analysis and time-class strings.
   'Translate the homepage chat.': '翻譯首頁聊天。',
   'Signed in, you can read messages in your own language and switch back to the original.':

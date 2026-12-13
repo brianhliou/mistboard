@@ -48,6 +48,30 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-13',
+    kind: 'update',
+    headline: 'Fanfanqi games can be rated.',
+    body: 'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.',
+    href: '/?play=lobby&gameSpecId=ffq-banqi',
+    cta: 'Find an opponent',
+  },
+  {
+    date: '2026-12-13',
+    kind: 'update',
+    headline: 'Go has an analysis board and a board editor.',
+    body: 'Save a finished game as a study from its review, with komi and dead stones kept. Every computer level now plays KataGo, and the easier ones play like people of that strength.',
+    href: '/analysis/go',
+    cta: 'Open the Go board',
+  },
+  {
+    date: '2026-12-13',
+    kind: 'update',
+    headline: 'Set your own time when you look for an opponent.',
+    body: 'Custom clocks now work for games against people online, rated by the length of the clock.',
+    href: '/?play=lobby',
+    cta: 'Find an opponent',
+  },
+  {
     date: '2026-12-12',
     kind: 'release',
     headline: 'Go 9x9 is open to everyone.',
