@@ -19,6 +19,7 @@ import {
   type XiangqiPieceRole,
 } from '@mistboard/game';
 import { XIANGQI_PIECE_CELL_INSET } from './board-metrics.js';
+import { svgImageHrefs } from './piece-art-warm.js';
 
 export type XiangqiPieceSet =
   | 'international'
@@ -772,6 +773,38 @@ export function internationalStartingPieceHrefs(): string[] {
   return (['red', 'black'] as const).flatMap((color) =>
     roles.map((role) => internationalPieceHref({ color, role })),
   );
+}
+
+// Every image file a board in this set draws for the seven roles of both
+// colours, at the URLs the board asks for: face up, a soldier past the river,
+// and the set's own face-down back (jieqi, banqi). Read off the rendered
+// markup, so it cannot drift from the renderer. The piece picker fetches these
+// before it applies a set (piece-art-warm.ts). Empty for the character sets.
+export function xiangqiPieceSetArtHrefs(
+  set: XiangqiPieceSet,
+  shape: XiangqiPieceShape = 'disc',
+): string[] {
+  const roles: readonly XiangqiPieceRole[] = [
+    'general',
+    'advisor',
+    'elephant',
+    'horse',
+    'chariot',
+    'cannon',
+    'soldier',
+  ];
+  const markup = (['red', 'black'] as const)
+    .flatMap((color) => [
+      ...roles.map((role) => renderXiangqiPieceGlyphed({ color, role }, set, { shape })),
+      renderXiangqiPieceGlyphed({ color, role: 'soldier' }, set, { shape, crossed: true }),
+      renderXiangqiPieceGlyphed({ color, role: 'general' }, set, {
+        shape,
+        shrouded: true,
+        shroudedStyle: 'back',
+      }),
+    ])
+    .join('');
+  return svgImageHrefs(markup);
 }
 
 // A soldier past the river draws its own figure; a board in mid-game (the
