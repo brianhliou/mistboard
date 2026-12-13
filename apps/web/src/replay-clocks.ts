@@ -1,10 +1,5 @@
-import {
-  type ClockState,
-  type Color,
-  clockRemainingMs,
-  type GameEvent,
-  type GameState,
-} from '@mistboard/game';
+import type { ClockState, Color, GameEvent, GameState } from '@mistboard/game';
+import { clockRemainingMs } from '@mistboard/game/clocks';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
 import {

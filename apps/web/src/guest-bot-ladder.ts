@@ -6,7 +6,7 @@
 // a guest bell pointing at the next rung and at sign-in (decided 2026-12-07).
 // Nothing here is sent anywhere, and signing in clears it.
 
-import { botLadderForGameSpec, nextBotLadderRung } from '@mistboard/game';
+import { botLadderForGameSpec, nextBotLadderRung } from '@mistboard/game/bot-ladders';
 
 const STORAGE_KEY = 'mistboard.guestBotLadder.v1';
 

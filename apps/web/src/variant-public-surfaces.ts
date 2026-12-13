@@ -1,14 +1,14 @@
+import type { GameSpecId } from '@mistboard/game';
 import {
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
-  type GameSpecId,
   GOMOKU_SPEC_ID,
   isPublicGameSpec,
   isRetiredGameSpec,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
 import { ffqBanqiEnabled, gomokuEnabled, threeKingdomsBanqiEnabled } from './feature-flags.js';
 import { localizedHref } from './i18n/locale.js';
 import { webVariantTenantForRoomId, webVariantTenantForSpecId } from './variant-tenant/registry.js';

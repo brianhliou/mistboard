@@ -7,15 +7,14 @@
 // source of truth. No copy lives elsewhere: the jungle posts that drew a blog widget
 // moved to mistboard articles (2026-10), which render through this recipe.
 
-import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render';
+import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render/generated/jungle-glyph-paths';
+import type { JungleColor, JunglePieceRole } from '@mistboard/game';
 import {
   JUNGLE_COLORS,
   JUNGLE_JUMP_DIRS,
   JUNGLE_RANK,
-  type JungleColor,
-  type JunglePieceRole,
   jungleRoleMayEnterWater,
-} from '@mistboard/game';
+} from '@mistboard/game/variants-jungle';
 import { roundPieceBox } from './board-metrics.js';
 
 // The composition spec. Ratios are relative to the token's nominal size (a cell-sized

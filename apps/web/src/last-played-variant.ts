@@ -1,4 +1,5 @@
-import { type GameSpecId, isGameSpecId } from '@mistboard/game';
+import type { GameSpecId } from '@mistboard/game';
+import { isGameSpecId } from '@mistboard/game/game-specs';
 
 const KEY = 'mistboard:last-played-variant';
 /** The games this browser sat down to, most recent first (from 2026-12-12;

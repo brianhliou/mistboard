@@ -1,5 +1,6 @@
 import './study-thumbnails.css';
-import { hasOwnKey, parseStandardXiangqiFen } from '@mistboard/game';
+import { hasOwnKey } from '@mistboard/game/js-compat';
+import { parseStandardXiangqiFen } from '@mistboard/game/xiangqi-position';
 import { isVariantMarkerId, renderVariantMarker } from './variant-markers.js';
 
 // A study card's thumbnail, in precedence order:

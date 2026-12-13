@@ -3,14 +3,14 @@
 // only; landing-play.ts decides when the row may show them, and the server
 // refuses a custom pace everywhere else. A bot whose engine has a pace floor
 // (the Fog bots, 5+5) gets sliders that start at that floor.
+import type { TimeClass } from '@mistboard/game';
 import {
   engineMinIncrementMs,
   engineMinInitialMs,
   startClockLabel,
   TIME_CONTROLS,
-  type TimeClass,
   timeClassForPace,
-} from '@mistboard/game';
+} from '@mistboard/game/time-controls';
 import type { I18nKey } from './i18n/catalog.js';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';

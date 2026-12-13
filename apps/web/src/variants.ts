@@ -8,6 +8,7 @@
 // a user_ratings CHECK migration) as part of that variant's integration — the
 // client registry doesn't substitute for that, it just centralizes the UI surface.
 
+import type { GameSpecId, RatingVariant } from '@mistboard/game';
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
@@ -18,7 +19,6 @@ import {
   DUCK_XIANGQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
-  type GameSpecId,
   GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
@@ -27,12 +27,11 @@ import {
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   maybeGameSpecForId,
-  type RatingVariant,
   ratingPoolForSpec,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
 import {
   banqiEnabled,
   chineseCheckersEnabled,

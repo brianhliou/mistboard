@@ -1,4 +1,5 @@
-import { type GameSpecId, maybeGameSpecForId, type XiangqiMove } from '@mistboard/game';
+import type { GameSpecId, XiangqiMove } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import type { Championship } from './champion-crowns.js';
 import type { FlairKey } from './flair.js';
 import { isFlipSeatVariant, seatInkForVariant } from './flip-seat-ink.js';

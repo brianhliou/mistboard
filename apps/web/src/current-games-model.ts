@@ -7,7 +7,7 @@ import {
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   maybeGameSpecForId,
   XIANGQI_MAHJONG_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
 import { clockEmergencyMs } from './clock-emphasis.js';
 import type { FlairKey } from './flair.js';
 import type { PlayerTitle } from './player-titles.js';

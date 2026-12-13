@@ -26,7 +26,8 @@
 // stalled mid-air. Fog games can never appear live: the server's visibility
 // policy is fail-closed.
 
-import { type GameEvent, maybeGameSpecForId } from '@mistboard/game';
+import type { GameEvent } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import { reloadForChunkLoadError } from './chunk-load-recovery.js';
 import { cardSeatName } from './current-games-model.js';
 import type { FlairKey } from './flair.js';

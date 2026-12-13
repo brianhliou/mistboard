@@ -1,7 +1,7 @@
 // Pure helpers for directed correspondence challenges (#654), shared by the
 // challenge dialog and the landing play flow. The server remains authoritative
 // for play locks, blocks and both players' grants.
-import { DAYS_PER_MOVE_OPTIONS } from '@mistboard/game';
+import { DAYS_PER_MOVE_OPTIONS } from '@mistboard/game/time-controls';
 import {
   type CorrespondenceSpecOffer,
   correspondenceRatedAvailable,

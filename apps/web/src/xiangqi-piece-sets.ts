@@ -11,13 +11,9 @@
 // Chinese characters render from baked Noto Sans CJK SC Bold outlines (see
 // cjkGlyphMark) so the live board matches the OG cards and variant mini-boards.
 
-import { XIANGQI_GLYPH_PATHS } from '@mistboard/board-render';
-import {
-  hasOwnKey,
-  type XiangqiColor,
-  type XiangqiPiece,
-  type XiangqiPieceRole,
-} from '@mistboard/game';
+import { XIANGQI_GLYPH_PATHS } from '@mistboard/board-render/generated/xiangqi-glyph-paths';
+import type { XiangqiColor, XiangqiPiece, XiangqiPieceRole } from '@mistboard/game';
+import { hasOwnKey } from '@mistboard/game/js-compat';
 import { XIANGQI_PIECE_CELL_INSET } from './board-metrics.js';
 import { svgImageHrefs } from './piece-art-warm.js';
 

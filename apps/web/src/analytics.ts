@@ -1,15 +1,17 @@
+import type {
+  AnalyticsRoomPairing,
+  GameSpec,
+  GameSpecId,
+  TimeClass,
+  VariantId,
+} from '@mistboard/game';
 import {
-  type AnalyticsRoomPairing,
-  analyticsRoomPairing,
-  type GameSpec,
-  type GameSpecId,
   gameSpecForId,
   gameSpecForLegacyLiveRoom,
   maybeGameSpecForId,
-  type TimeClass,
-  timeClassForPace,
-  type VariantId,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
+import { analyticsRoomPairing } from '@mistboard/game/room-pairing';
+import { timeClassForPace } from '@mistboard/game/time-controls';
 import { chunkReloadPending } from './chunk-load-recovery.js';
 import {
   hasSeenGameAwaitingFirstMove,

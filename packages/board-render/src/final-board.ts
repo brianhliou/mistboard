@@ -14,7 +14,8 @@
 // The writer takes cells that have already lost their hidden identities, and
 // the format has no way to spell one: a face-down cell carries no role.
 
-import { hasOwnKey, type XmjMeld, type XmjSeat, type XmjTile } from '@mistboard/game';
+import type { XmjMeld, XmjSeat, XmjTile } from '@mistboard/game';
+import { hasOwnKey } from '@mistboard/game/js-compat';
 
 type Alphabet = {
   /** [upper case, lower case]. */

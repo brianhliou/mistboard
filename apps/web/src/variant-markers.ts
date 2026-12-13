@@ -1,5 +1,5 @@
 import './variant-markers.css';
-import { hasOwnKey } from '@mistboard/game';
+import { hasOwnKey } from '@mistboard/game/js-compat';
 import { type VariantMiniId, variantMiniForId } from './variant-mini-boards.js';
 
 // Final one-colour variant markers: white-on-transparent PNG masks painted with

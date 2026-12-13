@@ -1,11 +1,11 @@
 // Mounts one game as a compact, single-board, autoplaying showcase board that
 // hands off via onGameEnd at the end. Split from ./showcase-dispatch.ts because
-// this pulls in replay.js (chessground); keeping it separate lets /watch import
-// the resolver without the chessground weight.
+// its chess path loads replay.js (chessground) on demand; keeping it separate
+// lets /watch import the resolver without the chessground weight.
 
 import type { GameEvent } from '@mistboard/game';
 import type { SeatNames } from './game-display.js';
-import { type GameMeta, mountReplay, type ReplayHandle } from './replay.js';
+import type { GameMeta, ReplayHandle } from './replay.js';
 import { showcaseRendererKindForSpec } from './showcase-dispatch.js';
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
@@ -109,6 +109,9 @@ export async function mountShowcaseBoard(
   // game's recorded timing. To match the tenant showcase boards, it drops captured-piece rows
   // and puts the player name + clock in rows above/below the board (board-edges),
   // which CSS then styles into the shared `.showcase-seat` look.
+  // replay.js carries chessground and the rules engines; loading it here keeps
+  // it off the home page's critical path when the TV airs a tenant game (#1404).
+  const { mountReplay } = await import('./replay.js');
   return mountReplay(root, roomId, {
     autoplay: options.autoplay ?? true,
     // The chess renderer clamps initialPly to the loaded game's move count.

@@ -11,7 +11,7 @@
 // offers a bot that no rung here covers. Chinese checkers and Go joined on
 // 2026-12-11.
 
-import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS } from './chinese-checkers-room.js';
+import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS } from './chinese-checkers-levels.js';
 import { FFQ_BANQI_LADDER } from './ffq-banqi-levels.js';
 import {
   BANQI_SPEC_ID,
@@ -31,7 +31,7 @@ import {
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
 } from './game-specs.js';
-import { GO_BOT_LEVELS, goBotDisplayName, goBotEngineId } from './go-bot.js';
+import { GO_BOT_LEVELS, goBotDisplayName, goBotEngineId } from './go-bot-levels.js';
 import { JUNGLE_CLASSICAL_POLICIES } from './jungle-classical-levels.js';
 
 export type BotLadderMetal = 'bronze' | 'silver' | 'gold' | 'platinum';

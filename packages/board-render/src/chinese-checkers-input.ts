@@ -9,12 +9,12 @@
 //   tap an own piece with no legal move -> clear (the room says why)
 //   tap anything else      -> clear
 
-import {
-  type ChineseCheckersMove,
-  type ChineseCheckersSide,
-  type ChineseCheckersState,
-  getChineseCheckersDestinations,
+import type {
+  ChineseCheckersMove,
+  ChineseCheckersSide,
+  ChineseCheckersState,
 } from '@mistboard/game';
+import { getChineseCheckersDestinations } from '@mistboard/game/variants-chinese-checkers';
 
 export type ChineseCheckersSelection = {
   readonly selected: number | null;

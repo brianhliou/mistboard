@@ -22,14 +22,16 @@
 // the live board's flatter diamond, and passes the diamond's neighbour scale
 // as `sizeScale` so the marbles and margins match the board's.
 
+import type {
+  ChineseCheckersBoardSpec,
+  ChineseCheckersCorner,
+  ChineseCheckersHole,
+} from '@mistboard/game';
 import {
   CHINESE_CHECKERS_DIAMOND_SIDE_DEFAULT,
-  type ChineseCheckersBoardSpec,
-  type ChineseCheckersCorner,
-  type ChineseCheckersHole,
   chineseCheckersBoardHoles,
   chineseCheckersNeighbors,
-} from '@mistboard/game';
+} from '@mistboard/game/variants-chinese-checkers';
 import {
   CHINESE_CHECKERS_PAGE_COLORS,
   CHINESE_CHECKERS_SPACING,

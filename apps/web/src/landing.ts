@@ -71,9 +71,8 @@ import { homepageShowcaseGames, pickHeroPovForGame } from './landing-showcase.js
 import { homepageTvAdmits, type LandingTvMode, mountLandingTv } from './landing-tv.js';
 import { fetchLiveStats } from './live-stats-client.js';
 import { participantNameDecoration } from './profile-link.js';
-import { type GameMeta, mountReplay } from './replay.js';
+import type { GameMeta } from './replay.js';
 import { renderWatchReplaySkeleton } from './replay-skeleton.js';
-import { enginePanelsForReview, loadGameForReview } from './review.js';
 import { roomIdFromPath } from './room-url.js';
 import { type ShowcaseEntry, showcaseAirFields } from './showcase-cycler.js';
 import { specIdForShowcaseVariant } from './showcase-dispatch.js';
@@ -606,6 +605,13 @@ export async function mountGame(root: HTMLElement, roomId: string): Promise<void
   shell.append(replayRoot);
   root.append(buildNav(), shell);
 
+  // The replay and review modules carry the rules engines and the board
+  // renderer, which the home page never needs; /game/:id loads them here so
+  // they stay out of the home page's critical path (#1404).
+  const [{ mountReplay }, { enginePanelsForReview, loadGameForReview }] = await Promise.all([
+    import('./replay.js'),
+    import('./review.js'),
+  ]);
   const loaded = await loadGameForReview(roomId);
   if (!loaded) {
     replayRoot.append(
