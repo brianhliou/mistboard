@@ -89,6 +89,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The homepage lists eight games to play against the computer, your recent games first, and an All games row opens every game ([abe259b4](https://github.com/brianhliou/mistboard/commit/abe259b4))
 - The correspondence page has Simplified and Traditional Chinese versions ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
 - The signed-out correspondence page leads with playing anyone ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - The house account is now @brianhliou, and links to the old handle redirect ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
