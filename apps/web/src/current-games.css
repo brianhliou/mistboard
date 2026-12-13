@@ -486,6 +486,65 @@
   padding: 0 20px;
 }
 
+/* Standing host seeks (decided 2026-12-07): subtle distinct frame and accent
+   while keeping the exact dimensions and layout of regular seek cards. */
+.current-game-card.is-seek.is-host-standing {
+  --current-games-kind: var(--site-accent);
+  border-color: color-mix(in srgb, var(--site-accent) 42%, var(--site-border));
+  background: color-mix(in srgb, var(--site-accent) 4%, var(--site-panel));
+}
+
+.current-game-host-photo {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid color-mix(in srgb, var(--site-accent) 45%, var(--site-border));
+}
+
+.current-game-host-row {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.current-game-host-badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--site-accent-soft);
+  color: var(--site-accent-strong);
+  white-space: nowrap;
+}
+
+/* "Founder" links to the About page: above the card's whole-card link, as a
+   name link is. */
+a.current-game-host-badge {
+  position: relative;
+  z-index: 2;
+  text-decoration: none;
+}
+
+a.current-game-host-badge:hover {
+  text-decoration: underline;
+}
+
+.current-game-card .current-game-seek-slot > .is-host-standing-mine {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 0 12px;
+  border-color: var(--site-border);
+  background: transparent;
+  color: var(--site-muted);
+  opacity: 0.8;
+  cursor: default;
+}
+
 /* One quiet line under the board, as on a game card (cardMetaText); it wraps
    where the card has room for it to (/correspondence) and is one line with an
    ellipsis in Playing now. */
@@ -1142,6 +1201,28 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A seek's quiet lines (seek-card.ts): the game, then the time on a line of
+   its own, each read in full; a long variant name wraps rather than cuts, at
+   390px and on desktop alike (decided 2026-12-13). One class more than the
+   one-line rule above, whatever order the sheets load in. */
+:is(.current-games-section[data-section="playing"], .correspondence-grid)
+  .current-game-card.is-seek
+  > .current-game-meta.current-game-line {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+}
+
+.current-game-card > .current-game-line > :is(.current-game-seek-game, .current-game-seek-time) {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.current-game-card > .current-game-line > .current-game-seek-sep {
+  display: none;
 }
 
 /* Just finished: a smaller grid of final positions, every card one cell.

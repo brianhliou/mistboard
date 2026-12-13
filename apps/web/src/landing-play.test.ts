@@ -1479,7 +1479,7 @@ describe('landing play panel', () => {
   describe('Find opponent by correspondence with the site author', () => {
     const HOST_INFO = {
       enabled: true,
-      host: { handle: 'brianhliou', displayName: 'Brian' },
+      host: { handle: 'brianhliou', displayName: 'brianhliou' },
       daysPerMove: 2,
       gameSpecIds: ['xiangqi', 'jieqi'],
       limits: { perPlayer: 2, total: 15 },
@@ -1562,7 +1562,7 @@ describe('landing play panel', () => {
       clickModalButton('Correspondence');
       await flushPromises();
       clickModalButton('7 days');
-      clickModalButton('Brian H. Liou');
+      clickModalButton('brianhliou');
 
       expect(new Set(visibleVariantPickerSpecs())).toEqual(new Set(['xiangqi', 'jieqi']));
       expect(['xiangqi', 'jieqi']).toContain(selectedVariantSpec());
@@ -1573,7 +1573,7 @@ describe('landing play panel', () => {
       expect(document.querySelector<HTMLElement>('[data-setup-section="side"]')?.hidden).toBe(
         false,
       );
-      expect(startButton()?.textContent).toBe('Play Brian H. Liou');
+      expect(startButton()?.textContent).toBe('Play brianhliou');
 
       selectModalVariant('jieqi');
       clickModalColor('Black');
@@ -1600,14 +1600,19 @@ describe('landing play panel', () => {
       openPlaySetup(panel, 'Find opponent');
       clickModalButton('Correspondence');
       await flushPromises();
-      clickModalButton('Brian H. Liou');
+      clickModalButton('brianhliou');
       clickModalButton('Anyone');
       expect(visibleVariantPickerSpecs().length).toBeGreaterThan(2);
       expect(visibleCorrespondenceOptions()).toEqual(['1 day', '2 days', '3 days', '7 days']);
     });
 
-    it('turns his choice off with the reason on it once the player is at the cap', async () => {
-      stubHost({ ...HOST_INFO, canPlay: false, reason: 'player_limit_reached' });
+    it('turns his choice off with the reason on it once every variant is active with the host', async () => {
+      stubHost({
+        ...HOST_INFO,
+        activeSpecsWithYou: ['xiangqi', 'jieqi'],
+        canPlay: false,
+        reason: 'host_spec_active',
+      });
       const panel = buildLandingPlayPanel([]);
       document.body.append(panel);
 
@@ -1617,9 +1622,9 @@ describe('landing play panel', () => {
 
       expect(hostRowShown()).toBe(true);
       expect(hostButton()?.disabled).toBe(true);
-      expect(hostButton()?.textContent).toContain('You have 2 games going');
+      expect(hostButton()?.textContent).toContain('Active game in every variant');
       expect(hostButton()?.title).toBe(
-        t('correspondence.hostPlayerLimit', { name: 'Brian H. Liou', limit: 2 }, 'en'),
+        t('correspondence.hostAllSpecsActive', { name: 'brianhliou' }, 'en'),
       );
       expect(
         document
@@ -1637,12 +1642,12 @@ describe('landing play panel', () => {
       openPlaySetup(panel, 'Find opponent');
       clickModalButton('Correspondence');
       await flushPromises();
-      clickModalButton('Brian H. Liou');
+      clickModalButton('brianhliou');
       startButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await flushPromises();
 
       expect(document.querySelector('.landing-setup-status')?.textContent).toBe(
-        t('correspondence.hostFull', { name: 'Brian H. Liou', limit: 15 }, 'en'),
+        t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
       );
       expect(hostButton()?.disabled).toBe(true);
       expect(hostButton()?.textContent).toContain('Full, try again in a few days');

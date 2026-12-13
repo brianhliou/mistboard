@@ -4,7 +4,7 @@
 // same height beside one. The seat discs say the colours.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildSeekCard, type SeekCardSeek } from './seek-card.js';
+import { buildSeekCard, fitStartBoardSvg, type SeekCardSeek, seekBoardSide } from './seek-card.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
 
 const seek: SeekCardSeek = {
@@ -204,6 +204,87 @@ describe('buildSeekCard', () => {
     expect(card.querySelector('.current-game-start-board')).not.toBe(first);
     card.remove();
   });
+
+  it('styles standing host seeks with the photo, the username, a profile link and a Founder link to About', () => {
+    const card = buildSeekCard(
+      {
+        id: 'host-standing:xiangqi',
+        gameSpecId: 'xiangqi',
+        daysPerMove: 2,
+        creatorName: 'brianhliou-dev',
+        creatorHandle: 'brianhliou-dev',
+        isHostStanding: true,
+      },
+      { action: accept(), color: 'random', href: '/challenge/host-standing%3Axiangqi' },
+    );
+    expect(card.classList.contains('is-seek')).toBe(true);
+    expect(card.classList.contains('is-host-standing')).toBe(true);
+    const photo = card.querySelector<HTMLImageElement>('img.current-game-host-photo');
+    expect(photo).not.toBeNull();
+    expect(photo?.getAttribute('src')).toBe('/brand/brian-h-liou.jpg');
+    expect(photo?.getAttribute('alt')).toBe('');
+    const link = card.querySelector<HTMLAnchorElement>(
+      '.current-game-seat-who a.current-game-seat-name',
+    );
+    // The username, as on every other seek, never the display name override.
+    expect(link?.textContent).toBe('brianhliou-dev');
+    expect(card.textContent).not.toContain('Brian H. Liou');
+    expect(link?.getAttribute('href')).toBe('/@/brianhliou-dev');
+    const badge = card.querySelector<HTMLAnchorElement>('a.current-game-host-badge');
+    expect(badge?.textContent).toBe('Founder');
+    expect(badge?.getAttribute('href')).toBe('/about');
+  });
+
+  it('puts the time on a line of its own under the variant, keeping the terms one sentence', () => {
+    const card = buildSeekCard(
+      { ...seek, gameSpecId: 'three-kingdoms-banqi', rated: true },
+      { action: accept(), color: 'random', details: ['expires in 2d'], href: null },
+    );
+    const line = card.querySelector('.current-game-line');
+    expect(line?.querySelector('.current-game-seek-game')?.textContent).toBe(
+      'Three Kingdoms Banqi',
+    );
+    expect(line?.querySelector('.current-game-seek-time')?.textContent).toBe(
+      '3 days per move · Rated · expires in 2d',
+    );
+    expect(line?.querySelector('.current-game-seek-sep')?.getAttribute('aria-hidden')).toBe('true');
+    expect(line?.textContent).toBe(
+      'Three Kingdoms Banqi · 3 days per move · Rated · expires in 2d',
+    );
+  });
+
+  it('draws a fog seek with random colours as the first seat sees its start, never a blank panel', async () => {
+    for (const gameSpecId of ['dark-xiangqi', 'dark-chess']) {
+      expect(seekBoardSide(gameSpecId, null)).toBe('first');
+      const card = buildSeekCard(
+        { ...seek, gameSpecId },
+        { action: accept(), color: 'random', href: null },
+      );
+      document.body.append(card);
+      let svg: SVGSVGElement | null = null;
+      for (let i = 0; i < 150 && !svg; i++) {
+        svg = card.querySelector('.current-game-start-board svg');
+        if (!svg) await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(svg, gameSpecId).not.toBeNull();
+      card.remove();
+    }
+    // Open variants keep their default side; a picked side still wins.
+    expect(seekBoardSide('xiangqi', null)).toBeUndefined();
+    expect(seekBoardSide('jieqi', null)).toBeUndefined();
+    expect(seekBoardSide('dark-xiangqi', 'second')).toBe('second');
+  });
+
+  it('lets the stylesheet size a start board whose svg carries an inline height', () => {
+    const frame = document.createElement('div');
+    frame.innerHTML =
+      '<svg class="banqi-board" width="100%" style="height:auto;display:block" viewBox="0 0 10 10"></svg>';
+    const svg = frame.querySelector('svg');
+    fitStartBoardSvg(svg);
+    expect(svg?.style.height).toBe('');
+    expect(svg?.style.display).toBe('block');
+    expect(svg?.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
+  });
 });
 
 describe('seek card styles', () => {
@@ -248,5 +329,16 @@ describe('seek card styles', () => {
     // A 40px button in the seat row, overhanging into the board's 6px margin.
     expect(px(seat, 'min-height') - 2 * px(action, 'margin-block')).toBeGreaterThanOrEqual(40);
     expect(-px(action, 'margin-block')).toBeLessThan(6);
+  });
+
+  it('defines standing host seek frame, photo, badge and muted self-view styles', () => {
+    expect(body('.current-game-card.is-seek.is-host-standing')).toContain('--site-accent');
+    expect(body('.current-game-host-photo')).toContain('border-radius: 50%');
+    expect(body('.current-game-host-badge')).toContain('border-radius: 999px');
+    // The badge link sits above the card's whole-card link (z-index 1).
+    expect(body('a.current-game-host-badge')).toMatch(/z-index: 2/);
+    expect(body('.current-game-card .current-game-seek-slot > .is-host-standing-mine')).toContain(
+      'cursor: default',
+    );
   });
 });

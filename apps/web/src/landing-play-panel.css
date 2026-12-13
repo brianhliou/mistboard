@@ -133,28 +133,56 @@
   font-size: 1rem;
 }
 
-/* A card here is narrower than on the page, so its terms line ("Xiangqi ·
-   3 days per move · ...") wraps to two lines instead of cutting off. One class
-   more than current-games.css's one-line rule, so the order the two sheets
-   load in does not decide it. */
+/* A card here is narrower than on the page. Its terms are two lines, the game
+   and then the time (seek-card.ts), each one line with an ellipsis, so a long
+   variant name still leaves the time whole on its own line. More classes than
+   current-games.css's seek rule, so the order the two sheets load in does not
+   decide it. */
 .pp-view-corr .pp-corr-list .correspondence-grid .current-game-card.is-seek > .current-game-line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   white-space: normal;
   overflow: hidden;
 }
 
+.pp-view-corr
+  .pp-corr-list
+  .correspondence-grid
+  .current-game-card.is-seek
+  > .current-game-line
+  > :is(.current-game-seek-game, .current-game-seek-time) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A row that still does not fit at one extra column (landing-play-panel.ts)
-   keeps the grid's own count and clamps the terms line to one line. */
+   keeps the grid's own count and puts the game and the time back on one line
+   with an ellipsis. */
 .pp-view-corr
   .pp-corr-list.is-tight
   .correspondence-grid
   .current-game-card.is-seek
   > .current-game-line {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-view-corr
+  .pp-corr-list.is-tight
+  .correspondence-grid
+  .current-game-card.is-seek
+  > .current-game-line
+  > :is(.current-game-seek-game, .current-game-seek-time) {
+  display: inline;
+}
+
+.pp-view-corr
+  .pp-corr-list.is-tight
+  .correspondence-grid
+  .current-game-card.is-seek
+  > .current-game-line
+  > .current-game-seek-sep {
+  display: inline;
 }
 
 /* A Your move card here drops Play your move: its board and name already open

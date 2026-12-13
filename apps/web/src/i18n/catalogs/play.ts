@@ -44,6 +44,7 @@ export const EN_PLAY = {
   'setup.playWith': 'Play',
   'setup.playAnyone': 'Anyone',
   'setup.hostPlayerLimitShort': 'You have {limit} games going',
+  'setup.hostAllSpecsActiveShort': 'Active game in every variant',
   'setup.hostFullShort': 'Full, try again in a few days',
   'setup.correspondenceAccountExplanation':
     "We save correspondence games to your account and email you when it's your move.",
@@ -430,6 +431,14 @@ export const EN_PLAY = {
   'correspondence.hostSignInVariant': 'Sign in to play {variant}',
   'correspondence.hostPlayerLimit':
     'You already have {limit} games going with {name}. Finish one to start another.',
+  'correspondence.hostSpecActive':
+    'You already have an active {variant} game with {name}. Finish it to start another.',
+  'correspondence.hostSpecActiveGeneric':
+    'You already have an active game in this variant with {name}. Finish it to start another.',
+  'correspondence.hostAllSpecsActive':
+    'You already have a game going with {name} in every variant he plays. Finish one to start another.',
+  'correspondence.hostBadge': 'Founder',
+  'correspondence.yourStandingSeek': 'Your standing seek',
   'correspondence.hostFull':
     '{name} has {limit} games going, the most at once. Try again in a few days.',
   'correspondence.hostIsYou': 'This is you. Signed-in players start games against you here.',

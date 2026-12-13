@@ -44,8 +44,9 @@ import { targetedChallengeRequestBody } from './challenge-model.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import {
   fetchHostInfo,
-  HOST_NAME,
   type HostInfo,
+  hostAvailableSpecIds,
+  hostDisplayName,
   hostOfferedSpecIds,
   startHostGame,
 } from './correspondence-host.js';
@@ -1571,6 +1572,7 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  isHostStanding?: boolean;
   // The poster's side; the play panel's seek cards turn the board to it.
   preferredColor?: 'first' | 'second' | 'random';
 };
@@ -2189,6 +2191,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         )
       : [];
   };
+  const hostPlayableSpecs = (): LandingGameSpecId[] => {
+    const info = hostOpponent.info();
+    return info
+      ? hostAvailableSpecIds(
+          info,
+          variantOptions.map((option) => option.gameSpecId),
+        )
+      : [];
+  };
   const hostRowVisible = () =>
     landingHostRowVisible({
       mode: choice.mode,
@@ -2197,6 +2208,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       offeredSpecIds: hostOfferedSpecs(),
     });
   const hostActive = () => hostRowVisible() && hostOpponent.hostPicked();
+  // The opponent picked, by his account name like any player's.
+  const hostOpponentName = (): string => {
+    const info = hostOpponent.info();
+    return info ? hostDisplayName(info) : '';
+  };
 
   // Opponent leads the setup. Each mode renders a
   // different section set, so switching closes this dialog and reopens it in
@@ -2620,14 +2636,14 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     hostOpponent.section.hidden = !showHostRow;
     hostOpponent.section.style.display = showHostRow ? '' : 'none';
     const withHost = hostActive();
-    const hostSpecs = hostOfferedSpecs();
+    const hostSpecs = hostPlayableSpecs();
     for (const tile of variantTiles) {
       const offTheOffer = withHost && !hostSpecs.includes(tile.gameSpecId);
       tile.el.hidden = offTheOffer;
       // The cards are grids too, so `[hidden]` alone leaves them showing.
       tile.el.style.display = offTheOffer ? 'none' : '';
     }
-    if (withHost && !hostSpecs.includes(selectedGameSpecId)) {
+    if (withHost && hostSpecs.length > 0 && !hostSpecs.includes(selectedGameSpecId)) {
       selectedGameSpecId = hostSpecs[0]!;
       // Re-runs this sync on a variant his offer allows.
       syncGameSpecificSections();
@@ -2915,7 +2931,20 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         break;
       case 'refused':
         status.textContent = outcome.message;
-        if (outcome.capped) {
+        if (outcome.error === 'host_spec_active') {
+          const activeSpec = outcome.gameSpecId ?? selectedGameSpecId;
+          const nextActive = Array.from(new Set([...(info.activeSpecsWithYou ?? []), activeSpec]));
+          const remaining = hostAvailableSpecIds(
+            { ...info, activeSpecsWithYou: nextActive },
+            variantOptions.map((option) => option.gameSpecId),
+          );
+          hostOpponent.setInfo({
+            ...info,
+            activeSpecsWithYou: nextActive,
+            canPlay: remaining.length > 0,
+            reason: remaining.length > 0 ? null : 'host_spec_active',
+          });
+        } else if (outcome.capped) {
           hostOpponent.setInfo({
             ...info,
             canPlay: false,
@@ -3146,7 +3175,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     challengePlayer.section.hidden = !challengeOffered();
     if (!startButton.hasAttribute('aria-busy')) {
       startButton.textContent = hostActive()
-        ? t('correspondence.hostPlay', { name: HOST_NAME }, locale)
+        ? t('correspondence.hostPlay', { name: hostOpponentName() }, locale)
         : challengePlayer.choosingPlayer() && challengePlayer.selectedHandle()
           ? t('setup.sendChallengeTo', { handle: challengePlayer.selectedHandle()! }, locale)
           : playLabel;

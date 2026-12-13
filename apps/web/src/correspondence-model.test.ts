@@ -156,6 +156,20 @@ describe('othersSeeks', () => {
     ];
     expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual(['1', '3']);
   });
+
+  it('keeps standing host seeks even when isMine is true for the host', () => {
+    const seeks = [
+      { id: 'user-1', isMine: false },
+      { id: 'user-mine', isMine: true },
+      { id: 'host-standing:xiangqi', isMine: true, isHostStanding: true },
+      { id: 'host-standing:jieqi', isMine: true, isHostStanding: true },
+    ];
+    expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual([
+      'user-1',
+      'host-standing:xiangqi',
+      'host-standing:jieqi',
+    ]);
+  });
 });
 
 describe('seekRequestBody', () => {

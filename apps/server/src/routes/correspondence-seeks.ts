@@ -27,12 +27,7 @@ import {
 import { isFairPlayMarked, isUserIdFairPlayMarked } from '../fair-play.js';
 import { correspondenceEnabled, correspondenceRatedEnabled } from './../feature-flags.js';
 import { logger } from './../obs.js';
-import type {
-  CorrespondenceSeekOutcome,
-  SeekColorPreference,
-  SeekVisibility,
-  UserAccount,
-} from './../persistence.js';
+import type { CorrespondenceSeekOutcome, SeekVisibility, UserAccount } from './../persistence.js';
 import * as persistence from './../persistence.js';
 import { createWithPairing } from './../room-pairing.js';
 import { notifySeekPosted, type SeekAlertNotice } from './../seek-alert-email.js';
@@ -40,6 +35,19 @@ import {
   correspondenceTenantForSpecId,
   variantTenantForRoomId,
 } from './../variant-tenant/registry.js';
+import {
+  anonymousHostStandingPreview,
+  defaultHostReadDeps,
+  type HostDeps,
+  hostChallengeResult,
+  hostGameStartedRecorder,
+  hostStandingSpecIds,
+  listHostStandingSeeks,
+  parseHostStandingSeekId,
+  parseSeekColorPreference,
+  type SeekRouteResult,
+  viewHostStandingSeekResult,
+} from './correspondence-host-core.js';
 import {
   CORRESPONDENCE_ALLOWLISTED_SPECS,
   CORRESPONDENCE_ELIGIBLE_SPECS,
@@ -54,16 +62,7 @@ import {
   writeJson,
 } from './lib.js';
 
-/**
- * A seek's side preference, in MOVE ORDER rather than colors, so one board serves every
- * eligible variant (migration 106). Deliberately NOT parsePreferredColor: that one parses
- * the chess literals the dark-chess-only room-create route still speaks. Unknown input →
- * undefined → the caller's 'random' default, never a thrown 500.
- */
-export function parseSeekColorPreference(value: unknown): SeekColorPreference | undefined {
-  if (value === 'first' || value === 'second' || value === 'random') return value;
-  return undefined;
-}
+export { parseSeekColorPreference, type SeekRouteResult };
 
 // Cap on simultaneously-open seeks per account — bounds board spam while still
 // leaving room to offer a few time controls / colors at once. Counts directed
@@ -419,6 +418,7 @@ export function openSeekPayload(
     createdAt: Date;
     creatorUserId: string;
     rated?: boolean;
+    isHostStanding?: boolean;
   },
   viewerUserId: string | null,
 ): Record<string, unknown> {
@@ -434,13 +434,21 @@ export function openSeekPayload(
     creatorHandle: seek.creatorHandle ?? null,
     createdAt: seek.createdAt.toISOString(),
     isMine: viewerUserId !== null && seek.creatorUserId === viewerUserId,
+    ...(seek.isHostStanding === true ? { isHostStanding: true } : {}),
   };
 }
 
 async function listOpenSeeks(user: UserAccount | null, response: ServerResponse): Promise<boolean> {
-  const seeks = await seeksVisibleTo(await persistence.listOpenCorrespondenceSeeks(), user);
+  const [userSeeks, hostSeeks] = await Promise.all([
+    persistence.listOpenCorrespondenceSeeks().then((rows) => seeksVisibleTo(rows, user)),
+    listHostStandingSeeks(user, defaultHostReadDeps()),
+  ]);
   writeJson(response, 200, {
-    seeks: seeks.map((seek) => openSeekPayload(seek, user?.id ?? null)),
+    seeks: [
+      // The host's standing seeks are pinned first (decided 2026-12-13).
+      ...hostSeeks.map((seek) => openSeekPayload(seek, user?.id ?? null)),
+      ...userSeeks.map((seek) => openSeekPayload(seek, user?.id ?? null)),
+    ],
   });
   return true;
 }
@@ -497,10 +505,6 @@ async function listOutgoingChallenges(
   });
   return true;
 }
-
-/** A route's answer before it is written: lets quick-pair reuse the post and
- *  accept paths (every gate, the race, the start email) without a socket. */
-export type SeekRouteResult = { status: number; body: Record<string, unknown> };
 
 async function createSeek(
   ctx: HttpApiContext,
@@ -811,6 +815,27 @@ export async function acceptSeekResult(
   seekId: string,
   options: AcceptSeekOptions = {},
 ): Promise<SeekRouteResult> {
+  const standingSpecId = !options.hostGame ? parseHostStandingSeekId(seekId) : null;
+  if (standingSpecId) {
+    const readDeps = defaultHostReadDeps();
+    const hostDeps: HostDeps = {
+      ...readDeps,
+      // Only the spotlighted variants are standing seeks; the rest go through the host card.
+      specIds: () => hostStandingSpecIds(readDeps.specIds()),
+      post: (host, body) =>
+        createSeekResult(ctx, host, body, 'board', {
+          skipOpenSeekCap: true,
+          skipChallengeEmail: true,
+          skipFirstMoveOwed: true,
+        }),
+      accept: (player, realSeekId) => acceptSeekResult(ctx, player, realSeekId, { hostGame: true }),
+      cancel: async (host, realSeekId) => {
+        await persistence.closeCorrespondenceSeek(realSeekId, 'cancelled', host.id);
+      },
+      started: hostGameStartedRecorder(() => null, 'standing_seek'),
+    };
+    return hostChallengeResult(user, { gameSpecId: standingSpecId, side: 'random' }, hostDeps);
+  }
   if (persistence.isPlayDisabled(user)) {
     return { status: 403, body: { error: 'play_disabled' } };
   }
@@ -1187,6 +1212,10 @@ export function anonymousChallengePreview(
 async function anonymousChallengePreviewFor(
   seekId: string,
 ): Promise<AnonymousChallengePreview | null> {
+  const standingSpecId = parseHostStandingSeekId(seekId);
+  if (standingSpecId) {
+    return anonymousHostStandingPreview(standingSpecId, defaultHostReadDeps());
+  }
   const seek = await persistence.getCorrespondenceSeekListing(seekId);
   if (!seek) return null;
   // A hidden or playtest variant passes only through its room door, which an
@@ -1203,6 +1232,12 @@ async function viewSeek(
   seekId: string,
   response: ServerResponse,
 ): Promise<boolean> {
+  const standingSpecId = parseHostStandingSeekId(seekId);
+  if (standingSpecId) {
+    const result = await viewHostStandingSeekResult(user, standingSpecId, defaultHostReadDeps());
+    writeJson(response, result.status, result.body);
+    return true;
+  }
   const seek = await persistence.getCorrespondenceSeekListing(seekId);
   if (!seek) {
     // Gone: say why when this viewer may know (#527), else the plain 404.

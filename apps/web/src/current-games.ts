@@ -122,6 +122,7 @@ export type CorrespondenceSeek = {
   creatorHandle?: string | null;
   rated?: boolean;
   isMine?: boolean;
+  isHostStanding?: boolean;
   // Move order the poster picked: 'first' | 'second' | 'random'.
   preferredColor?: string;
 };
@@ -913,6 +914,19 @@ export function buildGamesSeekCard(
   seek: CorrespondenceSeek,
   options: { signedIn?: boolean; navigate?: (url: string) => void } = {},
 ): HTMLElement {
+  if (seek.isMine && seek.isHostStanding) {
+    const standing = document.createElement('button');
+    standing.type = 'button';
+    standing.className = 'current-game-seek-accept is-host-standing-mine';
+    standing.disabled = true;
+    standing.textContent = t('correspondence.yourStandingSeek');
+    return buildSeekCard(seek, {
+      action: standing,
+      color: seek.preferredColor,
+      colorLabel: posterColorLabel(seek.gameSpecId, seek.preferredColor),
+      href: null,
+    });
+  }
   if (seek.isMine) {
     return buildSeekCard(seek, {
       color: seek.preferredColor,

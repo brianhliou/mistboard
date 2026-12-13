@@ -582,6 +582,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                     creatorHandle: { type: ['string', 'null'] },
                     createdAt: { type: 'string', format: 'date-time' },
                     isMine: { type: 'boolean' },
+                    isHostStanding: { type: 'boolean' },
                   },
                 },
               },

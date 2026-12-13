@@ -5,18 +5,21 @@ import {
   buildHostLauncher,
   fetchHostInfo,
   type HostInfo,
+  renderSharedOpenSeeks,
 } from './correspondence.js';
+import { buildGamesSeekCard } from './current-games.js';
 
 // The /correspondence "Play the host" card (2026-10-23): one button that starts a
 // casual game against the site owner, from GET/POST /api/correspondence/host.
 function info(overrides: Partial<HostInfo> = {}): HostInfo {
   return {
-    host: { handle: 'brianhliou', displayName: 'Brian' },
+    host: { handle: 'brianhliou', displayName: 'brianhliou' },
     daysPerMove: 2,
     gameSpecIds: ['xiangqi', 'jieqi'],
-    limits: { perPlayer: 2, total: 15 },
+    limits: { perVariant: 1, total: 15 },
     signedIn: true,
     isHost: false,
+    activeSpecsWithYou: [],
     canPlay: true,
     reason: null,
     ...overrides,
@@ -89,10 +92,14 @@ describe('correspondence host card', () => {
     expect(navigate).toHaveBeenCalledWith('/xiangqi/r1');
   });
 
-  it('says why when the player is at the per-player cap, and keeps the button off', async () => {
+  it('filters out variants already active with the host and reports host_spec_active on submit', async () => {
+    const filtered = buildHostCard(info({ activeSpecsWithYou: ['xiangqi'] }));
+    const options = [...filtered.querySelectorAll('option')].map((option) => option.value);
+    expect(options).toEqual(['jieqi']);
+
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => jsonResponse(409, { error: 'player_limit_reached', limit: 2 })),
+      vi.fn(async () => jsonResponse(409, { error: 'host_spec_active', gameSpecId: 'xiangqi' })),
     );
     const card = buildHostCard(info());
     card.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -100,16 +107,30 @@ describe('correspondence host card', () => {
     const status = card.querySelector<HTMLElement>('.correspondence-form-status');
     expect(status?.hidden).toBe(false);
     expect(status?.textContent).toBe(
-      'You already have 2 games going with Brian H. Liou. Finish one to start another.',
+      'You already have an active Xiangqi game with brianhliou. Finish it to start another.',
     );
     expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  });
+
+  it('opens already refused when all host variants are active with the player', () => {
+    const card = buildHostCard(
+      info({
+        activeSpecsWithYou: ['xiangqi', 'jieqi'],
+        canPlay: false,
+        reason: 'host_spec_active',
+      }),
+    );
+    expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    expect(card.querySelector('.correspondence-form-status')?.textContent).toBe(
+      'You already have a game going with brianhliou in every variant he plays. Finish one to start another.',
+    );
   });
 
   it('opens already refused when GET says the host is full', () => {
     const card = buildHostCard(info({ canPlay: false, reason: 'host_full' }));
     expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     expect(card.querySelector('.correspondence-form-status')?.textContent).toBe(
-      'Brian H. Liou has 15 games going, the most at once. Try again in a few days.',
+      'brianhliou has 15 games going, the most at once. Try again in a few days.',
     );
   });
 
@@ -165,7 +186,7 @@ describe('correspondence host tile', () => {
       true,
     );
     expect(tile.querySelector('.correspondence-launcher-text')?.textContent).toContain(
-      'Brian H. Liou has 15 games going',
+      'brianhliou has 15 games going',
     );
   });
 
@@ -190,5 +211,79 @@ describe('correspondence host card order', () => {
     );
     expect(options).toHaveLength(4);
     expect(options).toEqual(sorted);
+  });
+});
+
+describe('standing host seeks on open seeks surfaces', () => {
+  it('renders user seeks first and standing host seeks after, with disabled self-view for the host', () => {
+    const host = document.createElement('section');
+    renderSharedOpenSeeks(
+      host,
+      {
+        status: 'ok',
+        seeks: [
+          {
+            id: 'user-seek-1',
+            gameSpecId: 'xiangqi',
+            daysPerMove: 3,
+            creatorName: 'Ann',
+            creatorHandle: 'ann',
+            isMine: false,
+          },
+          {
+            id: 'host-standing:xiangqi',
+            gameSpecId: 'xiangqi',
+            daysPerMove: 2,
+            creatorName: 'Brian',
+            creatorHandle: 'brianhliou-dev',
+            isMine: true,
+            isHostStanding: true,
+          },
+          {
+            id: 'host-standing:jieqi',
+            gameSpecId: 'jieqi',
+            daysPerMove: 2,
+            creatorName: 'Brian',
+            creatorHandle: 'brianhliou-dev',
+            isMine: false,
+            isHostStanding: true,
+          },
+        ],
+      },
+      { signedIn: true },
+    );
+    const cards = [...host.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards.map((c) => c.dataset.seekId)).toEqual([
+      'user-seek-1',
+      'host-standing:xiangqi',
+      'host-standing:jieqi',
+    ]);
+    // Host self-view card: visible, distinct class, disabled button, no card overlay link.
+    const selfCard = cards[1]!;
+    expect(selfCard.classList.contains('is-host-standing')).toBe(true);
+    expect(selfCard.querySelector('a.current-game-open')).toBeNull();
+    const selfBtn = selfCard.querySelector<HTMLButtonElement>('button.is-host-standing-mine');
+    expect(selfBtn?.disabled).toBe(true);
+    expect(selfBtn?.textContent).toBe('Your standing seek');
+    // Other player sees Accept button on standing host seek.
+    const otherBtn = cards[2]!.querySelector<HTMLButtonElement>('button.is-accept');
+    expect(otherBtn?.disabled).toBe(false);
+    expect(otherBtn?.textContent).toBe('Accept');
+
+    // /games card also renders host self-view standing seek as disabled muted button.
+    const gamesSelfCard = buildGamesSeekCard({
+      id: 'host-standing:xiangqi',
+      gameSpecId: 'xiangqi',
+      daysPerMove: 2,
+      creatorName: 'Brian',
+      creatorHandle: 'brianhliou-dev',
+      isMine: true,
+      isHostStanding: true,
+    });
+    expect(gamesSelfCard.classList.contains('is-host-standing')).toBe(true);
+    expect(gamesSelfCard.querySelector('a.current-game-open')).toBeNull();
+    expect(
+      gamesSelfCard.querySelector<HTMLButtonElement>('button.is-host-standing-mine')?.disabled,
+    ).toBe(true);
   });
 });

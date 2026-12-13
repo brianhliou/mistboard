@@ -160,6 +160,10 @@ test('openSeekPayload: an anonymous reader owns nothing on the public board', ()
     openSeekPayload({ ...seek, creatorHandle: 'someone_h' }, null).creatorHandle,
     'someone_h',
   );
+  // Standing host seeks carry isHostStanding: true (omitted on normal seeks above).
+  const standing = openSeekPayload({ ...seek, isHostStanding: true }, 'user_a');
+  assert.equal(standing.isHostStanding, true);
+  assert.equal(standing.isMine, true);
 });
 
 // #527: a dead seek link says what happened, but only to someone who may know.

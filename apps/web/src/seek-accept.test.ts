@@ -118,6 +118,54 @@ describe('accept error copy', () => {
       );
     }
   });
+
+  it('formats host_spec_active and host_full refusals with the host username and disables retry on standing seeks', async () => {
+    const hostName = 'brianhliou';
+    expect(seekAcceptErrorText('host_spec_active', 'public', 'en', { hostName })).toBe(
+      'You already have an active game in this variant with brianhliou. Finish it to start another.',
+    );
+    expect(
+      seekAcceptErrorText('host_spec_active', 'public', 'en', { gameSpecId: 'xiangqi', hostName }),
+    ).toBe('You already have an active Xiangqi game with brianhliou. Finish it to start another.');
+    expect(seekAcceptErrorText('host_full', 'public', 'en', { limit: 30, hostName })).toBe(
+      'brianhliou has 30 games going, the most at once. Try again in a few days.',
+    );
+    // Without a limit on the refusal, the server's cap of 30, never 15.
+    expect(seekAcceptErrorText('host_full', 'public', 'en', { hostName })).toContain('30 games');
+    // The per-player cap of two games with the host, named, not a generic failure.
+    expect(
+      seekAcceptErrorText('player_limit_reached', 'public', 'en', { limit: 2, hostName }),
+    ).toBe('You already have 2 games going with brianhliou. Finish one to start another.');
+    expect(seekAcceptErrorText('player_limit_reached', 'public', 'en', { hostName })).toContain(
+      '2 games going',
+    );
+
+    stubAccept(409, { error: 'host_spec_active', gameSpecId: 'xiangqi' });
+    const status = document.createElement('p');
+    status.hidden = true;
+    const gone = vi.fn();
+    const button = buildSeekAcceptAction({
+      seek: {
+        id: 'host-standing:xiangqi',
+        gameSpecId: 'xiangqi',
+        daysPerMove: 3,
+        creatorName: 'brianhliou',
+      },
+      surface: 'correspondence',
+      className: 'is-accept',
+      signedIn: true,
+      status,
+      onGone: gone,
+    }) as HTMLButtonElement;
+    button.click();
+    await flush();
+    expect(status.hidden).toBe(false);
+    expect(status.textContent).toBe(
+      'You already have an active Xiangqi game with brianhliou. Finish it to start another.',
+    );
+    expect(button.disabled).toBe(true);
+    expect(gone).not.toHaveBeenCalled();
+  });
 });
 
 describe('/games seek card', () => {

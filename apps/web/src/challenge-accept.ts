@@ -1,4 +1,8 @@
 import './challenge.css';
+import {
+  HOST_MAX_ACTIVE_GAMES_FALLBACK,
+  HOST_MAX_GAMES_PER_PLAYER_FALLBACK,
+} from './correspondence-host.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -34,6 +38,10 @@ export type ChallengeView = {
   // means the name renders as plain text (profile-link.ts, fail-closed).
   challengerHandle?: string | null;
   isMine: boolean;
+  isHostStanding?: boolean;
+  hostFull?: boolean;
+  hostPlayerLimit?: boolean;
+  hostSpecActive?: boolean;
   canAccept: boolean;
   canDecline: boolean;
   expired: boolean;
@@ -281,7 +289,9 @@ function buildHeading(view: ChallengeView): HTMLElement {
     heading.textContent = isPublic ? t('challenge.yourSeek') : t('challenge.yourChallenge');
     return heading;
   }
-  if (!view.challengerName) {
+  // A standing host seek names the host by username, as every seek does.
+  const challengerDisplayName = view.challengerName;
+  if (!challengerDisplayName) {
     heading.textContent = isPublic
       ? t('challenge.someoneLookingForGame')
       : t('challenge.youHaveBeenChallenged');
@@ -294,7 +304,7 @@ function buildHeading(view: ChallengeView): HTMLElement {
         ? t('challenge.nameLookingForGame', { name: token })
         : t('challenge.nameChallengedYou', { name: token }),
     playerNameEl(
-      view.challengerName,
+      challengerDisplayName,
       profileTargetFor({ handle: view.challengerHandle }),
       'challenge-heading-name',
     ),
@@ -463,7 +473,10 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
   status.className = 'challenge-status';
   status.hidden = true;
 
-  if (view.isMine) {
+  if (view.isMine && view.isHostStanding) {
+    status.textContent = t('correspondence.yourStandingSeek');
+    status.hidden = false;
+  } else if (view.isMine) {
     // A public seek is already on the open board; its creator needs a way to
     // take it down, not a link to pass around.
     const cancel = document.createElement('button');
@@ -536,6 +549,24 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
     } else {
       actions.prepend(copy);
     }
+  }
+
+  if (!view.isMine && !view.canAccept && view.isHostStanding) {
+    status.textContent = view.hostFull
+      ? t('correspondence.hostFull', {
+          name: view.challengerName ?? '',
+          limit: HOST_MAX_ACTIVE_GAMES_FALLBACK,
+        })
+      : view.hostPlayerLimit
+        ? t('correspondence.hostPlayerLimit', {
+            name: view.challengerName ?? '',
+            limit: HOST_MAX_GAMES_PER_PLAYER_FALLBACK,
+          })
+        : t('correspondence.hostSpecActive', {
+            name: view.challengerName ?? '',
+            variant: specLabel(view.gameSpecId),
+          });
+    status.hidden = false;
   }
 
   if (view.canAccept) {

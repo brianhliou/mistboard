@@ -64,6 +64,7 @@ export type OpenSeek = {
   createdAt: string;
   isMine: boolean;
   rated?: boolean;
+  isHostStanding?: boolean;
 };
 
 // A directed challenge someone sent THIS player, as served by GET
@@ -320,10 +321,13 @@ export function variantFactSpecIds(
 
 // ---- Open seeks -------------------------------------------------------------------
 
-// Other players' public seeks: your own are in "Your challenges" with a Cancel
-// button, so the board never offers you an Accept you cannot use.
-export function othersSeeks<T extends Pick<OpenSeek, 'isMine'>>(seeks: readonly T[]): T[] {
-  return seeks.filter((seek) => !seek.isMine);
+// Other players' public seeks plus standing host seeks: your own normal seeks
+// live in "Your open seeks" with a Cancel button, while standing host seeks stay
+// visible to the host as disabled cards so they can be verified live.
+export function othersSeeks<T extends Pick<OpenSeek, 'isMine' | 'isHostStanding'>>(
+  seeks: readonly T[],
+): T[] {
+  return seeks.filter((seek) => !seek.isMine || seek.isHostStanding === true);
 }
 
 // ---- Start a game ---------------------------------------------------------------

@@ -41,6 +41,7 @@ export const ZH_HANS_PLAY = {
   'setup.challengePlayersFailed': '无法加载棋手，请重试。',
   'setup.noPlayersFound': '没有匹配的棋手。',
   'setup.sendChallengeTo': '向 @{handle} 发送挑战',
+  'setup.hostAllSpecsActiveShort': '每个变体都已有对局',
   'setup.correspondenceAccountExplanation':
     '我们会将通信对局保存到你的账号，并在轮到你走棋时发送邮件。',
   'play.findOpponent': '寻找对手',
@@ -661,6 +662,14 @@ export const ZH_HANS_PLAY = {
   'correspondence.hostSignIn': '登录后对弈',
   'correspondence.hostSignInVariant': '登录后下{variant}',
   'correspondence.hostPlayerLimit': '你已经与 {name} 同时进行 {limit} 盘对局。下完一盘后再开新局。',
+  'correspondence.hostSpecActive':
+    '你已经与 {name} 有一盘进行中的{variant}对局。下完这盘后再开新局。',
+  'correspondence.hostSpecActiveGeneric':
+    '你已经与 {name} 在该变体中有一盘进行中的对局。下完这盘后再开新局。',
+  'correspondence.hostAllSpecsActive':
+    '你已经与 {name} 在他下棋的每个变体中都有进行中的对局。下完一盘后再开新局。',
+  'correspondence.hostBadge': '创始人',
+  'correspondence.yourStandingSeek': '你的常驻求战',
   'correspondence.hostFull': '{name} 已有 {limit} 盘对局在进行，达到上限。请过几天再试。',
   'correspondence.hostIsYou': '这是你。已登录的棋手可以在这里向你发起对局。',
   'correspondence.hostCouldNotStart': '无法开始该对局，请重试。',

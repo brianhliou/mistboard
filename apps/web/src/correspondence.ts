@@ -140,6 +140,7 @@ import {
   accepterColorLabel,
   buildCorrespondenceDeadlineNotice,
   buildSeekAcceptAction,
+  posterColorLabel,
   withCorrespondenceDeadlineNotice,
 } from './seek-accept.js';
 import { buildSeekCard } from './seek-card.js';
@@ -406,9 +407,11 @@ function buildSignedIn(
       : null;
     if (hostLauncher) tiles.append(hostLauncher.tile);
     launchers.append(tiles);
-    // Open seeks follow your own games, or with none lead the start cards.
+    // Open seeks come after Post a seek, on a phone and a desktop alike
+    // (decided 2026-12-13): after your own games, or with none right under the
+    // start cards.
     if (data.games.length > 0) main.append(seekHost);
-    else startRow.before(seekHost);
+    else startRow.after(seekHost);
     refreshChallenges();
     // ?new=1 (the homepage tab's New seek, after sign-in) opens the dialog
     // once; the param leaves the address so a reload does not reopen it.
@@ -1000,6 +1003,11 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     return panel;
   }
 
+  // The variants this player has no game with the host in yet; the picker
+  // offers those, or every variant when all are taken (the status says why).
+  const activeSpecs = new Set(info.activeSpecsWithYou ?? []);
+  const availableSpecIds = specIds.filter((id) => !activeSpecs.has(id));
+  const formSpecIds = availableSpecIds.length > 0 ? availableSpecIds : specIds;
   if (specIds.length === 0) return panel;
 
   // The form is the shared setup dialog's (setup-dialog.ts: the Play a game
@@ -1013,11 +1021,29 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   const form = document.createElement('form');
   form.className = 'correspondence-seek-form';
   form.noValidate = true;
+  let hostCapped = info.canPlay === false || availableSpecIds.length === 0;
+  const syncSubmitForVariant = () => {
+    if (hostCapped) return;
+    const active = activeSpecs.has(variant.value());
+    submit.disabled = active;
+    if (active) {
+      showStatus(
+        hostRefusalText('host_spec_active', info, undefined, undefined, variant.value()),
+        false,
+      );
+    } else {
+      status.hidden = true;
+    }
+  };
+  const formGame = hostDeepLinkGame(linkedGame, formSpecIds);
   const variant = buildSeekVariantPicker(
-    specIds,
-    linkedGame ?? specIds[0] ?? 'xiangqi',
+    formSpecIds,
+    formGame ?? formSpecIds[0] ?? 'xiangqi',
     currentLocale(),
-    () => side.relabel(),
+    () => {
+      side.relabel();
+      syncSubmitForVariant();
+    },
   );
   const side = buildSeekSidePicker('random', () => variant.value());
   // The days are the host's: said as text where Post a seek asks, not a choice.
@@ -1037,10 +1063,17 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
       seekSideLabel(side.value(), variant.value()),
     ),
   };
-  rows.variant.wrapper.hidden = specIds.length < 2;
-  if (info.canPlay === false) {
+  rows.variant.wrapper.hidden = formSpecIds.length < 2;
+  if (hostCapped) {
     submit.disabled = true;
-    showStatus(hostRefusalText(info.reason ?? undefined, info, undefined), false);
+    showStatus(
+      hostRefusalText(
+        info.reason ?? (availableSpecIds.length === 0 ? 'host_spec_active' : undefined),
+        info,
+        undefined,
+      ),
+      false,
+    );
   }
 
   form.addEventListener('submit', (event) => {
@@ -1073,7 +1106,14 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
             status.classList.add('is-error');
             return;
           case 'refused':
-            submit.disabled = outcome.capped;
+            if (outcome.error === 'host_spec_active') {
+              activeSpecs.add(outcome.gameSpecId ?? variant.value());
+              if (specIds.every((id) => activeSpecs.has(id))) hostCapped = true;
+              submit.disabled = true;
+            } else {
+              if (outcome.capped) hostCapped = true;
+              submit.disabled = outcome.capped;
+            }
             showStatus(outcome.message, true);
         }
       },
@@ -1233,6 +1273,19 @@ export function renderSharedOpenSeeks(
 }
 
 function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek): HTMLElement {
+  if (seek.isMine && seek.isHostStanding) {
+    const standing = document.createElement('button');
+    standing.type = 'button';
+    standing.className = 'correspondence-ghost is-host-standing-mine';
+    standing.disabled = true;
+    standing.textContent = t('correspondence.yourStandingSeek');
+    return buildSeekCard(seek, {
+      action: standing,
+      color: seek.preferredColor,
+      colorLabel: posterColorLabel(seek.gameSpecId, seek.preferredColor),
+      href: null,
+    });
+  }
   const error = document.createElement('p');
   error.className = 'correspondence-row-error correspondence-seek-error';
   error.hidden = true;

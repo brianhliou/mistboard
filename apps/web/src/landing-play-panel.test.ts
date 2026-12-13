@@ -2790,13 +2790,15 @@ describe('homepage play panel: Correspondence tab', () => {
     }
   });
 
-  it('wraps the card terms line to two lines in the tab only', () => {
+  it('gives the card terms two one-line rows in the tab, the time on its own', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     const rule = css.match(
       /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-seek\s+>\s+\.current-game-line \{([^}]*)\}/,
     );
     expect(rule?.[1]).toMatch(/white-space: normal;/);
-    expect(rule?.[1]).toMatch(/-webkit-line-clamp: 2;/);
+    expect(css).toMatch(
+      /> \.current-game-line\s+> :is\(\.current-game-seek-game, \.current-game-seek-time\) \{[^}]*white-space: nowrap;/,
+    );
     // The page's own one-line rule is untouched.
     const page = readFileSync('src/current-games.css', 'utf8');
     expect(page).toMatch(
@@ -2855,6 +2857,50 @@ describe('homepage play panel: Correspondence tab', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     expect(css).toMatch(/\.pp-view-person,\s*\.pp-view-corr \{\s*position: absolute;\s*inset: 0;/);
     expect(css).not.toMatch(/pp-view-moves|pp-move-rows|pp-moves-foot/);
+  });
+
+  it('filters standing host seeks out of Play a person offers and badge, while keeping them on the Correspondence tab', async () => {
+    setResolvedSignedIn(true);
+    const seeks = [
+      seek('user-1', { gameSpecId: 'xiangqi', daysPerMove: 3 }),
+      {
+        ...seek('host-standing:xiangqi', { gameSpecId: 'xiangqi', daysPerMove: 2 }),
+        creatorName: 'Brian',
+        creatorHandle: 'brianhliou-dev',
+        isHostStanding: true,
+      },
+      {
+        ...seek('host-standing:jieqi', { gameSpecId: 'jieqi', daysPerMove: 2 }),
+        creatorName: 'Brian',
+        creatorHandle: 'brianhliou-dev',
+        isHostStanding: true,
+      },
+    ];
+    const board = await mountWith({ seeks });
+
+    // Play a person tab badge counts only non-standing offers (1 user seek, not the 2 standing ones).
+    const personTab = [...board.querySelectorAll<HTMLButtonElement>('.pp-tab')].find((b) =>
+      b.textContent?.includes('Play a person'),
+    )!;
+    expect(personTab.querySelector('.pp-badge')?.textContent).toBe('1');
+    personTab.click();
+    await flush();
+    const offerChips = [...board.querySelectorAll<HTMLElement>('.pp-view-person .pp-offer')];
+    expect(offerChips).toHaveLength(1);
+    expect(offerChips[0]?.textContent).toContain('Player user-1');
+    expect(offerChips[0]?.textContent).not.toContain('Brian');
+
+    // Correspondence tab shows user seek FIRST, then both standing host seeks with is-host-standing.
+    const view = await openTab(board);
+    const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards.map((c) => c.dataset.seekId)).toEqual([
+      'user-1',
+      'host-standing:xiangqi',
+      'host-standing:jieqi',
+    ]);
+    expect(cards[0]?.classList.contains('is-host-standing')).toBe(false);
+    expect(cards[1]?.classList.contains('is-host-standing')).toBe(true);
+    expect(cards[2]?.classList.contains('is-host-standing')).toBe(true);
   });
 });
 
