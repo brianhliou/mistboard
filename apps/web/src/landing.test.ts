@@ -269,9 +269,9 @@ describe('landing shell', () => {
         expect(specs.includes('three-kingdoms-banqi')).toBe(flag === 'true');
         if (selector === '.pp-row-bot') {
           // The computer tab lists eight games in the default order
-          // (decided 2026-12-11); Gomoku is the fourth.
+          // (decided 2026-12-13); Gomoku is the third.
           expect(specs).toHaveLength(8);
-          expect(specs.slice(0, 4)).toEqual(['jieqi', 'xiangqi', 'banqi', 'gomoku']);
+          expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'gomoku']);
         } else {
           expect(specs.at(-1)).toBe('gomoku');
           if (flag === 'true') {
