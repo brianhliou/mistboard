@@ -292,7 +292,7 @@ export const BOT_LADDERS: readonly BotLadderDefinition[] = [
     CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map(
       (level): RungSpec => ({
         engineId: `chinese-checkers-level-${level}`,
-        name: `Bot Level ${level}`,
+        name: `Misty Level ${level}`,
         shortLabel: `Level ${level}`,
         matchBotIds: [`chinese-checkers-level-${level}`],
       }),

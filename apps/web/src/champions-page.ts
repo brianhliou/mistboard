@@ -323,7 +323,7 @@ export const TITLES: readonly Title[] = [
   {
     gameId: 'chinese-checkers',
     nameKey: 'variant.chineseCheckers.name',
-    holder: 'Bot Level 7',
+    holder: 'Misty Level 7',
     botHref: '/bot/chinese-checkers-level-7',
     credits: {
       code: [

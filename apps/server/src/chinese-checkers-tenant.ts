@@ -186,7 +186,7 @@ export const chineseCheckersTenant: VariantTenant<
     displayName: (id) => {
       const level = chineseCheckersEngineLevel(id);
       if (level === null) throw new Error(`chinese-checkers: unknown engine ${id}`);
-      return `Bot Level ${level}`;
+      return `Misty Level ${level}`;
     },
     engineVersion: (id) => {
       const level = chineseCheckersEngineLevel(id);

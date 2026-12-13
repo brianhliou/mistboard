@@ -111,10 +111,10 @@ test('a game recorded against level 8 still names its bot and replays', () => {
     });
   const registration = variantTenantForSpecId('chinese-checkers')!;
   assert.equal(registration.isEngineClientId?.('chinese-checkers-level-8'), true);
-  assert.equal(registration.engineDisplayName?.('chinese-checkers-level-8'), 'Bot Level 8');
+  assert.equal(registration.engineDisplayName?.('chinese-checkers-level-8'), 'Misty Level 8');
   assert.equal(
     chineseCheckersTenant.engine!.displayName('chinese-checkers-level-8'),
-    'Bot Level 8',
+    'Misty Level 8',
   );
   assert.match(
     chineseCheckersTenant.engine?.engineVersion?.('chinese-checkers-level-8') ?? '',

@@ -95,7 +95,7 @@ function fixture(): ChineseCheckersPostgameResponse {
       incrementMs: 5_000,
       players: [
         { color: 'red', name: 'Alice' },
-        { color: 'blue', name: 'Bot Level 3' },
+        { color: 'blue', name: 'Misty Level 3' },
       ],
     },
     view: view(finished),
@@ -153,7 +153,7 @@ describe('Chinese checkers postgame model', () => {
     expect(model.moveTimes).toEqual(Array(PLIES).fill(2_000));
     expect(model.outcome).toEqual({ winner: 'Red' });
     expect(model.red?.name).toBe('Alice');
-    expect(model.blue?.name).toBe('Bot Level 3');
+    expect(model.blue?.name).toBe('Misty Level 3');
     const adapter = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
     const tree = createGameTree(adapter, model.moves);
     const mainline = tree.mainlinePath();

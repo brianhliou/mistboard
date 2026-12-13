@@ -111,7 +111,7 @@ function record(
       incrementMs: 5_000,
       players: [
         { color: 'red', name: 'Alice', kind: 'guest' },
-        { color: 'blue', name: 'Bot Level 4', kind: 'engine' },
+        { color: 'blue', name: 'Misty Level 4', kind: 'engine' },
       ],
     },
     view: view(state),
