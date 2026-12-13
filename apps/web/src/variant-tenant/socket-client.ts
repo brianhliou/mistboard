@@ -166,6 +166,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   let noticeTier: TenantNoticeTier = 'none';
   let noticeTierTimers: number[] = [];
   let latencyMs: number | null = null;
+  // The last few pong round trips, for the lag a move reports (#1411).
+  const recentRttMs: number[] = [];
   let lastLatencySampleSentAt = 0;
   let pingTimer: number | null = null;
   let closed = false;
@@ -396,7 +398,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     reconnectNow();
   }
 
-  function send(payload: unknown): boolean {
+  function send(rawPayload: unknown): boolean {
+    const payload = withMoveLag(rawPayload, smoothedLagMs(recentRttMs));
     if (!closed && connectionState === 'connected' && socket?.readyState === WebSocket.OPEN) {
       const intercepted = correspondence.intercept(payload);
       if (intercepted !== undefined) return intercepted;
@@ -422,6 +425,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     const message = JSON.parse(event.data) as TenantServerMessage;
     if (message.type === 'pong') {
       latencyMs = Math.max(0, Date.now() - message.at);
+      recentRttMs.push(latencyMs);
+      if (recentRttMs.length > LAG_RTT_SAMPLES) recentRttMs.shift();
       maybeSendLatencySample(latencyMs);
       // No re-render: the value feeds the latency-sample telemetry and is
       // never on screen (the account dropdown's PING times the socket host
@@ -523,6 +528,27 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     latencyMs: () => latencyMs,
     reconnectAttempt: () => reconnectAttempt,
   };
+}
+
+// Lag compensation (#1411): every move message carries `lagMs`, the median of
+// the last few ping round trips. It is the full round trip on purpose: the
+// player loses one leg seeing the opponent's move and the other sending their
+// own. The server caps what it credits (LAG_COMPENSATION in packages/game), so
+// this is a claim, never a grant.
+const LAG_RTT_SAMPLES = 5;
+
+export function smoothedLagMs(samples: readonly number[]): number | null {
+  const usable = samples.filter((ms) => Number.isFinite(ms) && ms >= 0).sort((a, b) => a - b);
+  if (usable.length === 0) return null;
+  const mid = Math.floor(usable.length / 2);
+  const median = usable.length % 2 === 1 ? usable[mid]! : (usable[mid - 1]! + usable[mid]!) / 2;
+  return Math.round(median);
+}
+
+export function withMoveLag(payload: unknown, lagMs: number | null): unknown {
+  if (lagMs === null || typeof payload !== 'object' || payload === null) return payload;
+  if ((payload as { type?: unknown }).type !== 'move') return payload;
+  return { ...payload, lagMs };
 }
 
 // Exponential backoff capped at 10s: 750ms, 1.5s, 3s, 6s, 10s, 10s, ...

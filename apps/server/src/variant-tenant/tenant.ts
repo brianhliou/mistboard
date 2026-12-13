@@ -141,6 +141,9 @@ export type TenantClockState<C extends string> = {
   /** The times play stopped with, held through a tenant's clockInterlude and
    *  given back if play goes on. */
   heldMs?: Record<C, number>;
+  /** Lag compensation quota left per seat (#1411, LAG_COMPENSATION in
+   *  packages/game clocks.ts). Absent until a seat's first credited move. */
+  lagQuotaMs?: Partial<Record<C, number>>;
 };
 
 export type TenantRoomEvent<C extends string, M, Spec extends string = string> =
@@ -183,6 +186,9 @@ export type TenantRoomEvent<C extends string, M, Spec extends string = string> =
       color: C;
       move: M;
       clock?: TenantClockState<C>;
+      /** Network lag credited back to a human mover's clock (#1411). Absent on
+       *  engine and timer moves and on every event before lag compensation. */
+      lagCreditMs?: number;
     }
   | { type: 'seat-resigned'; at: number; roomId: string; color: C; clock?: TenantClockState<C> }
   | {

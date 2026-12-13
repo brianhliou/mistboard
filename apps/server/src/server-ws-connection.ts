@@ -419,6 +419,7 @@ async function handleMessage(
         from: message.from,
         to: message.to,
         promotion: message.promotion,
+        lagMs: message.lagMs,
       });
     }
     if (message.type === 'resign') {

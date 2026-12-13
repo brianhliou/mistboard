@@ -13,9 +13,11 @@ import {
   createTenantSocketClient,
   SOCKET_FALLBACK_AFTER_FAILED_OPENS,
   SOCKET_OPEN_TIMEOUT_MS,
+  smoothedLagMs,
   type TenantSocketClient,
   type TenantSocketClientOptions,
   tenantReconnectDelayMs,
+  withMoveLag,
 } from './socket-client.js';
 
 vi.mock('../restart-banner.js', () => ({
@@ -957,5 +959,23 @@ describe('tenant socket client', () => {
     expect(client.connection()).toBe('connected');
     expect(FakeWebSocket.instances).toHaveLength(1);
     expect(track).not.toHaveBeenCalled();
+  });
+});
+
+describe('move lag report (#1411)', () => {
+  it('smooths recent round trips to their median', () => {
+    expect(smoothedLagMs([])).toBeNull();
+    expect(smoothedLagMs([120])).toBe(120);
+    expect(smoothedLagMs([80, 2_000, 100, 90, 110])).toBe(100);
+    expect(smoothedLagMs([100, 201])).toBe(151);
+  });
+
+  it('adds lagMs to move messages only, and only once a round trip is known', () => {
+    const move = { type: 'move', from: 'a1', to: 'a2' };
+    expect(withMoveLag(move, 140)).toEqual({ ...move, lagMs: 140 });
+    expect(withMoveLag(move, null)).toBe(move);
+    const resign = { type: 'resign' };
+    expect(withMoveLag(resign, 140)).toBe(resign);
+    expect(withMoveLag('ping', 140)).toBe('ping');
   });
 });

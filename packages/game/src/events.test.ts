@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceClock, createClock, expireClock } from './clocks.js';
+import {
+  advanceClock,
+  createClock,
+  expireClock,
+  lagCreditForMove,
+  nextClockForMove,
+} from './clocks.js';
 import { type GameEvent, replayGameEvents } from './events.js';
 import { DARK_CHESS_SPEC_ID } from './game-specs.js';
 import { correspondenceTimeControl, DAY_MS } from './time-controls.js';
-import type { ClockState } from './types.js';
+import type { ClockState, Move } from './types.js';
+import { variantForId } from './variants.js';
 
 // A clock already armed and ticking for white — the post-first-moves state that
 // pause/expire/advance mechanics operate on. createClock now starts frozen
@@ -800,4 +807,107 @@ test('replays a spec-first room-created event (variant-tenant logs omit variant/
   assert.equal(projection.state.status.type, 'playing');
   assert.equal(projection.state.board.e4?.role, 'pawn');
   assert.equal(projection.timeControl?.daysPerMove, 1);
+});
+
+// ── Lag compensation (#1411) ────────────────────────────────────────────────
+
+type LagMove = { at: number; color: 'white' | 'black'; move: Move; reportedLagMs?: unknown };
+
+const LAG_GAME: LagMove[] = [
+  { at: 10, color: 'white', move: { from: 'e2', to: 'e4' }, reportedLagMs: 300 },
+  { at: 20, color: 'black', move: { from: 'e7', to: 'e5' } },
+  { at: 5_020, color: 'white', move: { from: 'g1', to: 'f3' }, reportedLagMs: 300 },
+  { at: 8_020, color: 'black', move: { from: 'b8', to: 'c6' } },
+  { at: 15_020, color: 'white', move: { from: 'f1', to: 'c4' }, reportedLagMs: 10_000 },
+  { at: 16_020, color: 'black', move: { from: 'g8', to: 'f6' }, reportedLagMs: 'lots' },
+];
+
+// The live server's path: credit from the reported lag, stored on the event
+// beside the clock it produced.
+function liveLagEvents(roomId: string, moves: LagMove[]): GameEvent[] {
+  const events: GameEvent[] = [
+    { type: 'room-created', at: 1, roomId, variant: 'chess' },
+    { type: 'clock-started', at: 4, roomId, clock: createClock(4, 60_000, 0) },
+  ];
+  for (const { at, color, move, reportedLagMs } of moves) {
+    const before = replayGameEvents(events);
+    const clock = before.state.clock;
+    const lagCreditMs = lagCreditForMove(clock, color, at, reportedLagMs);
+    const nextState = variantForId('chess').applyMove(before.state, move);
+    const nextClock = nextClockForMove(
+      clock,
+      at,
+      color,
+      before.state.moveNumber,
+      nextState.status,
+      'live',
+      lagCreditMs,
+    );
+    events.push({
+      type: 'move-played',
+      at,
+      roomId,
+      color,
+      move,
+      clock: nextClock,
+      ...(lagCreditMs !== undefined ? { lagCreditMs } : {}),
+    });
+  }
+  return events;
+}
+
+const withoutClocks = (events: GameEvent[]): GameEvent[] =>
+  events.map((event) => {
+    if (event.type !== 'move-played') return event;
+    const { clock: _clock, ...rest } = event;
+    return rest;
+  });
+
+test('lag compensation: replaying the stored credits gives the live clock', () => {
+  const live = liveLagEvents('lag-room', LAG_GAME);
+  const credits = live.flatMap((event) =>
+    event.type === 'move-played' ? [event.lagCreditMs ?? null] : [],
+  );
+  // Pregame plies tick nothing, so nothing to credit; the forged 10 s gets the
+  // 1 s cap; a string lag is no lag.
+  assert.deepEqual(credits, [null, null, 300, null, 1_000, null]);
+
+  const liveClock = replayGameEvents(live).state.clock;
+  const replayed = replayGameEvents(withoutClocks(live)).state.clock;
+  assert.deepEqual(replayed, liveClock);
+  // White: 5000 - 300 and 7000 - 1000 charged. Black: 3000 and 1000.
+  assert.equal(replayed?.remainingMs.white, 60_000 - 4_700 - 6_000);
+  assert.equal(replayed?.remainingMs.black, 60_000 - 3_000 - 1_000);
+  assert.deepEqual(replayed?.lagQuotaMs, { white: 700 });
+});
+
+test('lag compensation: a forged credit in the event log is re-clamped on replay', () => {
+  const live = liveLagEvents('lag-forged-room', LAG_GAME);
+  const forged = withoutClocks(live).map((event) =>
+    event.type === 'move-played' && event.lagCreditMs !== undefined
+      ? { ...event, lagCreditMs: 60_000 }
+      : event,
+  );
+  const clock = replayGameEvents(forged).state.clock;
+  // 60 s claimed twice: the cap pays 1000 (quota 1000 -> 500), then the quota 500.
+  assert.equal(clock?.remainingMs.white, 60_000 - 4_000 - 6_500);
+  assert.deepEqual(clock?.lagQuotaMs, { white: 500 });
+});
+
+test('lag compensation: events without lagCreditMs replay exactly as before', () => {
+  const legacy = withoutClocks(
+    liveLagEvents(
+      'lag-legacy-room',
+      LAG_GAME.map(({ reportedLagMs: _lag, ...move }) => move),
+    ),
+  );
+  assert.ok(legacy.every((event) => !('lagCreditMs' in event)));
+  const clock = replayGameEvents(legacy).state.clock;
+  assert.deepEqual(clock, {
+    activeColor: 'white',
+    incrementMs: 0,
+    initialMs: 60_000,
+    remainingMs: { white: 60_000 - 5_000 - 7_000, black: 60_000 - 3_000 - 1_000 },
+    runningSince: 16_020,
+  });
 });

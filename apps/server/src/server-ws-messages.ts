@@ -26,6 +26,9 @@ export type ClientMessage = {
   token?: string;
   at?: number;
   rttMs?: number;
+  /** On a move: the client's smoothed round trip, for lag compensation (#1411).
+   *  Unvalidated; lagCreditForMove treats anything unusable as no lag. */
+  lagMs?: unknown;
 };
 
 // Known client->server message types. Anything outside this set increments
