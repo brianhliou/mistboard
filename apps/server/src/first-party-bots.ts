@@ -304,7 +304,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     }),
   ),
   // Go 9x9 (migration 229): one bot per level, named as its live seats read.
-  // Levels 1-3 are our own search, 4-8 ask KataGo (packages/game go-katago.ts).
+  // Every level asks KataGo (packages/game go-katago.ts, migration 235).
   ...GO_BOT_LEVELS.map(
     (level): FirstPartyBotProfile => ({
       id: goBotEngineId(level),

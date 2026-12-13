@@ -2,9 +2,10 @@
  * The bot seat at a Go table (#1231), and the dead-stone read at a table
  * between two people.
  *
- * Levels 1 to 3 are chooseGoMove in @mistboard/game, run on a worker thread
- * (go-bot-search-worker.ts) so the event loop never waits on a search; levels
- * 4 to 8 are KataGo only (go-katago-engine.ts) and fail closed: a level KataGo
+ * Every level on an empty 9x9 start is KataGo only (go-katago-engine.ts);
+ * other positions are chooseGoMove in @mistboard/game, run on a worker thread
+ * (go-bot-search-worker.ts) so the event loop never waits on a search. KataGo
+ * fails closed: a level KataGo
  * cannot play ends the game as an engine failure (goKatagoFailureEvent), never
  * with a weaker move. Each search is sized from the bot's own clock
  * (goBotMoveBudget), so a short game never flags. This module owns when the bot acts and what it does in scoring: it accepts a

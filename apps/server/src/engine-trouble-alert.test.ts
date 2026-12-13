@@ -196,16 +196,17 @@ test('Go: KataGo failing to read dead stones emails, and the estimate stands', a
   assert.match(mail.emails[0]!.text, /go_dead/);
 });
 
-test('Go: the simpler bot failing too emails, and the bot still moves', async (t) => {
+test('Go: level 1 is KataGo too, so without KataGo the simpler search is never asked', async (t) => {
   const mail = inbox(t);
-  t.mock.method(goBotSearchWorker, 'search', async () => {
-    throw new Error('planted: the search worker crashed');
+  const search = t.mock.method(goBotSearchWorker, 'search', async () => {
+    throw new Error('planted: the TypeScript search must not run');
   });
-  const { room, events, ctx } = botRoom(goTenant, 'go_simple', goBotEngineId(1), 'black', 'white');
+  const { room, events, ctx } = botRoom(goTenant, 'go_level1', goBotEngineId(1), 'black', 'white');
   scheduleGoBotMove(ctx, room);
   await mail.settled(1);
-  assert.match(mail.emails[0]!.text, /go_bot_search_fallback/);
-  assert.equal(events.at(-1)?.type, 'move-played');
+  assert.match(mail.emails[0]!.text, /go_katago_failed_closed/);
+  assert.equal(search.mock.callCount(), 0);
+  assert.equal(events.at(-1)?.type, 'game-aborted');
 });
 
 test('a bot turn that throws emails that the bot may be stuck', async (t) => {

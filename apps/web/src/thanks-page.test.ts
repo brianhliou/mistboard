@@ -49,8 +49,11 @@ describe('thanks page', () => {
     vi.stubEnv('VITE_GO_ENABLED', 'true');
     const row = buildThanks('en').querySelector('[data-engine="katago-go"]');
     expect(row?.querySelector('a[href="https://github.com/lightvector/KataGo"]')).not.toBeNull();
-    // Levels 1 to 3 are Mistboard's own search.
+    // KataGo plays every level.
     expect(enabledEngineCredits().find((credit) => credit.id === 'katago-go')?.botIds).toEqual([
+      'go-bot-level-1',
+      'go-bot-level-2',
+      'go-bot-level-3',
       'go-bot-level-4',
       'go-bot-level-5',
       'go-bot-level-6',

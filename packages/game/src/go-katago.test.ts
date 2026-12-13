@@ -126,7 +126,7 @@ test('every level sets every search key, and a human level every Human SL key', 
       `level ${level}`,
     );
   }
-  assert.deepEqual(Object.keys(GO_KATAGO_LEVELS), ['4', '5', '6', '7', '8']);
+  assert.deepEqual(Object.keys(GO_KATAGO_LEVELS), ['1', '2', '3', '4', '5', '6', '7', '8']);
 });
 
 test('no KataGo level plays a random move', () => {
@@ -152,6 +152,21 @@ test('levels 4 and 5 imitate human ranks, weakest first; 6 to 8 search the large
     return spec.params.maxVisits;
   });
   assert.ok(visits[0]! < visits[1]! && visits[1]! < visits[2]!);
+});
+
+test('levels 1 to 3 are the 20k rank, each flattened less than the one below', () => {
+  const temperatures = ([1, 2, 3] as const).map((level) => {
+    const spec = GO_KATAGO_LEVELS[level];
+    assert.equal(spec?.net, 'human', `level ${level}`);
+    assert.equal(spec.human?.profile, 'preaz_20k', `level ${level}`);
+    // Every move of the human policy is flattened, not only the rare ones.
+    assert.equal(spec.params.chosenMoveTemperatureOnlyBelowProb, 1, `level ${level}`);
+    assert.equal(spec.params.chosenMoveTemperatureEarly, spec.params.chosenMoveTemperature);
+    return spec.params.chosenMoveTemperature;
+  });
+  assert.ok(temperatures[0]! > temperatures[1]! && temperatures[1]! > temperatures[2]!);
+  // Level 4 keeps KataGo's human example temperatures.
+  assert.equal(GO_KATAGO_LEVELS[4]?.params.chosenMoveTemperatureOnlyBelowProb, 0.01);
 });
 
 test('only real preaz ranks are human profiles', () => {
@@ -208,7 +223,7 @@ test('a non-human level keeps its temperature after a pass', () => {
 
 test('a KataGo level plays only its own net: without it the server cannot play the level', () => {
   const nets = (...list: GoKatagoNet[]) => new Set<GoKatagoNet>(list);
-  for (const level of [4, 5] as const) {
+  for (const level of [1, 2, 3, 4, 5] as const) {
     assert.equal(
       goKatagoServedSpec(level, nets('human', 'small', 'large')),
       GO_KATAGO_LEVELS[level],
@@ -221,10 +236,9 @@ test('a KataGo level plays only its own net: without it the server cannot play t
   assert.equal(goKatagoServedSpec(6, nets('human', 'small')), null);
   assert.equal(goKatagoServedSpec(7, nets('human', 'small')), null);
   assert.equal(goKatagoServedSpec(8, nets('large')), GO_KATAGO_LEVELS[8]);
-  assert.equal(goKatagoServedSpec(3, nets('human', 'small', 'large')), null);
   assert.deepEqual(
     ([1, 2, 3, 4, 5, 6, 7, 8] as const).filter((level) => goKatagoPlaysLevel(level)),
-    [4, 5, 6, 7, 8],
+    [1, 2, 3, 4, 5, 6, 7, 8],
   );
 });
 

@@ -110,13 +110,13 @@ const ENGINE_CREDITS: readonly EngineCredit[] = [
     enabled: gomokuEnabled,
   },
   {
-    // Levels 1 to 3 are our own search (go-bot.ts), so they stay off this list.
+    // KataGo plays every level (decided 2026-12-13).
     id: 'katago-go',
     engine: 'KataGo',
     authors: [{ name: 'thanks.katagoAuthor', href: KATAGO_REPO_URL }],
     body: 'thanks.katagoGoBody',
     gameSpecIds: ['go'],
-    botIds: levels('go-bot-level-', 8).slice(3),
+    botIds: levels('go-bot-level-', 8),
     href: KATAGO_REPO_URL,
     enabled: goEnabled,
   },

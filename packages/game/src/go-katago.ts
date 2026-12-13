@@ -1,9 +1,9 @@
-// KataGo for the upper Go 9x9 levels (#1231): the level table and the GTP
+// KataGo for the Go 9x9 levels (#1231): the level table and the GTP
 // dialect, kept beside the kernel so the live bot (apps/server) and the ladder
 // script (scripts/go-katago-ladder.ts) speak it the same way: the engine we
 // rated is the engine we serve.
 //
-// Levels 1 to 3 stay the TypeScript bot. Levels 4 to 8 are KataGo only, and
+// Levels 1 to 8 on an empty 9x9 start are KataGo only, and
 // fail closed (decided 2026-12-13): a server without the level's net, or a
 // KataGo move that fails, ends the game as an engine failure, never a weaker
 // stand-in. GTP coordinates are the kernel's own (columns A-T without I, rows
@@ -114,28 +114,56 @@ export const goKatagoLooseSpec = (temperature: number): GoKatagoLevelSpec => ({
  * Temperatures as in KataGo's gtp_human5k_example.cfg: they only damp moves the human
  * policy gives under 1%, so the common human moves keep their human odds and
  * the rare stray ones mostly go. After the opponent passes the main net plays
- * sharp (GO_KATAGO_HUMAN_AFTER_PASS). */
-export const goKatagoHumanSpec = (profile: GoKatagoHumanProfile): GoKatagoLevelSpec => ({
+ * sharp (GO_KATAGO_HUMAN_AFTER_PASS).
+ *
+ * With `temperature` every move of the human policy is flattened by it (no
+ * 1% threshold): the weakest levels, where the ranks below 12k sit too close
+ * together on 9x9 to step by rank alone. */
+export const goKatagoHumanSpec = (
+  profile: GoKatagoHumanProfile,
+  temperature?: number,
+): GoKatagoLevelSpec => ({
   net: 'human',
   human: { profile },
-  params: {
-    maxVisits: 32,
-    chosenMoveTemperature: 0.7,
-    chosenMoveTemperatureEarly: 0.85,
-    chosenMovePrune: 0,
-    chosenMoveTemperatureOnlyBelowProb: 0.01,
-  },
+  params:
+    temperature === undefined
+      ? {
+          maxVisits: 32,
+          chosenMoveTemperature: 0.7,
+          chosenMoveTemperatureEarly: 0.85,
+          chosenMovePrune: 0,
+          chosenMoveTemperatureOnlyBelowProb: 0.01,
+        }
+      : {
+          maxVisits: 32,
+          chosenMoveTemperature: temperature,
+          chosenMoveTemperatureEarly: temperature,
+          chosenMovePrune: 0,
+          chosenMoveTemperatureOnlyBelowProb: 1,
+        },
   randomMove: 0,
 });
 
 /**
+ * 1 to 3 are the Human SL 20k rank, its policy flattened by a temperature
+ * that falls level by level (decided 2026-12-13: Go is KataGo from 1 to 8).
+ * Below 12k the ranks sit too close together on 9x9 to step by rank: 12k beat
+ * 15k 23-6-1, 15k beat 18k 20-8-2, 18k beat 20k 20-9-1. go-katago-ladder.ts,
+ * 30 games each, score with a Wilson 95% interval, 2026-12-13:
+ *   1 (2.5) beat a random mover 26-4-0   87% [70, 95]
+ *   2 (1.5) beat 1              27-3-0   90% [74, 97]
+ *   3 (1.0) beat 2              22-7-1   75% [57, 87]
+ *   4 beat 3                    27-3-0   90% [74, 97]
+ * Tried and dropped: 3 as 20k at the default temperatures beat 2 29-1-0 but
+ * lost to 4 21-5-4, a wider step below and a narrower one above.
+ *
  * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
  * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. Chosen for
  * even steps on the way up to 8, which is kept as strong as it was: the whole
  * span is too wide for five steps of 75 to 80%, so each is about 85 to 95%.
  * go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones read
  * by KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
- *   4 beat TypeScript level 3  63-7-0 of 70, two runs (34-6 and 29-1)
+ *   4 beat the retired TypeScript level 3  63-7-0 of 70, two runs (34-6 and 29-1)
  *   5 beat 4                   28-1-1 of 30
  *   6 beat 5                   38-2-0 of 40 (+512 [+282, +741])
  *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
@@ -144,6 +172,9 @@ export const goKatagoHumanSpec = (profile: GoKatagoHumanProfile): GoKatagoLevelS
  * 39-0-1 of 40; as 6, the 3d rank lost to 7 at 12 visits 36-0-4.
  */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
+  1: goKatagoHumanSpec('preaz_20k', 2.5),
+  2: goKatagoHumanSpec('preaz_20k', 1.5),
+  3: goKatagoHumanSpec('preaz_20k', 1),
   4: goKatagoHumanSpec('preaz_12k'),
   5: goKatagoHumanSpec('preaz_4k'),
   6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
@@ -155,7 +186,9 @@ export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {
   return GO_KATAGO_LEVELS[level] ?? null;
 }
 
-/** True for a level only KataGo plays: there is no TypeScript stand-in for it. */
+/** True for a level only KataGo plays: there is no TypeScript stand-in for it.
+ * Every level since 2026-12-13; the TypeScript search keeps only the positions
+ * KataGo is not asked (goKatagoEligible). */
 export function goKatagoPlaysLevel(level: GoBotLevel): boolean {
   return GO_KATAGO_LEVELS[level] !== undefined;
 }

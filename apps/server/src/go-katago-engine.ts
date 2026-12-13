@@ -1,6 +1,6 @@
-// KataGo for Go 9x9 levels 4 to 8 (#1231), local use behind env paths.
+// KataGo for Go 9x9 levels 1 to 8 (#1231), local use behind env paths.
 //
-// Levels 1 to 3 are the TypeScript bot. Levels 4 to 8 are KataGo only and fail
+// Every level on an empty 9x9 start is KataGo only and fails
 // closed (decided 2026-12-13): without MISTBOARD_KATAGO_PATH and the level's
 // net, or when KataGo cannot answer a move after one retry, searchGoBotMove
 // throws GoKatagoUnavailableError and server-go-bots.ts ends the game as an
@@ -695,8 +695,8 @@ export class GoKatagoUnavailableError extends Error {
 }
 
 /**
- * The bot's move. Levels 1 to 3, and a position KataGo cannot play (not 9x9 or
- * a set-up start), are the TypeScript search worker. Levels 4 to 8 are KataGo
+ * The bot's move. A position KataGo cannot play (not 9x9 or a set-up start)
+ * is the TypeScript search worker. Every level of an empty 9x9 start is KataGo
  * only: with no provider or no net for the level, or when the move fails and
  * its one retry does too (the retry runs only when at least
  * GO_KATAGO_RETRY_MIN_MS of `limitMs` is left), it throws

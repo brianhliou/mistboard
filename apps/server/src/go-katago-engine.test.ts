@@ -351,10 +351,10 @@ test("warming starts only the level's own process, and a failed start is not thr
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
   await warmGoKatago(1, provider);
-  assert.deepEqual(fake.nets, [], 'levels 1 to 3 need no process');
+  assert.deepEqual(fake.nets, ['human'], 'level 1 starts only the human net');
   await warmGoKatago(4, provider);
   await warmGoKatago(5, provider);
-  assert.deepEqual(fake.nets, ['human']);
+  assert.deepEqual(fake.nets, ['human'], 'levels 1 to 5 share it');
   await searchGoBotMove(empty(), { level: 4, seed: 0, timeMs: 1_000 }, { provider });
   assert.equal(fake.spawns, 1, 'the first human move finds it running');
   provider.close();
@@ -686,18 +686,11 @@ test("a trial spec's random move is drawn without asking the engine", async () =
   provider.close();
 });
 
-test('levels 1-3 and a set-up position stay TypeScript; a level with no net fails closed', async () => {
+test('only a set-up position stays TypeScript; a level with no net fails closed', async () => {
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small']), fake.spawner);
   const ts = fakeSearch();
-  for (const level of [1, 2, 3] as const) {
-    await searchGoBotMove(
-      empty(),
-      { level, seed: 0, timeMs: 500 },
-      { provider, search: ts.search },
-    );
-  }
-  for (const level of [7, 8] as const) {
+  for (const level of [1, 2, 3, 7, 8] as const) {
     await assert.rejects(
       searchGoBotMove(empty(), { level, seed: 0, timeMs: 500 }, { provider, search: ts.search }),
       failedClosed(/no net/),
@@ -705,30 +698,23 @@ test('levels 1-3 and a set-up position stay TypeScript; a level with no net fail
   }
   const handicap = { ...empty(), root: empty().root.replace(/^9/, '4B4') };
   assert.notEqual(handicap.root, empty().root);
-  await searchGoBotMove(
-    handicap,
-    { level: 6, seed: 0, timeMs: 500 },
-    { provider, search: ts.search },
-  );
-  assert.equal(ts.calls.length, 4);
+  for (const level of [1, 6] as const) {
+    await searchGoBotMove(
+      handicap,
+      { level, seed: 0, timeMs: 500 },
+      { provider, search: ts.search },
+    );
+  }
+  assert.equal(ts.calls.length, 2);
   assert.equal(fake.spawns, 0);
 });
 
-test('with no env set nothing spawns: 1-3 are the TypeScript search, unchanged, and 4-8 fail closed', async () => {
+test('with no env set nothing spawns: every level fails closed, and a set-up start is the TypeScript search, unchanged', async () => {
   assert.equal(resolveGoKatagoConfig({}), null);
   assert.equal(resolveGoKatagoConfig({ MISTBOARD_KATAGO_NET_SMALL: '/n.gz' }), null);
   assert.equal(resolveGoKatagoConfig({ MISTBOARD_KATAGO_PATH: '/bin/katago' }), null);
   const ts = fakeSearch();
-  for (const level of [1, 2, 3] as const) {
-    const state = play(empty(), 'E5');
-    const options = { level, seed: 11, timeMs: 2_000 };
-    const decision = await searchGoBotMove(state, options, { provider: null, search: ts.search });
-    // The very decision, resign included, from the very arguments.
-    assert.equal(decision, tsDecision);
-    assert.equal(ts.calls.at(-1)?.state, state);
-    assert.equal(ts.calls.at(-1)?.options, options);
-  }
-  for (const level of [4, 5, 6, 7, 8] as const) {
+  for (const level of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
     await assert.rejects(
       searchGoBotMove(
         play(empty(), 'E5'),
@@ -738,7 +724,14 @@ test('with no env set nothing spawns: 1-3 are the TypeScript search, unchanged, 
       failedClosed(/no binary or nets/),
     );
   }
-  assert.equal(ts.calls.length, 3);
+  assert.equal(ts.calls.length, 0);
+  const handicap = { ...empty(), root: empty().root.replace(/^9/, '4B4') };
+  const options = { level: 2 as const, seed: 11, timeMs: 2_000 };
+  const decision = await searchGoBotMove(handicap, options, { provider: null, search: ts.search });
+  // The very decision, resign included, from the very arguments.
+  assert.equal(decision, tsDecision);
+  assert.equal(ts.calls.at(-1)?.state, handicap);
+  assert.equal(ts.calls.at(-1)?.options, options);
 });
 
 test('env paths resolve only when they exist', () => {
