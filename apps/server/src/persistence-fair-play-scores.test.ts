@@ -118,10 +118,12 @@ definePersistenceTests('fair-play scores', () => {
     });
     // The game's own score is never its baseline.
     assert.deepEqual(await loadFairPlayBaseline(seat), []);
-    assert.deepEqual(
-      await loadFairPlayBaseline({ ...seat, gameId: 'later', endedAt: new Date() }),
-      [250],
-    );
+    const later = { ...seat, gameId: 'later', endedAt: new Date() };
+    assert.deepEqual(await loadFairPlayBaseline(later), [{ medianMs: 250, timedMoves: 30 }]);
+    // A game too short to be scored itself never feeds a baseline.
+    await db.query(`UPDATE fair_play_game_scores SET timed_moves = 12 WHERE game_id = 'fps_a'`);
+    assert.deepEqual(await loadFairPlayBaseline(later), []);
+    await db.query(`UPDATE fair_play_game_scores SET timed_moves = 30 WHERE game_id = 'fps_a'`);
 
     const [queued] = await listQueuedFairPlayScores(10);
     assert.equal(queued!.gameId, 'fps_a');

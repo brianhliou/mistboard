@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  FAIR_PLAY_DEFAULT_LINES,
+  fairPlayLinesFor,
   fairPlaySignalsOver,
   isFairPlayFlagged,
   passesTimingScreen,
@@ -50,6 +52,8 @@ const humanMoves = game({
  * (no premove), against the same player's usual ~2.5 s. */
 const relayedMoves = game({ time: (i) => 240 + ((i * 7) % 25), forced: (i) => i % 9 === 4 });
 const usualMedians = [2600, 2900, 2300, 3100, 2500, 2700];
+/** The same player's earlier games, each long enough to be scored itself. */
+const usualBaseline = usualMedians.map((medianMs) => ({ medianMs, timedMoves: 40 }));
 
 /** Analysis where the player's move is the engine's first choice `share` of
  * the time; every position level, so nothing is skipped as decided. */
@@ -93,7 +97,7 @@ function score(moves: readonly FairPlayMove[], engineShare: number, variant = 'x
     timeClass: 'blitz',
     color: 'red',
     moves,
-    baselineMedians: usualMedians,
+    baseline: usualBaseline,
   });
   const engine = scoreFairPlayEngine(summaryGame(moves, engineShare, variant));
   const signals = { ...timing.signals, ...(engine ? { engineAgreement: engine } : {}) };
@@ -133,7 +137,7 @@ test('one signal alone never flags', () => {
     timeClass: 'bullet',
     color: 'red',
     moves: game({ time: (i) => [150, 300, 200, 2400, 350, 4100, 180, 900][i % 8]! }),
-    baselineMedians: [],
+    baseline: [],
   }).signals;
   assert.equal(quick.fastReplies!.over, true);
   assert.equal(quick.flatTimes!.over, false);
@@ -154,7 +158,7 @@ test('a correspondence game and a short game give no timing figures', () => {
     timeClass: 'correspondence',
     color: 'red',
     moves: relayedMoves,
-    baselineMedians: usualMedians,
+    baseline: usualBaseline,
   });
   assert.equal(correspondence.timedMoves, 0);
   assert.equal(fairPlaySignalsOver(correspondence.signals), 0);
@@ -163,7 +167,60 @@ test('a correspondence game and a short game give no timing figures', () => {
     timeClass: 'blitz',
     color: 'red',
     moves: relayedMoves.slice(0, 30),
-    baselineMedians: usualMedians,
+    baseline: usualBaseline,
   });
   assert.equal(fairPlaySignalsOver(short.signals), 0);
+});
+
+function timingFor(variant: string, time: (i: number) => number, baseline = usualBaseline) {
+  return scoreFairPlayTiming({
+    variant,
+    timeClass: 'blitz',
+    color: 'red',
+    moves: game({ time, forced: (i) => i % 9 === 4 }),
+    baseline,
+  });
+}
+
+test('the spread line is set per variant from the rehearsal, lower than the default only', () => {
+  assert.equal(fairPlayLinesFor('xiangqi').flatCv, 0.25);
+  assert.equal(fairPlayLinesFor('dark-chess').flatCv, 0.2);
+  assert.equal(fairPlayLinesFor('jungle').flatCv, 0.15);
+  // Too few seats in the rehearsal to set one.
+  assert.equal(fairPlayLinesFor('crazyhouse-xiangqi').flatCv, FAIR_PLAY_DEFAULT_LINES.flatCv);
+  assert.equal(fairPlayLinesFor('banqi').flatCv, 0.35);
+});
+
+test('a Jungle seat at a spread of 0.37 stays under the line; a flat one crosses', () => {
+  // Alternating 1.26 s and 2.74 s: mean 2 s, spread about 0.37, as Jungle's
+  // median seat in the rehearsal.
+  const even = timingFor('jungle', (i) => (i % 2 ? 2740 : 1260)).signals.flatTimes!;
+  assert.ok(even.value! > 0.35 && even.value! < 0.4, String(even.value));
+  assert.equal(even.over, false);
+  // It is above xiangqi's 0.25 line too.
+  assert.equal(timingFor('xiangqi', (i) => (i % 2 ? 2740 : 1260)).signals.flatTimes!.over, false);
+  // PLANTED: a relay with steady 1.9 to 2.1 s lookups.
+  const flat = timingFor('jungle', (i) => 1900 + ((i * 37) % 200)).signals.flatTimes!;
+  assert.ok(flat.value! < 0.15, String(flat.value));
+  assert.equal(flat.over, true);
+});
+
+test('a thin baseline never fires the time-against-usual signal', () => {
+  const fast = (i: number) => 240 + ((i * 7) % 25);
+  const of = (games: number, timedMoves: number) =>
+    usualMedians.slice(0, games).map((medianMs) => ({ medianMs, timedMoves }));
+  // Crazyhouse xiangqi in the rehearsal: earlier games of 2 to 17 timed moves.
+  const short = timingFor('crazyhouse-xiangqi', fast, of(6, 12)).signals.fastVsBaseline!;
+  assert.equal(short.value, null);
+  assert.equal(short.over, false);
+  assert.equal(short.samples, 0);
+  // Five scoreable games, but only 100 timed moves between them.
+  const few = timingFor('crazyhouse-xiangqi', fast, of(5, 20)).signals.fastVsBaseline!;
+  assert.equal(few.value, null);
+  assert.equal(few.over, false);
+  // Short games mixed in are left out, not averaged in.
+  const mixed = [...of(6, 30), { medianMs: 100, timedMoves: 8 }];
+  const full = timingFor('crazyhouse-xiangqi', fast, mixed).signals.fastVsBaseline!;
+  assert.equal(full.samples, 6);
+  assert.equal(full.over, true, 'a full baseline still catches the planted relay');
 });

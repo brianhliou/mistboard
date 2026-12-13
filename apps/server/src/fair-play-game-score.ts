@@ -16,8 +16,9 @@ import {
   summarizeFairPlayGame,
 } from './fair-play-summary.js';
 
-/** Bumped when a signal or line changes, so old rows can be told apart. */
-export const FAIR_PLAY_SCORER_VERSION = 1;
+/** Bumped when a signal or line changes, so old rows can be told apart.
+ * 2 (2026-12-13): per-variant spread lines and the thin-baseline floor. */
+export const FAIR_PLAY_SCORER_VERSION = 2;
 
 /** The first plies are book or habit, not thought. */
 const OPENING_PLIES = 10;
@@ -25,9 +26,34 @@ const OPENING_PLIES = 10;
 /** A seat's timing is read only from this many counted moves. */
 export const FAIR_PLAY_MIN_TIMED_MOVES = 20;
 
-/** A player's own baseline needs this many earlier scored games in the same
- * variant and pace. */
+/** A player's own baseline needs this many earlier games in the same variant
+ * and pace, each long enough to be scored itself (FAIR_PLAY_MIN_TIMED_MOVES)... */
 export const FAIR_PLAY_MIN_BASELINE_GAMES = 5;
+
+/** ...and this many timed moves across them. The 30-day rehearsal (2026-12-13)
+ * crossed fastVsBaseline on all 3 crazyhouse xiangqi seats it scored, and on its
+ * one dark chess and one gomoku crossing, all one account's, all from baselines
+ * of short games (1 to 17 timed moves each, lost or resigned early; the 30+0
+ * crazyhouse seats leaned on 60+1 games that share its bullet class), with at
+ * most two games of 20+ timed moves among them. The median of a handful of
+ * opening moves is not how the player usually thinks. */
+export const FAIR_PLAY_MIN_BASELINE_TIMED_MOVES = 150;
+
+/** One earlier game in a player's baseline. */
+export type FairPlayBaselineGame = { medianMs: number; timedMoves: number };
+
+/** The earlier games a baseline may use, or none when they are too thin to say
+ * how the player usually thinks. */
+export function usableFairPlayBaseline(
+  games: readonly FairPlayBaselineGame[],
+): FairPlayBaselineGame[] {
+  const usable = games.filter((game) => game.timedMoves >= FAIR_PLAY_MIN_TIMED_MOVES);
+  const moves = usable.reduce((sum, game) => sum + game.timedMoves, 0);
+  return usable.length >= FAIR_PLAY_MIN_BASELINE_GAMES &&
+    moves >= FAIR_PLAY_MIN_BASELINE_TIMED_MOVES
+    ? usable
+    : [];
+}
 
 /** Flagged takes this many signals over their lines. */
 export const FAIR_PLAY_FLAG_SIGNALS = 2;
@@ -70,9 +96,30 @@ export const FAIR_PLAY_DEFAULT_LINES: FairPlayLines = {
 };
 
 /** Per-variant lines. A one-click move (placing a stone, flipping a piece) is
- * faster by hand, and five-in-a-row play is mostly obvious blocks. */
+ * faster by hand, and five-in-a-row play is mostly obvious blocks.
+ *
+ * flatCv per variant (set 2026-12-13 from the 30-day prod rehearsal of scored
+ * bot game seats, docs-private/fair-play/rehearsal-2026-12-13.md): the highest
+ * line on a 0.05 step at or under which at most 5% of the variant's seats fell,
+ * never above the 0.35 default. Only variants with 15 or more scored seats get
+ * one; at 15 seats one seat is 6.7%, so there the rule means "below every seat
+ * seen". Lines only move down here; raising one for reach waits for stage 2.
+ * - xiangqi 0.25: 92 seats, 8 (8.7%) at or under 0.35; the lowest 0.164, the
+ *   next ones 0.286 to 0.34, mostly 30+0 bullet. At 0.25, at most 2 (2.2%).
+ * - dark-chess 0.2: 18 seats, 2 (11.1%) under 0.35, the lowest 0.225. 0 of 18.
+ * - jungle 0.15: 15 seats, 7 (46.7%) under 0.35, median 0.379, the lowest
+ *   0.201. Jungle is naturally even: most moves are one-step walks of similar
+ *   weight. 0 of 15; a relay's constant lookups still sit under it.
+ * - banqi (113 seats, lowest 0.472) and jieqi (129, 2 under 0.35, 1.6%) meet
+ *   the 5% rule at the default.
+ * Too few seats to set one, so 0.35 stays: three-kingdoms-banqi 11,
+ * chinese-checkers 6, jungle-flip 5, gomoku 4, go 3, crazyhouse-xiangqi 3,
+ * duck-xiangqi 2, and dark-xiangqi and ffq-banqi (never replayed before). */
 const ONE_CLICK = { fastReplyMs: 250 };
 export const FAIR_PLAY_VARIANT_LINES: Readonly<Record<string, Partial<FairPlayLines>>> = {
+  xiangqi: { flatCv: 0.25 },
+  'dark-chess': { flatCv: 0.2 },
+  jungle: { flatCv: 0.15 },
   gomoku: { ...ONE_CLICK, topMoveMatch: 0.92 },
   go: ONE_CLICK,
   banqi: ONE_CLICK,
@@ -150,14 +197,15 @@ export function timedSeatMoves(
   );
 }
 
-/** The three timing signals for one seat. `baselineMedians` are the player's
- * own median think times in earlier games of the same variant and pace. */
+/** The three timing signals for one seat. `baseline` is the player's own
+ * earlier games of the same variant and pace (each one's median think time and
+ * timed moves); a thin one (usableFairPlayBaseline) gives no figure. */
 export function scoreFairPlayTiming(input: {
   variant: string;
   timeClass: string | null;
   color: string;
   moves: readonly FairPlayMove[];
-  baselineMedians: readonly number[];
+  baseline: readonly FairPlayBaselineGame[];
 }): FairPlayTiming {
   const lines = fairPlayLinesFor(input.variant);
   const timed = timedSeatMoves(input.moves, input.color, input.timeClass);
@@ -166,16 +214,14 @@ export function scoreFairPlayTiming(input: {
   const enough = times.length >= FAIR_PLAY_MIN_TIMED_MOVES;
   const signals: FairPlaySignals = {};
 
-  const baseline =
-    input.baselineMedians.length >= FAIR_PLAY_MIN_BASELINE_GAMES
-      ? medianOf(input.baselineMedians)
-      : null;
+  const usable = usableFairPlayBaseline(input.baseline);
+  const baseline = usable.length ? medianOf(usable.map((game) => game.medianMs)) : null;
   const ratio = enough && medianMs !== null && baseline ? medianMs / baseline : null;
   signals.fastVsBaseline = signal(
     ratio,
     lines.baselineRatio,
     ratio !== null && ratio <= lines.baselineRatio,
-    input.baselineMedians.length,
+    usable.length,
   );
 
   // Every counted move, forced ones included: a person answers a forced move

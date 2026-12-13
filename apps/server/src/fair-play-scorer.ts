@@ -16,6 +16,7 @@
 
 import {
   FAIR_PLAY_SCORER_VERSION,
+  type FairPlayBaselineGame,
   type FairPlaySignals,
   fairPlaySignalsOver,
   isFairPlayFlagged,
@@ -93,7 +94,7 @@ export type FairPlayScorerDeps = {
     after: FairPlayCursor,
     limit: number,
   ): Promise<{ seats: FairPlayCandidateSeat[]; lastRead: FairPlayCursor | null }>;
-  baseline(seat: FairPlayCandidateSeat): Promise<number[]>;
+  baseline(seat: FairPlayCandidateSeat): Promise<FairPlayBaselineGame[]>;
   upsert(row: FairPlayScoreRow): Promise<void>;
   listQueued(limit: number): Promise<FairPlayQueuedScore[]>;
   engineInput(score: FairPlayQueuedScore): Promise<FairPlaySummaryGame>;
@@ -207,13 +208,15 @@ export function createFairPlayScorer(
     const { seats, lastRead } = await deps.listCandidates(cursor, gamesPerTick);
     let scored = 0;
     for (const seat of seats) {
+      // No moves: an unfinished or unreadable log, or a variant left out of the
+      // timing screen on purpose (seat.excluded says why).
       if (!seat.moves) continue;
       const timing = scoreFairPlayTiming({
         variant: seat.variant,
         timeClass: seat.timeClass,
         color: seat.color,
         moves: seat.moves,
-        baselineMedians: await deps.baseline(seat),
+        baseline: await deps.baseline(seat),
       });
       const screened = passesTimingScreen(timing.signals);
       await deps.upsert({

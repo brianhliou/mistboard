@@ -160,16 +160,28 @@ function scoreSeat(seat, m, baselines) {
     timeClass: seat.timeClass,
     endedAt: seat.endedAt,
   };
+  if (seat.excluded) {
+    return { ...base, skip: 'excluded_variant', excludedReason: seat.excluded, signals: {} };
+  }
   if (!seat.moves) return { ...base, skip: 'replay_failed', signals: {} };
-  // The live scorer's baseline query: newest first, at most 20 earlier games.
+  // The live scorer's baseline query: games of 20+ timed moves only, newest
+  // first, at most 20 of them.
+  const baseline = earlier
+    .filter((game) => game.timedMoves >= m.FAIR_PLAY_MIN_TIMED_MOVES)
+    .slice(-20)
+    .reverse();
   const timing = m.scoreFairPlayTiming({
     variant: seat.variant,
     timeClass: seat.timeClass,
     color: seat.color,
     moves: seat.moves,
-    baselineMedians: earlier.slice(-20).reverse(),
+    baseline,
   });
-  if (timing.medianMs !== null) baselines.set(key, [...earlier, timing.medianMs]);
+  if (timing.medianMs !== null) {
+    baselines.set(key, [...earlier, { medianMs: timing.medianMs, timedMoves: timing.timedMoves }]);
+  }
+  // Earlier games existed, but too few or too short to be a baseline.
+  const thinBaseline = earlier.length > 0 && m.usableFairPlayBaseline(baseline).length === 0;
   const skip =
     seat.timeClass === 'correspondence'
       ? 'correspondence'
@@ -187,6 +199,7 @@ function scoreSeat(seat, m, baselines) {
     medianMs: timing.medianMs,
     timedMoves: timing.timedMoves,
     timingOver,
+    thinBaseline,
     timingFlagged: timingOver >= m.FAIR_PLAY_FLAG_SIGNALS,
     screened: m.passesTimingScreen(timing.signals),
     fullFlagged: m.isFairPlayFlagged(timing.signals),
@@ -249,6 +262,30 @@ export function formatSummary(result, accounts, m) {
         return [variant, list.length, n, pct(n, list.length)];
       }),
     ),
+  );
+  const excluded = [
+    ...groupBy(
+      seats.filter((s) => s.excludedReason),
+      (s) => s.variant,
+    ),
+  ];
+  if (excluded.length) {
+    out.push(
+      '',
+      'Variants left out of the timing screen on purpose:',
+      ...excluded.map(
+        ([variant, list]) => `- ${variant} (${list.length} seats): ${list[0].excludedReason}`,
+      ),
+    );
+  }
+  const thin = scored.filter((s) => s.thinBaseline);
+  out.push(
+    '',
+    `Scored seats whose earlier games were too few or too short for a baseline (no fastVsBaseline figure): ${thin.length}${
+      thin.length
+        ? ` (${[...groupBy(thin, (s) => s.variant)].map(([v, l]) => `${v} ${l.length}`).join(', ')})`
+        : ''
+    }.`,
   );
   if (result.replayErrors.length) {
     out.push(

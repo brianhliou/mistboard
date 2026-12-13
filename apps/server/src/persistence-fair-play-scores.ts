@@ -1,8 +1,16 @@
 // Reads and writes for the stage 1 fair-play scores (migration 236). Admin-only
 // data: the scorer writes it, routes/fair-play-flagged.ts reads it, and nothing
 // a player is served touches it.
-import { fairPlayMovesFromEvents } from './fair-play-game-inputs.js';
-import type { FairPlaySignals } from './fair-play-game-score.js';
+import {
+  FAIR_PLAY_TIMING_EXCLUDED,
+  fairPlayMovesFromEvents,
+  fairPlayTimingMovesFromEvents,
+} from './fair-play-game-inputs.js';
+import {
+  FAIR_PLAY_MIN_TIMED_MOVES,
+  type FairPlayBaselineGame,
+  type FairPlaySignals,
+} from './fair-play-game-score.js';
 import type { FairPlayMove, FairPlaySummaryGame } from './fair-play-summary.js';
 import { getPool } from './persistence-db.js';
 import type { FairPlaySummaryDb } from './persistence-fair-play-summary.js';
@@ -25,6 +33,8 @@ export type FairPlayCandidateSeat = {
   color: string;
   accountId: string;
   moves: FairPlayMove[] | null;
+  /** Set when the variant is left out of the timing screen on purpose. */
+  excluded?: string;
 };
 
 /** Games finished this long ago or more, so a late write has settled. */
@@ -124,7 +134,12 @@ export async function listFairPlayCandidates(
       endedAt: game.ended_at,
       color: row.color,
       accountId: row.subject_id,
-      moves: fairPlayMovesFromEvents(game.variant, logs.get(game.room_id) ?? [], game.room_id),
+      moves: fairPlayTimingMovesFromEvents(
+        game.variant,
+        logs.get(game.room_id) ?? [],
+        game.room_id,
+      ),
+      ...(excludedReason(game.variant) ? { excluded: excludedReason(game.variant) } : {}),
     };
   });
   seats.sort((a, b) => a.endedAt.getTime() - b.endedAt.getTime());
@@ -146,21 +161,36 @@ async function eventLogs(ids: string[], db: FairPlayScoresDb): Promise<Map<strin
   return logs;
 }
 
-/** The player's own median think times in earlier games of this variant and
- * pace, newest first. */
+function excludedReason(variant: string): string | undefined {
+  return FAIR_PLAY_TIMING_EXCLUDED[variant as keyof typeof FAIR_PLAY_TIMING_EXCLUDED];
+}
+
+/** The player's own earlier games of this variant and pace long enough to be
+ * scored (each one's median think time and timed moves), newest first. */
 export async function loadFairPlayBaseline(
   seat: Pick<FairPlayCandidateSeat, 'accountId' | 'variant' | 'timeClass' | 'endedAt' | 'gameId'>,
   db: FairPlayScoresDb = getPool(),
-): Promise<number[]> {
-  const { rows } = await db.query<{ median_ms: number }>(
-    `SELECT median_ms FROM fair_play_game_scores
+): Promise<FairPlayBaselineGame[]> {
+  const { rows } = await db.query<{ median_ms: number; timed_moves: number }>(
+    `SELECT median_ms, timed_moves FROM fair_play_game_scores
      WHERE account_id = $1 AND variant = $2 AND time_class = $3
        AND ended_at < $4 AND game_id <> $5 AND median_ms IS NOT NULL
+       AND timed_moves >= $6
      ORDER BY ended_at DESC
      LIMIT 20`,
-    [seat.accountId, seat.variant, seat.timeClass, seat.endedAt, seat.gameId],
+    [
+      seat.accountId,
+      seat.variant,
+      seat.timeClass,
+      seat.endedAt,
+      seat.gameId,
+      FAIR_PLAY_MIN_TIMED_MOVES,
+    ],
   );
-  return rows.map((row) => row.median_ms);
+  return rows.map((row) => ({
+    medianMs: Number(row.median_ms),
+    timedMoves: Number(row.timed_moves),
+  }));
 }
 
 export type FairPlayScoreRow = {

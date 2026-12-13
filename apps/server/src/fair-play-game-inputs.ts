@@ -17,6 +17,8 @@ import {
   getChineseCheckersLegalMoves,
   getCrazyhouseXiangqiLegalMoves,
   getDuckXiangqiLegalTurns,
+  getFFQBanqiLegalMoves,
+  getLegalMoves as getFogXiangqiLegalMoves,
   getFortressXiangqiLegalMoves,
   getGoLegalMoves,
   getGomokuLegalMoves,
@@ -38,10 +40,12 @@ import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
 import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
+import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiAnalysisKey } from './duck-xiangqi-analysis-pv.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { createMoveTimer } from './fair-play-move-times.js';
 import type { FairPlayMove } from './fair-play-summary.js';
+import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
 import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
@@ -155,6 +159,53 @@ export const FAIR_PLAY_UNCHECKED_GAMES: Partial<Record<GameSpecId, string>> = {
   'dark-xiangqi': 'no stored whole-game analysis',
   'xiangqi-mahjong': 'no stored whole-game analysis',
 };
+
+/** Variants the timing scorer never reads, each with the reason, so their seats
+ * are counted as excluded rather than as failed replays. */
+export const FAIR_PLAY_TIMING_EXCLUDED: Partial<Record<GameSpecId, string>> = {
+  'xiangqi-mahjong':
+    'a turn is draws, discards and claim decisions on hidden tiles, some settled by the server’s claim window, so no move has one think time',
+};
+
+/** Moves for the timing screen only. On top of the engine check's variants it
+ * replays two hidden-information games the engine check cannot read, Fog
+ * xiangqi and FFQ banqi, from the server's own finished log. Only times, counts
+ * of legal replies and move codes come out, and only into the score figures
+ * (a median, a spread, a share); no move, deal or view reaches any payload. */
+export function fairPlayTimingMovesFromEvents(
+  variant: string,
+  events: readonly unknown[],
+  roomId: string,
+): FairPlayMove[] | null {
+  if (FAIR_PLAY_TIMING_EXCLUDED[variant as GameSpecId]) return null;
+  if (variant !== 'dark-xiangqi' && variant !== 'ffq-banqi') {
+    return fairPlayMovesFromEvents(variant, events, roomId);
+  }
+  if (!events.length || isInternalEngineTestLog(events)) return null;
+  try {
+    if (variant === 'dark-xiangqi') {
+      // Fog xiangqi moves are pseudo-legal (no check filter), as the room plays.
+      return tenantMoves(
+        darkXiangqiTenant,
+        events,
+        roomId,
+        getFogXiangqiLegalMoves,
+        (move) => `${move.from}${move.to}`,
+      );
+    }
+    // The deal is server-secret; never replay with a replacement deal.
+    if (!(events[0] as { setup?: unknown }).setup) return null;
+    return tenantMoves(
+      ffqBanqiTenant,
+      events,
+      roomId,
+      getFFQBanqiLegalMoves,
+      (move) => `${move.from}-${move.to}`,
+    );
+  } catch {
+    return null;
+  }
+}
 
 /** No analysis, unfinished logs and incompatible old rules remain visible as
  * missing/unavailable games. Never substitute another variant or run an engine. */

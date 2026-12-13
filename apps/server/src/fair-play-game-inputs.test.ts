@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CHINESE_CHECKERS_DEFAULT_RULES,
+  createFFQBanqiSetup,
   createInitialJungleState,
   createThreeKingdomsBanqiSetup,
   formatChineseCheckersMove,
@@ -14,7 +15,12 @@ import {
   STANDARD_JIEQI_DEAL,
   STANDARD_JUNGLE_FLIP_DEAL,
 } from '@mistboard/game';
-import { FAIR_PLAY_UNCHECKED_GAMES, fairPlayMovesFromEvents } from './fair-play-game-inputs.js';
+import {
+  FAIR_PLAY_TIMING_EXCLUDED,
+  FAIR_PLAY_UNCHECKED_GAMES,
+  fairPlayMovesFromEvents,
+  fairPlayTimingMovesFromEvents,
+} from './fair-play-game-inputs.js';
 import { fairPlayPositiveColor, summarizeFairPlayAccount } from './fair-play-summary.js';
 
 const roomId = 'fp_game';
@@ -289,4 +295,59 @@ test('Jieqi dark-captured and never-revealed identities cannot affect the entire
     payloads[0]!,
     /"(?:deal|setup|board|moves|legalMoves|pv|best)":|horse|elephant/,
   );
+});
+
+test('the timing screen replays Fog xiangqi and FFQ banqi, and the engine check still does not', () => {
+  const deal = createFFQBanqiSetup(() => 0.37);
+  const cases = [
+    {
+      variant: 'dark-xiangqi',
+      log: events('dark-xiangqi', { from: 'h3', to: 'e3' }),
+      code: 'h3e3',
+    },
+    { variant: 'ffq-banqi', log: events('ffq-banqi', { from: 5, to: 5 }, deal), code: '5-5' },
+  ];
+  for (const c of cases) {
+    const moves = fairPlayTimingMovesFromEvents(c.variant, c.log, roomId);
+    assert.ok(moves, c.variant);
+    assert.equal(moves.length, 1, c.variant);
+    assert.equal(moves[0]!.uci, c.code, c.variant);
+    assert.ok(moves[0]!.legalMoves.includes(c.code), c.variant);
+    assert.ok(moves[0]!.legalMoves.length > 1, c.variant);
+    // No stored analysis in this dialect: the engine check keeps saying no.
+    assert.equal(fairPlayMovesFromEvents(c.variant, c.log, roomId), null, c.variant);
+  }
+  // Without its stored deal an FFQ log never replays on a stand-in deal.
+  assert.equal(
+    fairPlayTimingMovesFromEvents('ffq-banqi', events('ffq-banqi', { from: 5, to: 5 }), roomId),
+    null,
+  );
+  // An illegal move or an unfinished log is still no sample.
+  assert.equal(
+    fairPlayTimingMovesFromEvents(
+      'dark-xiangqi',
+      events('dark-xiangqi', { from: 'e1', to: 'e10' }),
+      roomId,
+    ),
+    null,
+  );
+  assert.equal(
+    fairPlayTimingMovesFromEvents(
+      'dark-xiangqi',
+      events('dark-xiangqi', { from: 'h3', to: 'e3' }).slice(0, -1),
+      roomId,
+    ),
+    null,
+  );
+  // Every other variant reads the same moves for timing as for the engine check.
+  const xq = events('xiangqi', { from: 'h3', to: 'e3' });
+  assert.deepEqual(
+    fairPlayTimingMovesFromEvents('xiangqi', xq, roomId),
+    fairPlayMovesFromEvents('xiangqi', xq, roomId),
+  );
+});
+
+test('Xiangqi Mahjong is left out of the timing screen with a stated reason', () => {
+  assert.match(FAIR_PLAY_TIMING_EXCLUDED['xiangqi-mahjong'] ?? '', /draws, discards and claim/);
+  assert.equal(fairPlayTimingMovesFromEvents('xiangqi-mahjong', [{}, {}], roomId), null);
 });

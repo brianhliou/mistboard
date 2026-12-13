@@ -83,7 +83,8 @@ function fakeWorld(seats: FairPlayCandidateSeat[], engineShare: Record<string, n
         lastRead: last ? { endedAt: last.endedAt, roomId: last.gameId } : null,
       };
     },
-    baseline: async () => [2600, 2900, 2300, 3100, 2500, 2700],
+    baseline: async () =>
+      [2600, 2900, 2300, 3100, 2500, 2700].map((medianMs) => ({ medianMs, timedMoves: 40 })),
     upsert: async (row) => {
       rows.set(row.gameId, row);
     },
