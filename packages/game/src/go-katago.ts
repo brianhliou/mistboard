@@ -3,9 +3,10 @@
 // script (scripts/go-katago-ladder.ts) speak it the same way: the engine we
 // rated is the engine we serve.
 //
-// Levels 1 to 3 stay the TypeScript bot. Levels 4 to 8 ask KataGo when a server
-// has the binary and nets configured, and fall back to the TypeScript level
-// otherwise. GTP coordinates are the kernel's own (columns A-T without I, rows
+// Levels 1 to 3 stay the TypeScript bot. Levels 4 to 8 are KataGo only, and
+// fail closed (decided 2026-12-13): a server without the level's net, or a
+// KataGo move that fails, ends the game as an engine failure, never a weaker
+// stand-in. GTP coordinates are the kernel's own (columns A-T without I, rows
 // from the bottom), so a move needs no translation beyond formatGoMove.
 
 import type { GoBotLevel } from './go-bot.js';
@@ -83,9 +84,13 @@ const SHARP = {
 /** One visit of the small net, picking from its policy at `temperature` from
  * the first move on. Prune 0 keeps every legal move in the draw: with KataGo's
  * default of 1 the same temperatures all play close to the net's top move.
- * KataGo refuses a temperature above 5. Served only where the
- * level's own net is not configured (goKatagoServedSpec). */
-const loose = (temperature: number): GoKatagoLevelSpec => ({
+ * KataGo refuses a temperature above 5. Never served: the 2026-11-24 levels 4
+ * to 6 (temperatures 4, 3 and 2.5), kept for the ladder script's `--try` to
+ * rebuild. Measured with scripts/go-katago-ladder.ts on an M-series Mac
+ * (2026-11-24), each line its own match: 6 beat 5 65-35 of 100 (+108 Elo, 95%
+ * [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157, +325]); 4 beat TypeScript
+ * level 3 136-64 of 200 (+131 [+80, +182]). */
+export const goKatagoLooseSpec = (temperature: number): GoKatagoLevelSpec => ({
   net: 'small',
   params: {
     maxVisits: 1,
@@ -146,34 +151,24 @@ export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevel
   8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
 };
 
-/** FALLBACK, not the product: what 4 and 5 play on a server with the small net
- * but no human net (prod until MISTBOARD_KATAGO_NET_HUMAN is deployed), and 6
- * on one with no large net. The
- * 2026-11-24 levels, which sample the b6 policy so loosely that they place
- * stray stones and pass early. Measured with scripts/go-katago-ladder.ts on an
- * M-series Mac (2026-11-24), each line its own match: 6 beat 5 65-35 of 100
- * (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157, +325]); 4
- * beat TypeScript level 3 136-64 of 200 (+131 [+80, +182]). */
-export const GO_KATAGO_FALLBACK_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
-  4: loose(4),
-  5: loose(3),
-  6: loose(2.5),
-};
-
 export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {
   return GO_KATAGO_LEVELS[level] ?? null;
 }
 
+/** True for a level only KataGo plays: there is no TypeScript stand-in for it. */
+export function goKatagoPlaysLevel(level: GoBotLevel): boolean {
+  return GO_KATAGO_LEVELS[level] !== undefined;
+}
+
 /** The spec a server with `nets` plays at `level`: the table's when its net is
- * there, else the fallback's when that net is, else null (the TypeScript bot). */
+ * there, else null. Null for a KataGo level means the server cannot play it
+ * (the game fails closed); there is no fallback spec. */
 export function goKatagoServedSpec(
   level: GoBotLevel,
   nets: ReadonlySet<GoKatagoNet>,
 ): GoKatagoLevelSpec | null {
-  for (const spec of [GO_KATAGO_LEVELS[level], GO_KATAGO_FALLBACK_LEVELS[level]]) {
-    if (spec && nets.has(spec.net)) return spec;
-  }
-  return null;
+  const spec = GO_KATAGO_LEVELS[level];
+  return spec && nets.has(spec.net) ? spec : null;
 }
 
 /** The rules the kernel plays, as `kata-get-rules` reports them after

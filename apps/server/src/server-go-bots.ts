@@ -2,10 +2,12 @@
  * The bot seat at a Go table (#1231), and the dead-stone read at a table
  * between two people.
  *
- * The bot is chooseGoMove in @mistboard/game, run on a worker thread
+ * Levels 1 to 3 are chooseGoMove in @mistboard/game, run on a worker thread
  * (go-bot-search-worker.ts) so the event loop never waits on a search; levels
- * 4 to 8 ask KataGo instead where its env paths are set (go-katago-engine.ts). This
- * module owns when the bot acts and what it does in scoring: it accepts a
+ * 4 to 8 are KataGo only (go-katago-engine.ts) and fail closed: a level KataGo
+ * cannot play ends the game as an engine failure (goKatagoFailureEvent), never
+ * with a weaker move. Each search is sized from the bot's own clock
+ * (goBotMoveBudget), so a short game never flags. This module owns when the bot acts and what it does in scoring: it accepts a
  * dead-stone set that counts no worse for it than its own estimate, and
  * resumes play otherwise, so marking a living bot group dead gets it played
  * out rather than agreed. Before any pass of its own it reads the dead stones
@@ -30,23 +32,32 @@ import {
   proposeGoDeadStones,
   scoreGo,
 } from '@mistboard/game';
+import { liveBotMoveTime } from './engine-time-budget.js';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
 import {
+  GO_KATAGO_WARM_WAIT_MS,
   type GoKatagoProvider,
+  GoKatagoUnavailableError,
   searchGoBotMove,
   warmGoDeadRead,
   warmGoKatago,
 } from './go-katago-engine.js';
 import type { GoEvent, GoRuntimeRoom } from './go-tenant.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
+import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
 
 /** A reply never lands sooner than this, so a human sees their stone land first. */
 const BOT_MIN_REPLY_MS = 350;
 /** Wall-clock cap on one search. Level 8 (400 visits) answers in a median of
  * about 0.55 s on 9x9 on an M-series Mac; its slowest moves reach this cap,
- * which then cuts the search short instead of the visit count. */
+ * which then cuts the search short instead of the visit count. Under a clock
+ * the search gets less (goBotMoveBudget). */
 const BOT_SEARCH_CAP_MS = 2_000;
+/** Kept back from the bot's clock: no search or hold may spend it. */
+const BOT_CLOCK_RESERVE_MS = 1_000;
+/** The hard limit's share of the reserve: past it KataGo is killed. */
+const BOT_LIMIT_RESERVE_MS = 500;
 /** The fallback when the worker fails: a short search on the event loop. */
 const FALLBACK_CAP_MS = 250;
 const FALLBACK_PLAYOUTS = 200;
@@ -143,27 +154,125 @@ export function goBotFallbackMove(state: GoRoomState, seat: GoColor): GoRoomMove
 
 type BotAction = { kind: 'move'; move: GoRoomMove } | { kind: 'resign' } | null;
 
+/** The bot's clock as the move starts: null remaining when untimed. */
+export type GoBotClock = {
+  remainingMs: number | null;
+  incrementMs: number;
+  initialMs: number | null;
+  correspondence: boolean;
+};
+
+export type GoBotMoveBudget = {
+  /** The search's own time (KataGo's maxTime is three quarters of it). */
+  searchMs: number;
+  /** The hard limit for the move, a retry included: under the clock always. */
+  limitMs: number;
+  /** The least time before the reply goes out, never longer than the search. */
+  holdMs: number;
+};
+
+/**
+ * One bot move's time, from the bot's remaining clock the way the other live
+ * bots size theirs (liveBotMoveTime's flat rule: a thirtieth of the bank past a
+ * one-second reserve, plus most of the increment, between 50 ms and
+ * BOT_SEARCH_CAP_MS). Visits are the strength knob; time only cuts a search
+ * short, so on a healthy clock every level searches its full visit count, and
+ * on a nearly empty one the search shrinks rather than flagging (prod game
+ * go_27dd05f1 lost on time at 30+0 with a flat 2 s search). `waitedMs` is spent
+ * already this turn (the process load), off the clock first.
+ */
+export function goBotMoveBudget(
+  clock: GoBotClock,
+  input: { roomId: string; ply: number; engineId: string; waitedMs?: number },
+): GoBotMoveBudget {
+  const waitedMs = Math.max(0, input.waitedMs ?? 0);
+  const remainingMs = clock.remainingMs === null ? null : Math.max(0, clock.remainingMs - waitedMs);
+  const searchMs = liveBotMoveTime({
+    variant: 'go',
+    correspondence: clock.correspondence,
+    rule: 'flat',
+    engineId: input.engineId,
+    roomId: input.roomId,
+    ply: input.ply,
+    legalCount: 81,
+    initialMs: clock.initialMs,
+    remainingMs,
+    incrementMs: clock.incrementMs,
+    ceilingMs: BOT_SEARCH_CAP_MS,
+    flatReserveMs: BOT_CLOCK_RESERVE_MS,
+    floorMs: 50,
+    engineVsEngine: false,
+    pacingEnabled: false,
+  }).movetimeMs;
+  const roomy = Math.max(2 * searchMs, searchMs + 1_000);
+  const limitMs =
+    remainingMs === null
+      ? roomy
+      : Math.max(searchMs, Math.min(roomy, remainingMs - BOT_LIMIT_RESERVE_MS));
+  return { searchMs, limitMs, holdMs: Math.min(BOT_MIN_REPLY_MS, searchMs) };
+}
+
+function goBotClock(room: GoBotRoom, seat: GoColor): GoBotClock {
+  const clock = room.projection.clock;
+  return {
+    remainingMs: clock ? tenantClockRemainingMs(clock, seat, Date.now()) : null,
+    incrementMs: clock?.incrementMs ?? 0,
+    initialMs: clock?.initialMs ?? null,
+    correspondence: room.projection.timeControl?.daysPerMove !== undefined,
+  };
+}
+
+/**
+ * The event that ends a game whose KataGo level could not move: aborted
+ * (engine-unavailable) before both sides have moved, as jieqi's
+ * engine_unreachable does, else the bot seat forfeits, which the game summary
+ * records as an engine failure (engineFailureAbort): no win, no rating.
+ */
+export function goKatagoFailureEvent(state: GoRoomState, seat: GoColor, at: number): GoEvent {
+  return state.moveNumber < 2
+    ? { type: 'game-aborted', at, roomId: state.id, reason: 'engine-unavailable' }
+    : { type: 'seat-forfeited', at, roomId: state.id, color: seat };
+}
+
 async function decide(
   state: GoRoomState,
   seat: GoColor,
   level: GoBotLevel,
   proposal: readonly number[] | null,
+  clock: GoBotClock,
+  engineId: string,
 ): Promise<BotAction> {
   if (state.go.phase === 'scoring') {
     const move = goBotScoringMove(state, seat, proposal);
     return move ? { kind: 'move', move } : null;
   }
+  const startedAt = Date.now();
   // The human passed: a pass back waits on the dead-stone read, so its net
   // starts now, beside this search, rather than inside the read's cap.
   if (state.go.consecutivePasses === 1) warmGoDeadRead();
-  // The engine stops when idle; its load must not eat this move's search time.
-  await warmGoKatago(level);
+  // The engine stops when idle; its load must not eat this move's search time,
+  // nor more than half of what the clock has left.
+  const warmWaitMs =
+    clock.remainingMs === null
+      ? GO_KATAGO_WARM_WAIT_MS
+      : Math.min(
+          GO_KATAGO_WARM_WAIT_MS,
+          Math.max(0, (clock.remainingMs - BOT_CLOCK_RESERVE_MS) / 2),
+        );
+  await warmGoKatago(level, undefined, warmWaitMs);
+  const budget = goBotMoveBudget(clock, {
+    roomId: state.id,
+    ply: state.go.moves.length,
+    engineId,
+    waitedMs: Date.now() - startedAt,
+  });
   const decision = await searchGoBotMove(
     state.go,
     {
       level,
       seed: searchSeed(state),
-      timeMs: BOT_SEARCH_CAP_MS,
+      timeMs: budget.searchMs,
+      limitMs: budget.limitMs,
     },
     { roomId: state.id },
   );
@@ -205,7 +314,14 @@ export function scheduleGoBotMove(
   if (state.go.phase === 'scoring' && state.scoring?.accepted[seat]) return null;
 
   const proposal = state.go.phase === 'scoring' ? goStampedProposal(room.events) : null;
-  const decision = decide(state, seat, level, proposal).then(
+  const engineId = room.projection.seats[seat] ?? '';
+  const clock = goBotClock(room, seat);
+  const { holdMs } = goBotMoveBudget(clock, {
+    roomId: room.id,
+    ply: state.go.moves.length,
+    engineId,
+  });
+  const decision = decide(state, seat, level, proposal, clock, engineId).then(
     (action) => ({ action, error: null }),
     (error: Error) => ({ action: null, error }),
   );
@@ -215,6 +331,23 @@ export function scheduleGoBotMove(
       const result = await decision;
       if (scheduledSearches.get(room) !== ticket || room.projection.state !== state) return;
       if (room.stopping || botSeat(room)?.seat !== seat) return;
+      if (result.error instanceof GoKatagoUnavailableError) {
+        // Fail closed (decided 2026-12-13): no weaker stand-in for a KataGo level.
+        reportEngineTrouble({
+          kind: 'go_katago_failed_closed',
+          variant: 'go',
+          effect: 'game-ended',
+          roomId: room.id,
+          engineId,
+          ply: state.go.moves.length,
+          detail: { seat, level },
+          error: engineErrorText(result.error),
+        });
+        const seq = await ctx.appendEvent(room, goKatagoFailureEvent(state, seat, Date.now()));
+        const event = room.events[seq];
+        if (event) ctx.broadcastEventAppended(room, event, seq);
+        return;
+      }
       if (result.error) {
         reportEngineTrouble({
           kind: 'go_bot_search_fallback',
@@ -255,7 +388,7 @@ export function scheduleGoBotMove(
         error: engineErrorText(err),
       });
     });
-  }, BOT_MIN_REPLY_MS);
+  }, holdMs);
   room.engineTimer.unref();
   return null;
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { EngineAlertEmailPayload } from './engine-alert-email.js';
 import { missingEngineBinaries, verifyEngineBinariesAtBoot } from './engine-boot-check.js';
+import { goKatagoFiles, goKatagoPath } from './go-katago-engine.js';
 
 function harness() {
   const errors: Array<Record<string, unknown>> = [];
@@ -198,4 +199,44 @@ test('the go probe runs only with Go on, and needs the binary and all four nets'
   assert.ok(missingEngineBinaries().some(isGo));
   process.env.MISTBOARD_GO_ENABLED = 'false';
   assert.ok(!missingEngineBinaries().some(isGo), 'flag off: not probed, so never reported');
+});
+
+test('a whole KataGo for Go logs the binary and each net it found', () => {
+  const env = {
+    MISTBOARD_KATAGO_PATH: '/k/katago',
+    MISTBOARD_KATAGO_NET_SMALL: '/k/small.gz',
+    MISTBOARD_KATAGO_NET_LARGE: '/k/large.gz',
+    MISTBOARD_KATAGO_NET_HUMAN: '/k/human.bin.gz',
+    MISTBOARD_KATAGO_NET_ANALYSIS: '/k/analysis.bin.gz',
+  };
+  const { deps, infos, errors } = harness();
+  verifyEngineBinariesAtBoot(
+    [
+      {
+        variant: 'go',
+        binary: 'katago-go',
+        enabled: () => true,
+        resolvePath: () => goKatagoPath(env, () => true),
+        files: () => goKatagoFiles(env, () => true),
+      },
+    ],
+    deps,
+  );
+  assert.equal(errors.length, 0);
+  assert.deepEqual(infos[0], {
+    kind: 'engine_files_present',
+    variant: 'go',
+    files: {
+      binary: '/k/katago',
+      small: '/k/small.gz',
+      large: '/k/large.gz',
+      human: '/k/human.bin.gz',
+      analysis: '/k/analysis.bin.gz',
+    },
+  });
+  // Without the human net nothing is listed as present: the probe fails.
+  assert.throws(
+    () => goKatagoFiles({ ...env, MISTBOARD_KATAGO_NET_HUMAN: '' }, () => true),
+    /MISTBOARD_KATAGO_NET_HUMAN/,
+  );
 });

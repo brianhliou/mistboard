@@ -1,19 +1,19 @@
 // KataGo for Go 9x9 levels 4 to 8 (#1231), local use behind env paths.
 //
-// Levels 1 to 3 are always the TypeScript bot. Levels 4 to 8 ask KataGo when
-// MISTBOARD_KATAGO_PATH and the level's net are set, and get the TypeScript
-// level otherwise, so a server with none of the three variables set never
-// spawns a process and plays exactly as before. The level table and the GTP
-// dialect live in @mistboard/game (go-katago.ts), shared with the ladder script
-// that measured them.
+// Levels 1 to 3 are the TypeScript bot. Levels 4 to 8 are KataGo only and fail
+// closed (decided 2026-12-13): without MISTBOARD_KATAGO_PATH and the level's
+// net, or when KataGo cannot answer a move after one retry, searchGoBotMove
+// throws GoKatagoUnavailableError and server-go-bots.ts ends the game as an
+// engine failure (aborted before both sides have moved, else forfeited by the
+// bot and recorded as an engine failure, never a win). There is no weaker
+// stand-in. The level table and the GTP dialect live in @mistboard/game
+// (go-katago.ts), shared with the ladder script that measured them.
 //
 // One warm GTP process per net, kept between moves and stopped after ten idle
-// minutes: "human" (the b6c96 main
-// net plus KataGo's Human SL model, MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5,
-// b10c128 "large" for 6 to 8, and b6c96 "small", which plays 4 to 6 only on a
-// server without the level's own net (the loose fallback specs in
-// go-katago.ts). Levels
-// on one net share it and set their search keys (and on the human process the
+// minutes: "human" (the b6c96 main net plus KataGo's Human SL model,
+// MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5, b10c128 "large" for 6 to 8, and
+// b6c96 "small", the human process's main net and the dead-stone read's
+// cheaper net. Levels on one net share it and set their search keys (and on the human process the
 // Human SL keys) with kata-set-param before every genmove. The pattern is the
 // warm UCI session's (uci-engine-harness.ts UciEngineSession): one request at a
 // time on a serialized chain, a hard deadline, and fail-closed SIGKILL on a
@@ -34,13 +34,12 @@
 // Every request replays the position from the server's canonical moves
 // (clear_board, komi, play ...): nothing the engine remembers from another
 // game or room is trusted. The reply is checked against the kernel. A timeout,
-// crash, parse failure, illegal reply or resign falls back to the TypeScript
-// search for that one move (searchGoBotMove below).
+// crash, parse failure, illegal reply or resign fails the attempt; a move gets
+// one retry when its hard limit leaves time for it (a timeout kills the process
+// and a respawn rarely fits), then fails closed (searchGoBotMove below).
 //
 // Resign: the config sets allowResignation = false, so KataGo never resigns,
-// and a level KataGo plays never resigns in this slice either: a stray resign
-// reply gets the TypeScript move for that ply with its resign flag cleared. A
-// losing bot plays on, and a decided game ends by passes and the scoring
+// and a stray resign reply is a failed attempt. A losing bot plays on, and a decided game ends by passes and the scoring
 // phase, which is unchanged (server-go-bots.ts handles it before any search).
 
 import { spawn } from 'node:child_process';
@@ -56,6 +55,7 @@ import {
   goKatagoEligible,
   goKatagoGenmoveCommand,
   goKatagoParamCommands,
+  goKatagoPlaysLevel,
   goKatagoRandomMove,
   goKatagoRulesMismatch,
   goKatagoServedSpec,
@@ -64,7 +64,7 @@ import {
   parseGoKatagoDeadList,
   parseGoKatagoGenmove,
 } from '@mistboard/game';
-import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
+import { engineErrorText } from './engine-trouble-alert.js';
 import { type GoSearchOptions, goBotSearchWorker } from './go-bot-search-worker.js';
 import { logger } from './obs.js';
 import { resolveFsfVariantIniPath } from './uci-engine-harness.js';
@@ -72,6 +72,8 @@ import { resolveFsfVariantIniPath } from './uci-engine-harness.js';
 export const KATAGO_GO_CONFIG_FILE = 'katago-go-gtp.cfg';
 /** The hard deadline when a caller names no budget, as the live seat's cap. */
 const DEFAULT_MOVE_TIMEOUT_MS = 2_000;
+/** A failed attempt is retried only with at least this long left of its limit. */
+export const GO_KATAGO_RETRY_MIN_MS = 250;
 /** Spawn, net load and the rules check; b10c128 is ready in ~0.4 s, the
  * human process (b6c96 plus the b18c384 human model) in ~2.3 s on an M-series
  * Mac. A start is bounded by this, never by the move that asked for it, so a
@@ -195,12 +197,22 @@ export class GoKatagoSession {
   ) {}
 
   /** The engine's move for `state` at `spec`, checked legal in the kernel.
-   * Rejects on a timeout, crash, garbled or illegal reply, or resign. */
-  genmove(state: GoState, spec: GoKatagoLevelSpec, timeoutMs: number, mainNet = false) {
+   * Rejects on a timeout, crash, garbled or illegal reply, or resign.
+   * `timeoutMs` is the hard deadline (the process is killed past it);
+   * KataGo's own clock is SEARCH_TIME_SHARE of `searchMs` or of what is left
+   * of the deadline, whichever is less. */
+  genmove(
+    state: GoState,
+    spec: GoKatagoLevelSpec,
+    timeoutMs: number,
+    mainNet = false,
+    searchMs = timeoutMs,
+  ) {
     const deadline = Date.now() + timeoutMs;
     return this.enqueue(async () => {
       await this.ensureStarted(deadline);
-      const searchSeconds = Math.max(0.05, ((deadline - Date.now()) * SEARCH_TIME_SHARE) / 1000);
+      const searchFor = Math.min(searchMs, deadline - Date.now());
+      const searchSeconds = Math.max(0.05, (searchFor * SEARCH_TIME_SHARE) / 1000);
       const setup = [
         ...goKatagoSyncCommands(state),
         ...goKatagoParamCommands(spec, state, mainNet),
@@ -445,11 +457,28 @@ export function goKatagoPath(
   return source.MISTBOARD_KATAGO_PATH as string;
 }
 
+/** What the boot check logs when KataGo for Go is whole: the binary and each
+ * net, by path (image paths, no secrets). Throws as goKatagoPath does. */
+export function goKatagoFiles(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): Record<string, string> {
+  goKatagoPath(env, exists);
+  const source = GO_KATAGO_VARS.some((name) => env[name] !== undefined) ? env : GO_KATAGO_IMAGE_ENV;
+  return {
+    binary: source.MISTBOARD_KATAGO_PATH as string,
+    small: source.MISTBOARD_KATAGO_NET_SMALL as string,
+    large: source.MISTBOARD_KATAGO_NET_LARGE as string,
+    human: source.MISTBOARD_KATAGO_NET_HUMAN as string,
+    analysis: source.MISTBOARD_KATAGO_NET_ANALYSIS as string,
+  };
+}
+
 /** The variables, each a path (the review net optional). With none of them set,
  * the production image's own files, when it has them all. Null (nothing spawned) unless the binary
  * and at least one net are set and exist. The human model needs the small net
- * as its main net, and is left out (4 and 5 fall back to the TypeScript bot)
- * when only it is set. */
+ * as its main net, and is left out when only it is set: levels 4 and 5 then
+ * fail closed. */
 export function resolveGoKatagoConfig(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
@@ -502,8 +531,9 @@ export class GoKatagoProvider {
     return new GoKatagoProvider(nets, katagoProcessSpawner(config));
   }
 
-  /** The level's spec when this provider plays it in `state`, else null: the
-   * table's spec, or for 4 to 6 the loose fallback when its net is absent. */
+  /** The level's spec when this provider plays it in `state`, else null (its
+   * net is absent, the level is a TypeScript one, or KataGo cannot play the
+   * position). */
   specFor(state: GoState, level: GoBotLevel): GoKatagoLevelSpec | null {
     if (!goKatagoEligible(state)) return null;
     return goKatagoServedSpec(level, this.nets);
@@ -516,13 +546,14 @@ export class GoKatagoProvider {
   ): Promise<GoBotDecision> {
     const started = Date.now();
     const budget = options.timeMs ?? DEFAULT_MOVE_TIMEOUT_MS;
+    const limit = Math.max(budget, options.limitMs ?? budget);
     const random = goKatagoRandomMove(state, spec, options.seed);
-    let move = random ?? (await this.session(spec.net).genmove(state, spec, budget));
+    let move = random ?? (await this.session(spec.net).genmove(state, spec, limit, false, budget));
     if (!random && spec.net === 'human' && goMoveFillsOwnEye(state, move)) {
       // The human policy now and then fills its own eye. The main net picks this
       // move instead; if it wants the point too, the point matters.
-      const left = budget - (Date.now() - started);
-      move = await this.session(spec.net).genmove(state, spec, left, true);
+      const left = limit - (Date.now() - started);
+      move = await this.session(spec.net).genmove(state, spec, left, true, budget);
     }
     return {
       move,
@@ -603,8 +634,8 @@ export function goKatagoProvider(): GoKatagoProvider | null {
 }
 
 /** How long a bot move waits for a stopped process to load before it is
- * searched anyway (and, if the load is slower still, played in TypeScript). */
-const WARM_WAIT_MS = 8_000;
+ * searched anyway (and, if the load is slower still, fails closed). */
+export const GO_KATAGO_WARM_WAIT_MS = 8_000;
 
 /** Start the process `level` plays on and wait for it, at most `waitMs`. Called
  * when a bot room is created and before each bot move, so a process stopped
@@ -613,7 +644,7 @@ const WARM_WAIT_MS = 8_000;
 export async function warmGoKatago(
   level: GoBotLevel,
   provider: GoKatagoProvider | null = goKatagoProvider(),
-  waitMs = WARM_WAIT_MS,
+  waitMs = GO_KATAGO_WARM_WAIT_MS,
 ): Promise<void> {
   if (!provider) return;
   let timer: NodeJS.Timeout | undefined;
@@ -651,10 +682,25 @@ export function warmGoDeadRead(provider: GoKatagoProvider | null = goKatagoProvi
   });
 }
 
+/** A KataGo level that could not move: no binary or net for it on this
+ * server, or KataGo failed the move and its one retry. The game fails closed. */
+export class GoKatagoUnavailableError extends Error {
+  constructor(
+    message: string,
+    readonly level: GoBotLevel,
+  ) {
+    super(message);
+    this.name = 'GoKatagoUnavailableError';
+  }
+}
+
 /**
- * The bot's move: KataGo when it plays this level here, else the TypeScript
- * search worker, exactly as before. A failed KataGo move gets the TypeScript
- * move for that ply, never a resign.
+ * The bot's move. Levels 1 to 3, and a position KataGo cannot play (not 9x9 or
+ * a set-up start), are the TypeScript search worker. Levels 4 to 8 are KataGo
+ * only: with no provider or no net for the level, or when the move fails and
+ * its one retry does too (the retry runs only when at least
+ * GO_KATAGO_RETRY_MIN_MS of `limitMs` is left), it throws
+ * GoKatagoUnavailableError and never plays a TypeScript move instead.
  */
 export async function searchGoBotMove(
   state: GoState,
@@ -662,22 +708,47 @@ export async function searchGoBotMove(
   deps: { provider?: GoKatagoProvider | null; search?: GoBotSearch; roomId?: string } = {},
 ): Promise<GoBotDecision> {
   const search = deps.search ?? ((s, o) => goBotSearchWorker.search(s, o));
+  if (!goKatagoPlaysLevel(options.level) || !goKatagoEligible(state)) {
+    return search(state, options);
+  }
   const provider = deps.provider === undefined ? goKatagoProvider() : deps.provider;
   const spec = provider?.specFor(state, options.level) ?? null;
-  if (!provider || !spec) return search(state, options);
+  if (!provider || !spec) {
+    throw new GoKatagoUnavailableError(
+      `KataGo has no ${provider ? 'net' : 'binary or nets'} for Go level ${options.level} on this server`,
+      options.level,
+    );
+  }
+  const started = Date.now();
+  const budget = options.timeMs ?? DEFAULT_MOVE_TIMEOUT_MS;
+  const limit = Math.max(budget, options.limitMs ?? budget);
   try {
-    return await provider.decide(state, spec, options);
-  } catch (error) {
-    reportEngineTrouble({
-      kind: 'go_katago_fallback',
-      variant: 'go',
-      effect: 'weaker-answer',
+    return await provider.decide(state, spec, { ...options, timeMs: budget, limitMs: limit });
+  } catch (first) {
+    const left = limit - (Date.now() - started);
+    if (left < GO_KATAGO_RETRY_MIN_MS) {
+      throw new GoKatagoUnavailableError(engineErrorText(first), options.level);
+    }
+    logger.warn({
+      kind: 'go_katago_retry',
       roomId: deps.roomId,
+      level: options.level,
       ply: state.moves.length,
-      error: engineErrorText(error),
-      detail: { level: options.level },
+      leftMs: left,
+      error: engineErrorText(first),
+      at: Date.now(),
     });
-    const decision = await search(state, options);
-    return { ...decision, resign: false };
+    try {
+      return await provider.decide(state, spec, {
+        ...options,
+        timeMs: Math.min(budget, left),
+        limitMs: left,
+      });
+    } catch (second) {
+      throw new GoKatagoUnavailableError(
+        `${engineErrorText(first)}; retry: ${engineErrorText(second)}`,
+        options.level,
+      );
+    }
   }
 }

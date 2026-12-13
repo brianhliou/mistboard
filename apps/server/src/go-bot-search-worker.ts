@@ -20,7 +20,15 @@ import(${JSON.stringify(import.meta.resolve('@mistboard/game'))}).then(({ choose
 const MAX_PENDING = 64;
 const DEADLINE_MS = 10_000;
 
-export type GoSearchOptions = { level: GoBotLevel; seed: number; timeMs?: number };
+export type GoSearchOptions = {
+  level: GoBotLevel;
+  seed: number;
+  /** The search's own time: KataGo's maxTime is SEARCH_TIME_SHARE of it. */
+  timeMs?: number;
+  /** KataGo only: the hard deadline for the whole move, a retry included.
+   * Defaults to timeMs. The TypeScript search ignores it. */
+  limitMs?: number;
+};
 
 type Pending = {
   resolve(decision: GoBotDecision): void;
