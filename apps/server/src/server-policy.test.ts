@@ -877,7 +877,8 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/zh-hans/editor/fortress-xiangqi'), false);
   assert.equal(isClientRoute('/zh-hans/editor/gomoku'), true);
   assert.equal(isClientRoute('/zh-hant/editor/ffq-banqi'), true);
-  assert.equal(isClientRoute('/zh-hans/editor/chinese-checkers'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/chinese-checkers'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/xiangqi-mahjong'), false);
   assert.equal(isClientRoute('/zh-hans/editor'), false);
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug

@@ -8,7 +8,7 @@
 // how) a face-down piece is written. That is what PlacementGrammar captures, so
 // the routine is written once and each EditorSpec just supplies its table.
 
-export type EditorColor = 'red' | 'black' | 'white';
+export type EditorColor = 'red' | 'black' | 'white' | 'blue';
 
 /** Side to move. '-' is banqi / jungle-flip's untouched opening, before the
  *  first flip binds an ink to a seat. */

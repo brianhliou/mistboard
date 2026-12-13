@@ -306,6 +306,78 @@ describe('Chinese checkers analysis board', () => {
     toggle.click();
     await vi.waitFor(() => expect(arrow()).toBeNull());
   });
+
+  // The board editor hand-off: ?fen= is the kernel position string, and the
+  // position counts its moves from 1, so the starting-corner deadline is a
+  // full 50 moves away for both sides.
+  const ENDGAME = '1/2/3/4/5/6/3R3/2R3/B4/4/3/2/1 b';
+
+  function stubEngine() {
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 1,
+      seldepth: 1,
+      nodes: 1,
+      nps: 1,
+      lines: [],
+    }));
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'chinesecheckers',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    return evaluate;
+  }
+
+  it('roots the board on a ?fen= position at move 1, and keeps it in the link', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const evaluate = stubEngine();
+    const root = await mountAt('chinese-checkers', `?fen=${encodeURIComponent(ENDGAME)}`);
+    expect(urlFen()).toBe(ENDGAME);
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(evaluate.mock.lastCall![0]).toMatchObject({
+      initialFen: `${ENDGAME} 0 50 all-pieces-home`,
+      movesUci: [],
+    });
+  });
+
+  it('an unreadable ?fen= opens the start and drops the position from the link', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const evaluate = stubEngine();
+    // Eleven Red pieces: the kernel refuses it.
+    const eleven = 'B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/R r';
+    const root = await mountAt('chinese-checkers', `?fen=${encodeURIComponent(eleven)}`);
+    expect(urlFen()).toBeNull();
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(evaluate.mock.lastCall![0].initialFen).toBe(
+      `${chineseCheckersPosition(start)} 0 50 all-pieces-home`,
+    );
+  });
+
+  it('opens the position on the board in the editor, and the editor reads it back', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const editorFen = (root: HTMLElement) => {
+      menuItem(root, 'Board editor')!.click();
+      const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+      expect(href.pathname).toBe('/editor/chinese-checkers');
+      return href.searchParams.get('fen')!;
+    };
+    const red = getChineseCheckersLegalMoves(start)[0]!;
+    const root = await mountAt('chinese-checkers', `?moves=${formatChineseCheckersMove(red)}`);
+    const fen = editorFen(root);
+    expect(fen.endsWith(' b')).toBe(true);
+    expect(normalizeStartFen('chinese-checkers', fen)).toEqual({ ok: true, fen });
+    const spec = EDITOR_SPECS['chinese-checkers'];
+    expect(spec.toFen(spec.fromFen(fen)!)).toBe(fen);
+    // And back: the editor's position opens as the analysis root.
+    const back = await mountAt('chinese-checkers', `?fen=${encodeURIComponent(fen)}`);
+    expect(editorFen(back)).toBe(fen);
+  });
 });
 
 describe('Gomoku direct analysis mount', () => {

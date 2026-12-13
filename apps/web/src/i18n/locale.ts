@@ -327,6 +327,7 @@ export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
   'gomoku',
 ];
 

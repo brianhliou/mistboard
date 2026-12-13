@@ -66,6 +66,11 @@ describe('Chinese checkers analysis gate', () => {
         '[role="option"][data-variant="chinese-checkers"]',
       ),
     ).toBeNull();
+    expect(
+      buildVariantPicker('xiangqi', '/editor').querySelector(
+        '[role="option"][data-variant="chinese-checkers"]',
+      ),
+    ).toBeNull();
   });
 
   it('mounts the board and offers it in the picker with the flag on', async () => {
@@ -81,12 +86,12 @@ describe('Chinese checkers analysis gate', () => {
         '[role="option"][data-variant="chinese-checkers"]',
       ),
     ).not.toBeNull();
-    // The editor has no Chinese checkers board, so its picker never lists it.
+    // The editor has a Chinese checkers board too, under the same flag.
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector(
-        '[role="option"][data-variant="chinese-checkers"]',
-      ),
-    ).toBeNull();
+      buildVariantPicker('xiangqi', '/editor')
+        .querySelector('[role="option"][data-variant="chinese-checkers"]')
+        ?.getAttribute('href'),
+    ).toBe('/editor/chinese-checkers');
   });
 });
 

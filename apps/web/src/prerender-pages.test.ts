@@ -131,13 +131,10 @@ it.each(SUPPORTED_LOCALES)(
     const tk = await renderAnalysisShellForPrerender(locale, 'three-kingdoms-banqi');
     expect(tk).toContain('/editor/three-kingdoms-banqi');
     expect(new DOMParser().parseFromString(tk, 'text/html').querySelector('h1')).not.toBeNull();
-    // Gomoku and Fanfanqi have editors since #1372.
-    for (const id of ['gomoku', 'ffq-banqi'] as const)
+    // Gomoku and Fanfanqi have editors since #1372, Chinese checkers since
+    // its board took a ?fen= position.
+    for (const id of ['gomoku', 'ffq-banqi', 'chinese-checkers'] as const)
       expect(await renderAnalysisShellForPrerender(locale, id)).toContain(`/editor/${id}`);
-    // A board with no position editor links none (the editor route would 404).
-    const checkers = await renderAnalysisShellForPrerender(locale, 'chinese-checkers');
-    expect(checkers).not.toContain('/editor/');
-    expect(contentText(checkers)).not.toContain(t('analysis.editPosition', {}, locale));
   },
 );
 
