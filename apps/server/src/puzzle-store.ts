@@ -147,7 +147,12 @@ export type PuzzleReportEvidence = {
   moves: { from: string; to: string }[];
   movePlayed: { from: string; to: string } | null;
   solution: StoredPuzzle['solution'];
+  /** The reporter's optional free-text note, trimmed and capped. Admin-only,
+   * like the rest of the evidence. */
+  note?: string;
 };
+/** Longest note a reporter may attach; the dialog's textarea uses the same cap. */
+export const PUZZLE_REPORT_NOTE_MAX = 500;
 export type PuzzleReport = {
   puzzleId: string;
   userId: string | null;

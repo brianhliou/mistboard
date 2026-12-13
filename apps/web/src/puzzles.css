@@ -1437,37 +1437,6 @@ a.puzzle-streak-chip:focus-visible {
   color: var(--site-text);
 }
 
-.puzzle-report form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.puzzle-report label {
-  display: flex;
-  flex: 1 1 220px;
-  align-items: center;
-  gap: 8px;
-  color: var(--site-muted);
-  font-size: 13px;
-}
-
-.puzzle-report .puzzle-feedback-skip {
-  margin-top: 0;
-}
-
-.puzzle-report [role="status"] {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 13px;
-}
-
-.puzzle-report [role="status"]:empty {
-  display: none;
-}
-
 /* Persistent escape hatches (hint / view solution / next) under the feedback
    copy. Wraps so the three buttons stack on a narrow trainer column. */
 .puzzle-assist-row {
@@ -3248,41 +3217,234 @@ a.puzzle-tag--link:hover {
   font: inherit;
   font-size: 13px;
 }
+/* Report dialog: the confirm dialog's shell and tokens (panel, border, radius,
+   shadow, backdrop), the four reasons as radio cards, an optional note, and a
+   quiet Cancel beside an accent Send at the bottom right. Below the site's
+   600px phone breakpoint it docks to the bottom as a sheet. */
 .puzzle-report-dialog {
-  width: min(420px, calc(100vw - 40px));
+  width: calc(100vw - 32px);
+  max-width: 440px;
   box-sizing: border-box;
-  padding: 24px;
+  padding: 0;
   border: 1px solid var(--site-border);
-  border-radius: 8px;
+  border-radius: var(--site-radius);
   background: var(--site-panel);
   color: var(--site-text);
+  box-shadow: 0 18px 48px rgba(15, 30, 24, 0.22);
+  font: inherit;
   text-align: left;
 }
 .puzzle-report-dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: rgba(15, 30, 24, 0.42);
 }
-.puzzle-report-dialog h2 {
-  font-size: 20px;
+.puzzle-report-sheet {
+  padding: 22px 22px 18px;
+}
+.puzzle-report-dialog .puzzle-report-title {
+  margin: 0 0 4px;
   padding: 0;
-  margin: 0 0 18px;
+  color: var(--site-heading);
+  font-size: 1.05rem;
+  font-weight: 600;
 }
-.puzzle-report-dialog form {
+.puzzle-report-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 14px;
 }
-.puzzle-report-dialog label,
-.puzzle-report-dialog [role="status"] {
-  grid-column: 1 / -1;
+.puzzle-report-form[hidden] {
+  display: none;
 }
-.puzzle-report-dialog select {
+.puzzle-report-reasons {
+  display: grid;
+  gap: 8px;
   min-width: 0;
-  flex: 1;
-  min-height: 40px;
-  font-size: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.puzzle-report-dialog button {
-  min-height: 40px;
+.puzzle-report-legend {
+  margin: 0 0 10px;
+  padding: 0;
+  color: var(--site-muted);
+  font-size: 0.92rem;
+}
+.puzzle-report-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.puzzle-report-choice:hover {
+  border-color: color-mix(in srgb, var(--site-accent) 45%, var(--site-border));
+}
+.puzzle-report-choice:has(input:checked) {
+  border-color: var(--site-accent);
+  background: var(--site-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--site-accent);
+}
+.puzzle-report-choice:has(input:focus-visible) {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 1px;
+}
+.puzzle-report-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--site-accent);
+  cursor: pointer;
+}
+.puzzle-report-choice input:focus-visible {
+  outline: 0;
+}
+.puzzle-report-choice-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.puzzle-report-choice-label {
+  color: var(--site-heading);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.puzzle-report-choice-hint {
+  color: var(--site-muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.puzzle-report-note {
+  display: grid;
+  gap: 6px;
+}
+.puzzle-report-note-label {
+  color: var(--site-muted);
+  font-size: 0.85rem;
+}
+.puzzle-report-note textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+.puzzle-report-note textarea::placeholder {
+  color: var(--site-muted);
+}
+.puzzle-report-note textarea:focus-visible {
+  border-color: var(--site-accent);
+  outline: 3px solid var(--site-focus);
+}
+.puzzle-report-error {
+  margin: 0;
+  color: #b4504f;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+.puzzle-report-error:empty {
+  display: none;
+}
+.puzzle-report-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.puzzle-report-actions button {
+  min-height: 38px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--site-radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.puzzle-report-actions .puzzle-report-cancel {
+  background: transparent;
+  color: var(--site-muted);
+}
+.puzzle-report-actions .puzzle-report-cancel:hover {
+  background: var(--site-hover);
+  color: var(--site-text);
+}
+.puzzle-report-actions .puzzle-report-send {
+  border-color: var(--site-accent);
+  background: var(--site-accent);
+  color: var(--site-on-accent);
+  font-weight: 600;
+}
+.puzzle-report-actions .puzzle-report-send:hover:not(:disabled) {
+  border-color: var(--site-accent-strong);
+  background: var(--site-accent-strong);
+}
+.puzzle-report-actions button:focus-visible {
+  outline: 3px solid var(--site-focus);
+}
+.puzzle-report-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.puzzle-report-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 0 10px;
+  color: var(--site-accent);
+  text-align: center;
+}
+.puzzle-report-done[hidden] {
+  display: none;
+}
+.puzzle-report-done p {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .puzzle-report-done:not([hidden]) {
+    animation: puzzle-report-done-in 180ms ease-out;
+  }
+}
+@keyframes puzzle-report-done-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 600px) {
+  .puzzle-report-dialog {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 12px);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(10, 15, 13, 0.28);
+  }
+  .puzzle-report-sheet {
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  /* Under 16px iOS zooms the page when the field takes focus. */
+  .puzzle-report-note textarea {
+    font-size: 16px;
+  }
+  .puzzle-report-actions button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
 }
 @media (max-width: 980px) {
   .puzzles-shell .puzzle-move-variations {
