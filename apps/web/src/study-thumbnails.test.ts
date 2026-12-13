@@ -57,3 +57,64 @@ describe('Gomoku study thumbnails', () => {
     }
   });
 });
+
+describe('Go study thumbnails', () => {
+  const thumbnail = (cells: string, files = 9) =>
+    buildStudyThumbnail('go-study', 'test-thumb', 'lazy', {
+      variant: 'go',
+      fen: null,
+      grid: { shape: 'go', files, ranks: files, cells },
+    });
+
+  it('draws 9x9 intersections, black stones black and white stones white', () => {
+    const el = thumbnail(`b${'.'.repeat(39)}r${'.'.repeat(40)}`);
+    expect(el?.dataset.boardShape).toBe('go');
+    expect(el?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 92 92');
+    const path = el?.querySelector('.study-thumbnail__grid')?.getAttribute('d') ?? '';
+    expect(path.match(/M/g)).toHaveLength(18);
+    const at = (ink: string) =>
+      [...el!.querySelectorAll(`.study-thumbnail__${ink}`)].map((stone) => [
+        stone.getAttribute('cx'),
+        stone.getAttribute('cy'),
+      ]);
+    expect(at('black')).toEqual([['6', '6']]);
+    expect(at('white')).toEqual([['46', '46']]);
+    expect(el?.querySelector('.study-thumbnail__red')).toBeNull();
+  });
+
+  it('falls back to the marker for a 13x13 or 19x19 root', () => {
+    const el = thumbnail('.'.repeat(169), 13);
+    expect(el?.classList.contains('study-thumbnail--board') ?? false).toBe(false);
+  });
+});
+
+describe('Chinese checkers study thumbnails', () => {
+  const thumbnail = (cells: string) =>
+    buildStudyThumbnail('cc-study', 'test-thumb', 'lazy', {
+      variant: 'chinese-checkers',
+      fen: null,
+      grid: { shape: 'chinese-checkers', files: 7, ranks: 13, cells },
+    });
+  const start = `${'b'.repeat(10)}${'.'.repeat(29)}${'r'.repeat(10)}`;
+
+  it('draws the diamond: ten blue at the top, ten red at the bottom, 29 empty holes', () => {
+    const el = thumbnail(start);
+    expect(el?.dataset.boardShape).toBe('chinese-checkers');
+    const blue = [...el!.querySelectorAll('.study-thumbnail__blue')];
+    const red = [...el!.querySelectorAll('.study-thumbnail__red')];
+    expect(blue).toHaveLength(10);
+    expect(red).toHaveLength(10);
+    const holes = el?.querySelector('.study-thumbnail__hole')?.getAttribute('d') ?? '';
+    expect(holes.match(/M/g)).toHaveLength(29);
+    // The single top hole is centred; blue sits above red.
+    const svgWidth = Number(el?.querySelector('svg')?.getAttribute('viewBox')?.split(' ')[2]);
+    expect(Number(blue[0]!.getAttribute('cx'))).toBe(svgWidth / 2);
+    expect(Number(blue[0]!.getAttribute('cy'))).toBeLessThan(Number(red[0]!.getAttribute('cy')));
+  });
+
+  it('refuses a grid that is not 49 holes', () => {
+    for (const cells of [start.slice(1), `${start}.`]) {
+      expect(thumbnail(cells)?.classList.contains('study-thumbnail--board') ?? false).toBe(false);
+    }
+  });
+});

@@ -60,6 +60,16 @@
   fill: #1f2937;
 }
 
+/* Chinese checkers: the blue side and the empty holes of the diamond. */
+.study-thumbnail__blue {
+  fill: #2b5fa8;
+}
+
+.study-thumbnail__hole {
+  fill: var(--xq-diagram-line, #4b3c2a);
+  opacity: 0.45;
+}
+
 /* Chess's white side: an ivory disc with a dark rim, so it reads against both
    the light wood and the shaded squares. */
 .study-thumbnail__white {

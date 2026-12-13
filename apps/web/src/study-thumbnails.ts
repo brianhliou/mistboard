@@ -40,11 +40,15 @@ export type StudyPreviewShape =
   | 'banqi'
   | 'jungle-flip'
   | 'three-kingdoms-banqi'
-  | 'gomoku';
+  | 'gomoku'
+  | 'go'
+  | 'chinese-checkers';
 
 /** One character per cell, top rank first (server study-preview-board.ts):
- *  '.' empty, 'r' red (white in chess/Gomoku), 'b' black, 'R'/'B' face-down with a
- *  public side, '?' face-down, 'd' the duck. */
+ *  '.' empty, 'r' red (white in chess/Gomoku/Go), 'b' black (blue in Chinese
+ *  checkers), 'R'/'B' face-down with a public side, '?' face-down, 'd' the duck.
+ *  Chinese checkers sends one cell per hole of its diamond, rows of 1, 2 .. 7
+ *  .. 2, 1 holes top first, with `files` the widest row and `ranks` the rows. */
 export type StudyPreviewGrid = {
   shape: StudyPreviewShape;
   files: number;
@@ -172,6 +176,8 @@ const SHAPES: Readonly<
   'jungle-flip': { files: 4, ranks: 4, points: false },
   'three-kingdoms-banqi': { files: 9, ranks: 5, points: true },
   gomoku: { files: 15, ranks: 15, points: true },
+  go: { files: 9, ranks: 9, points: true },
+  'chinese-checkers': { files: 7, ranks: 13, points: true },
 };
 
 /** Draw a disc grid on its variant's board. Fail-closed: a shape this client
@@ -180,6 +186,7 @@ const SHAPES: Readonly<
 function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
   const spec = hasOwnKey(SHAPES, grid.shape) ? SHAPES[grid.shape] : undefined;
   if (!spec || grid.files !== spec.files || grid.ranks !== spec.ranks) return null;
+  if (grid.shape === 'chinese-checkers') return chineseCheckersSvg(grid.cells);
   if (typeof grid.cells !== 'string' || grid.cells.length !== spec.files * spec.ranks) return null;
   const margin = spec.points ? POINT_MARGIN : SQUARE_MARGIN;
   const width = (spec.points ? spec.files - 1 : spec.files) * CELL + 2 * margin;
@@ -200,13 +207,51 @@ function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
         grid.cells.charAt(row * spec.files + col),
         cx(col),
         cy(row),
-        chess || grid.shape === 'gomoku',
+        chess || grid.shape === 'gomoku' || grid.shape === 'go',
       );
       if (disc) parts.push(disc);
     }
   }
   parts.push('</svg>');
   return { svg: parts.join(''), shape: grid.shape, width, height };
+}
+
+/** The 49-hole diamond: 13 rows of 1, 2 .. 7 .. 2, 1 holes, top row first,
+ *  rows CELL * sqrt(3)/2 apart so the holes sit on a triangular lattice. Red
+ *  starts at the bottom corner, blue at the top. */
+const CC_ROWS = 13;
+const CC_HOLES = 49;
+function chineseCheckersSvg(cells: string): BoardSvg | null {
+  if (typeof cells !== 'string' || cells.length !== CC_HOLES) return null;
+  const rowStep = CELL * (Math.sqrt(3) / 2);
+  const width = 6 * CELL + 2 * POINT_MARGIN;
+  const height = Math.round(((CC_ROWS - 1) * rowStep + 2 * POINT_MARGIN) * 10) / 10;
+  const fixed = (value: number) => Math.round(value * 100) / 100;
+  const parts: string[] = [
+    `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`,
+    `<rect class="study-thumbnail__wood" x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="2"/>`,
+  ];
+  const holes: string[] = [];
+  const discs: string[] = [];
+  let index = 0;
+  for (let row = 0; row < CC_ROWS; row += 1) {
+    const count = Math.min(row, CC_ROWS - 1 - row) + 1;
+    for (let slot = 0; slot < count; slot += 1) {
+      const x = fixed(width / 2 + (slot - (count - 1) / 2) * CELL);
+      const y = fixed(POINT_MARGIN + row * rowStep);
+      const cell = cells.charAt(index);
+      index += 1;
+      if (cell === 'r' || cell === 'b') {
+        const side = cell === 'r' ? 'red' : 'blue';
+        discs.push(`<circle class="study-thumbnail__${side}" cx="${x}" cy="${y}" r="${DISC_R}"/>`);
+      } else {
+        holes.push(`M${x} ${y}m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0`);
+      }
+    }
+  }
+  if (holes.length) parts.push(`<path class="study-thumbnail__hole" d="${holes.join('')}"/>`);
+  parts.push(...discs, '</svg>');
+  return { svg: parts.join(''), shape: 'chinese-checkers', width, height };
 }
 
 function discSvg(cell: string, x: number, y: number, chess: boolean): string | null {
