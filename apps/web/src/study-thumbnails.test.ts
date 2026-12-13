@@ -129,3 +129,31 @@ describe('Chinese checkers study thumbnails', () => {
     }
   });
 });
+
+// Each card keeps its live board's width:height, measured from the live
+// renderers' viewBoxes (2026-12-13): a card in another shape misleads at a
+// glance. Chinese checkers is checked in its own block above.
+describe('study cards keep the live board proportions', () => {
+  const live: Array<[StudyPreviewGrid['shape'], number, number, number]> = [
+    ['xiangqi', 9, 10, 552 / 612], // xiangqi-board.ts
+    ['fortress', 7, 8, 516 / 588], // fortress-xiangqi-render.ts
+    ['chess', 8, 8, 1], // dark-chess-render.ts
+    ['jungle', 7, 9, 336 / 432], // jungle-render.ts
+    ['banqi', 8, 4, 568 / 312], // live-banqi-render.ts
+    ['jungle-flip', 4, 4, 1], // jungle-flip-render.ts
+    ['three-kingdoms-banqi', 9, 5, 586 / 330], // three-kingdoms-banqi-diagrams.ts
+    ['gomoku', 15, 15, 1], // gomoku-board.ts
+    ['go', 9, 9, 1], // board-render go-board.ts
+  ];
+  it.each(live)('%s is within 2%% of the live board', (shape, files, ranks, ratio) => {
+    const el = buildStudyThumbnail('ratio-study', 'test-thumb', 'lazy', {
+      variant: shape,
+      fen: null,
+      grid: { shape, files, ranks, cells: '.'.repeat(files * ranks) },
+    });
+    const [, , w, h] = (el?.querySelector('svg')?.getAttribute('viewBox') ?? '')
+      .split(' ')
+      .map(Number);
+    expect(Math.abs(w / h / ratio - 1)).toBeLessThan(0.02);
+  });
+});

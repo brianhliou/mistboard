@@ -170,13 +170,15 @@ function xiangqiFenGrid(fen: string): BoardSvg | null {
 type BoardSvg = { svg: string; shape: StudyPreviewShape; width: number; height: number };
 
 const SHAPES: Readonly<
-  Record<StudyPreviewShape, { files: number; ranks: number; points: boolean }>
+  Record<StudyPreviewShape, { files: number; ranks: number; points: boolean; margin?: number }>
 > = {
   xiangqi: { files: 9, ranks: 10, points: true },
   fortress: { files: 7, ranks: 8, points: true },
   chess: { files: 8, ranks: 8, points: false },
   jungle: { files: 7, ranks: 9, points: false },
-  banqi: { files: 8, ranks: 4, points: false },
+  // The live banqi board has a wood border of 28 on a 64 cell
+  // (live-banqi-render.ts), so the card keeps that border to keep its shape.
+  banqi: { files: 8, ranks: 4, points: false, margin: (CELL * 28) / 64 },
   'jungle-flip': { files: 4, ranks: 4, points: false },
   'three-kingdoms-banqi': { files: 9, ranks: 5, points: true },
   gomoku: { files: 15, ranks: 15, points: true },
@@ -192,7 +194,7 @@ function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
   if (!spec || grid.files !== spec.files || grid.ranks !== spec.ranks) return null;
   if (grid.shape === 'chinese-checkers') return chineseCheckersSvg(grid.cells);
   if (typeof grid.cells !== 'string' || grid.cells.length !== spec.files * spec.ranks) return null;
-  const margin = spec.points ? POINT_MARGIN : SQUARE_MARGIN;
+  const margin = spec.margin ?? (spec.points ? POINT_MARGIN : SQUARE_MARGIN);
   const width = (spec.points ? spec.files - 1 : spec.files) * CELL + 2 * margin;
   const height = (spec.points ? spec.ranks - 1 : spec.ranks) * CELL + 2 * margin;
   // Centre of the piece at column `col`, row `row` (row 0 is the top rank).
