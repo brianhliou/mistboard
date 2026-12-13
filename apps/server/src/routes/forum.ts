@@ -1178,7 +1178,9 @@ function forumPostHref(location: persistence.ForumPostLocation): string {
     location.topic.slug,
   )}`;
   const page = location.page > 1 ? `?page=${location.page}` : '';
-  return `${topicHref}${page}#post_${encodeURIComponent(location.postId)}`;
+  // Post ids already start with `post_`; prefixing again gave `#post_post_…` links.
+  const anchor = location.postId.startsWith('post_') ? location.postId : `post_${location.postId}`;
+  return `${topicHref}${page}#${encodeURIComponent(anchor)}`;
 }
 
 function clampInt(raw: string | null, fallback: number, min: number, max: number): number {

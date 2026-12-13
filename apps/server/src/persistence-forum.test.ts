@@ -272,7 +272,7 @@ definePersistenceTests('forum', () => {
     assert.equal(redirectResponse.status, 200);
     assert.equal(
       JSON.parse(redirectResponse.body).href,
-      '/forum/t/topic_strategy/how-should-we-scout-the-center#post_post_strategy_reply',
+      '/forum/t/topic_strategy/how-should-we-scout-the-center#post_strategy_reply',
     );
 
     const latestResponse = captureResponse();

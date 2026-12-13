@@ -74,7 +74,7 @@ describe('landing forum preview', () => {
     expect(box.querySelector('.site-box-title')?.textContent).toBe('Active forum topics');
     const rows = box.querySelectorAll<HTMLAnchorElement>('a.landing-forum-topic');
     expect(rows.length).toBe(2);
-    expect(rows[0]?.getAttribute('href')).toBe('/forum/t/topic_1/first-topic?page=2#post_post_2');
+    expect(rows[0]?.getAttribute('href')).toBe('/forum/t/topic_1/first-topic?page=2#post_2');
     expect(rows[0]?.textContent).toContain('First topic');
     expect(rows[0]?.textContent).toContain('General Games Discussion');
     expect(rows[0]?.textContent).toContain('Alice');
@@ -215,5 +215,40 @@ describe('landing forum preview', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(tallBody.querySelectorAll('.landing-forum-topic').length).toBe(4);
     expect(tallBody.classList.contains('landing-forum-body--fill')).toBe(false);
+  });
+
+  it('links a topic with no replies to the topic itself, not its opening post', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          topics: [
+            {
+              id: 'topic_1',
+              slug: 'first-topic',
+              title: 'First topic',
+              category: { slug: 'general-discussion', name: 'General Games Discussion' },
+              latestPost: {
+                post: { id: 'post_1' },
+                author: { handle: 'alice', displayName: 'Alice' },
+                createdAt: '2026-06-01T00:00:00.000Z',
+                excerpt: 'Opening post.',
+              },
+              postCount: 1,
+              pinned: false,
+              locked: false,
+              lastPostAt: '2026-06-01T00:00:00.000Z',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const { buildLandingForumPreview } = await import('./landing-forum-preview.js');
+
+    const box = buildLandingForumPreview();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const row = box.querySelector<HTMLAnchorElement>('a.landing-forum-topic');
+    expect(row?.getAttribute('href')).toBe('/forum/t/topic_1/first-topic');
   });
 });
