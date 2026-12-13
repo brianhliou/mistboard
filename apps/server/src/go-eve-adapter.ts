@@ -1,6 +1,7 @@
-// EvE adapter for Go 9x9 (#1231): the in-process bot ladder, levels 1 to 8.
-// Data-only: no random floor and no published ratings, so it can play
-// scheduled games but nothing ranks it. Each search runs on the Go search
+// EvE adapter for Go 9x9 (#1231): the bot ladder, levels 1 to 8. People play
+// Go against each other too; the ladder is still data-only: no random floor
+// and no published ratings, so it can play scheduled games but nothing ranks
+// it. Each search runs on the Go search
 // worker thread, as a live bot reply does. In scoring a bot accepts the
 // proposal stamped on the pass that ended play.
 import {

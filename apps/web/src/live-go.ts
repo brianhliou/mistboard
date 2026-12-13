@@ -516,6 +516,8 @@ const tenant: WebVariantTenant<GoColor> = {
   },
   spectatorBody: 'live.spectatorFullBoard',
   selectInstruction: 'live.goPlace',
+  // A game ends on the area count, between two people or against the bot, so
+  // there is no draw by agreement; Pass takes the draw slot (gameActions).
   drawOffers: false,
   gameActions,
   // In scoring both seats act at once (mark, accept, resume); in play, turns alternate.
