@@ -233,7 +233,9 @@ definePersistenceTests('position-only puzzle publication', () => {
     const response = await detail(p.id);
     assert.equal(response.status, 200);
     assert.deepEqual(JSON.parse(response.body).puzzle.setupMove, plan.entries[0]!.after.setupMove);
-    assert.doesNotMatch(response.body, /"(?:sourceGame|history|moveLog|solution)":/);
+    assert.doesNotMatch(response.body, /"(?:sourceGame|history|moveLog)":/);
+    // The detail route carries the solution line for grading at the click (#1401).
+    assert.deepEqual(JSON.parse(response.body).puzzle.solution, moves.slice(2));
     assert.equal(response.body.includes(JSON.stringify(moves[0])), false);
     for (const changed of [
       p,
@@ -287,7 +289,8 @@ definePersistenceTests('position-only puzzle publication', () => {
     const puzzle = JSON.parse(response.body).puzzle;
     assert.equal(puzzle.credit.red, 'Red Player');
     assert.equal(puzzle.credit.url, packet.items[0]!.puzzle.credit!.url);
-    assert.equal(puzzle.solution, undefined);
+    // The detail route carries the solution line for grading at the click (#1401).
+    assert.deepEqual(puzzle.solution, packet.items[0]!.puzzle.solution);
   });
 
   test('wrong hash or count rolls back without inserting a puzzle or receipt', async () => {
