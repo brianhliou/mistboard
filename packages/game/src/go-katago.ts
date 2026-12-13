@@ -1,11 +1,12 @@
-// KataGo for the upper Go 9x9 levels (#1231): the level table and the GTP
+// KataGo for the Go 9x9 levels (#1231): the level table and the GTP
 // dialect, kept beside the kernel so the live bot (apps/server) and the ladder
 // script (scripts/go-katago-ladder.ts) speak it the same way: the engine we
 // rated is the engine we serve.
 //
-// Levels 1 to 3 stay the TypeScript bot. Levels 4 to 8 ask KataGo when a server
-// has the binary and nets configured, and fall back to the TypeScript level
-// otherwise. GTP coordinates are the kernel's own (columns A-T without I, rows
+// Levels 1 to 8 on an empty 9x9 start are KataGo only, and
+// fail closed (decided 2026-12-13): a server without the level's net, or a
+// KataGo move that fails, ends the game as an engine failure, never a weaker
+// stand-in. GTP coordinates are the kernel's own (columns A-T without I, rows
 // from the bottom), so a move needs no translation beyond formatGoMove.
 
 import type { GoBotLevel } from './go-bot.js';
@@ -83,9 +84,13 @@ const SHARP = {
 /** One visit of the small net, picking from its policy at `temperature` from
  * the first move on. Prune 0 keeps every legal move in the draw: with KataGo's
  * default of 1 the same temperatures all play close to the net's top move.
- * KataGo refuses a temperature above 5. Served only where the
- * level's own net is not configured (goKatagoServedSpec). */
-const loose = (temperature: number): GoKatagoLevelSpec => ({
+ * KataGo refuses a temperature above 5. Never served: the 2026-11-24 levels 4
+ * to 6 (temperatures 4, 3 and 2.5), kept for the ladder script's `--try` to
+ * rebuild. Measured with scripts/go-katago-ladder.ts on an M-series Mac
+ * (2026-11-24), each line its own match: 6 beat 5 65-35 of 100 (+108 Elo, 95%
+ * [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157, +325]); 4 beat TypeScript
+ * level 3 136-64 of 200 (+131 [+80, +182]). */
+export const goKatagoLooseSpec = (temperature: number): GoKatagoLevelSpec => ({
   net: 'small',
   params: {
     maxVisits: 1,
@@ -109,71 +114,97 @@ const loose = (temperature: number): GoKatagoLevelSpec => ({
  * Temperatures as in KataGo's gtp_human5k_example.cfg: they only damp moves the human
  * policy gives under 1%, so the common human moves keep their human odds and
  * the rare stray ones mostly go. After the opponent passes the main net plays
- * sharp (GO_KATAGO_HUMAN_AFTER_PASS). */
-export const goKatagoHumanSpec = (profile: GoKatagoHumanProfile): GoKatagoLevelSpec => ({
+ * sharp (GO_KATAGO_HUMAN_AFTER_PASS).
+ *
+ * With `temperature` every move of the human policy is flattened by it (no
+ * 1% threshold): the weakest levels, where the ranks below 12k sit too close
+ * together on 9x9 to step by rank alone. */
+export const goKatagoHumanSpec = (
+  profile: GoKatagoHumanProfile,
+  temperature?: number,
+): GoKatagoLevelSpec => ({
   net: 'human',
   human: { profile },
-  params: {
-    maxVisits: 32,
-    chosenMoveTemperature: 0.7,
-    chosenMoveTemperatureEarly: 0.85,
-    chosenMovePrune: 0,
-    chosenMoveTemperatureOnlyBelowProb: 0.01,
-  },
+  params:
+    temperature === undefined
+      ? {
+          maxVisits: 32,
+          chosenMoveTemperature: 0.7,
+          chosenMoveTemperatureEarly: 0.85,
+          chosenMovePrune: 0,
+          chosenMoveTemperatureOnlyBelowProb: 0.01,
+        }
+      : {
+          maxVisits: 32,
+          chosenMoveTemperature: temperature,
+          chosenMoveTemperatureEarly: temperature,
+          chosenMovePrune: 0,
+          chosenMoveTemperatureOnlyBelowProb: 1,
+        },
   randomMove: 0,
 });
 
 /**
+ * 1 to 3 are the Human SL 20k rank, its policy flattened by a temperature
+ * that falls level by level (decided 2026-12-13: Go is KataGo from 1 to 8).
+ * Below 12k the ranks sit too close together on 9x9 to step by rank: 12k beat
+ * 15k 23-6-1, 15k beat 18k 20-8-2, 18k beat 20k 20-9-1. Target 85 to 95% a
+ * step; go-katago-ladder.ts, 9x9, komi 7, both colours, 60 games a step,
+ * 2026-12-13, score with a Wilson 95% interval:
+ *   1 (2.5) beat a random mover 56-3-1   94% [85, 98]
+ *   2 (1.6) beat 1              54-5-1   91% [81, 96]
+ *   3 (0.85) beat 2             49-6-5   86% [75, 92]
+ *   4 (10k) beat 3              50-9-1   84% [73, 91]
+ *   5 (2k) beat 4               54-4-2   92% [82, 96]
+ *   6 beat 5                    55-4-1   93% [83, 97]
+ * 4 over 3 is a game short of 85% in that run; over four runs with 3 at 0.8 to
+ * 0.9 it scored 215.5 of 240, 90% [85, 93].
+ * Tried and dropped (30-game screens unless named): 3 at 1.0 beat 2 75%; 3 at
+ * 0.65 beat 2 93% and 4 at 12k beat it 80%; 4 at 12k beat 3 as 18k (1.0) 72%
+ * and as 15k (1.0) 52%; 4 at 12k beat 3 73%, at 11k 78% of 60, at 9k and 7k
+ * left 5 at 4k 73% and 50%; 5 at 4k beat 4 at 10k 83% of 60; 1 at 3.0 beat a
+ * random mover 88% of 60; 2 at 1.7 beat 1 79% of 60.
+ *
  * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
- * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. Chosen for
- * even steps on the way up to 8, which is kept as strong as it was: the whole
- * span is too wide for five steps of 75 to 80%, so each is about 85 to 95%.
- * go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones read
- * by KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
- *   4 beat TypeScript level 3  63-7-0 of 70, two runs (34-6 and 29-1)
- *   5 beat 4                   28-1-1 of 30
- *   6 beat 5                   38-2-0 of 40 (+512 [+282, +741])
+ * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. 8 is kept
+ * as strong as it was. Earlier runs, 2026-12-10, 40 games, dead stones read by
+ * KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
  *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
  *   8 beat 7                   30-3-7 of 40 (+285 [+143, +427])
  * Tried and dropped: 7 at 4, 12 and 40 visits lost to 8 37-0-3, 38-0-2 and
  * 39-0-1 of 40; as 6, the 3d rank lost to 7 at 12 visits 36-0-4.
  */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
-  4: goKatagoHumanSpec('preaz_12k'),
-  5: goKatagoHumanSpec('preaz_4k'),
+  1: goKatagoHumanSpec('preaz_20k', 2.5),
+  2: goKatagoHumanSpec('preaz_20k', 1.6),
+  3: goKatagoHumanSpec('preaz_20k', 0.85),
+  4: goKatagoHumanSpec('preaz_10k'),
+  5: goKatagoHumanSpec('preaz_2k'),
   6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
   7: { net: 'large', params: { maxVisits: 100, ...SHARP }, randomMove: 0 },
   8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
-};
-
-/** FALLBACK, not the product: what 4 and 5 play on a server with the small net
- * but no human net (prod until MISTBOARD_KATAGO_NET_HUMAN is deployed), and 6
- * on one with no large net. The
- * 2026-11-24 levels, which sample the b6 policy so loosely that they place
- * stray stones and pass early. Measured with scripts/go-katago-ladder.ts on an
- * M-series Mac (2026-11-24), each line its own match: 6 beat 5 65-35 of 100
- * (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157, +325]); 4
- * beat TypeScript level 3 136-64 of 200 (+131 [+80, +182]). */
-export const GO_KATAGO_FALLBACK_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
-  4: loose(4),
-  5: loose(3),
-  6: loose(2.5),
 };
 
 export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {
   return GO_KATAGO_LEVELS[level] ?? null;
 }
 
+/** True for a level only KataGo plays: there is no TypeScript stand-in for it.
+ * Every level since 2026-12-13; the TypeScript search keeps only the positions
+ * KataGo is not asked (goKatagoEligible). */
+export function goKatagoPlaysLevel(level: GoBotLevel): boolean {
+  return GO_KATAGO_LEVELS[level] !== undefined;
+}
+
 /** The spec a server with `nets` plays at `level`: the table's when its net is
- * there, else the fallback's when that net is, else null (the TypeScript bot). */
+ * there, else null. Null for a KataGo level means the server cannot play it
+ * (the game fails closed); there is no fallback spec. */
 export function goKatagoServedSpec(
   level: GoBotLevel,
   nets: ReadonlySet<GoKatagoNet>,
 ): GoKatagoLevelSpec | null {
-  for (const spec of [GO_KATAGO_LEVELS[level], GO_KATAGO_FALLBACK_LEVELS[level]]) {
-    if (spec && nets.has(spec.net)) return spec;
-  }
-  return null;
+  const spec = GO_KATAGO_LEVELS[level];
+  return spec && nets.has(spec.net) ? spec : null;
 }
 
 /** The rules the kernel plays, as `kata-get-rules` reports them after

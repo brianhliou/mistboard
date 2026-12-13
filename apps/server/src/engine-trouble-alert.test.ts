@@ -24,7 +24,9 @@ process.env.MISTBOARD_GO_ENABLED = 'true';
 
 const { attemptErrorText, engineTroubleAlert, reportEngineTrouble, stopEngineTroubleEmails } =
   await import('./engine-trouble-alert.js');
-const { GoKatagoProvider, searchGoBotMove } = await import('./go-katago-engine.js');
+const { GoKatagoProvider, GoKatagoUnavailableError, searchGoBotMove } = await import(
+  './go-katago-engine.js'
+);
 const { readGoDeadStones } = await import('./go-dead-stones.js');
 const { goBotSearchWorker } = await import('./go-bot-search-worker.js');
 const { goTenant } = await import('./go-tenant.js');
@@ -117,19 +119,69 @@ const failingCtx = {
   broadcastEventAppended: () => {},
 } as never;
 
-test('Go: KataGo failing a move emails, names the room, and still plays', async (t) => {
-  const mail = inbox(t);
-  const fallback = { move: parseGoMove('E5', 9), resign: false, info: {} };
-  const decision = await searchGoBotMove(
-    goAfter('C3', 'pass'),
-    { level: 8, seed: 1, timeMs: 1_000 } as never,
-    { provider: brokenKatago(), search: async () => fallback as never, roomId: 'go_move' },
+test('Go: KataGo failing a move twice fails closed, with no TypeScript move', async () => {
+  let tsCalls = 0;
+  await assert.rejects(
+    searchGoBotMove(goAfter('C3', 'pass'), { level: 8, seed: 1, timeMs: 1_000 } as never, {
+      provider: brokenKatago(),
+      search: async () => {
+        tsCalls += 1;
+        return { move: parseGoMove('E5', 9), resign: false, info: {} } as never;
+      },
+      roomId: 'go_move',
+    }),
+    (error: unknown) =>
+      error instanceof GoKatagoUnavailableError &&
+      /exited 1; retry: .*exited 1/.test(error.message),
   );
-  assert.deepEqual(decision.move, fallback.move);
+  assert.equal(tsCalls, 0);
+});
+
+// This server has no KataGo binary or nets, so every KataGo level fails closed.
+test('Go: a KataGo level that cannot open the game aborts it and emails', async (t) => {
+  const mail = inbox(t);
+  const { room, events, ctx } = botRoom(
+    goTenant,
+    'go_kata_abort',
+    goBotEngineId(8),
+    'black',
+    'white',
+  );
+  scheduleGoBotMove(ctx, room);
   await mail.settled(1);
-  assert.match(mail.emails[0]!.text, /go_katago_fallback/);
-  assert.match(mail.emails[0]!.text, /go_move/);
-  assert.match(mail.emails[0]!.text, /exited 1/);
+  assert.match(mail.emails[0]!.text, /go_katago_failed_closed/);
+  assert.match(mail.emails[0]!.text, /go_kata_abort/);
+  assert.equal(events.at(-1)?.type, 'game-aborted');
+  assert.equal((events.at(-1) as { reason?: string }).reason, 'engine-unavailable');
+  assert.equal(events.filter((event) => event.type === 'move-played').length, 0);
+});
+
+test('Go: a KataGo level that fails later in the game forfeits its seat and emails', async (t) => {
+  const mail = inbox(t);
+  const { room, events, ctx } = botRoom(
+    goTenant,
+    'go_kata_forfeit',
+    goBotEngineId(6),
+    'white',
+    'black',
+  );
+  const at = Date.now();
+  for (const [color, text] of [
+    ['black', 'E5'],
+    ['white', 'C3'],
+    ['black', 'G7'],
+  ] as const)
+    await (ctx as { appendEvent: (room: unknown, event: unknown) => Promise<number> }).appendEvent(
+      room,
+      { type: 'move-played', at, roomId: 'go_kata_forfeit', color, move: parseGoMove(text, 9) },
+    );
+  scheduleGoBotMove(ctx, room);
+  await mail.settled(1);
+  assert.match(mail.emails[0]!.text, /go_katago_failed_closed/);
+  assert.match(mail.emails[0]!.text, /go_kata_forfeit/);
+  assert.equal(events.at(-1)?.type, 'seat-forfeited');
+  assert.equal((events.at(-1) as { color?: string }).color, 'white');
+  assert.equal(events.filter((event) => event.type === 'move-played').length, 3);
 });
 
 test('Go: KataGo failing to read dead stones emails, and the estimate stands', async (t) => {
@@ -144,16 +196,17 @@ test('Go: KataGo failing to read dead stones emails, and the estimate stands', a
   assert.match(mail.emails[0]!.text, /go_dead/);
 });
 
-test('Go: the simpler bot failing too emails, and the bot still moves', async (t) => {
+test('Go: level 1 is KataGo too, so without KataGo the simpler search is never asked', async (t) => {
   const mail = inbox(t);
-  t.mock.method(goBotSearchWorker, 'search', async () => {
-    throw new Error('planted: the search worker crashed');
+  const search = t.mock.method(goBotSearchWorker, 'search', async () => {
+    throw new Error('planted: the TypeScript search must not run');
   });
-  const { room, events, ctx } = botRoom(goTenant, 'go_simple', goBotEngineId(1), 'black', 'white');
+  const { room, events, ctx } = botRoom(goTenant, 'go_level1', goBotEngineId(1), 'black', 'white');
   scheduleGoBotMove(ctx, room);
   await mail.settled(1);
-  assert.match(mail.emails[0]!.text, /go_bot_search_fallback/);
-  assert.equal(events.at(-1)?.type, 'move-played');
+  assert.match(mail.emails[0]!.text, /go_katago_failed_closed/);
+  assert.equal(search.mock.callCount(), 0);
+  assert.equal(events.at(-1)?.type, 'game-aborted');
 });
 
 test('a bot turn that throws emails that the bot may be stuck', async (t) => {

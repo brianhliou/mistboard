@@ -85,12 +85,11 @@ test('AB-JChess, jqe and KataGo show the build their version constant names', ()
   assert.equal(botEngineVersion('katago-jungle'), `${katagoSha} · b10c384`);
 });
 
-test('a Go level that asks KataGo shows its release and net; our own search shows none', () => {
+test('every Go level asks KataGo and shows its release and net', () => {
   // The pin's comment names the tag its commit is.
   const tag = /It is tag (v[\d.]+)/.exec(read('katago-go.ref'))?.[1];
   assert.ok(tag, 'katago-go.ref names its tag');
-  for (const level of [1, 2, 3]) assert.equal(botEngineVersion(`go-bot-level-${level}`), null);
-  for (const level of [4, 5])
+  for (const level of [1, 2, 3, 4, 5])
     assert.equal(botEngineVersion(`go-bot-level-${level}`), `${tag} · b18c384nbt-humanv0`);
   for (const level of [6, 7, 8])
     assert.equal(botEngineVersion(`go-bot-level-${level}`), `${tag} · b10c128`);

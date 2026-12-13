@@ -473,15 +473,15 @@ export function landingBotLadder(
       }),
     );
   }
-  // Levels 1-3 are our own search, 4-8 KataGo; the seat name is the same family
-  // all the way up (go-bot.ts).
+  // KataGo plays every level (decided 2026-12-13); the seat name is the same
+  // family all the way up (go-bot.ts).
   if (gameSpecId === GO_SPEC_ID) {
     return GO_BOT_LEVELS.map(
       (level): LandingBotRung => ({
         botId: goBotEngineId(level),
         level,
         name: goBotDisplayName(level),
-        engine: level <= 3 ? 'Bot' : 'KataGo',
+        engine: 'KataGo',
         net: null,
       }),
     );

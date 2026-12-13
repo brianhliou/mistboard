@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createGoState,
-  GO_KATAGO_FALLBACK_LEVELS,
   type GoBotDecision,
   type GoKatagoNet,
   type GoMove,
   type GoState,
   goKatagoLevelSpec,
+  goKatagoLooseSpec,
   parseGoMove,
   playGoMove,
   resumeGoPlay,
@@ -19,6 +19,7 @@ import {
   type GoBotSearch,
   GoKatagoProvider,
   GoKatagoSession,
+  GoKatagoUnavailableError,
   type GtpSpawner,
   goKatagoPath,
   goKatagoProcessArgs,
@@ -140,12 +141,12 @@ function play(state: GoState, ...moves: string[]): GoState {
 const empty = () => createGoState({ size: 9, komi: 7.5 });
 /** Right after a pass no level plays a random move, so KataGo is always asked. */
 const afterPass = (...moves: string[]) => play(empty(), ...moves, 'pass');
-/** The loose small-net level a server without the human net plays. */
-const looseSpec = (level: 4 | 5 | 6) => {
-  const found = GO_KATAGO_FALLBACK_LEVELS[level];
-  assert.ok(found);
-  return found;
-};
+/** Two loose small-net specs (the retired levels the ladder still rebuilds),
+ * for a process shared by specs that differ in every key. */
+const looseSpec = (level: 4 | 6) => goKatagoLooseSpec(level === 4 ? 4 : 2.5);
+/** A KataGo level that could not move: no TypeScript stand-in (2026-12-13). */
+const failedClosed = (pattern: RegExp) => (error: unknown) =>
+  error instanceof GoKatagoUnavailableError && pattern.test(error.message);
 const spec = (level: 4 | 5 | 6 | 7 | 8) => {
   const found = goKatagoLevelSpec(level);
   assert.ok(found);
@@ -189,21 +190,22 @@ test('the session asserts the kernel rules once, then keeps the process warm', a
   session.close();
 });
 
-test('rules that differ from the kernel fail closed and the move is the TypeScript one', async () => {
+test('rules that differ from the kernel fail closed, with no TypeScript move', async () => {
   const fake = fakeKatago({ rules: RULES_OK.replace('POSITIONAL', 'SIMPLE') });
   const session = new GoKatagoSession('small', fake.spawner);
   await assert.rejects(session.genmove(empty(), spec(6), 1_000), /rules differ.*ko="SIMPLE"/);
   assert.equal(fake.kills, 1);
 
   const ts = fakeSearch();
-  const decision = await searchGoBotMove(
-    afterPass(),
-    { level: 6, seed: 1, timeMs: 500 },
-    { provider: bothNets(fakeKatago({ rules: 'not json' }).spawner), search: ts.search },
+  await assert.rejects(
+    searchGoBotMove(
+      afterPass(),
+      { level: 6, seed: 1, timeMs: 500 },
+      { provider: bothNets(fakeKatago({ rules: 'not json' }).spawner), search: ts.search },
+    ),
+    failedClosed(/rules/),
   );
-  assert.equal(ts.calls.length, 1);
-  assert.deepEqual(decision.move, tsDecision.move);
-  assert.equal(decision.resign, false, 'a KataGo level never resigns, even on fallback');
+  assert.equal(ts.calls.length, 0);
 });
 
 test('a refused rules command also fails closed', async () => {
@@ -265,7 +267,7 @@ test('levels sharing a process set every search key before each genmove', async 
 });
 
 test("human levels share one process and none inherits the last move's profile or pass rule", async () => {
-  const fake = fakeKatago();
+  const fake = fakeKatago({ genmove: () => 'G3' });
   const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
   const move = async (state: GoState, level: 4 | 5) => {
     fake.commands.length = 0;
@@ -286,20 +288,24 @@ test("human levels share one process and none inherits the last move's profile o
   // The opponent passed: this one move is the main net's.
   assert.deepEqual(await move(afterPass('E5'), 4), human(profile(4), 0));
   // The next move, another level, is the human policy's again.
-  assert.deepEqual(await move(play(empty(), 'E5', 'D4'), 5), human(profile(5), 1));
+  assert.deepEqual(await move(play(empty(), 'C3', 'D4'), 5), human(profile(5), 1));
   assert.deepEqual(fake.nets, ['human']);
   provider.close();
 });
 
-test('a server without the human net plays 4 and 5 on the small net, with no human key', async () => {
+test('a server without the human net cannot play 4 and 5, and starts nothing for them', async () => {
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small', 'large']), fake.spawner);
+  const ts = fakeSearch();
   for (const level of [4, 5] as const) {
-    assert.equal(provider.specFor(empty(), level), looseSpec(level));
-    await searchGoBotMove(empty(), { level, seed: 0, timeMs: 1_000 }, { provider });
+    assert.equal(provider.specFor(empty(), level), null);
+    await assert.rejects(
+      searchGoBotMove(empty(), { level, seed: 0, timeMs: 1_000 }, { provider, search: ts.search }),
+      failedClosed(new RegExp(`no net for Go level ${level}`)),
+    );
   }
-  assert.deepEqual(fake.nets, ['small']);
-  assert.equal(fake.commands.filter((command) => command.includes('humanSL')).length, 0);
+  assert.equal(ts.calls.length, 0);
+  assert.equal(fake.spawns, 0);
   provider.close();
 });
 
@@ -345,10 +351,10 @@ test("warming starts only the level's own process, and a failed start is not thr
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
   await warmGoKatago(1, provider);
-  assert.deepEqual(fake.nets, [], 'levels 1 to 3 need no process');
+  assert.deepEqual(fake.nets, ['human'], 'level 1 starts only the human net');
   await warmGoKatago(4, provider);
   await warmGoKatago(5, provider);
-  assert.deepEqual(fake.nets, ['human']);
+  assert.deepEqual(fake.nets, ['human'], 'levels 1 to 5 share it');
   await searchGoBotMove(empty(), { level: 4, seed: 0, timeMs: 1_000 }, { provider });
   assert.equal(fake.spawns, 1, 'the first human move finds it running');
   provider.close();
@@ -373,7 +379,8 @@ test('the dead-stone read runs on a warm small net when large is cold, inside th
   // Large loads slower than the whole cap, as on prod (1.3 s against 1.5 s).
   const fake = fakeKatago({ startMs: { large: 400 } });
   const provider = bothNets(fake.spawner);
-  await warmGoKatago(4, provider); // levels 4 to 6 play small on a server without human
+  // No level plays small (2026-12-13); it is up for an earlier read.
+  await provider.session('small').warm();
   assert.deepEqual(fake.nets, ['small']);
   const started = Date.now();
   const dead = await readGoDeadStones(ended(), { provider, capMs: 200 });
@@ -388,7 +395,7 @@ test('a warm large net still takes the read, and an idle small one beats a busy 
   const fake = fakeKatago({ genmove: (call) => (call === 2 ? 'hang' : 'E5') });
   const provider = bothNets(fake.spawner);
   await warmGoKatago(7, provider);
-  await warmGoKatago(4, provider);
+  await provider.session('small').warm();
   assert.equal(provider.deadReadNet(), 'large');
   assert.deepEqual(await readGoDeadStones(ended(), { provider, capMs: 200 }), []);
   assert.deepEqual(fake.nets, ['large', 'small'], 'nothing new started');
@@ -398,7 +405,8 @@ test('a warm large net still takes the read, and an idle small one beats a busy 
   const search = searchGoBotMove(afterPass(), { level: 7, seed: 0, timeMs: 300 }, { provider });
   assert.equal(provider.deadReadNet(), 'small');
   assert.deepEqual(await readGoDeadStones(ended(), { provider, capMs: 100 }), []);
-  await search;
+  // The hung search fails closed; too little of its limit is left to retry.
+  await assert.rejects(search, failedClosed(/timed out/));
   provider.close();
 });
 
@@ -478,7 +486,7 @@ test('a human level that fills its own eye is asked again of the main net', asyn
   assert.deepEqual((await ask(8, ['E5'])).move, { type: 'place', point: 40 });
 });
 
-test('an illegal or unparsable reply falls back without killing the warm process', async () => {
+test('an illegal or unparsable reply fails the move without killing the warm process', async () => {
   // E5 is occupied after E5: the kernel says occupied.
   const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'E5' : call === 2 ? 'Z9' : 'D4') });
   const session = new GoKatagoSession('small', fake.spawner);
@@ -493,13 +501,15 @@ test('an illegal or unparsable reply falls back without killing the warm process
 
   const ts = fakeSearch();
   const provider = bothNets(fakeKatago({ genmove: () => 'E5' }).spawner);
-  const decision = await searchGoBotMove(
-    afterPass('E5', 'D4'),
-    { level: 5, seed: 0, timeMs: 500 },
-    { provider, search: ts.search },
+  await assert.rejects(
+    searchGoBotMove(
+      afterPass('E5', 'D4'),
+      { level: 6, seed: 0, timeMs: 500 },
+      { provider, search: ts.search },
+    ),
+    failedClosed(/occupied/),
   );
-  assert.equal(ts.calls.length, 1);
-  assert.equal(decision.resign, false);
+  assert.equal(ts.calls.length, 0);
   provider.close();
 });
 
@@ -510,17 +520,57 @@ test('a position KataGo refuses is never guessed past', async () => {
   session.close();
 });
 
-test('a resign reply falls back to the TypeScript move with no resign', async () => {
+test('a resign reply is a failed move, never a TypeScript one', async () => {
   const ts = fakeSearch();
   const provider = bothNets(fakeKatago({ genmove: () => 'resign' }).spawner);
+  await assert.rejects(
+    searchGoBotMove(
+      afterPass(),
+      { level: 8, seed: 0, timeMs: 500 },
+      { provider, search: ts.search },
+    ),
+    failedClosed(/KataGo resigned/),
+  );
+  assert.equal(ts.calls.length, 0);
+  provider.close();
+});
+
+test('a failed move is retried once on the warm process before failing closed', async () => {
+  // The first genmove crashes the process; the retry respawns it and plays.
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'crash' : 'D4') });
+  const provider = bothNets(fake.spawner);
+  const ts = fakeSearch();
   const decision = await searchGoBotMove(
     afterPass(),
-    { level: 8, seed: 0, timeMs: 500 },
+    { level: 7, seed: 0, timeMs: 1_000 },
     { provider, search: ts.search },
   );
-  assert.equal(ts.calls.length, 1);
-  assert.equal(decision.resign, false);
-  assert.deepEqual(decision.move, tsDecision.move);
+  assert.deepEqual(decision.move, { type: 'place', point: 30 });
+  assert.equal(decision.info.reason, 'search');
+  assert.equal(fake.spawns, 2);
+  assert.equal(ts.calls.length, 0);
+  provider.close();
+
+  // Twice failed is closed, both errors named.
+  const twice = fakeKatago({ genmove: () => 'crash' });
+  const broken = bothNets(twice.spawner);
+  await assert.rejects(
+    searchGoBotMove(afterPass(), { level: 7, seed: 0, timeMs: 1_000 }, { provider: broken }),
+    failedClosed(/exited 1; retry: .*exited 1/),
+  );
+  assert.equal(twice.spawns, 2);
+  broken.close();
+});
+
+test('no retry when too little of the limit is left', async () => {
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'hang' : 'D4') });
+  const provider = bothNets(fake.spawner);
+  // The hang eats the whole limit: one genmove, then fail closed.
+  await assert.rejects(
+    searchGoBotMove(afterPass(), { level: 7, seed: 0, timeMs: 200 }, { provider }),
+    failedClosed(/timed out/),
+  );
+  assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 1);
   provider.close();
 });
 
@@ -571,18 +621,20 @@ test('a reply that is not GTP kills the process', async () => {
   await assert.rejects(session.genmove(empty(), spec(6), 1_000), /garbled reply "garbage"/);
 });
 
-test('a spawn the transport refuses falls back', async () => {
+test('a spawn the transport refuses fails closed', async () => {
   const ts = fakeSearch();
   const provider = bothNets(() => {
     throw new Error('ENOENT');
   });
-  const decision = await searchGoBotMove(
-    afterPass(),
-    { level: 6, seed: 3, timeMs: 500 },
-    { provider, search: ts.search },
+  await assert.rejects(
+    searchGoBotMove(
+      afterPass(),
+      { level: 6, seed: 3, timeMs: 500 },
+      { provider, search: ts.search },
+    ),
+    failedClosed(/ENOENT/),
   );
-  assert.equal(ts.calls.length, 1);
-  assert.equal(decision.resign, false);
+  assert.equal(ts.calls.length, 0);
 });
 
 test('a KataGo move is reported as a search with no resign', async () => {
@@ -605,7 +657,7 @@ test('a served level always asks the engine', async () => {
   const fake = fakeKatago();
   const provider = bothNets(fake.spawner);
   for (let seed = 0; seed < 40; seed += 1) {
-    const decision = await searchGoBotMove(empty(), { level: 4, seed, timeMs: 500 }, { provider });
+    const decision = await searchGoBotMove(empty(), { level: 6, seed, timeMs: 500 }, { provider });
     assert.equal(decision.info.reason, 'search');
   }
   assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 40);
@@ -634,42 +686,52 @@ test("a trial spec's random move is drawn without asking the engine", async () =
   provider.close();
 });
 
-test('levels 1-3, a net that is not configured and a set-up position stay TypeScript', async () => {
+test('only a set-up position stays TypeScript; a level with no net fails closed', async () => {
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small']), fake.spawner);
   const ts = fakeSearch();
   for (const level of [1, 2, 3, 7, 8] as const) {
-    await searchGoBotMove(
-      empty(),
-      { level, seed: 0, timeMs: 500 },
-      { provider, search: ts.search },
+    await assert.rejects(
+      searchGoBotMove(empty(), { level, seed: 0, timeMs: 500 }, { provider, search: ts.search }),
+      failedClosed(/no net/),
     );
   }
   const handicap = { ...empty(), root: empty().root.replace(/^9/, '4B4') };
   assert.notEqual(handicap.root, empty().root);
-  await searchGoBotMove(
-    handicap,
-    { level: 6, seed: 0, timeMs: 500 },
-    { provider, search: ts.search },
-  );
-  assert.equal(ts.calls.length, 6);
+  for (const level of [1, 6] as const) {
+    await searchGoBotMove(
+      handicap,
+      { level, seed: 0, timeMs: 500 },
+      { provider, search: ts.search },
+    );
+  }
+  assert.equal(ts.calls.length, 2);
   assert.equal(fake.spawns, 0);
 });
 
-test('with no env set nothing spawns and every level is the TypeScript search, unchanged', async () => {
+test('with no env set nothing spawns: every level fails closed, and a set-up start is the TypeScript search, unchanged', async () => {
   assert.equal(resolveGoKatagoConfig({}), null);
   assert.equal(resolveGoKatagoConfig({ MISTBOARD_KATAGO_NET_SMALL: '/n.gz' }), null);
   assert.equal(resolveGoKatagoConfig({ MISTBOARD_KATAGO_PATH: '/bin/katago' }), null);
   const ts = fakeSearch();
   for (const level of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
-    const state = play(empty(), 'E5');
-    const options = { level, seed: 11, timeMs: 2_000 };
-    const decision = await searchGoBotMove(state, options, { provider: null, search: ts.search });
-    // The very decision, resign included, from the very arguments.
-    assert.equal(decision, tsDecision);
-    assert.equal(ts.calls.at(-1)?.state, state);
-    assert.equal(ts.calls.at(-1)?.options, options);
+    await assert.rejects(
+      searchGoBotMove(
+        play(empty(), 'E5'),
+        { level, seed: 11, timeMs: 2_000 },
+        { provider: null, search: ts.search },
+      ),
+      failedClosed(/no binary or nets/),
+    );
   }
+  assert.equal(ts.calls.length, 0);
+  const handicap = { ...empty(), root: empty().root.replace(/^9/, '4B4') };
+  const options = { level: 2 as const, seed: 11, timeMs: 2_000 };
+  const decision = await searchGoBotMove(handicap, options, { provider: null, search: ts.search });
+  // The very decision, resign included, from the very arguments.
+  assert.equal(decision, tsDecision);
+  assert.equal(ts.calls.at(-1)?.state, handicap);
+  assert.equal(ts.calls.at(-1)?.options, options);
 });
 
 test('env paths resolve only when they exist', () => {
@@ -729,7 +791,7 @@ test('the human net needs the small net and must exist when set', () => {
     resolveGoKatagoConfig(env, (path) => path !== '/k/human.bin.gz'),
     null,
   );
-  // Without its main net the human model is left out, and 4 and 5 stay TypeScript.
+  // Without its main net the human model is left out, and 4 and 5 cannot be played.
   const largeOnly = resolveGoKatagoConfig(
     { ...env, MISTBOARD_KATAGO_NET_SMALL: '', MISTBOARD_KATAGO_NET_LARGE: '/k/b10.gz' },
     () => true,

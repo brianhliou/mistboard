@@ -1,4 +1,4 @@
-/** Go 9x9 KataGo ladder evidence (#1231): the KataGo levels (4 to 8) against
+/** Go 9x9 KataGo ladder evidence (#1231): the KataGo levels against
  * each other, the TypeScript levels and a uniform random mover, through the
  * same kernel, arbiter and level table the server serves (go-katago.ts).
  * The sibling of go-level-ladder.ts, async because KataGo is a GTP process.
@@ -11,12 +11,13 @@
  * `kN` is KataGo level N, `tN` the TypeScript level N, `r` the random mover.
  * `--human` plays a level as the Human SL model at that rank (one visit, the
  * table's human temperatures unless given), to scan profiles without editing
- * the table; it needs MISTBOARD_KATAGO_NET_HUMAN. Without that variable levels
- * 4 to 6 are the loose small-net fallback, as on a server without it.
+ * the table, at any level 1 to 8; it needs MISTBOARD_KATAGO_NET_HUMAN. A
+ * level whose net is not set cannot be played (`No KataGo level N`).
  * KataGo's searchRandSeed is fixed per run; with two search threads a search
  * is still not bit-reproducible, so reruns agree in distribution, not move for move.
- * A KataGo move that fails falls back to the TypeScript level, as on the
- * server, and is counted. Move times are KataGo engine moves only.
+ * A KataGo move that fails forfeits the game for that side, as the server
+ * fails closed (decided 2026-12-13), and is counted. Move times are KataGo
+ * engine moves only.
  */
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -26,7 +27,7 @@ import {
   resolveGoKatagoConfig,
 } from '../apps/server/src/go-katago-engine.js';
 import type { GoBotLevel } from '../packages/game/src/go-bot.js';
-import { chooseGoMove, estimateGoDeadStones, goBotSeed } from '../packages/game/src/go-bot.js';
+import { estimateGoDeadStones, goBotSeed } from '../packages/game/src/go-bot.js';
 import {
   type GoMatchPlayer,
   goBotPlayer,
@@ -34,10 +35,10 @@ import {
   wilsonInterval,
 } from '../packages/game/src/go-bot-match.js';
 import {
-  GO_KATAGO_FALLBACK_LEVELS,
   type GoKatagoLevelSpec,
   type GoKatagoNet,
   goKatagoHumanSpec,
+  goKatagoLooseSpec,
   goKatagoServedSpec,
   isGoKatagoHumanProfile,
   goKatagoLevelSpec as tableSpec,
@@ -59,13 +60,18 @@ import { eloGap } from './go-level-ladder.js';
  * side by side without editing the table. */
 const trials = new Map<GoBotLevel, GoKatagoLevelSpec>();
 
+/** The small-net temperatures levels 4 to 6 played on a server without their
+ * own net until 2026-12-13, for `--try N:small` to rebuild. */
+const RETIRED_LOOSE_TEMPERATURE: Readonly<Record<number, number>> = { 4: 4, 5: 3, 6: 2.5 };
+
 export function parseTrySpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
   const [level, net, visits, random, temperature, early, prune] = token.split(':');
   // Defaults come from the level's spec on that net: for 4 to 6 on the small
-  // net, the loose fallback, not the human level.
+  // net, the retired loose levels (never served since 2026-12-13), not the
+  // human level.
+  const loose = net === 'small' ? RETIRED_LOOSE_TEMPERATURE[Number(level)] : undefined;
   const base =
-    (net === 'small' ? GO_KATAGO_FALLBACK_LEVELS[Number(level) as GoBotLevel] : undefined) ??
-    tableSpec(Number(level) as GoBotLevel);
+    loose === undefined ? tableSpec(Number(level) as GoBotLevel) : goKatagoLooseSpec(loose);
   if (!base || (net !== 'small' && net !== 'large')) throw new Error(`Bad --try ${token}`);
   const or = (value: string | undefined, fallback: number) => (value ? Number(value) : fallback);
   return [
@@ -88,7 +94,7 @@ export function parseTrySpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
 export function parseHumanSpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
   const [level, profile, temperature, early, onlyBelow] = token.split(':');
   const n = Number(level);
-  if (!Number.isInteger(n) || n < 4 || n > 8 || !profile || !isGoKatagoHumanProfile(profile))
+  if (!Number.isInteger(n) || n < 1 || n > 8 || !profile || !isGoKatagoHumanProfile(profile))
     throw new Error(`Bad --human ${token}`);
   const spec = goKatagoHumanSpec(profile);
   const or = (value: string | undefined, fallback: number) => (value ? Number(value) : fallback);
@@ -137,7 +143,7 @@ const label = (side: KatagoLadderSide) =>
 
 type AsyncPlayer = (state: GoState, ply: number, gameSeed: number) => Promise<GoMove | 'resign'>;
 
-type Stats = { moveMs: number[]; fallbacks: number; errors: string[] };
+type Stats = { moveMs: number[]; forfeits: number; errors: string[] };
 
 function asyncPlayer(
   side: KatagoLadderSide,
@@ -160,9 +166,10 @@ function asyncPlayer(
       if (decision.info.reason === 'search') stats.moveMs.push(decision.info.elapsedMs);
       return decision.move;
     } catch (error) {
-      stats.fallbacks += 1;
+      // Fail closed, as the server does: the side that could not move loses.
+      stats.forfeits += 1;
       if (stats.errors.length < 5) stats.errors.push((error as Error).message);
-      return chooseGoMove(state, { level: side.level, seed: options.seed }).move;
+      return 'resign';
     }
   };
 }
@@ -234,8 +241,8 @@ export async function runKatagoMatchup(
     ...options.config,
     overrides: `searchRandSeed=mistboard-${options.seed}`,
   });
-  const statsA: Stats = { moveMs: [], fallbacks: 0, errors: [] };
-  const statsB: Stats = { moveMs: [], fallbacks: 0, errors: [] };
+  const statsA: Stats = { moveMs: [], forfeits: 0, errors: [] };
+  const statsB: Stats = { moveMs: [], forfeits: 0, errors: [] };
   const pa = asyncPlayer(a, 0x51, provider, statsA);
   const pb = asyncPlayer(b, 0xa3, provider, statsB);
   let aWins = 0;
@@ -270,7 +277,7 @@ export async function runKatagoMatchup(
     engineMoves: stats.moveMs.length,
     medianMs: quantile(stats.moveMs, 0.5),
     maxMs: stats.moveMs.length ? Math.max(...stats.moveMs) : 0,
-    fallbacks: stats.fallbacks,
+    forfeits: stats.forfeits,
     errors: stats.errors,
   });
   return {
@@ -328,7 +335,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     console.log(
       `${row.matchup}: ${row.wins}-${row.losses}-${row.draws} of ${row.games}, Elo ${fmt(row.elo)} [${fmt(
         row.eloInterval[0],
-      )}, ${fmt(row.eloInterval[1])}], a ${row.a.medianMs}/${row.a.maxMs} ms, b ${row.b.medianMs}/${row.b.maxMs} ms, fallbacks ${row.a.fallbacks}+${row.b.fallbacks}, ${row.seconds}s`,
+      )}, ${fmt(row.eloInterval[1])}], a ${row.a.medianMs}/${row.a.maxMs} ms, b ${row.b.medianMs}/${row.b.maxMs} ms, forfeits ${row.a.forfeits}+${row.b.forfeits}, ${row.seconds}s`,
     );
     if (out)
       appendFileSync(

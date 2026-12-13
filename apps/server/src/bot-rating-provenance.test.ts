@@ -52,8 +52,8 @@ test('pins follow the net used by each neural engine, while classical tiers stay
     current.nets['katago-jungle'],
     '8cb07eff56893f1d93115cbbc7925a0f97c80343af5bd6022812f07eee6b2b20',
   );
-  // Go: our own search has no net, then the human model, then b10c128.
-  assert.equal(current.nets['go-bot-level-3'], null);
+  // Go: the human model from level 1 to 5, then b10c128.
+  assert.equal(current.nets['go-bot-level-3'], current.nets['go-bot-level-5']);
   assert.equal(
     current.nets['go-bot-level-5'],
     '637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5',

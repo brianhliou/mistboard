@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  GO_KATAGO_FALLBACK_LEVELS,
   GO_KATAGO_LEVELS,
   type GoKatagoNet,
   goKatagoAgreedDead,
   goKatagoEligible,
   goKatagoGenmoveCommand,
+  goKatagoLooseSpec,
   goKatagoParamCommands,
+  goKatagoPlaysLevel,
   goKatagoPositionEligible,
   goKatagoRandomMove,
   goKatagoRulesMismatch,
@@ -91,7 +92,10 @@ test('the sync is the whole game in GTP, and genmove names the side to move', ()
 
 test('every level sets every search key, and a human level every Human SL key', () => {
   const state = createGoState({ size: 9, komi: 7.5 });
-  const all = [...Object.entries(GO_KATAGO_LEVELS), ...Object.entries(GO_KATAGO_FALLBACK_LEVELS)];
+  const all = [
+    ...Object.entries(GO_KATAGO_LEVELS),
+    ...[4, 3, 2.5].map((t) => [`loose ${t}`, goKatagoLooseSpec(t)] as const),
+  ];
   for (const [level, spec] of all) {
     const commands = goKatagoParamCommands(spec, state);
     const keys = commands.map((line) => line.split(' ')[1]);
@@ -122,15 +126,11 @@ test('every level sets every search key, and a human level every Human SL key', 
       `level ${level}`,
     );
   }
-  assert.deepEqual(Object.keys(GO_KATAGO_LEVELS), ['4', '5', '6', '7', '8']);
-  assert.deepEqual(Object.keys(GO_KATAGO_FALLBACK_LEVELS), ['4', '5', '6']);
+  assert.deepEqual(Object.keys(GO_KATAGO_LEVELS), ['1', '2', '3', '4', '5', '6', '7', '8']);
 });
 
 test('no KataGo level plays a random move', () => {
-  for (const spec of [
-    ...Object.values(GO_KATAGO_LEVELS),
-    ...Object.values(GO_KATAGO_FALLBACK_LEVELS),
-  ]) {
+  for (const spec of Object.values(GO_KATAGO_LEVELS)) {
     assert.equal(spec?.randomMove, 0);
   }
 });
@@ -152,6 +152,21 @@ test('levels 4 and 5 imitate human ranks, weakest first; 6 to 8 search the large
     return spec.params.maxVisits;
   });
   assert.ok(visits[0]! < visits[1]! && visits[1]! < visits[2]!);
+});
+
+test('levels 1 to 3 are the 20k rank, each flattened less than the one below', () => {
+  const temperatures = ([1, 2, 3] as const).map((level) => {
+    const spec = GO_KATAGO_LEVELS[level];
+    assert.equal(spec?.net, 'human', `level ${level}`);
+    assert.equal(spec.human?.profile, 'preaz_20k', `level ${level}`);
+    // Every move of the human policy is flattened, not only the rare ones.
+    assert.equal(spec.params.chosenMoveTemperatureOnlyBelowProb, 1, `level ${level}`);
+    assert.equal(spec.params.chosenMoveTemperatureEarly, spec.params.chosenMoveTemperature);
+    return spec.params.chosenMoveTemperature;
+  });
+  assert.ok(temperatures[0]! > temperatures[1]! && temperatures[1]! > temperatures[2]!);
+  // Level 4 keeps KataGo's human example temperatures.
+  assert.equal(GO_KATAGO_LEVELS[4]?.params.chosenMoveTemperatureOnlyBelowProb, 0.01);
 });
 
 test('only real preaz ranks are human profiles', () => {
@@ -198,7 +213,7 @@ test('a human level draws from the human policy until the opponent passes, then 
 });
 
 test('a non-human level keeps its temperature after a pass', () => {
-  const spec = GO_KATAGO_FALLBACK_LEVELS[4]!;
+  const spec = goKatagoLooseSpec(4);
   const start = createGoState({ size: 9, komi: 7.5 });
   assert.deepEqual(
     goKatagoParamCommands(spec, play(start, 'E5', 'pass')),
@@ -206,40 +221,38 @@ test('a non-human level keeps its temperature after a pass', () => {
   );
 });
 
-test('a level plays its own net where the server has it, else the loose small net, else TypeScript', () => {
+test('a KataGo level plays only its own net: without it the server cannot play the level', () => {
   const nets = (...list: GoKatagoNet[]) => new Set<GoKatagoNet>(list);
-  for (const level of [4, 5] as const) {
+  for (const level of [1, 2, 3, 4, 5] as const) {
     assert.equal(
       goKatagoServedSpec(level, nets('human', 'small', 'large')),
       GO_KATAGO_LEVELS[level],
     );
-    assert.equal(
-      goKatagoServedSpec(level, nets('small', 'large')),
-      GO_KATAGO_FALLBACK_LEVELS[level],
-    );
+    // No loose small-net stand-in (removed 2026-12-13): the game fails closed.
+    assert.equal(goKatagoServedSpec(level, nets('small', 'large')), null);
     assert.equal(goKatagoServedSpec(level, nets('large')), null);
   }
   assert.equal(goKatagoServedSpec(6, nets('large')), GO_KATAGO_LEVELS[6]);
-  assert.equal(goKatagoServedSpec(6, nets('human', 'small')), GO_KATAGO_FALLBACK_LEVELS[6]);
+  assert.equal(goKatagoServedSpec(6, nets('human', 'small')), null);
   assert.equal(goKatagoServedSpec(7, nets('human', 'small')), null);
   assert.equal(goKatagoServedSpec(8, nets('large')), GO_KATAGO_LEVELS[8]);
-  assert.equal(goKatagoServedSpec(3, nets('human', 'small', 'large')), null);
+  assert.deepEqual(
+    ([1, 2, 3, 4, 5, 6, 7, 8] as const).filter((level) => goKatagoPlaysLevel(level)),
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  );
 });
 
-test('the loose fallback levels loosen by temperature, in order, inside what KataGo accepts', () => {
-  const temperature = (level: 4 | 5 | 6) =>
-    GO_KATAGO_FALLBACK_LEVELS[level]?.params.chosenMoveTemperature ?? Number.NaN;
-  assert.ok(temperature(4) > temperature(5) && temperature(5) > temperature(6));
-  for (const level of [4, 5, 6] as const) {
-    const spec = GO_KATAGO_FALLBACK_LEVELS[level];
-    assert.equal(spec?.net, 'small');
-    // KataGo rejects a temperature above 5, and the failed set-param would fall
-    // back to the TypeScript bot on every move.
-    assert.ok(temperature(level) <= 5, `level ${level}`);
+test('the loose ladder specs loosen by temperature inside what KataGo accepts', () => {
+  for (const temperature of [4, 3, 2.5]) {
+    const spec = goKatagoLooseSpec(temperature);
+    assert.equal(spec.net, 'small');
+    assert.equal(spec.params.chosenMoveTemperature, temperature);
+    // KataGo rejects a temperature above 5.
+    assert.ok(temperature <= 5);
     // At one visit a prune of 1 leaves only the top move, so the temperature
     // would do nothing.
-    assert.equal(spec?.params.chosenMovePrune, 0, `level ${level}`);
-    assert.equal(spec?.params.maxVisits, 1, `level ${level}`);
+    assert.equal(spec.params.chosenMovePrune, 0);
+    assert.equal(spec.params.maxVisits, 1);
   }
 });
 
@@ -260,7 +273,7 @@ test('a genmove reply is a kernel-legal move, a resign, or rejected', () => {
 });
 
 test('the random move is seeded, legal, keeps eyes, and never answers a pass', () => {
-  const spec = { ...GO_KATAGO_FALLBACK_LEVELS[4]!, randomMove: 1 };
+  const spec = { ...goKatagoLooseSpec(4), randomMove: 1 };
   const state = play(createGoState({ size: 9, komi: 7.5 }), 'E5', 'D4');
   const move = goKatagoRandomMove(state, spec, 42);
   assert.ok(move && checkGoMove(state, move).ok);
