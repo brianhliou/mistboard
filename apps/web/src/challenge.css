@@ -210,6 +210,13 @@
   width: min(480px, calc(100vw - 32px));
 }
 
+/* Centred like the other setup dialogs' titles. The header reserves room on
+   both sides for the close button, so a title wrapped to two lines and set
+   left reads as indented on a phone. */
+.correspondence-seek.challenge-sent .landing-setup-header > .landing-setup-title {
+  text-align: center;
+}
+
 .challenge-sent-name {
   display: inline-block;
   max-width: 100%;
