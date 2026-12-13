@@ -1549,6 +1549,12 @@ export const VIDEOS: readonly VideoEntry[] = [
   ...MISTBOARD_VIDEOS,
 ];
 
+/** Whether /videos shows the "From Mistboard" shelf (our episodes, Shorts and
+ *  the Subscribe link). Off since 2026-12-13: the channel's videos are not up to
+ *  the catalogue's bar, so the page no longer promotes them. They stay public on
+ *  YouTube. Turn it back on when the channel has videos worth leading with. */
+export const OUR_CHANNEL_SHELF_ON = false;
+
 /** Ours: the episodes, then the Shorts. Rendered above the catalogue, never
  *  inside it; the shelf splits them by `short`. */
 export const FIRST_PARTY_VIDEOS: readonly VideoEntry[] = [

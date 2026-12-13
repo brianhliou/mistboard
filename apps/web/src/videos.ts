@@ -24,6 +24,7 @@ import {
   isShort,
   isVideoAvailableForViewer,
   isVideoLive,
+  OUR_CHANNEL_SHELF_ON,
   VIDEO_LANGUAGES,
   VIDEO_LEVELS,
   VIDEO_TAGS,
@@ -386,7 +387,7 @@ export function buildVideosPage(locale: Locale = currentLocale()): HTMLElement {
   apply();
 
   section.append(heading, intro);
-  if (live.length > 0 || !youtubeBlocked) section.append(ours);
+  if (OUR_CHANNEL_SHELF_ON && (live.length > 0 || !youtubeBlocked)) section.append(ours);
   section.append(controls, facets, count, grid, empty);
   if (!note.hidden) section.append(note);
   return section;

@@ -24,6 +24,7 @@ import {
   FIRST_PARTY_VIDEOS,
   isShort,
   isVideoLive,
+  OUR_CHANNEL_SHELF_ON,
   VIDEO_LANGUAGES,
   VIDEO_LEVELS,
   VIDEO_TAGS,
@@ -162,6 +163,9 @@ async function pageWithCatalogue(
     ...(await importOriginal<typeof import('./videos-data.js')>()),
     VIDEOS: videos,
     FIRST_PARTY_VIDEOS: [...FIRST_PARTY_VIDEOS, MISTBOARD_FIXTURE],
+    // The shelf is off in production (2026-12-13); these fixtures test how it
+    // behaves when it is switched back on.
+    OUR_CHANNEL_SHELF_ON: true,
   }));
   const { buildVideosPage: build } = await import('./videos.js');
   await ensureLocaleCatalog(locale);
@@ -202,9 +206,9 @@ describe('country routing', () => {
       expect(page.querySelectorAll('.videos-catalog-grid .videos-card')).toHaveLength(
         VIDEOS.filter((video) => video.language === 'zh').length,
       );
-      expect(page.querySelector('.videos-ours-grid .videos-card')).not.toBeNull();
-      expect(page.querySelector('.videos-shorts-grid .videos-card')).not.toBeNull();
-      expect(page.querySelector('.videos-subscribe')).not.toBeNull();
+      // Our channel shelf is off, so no locale or country shows it.
+      expect(page.querySelector('.videos-ours')).toBeNull();
+      expect(page.querySelector('.videos-subscribe')).toBeNull();
     },
   );
 
@@ -556,20 +560,26 @@ describe('video card', () => {
       );
     },
   );
-  it('shelves our own episodes above the catalogue, never inside it', () => {
-    // The library's job is to turn a visitor into a subscriber, so ours lead and
-    // the curated list stays external. A first-party entry appearing in the
-    // catalogue would double-render it and shift every count and facet the page
-    // derives from that list.
+  it('hides our channel shelf and its Subscribe link while the shelf is off', () => {
+    // Off since 2026-12-13: the page no longer promotes our own channel.
+    expect(OUR_CHANNEL_SHELF_ON).toBe(false);
     const root = mountAllLanguages();
-    const ours = root.querySelectorAll('.videos-ours-grid .videos-card');
-    expect(ours.length).toBe(
-      FIRST_PARTY_VIDEOS.filter((v) => !isShort(v) && isVideoLive(v)).length,
-    );
-    expect(ours.length).toBeGreaterThan(0);
-    expect(root.querySelector('.videos-ours-grid .videos-source-badge')).not.toBeNull();
+    expect(root.querySelector('.videos-ours')).toBeNull();
+    expect(root.querySelector('.videos-subscribe')).toBeNull();
+    expect(root.innerHTML).not.toContain('youtube.com/@Mistboard');
     for (const video of VIDEOS) expect(video.firstParty).not.toBe(true);
-    const subscribe = root.querySelector<HTMLAnchorElement>('.videos-subscribe');
+  });
+
+  it('shelves our own episodes above the catalogue, never inside it, when the shelf is on', async () => {
+    // A first-party entry appearing in the catalogue would double-render it and
+    // shift every count and facet the page derives from that list.
+    const page = await pageWithCatalogue(VIDEOS);
+    const ours = page.querySelectorAll('.videos-ours-grid .videos-card');
+    expect(ours.length).toBe(
+      FIRST_PARTY_VIDEOS.filter((v) => !isShort(v) && isVideoLive(v)).length + 1,
+    );
+    expect(page.querySelector('.videos-ours-grid .videos-source-badge')).not.toBeNull();
+    const subscribe = page.querySelector<HTMLAnchorElement>('.videos-subscribe');
     expect(subscribe?.href).toContain('youtube.com/@Mistboard');
   });
 
