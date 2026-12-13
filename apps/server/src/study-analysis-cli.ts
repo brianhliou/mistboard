@@ -140,8 +140,11 @@ function liveDeps(): ChapterAnalysisDeps {
   return {
     engineId: XIANGQI_ANALYSIS_ENGINE_ID,
     depth: XIANGQI_ANALYSIS_REQUEST_DEPTH,
-    analyse: (moves: readonly XiangqiMove[]) =>
-      analyzeXiangqiPostgame(broadcastAnalysisTimeline(moves)),
+    analyse: (moves: readonly XiangqiMove[], start) =>
+      analyzeXiangqiPostgame({
+        ...broadcastAnalysisTimeline(moves),
+        ...(start ? { start } : {}),
+      }),
     broadcastPlies: (boardId) =>
       getGameAnalysis(
         broadcastAnalysisRoomId(boardId),
