@@ -732,6 +732,16 @@
   display: contents;
 }
 
+/* Custom's two sliders, under the bar while Custom is the pace (#1398). */
+.pp-custom {
+  padding: 6px var(--pp-pad);
+  border-bottom: 1px solid var(--site-border-soft);
+}
+
+.pp-custom[hidden] {
+  display: none;
+}
+
 .pp-pace .pp-step-clock {
   flex: 0 0 146px;
   box-sizing: border-box;

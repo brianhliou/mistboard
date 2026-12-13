@@ -12,6 +12,7 @@ import {
   buildLandingPlayPanel,
   buildLobbyPanel,
   buildLobbyRequestsWindow,
+  joinLobbyFromPlay,
   type LandingRoomSetup,
   landingPlayDeepLinkAccepts,
   maybeOpenPlayDeepLink,
@@ -25,6 +26,7 @@ import { setResolvedSignedIn } from './signed-in-state.js';
 import type { AuthUser } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
+import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 import { writeStoredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
 
 // The public shelf keeps the xiangqi family together, pairs Fog Xiangqi with
@@ -2659,6 +2661,66 @@ describe('roomCreationRequestBody — variant fails closed', () => {
     expect(() => roomCreationRequestBody('pve', setup('no-such-variant'), 'misty')).toThrow(
       /no game spec mapping/,
     );
+  });
+});
+
+// #1398: a Fog seek may carry any custom clock (a people game has no floor),
+// but the 15 s "play the bot instead" offer comes only when the Fog bot can play
+// that clock (5 minutes and 5 s a move); a preset still offers it re-paced.
+describe('the bot offer while a Fog Chess seek waits', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  const waitForOffer = async (initialMs: number, incrementMs: number) => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) =>
+        input === '/api/lobby' && init?.method === 'POST'
+          ? Response.json({ status: 'waiting', ticketId: 'f1', pollAfterMs: 600_000 })
+          : Response.json({ ok: true }),
+      ),
+    );
+    const button = document.createElement('button');
+    const status = document.createElement('p');
+    document.body.append(button, status);
+    const cancel = joinLobbyFromPlay(
+      button,
+      {
+        gameSpecId: DARK_CHESS_SPEC_ID,
+        rated: false,
+        timeControl: { initialMs, incrementMs },
+        preferredColor: 'random',
+      },
+      status,
+      'en',
+      'misty',
+    );
+    await vi.advanceTimersByTimeAsync(ENGINE_OFFER_AFTER_MS + 1);
+    const play = document.querySelector<HTMLButtonElement>(
+      '.landing-engine-offer .landing-setup-start',
+    );
+    const text = play?.textContent ?? null;
+    await cancel();
+    return text;
+  };
+
+  it('offers no bot to a custom clock under the Fog floor', async () => {
+    expect(await waitForOffer(4 * 60_000, 3_000)).toBeNull();
+    expect(await waitForOffer(8 * 60_000, 2_000)).toBeNull();
+  });
+
+  it('offers the bot at the seek clock to a custom clock at or over the floor', async () => {
+    const text = await waitForOffer(8 * 60_000, 8_000);
+    expect(text).not.toBeNull();
+    expect(text).not.toContain('(');
+  });
+
+  it('still offers a preset under the floor the bot at its own pace', async () => {
+    expect(await waitForOffer(3 * 60_000, 2_000)).toMatch(/^Play a bot \(\d+\+\d+\)$/);
   });
 });
 

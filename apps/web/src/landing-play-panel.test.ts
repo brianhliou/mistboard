@@ -18,9 +18,11 @@ import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { landingBotLadder } from './landing-bot-policy.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
+import { CUSTOM_INCREMENT_STEPS_MS, CUSTOM_INITIAL_STEPS_MS } from './landing-pace-sliders.js';
 import {
   closeActiveLandingDialog,
   enabledLandingVariantGameSpecs,
+  lobbyTakesCustomPace,
   setRoomNavigator,
 } from './landing-play.js';
 import {
@@ -1591,6 +1593,195 @@ describe('homepage play panel', () => {
     await vi.advanceTimersByTimeAsync(3_000);
   });
 
+  // #1398: Custom is the last live step; it opens the two sliders, the tiles
+  // seek at their clock, and an open game at a custom clock is a chip to join.
+  it('offers Custom as the last live step where the lobby takes every clock', () => {
+    vi.stubEnv('VITE_XIANGQI_MAHJONG_ENABLED', 'true');
+    const live = (spec: string) =>
+      panelPersonPaces(spec as never, 'casual', true).filter((p) => p.kind === 'live');
+    expect(live('xiangqi').at(-1)).toEqual({ kind: 'live', id: 'custom' });
+    expect(live('jieqi').at(-1)).toEqual({ kind: 'live', id: 'custom' });
+    expect(lobbyTakesCustomPace('xiangqi')).toBe(true);
+    // Go offers every preset since 30+20 joined it.
+    expect(lobbyTakesCustomPace('go')).toBe(true);
+    // A Fog seek is a people game: no bot floor, so any clock (decided 2026-12-12).
+    expect(lobbyTakesCustomPace('dark-chess')).toBe(true);
+    expect(lobbyTakesCustomPace('dark-xiangqi')).toBe(true);
+    // Xiangqi Mahjong plays two clocks and FFQ banqi keeps its own.
+    expect(lobbyTakesCustomPace('xiangqi-mahjong')).toBe(false);
+    expect(live('xiangqi-mahjong').some((p) => p.kind === 'live' && p.id === 'custom')).toBe(false);
+    expect(lobbyTakesCustomPace(FFQ_BANQI_SPEC_ID)).toBe(false);
+  });
+
+  it('seeks at the sliders clock from the Custom step and badges only that exact clock', async () => {
+    vi.useFakeTimers();
+    rememberLivePace();
+    const seek = (initialMin: number, incSec: number) => ({
+      gameSpecId: 'xiangqi',
+      rated: false,
+      timeControl: { initialMs: initialMin * 60_000, incrementMs: incSec * 1_000 },
+      waitingMs: 4_000,
+    });
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json({ status: 'waiting', ticketId: 't1', pollAfterMs: 60_000 });
+        }
+        if (input === '/api/lobby') return Response.json({ requests: [seek(8, 2)] });
+        return Response.json({});
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    const custom = () => board.querySelector<HTMLElement>('.pp-view-person .pp-custom')!;
+    expect(custom().hidden).toBe(true);
+    for (let i = 0; i < 12 && stepValue(paceBar(board), 'clock') !== 'Custom'; i++) {
+      clickNext(paceBar(board), 'clock');
+    }
+    expect(stepValue(paceBar(board), 'clock')).toBe('Custom');
+    expect(custom().hidden).toBe(false);
+    // The sliders open on the slowest clock, the step Custom sits beside.
+    const xiangqi = () => row(board, 'xiangqi', 'person');
+    expect(xiangqi().querySelector('.pp-act')?.getAttribute('aria-label')).toMatch(/ · 30\+20$/);
+    expect(xiangqi().classList.contains('has-waiting')).toBe(false);
+    const [m, sec] = custom().querySelectorAll<HTMLInputElement>('input[type="range"]');
+    const slide = (minutes: number, seconds: number) => {
+      m!.value = String(CUSTOM_INITIAL_STEPS_MS.indexOf(minutes * 60_000));
+      m!.dispatchEvent(new Event('input', { bubbles: true }));
+      sec!.value = String(CUSTOM_INCREMENT_STEPS_MS.indexOf(seconds * 1_000));
+      sec!.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    slide(8, 3);
+    expect(xiangqi().querySelector('.pp-act')?.getAttribute('aria-label')).toMatch(/ · 8\+3$/);
+    // An open 8+2 is not this clock: no badge, but it is still a chip to join.
+    expect(xiangqi().classList.contains('has-waiting')).toBe(false);
+    slide(8, 2);
+    expect(xiangqi().classList.contains('has-waiting')).toBe(true);
+    slide(8, 3);
+    xiangqi().querySelector<HTMLButtonElement>('.pp-act')!.click();
+    await flush();
+    expect(posts.at(-1)).toMatchObject({
+      gameSpecId: 'xiangqi',
+      rated: false,
+      timeControl: { initialMs: 480_000, incrementMs: 3_000 },
+    });
+    // The pick and its clock come back on this device.
+    const again = buildPlayPanel('en', { hydrate: false });
+    expect(stepValue(paceBar(again), 'clock')).toBe('Custom');
+    expect(
+      row(again, 'xiangqi', 'person').querySelector('.pp-act')?.getAttribute('aria-label'),
+    ).toMatch(/ · 8\+3$/);
+    // Back to presets returns to the preset shown before Custom, or on a
+    // panel that opened on Custom, to the default clock.
+    again.querySelector<HTMLButtonElement>('.pp-custom .landing-pace-back')!.click();
+    expect(stepValue(paceBar(again), 'clock')).toBe('5+5');
+    expect(again.querySelector<HTMLElement>('.pp-custom')?.hidden).toBe(true);
+    board.querySelector<HTMLButtonElement>('.pp-custom .landing-pace-back')!.click();
+    expect(stepValue(paceBar(board), 'clock')).toBe('30+20');
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
+  it('lists an open game at a custom clock with its clock, and Join posts that clock', async () => {
+    vi.useFakeTimers();
+    rememberLivePace();
+    const tc = { initialMs: 420_000, incrementMs: 3_000 };
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json(
+            { status: 'matched', ticketId: 'c1', url: '/room/custom_paired' },
+            { status: 201 },
+          );
+        }
+        if (input === '/api/lobby') {
+          return Response.json({
+            requests: [{ gameSpecId: 'jieqi', rated: false, timeControl: tc, waitingMs: 2_000 }],
+          });
+        }
+        return Response.json({});
+      }),
+    );
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    const chip = board.querySelector<HTMLElement>('.pp-offers .pp-offer');
+    expect(chip?.dataset.gameSpec).toBe('jieqi');
+    expect(chip?.querySelector('.pp-tile-meta')?.textContent).toContain('7+3');
+    // A custom clock is no preset tile's, so no tile badges it.
+    expect(row(board, 'jieqi', 'person').classList.contains('has-waiting')).toBe(false);
+    chip!.querySelector<HTMLButtonElement>('.pp-act-join')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    expect(posts.at(-1)).toMatchObject({ gameSpecId: 'jieqi', rated: false, timeControl: tc });
+    expect(navigate).toHaveBeenCalledWith('/room/custom_paired');
+    setRoomNavigator(null);
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
+  it('seeks a rated Custom game and says it rates by the length of the clock', async () => {
+    vi.useFakeTimers();
+    rememberLivePace();
+    setResolvedSignedIn(true);
+    setRatedModeEnabled(true);
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json({ status: 'waiting', ticketId: 'r1', pollAfterMs: 60_000 });
+        }
+        if (input === '/api/lobby') return Response.json({ requests: [] });
+        return Response.json({});
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    [...board.querySelectorAll<HTMLButtonElement>('.pp-mode-btn')]
+      .find((el) => el.textContent === 'Rated')!
+      .click();
+    expect(board.querySelector('.pp-note')?.textContent).toMatch(/^Rated: 1\+1/);
+    for (let i = 0; i < 12 && stepValue(paceBar(board), 'clock') !== 'Custom'; i++) {
+      clickNext(paceBar(board), 'clock');
+    }
+    expect(stepValue(paceBar(board), 'clock')).toBe('Custom');
+    // 30+20 by default: classical.
+    expect(board.querySelector('.pp-note')?.textContent).toBe(
+      'Rated as Classical, by the length of the clock.',
+    );
+    const [m, sec] = board.querySelectorAll<HTMLInputElement>('.pp-custom input[type="range"]');
+    m!.value = String(CUSTOM_INITIAL_STEPS_MS.indexOf(4 * 60_000));
+    m!.dispatchEvent(new Event('input', { bubbles: true }));
+    sec!.value = String(CUSTOM_INCREMENT_STEPS_MS.indexOf(1_000));
+    sec!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(board.querySelector('.pp-note')?.textContent).toBe(
+      'Rated as Blitz, by the length of the clock.',
+    );
+    row(board, 'xiangqi', 'person').querySelector<HTMLButtonElement>('.pp-act')!.click();
+    await flush();
+    expect(posts.at(-1)).toMatchObject({
+      gameSpecId: 'xiangqi',
+      rated: true,
+      timeControl: { initialMs: 240_000, incrementMs: 1_000 },
+    });
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
   // #1321: a guest who picks Rated signs in over the panel, never leaving the
   // homepage; the panel comes back on the same tab with Rated on.
   it('signs a guest who picks Rated in over the panel and comes back on Rated', async () => {
@@ -1811,16 +2002,19 @@ describe('homepage play panel', () => {
     for (let i = 0; i < 12; i++) {
       const shown = stepValue(paceBar(board), 'clock');
       seen.add(shown);
+      // The Custom step plays the sliders' clock, 30+20 until they move.
+      const clock = shown === 'Custom' ? '30+20' : shown;
       for (const el of tiles(board)) {
         const spec = el.dataset.gameSpec!;
         const label = el.querySelector('.pp-act')?.getAttribute('aria-label') ?? '';
         const note = tileNote(el);
-        if (label.endsWith(` · ${shown}`)) expect(note, `${spec} ${shown}`).toBeNull();
+        if (label.endsWith(` · ${clock}`)) expect(note, `${spec} ${shown}`).toBeNull();
         else expect(note, `${spec} ${shown}: ${label}`).toMatch(/^\S+ instead$/);
       }
       btns()[1]!.click();
     }
     expect(seen.size).toBeGreaterThan(2);
+    expect(seen.has('Custom')).toBe(true);
   });
 
   it('remembers the one shared pace on this device', () => {
@@ -1967,7 +2161,8 @@ describe('homepage play panel', () => {
   it('narrows rated to the rated clocks; days per move are rated where correspondence rates', () => {
     // Rated switch off: rated is live clocks only.
     const rated = panelPersonPaces('xiangqi', 'rated', true);
-    const ratedIds = new Set(RATED_TIME_CONTROLS.map((tc) => tc.id));
+    // Custom rates too, in the class its estimated length falls in (#1398).
+    const ratedIds = new Set<string>([...RATED_TIME_CONTROLS.map((tc) => tc.id), 'custom']);
     expect(rated.every((p) => p.kind === 'live' && ratedIds.has(p.id))).toBe(true);
     const casual = panelPersonPaces('xiangqi', 'casual', true);
     expect(casual.some((p) => p.kind === 'days')).toBe(true);

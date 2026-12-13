@@ -27,7 +27,8 @@ export type RatedTimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical';
 // Every class the pace classifier can produce. Equal to RatedTimeClass since
 // 30+20 became a rated preset (migration 228). Still named apart, because the
 // two mean different things: timeClassForPace labels any pace, custom ones
-// included, and only a rated preset's class ever reaches a rating bucket.
+// included; a rating bucket holds a rated preset's class or, for a rated custom
+// lobby game (#1398), the class its estimate falls in.
 export type TimeClass = RatedTimeClass;
 
 export type TimeControlId = '1m1' | '3m2' | '5m5' | '10m5' | '30m20';
@@ -115,6 +116,25 @@ export function isRatedTimeControl(tc: RoomTimeControl): boolean {
 export const RATED_TIME_CONTROLS: readonly TimeControlSpec[] = TIME_CONTROLS.filter(
   (tc) => tc.rated,
 );
+
+// The live clock range a room accepts (server parseRoomTimeControl): 10 seconds
+// to three hours to start, up to a minute added a move. A custom pace (the two
+// sliders) is any pace in this range that is not a preset.
+export const LIVE_PACE_MIN_INITIAL_MS = 10_000;
+export const LIVE_PACE_MAX_INITIAL_MS = 180 * 60 * 1000;
+export const LIVE_PACE_MAX_INCREMENT_MS = 60_000;
+
+/** A live pace inside the room clock range that matches no preset (#1398). */
+export function isCustomLivePace(
+  initialMs: number | null | undefined,
+  incrementMs: number | null | undefined,
+): boolean {
+  if (initialMs == null || incrementMs == null) return false;
+  if (!Number.isInteger(initialMs) || !Number.isInteger(incrementMs)) return false;
+  if (initialMs < LIVE_PACE_MIN_INITIAL_MS || initialMs > LIVE_PACE_MAX_INITIAL_MS) return false;
+  if (incrementMs < 0 || incrementMs > LIVE_PACE_MAX_INCREMENT_MS) return false;
+  return findTimeControl(initialMs, incrementMs) === null;
+}
 
 // The smallest increment an engine can live on, for engines whose per-move
 // cost has a floor the clock does not govern.
@@ -337,10 +357,10 @@ export const TIME_CLASS_ESTIMATE_BANDS = {
  * blitz, 5+5 -> 500s rapid. No stored game is reclassified by the switch.
  *
  * Total by design, so a pace off the preset table still gets a sensible LABEL.
- * It is deliberately NOT the rated gate: rating buckets resolve through
- * findTimeControl plus the spec's `rated` flag (apps/server/src/rating-buckets
- * .ts bucketForGame), so widening this cannot make an unofficial pace rated.
- * Any caller that means "is this pace one of ours" must keep using
+ * It is NOT the rated gate: whether a game rates is decided when its room is
+ * made (a rated preset, or since #1398 a custom pace on a rated lobby seek), and
+ * apps/server/src/rating-buckets.ts bucketForGame then files a custom pace by
+ * this class. Any caller that means "is this pace one of ours" must keep using
  * findTimeControl, not this.
  */
 export function timeClassForPace(initialMs: number, incrementMs: number): TimeClass {

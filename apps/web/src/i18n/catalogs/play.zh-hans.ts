@@ -1007,6 +1007,7 @@ export const ZH_HANS_PLAY = {
   'lobby.panelSlower': '更长的用时',
   'lobby.panelRatedNote': '等级分对局：{clocks}。',
   'lobby.panelRatedCorrespondenceCasual': '通信对局目前只有休闲模式。',
+  'lobby.panelRatedCustom': '按用时长短计为{speed}等级分。',
   'lobby.panelRatedSignIn': '登录后可下等级分对局。',
   'lobby.panelOpenGames': '公开对局',
   'lobby.panelStartOne': '发起对局',

@@ -1101,6 +1101,7 @@ export const EN_PLAY = {
   'lobby.panelSlower': 'Slower clock',
   'lobby.panelRatedNote': 'Rated: {clocks}.',
   'lobby.panelRatedCorrespondenceCasual': 'Correspondence is casual for now.',
+  'lobby.panelRatedCustom': 'Rated as {speed}, by the length of the clock.',
   'lobby.panelRatedSignIn': 'Sign in to play rated games.',
   'lobby.panelOpenGames': 'Open games',
   'lobby.panelStartOne': 'Start one',

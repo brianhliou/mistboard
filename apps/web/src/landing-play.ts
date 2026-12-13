@@ -28,6 +28,7 @@ import {
   DEFAULT_DAYS_PER_MOVE,
   defaultEngineTimeControl,
   isAllowedEngineTimeControl,
+  isCustomLivePace,
   RATED_TIME_CONTROLS,
   startClockLabel,
   TIME_CONTROLS,
@@ -325,6 +326,18 @@ export function allowedTimePresetIds(
   // time-control spec (@mistboard/game), so the two cannot drift.
   const ratedIds = new Set<string>(RATED_TIME_CONTROLS.map((tc) => tc.id));
   return new Set<LandingTimePresetId>([...paced].filter((id) => ratedIds.has(id)));
+}
+// Whether an online seek in this variant may carry a custom clock (#1398), as
+// the server's lobbyTakesCustomPace asks: its lobby offers every preset. Xiangqi
+// Mahjong's lobby and FFQ banqi's keep to their own clocks. A people game has no
+// bot floor, so Fog Chess and Fog Xiangqi take any clock here (decided
+// 2026-12-12); the bot offer while a seek waits keeps the floor (joinLobbyFromPlay).
+export function lobbyTakesCustomPace(gameSpecId: LandingGameSpecId): boolean {
+  return (
+    gameSpecId !== FFQ_BANQI_SPEC_ID &&
+    gameSpecId !== XIANGQI_MAHJONG_SPEC_ID &&
+    variantTakesCustomPace(allowedTimePresetIds(gameSpecId, false, 'lobby'))
+  );
 }
 // Dark chess is always offered. Integrated tenant variants join the normal play
 // entry points through their registry landing config.
@@ -2563,14 +2576,17 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       customButton.focus();
     },
   });
-  // Casual games against a bot or by invite link. The lobby, rated games and
-  // challenges to a named player take presets only, and the server refuses
-  // anything else there. The variant's casual human offer decides, not the bot
-  // one: a bot with a pace floor (Fog) still takes Custom, with sliders that
-  // start at the floor (syncCustomTime).
+  // Casual games against a bot or by invite link, and online seeks casual or
+  // rated (#1398: a rated one rates by its estimated length). Other rated
+  // games and challenges to a named player take presets only, and the server
+  // refuses anything else there. The variant's casual human offer decides, not
+  // the bot one: a bot with a pace floor (Fog) still takes Custom, with sliders
+  // that start at the floor (syncCustomTime).
   const customAvailable = () =>
-    (choice.mode === 'pve' || (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
-    !rated &&
+    (choice.mode === 'pve' ||
+      (choice.mode === 'lobby' && lobbyTakesCustomPace(selectedGameSpecId)) ||
+      (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
+    (!rated || choice.mode === 'lobby') &&
     selectedTimeMode === 'realtime' &&
     variantTakesCustomPace(allowedTimePresetIds(selectedGameSpecId, false, 'pvp'));
   const activeCustomPace = (): CustomPace | null =>
@@ -4246,7 +4262,7 @@ function loadSetupPreference(mode: LandingPlayMode): LandingSetupPreference {
       preferredColor: normalizeStoredColorPreference(parsed.preferredColor),
       rated: typeof parsed.rated === 'boolean' ? parsed.rated : undefined,
       timePresetId: normalizeStoredTimePresetId(parsed.timePresetId),
-      customTime: mode === 'lobby' ? undefined : normalizeStoredCustomPace(parsed.customTime),
+      customTime: normalizeStoredCustomPace(parsed.customTime),
     };
   } catch {
     return {};
@@ -4987,8 +5003,13 @@ export function joinLobbyFromPlay(
     : setup;
   const engineRepaced = engineSetup !== setup;
 
+  // A custom clock (#1398) is the seeker's own pick, so the offer never swaps it
+  // for the bot default: where the bot cannot play it (the Fog floor, 5+5), no
+  // bot is offered at all.
+  const customBelowEngineFloor =
+    engineRepaced && isCustomLivePace(setup.timeControl.initialMs, setup.timeControl.incrementMs);
   const botFallback = opts?.botFallback;
-  const hasFallback = Boolean(engineId || botFallback);
+  const hasFallback = !customBelowEngineFloor && Boolean(engineId || botFallback);
   const acceptEngineOffer = (playButton: HTMLButtonElement) => {
     if (!hasFallback) return;
     track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
