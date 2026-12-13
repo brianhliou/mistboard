@@ -16,9 +16,11 @@ import {
   applyXiangqiRecordMove,
   createInitialXiangqiState,
   fsfUciToXiangqiSquares,
+  parseStandardXiangqiFen,
   serializedTreeMainline,
   serializedTreeRootFen,
   studyAnalysisCoveredPlies,
+  type XiangqiGameState,
   type XiangqiMove,
   xiangqiMoveToFsfUci,
 } from '@mistboard/game';
@@ -50,13 +52,37 @@ export type ChapterAnalysisPlan =
   | { kind: 'current'; plies: number }
   /** Copy the evals a broadcast game already has; no engine run. */
   | { kind: 'reuse'; boardId: string; ucis: string[]; replaces: boolean }
-  | { kind: 'run'; ucis: string[]; moves: XiangqiMove[]; replaces: boolean };
+  /** `rootFen` is the chapter's own spelling (stored as is, so the reader's
+   *  comparison is string equality); `start` is that position parsed, null for
+   *  the standard start. */
+  | {
+      kind: 'run';
+      ucis: string[];
+      moves: XiangqiMove[];
+      replaces: boolean;
+      rootFen: string | null;
+      start: XiangqiGameState | null;
+    };
+
+/**
+ * The chapter's start: the parsed root FEN of a set-up position, the standard
+ * start without one, or null when the FEN does not parse (the study board shows
+ * the standard start then, so no analysis would describe what it shows).
+ */
+export function xiangqiChapterStart(root: unknown): XiangqiGameState | null {
+  const rootFen = serializedTreeRootFen(root);
+  if (!rootFen) return createInitialXiangqiState('study-analysis');
+  const parsed = parseStandardXiangqiFen(rootFen, 'study-analysis');
+  return parsed.ok ? parsed.state : null;
+}
 
 /**
  * The chapter's mainline as the board will play it: decoded from the tree's
- * UCI strings and replayed from the standard start, stopping at the first move
- * the record helper refuses (an illegal move, or a move after mate/stalemate), the
- * same place the study board's own replay stops. Capped at `maxPlies`.
+ * UCI strings and replayed from the chapter's start (its root FEN, else the
+ * standard start), stopping at the first move the record helper refuses (an
+ * illegal move, or a move after mate/stalemate), the same place the study
+ * board's own replay stops. Capped at `maxPlies`. Empty when the root FEN
+ * does not parse.
  */
 export function xiangqiChapterLine(
   root: unknown,
@@ -64,7 +90,9 @@ export function xiangqiChapterLine(
 ): { ucis: string[]; moves: XiangqiMove[] } {
   const ucis: string[] = [];
   const moves: XiangqiMove[] = [];
-  let state = createInitialXiangqiState('study-analysis');
+  const start = xiangqiChapterStart(root);
+  if (!start) return { ucis, moves };
+  let state = start;
   for (const uci of serializedTreeMainline(root)) {
     if (moves.length >= maxPlies) break;
     const move = fsfUciToXiangqiSquares(uci);
@@ -132,9 +160,12 @@ export function planChapterAnalysis(
   // gamebook opens in the lesson player, which has no chart to put it in.
   if (chapter.practice) return { kind: 'skip', reason: 'practice chapter' };
   if (chapter.gamebook) return { kind: 'skip', reason: 'gamebook chapter' };
-  // The analysis session replays from the standard start; a set-up position
-  // needs `position fen` and a side-to-move POV, which it does not do yet.
-  if (serializedTreeRootFen(chapter.root)) return { kind: 'skip', reason: 'set-up position' };
+  // A set-up position runs from its FEN (`position fen`, Red-POV parity read
+  // from its side to move); one that does not parse is not the board the
+  // reader sees.
+  const rootFen = serializedTreeRootFen(chapter.root);
+  const start = rootFen ? xiangqiChapterStart(chapter.root) : null;
+  if (rootFen && !start) return { kind: 'skip', reason: 'unreadable set-up position' };
   const { ucis, moves } = xiangqiChapterLine(chapter.root);
   if (moves.length === 0) return { kind: 'skip', reason: 'no moves' };
   const replaces = stored !== null;
@@ -142,23 +173,29 @@ export function planChapterAnalysis(
     !opts.force &&
     stored &&
     stored.engineId === opts.engineId &&
-    stored.rootFen === null &&
+    (stored.rootFen ?? null) === rootFen &&
     studyAnalysisCoveredPlies(
       { moves: stored.moves, rootFen: stored.rootFen },
-      { moves: ucis, rootFen: null },
+      { moves: ucis, rootFen },
     ) === ucis.length &&
     stored.moves.length === ucis.length
   ) {
     return { kind: 'current', plies: ucis.length };
   }
-  const boardId = opts.broadcasts?.find(ucis) ?? null;
+  // Broadcast boards all start from the standard start, and the index is keyed
+  // by moves alone: the same moves from a set-up position are other positions.
+  const boardId = rootFen ? null : (opts.broadcasts?.find(ucis) ?? null);
   if (boardId) return { kind: 'reuse', boardId, ucis, replaces };
-  return { kind: 'run', ucis, moves, replaces };
+  return { kind: 'run', ucis, moves, replaces, rootFen, start };
 }
 
 export type ChapterAnalysisDeps = {
-  /** The whole-game engine pass over `moves` from the standard start. */
-  analyse(moves: readonly XiangqiMove[]): Promise<{
+  /** The whole-game engine pass over `moves` from `start` (null: the
+   *  standard start). */
+  analyse(
+    moves: readonly XiangqiMove[],
+    start: XiangqiGameState | null,
+  ): Promise<{
     engineId: string;
     depth: number;
     plies: StoredPlyEval[];
@@ -205,7 +242,7 @@ export async function runChapterAnalysis(
     });
     return { plies: plan.ucis.length, source };
   }
-  const result = await deps.analyse(plan.moves);
+  const result = await deps.analyse(plan.moves, plan.start);
   if (isVacuousAnalysis(result.plies)) {
     throw new Error('engine returned no scores (is the Pikafish binary and net reachable?)');
   }
@@ -213,7 +250,7 @@ export async function runChapterAnalysis(
     chapterId,
     engineId: result.engineId,
     depth: result.depth,
-    rootFen: null,
+    rootFen: plan.rootFen,
     moves: plan.ucis,
     plies: result.plies,
     source: 'engine',

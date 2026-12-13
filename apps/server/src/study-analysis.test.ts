@@ -51,7 +51,7 @@ test('the chapter line stops at the first move the kernel refuses', () => {
   assert.deepEqual(xiangqiChapterLine(tree(LINE), 3).ucis, LINE.slice(0, 3));
 });
 
-test('only xiangqi chapters from the standard start with moves are planned', () => {
+test('only xiangqi chapters with a readable start and moves are planned', () => {
   const opts = { engineId: ENGINE };
   assert.deepEqual(planChapterAnalysis(chapter(tree(LINE), { variant: 'jungle' }), null, opts), {
     kind: 'skip',
@@ -65,9 +65,11 @@ test('only xiangqi chapters from the standard start with moves are planned', () 
     planChapterAnalysis(chapter(tree(LINE), { gamebook: true }), null, opts).kind,
     'skip',
   );
+  // Facing generals with Red to move: not a position, so not the board the
+  // reader sees (the study board falls back to the standard start).
   assert.deepEqual(
     planChapterAnalysis(chapter(tree(LINE, '4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1')), null, opts),
-    { kind: 'skip', reason: 'set-up position' },
+    { kind: 'skip', reason: 'unreadable set-up position' },
   );
   assert.deepEqual(planChapterAnalysis(chapter(tree([])), null, opts), {
     kind: 'skip',
@@ -181,4 +183,105 @@ test('an engine run stores the line it ran on; an all-null sweep is refused', as
   };
   await assert.rejects(runChapterAnalysis('ch1', plan, silent), /no scores/);
   assert.equal(saved.length, 1);
+});
+
+// A set-up chapter (a hand-set middlegame), in the tree's own spelling (ranks
+// 1-10). The engine line a3a4 c6c3 a4a5 c5c4 c2a3 c3b3 in engine UCI.
+const SETUP_FEN = '1r2kab2/4a4/2n1b1c2/p1c1p3p/2p6/5NP2/P1P1P3P/2N1BC3/9/R2AKAB2 w';
+const SETUP_LINE = ['a4a5', 'c7c4', 'a5a6', 'c6c5', 'c3a4', 'c4b4'];
+// The same game one move in, Black to move.
+const SETUP_FEN_BLACK = '1r2kab2/4a4/2n1b1c2/p1c1p3p/2p6/P4NP2/2P1P3P/2N1BC3/9/R2AKAB2 b';
+
+test('a set-up chapter runs from its FEN, and is current only against the same FEN', () => {
+  const opts = { engineId: ENGINE };
+  const plan = planChapterAnalysis(chapter(tree(SETUP_LINE, SETUP_FEN)), null, opts);
+  assert.equal(plan.kind, 'run');
+  if (plan.kind !== 'run') return;
+  // Every move replays from the FEN (from the standard start a4a5 would be
+  // the first move of a different game, and c7c4 would not be legal).
+  assert.deepEqual(plan.ucis, SETUP_LINE);
+  assert.equal(plan.rootFen, SETUP_FEN);
+  assert.equal(plan.start?.status.type === 'playing' && plan.start.status.turn, 'red');
+
+  const black = planChapterAnalysis(
+    chapter(tree(SETUP_LINE.slice(1), SETUP_FEN_BLACK)),
+    null,
+    opts,
+  );
+  assert.equal(black.kind, 'run');
+  assert.equal(
+    black.kind === 'run' && black.start?.status.type === 'playing' && black.start.status.turn,
+    'black',
+  );
+
+  const stored = { engineId: ENGINE, rootFen: SETUP_FEN, moves: SETUP_LINE };
+  assert.deepEqual(planChapterAnalysis(chapter(tree(SETUP_LINE, SETUP_FEN)), stored, opts), {
+    kind: 'current',
+    plies: SETUP_LINE.length,
+  });
+  // The same moves stored from the standard start (or another FEN) are other
+  // positions: re-run, never current.
+  assert.equal(
+    planChapterAnalysis(chapter(tree(SETUP_LINE, SETUP_FEN)), { ...stored, rootFen: null }, opts)
+      .kind,
+    'run',
+  );
+  assert.equal(
+    planChapterAnalysis(
+      chapter(tree(SETUP_LINE, SETUP_FEN)),
+      { ...stored, rootFen: SETUP_FEN_BLACK },
+      opts,
+    ).kind,
+    'run',
+  );
+  // And a standard-start chapter is not current against a set-up row of the
+  // same moves.
+  assert.equal(
+    planChapterAnalysis(
+      chapter(tree(LINE)),
+      { engineId: ENGINE, rootFen: SETUP_FEN, moves: LINE },
+      opts,
+    ).kind,
+    'run',
+  );
+});
+
+test('a set-up chapter never copies a broadcast game with the same moves', () => {
+  // Broadcasts start from the standard start and the index is keyed by moves
+  // alone. A chapter whose FEN is the standard start spelled out replays LINE
+  // legally and the index knows those moves; it still runs, from its FEN.
+  const index = buildBroadcastAnalysisIndex([{ id: 'exact', moves: moves(LINE) }]);
+  const standardFen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+  const plan = planChapterAnalysis(chapter(tree(LINE, standardFen)), null, {
+    engineId: ENGINE,
+    broadcasts: index,
+  });
+  assert.equal(plan.kind, 'run');
+  assert.equal(plan.kind === 'run' && plan.rootFen, standardFen);
+});
+
+test('a set-up run hands the engine its start and stores its FEN', async () => {
+  const plan = planChapterAnalysis(chapter(tree(SETUP_LINE.slice(1), SETUP_FEN_BLACK)), null, {
+    engineId: ENGINE,
+  });
+  assert.equal(plan.kind, 'run');
+  if (plan.kind !== 'run') return;
+  const starts: Array<string | null> = [];
+  const saved: Array<{ rootFen: string | null; moves: readonly string[] }> = [];
+  const deps: ChapterAnalysisDeps = {
+    engineId: ENGINE,
+    depth: 12,
+    analyse: async (played, start) => {
+      starts.push(start?.status.type === 'playing' ? start.status.turn : null);
+      return { engineId: ENGINE, depth: 12, plies: evals(played.length + 1) };
+    },
+    broadcastPlies: async () => null,
+    save: async (record) => {
+      saved.push(record);
+    },
+  };
+  await runChapterAnalysis('ch1', plan, deps);
+  assert.deepEqual(starts, ['black']);
+  assert.equal(saved[0]?.rootFen, SETUP_FEN_BLACK);
+  assert.deepEqual(saved[0]?.moves, SETUP_LINE.slice(1));
 });

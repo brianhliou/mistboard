@@ -12,6 +12,8 @@ import test from 'node:test';
 import {
   applyStandardXiangqiMove,
   createInitialXiangqiState,
+  parseStandardXiangqiFen,
+  standardXiangqiEngineFen,
   type XiangqiMove,
   xiangqiMoveToPikafishUci,
 } from '@mistboard/game';
@@ -126,4 +128,38 @@ test('CC0 offer grading rejects a loss that only the historical curve calls near
   });
   assert.equal(plies.find((row) => row.ply === 5)?.offerLine, undefined);
   assert.equal(calls.length, MOVES_UCI.length + 1);
+});
+
+test('from a Black-to-move set-up position, the offer pass reads the mover off the board', async () => {
+  // The same game, set up after 1. b3-e3: Black moves first, so the offer
+  // (h3-h6) is ply 4, an EVEN ply that Red plays. Reading the mover from ply
+  // parity would judge it from Black's side.
+  const start = applyStandardXiangqiMove(createInitialXiangqiState('t'), MOVES[0]!);
+  const parsed = parseStandardXiangqiFen(standardXiangqiEngineFen(start));
+  assert.ok(parsed.ok);
+  if (!parsed.ok) return;
+  const moves = MOVES.slice(1);
+  const calls: string[][] = [];
+  const plies = await analyzeXiangqiGame(moves.map(xiangqiMoveToPikafishUci), {
+    moves,
+    initialState: parsed.state,
+    // Red-POV: level before the offer, better for Red after it (the engine
+    // line declines the cannon). From Black's side that rise reads as a drop.
+    evaluate: (async (prefix: string[]) => {
+      calls.push([...prefix]);
+      if (prefix[prefix.length - 1] === CAPTURE_UCI) {
+        return { cp: 900, mate: null, best: 'e3e7', pv: ['e3e7', 'g8f6'], depth: 1 };
+      }
+      return {
+        cp: prefix.length >= 4 ? 300 : 40,
+        mate: null,
+        best: 'b2e2',
+        pv: ['b9c7'],
+        depth: 1,
+      };
+    }) as never,
+  });
+  const offerRow = plies.find((row) => row.ply === 4);
+  assert.ok(offerRow?.offerLine, 'ply 4 offered a cannon the line declined; expected an offerLine');
+  assert.equal(offerRow.offerLine.capture, CAPTURE_UCI);
 });
