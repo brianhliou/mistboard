@@ -505,6 +505,135 @@ const ZH_HANS: Record<string, string> = {
   'a black soldier was taken': '被吃的是黑卒',
   'Black HP: 60 → 58': '黑方血量：60 → 58',
   'WHAT EACH PLAYER SEES': '双方各自看到的信息',
+  // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
+  'Play Xiangqi Online Free: Analysis, Bots and Puzzles': '免费在线下象棋：分析、人机对弈与题目',
+  'Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.':
+    '在浏览器里用皮卡鱼分析任意象棋局面，为你的对局复盘，还能与真人或 10 个机器人对弈，最强的是全强度的皮卡鱼。免费、无广告，对弈无需账号。',
+  'Analyze any position with Pikafish in your browser, several lines at once, and see how over 11,000 games went on from it.':
+    '在浏览器里用皮卡鱼分析任意局面，可同时显示多条变着，还能看到 11,000 多盘对局从这个局面之后怎么走。',
+  'Send a finished game for review, and Pikafish marks each mistake with the move it preferred.':
+    '把下完的对局提交复盘，皮卡鱼会标出每一步错着，并给出它认为更好的着法。',
+  'Play people or 10 bots, from General Blunder up to full-strength Pikafish, with no account.':
+    '与真人或 10 个机器人对弈，从 General Blunder 到全强度的皮卡鱼，无需账号。',
+  'Learn from puzzles taken from real games, over 60 studies, and live broadcasts of events.':
+    '通过取自实战的题目、60 多个研究和赛事直播来学习。',
+  'Free, with no ads, and the code is open source.': '免费、无广告，代码开源。',
+  'Analyze any xiangqi position with Pikafish, have your games reviewed move by move, and play people or bots, all in your browser. There is nothing to install, and casual games need no account.':
+    '用皮卡鱼分析任意象棋局面，逐步复盘你的对局，与真人或机器人对弈，全部在浏览器里完成。无需安装任何东西，休闲对局也不需要账号。',
+  'Open the analysis board': '打开分析棋盘',
+  'New to xiangqi? The [rules page](/rules/xiangqi) walks through the board and every piece.':
+    '刚接触象棋？[规则页面](/rules/xiangqi)会带你认识棋盘和每一种棋子。',
+  '**Analysis board.** Paste a FEN or a game record on the [analysis board](/analysis/xiangqi), or set up a position in the [board editor](/editor/xiangqi), and switch on [Pikafish](/blog/pikafish). It runs in your browser, so nothing you analyze leaves your device. The board also shows how over 11,000 games went on from your position.':
+    '**分析棋盘。**在[分析棋盘](/analysis/xiangqi)粘贴 FEN 或棋谱，或在[棋盘编辑器](/editor/xiangqi)里摆好局面，然后打开[皮卡鱼](/blog/pikafish)。它在你的浏览器里运行，你分析的内容不会离开你的设备。棋盘还会显示 11,000 多盘对局从你的局面之后怎么走。',
+  'Pikafish showing three lines, with arrows for the top moves.':
+    '皮卡鱼显示三条变着，并用箭头标出最佳着法。',
+  'The xiangqi analysis board with Pikafish on: an evaluation bar, three engine lines and arrows on the board.':
+    '开启皮卡鱼的象棋分析棋盘：一条评估条、三条引擎变着和棋盘上的箭头。',
+  'The engine settings with a Multiple lines slider.': '带有“多路变着”滑块的引擎设置。',
+  'A small board previewing a move from an engine line.': '一个小棋盘，预览引擎变着中的一步。',
+  'Left: choose how many lines to show. Right: hover a move in a line to preview it on a small board.':
+    '左：选择显示几条变着。右：把鼠标悬停在变着中的某一步上，即可在小棋盘上预览。',
+  '**Game review.** Send a finished game for review and Pikafish marks the mistakes and blunders in the move list, with the move it preferred and a chart of the advantage. Requesting a review needs a free account. The game below can be stepped through here.':
+    '**复盘。**把下完的对局提交复盘，皮卡鱼会在着法列表中标出错着和漏着，附上它认为更好的着法和一张优势图。申请复盘需要一个免费账号。下面这盘棋可以在这里逐步查看。',
+  'A reviewed game: coloured marks and comments on the moves Pikafish questioned.':
+    '一盘已复盘的对局：皮卡鱼质疑的着法带有彩色标记和评注。',
+  'A reviewed xiangqi game with marked moves, comments naming the better move, an advantage chart and accuracy for each side.':
+    '一盘已复盘的象棋对局：着法上有标记，评注指出更好的着法，还有优势图和双方的准确率。',
+  'The same game. Step through it with the arrows.': '同一盘棋。用箭头逐步查看。',
+  'The reviewed game, move by move': '这盘复盘过的对局，逐步回放',
+  'Play people or bots': '与真人或机器人对弈',
+  '**Bots.** Ten bots play xiangqi. General Blunder plays the worst move it can find, so there is usually a free piece or a mate waiting. Eight Fairy-Stockfish levels run from 1637 at Level 1 to 2304 at Level 8, and Pikafish, at full strength, sits above them at 2334. We measured every rating except General Blunder’s in engine matches on Mistboard, on a scale where a bot playing random legal moves scores 1500, so these numbers do not compare with human ratings.':
+    '**机器人。**共有十个机器人下象棋。General Blunder 专挑它能找到的最差着法，所以棋盘上通常有白送的子或现成的杀棋。八级 Fairy-Stockfish 从一级的 1637 分到八级的 2304 分，全强度的皮卡鱼在它们之上，为 2334 分。除 General Blunder 外，每个等级分都是我们在 Mistboard 上用引擎对局测出来的，基准是随机走合法着法的机器人为 1500 分，所以这些数字不能和人类等级分直接比较。',
+  'Each dot is one bot. Teal: Fairy-Stockfish Levels 1 to 8. Amber: Pikafish. Dashed line: random legal moves.':
+    '每个点代表一个机器人。青色：Fairy-Stockfish 一至八级。琥珀色：皮卡鱼。虚线：随机合法着法。',
+  '**People.** Send a friend an invite link, or press Find opponent to be paired with another player. Casual games need no account. With a free account, Find opponent can pair you for a rated game, and your rating is drawn on your profile after each one.':
+    '**真人。**给朋友发一个邀请链接，或点“寻找对手”与另一位棋手配对。休闲对局无需账号。有了免费账号，“寻找对手”还可以为你配对计分对局，每盘之后你的等级分都会画在你的资料页上。',
+  'Find opponent, with Rated chosen.': '“寻找对手”，已选“计分”。',
+  'The Play a game dialog with Online, Real time, Xiangqi, 3 + 2 and Rated selected, above a Find opponent button.':
+    '“开始对局”对话框中选中了在线、实时、象棋、3 + 2 和计分，下方是“寻找对手”按钮。',
+  'The rating graph on a profile.': '资料页上的等级分曲线。',
+  'A profile page with a xiangqi rating graph rising over 25 rated games.':
+    '一个资料页，象棋等级分曲线在 25 盘计分对局中一路上升。',
+  '**Correspondence.** A correspondence game gives each side one, two, three or seven days a move, and a daily email lists the games waiting on your move. The Correspondence page lists every game waiting on you, with the time left on each.':
+    '**通信对局。**通信对局每步给双方各一、二、三或七天，每天一封邮件列出等你走棋的对局。通信对局页面列出所有等你走的对局，以及每盘剩余的时间。',
+  'The games waiting on your move.': '等你走棋的对局。',
+  'Three correspondence games under Your move, each with a small board, the time left and a Play your move button.':
+    '“轮到你走”下的三盘通信对局，每盘都有一个小棋盘、剩余时间和“去走棋”按钮。',
+  'Play the variants': '玩象棋变体',
+  'The same pieces, new rules. Each variant has a bot, an English rules page and a lobby.':
+    '同样的棋子，新的规则。每个变体都有机器人、规则页和大厅。',
+  'All six variants, each from a game played on Mistboard.':
+    '全部六种变体，每张图都来自 Mistboard 上的一盘实战。',
+  'Six boards in mid-game: Duck Xiangqi with the duck on a point, Crazyhouse Xiangqi with captured pieces in hand, Jieqi with face-down pieces, then Banqi, Fanfanqi and Three Kingdoms Banqi with pieces still face down.':
+    '六个中局棋盘：鸭子象棋的鸭子停在一个点上，疯狂屋象棋手里有吃来的棋子，揭棋有暗子，之后是暗棋、翻翻棋和三国暗棋，棋盘上仍有暗子。',
+  '**Duck Xiangqi.** After every move you place a duck on an empty point, where it blocks both sides, and you win by taking the general. [Play](/?play=computer&gameSpecId=duck-xiangqi) or read the [rules](/rules/duck-xiangqi).':
+    '**鸭子象棋。**每走一步后，你要把鸭子放到一个空的点上，它会挡住双方，吃掉对方的将帅即获胜。[对弈](/?play=computer&gameSpecId=duck-xiangqi)或阅读[规则](/rules/duck-xiangqi)。',
+  '**Crazyhouse Xiangqi.** A piece you capture joins your hand, and you can drop it back on an empty point instead of moving. [Play](/?play=computer&gameSpecId=crazyhouse-xiangqi) or read the [rules](/rules/crazyhouse-xiangqi).':
+    '**疯狂屋象棋。**你吃掉的棋子会进入你的手中，你可以不走棋，而是把它打入一个空的点上。[对弈](/?play=computer&gameSpecId=crazyhouse-xiangqi)或阅读[规则](/rules/crazyhouse-xiangqi)。',
+  '**Jieqi.** Every piece but the general starts face-down and turns over after its opening move. [Play](/?play=computer&gameSpecId=jieqi) or read the [rules](/rules/jieqi).':
+    '**揭棋。**除将帅外，所有棋子开局都是暗子，走出第一步后翻开。[对弈](/?play=computer&gameSpecId=jieqi)或阅读[规则](/rules/jieqi)。',
+  '**Banqi.** All pieces start face-down on half a board, and pieces capture by rank. [Play](/?play=computer&gameSpecId=banqi) or read the [rules](/rules/banqi).':
+    '**暗棋。**所有棋子都以暗子摆在半张棋盘上，按等级大小吃子。[对弈](/?play=computer&gameSpecId=banqi)或阅读[规则](/rules/banqi)。',
+  '**Fanfanqi.** Each side starts with 60 HP on a 4 by 8 board, and captures deal damage. [Play](/?play=computer&gameSpecId=ffq-banqi) or read the [rules](/rules/fanfanqi).':
+    '**翻翻棋。**双方各有 60 点血，在 4×8 的棋盘上对局，吃子会造成伤害。[对弈](/?play=computer&gameSpecId=ffq-banqi)或阅读[规则](/rules/fanfanqi)。',
+  '**Three Kingdoms Banqi.** Face-down banqi on a 9 by 5 board where pieces move as in xiangqi, any piece can take any piece, and a side wins on reaching 100 points. [Play](/?play=computer&gameSpecId=three-kingdoms-banqi) or read the [rules](/rules/three-kingdoms-banqi).':
+    '**三国暗棋。**在 9×5 棋盘上下的暗棋，棋子按象棋走法移动，任何棋子都能吃任何棋子，先拿到 100 分的一方获胜。[对弈](/?play=computer&gameSpecId=three-kingdoms-banqi)或阅读[规则](/rules/three-kingdoms-banqi)。',
+  'Learn and watch': '学习与观战',
+  '**Puzzles.** Over 4,000 xiangqi [puzzles](/puzzles), each taken from a real game, from mates in two to longer wins of material. Try this one here.':
+    '**题目。**超过 4,000 道象棋[题目](/puzzles)，每道都取自实战，从两步杀到更长的得子取胜。来试试这一道。',
+  'Red to move and mate in 2.': '红先，2 步杀。',
+  'A xiangqi puzzle: Red mates in 2': '象棋题目：红方 2 步杀',
+  'A solved puzzle: the green checks mark each correct move.':
+    '已解开的题目：绿色对勾标出每一步正确着法。',
+  'A solved puzzle: the mating move is marked with a check, and the panel reads Success with a Next puzzle button.':
+    '已解开的题目：杀棋那一步标了对勾，面板显示“解开了！”和“下一题”按钮。',
+  '**Studies.** Over 60 xiangqi [studies](/study) of openings, endgames and famous games.':
+    '**研究。**超过 60 个象棋[研究](/study)，涵盖布局、残局和名局。',
+  '**Endgames.** [35 basic endgames](/blog/xiangqi-endgames), each ready to practice against the computer.':
+    '**残局。**[35 个基本残局](/blog/xiangqi-endgames)，每个都可以直接与电脑练习。',
+  '**Broadcasts.** [Professional events](/broadcast/xiangqi), relayed move by move as they are played, and kept afterwards to replay.':
+    '**直播。**[职业赛事](/broadcast/xiangqi)边下边逐步转播，赛后保留供回放。',
+  'The last round of the 2026 Guangdong v Shandong team match, every board at once.':
+    '2026 年广东对山东团体赛的最后一轮，所有棋盘一览。',
+  'The last round of the 2026 Guangdong v Shandong team match on Mistboard: the results down the side and the final position of each board with its result.':
+    '2026 年广东对山东团体赛最后一轮在 Mistboard 上的页面：侧边是比赛结果，每块棋盘显示终局局面和结果。',
+  'Yes. Playing, analysis and puzzles are free, with no ads.':
+    '是的。对弈、分析和题目都免费，没有广告。',
+  'Do I need an account?': '需要账号吗？',
+  'Not to play casual games or use the analysis board. A free account adds rated games, correspondence and game review.':
+    '下休闲对局或使用分析棋盘都不需要。免费账号可以增加计分对局、通信对局和复盘。',
+  'Is there a phone app?': '有手机应用吗？',
+  'No. Mistboard runs in your phone’s browser, with nothing to install.':
+    '没有。Mistboard 直接在手机浏览器里运行，无需安装。',
+  'How strong is Pikafish here?': '这里的皮卡鱼有多强？',
+  'It plays at full strength and tops our bot ladder. The Pikafish article shows how each level was measured.':
+    '它以全强度对弈，位居我们机器人阶梯的榜首。皮卡鱼那篇文章介绍了每个级别是怎么测出来的。',
+  'Our mission': '我们的使命',
+  'We are building Mistboard into the place where a xiangqi player anywhere can find a game at their level, at any hour, and understand it afterwards. Playing here stays free, and the code stays open: there are no ads, and the [source page](/source) lists every engine on the site with its licence.':
+    '我们要把 Mistboard 打造成这样一个地方：世界各地的象棋棋手随时都能找到水平相当的对局，下完还能看懂这盘棋。在这里下棋始终免费，代码始终开源：没有广告，[源码页面](/source)列出了网站上的每一个引擎及其许可证。',
+  'The site is in English, Simplified Chinese and Traditional Chinese, so a player in Beijing and one in Seattle can read the same rules page and then play each other in a phone browser.':
+    '网站提供英文、简体中文和繁体中文，北京的棋手和西雅图的棋手可以读同一份规则页，然后在手机浏览器里对弈。',
+  'More than 20,000 games have been played here so far. We are building for the next million.':
+    '到目前为止，这里已经下了超过 20,000 盘棋。我们正为接下来的一百万盘做准备。',
+  'Random legal moves = 1500': '随机合法着法 = 1500',
+  'Xiangqi: 1 1637': '象棋：一级 1637',
+  'Xiangqi: 2 1713': '象棋：二级 1713',
+  'Xiangqi: 3 1815': '象棋：三级 1815',
+  'Xiangqi: 4 1922': '象棋：四级 1922',
+  'Xiangqi: 5 1964': '象棋：五级 1964',
+  'Xiangqi: 6 2071': '象棋：六级 2071',
+  'Xiangqi: 7 2162': '象棋：七级 2162',
+  'Xiangqi: 8 2304': '象棋：八级 2304',
+  'Xiangqi: Pikafish 2334': '象棋：皮卡鱼 2334',
+  'Fairy-Stockfish levels': 'Fairy-Stockfish 各级',
+  ONLINE: '在线',
+  'ANALYZE, PLAY, LEARN': '分析、对弈、学习',
+  'Xiangqi players looking for somewhere to play online and analyze their games.':
+    '想找地方在线下棋、分析自己对局的象棋棋手。',
+  'A Xiangqi Online card reading analyze, play, learn':
+    '一张写着“象棋在线：分析、对弈、学习”的卡片',
+  'Measured ratings of the xiangqi bots, from Fairy-Stockfish Level 1 at 1637 to Pikafish at 2334, on a scale where random legal moves score 1500':
+    '象棋机器人的实测等级分，从 1637 分的 Fairy-Stockfish 一级到 2334 分的皮卡鱼，基准是随机合法着法为 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
   'Is Jungle a draw?': '斗兽棋是和棋吗？',
   'People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.':
@@ -8247,6 +8376,135 @@ const ZH_HANT: Record<string, string> = {
   'a black soldier was taken': '被吃的是黑卒',
   'Black HP: 60 → 58': '黑方血量：60 → 58',
   'WHAT EACH PLAYER SEES': '雙方各自看到的資訊',
+  // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
+  'Play Xiangqi Online Free: Analysis, Bots and Puzzles': '免費線上下象棋：分析、人機對弈與題目',
+  'Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.':
+    '在瀏覽器裡用皮卡魚分析任意象棋局面，為你的對局覆盤，還能與真人或 10 個機器人對弈，最強的是全強度的皮卡魚。免費、無廣告，對弈無需帳號。',
+  'Analyze any position with Pikafish in your browser, several lines at once, and see how over 11,000 games went on from it.':
+    '在瀏覽器裡用皮卡魚分析任意局面，可同時顯示多條變著，還能看到 11,000 多盤對局從這個局面之後怎麼走。',
+  'Send a finished game for review, and Pikafish marks each mistake with the move it preferred.':
+    '把下完的對局送出覆盤，皮卡魚會標出每一步錯著，並給出它認為更好的著法。',
+  'Play people or 10 bots, from General Blunder up to full-strength Pikafish, with no account.':
+    '與真人或 10 個機器人對弈，從 General Blunder 到全強度的皮卡魚，無需帳號。',
+  'Learn from puzzles taken from real games, over 60 studies, and live broadcasts of events.':
+    '透過取自實戰的題目、60 多個研究和賽事直播來學習。',
+  'Free, with no ads, and the code is open source.': '免費、無廣告，程式碼開源。',
+  'Analyze any xiangqi position with Pikafish, have your games reviewed move by move, and play people or bots, all in your browser. There is nothing to install, and casual games need no account.':
+    '用皮卡魚分析任意象棋局面，逐步覆盤你的對局，與真人或機器人對弈，全部在瀏覽器裡完成。無需安裝任何東西，休閒對局也不需要帳號。',
+  'Open the analysis board': '開啟分析棋盤',
+  'New to xiangqi? The [rules page](/rules/xiangqi) walks through the board and every piece.':
+    '剛接觸象棋？[規則頁面](/rules/xiangqi)會帶你認識棋盤和每一種棋子。',
+  '**Analysis board.** Paste a FEN or a game record on the [analysis board](/analysis/xiangqi), or set up a position in the [board editor](/editor/xiangqi), and switch on [Pikafish](/blog/pikafish). It runs in your browser, so nothing you analyze leaves your device. The board also shows how over 11,000 games went on from your position.':
+    '**分析棋盤。**在[分析棋盤](/analysis/xiangqi)貼上 FEN 或棋譜，或在[棋盤編輯器](/editor/xiangqi)裡擺好局面，然後開啟[皮卡魚](/blog/pikafish)。它在你的瀏覽器裡執行，你分析的內容不會離開你的裝置。棋盤還會顯示 11,000 多盤對局從你的局面之後怎麼走。',
+  'Pikafish showing three lines, with arrows for the top moves.':
+    '皮卡魚顯示三條變著，並用箭頭標出最佳著法。',
+  'The xiangqi analysis board with Pikafish on: an evaluation bar, three engine lines and arrows on the board.':
+    '開啟皮卡魚的象棋分析棋盤：一條評估條、三條引擎變著和棋盤上的箭頭。',
+  'The engine settings with a Multiple lines slider.': '帶有「多路變著」滑桿的引擎設定。',
+  'A small board previewing a move from an engine line.': '一個小棋盤，預覽引擎變著中的一步。',
+  'Left: choose how many lines to show. Right: hover a move in a line to preview it on a small board.':
+    '左：選擇顯示幾條變著。右：把滑鼠停在變著中的某一步上，即可在小棋盤上預覽。',
+  '**Game review.** Send a finished game for review and Pikafish marks the mistakes and blunders in the move list, with the move it preferred and a chart of the advantage. Requesting a review needs a free account. The game below can be stepped through here.':
+    '**覆盤。**把下完的對局送出覆盤，皮卡魚會在著法列表中標出錯著和漏著，附上它認為更好的著法和一張優勢圖。申請覆盤需要一個免費帳號。下面這盤棋可以在這裡逐步查看。',
+  'A reviewed game: coloured marks and comments on the moves Pikafish questioned.':
+    '一盤已覆盤的對局：皮卡魚質疑的著法帶有彩色標記和評註。',
+  'A reviewed xiangqi game with marked moves, comments naming the better move, an advantage chart and accuracy for each side.':
+    '一盤已覆盤的象棋對局：著法上有標記，評註指出更好的著法，還有優勢圖和雙方的準確率。',
+  'The same game. Step through it with the arrows.': '同一盤棋。用箭頭逐步查看。',
+  'The reviewed game, move by move': '這盤覆盤過的對局，逐步回放',
+  'Play people or bots': '與真人或機器人對弈',
+  '**Bots.** Ten bots play xiangqi. General Blunder plays the worst move it can find, so there is usually a free piece or a mate waiting. Eight Fairy-Stockfish levels run from 1637 at Level 1 to 2304 at Level 8, and Pikafish, at full strength, sits above them at 2334. We measured every rating except General Blunder’s in engine matches on Mistboard, on a scale where a bot playing random legal moves scores 1500, so these numbers do not compare with human ratings.':
+    '**機器人。**共有十個機器人下象棋。General Blunder 專挑它能找到的最差著法，所以棋盤上通常有白送的子或現成的殺棋。八級 Fairy-Stockfish 從一級的 1637 分到八級的 2304 分，全強度的皮卡魚在它們之上，為 2334 分。除 General Blunder 外，每個等級分都是我們在 Mistboard 上用引擎對局測出來的，基準是隨機走合法著法的機器人為 1500 分，所以這些數字不能和人類等級分直接比較。',
+  'Each dot is one bot. Teal: Fairy-Stockfish Levels 1 to 8. Amber: Pikafish. Dashed line: random legal moves.':
+    '每個點代表一個機器人。青色：Fairy-Stockfish 一至八級。琥珀色：皮卡魚。虛線：隨機合法著法。',
+  '**People.** Send a friend an invite link, or press Find opponent to be paired with another player. Casual games need no account. With a free account, Find opponent can pair you for a rated game, and your rating is drawn on your profile after each one.':
+    '**真人。**給朋友傳一個邀請連結，或點「尋找對手」與另一位棋手配對。休閒對局無需帳號。有了免費帳號，「尋找對手」還可以為你配對計分對局，每盤之後你的等級分都會畫在你的個人資料頁上。',
+  'Find opponent, with Rated chosen.': '「尋找對手」，已選「計分」。',
+  'The Play a game dialog with Online, Real time, Xiangqi, 3 + 2 and Rated selected, above a Find opponent button.':
+    '「開始對局」對話框中選了線上、即時、象棋、3 + 2 和計分，下方是「尋找對手」按鈕。',
+  'The rating graph on a profile.': '個人資料頁上的等級分曲線。',
+  'A profile page with a xiangqi rating graph rising over 25 rated games.':
+    '一個個人資料頁，象棋等級分曲線在 25 盤計分對局中一路上升。',
+  '**Correspondence.** A correspondence game gives each side one, two, three or seven days a move, and a daily email lists the games waiting on your move. The Correspondence page lists every game waiting on you, with the time left on each.':
+    '**通信對局。**通信對局每步給雙方各一、二、三或七天，每天一封郵件列出等你走棋的對局。通信對局頁面列出所有等你走的對局，以及每盤剩餘的時間。',
+  'The games waiting on your move.': '等你走棋的對局。',
+  'Three correspondence games under Your move, each with a small board, the time left and a Play your move button.':
+    '「輪到你走」下的三盤通信對局，每盤都有一個小棋盤、剩餘時間和「去走棋」按鈕。',
+  'Play the variants': '玩象棋變體',
+  'The same pieces, new rules. Each variant has a bot, an English rules page and a lobby.':
+    '同樣的棋子，新的規則。每個變體都有機器人、規則頁和大廳。',
+  'All six variants, each from a game played on Mistboard.':
+    '全部六種變體，每張圖都來自 Mistboard 上的一盤實戰。',
+  'Six boards in mid-game: Duck Xiangqi with the duck on a point, Crazyhouse Xiangqi with captured pieces in hand, Jieqi with face-down pieces, then Banqi, Fanfanqi and Three Kingdoms Banqi with pieces still face down.':
+    '六個中局棋盤：鴨子象棋的鴨子停在一個點上，瘋狂屋象棋手裡有吃來的棋子，揭棋有暗子，之後是暗棋、翻翻棋和三國暗棋，棋盤上仍有暗子。',
+  '**Duck Xiangqi.** After every move you place a duck on an empty point, where it blocks both sides, and you win by taking the general. [Play](/?play=computer&gameSpecId=duck-xiangqi) or read the [rules](/rules/duck-xiangqi).':
+    '**鴨子象棋。**每走一步後，你要把鴨子放到一個空的點上，它會擋住雙方，吃掉對方的將帥即獲勝。[對弈](/?play=computer&gameSpecId=duck-xiangqi)或閱讀[規則](/rules/duck-xiangqi)。',
+  '**Crazyhouse Xiangqi.** A piece you capture joins your hand, and you can drop it back on an empty point instead of moving. [Play](/?play=computer&gameSpecId=crazyhouse-xiangqi) or read the [rules](/rules/crazyhouse-xiangqi).':
+    '**瘋狂屋象棋。**你吃掉的棋子會進入你的手中，你可以不走棋，而是把它打入一個空的點上。[對弈](/?play=computer&gameSpecId=crazyhouse-xiangqi)或閱讀[規則](/rules/crazyhouse-xiangqi)。',
+  '**Jieqi.** Every piece but the general starts face-down and turns over after its opening move. [Play](/?play=computer&gameSpecId=jieqi) or read the [rules](/rules/jieqi).':
+    '**揭棋。**除將帥外，所有棋子開局都是暗子，走出第一步後翻開。[對弈](/?play=computer&gameSpecId=jieqi)或閱讀[規則](/rules/jieqi)。',
+  '**Banqi.** All pieces start face-down on half a board, and pieces capture by rank. [Play](/?play=computer&gameSpecId=banqi) or read the [rules](/rules/banqi).':
+    '**暗棋。**所有棋子都以暗子擺在半張棋盤上，按等級大小吃子。[對弈](/?play=computer&gameSpecId=banqi)或閱讀[規則](/rules/banqi)。',
+  '**Fanfanqi.** Each side starts with 60 HP on a 4 by 8 board, and captures deal damage. [Play](/?play=computer&gameSpecId=ffq-banqi) or read the [rules](/rules/fanfanqi).':
+    '**翻翻棋。**雙方各有 60 點血，在 4×8 的棋盤上對局，吃子會造成傷害。[對弈](/?play=computer&gameSpecId=ffq-banqi)或閱讀[規則](/rules/fanfanqi)。',
+  '**Three Kingdoms Banqi.** Face-down banqi on a 9 by 5 board where pieces move as in xiangqi, any piece can take any piece, and a side wins on reaching 100 points. [Play](/?play=computer&gameSpecId=three-kingdoms-banqi) or read the [rules](/rules/three-kingdoms-banqi).':
+    '**三國暗棋。**在 9×5 棋盤上下的暗棋，棋子按象棋走法移動，任何棋子都能吃任何棋子，先拿到 100 分的一方獲勝。[對弈](/?play=computer&gameSpecId=three-kingdoms-banqi)或閱讀[規則](/rules/three-kingdoms-banqi)。',
+  'Learn and watch': '學習與觀戰',
+  '**Puzzles.** Over 4,000 xiangqi [puzzles](/puzzles), each taken from a real game, from mates in two to longer wins of material. Try this one here.':
+    '**題目。**超過 4,000 道象棋[題目](/puzzles)，每道都取自實戰，從兩步殺到更長的得子取勝。來試試這一道。',
+  'Red to move and mate in 2.': '紅先，2 步殺。',
+  'A xiangqi puzzle: Red mates in 2': '象棋題目：紅方 2 步殺',
+  'A solved puzzle: the green checks mark each correct move.':
+    '已解開的題目：綠色勾號標出每一步正確著法。',
+  'A solved puzzle: the mating move is marked with a check, and the panel reads Success with a Next puzzle button.':
+    '已解開的題目：殺棋那一步標了勾號，面板顯示「解開了！」和「下一題」按鈕。',
+  '**Studies.** Over 60 xiangqi [studies](/study) of openings, endgames and famous games.':
+    '**研究。**超過 60 個象棋[研究](/study)，涵蓋布局、殘局和名局。',
+  '**Endgames.** [35 basic endgames](/blog/xiangqi-endgames), each ready to practice against the computer.':
+    '**殘局。**[35 個基本殘局](/blog/xiangqi-endgames)，每個都可以直接與電腦練習。',
+  '**Broadcasts.** [Professional events](/broadcast/xiangqi), relayed move by move as they are played, and kept afterwards to replay.':
+    '**直播。**[職業賽事](/broadcast/xiangqi)邊下邊逐步轉播，賽後保留供回放。',
+  'The last round of the 2026 Guangdong v Shandong team match, every board at once.':
+    '2026 年廣東對山東團體賽的最後一輪，所有棋盤一覽。',
+  'The last round of the 2026 Guangdong v Shandong team match on Mistboard: the results down the side and the final position of each board with its result.':
+    '2026 年廣東對山東團體賽最後一輪在 Mistboard 上的頁面：側邊是比賽結果，每塊棋盤顯示終局局面和結果。',
+  'Yes. Playing, analysis and puzzles are free, with no ads.':
+    '是的。對弈、分析和題目都免費，沒有廣告。',
+  'Do I need an account?': '需要帳號嗎？',
+  'Not to play casual games or use the analysis board. A free account adds rated games, correspondence and game review.':
+    '下休閒對局或使用分析棋盤都不需要。免費帳號可以增加計分對局、通信對局和覆盤。',
+  'Is there a phone app?': '有手機應用程式嗎？',
+  'No. Mistboard runs in your phone’s browser, with nothing to install.':
+    '沒有。Mistboard 直接在手機瀏覽器裡執行，無需安裝。',
+  'How strong is Pikafish here?': '這裡的皮卡魚有多強？',
+  'It plays at full strength and tops our bot ladder. The Pikafish article shows how each level was measured.':
+    '它以全強度對弈，位居我們機器人階梯的榜首。皮卡魚那篇文章介紹了每個級別是怎麼測出來的。',
+  'Our mission': '我們的使命',
+  'We are building Mistboard into the place where a xiangqi player anywhere can find a game at their level, at any hour, and understand it afterwards. Playing here stays free, and the code stays open: there are no ads, and the [source page](/source) lists every engine on the site with its licence.':
+    '我們要把 Mistboard 打造成這樣一個地方：世界各地的象棋棋手隨時都能找到水準相當的對局，下完還能看懂這盤棋。在這裡下棋始終免費，程式碼始終開源：沒有廣告，[原始碼頁面](/source)列出了網站上的每一個引擎及其授權條款。',
+  'The site is in English, Simplified Chinese and Traditional Chinese, so a player in Beijing and one in Seattle can read the same rules page and then play each other in a phone browser.':
+    '網站提供英文、簡體中文和繁體中文，北京的棋手和西雅圖的棋手可以讀同一份規則頁，然後在手機瀏覽器裡對弈。',
+  'More than 20,000 games have been played here so far. We are building for the next million.':
+    '到目前為止，這裡已經下了超過 20,000 盤棋。我們正為接下來的一百萬盤做準備。',
+  'Random legal moves = 1500': '隨機合法著法 = 1500',
+  'Xiangqi: 1 1637': '象棋：一級 1637',
+  'Xiangqi: 2 1713': '象棋：二級 1713',
+  'Xiangqi: 3 1815': '象棋：三級 1815',
+  'Xiangqi: 4 1922': '象棋：四級 1922',
+  'Xiangqi: 5 1964': '象棋：五級 1964',
+  'Xiangqi: 6 2071': '象棋：六級 2071',
+  'Xiangqi: 7 2162': '象棋：七級 2162',
+  'Xiangqi: 8 2304': '象棋：八級 2304',
+  'Xiangqi: Pikafish 2334': '象棋：皮卡魚 2334',
+  'Fairy-Stockfish levels': 'Fairy-Stockfish 各級',
+  ONLINE: '線上',
+  'ANALYZE, PLAY, LEARN': '分析、對弈、學習',
+  'Xiangqi players looking for somewhere to play online and analyze their games.':
+    '想找地方線上下棋、分析自己對局的象棋棋手。',
+  'A Xiangqi Online card reading analyze, play, learn':
+    '一張寫著「象棋線上：分析、對弈、學習」的卡片',
+  'Measured ratings of the xiangqi bots, from Fairy-Stockfish Level 1 at 1637 to Pikafish at 2334, on a scale where random legal moves score 1500':
+    '象棋機器人的實測等級分，從 1637 分的 Fairy-Stockfish 一級到 2334 分的皮卡魚，基準是隨機合法著法為 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
   'Is Jungle a draw?': '鬥獸棋是和棋嗎？',
   'People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.':
