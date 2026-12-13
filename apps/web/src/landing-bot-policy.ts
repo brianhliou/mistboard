@@ -240,12 +240,12 @@ export function landingBotOffer(
       timeControlId: offerPace(gameSpecId),
     };
   }
-  // Chinese Checkers plays its own search, one bot per level (#1232); Misty
-  // does not play it.
+  // Chinese Checkers plays its own search, one bot per level (#1232), named
+  // Misty Level N; the shared misty profile does not play it.
   if (gameSpecId === CHINESE_CHECKERS_SPEC_ID) {
     return {
       botId: 'chinese-checkers-level-1',
-      botName: 'Bot Level 1',
+      botName: 'Misty Level 1',
       gameSpecId,
       timeControlId: offerPace(gameSpecId),
     };
@@ -371,7 +371,7 @@ function positiveModulo(value: number, divisor: number): number {
 // seat it, then AB-JChess on top; the other
 // Fairy-Stockfish variants Levels 1-8; jungle Misty then KataGo;
 // Banqi, TK and Flip Jungle Misty Levels 1-8 (L8 only with its net); Chinese
-// Checkers its own Bot Levels 1-7; Go 9x9 Go Bot Levels 1-8; Gomoku Rapfi Levels 1-8; the
+// Checkers its own Misty Levels 1-7; Go 9x9 Go Bot Levels 1-8; Gomoku Rapfi Levels 1-8; the
 // remaining house-built variants a single Misty. Numbered Misty rungs select
 // an engine tier, matching the setup dialog; TK creates by engine id alone.
 export type LandingBotRung = BotPlayTarget & {
@@ -468,8 +468,8 @@ export function landingBotLadder(
       (level): LandingBotRung => ({
         botId: `chinese-checkers-level-${level}`,
         level,
-        name: `Bot Level ${level}`,
-        engine: 'Bot',
+        name: `Misty Level ${level}`,
+        engine: 'Misty',
         net: null,
       }),
     );

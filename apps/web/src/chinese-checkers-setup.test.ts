@@ -201,7 +201,7 @@ describe('Chinese checkers bot roster', () => {
     expect(options?.map((option) => [option.id, option.name])).toEqual(
       [1, 2, 3, 4, 5, 6, 7].map((level) => [
         `chinese-checkers-level-${level}`,
-        `Bot Level ${level}`,
+        `Misty Level ${level}`,
       ]),
     );
   });

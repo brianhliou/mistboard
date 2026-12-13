@@ -596,7 +596,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // Levels 1 to 7; level 8 is reserved for a future bot and not offered.
       engineOptions: CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map((level) => ({
         id: `chinese-checkers-level-${level}`,
-        name: `Bot Level ${level}`,
+        name: `Misty Level ${level}`,
         familyName: 'Bot',
         kind: 'container',
       })),

@@ -298,7 +298,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
   ...CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map(
     (level): FirstPartyBotProfile => ({
       id: `chinese-checkers-level-${level}`,
-      displayName: `Bot Level ${level}`,
+      displayName: `Misty Level ${level}`,
       engines: { 'chinese-checkers': `chinese-checkers-level-${level}` },
       defaultGameSpecId: 'chinese-checkers',
     }),
