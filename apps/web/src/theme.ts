@@ -15,6 +15,7 @@ import {
 import { reorderPieceFamilySections } from './piece-family-order.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { readStoredSoundSet, type SoundSetId, storeSoundSet } from './sound-sets.js';
+import { VIEWER_COUNTRY_ARRIVED_EVENT } from './viewer-geo.js';
 import {
   endXiangqiAppearancePreview,
   readStoredBanqiTile3d,
@@ -221,21 +222,28 @@ function watchForXiangqiAppearanceInOtherDocuments(): void {
       key !== jungleRankNumbersStorageKey
     )
       return;
-    applyXiangqiBoardLayout(readStoredXiangqiBoardLayout());
-    applyXiangqiBoardTheme(readStoredXiangqiBoardTheme());
-    applyXiangqiBoardColor(readStoredXiangqiBoardColor());
-    applyXiangqiRiverText(readStoredXiangqiRiverText());
-    applyXiangqiRiverStyle(readStoredXiangqiRiverStyle());
-    applyXiangqiStartMarkers(readStoredXiangqiStartMarkers());
-    applyXiangqiPieceShadow(readStoredXiangqiPieceShadow());
-    applyBanqiTile3d(readStoredBanqiTile3d());
-    applyPieceEdge(readStoredPieceEdgeThick());
-    applyXiangqiPieceSet(readStoredXiangqiPieceSet());
-    applyJungleRankNumbers(readStoredJungleRankNumbers());
-    syncThemeControls();
-    dispatchXiangqiAppearanceChanged();
-    window.dispatchEvent(new Event(xiangqiNotationChangedEvent));
+    reapplyStoredXiangqiAppearance();
   });
+  // A first visit to an edge-cached home learns its country after boot
+  // (#1336); the unset choices are inferred from it, so read them again.
+  window.addEventListener(VIEWER_COUNTRY_ARRIVED_EVENT, reapplyStoredXiangqiAppearance);
+}
+
+function reapplyStoredXiangqiAppearance(): void {
+  applyXiangqiBoardLayout(readStoredXiangqiBoardLayout());
+  applyXiangqiBoardTheme(readStoredXiangqiBoardTheme());
+  applyXiangqiBoardColor(readStoredXiangqiBoardColor());
+  applyXiangqiRiverText(readStoredXiangqiRiverText());
+  applyXiangqiRiverStyle(readStoredXiangqiRiverStyle());
+  applyXiangqiStartMarkers(readStoredXiangqiStartMarkers());
+  applyXiangqiPieceShadow(readStoredXiangqiPieceShadow());
+  applyBanqiTile3d(readStoredBanqiTile3d());
+  applyPieceEdge(readStoredPieceEdgeThick());
+  applyXiangqiPieceSet(readStoredXiangqiPieceSet());
+  applyJungleRankNumbers(readStoredJungleRankNumbers());
+  syncThemeControls();
+  dispatchXiangqiAppearanceChanged();
+  window.dispatchEvent(new Event(xiangqiNotationChangedEvent));
 }
 
 // Set by the active route so the settings panel shows the right board/piece

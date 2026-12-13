@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
+import { LOGGED_OUT_HOME_CACHE_CONTROL } from './home-edge-cache.js';
 import {
   createHttpRequestHandler,
   isHashedBuildAssetPath,
@@ -617,7 +618,11 @@ test('homepage prerender survives a missing build manifest (socketless)', async 
       });
       assert.equal(result.status, path === '/' ? 200 : 404, `${withManifest}: ${path}`);
       if (path === '/') assert.equal(result.body, expected);
-      assert.equal(headers.has('cache-control'), false);
+      // Only the logged-out home is edge-cacheable (#1336); a 404 never is.
+      assert.equal(
+        headers.get('cache-control'),
+        path === '/' ? LOGGED_OUT_HOME_CACHE_CONTROL : undefined,
+      );
     }
   }
 });
@@ -650,9 +655,10 @@ test('hashed build assets are served immutable; HTML and missing chunks are not'
     assert.equal(missing.headers.get('cache-control'), null);
     await missing.text();
 
+    // The home is held at the edge for minutes (#1336), never pinned for a year.
     const page = await fetch(`${base}/`, { headers: { accept: 'text/html' } });
     assert.equal(page.status, 200);
-    assert.equal(page.headers.get('cache-control'), null);
+    assert.equal(page.headers.get('cache-control'), LOGGED_OUT_HOME_CACHE_CONTROL);
     await page.text();
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
