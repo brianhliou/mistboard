@@ -90,8 +90,8 @@ export const EN_EDITOR = {
   'editor.role.bishop': 'Bishop',
   'editor.role.knight': 'Knight',
   'editor.role.pawn': 'Pawn',
-  'editor.role.stone': 'Stone',
-  'editor.role.piece': 'Piece',
+  'editor.role.stone': 'stone',
+  'editor.role.piece': 'piece',
 } as const;
 
 export type EditorI18nKey = keyof typeof EN_EDITOR;

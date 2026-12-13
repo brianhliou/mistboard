@@ -795,7 +795,14 @@ describe('editor page', () => {
     const el = mount('go');
     expect(fenField(el).value).toBe(`${Array(9).fill('9').join('/')} b 0 0,0 7`);
     expect(live(el)).toBe(true);
-    el.querySelector<HTMLButtonElement>('.editor-palette--bottom .editor-palette__piece')!.click();
+    // Black moves first, so its palette is listed first; the board has no near side.
+    expect(el.querySelector<HTMLElement>('.editor-palette--top')!.dataset.color).toBe('black');
+    expect(
+      el
+        .querySelector<HTMLElement>('.editor-palette--top .editor-palette__piece')!
+        .getAttribute('aria-label'),
+    ).toBe('Black stone');
+    el.querySelector<HTMLButtonElement>('.editor-palette--top .editor-palette__piece')!.click();
     square(el, 'e5').click();
     expect(square(el, 'e5').classList.contains('has-piece')).toBe(true);
     const white = [...el.querySelectorAll<HTMLInputElement>('input[name="editor-turn"]')].find(
@@ -874,7 +881,7 @@ describe('editor page', () => {
     it('caps a side at ten pieces and says why on the control', () => {
       const el = mount('chinese-checkers');
       const red = (): HTMLButtonElement => palette(el, 'red', 'piece');
-      const reason = 'Red Piece: all 10 are already on the board.';
+      const reason = 'Red piece: all 10 are already on the board.';
       expect(red().getAttribute('aria-disabled')).toBe('true');
       expect(red().title).toBe(reason);
       red().click();

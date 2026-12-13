@@ -736,8 +736,9 @@ export function mountEditorPage(
   }
 
   function renderPalettes(): void {
-    const top = model.flipped ? spec.colors[0] : spec.colors[1];
-    const bottom = model.flipped ? spec.colors[1] : spec.colors[0];
+    const upper = spec.firstColorOnTop ? !model.flipped : model.flipped;
+    const top = upper ? spec.colors[0] : spec.colors[1];
+    const bottom = upper ? spec.colors[1] : spec.colors[0];
     fillPalette(paletteTop, top);
     fillPalette(paletteBottom, bottom);
     renderBrushes();

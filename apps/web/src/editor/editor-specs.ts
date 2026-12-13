@@ -228,6 +228,9 @@ export interface EditorSpec {
   colors: readonly EditorColor[];
   /** Banqi and jungle-flip show one fixed orientation. */
   flippable: boolean;
+  /** Stone games (Go, Gomoku) list the first mover's palette first: the board
+   *  has no near side, so the palettes follow move order, not seating. */
+  firstColorOnTop?: boolean;
   /** Whether side-to-move may be '-' (banqi / jungle-flip's untouched opening). */
   openingTurn: boolean;
   dealt: DealtRules | null;
@@ -1484,6 +1487,7 @@ const GOMOKU_SPEC: EditorSpec = {
   id: 'gomoku',
   colors: ['black', 'white'],
   // Gomoku coordinates never rotate with the seat: a1 is always bottom left.
+  firstColorOnTop: true,
   flippable: false,
   openingTurn: false,
   dealt: null,
@@ -1748,6 +1752,7 @@ function readGoPlacement(text: string): EditorBoard | null {
 const GO_SPEC: EditorSpec = {
   id: 'go',
   colors: ['black', 'white'],
+  firstColorOnTop: true,
   // Go coordinates never rotate with the seat: A1 is always bottom left.
   flippable: false,
   openingTurn: false,
