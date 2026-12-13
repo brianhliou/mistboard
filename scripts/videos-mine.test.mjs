@@ -510,3 +510,17 @@ for (const spelling of ['traditional', 'romanized']) {
     }
   });
 }
+
+test('the sanctioned-player filter catches the YouTube titles the sweep once proposed', () => {
+  const namesBanned = miner.bannedPlayerFilter();
+  for (const title of [
+    '老时代的“象棋巅峰”是啥样？王天一VS赵鑫鑫 超级名局',
+    'Hu Ronghua Vs Wang Tianyi - Champion Vs Champion',
+    '【象棋合集】特级大师对决！汪洋VS洪智',
+    '象棋大師謝岿成名作',
+  ]) {
+    assert.equal(namesBanned({ title, author: '板牙象棋' }), true, title);
+  }
+  assert.equal(namesBanned({ title: '象棋名局 许银川VS赵国荣', author: '板牙象棋' }), false);
+  assert.equal(namesBanned({ title: 'How to Play Chinese Chess', author: 'AncientChess' }), false);
+});

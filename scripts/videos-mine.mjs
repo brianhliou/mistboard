@@ -225,6 +225,20 @@ function bannedPlayerNames() {
   };
 }
 
+/** A test of whether a row's title or author names a sanctioned player, in any
+ *  spelling the register covers. Both sweeps use it: the shelf is an
+ *  endorsement surface, and the YouTube sweep once proposed eleven games of
+ *  banned players because only the Bilibili sweep checked. */
+export function bannedPlayerFilter() {
+  const { names, traditionalToSimplified } = bannedPlayerNames();
+  const normalize = (text) => normalizePlayerText(text, traditionalToSimplified);
+  const banned = names.map(normalize);
+  return (row) => {
+    const text = normalize(`${row.title ?? ''} ${row.author ?? ''}`);
+    return banned.some((name) => text.includes(name));
+  };
+}
+
 // Whitespace, case and punctuation must not let "Wang Tianyi" or "王 天 一"
 // evade the same filter. Character conversion comes from the full register.
 function normalizePlayerText(text, traditionalToSimplified) {
@@ -276,13 +290,10 @@ export async function mineBilibili({
       ? parseEntries(catalogueSource, ['BILIBILI_VIDEOS']).map((entry) => entry.bvid)
       : [],
   );
-  const { names, traditionalToSimplified } = bannedPlayerNames();
-  const normalize = (text) => normalizePlayerText(text, traditionalToSimplified);
-  const banned = names.map(normalize);
+  const namesBanned = bannedPlayerFilter();
   const eligible = (row) => {
-    const text = normalize(`${row.title} ${row.author}`);
     return (
-      !banned.some((name) => text.includes(name)) &&
+      !namesBanned(row) &&
       !isEngineGuide(row) &&
       (keepOffTopic || isXiangqi(row) || /揭棋|揭象棋/.test(`${row.title} ${row.author}`)) &&
       row.views >= minViews
@@ -528,6 +539,7 @@ async function main() {
     parseEntries(readFileSync(DATA_PATH, 'utf8')).map((entry) => entry.id),
   );
   const declined = readDeclined().declined;
+  const namesBanned = bannedPlayerFilter();
   const knownAuthors = new Set(
     parseEntries(readFileSync(DATA_PATH, 'utf8')).map((entry) => entry.author),
   );
@@ -558,6 +570,7 @@ async function main() {
     const candidates = [...seen.values()]
       .filter((row) => !catalogued.has(row.id))
       .filter((row) => !(row.id in declined))
+      .filter((row) => !namesBanned(row))
       .filter((row) => keepOffTopic || isXiangqi(row))
       .filter((row) => (row.views ?? 0) >= minViews)
       .map((row) => ({ ...row, score: score(row), newChannel: !knownAuthors.has(row.author) }))
@@ -568,6 +581,7 @@ async function main() {
       `  ${seen.size} distinct results, ` +
         `${rows.filter((row) => catalogued.has(row.id)).length} already catalogued, ` +
         `${rows.filter((row) => row.id in declined).length} previously declined, ` +
+        `${rows.filter((row) => namesBanned(row)).length} naming a sanctioned player, ` +
         `${rows.filter((row) => !isXiangqi(row)).length} not about xiangqi, ` +
         `${candidates.length} candidates over ${minViews} views\n`,
     );

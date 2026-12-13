@@ -138,14 +138,23 @@ function declinedCatalogueProblems(
 
 const YOUTUBE_ONLY = VIDEOS.filter((video) => video.source === 'youtube');
 
+/** The shelf never headlines a sanctioned player, on either host. Names in
+ *  Chinese only: the finder (`scripts/videos-mine.mjs`) also matches the
+ *  romanised aliases when it proposes a video. */
+function sanctionedNameProblems(video: VideoEntry): string[] {
+  if (video.source === 'mistboard') return [];
+  const text = `${video.title} ${video.author}`;
+  const id = video.source === 'youtube' ? video.id : video.bvid;
+  return Object.keys(SANCTIONS)
+    .filter((name) => isBanned(sanctionFor(name)) && text.includes(name))
+    .map((name) => `banned player ${name}: ${id}`);
+}
+
 /** What #895 keeps out of the Bilibili shelf. Repost status is not in the entry,
  *  so that one is checked on each video's own page when it is curated. */
 function bilibiliProblems(video: BilibiliVideo | VideoEntry): string[] {
   if (video.source !== 'bilibili') return [];
-  const text = `${video.title} ${video.author}`;
-  const problems = Object.keys(SANCTIONS)
-    .filter((name) => isBanned(sanctionFor(name)) && text.includes(name))
-    .map((name) => `banned player ${name}: ${video.bvid}`);
+  const problems = sanctionedNameProblems(video);
   if (/引擎|安装|下载|软件/.test(video.title)) problems.push(`engine guide: ${video.bvid}`);
   if (!/^BV[0-9A-Za-z]{10}$/.test(video.bvid)) problems.push(`bad id: ${video.bvid}`);
   if (!/^https:\/\/i\d\.hdslb\.com\/bfs\/archive\//.test(video.thumbnailUrl)) {
@@ -353,6 +362,13 @@ describe('videos data', () => {
     expect(new Set(bilibili.map((video) => video.bvid)).size).toBe(bilibili.length);
   });
 
+  it('names no sanctioned player on a YouTube card either', () => {
+    expect(YOUTUBE_ONLY.flatMap(sanctionedNameProblems)).toEqual([]);
+    expect(
+      sanctionedNameProblems({ ...YOUTUBE_ONLY[0], title: '象棋名局复盘：王天一vs许银川' }),
+    ).not.toEqual([]);
+  });
+
   it.each([
     ['a banned player in the title', { title: '王天一讲棋' }],
     ['a banned player as uploader', { author: '赵鑫鑫' }],
@@ -389,8 +405,14 @@ describe('videos data', () => {
   // the type would have dropped the guarantee silently, so it is restated here as
   // what it always meant: English is the largest shelf, not merely a present one.
   it('keeps English the deepest shelf and ships no token language', () => {
+    // Counted over what a visitor outside mainland China browses. Bilibili is
+    // the mainland shelf, where YouTube is blocked, so it widens Chinese for
+    // those visitors without competing with the English shelf anywhere.
     const counts = new Map<VideoLanguage, number>();
-    for (const video of VIDEOS) counts.set(video.language, (counts.get(video.language) ?? 0) + 1);
+    for (const video of VIDEOS) {
+      if (video.source === 'bilibili') continue;
+      counts.set(video.language, (counts.get(video.language) ?? 0) + 1);
+    }
 
     const english = counts.get('en') ?? 0;
     for (const [language, count] of counts) {
