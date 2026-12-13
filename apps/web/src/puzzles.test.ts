@@ -1728,15 +1728,11 @@ describe('puzzles route', () => {
         throw new Error('storage unavailable');
       },
     } as unknown as Storage);
-    const reason = root.querySelector<HTMLSelectElement>('.puzzle-report select')!;
-    expect([...reason.options].map((option) => option.textContent)).toEqual([
-      'Wrong solution',
-      'A second winning move',
-      'Wrong theme',
-      'Other',
-    ]);
-    reason.value = 'second-winning-move';
-    reason.dispatchEvent(new Event('change'));
+    const choices = [...root.querySelectorAll<HTMLLabelElement>('.puzzle-report-choice')];
+    expect(
+      choices.map((choice) => choice.querySelector('.puzzle-report-choice-label')?.textContent),
+    ).toEqual(['Wrong solution', 'A second winning move', 'Wrong theme', 'Other']);
+    choices[1]!.querySelector('input')!.click();
     const form = root.querySelector<HTMLFormElement>('.puzzle-report form')!;
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.waitFor(() => expect(form.textContent).toContain('Could not send the report'));

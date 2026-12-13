@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { track } from '../analytics.js';
 import { parsePracticePositionParams } from '../practice-position-params.js';
 import type { PuzzleSession } from './adapter.js';
-import { feedbackPanel, puzzlePlayPosition } from './detail-panels.js';
+import { feedbackPanel, puzzlePlayPosition, REPORT_THANKS_MS } from './detail-panels.js';
 import { moveListPanel } from './move-list.js';
 
 vi.mock('../analytics.js', () => ({ track: vi.fn() }));
@@ -109,7 +109,9 @@ describe('puzzle panel review', () => {
     trigger.click();
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
     expect(dialog.open).toBe(true);
-    expect(dialog.querySelector('select')).not.toBeNull();
+    expect(
+      [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((r) => r.value),
+    ).toEqual(['wrong-solution', 'second-winning-move', 'wrong-theme', 'other']);
     // Autoplay or a vote may rebuild the trainer while the report is open.
     const replacement = panel(session);
     el.replaceWith(replacement);
@@ -122,6 +124,83 @@ describe('puzzle panel review', () => {
     expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(replacement.querySelector('.puzzle-report-link'));
     replacement.remove();
+  });
+
+  it('sends the chosen reason and note, thanks in place, then closes itself', async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ reported: true }), { status: 201 });
+      }),
+    );
+    const session = materialSession();
+    const el = panel(session);
+    document.body.append(el);
+    const trigger = el.querySelector<HTMLButtonElement>('.puzzle-report-link')!;
+    trigger.click();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const radios = [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.filter((r) => r.checked).map((r) => r.value)).toEqual(['wrong-solution']);
+    // The whole card is the target: a tap on its hint picks the reason.
+    radios[2]!.closest('label')!.querySelector<HTMLElement>('.puzzle-report-choice-hint')!.click();
+    expect(radios[2]!.checked).toBe(true);
+    const note = dialog.querySelector('textarea')!;
+    note.value = '  The cannon check fits better  ';
+    note.dispatchEvent(new Event('input'));
+    vi.useFakeTimers();
+    try {
+      dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await vi.waitFor(() =>
+        expect(dialog.querySelector<HTMLFormElement>('.puzzle-report-form')!.hidden).toBe(true),
+      );
+      expect(sent).toEqual([
+        {
+          reason: 'wrong-theme',
+          deviceId: expect.any(String),
+          moves: [{ from: 'a1', to: 'a10' }],
+          note: 'The cannon check fits better',
+        },
+      ]);
+      const done = dialog.querySelector<HTMLElement>('.puzzle-report-done')!;
+      expect(done.hidden).toBe(false);
+      expect(done.textContent).toBe("Thanks, we'll take a look.");
+      expect(trigger.disabled).toBe(true);
+      expect(dialog.open).toBe(true);
+      vi.advanceTimersByTime(REPORT_THANKS_MS);
+      expect(dialog.open).toBe(false);
+      expect(dialog.isConnected).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      el.remove();
+    }
+  });
+
+  it('leaves a blank note out of the report', async () => {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ reported: true }), { status: 201 });
+      }),
+    );
+    const el = panel(materialSession());
+    document.body.append(el);
+    el.querySelector<HTMLButtonElement>('.puzzle-report-link')!.click();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const note = dialog.querySelector('textarea')!;
+    note.value = '   ';
+    note.dispatchEvent(new Event('input'));
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).not.toHaveProperty('note');
+    expect(sent[0]!.reason).toBe('wrong-solution');
+    dialog.close();
+    vi.unstubAllGlobals();
+    el.remove();
   });
 
   it.each(['red', 'black'] as const)('groups failed %s tries as numbered variations', (side) => {

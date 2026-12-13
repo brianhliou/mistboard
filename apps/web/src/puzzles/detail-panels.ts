@@ -241,12 +241,27 @@ export function puzzlePlayPosition(
   return link;
 }
 
+// The four reasons the server accepts, each with a one-line hint so the
+// choice explains itself without a dropdown.
+const REPORT_REASONS = [
+  ['wrong-solution', 'puzzle.reportWrongSolution', 'puzzle.reportWrongSolutionHint'],
+  ['second-winning-move', 'puzzle.reportSecondMove', 'puzzle.reportSecondMoveHint'],
+  ['wrong-theme', 'puzzle.reportWrongTheme', 'puzzle.reportWrongThemeHint'],
+  ['other', 'puzzle.reportOther', 'puzzle.reportOtherHint'],
+] as const;
+/** Same cap as the server's PUZZLE_REPORT_NOTE_MAX. */
+const REPORT_NOTE_MAX = 500;
+/** How long the dialog's thank-you stays up before it closes itself. */
+export const REPORT_THANKS_MS = 1800;
+let reportDialogCount = 0;
+
 const reportStates = new WeakMap<
   PuzzleSession,
   {
     pending: boolean;
     sent: boolean;
     reason: string;
+    note: string;
     dialog?: HTMLDialogElement;
     trigger?: HTMLButtonElement;
     home?: HTMLElement;
@@ -257,7 +272,7 @@ const reportStates = new WeakMap<
 function puzzleReportControl(session: PuzzleSession): HTMLElement {
   let state = reportStates.get(session);
   if (!state) {
-    state = { pending: false, sent: false, reason: 'wrong-solution' };
+    state = { pending: false, sent: false, reason: 'wrong-solution', note: '' };
     reportStates.set(session, state);
   }
   const reportState = state;
@@ -271,6 +286,7 @@ function puzzleReportControl(session: PuzzleSession): HTMLElement {
   reportState.trigger = link;
   reportState.home = details;
   if (reportState.sent) {
+    // An open thank-you closes itself; it never comes back into the trainer.
     link.disabled = true;
     return details;
   }
@@ -290,74 +306,137 @@ function puzzleReportControl(session: PuzzleSession): HTMLElement {
     return details;
   }
 
+  const id = `puzzle-report-${++reportDialogCount}`;
   const dialog = document.createElement('dialog');
   reportState.dialog = dialog;
   dialog.className = 'puzzle-report-dialog';
-  dialog.setAttribute('aria-label', t('puzzle.reportProblem'));
+  dialog.setAttribute('aria-labelledby', `${id}-title`);
+  // The sheet carries the padding, so a click that lands on the dialog
+  // element itself is a click on the backdrop.
+  const sheet = document.createElement('div');
+  sheet.className = 'puzzle-report-sheet';
   const heading = document.createElement('h2');
+  heading.id = `${id}-title`;
+  heading.className = 'puzzle-report-title';
   heading.textContent = t('puzzle.reportProblem');
+
+  const form = document.createElement('form');
+  form.className = 'puzzle-report-form';
+  const reasons = document.createElement('fieldset');
+  reasons.className = 'puzzle-report-reasons';
+  const legend = document.createElement('legend');
+  legend.className = 'puzzle-report-legend';
+  legend.textContent = t('puzzle.reportReasonPrompt');
+  reasons.append(legend);
+  for (const [value, labelKey, hintKey] of REPORT_REASONS) {
+    const choice = document.createElement('label');
+    choice.className = 'puzzle-report-choice';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = `${id}-reason`;
+    input.value = value;
+    input.checked = reportState.reason === value;
+    input.addEventListener('change', () => {
+      if (input.checked) reportState.reason = value;
+    });
+    const text = document.createElement('span');
+    text.className = 'puzzle-report-choice-text';
+    const name = document.createElement('span');
+    name.className = 'puzzle-report-choice-label';
+    name.textContent = t(labelKey);
+    const hint = document.createElement('span');
+    hint.className = 'puzzle-report-choice-hint';
+    hint.textContent = t(hintKey);
+    text.append(name, hint);
+    choice.append(input, text);
+    reasons.append(choice);
+  }
+
+  const noteField = document.createElement('label');
+  noteField.className = 'puzzle-report-note';
+  const noteLabel = document.createElement('span');
+  noteLabel.className = 'puzzle-report-note-label';
+  noteLabel.textContent = t('puzzle.reportNoteLabel');
+  const note = document.createElement('textarea');
+  note.rows = 2;
+  note.maxLength = REPORT_NOTE_MAX;
+  note.placeholder = t('puzzle.reportNotePlaceholder');
+  note.value = reportState.note;
+  note.addEventListener('input', () => {
+    reportState.note = note.value;
+  });
+  noteField.append(noteLabel, note);
+
+  const status = document.createElement('p');
+  status.className = 'puzzle-report-error';
+  status.setAttribute('role', 'status');
+
+  const actions = document.createElement('div');
+  actions.className = 'puzzle-report-actions';
   const close = document.createElement('button');
   close.type = 'button';
-  close.className = 'puzzle-feedback-skip';
+  close.className = 'puzzle-report-cancel';
   close.textContent = t('setup.cancel');
   close.addEventListener('click', () => dialog.close());
+  const send = document.createElement('button');
+  send.type = 'submit';
+  send.className = 'puzzle-report-send';
+  send.textContent = reportState.pending ? t('puzzle.reportSending') : t('puzzle.reportSend');
+  send.disabled = reportState.pending;
+  actions.append(close, send);
+  form.append(reasons, noteField, status, actions);
+
+  const done = document.createElement('div');
+  done.className = 'puzzle-report-done';
+  done.setAttribute('role', 'status');
+  done.hidden = true;
+  done.innerHTML = ICON_CHECK;
+  const thanks = document.createElement('p');
+  thanks.textContent = t('puzzle.reportThanks');
+  done.append(thanks);
+
+  sheet.append(heading, form, done);
+  dialog.append(sheet);
+
+  let thanksTimer: ReturnType<typeof setTimeout> | undefined;
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
   dialog.addEventListener('close', () => {
+    clearTimeout(thanksTimer);
     window.removeEventListener('popstate', closeOnNavigation);
-    if (reportState.home?.isConnected) reportState.home.append(dialog);
+    if (!reportState.sent && reportState.home?.isConnected) reportState.home.append(dialog);
     else dialog.remove();
     reportState.trigger?.focus({ preventScroll: true });
   });
-  const form = document.createElement('form');
-  const label = document.createElement('label');
-  label.textContent = t('puzzle.reportReasonLabel');
-  const reason = document.createElement('select');
-  reason.className = 'puzzle-select';
-  reason.setAttribute('aria-label', t('puzzle.reportReasonAria'));
-  for (const [value, key] of [
-    ['wrong-solution', 'puzzle.reportWrongSolution'],
-    ['second-winning-move', 'puzzle.reportSecondMove'],
-    ['wrong-theme', 'puzzle.reportWrongTheme'],
-    ['other', 'puzzle.reportOther'],
-  ] as const) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = t(key);
-    reason.append(option);
-  }
-  reason.value = reportState.reason;
-  reason.addEventListener('change', () => {
-    reportState.reason = reason.value;
-  });
-  label.append(reason);
-  const send = document.createElement('button');
-  send.type = 'submit';
-  send.className = 'puzzle-feedback-skip';
-  send.textContent = reportState.pending ? t('puzzle.reportSending') : t('puzzle.reportSend');
-  send.disabled = reportState.pending;
-  const status = document.createElement('p');
-  status.setAttribute('role', 'status');
-  form.append(label, send, close, status);
-  dialog.append(heading, form);
   details.append(dialog);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (reportState.pending || reportState.sent) return;
+    // The checked radio is the source of truth at send time; the change
+    // listener only keeps the state in step for a re-render.
+    const checked = form.querySelector<HTMLInputElement>('input[type="radio"]:checked');
+    if (checked) reportState.reason = checked.value;
     reportState.pending = true;
     send.disabled = true;
+    send.textContent = t('puzzle.reportSending');
+    status.textContent = '';
     // Revealing plays the answer over a rejected move. Preserve that actual
     // try, so the report's position and move still explain a second answer.
     const wrong = session.wrongTries?.slice(-1)[0] ?? session.wrongMove;
     const moves = wrong
       ? [...session.solverMoves.slice(0, Math.floor(wrong.ply / 2)), wrong.move]
       : [...session.solverMoves];
+    const noteText = reportState.note.trim();
     try {
       const response = await fetch(`/api/puzzles/${encodeURIComponent(session.puzzle.id)}/report`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          reason: reason.value,
+          reason: reportState.reason,
           deviceId: deviceIdForBrowser() ?? session.qualitySessionId,
           moves,
+          ...(noteText ? { note: noteText } : {}),
         }),
       });
       if (!response.ok) throw new Error('report failed');
@@ -365,13 +444,17 @@ function puzzleReportControl(session: PuzzleSession): HTMLElement {
       reportState.trigger!.textContent = t('puzzle.reportSent');
       reportState.trigger!.setAttribute('role', 'status');
       reportState.trigger!.disabled = true;
+      // Say thanks in place, then get out of the way.
       form.hidden = true;
-      dialog.close();
+      done.hidden = false;
+      if (dialog.open) thanksTimer = setTimeout(() => dialog.close(), REPORT_THANKS_MS);
+      else dialog.remove();
     } catch {
       status.textContent = t('puzzle.reportFailed');
     } finally {
       reportState.pending = false;
       send.disabled = reportState.sent;
+      send.textContent = t('puzzle.reportSend');
     }
   });
   return details;
@@ -420,6 +503,8 @@ function feedbackTitle(session: PuzzleSession): string {
   }
 }
 
+const ICON_CHECK =
+  '<svg class="puzzle-report-done-icon" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="var(--site-on-accent, #fff)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_PLAY =
   '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 3.2v9.6L12.5 8z" fill="currentColor"/></svg>';
 const THUMB_UP_SVG =

@@ -62,6 +62,7 @@ import {
   getPuzzleStore,
   listPuzzleReports,
   loadPuzzlesOutsideServingSet,
+  PUZZLE_REPORT_NOTE_MAX,
   PUZZLE_REPORT_REASONS,
   type PuzzleReportReason,
   type PuzzleStoreSnapshot,
@@ -187,6 +188,7 @@ export async function tryHandle(
         .map(
           (r) => `<article><h2>${escapeHtml(r.puzzleId)}</h2>
         <p>${escapeHtml(r.reason)} · ${r.withheld ? 'Withheld' : 'Serving'} · ${escapeHtml(r.createdAt)}</p>
+        ${r.evidence.note ? `<blockquote>${escapeHtml(r.evidence.note)}</blockquote>` : ''}
         <p>Account: ${escapeHtml(r.userId ?? 'Guest')} · Browser: ${escapeHtml(r.deviceId ?? 'None')}</p>
         <details><summary>Position and move evidence</summary><pre>${escapeHtml(JSON.stringify(r.evidence, null, 2))}</pre></details>
         <button data-puzzle="${escapeHtml(r.puzzleId)}" data-decision="dismiss">Dismiss reports and restore</button>
@@ -233,6 +235,7 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_report_moves' });
       return true;
     }
+    const note = parsePuzzleReportNote(body.note);
     await recordPuzzleReport({
       puzzleId: puzzle.id,
       userId: user?.id ?? null,
@@ -244,6 +247,7 @@ export async function tryHandle(
         moves,
         movePlayed: moves.at(-1) ?? null,
         solution: puzzle.solution,
+        ...(note ? { note } : {}),
       },
     });
     // Evidence and reporter identities are admin-only, including on writes.
@@ -1284,6 +1288,15 @@ function parseOptionalQualitySessionId(value: unknown): string | null | 'invalid
 function parsePuzzleQualityVote(value: unknown): PuzzleQualityVote | 'invalid' {
   if (value === 'up' || value === 'down' || value === null) return value;
   return 'invalid';
+}
+
+// The report's optional note: plain text, control characters other than line
+// breaks dropped, trimmed and capped. Anything that is not a string is no note.
+function parsePuzzleReportNote(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+  const note = value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();
+  return note ? note.slice(0, PUZZLE_REPORT_NOTE_MAX) : null;
 }
 
 function parsePuzzleMoves(value: unknown): PublicPuzzleMove[] | null {
