@@ -501,6 +501,10 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
     share.setAttribute('aria-label', t('challenge.copyLink'));
     share.readOnly = true;
     share.value = challengeShareLink(view.id);
+    // Copy link and Share carry the link; the field shows only when the
+    // browser refuses the clipboard, as in the sent confirmation. A visible
+    // field cut the link off mid-id.
+    share.hidden = true;
     share.addEventListener('focus', () => share.select());
     const target = buildTargetStatus(view);
     if (target) body.append(target);
@@ -515,7 +519,8 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
           copy.textContent = t('challenge.copied');
           return;
         }
-        // Refused or no clipboard: select the link so a long-press copy is one step away.
+        // Refused or no clipboard: show and select the link so a long-press copy is one step away.
+        share.hidden = false;
         share.focus();
         share.select();
       });
