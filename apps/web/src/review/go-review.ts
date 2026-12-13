@@ -26,8 +26,9 @@ export type GoReviewConfig = TreeReviewConfig<GoMove, GoState> & {
    *  position both players passed in. */
   countAt?: GoCountAt;
   /** A finished game's own komi, for a review that starts from the empty
-   *  board: a game recorded at the old 7.5 still counts at 7.5. A chapter with
-   *  a parsed root carries its komi in that root. */
+   *  board: a game recorded at the old 7.5 still counts at 7.5, and a study
+   *  saved from the review keeps it in the chapter's root position. A chapter
+   *  with a parsed root carries its komi in that root. */
   komi?: number;
 };
 
@@ -45,8 +46,9 @@ function pointOf(text: string, size: GoState['size']): number | null {
   return move?.type === 'place' ? move.point : null;
 }
 
-/** Mounted by gated owners only: the study page and the finished-game review
- *  (go-postgame.ts), both behind the server's admin gate for Go. */
+/** Mounted by the study page and the finished-game review (go-postgame.ts).
+ *  Both are public since Go's launch; the server's Go flag (go-access.ts)
+ *  still hides them when it is switched off. */
 export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeReviewHandle {
   const { dead = [], countAt = 'every', komi, ...treeConfig } = config;
   const chapterRoot =
@@ -98,9 +100,16 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     // An unreadable point is -1, which the marker layer skips.
     shapeToMarker: (shape) => ({ kind: 'circle', point: pointOf(shape.orig, size) ?? -1 }),
   };
+  // A game's komi seeds the tree root as a position, so "Add to study" saves
+  // it as the chapter's root and the study counts at the game's own komi.
+  const komiRoot =
+    !config.root && komi !== undefined && chapterRoot
+      ? { truth: chapterRoot, fen: goPosition(chapterRoot) }
+      : undefined;
   const handle = mountTreeReview(root, presentation, {
     seatColors: { red: 'black', black: 'white' },
     firstMover: (chapterRoot?.turn ?? 'black') === 'white' ? 'black' : 'red',
+    ...(komiRoot ? { root: komiRoot } : {}),
     ...treeConfig,
   });
   // Black moves first, as in Gomoku: the seat ink follows that family.

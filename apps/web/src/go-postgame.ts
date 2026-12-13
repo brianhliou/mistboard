@@ -1,5 +1,6 @@
 import {
   exportFormatsForVariant,
+  formatGoPoint,
   GO_SPEC_ID,
   type GoColor,
   type GoMove,
@@ -238,6 +239,17 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
         },
         run: async (_progress, signal, onStatus) =>
           checkedAnalysis(await requestGameAnalysis('go', roomId, { signal, onStatus })),
+      },
+      // "Add to study": the game becomes a private study chapter from the empty
+      // board at the game's komi, its moves the mainline. A scored game's dead
+      // stones go with it as the chapter's `dead` tag, so the study shows the
+      // same count.
+      studyExport: {
+        variant: GO_SPEC_ID,
+        name: black?.name && white?.name ? `${black.name} vs ${white.name}` : variant,
+        ...(go.reason === 'score' && go.dead?.length
+          ? { tags: { dead: go.dead.map((point) => formatGoPoint(point, go.size)).join(' ') } }
+          : {}),
       },
     });
     const onPageHide = (event: PageTransitionEvent): void => {

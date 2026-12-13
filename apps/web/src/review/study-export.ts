@@ -20,6 +20,10 @@ export interface StudyExportRequest {
   /** Study + first-chapter name, e.g. "Xiangqi analysis". */
   name: string;
   tree: SerializedTree;
+  /** Chapter tags the tree cannot hold, e.g. a scored Go game's dead stones
+   *  (`dead: "C3 D4"`), so the study counts the score the game was counted
+   *  from. The server whitelists the keys (routes/studies.ts parseChapterTags). */
+  tags?: Record<string, string>;
 }
 
 export type StudyExportResult =
@@ -35,7 +39,12 @@ export async function createStudyFromTree(request: StudyExportRequest): Promise<
     // so it must not publish anything. The study page can widen it.
     visibility: 'private',
     // Named like the chapters added later, so a study of games lists games.
-    chapter: { name: request.name, variant: request.variant, root: request.tree },
+    chapter: {
+      name: request.name,
+      variant: request.variant,
+      root: request.tree,
+      ...(request.tags ? { tags: request.tags } : {}),
+    },
   });
 }
 
@@ -59,6 +68,7 @@ export async function addTreeToStudy(
     name: request.name,
     variant: request.variant,
     root: request.tree,
+    ...(request.tags ? { tags: request.tags } : {}),
   });
 }
 

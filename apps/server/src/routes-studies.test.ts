@@ -638,6 +638,114 @@ test('a non-admin creates public Gomoku chapters and unknown variants fail close
   assert.equal(writes, beforeRefusal);
 });
 
+// "Add to study" on a finished Go game (go-postgame.ts) posts the game as a
+// tree from the empty board at the game's komi, with a scored game's dead
+// stones as the `dead` tag. A member saves one, and a guest reads back the
+// same moves, root and tag the study page counts from.
+test('a member saves a finished Go game as a study, moves, komi and dead stones intact', async (t) => {
+  init('postgres://mistboard@127.0.0.1:9/never');
+  t.after(close);
+  setAdminOnlyStudyGateForTests(async () => false);
+  t.after(() => setAdminOnlyStudyGateForTests(null));
+  const flag = process.env.MISTBOARD_GO_ENABLED;
+  delete process.env.MISTBOARD_GO_ENABLED;
+  t.after(() => {
+    if (flag === undefined) delete process.env.MISTBOARD_GO_ENABLED;
+    else process.env.MISTBOARD_GO_ENABLED = flag;
+  });
+  const now = new Date('2026-12-13T12:00:00Z');
+  let study: Record<string, unknown> | undefined;
+  let chapter: Record<string, unknown> | undefined;
+  const query = async (sql: string, values: unknown[] = []) => {
+    if (sql.includes('UPDATE account_sessions')) {
+      return {
+        rows: [{ id: 'member', handle: 'member', display_name: 'member', account_role: 'user' }],
+      };
+    }
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+    if (sql.includes('INSERT INTO studies')) {
+      study = {
+        id: values[0],
+        owner_id: values[1],
+        name: values[3],
+        description: values[4],
+        visibility: values[6],
+        featured_at: null,
+        created_at: now,
+        updated_at: now,
+      };
+      return { rows: [] };
+    }
+    if (sql.includes('INSERT INTO study_chapters')) {
+      chapter = {
+        id: values[0],
+        study_id: values[1],
+        name: values[2],
+        variant: values[4],
+        orientation: values[5],
+        root: JSON.parse(values[6] as string),
+        tags: JSON.parse(values[8] as string),
+        version: 1,
+      };
+      return { rows: [] };
+    }
+    if (sql.includes('SELECT c.variant'))
+      return { rows: chapter ? [{ variant: chapter.variant }] : [] };
+    if (sql.includes('FROM study_likes'))
+      return { rows: [{ like_count: '0', liked_by_viewer: false }] };
+    if (sql.includes('FROM study_chapter_analysis') || sql.includes('FROM study_chapter_decisions'))
+      return { rows: [] };
+    if (sql.includes('FROM studies s')) return { rows: study ? [study] : [] };
+    if (sql.includes('FROM study_chapters')) return { rows: chapter ? [chapter] : [] };
+    assert.fail(`Unexpected study query: ${sql}`);
+  };
+  t.mock.method(getPool(), 'query', query);
+  t.mock.method(getPool(), 'connect', async () => ({ query, release() {} }));
+
+  const root = {
+    version: 1,
+    rootFen: '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5',
+    root: {
+      children: [
+        {
+          uci: 'E5',
+          children: [
+            { uci: 'D5', children: [{ uci: 'pass', children: [{ uci: 'pass', children: [] }] }] },
+          ],
+        },
+      ],
+    },
+  };
+  const request = Readable.from([
+    JSON.stringify({
+      name: 'Alice vs Go Bot Level 3',
+      visibility: 'private',
+      chapter: { name: 'Alice vs Go Bot Level 3', variant: 'go', root, tags: { dead: 'D5' } },
+    }),
+  ]) as IncomingMessage;
+  request.method = 'POST';
+  request.headers = { cookie: 'mistboard_session=member.test-token' };
+  const created = captureResponse();
+  assert.equal(await tryHandle({}, request, created, '/api/studies'), true);
+  assert.equal(created.status, 201, created.body);
+  const body = JSON.parse(created.body);
+  assert.equal(body.study.visibility, 'private');
+  assert.equal(body.chapters[0].variant, 'go');
+  assert.deepEqual(body.chapters[0].root, root);
+  assert.deepEqual(body.chapters[0].tags, { dead: 'D5' });
+
+  const read = captureResponse();
+  const get = {
+    method: 'GET',
+    headers: { cookie: 'mistboard_session=member.test-token' },
+  } as IncomingMessage;
+  assert.equal(await tryHandle({}, get, read, `/api/studies/${body.study.id}`), true);
+  assert.equal(read.status, 200, read.body);
+  const shown = JSON.parse(read.body).chapters[0];
+  assert.deepEqual(shown.root, root);
+  assert.deepEqual(shown.tags, { dead: 'D5' });
+});
+
 // Chinese checkers studies left the flag gate at launch (#1232): with
 // MISTBOARD_CHINESE_CHECKERS_ENABLED off, a member still creates, reads and
 // adds a chapter to one like any other study. The gate's own behaviour for a

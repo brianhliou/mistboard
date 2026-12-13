@@ -235,6 +235,65 @@ describe('Go postgame review', () => {
     expect(fields.some((field) => field.value.includes('<iframe'))).toBe(false);
   });
 
+  // A finished game becomes a study chapter: "Add to study", then "New study",
+  // posts a private Go study whose mainline is the record, rooted at the
+  // game's own komi, with a scored game's dead stones as the `dead` tag.
+  it('turns the game into a Go study from the review menu', async () => {
+    const { root, fetchSpy } = await mount(fixture('score'), true);
+    const item = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
+      (button) => button.textContent?.trim() === 'Add to study',
+    );
+    expect(item).toBeDefined();
+    item!.click();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-add-to-study]')!;
+    dialog.querySelector<HTMLButtonElement>('.add-to-study__row--new')!.click();
+    await vi.waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/api/studies')).toBe(true),
+    );
+    const post = fetchSpy.mock.calls.find(([input]) => String(input) === '/api/studies');
+    const body = JSON.parse(String(((post as unknown[])[1] as RequestInit).body)) as {
+      name: string;
+      visibility: string;
+      chapter: {
+        variant: string;
+        tags?: Record<string, string>;
+        root: { version: number; rootFen?: string; root: { children: unknown[] } };
+      };
+    };
+    expect(body.name).toBe('Alice vs Go Bot Level 3');
+    expect(body.visibility).toBe('private');
+    expect(body.chapter.variant).toBe(GO_SPEC_ID);
+    expect(body.chapter.root.version).toBe(1);
+    expect(body.chapter.root.rootFen).toBe('9/9/9/9/9/9/9/9/9 b 0 0,0 7.5');
+    expect(body.chapter.tags).toEqual({ dead: 'D5' });
+    type Node = { uci?: string; children: Node[] };
+    const mainline: string[] = [];
+    for (let node = body.chapter.root.root.children[0] as Node | undefined; node; ) {
+      mainline.push(node.uci ?? '');
+      node = node.children[0];
+    }
+    expect(mainline).toEqual(['E5', 'D5', 'pass', 'pass']);
+    dialog.close();
+  });
+
+  it('a resigned game goes to a study with no dead stones', async () => {
+    const { root, fetchSpy } = await mount(fixture('resignation'), true);
+    [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')]
+      .find((button) => button.textContent?.trim() === 'Add to study')!
+      .click();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-add-to-study]')!;
+    dialog.querySelector<HTMLButtonElement>('.add-to-study__row--new')!.click();
+    await vi.waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/api/studies')).toBe(true),
+    );
+    const post = fetchSpy.mock.calls.find(([input]) => String(input) === '/api/studies');
+    const body = JSON.parse(String(((post as unknown[])[1] as RequestInit).body)) as {
+      chapter: { tags?: unknown };
+    };
+    expect(body.chapter.tags).toBeUndefined();
+    dialog.close();
+  });
+
   it('a payload whose moves and snapshots disagree is refused', async () => {
     const broken = fixture('score');
     broken.history.truth.pop();

@@ -802,6 +802,8 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
     variant: StudyVariantId;
     name: string;
     fromGame?: { gameId: string };
+    /** Chapter tags saved with a tree (StudyExportRequest.tags). */
+    tags?: Record<string, string>;
   };
   /** Persist the board's CURRENT facing as the chapter's default, for an owner.
    *  Sits under Flip board in the same menu because that is where an author
@@ -2250,6 +2252,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           variant: target.variant,
           name: target.name,
           tree: serializeCurrentTree(),
+          ...(target.tags ? { tags: target.tags } : {}),
         };
         return studyId ? addTreeToStudy(studyId, request) : createStudyFromTree(request);
       },
