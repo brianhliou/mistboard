@@ -1025,7 +1025,7 @@ export const xiangqiChampionsArticle: Article = {
   slug: 'xiangqi-champions',
   kind: 'article',
   publisher: 'mistboard',
-  pinned: 2,
+  pinned: 3,
   game: 'xiangqi',
   title: 'Every Xiangqi Champion',
   seoTitle: 'Every Xiangqi (Chinese Chess) Champion and Their Games',

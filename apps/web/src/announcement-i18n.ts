@@ -261,6 +261,9 @@ const ZH_HANS: Record<string, string> = {
   'The fog bots are staying.': '迷雾机器人会留下来。',
   'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
     '12 月 8 日之后，Misty 会继续下迷雾国际象棋和迷雾象棋。现在没人下棋时它会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
+  'A guide to playing xiangqi free on Mistboard.': '在 Mistboard 免费下象棋的指南。',
+  'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.':
+    '在浏览器里用皮卡鱼分析任意局面，为你的对局复盘，和真人或 10 个机器人对弈。指南逐一介绍，下棋无需注册账号。',
   'Is Jungle a draw? Help pick the rule.': '斗兽棋是和棋吗？来一起选规则。',
   'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
     '人类和我们所知最强的斗兽棋机器人 KataGo 下了 121 局，其中 19 局是和棋。文章讲述这些和棋是怎么来的，并列出四种可以采用的规则。',
@@ -896,6 +899,9 @@ const ZH_HANT: Record<string, string> = {
   'The fog bots are staying.': '迷霧機器人會留下來。',
   'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
     '12 月 8 日之後，Misty 會繼續下迷霧西洋棋和迷霧象棋。現在沒人下棋時它會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
+  'A guide to playing xiangqi free on Mistboard.': '在 Mistboard 免費下象棋的指南。',
+  'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.':
+    '在瀏覽器裡用皮卡魚分析任意局面，為你的對局覆盤，和真人或 10 個機器人對弈。指南逐一介紹，下棋無需註冊帳號。',
   'Is Jungle a draw? Help pick the rule.': '鬥獸棋是和棋嗎？來一起選規則。',
   'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
     '人類和我們所知最強的鬥獸棋機器人 KataGo 下了 121 局，其中 19 局是和棋。文章講述這些和棋是怎麼來的，並列出四種可以採用的規則。',

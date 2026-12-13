@@ -28,6 +28,7 @@ import { coUpArticle } from './articles/content/co-up.js';
 import { luatCoUpArticle } from './articles/content/luat-co-up.js';
 import { jieqiPlatformArticle } from './articles/content/jieqi-platform.js';
 import { pikafishArticle } from './articles/content/pikafish.js';
+import { xiangqiOnlineArticle } from './articles/content/xiangqi-online.js';
 import { abJchessVsJqeArticle } from './articles/content/ab-jchess-vs-jqe.js';
 import { rapfiVsKatagomoArticle } from './articles/content/rapfi-vs-katagomo.js';
 import { abJchessArticle } from './articles/content/ab-jchess.js';
@@ -137,6 +138,7 @@ export const articles: Article[] = [
   oneThousandGamesArticle,
   tenThousandGamesArticle,
   unstyledFirstPaintArticle,
+  xiangqiOnlineArticle,
   pikafishArticle,
   choiCoTuongVoiMayArticle,
   xadrezChinesContraOComputadorArticle,

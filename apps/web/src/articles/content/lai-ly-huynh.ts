@@ -275,7 +275,6 @@ export const laiLyHuynhArticle: Article = {
   homeRow: "deep-dives",
   kind: 'article',
   publisher: 'mistboard',
-  pinned: 4,
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: "Lại Lý Huynh 赖理兄",

@@ -266,6 +266,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // The guide to playing xiangqi online, scheduled for Wednesday 2026-12-16.
+      '/blog/xiangqi-online',
       // Is Jungle a draw?, scheduled for Tuesday 2026-12-15.
       '/blog/is-jungle-a-draw',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
@@ -639,6 +641,8 @@ describe('article public listing gates', () => {
     // curated list. Deep dives have their own row (next test); engineering
     // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      // The guide to playing xiangqi online, scheduled for 2026-12-16.
+      '/blog/xiangqi-online',
       '/blog/is-jungle-a-draw',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
@@ -1369,9 +1373,9 @@ describe('blog post read-next footer', () => {
     // DEV so the page renders while it is still scheduled.
     vi.stubEnv('DEV', true);
     expect(footerLinks('pikafish')).toEqual([
+      '/blog/xiangqi-online',
       '/blog/xiangqi-nnue-training',
       '/blog/pikafish-reveal-bug',
-      '/blog/jieqi-platform',
     ]);
   });
 

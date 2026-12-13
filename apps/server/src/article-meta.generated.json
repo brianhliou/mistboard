@@ -1037,6 +1037,18 @@
       "zh-hant": "為皮卡魚訓練我們自己的象棋網路"
     }
   },
+  "xiangqi-online": {
+    "title": "Play Xiangqi Online Free: Analysis, Bots and Puzzles",
+    "kind": "article",
+    "description": "Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.",
+    "status": "published",
+    "publishedAt": "2026-12-16",
+    "liveAt": 1797436800000,
+    "zhTitles": {
+      "zh-hans": "免费在线下象棋：分析、人机对弈与题目",
+      "zh-hant": "免費線上下象棋：分析、人機對弈與題目"
+    }
+  },
   "xiangqi-world-championship": {
     "title": "The Xiangqi World Championship",
     "kind": "article",

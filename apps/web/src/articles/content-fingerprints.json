@@ -292,7 +292,7 @@
     "updatedAt": null
   },
   "xiangqi": {
-    "hash": "dd5f81c2ef76d6f4",
+    "hash": "62ef5437e67a5d69",
     "updatedAt": "2026-11-27"
   },
   "xiangqi-champions": {
@@ -313,6 +313,10 @@
   },
   "xiangqi-nnue-training": {
     "hash": "58a892cf36f40b5c",
+    "updatedAt": null
+  },
+  "xiangqi-online": {
+    "hash": "3036e72496773f1f",
     "updatedAt": null
   },
   "xiangqi-world-championship": {

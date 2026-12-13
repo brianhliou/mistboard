@@ -2897,6 +2897,8 @@ function renderListBlock(block: ListBlock): HTMLElement {
   return list;
 }
 
+const WIDE_IMAGE_ROW_ITEM_PX = 300;
+
 /** Standalone images side by side; each shows its dark twin under the dark theme. */
 function renderImageRowBlock(block: ImageRowBlock): HTMLElement {
   const figure = document.createElement('figure');
@@ -2906,7 +2908,12 @@ function renderImageRowBlock(block: ImageRowBlock): HTMLElement {
   for (const item of block.items) {
     const cell = document.createElement('div');
     cell.className = 'article-image-row-item';
-    if (item.width) cell.style.maxWidth = `${item.width}px`;
+    if (item.width) {
+      cell.style.maxWidth = `${item.width}px`;
+      // A wide screenshot stacks on a phone rather than shrink to half the column.
+      if (item.width >= WIDE_IMAGE_ROW_ITEM_PX)
+        cell.style.flexBasis = `${WIDE_IMAGE_ROW_ITEM_PX}px`;
+    }
     const img = document.createElement('img');
     img.src = item.src;
     img.alt = item.alt;
