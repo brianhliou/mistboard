@@ -396,30 +396,37 @@
   user-select: none;
 }
 
+/* The composer is one row: a pill text field and a round send button of the
+   same height, on the panel itself (no tinted band). --inbox-composer-h is
+   that height; the field's padding is derived from it so a single line
+   lands on it exactly (22px line + 2 x padding + 2px border). */
 .inbox-composer {
+  --inbox-composer-h: 52px;
+
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: flex-end;
-  padding: 22px 36px;
+  padding: 16px clamp(16px, 3vw, 32px) 18px;
   border-top: 1px solid var(--site-border);
-  background: var(--site-zebra2);
+  background: var(--site-panel);
 }
 
 .inbox-input {
   flex: 1;
   min-width: 0;
   resize: none;
-  min-height: 54px;
+  min-height: var(--inbox-composer-h);
   max-height: 220px;
   overflow-y: hidden;
-  border: 1px solid transparent;
-  border-radius: 27px;
-  background: var(--site-panel);
+  border: 1px solid var(--site-border);
+  border-radius: calc(var(--inbox-composer-h) / 2);
+  background: var(--site-zebra);
   color: var(--site-text);
   font: inherit;
   font-size: 16px;
-  line-height: 1.35;
-  padding: 16px 22px;
+  line-height: 22px;
+  padding: calc((var(--inbox-composer-h) - 24px) / 2) 20px;
 }
 
 .inbox-input.is-multiline {
@@ -427,35 +434,91 @@
 }
 
 .inbox-input:focus {
-  border-color: color-mix(in srgb, var(--site-accent) 35%, transparent);
+  border-color: var(--site-accent);
+  background: var(--site-panel);
   outline: 3px solid var(--site-focus);
 }
 
+/* Send: the site's primary fill (the Play and Register buttons' token, which
+   carries a white label at 4.5:1 in both themes), flat, no shadow. Its states
+   come from setSendButtonState: aria-disabled dims it while the field is
+   empty or a message is in flight, is-sending adds the busy ring. It is never
+   `disabled`, so focus never drops off it. Same look as .landing-chat-send. */
 .inbox-send {
-  width: 58px;
-  height: 58px;
+  position: relative;
+  width: var(--inbox-composer-h);
+  height: var(--inbox-composer-h);
   flex: 0 0 auto;
   display: inline-grid;
   place-items: center;
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #6ea33d;
-  color: #fff;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
   cursor: pointer;
-  box-shadow:
-    inset 0 -2px 0 rgba(0, 0, 0, 0.18),
-    0 2px 5px rgba(0, 0, 0, 0.25);
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease,
+    transform 80ms ease;
 }
 
-.inbox-send:hover,
+.inbox-send svg {
+  width: 22px;
+  height: 22px;
+  transition: opacity 120ms ease;
+}
+
+.inbox-send:not([aria-disabled="true"]):hover,
 .inbox-send:focus-visible {
-  background: #5f9432;
-  outline: 3px solid var(--site-focus);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
-.inbox-send:disabled {
-  cursor: wait;
-  opacity: 0.62;
+.inbox-send:focus-visible {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+.inbox-send:not([aria-disabled="true"]):active {
+  transform: scale(0.94);
+}
+
+.inbox-send[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.42;
+}
+
+/* In flight: full colour, the arrow fades and a ring turns in its place, in
+   the button's own box (no layout shift). */
+.inbox-send.is-sending {
+  cursor: progress;
+  opacity: 1;
+}
+
+.inbox-send.is-sending svg {
+  opacity: 0;
+}
+
+.inbox-send.is-sending::after {
+  content: "";
+  position: absolute;
+  inset: 32%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: inbox-send-spin 0.8s linear infinite;
+}
+
+@keyframes inbox-send-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-send.is-sending::after {
+    animation: none;
+  }
 }
 
 .inbox-status {
@@ -671,12 +734,13 @@
   }
 
   .inbox-composer {
-    gap: 12px;
-    padding: 14px 12px;
+    --inbox-composer-h: 46px;
+
+    gap: 8px;
+    padding: 10px 10px 12px;
   }
 
-  .inbox-send {
-    width: 50px;
-    height: 50px;
+  .inbox-input {
+    padding-inline: 16px;
   }
 }

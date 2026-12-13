@@ -242,6 +242,80 @@ describe('inbox page', () => {
     });
   });
 
+  it('keeps the composer focused while a message is in flight, and sends it once', async () => {
+    // A tap on send blurred the text field (a phone closed its keyboard) and
+    // the finally block focused it again, so the page jumped on every send;
+    // Enter during the round trip posted the message a second time.
+    let releasePost: (() => void) | undefined;
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: { method?: string }) => {
+        const url = String(input);
+        if (url === '/api/inbox/ana' && init?.method === 'POST') {
+          posts += 1;
+          await new Promise<void>((resolve) => {
+            releasePost = resolve;
+          });
+          return jsonResponse({
+            message: { id: 'm2', fromMe: true, bodyText: 'hi', createdAt: '2026-07-05T21:00:00Z' },
+          });
+        }
+        if (url === '/api/auth/me') return jsonResponse({ user: testUser('dev-testing') });
+        if (url === '/api/players/online') return jsonResponse({ players: [] });
+        if (url === '/api/inbox')
+          return jsonResponse({ threads: [thread('ana', 'Ana', 'x', false)] });
+        if (url === '/api/inbox/ana') {
+          return jsonResponse({ other: { handle: 'ana', displayName: 'Ana' }, messages: [] });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+    await mountInbox(root, 'ana');
+
+    const input = root.querySelector<HTMLTextAreaElement>('.inbox-input');
+    const send = root.querySelector<HTMLButtonElement>('.inbox-send');
+    if (!input || !send) throw new Error('missing composer');
+    expect(send.getAttribute('aria-label')).toBe('Send');
+    expect(input.enterKeyHint).toBe('send');
+    // Dimmed while there is nothing to send.
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+
+    input.focus();
+    input.value = 'hi';
+    input.dispatchEvent(new Event('input'));
+    expect(send.hasAttribute('aria-disabled')).toBe(false);
+
+    // Pressing the button does not move focus off the text field.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    send.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+
+    send.click();
+    await vi.waitFor(() => expect(releasePost).toBeTypeOf('function'));
+    expect(input.disabled).toBe(false);
+    expect(send.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(send.classList.contains('is-sending')).toBe(true);
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    send.click();
+    expect(posts).toBe(1);
+
+    releasePost?.();
+    await vi.waitFor(() => {
+      expect(root.querySelectorAll('.inbox-message-mine')).toHaveLength(1);
+    });
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(send.classList.contains('is-sending')).toBe(false);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('uses a left-edge accent bar instead of a circular dot for unread threads', () => {
     const css = readFileSync(resolve(__dirname, 'inbox.css'), 'utf-8').replace(
       /\/\*[\s\S]*?\*\//g,

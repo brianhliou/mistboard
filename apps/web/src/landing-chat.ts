@@ -17,7 +17,7 @@ import { chatTranslationNeeded } from './forum-language.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { fetchLiveStats, type LiveStatsPayload, onLiveStats } from './live-stats-client.js';
-import { SEND_ICON } from './send-icon.js';
+import { buildSendButton, setSendButtonState } from './send-icon.js';
 import { buildSiteBox } from './site-box.js';
 
 export type ChatLine = {
@@ -807,6 +807,8 @@ function buildComposer(
     input.value = next;
     const caret = Math.min(start + normalized.length, next.length);
     input.setSelectionRange(caret, caret);
+    // A programmatic write fires no input event; wake the send button.
+    input.dispatchEvent(new Event('input'));
   });
 
   const status = document.createElement('span');
@@ -814,31 +816,24 @@ function buildComposer(
   status.hidden = true;
 
   // A visible send control: a phone's return key reads as a line break even
-  // when it sends, so the composer carries the inbox's send button, and
+  // when it sends, so the composer carries the shared send button, and
   // enterKeyHint labels the return key "send" where the keyboard supports it.
   input.enterKeyHint = 'send';
-  const send = document.createElement('button');
-  send.type = 'submit';
-  send.className = 'landing-chat-send';
-  send.innerHTML = SEND_ICON;
-  const sendLabel = t('inbox.send', {}, locale);
-  send.setAttribute('aria-label', sendLabel);
-  send.title = sendLabel;
-  // Pressing the button must not take focus from the input: on a phone that
-  // blur closes the keyboard and the page jumps while it shrinks and regrows.
-  send.addEventListener('mousedown', (event) => event.preventDefault());
+  const send = buildSendButton('landing-chat-send', t('inbox.send', {}, locale));
 
   // The input stays enabled and focused while a line is in flight. Disabling
   // a focused input blurs it, which on a phone drops the keyboard for the
   // network round trip and reopens it after: the page scrolled away from the
   // chat and back on every message. A flag guards against a double send.
   let sending = false;
+  const syncSend = () => setSendButtonState(send, { empty: !input.value.trim(), sending });
+  input.addEventListener('input', syncSend);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || sending) return;
     sending = true;
-    send.disabled = true;
+    syncSend();
     form.setAttribute('aria-busy', 'true');
     status.hidden = true;
     try {
@@ -852,7 +847,7 @@ function buildComposer(
       onSent(null);
     } finally {
       sending = false;
-      send.disabled = false;
+      syncSend();
       form.removeAttribute('aria-busy');
     }
   });

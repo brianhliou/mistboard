@@ -284,78 +284,124 @@ a.landing-chat-token:focus-visible {
   text-align: right;
 }
 
+/* One composer row, the inbox's in miniature: a pill field and a round send
+   button of the same height (--landing-chat-composer-h), on the box itself. */
 .landing-chat-composer {
+  --landing-chat-composer-h: 30px;
+
   flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
   border-top: 1px solid var(--landing-chat-input-border);
-  background: var(--landing-chat-input-bg);
+  background: var(--landing-chat-bg);
 }
 
 .landing-chat-input {
   flex: 1;
   min-width: 0;
-  border: 0;
-  border-radius: 0;
+  height: var(--landing-chat-composer-h);
+  border: 1px solid var(--landing-chat-input-border);
+  border-radius: calc(var(--landing-chat-composer-h) / 2);
   background: var(--landing-chat-input-bg);
   color: var(--landing-chat-input-text);
   font: inherit;
   font-size: 14px;
   font-weight: 300;
   line-height: 1.2;
-  padding: 7px 10px;
+  padding: 0 12px;
 }
 
-/* Touch floor (#576): 16px keeps iOS Safari from zooming the page on focus. */
-@media (pointer: coarse) {
-  .landing-chat-input {
-    min-height: 40px;
-    font-size: 16px;
-  }
-}
-
-/* Send: the inbox's green round send button, sized to the one-line composer. */
+/* Send: the site's primary fill (the Play and Register buttons' token), flat,
+   no shadow, the same states as .inbox-send (setSendButtonState: dimmed while
+   empty or in flight, a busy ring in flight, never `disabled`). */
 .landing-chat-send {
+  position: relative;
   flex: 0 0 auto;
-  align-self: center;
-  width: 28px;
-  height: 28px;
-  margin: 2px 6px 2px 0;
+  width: var(--landing-chat-composer-h);
+  height: var(--landing-chat-composer-h);
   padding: 0;
   display: inline-grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: #6ea33d;
-  color: #fff;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease,
+    transform 80ms ease;
 }
 
 .landing-chat-send svg {
   width: 16px;
   height: 16px;
+  transition: opacity 120ms ease;
 }
 
-.landing-chat-send:hover,
+.landing-chat-send:not([aria-disabled="true"]):hover,
 .landing-chat-send:focus-visible {
-  background: #5f9432;
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .landing-chat-send:focus-visible {
   outline: 3px solid var(--site-focus);
+  outline-offset: 1px;
 }
 
-.landing-chat-send:disabled {
-  cursor: wait;
-  opacity: 0.62;
+.landing-chat-send:not([aria-disabled="true"]):active {
+  transform: scale(0.94);
 }
 
-/* Touch floor (#576): the tap-target audit asks for 40px. */
+.landing-chat-send[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.42;
+}
+
+.landing-chat-send.is-sending {
+  cursor: progress;
+  opacity: 1;
+}
+
+.landing-chat-send.is-sending svg {
+  opacity: 0;
+}
+
+.landing-chat-send.is-sending::after {
+  content: "";
+  position: absolute;
+  inset: 28%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: landing-chat-send-spin 0.8s linear infinite;
+}
+
+@keyframes landing-chat-send-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-chat-send.is-sending::after {
+    animation: none;
+  }
+}
+
+/* Touch floor (#576): the tap-target audit asks for 40px; 16px keeps iOS
+   Safari from zooming the page on focus. */
 @media (pointer: coarse) {
-  .landing-chat-send {
-    width: 40px;
-    height: 40px;
+  .landing-chat-composer {
+    --landing-chat-composer-h: 40px;
+  }
+
+  .landing-chat-input {
+    font-size: 16px;
+    padding-inline: 14px;
   }
 
   .landing-chat-send svg {
@@ -370,13 +416,13 @@ a.landing-chat-token:focus-visible {
 }
 
 .landing-chat-input:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--site-link) 35%, transparent);
+  border-color: var(--site-accent);
+  outline: 3px solid var(--site-focus);
 }
 
 .landing-chat-status {
   width: 100%;
-  padding: 0 10px 7px;
+  padding: 0 8px 3px;
   font-size: 10px;
   color: var(--site-danger, #c0392b);
 }

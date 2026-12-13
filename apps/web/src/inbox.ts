@@ -10,7 +10,7 @@ import { openConfirmDialog } from './confirm-dialog.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
 import { refreshNotifications } from './notification-nav.js';
-import { SEND_ICON } from './send-icon.js';
+import { buildSendButton, setSendButtonState } from './send-icon.js';
 import { buildLoadingState, buildNav, buildNotice, fetchCurrentUser } from './site-shell.js';
 
 type ThreadSummary = {
@@ -487,12 +487,8 @@ function buildComposer(
   input.placeholder = t('inbox.composerPlaceholder', {}, locale);
   input.addEventListener('input', () => fitComposerInput(input));
 
-  const send = document.createElement('button');
-  send.type = 'submit';
-  send.className = 'inbox-send';
-  send.innerHTML = SEND_ICON;
-  send.setAttribute('aria-label', t('inbox.send', {}, locale));
-  send.title = t('inbox.send', {}, locale);
+  input.enterKeyHint = 'send';
+  const send = buildSendButton('inbox-send', t('inbox.send', {}, locale));
 
   const status = document.createElement('p');
   status.className = 'inbox-status';
@@ -506,11 +502,23 @@ function buildComposer(
     }
   });
 
+  // The text field stays enabled and keeps focus while a message is in
+  // flight, and nothing refocuses it after: a tap on send used to blur it
+  // (closing a phone's keyboard) and the finally block focused it again,
+  // so the keyboard dropped and reopened and the page jumped on every send.
+  // Enter submits the form directly, so a flag, not the button, guards
+  // against sending the same message twice.
+  let sending = false;
+  const syncSend = () => setSendButtonState(send, { empty: !input.value.trim(), sending });
+  input.addEventListener('input', syncSend);
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = input.value.trim();
-    if (!text) return;
-    send.disabled = true;
+    if (!text || sending) return;
+    sending = true;
+    syncSend();
+    form.setAttribute('aria-busy', 'true');
     status.hidden = true;
     try {
       const resp = await fetch(`/api/inbox/${encodeURIComponent(handle)}`, {
@@ -534,8 +542,9 @@ function buildComposer(
       status.textContent = t('inbox.sendFailed', {}, locale);
       status.hidden = false;
     } finally {
-      send.disabled = false;
-      input.focus();
+      sending = false;
+      syncSend();
+      form.removeAttribute('aria-busy');
     }
   });
 

@@ -535,7 +535,10 @@ describe('buildLandingChat (live, stubbed fetch)', () => {
 
     expect(input.disabled).toBe(false);
     expect(document.activeElement).toBe(input);
-    expect(send.disabled).toBe(true);
+    // Never disabled (that would drop a keyboard user's focus): dimmed and busy.
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.classList.contains('is-sending')).toBe(true);
     input.form?.requestSubmit();
     expect(posts).toBe(1);
 
@@ -544,7 +547,9 @@ describe('buildLandingChat (live, stubbed fetch)', () => {
       expect(mount.querySelectorAll('.landing-chat-line')).toHaveLength(2);
     });
     expect(input.value).toBe('');
-    expect(send.disabled).toBe(false);
+    expect(send.classList.contains('is-sending')).toBe(false);
+    // Empty again, so dimmed again.
+    expect(send.getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(input);
   });
 
