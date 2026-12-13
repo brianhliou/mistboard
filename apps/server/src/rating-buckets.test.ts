@@ -216,14 +216,16 @@ test('a 30+20 game rates as Classical, and a custom pace rates by its estimated 
       `${initialMs}+${incrementMs}`,
     );
   }
-  // FFQ banqi has no rating pool, so no pace rates it.
-  assert.equal(
+  // FFQ banqi rates in its own pool by the same length rule; its lobby never
+  // takes a custom pace (lobby-custom-pace.test.ts), so only its fixed clocks
+  // reach here.
+  assert.deepEqual(
     bucketForGame({ variant: 'ffq-banqi', initialMs: 420_000, incrementMs: 3_000 }),
-    null,
+    { variant: 'ffq_banqi', timeClass: 'rapid' },
   );
-  assert.equal(
+  assert.deepEqual(
     bucketForGame({ variant: 'ffq-banqi', initialMs: 180_000, incrementMs: 2_000 }),
-    null,
+    { variant: 'ffq_banqi', timeClass: 'blitz' },
   );
 });
 
