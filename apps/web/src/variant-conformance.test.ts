@@ -463,7 +463,7 @@ describe('bot ladder conformance', () => {
     expect(steps).toEqual(
       Array.from({ length: top }, (_, index) => [
         index + 1,
-        `${gameSpecId === GO_SPEC_ID ? 'Go Bot' : 'Bot'} Level ${index + 1}`,
+        `${gameSpecId === GO_SPEC_ID ? 'Go Bot' : 'Misty'} Level ${index + 1}`,
         index + 1 === top ? null : index + 2,
       ]),
     );
