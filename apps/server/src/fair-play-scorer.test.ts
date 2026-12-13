@@ -205,10 +205,14 @@ test('a failed or lost analysis finishes the seat as unavailable', async () => {
   const errors: unknown[] = [];
   const original = console.error;
   console.error = (line: unknown) => errors.push(line);
+  // The scorer's timeout timer is unref'd, as a server timer should be; with
+  // nothing else pending, node would end the event loop before it fires.
+  const keepAlive = setInterval(() => {}, 1000);
   try {
     await scorer.tick();
     await scorer.settled();
   } finally {
+    clearInterval(keepAlive);
     console.error = original;
   }
   assert.equal(world.rows.get('g2_assisted')!.engineStatus, 'unavailable');
