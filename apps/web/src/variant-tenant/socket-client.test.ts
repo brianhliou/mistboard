@@ -949,6 +949,55 @@ describe('tenant socket client', () => {
     expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
   });
 
+  // #1407: a tab moved to the fallback by an outage on its own side (asleep,
+  // offline) stayed there for two weeks, logging every failed open, because
+  // the last host was terminal.
+  it('a tab pinned to the fallback returns to the primary when the fallback fails too', () => {
+    window.sessionStorage.setItem('mistboard.socket.host', 'fallback');
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    lastSocket().closeWith(1006, '');
+    drainBackoff();
+    lastSocket().closeWith(1006, '');
+    expect(track).toHaveBeenCalledWith('socket_host_fallback', {
+      from: 'www.example.test',
+      to: 'socket.example.test',
+    });
+    drainBackoff();
+    expect(hostsDialed()).toEqual(['www.example.test', 'www.example.test', 'socket.example.test']);
+    expect(window.sessionStorage.getItem('mistboard.socket.host')).toBeNull();
+    lastSocket().open();
+    expect(client.connection()).toBe('connected');
+  });
+
+  it('failed opens while the browser is offline are reported but never move the host', () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      lastSocket().closeWith(1006, '');
+      vi.advanceTimersByTime(tenantReconnectDelayMs(attempt));
+    }
+    expect(new Set(hostsDialed())).toEqual(new Set(['socket.example.test']));
+    expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({ host: 'socket.example.test', failedOpens: 0, online: false }),
+    );
+
+    // Back online, the count starts from zero: two real failures move it.
+    onLine.mockReturnValue(true);
+    lastSocket().closeWith(1006, '');
+    vi.advanceTimersByTime(tenantReconnectDelayMs(5));
+    lastSocket().closeWith(1006, '');
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({ failedOpens: 2, online: true }),
+    );
+    drainBackoff();
+    expect(hostsDialed().at(-1)).toBe('www.example.test');
+  });
+
   it('the open timeout is disarmed by a successful open', () => {
     const { client } = makeClient({ socketUrls: HOSTS });
     client.connect();

@@ -282,13 +282,21 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   // the only trace of a player who could not reach the socket host was an
   // unmoved seat row. After enough of them on one host the client moves to
   // the next on the shortest backoff rather than the escalated one: the
-  // player has already sat through the failures.
+  // player has already sat through the failures. The last host wraps to the
+  // first: a tab that fell back during an outage on its own side (asleep,
+  // offline) must not stay pinned to the fallback for its whole life. A dial
+  // that failed while the browser reports no network says nothing about the
+  // host, so it is reported (online: false) but moves nothing. Read 2026-12-13
+  // (#1407): one tab left on a finished room logged 1,626 fallback failures
+  // over two weeks, most a few ms long and arriving in bursts after the
+  // machine woke, while players on a working network fell back fine.
   function recordFailedOpen(
     url: string,
     dialedAt: number,
     how: { timedOut?: boolean; code?: number; reason?: string },
   ): void {
-    failedOpens += 1;
+    const offline = browserOffline();
+    if (!offline) failedOpens += 1;
     const host = hostOf(url);
     track('socket_connect_failed', {
       host,
@@ -298,10 +306,13 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       timedOut: how.timedOut ?? false,
       code: how.code ?? null,
       reason: how.reason ?? '',
+      online: !offline,
+      hidden: document.visibilityState === 'hidden',
     });
+    if (offline) return;
     if (failedOpens < SOCKET_FALLBACK_AFTER_FAILED_OPENS) return;
-    if (hostIndex >= socketUrls.length - 1) return;
-    hostIndex += 1;
+    if (socketUrls.length < 2) return;
+    hostIndex = (hostIndex + 1) % socketUrls.length;
     failedOpens = 0;
     writeSessionHost(hostIndex === socketUrls.length - 1 ? 'fallback' : null);
     track('socket_host_fallback', { from: host, to: hostOf(socketUrls[hostIndex]) });
@@ -536,6 +547,13 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+// True only when the browser positively reports no network. A true from
+// navigator.onLine can be wrong while offline, so only false is acted on, and
+// only to leave the host choice alone: the client still redials either way.
+function browserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
 function readSessionHost(): string | null {
