@@ -112,6 +112,9 @@ export function definePersistenceTests(area: string, registerTests: () => void):
            eve_jobs,
            engine_versions,
            engines,
+           fair_play_scorer_cursor,
+           fair_play_switch,
+           analysis_job_waits,
            users,
            events,
            games

@@ -7,6 +7,10 @@
 // A player reported for cheating also gets the engine-match figures beside
 // their opponents' figures and the sample sizes. They are evidence to read:
 // the page sets no bar, draws no conclusion and does nothing on its own.
+//
+// The Flagged tab (?tab=flagged) lists bot games the fair-play scorer found
+// with two or more signals over their lines, by variant, each signal with its
+// figure and line. A score to read, never an action: nothing is marked from it.
 
 import './reports-admin.css';
 import { variantDisplayLabel } from './game-display.js';
@@ -81,6 +85,95 @@ type EngineSummary = {
   }[];
 };
 
+type FlaggedSignal = { value: number | null; line: number; over: boolean };
+
+type FlaggedGame = {
+  gameId: string;
+  color: string;
+  accountId: string;
+  handle: string | null;
+  displayName: string | null;
+  opponent: string | null;
+  mode: string;
+  variant: string;
+  timeClass: string;
+  endedAt: string;
+  signals: Record<string, FlaggedSignal | undefined>;
+  signalsOver: number;
+  engineStatus: string;
+  scorerVersion: number;
+};
+
+type Tab = 'reports' | 'flagged';
+
+type FairPlayMode = 'off' | 'timing' | 'full';
+
+type FairPlaySwitch = {
+  mode: FairPlayMode;
+  effectiveMode: FairPlayMode;
+  hardKilled: boolean;
+  changedAt: string | null;
+  onSince: string | null;
+};
+
+type WaitStats = {
+  from: string;
+  to: string;
+  jobs: number;
+  dropped: number;
+  medianWaitMs: number | null;
+  p90WaitMs: number | null;
+};
+
+type SummaryWindow = {
+  days: number;
+  variants: { variant: string; scored: number; flagged: number; flagRate: number }[];
+  totals: { scored: number; flagged: number; flagRate: number };
+  topAccounts: {
+    accountId: string;
+    handle: string | null;
+    displayName: string | null;
+    scored: number;
+    flagged: number;
+  }[];
+  engine: {
+    queued: number;
+    done: number;
+    unavailable: number;
+    analysesRun: number;
+    analysesFailed: number;
+  };
+  playerWaits: WaitStats;
+};
+
+type FairPlaySummary = {
+  switch: FairPlaySwitch;
+  windows: SummaryWindow[];
+  playerWaitsBeforeOn: WaitStats | null;
+};
+
+const MODE_LABELS: Record<FairPlayMode, string> = {
+  off: 'Off',
+  timing: 'Timing only',
+  full: 'Timing and engine',
+};
+
+/** The scorer's signals in the order they are read, with how each figure and
+ * line is written. A ratio or share as a percentage, a spread as a number. */
+const SIGNAL_LABELS: [string, string, (value: number) => string, '≤' | '≥'][] = [
+  ['fastVsBaseline', 'Time vs their usual', (value) => percent(value), '≤'],
+  ['flatTimes', 'Spread of think times', (value) => value.toFixed(2), '≤'],
+  ['fastReplies', 'Very fast replies', (value) => percent(value), '≥'],
+  ['engineAgreement', 'Matches the engine', (value) => percent(value), '≥'],
+];
+
+const ENGINE_STATUS_LABELS: Record<string, string> = {
+  not_needed: 'not run',
+  queued: 'waiting for analysis',
+  done: 'analysed',
+  unavailable: 'no analysis for this game',
+};
+
 const REASON_LABELS: Record<string, string> = {
   cheat: 'Cheating',
   stall: 'Leaves or stalls games',
@@ -104,15 +197,41 @@ export async function mountReportsAdmin(root: HTMLElement): Promise<void> {
 
   const shell = document.createElement('main');
   shell.className = 'site-section reports-admin-shell';
+  const intro = element('p', 'reports-admin-muted');
+  const tabs = element('nav', 'reports-admin-tabs');
+  tabs.setAttribute('aria-label', 'Report views');
+  const body = element('div', '');
+  shell.append(element('h1', 'site-section-heading', 'Player reports'), intro, tabs, body);
+  root.append(buildNav(), shell);
+
+  const tab = currentTab();
+  tabs.append(tabLink('Reports', 'reports', tab), tabLink('Flagged', 'flagged', tab));
+  intro.textContent =
+    tab === 'flagged'
+      ? 'Internal · admin only. Bot games with two or more fair-play signals over their lines. A score to read, never an action.'
+      : 'Internal · admin only. Players send these from /report.';
+  if (tab === 'flagged') await mountFlagged(body);
+  else await mountReports(body);
+}
+
+function currentTab(): Tab {
+  return new URLSearchParams(window.location.search).get('tab') === 'flagged'
+    ? 'flagged'
+    : 'reports';
+}
+
+// Plain links: each tab is its own address, loaded fresh.
+function tabLink(text: string, tab: Tab, current: Tab): HTMLAnchorElement {
+  const link = element('a', 'reports-admin-tab', text) as HTMLAnchorElement;
+  link.href = tab === 'flagged' ? '/reports?tab=flagged' : '/reports';
+  if (tab === current) link.setAttribute('aria-current', 'page');
+  return link;
+}
+
+async function mountReports(host: HTMLElement): Promise<void> {
   const openHost = document.createElement('section');
   const closedHost = document.createElement('section');
-  shell.append(
-    element('h1', 'site-section-heading', 'Player reports'),
-    element('p', 'reports-admin-muted', 'Internal · admin only. Players send these from /report.'),
-    openHost,
-    closedHost,
-  );
-  root.append(buildNav(), shell);
+  host.replaceChildren(openHost, closedHost);
 
   const refresh = async (notice?: string): Promise<void> => {
     openHost.replaceChildren(element('p', 'reports-admin-muted', 'Loading…'));
@@ -561,6 +680,241 @@ function buildHistory(reports: ClosedReport[], total: number): HTMLElement[] {
     list.append(item);
   }
   return [head, list];
+}
+
+// ── flagged games ───────────────────────────────────────────────────────────
+
+async function mountFlagged(host: HTMLElement): Promise<void> {
+  host.replaceChildren(element('p', 'reports-admin-muted', 'Loading…'));
+  const scorer = element('section', 'reports-admin-scorer');
+  const list = element('div', '');
+  try {
+    const { games } = await fetchAdmin<{ games: FlaggedGame[] }>('/api/admin/fair-play/flagged');
+    list.replaceChildren(...buildFlagged(games));
+  } catch (err) {
+    host.replaceChildren(
+      element(
+        'p',
+        'reports-admin-muted',
+        err instanceof AdminRequiredError ? err.message : 'Loading flagged games failed.',
+      ),
+    );
+    return;
+  }
+  host.replaceChildren(scorer, list);
+  await mountScorerSummary(scorer);
+}
+
+// ── scorer switch and summary ───────────────────────────────────────────────
+
+async function mountScorerSummary(host: HTMLElement, notice?: string): Promise<void> {
+  try {
+    const { summary } = await fetchAdmin<{ summary: FairPlaySummary }>(
+      '/api/admin/fair-play/summary',
+    );
+    host.replaceChildren(...buildScorerSummary(summary, host, notice));
+  } catch (err) {
+    host.replaceChildren(
+      element(
+        'p',
+        'reports-admin-muted',
+        err instanceof AdminRequiredError ? err.message : 'Loading the scorer summary failed.',
+      ),
+    );
+  }
+}
+
+function buildScorerSummary(
+  summary: FairPlaySummary,
+  host: HTMLElement,
+  notice?: string,
+): HTMLElement[] {
+  const state = summary.switch;
+  const head = element('h2', 'reports-admin-section-head', 'Fair play scorer');
+  const status = element(
+    'p',
+    'reports-admin-scorer-state',
+    `Switch: ${MODE_LABELS[state.mode]}. ${
+      state.changedAt ? `Changed ${formatDate(state.changedAt)}.` : 'Never changed.'
+    } ${state.onSince ? `Last switched on ${formatDate(state.onSince)}.` : 'Never switched on.'}`,
+  );
+  const parts: HTMLElement[] = [head, status];
+  if (state.hardKilled) {
+    parts.push(
+      element(
+        'p',
+        'reports-admin-scorer-killed',
+        'The server kill switch is set, so the scorer does not run whatever this switch says.',
+      ),
+    );
+  }
+  const controls = element('div', 'reports-admin-actions');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Scorer switch');
+  for (const mode of ['off', 'timing', 'full'] as const) {
+    const button = actionButton(MODE_LABELS[mode], '', () => {
+      for (const other of controls.querySelectorAll('button')) other.disabled = true;
+      void setScorerMode(mode)
+        .then(() => mountScorerSummary(host, `Switched to ${MODE_LABELS[mode]}.`))
+        .catch((err: unknown) =>
+          mountScorerSummary(host, err instanceof Error ? err.message : 'That did not work.'),
+        );
+    });
+    button.setAttribute('aria-pressed', String(state.mode === mode));
+    button.disabled = state.mode === mode;
+    controls.append(button);
+  }
+  parts.push(controls);
+  if (notice) parts.push(element('p', 'reports-admin-muted', notice));
+  for (const span of summary.windows) parts.push(buildSummaryWindow(span));
+  parts.push(buildBeforeWaits(summary));
+  return parts;
+}
+
+async function setScorerMode(mode: FairPlayMode): Promise<void> {
+  const response = await fetch('/api/admin/fair-play/switch', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+  if (response.ok) return;
+  const data = (await response.json().catch(() => null)) as { error?: string } | null;
+  throw new Error(`That did not work (${data?.error ?? response.status}).`);
+}
+
+function buildSummaryWindow(span: SummaryWindow): HTMLElement {
+  const section = element('section', 'reports-admin-scorer-window');
+  section.append(element('h3', '', span.days === 1 ? 'Last day' : `Last ${span.days} days`));
+  const { table, tbody } = buildTable(['Variant', 'Scored', 'Flagged', 'Rate']);
+  for (const row of span.variants) {
+    const tr = document.createElement('tr');
+    tr.append(
+      element('td', '', variantDisplayLabel(row.variant)),
+      element('td', '', String(row.scored)),
+      element('td', '', String(row.flagged)),
+      element('td', '', percent(row.flagRate)),
+    );
+    tbody.append(tr);
+  }
+  const total = document.createElement('tr');
+  total.className = 'reports-admin-scorer-total';
+  total.append(
+    element('td', '', 'All'),
+    element('td', '', String(span.totals.scored)),
+    element('td', '', String(span.totals.flagged)),
+    element('td', '', percent(span.totals.flagRate)),
+  );
+  tbody.append(total);
+  section.append(scroller(table));
+
+  if (span.topAccounts.length > 0) {
+    const accounts = buildTable(['Account', 'Scored', 'Flagged']);
+    for (const account of span.topAccounts) {
+      const tr = document.createElement('tr');
+      const name = element('td', '');
+      name.append(
+        account.handle ? profileLink(account.handle) : (account.displayName ?? 'a deleted account'),
+      );
+      tr.append(
+        name,
+        element('td', '', String(account.scored)),
+        element('td', '', String(account.flagged)),
+      );
+      accounts.tbody.append(tr);
+    }
+    accounts.table.classList.add('reports-admin-scorer-accounts');
+    section.append(scroller(accounts.table));
+  } else {
+    section.append(element('p', 'reports-admin-muted', 'No account flagged.'));
+  }
+
+  const engine = span.engine;
+  section.append(
+    element(
+      'p',
+      'reports-admin-muted',
+      `Engine: ${engine.queued} waiting, ${engine.done} analysed, ${engine.unavailable} with no analysis. The scorer ran ${engine.analysesRun} analyses, ${engine.analysesFailed} failed.`,
+    ),
+    element('p', 'reports-admin-muted', `Player analysis waits: ${waitLine(span.playerWaits)}`),
+  );
+  return section;
+}
+
+function buildBeforeWaits(summary: FairPlaySummary): HTMLElement {
+  const before = summary.playerWaitsBeforeOn;
+  if (!before) {
+    return element(
+      'p',
+      'reports-admin-muted',
+      'Player analysis waits before the switch went on: none yet, the switch has never been on.',
+    );
+  }
+  return element(
+    'p',
+    'reports-admin-muted',
+    `Player analysis waits in the 7 days before the switch went on: ${waitLine(before)} Waits were not recorded before this release, so the first week reads short.`,
+  );
+}
+
+function waitLine(stats: WaitStats): string {
+  if (stats.jobs === 0) {
+    return stats.dropped > 0 ? `no jobs ran, ${stats.dropped} refused.` : 'no jobs recorded.';
+  }
+  return `${stats.jobs} jobs, median ${seconds(stats.medianWaitMs)}, 90% within ${seconds(stats.p90WaitMs)}, ${stats.dropped} refused.`;
+}
+
+function buildFlagged(games: FlaggedGame[]): HTMLElement[] {
+  if (games.length === 0) {
+    return [element('p', 'reports-admin-muted', 'No flagged games.')];
+  }
+  const byVariant = new Map<string, FlaggedGame[]>();
+  for (const game of games) {
+    byVariant.set(game.variant, [...(byVariant.get(game.variant) ?? []), game]);
+  }
+  const sections: HTMLElement[] = [];
+  for (const [variant, list] of byVariant) {
+    const section = element('section', 'reports-admin-flagged');
+    section.append(
+      element(
+        'h2',
+        'reports-admin-section-head',
+        `${variantDisplayLabel(variant)} (${list.length})`,
+      ),
+      ...list.map(buildFlaggedGame),
+    );
+    sections.push(section);
+  }
+  return sections;
+}
+
+function buildFlaggedGame(game: FlaggedGame): HTMLElement {
+  const row = element('article', 'reports-admin-group');
+  const head = element('h3', 'reports-admin-player');
+  head.append(game.handle ? profileLink(game.handle) : (game.displayName ?? 'a deleted account'));
+  const link = element('a', 'site-inline-link', 'Open the game') as HTMLAnchorElement;
+  link.href = finishedGameHref(game.gameId, game.variant);
+  const meta = element(
+    'p',
+    'reports-admin-muted',
+    `${game.timeClass} · against ${game.opponent ?? 'unknown'} · ${formatDate(game.endedAt)} · engine: ${ENGINE_STATUS_LABELS[game.engineStatus] ?? game.engineStatus} · `,
+  );
+  meta.append(link);
+  const { table, tbody } = buildTable(['Signal', 'Figure', 'Line', 'Over']);
+  for (const [name, label, format, compare] of SIGNAL_LABELS) {
+    const signal = game.signals[name];
+    if (!signal) continue;
+    const tr = document.createElement('tr');
+    if (signal.over) tr.className = 'reports-admin-signal-over';
+    tr.append(
+      element('td', '', label),
+      element('td', '', signal.value === null ? 'not enough data' : format(signal.value)),
+      element('td', '', `${compare} ${format(signal.line)}`),
+      element('td', '', signal.over ? 'yes' : 'no'),
+    );
+    tbody.append(tr);
+  }
+  row.append(head, meta, scroller(table));
+  return row;
 }
 
 // ── shared ──────────────────────────────────────────────────────────────────

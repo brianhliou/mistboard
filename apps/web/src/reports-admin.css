@@ -148,3 +148,50 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+
+.reports-admin-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 4px;
+  border-bottom: 1px solid var(--site-border);
+}
+
+.reports-admin-shell a.reports-admin-tab {
+  padding: 6px 12px;
+  color: var(--site-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.reports-admin-shell a.reports-admin-tab[aria-current="page"] {
+  color: var(--site-heading);
+  border-bottom-color: var(--site-accent);
+  font-weight: 600;
+}
+
+.reports-admin-signal-over td {
+  font-weight: 600;
+}
+
+.reports-admin-scorer {
+  margin-bottom: 2rem;
+}
+
+.reports-admin-scorer-window h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.reports-admin-scorer-total td {
+  font-weight: 600;
+}
+
+.reports-admin-scorer-killed {
+  font-weight: 600;
+  color: var(--site-heading);
+}
+
+.reports-admin-scorer .reports-admin-actions button[aria-pressed="true"] {
+  font-weight: 600;
+}
