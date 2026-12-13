@@ -8,7 +8,7 @@ import {
   type HistoricalXiangqiGame,
   listHistoricalSitemapGames,
 } from './persistence-historical-xiangqi.js';
-import { getPuzzleStore } from './puzzle-store.js';
+import { discoverablePuzzles, getPuzzleStore } from './puzzle-store.js';
 import {
   type ArchiveSitemapSources,
   archiveSitemapEntries,
@@ -209,4 +209,72 @@ test('data dates include the displayed collections and built file records', asyn
     built: { bytes: 12, sha256: 'fixture', builtAt: '2026-11-03T00:00:00Z' },
   });
   assert.equal(dataListingLastmod(changed, old)?.toISOString().slice(0, 10), '2026-11-03');
+});
+
+// #1379: a section rebuild renders every page to check it against the body
+// floor, and a render never waits on I/O, so without a yield the whole walk is
+// one turn of the event loop. On prod one froze every live game for 11-15 s.
+async function loopStalls(build: () => Promise<unknown>) {
+  let ticks = 0;
+  let last = performance.now();
+  let longest = 0;
+  let running = true;
+  const tick = () => {
+    const at = performance.now();
+    longest = Math.max(longest, at - last);
+    last = at;
+    ticks += 1;
+    if (running) setImmediate(tick);
+  };
+  setImmediate(tick);
+  const started = performance.now();
+  await build();
+  const total = performance.now() - started;
+  running = false;
+  longest = Math.max(longest, performance.now() - last);
+  return { total, longest, ticks };
+}
+
+test('a puzzle sitemap rebuild hands the event loop back while it renders (#1379)', async (t) => {
+  const store = await getPuzzleStore();
+  const seed = discoverablePuzzles(store).filter((puzzle) => puzzle.variant === 'xiangqi');
+  const puzzles = Array.from({ length: 1000 }, (_, index) => ({
+    ...seed[index % seed.length]!,
+    id: `load-${index}`,
+  }));
+  const dates = new Map(puzzles.map((puzzle) => [puzzle.id, new Date('2026-10-03')]));
+  const sources: ArchiveSitemapSources = {
+    historical: async () => [],
+    puzzles: async () => ({ ...store, puzzles, byId: new Map(puzzles.map((p) => [p.id, p])) }),
+    puzzleDates: async () => dates,
+  };
+  let entries: unknown[] = [];
+  const { total, longest, ticks } = await loopStalls(async () => {
+    entries = await archiveSitemapEntries('puzzles', sources);
+  });
+  t.diagnostic(`build ${Math.round(total)} ms, longest stall ${Math.round(longest)} ms`);
+  assert.equal(entries.length, puzzles.length, 'every page still meets the floor');
+  assert.ok(total > 200, `the build must outlast many slices to test anything (${total} ms)`);
+  assert.ok(ticks > 2, `the loop ran ${ticks} times during a ${Math.round(total)} ms build`);
+  assert.ok(longest < 150, `the longest synchronous run was ${Math.round(longest)} ms`);
+});
+
+test('a historical sitemap rebuild hands the event loop back inside a batch (#1379)', async (t) => {
+  const games = Array.from({ length: 500 }, (_, index) =>
+    game(`load-${String(index).padStart(4, '0')}`),
+  );
+  const sources: ArchiveSitemapSources = {
+    historical: async (afterId) => (afterId ? [] : games),
+    puzzleDates: async () => new Map(),
+    puzzles: getPuzzleStore,
+  };
+  let entries: unknown[] = [];
+  const { total, longest, ticks } = await loopStalls(async () => {
+    entries = await archiveSitemapEntries('historical', sources);
+  });
+  t.diagnostic(`build ${Math.round(total)} ms, longest stall ${Math.round(longest)} ms`);
+  assert.equal(entries.length, games.length, 'every page still meets the floor');
+  assert.ok(total > 50, `the build must outlast several slices to test anything (${total} ms)`);
+  assert.ok(ticks > 1, `the loop ran ${ticks} times during a ${Math.round(total)} ms build`);
+  assert.ok(longest < 100, `the longest synchronous run was ${Math.round(longest)} ms`);
 });

@@ -4418,6 +4418,36 @@ test('a sitemap section serves its last copy while the rebuild is pending', asyn
   assert.equal(loads, 4, 'and the next read retries it');
 });
 
+// #1379: after a boot every section falls stale in the same half hour, and on
+// prod four rebuilt at once. Yielding rebuilds that run together resume in the
+// same loop turn, so they take turns instead; a failed one does not stop the next.
+test('sitemap section rebuilds run one at a time across sections', async () => {
+  const started: string[] = [];
+  const release = new Map<string, () => void>();
+  const cache = (section: 'players' | 'puzzles' | 'historical', fail = false) =>
+    sitemapSectionCache(section, '/static-serial', {
+      load: () => {
+        started.push(section);
+        return new Promise((resolve, reject) => {
+          release.set(section, () => (fail ? reject(new Error('db down')) : resolve([])));
+        });
+      },
+    });
+  const reads = [cache('players', true)(), cache('puzzles')(), cache('historical')()];
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  assert.deepEqual(started, ['players'], 'the second section waits for the first');
+  release.get('players')!();
+  await assert.rejects(reads[0]!, /db down/);
+  await settle();
+  assert.deepEqual(started, ['players', 'puzzles'], 'a failed rebuild still hands over');
+  release.get('puzzles')!();
+  await settle();
+  assert.deepEqual(started, ['players', 'puzzles', 'historical']);
+  release.get('historical')!();
+  assert.deepEqual(await Promise.all(reads.slice(1)), [[], []]);
+});
+
 test('warmSitemaps builds every dynamic section once, one at a time', async () => {
   assert.deepEqual(
     [...DYNAMIC_SITEMAP_SECTIONS].sort(),
