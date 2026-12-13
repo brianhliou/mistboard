@@ -1215,7 +1215,7 @@ describe('mountXiangqiBroadcastBoard (side rail + round switcher)', () => {
     cp: -20,
     mate: null,
     lines: [
-      { move: 'h10g8', cp: -20, mate: null, pv: ['h10g8', 'b1c3', 'h8e8'] },
+      { move: 'h10g8', cp: -20, mate: null, pv: ['h10g8', 'b1c3', 'b10c8', 'h1g3'] },
       { move: 'b10c8', cp: -12, mate: null, pv: ['b10c8', 'h1g3'] },
       { move: 'a10a9', cp: 40, mate: null, pv: ['a10a9'] },
     ],
@@ -1249,7 +1249,9 @@ describe('mountXiangqiBroadcastBoard (side rail + round switcher)', () => {
       '-0.1',
       '+0.4',
     ]);
-    expect(lines[0]?.querySelector('.xqb-engine-line-pv')?.textContent).toBe('h10-g8 b1-c3 h8-e8');
+    // The lines read in the reader's notation, like the move list (algebraic
+    // by default), played on from the board's moves.
+    expect(lines[0]?.querySelector('.xqb-engine-line-pv')?.textContent).toBe('Hg8 Hc3 Hc8 Hg3');
     // At the head: no live tag.
     expect(panel?.querySelector<HTMLElement>('.xqb-engine-live-tag')?.hidden).toBe(true);
     // A game in progress says Live where a result goes and asks for no

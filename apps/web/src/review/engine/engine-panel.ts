@@ -183,9 +183,11 @@ export interface EnginePvPosition {
 }
 
 /** A formatted PV: its moves, and the ply of the position it starts from
- *  (0 = the first side to move at move 1). */
+ *  (0 = the first side to move at move 1). Without a ply (from the line or
+ *  from setPosition) the line is unnumbered: a surface whose move list numbers
+ *  its own way leaves the line without numbers rather than disagree. */
 export interface EnginePvLine {
-  readonly startPly: number;
+  readonly startPly?: number;
   readonly moves: readonly string[];
 }
 
