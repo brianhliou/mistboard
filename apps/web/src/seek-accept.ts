@@ -106,6 +106,26 @@ export function isHostStandingRefusalError(code: string | null | undefined): boo
   return code != null && HOST_STANDING_REFUSAL_ERRORS.has(code);
 }
 
+/** A listed seek this player can take. A greyed standing host seek
+ *  (GET /api/correspondence/seeks `unavailableReason`) is shown but never
+ *  counts as one: not in a count, an empty state or a join call. */
+export function isSeekAvailable(seek: { unavailableReason?: string | null }): boolean {
+  return seek.unavailableReason == null;
+}
+
+/** The line a greyed standing host seek shows on its card: the same words
+ *  its accept refusal would say, naming the host by his account name. */
+export function seekUnavailableText(
+  seek: { unavailableReason?: string | null; gameSpecId: string; creatorName?: string | null },
+  locale: Locale = currentLocale(),
+): string | null {
+  if (!seek.unavailableReason || !isHostStandingRefusalError(seek.unavailableReason)) return null;
+  return seekAcceptErrorText(seek.unavailableReason, 'public', locale, {
+    gameSpecId: seek.gameSpecId,
+    hostName: seek.creatorName,
+  });
+}
+
 // The line shown when an accept fails. A public seek reads the same whether it
 // was taken, withdrawn or expired (the accepter cannot tell and does not care);
 // a private challenge keeps its own words. A standing host seek's refusal

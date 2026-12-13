@@ -166,13 +166,20 @@ definePersistenceTests('correspondence host', () => {
     assert.equal(guestSeeks[standingCount]?.isHostStanding, undefined);
     assert.equal(guestSeeks.length, standingCount + 1);
 
-    // Ann is at the per-player cap, so she sees no standing host seek at all.
+    // Ann is at the per-player cap: every standing host seek stays listed for her,
+    // greyed with the player limit.
     const annBoard = await callSeekRoute('GET', '/api/correspondence/seeks', annCookie);
     assert.equal(annBoard.status, 200);
-    const annStandingIds = (annBoard.json.seeks as Array<Record<string, unknown>>)
-      .filter((s) => s.isHostStanding === true)
-      .map((s) => s.gameSpecId);
-    assert.deepEqual(annStandingIds, []);
+    const annStanding = (annBoard.json.seeks as Array<Record<string, unknown>>).filter(
+      (s) => s.isHostStanding === true,
+    );
+    assert.deepEqual(
+      annStanding.map((s) => s.gameSpecId),
+      standingSpecs,
+    );
+    assert.ok(annStanding.every((s) => s.unavailableReason === 'player_limit_reached'));
+    // Nobody else's board carries a reason.
+    assert.ok(guestStanding.every((s) => s.unavailableReason === undefined));
     const annView = await callSeekRoute(
       'GET',
       `/api/correspondence/seeks/${encodeURIComponent(hostStandingSeekId(JIEQI_SPEC_ID))}`,
@@ -226,6 +233,22 @@ definePersistenceTests('correspondence host', () => {
     assert.equal(boView.json.canAccept, false);
     assert.equal(boView.json.hostSpecActive, true);
     assert.equal(boView.json.isHostStanding, true);
+
+    // Bo's board keeps the Jieqi standing seek, greyed with host_spec_active.
+    const boBoard = await callSeekRoute('GET', '/api/correspondence/seeks', boCookie);
+    const boStanding = (boBoard.json.seeks as Array<Record<string, unknown>>).filter(
+      (s) => s.isHostStanding === true,
+    );
+    assert.deepEqual(
+      boStanding.map((s) => s.gameSpecId),
+      standingSpecs,
+    );
+    assert.deepEqual(
+      boStanding
+        .filter((s) => s.unavailableReason !== undefined)
+        .map((s) => [s.gameSpecId, s.unavailableReason]),
+      [[JIEQI_SPEC_ID, 'host_spec_active']],
+    );
 
     // Host's challenge view has isMine: true and canAccept: false.
     const hostView = await callSeekRoute(

@@ -26,6 +26,7 @@ import { localizedHref } from './i18n/locale.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SeatSide } from './seat-start-view.js';
+import { seekUnavailableText } from './seek-accept.js';
 import { renderStartPositionSvg } from './start-position-board.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { seatInkFamily } from './variant-seat-label.js';
@@ -40,6 +41,9 @@ export type SeekCardSeek = {
   creatorHandle?: string | null;
   rated?: boolean;
   isHostStanding?: boolean;
+  // A standing host seek this player cannot take (the server's reason). The
+  // card stays listed, greyed: no way in, a disabled Accept, the reason on it.
+  unavailableReason?: string | null;
 };
 
 export type SeekCardOptions = {
@@ -148,14 +152,50 @@ export function fitStartBoardSvg(svg: SVGSVGElement | null): void {
   svg.style.removeProperty('height');
 }
 
-export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTMLElement {
+// A greyed seek's control: Accept, disabled, in the seat it would take.
+function unavailableSeekAction(): HTMLElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'current-game-seek-accept is-unavailable';
+  button.disabled = true;
+  button.setAttribute('aria-disabled', 'true');
+  button.textContent = t('correspondence.accept');
+  return button;
+}
+
+export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions): HTMLElement {
   const hostStanding = seek.isHostStanding === true;
+  const unavailableText = seekUnavailableText(seek);
+  // A seek this player cannot take keeps its card but loses every way in: no
+  // card-wide link, Accept disabled, and the reason written on the card.
+  let options = givenOptions;
+  let reason: HTMLElement | null = null;
+  if (unavailableText) {
+    reason = document.createElement('p');
+    reason.className = 'current-game-seek-unavailable';
+    reason.textContent = unavailableText;
+    options = { ...givenOptions, href: null, action: unavailableSeekAction(), status: null };
+  }
   const article = document.createElement('article');
   article.className = hostStanding
     ? 'current-game-card is-seek is-host-standing'
     : 'current-game-card is-seek';
   article.dataset.kind = 'seek';
   article.dataset.seekId = seek.id;
+  if (reason) {
+    article.classList.add('is-unavailable');
+    article.setAttribute('aria-disabled', 'true');
+    // A click or tap anywhere on the card does nothing, the name and badge
+    // links included.
+    article.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+  }
   const variant = variantDisplayLabel(seek.gameSpecId);
   // Every seek, the host's standing ones included, names its poster by the
   // name the server sends: the username (decided 2026-12-13).
@@ -291,6 +331,7 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
     hostRow.append(badge);
     article.append(hostRow);
   }
+  if (reason) article.append(reason);
   if (options.notice) article.append(options.notice);
   if (options.status) article.append(options.status);
   return article;

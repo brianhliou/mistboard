@@ -65,6 +65,8 @@ export type OpenSeek = {
   isMine: boolean;
   rated?: boolean;
   isHostStanding?: boolean;
+  // A standing host seek this player cannot take: listed, greyed, never counted.
+  unavailableReason?: 'player_limit_reached' | 'host_full' | 'host_spec_active';
 };
 
 // A directed challenge someone sent THIS player, as served by GET
@@ -323,11 +325,31 @@ export function variantFactSpecIds(
 
 // Other players' public seeks plus standing host seeks: your own normal seeks
 // live in "Your open seeks" with a Cancel button, while standing host seeks stay
-// visible to the host as disabled cards so they can be verified live.
-export function othersSeeks<T extends Pick<OpenSeek, 'isMine' | 'isHostStanding'>>(
+// visible to the host as disabled cards so they can be verified live. Seeks
+// this player can take keep server order; greyed ones (unavailableReason)
+// follow them.
+export function othersSeeks<
+  T extends Pick<OpenSeek, 'isMine' | 'isHostStanding' | 'unavailableReason'>,
+>(seeks: readonly T[]): T[] {
+  return availableSeeksFirst(seeks.filter((seek) => !seek.isMine || seek.isHostStanding === true));
+}
+
+// Seeks this player can take first, greyed standing host seeks after, each
+// group in its own order.
+export function availableSeeksFirst<T extends { unavailableReason?: string | null }>(
   seeks: readonly T[],
 ): T[] {
-  return seeks.filter((seek) => !seek.isMine || seek.isHostStanding === true);
+  return [
+    ...seeks.filter((seek) => seek.unavailableReason == null),
+    ...seeks.filter((seek) => seek.unavailableReason != null),
+  ];
+}
+
+// How many listed seeks this player can take: what a count or empty state reads.
+export function availableSeekCount(
+  seeks: readonly { unavailableReason?: string | null }[],
+): number {
+  return seeks.filter((seek) => seek.unavailableReason == null).length;
 }
 
 // ---- Start a game ---------------------------------------------------------------

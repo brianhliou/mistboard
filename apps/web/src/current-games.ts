@@ -36,6 +36,7 @@
 
 import './current-games.css';
 import { type GameEvent, XIANGQI_MAHJONG_SPEC_ID } from '@mistboard/game';
+import { availableSeeksFirst } from './correspondence-model.js';
 import {
   type BoardSeat,
   type CurrentGame,
@@ -92,6 +93,7 @@ import {
   accepterColorLabel,
   buildCorrespondenceListDeadlineNotice,
   buildSeekAcceptAction,
+  isSeekAvailable,
   posterColorLabel,
 } from './seek-accept.js';
 import { buildSeekCard } from './seek-card.js';
@@ -123,6 +125,8 @@ export type CorrespondenceSeek = {
   rated?: boolean;
   isMine?: boolean;
   isHostStanding?: boolean;
+  // A standing host seek this player cannot take: listed, greyed, never counted.
+  unavailableReason?: string;
   // Move order the poster picked: 'first' | 'second' | 'random'.
   preferredColor?: string;
 };
@@ -325,7 +329,7 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
       playing.grid.replaceChildren(...order);
     }
     playing.root.hidden = order.length === 0;
-    seekDeadline.hidden = !(seeks ?? []).some((seek) => !seek.isMine);
+    seekDeadline.hidden = !(seeks ?? []).some((seek) => !seek.isMine && isSeekAvailable(seek));
     // Board mounts happen after the cards are on screen so a slow renderer
     // import never blocks the cards' text from appearing.
     for (const game of games) {
@@ -338,15 +342,18 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
 
   // One card per open seek, built once: its start board is drawn on creation
   // and must not be redrawn on every poll.
+  // Keyed by id and the greyed reason, so a seek that becomes takeable (or
+  // stops being) is rebuilt; greyed seeks follow the ones you can take.
   function seekCardList(): HTMLElement[] {
-    const list = seeks ?? [];
-    const live = new Set(list.map((seek) => seek.id));
+    const list = availableSeeksFirst(seeks ?? []);
+    const key = (seek: CorrespondenceSeek) => `${seek.id}|${seek.unavailableReason ?? ''}`;
+    const live = new Set(list.map(key));
     for (const id of [...seekCards.keys()]) if (!live.has(id)) seekCards.delete(id);
     return list.map((seek) => {
-      let card = seekCards.get(seek.id);
+      let card = seekCards.get(key(seek));
       if (!card) {
         card = buildGamesSeekCard(seek);
-        seekCards.set(seek.id, card);
+        seekCards.set(key(seek), card);
       }
       return card;
     });

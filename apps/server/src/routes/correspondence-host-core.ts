@@ -139,7 +139,15 @@ export type StandingHostSeek = {
   creatorUserId: string;
   createdAt: Date;
   isHostStanding: true;
+  /** Set when this viewer cannot take the seek; the card stays listed, greyed. */
+  unavailableReason?: HostStandingUnavailableReason;
 };
+
+/** Why a signed-in player cannot take a standing host seek, in the host card's order. */
+export type HostStandingUnavailableReason =
+  | 'player_limit_reached'
+  | 'host_full'
+  | 'host_spec_active';
 
 export type StandingHostPreview = {
   gameSpecId: string;
@@ -338,9 +346,12 @@ export async function hostChallengeResult(
  * Standing host seeks, listed before user-posted open seeks on GET /api/correspondence/seeks.
  * They carry the host's name by the rule every seek follows, display name else handle
  * (decided 2026-12-13: no special name for the host anywhere).
- * Hidden when the host feature is disabled, the host is at HOST_MAX_ACTIVE_GAMES, or
- * the viewer is at HOST_MAX_GAMES_PER_PLAYER.
- * Excludes specs where a signed-in non-host viewer already has an active game with the host.
+ * Hidden when the host feature is disabled. A signed-out viewer or the host sees none
+ * while the host is at HOST_MAX_ACTIVE_GAMES.
+ * A signed-in non-host viewer sees every standing seek; one they cannot take carries
+ * `unavailableReason` (player limit, then host full, then a game of that variant already
+ * going with the host), so the card stays listed, greyed, with the reason. Accept still
+ * refuses each case server-side.
  * Included with creatorUserId === host.id (so openSeekPayload sets isMine: true) for the host.
  */
 export async function listHostStandingSeeks(
@@ -353,24 +364,33 @@ export async function listHostStandingSeeks(
   const { host } = resolved;
   const viewerId = user && user.id !== host.id ? user.id : null;
   const counts = await deps.countGames(host.id, viewerId);
-  if (counts.total >= HOST_MAX_ACTIVE_GAMES) return [];
-  // A player at the per-player cap sees none: none of them would start.
-  if (viewerId && counts.withPlayer >= HOST_MAX_GAMES_PER_PLAYER) return [];
+  const hostFull = counts.total >= HOST_MAX_ACTIVE_GAMES;
+  if (!viewerId && hostFull) return [];
+  const playerLimit = viewerId !== null && counts.withPlayer >= HOST_MAX_GAMES_PER_PLAYER;
   const activeSpecs = new Set(viewerId ? counts.activeSpecsWithPlayer : []);
-  const specIds = hostStandingSpecIds(deps.specIds()).filter((specId) => !activeSpecs.has(specId));
   const creatorName = host.displayName || host.handle;
-  return specIds.map((gameSpecId) => ({
-    id: hostStandingSeekId(gameSpecId),
-    gameSpecId,
-    daysPerMove: HOST_DAYS_PER_MOVE,
-    preferredColor: 'random',
-    rated: false,
-    creatorName,
-    creatorHandle: host.handle,
-    creatorUserId: host.id,
-    createdAt: now,
-    isHostStanding: true,
-  }));
+  return hostStandingSpecIds(deps.specIds()).map((gameSpecId) => {
+    const unavailableReason: HostStandingUnavailableReason | null = playerLimit
+      ? 'player_limit_reached'
+      : hostFull
+        ? 'host_full'
+        : activeSpecs.has(gameSpecId)
+          ? 'host_spec_active'
+          : null;
+    return {
+      id: hostStandingSeekId(gameSpecId),
+      gameSpecId,
+      daysPerMove: HOST_DAYS_PER_MOVE,
+      preferredColor: 'random',
+      rated: false,
+      creatorName,
+      creatorHandle: host.handle,
+      creatorUserId: host.id,
+      createdAt: now,
+      isHostStanding: true,
+      ...(unavailableReason ? { unavailableReason } : {}),
+    };
+  });
 }
 
 /**

@@ -419,6 +419,7 @@ export function openSeekPayload(
     creatorUserId: string;
     rated?: boolean;
     isHostStanding?: boolean;
+    unavailableReason?: string;
   },
   viewerUserId: string | null,
 ): Record<string, unknown> {
@@ -435,6 +436,7 @@ export function openSeekPayload(
     createdAt: seek.createdAt.toISOString(),
     isMine: viewerUserId !== null && seek.creatorUserId === viewerUserId,
     ...(seek.isHostStanding === true ? { isHostStanding: true } : {}),
+    ...(seek.unavailableReason ? { unavailableReason: seek.unavailableReason } : {}),
   };
 }
 

@@ -787,6 +787,19 @@
   background: transparent;
 }
 
+/* A standing host seek this player cannot take (corrSeekRow): greyed, inert,
+   and the reason on a line of its own under the row. */
+.landing-lobby-trow-corr.is-unavailable > :not(.landing-lobby-unavailable) {
+  opacity: 0.55;
+}
+
+.landing-lobby-trow-corr > .landing-lobby-unavailable {
+  grid-column: 1 / -1;
+  color: var(--site-muted);
+  font-size: 12px;
+  text-align: start;
+}
+
 .landing-lobby-td {
   min-width: 0;
   color: var(--site-text);

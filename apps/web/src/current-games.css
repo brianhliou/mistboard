@@ -605,6 +605,26 @@ a.current-game-host-badge:hover {
   display: none;
 }
 
+/* A standing host seek this player cannot take (seek-card.ts): greyed, inert,
+   and the reason written on the card under its terms. */
+.current-game-card.is-seek.is-unavailable {
+  cursor: default;
+}
+
+.current-game-card.is-seek.is-unavailable > :not(.current-game-seek-unavailable) {
+  opacity: 0.55;
+}
+
+.current-game-card.is-seek.is-unavailable .current-game-seek-accept:disabled {
+  opacity: 1;
+}
+
+.current-game-seek-unavailable {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 0.78rem;
+}
+
 .current-game-open {
   position: absolute;
   inset: 0;
@@ -1126,7 +1146,7 @@ a.current-game-host-badge:hover {
 
 :is(.current-games-section[data-section="playing"], .correspondence-grid)
   .current-game-card
-  > .current-game-seek-status {
+  > :is(.current-game-seek-status, .current-game-seek-unavailable) {
   grid-row: 6;
   margin-top: 6px;
 }

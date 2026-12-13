@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { liveObservePolicy } from '../../server/src/server-policy.js';
 import {
+  availableSeekCount,
   type CorrespondenceGame,
   correspondenceInProgress,
   correspondenceRatedAvailable,
@@ -169,6 +170,28 @@ describe('othersSeeks', () => {
       'host-standing:xiangqi',
       'host-standing:jieqi',
     ]);
+  });
+});
+
+describe('greyed standing host seeks', () => {
+  it('lists them after the seeks this player can take and never counts them', () => {
+    const seeks = [
+      {
+        id: 'host-standing:xiangqi',
+        isMine: false,
+        isHostStanding: true,
+        unavailableReason: 'host_full' as const,
+      },
+      { id: 'host-standing:jieqi', isMine: false, isHostStanding: true },
+      { id: 'user-1', isMine: false },
+    ];
+    expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual([
+      'host-standing:jieqi',
+      'user-1',
+      'host-standing:xiangqi',
+    ]);
+    expect(availableSeekCount(seeks)).toBe(2);
+    expect(availableSeekCount(seeks.slice(0, 1))).toBe(0);
   });
 });
 

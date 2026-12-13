@@ -697,7 +697,10 @@ export function buildPlayPanel(
     // Your move cards come first, so a hidden seek is any past the row. One
     // seek left out keeps the your-games link ("See all 1 seeks" reads wrong,
     // and the page lists it too).
-    const seekCount = cards.filter((el) => el.classList.contains('is-seek')).length;
+    // Greyed standing host seeks are shown but not counted.
+    const seekCount = cards.filter(
+      (el) => el.classList.contains('is-seek') && !el.classList.contains('is-unavailable'),
+    ).length;
     const seeksLeftOut = perRow !== null && cards.length > perRow && seekCount > 1;
     corrLink.textContent = seeksLeftOut
       ? t('lobby.corrSeeAllSeeks', { count: seekCount }, locale)
