@@ -18,6 +18,7 @@ import {
   createStandardXiangqiStateFromSetup,
   formatXiangqiMoves,
   getStandardXiangqiPlayerView,
+  type StandardXiangqiGameState,
   type StandardXiangqiPlayerView,
   standardXiangqiCheckedGeneral,
   XIANGQI_SPEC_ID,
@@ -131,12 +132,37 @@ export function xiangqiReasonPhrase(reason: string): TenantReasonKey {
   }
 }
 
+/** The board after this seat's own move, drawn at the click (#1397). The
+ *  board is open, so the kernel knows the result; the repetition and
+ *  no-capture counts need the history, so those finishes come with the
+ *  server's answer. */
+function viewAfterOwnXiangqiMove(
+  view: StandardXiangqiPlayerView,
+  payload: unknown,
+): StandardXiangqiPlayerView | null {
+  const sent = payload as { from?: unknown; to?: unknown } | null;
+  const move = view.legalMoves.find((legal) => legal.from === sent?.from && legal.to === sent?.to);
+  if (!move) return null;
+  const state: StandardXiangqiGameState = {
+    id: view.id,
+    board: view.board,
+    status: view.status,
+    moveNumber: view.moveNumber,
+    progressClock: 0,
+    positionCounts: {},
+    ...(view.lastMove ? { lastMove: view.lastMove } : {}),
+  };
+  const next = applyStandardXiangqiMove(state, move);
+  return next === state ? null : getStandardXiangqiPlayerView(next, view.perspective);
+}
+
 const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, XiangqiMove>({
   tenant: xiangqiWebTenant,
   gameSpecId: XIANGQI_SPEC_ID,
   defaultRoomId: 'xq_dev',
   flippable: true,
   boardClass: 'xiangqi-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnXiangqiMove },
   // The server sends roomMode + the bot's engine id on every frame; before
   // 2026-09-30 this client ignored them, so a finished bot game read as PvP and
   // its "Play again" opened a friend room instead of the same bot.
@@ -170,8 +196,8 @@ const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, X
   renderBoard,
   renderExtras: renderCaptureStrips,
   // Piece glides (pieceAnimation pref). Live: only REMOTE moves animate — own
-  // moves already re-rendered synchronously at input time, so animating the
-  // server echo would double-play them. Spectators see both sides glide.
+  // moves are drawn at the click (#1397), so animating the server echo would
+  // double-play them. Spectators see both sides glide.
   // Scrubs: adjacent forward steps glide the stepped-into move; back steps
   // reverse-glide the undone move (the previous view's lastMove). Skipped
   // mid-drag so a glide never fights the drag ghost.
@@ -316,22 +342,24 @@ function renderBoard(liveRefs: LiveRefs, view: StandardXiangqiPlayerView | null)
 
 // ── Interaction ──────────────────────────────────────────────────────────────
 
-function handleSquareClick(view: StandardXiangqiPlayerView, square: XiangqiSquare): void {
-  if (!core?.replay.isLive() || core.connection() !== 'connected') return;
+/** True when the click sent a move (which the board then draws played). */
+function handleSquareClick(view: StandardXiangqiPlayerView, square: XiangqiSquare): boolean {
+  // canActNow is false while this seat's own move waits on the server (#1397).
+  if (!core?.canActNow() || core.connection() !== 'connected') return false;
   const result = xiangqiClickResult(view, core.state.seat, selectedSquare, square);
-  if (result.kind === 'noop') return;
+  if (result.kind === 'noop') return false;
   if (result.kind === 'select') {
     selectedSquare = result.square;
-    return;
+    return false;
   }
   if (result.kind === 'clear') {
     selectedSquare = null;
-    return;
+    return false;
   }
   selectedSquare = null;
-  if (core.send({ type: 'move', from: result.move.from, to: result.move.to })) {
-    playSound(soundForOwnXiangqiMove(view, result.move));
-  }
+  if (!core.send({ type: 'move', from: result.move.from, to: result.move.to })) return false;
+  playSound(soundForOwnXiangqiMove(view, result.move));
+  return true;
 }
 
 // Click + drag, delegated to the persistent board container once at mount so they
@@ -343,7 +371,8 @@ function installXiangqiBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   installBoardDrag({
@@ -352,8 +381,8 @@ function installXiangqiBoardInteraction(liveRefs: LiveRefs): void {
     onSquareClick: (square) => {
       const view = core?.state.view;
       if (!view) return;
-      handleSquareClick(view, square as XiangqiSquare);
-      renderBoard(liveRefs, view);
+      if (handleSquareClick(view, square as XiangqiSquare)) core?.renderAll();
+      else renderBoard(liveRefs, core?.displayedView() ?? view);
     },
     canDragFrom: (square) => canDragXiangqiPiece(square as XiangqiSquare),
     ghostHtml: (square) => {
@@ -367,7 +396,8 @@ function installXiangqiBoardInteraction(liveRefs: LiveRefs): void {
     onDragStart: (from) => {
       selectedSquare = from as XiangqiSquare;
       draggingFrom = from as XiangqiSquare;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
     onDrop: (from, to) =>
       dropXiangqiPiece(liveRefs, from as XiangqiSquare, to as XiangqiSquare | null),
@@ -379,7 +409,7 @@ function installXiangqiBoardInteraction(liveRefs: LiveRefs): void {
 // move right now.)
 function canDragXiangqiPiece(square: XiangqiSquare): boolean {
   const view = core?.state.view;
-  if (!view || !core?.replay.isLive() || core.connection() !== 'connected') return false;
+  if (!view || !core?.canActNow() || core.connection() !== 'connected') return false;
   if (!isXiangqiColor(core.state.seat)) return false;
   if (view.status.type !== 'playing' || view.status.turn !== core.state.seat) return false;
   const piece = view.board[square];
@@ -391,15 +421,19 @@ function dropXiangqiPiece(liveRefs: LiveRefs, from: XiangqiSquare, to: XiangqiSq
   draggingFrom = null;
   const view = core?.state.view;
   const move = to && view ? view.legalMoves.find((m) => m.from === from && m.to === to) : undefined;
-  if (move && view) {
-    selectedSquare = null;
-    if (core?.send({ type: 'move', from: move.from, to: move.to })) {
-      playSound(soundForOwnXiangqiMove(view, move));
-    }
-  } else {
-    selectedSquare = null;
+  selectedSquare = null;
+  if (
+    move &&
+    view &&
+    core?.canActNow() &&
+    core.send({ type: 'move', from: move.from, to: move.to })
+  ) {
+    playSound(soundForOwnXiangqiMove(view, move));
+    core.renderAll();
+    return;
   }
-  if (core?.state.view) renderBoard(liveRefs, core.state.view);
+  const shown = core?.displayedView();
+  if (shown) renderBoard(liveRefs, shown);
 }
 
 // ── Notation + replay capture key ────────────────────────────────────────────

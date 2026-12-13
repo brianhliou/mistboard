@@ -138,12 +138,42 @@ const jieqiWebTenant: WebVariantTenant<JieqiColor> = {
   selectInstruction: 'live.selectPieceThenDestination',
 };
 
+/** The board after this seat's own move of a face-up piece, drawn at the
+ *  click (#1397). A move of a face-down piece reveals it and a capture of a
+ *  face-down piece names it, so both wait for the server. A face-up piece onto
+ *  an empty point or a face-up enemy leaves a board the mover already knows;
+ *  check, mate and the repetition rules come with the server's answer. */
+function viewAfterOwnJieqiMove(view: JieqiWireView, payload: unknown): JieqiWireView | null {
+  const sent = payload as { from?: unknown; to?: unknown } | null;
+  const move = view.legalMoves.find((legal) => legal.from === sent?.from && legal.to === sent?.to);
+  if (!move || view.status.type !== 'playing' || view.status.turn !== view.perspective) return null;
+  const moved = view.board[move.from];
+  const target = view.board[move.to];
+  if (!moved || moved.faceDown || target?.faceDown) return null;
+  const board = { ...view.board, [move.to]: moved };
+  delete board[move.from];
+  const turn = view.status.turn;
+  return {
+    ...view,
+    board,
+    captured: target
+      ? [...view.captured, { owner: target.color, role: target.role }]
+      : view.captured,
+    legalMoves: [],
+    inCheck: false,
+    status: { type: 'playing', turn: turn === 'red' ? 'black' : 'red' },
+    moveNumber: turn === 'black' ? view.moveNumber + 1 : view.moveNumber,
+    lastMove: move,
+  };
+}
+
 const client = createTenantLiveClient<JieqiColor, JieqiWireView, JieqiMove>({
   tenant: jieqiWebTenant,
   gameSpecId: 'jieqi',
   defaultRoomId: 'jq_dev',
   flippable: true,
   boardClass: 'jieqi-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnJieqiMove },
   chrome: {
     roomMode: () => roomMode,
   },
@@ -416,7 +446,8 @@ function renderBoard(liveRefs: LiveRefs, view: JieqiWireView | null): void {
 }
 
 function handleSquareClick(view: JieqiWireView, square: JieqiSquare): void {
-  if (!core?.replay.isLive() || core.connection() !== 'connected') return;
+  // canActNow is false while this seat's own move waits on the server (#1397).
+  if (!core?.canActNow() || core.connection() !== 'connected') return;
   const result = jieqiClickResult(view, core.state.seat, selectedSquare, square);
   if (result.kind !== 'move') repetitionUi?.cancel();
   if (result.kind === 'noop') return;
@@ -437,6 +468,9 @@ function requestJieqiMove(view: JieqiWireView, move: JieqiMove): void {
     selectedSquare = null;
     if (core.send({ type: 'move', from: move.from, to: move.to })) {
       playSound(soundForOwnJieqiMove(view, move));
+      // A face-up move is drawn played at once (#1397); the move list and
+      // clocks follow it.
+      core.renderAll();
     }
   };
   if (!repetitionUi || repetitionUi.allowMove(move, play)) play();
@@ -451,7 +485,8 @@ function installJieqiBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   installBoardDrag({
@@ -461,7 +496,7 @@ function installJieqiBoardInteraction(liveRefs: LiveRefs): void {
       const view = core?.state.view;
       if (!view) return;
       handleSquareClick(view, square as JieqiSquare);
-      renderBoard(liveRefs, view);
+      renderBoard(liveRefs, core?.displayedView() ?? view);
     },
     canDragFrom: (square) => canDragJieqiPiece(square as JieqiSquare),
     ghostHtml: (square) => {
@@ -472,7 +507,8 @@ function installJieqiBoardInteraction(liveRefs: LiveRefs): void {
     onDragStart: (from) => {
       selectedSquare = from as JieqiSquare;
       draggingFrom = from as JieqiSquare;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
     onDrop: (from, to) => dropJieqiPiece(liveRefs, from as JieqiSquare, to as JieqiSquare | null),
   });
@@ -484,7 +520,7 @@ function installJieqiBoardInteraction(liveRefs: LiveRefs): void {
 // cannot move, so this need not require a legal move right now.
 function canDragJieqiPiece(square: JieqiSquare): boolean {
   const view = core?.state.view;
-  if (!view || !core?.replay.isLive() || core.connection() !== 'connected') return false;
+  if (!view || !core?.canActNow() || core.connection() !== 'connected') return false;
   if (!isJieqiColor(core.state.seat)) return false;
   if (view.status.type !== 'playing' || view.status.turn !== core.state.seat) return false;
   const entry = view.board[square];
@@ -503,7 +539,8 @@ function dropJieqiPiece(liveRefs: LiveRefs, from: JieqiSquare, to: JieqiSquare |
     repetitionUi?.cancel();
     selectedSquare = null;
   }
-  if (core?.state.view) renderBoard(liveRefs, core.state.view);
+  const shown = core?.displayedView();
+  if (shown) renderBoard(liveRefs, shown);
 }
 
 // ── Material: captured pools ─────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import {
   createInitialDuckXiangqiState,
   DUCK_XIANGQI_SPEC_ID,
   type DuckXiangqiColor,
+  type DuckXiangqiGameState,
   type DuckXiangqiPlayerView,
   type DuckXiangqiSquare,
   type DuckXiangqiTurn,
@@ -111,12 +112,47 @@ const duckWebTenant: WebVariantTenant<DuckXiangqiColor> = {
   },
 };
 
+/** The board after this seat's whole turn (piece and duck), drawn at the
+ *  click that completes it (#1397). Open information: the mover knows the
+ *  whole result. Repetition and the no-capture limit need history the view
+ *  lacks, so a game they end shows ended when the server says so. */
+function viewAfterOwnDuckTurn(
+  view: DuckXiangqiPlayerView,
+  payload: unknown,
+): DuckXiangqiPlayerView | null {
+  const sent = payload as { from?: unknown; to?: unknown; duckTo?: unknown } | null;
+  const piece = view.legalPieceMoves.find(
+    (legal) => legal.from === sent?.from && legal.to === sent?.to,
+  );
+  if (!piece) return null;
+  const duckTo = typeof sent?.duckTo === 'string' ? (sent.duckTo as DuckXiangqiSquare) : null;
+  const state: DuckXiangqiGameState = {
+    id: view.id,
+    board: view.board,
+    ...(view.duck ? { duck: view.duck } : {}),
+    status: view.status,
+    moveNumber: view.moveNumber,
+    positionCounts: {},
+    progressPlies: 0,
+  };
+  try {
+    return getDuckXiangqiPlayerView(
+      applyDuckXiangqiTurn(state, { ...piece, duckTo }),
+      view.perspective,
+    );
+  } catch {
+    // The kernel throws on a turn it refuses; the board waits for the server.
+    return null;
+  }
+}
+
 const client = createTenantLiveClient<DuckXiangqiColor, DuckXiangqiPlayerView, DuckXiangqiTurn>({
   tenant: duckWebTenant,
   gameSpecId: DUCK_XIANGQI_SPEC_ID,
   defaultRoomId: 'dkx_dev',
   flippable: true,
   boardClass: 'duck-xiangqi-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnDuckTurn },
   finishBadges: (view, previous) =>
     view.status.type === 'finished'
       ? finishBadgesForResult({
@@ -332,7 +368,8 @@ function installBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   // Phase two shows no target dots when the duck may go anywhere, so the ghost
@@ -374,7 +411,8 @@ function installBoardInteraction(liveRefs: LiveRefs): void {
     },
     lift: (square) => {
       lifted = square;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
     click: handleSquareClick,
   });
@@ -427,6 +465,8 @@ function handleSquareClick(square: DuckXiangqiSquare): void {
 function canInteract(view: DuckXiangqiPlayerView): boolean {
   return (
     !!core &&
+    // False while this seat's own turn waits on the server (#1397).
+    core.canActNow() &&
     core.replay.isLive() &&
     core.connection() === 'connected' &&
     view.status.type === 'playing' &&

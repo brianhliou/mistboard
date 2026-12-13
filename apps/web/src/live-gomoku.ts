@@ -117,6 +117,15 @@ const tenant: WebVariantTenant<GomokuColor> = {
   selectInstruction: 'live.gomokuPlace',
 };
 
+/** The board after this seat's own placement, drawn at the click (#1397). */
+function viewAfterOwnMove(view: GomokuPlayerView, payload: unknown): GomokuPlayerView | null {
+  const to = (payload as { to?: unknown } | null)?.to;
+  const move = typeof to === 'string' ? parseGomokuMove(to) : null;
+  if (!move || !view.legalMoves.some((legal) => legal.to === move.to)) return null;
+  const next = applyGomokuRoomMove(view, move);
+  return next === view ? null : getGomokuPlayerView(next, view.perspective);
+}
+
 function isMoveEvent(event: TenantLiveEvent): event is TenantMovePlayed<GomokuColor, GomokuMove> {
   if (event.type !== 'move-played' || !isGomokuColor(event.color)) return false;
   const move = event.move as { to?: unknown } | undefined;
@@ -128,6 +137,8 @@ const client = createTenantLiveClient<GomokuColor, GomokuPlayerView, GomokuMove>
   gameSpecId: GOMOKU_SPEC_ID,
   defaultRoomId: 'gmk_dev',
   boardClass: 'gomoku-live-board',
+  // A placed stone is all the mover needs to know (#1397).
+  ownMove: { mode: 'instant', predict: viewAfterOwnMove },
   chrome: { roomMode: () => roomMode },
   onFrame: (frame) => {
     if (frame.roomMode === 'pvp' || frame.roomMode === 'pve') roomMode = frame.roomMode;
@@ -220,11 +231,11 @@ const client = createTenantLiveClient<GomokuColor, GomokuPlayerView, GomokuMove>
           return;
         }
       }
-      const hadPreview = pendingPreview !== null;
       pendingPreview = null;
       clearHover();
       ctx.send({ type: 'move', to: move.to });
-      if (hadPreview) ctx.renderAll();
+      // Draws the stone now (the shared layer's own move) and clears a preview.
+      ctx.renderAll();
     };
     ctx.refs.board.addEventListener('click', place);
     ctx.refs.board.addEventListener('keydown', (event) => {

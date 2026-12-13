@@ -10,6 +10,7 @@ import {
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   type CrazyhouseXiangqiColor,
   type CrazyhouseXiangqiDropRole,
+  type CrazyhouseXiangqiGameState,
   type CrazyhouseXiangqiMove,
   type CrazyhouseXiangqiPlayerView,
   type CrazyhouseXiangqiSquare,
@@ -94,6 +95,44 @@ const crazyhouseXiangqiWebTenant: WebVariantTenant<CrazyhouseXiangqiColor> = {
   selectInstruction: 'live.selectFortress',
 };
 
+/** The board after this seat's own move or drop, drawn at the click (#1397).
+ *  Open information: the mover knows the whole result. Repetition, the chasing
+ *  law and the progress clock need history the view lacks, so a game they end
+ *  shows ended when the server says so. */
+function viewAfterOwnCrazyhouseMove(
+  view: CrazyhouseXiangqiPlayerView,
+  payload: unknown,
+): CrazyhouseXiangqiPlayerView | null {
+  const sent = payload as { from?: unknown; to?: unknown; drop?: unknown } | null;
+  const move = view.legalMoves.find((legal) =>
+    isCrazyhouseXiangqiDropMove(legal)
+      ? legal.drop === sent?.drop && legal.to === sent?.to
+      : sent?.drop === undefined && legal.from === sent?.from && legal.to === sent?.to,
+  );
+  if (!move) return null;
+  const state: CrazyhouseXiangqiGameState = {
+    id: view.id,
+    board: view.board,
+    hands: view.hands,
+    status: view.status,
+    moveNumber: view.moveNumber,
+    ply: 0,
+    progressClock: 0,
+    ...(view.lastMove ? { lastMove: view.lastMove } : {}),
+    positionCounts: {},
+    history: [],
+  };
+  try {
+    return getCrazyhouseXiangqiPlayerView(
+      applyCrazyhouseXiangqiMove(state, move),
+      view.perspective,
+    );
+  } catch {
+    // The kernel throws on a move it refuses; the board waits for the server.
+    return null;
+  }
+}
+
 const client = createTenantLiveClient<
   CrazyhouseXiangqiColor,
   CrazyhouseXiangqiPlayerView,
@@ -104,6 +143,7 @@ const client = createTenantLiveClient<
   defaultRoomId: 'chx_dev',
   flippable: true,
   boardClass: 'xiangqi-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnCrazyhouseMove },
   chrome: {
     roomMode: () => roomMode,
     forfeitDeadline: () => forfeitDeadline,
@@ -319,7 +359,8 @@ function installBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   installBoardDrag({
@@ -451,6 +492,8 @@ function dropHandPiece(role: CrazyhouseXiangqiDropRole, to: string | null): void
 function canInteract(view: CrazyhouseXiangqiPlayerView): boolean {
   return (
     !!core &&
+    // False while this seat's own move waits on the server (#1397).
+    core.canActNow() &&
     core.replay.isLive() &&
     core.connection() === 'connected' &&
     view.status.type === 'playing' &&

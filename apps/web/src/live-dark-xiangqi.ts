@@ -216,6 +216,8 @@ const client = createTenantLiveClient<XiangqiColor, DarkXiangqiWireView, Xiangqi
   defaultRoomId: 'dxq_dev',
   flippable: true,
   boardClass: 'xiangqi-live-board',
+  // Fog (#1397): the server decides what the move reveals.
+  ownMove: { mode: 'server-decided', reason: 'the server decides what the move reveals' },
   chrome: {
     roomMode: () => roomMode,
   },
