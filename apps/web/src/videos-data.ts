@@ -1156,19 +1156,6 @@ const YOUTUBE_VIDEOS: readonly YoutubeVideo[] = [
   },
   {
     source: 'youtube',
-    id: 'f0TszcBeWWg',
-    title:
-      '象棋玩法|從零開始|快來跟著老師認識有趣的棋盤與棋子！孩子的象棋入門課第01堂（趙奕帆象棋教學）',
-    author: '趙奕帆象棋教學',
-    durationMinutes: 34,
-    tags: ['basics'],
-    level: 'intro',
-    variant: 'xiangqi',
-    language: 'zh',
-    addedAt: '2026-08-15',
-  },
-  {
-    source: 'youtube',
     id: '1c4WdkBKtZw',
     title: '象棋历史名局，什么才叫惊天妙手，太霸气了！【四郎讲棋】',
     author: '四郎讲棋',
@@ -1226,19 +1213,6 @@ const YOUTUBE_VIDEOS: readonly YoutubeVideo[] = [
     variant: 'xiangqi',
     language: 'zh',
     addedAt: '2026-12-13',
-  },
-  {
-    source: 'youtube',
-    id: 'PReloKy7DqI',
-    title:
-      '象棋玩法|從零開始|快來跟著老師認識帥與車的走法吃法！孩子的象棋入門課第02堂（趙奕帆象棋教學）',
-    author: '趙奕帆象棋教學',
-    durationMinutes: 32,
-    tags: ['basics'],
-    level: 'intro',
-    variant: 'xiangqi',
-    language: 'zh',
-    addedAt: '2026-09-05',
   },
   {
     source: 'youtube',
