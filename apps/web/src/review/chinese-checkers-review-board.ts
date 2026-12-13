@@ -6,6 +6,7 @@ import {
   chineseCheckersFlipFor,
   chineseCheckersHoleCenter,
   chineseCheckersInputContext,
+  chineseCheckersRadii,
   chineseCheckersTap,
   renderChineseCheckersBoardSvg,
 } from '@mistboard/board-render';
@@ -24,7 +25,14 @@ import {
 } from '../chinese-checkers-board-look.js';
 import { t } from '../i18n/catalog.js';
 import { type SvgBoardSquareArrow, svgBoardArrow } from '../svg-board-arrow.js';
-import type { NodeShape } from './game-tree.js';
+import {
+  GLYPH_OFFSET_RATIO,
+  GLYPH_RADIUS_RATIO,
+  type SvgBoardGlyphStyle,
+  type SvgBoardMarkerStyle,
+  svgBoardCircleMarker,
+  svgBoardGlyphMarker,
+} from '../svg-board-marker.js';
 import type { TreeBoardFactoryOptions, TreeBoardHandle } from './tree-review.js';
 
 function viewKernel(view: ChineseCheckersPlayerView): ChineseCheckersState {
@@ -38,6 +46,7 @@ function viewKernel(view: ChineseCheckersPlayerView): ChineseCheckersState {
 const ARROW_SCALE = CHINESE_CHECKERS_SPACING / 72;
 const ARROW_START_INSET = CHINESE_CHECKERS_SPACING / 6;
 const ARROWS_OPEN = '<g class="cc-arrows" pointer-events="none" aria-hidden="true">';
+const MARKERS_OPEN = '<g class="cc-markers" pointer-events="none" aria-hidden="true">';
 const fmt = (value: number): number => Math.round(value * 10) / 10;
 
 /** One arrow as a move on `state`: a step or single hop is a straight arrow, a
@@ -86,6 +95,36 @@ export function chineseCheckersArrowSvg(
   );
 }
 
+/** What the review paints on one hole: a drawn circle, or the judgment badge
+ *  (`??`, `!`) of the move that landed there. */
+export type ChineseCheckersBoardMarker =
+  | (SvgBoardMarkerStyle & { kind: 'circle'; hole: number | null })
+  | (SvgBoardGlyphStyle & { kind: 'glyph'; hole: number | null });
+
+/** One marker on the board turned by `flip`. The badge takes the shared
+ *  proportions of the hole spacing, so it sits on the marble's top-right edge
+ *  as it does on a xiangqi piece. */
+export function chineseCheckersMarkerSvg(
+  marker: ChineseCheckersBoardMarker,
+  flip: boolean,
+): string {
+  // A stored shape naming no hole on this board draws nothing.
+  if (marker.hole === null) return '';
+  const center = chineseCheckersHoleCenter(marker.hole, flip);
+  const unit = chineseCheckersRadii().hit * 2;
+  if (marker.kind === 'glyph')
+    return svgBoardGlyphMarker(
+      marker,
+      center,
+      unit * GLYPH_RADIUS_RATIO,
+      unit * GLYPH_OFFSET_RATIO,
+      { baseClassName: 'xq-marker' },
+    );
+  return svgBoardCircleMarker(marker, center, chineseCheckersRadii().hit, {
+    baseClassName: 'xq-marker engine-marker',
+  });
+}
+
 const positionKey = (view: ChineseCheckersPlayerView): string =>
   `${view.ply}:${view.turn}:${view.board.map((side) => side?.[0] ?? '.').join('')}`;
 
@@ -97,18 +136,30 @@ const positionKey = (view: ChineseCheckersPlayerView): string =>
  *  cannot be entered. The finished-game review offers no seat, so its board
  *  takes no input. Engine arrows are drawn as moves on the shown position, in
  *  a layer under the tap targets that is repainted on its own, so a new line
- *  does not rebuild the marbles mid-animation. Markers have nothing to draw on
- *  this board yet. */
+ *  does not rebuild the marbles mid-animation. Markers (drawn circles and the
+ *  move's judgment badge) ride a layer of their own above the arrows. */
 export function createChineseCheckersReviewBoard(
   opts: TreeBoardFactoryOptions<
     ChineseCheckersMove,
     ChineseCheckersPlayerView,
     ChineseCheckersSide
   >,
-): TreeBoardHandle<ChineseCheckersPlayerView, ChineseCheckersSide, SvgBoardSquareArrow, NodeShape> {
+): TreeBoardHandle<
+  ChineseCheckersPlayerView,
+  ChineseCheckersSide,
+  SvgBoardSquareArrow,
+  ChineseCheckersBoardMarker
+> {
   let selection: ChineseCheckersSelection = CHINESE_CHECKERS_NO_SELECTION;
   let shown: { view: ChineseCheckersPlayerView; perspective: ChineseCheckersSide } | null = null;
   let arrows: readonly SvgBoardSquareArrow[] = [];
+  let markers: readonly ChineseCheckersBoardMarker[] = [];
+
+  const markersMarkup = (): string => {
+    if (!shown || markers.length === 0) return '';
+    const flip = chineseCheckersFlipFor(shown.perspective);
+    return markers.map((marker) => chineseCheckersMarkerSvg(marker, flip)).join('');
+  };
 
   const arrowsMarkup = (): string => {
     if (!shown || arrows.length === 0) return '';
@@ -143,10 +194,12 @@ export function createChineseCheckersReviewBoard(
       look: currentChineseCheckersBoardLook(),
       marbles: currentChineseCheckersMarbleStyle(),
     });
-    // The arrow layer sits over the marbles and under the tap targets.
+    // The arrow and marker layers sit over the marbles and under the tap
+    // targets.
     opts.board.innerHTML = svg.replace(
       '<g class="cc-hits">',
-      () => `${ARROWS_OPEN}${arrowsMarkup()}</g><g class="cc-hits">`,
+      () =>
+        `${ARROWS_OPEN}${arrowsMarkup()}</g>${MARKERS_OPEN}${markersMarkup()}</g><g class="cc-hits">`,
     );
   };
 
@@ -219,6 +272,10 @@ export function createChineseCheckersReviewBoard(
       const layer = opts.board.querySelector('.cc-arrows');
       if (layer) layer.innerHTML = arrowsMarkup();
     },
-    setMarkers() {},
+    setMarkers(next) {
+      markers = next;
+      const layer = opts.board.querySelector('.cc-markers');
+      if (layer) layer.innerHTML = markersMarkup();
+    },
   };
 }
