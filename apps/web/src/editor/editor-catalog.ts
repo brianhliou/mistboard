@@ -50,6 +50,7 @@ export const EDITOR_VARIANT_IDS = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'go',
   'gomoku',
   // Retired 2026-10-11: at the tail, matching the analysis catalog.
   'fortress-xiangqi',

@@ -927,7 +927,7 @@ describe('Go 9x9 kill switch and deliberate exclusions', () => {
     expect(finishedGameHref('go_done', GO_SPEC_ID)).toBe('/go/game/go_done');
   });
 
-  it('names the bot once, as the server does, and is on every launched surface but the analysis board and editor', () => {
+  it('names the bot once, as the server does, and is on every launched surface', () => {
     const options = webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.engineOptions ?? [];
     expect(options.map((option) => option.name)).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Go Bot Level ${level}`),
@@ -935,8 +935,8 @@ describe('Go 9x9 kill switch and deliberate exclusions', () => {
     expect(new Set(options.map((option) => option.familyName))).toEqual(new Set(['Go Bot']));
     expect(isPublicGameSpec(GO_SPEC_ID)).toBe(true);
     expect(LANDING_BOT_GAME_SPEC_IDS).toContain(GO_SPEC_ID);
-    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
-    expect(EDITOR_VARIANT_IDS).not.toContain(GO_SPEC_ID);
+    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).toContain(GO_SPEC_ID);
+    expect(EDITOR_VARIANT_IDS).toContain(GO_SPEC_ID);
     expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain(GO_SPEC_ID);
     expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBe('/rules/go');
   });

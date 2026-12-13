@@ -183,6 +183,42 @@ describe('editor specs', () => {
     expect(normalizeStartFen('gomoku', spec.toFen(model)).ok).toBe(false);
   });
 
+  it('go: the start is an empty 9x9 with Black to play, and stones round-trip on Go points', () => {
+    const spec = EDITOR_SPECS.go;
+    const empty = Array.from({ length: 9 }, () => '9').join('/');
+    expect(spec.toFen(spec.start())).toBe(`${empty} b 0 0,0 7`);
+    const model = spec.start();
+    model.board.set('e5', { faceDown: false, color: 'black', role: 'stone' });
+    // Go names its columns A to J without I, so the right edge is j.
+    model.board.set('j9', { faceDown: false, color: 'white', role: 'stone' });
+    model.board.set('a1', { faceDown: false, color: 'black', role: 'stone' });
+    model.turn = 'white';
+    const fen = spec.toFen(model);
+    expect(fen).toBe('8W/9/9/9/4B4/9/9/9/B8 w 0 0,0 7');
+    expect(normalizeStartFen('go', fen)).toEqual({ ok: true, fen });
+    expect(boardEntries(spec.fromFen(fen)!.board)).toEqual(boardEntries(model.board));
+    expect(spec.fromFen(fen)!.turn).toBe('white');
+  });
+
+  it('go: the editor can draw a stone with no liberties; the game refuses it', () => {
+    const spec = EDITOR_SPECS.go;
+    const model = spec.start();
+    model.board.set('a1', { faceDown: false, color: 'white', role: 'stone' });
+    model.board.set('a2', { faceDown: false, color: 'black', role: 'stone' });
+    model.board.set('b1', { faceDown: false, color: 'black', role: 'stone' });
+    const fen = spec.toFen(model);
+    // Any point takes a stone: the position as a whole is judged on load.
+    expect(
+      spec.placementProblem('a1', { faceDown: false, color: 'white', role: 'stone' }, model),
+    ).toBeNull();
+    const result = normalizeStartFen('go', fen);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('no liberties');
+    // A malformed placement does not load at all.
+    expect(spec.fromFen('9/9/9 b')).toBeNull();
+    expect(spec.fromFen('9/9/9/9/9/9/9/9/X8 b')).toBeNull();
+  });
+
   it('fortress-xiangqi: a pocket on the placement field is dropped, not rejected', () => {
     const spec = EDITOR_SPECS['fortress-xiangqi'];
     const withPocket = 'rnceakq/pp1p1pp/7/7/7/7/PP1P1PP/QKAECNR[Rr] w - - 0 1';

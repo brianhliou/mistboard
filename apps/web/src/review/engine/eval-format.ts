@@ -41,6 +41,17 @@ export function formatChineseCheckersEval(cp: number | null, mate: number | null
   return signed((cp / 10).toFixed(1));
 }
 
+/** A Go score is a win rate written as linear cp: +1000 a sure win for the
+ *  first seat (Black), 0 even. Both the stored KataGo analysis
+ *  (go-analysis.ts goWinrateToCp) and the browser search write it. Read back as
+ *  the leader's chance: "B 73%", "W 61%". */
+export function formatGoEval(cp: number | null, mate: number | null = null): string {
+  if (mate != null) return mate > 0 ? 'B 100%' : 'W 100%';
+  if (cp == null || !Number.isFinite(cp)) return '';
+  const black = Math.max(0, Math.min(1, (cp / 1000 + 1) / 2));
+  return black >= 0.5 ? `B ${Math.round(black * 100)}%` : `W ${Math.round((1 - black) * 100)}%`;
+}
+
 // Rough logistic map from centipawns to Red win probability, for the gauge fill.
 // The default scale is a display heuristic, not a calibrated model; an engine
 // with a fitted curve (winPercentK) passes its own constant `k`.

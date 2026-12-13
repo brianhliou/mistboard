@@ -28,6 +28,7 @@ import { buildVariantPicker } from '../analysis-page.js';
 import { attachBoardResizeGrip, restoreBoardScale } from '../board-resize.js';
 import { ffqBanqiOffered } from '../ffq-banqi-access.js';
 import { variantDisplayLabel } from '../game-display.js';
+import { goOffered } from '../go-access.js';
 import { gomokuOffered } from '../gomoku-access.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { currentLocale } from '../i18n/locale.js';
@@ -110,7 +111,8 @@ export function mountEditorPage(
   // the editor must not be the one page that shows a game the site does not.
   if (
     (variant === 'gomoku' && !gomokuOffered()) ||
-    (variant === 'ffq-banqi' && !ffqBanqiOffered())
+    (variant === 'ffq-banqi' && !ffqBanqiOffered()) ||
+    (variant === 'go' && !goOffered())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';

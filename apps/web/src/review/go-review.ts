@@ -9,9 +9,12 @@ import {
 import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
 import type { GoBoardMarker } from '../go-board-markers.js';
 import { t } from '../i18n/catalog.js';
+import type { CevalLine } from './engine/ceval.js';
+import { formatGoEval } from './engine/eval-format.js';
 import type { NodeShape } from './game-tree.js';
 import { createGoReviewBoard } from './go-review-board.js';
 import { type GoCountAt, type GoReviewView, makeGoTreeAdapter } from './go-tree-adapter.js';
+import { analysisHref } from './position-links.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -29,15 +32,43 @@ export type GoReviewConfig = TreeReviewConfig<GoMove, GoState> & {
    *  board: a game recorded at the old 7.5 still counts at 7.5. A chapter with
    *  a parsed root carries its komi in that root. */
   komi?: number;
+  /** The analysis board: the side to move plays on the board and the engine
+   *  panel runs the Go bot's own search in a worker (go-ceval.ts). */
+  analysisBoard?: boolean;
 };
 
-/** A stored Go eval is KataGo's Black win rate, written as linear cp
- *  (go-analysis.ts goWinrateToCp). Read back as the leader's chance:
- *  "B 73%", "W 61%". */
-export function formatGoEval(cp: number | null): string {
-  if (cp == null || !Number.isFinite(cp)) return '';
-  const black = Math.max(0, Math.min(1, (cp / 1000 + 1) / 2));
-  return black >= 0.5 ? `B ${Math.round(black * 100)}%` : `W ${Math.round((1 - black) * 100)}%`;
+const ENGINE_CHOICE = 'mistboard.review.go.localEngine';
+
+function readEngineChoice(): boolean {
+  try {
+    // Off until turned on, as on the other analysis boards; then remembered.
+    return window.localStorage.getItem(ENGINE_CHOICE) === 'on';
+  } catch {
+    return false;
+  }
+}
+function writeEngineChoice(on: boolean): void {
+  try {
+    window.localStorage.setItem(ENGINE_CHOICE, on ? 'on' : 'off');
+  } catch {
+    /* The current switch still works. */
+  }
+}
+
+/** A position the analysis board can play on: one both players passed in (or
+ *  a counted one) goes back to play with the passes cleared, as resuming after
+ *  a disputed count does. */
+export function goPlayablePosition(truth: GoState): GoState {
+  return truth.phase === 'play'
+    ? truth
+    : { ...truth, phase: 'play', consecutivePasses: 0, result: null };
+}
+
+/** The analysis board at this position: the review's "Analyse from here". The
+ *  position string keeps the stones, the side to move, the prisoners and the
+ *  komi; the earlier positions are not carried, so superko starts afresh. */
+export function goAnalysisHref(truth: GoState): string {
+  return analysisHref('go', goPosition(goPlayablePosition(truth)));
 }
 
 function pointOf(text: string, size: GoState['size']): number | null {
@@ -45,10 +76,15 @@ function pointOf(text: string, size: GoState['size']): number | null {
   return move?.type === 'place' ? move.point : null;
 }
 
-/** Mounted by gated owners only: the study page and the finished-game review
- *  (go-postgame.ts), both behind the server's admin gate for Go. */
+function bestPointMarker(best: string | null | undefined, size: GoState['size']): GoBoardMarker[] {
+  const point = best ? pointOf(best, size) : null;
+  return point === null ? [] : [{ kind: 'best', point }];
+}
+
+/** Mounted by the study page, the finished-game review (go-postgame.ts) and the
+ *  analysis board (variant-analysis.ts), each behind Go's own access check. */
 export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeReviewHandle {
-  const { dead = [], countAt = 'every', komi, ...treeConfig } = config;
+  const { dead = [], countAt = 'every', komi, analysisBoard = false, ...treeConfig } = config;
   const chapterRoot =
     config.root?.truth ?? (komi === undefined ? undefined : createGoState({ size: 9, komi }));
   const adapter = makeGoTreeAdapter(chapterRoot, dead, countAt);
@@ -62,8 +98,22 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     GoBoardMarker
   > = {
     adapter,
-    // No browser engine for Go: a chapter's analysis is stored, not live.
-    engine: null,
+    // A chapter's or a game's analysis is stored; only the analysis board runs
+    // a live search, the Go bot's own (no KataGo in the browser).
+    engine: analysisBoard
+      ? {
+          panelVariant: 'go',
+          positionMode: 'fen',
+          fen: goPosition,
+          canEvaluatePosition: (truth) => truth.phase === 'play',
+          formatPvMove: (uci) => uci,
+          // The line's first point ringed in the best-move ink; a pass has no
+          // point and draws nothing. Nothing is drawn while the engine is off.
+          engineMarkersFromLines: (lines: CevalLine[]) => bestPointMarker(lines[0]?.pvUci[0], size),
+          bestMoveMarker: (best) => bestPointMarker(best, size),
+          showStoredBestWhenOff: false,
+        }
+      : null,
     // cp is a win rate here, not material.
     hideAcpl: true,
     fen: goPosition,
@@ -75,10 +125,7 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     // The stored analysis's better point, ringed on the position a judged move
     // was played from. A pass has no point; the advice text names it.
     storedBest: {
-      bestMoveMarker: (best) => {
-        const point = best ? pointOf(best, size) : null;
-        return point === null ? [] : [{ kind: 'best', point }];
-      },
+      bestMoveMarker: (best) => bestPointMarker(best, size),
     },
     moveGlyphMarker: (move, glyph) =>
       move.type === 'place'
@@ -102,6 +149,9 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     seatColors: { red: 'black', black: 'white' },
     firstMover: (chapterRoot?.turn ?? 'black') === 'white' ? 'black' : 'red',
     ...treeConfig,
+    ...(analysisBoard
+      ? { localEngine: { enabled: readEngineChoice(), onToggle: writeEngineChoice } }
+      : {}),
   });
   // Black moves first, as in Gomoku: the seat ink follows that family.
   for (const child of root.children) {

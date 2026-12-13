@@ -71,6 +71,7 @@ const BOARD_FACTS: Readonly<Record<string, BoardFacts>> = {
     engine: true,
     imports: 'fen',
   },
+  go: { 'zh-hans': '围棋', 'zh-hant': '圍棋', engine: true, imports: 'fen' },
   gomoku: { 'zh-hans': '五子棋', 'zh-hant': '五子棋', engine: true, imports: 'game-record' },
   'chinese-checkers': {
     'zh-hans': '中国跳棋',

@@ -32,7 +32,12 @@ import {
 } from './engine-settings-pref.js';
 import { engineUnsupportedCopy } from './engine-unsupported-copy.js';
 import type { EvalBar } from './eval-bar.js';
-import { formatChineseCheckersEval, formatEval, formatMistyEval } from './eval-format.js';
+import {
+  formatChineseCheckersEval,
+  formatEval,
+  formatGoEval,
+  formatMistyEval,
+} from './eval-format.js';
 import { formatGomokuEval } from './gomoku-eval-format.js';
 import { usesMistyScoreScale } from './misty-ceval.js';
 import { rapfiCevalPosition } from './rapfi-ceval.js';
@@ -265,7 +270,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   const el = document.createElement('section');
   el.className = 'engine-panel';
   el.dataset.engineSupported = supported ? 'true' : 'false';
-  if (opts.variant === 'gomoku') {
+  // Black moves first in both: the first seat's ink is Black's.
+  if (opts.variant === 'gomoku' || opts.variant === 'go') {
     el.dataset.seatInkFamily = 'gomoku';
     if (opts.evalBar) opts.evalBar.el.dataset.seatInkFamily = 'gomoku';
   }
@@ -939,9 +945,14 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         ? rapfiCevalPosition({ initialFen, movesUci: [] }).turn === 2
           ? 'black'
           : 'red'
-        : initialFen?.split(' ')[1] === 'b'
-          ? 'black'
-          : 'red';
+        : opts.variant === 'go'
+          ? // A Go position names the side to move b or w; Black is the first seat.
+            initialFen?.split(' ')[1] === 'w'
+            ? 'black'
+            : 'red'
+          : initialFen?.split(' ')[1] === 'b'
+            ? 'black'
+            : 'red';
     currentPerspective = isUnboundFlipPosition(opts.variant, initialFen) ? 'first-player' : 'bound';
     opts.evalBar?.setNeutral(currentPerspective === 'first-player');
     // Lines still on screen were searched for the position just left: repaint
@@ -1271,7 +1282,7 @@ function renderLine(
 // Chip tone by who's ahead (Red POV), matching the on-board eval bar's palette:
 // Red-ahead reads light, Black-ahead dark, near-even neutral.
 function evalTone(cp: number | null, mate: number | null, variant: CevalVariant): string {
-  const scale = usesMistyScoreScale(variant) ? 1000 : 100;
+  const scale = usesMistyScoreScale(variant) || variant === 'go' ? 1000 : 100;
   const value = mate != null ? (mate > 0 ? 1 : -1) : (cp ?? 0) / scale;
   if (value > 0.15) return 'is-red';
   if (value < -0.15) return 'is-black';
@@ -1285,6 +1296,7 @@ export function formatScore(variant: CevalVariant, cp: number | null, mate: numb
   // turns into a forced win; the words go in the headline's tooltip.
   if (variant === 'gomoku') return formatGomokuEval(cp, mate, { compact: true });
   if (variant === 'chinesecheckers') return formatChineseCheckersEval(cp, mate);
+  if (variant === 'go') return formatGoEval(cp, mate) || '–';
   return usesMistyScoreScale(variant) ? formatMistyEval(cp, mate) : formatEval(cp, mate);
 }
 
