@@ -153,6 +153,8 @@ const isGoPly = (move: GoRoomMove) => move.type === 'place' || move.type === 'pa
 export const FAIR_PLAY_UNCHECKED_GAMES: Partial<Record<GameSpecId, string>> = {
   chess: 'no stored whole-game analysis',
   'dark-xiangqi': 'no stored whole-game analysis',
+  'ffq-banqi':
+    'its review analysis searches each masked view, which the replay here does not read yet',
   'xiangqi-mahjong': 'no stored whole-game analysis',
 };
 
