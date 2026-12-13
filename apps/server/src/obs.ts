@@ -105,6 +105,7 @@ type BackgroundJobName =
   | 'study_curator'
   | 'xiangqi_broadcast_poll'
   | 'xiangqi_broadcast_analysis'
+  | 'fair_play_scorer'
   | 'bot_vs_bot_scheduler'
   | 'game_analysis'
   | 'game_decisions'

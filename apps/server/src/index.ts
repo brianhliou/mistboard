@@ -12,6 +12,7 @@ import { drainAchievementTriggers, installAchievementEvaluator } from './achieve
 import { type BotVsBotScheduler, startBotVsBotScheduler } from './bot-vs-bot-scheduler.js';
 import { darkXiangqiRooms } from './dark-xiangqi-registration.js';
 import type { DeployGateRoom } from './deploy-gate.js';
+import { type FairPlayScorer, startFairPlayScorer } from './fair-play-scorer.js';
 import { MISTY_DARK_CHESS_ACTIVE_ENGINE_ID } from './first-party-bots.js';
 import { prewarmJieqiEngine } from './jieqi-engine.js';
 import { jieqiTenant } from './jieqi-tenant.js';
@@ -238,6 +239,7 @@ let stopSeatRenewal: (() => void) | null = null;
 let patronExpirySweeper: PatronExpirySweeper | null = null;
 let studyCurator: StudyCurator | null = null;
 let broadcastAnalysisSweep: BroadcastAnalysisSweep | null = null;
+let fairPlayScorer: FairPlayScorer | null = null;
 let broadcastScheduler: XiangqiBroadcastScheduler | null = null;
 let botVsBotScheduler: BotVsBotScheduler | null = null;
 let shuttingDown = false;
@@ -279,6 +281,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     studyCurator = startStudyCurator();
     broadcastScheduler = startXiangqiBroadcastScheduler();
     broadcastAnalysisSweep = startBroadcastAnalysisSweep();
+    // Off unless MISTBOARD_FAIR_PLAY_SCORER=on (admin-only scores, stage 1).
+    fairPlayScorer = startFairPlayScorer();
     // Always started; the tick no-ops unless MISTBOARD_BOT_VS_BOT_ENABLED=true,
     // so ops can flip generation on/off without a restart.
     botVsBotScheduler = startBotVsBotScheduler();
@@ -473,6 +477,8 @@ export async function stopServer(): Promise<void> {
   studyCurator = null;
   broadcastAnalysisSweep?.stop();
   broadcastAnalysisSweep = null;
+  fairPlayScorer?.stop();
+  fairPlayScorer = null;
   patronExpirySweeper = null;
   broadcastScheduler?.stop();
   broadcastScheduler = null;
@@ -713,6 +719,8 @@ async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   studyCurator = null;
   broadcastAnalysisSweep?.stop();
   broadcastAnalysisSweep = null;
+  fairPlayScorer?.stop();
+  fairPlayScorer = null;
   patronExpirySweeper = null;
   broadcastScheduler?.stop();
   broadcastScheduler = null;

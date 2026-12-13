@@ -333,6 +333,78 @@ describe('reports admin page', () => {
   });
 });
 
+const flaggedGame = {
+  gameId: 'jq-flagged',
+  color: 'red',
+  accountId: 'user_bob',
+  handle: 'bob',
+  displayName: 'Bob',
+  opponent: 'Jieqi bot L6',
+  mode: 'pve',
+  variant: 'jieqi',
+  timeClass: 'blitz',
+  endedAt: '2026-12-12T09:15:00.000Z',
+  signals: {
+    fastVsBaseline: { value: null, line: 0.4, over: false },
+    flatTimes: { value: 0.12, line: 0.35, over: true },
+    fastReplies: { value: 0.83, line: 0.5, over: true },
+  },
+  signalsOver: 2,
+  engineStatus: 'queued',
+  scorerVersion: 1,
+};
+
+describe('reports admin flagged tab', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('lists flagged games by variant with each signal, its line and a game link', async () => {
+    window.history.replaceState(null, '', '/reports?tab=flagged');
+    const { root, fetchMock } = await mount({
+      'GET /api/admin/fair-play/flagged': () =>
+        json({ games: [flaggedGame, { ...flaggedGame, gameId: 'xq-2', variant: 'xiangqi' }] }),
+    });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/admin/fair-play/flagged']);
+    expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Flagged');
+    const heads = [...root.querySelectorAll('.reports-admin-flagged > h2')].map(
+      (h) => h.textContent,
+    );
+    expect(heads).toHaveLength(2);
+    const [first] = groups(root);
+    expect(first?.querySelector('h3 a')?.getAttribute('href')).toBe('/@/bob');
+    expect(first?.textContent).toContain('blitz · against Jieqi bot L6 · 2026-12-12 09:15 UTC');
+    expect(first?.textContent).toContain('engine: waiting for analysis');
+    expect(first?.querySelector('a.site-inline-link')?.getAttribute('href')).toContain(
+      'jq-flagged',
+    );
+    expect(cells(first)).toEqual([
+      ['Time vs their usual', 'not enough data', '≤ 40%', 'no'],
+      ['Spread of think times', '0.12', '≤ 0.35', 'yes'],
+      ['Very fast replies', '83%', '≥ 50%', 'yes'],
+    ]);
+  });
+
+  it('says so when nothing is flagged, and asks a non-admin to sign in', async () => {
+    window.history.replaceState(null, '', '/reports?tab=flagged');
+    const empty = await mount({ 'GET /api/admin/fair-play/flagged': () => json({ games: [] }) });
+    expect(empty.root.textContent).toContain('No flagged games.');
+    document.body.replaceChildren();
+    const denied = await mount({
+      'GET /api/admin/fair-play/flagged': () => json({ error: 'admin_required' }, 403),
+    });
+    expect(denied.root.textContent).toContain('Admin access required');
+  });
+
+  it('the reports tab stays the default and never loads flagged games', async () => {
+    const { root, fetchMock } = await mount({});
+    expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Reports');
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/admin/fair-play/flagged');
+  });
+});
+
 async function mount(overrides: Record<string, Handler>) {
   const handlers: Record<string, Handler> = {
     'GET /api/admin/reports?status=open': () => json({ total: 2, players: [bob, carol] }),

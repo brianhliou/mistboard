@@ -7,6 +7,10 @@
 // A player reported for cheating also gets the engine-match figures beside
 // their opponents' figures and the sample sizes. They are evidence to read:
 // the page sets no bar, draws no conclusion and does nothing on its own.
+//
+// The Flagged tab (?tab=flagged) lists bot games the fair-play scorer found
+// with two or more signals over their lines, by variant, each signal with its
+// figure and line. A score to read, never an action: nothing is marked from it.
 
 import './reports-admin.css';
 import { variantDisplayLabel } from './game-display.js';
@@ -81,6 +85,43 @@ type EngineSummary = {
   }[];
 };
 
+type FlaggedSignal = { value: number | null; line: number; over: boolean };
+
+type FlaggedGame = {
+  gameId: string;
+  color: string;
+  accountId: string;
+  handle: string | null;
+  displayName: string | null;
+  opponent: string | null;
+  mode: string;
+  variant: string;
+  timeClass: string;
+  endedAt: string;
+  signals: Record<string, FlaggedSignal | undefined>;
+  signalsOver: number;
+  engineStatus: string;
+  scorerVersion: number;
+};
+
+type Tab = 'reports' | 'flagged';
+
+/** The scorer's signals in the order they are read, with how each figure and
+ * line is written. A ratio or share as a percentage, a spread as a number. */
+const SIGNAL_LABELS: [string, string, (value: number) => string, '≤' | '≥'][] = [
+  ['fastVsBaseline', 'Time vs their usual', (value) => percent(value), '≤'],
+  ['flatTimes', 'Spread of think times', (value) => value.toFixed(2), '≤'],
+  ['fastReplies', 'Very fast replies', (value) => percent(value), '≥'],
+  ['engineAgreement', 'Matches the engine', (value) => percent(value), '≥'],
+];
+
+const ENGINE_STATUS_LABELS: Record<string, string> = {
+  not_needed: 'not run',
+  queued: 'waiting for analysis',
+  done: 'analysed',
+  unavailable: 'no analysis for this game',
+};
+
 const REASON_LABELS: Record<string, string> = {
   cheat: 'Cheating',
   stall: 'Leaves or stalls games',
@@ -104,15 +145,41 @@ export async function mountReportsAdmin(root: HTMLElement): Promise<void> {
 
   const shell = document.createElement('main');
   shell.className = 'site-section reports-admin-shell';
+  const intro = element('p', 'reports-admin-muted');
+  const tabs = element('nav', 'reports-admin-tabs');
+  tabs.setAttribute('aria-label', 'Report views');
+  const body = element('div', '');
+  shell.append(element('h1', 'site-section-heading', 'Player reports'), intro, tabs, body);
+  root.append(buildNav(), shell);
+
+  const tab = currentTab();
+  tabs.append(tabLink('Reports', 'reports', tab), tabLink('Flagged', 'flagged', tab));
+  intro.textContent =
+    tab === 'flagged'
+      ? 'Internal · admin only. Bot games with two or more fair-play signals over their lines. A score to read, never an action.'
+      : 'Internal · admin only. Players send these from /report.';
+  if (tab === 'flagged') await mountFlagged(body);
+  else await mountReports(body);
+}
+
+function currentTab(): Tab {
+  return new URLSearchParams(window.location.search).get('tab') === 'flagged'
+    ? 'flagged'
+    : 'reports';
+}
+
+// Plain links: each tab is its own address, loaded fresh.
+function tabLink(text: string, tab: Tab, current: Tab): HTMLAnchorElement {
+  const link = element('a', 'reports-admin-tab', text) as HTMLAnchorElement;
+  link.href = tab === 'flagged' ? '/reports?tab=flagged' : '/reports';
+  if (tab === current) link.setAttribute('aria-current', 'page');
+  return link;
+}
+
+async function mountReports(host: HTMLElement): Promise<void> {
   const openHost = document.createElement('section');
   const closedHost = document.createElement('section');
-  shell.append(
-    element('h1', 'site-section-heading', 'Player reports'),
-    element('p', 'reports-admin-muted', 'Internal · admin only. Players send these from /report.'),
-    openHost,
-    closedHost,
-  );
-  root.append(buildNav(), shell);
+  host.replaceChildren(openHost, closedHost);
 
   const refresh = async (notice?: string): Promise<void> => {
     openHost.replaceChildren(element('p', 'reports-admin-muted', 'Loading…'));
@@ -561,6 +628,78 @@ function buildHistory(reports: ClosedReport[], total: number): HTMLElement[] {
     list.append(item);
   }
   return [head, list];
+}
+
+// ── flagged games ───────────────────────────────────────────────────────────
+
+async function mountFlagged(host: HTMLElement): Promise<void> {
+  host.replaceChildren(element('p', 'reports-admin-muted', 'Loading…'));
+  try {
+    const { games } = await fetchAdmin<{ games: FlaggedGame[] }>('/api/admin/fair-play/flagged');
+    host.replaceChildren(...buildFlagged(games));
+  } catch (err) {
+    host.replaceChildren(
+      element(
+        'p',
+        'reports-admin-muted',
+        err instanceof AdminRequiredError ? err.message : 'Loading flagged games failed.',
+      ),
+    );
+  }
+}
+
+function buildFlagged(games: FlaggedGame[]): HTMLElement[] {
+  if (games.length === 0) {
+    return [element('p', 'reports-admin-muted', 'No flagged games.')];
+  }
+  const byVariant = new Map<string, FlaggedGame[]>();
+  for (const game of games) {
+    byVariant.set(game.variant, [...(byVariant.get(game.variant) ?? []), game]);
+  }
+  const sections: HTMLElement[] = [];
+  for (const [variant, list] of byVariant) {
+    const section = element('section', 'reports-admin-flagged');
+    section.append(
+      element(
+        'h2',
+        'reports-admin-section-head',
+        `${variantDisplayLabel(variant)} (${list.length})`,
+      ),
+      ...list.map(buildFlaggedGame),
+    );
+    sections.push(section);
+  }
+  return sections;
+}
+
+function buildFlaggedGame(game: FlaggedGame): HTMLElement {
+  const row = element('article', 'reports-admin-group');
+  const head = element('h3', 'reports-admin-player');
+  head.append(game.handle ? profileLink(game.handle) : (game.displayName ?? 'a deleted account'));
+  const link = element('a', 'site-inline-link', 'Open the game') as HTMLAnchorElement;
+  link.href = finishedGameHref(game.gameId, game.variant);
+  const meta = element(
+    'p',
+    'reports-admin-muted',
+    `${game.timeClass} · against ${game.opponent ?? 'unknown'} · ${formatDate(game.endedAt)} · engine: ${ENGINE_STATUS_LABELS[game.engineStatus] ?? game.engineStatus} · `,
+  );
+  meta.append(link);
+  const { table, tbody } = buildTable(['Signal', 'Figure', 'Line', 'Over']);
+  for (const [name, label, format, compare] of SIGNAL_LABELS) {
+    const signal = game.signals[name];
+    if (!signal) continue;
+    const tr = document.createElement('tr');
+    if (signal.over) tr.className = 'reports-admin-signal-over';
+    tr.append(
+      element('td', '', label),
+      element('td', '', signal.value === null ? 'not enough data' : format(signal.value)),
+      element('td', '', `${compare} ${format(signal.line)}`),
+      element('td', '', signal.over ? 'yes' : 'no'),
+    );
+    tbody.append(tr);
+  }
+  row.append(head, meta, scroller(table));
+  return row;
 }
 
 // ── shared ──────────────────────────────────────────────────────────────────
