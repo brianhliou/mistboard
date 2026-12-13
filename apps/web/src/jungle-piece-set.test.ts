@@ -269,6 +269,22 @@ describe('Jungle character tokens', () => {
     expect(charOff).not.toContain('data-jungle-rank');
   });
 
+  it('keeps the animal art the same size and place with rank numbers on and off', () => {
+    // 2026-12-13: the art shrank and shifted when ranks were on, so the toggle
+    // moved every animal. One size for both states; the toggle only adds the digit.
+    const imageTag = (svg: string) => svg.match(/<image [^>]*>/)?.[0];
+    for (const role of ROLES) {
+      for (const ink of ['red', 'black'] as const) {
+        const on = imageTag(framedTokenSvg({ cx: 50, cy: 50, size: 90, ink, role }));
+        const off = imageTag(
+          framedTokenSvg({ cx: 50, cy: 50, size: 90, ink, role, showRank: false }),
+        );
+        expect(on).toBeDefined();
+        expect(on).toBe(off);
+      }
+    }
+  });
+
   it('wires the stored rank-numbers preference through boards, ghosts, and tile previews', () => {
     const board = { a1: { color: 'red' as const, role: 'elephant' as const } };
     const flipBoard = {

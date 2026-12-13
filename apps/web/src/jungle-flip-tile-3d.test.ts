@@ -130,7 +130,8 @@ describe('Flip Jungle board markup without tile3d', () => {
         lastMoveInk: 'red',
       },
       // Re-pinned 2026-12-07: Animal Dobutsu draws top-left baked rank numerals by default.
-      '09f405a1ab3f4024',
+      // Re-pinned 2026-12-13: the animal art keeps one size with rank numbers on or off.
+      'dbcf2546528e62c9',
     ],
   ];
   it.each(cases)('%s', (_name, board, options, golden) => {

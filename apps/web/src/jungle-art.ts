@@ -137,6 +137,11 @@ const RANK_SCALE = 0.0066;
 const RANK_OFFSET = [-0.3, -0.3] as const;
 // Cream halo painted behind the fill (in the baked glyph's 100-unit box) so the
 // corner digit stays crisp when an elephant ear or lion mane passes near it.
+// The animal cutout, in units of the token size: midway between the old
+// ranks-on (0.94, nudged 0.025/0.03 down-right) and ranks-off (1.0, centred)
+// sizes, used in both states.
+const ANIMAL_ART_SCALE = 0.97;
+const ANIMAL_ART_OFFSET = [0.0125, 0.015] as const;
 const RANK_HALO_ATTRS = ` paint-order="stroke" stroke="${JUNGLE_ART.discFill}" stroke-width="11" stroke-linejoin="round"`;
 
 export function bakedJungleGlyph(
@@ -219,9 +224,12 @@ export function framedTokenSvg(opts: FramedTokenOptions): string {
   const faceHalf = size * JUNGLE_ART.discRadiusRatio;
   const ringHalf = size * JUNGLE_ART.ringRadiusRatio;
   const ringW = size * (ringStrokeRatio ?? JUNGLE_ART.ringStrokeRatio);
-  const imgSize = size * (JUNGLE_ART.fit[role] ?? 1) * (showRank ? 0.94 : 1);
-  const imgDx = showRank ? size * 0.025 : 0;
-  const imgDy = showRank ? size * 0.03 : 0;
+  // One size and place for the animal with rank numbers on or off, so the toggle
+  // only adds or removes the digit (2026-12-13; before, the art was 0.94 and
+  // nudged down-right with ranks on, 1.0 and centred with them off).
+  const imgSize = size * (JUNGLE_ART.fit[role] ?? 1) * ANIMAL_ART_SCALE;
+  const imgDx = size * ANIMAL_ART_OFFSET[0];
+  const imgDy = size * ANIMAL_ART_OFFSET[1];
   const open = filterId ? `<g filter="url(#${filterId})">` : '<g>';
   return [
     open,
