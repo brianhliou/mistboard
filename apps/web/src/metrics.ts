@@ -62,6 +62,14 @@ export type AdminMetricsWeek = {
   humanGames: number;
   pvpGames: number;
   pveGames: number;
+  // pvpGames by the clock's speed class (server gameTimeClass). Optional so a
+  // payload from before 2026-12-13 still renders.
+  pvpBullet?: number;
+  pvpBlitz?: number;
+  pvpRapid?: number;
+  pvpClassical?: number;
+  pvpCorrespondence?: number;
+  pvpUntimed?: number;
   players: number;
   signedInPlayers: number;
   newPlayers: number;
@@ -314,6 +322,7 @@ async function mountAdminMetrics(root: HTMLElement): Promise<void> {
       buildGamePace(admin.gamePace),
       lede,
       charts[2],
+      buildPvpTimeClassSection(admin, locale),
       charts[0],
       charts[1],
       sectionHeading('Lifetime totals and live status'),
@@ -449,6 +458,10 @@ function buildWeekReview(admin: AdminMetrics): HTMLElement {
     const split = document.createElement('p');
     split.className = 'metrics-section-note';
     split.textContent = `Games: ${formatStatNumber(selected.pvpGames)} vs people · ${formatStatNumber(selected.pveGames)} vs bots. New accounts count sign-ups whether or not they played.`;
+    const pvpClasses = pvpTimeClassText(selected, previous);
+    const pvpSplit = document.createElement('p');
+    pvpSplit.className = 'metrics-section-note metrics-pvp-time-classes';
+    if (pvpClasses) pvpSplit.textContent = pvpClasses;
     const conversion = admin.guestSignInConversion?.find(
       (week) => week.weekStart === selected?.weekStart,
     );
@@ -461,6 +474,7 @@ function buildWeekReview(admin: AdminMetrics): HTMLElement {
       note,
       grid,
       split,
+      ...(pvpClasses ? [pvpSplit] : []),
       ...(signedInShare ? [signedInShare] : []),
       signIns,
     );
@@ -832,6 +846,57 @@ function buildPublicWeeklyChart(stats: PublicSiteStats, locale: Locale): HTMLEle
   return section;
 }
 
+const PVP_TIME_CLASS_PICKS = [
+  { key: 'pvpBullet', label: 'Bullet' },
+  { key: 'pvpBlitz', label: 'Blitz' },
+  { key: 'pvpRapid', label: 'Rapid' },
+  { key: 'pvpClassical', label: 'Classical' },
+  { key: 'pvpCorrespondence', label: 'Correspondence' },
+  { key: 'pvpUntimed', label: 'Untimed' },
+] as const satisfies readonly WeeklyPick[];
+
+// "Vs people by time control: classical 12 (+12), ..." for the review week,
+// each class with its change on the week before when that week is complete.
+// Classes with no games in either week are left out; null when there are none
+// at all, or the payload predates the split.
+export function pvpTimeClassText(
+  week: AdminMetricsWeek,
+  previous: AdminMetricsWeek | undefined,
+): string | null {
+  if (week.pvpBullet === undefined) return null;
+  const parts = PVP_TIME_CLASS_PICKS.flatMap(({ key, label }) => {
+    const current = week[key] ?? 0;
+    const before = previous?.[key];
+    if (current === 0 && !before) return [];
+    const change = before === undefined ? '' : ` (${signedDelta(current - before)})`;
+    return [`${label.toLowerCase()} ${formatStatNumber(current)}${change}`];
+  });
+  if (parts.length === 0) return null;
+  return `Vs people by time control${previous ? ', change on the week before' : ''}: ${parts.join(', ')}.`;
+}
+
+// The weekly chart draws at most four series, so bullet joins blitz there;
+// the review week's line above keeps every class apart. Untimed PvP is not
+// drawn (no lobby offers it).
+export function pvpTimeClassSeries(weekly: AdminMetricsWeek[]): WeeklySeries[] {
+  const of = (pick: (week: AdminMetricsWeek) => number | undefined) =>
+    weekly.map((week) => pick(week) ?? 0);
+  return [
+    {
+      key: 'pvpBulletBlitz',
+      label: 'Bullet and blitz',
+      values: weekly.map((week) => (week.pvpBullet ?? 0) + (week.pvpBlitz ?? 0)),
+    },
+    { key: 'pvpRapid', label: 'Rapid', values: of((week) => week.pvpRapid) },
+    { key: 'pvpClassical', label: 'Classical', values: of((week) => week.pvpClassical) },
+    {
+      key: 'pvpCorrespondence',
+      label: 'Correspondence',
+      values: of((week) => week.pvpCorrespondence),
+    },
+  ];
+}
+
 // ── weekly series (admin) ────────────────────────────────────────────────────
 type WeeklyPick = { key: keyof AdminMetricsWeek; label: string };
 
@@ -841,6 +906,22 @@ function weeklySeries(admin: AdminMetrics, picks: WeeklyPick[]): WeeklySeries[] 
     label: pick.label,
     values: admin.weekly.map((week) => Number(week[pick.key]) || 0),
   }));
+}
+
+// Beside Games per week on the play tab, kept out of buildWeeklySections
+// because the tabs pick those charts by position.
+function buildPvpTimeClassSection(admin: AdminMetrics, locale: Locale): HTMLElement {
+  return buildChartSection(
+    'Games vs people by time control',
+    buildWeeklyChart({
+      weeks: admin.weekly.map((week) => week.weekStart),
+      series: pvpTimeClassSeries(admin.weekly),
+      ariaLabel:
+        'Completed games between people per week, by the speed class of the clock: bullet and blitz, rapid, classical by estimated game length, and correspondence for days per move',
+      locale,
+    }),
+    'metrics-weekly-section',
+  );
 }
 
 function buildWeeklySections(admin: AdminMetrics, locale: Locale): HTMLElement[] {

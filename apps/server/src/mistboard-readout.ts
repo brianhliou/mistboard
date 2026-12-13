@@ -91,6 +91,29 @@ export type MistboardReadoutProduct = {
   // not send anyone looking for a channel that is one player. Optional so
   // older snapshots parse.
   topPlayerGames?: number;
+  // Counted games by opponent for this period and the one before (added
+  // 2026-12-13; completedGamesByMode carries this period only). Optional so
+  // older snapshots parse.
+  play?: MistboardReadoutPlay;
+};
+
+// People-vs-people play, split by the clock's speed class (gameTimeClass in
+// persistence-counted-games.ts), and how concentrated it is: a week of PvP can
+// be a handful of browsers playing each other, which the raw count hides.
+export type MistboardReadoutPlay = {
+  pvpGames: number;
+  previousPvpGames: number;
+  pveGames: number;
+  previousPveGames: number;
+  // Fastest first; a class with no games in either period is left out.
+  pvpByTimeClass: Array<{ timeClass: string; count: number; previous: number }>;
+  // Distinct counted players (countedPlayerSeat) with a seat in a counted PvP
+  // game this period, and the period before.
+  pvpPlayers: number;
+  previousPvpPlayers: number;
+  // PvP games this period with at least one seat held by one of the five
+  // counted players with the most PvP games (ties broken by id, so stable).
+  pvpTop5Games: number;
 };
 
 // One Monday-to-Monday UTC week, oldest first, so a weekly readout carries a
@@ -1414,8 +1437,9 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
     if (activeLine) lines.push(activeLine);
     const trendLine = renderTrend(report);
     if (trendLine) lines.push(trendLine);
-    const modesLine = renderModes(product.completedGamesByMode);
+    const modesLine = renderModes(product.completedGamesByMode, product.play);
     if (modesLine) lines.push(modesLine);
+    if (product.play) lines.push(...renderPlay(product.play));
     if (product.completedGamesByVariant.length > 0) {
       lines.push(`- Variants: ${renderVariants(product.completedGamesByVariant)}`);
     }
@@ -1686,15 +1710,58 @@ function renderActiveAccounts(product: MistboardReadoutProduct): string | null {
 
 // The by-mode counts include bot-vs-bot, which the headline count deliberately
 // excludes, so the two lines have to say why they disagree.
-function renderModes(byMode: Record<string, number>): string | null {
-  const human = Object.entries(byMode)
-    .filter(([mode, count]) => count > 0 && (mode === 'pvp' || mode === 'pve'))
-    .sort((left, right) => right[1] - left[1])
-    .map(([mode, count]) => `${mode} ${count}`);
+// With the play split (2026-12-13) both human modes print with their
+// week-over-week change, a mode with no games this period included; older
+// snapshots print this period's nonzero counts alone.
+function renderModes(
+  byMode: Record<string, number>,
+  play?: Pick<
+    MistboardReadoutPlay,
+    'pvpGames' | 'previousPvpGames' | 'pveGames' | 'previousPveGames'
+  >,
+): string | null {
+  const human = play
+    ? [
+        ['pvp', play.pvpGames, play.previousPvpGames] as const,
+        ['pve', play.pveGames, play.previousPveGames] as const,
+      ]
+        .filter(([, count, before]) => count > 0 || before > 0)
+        .sort((left, right) => right[1] - left[1])
+        .map(
+          ([mode, count, before]) =>
+            `${mode} ${count} (${signedDelta(count - before)} week over week)`,
+        )
+    : Object.entries(byMode)
+        .filter(([mode, count]) => count > 0 && (mode === 'pvp' || mode === 'pve'))
+        .sort((left, right) => right[1] - left[1])
+        .map(([mode, count]) => `${mode} ${count}`);
   const eve = byMode.eve ?? 0;
   if (human.length === 0 && eve === 0) return null;
   const suffix = eve > 0 ? `, plus ${eve} bot-vs-bot outside the count above` : '';
   return `- Modes: ${human.join(', ')}${suffix}`;
+}
+
+// PvP by speed class, then how concentrated it is: a PvP count that grew on
+// five browsers playing each other reads very differently from one that grew
+// on fifty people.
+export function renderPlay(play: MistboardReadoutPlay): string[] {
+  const lines: string[] = [];
+  if (play.pvpByTimeClass.length > 0) {
+    const parts = play.pvpByTimeClass.map(
+      (entry) => `${entry.timeClass} ${entry.count} (${signedDelta(entry.count - entry.previous)})`,
+    );
+    lines.push(`- PvP by time control, change week over week: ${parts.join(', ')}`);
+  }
+  if (play.pvpGames > 0 || play.previousPvpGames > 0) {
+    const share =
+      play.pvpGames > 0
+        ? `; the top 5 players sit in ${play.pvpTop5Games} of ${play.pvpGames} PvP games (${Math.round((play.pvpTop5Games / play.pvpGames) * 100)}%)`
+        : '';
+    lines.push(
+      `- PvP players: ${play.pvpPlayers} (${play.previousPvpPlayers} the week before)${share}`,
+    );
+  }
+  return lines;
 }
 
 // Says what is left to reach, and says "cleared" once there is nothing left,

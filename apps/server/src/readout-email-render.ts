@@ -178,6 +178,25 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
       current: entry.count,
       previous: oldVariants ? (oldVariants.get(entry.variant) ?? 0) : undefined,
     }));
+  // Opponent and clock split (2026-12-13); a snapshot from before it has no
+  // `play` and shows neither the table nor the concentration line.
+  const play = product?.play;
+  const playBreakdown: Metric[] = play
+    ? [
+        { label: 'Games vs people', current: play.pvpGames, previous: play.previousPvpGames },
+        { label: 'Games vs bots', current: play.pveGames, previous: play.previousPveGames },
+        ...play.pvpByTimeClass.map((entry) => ({
+          label: `Vs people, ${entry.timeClass}`,
+          current: entry.count,
+          previous: entry.previous,
+        })),
+        { label: 'PvP players', current: play.pvpPlayers, previous: play.previousPvpPlayers },
+      ]
+    : [];
+  const pvpConcentration =
+    play && play.pvpGames > 0
+      ? `PvP concentration: the top 5 players sit in ${number(play.pvpTop5Games)} of ${number(play.pvpGames)} PvP games (${Math.round((play.pvpTop5Games / play.pvpGames) * 100)}%), among ${number(play.pvpPlayers)} PvP players.`
+      : null;
   const actions = actionsForEmail(report);
   const extraActions = Math.max(
     0,
@@ -274,6 +293,8 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
     actions,
     extraActions,
     breakdown,
+    playBreakdown,
+    pvpConcentration,
     context,
     deploy,
     content: contentSummary(report.content),
@@ -292,6 +313,8 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
     actions,
     extraActions,
     breakdown,
+    playBreakdown,
+    pvpConcentration,
     context,
     deploy,
     content,
@@ -319,14 +342,20 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
     text.push(
       `${extraActions} more ${extraActions === 1 ? 'action' : 'actions'} in the full report.`,
     );
+  const breakdownLine = (entry: Metric) =>
+    `${entry.label}: ${number(entry.current)} / ${entry.previous === undefined ? 'unavailable' : number(entry.previous)} / ${readoutDelta(entry.current, entry.previous)}`;
   if (breakdown.length)
     text.push(
       '',
       'Variant games: current / previous week / change',
-      ...breakdown.map(
-        (entry) =>
-          `${entry.label}: ${number(entry.current)} / ${entry.previous === undefined ? 'unavailable' : number(entry.previous)} / ${readoutDelta(entry.current, entry.previous)}`,
-      ),
+      ...breakdown.map(breakdownLine),
+    );
+  if (playBreakdown.length)
+    text.push(
+      '',
+      'Opponent and time control: current / previous week / change',
+      ...playBreakdown.map(breakdownLine),
+      ...(pvpConcentration ? [pvpConcentration] : []),
     );
   text.push(
     '',
@@ -352,10 +381,17 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
     )
     .join('');
   const table = breakdown.length
-    ? `<h2 style="font-size:17px;margin:24px 0 10px">Where the change came from</h2><table width="100%" cellspacing="0" cellpadding="7" style="font-size:12px;border-collapse:collapse"><thead><tr><th scope="col" align="left">Variant games</th><th scope="col" align="right">This week</th><th scope="col" align="right">Last week</th><th scope="col" align="right">Change</th></tr></thead><tbody>${breakdown.map((entry) => `<tr><th scope="row" align="left" style="font-weight:400;border-top:1px solid #eeece6">${E(entry.label)}</th><td align="right" style="border-top:1px solid #eeece6">${number(entry.current)}</td><td align="right" style="border-top:1px solid #eeece6">${entry.previous === undefined ? '—' : number(entry.previous)}</td><td align="right" style="border-top:1px solid #eeece6">${E(readoutDelta(entry.current, entry.previous))}</td></tr>`).join('')}</tbody></table>`
+    ? `<h2 style="font-size:17px;margin:24px 0 10px">Where the change came from</h2>${breakdownTable('Variant games', breakdown)}`
     : '';
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(title)}</title></head><body style="margin:0;background:#eeeae3;color:#34322d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif"><div style="display:none;max-height:0;overflow:hidden">${E(summary)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 8px"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border:1px solid #d8d7d4;border-radius:9px;background:#fff"><tr><td style="padding:24px 16px"><div style="font-size:12px;color:#1f6f5b;font-weight:700">MISTBOARD / ${report.trigger === 'weekly' ? 'WEEKLY REVIEW' : 'OPERATING CHECK'}</div><p style="font-size:12px;color:${muted};line-height:1.6">${E(period)}</p><h1 style="font-size:25px;line-height:1.25;margin:12px 0">${E(title)}</h1><p style="font-size:14px;line-height:1.6">${E(summary)}</p><table role="presentation" width="100%" cellspacing="6" cellpadding="0">${cards.length ? `<tr>${cards.slice(0, 2).join('')}</tr><tr>${cards.slice(2, 4).join('')}</tr>` : ''}</table><h2 style="font-size:17px;margin:24px 0 10px">What needs attention</h2>${attention || '<p style="font-size:14px">No action needed.</p>'}${deploy ? `<div style="margin-top:12px;padding:14px;border:1px solid #dedbd4;border-radius:4px"><strong style="font-size:12px">Release follow-up</strong><p style="font-size:13px;line-height:1.6">${E(deploy)}</p><a href="${E(emailPublicHost)}/ops?tab=operations#deploy-history" style="font-size:13px;color:#1f6f5b">Open deploy history →</a></div>` : ''}${extraActions ? `<p>${extraActions} more ${extraActions === 1 ? 'action' : 'actions'} in the full report.</p>` : ''}${table}${contentHtml}${context.length ? `<h2 style="font-size:17px;margin:24px 0 9px">Other changes</h2><p style="font-size:13px;line-height:1.7">${context.map(E).join('<br>')}</p>` : ''}<p style="font-size:11px;color:${muted};line-height:1.6">UTC days. Database counts include guests and accounts; bot-vs-bot games are excluded. Returning players is not a cohort-retention rate.</p><a href="${E(emailPublicHost)}/ops" style="display:inline-block;margin-top:8px;padding:12px 16px;background:#1f6f5b;color:#fff;border-radius:5px;text-decoration:none;font-size:13px;font-weight:700">Full report and history →</a></td></tr></table></td></tr></table></body></html>`;
+  const playTable = playBreakdown.length
+    ? `<h2 style="font-size:17px;margin:24px 0 10px">Opponent and time control</h2>${breakdownTable('Games', playBreakdown)}${pvpConcentration ? `<p style="font-size:13px;line-height:1.6">${E(pvpConcentration)}</p>` : ''}`
+    : '';
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(title)}</title></head><body style="margin:0;background:#eeeae3;color:#34322d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif"><div style="display:none;max-height:0;overflow:hidden">${E(summary)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 8px"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border:1px solid #d8d7d4;border-radius:9px;background:#fff"><tr><td style="padding:24px 16px"><div style="font-size:12px;color:#1f6f5b;font-weight:700">MISTBOARD / ${report.trigger === 'weekly' ? 'WEEKLY REVIEW' : 'OPERATING CHECK'}</div><p style="font-size:12px;color:${muted};line-height:1.6">${E(period)}</p><h1 style="font-size:25px;line-height:1.25;margin:12px 0">${E(title)}</h1><p style="font-size:14px;line-height:1.6">${E(summary)}</p><table role="presentation" width="100%" cellspacing="6" cellpadding="0">${cards.length ? `<tr>${cards.slice(0, 2).join('')}</tr><tr>${cards.slice(2, 4).join('')}</tr>` : ''}</table><h2 style="font-size:17px;margin:24px 0 10px">What needs attention</h2>${attention || '<p style="font-size:14px">No action needed.</p>'}${deploy ? `<div style="margin-top:12px;padding:14px;border:1px solid #dedbd4;border-radius:4px"><strong style="font-size:12px">Release follow-up</strong><p style="font-size:13px;line-height:1.6">${E(deploy)}</p><a href="${E(emailPublicHost)}/ops?tab=operations#deploy-history" style="font-size:13px;color:#1f6f5b">Open deploy history →</a></div>` : ''}${extraActions ? `<p>${extraActions} more ${extraActions === 1 ? 'action' : 'actions'} in the full report.</p>` : ''}${table}${playTable}${contentHtml}${context.length ? `<h2 style="font-size:17px;margin:24px 0 9px">Other changes</h2><p style="font-size:13px;line-height:1.7">${context.map(E).join('<br>')}</p>` : ''}<p style="font-size:11px;color:${muted};line-height:1.6">UTC days. Database counts include guests and accounts; bot-vs-bot games are excluded. Returning players is not a cohort-retention rate.</p><a href="${E(emailPublicHost)}/ops" style="display:inline-block;margin-top:8px;padding:12px 16px;background:#1f6f5b;color:#fff;border-radius:5px;text-decoration:none;font-size:13px;font-weight:700">Full report and history →</a></td></tr></table></td></tr></table></body></html>`;
   return { text: text.join('\n'), html };
+}
+
+function breakdownTable(heading: string, entries: Metric[]): string {
+  return `<table width="100%" cellspacing="0" cellpadding="7" style="font-size:12px;border-collapse:collapse"><thead><tr><th scope="col" align="left">${E(heading)}</th><th scope="col" align="right">This week</th><th scope="col" align="right">Last week</th><th scope="col" align="right">Change</th></tr></thead><tbody>${entries.map((entry) => `<tr><th scope="row" align="left" style="font-weight:400;border-top:1px solid #eeece6">${E(entry.label)}</th><td align="right" style="border-top:1px solid #eeece6">${number(entry.current)}</td><td align="right" style="border-top:1px solid #eeece6">${entry.previous === undefined ? '—' : number(entry.previous)}</td><td align="right" style="border-top:1px solid #eeece6">${E(readoutDelta(entry.current, entry.previous))}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function variantLabel(id: string): string {

@@ -12,6 +12,7 @@ import {
   type MistboardReadoutDeployDrain,
   type MistboardReadoutFacts,
   type MistboardReadoutKatagoJungle,
+  type MistboardReadoutPlay,
   type MistboardReadoutProduct,
   type MistboardReadoutRuntime,
   readoutPeriods,
@@ -19,6 +20,7 @@ import {
   renderBotTiming,
   renderKatagoJungle,
   renderMistboardReadoutMarkdown,
+  renderPlay,
   renderTrend,
   weeklyPeriodEnd,
 } from './mistboard-readout.js';
@@ -1714,4 +1716,59 @@ test('no double report: a KataGo jungle resignation is told by the KataGo rule o
   const misty = engineFailureActions(both)[0]!;
   assert.match(misty.text, /^jungle: 1 game the bot resigned \(jgl_misty1\)/);
   assert.doesNotMatch(misty.text, /jgl_r1/);
+});
+
+const play: MistboardReadoutPlay = {
+  pvpGames: 277,
+  previousPvpGames: 48,
+  pveGames: 410,
+  previousPveGames: 450,
+  pvpByTimeClass: [
+    { timeClass: 'blitz', count: 200, previous: 30 },
+    { timeClass: 'rapid', count: 65, previous: 18 },
+    { timeClass: 'classical', count: 12, previous: 0 },
+  ],
+  pvpPlayers: 40,
+  previousPvpPlayers: 22,
+  pvpTop5Games: 233,
+};
+
+test('PvP and PvE show with their week over week change, then PvP by time control and its concentration', () => {
+  const markdown = renderMistboardReadoutMarkdown(reportWith(factsWithProduct({ play })));
+  assert.match(
+    markdown,
+    /- Modes: pve 410 \(-40 week over week\), pvp 277 \(\+229 week over week\)/,
+  );
+  assert.match(
+    markdown,
+    /- PvP by time control, change week over week: blitz 200 \(\+170\), rapid 65 \(\+47\), classical 12 \(\+12\)/,
+  );
+  assert.match(
+    markdown,
+    /- PvP players: 40 \(22 the week before\); the top 5 players sit in 233 of 277 PvP games \(84%\)/,
+  );
+});
+
+test('a week with no PvP says so without a concentration share', () => {
+  const lines = renderPlay({
+    ...play,
+    pvpGames: 0,
+    pvpByTimeClass: [{ timeClass: 'blitz', count: 0, previous: 48 }],
+    pvpPlayers: 0,
+    pvpTop5Games: 0,
+  });
+  assert.equal(
+    lines.some((line) => /NaN|top 5/.test(line)),
+    false,
+  );
+  assert.ok(lines.some((line) => line.startsWith('- PvP players: 0 (22 the week before)')));
+});
+
+test('a stored snapshot from before the PvP split renders the old mode line and no play lines', () => {
+  const report = reportWith(emptyFacts);
+  const old = JSON.parse(JSON.stringify(report));
+  assert.equal(old.product.play, undefined);
+  const markdown = renderMistboardReadoutMarkdown(old);
+  assert.match(markdown, /- Modes: pvp 6, pve 2/);
+  assert.doesNotMatch(markdown, /PvP by time control|PvP players|pvp \d+ \(/);
 });

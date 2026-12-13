@@ -24,6 +24,7 @@ import {
   type MistboardReadoutFeedback,
   type MistboardReadoutKatagoJungle,
   type MistboardReadoutMining,
+  type MistboardReadoutPlay,
   type MistboardReadoutProduct,
   type MistboardReadoutRuntime,
   type MistboardReadoutTrendPoint,
@@ -41,6 +42,9 @@ import {
   countedAbortedGame,
   countedHumanGame,
   countedPlayerSeat,
+  countedPvpGame,
+  GAME_TIME_CLASSES,
+  gameTimeClass,
   liveClockGame,
   pveBotGameEnded,
 } from './persistence-counted-games.js';
@@ -95,6 +99,8 @@ type Queryable = Pick<pg.Pool, 'query'>;
 const COUNTED_GAME = countedHumanGame('g');
 const COUNTED_ABORTED = countedAbortedGame('g');
 const COUNTED_SEAT = countedPlayerSeat('p');
+const COUNTED_PVP = countedPvpGame('g');
+const GAME_TIME_CLASS = gameTimeClass('g');
 
 // Is the weekly for the last completed Monday-to-Monday UTC week stored? Matched
 // on the period, not the key, so a weekly stored under the pre-2026-12-02 ISO
@@ -577,7 +583,7 @@ async function collectLoginEmailDelivery(db: Queryable, now: Date) {
 
 async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadoutProduct> {
   const { periodStart, periodEnd, previousPeriodStart } = readoutPeriods(now);
-  const [counts, modes, variants, players, guestSignInConversion] = await Promise.all([
+  const [counts, modes, variants, players, guestSignInConversion, play] = await Promise.all([
     db.query<{
       accounts_created: number;
       previous_accounts_created: number;
@@ -619,6 +625,7 @@ async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadou
     ),
     collectPlayers(db, { periodStart, periodEnd, previousPeriodStart }),
     getWeeklyGuestSignIns({ now, weeks: 6 }, db),
+    collectPlay(db, { periodStart, periodEnd, previousPeriodStart }),
   ]);
   const row = counts.rows[0];
   return {
@@ -631,6 +638,85 @@ async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadou
     abortedGames: row?.aborted_games ?? 0,
     ...players,
     guestSignInConversion,
+    play,
+  };
+}
+
+// Counted games by opponent, PvP by the clock's speed class, and how
+// concentrated PvP is, this period and the one before (2026-12-13). Every
+// count is a counted game (countedHumanGame), so the two modes add up to the
+// headline; players are countedPlayerSeat, as in collectPlayers.
+export async function collectPlay(
+  db: Queryable,
+  period: { periodStart: Date; periodEnd: Date; previousPeriodStart: Date },
+): Promise<MistboardReadoutPlay> {
+  const [modes, classes, concentration] = await Promise.all([
+    db.query<{
+      pvp: number;
+      previous_pvp: number;
+      pve: number;
+      previous_pve: number;
+    }>(
+      `SELECT
+         count(*) FILTER (WHERE g.mode = 'pvp' AND g.ended_at >= $1)::int AS pvp,
+         count(*) FILTER (WHERE g.mode = 'pvp' AND g.ended_at < $1)::int AS previous_pvp,
+         count(*) FILTER (WHERE g.mode = 'pve' AND g.ended_at >= $1)::int AS pve,
+         count(*) FILTER (WHERE g.mode = 'pve' AND g.ended_at < $1)::int AS previous_pve
+       FROM games g
+       WHERE ${COUNTED_GAME} AND g.ended_at >= $3 AND g.ended_at < $2`,
+      [period.periodStart, period.periodEnd, period.previousPeriodStart],
+    ),
+    db.query<{ time_class: string; count: number; previous: number }>(
+      `SELECT ${GAME_TIME_CLASS} AS time_class,
+         count(*) FILTER (WHERE g.ended_at >= $1)::int AS count,
+         count(*) FILTER (WHERE g.ended_at < $1)::int AS previous
+       FROM games g
+       WHERE ${COUNTED_PVP} AND g.ended_at >= $3 AND g.ended_at < $2
+       GROUP BY 1`,
+      [period.periodStart, period.periodEnd, period.previousPeriodStart],
+    ),
+    db.query<{ pvp_players: number; previous_pvp_players: number; top5_games: number }>(
+      `WITH seats AS (
+         SELECT g.room_id, g.ended_at >= $1 AS current, p.subject_type, p.subject_id
+         FROM games g
+         JOIN game_participants p ON p.game_id = g.room_id
+         WHERE ${COUNTED_PVP} AND ${COUNTED_SEAT}
+           AND g.ended_at >= $3 AND g.ended_at < $2
+       ), top5 AS (
+         SELECT subject_type, subject_id
+         FROM seats WHERE current
+         GROUP BY subject_type, subject_id
+         ORDER BY count(DISTINCT room_id) DESC, subject_type, subject_id
+         LIMIT 5
+       )
+       SELECT
+         (SELECT count(DISTINCT (subject_type, subject_id)) FROM seats WHERE current)::int
+           AS pvp_players,
+         (SELECT count(DISTINCT (subject_type, subject_id)) FROM seats WHERE NOT current)::int
+           AS previous_pvp_players,
+         (SELECT count(DISTINCT s.room_id) FROM seats s
+            JOIN top5 t ON t.subject_type = s.subject_type AND t.subject_id = s.subject_id
+            WHERE s.current)::int AS top5_games`,
+      [period.periodStart, period.periodEnd, period.previousPeriodStart],
+    ),
+  ]);
+  const mode = modes.rows[0];
+  const byClass = new Map(classes.rows.map((entry) => [entry.time_class, entry]));
+  const spread = concentration.rows[0];
+  return {
+    pvpGames: mode?.pvp ?? 0,
+    previousPvpGames: mode?.previous_pvp ?? 0,
+    pveGames: mode?.pve ?? 0,
+    previousPveGames: mode?.previous_pve ?? 0,
+    pvpByTimeClass: GAME_TIME_CLASSES.flatMap((timeClass) => {
+      const entry = byClass.get(timeClass);
+      return entry && (entry.count > 0 || entry.previous > 0)
+        ? [{ timeClass, count: entry.count, previous: entry.previous }]
+        : [];
+    }),
+    pvpPlayers: spread?.pvp_players ?? 0,
+    previousPvpPlayers: spread?.previous_pvp_players ?? 0,
+    pvpTop5Games: spread?.top5_games ?? 0,
   };
 }
 
