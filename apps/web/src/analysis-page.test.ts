@@ -436,12 +436,12 @@ describe('analysis variant dropdown', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('the analysis list fills two columns top to bottom; the editor list keeps one', () => {
+  it('the analysis and editor lists fill two columns top to bottom', () => {
     const { picker, list, rows } = mountPicker('xiangqi');
     expect(picker.classList.contains('analysis-variant-picker--columns')).toBe(true);
     expect(list.style.getPropertyValue('--picker-rows')).toBe(String(Math.ceil(rows.length / 2)));
     const editor = buildVariantPicker('xiangqi', '/editor');
-    expect(editor.classList.contains('analysis-variant-picker--columns')).toBe(false);
+    expect(editor.classList.contains('analysis-variant-picker--columns')).toBe(true);
   });
 
   it('ArrowRight and ArrowLeft cross columns in the two-column list', () => {
@@ -459,13 +459,13 @@ describe('analysis variant dropdown', () => {
     expect(document.activeElement).toBe(rows[0]);
   });
 
-  it('the editor list ignores ArrowRight', () => {
+  it('ArrowRight crosses columns in the editor list too', () => {
     const editor = buildVariantPicker('xiangqi', '/editor');
     document.body.append(editor);
     const rows = [...editor.querySelectorAll<HTMLAnchorElement>('[role="option"]')];
     editor.querySelector<HTMLButtonElement>('.analysis-variant-picker__button')!.click();
     key(rows[0]!, 'ArrowRight');
-    expect(document.activeElement).toBe(rows[0]);
+    expect(document.activeElement).toBe(rows[Math.ceil(rows.length / 2)]);
   });
 
   it('hovering a row moves the one highlight to it', () => {

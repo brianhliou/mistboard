@@ -113,10 +113,10 @@ export function buildVariantPicker(
   return variantPickerDropdown({
     current,
     label: t(basePath === '/editor' ? 'editor.variantPicker' : 'analysis.variantPicker'),
-    // The analysis list (13 boards and more for an admin) opens as two
-    // columns so it fits a laptop screen without a scroll of its own. The
-    // editor's list keeps one column until it is decided there.
-    columns: basePath === '/analysis' ? 2 : 1,
+    // The list (13 boards and more for an admin) opens as two columns so it
+    // fits a laptop screen without a scroll of its own, on /analysis and
+    // /editor alike.
+    columns: 2,
     // A Chinese reader stays on the zh URL of the board they pick (every
     // launched analysis board with zh pages has one; the rest fall back to
     // English).
