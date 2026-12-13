@@ -151,7 +151,7 @@ export async function guardFFQBanqiHttpRead(
       plyCount: game.plyCount,
       startedAt: game.startedAt,
       endedAt: game.endedAt,
-      rated: false,
+      rated: game.rated === true,
     },
   });
   return true;

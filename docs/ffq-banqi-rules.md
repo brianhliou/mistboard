@@ -24,7 +24,7 @@ offers an admin-only **friend** setup, via the standard play picker or
 `/?play=friend&gameSpecId=ffq-banqi&side=red`. The admin hint only controls that
 entry's appearance; server authorization owns access. A cold room load needs
 no stored hint. Bot and lobby setups exclude FFQ, and its fixed seats say
-Red/Black. Ratings, correspondence and studies exclude FFQ; there is no public
+Red/Black. Since 2026-12-12 FFQ is rated in its own pool, live and by correspondence. Studies exclude FFQ; there is no public
 listing, rules page, watch channel, analysis, embed, export or review route.
 Live and finished games use the same masked room client.
 

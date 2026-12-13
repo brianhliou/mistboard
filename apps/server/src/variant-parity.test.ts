@@ -68,7 +68,17 @@ const surfaces = {
     // Fog Chess's registration is correspondence-only, lobby:null. Its live
     // lobby is the legacy route in routes/lobby.ts, not a tenant capability.
     const expected = spec.rated === true && spec.id !== 'dark-chess';
-    const actual = tenants.some((t) => t.gameSpecId === spec.id && t.lobby?.supportsRated);
+    // Fanfanqi's lobby is a getter that is null while its kill switch is off;
+    // the capability is read with the switch on, as in production.
+    const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+    process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
+    let actual: boolean;
+    try {
+      actual = tenants.some((t) => t.gameSpecId === spec.id && t.lobby?.supportsRated === true);
+    } finally {
+      if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+      else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
+    }
     assert.equal(actual, expected, `${spec.id}: lobby supportsRated`);
   },
   GAME_VARIANTS_BY_RATING_POOL: (spec: Declaration) => {

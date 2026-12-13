@@ -239,12 +239,10 @@ describe('profile rail', () => {
         rating('jieqi', 2),
         rating('banqi', 0),
       ],
-      activity: [{ variant: 'ffq-banqi', totalGamesPlayed: 23, wins: 12, draws: 3, losses: 8 }],
     });
     expect(rows(built.rail).map((row) => row.dataset.entry)).toEqual([
       'xiangqi',
       'crazyhouse_xiangqi',
-      'ffq-banqi',
       'fog',
       'jieqi',
       'puzzles',

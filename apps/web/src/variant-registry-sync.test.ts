@@ -131,7 +131,7 @@ describe('FFQ banqi launch preparation', () => {
     expect(server?.reviewRouteBase).toBe('/ffq-banqi/game');
   });
 
-  it('keeps the live lobby casual and follows admission in hidden and launched states', () => {
+  it('offers a rated live lobby (2026-12-12) and follows admission in hidden and launched states', () => {
     const spec = maybeGameSpecForId(FFQ_BANQI_SPEC_ID)!;
     const original = spec.publicSurface;
     const web = webVariantTenants().find((tenant) => tenant.gameSpecId === FFQ_BANQI_SPEC_ID)!;
@@ -145,7 +145,7 @@ describe('FFQ banqi launch preparation', () => {
           vi.stubEnv('VITE_FFQ_BANQI_ENABLED', flag);
           vi.stubEnv('MISTBOARD_FFQ_BANQI_ENABLED', flag);
           expect(web.enabled()).toBe(flag === 'true');
-          expect(web.landing?.capabilities.supportsRated).toBe(false);
+          expect(web.landing?.capabilities.supportsRated).toBe(true);
           expect(server.lobby !== null).toBe(surface === 'casual' && flag === 'true');
           if (server.lobby) {
             expect(server.lobby.supportsRated).toBe(web.landing?.capabilities.supportsRated);
@@ -257,15 +257,21 @@ describe('web tenant registry <-> server tenant registry parity', () => {
     // decides whether one is honoured. Fortress Xiangqi was rated on the server
     // and casual on the web, so nobody could reach its pool; the reverse gives a
     // Rated toggle whose every seek the lobby refuses (501).
-    for (const tenant of webTenants) {
-      if (!tenant.landing) continue;
-      const serverRated = serverTenants
-        .filter((registration) => registration.gameSpecId === tenant.gameSpecId)
-        .some((registration) => registration.lobby?.supportsRated === true);
-      expect(
-        tenant.landing.capabilities.supportsRated,
-        `${tenant.gameSpecId}: web supportsRated disagrees with the server lobby.supportsRated`,
-      ).toBe(serverRated);
+    // Fanfanqi's server lobby exists only while its flag is on; read it there.
+    vi.stubEnv('MISTBOARD_FFQ_BANQI_ENABLED', 'true');
+    try {
+      for (const tenant of webTenants) {
+        if (!tenant.landing) continue;
+        const serverRated = serverTenants
+          .filter((registration) => registration.gameSpecId === tenant.gameSpecId)
+          .some((registration) => registration.lobby?.supportsRated === true);
+        expect(
+          tenant.landing.capabilities.supportsRated,
+          `${tenant.gameSpecId}: web supportsRated disagrees with the server lobby.supportsRated`,
+        ).toBe(serverRated);
+      }
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

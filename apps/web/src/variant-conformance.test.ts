@@ -37,6 +37,7 @@ import { EMBED_ANALYSIS_VARIANTS, embedAnalysisVariant } from './embed/embed-ana
 import { scoreChartSeatNames } from './embed/embed-score-chart.js';
 import { embedScoreSeatColors } from './embed/embed-score-seat-colors.js';
 import { CHAPTER_EMBED_VARIANTS } from './embed/embed-study-page.js';
+import { ffqBanqiEnabled } from './feature-flags.js';
 import { isFlipSeatVariant, seatInkForVariant } from './flip-seat-ink.js';
 import {
   firstMoverColorName,
@@ -814,17 +815,20 @@ describe('FFQ banqi canonical web metadata', () => {
     expect(embedRendererKindForVariant('ffq-banqi')).toBeNull();
   });
 
-  it('supports casual play, rules, the analysis board and board editor and observed study embeds without ratings, correspondence or game embeds', () => {
+  it('supports rated play, rules, the analysis board and board editor and observed study embeds without open correspondence or game embeds', () => {
     const id = 'ffq-banqi';
-    // It has a marker, like the hidden Three Kingdoms playtest; no listing below uses it.
     expect(variantMiniIdForGameSpec(id)).toBe(id);
-    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
+    // Rated in its own pool since 2026-12-12: a VARIANTS row, on the ladders and
+    // profiles while the spec is public and its flag is on.
+    expect(VARIANTS.map((variant) => variant.gameSpecId)).toContain(id);
+    const ratedOpen = isPublicGameSpec(id) && ffqBanqiEnabled();
     expect((LANDING_BOT_GAME_SPEC_IDS as readonly string[]).includes(id)).toBe(
       isPublicGameSpec(id) && maybeGameSpecForId(id)?.runtimeStatus === 'live',
     );
+    // Correspondence stays tenant-gated, off the open list.
     expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS as readonly string[]).not.toContain(id);
-    expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
-    expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(leaderboardVariants.map((variant) => variant.gameSpecId).includes(id)).toBe(ratedOpen);
+    expect(profileRatingVariants.map((variant) => variant.gameSpecId).includes(id)).toBe(ratedOpen);
     // Registered channel identity is available before the server lists it.
     expect(WATCH_CHANNEL_MINI_IDS[id]).toBe(id);
     // The analysis board (#1300) and the board editor (#1372) carry the deal in the link.

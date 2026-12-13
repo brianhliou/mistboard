@@ -305,9 +305,10 @@ test('chinese checkers listing: no activity row, and a public rating pool', () =
     ['chinese_checkers'],
     'planted: a hidden spec makes the pool private',
   );
-  // The Games tab activity parameter narrows to FFQ banqi only; it never lifts one.
+  // No variant uses the Games tab activity parameter since Fanfanqi was rated
+  // (2026-12-12); it never lifts one.
   assert.equal(profileActivityVariantParam(CHINESE_CHECKERS_SPEC_ID), null);
-  assert.equal(profileActivityVariantParam(FFQ_BANQI_SPEC_ID), FFQ_BANQI_SPEC_ID);
+  assert.equal(profileActivityVariantParam(FFQ_BANQI_SPEC_ID), null);
   assert.equal(profileActivityVariantParam('xiangqi'), null);
   assert.equal(profileActivityVariantParam(null), null);
 });

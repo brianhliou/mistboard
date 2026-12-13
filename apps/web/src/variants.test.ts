@@ -143,6 +143,8 @@ describe('web variant launch registry', () => {
       [XIANGQI_SPEC_ID, 'xiangqi'],
       [JIEQI_SPEC_ID, 'jieqi'],
       [BANQI_SPEC_ID, 'banqi'],
+      // Rated in its own pool since 2026-12-12; on the grids while its flag is on.
+      ['ffq-banqi', 'ffq-banqi'],
       ['three-kingdoms-banqi', 'three-kingdoms-banqi'],
       [DUCK_XIANGQI_SPEC_ID, 'duck-xiangqi'],
       [CRAZYHOUSE_XIANGQI_SPEC_ID, 'crazyhouse-xiangqi'],

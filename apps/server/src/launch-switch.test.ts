@@ -252,7 +252,7 @@ test('Go 9x9 is launched with a public rating pool, live and correspondence', ()
 // config/product-profile.json is the deploy catalog (dev flags, seed fixtures),
 // a JSON file the .mjs scripts read, so it cannot derive from the switch. A
 // launched playtest spec must be in it; this is the reminder at launch.
-test('Fanfanqi is live and public for casual play, with English rules and no ratings or correspondence', async (t) => {
+test('Fanfanqi is live and public, rated in its own pool (2026-12-12), with English rules and tenant-gated correspondence', async (t) => {
   const game = await import('@mistboard/game');
   const id = game.FFQ_BANQI_SPEC_ID;
   assert.equal(game.gameSpecForId(id).runtimeStatus, 'live');
@@ -262,10 +262,10 @@ test('Fanfanqi is live and public for casual play, with English rules and no rat
   assert.equal(await mayPlayVariant(null, id), true);
   assert.equal(CANONICAL_VARIANT_ORDER[CANONICAL_VARIANT_ORDER.indexOf('banqi') + 1], id);
   assert.equal(articleIsIndexable('fanfanqi'), true);
-  assert.equal(ratingPoolForSpec(id), null);
+  assert.equal(ratingPoolForSpec(id), 'ffq_banqi');
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), false);
   assert.equal(CORRESPONDENCE_ALLOWLISTED_SPEC_IDS.includes(id), false);
-  assert.equal(isCorrespondenceRatedSpec(id), false);
+  assert.equal(isCorrespondenceRatedSpec(id), true);
   const profile = JSON.parse(
     readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), '../../../config/product-profile.json'),

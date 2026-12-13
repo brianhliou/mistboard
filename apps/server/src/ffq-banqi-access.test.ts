@@ -363,12 +363,20 @@ for (const { surface, flag } of launches) {
           );
         }
       }
-      for (const surface of [{ rated: true }]) {
-        const result = await post('/api/rooms', { gameSpecId: 'ffq-banqi', ...surface }, headers());
-        assert.equal(result.status, admitted ? 501 : 404);
+      // Rated since 2026-12-12, on the public lobby only: there a rated PvP
+      // request meets the shared rated gate (off here); a hidden spec has no
+      // lobby, so rated stays an unsupported surface even for an admin.
+      for (const extra of [{ rated: true }]) {
+        const result = await post('/api/rooms', { gameSpecId: 'ffq-banqi', ...extra }, headers());
+        const ratedOffered = admitted && surface !== 'hidden';
+        assert.equal(result.status, !admitted ? 404 : ratedOffered ? 403 : 501);
         assert.equal(
           result.body.error,
-          admitted ? 'ffq_banqi_unsupported_surface' : 'ffq_banqi_disabled',
+          !admitted
+            ? 'ffq_banqi_disabled'
+            : ratedOffered
+              ? 'rated_disabled'
+              : 'ffq_banqi_unsupported_surface',
         );
       }
       // Policy applies before seat assignment, observer snapshots or persisted setup reads.

@@ -71,6 +71,7 @@ export const GAME_VARIANTS_BY_RATING_POOL = {
   xiangqi_mahjong: ['xiangqi-mahjong'],
   chinese_checkers: ['chinese-checkers'],
   go: ['go'],
+  ffq_banqi: ['ffq-banqi'],
 } as const satisfies Record<RatingVariant, readonly string[]>;
 
 const sqlString = (value: string): string => {
@@ -153,7 +154,9 @@ export type ProfilePuzzleRating = {
 
 // Activity is separate from rating pools: casual-only variants cannot become
 // ladder or champion candidates just because their games appear on profiles.
-export type ProfileActivitySpecId = typeof FFQ_BANQI_SPEC_ID;
+// Empty since Fanfanqi got its pool (2026-12-12); the next public casual-only
+// variant names its spec id here.
+export type ProfileActivitySpecId = never;
 
 export type ProfileVariantActivity = {
   variant: ProfileActivitySpecId;
@@ -163,12 +166,13 @@ export type ProfileVariantActivity = {
   losses: number;
 };
 
-// The casual-only variants a profile counts as activity rows: FFQ banqi once
-// public. It has no rating pool, so it reaches no ladder or crown through this
-// list. Chinese checkers left it when it got a rating pool (#1232): its games
-// count on the rating rail (RATING_POOL_FROM_GAME_SQL), which keeps the pool
-// off every profile while the spec is hidden (isPublicRatingPool).
-export const PROFILE_ACTIVITY_SPEC_IDS: readonly ProfileActivitySpecId[] = [FFQ_BANQI_SPEC_ID];
+// The casual-only variants a profile counts as activity rows; none today. A
+// variant here has no rating pool, so it reaches no ladder or crown through
+// this list. Chinese checkers (#1232) and Fanfanqi (2026-12-12) left it when
+// they got rating pools: their games, casual ones included, count on the
+// rating rail (RATING_POOL_FROM_GAME_SQL), which keeps a pool off every
+// profile while its spec is hidden (isPublicRatingPool).
+export const PROFILE_ACTIVITY_SPEC_IDS: readonly ProfileActivitySpecId[] = [];
 
 export function isProfileActivitySpecId(value: unknown): value is ProfileActivitySpecId {
   return PROFILE_ACTIVITY_SPEC_IDS.some((id) => id === value);

@@ -21,7 +21,7 @@ export function isFFQBanqiGame(game: {
 }
 
 // Play admission follows publicSurface; admins may test while it is hidden.
-// The runtime flag remains a kill switch for live and casual correspondence.
+// The runtime flag remains a kill switch for live and correspondence play.
 export function ffqBanqiAdmits(accountUser: Pick<UserAccount, 'accountRole'> | null): boolean {
   return (
     ffqBanqiEnabled() &&
@@ -31,7 +31,8 @@ export function ffqBanqiAdmits(accountUser: Pick<UserAccount, 'accountRole'> | n
 }
 
 // Insider reads stay flag + admin only, independently of play admission.
-// Decided 2026-11-15 (#994): casual correspondence follows ffqBanqiAdmits.
+// Decided 2026-11-15 (#994): correspondence follows ffqBanqiAdmits (rated as
+// well as casual since 2026-12-12).
 export function ffqBanqiInsider(accountUser: Pick<UserAccount, 'accountRole'> | null): boolean {
   return ffqBanqiEnabled() && accountUser?.accountRole === 'admin';
 }
