@@ -26,5 +26,5 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   seen server-status sessions sgf showcase slug snapshot staff start stats status storm
   streak stripe studies study subscribe summary tablebase target threads three-kingdoms-banqi
   timeout titles topics translate unread-count unsubscribe users variant-order verify
-  washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(/\s+/),
+  viewer-country washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(/\s+/),
 );
