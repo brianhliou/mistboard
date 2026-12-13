@@ -4,7 +4,7 @@ import { prependTitleBadge } from './player-titles.js';
 import { buildSiteBox } from './site-box.js';
 import { fitRowsToBody } from './site-box-fit.js';
 import { localizedStudyName } from './study-i18n.js';
-import { buildStudyThumbnail, type StudyPreviewBoard } from './study-thumbnails.js';
+import type { StudyPreviewBoard } from './study-thumbnails.js';
 import { leaderboardVariants } from './variants.js';
 import './hover-grammar.css';
 import './landing-community-widgets.css';
@@ -82,22 +82,35 @@ function buildStudyWidget(options: StudyWidgetOptions): HTMLElement {
 
 async function hydrateStudies(body: HTMLElement): Promise<void> {
   try {
-    const response = await fetch(`/api/studies/public?limit=${landingStudiesFetchCount}`, {
-      headers: { accept: 'application/json' },
-    });
+    // The thumbnail module loads with the list, after mount: its Go and Chinese
+    // checkers boards draw on those variants' rules, which the home page's
+    // critical path must not carry (#1404, home-critical-path.mjs).
+    const [response, { buildStudyThumbnail }] = await Promise.all([
+      fetch(`/api/studies/public?limit=${landingStudiesFetchCount}`, {
+        headers: { accept: 'application/json' },
+      }),
+      import('./study-thumbnails.js'),
+    ]);
     if (!response.ok) throw new Error(`public_studies_failed_${response.status}`);
     const { studies } = (await response.json()) as { studies: PublicStudy[] };
     if (studies.length === 0) {
       body.replaceChildren(statusRow(t('home.noPublicStudies')));
       return;
     }
-    fitRowsToBody(body, studies.map(studyRow), studiesFillClass);
+    fitRowsToBody(
+      body,
+      studies.map((study) => studyRow(study, buildStudyThumbnail)),
+      studiesFillClass,
+    );
   } catch {
     body.replaceChildren(statusRow(t('home.studiesUnavailable')));
   }
 }
 
-function studyRow(study: PublicStudy): HTMLElement {
+function studyRow(
+  study: PublicStudy,
+  buildStudyThumbnail: typeof import('./study-thumbnails.js').buildStudyThumbnail,
+): HTMLElement {
   const row = document.createElement('a');
   row.className = 'site-box-row landing-study-row hover-row';
   row.href = `/study/${encodeURIComponent(study.id)}`;
