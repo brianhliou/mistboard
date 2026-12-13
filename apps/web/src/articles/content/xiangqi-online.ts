@@ -140,6 +140,7 @@ export const xiangqiOnlineArticle: Article = {
   showSummaryOnPage: false,
   // Draft until Brian signs off the English; then date it into a free
   // Tuesday, Wednesday or Friday and flip to published.
+  pinned: 1,
   status: 'published',
   publishedAt: '2026-12-16',
   readNext: ['pikafish', 'xiangqi-endgames', 'jieqi-platform'],

@@ -382,10 +382,10 @@ describe('blog index Featured row', () => {
   it('features the four evergreen posts on the real blog, in order', () => {
     const index = buildArticlesIndex(undefined, 'mistboard');
     expect(featuredSlugs(index)).toEqual([
+      '/blog/xiangqi-online',
       '/blog/xiangqi-world-championship',
       '/blog/xiangqi-champions',
       '/blog/pikafish',
-      '/blog/lai-ly-huynh',
     ]);
     expect(
       buildArticlesIndex(undefined, 'community').querySelector('.articles-featured'),

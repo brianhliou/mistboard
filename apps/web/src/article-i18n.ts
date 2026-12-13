@@ -4266,6 +4266,7 @@ const ZH_HANS: Record<string, string> = {
   Tiger: '虎',
   'Play on Mistboard': '在 Mistboard 上对弈',
   'Play vs computer': '对战电脑',
+  'Guide to playing online': '在线下棋指南',
   // Machine-drafted like the rest of this dictionary (see the note at the top
   // of TRANSLATED_ARTICLE_SLUGS); not native-reviewed.
   'Every xiangqi champion since 1956': '1956年以来的每一位全国象棋冠军',
@@ -14407,6 +14408,7 @@ const ZH_HANT: Record<string, string> = {
     'MistyBanqi 是你在 Mistboard 上對弈[暗棋](/rules/banqi)時面對的電腦。它是一個經典引擎：向前搜尋，用手寫評估為局面打分，沒有神經網路，而且開源。它能贏過大多數人，但也有幾個需要坦白說明的盲點，其中最值得了解的是：它會把已經完全贏定的棋下成和棋。',
   'Play on Mistboard': '在 Mistboard 上對弈',
   'Play vs computer': '對戰電腦',
+  'Guide to playing online': '線上下棋指南',
   'Every xiangqi champion since 1956': '1956年以來的每一位全國象棋冠軍',
   'Find an opponent': '尋找對手',
   'When an animal takes an enemy of the same rank, both leave the board. No account needed.':
