@@ -80,7 +80,8 @@ describe('captured piece styles', () => {
       css,
       ':root[data-effective-theme="dark"] .captures-strip .captures-piece > piece.black',
     );
-    expect(dark).toContain('filter: drop-shadow(0 0 0.6px rgba(236, 232, 222, 0.95))');
+    expect(dark).toContain('filter: drop-shadow(1px 0 0 rgba(236, 232, 222, 0.95))');
+    expect(dark).toContain('drop-shadow(0 -1px 0 rgba(236, 232, 222, 0.95))');
     expect(dark).not.toContain('border-radius');
     expect(dark).not.toContain('background-color');
     expect(dark).not.toContain('box-shadow');

@@ -407,12 +407,14 @@
   margin-left: calc(var(--capture-piece-size) * -0.72);
 }
 
-/* A black piece on the dark theme gets a thin light rim from two stacked
-   drop-shadows on the sprite, so its silhouette reads against the dark rail
-   and stacked repeats stay apart. */
+/* A black piece on the dark theme gets a crisp 1px light outline from four
+   unblurred drop-shadows on the sprite, so its silhouette reads against the
+   dark rail and stacked repeats stay countable (a blurred rim let three
+   overlapped pawns merge into one shape). */
 :root[data-effective-theme="dark"] .captures-strip .captures-piece > piece.black {
-  filter: drop-shadow(0 0 0.6px rgba(236, 232, 222, 0.95))
-    drop-shadow(0 0 1.2px rgba(236, 232, 222, 0.45));
+  filter: drop-shadow(1px 0 0 rgba(236, 232, 222, 0.95))
+    drop-shadow(-1px 0 0 rgba(236, 232, 222, 0.95)) drop-shadow(0 1px 0 rgba(236, 232, 222, 0.95))
+    drop-shadow(0 -1px 0 rgba(236, 232, 222, 0.95));
 }
 
 /* On the light theme two stacked black silhouettes would merge into one blob;
