@@ -5,7 +5,6 @@
 import './profile-summary-card.css';
 import type { RatingVariant } from '@mistboard/game';
 import { type BotPlayTarget, bindBotPlayControl } from './bot-play.js';
-import { openChallengeDialog } from './challenge-dialog.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { buildFlairIconIfSet } from './flair.js';
 import { localizedBotName, variantDisplayLabel } from './game-display.js';
@@ -574,7 +573,10 @@ function renderActions(
     challenge.type = 'button';
     challenge.className = 'profile-summary-card-action';
     challenge.textContent = t('challenge.button', {}, locale);
-    challenge.addEventListener('click', () => openChallengeDialog({ handle, locale }));
+    // Loaded on the click, so the hover card does not carry the setup sheet.
+    challenge.addEventListener('click', () => {
+      void import('./challenge-dialog.js').then((m) => m.openChallengeDialog({ handle, locale }));
+    });
     row.append(challenge);
   }
 

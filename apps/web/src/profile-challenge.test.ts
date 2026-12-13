@@ -64,14 +64,19 @@ describe('profile Challenge', () => {
     expect(challengeButton(strip)).toBeNull();
   });
 
-  it('opens the dialog named for the player and posts a seek targeted at their handle', () => {
+  it('opens the dialog named for the player and posts a seek targeted at their handle', async () => {
     const fetchMock = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     const strip = buildProfileStrip(profile(), {}, 'en');
     challengeButton(strip)?.click();
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
-    expect(dialog?.querySelector('h2')?.textContent).toContain('River Horse');
-    dialog?.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.click();
+    // The dialog module loads on the click.
+    const dialog = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
+      if (!found) throw new Error('no dialog yet');
+      return found;
+    });
+    expect(dialog.querySelector('h2.landing-setup-title')?.textContent).toContain('River Horse');
+    dialog.querySelector<HTMLButtonElement>('.landing-setup-start')?.click();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('/api/correspondence/seeks');

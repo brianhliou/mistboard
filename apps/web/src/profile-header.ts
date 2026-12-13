@@ -2,7 +2,6 @@
 // it, and the side panel (bio, links, location, join date, achievements).
 
 import { BOT_LADDER_FAMILIES, getAchievementLevel } from '@mistboard/game';
-import { openChallengeDialog } from './challenge-dialog.js';
 import { buildProfileChampionships } from './champion-crowns.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { buildFlairIconIfSet } from './flair.js';
@@ -280,7 +279,11 @@ function renderVisitorActions(
       id: 'challenge',
       icon: 'challenge-friend',
       label: t('challenge.button', {}, locale),
-      run: () => void openChallengeDialog({ displayName, handle, locale }),
+      // Loaded on the click: the dialog carries the Play a game setup sheet.
+      run: () =>
+        void import('./challenge-dialog.js').then((m) =>
+          m.openChallengeDialog({ displayName, handle, locale }),
+        ),
     });
   }
   main.push(

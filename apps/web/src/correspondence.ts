@@ -64,23 +64,16 @@ import './correspondence.css';
 import {
   canonicalVariantOrderIndex,
   DAYS_PER_MOVE_OPTIONS,
-  DEFAULT_DAYS_PER_MOVE,
   type GameSpecId,
 } from '@mistboard/game';
 import { trackCorrespondenceSeekPosted } from './analytics.js';
 import { loginHrefForCurrentPage, loginHrefWithReferrer } from './auth-redirect.js';
 import { openChallengeDialog } from './challenge-dialog.js';
 import {
-  type CorrespondenceGameType,
-  rememberCorrespondenceGameType,
-  storedCorrespondenceGameType,
-} from './correspondence-game-type.js';
-import {
   CORRESPONDENCE_NEW_SEEK_PARAM,
   type CorrespondenceGame,
   type CorrespondenceGamesResponse,
   correspondenceInProgress,
-  correspondenceRatedAvailable,
   correspondenceSpecIdsFor,
   deadlineRemainingMs,
   deadlineUrgency,
@@ -142,7 +135,6 @@ import type { DarkXiangqiWireView } from './live-dark-xiangqi.js';
 import { refreshNotifications } from './notification-nav.js';
 import { appendWithNameNode, playerNameEl, profileTargetFor } from './profile-link.js';
 import { profileGameUnavailableTag, profileResultTone } from './profile-ui.js';
-import { isCorrespondenceRatedModeEnabled, onRatedModeChange } from './rated-flag.js';
 import type { ReplayHandle } from './replay.js';
 import {
   accepterColorLabel,
@@ -152,14 +144,16 @@ import {
 } from './seek-accept.js';
 import { buildSeekCard } from './seek-card.js';
 import {
-  buildSetupRowSection,
-  colorOptionButton,
-  landingGameSpecCapabilities,
-  type SetupColorPreference,
-  startOptionButton,
-  updateColorOptionButton,
-  variantCardButton,
-} from './setup-panel-parts.js';
+  buildCorrespondenceTerms,
+  buildOptionGroup,
+  buildSeekSidePicker,
+  buildSeekVariantPicker,
+  buildSetupActions,
+  buildSetupDialog,
+  buildSetupPanel,
+  seekSideLabel,
+} from './setup-dialog.js';
+import { buildSetupRowSection, startOptionButton } from './setup-panel-parts.js';
 import { tagShareUrl } from './share-link-tags.js';
 import { buildLoadingState, buildNav, buildNotice } from './site-shell.js';
 import { renderVariantMarker } from './variant-markers.js';
@@ -771,252 +765,28 @@ function startTicking(ctx: PageContext): void {
 // Start a game
 // ---------------------------------------------------------------------------
 
-// A choice drawn as one of the Play a game panel's option groups (landing-play.css):
-// a bordered track whose picked option is a green tint with a green ring.
-type OptionGroup<T extends string> = {
-  root: HTMLElement;
-  value: () => T;
-  button: (value: T) => HTMLButtonElement | undefined;
-  // Select a value programmatically (no onChange), and disable one option.
-  select: (value: T) => void;
-  setDisabled: (value: T, disabled: boolean) => void;
-};
-
-function buildOptionGroup<T extends string>(
-  className: string,
-  label: string,
-  options: readonly { value: T; button: HTMLButtonElement }[],
-  initial: T,
-  onChange?: (value: T) => void,
-): OptionGroup<T> {
-  const group = document.createElement('div');
-  group.className = className;
-  group.setAttribute('role', 'radiogroup');
-  group.setAttribute('aria-label', label);
-  // As many equal columns as options (the shared rule is two).
-  group.style.gridTemplateColumns = `repeat(${options.length}, minmax(0, 1fr))`;
-  let current = initial;
-  const buttons = new Map<T, HTMLButtonElement>();
-  const paint = (): void => {
-    for (const [value, button] of buttons) {
-      const on = value === current;
-      button.classList.toggle('selected', on);
-      button.setAttribute('aria-checked', String(on));
-    }
-  };
-  for (const { value, button } of options) {
-    button.dataset.value = value;
-    button.addEventListener('click', () => {
-      if (current === value) return;
-      current = value;
-      paint();
-      onChange?.(current);
-    });
-    buttons.set(value, button);
-    group.append(button);
-  }
-  paint();
-  return {
-    root: group,
-    value: () => current,
-    button: (value) => buttons.get(value),
-    select: (value) => {
-      if (!buttons.has(value)) return;
-      current = value;
-      paint();
-    },
-    setDisabled: (value, disabled) => {
-      const button = buttons.get(value);
-      if (button) button.disabled = disabled;
-    },
-  };
-}
-
-// The side a seek asks for, as the piece colour the Play a game side buttons draw.
-function seekSideColor(preference: SeekPreferredColor, gameSpecId: string): SetupColorPreference {
-  if (preference === 'random') return 'random';
-  const capabilities = landingGameSpecCapabilities(gameSpecId as GameSpecId);
-  return preference === 'first' ? capabilities.firstColor : capabilities.secondColor;
-}
-
-function seekSideLabel(preference: SeekPreferredColor, gameSpecId: string): string {
-  if (preference === 'first') return firstMoverColorName(gameSpecId);
-  if (preference === 'second') return secondMoverColorName(gameSpecId);
-  return t('correspondence.sideRandom');
-}
-
-type SeekVariantPicker = { root: HTMLElement; value: () => string };
-
-// The variant, as Play a game picks it: a grid of its tiles, and for a phone one
-// row over a native select (its own picker sheet). Post a seek and Play the host
-// share it.
-function buildSeekVariantPicker(
-  specIds: readonly string[],
-  initial: string,
-  locale: Locale,
-  onChange: (specId: string) => void,
-): SeekVariantPicker {
-  let current = initial;
-  const section = document.createElement('div');
-  section.className = 'correspondence-seek-variant';
-  const grid = document.createElement('div');
-  grid.className = 'landing-variant-grid';
-  grid.setAttribute('role', 'radiogroup');
-  grid.setAttribute('aria-label', t('correspondence.variantLabel'));
-  const cards = new Map<string, HTMLButtonElement>();
-  const row = document.createElement('label');
-  row.className = 'landing-variant-row correspondence-seek-variant-row';
-  const rowThumb = document.createElement('span');
-  rowThumb.className = 'landing-variant-row-thumb';
-  rowThumb.setAttribute('aria-hidden', 'true');
-  const rowName = document.createElement('span');
-  rowName.className = 'landing-variant-row-name';
-  const rowChevron = document.createElement('span');
-  rowChevron.className = 'landing-variant-row-chevron';
-  rowChevron.setAttribute('aria-hidden', 'true');
-  rowChevron.textContent = '›';
-  const select = document.createElement('select');
-  select.className = 'correspondence-seek-variant-select';
-  select.setAttribute('aria-label', t('correspondence.variantLabel'));
-  const paint = (): void => {
-    for (const [specId, card] of cards) {
-      const on = specId === current;
-      card.classList.toggle('selected', on);
-      card.setAttribute('aria-checked', String(on));
-    }
-    const label = variantDisplayLabel(current);
-    rowName.textContent = label;
-    const miniId = variantMiniIdForGameSpec(current as GameSpecId);
-    rowThumb.innerHTML = miniId ? renderVariantMarker(miniId, { size: 100, label }) : '';
-  };
-  const set = (specId: string): void => {
-    if (!specIds.includes(specId) || specId === current) return;
-    current = specId;
-    select.value = specId;
-    paint();
-    onChange(specId);
-  };
-  for (const specId of specIds) {
-    const card = variantCardButton(specId as GameSpecId, variantDisplayLabel(specId), locale);
-    card.addEventListener('click', () => set(specId));
-    cards.set(specId, card);
-    grid.append(card);
-    const option = document.createElement('option');
-    option.value = specId;
-    option.textContent = variantDisplayLabel(specId);
-    select.append(option);
-  }
-  select.value = current;
-  select.addEventListener('change', () => set(select.value));
-  row.append(rowThumb, rowName, rowChevron, select);
-  section.append(grid, row);
-  paint();
-  return { root: section, value: () => current };
-}
-
-// The side, as Play a game asks it: buttons drawing the variant's own pieces,
-// first mover first. relabel() redraws them for a new variant.
-function buildSeekSidePicker(
-  initial: SeekPreferredColor,
-  variant: () => string,
-): OptionGroup<SeekPreferredColor> & { relabel: () => void } {
-  const choices: readonly SeekPreferredColor[] = ['first', 'random', 'second'];
-  const group = buildOptionGroup<SeekPreferredColor>(
-    'landing-start-options three',
-    t('setup.youPlay'),
-    choices.map((value) => ({
-      value,
-      button: colorOptionButton(
-        seekSideColor(value, variant()),
-        seekSideLabel(value, variant()),
-        false,
-      ),
-    })),
-    initial,
-  );
-  const relabel = (): void => {
-    for (const value of choices) {
-      const button = group.button(value);
-      if (!button) continue;
-      updateColorOptionButton(
-        button,
-        seekSideColor(value, variant()),
-        seekSideLabel(value, variant()),
-        variant() as GameSpecId,
-      );
-    }
-  };
-  relabel();
-  return { ...group, relabel };
-}
-
 // The Post a seek form, laid out as the homepage Play a game panel (its open
 // layout): the variant grid, then a row per choice with its label beside it,
 // and one full-width Post button. On a phone the grid is one row naming the
-// variant over a native select, and each label sits above its control.
+// variant over a native select, and each label sits above its control. Its
+// parts are the shared setup dialog's (setup-dialog.ts).
 export function buildStartForm(
   onChanged: () => void,
   prefill: StartFormPrefill | null = null,
   options: { surface?: CorrespondenceSeekSurface } = {},
 ): HTMLElement {
   const locale = currentLocale();
-  const panel = document.createElement('section');
-  panel.className = 'correspondence-panel correspondence-seek landing-setup-dialog--open';
+  const { panel, form } = buildSetupPanel(t('correspondence.startGame'));
   panel.id = 'start';
-  const header = document.createElement('div');
-  header.className = 'landing-setup-header';
-  const heading = document.createElement('h2');
-  heading.className = 'landing-setup-title';
-  heading.textContent = t('correspondence.startGame');
-  header.append(heading);
-  const form = document.createElement('form');
-  form.className = 'correspondence-seek-form';
-  form.noValidate = true;
 
-  // Public specs, plus a playtest variant for an account the menu offers it to,
-  // in the canonical shelf order so the tiles sit where Play a game puts them.
-  const specIds = [...correspondenceSpecIdsFor(webVariantOfferedInMenu)].sort(
-    (a, b) =>
-      canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
-  );
-  let currentVariant = prefill?.gameSpecId ?? specIds[0] ?? 'xiangqi';
-  if (!specIds.includes(currentVariant)) currentVariant = specIds[0] ?? currentVariant;
-  const variant = buildSeekVariantPicker(specIds, currentVariant, locale, (specId) => {
-    currentVariant = specId;
-    side.relabel();
-    syncRated();
+  // Public specs, plus a playtest variant for an account the menu offers it to.
+  const terms = buildCorrespondenceTerms({
+    locale,
+    initialVariant: prefill?.gameSpecId,
+    initialDays: prefill?.daysPerMove,
+    initialSide: prefill?.preferredColor,
+    initialRated: prefill?.rated === true ? true : null,
   });
-
-  // Days per move: bare numbers under a "days per move" hint, as Play a game
-  // shows correspondence.
-  const dayChoices = DAYS_PER_MOVE_OPTIONS.map(String);
-  const initialDays = String(prefill?.daysPerMove ?? DEFAULT_DAYS_PER_MOVE);
-  const days = buildOptionGroup<string>(
-    'landing-time-presets landing-correspondence-presets',
-    t('correspondence.daysPerMoveLabel'),
-    dayChoices.map((value) => ({ value, button: startOptionButton(value, false) })),
-    dayChoices.includes(initialDays) ? initialDays : String(DEFAULT_DAYS_PER_MOVE),
-  );
-
-  // Casual or Rated (2026-10-02). Rated writes the variant's own correspondence rating,
-  // never a live one. Offered only where correspondenceRatedAvailable says so; anywhere
-  // else Rated is shown disabled and the seek posts casual. It opens on the player's
-  // last pick, Casual until they make one (correspondence-game-type.ts).
-  let wantedGameType: CorrespondenceGameType =
-    prefill?.rated === true ? 'rated' : storedCorrespondenceGameType();
-  const rated = buildOptionGroup<CorrespondenceGameType>(
-    'landing-start-options',
-    t('setup.gameType'),
-    [
-      { value: 'casual', button: startOptionButton(t('play.casual'), false) },
-      { value: 'rated', button: startOptionButton(t('play.rated'), false) },
-    ],
-    wantedGameType,
-    (value) => {
-      wantedGameType = value;
-      rememberCorrespondenceGameType(value);
-    },
-  );
 
   // Anyone or A link. A challenge to one player starts from that player's
   // profile (its Challenge button, challenge-dialog.ts), not from a typed
@@ -1035,49 +805,15 @@ export function buildStartForm(
     'public',
     () => syncKind(),
   );
+  const opponentRow = buildSetupRowSection(
+    'opponent',
+    t('correspondence.opponentLabel'),
+    kind.root,
+    () => t(kindLabels[kind.value()]),
+  );
 
-  const side = buildSeekSidePicker(prefill?.preferredColor ?? 'random', () => currentVariant);
-
-  const rows = {
-    variant: buildSetupRowSection('variant', t('correspondence.variantLabel'), variant.root, () =>
-      variantDisplayLabel(currentVariant),
-    ),
-    opponent: buildSetupRowSection('opponent', t('correspondence.opponentLabel'), kind.root, () =>
-      t(kindLabels[kind.value()]),
-    ),
-    days: buildSetupRowSection('time', t('setup.timeControl'), days.root, () => days.value(), {
-      hint: t('setup.dayUnits'),
-    }),
-    side: buildSetupRowSection('side', t('setup.youPlay'), side.root, () =>
-      seekSideLabel(side.value(), currentVariant),
-    ),
-    gameType: buildSetupRowSection('gameType', t('setup.gameType'), rated.root, () =>
-      t(rated.value() === 'rated' ? 'play.rated' : 'play.casual'),
-    ),
-  };
-  rows.variant.wrapper.hidden = specIds.length < 2;
-
-  const syncRated = (): void => {
-    // The whole row is absent while rated correspondence is held (flag off).
-    rows.gameType.wrapper.hidden = !isCorrespondenceRatedModeEnabled();
-    const available = correspondenceRatedAvailable(
-      currentVariant,
-      isCorrespondenceRatedModeEnabled(),
-    );
-    rated.setDisabled('rated', !available);
-    rated.select(available ? wantedGameType : 'casual');
-  };
-
-  syncRated();
-  onRatedModeChange(syncRated);
-
-  const submit = document.createElement('button');
-  submit.type = 'submit';
-  submit.className = 'landing-setup-start';
-  const status = document.createElement('p');
-  status.className = 'correspondence-form-status';
-  status.setAttribute('role', 'status');
-  status.hidden = true;
+  const actions = buildSetupActions(t('correspondence.postSeek'));
+  const { submit, status, showStatus } = actions;
 
   const submits: Record<StartFormSeekKind, I18nKey> = {
     link: 'correspondence.createLink',
@@ -1090,23 +826,17 @@ export function buildStartForm(
   };
   syncKind();
 
-  const showStatus = (text: string, isError: boolean): void => {
-    status.textContent = text;
-    status.classList.toggle('is-error', isError);
-    status.hidden = false;
-  };
-
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const seekKind = kind.value();
+    const currentVariant = terms.variant();
+    const daysPerMove = terms.daysPerMove();
     const request = seekRequestBody({
-      daysPerMove: Number(days.value()),
+      daysPerMove,
       gameSpecId: currentVariant,
       kind: seekKind,
-      preferredColor: side.value(),
-      rated:
-        rated.value() === 'rated' &&
-        correspondenceRatedAvailable(currentVariant, isCorrespondenceRatedModeEnabled()),
+      preferredColor: terms.side(),
+      rated: terms.rated(),
     });
     if (!request.ok) return;
     submit.disabled = true;
@@ -1135,7 +865,7 @@ export function buildStartForm(
         }
         if (res.status === 201) {
           trackCorrespondenceSeekPosted({
-            daysPerMove: Number(days.value()),
+            daysPerMove,
             gameSpecId: currentVariant,
             kind: seekKind,
             surface: options.surface ?? 'correspondence',
@@ -1160,17 +890,13 @@ export function buildStartForm(
   const accordion = document.createElement('div');
   accordion.className = 'landing-setup-accordion';
   accordion.append(
-    rows.variant.wrapper,
-    rows.opponent.wrapper,
-    rows.days.wrapper,
-    rows.side.wrapper,
-    rows.gameType.wrapper,
+    terms.rows.variant.wrapper,
+    opponentRow.wrapper,
+    terms.rows.days.wrapper,
+    terms.rows.side.wrapper,
+    terms.rows.gameType.wrapper,
   );
-  const actions = document.createElement('div');
-  actions.className = 'landing-setup-actions';
-  actions.append(submit, status);
-  form.append(accordion, actions);
-  panel.append(header, form);
+  form.append(accordion, actions.root);
   return panel;
 }
 
@@ -1274,21 +1000,16 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     return panel;
   }
 
-  const status = document.createElement('p');
-  status.className = 'correspondence-form-status';
-  status.setAttribute('role', 'status');
-  status.hidden = true;
-  const showStatus = (text: string, isError: boolean): void => {
-    status.textContent = text;
-    status.classList.toggle('is-error', isError);
-    status.hidden = false;
-  };
   if (specIds.length === 0) return panel;
 
-  // The form is Post a seek's (the Play a game panel's rows, tiles and side
-  // pieces), with the opponent and the days already set by the host.
+  // The form is the shared setup dialog's (setup-dialog.ts: the Play a game
+  // panel's rows, tiles and side pieces), with the opponent and the days
+  // already set by the host.
   panel.classList.add('correspondence-seek', 'landing-setup-dialog--open');
   intro.classList.add('landing-setup-header');
+  heading.classList.add('landing-setup-title');
+  const actions = buildSetupActions(t('correspondence.hostPlay', { name }));
+  const { submit, status, showStatus } = actions;
   const form = document.createElement('form');
   form.className = 'correspondence-seek-form';
   form.noValidate = true;
@@ -1317,10 +1038,6 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     ),
   };
   rows.variant.wrapper.hidden = specIds.length < 2;
-  const submit = document.createElement('button');
-  submit.type = 'submit';
-  submit.className = 'landing-setup-start';
-  submit.textContent = t('correspondence.hostPlay', { name });
   if (info.canPlay === false) {
     submit.disabled = true;
     showStatus(hostRefusalText(info.reason ?? undefined, info, undefined), false);
@@ -1366,8 +1083,6 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   const accordion = document.createElement('div');
   accordion.className = 'landing-setup-accordion';
   accordion.append(rows.variant.wrapper, rows.days.wrapper, rows.side.wrapper);
-  const actions = document.createElement('div');
-  actions.className = 'landing-setup-actions';
   // A casual game with the host: the pace and the reminder email, not "Miss one
   // and you lose" (a miss still loses; the deadline email warns first).
   const deadline = buildCorrespondenceDeadlineNotice(info.daysPerMove);
@@ -1375,8 +1090,8 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     info.daysPerMove === 1 ? 'correspondence.hostDeadlineDay' : 'correspondence.hostDeadline',
     { days: info.daysPerMove },
   );
-  actions.append(deadline, submit, status);
-  form.append(accordion, actions);
+  actions.root.prepend(deadline);
+  form.append(accordion, actions.root);
   panel.append(form);
   return panel;
 }
@@ -2162,7 +1877,6 @@ export function buildSeekLauncher(
     body: t('correspondence.seekTileBody'),
     buttonLabel: t('correspondence.seekTileButton'),
     panel: startForm,
-    dialogClass: 'correspondence-dialog--setup',
     onOpen: () => {
       if (formStatus) formStatus.hidden = true;
     },
@@ -2178,8 +1892,6 @@ function buildLauncher(opts: {
   photo?: boolean;
   disabled?: boolean;
   onOpen?: () => void;
-  /** An extra class on the dialog, for a panel with its own layout. */
-  dialogClass?: string;
 }): Launcher {
   const tile = document.createElement('section');
   tile.className = 'correspondence-panel correspondence-launcher';
@@ -2199,32 +1911,13 @@ function buildLauncher(opts: {
   button.disabled = opts.disabled === true;
 
   // The dialog lives inside the tile, so it goes when the page re-renders, and
-  // closing it keeps the form's choices for the next open.
-  const dialog = document.createElement('dialog');
-  dialog.className = opts.dialogClass
-    ? `correspondence-dialog ${opts.dialogClass}`
-    : 'correspondence-dialog';
-  const closeButton = document.createElement('button');
-  closeButton.type = 'button';
-  closeButton.className = 'correspondence-dialog-close';
-  closeButton.setAttribute('aria-label', t('correspondence.dialogClose'));
-  closeButton.textContent = '\u00d7';
-  const close = (): void => {
-    if (dialog.open) dialog.close();
-  };
-  closeButton.addEventListener('click', close);
-  // The dialog has no padding of its own, so a click on it is a click on the backdrop.
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) close();
-  });
-  dialog.append(closeButton, opts.panel);
-
+  // closing it keeps the form's choices for the next open. Its frame is the
+  // shared setup dialog's (setup-dialog.ts), as the profile's Challenge uses.
+  const setup = buildSetupDialog(opts.panel);
+  const { dialog, close } = setup;
   const open = (): void => {
     opts.onOpen?.();
-    if (dialog.open) return;
-    // showModal is missing in some test environments; an open dialog still shows the form.
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
+    setup.open();
   };
   button.addEventListener('click', open);
   tile.append(text, button, dialog);
@@ -2248,7 +1941,6 @@ export function buildHostLauncher(
     buttonLabel: t('correspondence.hostTileButton'),
     panel: buildHostCard(info, { preselect: options.preselect }),
     photo: true,
-    dialogClass: 'correspondence-dialog--setup',
     disabled: info.isHost === true || info.canPlay === false,
   });
 }

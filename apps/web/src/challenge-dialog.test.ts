@@ -4,6 +4,22 @@ import { openChallengeDialog } from './challenge-dialog.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedAdmin } from './signed-in-state.js';
 
+// The challenge dialog is the shared setup dialog (setup-dialog.ts): the
+// variant tiles (and the phone's native select under one row), then the days,
+// the side and Casual or Rated as option groups, and one Send button.
+const dialogEl = (): HTMLDialogElement | null =>
+  document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
+const variantSelect = (dialog: Element): HTMLSelectElement =>
+  dialog.querySelector<HTMLSelectElement>('select.correspondence-seek-variant-select')!;
+const ratingRow = (dialog: Element): HTMLElement =>
+  dialog.querySelector<HTMLElement>('[data-setup-section="gameType"]')!;
+const ratingOption = (dialog: Element, value: 'casual' | 'rated'): HTMLButtonElement =>
+  ratingRow(dialog).querySelector<HTMLButtonElement>(`button[data-value="${value}"]`)!;
+const pickedRating = (dialog: Element): string | undefined =>
+  ratingRow(dialog).querySelector<HTMLButtonElement>('button[aria-checked="true"]')?.dataset.value;
+const send = (dialog: Element): HTMLButtonElement =>
+  dialog.querySelector<HTMLButtonElement>('.landing-setup-start')!;
+
 describe('openChallengeDialog', () => {
   // Casual/Rated is remembered in browser storage; start each test from no pick.
   beforeEach(() => {
@@ -18,19 +34,36 @@ describe('openChallengeDialog', () => {
     vi.unstubAllEnvs();
   });
 
-  it('renders a directed-challenge modal with variant + day + color selects and the target name', () => {
+  it('renders the shared setup dialog with the variant tiles, the rows and the target name', () => {
     openChallengeDialog({ handle: 'alice' });
-    const dialog = document.querySelector('dialog[data-challenge-dialog]');
+    const dialog = dialogEl();
     expect(dialog).not.toBeNull();
-    // Variant, days, casual/rated, color — the variant select is hidden when only one spec
-    // is eligible but is still in the DOM.
-    expect(dialog?.querySelectorAll('select')).toHaveLength(4);
-    expect(dialog?.textContent).toContain('alice');
-    const variant = dialog?.querySelector<HTMLSelectElement>('select[aria-label="Game"]');
-    expect([...variant!.options].map((option) => option.value)).toEqual([
-      ...CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
-    ]);
-    expect(variant?.value).toBe('xiangqi');
+    // The same frame and panel as Post a seek and Play the host.
+    expect(dialog?.classList.contains('correspondence-dialog--setup')).toBe(true);
+    expect(
+      dialog?.querySelector('.landing-setup-dialog--open h2.landing-setup-title')?.textContent,
+    ).toContain('alice');
+    const rows = [...dialog!.querySelectorAll<HTMLElement>('[data-setup-section]')].map(
+      (row) => row.dataset.setupSection,
+    );
+    expect(rows).toEqual(['variant', 'time', 'side', 'gameType']);
+    // The variant grid's tiles and the phone select list the same variants.
+    const select = variantSelect(dialog!);
+    expect([...select.options].map((option) => option.value).sort()).toEqual(
+      [...CORRESPONDENCE_ELIGIBLE_SPEC_IDS].sort(),
+    );
+    expect(
+      dialog!.querySelectorAll(
+        '.landing-variant-grid [role="radio"], .landing-variant-grid button',
+      ),
+    ).not.toHaveLength(0);
+    expect(select.value).toBe('xiangqi');
+    // One accent button and a quiet Cancel, which closes the dialog.
+    expect(send(dialog!).textContent).toBe('Send challenge');
+    const cancel = dialog!.querySelector<HTMLButtonElement>('.setup-dialog-cancel')!;
+    expect(cancel.hidden).toBe(false);
+    cancel.click();
+    expect(dialogEl()).toBeNull();
   });
 
   it('offers Fanfanqi to non-admin live players and always sends it casual', () => {
@@ -40,33 +73,35 @@ describe('openChallengeDialog', () => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     openChallengeDialog({ handle: 'alice' });
-    const dialog = document.querySelector('dialog[data-challenge-dialog]')!;
-    const variant = dialog.querySelector<HTMLSelectElement>('select[aria-label="Game"]')!;
+    const dialog = dialogEl()!;
+    const variant = variantSelect(dialog);
     expect([...variant.options].map((option) => option.value)).toContain('ffq-banqi');
     variant.value = 'ffq-banqi';
     variant.dispatchEvent(new Event('change'));
     expect(variant.value).toBe('ffq-banqi');
-    const rating = dialog.querySelector<HTMLSelectElement>('select[aria-label="Rating"]')!;
-    expect(rating.value).toBe('casual');
-    expect(rating.querySelector<HTMLOptionElement>('option[value="rated"]')?.disabled).toBe(true);
-    dialog.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.click();
+    expect(pickedRating(dialog)).toBe('casual');
+    expect(ratingOption(dialog, 'rated').disabled).toBe(true);
+    send(dialog).click();
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(body).toMatchObject({ targetHandle: 'alice', gameSpecId: 'ffq-banqi' });
     expect(body.rated).not.toBe(true);
   });
 
   it('posts a directed challenge addressed by target handle on send', () => {
-    // Never resolves: the request body is set synchronously at the fetch call, so we
-    // can assert it without triggering the navigation-on-success branch.
+    // Never resolves: the request body is set synchronously at the fetch call.
     const fetchMock = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
 
     openChallengeDialog({ handle: 'bob' });
-    const dialog = document.querySelector('dialog[data-challenge-dialog]');
-    const send = [...(dialog?.querySelectorAll('button') ?? [])].find(
-      (b) => b.textContent === 'Send challenge',
-    );
-    send?.click();
+    const dialog = dialogEl()!;
+    // A tap on a tile and an option group picks what is sent.
+    dialog
+      .querySelector<HTMLButtonElement>('[data-setup-section="side"] button[data-value="first"]')
+      ?.click();
+    dialog
+      .querySelector<HTMLButtonElement>('[data-setup-section="time"] button[data-value="7"]')
+      ?.click();
+    send(dialog).click();
 
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0];
@@ -80,8 +115,8 @@ describe('openChallengeDialog', () => {
     expect(body.targetHandle).toBe('bob');
     // The canonical first correspondence variant is the default.
     expect(body.gameSpecId).toBe('xiangqi');
-    expect(typeof body.daysPerMove).toBe('number');
-    expect(['random', 'first', 'second']).toContain(body.preferredColor);
+    expect(body.daysPerMove).toBe(7);
+    expect(body.preferredColor).toBe('first');
     // Casual by default: no rated field at all.
     expect('rated' in body).toBe(false);
   });
@@ -91,47 +126,41 @@ describe('openChallengeDialog', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     openChallengeDialog({ handle });
-    const dialog = document.querySelector('dialog[data-challenge-dialog]');
-    dialog?.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.click();
+    const dialog = dialogEl()!;
+    send(dialog).click();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(dialog?.querySelector<HTMLElement>('.challenge-dialog-error')?.hidden).toBe(false);
-    expect(dialog?.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.disabled).toBe(
-      false,
-    );
+    const status = dialog.querySelector<HTMLElement>('.correspondence-form-status')!;
+    expect(status.hidden).toBe(false);
+    expect(status.classList.contains('is-error')).toBe(true);
+    expect(send(dialog).disabled).toBe(false);
   });
 
   it('sends rated only when Rated is picked for a variant that can be rated', () => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     const open = () => {
+      for (const d of document.querySelectorAll('dialog[data-challenge-dialog]')) d.remove();
       openChallengeDialog({ handle: 'kim' });
-      const dialog = document.querySelector('dialog[data-challenge-dialog]');
-      const rated = dialog?.querySelector<HTMLSelectElement>('select[aria-label="Rating"]');
-      return { dialog, rated };
+      return dialogEl()!;
     };
 
-    // Rated correspondence held (the default): the control is absent and the body casual.
+    // Rated correspondence held (the default): the row is absent and the body casual.
     const off = open();
-    expect(off.rated?.hidden).toBe(true);
-    expect(off.rated?.options[1]?.disabled).toBe(true);
-    off.dialog?.remove();
+    expect(ratingRow(off).hidden).toBe(true);
+    expect(ratingOption(off, 'rated').disabled).toBe(true);
     // Live rated on alone does not bring it back.
     setRatedModeEnabled(true);
-    const liveOnly = open();
-    expect(liveOnly.rated?.hidden).toBe(true);
-    liveOnly.dialog?.remove();
+    expect(ratingRow(open()).hidden).toBe(true);
 
     setRatedModeEnabled(true, true);
     const on = open();
-    expect(on.rated?.hidden).toBe(false);
-    expect(on.rated?.options[1]?.disabled).toBe(false);
+    expect(ratingRow(on).hidden).toBe(false);
+    expect(ratingOption(on, 'rated').disabled).toBe(false);
     // Casual until the player picks Rated (decided 2026-11-12).
-    expect(on.rated?.value).toBe('casual');
-    on.rated!.value = 'rated';
-    [...(on.dialog?.querySelectorAll('button') ?? [])]
-      .find((b) => b.textContent === 'Send challenge')
-      ?.click();
+    expect(pickedRating(on)).toBe('casual');
+    ratingOption(on, 'rated').click();
+    send(on).click();
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string) as { rated?: boolean };
     expect(body.rated).toBe(true);
   });
@@ -145,19 +174,14 @@ describe('openChallengeDialog', () => {
     const open = () => {
       for (const d of document.querySelectorAll('dialog[data-challenge-dialog]')) d.remove();
       openChallengeDialog({ handle: 'kim' });
-      return document.querySelector<HTMLSelectElement>(
-        'dialog[data-challenge-dialog] select[aria-label="Rating"]',
-      )!;
+      return dialogEl()!;
     };
     const first = open();
-    expect(first.value).toBe('casual');
-    first.value = 'rated';
-    first.dispatchEvent(new Event('change'));
-    expect(open().value).toBe('rated');
-    const back = open();
-    back.value = 'casual';
-    back.dispatchEvent(new Event('change'));
-    expect(open().value).toBe('casual');
+    expect(pickedRating(first)).toBe('casual');
+    ratingOption(first, 'rated').click();
+    expect(pickedRating(open())).toBe('rated');
+    ratingOption(dialogEl()!, 'casual').click();
+    expect(pickedRating(open())).toBe('casual');
   });
 });
 

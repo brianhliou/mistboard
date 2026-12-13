@@ -50,7 +50,7 @@ describe('first move owed message', () => {
       if (surface === 'challenge dialog') {
         openChallengeDialog({ handle: 'friend' });
         root = document.querySelector<HTMLElement>('dialog[data-challenge-dialog]')!;
-        root.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click();
+        root.querySelector<HTMLButtonElement>('.landing-setup-start')!.click();
       } else if (surface === 'start form') {
         root = buildStartForm(() => {});
         document.body.append(root);
