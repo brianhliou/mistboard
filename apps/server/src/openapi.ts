@@ -583,6 +583,10 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                     createdAt: { type: 'string', format: 'date-time' },
                     isMine: { type: 'boolean' },
                     isHostStanding: { type: 'boolean' },
+                    unavailableReason: {
+                      type: 'string',
+                      enum: ['player_limit_reached', 'host_full', 'host_spec_active'],
+                    },
                   },
                 },
               },

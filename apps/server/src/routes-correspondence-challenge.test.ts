@@ -164,6 +164,13 @@ test('openSeekPayload: an anonymous reader owns nothing on the public board', ()
   const standing = openSeekPayload({ ...seek, isHostStanding: true }, 'user_a');
   assert.equal(standing.isHostStanding, true);
   assert.equal(standing.isMine, true);
+  assert.equal('unavailableReason' in standing, false);
+  // A standing seek this viewer cannot take keeps its reason on the wire.
+  const greyed = openSeekPayload(
+    { ...seek, isHostStanding: true, unavailableReason: 'host_full' },
+    'user_b',
+  );
+  assert.equal(greyed.unavailableReason, 'host_full');
 });
 
 // #527: a dead seek link says what happened, but only to someone who may know.

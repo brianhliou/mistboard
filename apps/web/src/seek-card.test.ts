@@ -235,6 +235,83 @@ describe('buildSeekCard', () => {
     expect(badge?.getAttribute('href')).toBe('/about');
   });
 
+  it('greys a standing host seek this player cannot take: no way in, Accept disabled, the reason on the card', () => {
+    const cases: Array<[SeekCardSeek['unavailableReason'], string]> = [
+      [
+        'player_limit_reached',
+        'You already have 2 games going with brianhliou. Finish one to start another.',
+      ],
+      ['host_full', 'brianhliou has 30 games going, the most at once. Try again in a few days.'],
+      [
+        'host_spec_active',
+        'You already have an active Xiangqi game with brianhliou. Finish it to start another.',
+      ],
+    ];
+    for (const [unavailableReason, text] of cases) {
+      let accepted = 0;
+      const action = accept();
+      action.addEventListener('click', () => {
+        accepted += 1;
+      });
+      const card = buildSeekCard(
+        {
+          id: 'host-standing:xiangqi',
+          gameSpecId: 'xiangqi',
+          daysPerMove: 2,
+          creatorName: 'brianhliou',
+          creatorHandle: 'brianhliou',
+          isHostStanding: true,
+          unavailableReason,
+        },
+        { action, color: 'random', href: '/challenge/host-standing%3Axiangqi' },
+      );
+      document.body.append(card);
+      expect(card.classList.contains('is-unavailable')).toBe(true);
+      expect(card.getAttribute('aria-disabled')).toBe('true');
+      // No card-wide link, and the caller's live Accept is not on the card.
+      expect(card.querySelector('.current-game-open')).toBeNull();
+      expect(card.contains(action)).toBe(false);
+      const button = card.querySelector<HTMLButtonElement>('.current-game-seek-slot button');
+      expect(button?.disabled).toBe(true);
+      expect(button?.getAttribute('aria-disabled')).toBe('true');
+      expect(button?.textContent).toBe('Accept');
+      // The reason is text on the card, not a tooltip.
+      expect(card.querySelector('.current-game-seek-unavailable')?.textContent).toBe(text);
+      expect(button?.title ?? '').toBe('');
+      expect(card.textContent).not.toContain('Brian H. Liou');
+      // A click anywhere on it goes nowhere: not the name link, not the card.
+      let reachedPage = 0;
+      const onPage = () => {
+        reachedPage += 1;
+      };
+      document.addEventListener('click', onPage);
+      for (const target of [
+        card,
+        card.querySelector('a.current-game-seat-name'),
+        card.querySelector('.current-game-board'),
+      ]) {
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        target?.dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(true);
+      }
+      document.removeEventListener('click', onPage);
+      expect(reachedPage).toBe(0);
+      expect(accepted).toBe(0);
+      card.remove();
+    }
+  });
+
+  it('leaves a seek with no reason as it was: Accept live, the card link in place', () => {
+    const card = buildSeekCard(
+      { ...seek, isHostStanding: true },
+      { action: accept(), href: '/challenge/x' },
+    );
+    expect(card.classList.contains('is-unavailable')).toBe(false);
+    expect(card.hasAttribute('aria-disabled')).toBe(false);
+    expect(card.querySelector('.current-game-open')).not.toBeNull();
+    expect(card.querySelector('.current-game-seek-unavailable')).toBeNull();
+  });
+
   it('puts the time on a line of its own under the variant, keeping the terms one sentence', () => {
     const card = buildSeekCard(
       { ...seek, gameSpecId: 'three-kingdoms-banqi', rated: true },

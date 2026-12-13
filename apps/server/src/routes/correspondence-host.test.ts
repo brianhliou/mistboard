@@ -236,8 +236,16 @@ test('per-player cap: two games with the host refuse a third in a free variant, 
   });
   assert.equal(calls.posts.length, 0);
 
-  // The standing seeks hide for that player and refuse the accept view.
-  assert.deepEqual(await listHostStandingSeeks(me, deps), []);
+  // The standing seeks stay listed for that player, greyed with the player limit
+  // (it outranks the variants already going), and the accept view refuses.
+  const listed = await listHostStandingSeeks(me, deps);
+  assert.deepEqual(
+    listed.map((s) => [s.gameSpecId, s.unavailableReason]),
+    [
+      ['xiangqi', 'player_limit_reached'],
+      ['jieqi', 'player_limit_reached'],
+    ],
+  );
   const view = await viewHostStandingSeekResult(me, 'xiangqi', deps);
   assert.equal(view.body.canAccept, false);
   assert.equal(view.body.hostPlayerLimit, true);
@@ -401,16 +409,23 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
     isHostStanding: true,
   });
 
-  // Signed-in non-host viewer excludes specs already active against the host.
+  // Signed-in non-host viewer keeps a spec already active against the host,
+  // greyed with host_spec_active; the others carry no reason.
   const playerHarness = harness({
     specIds: () => enabledSpecs,
     counts: { total: 4, withPlayer: 1, activeSpecsWithPlayer: ['dark-chess'] },
   });
   const playerSeeks = await listHostStandingSeeks(me, playerHarness.deps, now);
   assert.deepEqual(
-    playerSeeks.map((s) => s.gameSpecId),
-    ['xiangqi', 'jieqi', 'go'],
+    playerSeeks.map((s) => [s.gameSpecId, s.unavailableReason]),
+    [
+      ['xiangqi', undefined],
+      ['jieqi', undefined],
+      ['dark-chess', 'host_spec_active'],
+      ['go', undefined],
+    ],
   );
+  assert.ok(!('unavailableReason' in (playerSeeks[0] ?? {})));
 
   // Host self-view gets all enabled standing specs with creatorUserId === host.id.
   const hostSeeks = await listHostStandingSeeks(brian, playerHarness.deps, now);
@@ -419,15 +434,40 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
     ['xiangqi', 'jieqi', 'dark-chess', 'go'],
   );
   assert.ok(hostSeeks.every((s) => s.creatorUserId === brian.id && s.isHostStanding === true));
+  assert.ok(hostSeeks.every((s) => s.unavailableReason === undefined));
 
-  // Host at the total cap hides standing seeks for everyone.
+  // Host at the total cap: signed-out viewers and the host see none; a signed-in
+  // player sees every seek greyed with host_full, which outranks a variant already
+  // going but not the player limit.
   const fullHarness = harness({
     specIds: () => enabledSpecs,
-    counts: { total: HOST_MAX_ACTIVE_GAMES, withPlayer: 0, activeSpecsWithPlayer: [] },
+    counts: { total: HOST_MAX_ACTIVE_GAMES, withPlayer: 1, activeSpecsWithPlayer: ['jieqi'] },
   });
   assert.deepEqual(await listHostStandingSeeks(null, fullHarness.deps, now), []);
-  assert.deepEqual(await listHostStandingSeeks(me, fullHarness.deps, now), []);
   assert.deepEqual(await listHostStandingSeeks(brian, fullHarness.deps, now), []);
+  const fullSeeks = await listHostStandingSeeks(me, fullHarness.deps, now);
+  assert.deepEqual(
+    fullSeeks.map((s) => [s.gameSpecId, s.unavailableReason]),
+    [
+      ['xiangqi', 'host_full'],
+      ['jieqi', 'host_full'],
+      ['dark-chess', 'host_full'],
+      ['go', 'host_full'],
+    ],
+  );
+  const fullAndCapped = harness({
+    specIds: () => enabledSpecs,
+    counts: {
+      total: HOST_MAX_ACTIVE_GAMES,
+      withPlayer: HOST_MAX_GAMES_PER_PLAYER,
+      activeSpecsWithPlayer: ['jieqi', 'go'],
+    },
+  });
+  assert.ok(
+    (await listHostStandingSeeks(me, fullAndCapped.deps, now)).every(
+      (s) => s.unavailableReason === 'player_limit_reached',
+    ),
+  );
 });
 
 test('viewHostStandingSeekResult & anonymousHostStandingPreview reflect eligibility and caps', async () => {

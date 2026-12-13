@@ -51,6 +51,7 @@ import {
   startHostGame,
 } from './correspondence-host.js';
 import {
+  availableSeeksFirst,
   correspondenceRatedAvailable,
   isCorrespondenceSpecFor,
   type SeekPreferredColor,
@@ -94,7 +95,12 @@ import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
 import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
 import { postThroughRestart, postWithBrowserIdentity } from './room-create-retry.js';
 import { onRuntimeEngineRostersChanged } from './runtime-engine-rosters.js';
-import { buildCorrespondenceListDeadlineNotice, buildSeekAcceptAction } from './seek-accept.js';
+import {
+  buildCorrespondenceListDeadlineNotice,
+  buildSeekAcceptAction,
+  isSeekAvailable,
+  seekUnavailableText,
+} from './seek-accept.js';
 import {
   buildSetupRowSection,
   colorOptionButton,
@@ -1384,8 +1390,11 @@ export function buildCorrespondenceSeekBoard(
       return;
     }
     corrHead.hidden = false;
-    for (const seek of feed.seeks) corrRows.append(corrSeekRow(seek, locale, options));
-    if (feed.seeks.some((seek) => !seek.isMine)) {
+    // Greyed standing host seeks follow the ones this player can take.
+    for (const seek of availableSeeksFirst(feed.seeks)) {
+      corrRows.append(corrSeekRow(seek, locale, options));
+    }
+    if (feed.seeks.some((seek) => !seek.isMine && isSeekAvailable(seek))) {
       corrRows.append(buildCorrespondenceListDeadlineNotice(locale));
     }
     corrRows.append(correspondenceListFooter(locale));
@@ -1573,6 +1582,8 @@ export type LobbyCorrespondenceSeek = {
   isMine: boolean;
   rated?: boolean;
   isHostStanding?: boolean;
+  // A standing host seek this player cannot take: listed, greyed, never counted.
+  unavailableReason?: 'player_limit_reached' | 'host_full' | 'host_spec_active';
   // The poster's side; the play panel's seek cards turn the board to it.
   preferredColor?: 'first' | 'second' | 'random';
 };
@@ -1620,11 +1631,35 @@ export function corrSeekRow(
   const pace = daysPerMoveLabel(seek.daysPerMove, locale);
   // Rated reads on the pace cell, the way the live rows pair pace and mode.
   time.textContent = seek.rated === true ? `${pace} · ${t('play.rated', {}, locale)}` : pace;
+  const unavailable = seekUnavailableText(seek, locale);
   if (seek.isMine) {
     const mine = document.createElement('span');
     mine.className = 'landing-lobby-join is-mine';
     mine.textContent = t('lobby.yours', {}, locale);
     row.append(who, game, time, mine);
+  } else if (unavailable) {
+    // A standing host seek this player cannot take: Join disabled, the row
+    // inert, and the reason written under it.
+    row.classList.add('is-unavailable');
+    row.setAttribute('aria-disabled', 'true');
+    row.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+    const join = document.createElement('button');
+    join.type = 'button';
+    join.className = 'landing-lobby-join is-unavailable';
+    join.disabled = true;
+    join.setAttribute('aria-disabled', 'true');
+    join.textContent = t('play.join', {}, locale);
+    const reason = document.createElement('span');
+    reason.className = 'landing-lobby-td landing-lobby-unavailable';
+    reason.textContent = unavailable;
+    row.append(who, game, time, join, reason);
   } else {
     // Join accepts in place and lands in the room (seek-accept.ts); signed out
     // it signs in and comes back to the seek's /challenge page.

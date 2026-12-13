@@ -70,6 +70,7 @@ import { trackCorrespondenceSeekPosted } from './analytics.js';
 import { loginHrefForCurrentPage, loginHrefWithReferrer } from './auth-redirect.js';
 import { openChallengeDialog } from './challenge-dialog.js';
 import {
+  availableSeekCount,
   CORRESPONDENCE_NEW_SEEK_PARAM,
   type CorrespondenceGame,
   type CorrespondenceGamesResponse,
@@ -1182,9 +1183,11 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     host.append(grid);
     return;
   }
+  // Greyed standing host seeks are shown but not counted.
+  const available = availableSeekCount(seeks);
   const section = buildSection(
     t('correspondence.openSeeks'),
-    feed.status === 'ok' ? seeks.length : null,
+    feed.status === 'ok' ? available : null,
   );
   host.replaceChildren(...section.childNodes);
   if (feed.status !== 'ok') {
@@ -1194,14 +1197,15 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     host.append(line);
     return;
   }
-  if (seeks.length === 0) {
+  if (available === 0) {
     const line = document.createElement('p');
     line.className = 'correspondence-panel correspondence-quiet-panel';
     line.textContent = ctx.signedIn
       ? t('correspondence.noOpenSeeks')
       : t('correspondence.noOpenSeeksSignedOut');
     host.append(line);
-    return;
+    // Seeks this player cannot take still show, greyed, under the empty line.
+    if (seeks.length === 0) return;
   }
   // Each seek is a game card at its starting position (seek-card.ts), the
   // same frame as the games in progress, rather than a text row.
@@ -2034,7 +2038,7 @@ function buildSignedOut(
     soon.className = 'correspondence-panel correspondence-quiet-panel';
     soon.textContent = t('lobby.corrComingSoon');
     shell.append(soon);
-  } else if (seeks.length > 0) {
+  } else if (availableSeekCount(seeks) > 0) {
     const seekHost = document.createElement('section');
     seekHost.className = 'correspondence-section correspondence-showcase-seeks';
     renderOpenSeeks(ctx, seekHost, seeksFeed);
