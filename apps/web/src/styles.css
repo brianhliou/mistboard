@@ -384,12 +384,46 @@
   pointer-events: none;
 }
 
+/* Captured chess pieces stand bare: no disc and no count badge. Repeats of a
+   role overlap as a stack (capture-render.ts), each one sliding under the
+   next and leaving about a third of a piece showing, enough to count it; a
+   run of four or more (pawns) packs tighter so a full haul stays on one line
+   of the rail. */
+.captures-strip .captures-row:has(> .captures-stack) {
+  gap: 2px;
+}
+
+.captures-stack {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.captures-stack > .captures-piece + .captures-piece {
+  margin-left: calc(var(--capture-piece-size) * -0.64);
+}
+
+.captures-stack:has(> .captures-piece:nth-child(4)) > .captures-piece + .captures-piece {
+  margin-left: calc(var(--capture-piece-size) * -0.72);
+}
+
+/* A black piece on the dark theme gets a thin light rim from two stacked
+   drop-shadows on the sprite, so its silhouette reads against the dark rail
+   and stacked repeats stay apart. */
 :root[data-effective-theme="dark"] .captures-strip .captures-piece > piece.black {
-  border-radius: 50%;
-  background-color: rgba(238, 243, 235, 0.88);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.62),
-    0 1px 4px rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 0 0.6px rgba(236, 232, 222, 0.95))
+    drop-shadow(0 0 1.2px rgba(236, 232, 222, 0.45));
+}
+
+/* On the light theme two stacked black silhouettes would merge into one blob;
+   a 1px page-coloured edge on the leading side of each repeat keeps them
+   apart. */
+:root:not([data-effective-theme="dark"])
+  .captures-stack
+  > .captures-piece
+  + .captures-piece
+  > piece.black {
+  filter: drop-shadow(-1px 0 0 rgba(255, 255, 255, 0.92));
 }
 
 .captures-count-badge {
