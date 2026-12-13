@@ -1,5 +1,6 @@
 import {
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   canonicalVariantOrderIndex,
   compactPaceLabel,
   DARK_CHESS_SPEC_ID,
@@ -10,6 +11,7 @@ import {
   FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   isPublicGameSpec,
   JIEQI_SPEC_ID,
@@ -18,7 +20,6 @@ import {
   THREE_KINGDOMS_BANQI_SPEC_ID,
   TIME_CONTROLS,
   type TimeControlId,
-  XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
 } from '@mistboard/game';
 import { track } from './analytics.js';
@@ -338,18 +339,19 @@ export function orderPanelSpecs(specs: readonly string[]): string[] {
  *  keeps one height; every other game is one click away under All games. */
 export const HOME_GAME_ROWS = 8;
 
-/** The computer tab's default rows, in order (decided 2026-12-11). An id the
- *  build does not offer (unlaunched, gated, no bot) is skipped and the next
- *  offered game fills its row. */
+/** The computer tab's default rows, in order (decided 2026-12-13, from new
+ *  players per game over the four weeks before; Go and Chinese checkers as the
+ *  newest launches). An id the build does not offer (unlaunched, gated, no bot)
+ *  is skipped and the next offered game fills its row. */
 export const HOME_DEFAULT_ROW_SPECS: readonly GameSpecId[] = [
   JIEQI_SPEC_ID,
   XIANGQI_SPEC_ID,
-  BANQI_SPEC_ID,
   GOMOKU_SPEC_ID,
+  GO_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   JUNGLE_SPEC_ID,
-  THREE_KINGDOMS_BANQI_SPEC_ID,
+  BANQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
-  XIANGQI_MAHJONG_SPEC_ID,
 ];
 
 /** The games the computer tab lists, top first: the ones this browser played
