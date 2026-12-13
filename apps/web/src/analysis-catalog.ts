@@ -19,7 +19,8 @@
 // (#1300) is admin-only although the game is public: xmjAnalysisOffered(), and
 // ADMIN_ONLY_ANALYSIS_VARIANT_IDS keeps it off the zh URLs, the prerender and
 // the sitemap. Chinese Checkers' route and picker additionally require
-// chineseCheckersEnabled(), its kill switch since launch (#1232).
+// chineseCheckersEnabled(), its kill switch since launch (#1232), and Go's
+// goOffered() (#1231).
 
 import {
   type GameSpecId,
@@ -40,6 +41,7 @@ export type AnalysisVariantId =
   | 'jieqi'
   | 'dark-xiangqi'
   | 'dark-chess'
+  | 'go'
   | 'gomoku'
   | 'xiangqi-mahjong'
   | 'chinese-checkers'
@@ -75,6 +77,7 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('jungle-flip'),
   entry('chinese-checkers'),
   entry('xiangqi-mahjong'),
+  entry('go'),
   entry('gomoku'),
   // Retired 2026-10-11, off the canonical order so at the tail: kept so
   // /analysis/<slug> still opens a board for a finished game's position.

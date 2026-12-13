@@ -51,6 +51,7 @@ export const EDITOR_VARIANT_IDS = [
   'jungle',
   'jungle-flip',
   'chinese-checkers',
+  'go',
   'gomoku',
   // Retired 2026-10-11: at the tail, matching the analysis catalog.
   'fortress-xiangqi',

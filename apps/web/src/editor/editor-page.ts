@@ -29,6 +29,7 @@ import { attachBoardResizeGrip, restoreBoardScale } from '../board-resize.js';
 import { chineseCheckersEnabled } from '../feature-flags.js';
 import { ffqBanqiOffered } from '../ffq-banqi-access.js';
 import { variantDisplayLabel } from '../game-display.js';
+import { goOffered } from '../go-access.js';
 import { gomokuOffered } from '../gomoku-access.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { currentLocale } from '../i18n/locale.js';
@@ -112,7 +113,8 @@ export function mountEditorPage(
   if (
     (variant === 'gomoku' && !gomokuOffered()) ||
     (variant === 'ffq-banqi' && !ffqBanqiOffered()) ||
-    (variant === 'chinese-checkers' && !chineseCheckersEnabled())
+    (variant === 'chinese-checkers' && !chineseCheckersEnabled()) ||
+    (variant === 'go' && !goOffered())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';

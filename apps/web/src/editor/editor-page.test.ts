@@ -26,6 +26,7 @@ function mount(variant: EditorVariantId, fen?: string): HTMLElement {
 // their analysis boards.
 beforeEach(() => {
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+  vi.stubEnv('VITE_GO_ENABLED', 'true');
   vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
   vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
   setResolvedAdmin(true);
@@ -789,12 +790,41 @@ describe('editor page', () => {
     expect(fenField(mount('gomoku', fen)).value).toBe(fen);
   });
 
-  it('gomoku, Fanfanqi and Chinese checkers say so when the site does not offer them', () => {
+  // ── Go ──────────────────────────────────────────────────────────────────
+  it('go: stones go down on points, the side to move is kept, and the link carries both', () => {
+    const el = mount('go');
+    expect(fenField(el).value).toBe(`${Array(9).fill('9').join('/')} b 0 0,0 7`);
+    expect(live(el)).toBe(true);
+    el.querySelector<HTMLButtonElement>('.editor-palette--bottom .editor-palette__piece')!.click();
+    square(el, 'e5').click();
+    expect(square(el, 'e5').classList.contains('has-piece')).toBe(true);
+    const white = [...el.querySelectorAll<HTMLInputElement>('input[name="editor-turn"]')].find(
+      (input) => input.value === 'white',
+    )!;
+    white.checked = true;
+    white.dispatchEvent(new Event('change'));
+    const fen = fenField(el).value;
+    expect(fen).toBe('9/9/9/9/4B4/9/9/9/9 w 0 0,0 7');
+    expect(live(el)).toBe(true);
+    expect(linkFen(el)).toBe(fen);
+    expect(fenField(mount('go', fen)).value).toBe(fen);
+  });
+
+  it('go: a stone left with no liberties holds the links and says why', () => {
+    const el = mount('go', '9/9/9/9/9/9/9/B8/WB7 b 0 0,0 7');
+    expect(live(el)).toBe(false);
+    const validation = el.querySelector<HTMLElement>('.editor-validation')!;
+    expect(validation.hidden).toBe(false);
+    expect(validation.textContent).toContain('no liberties');
+  });
+
+  it('gomoku, Go, Fanfanqi and Chinese checkers say so when the site does not offer them', () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
     setResolvedAdmin(false);
-    for (const variant of ['gomoku', 'ffq-banqi', 'chinese-checkers'] as const) {
+    for (const variant of ['gomoku', 'go', 'ffq-banqi', 'chinese-checkers'] as const) {
       const el = mount(variant);
       expect(el.querySelector('.editor-page'), variant).toBeNull();
       expect(el.querySelector('main h1')!.textContent, variant).toContain('unavailable');

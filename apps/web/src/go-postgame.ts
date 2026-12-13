@@ -26,7 +26,7 @@ import {
   type ReviewMetaPlayer,
   reviewOutcomeLine,
 } from './review/game-review-meta.js';
-import { mountGoReview } from './review/go-review.js';
+import { goAnalysisHref, mountGoReview } from './review/go-review.js';
 import { downloadRow } from './review/underboard-tabs.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
@@ -212,6 +212,8 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
         black: white ? profileTargetFor(white) : null,
       },
       urlPly: true,
+      // The analysis board at the position on screen, its engine included.
+      analyseFromHere: goAnalysisHref,
       // The final position shows the dead stones both players accepted, and
       // only when the game was scored; a resignation or timeout has no count.
       dead: go.dead ?? [],

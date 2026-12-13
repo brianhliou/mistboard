@@ -44,6 +44,7 @@ import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
+import { goOffered } from './go-access.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -323,12 +324,14 @@ export async function mountVariantAnalysisPage(
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
   // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
-  // hand. Chinese Checkers's board is behind chineseCheckersEnabled().
+  // hand. Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
+  // behind goOffered(), its kill switch.
   if (
     (id === 'gomoku' && !gomokuOffered()) ||
     (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
     (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) ||
-    (id === 'chinese-checkers' && !chineseCheckersEnabled())
+    (id === 'chinese-checkers' && !chineseCheckersEnabled()) ||
+    (id === 'go' && !goOffered())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
@@ -518,6 +521,40 @@ export async function mountVariantAnalysisPage(
         // A won position keeps its board and side to move; the editor opens
         // it and says why it cannot be analysed.
         boardEditorHref: (node) => editorHref(id, chineseCheckersReviewPosition(node)),
+      });
+      return;
+    }
+    case 'go': {
+      // The analysis board (#1231): an empty 9x9 or a ?fen= position (the
+      // kernel's position string, as the editor and "Analyse from here" write
+      // it), both sides moved by hand, the Go bot's own search in a worker.
+      const [
+        { goPlayablePosition, mountGoReview },
+        { makeGoTreeAdapter },
+        { goPosition, parseGoPosition },
+      ] = await Promise.all([
+        import('./review/go-review.js'),
+        import('./review/go-tree-adapter.js'),
+        import('@mistboard/game'),
+      ]);
+      const parsed = fenParam ? parseGoPosition(fenParam) : null;
+      // A position both players passed in opens ready to play on.
+      const start = parsed?.ok ? goPlayablePosition(parsed.state) : undefined;
+      const codec = makeGoTreeAdapter(start);
+      const rootTruth = codec.initialTruth();
+      const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
+      mountGoReview(root, {
+        ...base,
+        analysisBoard: true,
+        title,
+        ariaLabel: title,
+        boardAriaLabel: t('live.goBoard'),
+        summary: summaryFor(start !== undefined),
+        root: start ? { truth: start, fen: goPosition(start) } : undefined,
+        moves: movesFromParam(movesParam, codec, rootTruth),
+        importPanel: makeImportPanel(id, codec, rootTruth),
+        onLineChange: syncLineToUrl(codec),
+        boardEditorHref: (truth) => editorHref(id, goPosition(goPlayablePosition(truth))),
       });
       return;
     }

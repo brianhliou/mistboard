@@ -30,7 +30,10 @@ import {
   CHINESE_CHECKERS_SPACING,
   chineseCheckersHoleCenter,
   chineseCheckersViewBox,
+  GO_CELL,
+  goBoardGeometry,
   renderChineseCheckersBoardSvg,
+  renderGoBoardSvg,
 } from '@mistboard/board-render';
 import {
   BANQI_PIECE_COUNTS,
@@ -63,7 +66,9 @@ import {
   type FortressXiangqiPlayerView,
   type FortressXiangqiSquare,
   ffqBanqiStateToDealtFen,
+  GO_DEFAULT_KOMI,
   GOMOKU_BOARD_SIZE,
+  type GoColor,
   type GomokuColor,
   JIEQI_PIECE_COUNTS,
   type JieqiPlayerBoard,
@@ -96,9 +101,10 @@ import {
   installFortressXiangqiBoardStyles,
   renderFortressXiangqiBoardSvg,
 } from '../fortress-xiangqi-render.js';
+import { installGoBoardCss } from '../go-board-markers.js';
 import '../gomoku-board.css';
 import { gomokuBoardSvg } from '../gomoku-board.js';
-import type { I18nKey } from '../i18n/catalog.js';
+import { type I18nKey, t } from '../i18n/catalog.js';
 import { jungleFaceDownDiscSvg } from '../jungle-art.js';
 import type { JungleFlipRenderBoard } from '../jungle-flip-render.js';
 import { jungleFlipPieceGhostSvg, renderJungleFlipBoardSvg } from '../jungle-flip-render.js';
@@ -1664,6 +1670,125 @@ const CHINESE_CHECKERS_SPEC: EditorSpec = {
   placementProblem: () => null,
 };
 
+// ── Go ──────────────────────────────────────────────────────────────────────
+
+// Go 9x9 (#1231). The position is the kernel's position string (goPosition):
+// rows 9 to 1, B and W for the stones, an empty run as a number, then the side
+// to move, the passes, the prisoners and the komi. The editor sets the stones
+// and the side to move; it writes no passes, no prisoners and the site's komi.
+// A point is named as Go names it, columns A to J without I, so the hit
+// targets read "j9" where the board's labels read J9.
+const GO_SIZE = 9;
+const GO_FILES = 'abcdefghj';
+const GO_GRAMMAR: PlacementGrammar = {
+  files: GO_SIZE,
+  ranks: GO_SIZE,
+  roleChar: {},
+  upper: 'black',
+  lower: 'white',
+  square: (file, rank) => `${GO_FILES[file]}${rank}`,
+};
+const GO_GEO = goBoardGeometry(GO_SIZE);
+const GO_STONE_FILL: Readonly<Record<string, readonly [string, string]>> = {
+  black: ['#1f1f1f', '#050505'],
+  white: ['#faf7ee', '#7d735f'],
+};
+
+function goPointOf(square: string): { col: number; row: number } {
+  return { col: GO_FILES.indexOf(square[0] ?? ''), row: Number(square.slice(1)) - 1 };
+}
+
+function goBoardOf(board: EditorBoard): (GoColor | null)[] {
+  const out: (GoColor | null)[] = [];
+  for (const square of allSquares(GO_GRAMMAR)) {
+    const color = board.get(square)?.color;
+    out.push(color === 'black' || color === 'white' ? color : null);
+  }
+  return out;
+}
+
+function writeGoPlacement(board: EditorBoard): string {
+  const rows: string[] = [];
+  for (let rank = GO_SIZE; rank >= 1; rank -= 1) {
+    let row = '';
+    for (let file = 0; file < GO_SIZE; file += 1) {
+      const color = board.get(GO_GRAMMAR.square(file, rank))?.color;
+      row += color === 'black' ? 'B' : color === 'white' ? 'W' : '.';
+    }
+    rows.push(row.replace(/\.+/g, (run) => String(run.length)));
+  }
+  return rows.join('/');
+}
+
+function readGoPlacement(text: string): EditorBoard | null {
+  const rows = text.split('/');
+  if (rows.length !== GO_SIZE) return null;
+  const board: EditorBoard = new Map();
+  for (const [i, row] of rows.entries()) {
+    if (!/^(?:[1-9]|[BW])+$/.test(row)) return null;
+    let file = 0;
+    for (const token of row.match(/[1-9]|[BW]/g) ?? []) {
+      if (token === 'B' || token === 'W') {
+        if (file >= GO_SIZE) return null;
+        board.set(GO_GRAMMAR.square(file, GO_SIZE - i), {
+          faceDown: false,
+          color: token === 'B' ? 'black' : 'white',
+          role: 'stone',
+        });
+        file += 1;
+      } else {
+        file += Number(token);
+      }
+    }
+    if (file !== GO_SIZE) return null;
+  }
+  return board;
+}
+
+const GO_SPEC: EditorSpec = {
+  id: 'go',
+  colors: ['black', 'white'],
+  // Go coordinates never rotate with the seat: A1 is always bottom left.
+  flippable: false,
+  openingTurn: false,
+  dealt: null,
+  grammar: GO_GRAMMAR,
+  geometry: {
+    viewBox: () => ({ minX: 0, minY: 0, width: GO_GEO.edge, height: GO_GEO.edge }),
+    center: (square) => {
+      const { col, row } = goPointOf(square);
+      return { x: GO_GEO.x(col), y: GO_GEO.y(row) };
+    },
+    hit: GO_CELL,
+  },
+  palette: (color) => rolePalette(color, ['stone']),
+  tileEntry: null,
+  duckEntry: null,
+  start: () => emptyModel('black'),
+  // A stone with no liberties is the kernel's to report (parseGoPosition, via
+  // normalizeStartFen): the editor shows the reason and holds the links, as
+  // Gomoku's does for a finished row of five.
+  toFen: (model) =>
+    `${writeGoPlacement(model.board)} ${model.turn === 'white' ? 'w' : 'b'} 0 0,0 ${GO_DEFAULT_KOMI}`,
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    const board = readGoPlacement(fields[0] ?? '');
+    if (!board) return null;
+    return { ...emptyModel(fields[1] === 'w' ? 'white' : 'black'), board };
+  },
+  renderSvg: (model) =>
+    renderGoBoardSvg(
+      { size: GO_SIZE, board: goBoardOf(model.board) },
+      { includeStyle: false, label: t('live.goBoard') },
+    ),
+  ghostSvg: (piece) => {
+    const [fill, stroke] = GO_STONE_FILL[piece.color ?? 'black'] ?? GO_STONE_FILL.black!;
+    return `<svg viewBox="0 0 ${GO_CELL} ${GO_CELL}" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="${fill}" stroke="${stroke}"/></svg>`;
+  },
+  installStyles: () => installGoBoardCss(),
+  placementProblem: () => null,
+};
+
 // ── Registry ────────────────────────────────────────────────────────────────
 
 export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
@@ -1682,6 +1807,7 @@ export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
   'crazyhouse-xiangqi': CRAZYHOUSE_XIANGQI_SPEC,
   'dark-chess': DARK_CHESS_SPEC,
   'duck-xiangqi': DUCK_XIANGQI_SPEC,
+  go: GO_SPEC,
   gomoku: GOMOKU_SPEC,
   'chinese-checkers': CHINESE_CHECKERS_SPEC,
 };

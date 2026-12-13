@@ -1948,6 +1948,7 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
     'banqi',
     'ffq-banqi',
     'chinese-checkers',
+    'go',
     'gomoku',
   ]);
   const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;

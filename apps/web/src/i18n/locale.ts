@@ -302,6 +302,7 @@ export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
   'jungle',
   'jungle-flip',
   'chinese-checkers',
+  'go',
   'gomoku',
 ];
 
@@ -328,6 +329,7 @@ export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'jungle',
   'jungle-flip',
   'chinese-checkers',
+  'go',
   'gomoku',
 ];
 
