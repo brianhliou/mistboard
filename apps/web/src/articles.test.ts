@@ -268,6 +268,8 @@ describe('article public listing gates', () => {
     expect(hrefs).toEqual([
       // Is Jungle a draw?, scheduled for Tuesday 2026-12-15.
       '/blog/is-jungle-a-draw',
+      // The platform comparison, a draft dated 2026-12-08 until it is scheduled.
+      '/blog/xiangqi-online',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
       '/blog/meng-fanrui-2026-national-title',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
@@ -640,6 +642,8 @@ describe('article public listing gates', () => {
     // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
       '/blog/is-jungle-a-draw',
+      // The platform comparison, a draft dated 2026-12-08, first in DEV.
+      '/blog/xiangqi-online',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
