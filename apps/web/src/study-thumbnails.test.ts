@@ -97,6 +97,17 @@ describe('Chinese checkers study thumbnails', () => {
     });
   const start = `${'b'.repeat(10)}${'.'.repeat(29)}${'r'.repeat(10)}`;
 
+  it('has the live board proportions, not equilateral rows', () => {
+    const el = thumbnail(start);
+    const [, , w, h] = (el?.querySelector('svg')?.getAttribute('viewBox') ?? '')
+      .split(' ')
+      .map(Number);
+    // Holes span 6 spacings wide and 12 rows of CHINESE_CHECKERS_ROW_FRACTION tall
+    // (about 1.29 to 1); equilateral rows would make the card about 1.6 to 1.
+    expect(h / w).toBeGreaterThan(1.1);
+    expect(h / w).toBeLessThan(1.35);
+  });
+
   it('draws the diamond: ten blue at the top, ten red at the bottom, 29 empty holes', () => {
     const el = thumbnail(start);
     expect(el?.dataset.boardShape).toBe('chinese-checkers');

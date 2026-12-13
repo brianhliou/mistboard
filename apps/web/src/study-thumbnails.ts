@@ -1,4 +1,8 @@
 import './study-thumbnails.css';
+import {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  chineseCheckersNeighbourScale,
+} from '@mistboard/board-render';
 import { hasOwnKey, parseStandardXiangqiFen } from '@mistboard/game';
 import { isVariantMarkerId, renderVariantMarker } from './variant-markers.js';
 
@@ -217,13 +221,18 @@ function gridBoardSvg(grid: StudyPreviewGrid): BoardSvg | null {
 }
 
 /** The 49-hole diamond: 13 rows of 1, 2 .. 7 .. 2, 1 holes, top row first,
- *  rows CELL * sqrt(3)/2 apart so the holes sit on a triangular lattice. Red
+ *  rows CELL * CHINESE_CHECKERS_ROW_FRACTION apart, the live board's flatter
+ *  shape, so the card has the board's proportions. Red
  *  starts at the bottom corner, blue at the top. */
 const CC_ROWS = 13;
 const CC_HOLES = 49;
+/** Diagonal neighbours sit closer than a spacing on the flatter board, so the
+ *  disc shrinks by that distance, as the live board's marbles do. */
+const CC_DISC_R =
+  Math.round(DISC_R * chineseCheckersNeighbourScale(CHINESE_CHECKERS_ROW_FRACTION) * 100) / 100;
 function chineseCheckersSvg(cells: string): BoardSvg | null {
   if (typeof cells !== 'string' || cells.length !== CC_HOLES) return null;
-  const rowStep = CELL * (Math.sqrt(3) / 2);
+  const rowStep = CELL * CHINESE_CHECKERS_ROW_FRACTION;
   const width = 6 * CELL + 2 * POINT_MARGIN;
   const height = Math.round(((CC_ROWS - 1) * rowStep + 2 * POINT_MARGIN) * 10) / 10;
   const fixed = (value: number) => Math.round(value * 100) / 100;
@@ -243,7 +252,9 @@ function chineseCheckersSvg(cells: string): BoardSvg | null {
       index += 1;
       if (cell === 'r' || cell === 'b') {
         const side = cell === 'r' ? 'red' : 'blue';
-        discs.push(`<circle class="study-thumbnail__${side}" cx="${x}" cy="${y}" r="${DISC_R}"/>`);
+        discs.push(
+          `<circle class="study-thumbnail__${side}" cx="${x}" cy="${y}" r="${CC_DISC_R}"/>`,
+        );
       } else {
         holes.push(`M${x} ${y}m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0`);
       }
