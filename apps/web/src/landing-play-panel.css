@@ -1115,8 +1115,12 @@
   .correspondence-grid
   .current-game-card.is-seek.is-unavailable
   > .current-game-seek-unavailable {
+  /* Out of the card's grid rows (current-games.css puts it in row 6), so the
+     card itself is what it is placed against. */
+  grid-area: auto;
   position: absolute;
   top: 44px;
+  margin: 0;
   right: 10px;
   left: 10px;
   z-index: 2;
