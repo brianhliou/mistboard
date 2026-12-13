@@ -174,6 +174,7 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
     reason = document.createElement('p');
     reason.className = 'current-game-seek-unavailable';
     reason.textContent = unavailableText;
+    reason.title = unavailableText;
     options = { ...givenOptions, href: null, action: unavailableSeekAction(), status: null };
   }
   const article = document.createElement('article');
