@@ -24,6 +24,7 @@ import {
   FIRST_PARTY_VIDEOS,
   isShort,
   isVideoLive,
+  OUR_CHANNEL_SHELF_ON,
   VIDEO_LANGUAGES,
   VIDEO_LEVELS,
   VIDEO_TAGS,
@@ -137,14 +138,23 @@ function declinedCatalogueProblems(
 
 const YOUTUBE_ONLY = VIDEOS.filter((video) => video.source === 'youtube');
 
+/** The shelf never headlines a sanctioned player, on either host. Names in
+ *  Chinese only: the finder (`scripts/videos-mine.mjs`) also matches the
+ *  romanised aliases when it proposes a video. */
+function sanctionedNameProblems(video: VideoEntry): string[] {
+  if (video.source === 'mistboard') return [];
+  const text = `${video.title} ${video.author}`;
+  const id = video.source === 'youtube' ? video.id : video.bvid;
+  return Object.keys(SANCTIONS)
+    .filter((name) => isBanned(sanctionFor(name)) && text.includes(name))
+    .map((name) => `banned player ${name}: ${id}`);
+}
+
 /** What #895 keeps out of the Bilibili shelf. Repost status is not in the entry,
  *  so that one is checked on each video's own page when it is curated. */
 function bilibiliProblems(video: BilibiliVideo | VideoEntry): string[] {
   if (video.source !== 'bilibili') return [];
-  const text = `${video.title} ${video.author}`;
-  const problems = Object.keys(SANCTIONS)
-    .filter((name) => isBanned(sanctionFor(name)) && text.includes(name))
-    .map((name) => `banned player ${name}: ${video.bvid}`);
+  const problems = sanctionedNameProblems(video);
   if (/引擎|安装|下载|软件/.test(video.title)) problems.push(`engine guide: ${video.bvid}`);
   if (!/^BV[0-9A-Za-z]{10}$/.test(video.bvid)) problems.push(`bad id: ${video.bvid}`);
   if (!/^https:\/\/i\d\.hdslb\.com\/bfs\/archive\//.test(video.thumbnailUrl)) {
@@ -162,6 +172,9 @@ async function pageWithCatalogue(
     ...(await importOriginal<typeof import('./videos-data.js')>()),
     VIDEOS: videos,
     FIRST_PARTY_VIDEOS: [...FIRST_PARTY_VIDEOS, MISTBOARD_FIXTURE],
+    // The shelf is off in production (2026-12-13); these fixtures test how it
+    // behaves when it is switched back on.
+    OUR_CHANNEL_SHELF_ON: true,
   }));
   const { buildVideosPage: build } = await import('./videos.js');
   await ensureLocaleCatalog(locale);
@@ -202,9 +215,9 @@ describe('country routing', () => {
       expect(page.querySelectorAll('.videos-catalog-grid .videos-card')).toHaveLength(
         VIDEOS.filter((video) => video.language === 'zh').length,
       );
-      expect(page.querySelector('.videos-ours-grid .videos-card')).not.toBeNull();
-      expect(page.querySelector('.videos-shorts-grid .videos-card')).not.toBeNull();
-      expect(page.querySelector('.videos-subscribe')).not.toBeNull();
+      // Our channel shelf is off, so no locale or country shows it.
+      expect(page.querySelector('.videos-ours')).toBeNull();
+      expect(page.querySelector('.videos-subscribe')).toBeNull();
     },
   );
 
@@ -349,6 +362,13 @@ describe('videos data', () => {
     expect(new Set(bilibili.map((video) => video.bvid)).size).toBe(bilibili.length);
   });
 
+  it('names no sanctioned player on a YouTube card either', () => {
+    expect(YOUTUBE_ONLY.flatMap(sanctionedNameProblems)).toEqual([]);
+    expect(
+      sanctionedNameProblems({ ...YOUTUBE_ONLY[0], title: '象棋名局复盘：王天一vs许银川' }),
+    ).not.toEqual([]);
+  });
+
   it.each([
     ['a banned player in the title', { title: '王天一讲棋' }],
     ['a banned player as uploader', { author: '赵鑫鑫' }],
@@ -385,8 +405,14 @@ describe('videos data', () => {
   // the type would have dropped the guarantee silently, so it is restated here as
   // what it always meant: English is the largest shelf, not merely a present one.
   it('keeps English the deepest shelf and ships no token language', () => {
+    // Counted over what a visitor outside mainland China browses. Bilibili is
+    // the mainland shelf, where YouTube is blocked, so it widens Chinese for
+    // those visitors without competing with the English shelf anywhere.
     const counts = new Map<VideoLanguage, number>();
-    for (const video of VIDEOS) counts.set(video.language, (counts.get(video.language) ?? 0) + 1);
+    for (const video of VIDEOS) {
+      if (video.source === 'bilibili') continue;
+      counts.set(video.language, (counts.get(video.language) ?? 0) + 1);
+    }
 
     const english = counts.get('en') ?? 0;
     for (const [language, count] of counts) {
@@ -556,20 +582,26 @@ describe('video card', () => {
       );
     },
   );
-  it('shelves our own episodes above the catalogue, never inside it', () => {
-    // The library's job is to turn a visitor into a subscriber, so ours lead and
-    // the curated list stays external. A first-party entry appearing in the
-    // catalogue would double-render it and shift every count and facet the page
-    // derives from that list.
+  it('hides our channel shelf and its Subscribe link while the shelf is off', () => {
+    // Off since 2026-12-13: the page no longer promotes our own channel.
+    expect(OUR_CHANNEL_SHELF_ON).toBe(false);
     const root = mountAllLanguages();
-    const ours = root.querySelectorAll('.videos-ours-grid .videos-card');
-    expect(ours.length).toBe(
-      FIRST_PARTY_VIDEOS.filter((v) => !isShort(v) && isVideoLive(v)).length,
-    );
-    expect(ours.length).toBeGreaterThan(0);
-    expect(root.querySelector('.videos-ours-grid .videos-source-badge')).not.toBeNull();
+    expect(root.querySelector('.videos-ours')).toBeNull();
+    expect(root.querySelector('.videos-subscribe')).toBeNull();
+    expect(root.innerHTML).not.toContain('youtube.com/@Mistboard');
     for (const video of VIDEOS) expect(video.firstParty).not.toBe(true);
-    const subscribe = root.querySelector<HTMLAnchorElement>('.videos-subscribe');
+  });
+
+  it('shelves our own episodes above the catalogue, never inside it, when the shelf is on', async () => {
+    // A first-party entry appearing in the catalogue would double-render it and
+    // shift every count and facet the page derives from that list.
+    const page = await pageWithCatalogue(VIDEOS);
+    const ours = page.querySelectorAll('.videos-ours-grid .videos-card');
+    expect(ours.length).toBe(
+      FIRST_PARTY_VIDEOS.filter((v) => !isShort(v) && isVideoLive(v)).length + 1,
+    );
+    expect(page.querySelector('.videos-ours-grid .videos-source-badge')).not.toBeNull();
+    const subscribe = page.querySelector<HTMLAnchorElement>('.videos-subscribe');
     expect(subscribe?.href).toContain('youtube.com/@Mistboard');
   });
 
