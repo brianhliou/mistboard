@@ -192,6 +192,9 @@ export type MistboardReadoutDeployDrain = {
   // it never committed (cancelled or lapsed while still pending).
   heldMs: number;
   refusedCreates: number;
+  // Distinct clients behind refusedCreates: one client retrying through the
+  // 503 (#478) is many requests. Absent on drains summarized before 2026-12-13.
+  refusedClients?: number;
   buildRevision: string | null;
 };
 
@@ -282,10 +285,30 @@ export const BOT_TIME_LOSS_ROOM_ID_CAP = 20;
 
 export const DEPLOY_HELD_CREATES_MS = 5 * 60 * 1000;
 
+// Who a drain turned away: distinct clients when the summary counted them,
+// else the request count older summaries carry.
+export function drainRefusedCount(
+  drain: Pick<MistboardReadoutDeployDrain, 'refusedCreates' | 'refusedClients'>,
+): number {
+  return drain.refusedClients ?? drain.refusedCreates;
+}
+
 export function isDisruptiveDrain(
-  drain: Pick<MistboardReadoutDeployDrain, 'heldMs' | 'refusedCreates'>,
+  drain: Pick<MistboardReadoutDeployDrain, 'heldMs' | 'refusedCreates' | 'refusedClients'>,
 ): boolean {
-  return drain.heldMs > DEPLOY_HELD_CREATES_MS || drain.refusedCreates > 0;
+  return drain.heldMs > DEPLOY_HELD_CREATES_MS || drainRefusedCount(drain) > 0;
+}
+
+function drainRefusedText(
+  drain: Pick<MistboardReadoutDeployDrain, 'refusedCreates' | 'refusedClients'>,
+  outcome: string,
+): string {
+  const requests = drain.refusedCreates;
+  if (requests === 0 && !drain.refusedClients) return `0 refused (${outcome})`;
+  const requestText = `${requests} request${requests === 1 ? '' : 's'}`;
+  if (drain.refusedClients === undefined) return `${requestText} refused (${outcome})`;
+  const clients = drain.refusedClients;
+  return `${clients} client${clients === 1 ? '' : 's'} refused (${requestText}, ${outcome})`;
 }
 
 /** A drain_summary audit payload as the readout reads it; null when malformed. */
@@ -306,6 +329,7 @@ export function deployDrainFromSummary(
     committed && commitWaitMs !== null
       ? commitWaitMs
       : (num('durationMs') ?? endedAt - activatedAt);
+  const refusedClients = num('refusedClients');
   return {
     activatedAt,
     endedAt,
@@ -313,6 +337,7 @@ export function deployDrainFromSummary(
     committed,
     heldMs,
     refusedCreates: num('refusedCreates') ?? 0,
+    ...(refusedClients === null ? {} : { refusedClients }),
     buildRevision,
   };
 }
@@ -1035,12 +1060,14 @@ function deployDisruptionActions(
   if (fresh.length === 0) return [];
   // A hold alone is the cost of every release, so it is only a watch; a player
   // actually turned away is the disruption, and that asks for action (2026-12-02).
-  const refused = fresh.reduce((sum, drain) => sum + drain.refusedCreates, 0);
+  // Judged on distinct clients where the summary has them (2026-12-13): one
+  // client retrying through the 503 is one player turned away, not sixteen.
+  const refused = fresh.reduce((sum, drain) => sum + drainRefusedCount(drain), 0);
   const list = fresh
     .map(
       (drain) =>
         `${new Date(drain.activatedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC held ` +
-        `${(drain.heldMs / 60_000).toFixed(1)} min, ${drain.refusedCreates} refused (${drain.outcome})`,
+        `${(drain.heldMs / 60_000).toFixed(1)} min, ${drainRefusedText(drain, drain.outcome)}`,
     )
     .join('; ');
   const plural = fresh.length === 1 ? '' : 's';

@@ -4,6 +4,7 @@ import { buildElephantChessPuzzleQualityReport } from './elephantchess-puzzle-qu
 import {
   buildMistboardReadout,
   deployDrainFromSummary,
+  drainRefusedCount,
   ELEPHANTCHESS_PILOT_RUN_ID,
   isDisruptiveDrain,
   type MistboardReadoutBotEngineFailures,
@@ -903,6 +904,71 @@ test('a drain summary reads as held creates: commit wait if committed, else the 
 
   assert.equal(isDisruptiveDrain({ heldMs: 30_000, refusedCreates: 1 }), true);
   assert.equal(deployDrainFromSummary({ outcome: 'shutdown' }, null), null);
+});
+
+// 2026-12-13: 16 refused requests were two clients retrying every few seconds
+// through the 503 (#478). The readout counts clients, and still parses the
+// summaries written before refusedClients existed.
+test('a drain summary reads refused clients, and an older one without them judges by requests', () => {
+  const withClients = deployDrainFromSummary(
+    {
+      outcome: 'shutdown',
+      activatedAt: 0,
+      endedAt: 420_000,
+      committed: true,
+      commitWaitMs: 60_000,
+      refusedCreates: 16,
+      refusedClients: 2,
+    },
+    'abc123',
+  );
+  assert.equal(withClients?.refusedCreates, 16);
+  assert.equal(withClients?.refusedClients, 2);
+  assert.equal(drainRefusedCount(withClients!), 2);
+  assert.equal(isDisruptiveDrain(withClients!), true);
+
+  const older = deployDrainFromSummary(
+    {
+      outcome: 'shutdown',
+      activatedAt: 0,
+      endedAt: 420_000,
+      committed: true,
+      commitWaitMs: 60_000,
+      refusedCreates: 3,
+    },
+    'abc123',
+  );
+  assert.equal(older?.refusedCreates, 3);
+  assert.equal(older?.refusedClients, undefined);
+  assert.equal(drainRefusedCount(older!), 3);
+  assert.equal(isDisruptiveDrain(older!), true);
+  assert.equal(isDisruptiveDrain({ ...older!, refusedCreates: 0 }), false);
+
+  const report = buildMistboardReadout({
+    snapshotId: 'readout_2026-12-13',
+    trigger: 'daily',
+    now: new Date('2026-12-13T17:23:00Z'),
+    runtime,
+    facts: {
+      ...emptyFacts,
+      deploys: {
+        windowDays: 7,
+        drains: 2,
+        disruptive: [
+          { ...withClients!, activatedAt: Date.parse('2026-12-13T02:51:00Z') },
+          { ...older!, activatedAt: Date.parse('2026-12-12T08:00:00Z') },
+        ],
+      },
+    },
+  });
+  const action = report.actions.find((entry) => entry.code === 'deploy-held-creates');
+  assert.equal(action?.severity, 'action');
+  assert.match(
+    action!.text,
+    /2026-12-13 02:51 UTC held 1\.0 min, 2 clients refused \(16 requests, shutdown\)/,
+  );
+  assert.match(action!.text, /2026-12-12 08:00 UTC held 1\.0 min, 3 requests refused \(shutdown\)/);
+  assert.doesNotMatch(action!.text, /\u2014/);
 });
 
 test('a disruptive deploy alerts in the first readout after it, once, each one its own alert', () => {
