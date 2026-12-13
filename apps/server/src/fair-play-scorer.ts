@@ -3,7 +3,11 @@
 // games that cross a timing line to the analysis queue for engine agreement.
 // A score only; nothing here restricts, hides or marks anyone.
 //
-// Off unless MISTBOARD_FAIR_PLAY_SCORER=on. Each tick reads only games finished
+// An admin switch (fair-play-switch.ts, migration 237) says what each tick does:
+// off (the default) nothing, timing the timing signals only, full timing then
+// the engine pass. The tick reads it first, so a change needs no restart.
+// MISTBOARD_FAIR_PLAY_SCORER=off is a hard kill: the scorer is never started.
+// Each tick reads only games finished
 // since the last one (a keyset cursor), at most FAIR_PLAY_GAMES_PER_TICK of
 // them. The engine pass runs like the broadcast sweep: one game at a time, only
 // while the analysis queue is empty, at most
@@ -20,7 +24,12 @@ import {
   scoreFairPlayTiming,
 } from './fair-play-game-score.js';
 import type { FairPlaySummaryGame } from './fair-play-summary.js';
-import { enqueueAnalysisJob, pendingAnalysisJobCount } from './game-analysis-jobs.js';
+import { type FairPlayMode, fairPlayHardKilled, fairPlayModeForTick } from './fair-play-switch.js';
+import {
+  enqueueAnalysisJob,
+  FAIR_PLAY_SWEEP_ACCOUNT_ID,
+  pendingAnalysisJobCount,
+} from './game-analysis-jobs.js';
 import { observeBackgroundJob } from './obs.js';
 import {
   type FairPlayCandidateSeat,
@@ -48,10 +57,10 @@ const PRUNE_EVERY_MS = 24 * 60 * 60_000;
  * so a job lost in a restart or a cancelled queue never blocks the lane. */
 export const FAIR_PLAY_ANALYSIS_TIMEOUT_MS = 30 * 60_000;
 const FIRST_TICK_DELAY_MS = 2 * 60_000;
-const SWEEP_ACCOUNT_ID = 'system:fair-play-sweep';
 
+/** False only under the env hard kill; otherwise the admin switch decides. */
 export function fairPlayScorerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.MISTBOARD_FAIR_PLAY_SCORER === 'on';
+  return !fairPlayHardKilled(env);
 }
 
 export function fairPlayAnalysisPerHour(env: NodeJS.ProcessEnv = process.env): number {
@@ -76,6 +85,8 @@ export const FAIR_PLAY_ANALYSIS_ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 export type FairPlayScorerDeps = {
+  /** The switch, read at the top of every tick. */
+  mode(): Promise<FairPlayMode>;
   readCursor(): Promise<FairPlayCursor | null>;
   writeCursor(cursor: FairPlayCursor): Promise<void>;
   listCandidates(
@@ -97,6 +108,7 @@ export type FairPlayScorerDeps = {
 };
 
 const liveDeps: FairPlayScorerDeps = {
+  mode: () => fairPlayModeForTick(),
   readCursor: () => readFairPlayCursor(),
   writeCursor: (cursor) => writeFairPlayCursor(cursor),
   listCandidates: (after, limit) => listFairPlayCandidates(after, limit),
@@ -122,7 +134,7 @@ const liveDeps: FairPlayScorerDeps = {
       variant,
       roomId,
       kind: 'analysis',
-      accountId: SWEEP_ACCOUNT_ID,
+      accountId: FAIR_PLAY_SWEEP_ACCOUNT_ID,
       total: prepared.plies + 1,
       run: async () => {
         try {
@@ -141,7 +153,12 @@ const liveDeps: FairPlayScorerDeps = {
   now: () => Date.now(),
 };
 
-export type FairPlayTickResult = { scored: number; engineDone: number; analysesStarted: number };
+export type FairPlayTickResult = {
+  mode: FairPlayMode;
+  scored: number;
+  engineDone: number;
+  analysesStarted: number;
+};
 
 export type FairPlayScorer = {
   tick(): Promise<FairPlayTickResult>;
@@ -285,14 +302,26 @@ export function createFairPlayScorer(
   }
 
   async function runTick(): Promise<FairPlayTickResult> {
-    const result = { scored: 0, engineDone: 0, analysesStarted: 0 };
+    const result: FairPlayTickResult = {
+      mode: 'off',
+      scored: 0,
+      engineDone: 0,
+      analysesStarted: 0,
+    };
     if (busy) return result;
     busy = true;
     try {
+      result.mode = await deps.mode();
+      // Off: nothing is read, and the cursor stays where it was, so switching
+      // back on picks up from the last game scored.
+      if (result.mode === 'off') return result;
       result.scored = await scoreNewGames();
-      const lane = await engineLane();
-      result.engineDone = lane.done;
-      result.analysesStarted = lane.started;
+      // Timing: screened seats wait as 'queued' for a later switch to full.
+      if (result.mode === 'full') {
+        const lane = await engineLane();
+        result.engineDone = lane.done;
+        result.analysesStarted = lane.started;
+      }
       if (deps.now() - lastPruneAt >= PRUNE_EVERY_MS) {
         await deps.prune();
         lastPruneAt = deps.now();
@@ -331,7 +360,8 @@ export function createFairPlayScorer(
   };
 }
 
-/** Started at boot with persistence; null (nothing runs) unless the flag is on. */
+/** Started at boot with persistence; each tick no-ops while the switch is off.
+ * Null (never started) under the env hard kill. */
 export function startFairPlayScorer(env: NodeJS.ProcessEnv = process.env): FairPlayScorer | null {
   if (!fairPlayScorerEnabled(env)) return null;
   const scorer = createFairPlayScorer();

@@ -173,3 +173,25 @@
 .reports-admin-signal-over td {
   font-weight: 600;
 }
+
+.reports-admin-scorer {
+  margin-bottom: 2rem;
+}
+
+.reports-admin-scorer-window h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.reports-admin-scorer-total td {
+  font-weight: 600;
+}
+
+.reports-admin-scorer-killed {
+  font-weight: 600;
+  color: var(--site-heading);
+}
+
+.reports-admin-scorer .reports-admin-actions button[aria-pressed="true"] {
+  font-weight: 600;
+}

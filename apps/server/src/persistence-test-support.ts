@@ -113,6 +113,8 @@ export function definePersistenceTests(area: string, registerTests: () => void):
            engine_versions,
            engines,
            fair_play_scorer_cursor,
+           fair_play_switch,
+           analysis_job_waits,
            users,
            events,
            games

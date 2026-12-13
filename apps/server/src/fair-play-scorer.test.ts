@@ -8,6 +8,11 @@ import {
   startFairPlayScorer,
 } from './fair-play-scorer.js';
 import type { FairPlayMove, FairPlaySummaryGame } from './fair-play-summary.js';
+import {
+  effectiveFairPlayMode,
+  type FairPlayMode,
+  fairPlayModeForTick,
+} from './fair-play-switch.js';
 import type {
   FairPlayCandidateSeat,
   FairPlayCursor,
@@ -61,9 +66,11 @@ function fakeWorld(seats: FairPlayCandidateSeat[], engineShare: Record<string, n
   const jobs: { gameId: string; finish: () => void; fail: (e: unknown) => void }[] = [];
   let cursor: FairPlayCursor | null = null;
   let pending = 0;
+  let mode: FairPlayMode = 'full';
   let clock = Date.parse('2026-12-13T00:00:00Z');
   const moveOf = new Map(seats.map((s) => [s.gameId, s.moves!]));
   const deps: FairPlayScorerDeps = {
+    mode: async () => mode,
     readCursor: async () => cursor,
     writeCursor: async (next) => {
       cursor = next;
@@ -125,6 +132,10 @@ function fakeWorld(seats: FairPlayCandidateSeat[], engineShare: Record<string, n
     setPending: (n: number) => {
       pending = n;
     },
+    setMode: (next: FairPlayMode) => {
+      mode = next;
+    },
+    cursor: () => cursor,
     advance: (ms: number) => {
       clock += ms;
     },
@@ -214,11 +225,87 @@ test('a variant with no analysis route keeps its timing score and is never queue
   assert.equal(world.rows.get('g6')!.engineStatus, 'unavailable');
 });
 
-test('the scorer is off unless the flag says on, and the rate defaults to 2 an hour', () => {
-  assert.equal(fairPlayScorerEnabled({}), false);
-  assert.equal(fairPlayScorerEnabled({ MISTBOARD_FAIR_PLAY_SCORER: '1' }), false);
+test('switch off: a tick reads nothing and the cursor stays put', async () => {
+  const world = fakeWorld([honest, assisted], {});
+  world.setMode('off');
+  const scorer = createFairPlayScorer(world.deps, { perHour: 2 });
+  const result = await scorer.tick();
+  assert.deepEqual(result, { mode: 'off', scored: 0, engineDone: 0, analysesStarted: 0 });
+  assert.equal(world.rows.size, 0);
+  assert.equal(world.cursor(), null);
+  assert.equal(world.jobs.length, 0);
+});
+
+test('switch timing: seats are scored and screened ones wait queued, with no analysis started', async () => {
+  const world = fakeWorld([honest, assisted], { g2_assisted: 0.95 });
+  world.setMode('timing');
+  const scorer = createFairPlayScorer(world.deps, { perHour: 2 });
+  const first = await scorer.tick();
+  assert.equal(first.mode, 'timing');
+  assert.equal(first.scored, 2);
+  assert.equal(first.analysesStarted, 0);
+  assert.equal(world.jobs.length, 0);
+  assert.equal(world.rows.get('g2_assisted')!.engineStatus, 'queued');
+  assert.equal(world.rows.get('g2_assisted')!.flagged, true, 'two timing lines flag on their own');
+
+  // The next tick after a switch to full picks the waiting seat up, no restart.
+  world.setMode('full');
+  const second = await scorer.tick();
+  assert.equal(second.mode, 'full');
+  assert.equal(second.scored, 0);
+  assert.equal(second.analysesStarted, 1);
+  world.jobs[0]!.finish();
+  await scorer.settled();
+  assert.equal(world.rows.get('g2_assisted')!.engineStatus, 'done');
+});
+
+test('the env hard kill: never started, and the switch reads off whatever the row says', async () => {
+  const killed = { MISTBOARD_FAIR_PLAY_SCORER: 'off' };
+  assert.equal(fairPlayScorerEnabled(killed), false);
+  assert.equal(startFairPlayScorer(killed), null);
+  assert.equal(effectiveFairPlayMode('full', killed), 'off');
+  let reads = 0;
+  const db = {
+    query: async <T>() => {
+      reads++;
+      return {
+        rows: [{ mode: 'full', changed_at: new Date(), changed_by: null, on_since: null }] as T[],
+      };
+    },
+  };
+  assert.equal(await fairPlayModeForTick(db, killed), 'off');
+  assert.equal(reads, 0, 'the kill never reads the switch');
+  assert.equal(await fairPlayModeForTick(db, {}), 'full');
+  // Unset or any other value leaves the switch in charge.
+  assert.equal(fairPlayScorerEnabled({}), true);
   assert.equal(fairPlayScorerEnabled({ MISTBOARD_FAIR_PLAY_SCORER: 'on' }), true);
-  assert.equal(startFairPlayScorer({}), null);
+  assert.equal(effectiveFairPlayMode('timing', {}), 'timing');
+});
+
+test('a switch that cannot be read is off, and an unknown stored mode is off', async () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const broken = {
+      query: async () => {
+        throw new Error('relation "fair_play_switch" does not exist');
+      },
+    };
+    assert.equal(await fairPlayModeForTick(broken, {}), 'off');
+  } finally {
+    console.error = original;
+  }
+  const odd = {
+    query: async <T>() => ({
+      rows: [{ mode: 'loud', changed_at: new Date(), changed_by: null, on_since: null }] as T[],
+    }),
+  };
+  assert.equal(await fairPlayModeForTick(odd, {}), 'off');
+  const empty = { query: async <T>() => ({ rows: [] as T[] }) };
+  assert.equal(await fairPlayModeForTick(empty, {}), 'off');
+});
+
+test('the analysis rate defaults to 2 an hour', () => {
   assert.equal(fairPlayAnalysisPerHour({}), 2);
   assert.equal(fairPlayAnalysisPerHour({ MISTBOARD_FAIR_PLAY_ANALYSIS_PER_HOUR: '6' }), 6);
   assert.equal(fairPlayAnalysisPerHour({ MISTBOARD_FAIR_PLAY_ANALYSIS_PER_HOUR: 'lots' }), 2);

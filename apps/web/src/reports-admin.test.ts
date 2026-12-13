@@ -354,6 +354,63 @@ const flaggedGame = {
   scorerVersion: 1,
 };
 
+const waits = (jobs: number, median: number | null, p90: number | null, dropped = 0) => ({
+  from: '2026-12-12T08:00:00.000Z',
+  to: '2026-12-13T08:00:00.000Z',
+  jobs,
+  dropped,
+  medianWaitMs: median,
+  p90WaitMs: p90,
+});
+
+const scorerSummary = {
+  generatedAt: '2026-12-13T09:00:00.000Z',
+  switch: {
+    mode: 'timing',
+    effectiveMode: 'timing',
+    hardKilled: false,
+    changedAt: '2026-12-13T08:00:00.000Z',
+    onSince: null,
+  },
+  windows: [
+    {
+      days: 1,
+      from: '2026-12-12T09:00:00.000Z',
+      variants: [{ variant: 'jieqi', scored: 3, flagged: 1, flagRate: 1 / 3 }],
+      totals: { scored: 3, flagged: 1, flagRate: 1 / 3 },
+      topAccounts: [
+        { accountId: 'user_bob', handle: 'bob', displayName: 'Bob', scored: 2, flagged: 1 },
+      ],
+      engine: {
+        queued: 1,
+        done: 0,
+        unavailable: 0,
+        analysesRun: 0,
+        analysesFailed: 0,
+        analysisRunMs: 0,
+      },
+      playerWaits: waits(4, 1500, 12_000, 1),
+    },
+    {
+      days: 7,
+      from: '2026-12-06T09:00:00.000Z',
+      variants: [],
+      totals: { scored: 0, flagged: 0, flagRate: 0 },
+      topAccounts: [],
+      engine: {
+        queued: 0,
+        done: 0,
+        unavailable: 0,
+        analysesRun: 0,
+        analysesFailed: 0,
+        analysisRunMs: 0,
+      },
+      playerWaits: waits(0, null, null),
+    },
+  ],
+  playerWaitsBeforeOn: null,
+};
+
 describe('reports admin flagged tab', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -367,7 +424,10 @@ describe('reports admin flagged tab', () => {
       'GET /api/admin/fair-play/flagged': () =>
         json({ games: [flaggedGame, { ...flaggedGame, gameId: 'xq-2', variant: 'xiangqi' }] }),
     });
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/admin/fair-play/flagged']);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/admin/fair-play/flagged',
+      '/api/admin/fair-play/summary',
+    ]);
     expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Flagged');
     const heads = [...root.querySelectorAll('.reports-admin-flagged > h2')].map(
       (h) => h.textContent,
@@ -398,6 +458,80 @@ describe('reports admin flagged tab', () => {
     expect(denied.root.textContent).toContain('Admin access required');
   });
 
+  it('shows the switch and the day and week summary, flagged game and account included', async () => {
+    window.history.replaceState(null, '', '/reports?tab=flagged');
+    const { root } = await mount({
+      'GET /api/admin/fair-play/flagged': () => json({ games: [flaggedGame] }),
+    });
+    const scorer = root.querySelector('.reports-admin-scorer');
+    expect(scorer?.textContent).toContain('Switch: Timing only. Changed 2026-12-13 08:00 UTC.');
+    expect(scorer?.textContent).not.toContain('kill switch');
+    const modes = [...(scorer?.querySelectorAll('[aria-label="Scorer switch"] button') ?? [])];
+    expect(modes.map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['Off', 'false'],
+      ['Timing only', 'true'],
+      ['Timing and engine', 'false'],
+    ]);
+    const windows = [...root.querySelectorAll('.reports-admin-scorer-window')];
+    expect(windows.map((w) => w.querySelector('h3')?.textContent)).toEqual([
+      'Last day',
+      'Last 7 days',
+    ]);
+    expect(cells(windows[0])).toEqual([
+      ['Jieqi', '3', '1', '33%'],
+      ['All', '3', '1', '33%'],
+      ['@bob', '2', '1'],
+    ]);
+    expect(
+      windows[0]?.querySelector('.reports-admin-scorer-accounts a')?.getAttribute('href'),
+    ).toBe('/@/bob');
+    expect(windows[0]?.textContent).toContain(
+      'Player analysis waits: 4 jobs, median 1.5s, 90% within 12.0s, 1 refused.',
+    );
+    expect(windows[1]?.textContent).toContain('No account flagged.');
+    expect(scorer?.textContent).toContain('none yet, the switch has never been on');
+  });
+
+  it('posts the chosen mode and shows the new state', async () => {
+    window.history.replaceState(null, '', '/reports?tab=flagged');
+    let mode = 'timing';
+    const { root, sent } = await mount({
+      'GET /api/admin/fair-play/flagged': () => json({ games: [] }),
+      'GET /api/admin/fair-play/summary': () =>
+        json({ summary: { ...scorerSummary, switch: { ...scorerSummary.switch, mode } } }),
+      'POST /api/admin/fair-play/switch': () => {
+        mode = 'full';
+        return json({ switch: { ...scorerSummary.switch, mode } });
+      },
+    });
+    const full = [...root.querySelectorAll<HTMLButtonElement>('.reports-admin-scorer button')].find(
+      (b) => b.textContent === 'Timing and engine',
+    );
+    full?.click();
+    await settle();
+    expect(sent).toEqual([['/api/admin/fair-play/switch', { mode: 'full' }]]);
+    const scorer = root.querySelector('.reports-admin-scorer');
+    expect(scorer?.textContent).toContain('Switch: Timing and engine.');
+    expect(scorer?.textContent).toContain('Switched to Timing and engine.');
+  });
+
+  it('says when the server kill switch overrides the switch', async () => {
+    window.history.replaceState(null, '', '/reports?tab=flagged');
+    const { root } = await mount({
+      'GET /api/admin/fair-play/flagged': () => json({ games: [] }),
+      'GET /api/admin/fair-play/summary': () =>
+        json({
+          summary: {
+            ...scorerSummary,
+            switch: { ...scorerSummary.switch, effectiveMode: 'off', hardKilled: true },
+          },
+        }),
+    });
+    expect(root.querySelector('.reports-admin-scorer-killed')?.textContent).toContain(
+      'the scorer does not run whatever this switch says',
+    );
+  });
+
   it('the reports tab stays the default and never loads flagged games', async () => {
     const { root, fetchMock } = await mount({});
     expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Reports');
@@ -410,6 +544,7 @@ async function mount(overrides: Record<string, Handler>) {
     'GET /api/admin/reports?status=open': () => json({ total: 2, players: [bob, carol] }),
     'GET /api/admin/reports?status=closed': () => json({ total: 1, reports: [closedReport] }),
     'GET /api/admin/fair-play/accounts/user_bob/summary': () => json(summary),
+    'GET /api/admin/fair-play/summary': () => json({ summary: scorerSummary }),
     ...overrides,
   };
   const sent: [string, unknown][] = [];

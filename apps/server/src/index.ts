@@ -14,6 +14,7 @@ import { darkXiangqiRooms } from './dark-xiangqi-registration.js';
 import type { DeployGateRoom } from './deploy-gate.js';
 import { type FairPlayScorer, startFairPlayScorer } from './fair-play-scorer.js';
 import { MISTY_DARK_CHESS_ACTIVE_ENGINE_ID } from './first-party-bots.js';
+import { setAnalysisJobWaitSink } from './game-analysis-jobs.js';
 import { prewarmJieqiEngine } from './jieqi-engine.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { closeKatagoJungleSession } from './jungle-katago-engine.js';
@@ -21,6 +22,7 @@ import { runMigrations } from './migrate.js';
 import { logger, observeHttpHandler } from './obs.js';
 import { type PatronExpirySweeper, startPatronExpirySweeper } from './patron-expiry-sweeper.js';
 import * as persistence from './persistence.js';
+import { recordAnalysisJobWait } from './persistence-fair-play-admin.js';
 import { lookupStatsExcluded } from './rated-stats-excluded.js';
 import type { RematchOrchestrator } from './rematch.js';
 import { recordRoomLifecycleAuditSafe } from './room-lifecycle-audit.js';
@@ -281,8 +283,11 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     studyCurator = startStudyCurator();
     broadcastScheduler = startXiangqiBroadcastScheduler();
     broadcastAnalysisSweep = startBroadcastAnalysisSweep();
-    // Off unless MISTBOARD_FAIR_PLAY_SCORER=on (admin-only scores, stage 1).
+    // Always started; each tick reads the admin switch (off by default).
+    // MISTBOARD_FAIR_PLAY_SCORER=off is the hard kill (admin-only scores).
     fairPlayScorer = startFairPlayScorer();
+    // Each finished analysis job's wait, for the Flagged tab's before/after read.
+    setAnalysisJobWaitSink((row) => recordAnalysisJobWait(row));
     // Always started; the tick no-ops unless MISTBOARD_BOT_VS_BOT_ENABLED=true,
     // so ops can flip generation on/off without a restart.
     botVsBotScheduler = startBotVsBotScheduler();
@@ -479,6 +484,7 @@ export async function stopServer(): Promise<void> {
   broadcastAnalysisSweep = null;
   fairPlayScorer?.stop();
   fairPlayScorer = null;
+  setAnalysisJobWaitSink(null);
   patronExpirySweeper = null;
   broadcastScheduler?.stop();
   broadcastScheduler = null;
@@ -721,6 +727,7 @@ async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   broadcastAnalysisSweep = null;
   fairPlayScorer?.stop();
   fairPlayScorer = null;
+  setAnalysisJobWaitSink(null);
   patronExpirySweeper = null;
   broadcastScheduler?.stop();
   broadcastScheduler = null;
