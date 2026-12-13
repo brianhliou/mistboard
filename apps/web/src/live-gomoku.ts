@@ -14,6 +14,11 @@ import { type GomokuBoardMarker, gomokuBoardSvg } from './gomoku-board.js';
 import './gomoku-board.css';
 import './live-xiangqi.css';
 import { t } from './i18n/catalog.js';
+import {
+  maybePlayGomokuSnapshotSound,
+  primeGomokuSoundState,
+  resetGomokuSoundState,
+} from './live-gomoku-sound.js';
 import type { LiveRefs } from './live-state.js';
 import {
   createTenantLiveClient,
@@ -150,7 +155,17 @@ const client = createTenantLiveClient<GomokuColor, GomokuPlayerView, GomokuMove>
         frame.state.status.turn !== pendingPreview.color)
     )
       pendingPreview = null;
+    if (frame.type === 'hello') primeGomokuSoundState(frame.state, frame.seat);
   },
+  // Move and game end sounds (live-gomoku-sound.ts); the start is the tenant
+  // client's own.
+  onSnapshotApplied: () => {
+    if (core) maybePlayGomokuSnapshotSound(core.state.view, core.state.seat);
+  },
+  onEventApplied: () => {
+    if (core) maybePlayGomokuSnapshotSound(core.state.view, core.state.seat);
+  },
+  resetSounds: resetGomokuSoundState,
   resetState: () => {
     roomMode = 'pvp';
     recordingPosition = null;

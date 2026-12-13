@@ -151,7 +151,7 @@ export const goArticle: Article = {
         },
         // The study's own intro says how moves are graded (the page holds a
         // 900-word cap). Built by scripts/variant-lab/rules-page-games/go.ts (play, analyse,
-        // build, store). The study is on production, unlisted until Go launches.
+        // build, store). The study is public on production.
         {
           kind: 'embed',
           path: '/embed/study/7GwurHAw/GBeJ2ofN',

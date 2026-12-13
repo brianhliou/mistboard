@@ -7,16 +7,26 @@
 //   MISTBOARD_WEB_URL=http://localhost:3030 node scripts/room-layout-check.mjs
 //
 // Needs a running dev pair (npm run dev:memory is enough: bot games only).
-// With Go's kill switch off (VITE_GO_ENABLED, MISTBOARD_GO_ENABLED; on in dev
-// through the product profile) the deep link opens another variant and Go
-// reports a skip.
+// With Go's or Chinese checkers' kill switch off (VITE_GO_ENABLED,
+// MISTBOARD_GO_ENABLED, VITE_CHINESE_CHECKERS_ENABLED,
+// MISTBOARD_CHINESE_CHECKERS_ENABLED; on in dev through the product profile) the
+// deep link opens another variant and that spec reports a skip.
 import { launchChromium } from './lib/launch-browser.mjs';
 
 const baseUrl = (process.env.MISTBOARD_WEB_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
-const specs = ['banqi', 'jungle-flip', 'xiangqi', 'jieqi', 'fortress-xiangqi', 'jungle', 'go'];
+const specs = [
+  'banqi',
+  'jungle-flip',
+  'xiangqi',
+  'jieqi',
+  'fortress-xiangqi',
+  'jungle',
+  'go',
+  'chinese-checkers',
+];
 // Gated specs and their room prefix: a room without it means the gate sent the
 // deep link elsewhere, and that room is not the one to measure.
-const gatedRoomPrefix = { go: 'go_' };
+const gatedRoomPrefix = { go: 'go_', 'chinese-checkers': 'ccp_' };
 const skipped = [];
 const viewports = [
   { width: 2000, height: 960 },

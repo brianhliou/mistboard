@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createInitialXiangqiState, initialStartFen, standardXiangqiFen } from '@mistboard/game';
+import {
+  createGoState,
+  createInitialXiangqiState,
+  goPosition,
+  initialStartFen,
+  parseGoMove,
+  playGoMove,
+  standardXiangqiFen,
+} from '@mistboard/game';
 import { STUDY_PREVIEW_PLIES, studyPreviewBoard } from './study-preview-board.js';
 
 const START_FEN = standardXiangqiFen(createInitialXiangqiState('t'));
@@ -27,6 +35,67 @@ test('Gomoku previews draw the empty root and preserve a dealt root without repl
   ]);
   assert.equal(dealt?.grid?.shape, 'gomoku');
   assert.equal(dealt?.fen, null);
+});
+
+test('Go previews draw the empty 9x9 root and a set rootFen, without replaying', () => {
+  const empty = studyPreviewBoard({ variant: 'go', rootFen: null, mainline: ['E5'] });
+  assert.deepEqual(empty, {
+    variant: 'go',
+    fen: null,
+    grid: { shape: 'go', files: 9, ranks: 9, cells: '.'.repeat(81) },
+  });
+  // Black A9 (top left), white J1 (bottom right), black E5 (centre).
+  let state = createGoState({ size: 9 });
+  for (const point of ['A9', 'J1', 'E5']) {
+    const played = playGoMove(state, parseGoMove(point, 9)!);
+    assert.ok(played.ok);
+    state = played.state;
+  }
+  const root = studyPreviewBoard({ variant: 'go', rootFen: goPosition(state), mainline: ['A1'] });
+  assert.deepEqual(rows(root), [
+    'b........',
+    ...Array(3).fill('.........'),
+    '....b....',
+    ...Array(3).fill('.........'),
+    '........r',
+  ]);
+  assert.equal(root?.grid?.shape, 'go');
+  assert.equal(
+    studyPreviewBoard({ variant: 'go', rootFen: 'not a position', mainline: [] })?.grid,
+    null,
+  );
+});
+
+test('Chinese checkers previews draw the 49-hole diamond, blue on top, red below', () => {
+  const start = studyPreviewBoard({ variant: 'chinese-checkers', rootFen: null, mainline: [] });
+  const grid = start?.grid;
+  assert.ok(grid);
+  assert.deepEqual(
+    { shape: grid.shape, files: grid.files, ranks: grid.ranks },
+    { shape: 'chinese-checkers', files: 7, ranks: 13 },
+  );
+  // Rows of 1..7..1 holes, top first: blue's ten in the top four rows, red's
+  // ten in the bottom four, the middle five rows empty.
+  assert.equal(grid.cells, `${'b'.repeat(10)}${'.'.repeat(29)}${'r'.repeat(10)}`);
+  const moved = studyPreviewBoard({
+    variant: 'chinese-checkers',
+    rootFen: 'B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R b',
+    mainline: [],
+  });
+  assert.equal(moved?.grid?.cells, grid.cells);
+  const shifted = studyPreviewBoard({
+    variant: 'chinese-checkers',
+    rootFen: '1/BB/BBB/BBBB/5/6/3B3/6/5/RRRR/RRR/RR/R r',
+    mainline: [],
+  });
+  // The top hole is empty and the middle row's centre (index 24: 21 holes above it, then 3) holds blue.
+  assert.equal(shifted?.grid?.cells.charAt(0), '.');
+  assert.equal(shifted?.grid?.cells.charAt(24), 'b');
+  assert.equal(
+    studyPreviewBoard({ variant: 'chinese-checkers', rootFen: 'not a position', mainline: [] })
+      ?.grid,
+    null,
+  );
 });
 
 test('Gomoku invalid roots and unknown variants fail closed', () => {

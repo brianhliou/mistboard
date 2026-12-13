@@ -46,6 +46,17 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
   };
 });
 
+// Every sound the room asks for, in order (the live sound system itself stays real).
+const sounds = vi.hoisted(() => ({ played: [] as string[] }));
+vi.mock('./live-sound.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./live-sound.js')>();
+  return {
+    ...actual,
+    playSound: (kind: string) => sounds.played.push(kind),
+    playTerminalPlan: (result: string) => sounds.played.push(`end:${result}`),
+  };
+});
+
 const ROOM = 'go_webtest';
 // Point index: y * 9 + x, A1 = 0.
 const E5 = 40;
@@ -701,5 +712,76 @@ describe('Go live room: own stone at its placing', () => {
     } as unknown as TenantSocketFrame);
     options.render();
     expect(stonesOnScreen()).toEqual(stonesOf(next));
+  });
+});
+
+// The live room plays the site's move and capture sounds: the opponent's stone
+// as it arrives, the player's own as it is shown played, and the echo of it
+// stays silent.
+describe('Go live room: sounds', () => {
+  beforeEach(() => {
+    sounds.played = [];
+  });
+
+  function arrive(
+    options: TenantSocketClientOptions,
+    state: GoRoomState,
+    log: Logged[],
+    point: number,
+    seat: GoColor,
+  ) {
+    const color = state.go.turn;
+    const move = canonicalGoRoomMove(state, { type: 'place', point }, color);
+    if (!move) throw new Error(`refused ${point}`);
+    const next = applyGoRoomMove(state, move);
+    const ply = log.length + 1;
+    options.applyEvent({
+      type: 'event-appended',
+      seat,
+      event: { type: 'move-played', color, move, at: ply, ply },
+      state: getGoPlayerView(next, seat),
+    } as unknown as TenantSocketFrame);
+    options.render();
+    return next;
+  }
+
+  it("plays the move sound when the opponent's stone arrives, and none at load", async () => {
+    const { state, log } = play([]);
+    const options = await mount(state, log, 'white');
+    expect(sounds.played).toEqual([]);
+    arrive(options, state, log, E5, 'white');
+    expect(sounds.played).toEqual(['move']);
+  });
+
+  it("plays the capture sound when the opponent's stone takes yours", async () => {
+    // White's A1 has one liberty left, A2: Black takes it there.
+    const { state, log } = play([B1, 0, E5, E6]);
+    const options = await mount(state, log, 'white');
+    const next = arrive(options, state, log, A2, 'white');
+    expect(next.go.board[0]).toBeNull();
+    expect(sounds.played).toEqual(['capture']);
+  });
+
+  it('plays your own capture as the stone is shown, and the echo adds nothing', async () => {
+    const { state, log } = play([B1, 0, E5, E6]);
+    const options = await mount(state, log, 'black');
+    tap(A2);
+    expect(sounds.played).toEqual(['capture']);
+    arrive(options, state, log, A2, 'black');
+    expect(sounds.played).toEqual(['capture']);
+  });
+
+  it('plays the result for a seated player when the game ends', async () => {
+    const { state, log } = play([E5]);
+    const options = await mount(state, log, 'black');
+    options.applySnapshot({
+      type: 'snapshot',
+      seat: 'black',
+      state: getGoPlayerView(
+        { ...state, status: { type: 'finished', winner: 'black', reason: 'resignation' } },
+        'black',
+      ),
+    } as unknown as TenantSocketFrame);
+    expect(sounds.played).toEqual(['end:win']);
   });
 });

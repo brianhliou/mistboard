@@ -91,8 +91,9 @@ const NO_DRAW_TENANTS: ReadonlyMap<AnyTenant, string> = new Map<AnyTenant, strin
   [darkChessTenant as unknown as AnyTenant, 'legacy chess client, no draw controls'],
   // Ends on a points count; the web tenant sets drawOffers: false to match.
   [xiangqiMahjongTenant as unknown as AnyTenant, 'scored by points'],
-  // Ends on an area count; bot only, with no draw controls (#1231).
-  [goTenant as unknown as AnyTenant, 'scored by area, bot only'],
+  // Ends on an area count, between two people or against the bot; the web
+  // tenant sets drawOffers: false to match (#1231).
+  [goTenant as unknown as AnyTenant, 'scored by area'],
   // A table of four.
   [mahjongTenant as unknown as AnyTenant, 'four seats'],
 ]);

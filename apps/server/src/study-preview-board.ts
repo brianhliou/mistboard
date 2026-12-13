@@ -32,8 +32,13 @@ import {
   applyStandardXiangqiMove,
   BANQI_SPEC_ID,
   CHESS_SPEC_ID,
+  CHINESE_CHECKERS_HOLES,
+  CHINESE_CHECKERS_SPEC_ID,
+  type ChineseCheckersState,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
+  createChineseCheckersGame,
   createGomokuRoomState,
+  createGoState,
   createInitialBanqiState,
   createInitialCrazyhouseXiangqiState,
   createInitialDuckXiangqiState,
@@ -48,17 +53,21 @@ import {
   DUCK_XIANGQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   fsfUciToXiangqiSquares,
+  GO_SPEC_ID,
   GOMOKU_BOARD_SIZE,
   GOMOKU_SPEC_ID,
+  type GoState,
   JIEQI_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   parseBanqiFen,
+  parseChineseCheckersPosition,
   parseCrazyhouseXiangqiFen,
   parseDarkChessFen,
   parseDuckXiangqiFen,
   parseFortressXiangqiFen,
   parseGomokuFen,
+  parseGoPosition,
   parseJieqiFen,
   parseJungleFen,
   parseJungleFlipFen,
@@ -82,10 +91,14 @@ export type StudyPreviewShape =
   | 'banqi' // 8x4 squares
   | 'jungle-flip' // 4x4 squares
   | 'three-kingdoms-banqi' // 9x5 points
-  | 'gomoku'; // 15x15 points; r means White, b means Black
+  | 'gomoku' // 15x15 points; r means White, b means Black
+  | 'go' // 9x9 points; r means White, b means Black
+  | 'chinese-checkers'; // the 49-hole diamond, one cell per hole; r red, b blue
 
 /**
- * One character per cell, rows from the top rank down, files left to right:
+ * One character per cell, rows from the top rank down, files left to right
+ * (Chinese checkers: one per hole, top row first, each row left to right, so
+ * its ranks hold 1, 2 .. 7 .. 2, 1 holes and `files` is the widest row):
  * '.' empty, 'r' red (white in chess/Gomoku), 'b' black, 'R' / 'B' a face-down piece
  * whose side is public (jieqi), '?' a face-down tile of hidden colour (banqi,
  * flip jungle, three kingdoms banqi), 'd' the duck.
@@ -154,6 +167,23 @@ export function studyPreviewBoard(source: unknown): StudyPreviewBoard | null {
         ranks: GOMOKU_BOARD_SIZE,
         cells,
       });
+    }
+    case GO_SPEC_ID: {
+      const state = goPreviewState(rootFen);
+      if (!state) return withGrid(variant, null);
+      let cells = '';
+      for (let rank = state.size - 1; rank >= 0; rank -= 1) {
+        for (let file = 0; file < state.size; file += 1) {
+          const color = state.board[rank * state.size + file];
+          cells += color === 'black' ? 'b' : color === 'white' ? 'r' : '.';
+        }
+      }
+      // The client draws 9x9 only; a 13 or 19 root falls back to the marker.
+      return withGrid(variant, { shape: 'go', files: state.size, ranks: state.size, cells });
+    }
+    case CHINESE_CHECKERS_SPEC_ID: {
+      const state = chineseCheckersPreviewState(rootFen);
+      return withGrid(variant, state && chineseCheckersGrid(state));
     }
     case XIANGQI_SPEC_ID: {
       const state = xiangqiPreviewState(rootFen, mainline, false);
@@ -279,6 +309,46 @@ function xiangqiPreviewState(
     state = next;
   }
   return state;
+}
+
+/** Go: the rootFen, else an empty 9x9. A present-but-unparseable rootFen is a
+ *  failure, not a fall-through to the empty board. */
+function goPreviewState(rootFen: string | null): GoState | null {
+  return rootFen === null ? createGoState({ size: 9 }) : parseOk(parseGoPosition(rootFen));
+}
+
+/** Chinese checkers, canonical board only: the rootFen, else the two full
+ *  corners. */
+function chineseCheckersPreviewState(rootFen: string | null): ChineseCheckersState | null {
+  return rootFen === null
+    ? createChineseCheckersGame()
+    : parseOk(parseChineseCheckersPosition(rootFen));
+}
+
+/** The canonical diamond's holes, top row first, each row left to right. */
+const CHINESE_CHECKERS_PREVIEW_ORDER: readonly number[] = [...CHINESE_CHECKERS_HOLES]
+  .sort((a, b) => b.r - a.r || a.q - a.s - (b.q - b.s))
+  .map((hole) => hole.id);
+
+function chineseCheckersGrid(state: ChineseCheckersState): StudyPreviewGrid | null {
+  if (state.board.length !== CHINESE_CHECKERS_HOLES.length) return null;
+  let cells = '';
+  let files = 0;
+  let row: number | null = null;
+  let width = 0;
+  for (const id of CHINESE_CHECKERS_PREVIEW_ORDER) {
+    const hole = CHINESE_CHECKERS_HOLES[id]!;
+    if (hole.r !== row) {
+      row = hole.r;
+      width = 0;
+    }
+    width += 1;
+    files = Math.max(files, width);
+    const side = state.board[id];
+    cells += side === 'red' ? 'r' : side === 'blue' ? 'b' : '.';
+  }
+  const ranks = new Set(CHINESE_CHECKERS_HOLES.map((hole) => hole.r)).size;
+  return { shape: 'chinese-checkers', files, ranks, cells };
 }
 
 function parseOk<S>(result: { ok: true; state: S } | { ok: false; error: string }): S | null {

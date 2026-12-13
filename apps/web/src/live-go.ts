@@ -46,6 +46,12 @@ import './go-live.css';
 import { goCardResult, goCountLines, goPointsBreakdown } from './go-result.js';
 import { t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
+import {
+  maybePlayGoSnapshotSound,
+  playOwnGoMoveSound,
+  primeGoSoundState,
+  resetGoSoundState,
+} from './live-go-sound.js';
 import type { LiveRefs } from './live-state.js';
 import './live-xiangqi.css';
 import {
@@ -141,6 +147,8 @@ function playOwnMove(view: GoView, game: GoState, point: number): void {
   if (!core.send({ type: 'move', to: formatGoPoint(point, GO_ROOM_SIZE) })) return;
   const after = viewAfterOwnMove(view, game, point);
   if (!after) return;
+  // The stone sounds as it is shown, a capture if it takes stones off.
+  playOwnGoMoveSound(view, after);
   const key = viewPositionKey(view);
   ownMove = {
     key,
@@ -508,6 +516,8 @@ const tenant: WebVariantTenant<GoColor> = {
   },
   spectatorBody: 'live.spectatorFullBoard',
   selectInstruction: 'live.goPlace',
+  // A game ends on the area count, between two people or against the bot, so
+  // there is no draw by agreement; Pass takes the draw slot (gameActions).
   drawOffers: false,
   gameActions,
   // In scoring both seats act at once (mark, accept, resume); in play, turns alternate.
@@ -577,7 +587,17 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
   onFrame: (frame) => {
     if (frame.roomMode === 'pvp' || frame.roomMode === 'pve') roomMode = frame.roomMode;
     if (typeof frame.pveEngineId === 'string') pveEngineId = frame.pveEngineId;
+    if (frame.type === 'hello') primeGoSoundState(frame.state, frame.seat);
   },
+  // Move, capture and game end sounds (live-go-sound.ts); the start is the
+  // tenant client's own.
+  onSnapshotApplied: () => {
+    if (core) maybePlayGoSnapshotSound(core.state.view, core.state.seat);
+  },
+  onEventApplied: () => {
+    if (core) maybePlayGoSnapshotSound(core.state.view, core.state.seat);
+  },
+  resetSounds: resetGoSoundState,
   onServerMessage: (message) => {
     // The referee refused a move: the stone shown at once comes off again.
     if ((message.type === 'go-forbidden' || message.type === 'move-rejected') && ownMove) {

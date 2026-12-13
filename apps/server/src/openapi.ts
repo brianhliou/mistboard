@@ -13,6 +13,7 @@
 
 import {
   GAMES_SEARCH_DEFAULT_MIN_PLIES,
+  RATED_POOL_BASES,
   XIANGQI_MOTIFS,
   XIANGQI_TRAINING_TAGS,
 } from '@mistboard/game';
@@ -92,6 +93,17 @@ const CHAMPIONS: Schema = {
     },
   },
 };
+
+/** Every rating pool the server keeps, from the `rated` spec flags (the same
+ *  list the server buckets by), so a new rated variant joins the reference
+ *  without a hand edit. Two pool names are not the game's name and get one. */
+const RATING_POOL_GLOSS: Readonly<Record<string, string>> = {
+  dark_xiangqi: 'Fog Xiangqi',
+  fog: 'fog chess',
+};
+const RATING_POOL_LIST = RATED_POOL_BASES.map((pool) =>
+  RATING_POOL_GLOSS[pool] ? `\`${pool}\` (${RATING_POOL_GLOSS[pool]})` : `\`${pool}\``,
+).join(', ');
 
 export function buildOpenApiDocument(origin: string): Record<string, unknown> {
   // The rail /watch serves, so retired channels drop out and launched ones
@@ -791,7 +803,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           query(
             'variant',
             { type: 'string', default: 'fog' },
-            'A rating pool, in underscores: `xiangqi`, `jieqi`, `duck_xiangqi`, `banqi`, `three_kingdoms_banqi`, `jungle`, `jungle_flip`, `dark_xiangqi` (Fog Xiangqi), `fog` (fog chess). A game spec id is accepted too.',
+            `A rating pool, in underscores: ${RATING_POOL_LIST}. A game spec id is accepted too.`,
           ),
           query('timeClass', TIME_CLASS, 'Which clock class.'),
           query('limit', { type: 'integer', minimum: 1, maximum: 500, default: 100 }, 'Rows.'),
