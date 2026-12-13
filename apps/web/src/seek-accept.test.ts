@@ -119,23 +119,31 @@ describe('accept error copy', () => {
     }
   });
 
-  it('formats host_spec_active and host_full refusals cleanly and disables retry on standing seeks', async () => {
-    expect(seekAcceptErrorText('host_spec_active', 'public', 'en')).toBe(
-      'You already have an active game in this variant with Brian H. Liou. Finish it to start another.',
+  it('formats host_spec_active and host_full refusals with the host username and disables retry on standing seeks', async () => {
+    const hostName = 'brianhliou';
+    expect(seekAcceptErrorText('host_spec_active', 'public', 'en', { hostName })).toBe(
+      'You already have an active game in this variant with brianhliou. Finish it to start another.',
     );
-    expect(seekAcceptErrorText('host_spec_active', 'public', 'en', { gameSpecId: 'xiangqi' })).toBe(
-      'You already have an active Xiangqi game with Brian H. Liou. Finish it to start another.',
+    expect(
+      seekAcceptErrorText('host_spec_active', 'public', 'en', { gameSpecId: 'xiangqi', hostName }),
+    ).toBe('You already have an active Xiangqi game with brianhliou. Finish it to start another.');
+    expect(seekAcceptErrorText('host_full', 'public', 'en', { limit: 30, hostName })).toBe(
+      'brianhliou has 30 games going, the most at once. Try again in a few days.',
     );
-    expect(seekAcceptErrorText('host_full', 'public', 'en', { limit: 15 })).toBe(
-      'Brian H. Liou has 15 games going, the most at once. Try again in a few days.',
-    );
+    // Without a limit on the refusal, the server's cap of 30, never 15.
+    expect(seekAcceptErrorText('host_full', 'public', 'en', { hostName })).toContain('30 games');
 
     stubAccept(409, { error: 'host_spec_active', gameSpecId: 'xiangqi' });
     const status = document.createElement('p');
     status.hidden = true;
     const gone = vi.fn();
     const button = buildSeekAcceptAction({
-      seek: { id: 'host-standing:xiangqi', gameSpecId: 'xiangqi', daysPerMove: 2 },
+      seek: {
+        id: 'host-standing:xiangqi',
+        gameSpecId: 'xiangqi',
+        daysPerMove: 3,
+        creatorName: 'brianhliou',
+      },
       surface: 'correspondence',
       className: 'is-accept',
       signedIn: true,
@@ -146,7 +154,7 @@ describe('accept error copy', () => {
     await flush();
     expect(status.hidden).toBe(false);
     expect(status.textContent).toBe(
-      'You already have an active Xiangqi game with Brian H. Liou. Finish it to start another.',
+      'You already have an active Xiangqi game with brianhliou. Finish it to start another.',
     );
     expect(button.disabled).toBe(true);
     expect(gone).not.toHaveBeenCalled();

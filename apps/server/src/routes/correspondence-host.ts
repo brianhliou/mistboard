@@ -50,7 +50,7 @@ function defaultHostDeps(ctx: HttpApiContext, request: IncomingMessage): HostDep
     cancel: async (host, seekId) => {
       await persistence.closeCorrespondenceSeek(seekId, 'cancelled', host.id);
     },
-    started: hostGameStartedRecorder(clientIpForAnalytics(request), 'host_card'),
+    started: hostGameStartedRecorder(() => clientIpForAnalytics(request), 'host_card'),
   };
 }
 

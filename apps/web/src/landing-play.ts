@@ -1608,7 +1608,7 @@ export function corrSeekRow(
   const row = document.createElement('div');
   row.className = 'landing-lobby-trow landing-lobby-trow-corr';
   const who = playerNameEl(
-    seek.isHostStanding ? HOST_NAME : (seek.creatorName ?? t('lobby.anonymous', {}, locale)),
+    seek.creatorName ?? t('lobby.anonymous', {}, locale),
     profileTargetFor({ handle: seek.creatorHandle }),
     'landing-lobby-td landing-lobby-td-game',
   );

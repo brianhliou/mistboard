@@ -522,6 +522,18 @@
   white-space: nowrap;
 }
 
+/* "Founder" links to the About page: above the card's whole-card link, as a
+   name link is. */
+a.current-game-host-badge {
+  position: relative;
+  z-index: 2;
+  text-decoration: none;
+}
+
+a.current-game-host-badge:hover {
+  text-decoration: underline;
+}
+
 .current-game-card .current-game-seek-slot > .is-host-standing-mine {
   flex: 0 0 auto;
   margin-inline-start: auto;
@@ -1189,6 +1201,28 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A seek's quiet lines (seek-card.ts): the game, then the time on a line of
+   its own, each read in full; a long variant name wraps rather than cuts, at
+   390px and on desktop alike (decided 2026-12-13). One class more than the
+   one-line rule above, whatever order the sheets load in. */
+:is(.current-games-section[data-section="playing"], .correspondence-grid)
+  .current-game-card.is-seek
+  > .current-game-meta.current-game-line {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+}
+
+.current-game-card > .current-game-line > :is(.current-game-seek-game, .current-game-seek-time) {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.current-game-card > .current-game-line > .current-game-seek-sep {
+  display: none;
 }
 
 /* Just finished: a smaller grid of final positions, every card one cell.

@@ -832,7 +832,7 @@ export async function acceptSeekResult(
       cancel: async (host, realSeekId) => {
         await persistence.closeCorrespondenceSeek(realSeekId, 'cancelled', host.id);
       },
-      started: hostGameStartedRecorder(null, 'standing_seek'),
+      started: hostGameStartedRecorder(() => null, 'standing_seek'),
     };
     return hostChallengeResult(user, { gameSpecId: standingSpecId, side: 'random' }, hostDeps);
   }

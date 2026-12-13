@@ -181,7 +181,7 @@ test('when every host variant is already active with the player, GET reports can
   assert.equal(calls.posts.length, 0);
 });
 
-test('the host at fifteen active games refuses everyone', async () => {
+test('the host at thirty active games refuses everyone', async () => {
   const { deps, calls } = harness({
     counts: { total: HOST_MAX_ACTIVE_GAMES, withPlayer: 0, activeSpecsWithPlayer: [] },
   });

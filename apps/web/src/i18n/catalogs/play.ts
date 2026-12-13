@@ -437,7 +437,7 @@ export const EN_PLAY = {
     'You already have an active game in this variant with {name}. Finish it to start another.',
   'correspondence.hostAllSpecsActive':
     'You already have a game going with {name} in every variant he plays. Finish one to start another.',
-  'correspondence.hostBadge': 'Site creator',
+  'correspondence.hostBadge': 'Founder',
   'correspondence.yourStandingSeek': 'Your standing seek',
   'correspondence.hostFull':
     '{name} has {limit} games going, the most at once. Try again in a few days.',

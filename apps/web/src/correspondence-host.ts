@@ -25,6 +25,10 @@ export type HostInfo = {
 
 // The offer is the author by name: every surface reads his full name and photo,
 // not whatever the host account's display name says.
+// The server's cap on the host's games at once (HOST_MAX_ACTIVE_GAMES in
+// correspondence-host-core.ts), for a refusal that arrives without its limit.
+export const HOST_MAX_ACTIVE_GAMES_FALLBACK = 30;
+
 export const HOST_NAME = 'Brian H. Liou';
 export const HOST_PHOTO = '/brand/brian-h-liou.jpg';
 

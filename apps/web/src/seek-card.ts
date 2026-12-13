@@ -10,7 +10,8 @@
 // disc split between both inks on both seats. Styles live in
 // current-games.css, which both pages load.
 
-import { buildHostPhoto, HOST_NAME } from './correspondence-host.js';
+import { maybeGameSpecForId } from '@mistboard/game';
+import { buildHostPhoto } from './correspondence-host.js';
 import { seatInkForVariant, variantSeatsHaveInk } from './flip-seat-ink.js';
 import {
   displayLiveName,
@@ -21,6 +22,7 @@ import {
   variantDisplayLabel,
 } from './game-display.js';
 import { t } from './i18n/catalog.js';
+import { localizedHref } from './i18n/locale.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SeatSide } from './seat-start-view.js';
@@ -115,14 +117,35 @@ function seekSeatDisc(gameSpecId: string, side: SeatSide | 'random'): HTMLElemen
 export function seekMetaParts(
   seek: Pick<SeekCardSeek, 'gameSpecId' | 'daysPerMove' | 'rated'>,
 ): string[] {
-  const parts = [
-    variantDisplayLabel(seek.gameSpecId),
-    seek.daysPerMove === 1
-      ? t('games.oneDayPerMove')
-      : t('games.daysPerMove', { count: seek.daysPerMove }),
-  ];
+  const parts = [variantDisplayLabel(seek.gameSpecId), seekTimeText(seek)];
   if (seek.rated) parts.push(t('games.rated'));
   return parts;
+}
+
+function seekTimeText(seek: Pick<SeekCardSeek, 'daysPerMove'>): string {
+  return seek.daysPerMove === 1
+    ? t('games.oneDayPerMove')
+    : t('games.daysPerMove', { count: seek.daysPerMove });
+}
+
+// The seat a seek's starting board is drawn for. A picked side draws the seat
+// still to be filled; random draws the first seat for a fog variant, whose
+// start is a seat's own view (seat-start-view.ts: its own pieces and what they
+// see, from the public starting position, never a game's state), and no seat
+// for the rest, which keep their default side.
+export function seekBoardSide(gameSpecId: string, accepter: SeatSide | null): SeatSide | undefined {
+  if (accepter) return accepter;
+  return maybeGameSpecForId(gameSpecId)?.visibility === 'dark' ? 'first' : undefined;
+}
+
+// A start board fills the card's board box and its viewBox centres it. The
+// Three Kingdoms board carries an inline height:auto (sized by width on its
+// rules page), which left it at the top of the box; dropped here so the
+// stylesheet's height applies, as for every other variant.
+export function fitStartBoardSvg(svg: SVGSVGElement | null): void {
+  if (!svg) return;
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.style.removeProperty('height');
 }
 
 export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTMLElement {
@@ -134,9 +157,9 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   article.dataset.kind = 'seek';
   article.dataset.seekId = seek.id;
   const variant = variantDisplayLabel(seek.gameSpecId);
-  const creator = hostStanding
-    ? HOST_NAME
-    : displayLiveName(seek.creatorName, t('games.anonymous'));
+  // Every seek, the host's standing ones included, names its poster by the
+  // name the server sends: the username (decided 2026-12-13).
+  const creator = displayLiveName(seek.creatorName, t('games.anonymous'));
   const color = seekColor(options.color);
   const discs = color !== null && variantSeatsHaveInk(seek.gameSpecId);
   // The seat the accepter takes, and the side the board is drawn from.
@@ -186,7 +209,7 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   board.append(placeholder);
   if (accepter) board.dataset.perspective = accepter;
   const drawStartBoard = () =>
-    renderStartPositionSvg(seek.gameSpecId, accepter ?? undefined)
+    renderStartPositionSvg(seek.gameSpecId, seekBoardSide(seek.gameSpecId, accepter))
       .then((svg) => {
         if (!svg || !board.isConnected) return;
         const frame = document.createElement('div');
@@ -194,7 +217,7 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
         frame.setAttribute('translate', 'no');
         frame.setAttribute('aria-hidden', 'true');
         frame.innerHTML = svg;
-        frame.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        fitStartBoardSvg(frame.querySelector('svg'));
         board.replaceChildren(frame);
       })
       .catch((err) => console.warn('[seek-card] start board failed', err));
@@ -232,22 +255,38 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   );
   seat.append(who);
 
-  // One quiet line, as on a game card. Your own seek's "who it waits for"
-  // leads it once the controls have taken the empty seat.
+  // The quiet lines under the board: the game, then the time and the rest on
+  // a line of their own, so a long variant name and the days both read in full
+  // on a phone card (decided 2026-12-13). The terms keep a game card's order,
+  // and a hidden " · " between the lines keeps the text one sentence. Your own
+  // seek's "who it waits for" leads the first once the controls have taken the
+  // empty seat.
   const meta = document.createElement('p');
   meta.className = 'current-game-meta current-game-line';
   const side = !discs && color !== null && options.colorLabel ? [options.colorLabel] : [];
-  const terms = [...seekMetaParts(seek), ...side, ...(options.details ?? [])].join(' · ');
-  if (options.action && options.waiting) meta.append(options.waiting, ` · ${terms}`);
-  else meta.textContent = terms;
-  meta.title = meta.textContent ?? terms;
+  const [variantTerm, ...rest] = seekMetaParts(seek);
+  const game = document.createElement('span');
+  game.className = 'current-game-seek-game';
+  if (options.action && options.waiting) game.append(options.waiting, ` · ${variantTerm}`);
+  else game.textContent = variantTerm ?? '';
+  const sep = document.createElement('span');
+  sep.className = 'current-game-seek-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  sep.textContent = ' · ';
+  const time = document.createElement('span');
+  time.className = 'current-game-seek-time';
+  time.textContent = [...rest, ...side, ...(options.details ?? [])].join(' · ');
+  meta.append(game, sep, time);
+  meta.title = meta.textContent ?? '';
 
   article.append(seat, board, empty, meta);
   if (hostStanding) {
     const hostRow = document.createElement('div');
     hostRow.className = 'current-game-host-row';
-    const badge = document.createElement('span');
+    // "Founder", a link to the About page in the page's language.
+    const badge = document.createElement('a');
     badge.className = 'current-game-host-badge';
+    badge.href = localizedHref('/about');
     badge.textContent = t('correspondence.hostBadge');
     hostRow.append(badge);
     article.append(hostRow);

@@ -8,7 +8,7 @@
 import './seek-accept.css';
 import { trackCorrespondenceSeekAccepted } from './analytics.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
-import { HOST_NAME } from './correspondence-host.js';
+import { HOST_MAX_ACTIVE_GAMES_FALLBACK } from './correspondence-host.js';
 import {
   firstMoverColorName,
   secondMoverColorName,
@@ -101,24 +101,31 @@ export function isHostStandingRefusalError(code: string | null | undefined): boo
 
 // The line shown when an accept fails. A public seek reads the same whether it
 // was taken, withdrawn or expired (the accepter cannot tell and does not care);
-// a private challenge keeps its own words.
+// a private challenge keeps its own words. A standing host seek's refusal
+// names the host by the username its card shows (hostName); the display name
+// stays on the Play card alone.
 export function seekAcceptErrorText(
   code: string | null | undefined,
   visibility: SeekVisibility = 'public',
   locale: Locale = currentLocale(),
-  details?: { gameSpecId?: string; limit?: number },
+  details?: { gameSpecId?: string; limit?: number; hostName?: string | null },
 ): string {
   if (isRatedPairNotCountedError(code)) return t('live.rejectedRatedCountedAccount', {}, locale);
+  const name = details?.hostName || t('games.anonymous', {}, locale);
   if (code === 'host_spec_active') {
     if (details?.gameSpecId) {
       const key = variantNameKeyForSpecId(details.gameSpecId);
       const variant = key ? t(key, {}, locale) : variantDisplayLabel(details.gameSpecId);
-      return t('correspondence.hostSpecActive', { name: HOST_NAME, variant }, locale);
+      return t('correspondence.hostSpecActive', { name, variant }, locale);
     }
-    return t('correspondence.hostSpecActiveGeneric', { name: HOST_NAME }, locale);
+    return t('correspondence.hostSpecActiveGeneric', { name }, locale);
   }
   if (code === 'host_full') {
-    return t('correspondence.hostFull', { name: HOST_NAME, limit: details?.limit ?? 15 }, locale);
+    return t(
+      'correspondence.hostFull',
+      { name, limit: details?.limit ?? HOST_MAX_ACTIVE_GAMES_FALLBACK },
+      locale,
+    );
   }
   if (!isSeekGoneError(code)) return t('challenge.couldNotAccept', {}, locale);
   if (visibility === 'public') return t('challenge.seekClosed', {}, locale);
@@ -138,7 +145,7 @@ export function seekSignInHref(seekId: string, locale: Locale = currentLocale())
 }
 
 export type SeekAcceptOptions = {
-  seek: { id: string; gameSpecId: string; daysPerMove: number };
+  seek: { id: string; gameSpecId: string; daysPerMove: number; creatorName?: string | null };
   surface: SeekAcceptSurface;
   className: string;
   // Button text; defaults to "Accept".
@@ -242,6 +249,7 @@ export function buildSeekAcceptAction(options: SeekAcceptOptions): HTMLElement {
           seekAcceptErrorText(body?.error, options.visibility ?? 'public', locale, {
             gameSpecId: body?.gameSpecId ?? seek.gameSpecId,
             limit: body?.limit,
+            hostName: seek.creatorName,
           }),
           gone,
           gone || hostRefused,

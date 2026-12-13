@@ -2790,13 +2790,15 @@ describe('homepage play panel: Correspondence tab', () => {
     }
   });
 
-  it('wraps the card terms line to two lines in the tab only', () => {
+  it('gives the card terms two one-line rows in the tab, the time on its own', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     const rule = css.match(
       /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-seek\s+>\s+\.current-game-line \{([^}]*)\}/,
     );
     expect(rule?.[1]).toMatch(/white-space: normal;/);
-    expect(rule?.[1]).toMatch(/-webkit-line-clamp: 2;/);
+    expect(css).toMatch(
+      /> \.current-game-line\s+> :is\(\.current-game-seek-game, \.current-game-seek-time\) \{[^}]*white-space: nowrap;/,
+    );
     // The page's own one-line rule is untouched.
     const page = readFileSync('src/current-games.css', 'utf8');
     expect(page).toMatch(

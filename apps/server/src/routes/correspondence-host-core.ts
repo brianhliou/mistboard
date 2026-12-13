@@ -103,8 +103,10 @@ export type HostDeps = HostReadDeps & {
 /** The funnel event for a started host game. Sent by the server so ad-blocked
  *  browsers count, with the player's id as the distinct id so it joins the
  *  person their landing UTMs sit on. */
+// The visitor's address is read only when a game starts (ip is a thunk), as
+// the request it comes from is not needed for any other outcome.
 export function hostGameStartedRecorder(
-  ip: string | null,
+  ip: () => string | null,
   source: 'host_card' | 'standing_seek',
 ): HostDeps['started'] {
   return (player, game) => {
@@ -117,7 +119,7 @@ export function hostGameStartedRecorder(
         room_id: game.roomId,
         source,
       },
-      ip,
+      ip: ip(),
     });
   };
 }

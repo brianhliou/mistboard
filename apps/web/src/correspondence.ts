@@ -407,9 +407,11 @@ function buildSignedIn(
       : null;
     if (hostLauncher) tiles.append(hostLauncher.tile);
     launchers.append(tiles);
-    // Open seeks follow your own games, or with none lead the start cards.
+    // Open seeks come after Post a seek, on a phone and a desktop alike
+    // (decided 2026-12-13): after your own games, or with none right under the
+    // start cards.
     if (data.games.length > 0) main.append(seekHost);
-    else startRow.before(seekHost);
+    else startRow.after(seekHost);
     refreshChallenges();
     // ?new=1 (the homepage tab's New seek, after sign-in) opens the dialog
     // once; the param leaves the address so a reload does not reopen it.

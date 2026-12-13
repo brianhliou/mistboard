@@ -22,6 +22,7 @@ import { getPool } from './persistence-db.js';
 import { assert, definePersistenceTests, sha256, test } from './persistence-test-support.js';
 import {
   HOST_PATH,
+  HOST_STANDING_SEEK_SPECS,
   hostStandingSeekId,
   tryHandle as tryHandleHostRoute,
 } from './routes/correspondence-host.js';
@@ -136,24 +137,33 @@ definePersistenceTests('correspondence host', () => {
     assert.equal(postedSeek.status, 201, JSON.stringify(postedSeek.json));
     const userSeekId = (postedSeek.json.seek as { id: string }).id;
 
-    // Guest sees the curated standing host seeks first, in their order, then Bo's seek.
-    // FFQ banqi is off in this test, so the spotlight is xiangqi, jieqi, banqi.
+    // Guest sees the curated standing host seeks first, in the spotlight's
+    // order (those this test's launch gates admit), then Bo's seek. Banqi is
+    // not in the spotlight, though the host card offers it.
     const guestBoard = await callSeekRoute('GET', '/api/correspondence/seeks', '');
     assert.equal(guestBoard.status, 200);
     const guestSeeks = guestBoard.json.seeks as Array<Record<string, unknown>>;
-    const guestStanding = guestSeeks.slice(0, 3);
+    const standingCount = guestSeeks.filter((s) => s.isHostStanding === true).length;
+    const guestStanding = guestSeeks.slice(0, standingCount);
     assert.ok(guestStanding.every((s) => s.isHostStanding === true && s.isMine === false));
+    const standingSpecs = guestStanding.map((s) => s.gameSpecId);
+    assert.deepEqual(
+      standingSpecs,
+      HOST_STANDING_SEEK_SPECS.filter((id) => standingSpecs.includes(id)),
+    );
+    assert.deepEqual(standingSpecs.slice(0, 2), [XIANGQI_SPEC_ID, JIEQI_SPEC_ID]);
+    assert.ok(!standingSpecs.includes(BANQI_SPEC_ID));
     assert.deepEqual(
       guestStanding.map((s) => s.id),
-      [XIANGQI_SPEC_ID, JIEQI_SPEC_ID, BANQI_SPEC_ID].map(hostStandingSeekId),
+      standingSpecs.map((id) => hostStandingSeekId(id as typeof XIANGQI_SPEC_ID)),
     );
     // The standing seeks carry the host's username, never his display name.
     assert.ok(guestStanding.every((s) => s.creatorName === 'ch-host'));
-    assert.equal(guestSeeks[3]?.id, userSeekId);
-    assert.equal(guestSeeks[3]?.isHostStanding, undefined);
-    assert.equal(guestSeeks.length, 4);
+    assert.equal(guestSeeks[standingCount]?.id, userSeekId);
+    assert.equal(guestSeeks[standingCount]?.isHostStanding, undefined);
+    assert.equal(guestSeeks.length, standingCount + 1);
 
-    // Ann's open seeks exclude Xiangqi, Jieqi, and Banqi standing seeks she is already playing.
+    // Ann's open seeks exclude the Xiangqi and Jieqi standing seeks she is already playing.
     const annBoard = await callSeekRoute('GET', '/api/correspondence/seeks', annCookie);
     assert.equal(annBoard.status, 200);
     const annStandingIds = (annBoard.json.seeks as Array<Record<string, unknown>>)
@@ -169,7 +179,7 @@ definePersistenceTests('correspondence host', () => {
     const hostStanding = (hostBoard.json.seeks as Array<Record<string, unknown>>).filter(
       (s) => s.isHostStanding === true,
     );
-    assert.ok(hostStanding.length >= 3);
+    assert.ok(hostStanding.length >= 2);
     assert.ok(hostStanding.every((s) => s.isMine === true));
 
     // Signed-out GET /api/correspondence/seeks/host-standing:jieqi returns 401 with preview.
@@ -284,6 +294,8 @@ async function callRoute(
   const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
     method,
     headers: cookie ? { cookie } : {},
+    // A started game's analytics event reads the visitor's address.
+    socket: { remoteAddress: '127.0.0.1' },
   }) as unknown as IncomingMessage;
   const capture = {
     body: '',

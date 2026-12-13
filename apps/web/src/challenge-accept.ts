@@ -1,5 +1,5 @@
 import './challenge.css';
-import { HOST_NAME } from './correspondence-host.js';
+import { HOST_MAX_ACTIVE_GAMES_FALLBACK } from './correspondence-host.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -285,7 +285,8 @@ function buildHeading(view: ChallengeView): HTMLElement {
     heading.textContent = isPublic ? t('challenge.yourSeek') : t('challenge.yourChallenge');
     return heading;
   }
-  const challengerDisplayName = view.isHostStanding ? HOST_NAME : view.challengerName;
+  // A standing host seek names the host by username, as every seek does.
+  const challengerDisplayName = view.challengerName;
   if (!challengerDisplayName) {
     heading.textContent = isPublic
       ? t('challenge.someoneLookingForGame')
@@ -548,9 +549,12 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
 
   if (!view.isMine && !view.canAccept && view.isHostStanding) {
     status.textContent = view.hostFull
-      ? t('correspondence.hostFull', { name: HOST_NAME, limit: 15 })
+      ? t('correspondence.hostFull', {
+          name: view.challengerName ?? '',
+          limit: HOST_MAX_ACTIVE_GAMES_FALLBACK,
+        })
       : t('correspondence.hostSpecActive', {
-          name: HOST_NAME,
+          name: view.challengerName ?? '',
           variant: specLabel(view.gameSpecId),
         });
     status.hidden = false;
