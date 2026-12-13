@@ -23,7 +23,7 @@ import { EVENT_NAME_STEPS, fitTitle } from './seo-title-fit.js';
 
 // v3 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
 // v4 (2026-10-15): the international pieces with smooth edges, one line width on the straight figures.
-export const BROADCAST_OG_IMAGE_VERSION = 5;
+export const BROADCAST_OG_IMAGE_VERSION = 6;
 
 const cache = createPngCache(64);
 

@@ -87,8 +87,9 @@ export function jungleTokenSquare(cx: number, cy: number, half: number, attrs: s
 const PIECES_DIR = '/piece-sets/jungle/dobutsu';
 const BOARD_DIR = '/piece-sets/jungle/dobutsu/board';
 /** Cache-buster for the piece PNGs; bump when the art in public/ changes. v2 = the
- *  "Dobutsu Minimal" edition (2026-07-02). */
-const PIECES_VERSION = 2;
+ *  "Dobutsu Minimal" edition (2026-07-02); v3 = the same art palette-quantized
+ *  (2026-12-13). */
+const PIECES_VERSION = 3;
 /** Cache-buster for board terrain PNGs; bump when board art in public/ changes. */
 const BOARD_VERSION = 2;
 

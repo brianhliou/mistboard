@@ -84,7 +84,7 @@ import { createPngCache, redirectToDefault, svgToPng, writePng } from './og-rast
 // height with the caption beside it (og-card-board.ts).
 // v4 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
 // v5 (2026-10-15): the international pieces with smooth edges, one line width on the straight figures.
-export const POSITION_OG_IMAGE_VERSION = 5;
+export const POSITION_OG_IMAGE_VERSION = 6;
 
 /** Variants with a position card, i.e. the /analysis and /editor catalog. Slugs
  *  double as GameSpecIds. Order is the analysis dropdown's. */

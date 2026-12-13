@@ -734,7 +734,7 @@ export function assetTreasureMarks(set: AssetXiangqiPieceSet, color: XiangqiColo
 // ?v bump: the animal art files are swapped in place (stable URLs), so a version
 // query is needed to bust CDN/browser caches when the art changes (e.g. the v2
 // dobutsu-minimal swap). Bump on every animal-art change.
-const ANIMAL_ART_VERSION = 4;
+const ANIMAL_ART_VERSION = 5;
 // 16 (2026-10-14): the figures rebuilt from the Chess-style art, grown to radius
 // 43, ivory tusks and advisor neck band, cannon turned 15 degrees.
 // 17 (2026-10-15): smooth edges. Chariot, advisor and cannon redrawn from geometry
