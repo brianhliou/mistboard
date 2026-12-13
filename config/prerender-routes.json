@@ -753,7 +753,7 @@
       "gomoku": {
         "en": {
           "title": "Gomoku Board Editor | Mistboard",
-          "description": "Set up any Gomoku position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Gomoku analysis board."
+          "description": "Set up any Gomoku position by hand: place black and white stones, choose the side to move, copy its position, and send it to the free Gomoku analysis board."
         },
         "zh-Hans": {
           "title": "五子棋摆局 · 免费棋盘编辑器 | Mistboard",
