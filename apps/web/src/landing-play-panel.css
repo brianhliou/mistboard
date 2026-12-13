@@ -1097,11 +1097,11 @@
   }
 }
 
-/* A greyed standing seek here (seek-card.ts) has one row's height for its
-   reason: the disabled Accept gives up its place to it, and a reason longer
-   than three lines ends in an ellipsis, whole in the card's tooltip. The
-   /correspondence page keeps both. More classes than current-games.css's
-   rules, whatever the sheet order. */
+/* A greyed standing seek here (seek-card.ts): the row has no height to spare
+   under the card's terms, so the reason sits over the top of its faded board,
+   and the disabled Accept gives up its place. The /correspondence page keeps
+   the reason under the terms and the button. More classes than
+   current-games.css's rules, whatever the sheet order. */
 .pp-view-corr
   .pp-corr-list
   .correspondence-grid
@@ -1115,9 +1115,15 @@
   .correspondence-grid
   .current-game-card.is-seek.is-unavailable
   > .current-game-seek-unavailable {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  position: absolute;
+  top: 44px;
+  right: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 6px 8px;
+  border: 1px solid var(--site-border);
+  border-radius: 6px;
+  background: var(--site-panel);
+  color: var(--site-text);
+  line-height: 1.3;
 }
