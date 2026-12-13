@@ -148,24 +148,27 @@ export const goKatagoHumanSpec = (
  * 1 to 3 are the Human SL 20k rank, its policy flattened by a temperature
  * that falls level by level (decided 2026-12-13: Go is KataGo from 1 to 8).
  * Below 12k the ranks sit too close together on 9x9 to step by rank: 12k beat
- * 15k 23-6-1, 15k beat 18k 20-8-2, 18k beat 20k 20-9-1. go-katago-ladder.ts,
- * 30 games each, score with a Wilson 95% interval, 2026-12-13:
- *   1 (2.5) beat a random mover 26-4-0   87% [70, 95]
- *   2 (1.5) beat 1              27-3-0   90% [74, 97]
- *   3 (1.0) beat 2              22-7-1   75% [57, 87]
- *   4 beat 3                    27-3-0   90% [74, 97]
- * Tried and dropped: 3 as 20k at the default temperatures beat 2 29-1-0 but
- * lost to 4 21-5-4, a wider step below and a narrower one above.
+ * 15k 23-6-1, 15k beat 18k 20-8-2, 18k beat 20k 20-9-1. Target 85 to 95% a
+ * step; go-katago-ladder.ts, 9x9, komi 7, both colours, 60 games a step,
+ * 2026-12-13, score with a Wilson 95% interval:
+ *   1 (2.5) beat a random mover 56-3-1   94% [85, 98]
+ *   2 (1.6) beat 1              54-5-1   91% [81, 96]
+ *   3 (0.85) beat 2             49-6-5   86% [75, 92]
+ *   4 (10k) beat 3              50-9-1   84% [73, 91]
+ *   5 (2k) beat 4               54-4-2   92% [82, 96]
+ *   6 beat 5                    55-4-1   93% [83, 97]
+ * 4 over 3 is a game short of 85% in that run; over four runs with 3 at 0.8 to
+ * 0.9 it scored 215.5 of 240, 90% [85, 93].
+ * Tried and dropped (30-game screens unless named): 3 at 1.0 beat 2 75%; 3 at
+ * 0.65 beat 2 93% and 4 at 12k beat it 80%; 4 at 12k beat 3 as 18k (1.0) 72%
+ * and as 15k (1.0) 52%; 4 at 12k beat 3 73%, at 11k 78% of 60, at 9k and 7k
+ * left 5 at 4k 73% and 50%; 5 at 4k beat 4 at 10k 83% of 60; 1 at 3.0 beat a
+ * random mover 88% of 60; 2 at 1.7 beat 1 79% of 60.
  *
  * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
- * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. Chosen for
- * even steps on the way up to 8, which is kept as strong as it was: the whole
- * span is too wide for five steps of 75 to 80%, so each is about 85 to 95%.
- * go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones read
- * by KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
- *   4 beat the retired TypeScript level 3  63-7-0 of 70, two runs (34-6 and 29-1)
- *   5 beat 4                   28-1-1 of 30
- *   6 beat 5                   38-2-0 of 40 (+512 [+282, +741])
+ * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. 8 is kept
+ * as strong as it was. Earlier runs, 2026-12-10, 40 games, dead stones read by
+ * KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
  *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
  *   8 beat 7                   30-3-7 of 40 (+285 [+143, +427])
  * Tried and dropped: 7 at 4, 12 and 40 visits lost to 8 37-0-3, 38-0-2 and
@@ -173,10 +176,10 @@ export const goKatagoHumanSpec = (
  */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
   1: goKatagoHumanSpec('preaz_20k', 2.5),
-  2: goKatagoHumanSpec('preaz_20k', 1.5),
-  3: goKatagoHumanSpec('preaz_20k', 1),
-  4: goKatagoHumanSpec('preaz_12k'),
-  5: goKatagoHumanSpec('preaz_4k'),
+  2: goKatagoHumanSpec('preaz_20k', 1.6),
+  3: goKatagoHumanSpec('preaz_20k', 0.85),
+  4: goKatagoHumanSpec('preaz_10k'),
+  5: goKatagoHumanSpec('preaz_2k'),
   6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
   7: { net: 'large', params: { maxVisits: 100, ...SHARP }, randomMove: 0 },
   8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
