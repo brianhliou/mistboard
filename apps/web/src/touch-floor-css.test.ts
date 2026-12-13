@@ -58,7 +58,7 @@ function decl(rules: Rule[], selector: string, prop: string, media: string | nul
 
 const px = (value: string): number => Number.parseFloat(value);
 
-const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[] = [
+const SIZED: { file: string; selector: string; prop: string }[] = [
   // Room move tables: tenant rooms, then the chess shell's cells.
   {
     file: 'src/game-shell.css',
@@ -70,7 +70,12 @@ const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[]
   // Home play panel (#573 owns the row design; these are sizes only).
   { file: 'src/landing-play-panel.css', selector: '.pp-act', prop: 'height' },
   { file: 'src/landing-play-panel.css', selector: '.pp-tab', prop: 'min-height' },
-  { file: 'src/landing-chat.css', selector: '.landing-chat-input', prop: 'min-height' },
+  // The composer's input and send button share one height, set on the composer.
+  {
+    file: 'src/landing-chat.css',
+    selector: '.landing-chat-composer',
+    prop: '--landing-chat-composer-h',
+  },
   // Broadcast.
   {
     file: 'src/review/analysis-summary.css',
@@ -123,6 +128,13 @@ const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[]
 describe('coarse-pointer touch floor', () => {
   it.each(SIZED)('$selector is at least 40px on touch', ({ file, selector, prop }) => {
     expect(px(decl(parse(file), selector, prop, COARSE))).toBeGreaterThanOrEqual(TAP_MIN);
+  });
+
+  it('sizes the homepage chat input from the composer height', () => {
+    const rules = parse('src/landing-chat.css');
+    expect(decl(rules, '.landing-chat-input', 'height', null)).toBe(
+      'var(--landing-chat-composer-h)',
+    );
   });
 
   it('pads the account fair-play disclosure to a 40px target', () => {
