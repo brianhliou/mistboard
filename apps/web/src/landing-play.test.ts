@@ -707,6 +707,89 @@ describe('landing play panel', () => {
     expect(selectedModalTimeControl()).toBe('1 + 1');
   });
 
+  describe('bot start status (reported 2026-12-13)', () => {
+    const checking = () => t('setup.checkingEngineSeats', {}, 'en');
+
+    // Starts a bot game with the given /api/rooms answer and records every text
+    // the status line and the start button take, so a one-frame flash counts.
+    async function startBotGame(rooms: () => Promise<Response>) {
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          if (String(input) === '/api/rooms') return rooms();
+          if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online: 0 });
+          return jsonResponse({}, { status: 404 });
+        }),
+      );
+      const navigated: string[] = [];
+      setRoomNavigator((url) => navigated.push(url));
+      const panel = buildLandingPlayPanel([]);
+      document.body.append(panel);
+      openPlaySetup(panel, 'Play a bot');
+      const status = document.querySelector<HTMLElement>('.landing-setup-status')!;
+      const start = document.querySelector<HTMLButtonElement>('.landing-setup-start')!;
+      const statusTexts: string[] = [];
+      const buttonTexts: string[] = [];
+      const record = () => {
+        statusTexts.push(status.textContent ?? '');
+        buttonTexts.push(start.textContent ?? '');
+      };
+      const observer = new MutationObserver(record);
+      observer.observe(status, { childList: true, characterData: true, subtree: true });
+      observer.observe(start, { childList: true, characterData: true, subtree: true });
+      clickModalButton('Start game');
+      record();
+      return { status, start, statusTexts, buttonTexts, navigated, observer };
+    }
+
+    it('a fast start goes to the game without any status text', async () => {
+      const run = await startBotGame(async () => jsonResponse({ url: '/room/fast_bot' }));
+      expect(run.start.disabled).toBe(true);
+      expect(run.start.getAttribute('aria-busy')).toBe('true');
+      await vi.advanceTimersByTimeAsync(2_000);
+      run.observer.disconnect();
+
+      expect(run.navigated).toEqual(['/room/fast_bot']);
+      expect(run.statusTexts).not.toContain(checking());
+      expect(run.statusTexts.every((text) => text === '')).toBe(true);
+      expect(run.buttonTexts.some((text) => text.includes(t('setup.creating', {}, 'en')))).toBe(
+        false,
+      );
+    });
+
+    it('a slow start says it is checking the bot only after the wait passes 600 ms', async () => {
+      let answer: (response: Response) => void = () => {};
+      const run = await startBotGame(() => new Promise<Response>((resolve) => (answer = resolve)));
+      await vi.advanceTimersByTimeAsync(599);
+      expect(run.status.textContent).toBe('');
+      expect(run.start.disabled).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(run.status.textContent).toBe(checking());
+      expect(run.start.textContent).toContain(t('setup.creating', {}, 'en'));
+      expect(run.start.disabled).toBe(true);
+
+      answer(jsonResponse({ url: '/room/slow_bot' }));
+      await vi.advanceTimersByTimeAsync(0);
+      run.observer.disconnect();
+      expect(run.navigated).toEqual(['/room/slow_bot']);
+    });
+
+    it('a failed start still shows the error and frees the button', async () => {
+      const run = await startBotGame(async () =>
+        jsonResponse({ error: 'engine_unavailable' }, { status: 503 }),
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      run.observer.disconnect();
+
+      expect(run.navigated).toEqual([]);
+      expect(run.status.textContent).toBe(t('home.setupErrorEngineUnavailable', {}, 'en'));
+      expect(run.statusTexts).not.toContain(checking());
+      expect(run.start.disabled).toBe(false);
+    });
+  });
+
   // A rules-page CTA names no side, and landing on second means the board moves
   // before the visitor has touched anything. On the flip pair the picker is move
   // order rather than ink, so "Second" is the whole first impression.
