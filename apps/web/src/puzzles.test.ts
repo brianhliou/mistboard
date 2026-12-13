@@ -6,6 +6,7 @@ import {
   createInitialXiangqiState,
   detectXiangqiPuzzleMotifs,
   getStandardXiangqiLegalMoves,
+  parseStandardXiangqiFen,
   puzzleShortCode,
   standardXiangqiEngineFen,
   standardXiangqiPuzzleMoveEquals,
@@ -2443,6 +2444,219 @@ describe('standard xiangqi puzzles', () => {
         ]);
         await clickMove(host, wrong, { held: true });
         expect(onAttempt).toHaveBeenCalledTimes(2);
+      } finally {
+        solver.dispose();
+      }
+    });
+  });
+
+  // #1401: with the line in the payload, the verdict shows at the click; the
+  // attempt still goes out, and the server's answer replaces a differing one.
+  describe('verdict at the click (#1401)', () => {
+    type Held = { attempt: PuzzleAttempt; rating: null; solution?: PuzzleMove[] };
+    const withLine = (puzzle: XiangqiPuzzle) =>
+      ({ ...publicDetail(puzzle), solution: puzzle.solution }) as Parameters<
+        typeof mountPuzzleSolver
+      >[1];
+    const marks = (host: HTMLElement) => ({
+      right: host.querySelector('.xq-marker--good'),
+      wrong: host.querySelector('.xq-marker--blunder'),
+    });
+    const at = (host: HTMLElement, square: string) =>
+      host.querySelector(`[data-piece-square="${square}"]`);
+    const isLive = (host: HTMLElement) =>
+      host.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleLive === 'true';
+    const wrongMoveOf = (puzzle: XiangqiPuzzle): XiangqiMove =>
+      getStandardXiangqiLegalMoves(puzzle.initial).find((move) => {
+        const attempt = attemptStandardXiangqiPuzzleLine(puzzle, [move]);
+        return !attempt.ok && attempt.code === 'incorrect-move';
+      })!;
+
+    // A submitter whose answers stay open until the test settles them.
+    function mount(
+      detail: Parameters<typeof mountPuzzleSolver>[1],
+      extra: Partial<Parameters<typeof mountPuzzleSolver>[2]> = {},
+    ) {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const pending: ((value: Held) => void)[] = [];
+      const submitAttempt = vi.fn(
+        (_id: string, _moves: readonly PuzzleMove[]) =>
+          new Promise<Held>((done) => {
+            pending.push(done);
+          }),
+      );
+      const onSolved = vi.fn();
+      const solver = mountPuzzleSolver(host, detail, {
+        analysis: false,
+        submitAttempt,
+        onSolved,
+        ...extra,
+      });
+      return { host, solver, onSolved, submitAttempt, pending };
+    }
+
+    it('shows ✓, its sound and the scripted reply before the attempt answers', async () => {
+      const puzzle = minedByPlyCount(3);
+      const { host, solver, submitAttempt, pending } = mount(withLine(puzzle));
+      vi.mocked(playSound).mockClear();
+      try {
+        await clickMove(host, puzzle.solution[0]!);
+        expect(submitAttempt).toHaveBeenCalledTimes(1);
+        // Still unanswered: the verdict is already on the board.
+        expect(marks(host).right).not.toBeNull();
+        expect(host.textContent).toContain('Correct.');
+        expect(vi.mocked(playSound).mock.calls.map(([name]) => name)).toEqual([
+          expect.stringMatching(/^(move|capture)$/),
+        ]);
+        // The reply glides in after its pause, the request still open.
+        const reply = puzzle.solution[1]!;
+        await waitForLiveBoard(host);
+        expect(at(host, reply.to)).not.toBeNull();
+        expect(pending).toHaveLength(1);
+        // The server agrees: nothing moves.
+        pending[0]!({
+          attempt: attemptStandardXiangqiPuzzleLine(puzzle, [puzzle.solution[0]!]),
+          rating: null,
+        });
+        await new Promise((done) => setTimeout(done, 0));
+        expect(at(host, reply.to)).not.toBeNull();
+        expect(host.textContent).toContain('Correct.');
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it('solves a whole line while the attempts are still out, booked in order', async () => {
+      const puzzle = minedByPlyCount(3);
+      const { host, solver, submitAttempt, pending, onSolved } = mount(withLine(puzzle));
+      try {
+        await clickMove(host, puzzle.solution[0]!);
+        await clickMove(host, puzzle.solution[2]!);
+        expect(host.textContent).toContain('Success!');
+        expect(onSolved).toHaveBeenCalledWith(puzzle.id);
+        // The second record waits behind the first, so the server books in order.
+        expect(submitAttempt).toHaveBeenCalledTimes(1);
+        pending[0]!({
+          attempt: attemptStandardXiangqiPuzzleLine(puzzle, [puzzle.solution[0]!]),
+          rating: null,
+        });
+        await vi.waitFor(() => expect(submitAttempt).toHaveBeenCalledTimes(2));
+        expect(submitAttempt.mock.calls[1]?.[1]).toEqual(solverMovesOf(puzzle));
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it('shows ✗, its sound and the take-back before the attempt answers', async () => {
+      const puzzle = minedByPlyCount(3);
+      const wrong = wrongMoveOf(puzzle);
+      const { host, solver, pending } = mount(withLine(puzzle));
+      vi.mocked(playSound).mockClear();
+      try {
+        await clickMove(host, wrong);
+        expect(marks(host).wrong).not.toBeNull();
+        expect(at(host, wrong.to)).not.toBeNull();
+        expect(host.textContent).toContain('Try another move.');
+        expect(vi.mocked(playSound)).toHaveBeenCalledWith('learn-failure');
+        // Taken back while the request is still out.
+        await waitForLiveBoard(host);
+        expect(at(host, wrong.from)).not.toBeNull();
+        expect(marks(host).wrong).toBeNull();
+        expect(pending).toHaveLength(1);
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it("replaces the click's verdict when the server's differs", async () => {
+      const puzzle = minedByPlyCount(3);
+      const move = puzzle.solution[0]!;
+      const { host, solver, pending } = mount(withLine(puzzle));
+      try {
+        await clickMove(host, move);
+        expect(marks(host).right).not.toBeNull();
+        // The server is the record: it calls the move wrong.
+        pending[0]!({
+          attempt: { ok: false, code: 'incorrect-move', ply: 0, state: puzzle.initial, move },
+          rating: null,
+        });
+        await vi.waitFor(() => expect(host.textContent).toContain('Try another move.'));
+        expect(marks(host).wrong).not.toBeNull();
+        // The reply that followed the local ✓ never lands, and the move goes back.
+        await waitForLiveBoard(host);
+        expect(at(host, move.from)).not.toBeNull();
+        expect(at(host, puzzle.solution[1]!.to)).toBeNull();
+        expect(host.textContent).not.toContain('Correct.');
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it('waits for the server on a mate in one off the stored line', async () => {
+      // Two chariots on the ninth rank, general on e10: a9-a10 (stored) and
+      // i9-i10 both mate on the spot.
+      const parsed = parseStandardXiangqiFen('4k4/R7R/9/9/9/9/9/9/9/3K5 r - - 0 1');
+      if (!parsed.ok) throw new Error('fixture FEN must parse');
+      const puzzle: XiangqiPuzzle = {
+        id: 'two-mates-in-one',
+        variant: XIANGQI_SPEC_ID,
+        title: 'Red mate in 1',
+        initial: parsed.state,
+        solution: [{ from: 'a9', to: 'a10' }],
+        goal: { type: 'checkmate', winner: 'red' },
+        themes: ['checkmate', 'matein1'],
+      };
+      const other: XiangqiMove = { from: 'i9', to: 'i10' };
+      const { host, solver, pending, onSolved } = mount(withLine(puzzle));
+      try {
+        await clickMove(host, other);
+        expect(pending).toHaveLength(1);
+        // No verdict yet: the piece stands, held, under no mark.
+        expect(at(host, other.to)).not.toBeNull();
+        expect(marks(host).right).toBeNull();
+        expect(marks(host).wrong).toBeNull();
+        expect(host.textContent).toContain('Checking move.');
+        expect(isLive(host)).toBe(false);
+        expect(onSolved).not.toHaveBeenCalled();
+        pending[0]!({ attempt: attemptStandardXiangqiPuzzleLine(puzzle, [other]), rating: null });
+        // The server's acceptance solves it, ✓ and all.
+        await vi.waitFor(() => expect(host.textContent).toContain('Success!'));
+        expect(onSolved).toHaveBeenCalledWith(puzzle.id);
+        expect(marks(host).right).not.toBeNull();
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it('keeps the verdict when the attempt record cannot be sent', async () => {
+      const puzzle = minedByPlyCount(3);
+      const { host, solver } = mount(withLine(puzzle), {
+        submitAttempt: () => Promise.reject(new Error('offline')),
+      });
+      try {
+        await clickMove(host, puzzle.solution[0]!);
+        expect(marks(host).right).not.toBeNull();
+        await waitForLiveBoard(host);
+        expect(at(host, puzzle.solution[1]!.to)).not.toBeNull();
+        expect(host.textContent).not.toContain('Could not check the move');
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it('plays the line at the click on a failed-puzzle replay miss', async () => {
+      const puzzle = minedByPlyCount(3);
+      const wrong = wrongMoveOf(puzzle);
+      const { host, solver, pending } = mount(withLine(puzzle), { missShowsSolution: true });
+      try {
+        await clickMove(host, wrong);
+        expect(marks(host).wrong).not.toBeNull();
+        // The answer plays out without waiting for the booking.
+        await vi.waitFor(() => expect(at(host, puzzle.solution[2]!.to)).not.toBeNull(), {
+          timeout: 6000,
+        });
+        expect(pending).toHaveLength(1);
       } finally {
         solver.dispose();
       }
