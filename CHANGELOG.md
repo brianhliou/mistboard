@@ -15,6 +15,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Go 9x9 is open to everyone, with eight computer levels and rated games between signed-in players ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
+- Fog Chess and Fog Xiangqi take Custom time, and a bot game there starts no faster than 5+5 ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
 - Set your own time for casual games against a bot or by invite link, from 30 seconds to 3 hours with up to 60 seconds a move ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - 30+20 is a new time control, with its own Classical rating ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Beating a Chinese Checkers bot now earns a medal for that level and offers the next one ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
@@ -73,6 +75,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- Report a player from the More menu on their profile ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
 - Profiles have a new look, with a rating chart, a day-by-day activity list and a Games tab you can filter by result ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - A finished game in a profile's Games tab shows its final board, with every piece named ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - The leaderboard shows all five speeds side by side, with the players online in one line above ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
@@ -86,6 +89,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The correspondence page has Simplified and Traditional Chinese versions ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
 - The signed-out correspondence page leads with playing anyone ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - The house account is now @brianhliou, and links to the old handle redirect ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - A shared /correspondence link now previews with its own card, the host's photo and the offer of one move every 2 days ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
@@ -110,6 +114,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Signing in from the Play Brian H. Liou card on the correspondence page opens its game form ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
+- Fog bots keep their seat when you think for more than 30 minutes ([4a6ec0a4](https://github.com/brianhliou/mistboard/commit/4a6ec0a4))
 - Studies show captured pieces beside the board, and Banqi, Fanfanqi, Three Kingdoms Banqi and Flip Jungle studies list the pieces still face-down ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Bot levels are listed strongest first in every game ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Games where a player is thinking for a long time stay on the games list ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
