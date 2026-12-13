@@ -178,7 +178,7 @@ export function buildSignedOutChallengeCard(
   const body = document.createElement('div');
   body.className = 'challenge-body';
   card.append(buildBoard(view), body);
-  body.append(buildHeading(view), buildTerms(view));
+  body.append(buildHeading(view), buildChallengeTerms(view));
   const actions = document.createElement('div');
   actions.className = 'challenge-actions';
   actions.append(buildSignInButton(challengeId, t('challenge.signInToPlay')));
@@ -306,31 +306,97 @@ function buildHeading(view: ChallengeView): HTMLElement {
 // /games. Your own seek is drawn from your side; someone else's from the
 // first side, so a fog variant keeps its tile (start-position-board.ts).
 function buildBoard(view: ChallengeView): HTMLElement {
+  const side = view.isMine ? (view.preferredColor === 'second' ? 'second' : 'first') : undefined;
+  return buildChallengeBoard(view.gameSpecId, side);
+}
+
+/**
+ * A start-position thumbnail for a challenge: the variant's name until the
+ * board loads, then the board at its own proportions (a xiangqi board is
+ * taller than a chess board), so it fills its frame with no bars.
+ */
+export function buildChallengeBoard(
+  gameSpecId: string,
+  side: 'first' | 'second' | undefined,
+  className = 'challenge-board',
+): HTMLElement {
   const board = document.createElement('div');
-  board.className = 'challenge-board';
+  board.className = className;
   board.setAttribute('aria-hidden', 'true');
   const label = document.createElement('span');
   label.className = 'challenge-board-label';
-  label.textContent = specLabel(view.gameSpecId);
+  label.textContent = specLabel(gameSpecId);
   board.append(label);
-  const side = view.isMine ? (view.preferredColor === 'second' ? 'second' : 'first') : undefined;
-  void renderStartPositionSvg(view.gameSpecId, side)
+  void renderStartPositionSvg(gameSpecId, side)
     .then((svg) => {
       if (!svg) return;
       const frame = document.createElement('div');
       frame.className = 'challenge-board-frame notranslate';
       frame.setAttribute('translate', 'no');
       frame.innerHTML = svg;
-      frame.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      const drawn = frame.querySelector('svg');
+      drawn?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      const box = drawn?.viewBox?.baseVal;
+      if (box && box.width > 0 && box.height > 0) {
+        board.style.aspectRatio = `${box.width} / ${box.height}`;
+      }
+      board.classList.add('is-drawn');
       board.replaceChildren(frame);
     })
     .catch((err) => console.warn('[challenge] start board failed', err));
   return board;
 }
 
+/** The link a challenge's creator hands out, tagged so every way out of the
+ *  card (Copy, Share, a manual copy) carries the same campaign (#1223). */
+export function challengeShareLink(id: string): string {
+  return tagShareUrl(`${location.origin}/challenge/${id}`, 'challenge');
+}
+
+/** Writes the link to the clipboard and calls `done` with whether it took:
+ *  false when the browser has none or refuses the write (NotAllowedError on
+ *  Android Chrome). A callback, not an awaited boolean, so the label flips in
+ *  the same tick the write settles. */
+export function copyChallengeLink(url: string, done: (copied: boolean) => void): Promise<void> {
+  if (!navigator.clipboard?.writeText) {
+    done(false);
+    return Promise.resolve();
+  }
+  return navigator.clipboard.writeText(url).then(
+    () => done(true),
+    () => done(false),
+  );
+}
+
+/** Share only where the browser has a share sheet; elsewhere it would be a
+ *  second Copy button. */
+export function canShareChallenge(): boolean {
+  return typeof navigator.share === 'function';
+}
+
+/** Opens the share sheet; a failure other than the player's own cancel falls
+ *  back to copying. */
+export async function shareChallengeLink(url: string, copy: () => Promise<void>): Promise<void> {
+  try {
+    await navigator.share({ url });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    await copy();
+  }
+}
+
+/** Takes a challenge or seek down. True when it is gone; a 404 means it was
+ *  already taken or expired, which is what withdrawing wanted. */
+export async function withdrawChallenge(id: string): Promise<boolean> {
+  const res = await fetch(`/api/correspondence/seeks/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }).catch(() => null);
+  return res !== null && (res.ok || res.status === 404);
+}
+
 // "We emailed @bob" above the link of a directed challenge, or "Send them this
 // link" when the target's email is off; a plain link challenge has no target.
-function buildTargetStatus(view: ChallengeView): HTMLElement | null {
+export function buildTargetStatus(view: ChallengeView): HTMLElement | null {
   if (typeof view.targetEmailed !== 'boolean') return null;
   const line = document.createElement('p');
   line.className = 'challenge-target-status';
@@ -350,7 +416,7 @@ function buildTargetStatus(view: ChallengeView): HTMLElement | null {
 // "Xiangqi · 3 days per move · You play Black", plus Rated when it is. The
 // side is the viewer's own: the creator's pick on their card, the other side
 // for everyone else.
-function buildTerms(view: ChallengeView): HTMLElement {
+export function buildChallengeTerms(view: ChallengeView): HTMLElement {
   const side = view.isMine
     ? posterColorLabel(view.gameSpecId, view.preferredColor)
     : accepterColorLabel(view.gameSpecId, view.preferredColor);
@@ -379,7 +445,7 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
   body.className = 'challenge-body';
   card.append(buildBoard(view), body);
 
-  body.append(buildHeading(view), buildTerms(view));
+  body.append(buildHeading(view), buildChallengeTerms(view));
 
   if (view.expired) {
     const note = document.createElement('p');
@@ -404,28 +470,27 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
     cancel.type = 'button';
     cancel.className = 'challenge-btn-secondary';
     cancel.textContent = isPublic ? t('challenge.cancel') : t('challenge.withdraw');
-    if (!isPublic) cancel.dataset.withdrawChallenge = '';
+    if (!isPublic) {
+      cancel.dataset.withdrawChallenge = '';
+      // Withdrawing is the quiet, destructive end of the row, as in the sent dialog.
+      cancel.classList.add('challenge-btn-withdraw');
+    }
     cancel.addEventListener('click', () => {
       cancel.disabled = true;
       status.hidden = true;
-      void fetch(`/api/correspondence/seeks/${encodeURIComponent(view.id)}`, { method: 'DELETE' })
-        .then((res) => {
-          // 404: already gone (taken or expired), which is what Cancel wanted.
-          if (res.ok || res.status === 404) {
-            const notice = isPublic
-              ? buildNotice(t('challenge.seekCancelled'), t('challenge.seekCancelledBody'))
-              : buildGoneNotice({ reason: 'withdrawn' });
-            if (isPublic) notice.append(buildOpenGamesLink('challenge-btn'));
-            card.replaceWith(notice);
-            return;
-          }
-          throw new Error(`cancel ${res.status}`);
-        })
-        .catch(() => {
-          status.textContent = t('challenge.couldNotCancel');
-          status.hidden = false;
-          cancel.disabled = false;
-        });
+      void withdrawChallenge(view.id).then((gone) => {
+        if (gone) {
+          const notice = isPublic
+            ? buildNotice(t('challenge.seekCancelled'), t('challenge.seekCancelledBody'))
+            : buildGoneNotice({ reason: 'withdrawn' });
+          if (isPublic) notice.append(buildOpenGamesLink('challenge-btn'));
+          card.replaceWith(notice);
+          return;
+        }
+        status.textContent = t('challenge.couldNotCancel');
+        status.hidden = false;
+        cancel.disabled = false;
+      });
     });
     actions.append(cancel);
   }
@@ -435,9 +500,11 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
     share.className = 'challenge-share-link';
     share.setAttribute('aria-label', t('challenge.copyLink'));
     share.readOnly = true;
-    // Tagged here so every way out of the card (Copy, Share, a manual copy
-    // from the field) hands out the same campaign link (#1223).
-    share.value = tagShareUrl(`${location.origin}/challenge/${view.id}`, 'challenge');
+    share.value = challengeShareLink(view.id);
+    // Copy link and Share carry the link; the field shows only when the
+    // browser refuses the clipboard, as in the sent confirmation. A visible
+    // field cut the link off mid-id.
+    share.hidden = true;
     share.addEventListener('focus', () => share.select());
     const target = buildTargetStatus(view);
     if (target) body.append(target);
@@ -446,38 +513,26 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
     const copy = document.createElement('button');
     copy.className = 'challenge-btn';
     copy.textContent = t('challenge.copyLink');
-    const copyLink = async (): Promise<void> => {
-      // A browser may refuse the write (NotAllowedError on Android Chrome):
-      // select the link instead so a long-press copy is one step away.
-      const selectForManualCopy = (): void => {
+    const copyLink = (): Promise<void> =>
+      copyChallengeLink(share.value, (copied) => {
+        if (copied) {
+          copy.textContent = t('challenge.copied');
+          return;
+        }
+        // Refused or no clipboard: show and select the link so a long-press copy is one step away.
+        share.hidden = false;
         share.focus();
         share.select();
-      };
-      if (!navigator.clipboard?.writeText) {
-        selectForManualCopy();
-        return;
-      }
-      await navigator.clipboard.writeText(share.value).then(() => {
-        copy.textContent = t('challenge.copied');
-      }, selectForManualCopy);
-    };
+      });
     copy.addEventListener('click', () => void copyLink());
-    // Share only where the browser has a share sheet; elsewhere it would be a
-    // second Copy button.
-    if (typeof navigator.share === 'function') {
+    if (canShareChallenge()) {
       const shareButton = document.createElement('button');
       shareButton.type = 'button';
-      shareButton.className = 'challenge-btn';
+      // One accent button per card: Copy link; Share sits beside it, outlined.
+      shareButton.className = 'challenge-btn-secondary';
       shareButton.textContent = t('challenge.share');
-      shareButton.addEventListener('click', async () => {
-        try {
-          await navigator.share({ url: share.value });
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-          await copyLink();
-        }
-      });
-      actions.prepend(shareButton, copy);
+      shareButton.addEventListener('click', () => void shareChallengeLink(share.value, copyLink));
+      actions.prepend(copy, shareButton);
     } else {
       actions.prepend(copy);
     }

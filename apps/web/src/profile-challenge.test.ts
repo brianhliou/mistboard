@@ -64,14 +64,19 @@ describe('profile Challenge', () => {
     expect(challengeButton(strip)).toBeNull();
   });
 
-  it('opens the dialog named for the player and posts a seek targeted at their handle', () => {
+  it('opens the dialog named for the player and posts a seek targeted at their handle', async () => {
     const fetchMock = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     const strip = buildProfileStrip(profile(), {}, 'en');
     challengeButton(strip)?.click();
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
-    expect(dialog?.querySelector('h2')?.textContent).toContain('River Horse');
-    dialog?.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.click();
+    // The dialog module loads on the click.
+    const dialog = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
+      if (!found) throw new Error('no dialog yet');
+      return found;
+    });
+    expect(dialog.querySelector('h2.landing-setup-title')?.textContent).toContain('River Horse');
+    dialog.querySelector<HTMLButtonElement>('.landing-setup-start')?.click();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('/api/correspondence/seeks');
@@ -81,5 +86,48 @@ describe('profile Challenge', () => {
     expect(body).toMatchObject({ preferredColor: 'random' });
     expect(typeof body.gameSpecId).toBe('string');
     expect(typeof body.daysPerMove).toBe('number');
+  });
+
+  it('keeps the sender on the profile and opens the sent confirmation', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            seek: { id: 'seek_sent1', gameSpecId: 'xiangqi', daysPerMove: 3 },
+            challengeUrl: '/challenge/seek_sent1',
+          }),
+          { status: 201 },
+        );
+      }
+      return new Promise<Response>(() => {});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const navigationErrors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const before = location.href;
+    const strip = buildProfileStrip(profile(), {}, 'en');
+    challengeButton(strip)?.click();
+    const form = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
+      if (!found) throw new Error('no dialog yet');
+      return found;
+    });
+    form.querySelector<HTMLButtonElement>('.landing-setup-start')?.click();
+
+    const sent = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-sent]');
+      if (!found) throw new Error('no confirmation yet');
+      return found;
+    });
+    expect(sent.querySelector('h2.landing-setup-title')?.textContent).toBe(
+      'Challenge sent to @river_horse',
+    );
+    // The form gave way to the confirmation, and nothing navigated.
+    expect(document.querySelector('dialog[data-challenge-dialog]')).toBeNull();
+    expect(location.href).toBe(before);
+    expect(navigationErrors.mock.calls.some((call) => String(call[0]).includes('navigation'))).toBe(
+      false,
+    );
+    navigationErrors.mockRestore();
+    sent.remove();
   });
 });

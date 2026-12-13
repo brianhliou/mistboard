@@ -1,32 +1,53 @@
-/* Challenge landing page (/challenge/:id). Uses the shared site tokens so it
-   tracks the light/dark theme like the rest of the client. */
+/* Challenge landing page (/challenge/:id) and the sent confirmation
+   (challenge-sent.ts). Uses the shared site tokens so it tracks the light/dark
+   theme; the card wears the setup dialog's frame (setup-dialog.css): the
+   panel background, the accent-tinted border, a 20px title and one accent
+   button per row. */
+
+/* Withdrawing is the one destructive action here: a quiet red, readable on
+   either theme. */
+:root {
+  --challenge-danger: #b3261e;
+}
+
+:root[data-effective-theme="dark"] {
+  --challenge-danger: hsl(4, 80%, 72%);
+}
 
 .challenge-card {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-  max-width: 600px;
-  margin: 32px auto;
+  grid-template-columns: 184px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  box-sizing: border-box;
+  width: min(640px, calc(100% - 32px));
+  margin: clamp(24px, 8vh, 72px) auto;
   padding: 24px;
-  border: 1px solid var(--site-border);
+  border: 1px solid color-mix(in srgb, var(--site-accent) 22%, transparent);
   border-radius: var(--site-radius);
-  background: var(--site-surface);
+  background: var(--site-panel);
 }
 
 .challenge-body {
   min-width: 0;
 }
 
-/* The variant's starting position, as on the seek's /games card. */
+/* The variant's starting position, as on the seek's /games card. A name on
+   a tinted tile until it loads; then the board's own proportions (set from
+   its viewBox), so it fills the frame with no bars. */
 .challenge-board {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
   aspect-ratio: 9 / 10;
   border-radius: 6px;
-  background: var(--site-panel);
+  background: var(--site-panel-soft);
   overflow: hidden;
+}
+
+.challenge-board.is-drawn {
+  background: transparent;
 }
 
 .challenge-board-label {
@@ -43,30 +64,20 @@
   height: 100%;
 }
 
-@media (max-width: 520px) {
-  .challenge-card {
-    grid-template-columns: minmax(0, 1fr);
-    margin: 16px;
-    padding: 16px;
-  }
-
-  .challenge-board {
-    width: min(220px, 100%);
-    margin: 0 auto;
-  }
-}
-
 .challenge-heading {
-  margin: 0 0 4px;
-  color: var(--site-heading);
-  font-size: 22px;
-  font-weight: 600;
+  margin: 0 0 6px;
+  color: var(--site-text);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .challenge-subhead {
   margin: 0 0 16px;
   color: var(--site-muted);
   font-size: 14px;
+  line-height: 1.4;
 }
 
 .challenge-actions {
@@ -80,25 +91,31 @@
 .challenge-btn-secondary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 40px;
   padding: 8px 16px;
-  border-radius: var(--site-radius);
-  font-weight: 600;
+  border-radius: var(--site-radius-sm, 8px);
+  font: inherit;
+  font-weight: 700;
   font-size: 14px;
   text-decoration: none;
   cursor: pointer;
 }
 
 .challenge-btn {
-  border: 0;
+  border: 1px solid var(--site-accent);
   background: var(--site-accent);
-  color: #fff;
+  color: var(--site-on-accent, #fff);
 }
 
-.challenge-btn:hover {
-  filter: brightness(1.05);
+.challenge-btn:hover:not(:disabled),
+.challenge-btn:focus-visible {
+  background: var(--site-accent-strong);
 }
 
-.challenge-btn:disabled {
+.challenge-btn:disabled,
+.challenge-btn-secondary:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -106,7 +123,30 @@
 .challenge-btn-secondary {
   border: 1px solid var(--site-border);
   background: transparent;
-  color: var(--site-heading);
+  color: var(--site-text);
+}
+
+.challenge-btn-secondary:hover:not(:disabled),
+.challenge-btn-secondary:focus-visible {
+  border-color: var(--site-accent);
+}
+
+.challenge-btn:focus-visible,
+.challenge-btn-secondary:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+/* Withdrawing a sent challenge: quiet and at the far end of the row. */
+.challenge-btn-secondary.challenge-btn-withdraw {
+  margin-left: auto;
+  border-color: transparent;
+  color: var(--challenge-danger);
+}
+
+.challenge-btn-secondary.challenge-btn-withdraw:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--challenge-danger) 10%, transparent);
 }
 
 .challenge-share-link {
@@ -120,11 +160,12 @@
   background: var(--site-surface);
   color: var(--site-muted);
   font-size: 16px;
+  text-overflow: ellipsis;
 }
 
 .challenge-status {
   margin: 12px 0 0;
-  color: #c0392b;
+  color: var(--site-warning-text);
   font-size: 14px;
 }
 
@@ -132,4 +173,164 @@
   margin: 0 0 8px;
   color: var(--site-muted);
   font-size: 14px;
+}
+
+/* A phone: one column, the board a thumbnail above the text, everything on
+   the card's centre line. */
+@media (max-width: 520px) {
+  .challenge-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    width: auto;
+    margin: 16px;
+    padding: 20px 16px;
+  }
+
+  .challenge-card .challenge-board {
+    width: min(200px, 60%);
+    margin: 0 auto;
+  }
+
+  .challenge-body {
+    text-align: center;
+  }
+
+  .challenge-actions {
+    justify-content: center;
+  }
+
+  .challenge-btn-secondary.challenge-btn-withdraw {
+    margin-left: 0;
+  }
+}
+
+/* ---- The sent confirmation: the setup dialog frame (setup-dialog.css) ---- */
+
+.correspondence-dialog.correspondence-dialog--setup.challenge-sent-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+/* Centred like the other setup dialogs' titles. The header reserves room on
+   both sides for the close button, so a title wrapped to two lines and set
+   left reads as indented on a phone. */
+.correspondence-seek.challenge-sent .landing-setup-header > .landing-setup-title {
+  text-align: center;
+}
+
+.challenge-sent-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.challenge-sent-summary {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 6px 24px 4px;
+}
+
+.challenge-sent-text {
+  min-width: 0;
+}
+
+.challenge-sent-text .challenge-subhead {
+  margin: 0;
+  color: var(--site-text);
+  font-size: 15px;
+}
+
+.challenge-sent-text .challenge-target-status {
+  margin: 6px 0 0;
+}
+
+.challenge-sent-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.challenge-sent-share.has-share {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.challenge-sent-secondary {
+  min-height: 46px;
+  padding: 8px 16px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.challenge-sent-secondary:hover,
+.challenge-sent-secondary:focus-visible {
+  border-color: var(--site-accent);
+  outline: 2px solid var(--site-focus);
+}
+
+.challenge-sent-fallback {
+  margin: 0;
+}
+
+.challenge-sent-fallback[hidden] {
+  display: none;
+}
+
+.challenge-sent-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.challenge-sent-footer > .challenge-sent-done {
+  min-height: 40px;
+  margin-left: auto;
+  padding: 8px 20px;
+  font-size: 14px;
+}
+
+.challenge-sent-withdraw {
+  min-height: 40px;
+  padding: 8px 10px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--challenge-danger);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.challenge-sent-withdraw:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--challenge-danger) 10%, transparent);
+}
+
+.challenge-sent-withdraw:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+.challenge-sent-withdraw:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .correspondence-dialog.correspondence-dialog--setup.challenge-sent-dialog {
+    width: 100%;
+  }
+
+  .challenge-sent-summary {
+    grid-template-columns: 88px minmax(0, 1fr);
+    padding: 4px 16px;
+  }
 }

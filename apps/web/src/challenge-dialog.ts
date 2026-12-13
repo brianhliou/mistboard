@@ -1,26 +1,27 @@
-import { DAYS_PER_MOVE_OPTIONS, DEFAULT_DAYS_PER_MOVE } from '@mistboard/game/time-controls';
-import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
-import './challenge-dialog.css';
 import { trackCorrespondenceSeekPosted } from './analytics.js';
 import { targetedChallengeRequestBody } from './challenge-model.js';
-import {
-  type CorrespondenceGameType,
-  rememberCorrespondenceGameType,
-  storedCorrespondenceGameType,
-} from './correspondence-game-type.js';
-import { correspondenceRatedAvailable, correspondenceSpecIdsFor } from './correspondence-model.js';
-import { firstMoverColorName, secondMoverColorName, variantDisplayLabel } from './game-display.js';
+import { openChallengeSentDialog } from './challenge-sent.js';
+import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { isCorrespondenceRatedModeEnabled } from './rated-flag.js';
 import { isRatedPairNotCountedError } from './seek-accept.js';
+import {
+  buildCorrespondenceTerms,
+  buildSetupActions,
+  buildSetupDialog,
+  buildSetupPanel,
+} from './setup-dialog.js';
 import { webVariantOfferedInMenu } from './variant-tenant/registry.js';
 
-// A small modal to send a directed correspondence challenge to a specific player
-// (from their profile or the hover user-card). It posts to /api/correspondence/seeks
-// with the target's handle; the server resolves it to a private, directed seek and
-// returns a /challenge/:id url the challenger lands on. The target sees it in their
-// incoming challenges. Modeled on confirm-dialog.ts (native <dialog>, shared chrome).
+// The dialog to send a directed correspondence challenge to one player (from
+// their profile or the hover user-card). It is the shared setup dialog
+// (setup-dialog.ts), the one Post a seek and Play the host use: the game, the
+// days per move, the side and Casual or Rated. It posts to
+// /api/correspondence/seeks with the target's handle; the server resolves it to
+// a private, directed seek. The sender stays where they are and the sent
+// confirmation (challenge-sent.ts) replaces the form; the target sees it in
+// their incoming challenges.
 export function openChallengeDialog(opts: {
   handle: string;
   displayName?: string;
@@ -30,153 +31,53 @@ export function openChallengeDialog(opts: {
   const name = opts.displayName?.trim() || opts.handle;
 
   document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]')?.remove();
-  const dialog = document.createElement('dialog');
-  dialog.dataset.challengeDialog = '';
-  dialog.className = 'confirm-dialog challenge-dialog';
 
-  const title = document.createElement('h2');
-  title.className = 'confirm-dialog-title';
-  title.textContent = t('challenge.title', { name }, locale);
-
-  const fields = document.createElement('div');
-  fields.className = 'challenge-dialog-fields';
-
-  // Variant picker over the correspondence-eligible specs (shared source of truth). Hidden
-  // when only one is eligible, so the common case stays a two-field dialog.
-  const variant = document.createElement('select');
-  variant.className = 'challenge-dialog-field';
-  variant.setAttribute('aria-label', t('challenge.variant', {}, locale));
+  const { panel, form } = buildSetupPanel(t('challenge.title', { name }, locale), {
+    className: 'challenge-setup',
+  });
   // Tenant-gated variants join for accounts the live menu offers them to.
   // The server independently rechecks both accounts on create and accept.
-  const specIds = correspondenceSpecIdsFor(webVariantOfferedInMenu);
-  for (const specId of specIds) {
-    const opt = document.createElement('option');
-    opt.value = specId;
-    opt.textContent = variantDisplayLabel(specId);
-    variant.append(opt);
-  }
-  variant.value = specIds[0] ?? '';
-  variant.hidden = specIds.length < 2;
+  const terms = buildCorrespondenceTerms({ locale });
+  const actions = buildSetupActions(t('challenge.send', {}, locale), locale);
+  const { submit, status, showStatus } = actions;
 
-  const days = document.createElement('select');
-  days.className = 'challenge-dialog-field';
-  days.setAttribute('aria-label', t('challenge.daysPerMove', {}, locale));
-  for (const option of DAYS_PER_MOVE_OPTIONS) {
-    const opt = document.createElement('option');
-    opt.value = String(option);
-    opt.textContent = t(
-      option === 1 ? 'challenge.dayOption' : 'challenge.daysOption',
-      {
-        days: option,
-      },
-      locale,
-    );
-    days.append(opt);
-  }
-  days.value = String(DEFAULT_DAYS_PER_MOVE);
+  const accordion = document.createElement('div');
+  accordion.className = 'landing-setup-accordion';
+  accordion.append(
+    terms.rows.variant.wrapper,
+    terms.rows.days.wrapper,
+    terms.rows.side.wrapper,
+    terms.rows.gameType.wrapper,
+  );
+  form.append(accordion, actions.root);
 
-  // Side is stored as move order; the option LABELS reflect the picked variant's colors
-  // (White/Black vs Red/Black), so switching variant relabels without changing the value.
-  const color = document.createElement('select');
-  color.className = 'challenge-dialog-field';
-  color.setAttribute('aria-label', t('challenge.color', {}, locale));
-  for (const value of ['random', 'first', 'second'] as const) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    color.append(opt);
-  }
-  const relabelColors = (): void => {
-    const specId = variant.value;
-    const options = color.options;
-    options[0]!.textContent = t('challenge.colorRandom', {}, locale);
-    options[1]!.textContent = t(
-      'challenge.colorPlay',
-      { color: firstMoverColorName(specId) },
-      locale,
-    );
-    options[2]!.textContent = t(
-      'challenge.colorPlay',
-      { color: secondMoverColorName(specId) },
-      locale,
-    );
-  };
-  relabelColors();
+  const setup = buildSetupDialog(panel, { className: 'challenge-dialog', locale });
+  const { dialog } = setup;
+  dialog.dataset.challengeDialog = '';
 
-  // Casual or Rated (rated correspondence, 2026-10-02): its own correspondence rating,
-  // never a live one. Rated is disabled for a variant the rating system cannot rate
-  // correspondence in, or while the server's rated switch is off.
-  const rated = document.createElement('select');
-  rated.className = 'challenge-dialog-field';
-  rated.setAttribute('aria-label', t('setup.gameType', {}, locale));
-  for (const [value, key] of [
-    ['casual', 'play.casual'],
-    ['rated', 'play.rated'],
-  ] as const) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    opt.textContent = t(key, {}, locale);
-    rated.append(opt);
-  }
-  const ratedAvailable = (): boolean =>
-    correspondenceRatedAvailable(variant.value, isCorrespondenceRatedModeEnabled());
-  // Opens on the player's last pick, Casual until they make one
-  // (correspondence-game-type.ts); a forced Casual is not saved.
-  let wantedGameType: CorrespondenceGameType = storedCorrespondenceGameType();
-  rated.addEventListener('change', () => {
-    wantedGameType = rated.value === 'rated' ? 'rated' : 'casual';
-    rememberCorrespondenceGameType(wantedGameType);
-  });
-  const syncRated = (): void => {
-    const available = ratedAvailable();
-    const ratedOption = rated.options[1];
-    if (ratedOption) ratedOption.disabled = !available;
-    rated.value = available ? wantedGameType : 'casual';
-  };
-  syncRated();
-  // Absent, not just disabled, while rated correspondence is held (flag off).
-  rated.hidden = !isCorrespondenceRatedModeEnabled();
-  variant.addEventListener('change', () => {
-    relabelColors();
-    syncRated();
-  });
-  fields.append(variant, days, rated, color);
-
-  const error = document.createElement('p');
-  error.className = 'challenge-dialog-error';
-  error.hidden = true;
-
-  const actions = document.createElement('div');
-  actions.className = 'confirm-dialog-actions';
-
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'confirm-dialog-cancel';
-  cancel.textContent = t('challenge.cancel', {}, locale);
-  cancel.addEventListener('click', () => dialog.close('cancel'));
-
-  const send = document.createElement('button');
-  send.type = 'button';
-  send.className = 'confirm-dialog-confirm';
-  send.textContent = t('challenge.send', {}, locale);
-  send.addEventListener('click', () => {
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const gameSpecId = terms.variant();
+    const daysPerMove = terms.daysPerMove();
+    const preferredColor = terms.side();
     const request = targetedChallengeRequestBody(
       {
         handle: opts.handle,
-        gameSpecId: variant.value,
-        daysPerMove: Number(days.value),
-        preferredColor: color.value,
-        rated: rated.value === 'rated',
+        gameSpecId,
+        daysPerMove,
+        preferredColor,
+        rated: terms.rated(),
       },
       isCorrespondenceRatedModeEnabled(),
       webVariantOfferedInMenu,
     );
     if (!request.ok) {
-      error.textContent = t('challenge.errorGeneric', {}, locale);
-      error.hidden = false;
+      showStatus(t('challenge.errorGeneric', {}, locale), true);
       return;
     }
-    send.disabled = true;
-    error.hidden = true;
+    submit.disabled = true;
+    status.hidden = true;
     void fetch('/api/correspondence/seeks', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -186,48 +87,60 @@ export function openChallengeDialog(opts: {
         const body = (await res.json().catch(() => null)) as
           | ({
               challengeUrl?: string;
+              seek?: { id?: string };
               error?: string;
             } & FirstMoveOwedFailure)
           | null;
         if (res.ok && body?.challengeUrl) {
           trackCorrespondenceSeekPosted({
-            gameSpecId: variant.value,
-            daysPerMove: Number(days.value),
+            gameSpecId,
+            daysPerMove,
             kind: 'direct',
             surface: 'profile',
           });
-          location.href = body.challengeUrl;
+          const seekId = body.seek?.id;
+          if (!seekId) {
+            location.href = body.challengeUrl;
+            return;
+          }
+          // The sender stays on the page; the confirmation takes over from the form.
+          setup.close();
+          openChallengeSentDialog(
+            {
+              id: seekId,
+              gameSpecId,
+              daysPerMove,
+              preferredColor,
+              rated: request.body.rated === true,
+              targetHandle: opts.handle,
+              targetName: opts.displayName,
+            },
+            locale,
+          );
           return;
         }
-        if (!renderFirstMoveOwed(error, body, locale)) {
-          error.textContent = challengeErrorText(res.status, body?.error, name, locale);
+        if (renderFirstMoveOwed(status, body, locale)) {
+          status.classList.add('is-error');
+          status.hidden = false;
+        } else {
+          showStatus(challengeErrorText(res.status, body?.error, name, locale), true);
         }
-        error.hidden = false;
-        send.disabled = false;
+        submit.disabled = false;
       })
       .catch(() => {
-        error.textContent = t('challenge.errorGeneric', {}, locale);
-        error.hidden = false;
-        send.disabled = false;
+        showStatus(t('challenge.errorGeneric', {}, locale), true);
+        submit.disabled = false;
       });
   });
 
-  actions.append(cancel, send);
-  dialog.append(title, fields, error, actions);
-
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) dialog.close('cancel');
+  dialog.addEventListener('close', () => {
+    terms.dispose();
+    dialog.remove();
   });
-  dialog.addEventListener('close', () => dialog.remove());
 
   document.body.append(dialog);
-  try {
-    dialog.showModal();
-  } catch {
-    // showModal is unimplemented in some headless/test environments; the dialog is
-    // already appended and fully functional without the modal backdrop there.
-  }
-  send.focus();
+  setup.open();
+  submit.focus();
 }
 
 function challengeErrorText(

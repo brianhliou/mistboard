@@ -183,7 +183,7 @@ test('the host takes the side the player did not pick; random stays random', asy
   }
 });
 
-test('a start posts a casual 2-day private seek as the host and accepts it as the player', async () => {
+test('a start posts a casual 3-day private seek as the host and accepts it as the player', async () => {
   const { deps, calls } = harness();
   const result = await hostChallengeResult(
     me,
@@ -205,7 +205,7 @@ test('a start posts a casual 2-day private seek as the host and accepts it as th
   assert.equal(calls.posts[0]?.host, brian);
   assert.deepEqual(calls.posts[0]?.body, {
     gameSpecId: 'xiangqi',
-    daysPerMove: 2,
+    daysPerMove: 3,
     preferredColor: 'second',
     targetUserId: me.id,
     rated: false,
