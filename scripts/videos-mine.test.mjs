@@ -38,6 +38,16 @@ test('parseAgeDays reads relative timestamps', () => {
   assert.equal(parseAgeDays('just now'), null);
 });
 
+test('parseAgeDays reads the short forms YouTube switched to', () => {
+  assert.equal(parseAgeDays('5y ago'), 5 * 365);
+  assert.equal(Math.round(parseAgeDays('3mo ago')), 91);
+  assert.equal(parseAgeDays('2w ago'), 14);
+  assert.equal(parseAgeDays('4d ago'), 4);
+  assert.equal(parseAgeDays('6h ago'), 0.25);
+  assert.equal(Math.round(parseAgeDays('30m ago') * 1440), 30);
+  assert.equal(parseAgeDays('Streamed 1y ago'), 365);
+});
+
 // 国际象棋 (Western chess) contains 象棋. Half the English query set contains the
 // word "chess". Both make search hand back things this library is not about, and
 // a chess channel's reach dwarfs the whole xiangqi niche, so ranking promotes
@@ -323,19 +333,39 @@ test('Bilibili discovery stops on non-JSON, rate limits, API errors and invalid 
       });
     }
   }
-  for (const [stage, data] of [
-    ['search', {}],
-    ['view', { bvid: BVID }],
-  ]) {
-    await t.test(`${stage}: malformed success`, async () => {
-      const h = bilibiliHarness([
-        homepage(),
-        ...(stage === 'view' ? [apiResponse({ result: [searchRow()] })] : []),
-        apiResponse(data),
-      ]);
-      await assert.rejects(miner.mineBilibili(h.options), /malformed/);
-    });
-  }
+  await t.test('search: malformed success', async () => {
+    const h = bilibiliHarness([homepage(), apiResponse({})]);
+    await assert.rejects(miner.mineBilibili(h.options), /malformed/);
+  });
+});
+
+test('Bilibili discovery skips one malformed view record and keeps the sweep going', async () => {
+  const second = 'BV1yy411c7mD';
+  const h = bilibiliHarness([
+    homepage(),
+    apiResponse({ result: [searchRow(), searchRow(second)] }),
+    apiResponse({ bvid: BVID }),
+    apiResponse(viewRow(second)),
+  ]);
+  const result = await miner.mineBilibili({ ...h.options, queries: ['揭棋教学'] });
+  assert.deepEqual(result.skipped, [BVID]);
+  assert.deepEqual(
+    result.candidates.map((row) => row.bvid),
+    [second],
+  );
+});
+
+test('Bilibili discovery stops on a run of malformed view records', async () => {
+  const ids = [BVID, 'BV1yy411c7mD', 'BV1zz411c7mD'];
+  const h = bilibiliHarness([
+    homepage(),
+    apiResponse({ result: ids.map((id) => searchRow(id)) }),
+    ...ids.map((id) => apiResponse({ bvid: id })),
+  ]);
+  await assert.rejects(
+    miner.mineBilibili({ ...h.options, queries: ['揭棋教学'] }),
+    /malformed view metadata for 3 videos/,
+  );
 });
 
 test('Bilibili discovery stops before searches when the homepage fails or sets no cookies', async () => {

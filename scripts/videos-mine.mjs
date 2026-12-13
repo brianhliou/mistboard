@@ -115,18 +115,17 @@ export function parseViews(text) {
 /** "5 years ago" -> days. Coarse on purpose: it only feeds a reach rate, and
  *  YouTube gives search results nothing finer. */
 export function parseAgeDays(text) {
-  const match = text?.match(/(\d+)\s*(second|minute|hour|day|week|month|year)/i);
+  // YouTube writes the age long ("5 years ago") or, since late 2026, short
+  // ("5y ago", "3mo ago", "2w ago"). "m" alone is minutes and "mo" months.
+  const match = text?.match(
+    /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m(?!o)|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mo|years?|yrs?|y)\b/i,
+  );
   if (!match) return null;
-  const scale = {
-    second: 1 / 86400,
-    minute: 1 / 1440,
-    hour: 1 / 24,
-    day: 1,
-    week: 7,
-    month: 30.4,
-    year: 365,
-  };
-  return Number(match[1]) * scale[match[2].toLowerCase()];
+  const unit = match[2].toLowerCase();
+  const days = unit.startsWith('mo')
+    ? 30.4
+    : { s: 1 / 86400, m: 1 / 1440, h: 1 / 24, d: 1, w: 7, y: 365 }[unit[0]];
+  return Number(match[1]) * days;
 }
 
 /** Pull the video rows out of a search results page. */
@@ -255,6 +254,9 @@ function isEngineGuide(row) {
 
 /** Proposal-only Bilibili sweep. All I/O and time are injectable for offline
  *  planted-filter tests. No retries or concurrent requests after an API error. */
+/** Bad view records tolerated in one sweep before it stops as an API change. */
+const MALFORMED_VIEW_LIMIT = 3;
+
 export async function mineBilibili({
   catalogueSource = readFileSync(DATA_PATH, 'utf8'),
   declined = readBilibiliDeclined(),
@@ -284,6 +286,7 @@ export async function mineBilibili({
       row.views >= minViews
     );
   };
+  const malformed = [];
   const cookies = new Map();
   const request = async (url, api = true) => {
     if (api) await sleep(PAUSE_MS + Math.floor(Math.random() * 600));
@@ -380,7 +383,15 @@ export async function mineBilibili({
         view.pubdate <= 0 ||
         typeof view.pic !== 'string'
       ) {
-        throw new Error(`Bilibili stopped: malformed view metadata for ${bvid}`);
+        // One odd record (a paid or region-locked upload) skips that video; a run
+        // of them means the API's shape changed, so the sweep still stops.
+        malformed.push(bvid);
+        if (malformed.length >= MALFORMED_VIEW_LIMIT) {
+          throw new Error(
+            `Bilibili stopped: malformed view metadata for ${malformed.length} videos (${malformed.join(', ')})`,
+          );
+        }
+        continue;
       }
       if (view.copyright === 2) continue;
       const row = {
@@ -398,7 +409,10 @@ export async function mineBilibili({
       if (eligible(row)) candidates.set(bvid, { ...row, score: score(row) });
     }
   }
-  return { candidates: [...candidates.values()].sort((a, b) => b.score - a.score) };
+  return {
+    candidates: [...candidates.values()].sort((a, b) => b.score - a.score),
+    skipped: malformed,
+  };
 }
 
 async function search(query, index) {
@@ -485,6 +499,8 @@ async function main() {
       throw new Error('Bilibili discovery supports --language zh only');
     const result = await mineBilibili({ minViews, keepOffTopic });
     console.log(`BILIBILI — ${result.candidates.length} proposals (catalogue unchanged)`);
+    if (result.skipped.length > 0)
+      console.log(`  skipped, malformed view metadata: ${result.skipped.join(', ')}`);
     for (const row of result.candidates.slice(0, 30)) {
       console.log(
         `  ${row.score.toFixed(1)}  ${formatViews(row.views)}  ${row.durationMinutes}m  ${row.author}  ${row.title}\n    ${row.url}`,
