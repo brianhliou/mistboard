@@ -62,6 +62,10 @@ test('isXiangqi rejects chess and keeps xiangqi', () => {
     false,
   );
   assert.equal(isXiangqi({ title: '国际象棋入门第1集 | 如何走棋', author: 'VIPChess' }), false);
+  assert.equal(
+    isXiangqi({ title: '王者万象棋：S2开服8套必学阵容', author: '鹿东王者万象棋' }),
+    false,
+  );
 
   assert.equal(isXiangqi({ title: 'Chess Player Tries Xianqi', author: 'iwantcheckmate' }), true);
   assert.equal(isXiangqi({ title: 'How to play Chinese Chess', author: 'Triple S Games' }), true);
@@ -353,6 +357,18 @@ test('Bilibili discovery skips one malformed view record and keeps the sweep goi
     result.candidates.map((row) => row.bvid),
     [second],
   );
+});
+
+test('Bilibili discovery flags an undocumented copyright code instead of dropping the video', async () => {
+  const h = bilibiliHarness([
+    homepage(),
+    apiResponse({ result: [searchRow()] }),
+    apiResponse(viewRow(BVID, { copyright: 3 })),
+  ]);
+  const result = await miner.mineBilibili({ ...h.options, queries: ['揭棋教学'] });
+  assert.deepEqual(result.skipped, []);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].copyrightCode, 3);
 });
 
 test('Bilibili discovery stops on a run of malformed view records', async () => {

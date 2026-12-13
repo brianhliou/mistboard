@@ -92,7 +92,9 @@ export function isXiangqi(row) {
   // reads a Chinese-language course on the Sicilian as a xiangqi video, which
   // the first Chinese sweep duly ranked tenth. Strip the compound first, then
   // ask -- so "中國象棋VS國際象棋" still qualifies on its 中國象棋 half.
-  const text = `${row.title} ${row.author}`.replace(/[国國]际象棋|[国國]際象棋/g, ' ');
+  // 万象棋 (王者万象棋) is a mobile auto-battler that took three of the top five
+  // Bilibili slots in the 2026-12 sweep; it goes the same way.
+  const text = `${row.title} ${row.author}`.replace(/[国國]际象棋|[国國]際象棋|[万萬]象棋/g, ' ');
   return /xiangqi|xianqi|chinese chess|象棋|象戏|c[ờo]\s*t[ưu][ớo]ng/i.test(text);
 }
 
@@ -372,7 +374,7 @@ export async function mineBilibili({
       const view = await request(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`);
       if (
         view.bvid !== bvid ||
-        ![1, 2].includes(view.copyright) ||
+        !Number.isInteger(view.copyright) ||
         typeof view.title !== 'string' ||
         !view.title ||
         typeof view.owner?.name !== 'string' ||
@@ -405,6 +407,10 @@ export async function mineBilibili({
         thumbnailUrl: view.pic.replace(/^\/\//, 'https://'),
         url: `https://www.bilibili.com/video/${bvid}`,
         queries: [query],
+        // 1 is original and 2 a repost (skipped above). Bilibili added 3 in late
+        // 2026 without a documented meaning, so any other code is proposed with
+        // a flag for the person who picks rather than guessed at.
+        ...(view.copyright === 1 ? {} : { copyrightCode: view.copyright }),
       };
       if (eligible(row)) candidates.set(bvid, { ...row, score: score(row) });
     }
@@ -503,7 +509,7 @@ async function main() {
       console.log(`  skipped, malformed view metadata: ${result.skipped.join(', ')}`);
     for (const row of result.candidates.slice(0, 30)) {
       console.log(
-        `  ${row.score.toFixed(1)}  ${formatViews(row.views)}  ${row.durationMinutes}m  ${row.author}  ${row.title}\n    ${row.url}`,
+        `  ${row.score.toFixed(1)}  ${formatViews(row.views)}  ${row.durationMinutes}m  ${row.author}  ${row.title}${row.copyrightCode ? `  [copyright ${row.copyrightCode}: check]` : ''}\n    ${row.url}`,
       );
     }
     if (jsonPath)
