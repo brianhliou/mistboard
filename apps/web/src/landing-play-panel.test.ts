@@ -197,7 +197,7 @@ describe('homepage play panel', () => {
     expect(specsOf(buildPlayPanel('en', { hydrate: false }), '.pp-row-bot')).toEqual(bots);
   });
 
-  describe('eight game rows (decided 2026-12-11)', () => {
+  describe('eight game rows (decided 2026-12-11, reordered 2026-12-13)', () => {
     const botSpecs = (board: HTMLElement, visibleOnly = false): string[] =>
       [...board.querySelectorAll<HTMLElement>('.pp-row-bot')]
         .filter((el) => !visibleOnly || !el.hidden)
@@ -205,17 +205,24 @@ describe('homepage play panel', () => {
     const defaults = [
       'jieqi',
       'xiangqi',
-      'banqi',
       'gomoku',
+      'go',
+      'chinese-checkers',
       'jungle',
-      'three-kingdoms-banqi',
+      'banqi',
       'ffq-banqi',
-      'xiangqi-mahjong',
     ];
 
     // Every default on, as in production (the test build leaves some flags off).
     const offerDefaults = (): void => {
-      for (const flag of ['XIANGQI', 'GOMOKU', 'XIANGQI_MAHJONG', 'THREE_KINGDOMS_BANQI']) {
+      for (const flag of [
+        'XIANGQI',
+        'GOMOKU',
+        'GO',
+        'CHINESE_CHECKERS',
+        'XIANGQI_MAHJONG',
+        'THREE_KINGDOMS_BANQI',
+      ]) {
         vi.stubEnv(`VITE_${flag}_ENABLED`, 'true');
       }
     };
@@ -236,11 +243,11 @@ describe('homepage play panel', () => {
       expect(homeComputerRows(offered, [])).toEqual([
         'jieqi',
         'xiangqi',
-        'banqi',
+        'go',
+        'chinese-checkers',
         'jungle',
-        'three-kingdoms-banqi',
+        'banqi',
         'ffq-banqi',
-        'xiangqi-mahjong',
         orderPanelSpecs(['duck-xiangqi', 'jungle-flip'])[0],
       ]);
       // Recent first, most recent leading; an unoffered recent id is skipped
@@ -250,10 +257,10 @@ describe('homepage play panel', () => {
         'banqi',
         'jieqi',
         'xiangqi',
+        'go',
+        'chinese-checkers',
         'jungle',
-        'three-kingdoms-banqi',
         'ffq-banqi',
-        'xiangqi-mahjong',
       ]);
       expect(homeComputerRows(['jieqi', 'banqi'], ['nope'])).toEqual(['jieqi', 'banqi']);
     });
@@ -661,10 +668,15 @@ describe('homepage play panel', () => {
   });
 
   it.each(['true', 'false'])(
-    'paints the static TK Levels 1-7 in its default row only with the public flag (%s), before any engine response',
+    'paints the static TK Levels 1-7 in its row only with the public flag (%s), before any engine response',
     (flag) => {
       vi.useFakeTimers();
       vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', flag);
+      // TK is not a default row (2026-12-13); a browser that played it lists it first.
+      localStorage.setItem(
+        'mistboard:recent-played-variants',
+        JSON.stringify(['three-kingdoms-banqi']),
+      );
       vi.stubGlobal(
         'fetch',
         vi.fn(() => new Promise<Response>(() => {})),
@@ -678,7 +690,7 @@ describe('homepage play panel', () => {
         return;
       }
       const tk = row(board, 'three-kingdoms-banqi');
-      expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('jungle');
+      expect(tk.previousElementSibling).toBeNull();
       expect(stepValue(tk, 'level')).toBe('Level 4');
       expect(tk.querySelector('.pp-step-tag')).toBeNull();
       const easier = tk.querySelectorAll<HTMLButtonElement>('.pp-step-level .pp-step-btn')[0]!;
@@ -697,9 +709,13 @@ describe('homepage play panel', () => {
     },
   );
 
-  it('hydrates the TK row in its default place, defaults to Level 4, and starts the exact engine-only pick', async () => {
+  it('hydrates the TK row at the top once played, defaults to Level 4, and starts the exact engine-only pick', async () => {
     vi.useFakeTimers();
     vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
+    localStorage.setItem(
+      'mistboard:recent-played-variants',
+      JSON.stringify(['three-kingdoms-banqi']),
+    );
     const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) =>
       Response.json(
         url === '/api/engines/playable'
@@ -716,7 +732,7 @@ describe('homepage play panel', () => {
     expect(stepValue(row(board, 'three-kingdoms-banqi'), 'level')).toBe('Level 4');
     await vi.advanceTimersByTimeAsync(0);
     const tk = row(board, 'three-kingdoms-banqi');
-    expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('jungle');
+    expect(tk.previousElementSibling).toBeNull();
     expect(tk.querySelector('.pp-step-main')?.textContent).toBe('Misty');
     expect(stepValue(tk, 'level')).toBe('Level 4');
     expect(stepValue(tk, 'clock')).toBe('10+5');
@@ -1978,6 +1994,7 @@ describe('homepage play panel', () => {
   });
 
   it('ignores a play-count order cached by an earlier visit', () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     localStorage.setItem(
       'mistboard.playPanel.v1',
       JSON.stringify({ order: ['jieqi', 'banqi', 'xiangqi', 'crazyhouse-xiangqi'] }),
@@ -1987,7 +2004,7 @@ describe('homepage play panel', () => {
       (row) => row.dataset.gameSpec as string,
     );
     expect(specs.length).toBeGreaterThan(1);
-    expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'banqi']);
+    expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'gomoku']);
   });
 
   // Prod, 2026-10-09: a guest's seek outlived the bot game the same tab
