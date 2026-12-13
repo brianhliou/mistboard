@@ -414,6 +414,7 @@ export async function mountForumTopic(root: HTMLElement, topicId: string): Promi
   else panel.append(user ? replyForm(topic, user) : signInBox(t('forum.signInToReply')));
 
   shell.append(panel);
+  revealLinkedPost(shell);
   // Read receipt for the bell: the watcher has now seen this page of replies.
   if (user && topic.viewer?.watching) markTopicSeen(topic.id);
 }
@@ -1538,7 +1539,7 @@ function postList(
       );
     }
     if (actions.childElementCount > 0) header.append(actions);
-    header.append(postPermalink(topic, post, page, `#${postNumber}`));
+    header.append(postPermalink(topic, post, page, postNumber));
 
     content.append(body);
     if (user?.accountRole === 'admin') content.append(postModerationBox(post));
@@ -1561,7 +1562,7 @@ function hiddenPostTombstone(
   content.className = 'forum-post-content';
   const meta = document.createElement('p');
   meta.className = 'forum-post-meta';
-  meta.append(postPermalink(topic, post, page, `#${postNumber}`));
+  meta.append(postPermalink(topic, post, page, postNumber));
   if (post.hiddenAt) {
     meta.append(
       document.createTextNode(t('forum.postDeleted', { date: formatDate(post.hiddenAt) })),
@@ -1596,13 +1597,14 @@ function onlineDot(): HTMLElement {
 function postPermalink(
   topic: { id: string; slug: string },
   post: ForumPost,
-  page = 1,
-  text = t('forum.link'),
+  page: number,
+  postNumber: number,
 ): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'forum-post-permalink';
-  link.href = postHref(topic, post.id, page);
-  link.textContent = text;
+  // The opening post's link is the topic itself: an anchor to the top adds nothing.
+  link.href = postNumber === 1 ? topicPageHref(topic, 1) : postHref(topic, post.id, page);
+  link.textContent = `#${postNumber}`;
   return link;
 }
 
@@ -2855,8 +2857,30 @@ function forumReportsHref(status: ForumReportStatusFilter, page: number): string
   return `/forum/reports${query ? `?${query}` : ''}`;
 }
 
+/** Post ids already start with `post_`; prefixing again gave `#post_post_…` links. */
 function postDomId(postId: string): string {
-  return `post_${postId}`;
+  return postId.startsWith('post_') ? postId : `post_${postId}`;
+}
+
+/** Scroll to the post the URL names once the posts exist. Links shared before
+ * 2026-12-13 carry the doubled `#post_post_…` form; rewrite those to the post's id. */
+function revealLinkedPost(root: HTMLElement): void {
+  const hash = window.location.hash.slice(1);
+  if (!hash.startsWith('post_')) return;
+  const legacy = /^post_(post_.+)$/.exec(hash);
+  const id = legacy ? legacy[1] : hash;
+  const target = Array.from(root.querySelectorAll<HTMLElement>('.forum-post')).find(
+    (post) => post.id === id,
+  );
+  if (!target) return;
+  if (legacy) {
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${window.location.search}#${id}`,
+    );
+  }
+  target.scrollIntoView?.({ block: 'start' });
 }
 
 function pageForPostCount(postCount: number): number {

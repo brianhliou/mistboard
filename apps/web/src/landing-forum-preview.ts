@@ -135,9 +135,12 @@ function plainRow(text: string): HTMLElement {
 
 function topicActivityHref(topic: ForumTopicSummary): string {
   const topicHref = `/forum/t/${encodeURIComponent(topic.id)}/${encodeURIComponent(topic.slug)}`;
-  if (!topic.latestPost) return topicHref;
+  // A topic with no replies links to itself: its latest post is the opening post.
+  if (!topic.latestPost || topic.postCount <= 1) return topicHref;
   const page = pageForPostCount(topic.postCount);
-  return `${topicHref}${page > 1 ? `?page=${page}` : ''}#post_${topic.latestPost.post.id}`;
+  const postId = topic.latestPost.post.id;
+  const anchor = postId.startsWith('post_') ? postId : `post_${postId}`;
+  return `${topicHref}${page > 1 ? `?page=${page}` : ''}#${anchor}`;
 }
 
 function pageForPostCount(postCount: number): number {
