@@ -1,9 +1,6 @@
-import {
-  getStandardXiangqiPlayerView,
-  XIANGQI_SPEC_ID,
-  type XiangqiColor,
-  type XiangqiGameState,
-} from '@mistboard/game';
+import type { XiangqiColor, XiangqiGameState } from '@mistboard/game';
+import { XIANGQI_SPEC_ID } from '@mistboard/game/game-specs';
+import { getStandardXiangqiPlayerView } from '@mistboard/game/variants-xiangqi-standard';
 import './live-xiangqi.css';
 import { t } from './i18n/catalog.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';

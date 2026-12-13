@@ -1,4 +1,4 @@
-import { compactPaceLabel, findTimeControl } from '@mistboard/game';
+import { compactPaceLabel, findTimeControl } from '@mistboard/game/time-controls';
 import {
   displayParticipantName,
   type FeaturedGame,

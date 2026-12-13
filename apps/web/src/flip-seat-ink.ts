@@ -1,4 +1,4 @@
-import { maybeGameSpecForId } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 
 // Flip variants (Banqi, Flip Jungle, Three Kingdoms Banqi) seat their players as first/second MOVER under
 // the color ids 'red'/'black'. The ink each seat plays binds on the opening flip and

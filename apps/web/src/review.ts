@@ -3,7 +3,8 @@
 // Owns the fetchers + row-converters that hydrate the engine-review panels
 // on /game/:id. Consumed by mountGame in landing.ts.
 
-import { type GameEvent, replayGameEvents } from '@mistboard/game';
+import type { GameEvent } from '@mistboard/game';
+import { replayGameEvents } from '@mistboard/game/events';
 import type { BeliefRow, TraceRow } from './belief-panel.js';
 import type { PostgamePlayerRow } from './game-display.js';
 import type { EngineReviewPanels } from './replay.js';

@@ -1,26 +1,27 @@
+import type { GameSpecId, TimeControlId } from '@mistboard/game';
+import { FFQ_BANQI_LADDER } from '@mistboard/game/ffq-banqi-levels';
 import {
   BANQI_SPEC_ID,
   canonicalVariantOrderIndex,
-  compactPaceLabel,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
-  DAYS_PER_MOVE_OPTIONS,
-  DEFAULT_DAYS_PER_MOVE,
-  defaultEngineTimeControl,
-  FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
-  type GameSpecId,
   GOMOKU_SPEC_ID,
   isPublicGameSpec,
   JIEQI_SPEC_ID,
   JUNGLE_SPEC_ID,
-  RATED_TIME_CONTROLS,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  TIME_CONTROLS,
-  type TimeControlId,
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
+import {
+  compactPaceLabel,
+  DAYS_PER_MOVE_OPTIONS,
+  DEFAULT_DAYS_PER_MOVE,
+  defaultEngineTimeControl,
+  RATED_TIME_CONTROLS,
+  TIME_CONTROLS,
+} from '@mistboard/game/time-controls';
 import { track } from './analytics.js';
 import { articleIsLive } from './articles/publish-time.js';
 import type { Article } from './articles/types.js';

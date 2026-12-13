@@ -528,6 +528,12 @@ if (replaySample) {
 } else if (gameRoomId) {
   appRoot.dataset.favoriteGameId = gameRoomId;
   setTitle('Game');
+  // mountGame loads replay.js and review.js on demand so they stay off the home
+  // page's critical path (#1404); start both beside landing.js so this route
+  // does not wait on landing before fetching them. A failure here is reported
+  // by mountGame's own import.
+  void import('./replay.js').catch(() => undefined);
+  void import('./review.js').catch(() => undefined);
   void mountOrReport(() =>
     import('./landing.js').then(({ mountGame }) => mountGame(appRoot, gameRoomId)),
   );

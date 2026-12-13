@@ -1,4 +1,5 @@
-import { type GameSpecId, maybeGameSpecForId } from '@mistboard/game';
+import type { GameSpecId } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import { t } from './i18n/catalog.js';
 
 // Display word for a seat color. The Jungle family (Jungle Chess + Flip Jungle)

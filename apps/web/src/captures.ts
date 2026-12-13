@@ -1,12 +1,6 @@
-import {
-  applyGameEvent,
-  type Color,
-  capturedRoleFor,
-  type GameEvent,
-  type GameProjection,
-  initialGameProjection,
-  type PieceRole,
-} from '@mistboard/game';
+import type { Color, GameEvent, GameProjection, PieceRole } from '@mistboard/game';
+import { applyGameEvent, initialGameProjection } from '@mistboard/game/events';
+import { capturedRoleFor } from '@mistboard/game/variants';
 
 export type CaptureTally = Record<Color, PieceRole[]>;
 

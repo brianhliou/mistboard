@@ -21,12 +21,8 @@
 // the sitemap. Chinese Checkers' route and picker additionally require
 // chineseCheckersEnabled(), its kill switch since launch (#1232).
 
-import {
-  type GameSpecId,
-  gameSpecForId,
-  isPublicGameSpec,
-  isRetiredGameSpec,
-} from '@mistboard/game';
+import type { GameSpecId } from '@mistboard/game';
+import { gameSpecForId, isPublicGameSpec, isRetiredGameSpec } from '@mistboard/game/game-specs';
 
 /** Variants with a standalone analysis board. Slugs double as GameSpecIds. */
 export type AnalysisVariantId =

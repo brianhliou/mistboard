@@ -29,12 +29,12 @@
 // surface; 'classic' keeps the first plate. The marble paint is its own
 // option, flat by default.
 
+import type { ChineseCheckersSide } from '@mistboard/game';
 import {
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_HOLES,
-  type ChineseCheckersSide,
   chineseCheckersHomeHoles,
-} from '@mistboard/game';
+} from '@mistboard/game/variants-chinese-checkers';
 import {
   CHINESE_CHECKERS_DEFAULT_BOARD_LOOK,
   CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE,

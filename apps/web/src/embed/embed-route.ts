@@ -4,7 +4,8 @@
 // initial bundle for every visitor, which is the opposite of what a
 // lazily-mounted route is for. (@mistboard/game is already in that bundle.)
 
-import { type EmbedPov, embedPly, embedPov } from '@mistboard/game';
+import type { EmbedPov } from '@mistboard/game';
+import { embedPly, embedPov } from '@mistboard/game/embed-contract';
 
 export type EmbedStudyRoute = { studyId: string; chapterId: string };
 

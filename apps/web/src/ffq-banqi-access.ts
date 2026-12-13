@@ -1,6 +1,6 @@
 // The build flag remains a kill switch after public launch. Until then only
 // admins see the playtest. The server independently enforces admission.
-import { FFQ_BANQI_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
+import { FFQ_BANQI_SPEC_ID, isPublicGameSpec } from '@mistboard/game/game-specs';
 import { ffqBanqiEnabled } from './feature-flags.js';
 import { notifyRuntimeEngineRostersChanged, sameRuntimeRoster } from './runtime-engine-rosters.js';
 import { isLikelyAdmin } from './signed-in-state.js';

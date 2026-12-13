@@ -21,7 +21,10 @@
 // class and data attributes, so anything that finds them still does. How the
 // marbles are painted (flat or shaded) is a separate renderer option.
 
-import { CHINESE_CHECKERS_HOLES, chineseCheckersHomeHoles } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_HOLES,
+  chineseCheckersHomeHoles,
+} from '@mistboard/game/variants-chinese-checkers';
 import {
   CHINESE_CHECKERS_ROW_FRACTION,
   chineseCheckersNeighbourScale,

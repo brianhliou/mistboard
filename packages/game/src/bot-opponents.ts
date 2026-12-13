@@ -11,7 +11,7 @@
 // apps/server) fails when a first-party bot is missing here or a member id is
 // not a first-party bot.
 
-import { GO_BOT_FAMILY_NAME, GO_BOT_LEVELS, goBotEngineId } from './go-bot.js';
+import { GO_BOT_FAMILY_NAME, GO_BOT_LEVELS, goBotEngineId } from './go-bot-levels.js';
 
 export type BotOpponentMember = {
   botId: string;

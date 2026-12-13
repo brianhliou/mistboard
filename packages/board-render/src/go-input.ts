@@ -11,14 +11,8 @@
 // A tap the rules forbid (suicide, ko, superko) plays nothing, clears the
 // ghost and marks the point with its reason for a notice.
 
-import {
-  checkGoMove,
-  type GoBoardSize,
-  type GoColor,
-  type GoState,
-  parseGoPosition,
-  replayGoMoves,
-} from '@mistboard/game';
+import type { GoBoardSize, GoColor, GoState } from '@mistboard/game';
+import { checkGoMove, parseGoPosition, replayGoMoves } from '@mistboard/game/variants-go';
 import { type GoForbiddenReason, goBoardGeometry, goPointSpacingPx } from './go-board.js';
 import { clientToViewBox, intersectionPointAt } from './intersection-board.js';
 

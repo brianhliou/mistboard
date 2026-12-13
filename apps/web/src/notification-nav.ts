@@ -1,10 +1,6 @@
 import './notification-nav.css';
-import {
-  botLadderByFamilyId,
-  botLadderForGameSpec,
-  getAchievementDefinition,
-  getAchievementLevel,
-} from '@mistboard/game';
+import { getAchievementDefinition, getAchievementLevel } from '@mistboard/game/achievements';
+import { botLadderByFamilyId, botLadderForGameSpec } from '@mistboard/game/bot-ladders';
 import { readAccountPreferences } from './account-preferences.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { startFormPrefillHref } from './correspondence-model.js';

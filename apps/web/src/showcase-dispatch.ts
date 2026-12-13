@@ -8,7 +8,7 @@
 // resolver without pulling chessground into its module-init path. The mount
 // itself (which needs mountReplay) lives in ./showcase-board.ts.
 
-import { FFQ_BANQI_SPEC_ID, legacyLiveRoomForGameSpec } from '@mistboard/game';
+import { FFQ_BANQI_SPEC_ID, legacyLiveRoomForGameSpec } from '@mistboard/game/game-specs';
 import { isGameSpecId } from './variant-public-surfaces.js';
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 

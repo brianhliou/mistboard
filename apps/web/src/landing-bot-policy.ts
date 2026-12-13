@@ -1,32 +1,31 @@
+import type { GameSpecId, TimeControlId } from '@mistboard/game';
+import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS } from '@mistboard/game/chinese-checkers-levels';
+import { FFQ_BANQI_LADDER } from '@mistboard/game/ffq-banqi-levels';
 import {
   BANQI_SPEC_ID,
-  CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS,
   CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   canonicalVariantOrderIndex,
   DUCK_XIANGQI_SPEC_ID,
-  defaultEngineTimeControl,
-  FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
-  type GameSpecId,
-  GO_BOT_LEVELS,
   GO_SPEC_ID,
   GOMOKU_SPEC_ID,
-  goBotDisplayName,
-  goBotEngineId,
-  isAllowedEngineTimeControl,
   isPublicGameSpec,
   JIEQI_SPEC_ID,
-  JUNGLE_CLASSICAL_POLICIES,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  TIME_CONTROLS,
-  type TimeControlId,
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
+import { GO_BOT_LEVELS, goBotDisplayName, goBotEngineId } from '@mistboard/game/go-bot-levels';
+import { JUNGLE_CLASSICAL_POLICIES } from '@mistboard/game/jungle-classical-levels';
+import {
+  defaultEngineTimeControl,
+  isAllowedEngineTimeControl,
+  TIME_CONTROLS,
+} from '@mistboard/game/time-controls';
 import type { BotPlayTarget } from './bot-play.js';
 
 // One small merchandising policy shared by the Lobby rows and Quick Pairing's

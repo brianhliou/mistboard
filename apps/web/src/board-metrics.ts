@@ -61,7 +61,7 @@ export function xiangqiPieceDrawSize(cell: number): number {
 // Board corner rounding is defined once in @mistboard/board-render (board-svg and
 // grid-board need it, and a package cannot import from an app). Re-exported here so the
 // existing import sites keep working and there is still one number.
-export { BOARD_CORNER_RATIO, boardCornerRadius } from '@mistboard/board-render';
+export { BOARD_CORNER_RATIO, boardCornerRadius } from '@mistboard/board-render/board-metrics';
 
 export type RectangularGridMetrics = {
   cell: number;

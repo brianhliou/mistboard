@@ -22,7 +22,8 @@
 // the site's board colour (--xq-live-board-bg / --xq-live-ink) in both themes
 // and still renders standalone. Nothing animates.
 
-import { formatGoPoint, type GoBoardSize, type GoColor, type GoScore } from '@mistboard/game';
+import type { GoBoardSize, GoColor, GoScore } from '@mistboard/game';
+import { formatGoPoint } from '@mistboard/game/variants-go';
 import {
   createIntersectionGeometry,
   type IntersectionGeometry,

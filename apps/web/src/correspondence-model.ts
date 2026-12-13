@@ -4,15 +4,15 @@
 // seeks, and the Start a game request body. DOM-free so it is unit-tested
 // directly (correspondence-model.test.ts).
 
+import type { GameSpecId } from '@mistboard/game';
 import {
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   canonicalVariantOrderIndex,
-  DAYS_PER_MOVE_OPTIONS,
-  type GameSpecId,
   isCorrespondenceRatedSpec,
   maybeGameSpecForId,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
+import { DAYS_PER_MOVE_OPTIONS } from '@mistboard/game/time-controls';
 import type { CurrentGame } from './current-games-model.js';
 import type { FlairKey } from './flair.js';
 import type { PlayerTitle } from './player-titles.js';
