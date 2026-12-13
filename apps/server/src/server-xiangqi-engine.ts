@@ -131,7 +131,7 @@ export function scheduleXiangqiEngineMove(
 export type XiangqiEngineMoveProvider = (
   engineId: string,
   moves: string[],
-  opts: { movetimeMs?: number; clock?: EngineClock },
+  opts: { movetimeMs?: number; clock?: EngineClock; lowClock?: boolean },
 ) => Promise<UciEval>;
 
 export async function playXiangqiEngineMoveIfReady(
@@ -198,6 +198,7 @@ export async function playXiangqiEngineMoveIfReady(
       const search = await moveProvider(engineId, history, {
         movetimeMs: budget.movetimeMs,
         ...(budget.clock ? { clock: budget.clock } : {}),
+        ...(budget.lowClock ? { lowClock: true } : {}),
       });
       lastSearch = search;
       return search.best;

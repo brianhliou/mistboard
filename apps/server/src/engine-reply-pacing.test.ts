@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { lowClockEmergencyMs } from './engine-low-clock.js';
 import {
   balanceFactor,
   botPacingEnabled,
@@ -48,19 +49,28 @@ describe('replyPace', () => {
     assert.equal(replyPace({ ...base, correspondence: true }).reason, 'correspondence');
   });
 
-  it('keeps the absolute 5s reserve as well as 10% of the initial clock', () => {
+  it('never holds the clock into the emergency band, even when the increment outruns the bank', () => {
+    // Chinese checkers' fallback beat still keeps the old 5 s / 10% reserve.
     assert.equal(pacingClockReserveMs(null), 5_000);
     assert.equal(pacingClockReserveMs(60_000), 6_000);
     assert.equal(pacingClockReserveMs(600_000), 60_000);
+    // The turn allowance counts most of the increment, which arrives only after
+    // the move; before the cap a 12 s bank on a 20 s increment held all 12 s.
+    const floorMs = lowClockEmergencyMs('xiangqi');
     for (let i = 0; i < 100; i++) {
-      const pace = replyPace({
-        ...base,
-        roomId: `reserve-${i}`,
-        remainingMs: 12_000,
-        computeMs: 0,
-        incrementMs: 20_000,
-      });
-      assert.ok(12_000 - pace.waitMs >= 5_000);
+      for (const [remainingMs, incrementMs] of [
+        [12_000, 20_000],
+        [900, 1_000],
+      ] as const) {
+        const pace = replyPace({
+          ...base,
+          roomId: `reserve-${i}`,
+          remainingMs,
+          computeMs: 0,
+          incrementMs,
+        });
+        assert.ok(remainingMs - pace.waitMs >= floorMs, `${remainingMs}: held ${pace.waitMs}`);
+      }
     }
   });
   it('does nothing while the flag is off', () => {
@@ -122,7 +132,11 @@ describe('replyPace', () => {
   });
 
   it('plays instantly on a short clock, beat included', () => {
-    const pace = replyPace({ ...base, remainingMs: PACING.lowClockMs - 1, computeMs: 0 });
+    const pace = replyPace({
+      ...base,
+      remainingMs: lowClockEmergencyMs('xiangqi') - 1,
+      computeMs: 0,
+    });
     assert.deepEqual(pace, { waitMs: 0, targetMs: 0, reason: 'low-clock' });
   });
 
@@ -131,7 +145,7 @@ describe('replyPace', () => {
     const long = replyPace({ ...base, remainingMs: 600_000, incrementMs: 10_000 });
     assert.ok(long.targetMs > bullet.targetMs);
     const tight = replyPace({ ...base, remainingMs: 12_000, incrementMs: 20_000, computeMs: 0 });
-    assert.ok(tight.waitMs <= 12_000 - PACING.clockReserveMs);
+    assert.ok(tight.waitMs <= 12_000 - lowClockEmergencyMs('xiangqi'));
   });
 
   it('keeps varying on a long time control instead of sitting on the cap', () => {

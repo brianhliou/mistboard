@@ -289,8 +289,9 @@ for (const variant of CASES) {
         });
       if (exclusion === 'correspondence')
         f.room.projection.timeControl = { initialMs: 86_400_000, incrementMs: 0, daysPerMove: 1 };
+      // The emergency band: under 20 cheapest moves (700 ms warm UCI, 2 s Rapfi), no hold.
       if (exclusion === 'low-clock')
-        Object.assign(f.room.projection.clock!.remainingMs, { [f.seat]: 9_000 });
+        Object.assign(f.room.projection.clock!.remainingMs, { [f.seat]: 500 });
       await f.play();
       assert.deepEqual(f.appended, ['move-played']);
       assert.equal(
@@ -305,17 +306,20 @@ for (const variant of CASES) {
       );
     });
   }
-  test(`${variant}: retry does not spend the starting-clock reserve`, async (t) => {
+  test(`${variant}: at the pacing reserve the bot still searches and retries on the clock rule`, async (t) => {
+    // 6.1 s left of 60+1: the pacing reserve (6 s) bounds only the hold, so the
+    // search and its retry both get a positive budget well under the level's time.
     const f = fixture(t, variant);
     Object.assign(f.room.projection.clock!.remainingMs, { [f.seat]: 6_100 });
     f.hook(() => {
-      assert.ok(f.caps.at(-1)! <= 100);
       t.mock.timers.tick(100);
       return null;
     });
     await f.play();
-    assert.equal(f.caps.length, 1);
-    assert.deepEqual(f.appended, []);
+    assert.equal(f.caps.length, 2);
+    for (const cap of f.caps) assert.ok(cap > 0 && cap < 1_000, `cap ${cap}`);
+    assert.ok(f.caps[1]! <= f.caps[0]!, `${f.caps}`);
+    assert.deepEqual(f.appended, [variant === 'gomoku' ? 'seat-forfeited' : 'seat-resigned']);
   });
   test(`${variant}: cleanup during search cancels success and failure`, async (t) => {
     const f = fixture(t, variant);

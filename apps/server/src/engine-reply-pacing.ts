@@ -18,6 +18,8 @@
  * replayed decision computes the same wait.
  */
 
+import { lowClockEmergencyMs, lowClockOverheadMs, turnAllowanceMs } from './engine-low-clock.js';
+
 export const PACING = {
   /** The short reply (one legal move, a decided game), before jitter: ~0.45-0.95 s. */
   beatMs: 700,
@@ -69,8 +71,14 @@ export const PACING = {
    * move 3 of jieqi, and that game is far from over for the player (10-15 local).
    */
   decisiveCp: 1_500,
-  /** The bot's clock under this: no wait. */
+  /**
+   * Chinese checkers' fallback beat (no shared pacing) stops under this clock.
+   * Shared pacing no longer uses it: its hold shrinks with the turn's allowance
+   * and stops only in the low-clock emergency band (engine-low-clock.ts).
+   */
   lowClockMs: 10_000,
+  /** Where the turn's allowance caps a hold, the hold takes this share of it or more. */
+  allowanceShareMin: 0.6,
   /** Never let a wait take the bot's clock under this. */
   clockReserveMs: 5_000,
 } as const;
@@ -102,6 +110,7 @@ export function botPacingEnabled(env: NodeJS.ProcessEnv, variant: string): boole
   return variants.split(',').some((id) => id.trim() === variant);
 }
 
+/** Chinese checkers' fallback beat never takes the clock under this (shared pacing uses the turn allowance). */
 export function pacingClockReserveMs(initialMs?: number | null): number {
   return Math.max(PACING.clockReserveMs, Math.ceil(Math.max(0, initialMs ?? 0) * 0.1));
 }
@@ -137,6 +146,8 @@ export type ReplyPaceReason =
 
 export type ReplyPaceInput = {
   variant?: string;
+  /** The bot's engine id: sizes the low-clock reserve and emergency band (KataGo Jungle's cheapest move is 850 ms). */
+  engineId?: string;
   initialMs?: number | null;
   correspondence?: boolean;
   roomId: string;
@@ -173,9 +184,24 @@ export function replyPace(input: ReplyPaceInput): ReplyPace {
   let usableMs = Number.POSITIVE_INFINITY;
   if (input.remainingMs !== null) {
     const leftMs = input.remainingMs - input.computeMs;
-    if (leftMs < PACING.lowClockMs) return instant('low-clock');
+    // Only the emergency band, a clock that covers fewer than 20 cheapest moves,
+    // drops the hold outright (engine-low-clock.ts).
+    const emergencyMs = lowClockEmergencyMs(input.variant, input.engineId);
+    if (leftMs < emergencyMs) return instant('low-clock');
     baseMs = leftMs * PACING.clockShare + input.incrementMs * PACING.incrementShare;
-    usableMs = Math.max(0, leftMs - pacingClockReserveMs(input.initialMs));
+    // Otherwise the hold comes out of the turn's allowance with the search and its
+    // overhead, so it shrinks with the bank and never spends the low-clock reserve.
+    // Where the allowance binds (fast clocks) it is varied per move, so the bot's
+    // replies do not all land on one length.
+    const overheadMs = lowClockOverheadMs(input.variant, input.engineId);
+    const turnLeftMs =
+      turnAllowanceMs({ ...input, remainingMs: input.remainingMs }) - input.computeMs - overheadMs;
+    const vary =
+      PACING.allowanceShareMin +
+      (1 - PACING.allowanceShareMin) * seededUnit(input.roomId, input.ply + 0x2000_0000);
+    // The allowance counts most of the increment, which is credited only after
+    // the move: the hold itself never takes the clock into the emergency band.
+    usableMs = Math.max(0, Math.min(turnLeftMs * vary, leftMs - overheadMs - emergencyMs));
   }
   const jitter = 1 + (seededUnit(input.roomId, input.ply) * 2 - 1) * PACING.jitter;
   const waitFor = (targetMs: number, reason: ReplyPaceReason): ReplyPace => ({

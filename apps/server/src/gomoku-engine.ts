@@ -14,6 +14,7 @@ import {
   rapfiStrongestRequest,
   selectRapfiMove,
 } from '@mistboard/game';
+import { LOW_CLOCK_OVERHEAD_MS } from './engine-low-clock.js';
 import { resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
@@ -34,6 +35,13 @@ import {
 } from './variant-tenant/engine-decisions.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
+
+/**
+ * Wall time a live Rapfi move costs beyond its search (process start, net load,
+ * I/O): measured 54 ms p50, 56 ms p90 through `gomokuLiveEngineMove` at a 10 ms
+ * `timeout_turn` (2026-12-13, dev Mac); was an unmeasured 300.
+ */
+export const RAPFI_MOVE_OVERHEAD_MS = LOW_CLOCK_OVERHEAD_MS.rapfi;
 
 // All live Gomoku rooms share this cap. A slot is held until the child is reaped;
 // withEngineProcess also accounts for it in the server-wide physical process cap.
@@ -256,6 +264,9 @@ export async function playGomokuEngineMoveIfReady(
     ceilingMs: tier.timeMs,
     flatReserveMs: 1_000,
     floorMs: 50,
+    // A fresh Rapfi process per move: start-up and net load cost about 60 ms of
+    // wall time beyond the search (engine-low-clock.ts), so a fast clock spends that too.
+    moveOverheadMs: RAPFI_MOVE_OVERHEAD_MS,
   };
   let movetimeMs = liveBotMoveTime(budgetInput).movetimeMs;
   if (movetimeMs <= 0 || !isCurrent()) return;

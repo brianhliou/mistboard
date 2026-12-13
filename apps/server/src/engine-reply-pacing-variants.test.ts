@@ -251,7 +251,8 @@ for (const path of CASES) {
       if (exclusion === 'eve') f.room.projection.seats.black = f.room.projection.seats.red;
       if (exclusion === 'correspondence')
         f.room.projection.timeControl = { initialMs: 86_400_000, incrementMs: 0, daysPerMove: 1 };
-      if (exclusion === 'low-clock') f.room.projection.clock!.remainingMs.red = 9_000;
+      // The emergency band: under 20 cheapest moves (800 ms for a fresh Misty), no hold.
+      if (exclusion === 'low-clock') f.room.projection.clock!.remainingMs.red = 500;
       await f.play();
       assert.deepEqual(f.appended, ['move-played']);
       assert.equal(f.room.pendingDebugArtifacts![0]!.payload.pace_wait_ms, 0);
@@ -269,17 +270,28 @@ for (const path of CASES) {
   }
 
   if (path !== 'jungle-ts') {
-    test(`${path}: search allocation preserves the 1+1 reserve`, async (t) => {
+    test(`${path}: at the old 5 s pacing reserve the search still gets a budget`, async (t) => {
+      // 6.1 s of 60+1 is inside the low-clock reserve: the cheapest search, and a
+      // hold that comes out of the increment (the turn's allowance), not the bank.
       const f = fixture(t, path);
       f.room.projection.clock!.remainingMs.red = 6_100;
       f.setProviderHook(() => {
-        assert.ok(f.caps.at(-1)! <= 100, 'search cannot spend the 6000 ms reserve');
+        const cap = f.caps.at(-1)!;
+        assert.ok(cap > 0 && cap < 1_000, `cap ${cap}`);
         t.mock.timers.tick(200);
         return undefined;
       });
-      await f.play();
+      const pending = f.play();
+      await flush();
+      // Past the longest hold the allowance gives, short of the 5.9 s left on the clock.
+      t.mock.timers.tick(1_000);
+      await pending;
       assert.deepEqual(f.appended, ['move-played']);
-      assert.equal(f.room.pendingDebugArtifacts![0]!.payload.pace_reason, 'low-clock');
+      const payload = f.room.pendingDebugArtifacts![0]!.payload;
+      // KataGo's cheapest move is 850 ms, so 6.1 s is in its emergency band (17.2 s): no hold.
+      assert.equal(payload.pace_reason, path === 'jungle-katago' ? 'low-clock' : 'paced');
+      // Allowance: one cheapest move (40 ms) plus 0.8 of the 1 s increment.
+      assert.ok(Number(payload.pace_wait_ms) <= 840, `hold ${payload.pace_wait_ms}`);
     });
     test(`${path}: cleanup during search discards the reply`, async (t) => {
       const f = fixture(t, path);
@@ -295,7 +307,7 @@ for (const path of CASES) {
 }
 
 for (const path of ['banqi', 'jungle-rust', 'jungle-katago', 'jungle-flip'] as const) {
-  test(`${path}: retry cannot spend clock already used by the first attempt`, async (t) => {
+  test(`${path}: a retry at the reserve re-derives its budget from the clock the first attempt used`, async (t) => {
     const f = fixture(t, path);
     f.room.projection.clock!.remainingMs.red = 6_100;
     f.setProviderHook(() => {
@@ -303,9 +315,11 @@ for (const path of ['banqi', 'jungle-rust', 'jungle-katago', 'jungle-flip'] as c
       return null;
     });
     await f.play();
-    assert.equal(f.caps.length, 1, 'do not launch a second search at the reserve');
-    assert.deepEqual(f.appended, [], 'exhaustion cancels instead of resigning');
-    assert.equal(f.room.pendingDebugArtifacts?.length ?? 0, 0);
+    assert.equal(f.caps.length, 2, 'the bot retries instead of sitting on its clock');
+    for (const cap of f.caps) assert.ok(cap > 0 && cap < 1_000, `cap ${cap}`);
+    assert.ok(f.caps[1]! <= f.caps[0]!, `${f.caps}`);
+    // Two failed searches are an engine failure, handled as everywhere else.
+    assert.deepEqual(f.appended, ['seat-resigned']);
   });
 }
 

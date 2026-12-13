@@ -19,23 +19,62 @@
  * node budget needs ~2.4s on prod) lives in the fortress build-track doc.
  */
 
-import { pacingApplies, pacingClockReserveMs, replyPace } from './engine-reply-pacing.js';
+import {
+  lowClockOverheadMs,
+  lowClockReserveMs,
+  lowClockSearchMs,
+  turnAllowanceMs,
+} from './engine-low-clock.js';
+import { pacingApplies, replyPace } from './engine-reply-pacing.js';
+
+/**
+ * The one clock rule every live bot follows (Decided 2026-12-13: no minimum
+ * pace for bot games; every bot manages its clock the way lichess's does, and
+ * plays faster as its clock drops instead of losing on time).
+ *
+ * A move's search time is a share of the bank plus most of the increment, less
+ * the wall time the move costs beyond its search (process, round trip, the
+ * server's own work), capped by the level's nominal time and by a hard ceiling
+ * that leaves `reserveMs` on the clock. While any clock is left it is never
+ * below a small floor, and never zero: a bot always moves.
+ */
+export const CLOCK_RULE = {
+  /** Assumed moves left: each move takes 1/30 of the bank, so the bank decays geometrically. */
+  movesToGo: 30,
+  /** Share of the increment spent each move. */
+  incrementFraction: 0.8,
+  /**
+   * Wall time a move costs beyond its movetime, taken off each move's share so
+   * the overhead comes out of the bank's share and not on top of it. Prod
+   * xiangqi game xq_7fe6c5c9 (Pikafish warm session) measured 15-25 ms; the
+   * engine-worker paths and fresh-process engines pass their own figure.
+   */
+  overheadMs: 50,
+  /** The floor shrinks with the clock to `clock / floorDivisor`, but never under `minFloorMs`. */
+  floorDivisor: 60,
+  minFloorMs: 10,
+} as const;
 
 export type MoveBudgetInput = {
   /** Engine seat's remaining clock in ms, or null for an untimed game. */
   remainingMs: number | null;
   /** Per-move increment in ms (0 if none). */
   incrementMs: number;
-  /** Upper bound on think time — the tier's latency ceiling. */
+  /** Upper bound on think time: the level's nominal time per move. */
   ceilingMs: number;
   /** Assumed moves remaining, for bank division. Default 30. */
   movesToGoEstimate?: number;
-  /** Clock reserve never spent (solvency buffer). Default 1000. */
+  /**
+   * Hard latency margin: a search never runs past `remaining - reserveMs`, so a
+   * move that overruns its movetime still lands on the clock. Default 1000.
+   */
   reserveMs?: number;
-  /** Minimum think time while any clock remains. Default 50. */
+  /** Most a move thinks when the clock is low (it shrinks with the clock, see CLOCK_RULE). Default 50. */
   floorMs?: number;
   /** Fraction of the increment spent each move. Default 0.8. */
   incrementFraction?: number;
+  /** Wall time a move costs beyond its movetime (CLOCK_RULE.overheadMs). */
+  moveOverheadMs?: number;
   /** Added to the budget for the outer watchdog timeout. Default 1000. */
   processOverheadMs?: number;
   /** Absolute watchdog cap. Default 60000. */
@@ -51,23 +90,35 @@ export type MoveBudget = {
   watchdogTimeoutMs: number;
 };
 
+/** The low-clock floor: `floorMs`, shrinking with the clock down to CLOCK_RULE.minFloorMs. */
+export function clockFloorMs(remainingMs: number, floorMs: number): number {
+  return Math.max(
+    1,
+    Math.min(
+      floorMs,
+      Math.max(CLOCK_RULE.minFloorMs, Math.max(0, remainingMs) / CLOCK_RULE.floorDivisor),
+    ),
+  );
+}
+
 /**
- * Allocate a per-move think budget from the remaining clock.
+ * Allocate a per-move think budget from the remaining clock (CLOCK_RULE).
  *
- * Untimed → the full ceiling. Timed → `bank / movesToGo + fraction·increment`,
- * clamped to `[floor, ceiling]` and never exceeding the usable clock
- * (`remaining - reserve`). So it uses more time when the clock is healthy and
- * shrinks gracefully under pressure, increment-aware in both regimes.
+ * Untimed: the full ceiling. Timed: `(remaining - reserve) / movesToGo +
+ * 0.8·increment - overhead`, capped by the ceiling and by `remaining - reserve`,
+ * and at least the low-clock floor (`clockFloorMs`), which is positive: once the
+ * margin is spent the bot keeps moving on the floor rather than stalling.
  */
 export function budgetForMove(input: MoveBudgetInput): MoveBudget {
   const {
     remainingMs,
     incrementMs,
     ceilingMs,
-    movesToGoEstimate = 30,
+    movesToGoEstimate = CLOCK_RULE.movesToGo,
     reserveMs = 1_000,
     floorMs = 50,
-    incrementFraction = 0.8,
+    incrementFraction = CLOCK_RULE.incrementFraction,
+    moveOverheadMs = CLOCK_RULE.overheadMs,
     processOverheadMs = 1_000,
     maxWatchdogMs = 60_000,
     clockGraceMs = 2_000,
@@ -81,25 +132,21 @@ export function budgetForMove(input: MoveBudgetInput): MoveBudget {
   }
 
   const usable = Math.max(0, remainingMs - reserveMs);
-  if (usable <= 0) {
-    // Reserve is spent — a flag is imminent regardless; think the bare minimum.
-    return {
-      computeBudgetMs: floorMs,
-      watchdogTimeoutMs: Math.max(1, Math.ceil(remainingMs + clockGraceMs)),
-    };
-  }
-
-  const bankShare = usable / Math.max(1, movesToGoEstimate);
-  const raw = bankShare + Math.max(0, incrementMs) * incrementFraction;
-  const clamped = Math.min(ceilingMs, Math.max(floorMs, raw));
-  // Never spend more than the usable clock (below `floor` only if that is all
-  // that is left).
-  const computeBudgetMs = Math.round(Math.min(clamped, usable));
+  const floor = Math.min(ceilingMs, clockFloorMs(remainingMs, floorMs));
+  const share =
+    usable / Math.max(1, movesToGoEstimate) +
+    Math.max(0, incrementMs) * incrementFraction -
+    Math.max(0, moveOverheadMs);
+  // Capped by the level's time and the hard margin; never under the floor.
+  const computeBudgetMs = Math.max(
+    1,
+    Math.round(Math.max(floor, Math.min(ceilingMs, share, usable))),
+  );
 
   const watchdogTimeoutMs = Math.min(
     maxWatchdogMs,
     Math.ceil(computeBudgetMs + processOverheadMs),
-    Math.ceil(remainingMs + clockGraceMs),
+    Math.max(Math.ceil(remainingMs + clockGraceMs), computeBudgetMs + 1),
   );
   return { computeBudgetMs, watchdogTimeoutMs };
 }
@@ -399,9 +446,14 @@ export type LiveBotMoveTimeInput = {
   ceilingMs: number;
   /** Already spent this turn before the search (a queue wait); off the clock first. */
   waitedMs?: number;
-  /** The flat rule's reserve and floor, as each loop has always passed them. */
+  /** The hard latency margin (`budgetForMove` reserveMs), as each loop has always passed it. */
   flatReserveMs: number;
   floorMs: number;
+  /**
+   * Wall time a move costs beyond its movetime, for an engine whose overhead is
+   * far from CLOCK_RULE.overheadMs (a fresh process per move). Optional.
+   */
+  moveOverheadMs?: number;
   engineVsEngine: boolean;
   /** Pacing switch, for tests; defaults to MISTBOARD_BOT_PACING. */
   pacingEnabled?: boolean;
@@ -415,74 +467,104 @@ export type LiveBotMoveTime = {
   clock?: EngineClock;
   /** The allocator's own figure, before the pace raise (equal to movetimeMs under `flat`). */
   budgetMs: number;
+  /**
+   * Low-clock mode (engine-low-clock.ts): the clock is at or under the reserve
+   * for the rest of the game, so the move is the engine's cheapest (`go depth 1`
+   * where the provider can send it); the reply is held only out of the increment
+   * (the turn's allowance), so with no increment it is not held.
+   */
+  lowClock?: true;
 };
 
 /**
- * One live top-tier move's movetime. Under `flat`, today's `budgetForMove`.
- * Under `phase` (only where `phaseRuleApplies`), the phase-shaped budget, raised
- * to the pace target when the reply would be held anyway, so the hold is spent
+ * One live move's movetime. Under `flat`, `budgetForMove` (CLOCK_RULE). Under
+ * `phase` (only where `phaseRuleApplies`), the phase-shaped budget, raised to
+ * the pace target when the reply would be held anyway, so the hold is spent
  * searching instead of sleeping. The pace is read before the search without an
  * eval, so a move that turns out decisive may think longer than its short reply
  * would have waited; it stays under the tier ceiling and the never-flag cap.
+ *
+ * Every rule spends only the bank over the low-clock reserve (engine-low-clock.ts),
+ * the rest of a long game at the engine's cheapest move. At or under it the move
+ * is that cheapest move (`lowClock`), with no phase raise; the pace raise, like
+ * the hold, stays within the turn's allowance (`turnAllowanceMs`), so it shrinks
+ * with the bank. Before 2026-12-13 the search was
+ * capped at `remaining - pacingReserve`, and a clock at the reserve returned a
+ * movetime of 0, which every loop reads as "skip this turn": the bot sat until
+ * it flagged with 5 s on its clock (prod xq_7fe6c5c9, Pikafish L8 at 30+0).
+ * The result is positive while any clock is left. It is 0 only for a clock that
+ * has already run out (a queue wait included), which every loop reads as "skip":
+ * the clock timer ends that game.
  */
 export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
   const waitedMs = Math.max(0, input.waitedMs ?? 0);
   const remainingMs = input.remainingMs === null ? null : Math.max(0, input.remainingMs - waitedMs);
   const paced = pacingApplies({ ...input, enabled: input.pacingEnabled });
-  const reserveMs = paced ? pacingClockReserveMs(input.initialMs) : input.flatReserveMs;
-  // Both the search and the hold obey this cap, before any increment arrives.
-  const capMs = remainingMs === null ? Infinity : Math.max(0, Math.floor(remainingMs - reserveMs));
-  // A fixed floor eventually consumes the reserve in a long zero-increment game.
-  const floorMs =
-    paced && remainingMs !== null ? Math.min(input.floorMs, capMs / 30) : input.floorMs;
-  const safe = (result: LiveBotMoveTime): LiveBotMoveTime => {
-    if (!paced || remainingMs === null) return result;
-    return {
-      ...result,
-      movetimeMs: Math.min(result.movetimeMs, capMs),
-      budgetMs: Math.min(result.budgetMs, capMs),
-      ...(result.clock
-        ? { clock: { ...result.clock, timeMs: Math.min(result.clock.timeMs, capMs) } }
-        : {}),
-    };
-  };
+  if (remainingMs !== null && remainingMs <= 0) {
+    return { movetimeMs: 0, rule: input.rule ?? botTimeRule(), budgetMs: 0 };
+  }
   const rule = effectiveTimeRule({
     rule: input.rule ?? botTimeRule(),
     engineId: input.engineId,
     initialMs: input.initialMs,
     incrementMs: input.incrementMs,
   });
-  if (rule === 'native' && remainingMs !== null) {
+  // The clock the rest of a long game needs at the cheapest move. At or under
+  // it the bot plays that move; above it, the rule spends only the bank over it,
+  // and the reserve stands in for each rule's own latency margin where larger.
+  const lowReserveMs =
+    remainingMs === null
+      ? 0
+      : lowClockReserveMs({
+          variant: input.variant,
+          engineId: input.engineId,
+          ply: input.ply,
+          legalCount: input.legalCount,
+          initialMs: input.initialMs,
+        });
+  if (remainingMs !== null && remainingMs <= lowReserveMs) {
+    const movetimeMs = Math.max(1, Math.min(lowClockSearchMs(input.variant), remainingMs));
+    return { movetimeMs, rule, budgetMs: movetimeMs, lowClock: true };
+  }
+  const bankMs = remainingMs === null ? null : remainingMs - lowReserveMs;
+  const marginMs = (reserveMs: number) => Math.max(0, reserveMs - lowReserveMs);
+  // Above the reserve a move never searches less than the low-clock move does:
+  // Rapfi's candidate levels return no move under ~40 ms, and the clock floor
+  // (bank/60) falls under that once the bank over the reserve is below 3 s.
+  const searchFloorMs = Math.min(lowClockSearchMs(input.variant), input.ceilingMs);
+  if (rule === 'native' && bankMs !== null) {
     const native = nativeClockForMove({
-      remainingMs,
+      remainingMs: bankMs,
       incrementMs: input.incrementMs,
       ply: input.ply,
-      reserveMs: paced ? Math.max(NATIVE_TIME.reserveMs, reserveMs) : undefined,
+      reserveMs: marginMs(NATIVE_TIME.reserveMs),
     });
-    return safe({
+    return {
       movetimeMs: native.movetimeMs,
       rule: 'native',
       budgetMs: native.movetimeMs,
       ...(native.clock ? { clock: native.clock } : {}),
-    });
+    };
   }
   if (rule !== 'phase') {
     const { computeBudgetMs } = budgetForMove({
-      remainingMs,
+      remainingMs: bankMs,
       incrementMs: input.incrementMs,
       ceilingMs: input.ceilingMs,
-      reserveMs,
-      floorMs,
+      reserveMs: marginMs(input.flatReserveMs),
+      floorMs: input.floorMs,
+      ...(input.moveOverheadMs !== undefined ? { moveOverheadMs: input.moveOverheadMs } : {}),
     });
-    return safe({ movetimeMs: computeBudgetMs, rule: 'flat', budgetMs: computeBudgetMs });
+    const flatMs = Math.max(computeBudgetMs, searchFloorMs);
+    return { movetimeMs: flatMs, rule: 'flat', budgetMs: flatMs };
   }
   const budget = phaseBudgetForMove({
-    remainingMs,
+    remainingMs: bankMs,
     incrementMs: input.incrementMs,
     ceilingMs: input.ceilingMs,
     ply: input.ply,
-    floorMs,
-    reserveMs: paced ? Math.max(PHASE_TIME.reserveMs, reserveMs) : undefined,
+    reserveMs: marginMs(PHASE_TIME.reserveMs),
+    floorMs: bankMs === null ? input.floorMs : clockFloorMs(bankMs, input.floorMs),
   });
   const pace = replyPace({
     variant: input.variant,
@@ -499,14 +581,39 @@ export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
     engineVsEngine: input.engineVsEngine,
     enabled: input.pacingEnabled,
   });
+  // The raise is the hold spent thinking, so it keeps within the turn's
+  // allowance, as the hold does (engine-low-clock.ts).
+  const holdCapMs =
+    paced && input.remainingMs !== null
+      ? Math.max(
+          1,
+          Math.floor(
+            turnAllowanceMs({
+              variant: input.variant,
+              engineId: input.engineId,
+              ply: input.ply,
+              legalCount: input.legalCount,
+              initialMs: input.initialMs,
+              remainingMs: input.remainingMs,
+              incrementMs: input.incrementMs,
+            }) -
+              waitedMs -
+              lowClockOverheadMs(input.variant, input.engineId),
+          ),
+        )
+      : Number.POSITIVE_INFINITY;
   const movetimeMs =
     pace.reason === 'paced'
       ? paceAwareMovetimeMs({
           budgetMs: budget.computeBudgetMs,
           paceTargetMs: pace.targetMs - waitedMs,
           ceilingMs: input.ceilingMs,
-          capMs: budget.capMs,
+          capMs: Math.min(budget.capMs, holdCapMs),
         })
       : budget.computeBudgetMs;
-  return safe({ movetimeMs, rule: 'phase', budgetMs: budget.computeBudgetMs });
+  return {
+    movetimeMs: Math.max(movetimeMs, searchFloorMs),
+    rule: 'phase',
+    budgetMs: budget.computeBudgetMs,
+  };
 }

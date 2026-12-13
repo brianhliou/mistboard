@@ -46,7 +46,8 @@ test('AB-JChess keeps its 4 s ceiling at every time control', () => {
       remainingMs: minutes * 60_000,
       incrementMs: incrementSeconds * 1_000,
     });
-  assert.equal(firstMove(1, 1), 2_767, '1+1: the clock binds');
+  // 59 s / 30 + 0.8 s increment - 50 ms move overhead.
+  assert.equal(firstMove(1, 1), 2_717, '1+1: the clock binds');
   assert.equal(firstMove(3, 2), 4_000);
   assert.equal(firstMove(5, 5), 4_000);
   assert.equal(firstMove(10, 5), 4_000);
@@ -64,7 +65,7 @@ test('a move that waited for a slot pays the wait out of its own budget', () => 
   assert.equal(at(31_000, 0), 4_000);
   assert.equal(at(6_000, 0), 4_000, 'unqueued: 5 s usable pays the full 4 s');
   assert.equal(at(6_000, 4_000), 1_000, 'queued 4 s: only the 1 s still usable');
-  assert.equal(at(5_000, 5_000), 50, 'the wait ate the clock: think the floor');
+  assert.equal(at(5_000, 5_000), 10, 'the wait ate the clock: think the minimum floor');
 });
 
 // The live pool was shared by every jieqi bot: two processes and a 5 s queue timeout,

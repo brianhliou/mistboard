@@ -13,7 +13,7 @@
  * swapped (a pair), and a pair's score feeds the pentanomial SPRT below.
  *
  *   tsx src/time-rule-match.ts --a phase --b flat --seed 7 --pairs 1 \
- *     --bin <pikafish> --net <pikafish.nnue> [--tc 60000+1000] [--overhead-ms 150]
+ *     --bin <pikafish> --net <pikafish.nnue> [--tc 60000+1000] [--overhead-ms 150] [--max-plies 400]
  *
  * Prints one JSON line per pair.
  */
@@ -229,6 +229,8 @@ export async function playClockedGame(input: {
   tc: { initialMs: number; incrementMs: number };
   overheadMs: number;
   openingPlies: number;
+  /** Plies before the game is called; defaults to 400. */
+  maxPlies?: number;
   /** Per-arm node cap; 0 sends no `nodes` limit. Defaults to the tier's anchor. */
   nodes?: { A: number; B: number };
   adjudication?: Adjudication | null;
@@ -252,7 +254,7 @@ export async function playClockedGame(input: {
     const game = await playVariantEngineGame(xiangqiEveAdapter, {
       firstEngineId: MATCH_ENGINE_ID,
       secondEngineId: MATCH_ENGINE_ID,
-      maxPlies: 400,
+      maxPlies: input.maxPlies ?? 400,
       roomId,
       openingPolicy: { kind: 'random_first_n_plies', n: input.openingPlies, seed: input.seed },
       moveProvider: async ({ history, legalMoves, color }) => {
@@ -274,14 +276,19 @@ export async function playClockedGame(input: {
           floorMs: 50,
           engineVsEngine: true,
         });
-        const limit = time.clock ? uciClockWords(time.clock) : `movetime ${time.movetimeMs}`;
+        // Low-clock mode (engine-low-clock.ts) sends the live providers' cheapest search.
+        const limit = time.lowClock
+          ? `depth 1 movetime ${time.movetimeMs}`
+          : time.clock
+            ? uciClockWords(time.clock)
+            : `movetime ${time.movetimeMs}`;
         const position =
           history.length > 0 ? `position startpos moves ${history.join(' ')}` : 'position startpos';
         const infos: string[] = [];
         const t0 = Date.now();
         engine.send(position);
         const nodes = nodesFor(arm);
-        engine.send(nodes > 0 ? `go nodes ${nodes} ${limit}` : `go ${limit}`);
+        engine.send(nodes > 0 && !time.lowClock ? `go nodes ${nodes} ${limit}` : `go ${limit}`);
         const best = await engine.until(
           (l) => l.startsWith('bestmove'),
           time.movetimeMs + 4_000,
@@ -385,6 +392,7 @@ export async function main(argv: string[]): Promise<void> {
   const pairs = Number(arg(argv, 'pairs', '1'));
   const overheadMs = Number(arg(argv, 'overhead-ms', '150'));
   const openingPlies = Number(arg(argv, 'opening-plies', '2'));
+  const maxPlies = Number(arg(argv, 'max-plies', '400'));
   const bin = arg(argv, 'bin');
   const net = arg(argv, 'net');
   const num = (name: string, fallback: string) => Number(arg(argv, name, fallback));
@@ -420,6 +428,7 @@ export async function main(argv: string[]): Promise<void> {
             tc,
             overheadMs,
             openingPlies,
+            maxPlies,
             nodes,
             adjudication,
           }),
