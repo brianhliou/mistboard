@@ -715,20 +715,6 @@
   color: var(--site-muted);
 }
 
-.correspondence-form-status {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--site-accent-strong);
-}
-
-.correspondence-form-status.is-error {
-  color: var(--site-warning-text);
-}
-
-.correspondence-form-status[hidden] {
-  display: none;
-}
-
 /* ---- Your own Fog Chess board (the seat's PlayerView) --------------------------- */
 
 .correspondence-seat-board {

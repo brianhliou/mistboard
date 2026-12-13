@@ -1,5 +1,6 @@
 import { trackCorrespondenceSeekPosted } from './analytics.js';
 import { targetedChallengeRequestBody } from './challenge-model.js';
+import { openChallengeSentDialog } from './challenge-sent.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
@@ -18,8 +19,9 @@ import { webVariantOfferedInMenu } from './variant-tenant/registry.js';
 // (setup-dialog.ts), the one Post a seek and Play the host use: the game, the
 // days per move, the side and Casual or Rated. It posts to
 // /api/correspondence/seeks with the target's handle; the server resolves it to
-// a private, directed seek and returns a /challenge/:id url. The target sees it
-// in their incoming challenges.
+// a private, directed seek. The sender stays where they are and the sent
+// confirmation (challenge-sent.ts) replaces the form; the target sees it in
+// their incoming challenges.
 export function openChallengeDialog(opts: {
   handle: string;
   displayName?: string;
@@ -58,12 +60,13 @@ export function openChallengeDialog(opts: {
     if (submit.disabled) return;
     const gameSpecId = terms.variant();
     const daysPerMove = terms.daysPerMove();
+    const preferredColor = terms.side();
     const request = targetedChallengeRequestBody(
       {
         handle: opts.handle,
         gameSpecId,
         daysPerMove,
-        preferredColor: terms.side(),
+        preferredColor,
         rated: terms.rated(),
       },
       isCorrespondenceRatedModeEnabled(),
@@ -84,6 +87,7 @@ export function openChallengeDialog(opts: {
         const body = (await res.json().catch(() => null)) as
           | ({
               challengeUrl?: string;
+              seek?: { id?: string };
               error?: string;
             } & FirstMoveOwedFailure)
           | null;
@@ -94,7 +98,25 @@ export function openChallengeDialog(opts: {
             kind: 'direct',
             surface: 'profile',
           });
-          location.href = body.challengeUrl;
+          const seekId = body.seek?.id;
+          if (!seekId) {
+            location.href = body.challengeUrl;
+            return;
+          }
+          // The sender stays on the page; the confirmation takes over from the form.
+          setup.close();
+          openChallengeSentDialog(
+            {
+              id: seekId,
+              gameSpecId,
+              daysPerMove,
+              preferredColor,
+              rated: request.body.rated === true,
+              targetHandle: opts.handle,
+              targetName: opts.displayName,
+            },
+            locale,
+          );
           return;
         }
         if (renderFirstMoveOwed(status, body, locale)) {

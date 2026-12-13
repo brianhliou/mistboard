@@ -99,6 +99,22 @@
   gap: 10px;
 }
 
+/* The status line under the button row; the profile's Challenge dialog loads
+   no correspondence.css, so it lives here. */
+.correspondence-form-status {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--site-accent-strong);
+}
+
+.correspondence-form-status.is-error {
+  color: var(--site-warning-text);
+}
+
+.correspondence-form-status[hidden] {
+  display: none;
+}
+
 .correspondence-seek .correspondence-form-status {
   text-align: center;
 }
