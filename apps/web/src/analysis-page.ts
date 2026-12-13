@@ -113,6 +113,10 @@ export function buildVariantPicker(
   return variantPickerDropdown({
     current,
     label: t(basePath === '/editor' ? 'editor.variantPicker' : 'analysis.variantPicker'),
+    // The list (13 boards and more for an admin) opens as two columns so it
+    // fits a laptop screen without a scroll of its own, on /analysis and
+    // /editor alike.
+    columns: 2,
     // A Chinese reader stays on the zh URL of the board they pick (every
     // launched analysis board with zh pages has one; the rest fall back to
     // English).
@@ -125,6 +129,41 @@ export function buildVariantPicker(
 }
 
 let pickerSerial = 0;
+
+// The two-column list is wider than the button and grows to the right. Where
+// the button sits on the right of the page (a tablet's stacked layout), that
+// would run off the screen, so the list lines up with the button's right edge
+// instead. A phone's bottom sheet (position: fixed) spans the screen already.
+function alignListEnd(wrap: HTMLElement, list: HTMLElement): void {
+  wrap.classList.remove('analysis-variant-picker--align-end');
+  if (getComputedStyle(list).position === 'fixed') return;
+  const viewportRight = document.documentElement.clientWidth || window.innerWidth;
+  if (list.getBoundingClientRect().right > viewportRight - 8) {
+    wrap.classList.add('analysis-variant-picker--align-end');
+  }
+}
+
+/** Rows in each column when `count` options fill `columns` columns top to
+ *  bottom, then left to right (reading order stays the catalog order). */
+export function pickerRowsPerColumn(count: number, columns: number): number {
+  return Math.max(1, Math.ceil(count / Math.max(1, columns)));
+}
+
+/** ArrowLeft/ArrowRight in a column-filled list: the same row of the
+ *  neighbouring column. Moving right into a shorter last column lands on its
+ *  last row; past the first or last column it stays put. */
+export function pickerColumnMove(
+  index: number,
+  direction: 'left' | 'right',
+  count: number,
+  rows: number,
+): number {
+  if (index < 0 || count <= 0) return index;
+  const column = Math.floor(index / rows);
+  const lastColumn = Math.floor((count - 1) / rows);
+  if (direction === 'left') return column > 0 ? index - rows : index;
+  return column < lastColumn ? Math.min(index + rows, count - 1) : index;
+}
 
 function variantIcon(id: AnalysisVariantId, size: number): HTMLSpanElement {
   const icon = document.createElement('span');
@@ -140,18 +179,23 @@ function variantIcon(id: AnalysisVariantId, size: number): HTMLSpanElement {
 // is a link to that variant's board, so middle-click opens a tab and crawlers
 // follow it. Keyboard: Enter, Space or ArrowDown opens on the current row;
 // arrows, Home and End move; Enter or Space picks; Escape or Tab closes, Escape
-// returning focus to the button. A click on the dimmer closes it. Every
+// returning focus to the button; in a two-column list ArrowLeft and ArrowRight
+// cross columns. A click on the dimmer closes it. Every
 // listener lives on the picker's own elements, so a re-mounted board leaves
 // nothing behind on the document.
 function variantPickerDropdown(opts: {
   current: AnalysisVariantId;
   label: string;
   options: Array<{ id: AnalysisVariantId; label: string; href: string }>;
+  columns: number;
 }): HTMLElement {
   const listId = `analysis-variant-picker-${++pickerSerial}`;
   const currentLabel = opts.options.find((option) => option.id === opts.current)?.label ?? '';
   const wrap = document.createElement('div');
   wrap.className = 'analysis-variant-picker';
+  const columns = Math.min(opts.columns, opts.options.length);
+  const rowsPerColumn = pickerRowsPerColumn(opts.options.length, columns);
+  if (columns > 1) wrap.classList.add('analysis-variant-picker--columns');
 
   const button = document.createElement('button');
   button.type = 'button';
@@ -178,6 +222,8 @@ function variantPickerDropdown(opts: {
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', opts.label);
   list.hidden = true;
+  // The stylesheet lays the rows out top to bottom in this many rows per column.
+  list.style.setProperty('--picker-rows', String(rowsPerColumn));
   const rows = opts.options.map((option) => {
     const row = document.createElement('a');
     const isCurrent = option.id === opts.current;
@@ -207,6 +253,7 @@ function variantPickerDropdown(opts: {
     dimmer.hidden = false;
     wrap.classList.add('analysis-variant-picker--open');
     button.setAttribute('aria-expanded', 'true');
+    if (columns > 1) alignListEnd(wrap, list);
     focusRow(
       Math.max(
         0,
@@ -242,6 +289,19 @@ function variantPickerDropdown(opts: {
       case 'ArrowUp':
         event.preventDefault();
         focusRow(index - 1);
+        break;
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        if (columns < 2) break;
+        event.preventDefault();
+        focusRow(
+          pickerColumnMove(
+            index,
+            event.key === 'ArrowLeft' ? 'left' : 'right',
+            rows.length,
+            rowsPerColumn,
+          ),
+        );
         break;
       case 'Home':
         event.preventDefault();
