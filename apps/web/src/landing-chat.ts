@@ -17,6 +17,7 @@ import { chatTranslationNeeded } from './forum-language.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { fetchLiveStats, type LiveStatsPayload, onLiveStats } from './live-stats-client.js';
+import { buildSendButton, setSendButtonState } from './send-icon.js';
 import { buildSiteBox } from './site-box.js';
 
 export type ChatLine = {
@@ -124,7 +125,11 @@ function clearMountTimers(mount: HTMLElement): void {
   mountTimers.delete(mount);
 }
 
-async function hydrateChat(mount: HTMLElement, mode: LandingChatMode): Promise<void> {
+async function hydrateChat(
+  mount: HTMLElement,
+  mode: LandingChatMode,
+  options: { focusComposer?: boolean } = {},
+): Promise<void> {
   clearMountTimers(mount);
   const locale = currentLocale();
   const state = mode === 'mock' ? mockChatState() : await fetchChat();
@@ -155,6 +160,11 @@ async function hydrateChat(mount: HTMLElement, mode: LandingChatMode): Promise<v
     renderRoom(body, state, locale, mode, mount);
   }
   mount.replaceChildren(box);
+  // The quiet-to-room swap replaces the composer the sender was typing in;
+  // hand focus to the new one so a phone keeps its keyboard open.
+  if (options.focusComposer) {
+    box.querySelector<HTMLInputElement>('.landing-chat-input')?.focus({ preventScroll: true });
+  }
 }
 
 // "N online" in the header, beside the mute toggle, so a visitor sees the room
@@ -266,18 +276,19 @@ function renderQuiet(
   row.textContent = t('chat.quiet', {}, locale);
   body.append(row);
   if (state.canPost) {
-    body.append(
-      buildComposer(
-        locale,
-        () => {
-          // First message: swap to the live room so the sender sees it land.
-          // The room re-renders through the windowed store, so this swap can
-          // only surface lines still inside the visibility window.
-          void hydrateChat(mount, mode);
-        },
-        mode === 'mock' ? postMockLine : undefined,
-      ),
+    const composer = buildComposer(
+      locale,
+      () => {
+        // First message: swap to the live room so the sender sees it land.
+        // The room re-renders through the windowed store, so this swap can
+        // only surface lines still inside the visibility window.
+        void hydrateChat(mount, mode, {
+          focusComposer: composer.contains(document.activeElement),
+        });
+      },
+      mode === 'mock' ? postMockLine : undefined,
     );
+    body.append(composer);
   } else {
     body.append(buildSignInRow(locale));
   }
@@ -796,17 +807,34 @@ function buildComposer(
     input.value = next;
     const caret = Math.min(start + normalized.length, next.length);
     input.setSelectionRange(caret, caret);
+    // A programmatic write fires no input event; wake the send button.
+    input.dispatchEvent(new Event('input'));
   });
 
   const status = document.createElement('span');
   status.className = 'landing-chat-status';
   status.hidden = true;
 
+  // A visible send control: a phone's return key reads as a line break even
+  // when it sends, so the composer carries the shared send button, and
+  // enterKeyHint labels the return key "send" where the keyboard supports it.
+  input.enterKeyHint = 'send';
+  const send = buildSendButton('landing-chat-send', t('inbox.send', {}, locale));
+
+  // The input stays enabled and focused while a line is in flight. Disabling
+  // a focused input blurs it, which on a phone drops the keyboard for the
+  // network round trip and reopens it after: the page scrolled away from the
+  // chat and back on every message. A flag guards against a double send.
+  let sending = false;
+  const syncSend = () => setSendButtonState(send, { empty: !input.value.trim(), sending });
+  input.addEventListener('input', syncSend);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = input.value.trim();
-    if (!text) return;
-    input.disabled = true;
+    if (!text || sending) return;
+    sending = true;
+    syncSend();
+    form.setAttribute('aria-busy', 'true');
     status.hidden = true;
     try {
       const line = await postLine(text);
@@ -818,12 +846,13 @@ function buildComposer(
       status.hidden = false;
       onSent(null);
     } finally {
-      input.disabled = false;
-      input.focus();
+      sending = false;
+      syncSend();
+      form.removeAttribute('aria-busy');
     }
   });
 
-  form.append(input, status);
+  form.append(input, send, status);
   return form;
 }
 

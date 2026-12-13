@@ -438,6 +438,121 @@ describe('buildLandingChat (live, stubbed fetch)', () => {
     expect(texts).toEqual(['hello there']);
   });
 
+  it('keeps focus in the composer when the first message swaps the quiet state to the room', async () => {
+    // The swap rebuilds the box; a phone whose input vanishes closes its
+    // keyboard, so the new composer has to take focus.
+    const posted: ChatLine = {
+      id: 'posted',
+      handle: 'you',
+      text: 'hello there',
+      createdAt: new Date().toISOString(),
+    };
+    let sent = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: { method?: string }) => {
+        if (init?.method === 'POST') {
+          sent = true;
+          return jsonResponse({ line: posted });
+        }
+        return jsonResponse({
+          lines: sent ? [posted] : [],
+          canPost: true,
+          canReport: false,
+          viewerHandle: 'you',
+          isAdmin: false,
+        });
+      }),
+    );
+
+    const mount = buildLandingChat();
+    document.body.append(mount);
+    const input = await vi.waitFor(() => {
+      const found = mount.querySelector<HTMLInputElement>('.landing-chat-quiet ~ form input');
+      expect(found).toBeTruthy();
+      return found as HTMLInputElement;
+    });
+    input.focus();
+    input.value = 'hello there';
+    input.form?.requestSubmit();
+
+    await vi.waitFor(() => {
+      expect(mount.querySelectorAll('.landing-chat-line')).toHaveLength(1);
+    });
+    const roomInput = mount.querySelector('.landing-chat-input');
+    expect(roomInput).not.toBe(input);
+    expect(document.activeElement).toBe(roomInput);
+  });
+
+  it('keeps the input enabled and focused while a line is in flight, and sends it once', async () => {
+    // Disabling a focused input blurs it: on a phone the keyboard closed for
+    // the round trip and reopened after, scrolling the page away and back.
+    const posted: ChatLine = {
+      id: 'posted',
+      handle: 'you',
+      text: 'second line',
+      createdAt: new Date().toISOString(),
+    };
+    let releasePost: (() => void) | undefined;
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: { method?: string }) => {
+        if (init?.method === 'POST') {
+          posts += 1;
+          await new Promise<void>((resolve) => {
+            releasePost = resolve;
+          });
+          return jsonResponse({ line: posted });
+        }
+        return jsonResponse({
+          lines: [line('a', 1000, Date.now())],
+          canPost: true,
+          canReport: false,
+          viewerHandle: 'you',
+          isAdmin: false,
+        });
+      }),
+    );
+
+    const mount = buildLandingChat();
+    document.body.append(mount);
+    const input = await vi.waitFor(() => {
+      const found = mount.querySelector<HTMLInputElement>('.landing-chat-input');
+      expect(found).toBeTruthy();
+      return found as HTMLInputElement;
+    });
+    const send = mount.querySelector<HTMLButtonElement>('.landing-chat-send');
+    expect(send?.type).toBe('submit');
+    expect(send?.getAttribute('aria-label')).toBe('Send');
+    expect(input.enterKeyHint).toBe('send');
+    if (!send) return;
+
+    input.focus();
+    input.value = 'second line';
+    send.click();
+    await vi.waitFor(() => expect(releasePost).toBeTypeOf('function'));
+
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+    // Never disabled (that would drop a keyboard user's focus): dimmed and busy.
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.classList.contains('is-sending')).toBe(true);
+    input.form?.requestSubmit();
+    expect(posts).toBe(1);
+
+    releasePost?.();
+    await vi.waitFor(() => {
+      expect(mount.querySelectorAll('.landing-chat-line')).toHaveLength(2);
+    });
+    expect(input.value).toBe('');
+    expect(send.classList.contains('is-sending')).toBe(false);
+    // Empty again, so dimmed again.
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(input);
+  });
+
   it('opens scrolled to the newest line once the page lays it out', async () => {
     // jsdom has no layout: attached elements get a size and a writable
     // scrollTop, and "layout" is firing the stubbed ResizeObservers.
