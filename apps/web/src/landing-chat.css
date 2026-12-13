@@ -315,6 +315,55 @@ a.landing-chat-token:focus-visible {
   }
 }
 
+/* Send: the inbox's green round send button, sized to the one-line composer. */
+.landing-chat-send {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin: 2px 6px 2px 0;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #6ea33d;
+  color: #fff;
+  cursor: pointer;
+}
+
+.landing-chat-send svg {
+  width: 16px;
+  height: 16px;
+}
+
+.landing-chat-send:hover,
+.landing-chat-send:focus-visible {
+  background: #5f9432;
+}
+
+.landing-chat-send:focus-visible {
+  outline: 3px solid var(--site-focus);
+}
+
+.landing-chat-send:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+/* Touch floor (#576): the tap-target audit asks for 40px. */
+@media (pointer: coarse) {
+  .landing-chat-send {
+    width: 40px;
+    height: 40px;
+  }
+
+  .landing-chat-send svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
 .landing-chat-input::placeholder {
   color: var(--landing-chat-input-placeholder);
   opacity: 1;
