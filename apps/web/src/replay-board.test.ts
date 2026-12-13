@@ -55,18 +55,19 @@ describe('createPane', () => {
 });
 
 describe('capture rendering', () => {
-  it('renders captured pieces in stable material order with count badges', () => {
+  it('renders captured pieces in stable material order, repeats stacked', () => {
     const target = document.createElement('div');
 
     renderPaneCaptures(target, ['pawn', 'queen', 'pawn'] as PieceRole[], 'black');
 
-    const pieces = [...target.querySelectorAll('.captures-piece')];
+    const stacks = [...target.querySelectorAll('.captures-stack')];
     expect(target.classList.contains('has-captures')).toBe(true);
-    expect(pieces.map((piece) => piece.getAttribute('aria-label'))).toEqual([
+    expect(stacks.map((stack) => stack.getAttribute('aria-label'))).toEqual([
       'black queen',
       'black pawn x2',
     ]);
-    expect(pieces[1]?.querySelector('.captures-count-badge')?.textContent).toBe('2');
+    expect(stacks[1]?.querySelectorAll('.captures-piece')).toHaveLength(2);
+    expect(target.querySelector('.captures-count-badge')).toBeNull();
   });
 
   it('renders truth captures from the captured side perspective', () => {
@@ -81,12 +82,12 @@ describe('capture rendering', () => {
     expect(target.querySelectorAll('.captures-row')).toHaveLength(2);
     expect(sides).toHaveLength(2);
     expect(
-      [...sides[0]!.querySelectorAll('.captures-piece')].map((piece) =>
+      [...sides[0]!.querySelectorAll('.captures-stack')].map((piece) =>
         piece.getAttribute('aria-label'),
       ),
     ).toEqual(['black pawn']);
     expect(
-      [...sides[1]!.querySelectorAll('.captures-piece')].map((piece) =>
+      [...sides[1]!.querySelectorAll('.captures-stack')].map((piece) =>
         piece.getAttribute('aria-label'),
       ),
     ).toEqual(['white queen']);
@@ -105,12 +106,12 @@ describe('capture rendering', () => {
     );
 
     expect(
-      [...pane.topCapturesEl.querySelectorAll('.captures-piece')].map((piece) =>
+      [...pane.topCapturesEl.querySelectorAll('.captures-stack')].map((piece) =>
         piece.getAttribute('aria-label'),
       ),
     ).toEqual(['white queen']);
     expect(
-      [...pane.capturesEl.querySelectorAll('.captures-piece')].map((piece) =>
+      [...pane.capturesEl.querySelectorAll('.captures-stack')].map((piece) =>
         piece.getAttribute('aria-label'),
       ),
     ).toEqual(['black pawn']);
@@ -125,12 +126,12 @@ describe('capture rendering', () => {
     );
 
     expect(
-      [...pane.topCapturesEl.querySelectorAll('.captures-piece')].map((piece) =>
+      [...pane.topCapturesEl.querySelectorAll('.captures-stack')].map((piece) =>
         piece.getAttribute('aria-label'),
       ),
     ).toEqual(['black pawn']);
     expect(
-      [...pane.capturesEl.querySelectorAll('.captures-piece')].map((piece) =>
+      [...pane.capturesEl.querySelectorAll('.captures-stack')].map((piece) =>
         piece.getAttribute('aria-label'),
       ),
     ).toEqual(['white queen']);

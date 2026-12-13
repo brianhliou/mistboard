@@ -223,7 +223,7 @@ describe('resolveWallClockReplayPosition', () => {
 });
 
 function slotLabels(slot: ParentNode): string[] {
-  return [...slot.querySelectorAll('.captures-piece')].map(
+  return [...slot.querySelectorAll('.captures-stack')].map(
     (piece) => piece.getAttribute('aria-label') ?? '',
   );
 }
@@ -231,7 +231,7 @@ function slotLabels(slot: ParentNode): string[] {
 function captureLabels(root: ParentNode, selector: string): string[] {
   const strip = root.querySelector(selector);
   expect(strip, selector).not.toBeNull();
-  return [...(strip?.querySelectorAll('.captures-piece') ?? [])].map(
+  return [...(strip?.querySelectorAll('.captures-stack') ?? [])].map(
     (piece) => piece.getAttribute('aria-label') ?? '',
   );
 }

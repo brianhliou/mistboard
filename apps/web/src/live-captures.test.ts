@@ -76,7 +76,7 @@ function makeRefs() {
 }
 
 function captureLabels(strip: HTMLDivElement): string[] {
-  return [...strip.querySelectorAll('.captures-piece')].map(
+  return [...strip.querySelectorAll('.captures-stack')].map(
     (piece) => piece.getAttribute('aria-label') ?? '',
   );
 }
