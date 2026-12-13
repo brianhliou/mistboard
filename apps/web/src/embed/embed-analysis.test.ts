@@ -45,9 +45,11 @@ describe('EMBED_ANALYSIS_VARIANTS', () => {
     expect(withMarks).toEqual([
       'atomic-xiangqi',
       'banqi',
+      'chinese-checkers',
       'dark-chess',
       'ffq-banqi',
       'fortress-xiangqi',
+      'go',
       'jieqi',
       'jungle',
       'jungle-flip',
@@ -169,6 +171,69 @@ describe('loadEmbedAnalysis', () => {
       arrows: [],
       glyphs: [{ square: 'e3', kind: 'glyph', text: '??', className: 'xq-marker--blunder' }],
     });
+  });
+
+  it('marks a Go game from its stored KataGo analysis, graded on points as the review grades', async () => {
+    const analysis = {
+      engineId: 'katago-go-analysis@1+net+v100+threads2',
+      depth: 0,
+      plies: [
+        { ply: 0, cp: 600, mate: null, best: 'E5', scoreLead: 5 },
+        { ply: 1, cp: -600, mate: null, best: 'C3', scoreLead: -10 },
+        { ply: 2, cp: -600, mate: null, best: 'pass', scoreLead: -10 },
+      ],
+    };
+    const calls = stubApi({ '/api/go/games/go_1/analysis': analysis });
+    const loaded = await loadEmbedAnalysis('go', 'go_1', {
+      // Black gave up 15 points with D4; White then played KataGo's own C3.
+      playedMoves: async () => [
+        { ply: 1, to: 'D4' },
+        { ply: 2, to: 'C3' },
+      ],
+      events: async () => [],
+    });
+    expect(calls).toEqual([{ url: '/api/go/games/go_1/analysis', method: 'GET' }]);
+    expect(loaded?.annotations.get(1)).toEqual({
+      suffix: '??',
+      suffixClass: 'blunder',
+      note: 'Blunder. E5 was best.',
+    });
+    expect(loaded?.annotations.has(2)).toBe(false);
+    expect(loaded?.bestMoves.get(1)).toBe('E5');
+    // The review rings the better point instead of drawing an arrow: the badge only.
+    expect(loaded?.overlayAtPly(0)).toEqual({ arrows: [], glyphs: [] });
+    expect(loaded?.overlayAtPly(1).glyphs).toEqual([
+      { square: 'D4', kind: 'glyph', text: '??', className: 'xq-marker--blunder' },
+    ]);
+  });
+
+  it('marks a Chinese checkers game from its stored analysis, both holes matched', async () => {
+    const analysis = {
+      engineId: 'cc-analysis@3',
+      depth: 0,
+      plies: [
+        { ply: 0, cp: 400, mate: null, best: 'e4-e6' },
+        { ply: 1, cp: -400, mate: null, best: 'm14-m12' },
+        { ply: 2, cp: -400, mate: null, best: null },
+      ],
+    };
+    const calls = stubApi({ '/api/chinese-checkers/games/cc_1/analysis': analysis });
+    const loaded = await loadEmbedAnalysis('chinese-checkers', 'cc_1', {
+      playedMoves: async () => [
+        { ply: 1, from: 'd4', to: 'e5' },
+        { ply: 2, from: 'm14', to: 'm12' },
+      ],
+      events: async () => [],
+    });
+    expect(calls).toEqual([{ url: '/api/chinese-checkers/games/cc_1/analysis', method: 'GET' }]);
+    expect(loaded?.annotations.get(1)).toMatchObject({
+      note: expect.stringMatching(/e4-e6 was best\.$/),
+    });
+    // Blue played the engine's own move: no mark.
+    expect(loaded?.annotations.has(2)).toBe(false);
+    expect(loaded?.overlayAtPly(0).arrows).toEqual([
+      expect.objectContaining({ from: 'e4', to: 'e6', className: 'xq-arrow--best' }),
+    ]);
   });
 
   it('never fetches for a variant without stored analysis', async () => {

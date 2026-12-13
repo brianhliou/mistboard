@@ -123,10 +123,29 @@ const isMovePlayed = (event: GameEvent): event is Extract<GameEvent, { type: 'mo
 export const EMBED_ANALYSIS_VARIANTS: Readonly<Record<GameSpecId, EmbedAnalysisVariant | null>> = {
   // No analysis surface for the hidden placement game.
   gomoku: null,
-  // Go 9x9 (#1231): the card draws no analysis marks.
-  go: null,
-  // Unlaunched bot-only game (#1232): no review, so no embed analysis.
-  'chinese-checkers': null,
+  // Go: KataGo's stored analysis, graded on the points each move gave up, as the review
+  // grades it. The best move is a point ("E5") or "pass"; the review rings the point rather
+  // than drawing an arrow, so no arrows here. A pass has no point, so a pass that was also
+  // KataGo's pick is not regraded; it gives up no points, so it carries no mark either way.
+  go: {
+    route: 'go',
+    quoteEvalBestMove: true,
+    formatBestMove: (best) => best,
+    parseMove: (best) => (/^[A-HJ-T][1-9]\d?$/.test(best) ? { to: best } : null),
+    arrows: false,
+  },
+  // Chinese checkers: the stored analysis the finished-game review grades and charts. A
+  // best move is two hole names ("m4-k8"), the arrow the review draws.
+  'chinese-checkers': {
+    route: 'chinese-checkers',
+    quoteEvalBestMove: true,
+    formatBestMove: (best) => best,
+    parseMove: (best) => {
+      const match = /^([a-q]\d{1,2})-([a-q]\d{1,2})$/.exec(best);
+      return match ? { from: match[1]!, to: match[2]! } : null;
+    },
+    arrows: true,
+  },
   xiangqi: {
     route: 'xiangqi',
     quoteEvalBestMove: true,

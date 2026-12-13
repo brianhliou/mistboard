@@ -208,6 +208,10 @@ describe('Chinese checkers watch replay', () => {
       moves.map((move, index) => ({ ply: index + 1, label: formatChineseCheckersMove(move) })),
     );
     expect(handle.playedMoves?.().map((entry) => entry.ply)).toEqual([1, 2, 3, 4]);
+    // Both holes, so the embed can match a stored best move against the move played.
+    expect(handle.playedMoves?.().map((entry) => `${entry.from}-${entry.to}`)).toEqual(
+      moves.map((move) => formatChineseCheckersMove(move)),
+    );
   });
 
   it('turns the board and its seat rows over with the flip', async () => {
