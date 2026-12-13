@@ -278,6 +278,11 @@ export interface EditorSpec {
   /** The full set per colour of a variant with no deal, by role: the palette
    *  stops at it and a FEN over it is refused (editor-deal.ts). */
   full?: Readonly<Record<string, number>>;
+  /** Pieces never leave the board (Chinese checkers), so every position holds
+   *  exactly the full set: no palette, no delete brush and no clear, a FEN
+   *  with any other count is refused, and the pointer only moves a piece to an
+   *  empty point (drag, or tap the piece then the point). */
+  fixedSet?: boolean;
   /** A standing line under "Side to move" about what the position leaves out
    *  (Chinese checkers: the move counter). */
   note?: I18nKey;
@@ -1623,6 +1628,7 @@ const CHINESE_CHECKERS_SPEC: EditorSpec = {
   grammar: CC_GRAMMAR,
   squares: CC_SQUARES,
   full: { piece: CC_PIECES_PER_SIDE },
+  fixedSet: true,
   note: 'editor.ccDeadlineNote',
   geometry: {
     // The diamond is symmetric under the board's own flip, so one box serves.
@@ -1670,7 +1676,8 @@ const CHINESE_CHECKERS_SPEC: EditorSpec = {
   installStyles: () => {},
   // Only the diamond's holes take a piece, and that is structural: the hit
   // layer is `squares` (the 49 holes) and the reader writes only holes, so no
-  // other point ever reaches the model. Counts are the kernel's check.
+  // other point ever reaches the model. The count is `fixedSet`'s: the
+  // editor only moves pieces, and refuses a FEN without ten a side.
   placementProblem: () => null,
 };
 

@@ -57,6 +57,9 @@ export interface DealSpec {
   /** The full set per colour of a variant with no deal (Chinese checkers: ten
    *  pieces a side), held to the same limits as a dealt set's. */
   full?: Readonly<Record<string, number>>;
+  /** Nothing ever leaves the board (Chinese checkers): every position holds
+   *  exactly `full`, so the editor only moves pieces (`offFixedSet`). */
+  fixedSet?: boolean;
 }
 
 /** The most of each role a side may hold: the dealt set, else the variant's
@@ -467,6 +470,22 @@ export function overFullSet(model: EditorModel, spec: DealSpec): FullSetLimit | 
       const identity = { color, role };
       const count = setCount(model, identity);
       if (count > max) return { identity, count, max };
+    }
+  }
+  return null;
+}
+
+/** A fixed set's first side and role whose count is not exactly the full set
+ *  (over or under), or null when every one is. Null for every other variant:
+ *  `overFullSet` is their check. */
+export function offFixedSet(model: EditorModel, spec: DealSpec): FullSetLimit | null {
+  const full = fullSet(spec);
+  if (!spec.fixedSet || !full) return null;
+  for (const color of spec.colors) {
+    for (const [role, max] of Object.entries(full)) {
+      const identity = { color, role };
+      const count = setCount(model, identity);
+      if (count !== max) return { identity, count, max };
     }
   }
   return null;

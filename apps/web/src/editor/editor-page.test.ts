@@ -200,7 +200,12 @@ describe('editor page', () => {
       expect(fenField(el).value).not.toBe('');
       const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
       expect(link.getAttribute('href')).toMatch(new RegExp(`^/analysis/${variant.id}\\?fen=`));
-      // Both palettes carry the two colours' pieces.
+      // Both palettes carry the two colours' pieces, except on a fixed set
+      // (Chinese checkers), which only moves the pieces it starts with.
+      if (editorSpec(variant.id).fixedSet) {
+        expect(el.querySelectorAll('.editor-palette__piece')).toHaveLength(0);
+        return;
+      }
       expect(
         el.querySelectorAll('.editor-palette--top .editor-palette__piece').length,
       ).toBeGreaterThan(0);
@@ -855,14 +860,58 @@ describe('editor page', () => {
       );
     });
 
-    it('places and removes pieces, keeps the side to move, and hands both to analysis', () => {
+    function hasPiece(el: HTMLElement, name: string): boolean {
+      return square(el, name).classList.contains('has-piece');
+    }
+
+    function errorText(el: HTMLElement): string | null {
+      const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
+      return error.hidden ? null : error.textContent;
+    }
+
+    function pasteFen(el: HTMLElement, fen: string): void {
+      fenField(el).value = fen;
+      buttonNamed(el, 'Set').click();
+    }
+
+    /** A pointer drag across the hit layer, as installBoardDrag reads it. */
+    function drag(el: HTMLElement, from: string, to: string | null): void {
+      const source = square(el, from);
+      source.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+      );
+      const target = to ? square(el, to) : null;
+      const original = document.elementFromPoint;
+      document.elementFromPoint = () => target;
+      try {
+        document.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 40 }));
+        document.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: 40 }));
+      } finally {
+        document.elementFromPoint = original;
+      }
+    }
+
+    it('has a fixed set: no palette, no delete brush, no clear, and a move hint', () => {
       const el = mount('chinese-checkers');
-      brush(el, 'delete').click();
+      expect(el.querySelector<HTMLElement>('.editor-palette-strip')!.hidden).toBe(true);
+      expect(el.querySelector<HTMLElement>('.editor-brushes')!.hidden).toBe(true);
+      expect(el.querySelectorAll('.editor-palette__piece')).toHaveLength(0);
+      expect(el.querySelector('.editor-brush[data-brush="delete"]')).toBeNull();
+      expect(buttonNamed(el, 'Clear board').hidden).toBe(true);
+      expect(buttonNamed(el, 'Start position').hidden).toBe(false);
+      expect(el.querySelector('.editor-fixed-hint')!.textContent).toBe(
+        'Drag a piece to any empty hole, or tap the piece and then the hole.',
+      );
+    });
+
+    it('taps a piece and then an empty hole to move it, and keeps the side to move', () => {
+      const el = mount('chinese-checkers');
       square(el, 'g1').click();
-      expect(square(el, 'g1').classList.contains('has-piece')).toBe(false);
-      palette(el, 'red', 'piece').click();
+      expect(square(el, 'g1').classList.contains('is-selected')).toBe(true);
       square(el, 'd7').click();
-      expect(square(el, 'd7').classList.contains('has-piece')).toBe(true);
+      expect(hasPiece(el, 'g1')).toBe(false);
+      expect(hasPiece(el, 'd7')).toBe(true);
+      expect(el.querySelectorAll('.editor-square.is-selected')).toHaveLength(0);
       const blue = [...el.querySelectorAll<HTMLInputElement>('input[name="editor-turn"]')].find(
         (input) => input.value === 'blue',
       )!;
@@ -878,33 +927,75 @@ describe('editor page', () => {
       expect(fenField(mount('chinese-checkers', fen)).value).toBe(fen);
     });
 
-    it('caps a side at ten pieces and says why on the control', () => {
+    it('a tap never takes a piece: on another piece it picks that one up instead', () => {
       const el = mount('chinese-checkers');
-      const red = (): HTMLButtonElement => palette(el, 'red', 'piece');
-      const reason = 'Red piece: all 10 are already on the board.';
-      expect(red().getAttribute('aria-disabled')).toBe('true');
-      expect(red().title).toBe(reason);
-      red().click();
-      square(el, 'd7').click();
-      expect(square(el, 'd7').classList.contains('has-piece')).toBe(false);
-      brush(el, 'delete').click();
       square(el, 'g1').click();
-      expect(red().getAttribute('aria-disabled')).toBeNull();
-    });
-
-    it('a side with no pieces leaves the analysis link off', () => {
-      const el = mount('chinese-checkers');
-      buttonNamed(el, 'Clear board').click();
-      palette(el, 'red', 'piece').click();
-      square(el, 'd7').click();
-      expect(live(el)).toBe(false);
-      expect(el.querySelector<HTMLElement>('.editor-validation')!.hidden).toBe(false);
-    });
-
-    it('a linked position past ten a side opens the start instead', () => {
-      const eleven = 'B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/R r';
-      const el = mount('chinese-checkers', eleven);
+      // Onto a piece of the other side, then onto one of its own.
+      square(el, 'a13').click();
       expect(fenField(el).value).toBe(START);
+      expect(square(el, 'a13').classList.contains('is-selected')).toBe(true);
+      expect(square(el, 'g1').classList.contains('is-selected')).toBe(false);
+      // Tapping the held piece again puts it back.
+      square(el, 'a13').click();
+      expect(el.querySelectorAll('.editor-square.is-selected')).toHaveLength(0);
+      // An empty hole with nothing held does nothing.
+      square(el, 'd7').click();
+      expect(fenField(el).value).toBe(START);
+    });
+
+    it('drags a piece to an empty hole; a drop on a piece or off the board is a cancel', () => {
+      const el = mount('chinese-checkers');
+      drag(el, 'g1', 'd7');
+      expect(hasPiece(el, 'g1')).toBe(false);
+      expect(hasPiece(el, 'd7')).toBe(true);
+      expect(fenField(el).value).toBe('B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/1 r');
+      const moved = fenField(el).value;
+      drag(el, 'd7', 'a13');
+      expect(fenField(el).value).toBe(moved);
+      drag(el, 'd7', null);
+      expect(fenField(el).value).toBe(moved);
+      expect(hasPiece(el, 'd7')).toBe(true);
+    });
+
+    it('Start position puts the set back', () => {
+      const el = mount('chinese-checkers');
+      square(el, 'g1').click();
+      square(el, 'd7').click();
+      expect(fenField(el).value).not.toBe(START);
+      buttonNamed(el, 'Start position').click();
+      expect(fenField(el).value).toBe(START);
+    });
+
+    it('refuses a pasted FEN without ten a side and says why', () => {
+      const el = mount('chinese-checkers');
+      // Nine Red (one taken off g1). The text stays in the field to fix, and
+      // the board and the analysis link keep the last good position.
+      const nine = 'B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/1 r';
+      pasteFen(el, nine);
+      expect(errorText(el)).toBe('Red piece: the set has 10, this FEN has 9.');
+      expect(fenField(el).value).toBe(nine);
+      expect(hasPiece(el, 'g1')).toBe(true);
+      expect(linkFen(el)).toBe(START);
+      // Eleven Blue.
+      pasteFen(el, 'B/BB/BBB/BBBB/5/6/3B3/6/5/RRRR/RRR/RR/R r');
+      expect(errorText(el)).toBe('Blue piece: the set has 10, this FEN has 11.');
+      expect(hasPiece(el, 'd7')).toBe(false);
+      expect(linkFen(el)).toBe(START);
+      // A full set elsewhere is read, and clears the reason.
+      pasteFen(el, 'B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/1 b');
+      expect(errorText(el)).toBeNull();
+      expect(fenField(el).value).toBe('B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/1 b');
+    });
+
+    it('a linked position past or short of ten a side opens the start instead, and says why', () => {
+      const eleven = 'B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/R r';
+      const over = mount('chinese-checkers', eleven);
+      expect(fenField(over).value).toBe(START);
+      expect(errorText(over)).toBe('Red piece: the set has 10, this FEN has 11.');
+      root?.remove();
+      const endgame = mount('chinese-checkers', '1/2/3/4/5/6/3R3/6/5/4/3/2/B r');
+      expect(fenField(endgame).value).toBe(START);
+      expect(errorText(endgame)).toBe('Red piece: the set has 10, this FEN has 1.');
     });
   });
 

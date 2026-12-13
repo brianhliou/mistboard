@@ -12,7 +12,10 @@ import { prerenderMount } from '../prerender-copy.js';
 // button. The hidden-piece variants add two modes above the board (#1372):
 // Starting deal holds the full set on the start squares, where dragging one
 // covered piece onto another swaps what is under them; Free edit is the editor
-// every other variant has, plus turning pieces face up and face down. The address bar follows the position (?fen=, replaced, never pushed)
+// every other variant has, plus turning pieces face up and face down. A fixed
+// set (Chinese checkers, `spec.fixedSet`) has no palette, delete brush or clear:
+// its pieces never leave the board, so the editor only moves them to empty
+// points. The address bar follows the position (?fen=, replaced, never pushed)
 // so a reload keeps it and the URL is the share link; the start position keeps
 // the URL clean, except on a dealt variant, where each start is its own deal.
 //
@@ -58,6 +61,7 @@ import {
   isDealStart,
   isDealtSquare,
   nameIdentity,
+  offFixedSet,
   overFullSet,
   reshuffled,
   settleDeal,
@@ -136,9 +140,11 @@ export function mountEditorPage(
 
   const seed = options.fen ?? new URLSearchParams(window.location.search).get('fen');
   const read = seed ? spec.fromFen(seed) : null;
-  // A linked position past the full set (#1309) is refused like a pasted one:
-  // the editor opens on the start position and says why under the FEN box.
-  const seedOverFull = read ? overFullSet(read, spec) : null;
+  // A linked position past the full set (#1309), or off a fixed set, is refused
+  // like a pasted one: the editor opens on the start position and says why
+  // under the FEN box.
+  const fixedSet = spec.fixedSet === true;
+  const seedOverFull = read ? setProblem(read) : null;
   const seeded = read && !seedOverFull ? settleDeal(read, spec, Math.random) : null;
   let model = seeded ?? freshStart();
   const startFen = spec.toFen(spec.start());
@@ -152,6 +158,10 @@ export function mountEditorPage(
   let mode: EditorMode = fittingMode();
   // Going back to Starting deal replaces the position, so it asks first.
   let confirmingDeal = false;
+
+  function setProblem(position: EditorModel): FullSetLimit | null {
+    return overFullSet(position, spec) ?? offFixedSet(position, spec);
+  }
 
   // ── Layout ──────────────────────────────────────────────────────────────
   const page = document.createElement('div');
@@ -208,10 +218,16 @@ export function mountEditorPage(
   identityBox.className = 'editor-identity';
   identityBox.hidden = true;
   const modes = spec.dealt ? buildModes() : null;
+  // A fixed set's only tool is the move, so the board says how, where the
+  // palettes would be.
+  const fixedHint = document.createElement('p');
+  fixedHint.className = 'editor-modes__hint editor-fixed-hint';
+  fixedHint.textContent = t('editor.fixedSetHint');
   centre.append(
     ...(modes ? [modes.box] : []),
     paletteStrip,
     boardSlot,
+    ...(spec.fixedSet ? [fixedHint] : []),
     toolbar,
     noticeEl,
     identityBox,
@@ -283,6 +299,8 @@ export function mountEditorPage(
   });
   // A board whose coordinates never turn has nothing to flip.
   flipButton.hidden = !spec.flippable;
+  // A fixed set never empties: nothing to clear.
+  clearButton.hidden = fixedSet;
   actions.append(startButton, clearButton, flipButton);
 
   // FEN field.
@@ -434,7 +452,11 @@ export function mountEditorPage(
     },
     onDrop: (from, to) => {
       draggingFrom = null;
-      if (mode === 'deal') {
+      if (fixedSet) {
+        // Nothing leaves the board and nothing is taken: only an empty point
+        // takes the piece, and any other drop is a cancel.
+        if (to) shiftPiece(from, to);
+      } else if (mode === 'deal') {
         // Nothing leaves the board in Starting deal: off a piece is a cancel.
         if (to) swap(from, to);
       } else if (to) {
@@ -460,6 +482,11 @@ export function mountEditorPage(
   }
 
   function clickSquare(square: string): void {
+    if (fixedSet) {
+      clickFixed(square);
+      update();
+      return;
+    }
     if (brush.kind === 'piece') {
       placePiece(square, brush.piece);
       update();
@@ -485,6 +512,24 @@ export function mountEditorPage(
     }
     if (canPickUp(square)) selected = square;
     update();
+  }
+
+  /** A fixed set's tap: a piece is picked up (tapped again, put back), and the
+   *  next empty point takes it. Tapping another piece picks that one instead. */
+  function clickFixed(square: string): void {
+    if (model.board.has(square)) {
+      selected = selected === square ? null : square;
+      return;
+    }
+    if (selected) shiftPiece(selected, square);
+    selected = null;
+  }
+
+  /** Moves a fixed set's piece to an empty point; an occupied one is a no-op,
+   *  so the count never changes. */
+  function shiftPiece(from: string, to: string): void {
+    if (from === to || model.board.has(to)) return;
+    movePiece(from, to);
   }
 
   function placePiece(square: string, piece: EditorPiece, from?: string): boolean {
@@ -556,7 +601,7 @@ export function mountEditorPage(
       fenError.hidden = false;
       return;
     }
-    const over = overFullSet(parsed, spec);
+    const over = setProblem(parsed);
     if (over) {
       fenError.textContent = overFullMessage(over);
       fenError.hidden = false;
@@ -733,9 +778,16 @@ export function mountEditorPage(
     }
     hits.replaceChildren(...parts);
     hits.dataset.brush = brush.kind;
+    if (fixedSet) hits.dataset.fixedSet = selected ? 'holding' : 'idle';
   }
 
   function renderPalettes(): void {
+    // A fixed set has nothing to add and nothing to delete.
+    if (fixedSet) {
+      paletteStrip.hidden = true;
+      brushes.hidden = true;
+      return;
+    }
     const upper = spec.firstColorOnTop ? !model.flipped : model.flipped;
     const top = upper ? spec.colors[0] : spec.colors[1];
     const bottom = upper ? spec.colors[1] : spec.colors[0];
@@ -1245,7 +1297,8 @@ export function renderEditorShellForPrerender(
       line(t('editor.dealHint'));
       line(t('editor.shuffleDeal'));
     }
-    for (const key of ['editor.startPosition', 'editor.clearBoard'] as const) line(t(key));
+    line(t('editor.startPosition'));
+    if (!spec.fixedSet) line(t('editor.clearBoard'));
     if (spec.flippable) line(t('editor.flipBoard'));
     line(t('editor.fenLabel'), spec.toFen(spec.start()));
     for (const key of ['editor.setFen', 'editor.copyFen', 'editor.analysisBoard'] as const)

@@ -46,6 +46,7 @@ export const EN_EDITOR = {
   'editor.mode': 'Editing mode',
   'editor.modeDeal': 'Starting deal',
   'editor.modeFree': 'Free edit',
+  'editor.fixedSetHint': 'Drag a piece to any empty hole, or tap the piece and then the hole.',
   'editor.dealHint': 'Drag one hidden piece onto another to swap them.',
   'editor.dealConfirm': 'Starting deal replaces this position with a new full deal.',
   'editor.dealConfirmYes': 'Replace',

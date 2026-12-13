@@ -51,6 +51,7 @@ export const ZH_HANT_EDITOR = {
   'editor.mode': '編輯方式',
   'editor.modeDeal': '開局發牌',
   'editor.modeFree': '自由編輯',
+  'editor.fixedSetHint': '把棋子拖到任意空位，或先點棋子再點空位。',
   'editor.dealHint': '把一枚暗子拖到另一枚上，即可互換。',
   'editor.dealConfirm': '切換到開局發牌會用新的完整開局替換目前局面。',
   'editor.dealConfirmYes': '替換',
