@@ -26,6 +26,7 @@ import { prerenderMount } from '../prerender-copy.js';
 import { normalizeStartFen } from '@mistboard/game';
 import { buildVariantPicker } from '../analysis-page.js';
 import { attachBoardResizeGrip, restoreBoardScale } from '../board-resize.js';
+import { chineseCheckersEnabled } from '../feature-flags.js';
 import { ffqBanqiOffered } from '../ffq-banqi-access.js';
 import { variantDisplayLabel } from '../game-display.js';
 import { gomokuOffered } from '../gomoku-access.js';
@@ -110,7 +111,8 @@ export function mountEditorPage(
   // the editor must not be the one page that shows a game the site does not.
   if (
     (variant === 'gomoku' && !gomokuOffered()) ||
-    (variant === 'ffq-banqi' && !ffqBanqiOffered())
+    (variant === 'ffq-banqi' && !ffqBanqiOffered()) ||
+    (variant === 'chinese-checkers' && !chineseCheckersEnabled())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
@@ -242,6 +244,14 @@ export function mountEditorPage(
     turnInputs.set(turn, { input, label });
   }
   turnCard.append(turnTitle, turnGroup);
+  // A standing line about what the position string leaves out (Chinese
+  // checkers: the move counter, so the deadline counts from this position).
+  if (spec.note) {
+    const note = document.createElement('p');
+    note.className = 'editor-card__note';
+    note.textContent = t(spec.note);
+    turnCard.append(note);
+  }
 
   // The variant's extras card (fog chess: castling + en passant), if any.
   const extrasHolder = document.createElement('div');
@@ -1086,6 +1096,8 @@ export function mountEditorPage(
 
   function fullSetMessage(limit: FullSetLimit): string {
     const piece = identityLabel(limit.identity);
+    // A set with no deal has nothing face up: its pieces are all placed.
+    if (!spec.dealt) return t('editor.fullSetPlaced', { piece, max: limit.max });
     return limit.max === 1
       ? t('editor.fullSetOne', { piece })
       : t('editor.fullSetMany', { piece, max: limit.max });
@@ -1127,7 +1139,7 @@ export function mountEditorPage(
     const out: Record<string, string> = {};
     for (const [name, value] of Object.entries(params)) {
       out[name] =
-        value === 'red' || value === 'black' || value === 'white'
+        value === 'red' || value === 'black' || value === 'white' || value === 'blue'
           ? t(COLOR_LABEL_KEY[value])
           : value;
     }
@@ -1162,6 +1174,8 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
 }
 
 function squaresOf(spec: EditorSpec): string[] {
+  // A board that is not a full grid (Chinese checkers' star) lists its points.
+  if (spec.squares) return [...spec.squares];
   const out: string[] = [];
   for (let rank = 1; rank <= spec.grammar.ranks; rank += 1) {
     for (let file = 0; file < spec.grammar.files; file += 1) {
@@ -1222,6 +1236,7 @@ export function renderEditorShellForPrerender(
         turn === '-' ? t('editor.opening') : t(COLOR_LABEL_KEY[turn]),
       ),
     );
+    if (spec.note) line(t(spec.note));
     if (spec.dealt) {
       line(t('editor.modeDeal'), t('editor.modeFree'));
       line(t('editor.dealHint'));

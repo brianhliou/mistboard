@@ -472,19 +472,37 @@ export async function mountVariantAnalysisPage(
       return;
     }
     case 'chinese-checkers': {
-      // The analysis board (#1232): the start position (the one setup; no
-      // ?fen= yet), both sides moved by hand, the search in a worker.
+      // The analysis board (#1232): the start position, or a ?fen= position
+      // (the kernel position string the board editor writes), both sides
+      // moved by hand, the search in a worker.
       const [
-        { mountChineseCheckersReview },
+        { chineseCheckersReviewPosition, mountChineseCheckersReview },
         { makeChineseCheckersTreeAdapter },
-        { CHINESE_CHECKERS_DEFAULT_RULES },
+        { CHINESE_CHECKERS_DEFAULT_RULES, chineseCheckersRoomStateFromPosition },
       ] = await Promise.all([
         import('./review/chinese-checkers-review.js'),
         import('./review/chinese-checkers-tree-adapter.js'),
         import('@mistboard/game'),
       ]);
-      // Today's rules, the starting-corner deadline included.
+      // Today's rules, the starting-corner deadline included. A set-up
+      // position is move 1 for both sides (the string carries no ply), so
+      // the deadline counts from it, as in a study chapter.
       const codec = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
+      const custom = fenParam
+        ? chineseCheckersRoomStateFromPosition(
+            ANALYSIS_GAME_ID,
+            fenParam,
+            CHINESE_CHECKERS_DEFAULT_RULES,
+          )
+        : null;
+      const customFen = custom ? chineseCheckersReviewPosition(custom) : null;
+      if (customFen) pinFenInUrl(fenParam, customFen);
+      else if (fenParam) {
+        // An unreadable position opens the start, so the link stops naming it.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('fen');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
       mountChineseCheckersReview(root, {
         ...base,
@@ -493,9 +511,13 @@ export async function mountVariantAnalysisPage(
         title,
         ariaLabel: title,
         boardAriaLabel: t('live.chineseCheckersBoard'),
-        summary: t('analysis.playAMove'),
-        moves: movesFromParam(movesParam, codec, codec.initialTruth()),
+        summary: custom ? summaryFor(true) : t('analysis.playAMove'),
+        root: custom && customFen ? { truth: custom, fen: customFen } : undefined,
+        moves: movesFromParam(movesParam, codec, custom ?? codec.initialTruth()),
         onLineChange: syncLineToUrl(codec),
+        // A won position keeps its board and side to move; the editor opens
+        // it and says why it cannot be analysed.
+        boardEditorHref: (node) => editorHref(id, chineseCheckersReviewPosition(node)),
       });
       return;
     }

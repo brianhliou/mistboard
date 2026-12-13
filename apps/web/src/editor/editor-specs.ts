@@ -26,15 +26,26 @@
 // editor-specs.test.ts against normalizeStartFen's canonical spelling.
 
 import {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  CHINESE_CHECKERS_SPACING,
+  chineseCheckersHoleCenter,
+  chineseCheckersViewBox,
+  renderChineseCheckersBoardSvg,
+} from '@mistboard/board-render';
+import {
   BANQI_PIECE_COUNTS,
   type BanqiPieceRole,
   type BanqiPlayerBoard,
   type BanqiPlayerView,
   type BanqiSquare,
+  CHINESE_CHECKERS_HOLES,
   type Board as ChessBoard,
   type Color as ChessColor,
   type PieceRole as ChessRole,
   type Square as ChessSquare,
+  type ChineseCheckersSide,
+  chineseCheckersPosition,
+  createChineseCheckersGame,
   createInitialFortressXiangqiBoard,
   createInitialJungleBoard,
   createInitialXiangqiBoard,
@@ -65,6 +76,7 @@ import {
   type JunglePieceRole,
   type JungleSquare,
   jieqiHomeSquares,
+  parseChineseCheckersHole,
   parseDuckXiangqiFen,
   parseFFQBanqiFen,
   type StandardXiangqiPlayerView,
@@ -251,12 +263,22 @@ export interface EditorSpec {
    *  move". The page re-renders it on every update and passes the callback the
    *  card calls after it changes the model. Absent on every other variant. */
   extras?(model: EditorModel, onChange: () => void): HTMLElement | null;
+  /** The points of a board that is not a full files x ranks grid (Chinese
+   *  checkers' diamond); absent means every square of the grammar's grid. */
+  squares?: readonly string[];
+  /** The full set per colour of a variant with no deal, by role: the palette
+   *  stops at it and a FEN over it is refused (editor-deal.ts). */
+  full?: Readonly<Record<string, number>>;
+  /** A standing line under "Side to move" about what the position leaves out
+   *  (Chinese checkers: the move counter). */
+  note?: I18nKey;
 }
 
 export const COLOR_LABEL_KEY: Record<EditorColor, I18nKey> = {
   red: 'editor.colorRed',
   black: 'editor.colorBlack',
   white: 'editor.colorWhite',
+  blue: 'editor.colorBlue',
 };
 
 // ── Shared helpers ──────────────────────────────────────────────────────────
@@ -1505,6 +1527,143 @@ const GOMOKU_SPEC: EditorSpec = {
   placementProblem: () => null,
 };
 
+// ── Chinese checkers ────────────────────────────────────────────────────────
+
+// variants-chinese-checkers.ts: the canonical diamond's 49 holes, named a to g
+// by rank 1 to 13 (Red's corner at rank 1). Its position string is one rank per
+// row of holes, north first, with R, B and runs of empty holes, then r or b.
+// The rows are not all the same width, so the shared placement reader (a fixed
+// grid) does not fit; this reads and writes it row by row from the hole list.
+//
+// The string carries no move counter, so a set-up position is move 1 for both
+// sides wherever it opens (the analysis board's ?fen=, a study): each side gets
+// its full 50 own moves before the starting-corner deadline, and the rule can
+// never fire on the first move of a position nobody has played into. The
+// editor says so under "Side to move" (`note`).
+const CC_ROWS: readonly (readonly string[])[] = (() => {
+  const rows = new Map<number, string[]>();
+  // Holes run row by row from the south, west to east, so each row's names
+  // come out in file order and the rows in rank order.
+  for (const hole of CHINESE_CHECKERS_HOLES) {
+    const row = rows.get(hole.r) ?? [];
+    row.push(hole.name);
+    rows.set(hole.r, row);
+  }
+  return [...rows.values()];
+})();
+const CC_SQUARES: readonly string[] = CC_ROWS.flat();
+const CC_PIECES_PER_SIDE = 10;
+const CC_GRAMMAR: PlacementGrammar = {
+  files: 7,
+  ranks: CC_ROWS.length,
+  roleChar: {},
+  upper: 'red',
+  lower: 'blue',
+  square: algebraic,
+};
+// Square hit boxes one row tall: the nearest neighbours are a row apart (or a
+// whole spacing apart on one row), so the boxes touch and never overlap.
+const CC_HIT = CHINESE_CHECKERS_SPACING * CHINESE_CHECKERS_ROW_FRACTION;
+
+function ccSide(color: EditorColor | null | undefined): ChineseCheckersSide | null {
+  return color === 'red' || color === 'blue' ? color : null;
+}
+
+function ccBoard(model: EditorModel): (ChineseCheckersSide | null)[] {
+  return CHINESE_CHECKERS_HOLES.map((hole) => ccSide(model.board.get(hole.name)?.color));
+}
+
+/** The placement field, read leniently (any number of pieces a side): the
+ *  kernel judges the counts when the position is checked. */
+function readChineseCheckersPlacement(text: string): EditorBoard | null {
+  const ranks = text.split('/');
+  if (ranks.length !== CC_ROWS.length) return null;
+  const board: EditorBoard = new Map();
+  for (const [i, rank] of ranks.entries()) {
+    // North first in the text, south first in CC_ROWS.
+    const row = CC_ROWS[CC_ROWS.length - 1 - i] ?? [];
+    if (!/^(?:\d+|[RB])+$/.test(rank)) return null;
+    let at = 0;
+    for (const token of rank.match(/\d+|[RB]/g) ?? []) {
+      if (token === 'R' || token === 'B') {
+        const square = row[at];
+        if (square) {
+          board.set(square, {
+            faceDown: false,
+            color: token === 'R' ? 'red' : 'blue',
+            role: 'piece',
+          });
+        }
+        at += 1;
+      } else {
+        at += Number(token);
+      }
+    }
+    if (at !== row.length) return null;
+  }
+  return board;
+}
+
+const CHINESE_CHECKERS_SPEC: EditorSpec = {
+  id: 'chinese-checkers',
+  colors: ['red', 'blue'],
+  flippable: true,
+  openingTurn: false,
+  dealt: null,
+  grammar: CC_GRAMMAR,
+  squares: CC_SQUARES,
+  full: { piece: CC_PIECES_PER_SIDE },
+  note: 'editor.ccDeadlineNote',
+  geometry: {
+    // The diamond is symmetric under the board's own flip, so one box serves.
+    viewBox: () => chineseCheckersViewBox(CHINESE_CHECKERS_ROW_FRACTION),
+    center: (square, flipped) => {
+      const id = parseChineseCheckersHole(square);
+      if (id === null) return { x: 0, y: 0 };
+      return chineseCheckersHoleCenter(id, flipped, CHINESE_CHECKERS_ROW_FRACTION);
+    },
+    hit: CC_HIT,
+  },
+  palette: (color) => rolePalette(color, ['piece']),
+  tileEntry: null,
+  duckEntry: null,
+  start: () => {
+    const game = createChineseCheckersGame();
+    const model = emptyModel('red');
+    for (const [id, side] of game.board.entries()) {
+      const hole = CHINESE_CHECKERS_HOLES[id];
+      if (side && hole) model.board.set(hole.name, { faceDown: false, color: side, role: 'piece' });
+    }
+    return model;
+  },
+  toFen: (model) =>
+    chineseCheckersPosition({
+      board: ccBoard(model),
+      turn: model.turn === 'blue' ? 'blue' : 'red',
+    }),
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    const board = readChineseCheckersPlacement(fields[0] ?? '');
+    if (!board) return null;
+    return { ...emptyModel(fields[1] === 'b' ? 'blue' : 'red'), board };
+  },
+  renderSvg: (model, perspective) =>
+    renderChineseCheckersBoardSvg({
+      board: ccBoard(model),
+      piecesPerSide: CC_PIECES_PER_SIDE,
+      flip: perspective === 'blue',
+      rowFraction: CHINESE_CHECKERS_ROW_FRACTION,
+    }),
+  // The board's own token colours, so the palette marble matches the board's.
+  ghostSvg: (piece) =>
+    `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="var(--cc-${piece.color === 'blue' ? 'blue' : 'red'}, ${piece.color === 'blue' ? '#2b5fa8' : '#c2362b'})" stroke="rgba(0,0,0,0.35)" stroke-width="3"/></svg>`,
+  installStyles: () => {},
+  // Only the diamond's holes take a piece, and that is structural: the hit
+  // layer is `squares` (the 49 holes) and the reader writes only holes, so no
+  // other point ever reaches the model. Counts are the kernel's check.
+  placementProblem: () => null,
+};
+
 // ── Registry ────────────────────────────────────────────────────────────────
 
 export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
@@ -1524,6 +1683,7 @@ export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
   'dark-chess': DARK_CHESS_SPEC,
   'duck-xiangqi': DUCK_XIANGQI_SPEC,
   gomoku: GOMOKU_SPEC,
+  'chinese-checkers': CHINESE_CHECKERS_SPEC,
 };
 
 export function editorSpec(id: EditorVariantId): EditorSpec {

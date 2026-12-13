@@ -54,6 +54,15 @@ export interface DealSpec {
   colors: readonly EditorColor[];
   dealt: DealtRules | null;
   grammar: PlacementGrammar;
+  /** The full set per colour of a variant with no deal (Chinese checkers: ten
+   *  pieces a side), held to the same limits as a dealt set's. */
+  full?: Readonly<Record<string, number>>;
+}
+
+/** The most of each role a side may hold: the dealt set, else the variant's
+ *  own full set, else no limit. */
+function fullSet(spec: DealSpec): Readonly<Record<string, number>> | null {
+  return spec.dealt?.full ?? spec.full ?? null;
 }
 
 /** What dealing a start needs on top: the untouched position itself. */
@@ -387,7 +396,7 @@ export interface FullSetLimit {
 
 /**
  * The full-set limit one more `identity` would break, or null when it fits (or
- * the variant has no dealt set, or the set does not count that role).
+ * the variant has no full set, or the set does not count that role).
  *
  * Only face-up pieces rule it out. A piece that is under a cover is still there
  * to be placed or named elsewhere: the cover that held it takes another piece
@@ -399,7 +408,7 @@ export function fullSetLimit(
   identity: DealIdentity,
   except: readonly string[] = [],
 ): FullSetLimit | null {
-  const max = spec.dealt?.full[identity.role];
+  const max = fullSet(spec)?.[identity.role];
   if (max === undefined) return null;
   let count = 0;
   for (const [square, piece] of model.board) {
@@ -451,10 +460,10 @@ export function nameIdentity(
 /** The first piece the position holds more of than the full set, in palette
  *  order, or null. The check a pasted or linked FEN must pass. */
 export function overFullSet(model: EditorModel, spec: DealSpec): FullSetLimit | null {
-  const dealt = spec.dealt;
-  if (!dealt) return null;
+  const full = fullSet(spec);
+  if (!full) return null;
   for (const color of spec.colors) {
-    for (const [role, max] of Object.entries(dealt.full)) {
+    for (const [role, max] of Object.entries(full)) {
       const identity = { color, role };
       const count = setCount(model, identity);
       if (count > max) return { identity, count, max };

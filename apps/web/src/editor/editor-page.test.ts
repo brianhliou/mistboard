@@ -22,10 +22,12 @@ function mount(variant: EditorVariantId, fen?: string): HTMLElement {
   return root;
 }
 
-// Gomoku and Fanfanqi sit behind a site flag each, like their analysis boards.
+// Gomoku, Fanfanqi and Chinese checkers sit behind a site flag each, like
+// their analysis boards.
 beforeEach(() => {
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
   vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+  vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
   setResolvedAdmin(true);
 });
 
@@ -188,6 +190,7 @@ describe('editor page', () => {
           entry.id === variant.id ||
           entry.id === 'gomoku' ||
           entry.id === 'ffq-banqi' ||
+          entry.id === 'chinese-checkers' ||
           variantPublicSurfaceEnabled(entry.id),
       );
       expect(rows).toHaveLength(offered.length);
@@ -786,15 +789,86 @@ describe('editor page', () => {
     expect(fenField(mount('gomoku', fen)).value).toBe(fen);
   });
 
-  it('gomoku and Fanfanqi say so when the site does not offer them', () => {
+  it('gomoku, Fanfanqi and Chinese checkers say so when the site does not offer them', () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
     setResolvedAdmin(false);
-    for (const variant of ['gomoku', 'ffq-banqi'] as const) {
+    for (const variant of ['gomoku', 'ffq-banqi', 'chinese-checkers'] as const) {
       const el = mount(variant);
       expect(el.querySelector('.editor-page'), variant).toBeNull();
       expect(el.querySelector('main h1')!.textContent, variant).toContain('unavailable');
     }
+  });
+
+  // ── Chinese checkers ────────────────────────────────────────────────────
+  describe('chinese-checkers', () => {
+    const START = 'B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R r';
+
+    it('opens on the start with a hit target on every hole and none off the board', () => {
+      const el = mount('chinese-checkers');
+      expect(fenField(el).value).toBe(START);
+      expect(live(el)).toBe(true);
+      expect(el.querySelectorAll('.editor-square')).toHaveLength(49);
+      expect(square(el, 'g1')).not.toBeNull();
+      expect(square(el, 'a1')).toBeNull();
+      // The move-counter note sits under the side to move.
+      expect(el.querySelector('.editor-card__note')!.textContent).toBe(
+        'Moves count from 1 in this position, so each side has 50 moves to clear its starting corner.',
+      );
+    });
+
+    it('places and removes pieces, keeps the side to move, and hands both to analysis', () => {
+      const el = mount('chinese-checkers');
+      brush(el, 'delete').click();
+      square(el, 'g1').click();
+      expect(square(el, 'g1').classList.contains('has-piece')).toBe(false);
+      palette(el, 'red', 'piece').click();
+      square(el, 'd7').click();
+      expect(square(el, 'd7').classList.contains('has-piece')).toBe(true);
+      const blue = [...el.querySelectorAll<HTMLInputElement>('input[name="editor-turn"]')].find(
+        (input) => input.value === 'blue',
+      )!;
+      blue.checked = true;
+      blue.dispatchEvent(new Event('change'));
+      const fen = fenField(el).value;
+      expect(fen).toBe('B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/1 b');
+      expect(live(el)).toBe(true);
+      expect(linkFen(el)).toBe(fen);
+      expect(
+        el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!.getAttribute('href'),
+      ).toMatch(/^\/analysis\/chinese-checkers\?fen=/);
+      expect(fenField(mount('chinese-checkers', fen)).value).toBe(fen);
+    });
+
+    it('caps a side at ten pieces and says why on the control', () => {
+      const el = mount('chinese-checkers');
+      const red = (): HTMLButtonElement => palette(el, 'red', 'piece');
+      const reason = 'Red Piece: all 10 are already on the board.';
+      expect(red().getAttribute('aria-disabled')).toBe('true');
+      expect(red().title).toBe(reason);
+      red().click();
+      square(el, 'd7').click();
+      expect(square(el, 'd7').classList.contains('has-piece')).toBe(false);
+      brush(el, 'delete').click();
+      square(el, 'g1').click();
+      expect(red().getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('a side with no pieces leaves the analysis link off', () => {
+      const el = mount('chinese-checkers');
+      buttonNamed(el, 'Clear board').click();
+      palette(el, 'red', 'piece').click();
+      square(el, 'd7').click();
+      expect(live(el)).toBe(false);
+      expect(el.querySelector<HTMLElement>('.editor-validation')!.hidden).toBe(false);
+    });
+
+    it('a linked position past ten a side opens the start instead', () => {
+      const eleven = 'B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/R r';
+      const el = mount('chinese-checkers', eleven);
+      expect(fenField(el).value).toBe(START);
+    });
   });
 
   it('dark-chess: the castling card follows the board and writes the FEN', () => {

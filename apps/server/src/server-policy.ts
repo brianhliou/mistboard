@@ -487,6 +487,7 @@ export const EDITOR_BOARD_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
   'gomoku',
   'fortress-xiangqi',
   'atomic-xiangqi',

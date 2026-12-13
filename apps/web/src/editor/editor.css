@@ -390,6 +390,13 @@
   color: var(--site-muted);
 }
 
+.editor-card__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--site-muted);
+}
+
 .editor-segmented {
   display: flex;
   flex-wrap: wrap;
