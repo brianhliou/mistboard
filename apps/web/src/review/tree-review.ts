@@ -82,8 +82,9 @@ import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engi
 import {
   createEnginePanel,
   type EnginePanelEval,
-  type EnginePanelOptions,
+  type EnginePvLine,
   type EnginePvPlayable,
+  type EnginePvPosition,
   type EngineThreat,
   formatScore,
 } from './engine/engine-panel.js';
@@ -94,6 +95,7 @@ import {
   localEvalKey,
   sharedLocalEvalStore,
 } from './engine/local-eval-store.js';
+import { pvMoveListLabels } from './engine/pv-move-list-labels.js';
 import {
   formatRuleEvalShort,
   formatRuleEvalTitle,
@@ -254,11 +256,14 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   /** Public Jieqi rule for this position. Legacy games must select `legacy`
    *  explicitly; omitting the hook uses the engine's standalone-analysis default. */
   jieqiRule?(truth: Truth): CevalRequest['jieqiRule'];
-  /** Prettify a PV move (engine UCI) for the engine panel. */
+  /** Spell a PV move (engine UCI) for the engine panel where the move list's
+   *  own labels cannot: past a move the rules cannot replay, and on every move
+   *  of a hidden-piece variant (one with `pvStopsAfter`), whose lines are
+   *  guesses at pieces the board has not turned up. Every other line is
+   *  spelled by the tree adapter's moveLabel, so it reads in the move list's
+   *  notation (pvMoveListLabels); there is deliberately no per-variant
+   *  override for it. */
   formatPvMove(uci: string): string;
-  /** Format a whole PV from the analysed position in the reader's notation,
-   *  numbered from that position's ply (#1278). Omit to format per move. */
-  formatPvLine?: EnginePanelOptions['formatPvLine'];
   /** Decode the engine's UCI dialect into the board/tree move dialect. Omit when
    *  the tree adapter's fromUci already consumes the same coordinates. Hidden
    *  variants use this for their 0-indexed engine ranks. */
@@ -1547,7 +1552,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? createEnginePanel({
           variant: presentation.engine.panelVariant,
           formatPvMove: presentation.engine.formatPvMove,
-          formatPvLine: presentation.engine.formatPvLine,
+          formatPvLine: presentation.engine.pvStopsAfter ? undefined : formatPvLineAsMoveList,
           relabelEvent: presentation.labelsEvent,
           evalBar,
           onLines: (lines, meta) => {
@@ -1613,6 +1618,30 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? engine.moveFromEngineUci(uci, truth)
       : adapter.fromUci(uci, truth);
   };
+  // The panel's lines in the move list's notation: each move spelled by the
+  // adapter's moveLabel from the position on screen, so a notation change
+  // (labelsEvent) reaches the lines exactly as it reaches the move list.
+  // Null, so the panel spells per move, when the lines are not the position
+  // on screen's (a seat's view, or a stale ply).
+  function formatPvLineAsMoveList(
+    pvUci: readonly string[],
+    position: EnginePvPosition,
+  ): EnginePvLine | null {
+    if (currentPov !== truthKey) return null;
+    const node = currentNode();
+    const startPly = shownPly(node);
+    if (position.ply !== undefined && position.ply !== startPly) return null;
+    return {
+      startPly,
+      moves: pvMoveListLabels(pvUci, node.truth, {
+        decode: decodeEngineMove,
+        isLegal: (truth, move) => adapter.isLegal(truth, move),
+        applyMove: (truth, move) => adapter.applyMove(truth, move),
+        moveLabel: (move, parent) => adapter.moveLabel(move, parent),
+        fallback: (uci) => presentation.engine?.formatPvMove(uci) ?? uci,
+      }),
+    };
+  }
   const playablePv = (pvUci: readonly string[]): { playable: EnginePvPlayable; moves: Move[] } => {
     const moves: Move[] = [];
     const none = { playable: { length: 0, stopsAtReveal: false }, moves };
