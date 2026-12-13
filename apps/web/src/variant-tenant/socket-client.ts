@@ -138,6 +138,13 @@ export const SOCKET_OPEN_TIMEOUT_MS = 6_000;
 // is back within a second, which one failed open cannot tell apart from a
 // host this browser will never reach.
 export const SOCKET_FALLBACK_AFTER_FAILED_OPENS = 2;
+// Except on a page's first dial: a client that has never opened a socket and
+// whose dial to the primary hangs for the whole open timeout moves to the
+// fallback after that one. A restart refuses fast (1006 within a second); a
+// hang is the slow path seen in China, where the primary stalled 12 to 18 s
+// before opening (#1410, read 2026-12-13). Leaving the fallback still takes
+// two failures, so a tab does not bounce between hosts every 6 s.
+export const SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK = 1;
 
 export function createTenantSocketClient(options: TenantSocketClientOptions): TenantSocketClient {
   let socketUrls = options.socketUrls ?? (options.socketUrl ? [options.socketUrl] : []);
@@ -153,6 +160,12 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   let hostIndex =
     socketUrls.length > 1 && readSessionHost() === 'fallback' ? socketUrls.length - 1 : 0;
   let failedOpens = 0;
+  // Whether any socket of this client has opened; until one has, every dial
+  // is still the page's first attempt to reach the room.
+  let everOpened = false;
+  // The dial in flight, until it opens or fails, so a dial replaced before
+  // either is reported too.
+  let pendingDial: { socket: WebSocket; url: string; dialedAt: number } | null = null;
 
   let socket: WebSocket | null = null;
   let openTimer: number | null = null;
@@ -183,7 +196,13 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       socket = null;
       previous.removeEventListener('message', onMessage);
       previous.close();
+      // A redial (the player's retry, a reclaim) replacing a dial that had
+      // not opened yet: report it, but it says nothing about the host.
+      if (pendingDial?.socket === previous) {
+        recordFailedOpen(pendingDial.url, pendingDial.dialedAt, { abandoned: true });
+      }
     }
+    pendingDial = null;
     connectionState = clientId ? 'reconnecting' : 'connecting';
     options.render();
 
@@ -195,6 +214,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     socket = next;
     let opened = false;
     const dialedAt = Date.now();
+    pendingDial = { socket: next, url: socketUrl, dialedAt };
     clearOpenTimer();
     openTimer = window.setTimeout(() => {
       openTimer = null;
@@ -202,6 +222,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       // Detach before closing so the close event below does not count the
       // same failure twice.
       socket = null;
+      pendingDial = null;
       next.removeEventListener('message', onMessage);
       next.close();
       connectionState = 'disconnected';
@@ -214,10 +235,11 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     next.addEventListener('open', () => {
       if (socket !== next) return;
       opened = true;
+      everOpened = true;
+      pendingDial = null;
       failedOpens = 0;
       clearOpenTimer();
-      // A send during CONNECTING may have armed a reconnect; an open socket
-      // needs no pending teardown.
+      // An open socket needs no pending teardown, whatever armed one.
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -237,6 +259,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       if (socket !== next) return;
       correspondence.reset();
       clearOpenTimer();
+      pendingDial = null;
       closeReason = event.reason;
       // Another device took the seat. Tabs of this browser share its client
       // id and never get this; the player can take it back with reclaim().
@@ -282,13 +305,25 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   // the only trace of a player who could not reach the socket host was an
   // unmoved seat row. After enough of them on one host the client moves to
   // the next on the shortest backoff rather than the escalated one: the
-  // player has already sat through the failures.
+  // player has already sat through the failures. The last host wraps to the
+  // first: a tab that fell back during an outage on its own side (asleep,
+  // offline) must not stay pinned to the fallback for its whole life. A dial
+  // that failed while the browser reports no network says nothing about the
+  // host, so it is reported (online: false) but moves nothing. Read 2026-12-13
+  // (#1407): one tab left on a finished room logged 1,626 fallback failures
+  // over two weeks, most a few ms long and arriving in bursts after the
+  // machine woke, while players on a working network fell back fine. A page's
+  // first dial that hangs to the open timeout on the primary moves at once
+  // (SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK). A dial abandoned for a redial
+  // before it opened or failed is reported and counts toward nothing.
   function recordFailedOpen(
     url: string,
     dialedAt: number,
-    how: { timedOut?: boolean; code?: number; reason?: string },
+    how: { timedOut?: boolean; code?: number; reason?: string; abandoned?: boolean },
   ): void {
-    failedOpens += 1;
+    const offline = browserOffline();
+    const counts = !offline && !how.abandoned;
+    if (counts) failedOpens += 1;
     const host = hostOf(url);
     track('socket_connect_failed', {
       host,
@@ -298,10 +333,20 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       timedOut: how.timedOut ?? false,
       code: how.code ?? null,
       reason: how.reason ?? '',
+      abandoned: how.abandoned ?? false,
+      firstDial: !everOpened,
+      online: !offline,
+      hidden: document.visibilityState === 'hidden',
     });
-    if (failedOpens < SOCKET_FALLBACK_AFTER_FAILED_OPENS) return;
-    if (hostIndex >= socketUrls.length - 1) return;
-    hostIndex += 1;
+    if (!counts) return;
+    if (socketUrls.length < 2) return;
+    const onLastHost = hostIndex === socketUrls.length - 1;
+    const threshold =
+      how.timedOut && !everOpened && !onLastHost
+        ? SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK
+        : SOCKET_FALLBACK_AFTER_FAILED_OPENS;
+    if (failedOpens < threshold) return;
+    hostIndex = (hostIndex + 1) % socketUrls.length;
     failedOpens = 0;
     writeSessionHost(hostIndex === socketUrls.length - 1 ? 'fallback' : null);
     track('socket_host_fallback', { from: host, to: hostOf(socketUrls[hostIndex]) });
@@ -408,6 +453,12 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     if (closed) return false;
     if (connectionState === 'displaced' || connectionState === 'rejected') return false;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
+      // A dial still in flight belongs to its open timer: the ping loop runs
+      // from the first dial, and a reconnect armed here closed a slow dial
+      // unreported every 5 s, so a primary that took 12 s to open never got
+      // to time out and fall back (#1410). The payload is dropped, as any
+      // send before open always was.
+      if (socket?.readyState === WebSocket.CONNECTING && openTimer !== null) return false;
       // A send against a closed socket is the cheapest disconnect detector we
       // have (e.g. the ping loop, or a move clicked after a silent drop), so
       // it kicks off recovery rather than failing inert.
@@ -536,6 +587,13 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+// True only when the browser positively reports no network. A true from
+// navigator.onLine can be wrong while offline, so only false is acted on, and
+// only to leave the host choice alone: the client still redials either way.
+function browserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
 function readSessionHost(): string | null {
