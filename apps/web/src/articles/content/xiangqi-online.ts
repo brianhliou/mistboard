@@ -135,6 +135,7 @@ export const xiangqiOnlineArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: 'Play Xiangqi Online Free: Analysis, Bots and Puzzles',
+  cardTitle: 'Play Xiangqi Online Free',
   summary:
     'Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.',
   showSummaryOnPage: false,

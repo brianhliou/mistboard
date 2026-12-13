@@ -180,6 +180,8 @@ export const LUAT_CO_TUONG_VI: Record<string, string> = {
     'Chơi ngay tại đây, không cần tài khoản (giao diện bằng tiếng Anh): tìm đối thủ, mời bạn bè, hoặc đấu với máy ở tám cấp độ, và mỗi ván cờ kết thúc đều được phân tích từng nước. Ván tính điểm xếp hạng cần có tài khoản.',
   'Find an opponent': 'Tìm đối thủ',
   'Play vs computer': 'Chơi với máy',
+  // The guide is an English article.
+  'Guide to playing online': 'Hướng dẫn chơi trực tuyến (tiếng Anh)',
 
   // Diagram labels
   'STARTING POSITION': 'THẾ CỜ BAN ĐẦU',

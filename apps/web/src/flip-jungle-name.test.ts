@@ -31,6 +31,19 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     },
   ],
   'apps/web/src/article-i18n.ts': [
+    // 2026-12 article: playing xiangqi online, the hidden-piece games list, both scripts.
+    {
+      sentence:
+        '六个中局棋盘：鸭子象棋的鸭子停在一个点上，疯狂屋象棋手里有吃来的棋子，揭棋有暗子，之后是暗棋、翻翻棋和三国暗棋，棋盘上仍有暗子。',
+      count: 1,
+    },
+    { sentence: '**翻翻棋。**双方各有 60 点血，在 4×8 的棋盘上对局，吃子会造成伤害。', count: 1 },
+    {
+      sentence:
+        '六個中局棋盤：鴨子象棋的鴨子停在一個點上，瘋狂屋象棋手裡有吃來的棋子，揭棋有暗子，之後是暗棋、翻翻棋和三國暗棋，棋盤上仍有暗子。',
+      count: 1,
+    },
+    { sentence: '**翻翻棋。**雙方各有 60 點血，在 4×8 的棋盤上對局，吃子會造成傷害。', count: 1 },
     // Fanfanqi rules translations: exact new source and translated sentences.
     // The rules title and its search title (翻翻棋规则：玩法、大小顺序与扣血).
     { sentence: '翻翻棋规则', count: 2 },
@@ -101,6 +114,9 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     },
   ],
   'apps/web/src/announcement-i18n.ts': [
+    // 2026-12-13 News: rated Fanfanqi, both scripts.
+    { sentence: "'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',", count: 1 },
+    { sentence: "'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',", count: 1 },
     // 2026-12-11 News: the Fanfanqi analysis board, both scripts.
     { sentence: '翻翻棋和三国暗棋有了分析棋盘。', count: 1 },
     { sentence: "'Open the Fanfanqi board': '打开翻翻棋分析棋盘',", count: 1 },

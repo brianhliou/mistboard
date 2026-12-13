@@ -181,6 +181,8 @@ export const REGRAS_DO_XADREZ_CHINES_PT: Record<string, string> = {
     'Jogue aqui sem conta (a interface é em inglês): encontre um adversário, convide um amigo ou enfrente o computador em oito níveis, e toda partida terminada ganha uma análise lance a lance. Partidas valendo rating exigem conta.',
   'Find an opponent': 'Encontrar adversário',
   'Play vs computer': 'Jogar contra o computador',
+  // The guide is an English article.
+  'Guide to playing online': 'Guia para jogar online (em inglês)',
 
   // Diagram labels
   'STARTING POSITION': 'POSIÇÃO INICIAL',
