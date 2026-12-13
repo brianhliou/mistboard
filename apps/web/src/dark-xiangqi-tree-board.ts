@@ -6,9 +6,9 @@
 // state (not this module's live-room globals), so the fog triptych can mount three
 // independent boards (truth + each POV) at once.
 //
-// Fog has no client engine and the SVG renderer has no arrow/marker overlay, so
-// setArrows/setMarkers are no-ops (a user-drawn shape is still recorded on the
-// tree node; it just is not painted on this board yet).
+// Fog has no client engine, so setArrows is a no-op (a user-drawn arrow is still
+// recorded on the tree node; it just is not painted on this board yet). Markers
+// are painted: drawn circles and the shown move's judgment badge.
 //
 // The truth (primary) board is projected with EVERY square visible, so the fog
 // layer produces full cutouts and shows no fog — the same renderer masks the POV
@@ -16,6 +16,7 @@
 
 import { coordOf, type XiangqiColor, type XiangqiMove, type XiangqiSquare } from '@mistboard/game';
 import {
+  type DarkXiangqiBoardMarker,
   type DarkXiangqiWireView,
   darkXiangqiClickResult,
   darkXiangqiInteractivePieceGhostSvg,
@@ -43,7 +44,7 @@ export interface DarkXiangqiInteractiveBoard {
   render(view: DarkXiangqiWireView | null, perspective: XiangqiColor): void;
   clearSelection(): void;
   setArrows(): void;
-  setMarkers(): void;
+  setMarkers(markers: readonly DarkXiangqiBoardMarker[]): void;
 }
 
 export function createDarkXiangqiInteractiveBoard(
@@ -51,6 +52,7 @@ export function createDarkXiangqiInteractiveBoard(
 ): DarkXiangqiInteractiveBoard {
   let selectedSquare: XiangqiSquare | null = null;
   let draggingFrom: XiangqiSquare | null = null;
+  let markers: readonly DarkXiangqiBoardMarker[] = [];
 
   function render(view: DarkXiangqiWireView | null, perspective: XiangqiColor): void {
     if (!view) {
@@ -64,6 +66,7 @@ export function createDarkXiangqiInteractiveBoard(
       // fog layer; the read-only POV secondaries keep theirs. In fog analysis the
       // board you can play on is the one with full information.
       showFog: !opts.enabled(),
+      markers,
     });
   }
 
@@ -157,5 +160,13 @@ export function createDarkXiangqiInteractiveBoard(
     },
   });
 
-  return { render, clearSelection, setArrows: () => {}, setMarkers: () => {} };
+  // The board has no overlay layer of its own, so a marker change redraws it;
+  // an unchanged set (every navigation repaints overlays) skips the redraw.
+  function setMarkers(next: readonly DarkXiangqiBoardMarker[]): void {
+    if (JSON.stringify(next) === JSON.stringify(markers)) return;
+    markers = next;
+    rerender();
+  }
+
+  return { render, clearSelection, setArrows: () => {}, setMarkers };
 }

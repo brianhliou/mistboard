@@ -1,3 +1,4 @@
+import { chineseCheckersFlipFor, chineseCheckersHoleCenter } from '@mistboard/board-render';
 import {
   applyChineseCheckersRoomMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
@@ -103,8 +104,12 @@ describe('Chinese checkers engine arrows', () => {
     expect(arrow).not.toBeNull();
     expect(arrow!.querySelector('line')).not.toBeNull();
     expect(arrow!.querySelector('polygon')).not.toBeNull();
-    // Over the marbles, under the hit circles, so taps still reach the holes.
-    expect(layer(board).nextElementSibling?.getAttribute('class')).toBe('cc-hits');
+    // Over the marbles, under the markers and the hit circles, so taps still
+    // reach the holes.
+    expect(layer(board).nextElementSibling?.getAttribute('class')).toBe('cc-markers');
+    expect(layer(board).nextElementSibling?.nextElementSibling?.getAttribute('class')).toBe(
+      'cc-hits',
+    );
     handle.setArrows([]);
     expect(layer(board).children).toHaveLength(0);
   });
@@ -143,5 +148,40 @@ describe('Chinese checkers engine arrows', () => {
     // Red's move from the position before: Blue is to move now.
     handle.setArrows(chineseCheckersEngineArrows([line([formatChineseCheckersMove(red)])]));
     expect(layer(board).children).toHaveLength(0);
+  });
+});
+
+describe('Chinese checkers markers', () => {
+  it("draws the move's badge up and right of the hole it landed in, under the tap targets", () => {
+    const room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
+    const { board, handle } = mountBoard(room);
+    const hole = getChineseCheckersLegalMoves(chineseCheckersKernelState(room))[0]!.to;
+    handle.setMarkers([{ kind: 'glyph', hole, text: '?!', className: 'xq-marker--inaccuracy' }]);
+    const badge = board.querySelector('.cc-markers .xq-marker--glyph.xq-marker--inaccuracy');
+    expect(badge?.textContent).toBe('?!');
+    const disc = badge!.querySelector('circle')!;
+    const centre = chineseCheckersHoleCenter(hole, chineseCheckersFlipFor('red'));
+    expect(Number(disc.getAttribute('cx'))).toBeGreaterThan(centre.x);
+    expect(Number(disc.getAttribute('cy'))).toBeLessThan(centre.y);
+    expect(board.querySelector('.cc-markers')!.nextElementSibling?.getAttribute('class')).toBe(
+      'cc-hits',
+    );
+    // A redraw of the position keeps it; an empty set clears it.
+    handle.render(getChineseCheckersPlayerView(room, 'red', true), 'red');
+    expect(board.querySelectorAll('.cc-markers .xq-marker--glyph')).toHaveLength(1);
+    handle.setMarkers([]);
+    expect(board.querySelector('.cc-markers')!.children).toHaveLength(0);
+  });
+
+  it('draws a circle on its hole, and nothing for a shape naming no hole', () => {
+    const room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
+    const { board, handle } = mountBoard(room);
+    handle.setMarkers([
+      { kind: 'circle', hole: 0, className: 'xq-shape--green' },
+      { kind: 'circle', hole: null, className: 'xq-shape--red' },
+    ]);
+    const circles = board.querySelectorAll('.cc-markers circle');
+    expect(circles).toHaveLength(1);
+    expect(circles[0]!.getAttribute('class')).toContain('xq-shape--green');
   });
 });
