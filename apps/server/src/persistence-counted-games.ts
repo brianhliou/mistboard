@@ -41,6 +41,8 @@ import {
   GO_SPEC_ID,
   isPublicGameSpec,
   RETIRED_GAME_SPEC_IDS,
+  TIME_CLASS_ESTIMATE_BANDS,
+  type TimeClass,
 } from '@mistboard/game';
 import type { GameParticipantColor, GameResult } from './persistence-games.js';
 
@@ -49,6 +51,36 @@ import type { GameParticipantColor, GameResult } from './persistence-games.js';
 export function correspondenceGame(gamesAlias = 'g'): string {
   const allowances = DAYS_PER_MOVE_OPTIONS.map((days) => days * DAY_MS).join(', ');
   return `((${gamesAlias}.increment_ms = 0 AND ${gamesAlias}.initial_ms IN (${allowances})) IS TRUE)`;
+}
+
+// The speed class a game's clock falls in, for the reporting splits (readout,
+// admin /metrics): timeClassForPace on the row's (initial_ms, increment_ms),
+// fastest first. A day or more on the clock is a days-per-move allowance,
+// which no live pace reaches (the same bound as persistence-games.ts
+// timeClassSql), so it is 'correspondence'; a row with no clock is 'untimed'.
+// Bands come from TIME_CLASS_ESTIMATE_BANDS, so a class edit there moves
+// these splits with it. Set 2026-12-13.
+export const GAME_TIME_CLASSES = [
+  'bullet',
+  'blitz',
+  'rapid',
+  'classical',
+  'correspondence',
+  'untimed',
+] as const;
+export type GameTimeClass = (typeof GAME_TIME_CLASSES)[number];
+
+export function gameTimeClass(gamesAlias = 'g'): string {
+  const g = gamesAlias;
+  const estimate = `(${g}.initial_ms::bigint + 40 * ${g}.increment_ms::bigint)`;
+  const live = (['bullet', 'blitz', 'rapid'] as const satisfies readonly TimeClass[]).map(
+    (timeClass) =>
+      `WHEN ${estimate} < ${TIME_CLASS_ESTIMATE_BANDS[timeClass].maxSeconds * 1000} THEN '${timeClass}'`,
+  );
+  return `(CASE WHEN ${g}.initial_ms IS NULL OR ${g}.increment_ms IS NULL THEN 'untimed'
+    WHEN ${g}.initial_ms >= ${DAY_MS} THEN 'correspondence'
+    ${live.join('\n    ')}
+    ELSE 'classical' END)`;
 }
 
 export const STATS_COUNTED_FROM = '2026-06-01';
@@ -173,6 +205,11 @@ export function countedHumanGame(gamesAlias = 'g'): string {
     AND ${sinceLaunch(gamesAlias)}
     AND ${bothSidesMoved(gamesAlias)}
     AND NOT ${excludedFromStats(gamesAlias)}`;
+}
+
+// A counted game between people (mode 'pvp'), live or correspondence.
+export function countedPvpGame(gamesAlias = 'g'): string {
+  return `${countedHumanGame(gamesAlias)} AND ${gamesAlias}.mode = 'pvp'`;
 }
 
 // The public figures (/stats, the homepage counts, the play panel's variant

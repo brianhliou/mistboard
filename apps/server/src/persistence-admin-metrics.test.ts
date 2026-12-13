@@ -1,5 +1,5 @@
 import { createUser } from './persistence-accounts.js';
-import { getAdminMetrics } from './persistence-admin-metrics.js';
+import { collectPvpTimeClassByWeek, getAdminMetrics } from './persistence-admin-metrics.js';
 import { getPool } from './persistence-db.js';
 import {
   createAccountSession,
@@ -21,13 +21,15 @@ async function insertGame(input: {
   endedAt: string;
   plyCount?: number;
   result?: string;
+  clock?: { initialMs: number; incrementMs: number };
   participants: ParticipantFixture[];
 }): Promise<void> {
   await getPool().query(
     `INSERT INTO games
-       (room_id, variant, mode, status, result, termination, ply_count, started_at, ended_at)
+       (room_id, variant, mode, status, result, termination, ply_count, started_at, ended_at,
+        initial_ms, increment_ms)
      VALUES ($1, $2, $3, 'completed', $6, 'checkmate', $5,
-             $4::timestamptz - interval '10 minutes', $4)`,
+             $4::timestamptz - interval '10 minutes', $4, $7, $8)`,
     [
       input.roomId,
       input.variant,
@@ -35,6 +37,8 @@ async function insertGame(input: {
       input.endedAt,
       input.plyCount ?? 20,
       input.result ?? 'white-wins',
+      input.clock?.initialMs ?? null,
+      input.clock?.incrementMs ?? null,
     ],
   );
   for (const participant of input.participants) {
@@ -53,6 +57,82 @@ async function insertGame(input: {
 }
 
 definePersistenceTests('admin metrics', () => {
+  test('PvP games per week split by time class, counted games only', async () => {
+    // w3-short (one ply) and w3-pve are left out. w3-internal counts: an
+    // excluded account against a real person is that person's game
+    // (excludedFromStats).
+    const now = new Date('2026-07-22T12:00:00Z');
+    await getPool().query(`INSERT INTO users (id, email, handle, display_name, created_at, stats_excluded_at)
+      VALUES ('internal', 'internal@example.com', 'internal', 'Internal', '2026-06-01', now())`);
+    const guests = (a: string, b: string): ParticipantFixture[] => [
+      { color: 'white', subjectType: 'guest', subjectId: a },
+      { color: 'black', subjectType: 'guest', subjectId: b },
+    ];
+    const classical = { initialMs: 1_800_000, incrementMs: 20_000 };
+    const blitz = { initialMs: 300_000, incrementMs: 0 };
+    for (const [roomId, endedAt, clock, participants, mode] of [
+      ['w2-classical', '2026-07-14T12:00:00Z', classical, guests('a', 'b'), 'pvp'],
+      ['w3-classical', '2026-07-21T12:00:00Z', classical, guests('a', 'b'), 'pvp'],
+      ['w3-blitz', '2026-07-21T13:00:00Z', blitz, guests('a', 'c'), 'pvp'],
+      [
+        'w3-corr',
+        '2026-07-21T14:00:00Z',
+        { initialMs: 86_400_000, incrementMs: 0 },
+        guests('a', 'd'),
+        'pvp',
+      ],
+      ['w3-untimed', '2026-07-21T15:00:00Z', undefined, guests('b', 'c'), 'pvp'],
+      ['w3-short', '2026-07-21T16:00:00Z', blitz, guests('b', 'd'), 'pvp'],
+      ['w3-pve', '2026-07-21T17:00:00Z', blitz, guests('a', 'e'), 'pve'],
+      [
+        'w3-internal',
+        '2026-07-21T18:00:00Z',
+        blitz,
+        [
+          { color: 'white', subjectType: 'guest', subjectId: 'a' },
+          { color: 'black', subjectType: 'user', subjectId: 'internal' },
+        ],
+        'pvp',
+      ],
+    ] as const) {
+      await insertGame({
+        roomId,
+        variant: 'xiangqi',
+        mode,
+        endedAt,
+        clock,
+        plyCount: roomId === 'w3-short' ? 1 : 20,
+        participants: [...participants],
+      });
+    }
+    const byWeek = await collectPvpTimeClassByWeek(getPool(), now, 3);
+    assert.deepEqual([...byWeek.keys()].sort(), ['2026-07-13', '2026-07-20']);
+    assert.deepEqual(byWeek.get('2026-07-13'), {
+      bullet: 0,
+      blitz: 0,
+      rapid: 0,
+      classical: 1,
+      correspondence: 0,
+      untimed: 0,
+    });
+    assert.deepEqual(byWeek.get('2026-07-20'), {
+      bullet: 0,
+      blitz: 2,
+      rapid: 0,
+      classical: 1,
+      correspondence: 1,
+      untimed: 1,
+    });
+    const metrics = await getAdminMetrics({ now, weeks: 3 });
+    const current = metrics.weekly.at(-1);
+    assert.equal(current?.pvpGames, 5);
+    assert.deepEqual(
+      [current?.pvpBlitz, current?.pvpClassical, current?.pvpCorrespondence, current?.pvpUntimed],
+      [2, 1, 1, 1],
+    );
+    assert.equal(metrics.weekly[0]?.pvpClassical, 0);
+  });
+
   test('guest conversion counts browsers once per finish week and only qualifying sign-ins within seven days', async () => {
     const now = new Date('2026-11-23T00:00:00Z');
     await createUser({

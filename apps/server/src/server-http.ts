@@ -340,7 +340,9 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     if (request.method === 'POST') options.drainController.trackRequest?.(response);
     if (request.method === 'POST' && options.drainController.isDraining()) {
       response.once('finish', () => {
-        if (response.statusCode === 503) options.drainController.noteRefusedCreate(pathname);
+        if (response.statusCode === 503) {
+          options.drainController.noteRefusedCreate(pathname, clientIpForRateLimit(request));
+        }
       });
     }
 

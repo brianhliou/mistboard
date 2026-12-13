@@ -4,6 +4,7 @@ import {
   collectBotTiming,
   collectDeploys,
   collectMistboardReadoutFacts,
+  collectPlay,
   collectWeeklyTrend,
   generateMistboardReadout,
   latestMistboardReadout,
@@ -27,13 +28,18 @@ async function insertGame(input: {
   result?: string;
   termination?: string;
   rated?: boolean;
+  // Clock as stored: null for an untimed game. Default 10+5.
+  clock?: { initialMs: number; incrementMs: number } | null;
   participants: ParticipantFixture[];
 }): Promise<void> {
   const status = input.status ?? 'completed';
+  const clock =
+    input.clock === undefined ? { initialMs: 600_000, incrementMs: 5_000 } : input.clock;
   await getPool().query(
     `INSERT INTO games
-       (room_id, variant, mode, status, result, termination, ply_count, started_at, ended_at, rated)
-     VALUES ($1, $2, $3, $4, $5, $6, 20, $7::timestamptz - interval '10 minutes', $7, $8)`,
+       (room_id, variant, mode, status, result, termination, ply_count, started_at, ended_at, rated,
+        initial_ms, increment_ms)
+     VALUES ($1, $2, $3, $4, $5, $6, 20, $7::timestamptz - interval '10 minutes', $7, $8, $9, $10)`,
     [
       input.roomId,
       input.variant,
@@ -45,6 +51,8 @@ async function insertGame(input: {
       status === 'completed' ? (input.termination ?? 'checkmate') : 'engine-failure',
       input.endedAt,
       input.rated ?? false,
+      clock?.initialMs ?? null,
+      clock?.incrementMs ?? null,
     ],
   );
   for (const participant of input.participants) {
@@ -63,6 +71,97 @@ async function insertGame(input: {
 }
 
 definePersistenceTests('Mistboard readout', () => {
+  test('play splits counted games by opponent, PvP by time class, and PvP concentration on the top 5', async () => {
+    await getPool().query(`INSERT INTO users (id, email, handle, display_name, created_at, stats_excluded_at)
+      VALUES ('u1', 'u1@example.com', 'u1', 'U1', '2026-06-01', NULL),
+             ('ux', 'ux@example.com', 'ux', 'UX', '2026-06-01', now())`);
+    const seat = (color: 'white' | 'black', subjectId: string): ParticipantFixture => ({
+      color,
+      subjectType: subjectId.startsWith('u') ? 'user' : 'guest',
+      subjectId,
+    });
+    const blitz = { initialMs: 180_000, incrementMs: 2_000 };
+    const day = 86_400_000;
+    const games: Array<[string, 'pvp' | 'pve', string, string, string, typeof blitz | null]> = [
+      ['c-blitz-1', 'pvp', '2026-12-08', 'g1', 'g2', blitz],
+      ['c-blitz-2', 'pvp', '2026-12-08', 'g1', 'g3', blitz],
+      ['c-blitz-3', 'pvp', '2026-12-09', 'g1', 'g2', blitz],
+      ['c-bullet', 'pvp', '2026-12-09', 'g8', 'g9', { initialMs: 60_000, incrementMs: 0 }],
+      ['c-rapid', 'pvp', '2026-12-10', 'g4', 'g5', { initialMs: 600_000, incrementMs: 5_000 }],
+      [
+        'c-classical',
+        'pvp',
+        '2026-12-10',
+        'g6',
+        'u1',
+        { initialMs: 1_800_000, incrementMs: 20_000 },
+      ],
+      ['c-corr', 'pvp', '2026-12-11', 'u1', 'g7', { initialMs: 3 * day, incrementMs: 0 }],
+      ['c-untimed', 'pvp', '2026-12-11', 'g2', 'g3', null],
+      // The operator against a person counts as that person's game, but the
+      // excluded seat is never a player (excludedFromStats).
+      ['c-excluded', 'pvp', '2026-12-11', 'g1', 'ux', blitz],
+      // The operator against himself is left out.
+      ['c-self', 'pvp', '2026-12-11', 'ux', 'ux', blitz],
+      ['p-blitz', 'pvp', '2026-12-01', 'g1', 'g2', blitz],
+      ['p-rapid', 'pvp', '2026-12-02', 'g4', 'u1', { initialMs: 600_000, incrementMs: 5_000 }],
+      ['p-pve', 'pve', '2026-12-02', 'g1', 'bot', blitz],
+      ['old', 'pvp', '2026-11-20', 'g1', 'g2', blitz],
+    ];
+    for (const [roomId, mode, endedAt, white, black, clock] of games) {
+      await insertGame({
+        roomId,
+        mode,
+        variant: 'xiangqi',
+        endedAt: `${endedAt}T12:00:00Z`,
+        clock,
+        participants: [
+          seat('white', white),
+          black === 'bot'
+            ? { color: 'black', subjectType: 'bot', subjectId: 'bot' }
+            : seat('black', black),
+        ],
+      });
+    }
+    for (const roomId of ['c-pve-1', 'c-pve-2']) {
+      await insertGame({
+        roomId,
+        mode: 'pve',
+        variant: 'xiangqi',
+        endedAt: '2026-12-12T12:00:00Z',
+        participants: [
+          seat('white', 'g1'),
+          { color: 'black', subjectType: 'bot', subjectId: 'bot' },
+        ],
+      });
+    }
+    const play = await collectPlay(getPool(), {
+      periodStart: new Date('2026-12-07T00:00:00Z'),
+      periodEnd: new Date('2026-12-14T00:00:00Z'),
+      previousPeriodStart: new Date('2026-11-30T00:00:00Z'),
+    });
+    assert.deepEqual(play, {
+      pvpGames: 9,
+      previousPvpGames: 2,
+      pveGames: 2,
+      previousPveGames: 1,
+      pvpByTimeClass: [
+        { timeClass: 'bullet', count: 1, previous: 0 },
+        { timeClass: 'blitz', count: 4, previous: 1 },
+        { timeClass: 'rapid', count: 1, previous: 1 },
+        { timeClass: 'classical', count: 1, previous: 0 },
+        { timeClass: 'correspondence', count: 1, previous: 0 },
+        { timeClass: 'untimed', count: 1, previous: 0 },
+      ],
+      // g1..g9 and u1; ux is excluded.
+      pvpPlayers: 10,
+      previousPvpPlayers: 4,
+      // Top 5 by games: g1 4, g2 3, g3 2, u1 2, then g4 first of the one-game
+      // players. Only c-bullet (g8 vs g9) has none of them.
+      pvpTop5Games: 8,
+    });
+  });
+
   test('milestone counts reuse counted seats and games, and rated games exclude every bot seat', async () => {
     await getPool().query(`INSERT INTO users (id, email, handle, display_name, created_at, stats_excluded_at)
       VALUES ('one', 'one@example.com', 'one', 'One', '2026-06-01', NULL),

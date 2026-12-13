@@ -40,8 +40,11 @@ export type DrainController = {
   // create route asks this, not isDraining (#559).
   refusesCreate(create?: DrainCreate): boolean;
   // A request the drain turned away (a 503 on a create route). Counted into the
-  // drain's summary so a release that blocked players shows how many.
-  noteRefusedCreate(pathname: string): void;
+  // drain's summary so a release that blocked players shows how many. clientKey
+  // is the per-IP rate-limit key (clientIpForRateLimit): a client retrying
+  // through the 503 (#478) sends many requests, so the summary also counts
+  // distinct clients. The key stays in memory; only the count is written.
+  noteRefusedCreate(pathname: string, clientKey: string): void;
   // SIGTERM arrived. Closes the open drain's summary as 'shutdown', or records
   // that the server went down with no drain at all.
   finalizeOnShutdown(): Promise<void>;
@@ -89,6 +92,7 @@ type DrainSession = {
   committedAt: number | null;
   refusedCreates: number;
   refusedByRoute: Record<string, number>;
+  refusedClientKeys: Set<string>;
   lapseTimer: ReturnType<typeof setTimeout> | null;
 };
 
@@ -108,6 +112,9 @@ export type DrainSummaryPayload = {
   peakActiveGames: number;
   activeGamesAtEnd: number;
   refusedCreates: number;
+  // Distinct clients behind refusedCreates. Absent from summaries written
+  // before 2026-12-13.
+  refusedClients: number;
   refusedByRoute: Record<string, number>;
 };
 
@@ -140,6 +147,7 @@ export function drainSummaryPayload(
     peakActiveGames: Math.max(session.peakActiveGames, activeGamesAtEnd),
     activeGamesAtEnd,
     refusedCreates: session.refusedCreates,
+    refusedClients: session.refusedClientKeys.size,
     refusedByRoute: session.refusedByRoute,
   };
 }
@@ -231,9 +239,10 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     forSession.lapseTimer.unref?.();
   }
 
-  function noteRefusedCreate(pathname: string): void {
+  function noteRefusedCreate(pathname: string, clientKey: string): void {
     if (!session) return;
     session.refusedCreates += 1;
+    session.refusedClientKeys.add(clientKey);
     const key = refusedRouteKey(pathname);
     session.refusedByRoute[key] = (session.refusedByRoute[key] ?? 0) + 1;
   }
@@ -483,6 +492,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
         commitWaitMs:
           session?.committedAt != null ? session.committedAt - session.activatedAt : null,
         refusedCreates: session ? session.refusedCreates : null,
+        refusedClients: session ? session.refusedClientKeys.size : null,
       });
       return;
     }
@@ -541,6 +551,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
       committedAt: null,
       refusedCreates: 0,
       refusedByRoute: {},
+      refusedClientKeys: new Set(),
       lapseTimer: null,
     };
     armLapse(session, drainState.expiresAt);

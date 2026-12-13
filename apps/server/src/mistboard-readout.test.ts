@@ -4,6 +4,7 @@ import { buildElephantChessPuzzleQualityReport } from './elephantchess-puzzle-qu
 import {
   buildMistboardReadout,
   deployDrainFromSummary,
+  drainRefusedCount,
   ELEPHANTCHESS_PILOT_RUN_ID,
   isDisruptiveDrain,
   type MistboardReadoutBotEngineFailures,
@@ -11,6 +12,7 @@ import {
   type MistboardReadoutDeployDrain,
   type MistboardReadoutFacts,
   type MistboardReadoutKatagoJungle,
+  type MistboardReadoutPlay,
   type MistboardReadoutProduct,
   type MistboardReadoutRuntime,
   readoutPeriods,
@@ -18,6 +20,7 @@ import {
   renderBotTiming,
   renderKatagoJungle,
   renderMistboardReadoutMarkdown,
+  renderPlay,
   renderTrend,
   weeklyPeriodEnd,
 } from './mistboard-readout.js';
@@ -905,6 +908,71 @@ test('a drain summary reads as held creates: commit wait if committed, else the 
   assert.equal(deployDrainFromSummary({ outcome: 'shutdown' }, null), null);
 });
 
+// 2026-12-13: 16 refused requests were two clients retrying every few seconds
+// through the 503 (#478). The readout counts clients, and still parses the
+// summaries written before refusedClients existed.
+test('a drain summary reads refused clients, and an older one without them judges by requests', () => {
+  const withClients = deployDrainFromSummary(
+    {
+      outcome: 'shutdown',
+      activatedAt: 0,
+      endedAt: 420_000,
+      committed: true,
+      commitWaitMs: 60_000,
+      refusedCreates: 16,
+      refusedClients: 2,
+    },
+    'abc123',
+  );
+  assert.equal(withClients?.refusedCreates, 16);
+  assert.equal(withClients?.refusedClients, 2);
+  assert.equal(drainRefusedCount(withClients!), 2);
+  assert.equal(isDisruptiveDrain(withClients!), true);
+
+  const older = deployDrainFromSummary(
+    {
+      outcome: 'shutdown',
+      activatedAt: 0,
+      endedAt: 420_000,
+      committed: true,
+      commitWaitMs: 60_000,
+      refusedCreates: 3,
+    },
+    'abc123',
+  );
+  assert.equal(older?.refusedCreates, 3);
+  assert.equal(older?.refusedClients, undefined);
+  assert.equal(drainRefusedCount(older!), 3);
+  assert.equal(isDisruptiveDrain(older!), true);
+  assert.equal(isDisruptiveDrain({ ...older!, refusedCreates: 0 }), false);
+
+  const report = buildMistboardReadout({
+    snapshotId: 'readout_2026-12-13',
+    trigger: 'daily',
+    now: new Date('2026-12-13T17:23:00Z'),
+    runtime,
+    facts: {
+      ...emptyFacts,
+      deploys: {
+        windowDays: 7,
+        drains: 2,
+        disruptive: [
+          { ...withClients!, activatedAt: Date.parse('2026-12-13T02:51:00Z') },
+          { ...older!, activatedAt: Date.parse('2026-12-12T08:00:00Z') },
+        ],
+      },
+    },
+  });
+  const action = report.actions.find((entry) => entry.code === 'deploy-held-creates');
+  assert.equal(action?.severity, 'action');
+  assert.match(
+    action!.text,
+    /2026-12-13 02:51 UTC held 1\.0 min, 2 clients refused \(16 requests, shutdown\)/,
+  );
+  assert.match(action!.text, /2026-12-12 08:00 UTC held 1\.0 min, 3 requests refused \(shutdown\)/);
+  assert.doesNotMatch(action!.text, /\u2014/);
+});
+
 test('a disruptive deploy alerts in the first readout after it, once, each one its own alert', () => {
   const drain = (at: string, heldMin: number, refused: number): MistboardReadoutDeployDrain => {
     const activatedAt = Date.parse(at);
@@ -1648,4 +1716,59 @@ test('no double report: a KataGo jungle resignation is told by the KataGo rule o
   const misty = engineFailureActions(both)[0]!;
   assert.match(misty.text, /^jungle: 1 game the bot resigned \(jgl_misty1\)/);
   assert.doesNotMatch(misty.text, /jgl_r1/);
+});
+
+const play: MistboardReadoutPlay = {
+  pvpGames: 277,
+  previousPvpGames: 48,
+  pveGames: 410,
+  previousPveGames: 450,
+  pvpByTimeClass: [
+    { timeClass: 'blitz', count: 200, previous: 30 },
+    { timeClass: 'rapid', count: 65, previous: 18 },
+    { timeClass: 'classical', count: 12, previous: 0 },
+  ],
+  pvpPlayers: 40,
+  previousPvpPlayers: 22,
+  pvpTop5Games: 233,
+};
+
+test('PvP and PvE show with their week over week change, then PvP by time control and its concentration', () => {
+  const markdown = renderMistboardReadoutMarkdown(reportWith(factsWithProduct({ play })));
+  assert.match(
+    markdown,
+    /- Modes: pve 410 \(-40 week over week\), pvp 277 \(\+229 week over week\)/,
+  );
+  assert.match(
+    markdown,
+    /- PvP by time control, change week over week: blitz 200 \(\+170\), rapid 65 \(\+47\), classical 12 \(\+12\)/,
+  );
+  assert.match(
+    markdown,
+    /- PvP players: 40 \(22 the week before\); the top 5 players sit in 233 of 277 PvP games \(84%\)/,
+  );
+});
+
+test('a week with no PvP says so without a concentration share', () => {
+  const lines = renderPlay({
+    ...play,
+    pvpGames: 0,
+    pvpByTimeClass: [{ timeClass: 'blitz', count: 0, previous: 48 }],
+    pvpPlayers: 0,
+    pvpTop5Games: 0,
+  });
+  assert.equal(
+    lines.some((line) => /NaN|top 5/.test(line)),
+    false,
+  );
+  assert.ok(lines.some((line) => line.startsWith('- PvP players: 0 (22 the week before)')));
+});
+
+test('a stored snapshot from before the PvP split renders the old mode line and no play lines', () => {
+  const report = reportWith(emptyFacts);
+  const old = JSON.parse(JSON.stringify(report));
+  assert.equal(old.product.play, undefined);
+  const markdown = renderMistboardReadoutMarkdown(old);
+  assert.match(markdown, /- Modes: pvp 6, pve 2/);
+  assert.doesNotMatch(markdown, /PvP by time control|PvP players|pvp \d+ \(/);
 });

@@ -226,3 +226,38 @@ test('readout includes guest conversion counts and labels open windows without b
     assert.match(body, /earlier sign-ins cannot be backfilled/);
   }
 });
+
+test('the weekly email shows opponent, PvP time control and PvP concentration, and an old snapshot shows none', () => {
+  const value = report();
+  value.product = {
+    ...value.product!,
+    play: {
+      pvpGames: 277,
+      previousPvpGames: 48,
+      pveGames: 410,
+      previousPveGames: 450,
+      pvpByTimeClass: [
+        { timeClass: 'blitz', count: 200, previous: 30 },
+        { timeClass: 'classical', count: 12, previous: 0 },
+      ],
+      pvpPlayers: 40,
+      previousPvpPlayers: 22,
+      pvpTop5Games: 233,
+    },
+  };
+  const rendered = renderReadoutEmail(value);
+  assert.match(rendered.text, /Opponent and time control: current \/ previous week \/ change/);
+  assert.match(rendered.text, /Games vs people: 277 \/ 48 \//);
+  assert.match(rendered.text, /Vs people, classical: 12 \/ 0 \//);
+  assert.match(
+    rendered.text,
+    /PvP concentration: the top 5 players sit in 233 of 277 PvP games \(84%\), among 40 PvP players\./,
+  );
+  assert.match(rendered.html, /Opponent and time control/);
+  assert.match(rendered.html, /Vs people, blitz/);
+  assert.doesNotMatch(rendered.text, /NaN|undefined/);
+
+  const old = renderReadoutEmail(report());
+  assert.doesNotMatch(old.text, /Opponent and time control|PvP concentration/);
+  assert.doesNotMatch(old.html, /Opponent and time control/);
+});
