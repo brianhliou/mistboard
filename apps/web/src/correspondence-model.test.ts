@@ -368,12 +368,14 @@ describe('xiangqi mahjong is not offered by correspondence', () => {
 });
 
 describe('restricted banqi correspondence picker', () => {
-  it('offers each hidden variant only through its own room gate and keeps it casual', () => {
+  it('offers each gated variant only through its own room gate', () => {
     for (const specId of ['ffq-banqi']) {
       expect(correspondenceSpecIdsFor()).not.toContain(specId);
       expect(correspondenceSpecIdsFor((id) => id === specId)).toContain(specId);
-      expect(correspondenceRatedAvailable(specId, true)).toBe(false);
     }
+    // Fanfanqi is rated by correspondence in its own pool since 2026-12-13.
+    expect(correspondenceRatedAvailable('ffq-banqi', true)).toBe(true);
+    expect(correspondenceRatedAvailable('ffq-banqi', false)).toBe(false);
     // Three Kingdoms launched: offered to everyone, rated by correspondence since 2026-12-01.
     expect(correspondenceSpecIdsFor()).toContain('three-kingdoms-banqi');
     expect(correspondenceRatedAvailable('three-kingdoms-banqi', true)).toBe(true);
