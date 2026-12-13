@@ -8,7 +8,7 @@ import { budgetForMove, liveBotMoveTime } from './engine-time-budget.js';
 // latency ceiling. Time controls in play: 1+1, 3+2, 5+5.
 const CEIL = 6_000;
 
-test('full-budget searches plus pacing retain 10% of the starting bank at 1+0 and 1+1', () => {
+test('at 1+0 and 1+1 the bot always moves, and a pace hold never spends the 10% reserve', () => {
   for (const incrementMs of [0, 1_000]) {
     let remainingMs = 60_000;
     for (let move = 0; move < 200; move++) {
@@ -28,9 +28,12 @@ test('full-budget searches plus pacing retain 10% of the starting bank at 1+0 an
         variant: 'xiangqi',
       };
       const computeMs = liveBotMoveTime({ ...input, rule: 'flat' }).movetimeMs;
+      assert.ok(computeMs > 0, `1+${incrementMs / 1000} move ${move}: movetime ${computeMs}`);
       const pace = replyPace({ ...input, computeMs, cp: null, mate: null, enabled: true });
-      remainingMs -= computeMs + pace.waitMs;
-      assert.ok(remainingMs >= 6_000, `1+${incrementMs / 1000} move ${move}: ${remainingMs}`);
+      remainingMs -= computeMs;
+      assert.ok(remainingMs > 0, `1+${incrementMs / 1000} move ${move}: ${remainingMs}`);
+      if (pace.waitMs > 0) assert.ok(remainingMs - pace.waitMs >= 6_000, `hold at move ${move}`);
+      remainingMs -= pace.waitMs;
       remainingMs += incrementMs;
     }
   }
@@ -61,7 +64,7 @@ test('disabled pacing, EvE and correspondence retain the existing flat budget', 
   }
 });
 
-test('queue waits are paid before the shared reserve is allocated', () => {
+test('queue waits come off the clock before the budget is allocated', () => {
   const budget = liveBotMoveTime({
     engineId: 'pikafish-xiangqi-level-8',
     roomId: 'queue',
@@ -79,7 +82,15 @@ test('queue waits are paid before the shared reserve is allocated', () => {
     variant: 'xiangqi',
     rule: 'flat',
   });
-  assert.ok(budget.movetimeMs <= 100);
+  const expected = budgetForMove({
+    remainingMs: 8_000 - 1_900,
+    incrementMs: 1_000,
+    ceilingMs: CEIL,
+    reserveMs: 1_000,
+    floorMs: 50,
+  }).computeBudgetMs;
+  assert.equal(budget.movetimeMs, expected);
+  assert.ok(expected < 1_000, `${expected}`);
 });
 
 test('untimed game thinks for the full ceiling', () => {
@@ -113,7 +124,8 @@ test('increment increases the budget', () => {
 });
 
 test('time pressure shrinks the budget and never exceeds usable clock', () => {
-  // 2.5s left, 1s reserve → 1.5s usable. Budget must not exceed usable.
+  // 2.5s left, 1s reserve → 1.5s usable: 50 ms share less 50 ms overhead, so the
+  // clock-scaled floor (2500/60 ≈ 42 ms) holds.
   const b = budgetForMove({
     remainingMs: 2_500,
     incrementMs: 0,
@@ -121,10 +133,10 @@ test('time pressure shrinks the budget and never exceeds usable clock', () => {
     reserveMs: 1_000,
   });
   assert.ok(b.computeBudgetMs <= 1_500, `budget ${b.computeBudgetMs} exceeds usable 1500`);
-  assert.ok(b.computeBudgetMs >= 50);
+  assert.equal(b.computeBudgetMs, 42);
 });
 
-test('severe time pressure (reserve spent) returns the floor', () => {
+test('severe time pressure (margin spent) still searches, on a floor scaled to the clock', () => {
   const b = budgetForMove({
     remainingMs: 800,
     incrementMs: 0,
@@ -132,11 +144,12 @@ test('severe time pressure (reserve spent) returns the floor', () => {
     reserveMs: 1_000,
     floorMs: 50,
   });
-  assert.equal(b.computeBudgetMs, 50);
+  // 800 / 60 ≈ 13 ms: never zero, and shrinking with the clock.
+  assert.equal(b.computeBudgetMs, 13);
 });
 
-test('budget respects a custom floor when usable is tiny but positive', () => {
-  // usable = 1200-1000 = 200 < floor(500) → spend all 200, not 500.
+test('a custom floor shrinks with the clock when the margin is nearly spent', () => {
+  // usable = 200; the floor is min(500, 1200/60) = 20.
   const b = budgetForMove({
     remainingMs: 1_200,
     incrementMs: 0,
@@ -144,7 +157,7 @@ test('budget respects a custom floor when usable is tiny but positive', () => {
     reserveMs: 1_000,
     floorMs: 500,
   });
-  assert.equal(b.computeBudgetMs, 200);
+  assert.equal(b.computeBudgetMs, 20);
 });
 
 test('watchdog never exceeds remaining + grace nor the absolute cap', () => {

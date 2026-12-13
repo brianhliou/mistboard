@@ -35,6 +35,9 @@ import {
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
 
+/** Wall time a live Rapfi move costs beyond its search (process start, net load, I/O). */
+export const RAPFI_MOVE_OVERHEAD_MS = 300;
+
 // All live Gomoku rooms share this cap. A slot is held until the child is reaped;
 // withEngineProcess also accounts for it in the server-wide physical process cap.
 const livePool = new UciEnginePool({
@@ -256,6 +259,9 @@ export async function playGomokuEngineMoveIfReady(
     ceilingMs: tier.timeMs,
     flatReserveMs: 1_000,
     floorMs: 50,
+    // A fresh Rapfi process per move: start-up and net load cost about 300 ms
+    // of wall time beyond the search on prod, so a fast clock spends that too.
+    moveOverheadMs: RAPFI_MOVE_OVERHEAD_MS,
   };
   let movetimeMs = liveBotMoveTime(budgetInput).movetimeMs;
   if (movetimeMs <= 0 || !isCurrent()) return;

@@ -269,11 +269,14 @@ for (const path of CASES) {
   }
 
   if (path !== 'jungle-ts') {
-    test(`${path}: search allocation preserves the 1+1 reserve`, async (t) => {
+    test(`${path}: at the 1+1 pacing reserve the search still gets a budget`, async (t) => {
+      // The pacing reserve bounds only the hold (skipped on a low clock); the search
+      // runs on the clock rule, well under the level's time.
       const f = fixture(t, path);
       f.room.projection.clock!.remainingMs.red = 6_100;
       f.setProviderHook(() => {
-        assert.ok(f.caps.at(-1)! <= 100, 'search cannot spend the 6000 ms reserve');
+        const cap = f.caps.at(-1)!;
+        assert.ok(cap > 0 && cap < 1_000, `cap ${cap}`);
         t.mock.timers.tick(200);
         return undefined;
       });
@@ -295,7 +298,7 @@ for (const path of CASES) {
 }
 
 for (const path of ['banqi', 'jungle-rust', 'jungle-katago', 'jungle-flip'] as const) {
-  test(`${path}: retry cannot spend clock already used by the first attempt`, async (t) => {
+  test(`${path}: a retry at the reserve re-derives its budget from the clock the first attempt used`, async (t) => {
     const f = fixture(t, path);
     f.room.projection.clock!.remainingMs.red = 6_100;
     f.setProviderHook(() => {
@@ -303,9 +306,11 @@ for (const path of ['banqi', 'jungle-rust', 'jungle-katago', 'jungle-flip'] as c
       return null;
     });
     await f.play();
-    assert.equal(f.caps.length, 1, 'do not launch a second search at the reserve');
-    assert.deepEqual(f.appended, [], 'exhaustion cancels instead of resigning');
-    assert.equal(f.room.pendingDebugArtifacts?.length ?? 0, 0);
+    assert.equal(f.caps.length, 2, 'the bot retries instead of sitting on its clock');
+    for (const cap of f.caps) assert.ok(cap > 0 && cap < 1_000, `cap ${cap}`);
+    assert.ok(f.caps[1]! <= f.caps[0]!, `${f.caps}`);
+    // Two failed searches are an engine failure, handled as everywhere else.
+    assert.deepEqual(f.appended, ['seat-resigned']);
   });
 }
 

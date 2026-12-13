@@ -241,7 +241,7 @@ const liveBase = {
   engineVsEngine: false,
 };
 
-test('liveBotMoveTime: paced flat uses the shared 10% reserve', () => {
+test('liveBotMoveTime: paced flat searches like unpaced; the pacing reserve bounds only the hold', () => {
   const flat = liveBotMoveTime({
     ...liveBase,
     rule: 'flat',
@@ -254,7 +254,7 @@ test('liveBotMoveTime: paced flat uses the shared 10% reserve', () => {
     remainingMs: 60_000,
     incrementMs: 1_000,
     ceilingMs: CEIL,
-    reserveMs: 6_000,
+    reserveMs: 1_000,
     floorMs: 50,
   }).computeBudgetMs;
   assert.deepEqual(flat, { movetimeMs: expected, rule: 'flat', budgetMs: expected });
@@ -385,7 +385,8 @@ test('liveBotMoveTime: native carries the clock and no pace raise', () => {
     variant: 'xiangqi',
   });
   assert.equal(r.rule, 'native');
-  assert.deepEqual(r.clock, { timeMs: 41_000 - 6_000, incMs: 1_000 });
+  // The engine is told its clock less the native margin, not the pacing reserve.
+  assert.deepEqual(r.clock, { timeMs: 41_000 - NATIVE_TIME.reserveMs, incMs: 1_000 });
 });
 
 /**

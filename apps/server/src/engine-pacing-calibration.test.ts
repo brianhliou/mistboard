@@ -31,7 +31,7 @@ test('200 distinct legal positions per variant reproduce the committed medians',
   }
 });
 
-test('whole-game clock simulations spend full budgets plus holds without crossing the reserve', () => {
+test('whole-game clock simulations: holds never cross the pacing reserve and the bot never stops', () => {
   const controls = [{ initialMs: 60_000, incrementMs: 0 }, ...TIME_CONTROLS];
   for (const { variant, positions } of pacingCalibrationFixtures()) {
     for (const tc of controls) {
@@ -54,14 +54,20 @@ test('whole-game clock simulations spend full budgets plus holds without crossin
               engineVsEngine: false,
               pacingEnabled: true,
             };
+            const label = `${variant} ${rule} ${tc.initialMs}+${tc.incrementMs} side=${side} move=${move}`;
             const computeMs = liveBotMoveTime(input).movetimeMs;
+            assert.ok(computeMs > 0, `${label}: movetime ${computeMs}`);
             // cp 0 is the longest wait the balance rule allows, so the reserve is checked at its worst.
             const pace = replyPace({ ...input, computeMs, cp: 0, mate: null, enabled: true });
-            remainingMs -= computeMs + pace.waitMs;
-            assert.ok(
-              remainingMs >= Math.max(5_000, tc.initialMs * 0.1),
-              `${variant} ${rule} ${tc.initialMs}+${tc.incrementMs} side=${side} move=${move}: ${remainingMs}`,
-            );
+            remainingMs -= computeMs;
+            assert.ok(remainingMs > 0, `${label}: flagged in search, ${remainingMs}`);
+            if (pace.waitMs > 0) {
+              assert.ok(
+                remainingMs - pace.waitMs >= Math.max(5_000, tc.initialMs * 0.1),
+                `${label}: hold ${pace.waitMs} crosses the reserve from ${remainingMs}`,
+              );
+            }
+            remainingMs -= pace.waitMs;
             remainingMs += tc.incrementMs;
           }
         }

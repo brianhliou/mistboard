@@ -378,7 +378,8 @@ test('Level 8 and strongest room budgets shrink to the clock floor, skip expired
       const budget = Number(timeout.split(' ').at(-1));
       assert.ok(budget > 0 && budget <= 5_000);
       if (remaining === 4_000) assert.ok(budget <= 100, timeout);
-      if (remaining === 500) assert.equal(budget, 50);
+      // Under 3 s the floor shrinks with the clock (CLOCK_RULE): 500 / 60 rounds up to its 10 ms minimum.
+      if (remaining === 500) assert.equal(budget, 10);
       if (remaining === null) assert.equal(budget, 5_000);
       assert.equal(room.events.at(-1)?.type, 'move-played');
       const payload = room.pendingDebugArtifacts![0]!.payload;
