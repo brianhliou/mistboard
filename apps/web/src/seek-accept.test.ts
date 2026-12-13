@@ -132,6 +132,13 @@ describe('accept error copy', () => {
     );
     // Without a limit on the refusal, the server's cap of 30, never 15.
     expect(seekAcceptErrorText('host_full', 'public', 'en', { hostName })).toContain('30 games');
+    // The per-player cap of two games with the host, named, not a generic failure.
+    expect(
+      seekAcceptErrorText('player_limit_reached', 'public', 'en', { limit: 2, hostName }),
+    ).toBe('You already have 2 games going with brianhliou. Finish one to start another.');
+    expect(seekAcceptErrorText('player_limit_reached', 'public', 'en', { hostName })).toContain(
+      '2 games going',
+    );
 
     stubAccept(409, { error: 'host_spec_active', gameSpecId: 'xiangqi' });
     const status = document.createElement('p');

@@ -8,7 +8,10 @@
 import './seek-accept.css';
 import { trackCorrespondenceSeekAccepted } from './analytics.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
-import { HOST_MAX_ACTIVE_GAMES_FALLBACK } from './correspondence-host.js';
+import {
+  HOST_MAX_ACTIVE_GAMES_FALLBACK,
+  HOST_MAX_GAMES_PER_PLAYER_FALLBACK,
+} from './correspondence-host.js';
 import {
   firstMoverColorName,
   secondMoverColorName,
@@ -93,7 +96,11 @@ export function isRatedPairNotCountedError(code: string | null | undefined): boo
   return code != null && RATED_PAIR_NOT_COUNTED_ERRORS.has(code);
 }
 
-const HOST_STANDING_REFUSAL_ERRORS = new Set(['host_spec_active', 'host_full']);
+const HOST_STANDING_REFUSAL_ERRORS = new Set([
+  'host_spec_active',
+  'host_full',
+  'player_limit_reached',
+]);
 
 export function isHostStandingRefusalError(code: string | null | undefined): boolean {
   return code != null && HOST_STANDING_REFUSAL_ERRORS.has(code);
@@ -102,8 +109,7 @@ export function isHostStandingRefusalError(code: string | null | undefined): boo
 // The line shown when an accept fails. A public seek reads the same whether it
 // was taken, withdrawn or expired (the accepter cannot tell and does not care);
 // a private challenge keeps its own words. A standing host seek's refusal
-// names the host by the username its card shows (hostName); the display name
-// stays on the Play card alone.
+// names the host by his account name, as its card does (hostName).
 export function seekAcceptErrorText(
   code: string | null | undefined,
   visibility: SeekVisibility = 'public',
@@ -119,6 +125,13 @@ export function seekAcceptErrorText(
       return t('correspondence.hostSpecActive', { name, variant }, locale);
     }
     return t('correspondence.hostSpecActiveGeneric', { name }, locale);
+  }
+  if (code === 'player_limit_reached') {
+    return t(
+      'correspondence.hostPlayerLimit',
+      { name, limit: details?.limit ?? HOST_MAX_GAMES_PER_PLAYER_FALLBACK },
+      locale,
+    );
   }
   if (code === 'host_full') {
     return t(

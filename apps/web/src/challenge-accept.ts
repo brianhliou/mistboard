@@ -1,5 +1,8 @@
 import './challenge.css';
-import { HOST_MAX_ACTIVE_GAMES_FALLBACK } from './correspondence-host.js';
+import {
+  HOST_MAX_ACTIVE_GAMES_FALLBACK,
+  HOST_MAX_GAMES_PER_PLAYER_FALLBACK,
+} from './correspondence-host.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -37,6 +40,7 @@ export type ChallengeView = {
   isMine: boolean;
   isHostStanding?: boolean;
   hostFull?: boolean;
+  hostPlayerLimit?: boolean;
   hostSpecActive?: boolean;
   canAccept: boolean;
   canDecline: boolean;
@@ -553,10 +557,15 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
           name: view.challengerName ?? '',
           limit: HOST_MAX_ACTIVE_GAMES_FALLBACK,
         })
-      : t('correspondence.hostSpecActive', {
-          name: view.challengerName ?? '',
-          variant: specLabel(view.gameSpecId),
-        });
+      : view.hostPlayerLimit
+        ? t('correspondence.hostPlayerLimit', {
+            name: view.challengerName ?? '',
+            limit: HOST_MAX_GAMES_PER_PLAYER_FALLBACK,
+          })
+        : t('correspondence.hostSpecActive', {
+            name: view.challengerName ?? '',
+            variant: specLabel(view.gameSpecId),
+          });
     status.hidden = false;
   }
 

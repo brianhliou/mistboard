@@ -33,14 +33,18 @@ export function parseSeekColorPreference(value: unknown): SeekColorPreference | 
 // every post and accept gate is the board's own; this module adds only the
 // fixed terms and the caps. Its seek mails no challenge, and the accept sends
 // the host a "new game" email and the player a receipt (#1057).
-// Caps (decided 2026-12-07): at most HOST_MAX_GAMES_PER_VARIANT active game per
-// (player, gameSpecId) against the host, and at most HOST_MAX_ACTIVE_GAMES
-// active correspondence games the host is seated in across all players.
+// Caps (decided 2026-12-07, per-player cap kept 2026-12-13): at most
+// HOST_MAX_GAMES_PER_PLAYER active games per player against the host, at most
+// HOST_MAX_GAMES_PER_VARIANT of them in one variant, and at most
+// HOST_MAX_ACTIVE_GAMES active correspondence games the host is seated in
+// across all players.
 export const HOST_PATH = '/api/correspondence/host';
 // One number for the host card and the standing seeks (decided 2026-12-13).
 export const HOST_DAYS_PER_MOVE = 3;
 // The host's load: active correspondence games he is seated in, any opponent.
 export const HOST_MAX_ACTIVE_GAMES = 30;
+// Active games one player may have against the host, any variants.
+export const HOST_MAX_GAMES_PER_PLAYER = 2;
 // One active game per variant against the host per player.
 export const HOST_MAX_GAMES_PER_VARIANT = 1;
 
@@ -221,7 +225,11 @@ export async function hostInfoResult(
     host: hostPayload(host),
     daysPerMove: HOST_DAYS_PER_MOVE,
     gameSpecIds: specIds,
-    limits: { perVariant: HOST_MAX_GAMES_PER_VARIANT, total: HOST_MAX_ACTIVE_GAMES },
+    limits: {
+      perPlayer: HOST_MAX_GAMES_PER_PLAYER,
+      perVariant: HOST_MAX_GAMES_PER_VARIANT,
+      total: HOST_MAX_ACTIVE_GAMES,
+    },
   };
   if (!user) return { status: 200, body: { ...base, signedIn: false } };
   if (user.id === host.id) {
@@ -230,9 +238,16 @@ export async function hostInfoResult(
   const counts = await deps.countGames(host.id, user.id);
   const activeSpecs = new Set(counts.activeSpecsWithPlayer);
   const availableSpecs = specIds.filter((specId) => !activeSpecs.has(specId));
+  const playerLimit = counts.withPlayer >= HOST_MAX_GAMES_PER_PLAYER;
   const hostFull = counts.total >= HOST_MAX_ACTIVE_GAMES;
-  const canPlay = !hostFull && availableSpecs.length > 0;
-  const reason = hostFull ? 'host_full' : availableSpecs.length === 0 ? 'host_spec_active' : null;
+  const canPlay = !playerLimit && !hostFull && availableSpecs.length > 0;
+  const reason = playerLimit
+    ? 'player_limit_reached'
+    : hostFull
+      ? 'host_full'
+      : availableSpecs.length === 0
+        ? 'host_spec_active'
+        : null;
   return {
     status: 200,
     body: {
@@ -271,6 +286,12 @@ export async function hostChallengeResult(
   // Best-effort like the seek cap: two simultaneous requests can both pass at
   // the limit, which costs one extra game, never a wrong one.
   const counts = await deps.countGames(host.id, user.id);
+  if (counts.withPlayer >= HOST_MAX_GAMES_PER_PLAYER) {
+    return {
+      status: 409,
+      body: { error: 'player_limit_reached', limit: HOST_MAX_GAMES_PER_PLAYER },
+    };
+  }
   if (counts.total >= HOST_MAX_ACTIVE_GAMES) {
     return { status: 409, body: { error: 'host_full', limit: HOST_MAX_ACTIVE_GAMES } };
   }
@@ -315,9 +336,10 @@ export async function hostChallengeResult(
 
 /**
  * Standing host seeks, listed before user-posted open seeks on GET /api/correspondence/seeks.
- * They carry the host's username, never his display name: the name "Brian H. Liou" belongs
- * to the host card alone (decided 2026-12-13).
- * Hidden when the host feature is disabled or the host is at HOST_MAX_ACTIVE_GAMES.
+ * They carry the host's name by the rule every seek follows, display name else handle
+ * (decided 2026-12-13: no special name for the host anywhere).
+ * Hidden when the host feature is disabled, the host is at HOST_MAX_ACTIVE_GAMES, or
+ * the viewer is at HOST_MAX_GAMES_PER_PLAYER.
  * Excludes specs where a signed-in non-host viewer already has an active game with the host.
  * Included with creatorUserId === host.id (so openSeekPayload sets isMine: true) for the host.
  */
@@ -332,9 +354,11 @@ export async function listHostStandingSeeks(
   const viewerId = user && user.id !== host.id ? user.id : null;
   const counts = await deps.countGames(host.id, viewerId);
   if (counts.total >= HOST_MAX_ACTIVE_GAMES) return [];
+  // A player at the per-player cap sees none: none of them would start.
+  if (viewerId && counts.withPlayer >= HOST_MAX_GAMES_PER_PLAYER) return [];
   const activeSpecs = new Set(viewerId ? counts.activeSpecsWithPlayer : []);
   const specIds = hostStandingSpecIds(deps.specIds()).filter((specId) => !activeSpecs.has(specId));
-  const creatorName = host.handle;
+  const creatorName = host.displayName || host.handle;
   return specIds.map((gameSpecId) => ({
     id: hostStandingSeekId(gameSpecId),
     gameSpecId,
@@ -367,8 +391,9 @@ export async function viewHostStandingSeekResult(
   const isMine = user.id === host.id;
   const counts = await deps.countGames(host.id, isMine ? null : user.id);
   const hostFull = counts.total >= HOST_MAX_ACTIVE_GAMES;
+  const hostPlayerLimit = !isMine && counts.withPlayer >= HOST_MAX_GAMES_PER_PLAYER;
   const hostSpecActive = !isMine && counts.activeSpecsWithPlayer.includes(gameSpecId);
-  const canAccept = !isMine && !hostFull && !hostSpecActive;
+  const canAccept = !isMine && !hostFull && !hostPlayerLimit && !hostSpecActive;
   return {
     status: 200,
     body: {
@@ -378,7 +403,7 @@ export async function viewHostStandingSeekResult(
       preferredColor: 'random',
       rated: false,
       visibility: 'public',
-      challengerName: host.handle,
+      challengerName: host.displayName || host.handle,
       challengerHandle: host.handle,
       isMine,
       isHostStanding: true,
@@ -387,6 +412,7 @@ export async function viewHostStandingSeekResult(
       expired: false,
       expiresAt: null,
       ...(hostFull ? { hostFull: true } : {}),
+      ...(hostPlayerLimit ? { hostPlayerLimit: true } : {}),
       ...(hostSpecActive ? { hostSpecActive: true } : {}),
     },
   };
@@ -409,7 +435,7 @@ export async function anonymousHostStandingPreview(
     preferredColor: 'random',
     visibility: 'public',
     rated: false,
-    challengerName: host.handle,
+    challengerName: host.displayName || host.handle,
     challengerHandle: host.handle,
   };
 }

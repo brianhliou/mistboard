@@ -20,6 +20,10 @@ const MIGRATION = readFileSync(
   new URL('../migrations/225_consolidate_brian_accounts.sql', import.meta.url),
   'utf8',
 );
+const MIGRATION_239 = readFileSync(
+  new URL('../migrations/239_host_account_name_is_handle.sql', import.meta.url),
+  'utf8',
+);
 const ACTIVE_ID = 'user_106669be-0010-41a1-8621-6729e58dbcf0';
 const DORMANT_ID = 'user_b79a0321-1318-478a-9443-0ce79196da64';
 const OWNER_EMAIL = 'brianhliou@gmail.com';
@@ -274,5 +278,69 @@ definePersistenceTests('handle consolidation', () => {
     assert.equal(await findUserByHandleOrReservation('never-existed'), null);
     await getPool().query(`UPDATE users SET closed_at = now() WHERE id = $1`, [user.id]);
     assert.equal(await findUserByHandleOrReservation('old-name'), null);
+  });
+
+  // Migration 239 (2026-12-13): the account names itself by its handle as a
+  // player, so seats, seek cards and opponent labels read "brianhliou".
+  test('migration 239 names the owner account and its seats by the handle, once', async () => {
+    await seedBothAccounts();
+    await getPool().query(MIGRATION);
+    await createUser({
+      id: 'namesake',
+      email: 'namesake@example.test',
+      emailVerifiedAt: NOW,
+      handle: 'namesake',
+      displayName: 'namesake',
+      now: NOW,
+    });
+    // Another account with the same display name keeps it.
+    await getPool().query(`UPDATE users SET display_name = 'Brian H. Liou' WHERE id = 'namesake'`);
+    for (const [room, holder] of [
+      ['g239_owner', ACTIVE_ID],
+      ['g239_namesake', 'namesake'],
+    ]) {
+      await getPool().query(
+        `INSERT INTO games (room_id, variant, result, termination, ply_count, started_at, ended_at,
+           mode, status, visibility, rated, white_name, black_name)
+         VALUES ($1, 'xiangqi', 'red-wins', 'resignation', 30, now() - interval '1 hour', now(),
+           'pvp', 'completed', 'public', false, 'Brian H. Liou', 'opponent')`,
+        [room],
+      );
+      await getPool().query(
+        `INSERT INTO game_participants (game_id, color, subject_type, subject_id, display_name, visibility)
+         VALUES ($1, 'red', 'user', $2, 'Brian H. Liou', 'public')`,
+        [room, holder],
+      );
+    }
+    assert.equal((await userRow(ACTIVE_ID)).display_name, 'Brian H. Liou');
+
+    await getPool().query(MIGRATION_239);
+    await getPool().query(MIGRATION_239);
+
+    assert.equal((await userRow(ACTIVE_ID)).display_name, 'brianhliou');
+    assert.equal(
+      (await getUserProfileByHandle('brianhliou', null))?.user.displayName,
+      'brianhliou',
+    );
+    assert.equal((await userRow('namesake')).display_name, 'Brian H. Liou');
+    const { rows: seats } = await getPool().query(
+      `SELECT p.game_id, p.display_name, g.white_name, g.black_name
+         FROM game_participants p JOIN games g ON g.room_id = p.game_id
+        ORDER BY p.game_id`,
+    );
+    assert.deepEqual(seats, [
+      {
+        game_id: 'g239_namesake',
+        display_name: 'Brian H. Liou',
+        white_name: 'Brian H. Liou',
+        black_name: 'opponent',
+      },
+      {
+        game_id: 'g239_owner',
+        display_name: 'brianhliou',
+        white_name: 'brianhliou',
+        black_name: 'opponent',
+      },
+    ]);
   });
 });

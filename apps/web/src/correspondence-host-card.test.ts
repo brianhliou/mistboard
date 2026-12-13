@@ -13,7 +13,7 @@ import { buildGamesSeekCard } from './current-games.js';
 // casual game against the site owner, from GET/POST /api/correspondence/host.
 function info(overrides: Partial<HostInfo> = {}): HostInfo {
   return {
-    host: { handle: 'brianhliou', displayName: 'Brian' },
+    host: { handle: 'brianhliou', displayName: 'brianhliou' },
     daysPerMove: 2,
     gameSpecIds: ['xiangqi', 'jieqi'],
     limits: { perVariant: 1, total: 15 },
@@ -107,7 +107,7 @@ describe('correspondence host card', () => {
     const status = card.querySelector<HTMLElement>('.correspondence-form-status');
     expect(status?.hidden).toBe(false);
     expect(status?.textContent).toBe(
-      'You already have an active Xiangqi game with Brian H. Liou. Finish it to start another.',
+      'You already have an active Xiangqi game with brianhliou. Finish it to start another.',
     );
     expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
   });
@@ -122,7 +122,7 @@ describe('correspondence host card', () => {
     );
     expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     expect(card.querySelector('.correspondence-form-status')?.textContent).toBe(
-      'You already have a game going with Brian H. Liou in every variant he plays. Finish one to start another.',
+      'You already have a game going with brianhliou in every variant he plays. Finish one to start another.',
     );
   });
 
@@ -130,7 +130,7 @@ describe('correspondence host card', () => {
     const card = buildHostCard(info({ canPlay: false, reason: 'host_full' }));
     expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     expect(card.querySelector('.correspondence-form-status')?.textContent).toBe(
-      'Brian H. Liou has 15 games going, the most at once. Try again in a few days.',
+      'brianhliou has 15 games going, the most at once. Try again in a few days.',
     );
   });
 
@@ -186,7 +186,7 @@ describe('correspondence host tile', () => {
       true,
     );
     expect(tile.querySelector('.correspondence-launcher-text')?.textContent).toContain(
-      'Brian H. Liou has 15 games going',
+      'brianhliou has 15 games going',
     );
   });
 

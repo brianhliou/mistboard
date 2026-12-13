@@ -459,15 +459,15 @@ describe('tenant room chrome correspondence status (#1058)', () => {
     const { chrome, refs } = chromeHarness({
       view: playingView({ status: { type: 'playing', turn: 'red' } }),
       timeControl: twoDays,
-      seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+      seatDisplayNames: { white: 'Me', red: 'brianhliou' },
       seatProfiles: { red: { handle: 'host' } },
     });
     chrome.renderActionStatus();
     await settle();
     chrome.renderActionStatus();
-    expect(refs.actionStatus.textContent).toContain('Waiting on Brian H. Liou');
+    expect(refs.actionStatus.textContent).toContain('Waiting on brianhliou');
     expect(refs.actionStatus.textContent).toContain(
-      'Brian H. Liou is a person, not a bot, and replies within 2 days.',
+      'brianhliou is a person, not a bot, and replies within 2 days.',
     );
   });
 
@@ -494,18 +494,16 @@ describe('tenant room chrome correspondence status (#1058)', () => {
         view: playingView({ status: { type: 'playing', turn: 'white' } }),
         timeControl: twoDays,
         abortDeadline: deadline(),
-        seatDisplayNames: { white: 'Brian H. Liou', red: 'Me' },
+        seatDisplayNames: { white: 'brianhliou', red: 'Me' },
         seatProfiles: { white: { handle: 'host' } },
       });
       chrome.renderActionStatus();
       await settle();
       chrome.renderActionStatus();
       chrome.renderGameControls();
-      expect(refs.actionStatus.querySelector('strong')?.textContent).toBe(
-        'Brian H. Liou moves first',
-      );
+      expect(refs.actionStatus.querySelector('strong')?.textContent).toBe('brianhliou moves first');
       expect(refs.actionStatus.textContent).toContain(
-        "Brian H. Liou is a person, not a bot. If you're away when it's your turn, we'll email you.",
+        "brianhliou is a person, not a bot. If you're away when it's your turn, we'll email you.",
       );
       expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
       expect(refs.gameControls.textContent).not.toContain('aborting');
@@ -517,7 +515,7 @@ describe('tenant room chrome correspondence status (#1058)', () => {
         view: playingView({ status: { type: 'playing', turn: 'white' } }),
         timeControl: twoDays,
         abortDeadline: deadline(),
-        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatDisplayNames: { white: 'Me', red: 'brianhliou' },
         seatProfiles: { red: { handle: 'host' } },
       });
       chrome.renderActionStatus();
@@ -526,7 +524,7 @@ describe('tenant room chrome correspondence status (#1058)', () => {
       chrome.renderGameControls();
       expect(refs.actionStatus.textContent).toContain('Your move');
       expect(refs.actionStatus.textContent).toContain(
-        'You have 2 days for each move. Brian H. Liou is a person, not a bot.',
+        'You have 2 days for each move. brianhliou is a person, not a bot.',
       );
       expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
     });
@@ -536,7 +534,7 @@ describe('tenant room chrome correspondence status (#1058)', () => {
       const { chrome, refs } = chromeHarness({
         view: playingView({ moveNumber: 2, status: { type: 'playing', turn: 'white' } }),
         timeControl: twoDays,
-        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatDisplayNames: { white: 'Me', red: 'brianhliou' },
         seatProfiles: { red: { handle: 'host' } },
       });
       chrome.renderActionStatus();

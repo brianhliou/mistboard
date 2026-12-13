@@ -6,6 +6,7 @@ import {
   anonymousHostStandingPreview,
   HOST_DAYS_PER_MOVE,
   HOST_MAX_ACTIVE_GAMES,
+  HOST_MAX_GAMES_PER_PLAYER,
   HOST_STANDING_SEEK_SPECS,
   type HostCounts,
   type HostDeps,
@@ -166,17 +167,18 @@ test('per-variant cap: an active game in one variant refuses only that variant a
 
 test('when every host variant is already active with the player, GET reports canPlay false', async () => {
   const { deps, calls } = harness({
-    counts: { total: 4, withPlayer: 2, activeSpecsWithPlayer: ['xiangqi', 'jieqi'] },
+    specIds: () => ['xiangqi'],
+    counts: { total: 4, withPlayer: 1, activeSpecsWithPlayer: ['xiangqi'] },
   });
   const info = await hostInfoResult(me, deps);
   assert.equal(info.body.canPlay, false);
   assert.equal(info.body.reason, 'host_spec_active');
-  assert.deepEqual(info.body.activeSpecsWithYou, ['xiangqi', 'jieqi']);
+  assert.deepEqual(info.body.activeSpecsWithYou, ['xiangqi']);
 
-  const refused = await hostChallengeResult(me, { gameSpecId: 'jieqi' }, deps);
+  const refused = await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, deps);
   assert.deepEqual(refused, {
     status: 409,
-    body: { error: 'host_spec_active', gameSpecId: 'jieqi' },
+    body: { error: 'host_spec_active', gameSpecId: 'xiangqi' },
   });
   assert.equal(calls.posts.length, 0);
 });
@@ -196,19 +198,49 @@ test('the host at thirty active games refuses everyone', async () => {
   assert.equal(calls.posts.length, 0);
 });
 
-test('one below the total cap with a free variant still plays even with 2+ games in other variants', async () => {
+test('one below the total cap with a free variant still plays with one game in another variant', async () => {
   const { deps } = harness({
     specIds: () => ['xiangqi', 'jieqi', 'banqi'],
     counts: {
       total: HOST_MAX_ACTIVE_GAMES - 1,
-      withPlayer: 2,
-      activeSpecsWithPlayer: ['jieqi', 'banqi'],
+      withPlayer: 1,
+      activeSpecsWithPlayer: ['jieqi'],
     },
   });
   const info = await hostInfoResult(me, deps);
   assert.equal(info.body.canPlay, true);
   assert.equal(info.body.reason, null);
   assert.equal((await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, deps)).status, 201);
+});
+
+test('per-player cap: two games with the host refuse a third in a free variant, everywhere', async () => {
+  const enabledSpecs = ['xiangqi', 'jieqi', 'banqi'];
+  const { deps, calls } = harness({
+    specIds: () => enabledSpecs,
+    counts: {
+      total: 4,
+      withPlayer: HOST_MAX_GAMES_PER_PLAYER,
+      activeSpecsWithPlayer: ['jieqi', 'banqi'],
+    },
+  });
+  assert.equal(HOST_MAX_GAMES_PER_PLAYER, 2);
+  const info = await hostInfoResult(me, deps);
+  assert.equal(info.body.canPlay, false);
+  assert.equal(info.body.reason, 'player_limit_reached');
+  assert.equal((info.body.limits as { perPlayer?: number }).perPlayer, 2);
+
+  const refused = await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, deps);
+  assert.deepEqual(refused, {
+    status: 409,
+    body: { error: 'player_limit_reached', limit: HOST_MAX_GAMES_PER_PLAYER },
+  });
+  assert.equal(calls.posts.length, 0);
+
+  // The standing seeks hide for that player and refuse the accept view.
+  assert.deepEqual(await listHostStandingSeeks(me, deps), []);
+  const view = await viewHostStandingSeekResult(me, 'xiangqi', deps);
+  assert.equal(view.body.canAccept, false);
+  assert.equal(view.body.hostPlayerLimit, true);
 });
 
 test('the host takes the side the player did not pick; random stays random', async () => {
@@ -362,7 +394,7 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
     preferredColor: 'random',
     rated: false,
     // The username, not the display name ('Brian'): decided 2026-12-13.
-    creatorName: 'brian',
+    creatorName: 'Brian',
     creatorHandle: 'brian',
     creatorUserId: 'u-brian',
     createdAt: now,
@@ -372,12 +404,12 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
   // Signed-in non-host viewer excludes specs already active against the host.
   const playerHarness = harness({
     specIds: () => enabledSpecs,
-    counts: { total: 4, withPlayer: 2, activeSpecsWithPlayer: ['xiangqi', 'dark-chess'] },
+    counts: { total: 4, withPlayer: 1, activeSpecsWithPlayer: ['dark-chess'] },
   });
   const playerSeeks = await listHostStandingSeeks(me, playerHarness.deps, now);
   assert.deepEqual(
     playerSeeks.map((s) => s.gameSpecId),
-    ['jieqi', 'go'],
+    ['xiangqi', 'jieqi', 'go'],
   );
 
   // Host self-view gets all enabled standing specs with creatorUserId === host.id.
@@ -409,7 +441,7 @@ test('viewHostStandingSeekResult & anonymousHostStandingPreview reflect eligibil
     preferredColor: 'random',
     rated: false,
     visibility: 'public',
-    challengerName: 'brian',
+    challengerName: 'Brian',
     challengerHandle: 'brian',
     isMine: false,
     isHostStanding: true,
@@ -430,7 +462,7 @@ test('viewHostStandingSeekResult & anonymousHostStandingPreview reflect eligibil
     preferredColor: 'random',
     visibility: 'public',
     rated: false,
-    challengerName: 'brian',
+    challengerName: 'Brian',
     challengerHandle: 'brian',
   });
 

@@ -4,7 +4,7 @@ import { t } from './i18n/catalog.js';
 import { buildLandingHostOpponent, landingHostRowVisible } from './landing-host-opponent.js';
 
 const INFO: HostInfo = {
-  host: { handle: 'brianhliou', displayName: 'Brian' },
+  host: { handle: 'brianhliou', displayName: 'brianhliou' },
   daysPerMove: 2,
   gameSpecIds: ['xiangqi', 'jieqi'],
   limits: { perVariant: 1, total: 15 },
@@ -74,7 +74,7 @@ describe('buildLandingHostOpponent', () => {
     row.setInfo(INFO);
     button('host').click();
     expect(row.hostPicked()).toBe(true);
-    expect(row.summary()).toBe('Brian H. Liou');
+    expect(row.summary()).toBe('brianhliou');
     expect(button('host').getAttribute('aria-checked')).toBe('true');
     expect(onChange).toHaveBeenCalled();
     button('anyone').click();
@@ -87,12 +87,12 @@ describe('buildLandingHostOpponent', () => {
       [
         'host_spec_active',
         'Active game in every variant',
-        t('correspondence.hostAllSpecsActive', { name: 'Brian H. Liou' }, 'en'),
+        t('correspondence.hostAllSpecsActive', { name: 'brianhliou' }, 'en'),
       ],
       [
         'host_full',
         'Full, try again in a few days',
-        t('correspondence.hostFull', { name: 'Brian H. Liou', limit: 15 }, 'en'),
+        t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
       ],
     ] as const) {
       const { row, button } = build();

@@ -1,6 +1,6 @@
 import type { FirstMoveOwedFailure } from './correspondence-first-move.js';
 import type { SeekPreferredColor } from './correspondence-model.js';
-import { variantDisplayLabel, variantNameKeyForSpecId } from './game-display.js';
+import { displayLiveName, variantDisplayLabel, variantNameKeyForSpecId } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 
@@ -23,13 +23,23 @@ export type HostInfo = {
   reason?: 'host_spec_active' | 'host_full' | 'player_limit_reached' | null;
 };
 
-// The offer is the author by name: every surface reads his full name and photo,
-// not whatever the host account's display name says.
 // The server's cap on the host's games at once (HOST_MAX_ACTIVE_GAMES in
 // correspondence-host-core.ts), for a refusal that arrives without its limit.
 export const HOST_MAX_ACTIVE_GAMES_FALLBACK = 30;
+// The same for one player's games with the host (HOST_MAX_GAMES_PER_PLAYER).
+export const HOST_MAX_GAMES_PER_PLAYER_FALLBACK = 2;
 
+// Two names (decided 2026-12-13). The host card's title and its Play button
+// talk about the author as a person and read HOST_NAME, as the news items and
+// the /play-brian page do. Everything that names his account as a player
+// (seek cards, seats, refusals, opponent labels) reads the account's name by
+// the rule every account follows: hostDisplayName.
 export const HOST_NAME = 'Brian H. Liou';
+
+/** The host account's name as a player: its display name, else its handle. */
+export function hostDisplayName(info: Pick<HostInfo, 'host'>): string {
+  return displayLiveName(info.host.displayName, info.host.handle);
+}
 export const HOST_PHOTO = '/brand/brian-h-liou.jpg';
 
 /** The host offer, or null while it is off (404) or unreachable. */
@@ -105,12 +115,12 @@ function hostVariantLabel(gameSpecId: string, locale: Locale): string {
 
 export function hostRefusalText(
   code: string | null | undefined,
-  info: Pick<HostInfo, 'limits'>,
+  info: Pick<HostInfo, 'limits' | 'host'>,
   limit: number | undefined,
   locale: Locale = currentLocale(),
   gameSpecId?: string,
 ): string {
-  const name = HOST_NAME;
+  const name = hostDisplayName(info);
   switch (code) {
     case 'host_spec_active':
       return gameSpecId

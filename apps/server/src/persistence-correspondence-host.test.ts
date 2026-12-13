@@ -1,7 +1,8 @@
 /**
  * Play the host & standing host seeks, end to end against Postgres:
  * - POST /api/correspondence/host starts a real casual 3-day game with the host.
- * - Caps: 1 active game per (player, gameSpecId) against the host, up to 30 total.
+ * - Caps: 1 active game per (player, gameSpecId) and 2 per player against the
+ *   host, up to 30 total.
  * - countHostCorrespondenceGames reports total, withPlayer, and activeSpecsWithPlayer.
  * - GET /api/correspondence/seeks pins standing host seeks before user seeks,
  *   filtering out active specs per player and marking isMine for the host.
@@ -114,18 +115,19 @@ definePersistenceTests('correspondence host', () => {
     assert.equal(owed.json.error, 'first_move_owed');
     await passTurnToHost(ann, host);
 
-    // Once she moves, she can play Jieqi AND Banqi simultaneously (no 2-games-total cap).
+    // Once she moves, she can start Jieqi beside Xiangqi.
     const second = await callHostRoute('POST', annCookie, { gameSpecId: JIEQI_SPEC_ID });
     assert.equal(second.status, 201, JSON.stringify(second.json));
     await passTurnToHost(ann, host);
+    // A third game in a free variant is refused by the per-player cap of two.
     const third = await callHostRoute('POST', annCookie, { gameSpecId: BANQI_SPEC_ID });
-    assert.equal(third.status, 201, JSON.stringify(third.json));
-    await passTurnToHost(ann, host);
+    assert.equal(third.status, 409, JSON.stringify(third.json));
+    assert.deepEqual(third.json, { error: 'player_limit_reached', limit: 2 });
 
     assert.deepEqual(await countHostCorrespondenceGames(host, ann), {
-      total: 3,
-      withPlayer: 3,
-      activeSpecsWithPlayer: [BANQI_SPEC_ID, JIEQI_SPEC_ID, XIANGQI_SPEC_ID],
+      total: 2,
+      withPlayer: 2,
+      activeSpecsWithPlayer: [JIEQI_SPEC_ID, XIANGQI_SPEC_ID],
     });
 
     // Bo posts a normal public seek; standing host seeks are pinned FIRST, user seeks AFTER.
@@ -157,21 +159,27 @@ definePersistenceTests('correspondence host', () => {
       guestStanding.map((s) => s.id),
       standingSpecs.map((id) => hostStandingSeekId(id as typeof XIANGQI_SPEC_ID)),
     );
-    // The standing seeks carry the host's username, never his display name.
-    assert.ok(guestStanding.every((s) => s.creatorName === 'ch-host'));
+    // The standing seeks name the host's account like any player's
+    // (display name, else handle).
+    assert.ok(guestStanding.every((s) => s.creatorName === 'Host'));
     assert.equal(guestSeeks[standingCount]?.id, userSeekId);
     assert.equal(guestSeeks[standingCount]?.isHostStanding, undefined);
     assert.equal(guestSeeks.length, standingCount + 1);
 
-    // Ann's open seeks exclude the Xiangqi and Jieqi standing seeks she is already playing.
+    // Ann is at the per-player cap, so she sees no standing host seek at all.
     const annBoard = await callSeekRoute('GET', '/api/correspondence/seeks', annCookie);
     assert.equal(annBoard.status, 200);
     const annStandingIds = (annBoard.json.seeks as Array<Record<string, unknown>>)
       .filter((s) => s.isHostStanding === true)
       .map((s) => s.gameSpecId);
-    assert.ok(!annStandingIds.includes(XIANGQI_SPEC_ID));
-    assert.ok(!annStandingIds.includes(JIEQI_SPEC_ID));
-    assert.ok(!annStandingIds.includes(BANQI_SPEC_ID));
+    assert.deepEqual(annStandingIds, []);
+    const annView = await callSeekRoute(
+      'GET',
+      `/api/correspondence/seeks/${encodeURIComponent(hostStandingSeekId(JIEQI_SPEC_ID))}`,
+      annCookie,
+    );
+    assert.equal(annView.json.canAccept, false);
+    assert.equal(annView.json.challengerName, 'Host');
 
     // Host himself sees his own standing seeks with isMine: true and isHostStanding: true.
     const hostBoard = await callSeekRoute('GET', '/api/correspondence/seeks', hostCookie);
@@ -203,7 +211,7 @@ definePersistenceTests('correspondence host', () => {
     assert.equal(typeof boAccept.json.roomId, 'string');
     assert.equal(typeof boAccept.json.url, 'string');
     assert.deepEqual(await countHostCorrespondenceGames(host, bo), {
-      total: 4,
+      total: 3,
       withPlayer: 1,
       activeSpecsWithPlayer: [JIEQI_SPEC_ID],
     });

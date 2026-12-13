@@ -44,9 +44,9 @@ import { targetedChallengeRequestBody } from './challenge-model.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import {
   fetchHostInfo,
-  HOST_NAME,
   type HostInfo,
   hostAvailableSpecIds,
+  hostDisplayName,
   hostOfferedSpecIds,
   startHostGame,
 } from './correspondence-host.js';
@@ -2208,6 +2208,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       offeredSpecIds: hostOfferedSpecs(),
     });
   const hostActive = () => hostRowVisible() && hostOpponent.hostPicked();
+  // The opponent picked, by his account name like any player's.
+  const hostOpponentName = (): string => {
+    const info = hostOpponent.info();
+    return info ? hostDisplayName(info) : '';
+  };
 
   // Opponent leads the setup. Each mode renders a
   // different section set, so switching closes this dialog and reopens it in
@@ -3170,7 +3175,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     challengePlayer.section.hidden = !challengeOffered();
     if (!startButton.hasAttribute('aria-busy')) {
       startButton.textContent = hostActive()
-        ? t('correspondence.hostPlay', { name: HOST_NAME }, locale)
+        ? t('correspondence.hostPlay', { name: hostOpponentName() }, locale)
         : challengePlayer.choosingPlayer() && challengePlayer.selectedHandle()
           ? t('setup.sendChallengeTo', { handle: challengePlayer.selectedHandle()! }, locale)
           : playLabel;
