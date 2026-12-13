@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, analysisVariantFromPath } from './analysis-catalog.js';
-import { buildVariantPicker, mountAnalysisPage } from './analysis-page.js';
+import {
+  buildVariantPicker,
+  mountAnalysisPage,
+  pickerColumnMove,
+  pickerRowsPerColumn,
+} from './analysis-page.js';
 import { setResolvedAdmin, writeAdminHint } from './signed-in-state.js';
 import { variantPublicSurfaceEnabled } from './variant-public-surfaces.js';
 
@@ -431,10 +436,61 @@ describe('analysis variant dropdown', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('the analysis list fills two columns top to bottom; the editor list keeps one', () => {
+    const { picker, list, rows } = mountPicker('xiangqi');
+    expect(picker.classList.contains('analysis-variant-picker--columns')).toBe(true);
+    expect(list.style.getPropertyValue('--picker-rows')).toBe(String(Math.ceil(rows.length / 2)));
+    const editor = buildVariantPicker('xiangqi', '/editor');
+    expect(editor.classList.contains('analysis-variant-picker--columns')).toBe(false);
+  });
+
+  it('ArrowRight and ArrowLeft cross columns in the two-column list', () => {
+    const { button, rows } = mountPicker('xiangqi');
+    const perColumn = Math.ceil(rows.length / 2);
+    button.click();
+    expect(document.activeElement).toBe(rows[0]);
+    expect(key(rows[0]!, 'ArrowRight').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(rows[perColumn]);
+    key(rows[perColumn]!, 'ArrowRight');
+    expect(document.activeElement).toBe(rows[perColumn]);
+    key(rows[perColumn]!, 'ArrowLeft');
+    expect(document.activeElement).toBe(rows[0]);
+    key(rows[0]!, 'ArrowLeft');
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it('the editor list ignores ArrowRight', () => {
+    const editor = buildVariantPicker('xiangqi', '/editor');
+    document.body.append(editor);
+    const rows = [...editor.querySelectorAll<HTMLAnchorElement>('[role="option"]')];
+    editor.querySelector<HTMLButtonElement>('.analysis-variant-picker__button')!.click();
+    key(rows[0]!, 'ArrowRight');
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
   it('hovering a row moves the one highlight to it', () => {
     const { button, rows } = mountPicker('xiangqi');
     button.click();
     rows[2]!.dispatchEvent(new Event('pointermove', { bubbles: true }));
     expect(document.activeElement).toBe(rows[2]);
+  });
+});
+
+describe('picker column layout', () => {
+  it('splits the rows over the columns, the first column the longer', () => {
+    expect(pickerRowsPerColumn(13, 2)).toBe(7);
+    expect(pickerRowsPerColumn(16, 2)).toBe(8);
+    expect(pickerRowsPerColumn(12, 1)).toBe(12);
+    expect(pickerRowsPerColumn(0, 2)).toBe(1);
+  });
+
+  it('moves to the same row of the next column, clamped into a short last column', () => {
+    // 13 rows in two columns: 0-6 and 7-12.
+    expect(pickerColumnMove(2, 'right', 13, 7)).toBe(9);
+    expect(pickerColumnMove(6, 'right', 13, 7)).toBe(12);
+    expect(pickerColumnMove(9, 'right', 13, 7)).toBe(9);
+    expect(pickerColumnMove(9, 'left', 13, 7)).toBe(2);
+    expect(pickerColumnMove(2, 'left', 13, 7)).toBe(2);
+    expect(pickerColumnMove(-1, 'right', 13, 7)).toBe(-1);
   });
 });

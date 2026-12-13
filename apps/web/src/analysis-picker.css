@@ -116,13 +116,42 @@
   color: var(--site-accent-strong, var(--site-accent));
 }
 
+/* Two columns (the /analysis list): wider than the rail, over the dimmed
+   board, filled top to bottom then left to right so the catalog order still
+   reads down each column; rows 36px. Thirteen boards are seven rows, about
+   270px, so the list never needs its own scroll on a laptop screen; the
+   max-height above stays only as the last resort. */
+.analysis-variant-picker--columns .analysis-variant-picker__list:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--picker-rows, 7), auto);
+  grid-auto-flow: column;
+  column-gap: 4px;
+  width: max(100%, min(480px, calc(100vw - 48px)));
+  right: auto;
+}
+.analysis-variant-picker--columns.analysis-variant-picker--align-end
+  .analysis-variant-picker__list:not([hidden]) {
+  left: auto;
+  right: 0;
+}
+.analysis-variant-picker--columns .analysis-variant-picker__option {
+  min-height: 36px;
+  padding: 4px 10px;
+}
+.analysis-variant-picker--columns .analysis-variant-picker__option span:last-child {
+  min-width: 0;
+  line-height: 1.2;
+}
+
 /* Touch floor: 44px rows, and 16px text so iOS does not zoom. */
 @media (pointer: coarse) {
   .analysis-variant-picker__button {
     min-height: 44px;
     font-size: 16px;
   }
-  .analysis-variant-picker__option {
+  .analysis-variant-picker__option,
+  .analysis-variant-picker--columns .analysis-variant-picker__option {
     min-height: 44px;
     font-size: 16px;
   }
@@ -140,6 +169,16 @@
     border-radius: 14px 14px 0 0;
     border-bottom: none;
     padding: 8px 8px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .analysis-variant-picker--columns .analysis-variant-picker__list:not([hidden]) {
+    right: 0;
+    width: auto;
+  }
+  /* Two columns of a phone's width: a long name wraps to a second line
+     inside its 44px row instead of widening the sheet. */
+  .analysis-variant-picker--columns .analysis-variant-picker__option {
+    gap: 8px;
+    padding: 4px 8px;
   }
 }
 
