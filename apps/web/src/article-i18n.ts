@@ -36,6 +36,8 @@ export const ARTICLE_LANG_PREFIX: Record<ArticleLang, string> = {
 // contract. A partial dictionary may exist while work is in progress, but it
 // is never a promise that the public article is localized.
 export const TRANSLATED_ARTICLE_SLUGS = [
+  // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
+  'xiangqi-online',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
   'is-jungle-a-draw',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.

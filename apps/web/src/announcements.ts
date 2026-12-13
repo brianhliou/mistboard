@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-16',
+    kind: 'article',
+    headline: 'A guide to playing xiangqi free on Mistboard.',
+    body: 'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.',
+    href: '/blog/xiangqi-online',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-12-12',
     kind: 'release',
     headline: 'Go 9x9 is open to everyone.',

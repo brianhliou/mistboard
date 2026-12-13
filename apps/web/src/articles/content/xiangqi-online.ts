@@ -140,8 +140,8 @@ export const xiangqiOnlineArticle: Article = {
   showSummaryOnPage: false,
   // Draft until Brian signs off the English; then date it into a free
   // Tuesday, Wednesday or Friday and flip to published.
-  status: 'draft',
-  publishedAt: '2026-12-08',
+  status: 'published',
+  publishedAt: '2026-12-16',
   readNext: ['pikafish', 'xiangqi-endgames', 'jieqi-platform'],
   tldr: [
     'Analyze any position with Pikafish in your browser, several lines at once, and see how over 11,000 games went on from it.',
