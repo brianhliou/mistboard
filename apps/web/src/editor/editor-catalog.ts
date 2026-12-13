@@ -11,8 +11,8 @@
 // on the analysis board with NO editor until EditorModel grew a field that
 // could hold a duck (`duck?: EditorDuckExtras`, editor-model.ts). The list is
 // the thing that moved; nothing else had to. Fanfanqi and Gomoku joined it with
-// #1372. Xiangqi Mahjong (a hand, not a board) and Chinese Checkers (its
-// analysis board takes no position yet) are on the analysis board and off this
+// #1372, Chinese Checkers once its analysis board took a ?fen= position.
+// Xiangqi Mahjong (a hand, not a board) is on the analysis board and off this
 // list, exactly as duck-xiangqi was.
 //
 // The list is the type. EDITOR_VARIANT_IDS is `as const satisfies readonly
@@ -50,6 +50,8 @@ export const EDITOR_VARIANT_IDS = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
+  'go',
   'gomoku',
   // Retired 2026-10-11: at the tail, matching the analysis catalog.
   'fortress-xiangqi',

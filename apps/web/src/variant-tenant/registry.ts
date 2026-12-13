@@ -550,9 +550,11 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     // (?play=lobby) or a named challenge, behind
     // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
     // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
-    // A finished game opens its review at /chinese-checkers/game/:id (no engine,
-    // no grades). Its watch replay draws /watch, the homepage viewer, the
-    // /games cards, the correspondence inbox and game embeds; the server lists
+    // A finished game opens its review at /chinese-checkers/game/:id: the stored
+    // server analysis grades each move and draws the advantage chart, and the
+    // review saves to a study. Its watch replay draws /watch, the homepage viewer,
+    // the /games cards, the correspondence inbox and game embeds (which carry the
+    // same move marks); the server lists
     // its channel only once the spec is public. The play menus offer it only
     // while the build flag is on.
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,

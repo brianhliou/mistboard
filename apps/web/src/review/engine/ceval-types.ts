@@ -22,6 +22,8 @@ export type CevalVariant =
   | 'gomoku'
   // Chinese checkers' own alpha-beta search in a Web Worker (#1232).
   | 'chinesecheckers'
+  // Go's own Monte Carlo search (the Go bot's) in a Web Worker.
+  | 'go'
   | 'banqi'
   | 'jungleflip'
   | 'jungle'
@@ -89,10 +91,10 @@ export function uciGoCommand(req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'se
   return `go depth ${depthForEffort(req.effort)}`;
 }
 
-/** Rapfi's and Chinese checkers' synchronous worker searches use bounded
- *  node budgets, never infinite. */
+/** Rapfi's, Chinese checkers' and Go's synchronous worker searches use bounded
+ *  node or playout budgets, never infinite. */
 export function cevalSupportsInfinite(variant: CevalVariant): boolean {
-  return variant !== 'gomoku' && variant !== 'chinesecheckers';
+  return variant !== 'gomoku' && variant !== 'chinesecheckers' && variant !== 'go';
 }
 
 export interface CevalLine {

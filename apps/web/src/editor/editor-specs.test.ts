@@ -1,7 +1,14 @@
-import { normalizeStartFen } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_HOLE_COUNT,
+  CHINESE_CHECKERS_HOLES,
+  chineseCheckersPosition,
+  createChineseCheckersGame,
+  normalizeStartFen,
+} from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { EDITOR_VARIANT_IDS } from './editor-catalog.js';
 import { enPassantCandidates } from './editor-chess.js';
+import { fullSetLimit, overFullSet } from './editor-deal.js';
 import {
   cloneModel,
   DUCK_SUBJECT,
@@ -68,7 +75,9 @@ describe('editor specs', () => {
         captured: new Map(),
       };
       const fen = spec.toFen(model);
-      expect(fen.startsWith(String(spec.grammar.files))).toBe(true);
+      // A board with its own point list (Chinese checkers' diamond) opens on
+      // its first row's width, not the grid's.
+      if (!spec.squares) expect(fen.startsWith(String(spec.grammar.files))).toBe(true);
       if (KERNEL_PARSED.has(id)) {
         // Writable but not readable back, and deliberately so: the editor spells
         // an empty board (Clear board has to produce something) while the kernel
@@ -181,6 +190,132 @@ describe('editor specs', () => {
     for (const file of 'abcde')
       model.board.set(`${file}3`, { faceDown: false, color: 'black', role: 'stone' });
     expect(normalizeStartFen('gomoku', spec.toFen(model)).ok).toBe(false);
+  });
+
+  describe('chinese-checkers', () => {
+    const spec = EDITOR_SPECS['chinese-checkers'];
+    const piece = (color: 'red' | 'blue') => ({ faceDown: false, color, role: 'piece' }) as const;
+
+    it('starts from the kernel start, spelled the kernel way, with Red to move', () => {
+      const game = createChineseCheckersGame();
+      expect(spec.toFen(spec.start())).toBe(chineseCheckersPosition(game));
+      expect(spec.toFen(spec.start())).toBe('B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R r');
+      expect(spec.start().turn).toBe('red');
+      expect(spec.start().board.size).toBe(20);
+    });
+
+    it('offers exactly the 49 holes as squares, every one with a centre on the board', () => {
+      expect(spec.squares).toHaveLength(CHINESE_CHECKERS_HOLE_COUNT);
+      expect(new Set(spec.squares)).toEqual(new Set(CHINESE_CHECKERS_HOLES.map((h) => h.name)));
+      const box = spec.geometry.viewBox(false);
+      for (const square of spec.squares ?? []) {
+        const { x, y } = spec.geometry.center(square, false);
+        expect(x).toBeGreaterThan(box.minX);
+        expect(x).toBeLessThan(box.minX + box.width);
+        expect(y).toBeGreaterThan(box.minY);
+        expect(y).toBeLessThan(box.minY + box.height);
+      }
+      // Holes are named on the hex axes, so the diamond's south corner is g1
+      // and a1, a grid corner, is not a point.
+      expect(spec.squares).toContain('g1');
+      expect(spec.squares).not.toContain('a1');
+    });
+
+    it('writes an empty board as runs of empty holes, and reads Blue to move', () => {
+      const empty = spec.toFen({ ...spec.start(), board: new Map() });
+      expect(empty).toBe('1/2/3/4/5/6/7/6/5/4/3/2/1 r');
+      const model = spec.start();
+      model.turn = 'blue';
+      const fen = spec.toFen(model);
+      expect(fen.endsWith(' b')).toBe(true);
+      expect(spec.fromFen(fen)?.turn).toBe('blue');
+    });
+
+    it('reads any piece count leniently and leaves the count to the kernel', () => {
+      const model = spec.start();
+      // An eleventh Red piece in the middle: readable, refused by the game.
+      model.board.set('d7', piece('red'));
+      const fen = spec.toFen(model);
+      expect(spec.fromFen(fen)?.board.size).toBe(21);
+      const result = normalizeStartFen('chinese-checkers', fen);
+      expect(result.ok).toBe(false);
+      // An empty side is refused too.
+      const lonely = spec.toFen({ ...spec.start(), board: new Map([['d7', piece('red')]]) });
+      expect(normalizeStartFen('chinese-checkers', lonely).ok).toBe(false);
+    });
+
+    it('accepts an endgame the kernel accepts, spelled the same', () => {
+      const model = spec.toFen({
+        ...spec.start(),
+        board: new Map([
+          ['d7', piece('red')],
+          ['e8', piece('red')],
+          ['c5', piece('blue')],
+        ]),
+      });
+      const result = normalizeStartFen('chinese-checkers', model);
+      expect(result).toEqual({ ok: true, fen: model });
+    });
+
+    it('rejects a rank that runs past its row, and letters the game does not use', () => {
+      expect(spec.fromFen('B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/RR r')).toBeNull();
+      expect(spec.fromFen('B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/X r')).toBeNull();
+      expect(spec.fromFen('B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR r')).toBeNull();
+    });
+
+    it('caps each side at ten pieces in the palette', () => {
+      const model = spec.start();
+      expect(fullSetLimit(model, spec, { color: 'red', role: 'piece' })).toEqual({
+        identity: { color: 'red', role: 'piece' },
+        count: 10,
+        max: 10,
+      });
+      model.board.delete('g1');
+      expect(fullSetLimit(model, spec, { color: 'red', role: 'piece' })).toBeNull();
+      model.board.set('g1', piece('red'));
+      model.board.set('d7', piece('red'));
+      expect(overFullSet(model, spec)).toEqual({
+        identity: { color: 'red', role: 'piece' },
+        count: 11,
+        max: 10,
+      });
+    });
+  });
+
+  it('go: the start is an empty 9x9 with Black to play, and stones round-trip on Go points', () => {
+    const spec = EDITOR_SPECS.go;
+    const empty = Array.from({ length: 9 }, () => '9').join('/');
+    expect(spec.toFen(spec.start())).toBe(`${empty} b 0 0,0 7`);
+    const model = spec.start();
+    model.board.set('e5', { faceDown: false, color: 'black', role: 'stone' });
+    // Go names its columns A to J without I, so the right edge is j.
+    model.board.set('j9', { faceDown: false, color: 'white', role: 'stone' });
+    model.board.set('a1', { faceDown: false, color: 'black', role: 'stone' });
+    model.turn = 'white';
+    const fen = spec.toFen(model);
+    expect(fen).toBe('8W/9/9/9/4B4/9/9/9/B8 w 0 0,0 7');
+    expect(normalizeStartFen('go', fen)).toEqual({ ok: true, fen });
+    expect(boardEntries(spec.fromFen(fen)!.board)).toEqual(boardEntries(model.board));
+    expect(spec.fromFen(fen)!.turn).toBe('white');
+  });
+
+  it('go: the editor can draw a stone with no liberties; the game refuses it', () => {
+    const spec = EDITOR_SPECS.go;
+    const model = spec.start();
+    model.board.set('a1', { faceDown: false, color: 'white', role: 'stone' });
+    model.board.set('a2', { faceDown: false, color: 'black', role: 'stone' });
+    model.board.set('b1', { faceDown: false, color: 'black', role: 'stone' });
+    const fen = spec.toFen(model);
+    // Any point takes a stone: the position as a whole is judged on load.
+    expect(
+      spec.placementProblem('a1', { faceDown: false, color: 'white', role: 'stone' }, model),
+    ).toBeNull();
+    const result = normalizeStartFen('go', fen);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('no liberties');
+    // A malformed placement does not load at all.
+    expect(spec.fromFen('9/9/9 b')).toBeNull();
+    expect(spec.fromFen('9/9/9/9/9/9/9/9/X8 b')).toBeNull();
   });
 
   it('fortress-xiangqi: a pocket on the placement field is dropped, not rejected', () => {

@@ -17,6 +17,7 @@ import {
   identityOptions,
   isDealStart,
   nameIdentity,
+  offFixedSet,
   overFullSet,
   reshuffled,
   seededRng,
@@ -358,5 +359,25 @@ describe('editor full set', () => {
     const model = dealt('jieqi');
     setIdentity(model, 'e1', RED_CANNON);
     expect(model.board.get('e1')).toMatchObject({ faceDown: false, role: 'general' });
+  });
+
+  it('offFixedSet holds only a fixed set to its exact count, over or under', () => {
+    const cc = EDITOR_SPECS['chinese-checkers'];
+    expect(offFixedSet(cc.start(), cc)).toBeNull();
+    const short = cc.start();
+    short.board.delete('g1');
+    expect(offFixedSet(short, cc)).toEqual({
+      identity: { color: 'red', role: 'piece' },
+      count: 9,
+      max: 10,
+    });
+    const over = cc.start();
+    over.board.set('d7', { faceDown: false, color: 'blue', role: 'piece' });
+    expect(offFixedSet(over, cc)?.count).toBe(11);
+    // Every other variant is free to hold less than its set.
+    const go = EDITOR_SPECS.go;
+    expect(offFixedSet({ ...go.start(), board: new Map() }, go)).toBeNull();
+    const xiangqi = EDITOR_SPECS.xiangqi;
+    expect(offFixedSet({ ...xiangqi.start(), board: new Map() }, xiangqi)).toBeNull();
   });
 });

@@ -90,6 +90,16 @@
   cursor: grab;
 }
 
+/* A fixed set (Chinese checkers) marks the held piece's hole, a circle, and
+   every empty hole takes the piece while one is held. */
+.editor-board__hits[data-fixed-set] .editor-square.is-selected {
+  border-radius: 50%;
+}
+
+.editor-board__hits[data-fixed-set="holding"] .editor-square:not(.has-piece) {
+  cursor: pointer;
+}
+
 .editor-board__hits[data-brush="delete"] .editor-square.has-piece,
 .editor-board__hits[data-brush="delete"] .editor-square.has-duck {
   cursor: cell;
@@ -390,6 +400,13 @@
   color: var(--site-muted);
 }
 
+.editor-card__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--site-muted);
+}
+
 .editor-segmented {
   display: flex;
   flex-wrap: wrap;
@@ -648,6 +665,10 @@
   }
   .editor-board .board-resize-grip {
     display: none;
+  }
+  .editor-fixed-hint {
+    order: 2;
+    flex: none;
   }
   .editor-palette-strip {
     order: 2;

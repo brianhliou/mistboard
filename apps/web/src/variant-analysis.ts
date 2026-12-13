@@ -44,6 +44,7 @@ import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
+import { goOffered } from './go-access.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -323,12 +324,14 @@ export async function mountVariantAnalysisPage(
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
   // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
-  // hand. Chinese Checkers's board is behind chineseCheckersEnabled().
+  // hand. Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
+  // behind goOffered(), its kill switch.
   if (
     (id === 'gomoku' && !gomokuOffered()) ||
     (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
     (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) ||
-    (id === 'chinese-checkers' && !chineseCheckersEnabled())
+    (id === 'chinese-checkers' && !chineseCheckersEnabled()) ||
+    (id === 'go' && !goOffered())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
@@ -472,19 +475,37 @@ export async function mountVariantAnalysisPage(
       return;
     }
     case 'chinese-checkers': {
-      // The analysis board (#1232): the start position (the one setup; no
-      // ?fen= yet), both sides moved by hand, the search in a worker.
+      // The analysis board (#1232): the start position, or a ?fen= position
+      // (the kernel position string the board editor writes), both sides
+      // moved by hand, the search in a worker.
       const [
-        { mountChineseCheckersReview },
+        { chineseCheckersReviewPosition, mountChineseCheckersReview },
         { makeChineseCheckersTreeAdapter },
-        { CHINESE_CHECKERS_DEFAULT_RULES },
+        { CHINESE_CHECKERS_DEFAULT_RULES, chineseCheckersRoomStateFromPosition },
       ] = await Promise.all([
         import('./review/chinese-checkers-review.js'),
         import('./review/chinese-checkers-tree-adapter.js'),
         import('@mistboard/game'),
       ]);
-      // Today's rules, the starting-corner deadline included.
+      // Today's rules, the starting-corner deadline included. A set-up
+      // position is move 1 for both sides (the string carries no ply), so
+      // the deadline counts from it, as in a study chapter.
       const codec = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
+      const custom = fenParam
+        ? chineseCheckersRoomStateFromPosition(
+            ANALYSIS_GAME_ID,
+            fenParam,
+            CHINESE_CHECKERS_DEFAULT_RULES,
+          )
+        : null;
+      const customFen = custom ? chineseCheckersReviewPosition(custom) : null;
+      if (customFen) pinFenInUrl(fenParam, customFen);
+      else if (fenParam) {
+        // An unreadable position opens the start, so the link stops naming it.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('fen');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
       mountChineseCheckersReview(root, {
         ...base,
@@ -493,9 +514,47 @@ export async function mountVariantAnalysisPage(
         title,
         ariaLabel: title,
         boardAriaLabel: t('live.chineseCheckersBoard'),
-        summary: t('analysis.playAMove'),
-        moves: movesFromParam(movesParam, codec, codec.initialTruth()),
+        summary: custom ? summaryFor(true) : t('analysis.playAMove'),
+        root: custom && customFen ? { truth: custom, fen: customFen } : undefined,
+        moves: movesFromParam(movesParam, codec, custom ?? codec.initialTruth()),
         onLineChange: syncLineToUrl(codec),
+        // A won position keeps its board and side to move; the editor opens
+        // it and says why it cannot be analysed.
+        boardEditorHref: (node) => editorHref(id, chineseCheckersReviewPosition(node)),
+      });
+      return;
+    }
+    case 'go': {
+      // The analysis board (#1231): an empty 9x9 or a ?fen= position (the
+      // kernel's position string, as the editor and "Analyse from here" write
+      // it), both sides moved by hand, the Go bot's own search in a worker.
+      const [
+        { goPlayablePosition, mountGoReview },
+        { makeGoTreeAdapter },
+        { goPosition, parseGoPosition },
+      ] = await Promise.all([
+        import('./review/go-review.js'),
+        import('./review/go-tree-adapter.js'),
+        import('@mistboard/game'),
+      ]);
+      const parsed = fenParam ? parseGoPosition(fenParam) : null;
+      // A position both players passed in opens ready to play on.
+      const start = parsed?.ok ? goPlayablePosition(parsed.state) : undefined;
+      const codec = makeGoTreeAdapter(start);
+      const rootTruth = codec.initialTruth();
+      const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
+      mountGoReview(root, {
+        ...base,
+        analysisBoard: true,
+        title,
+        ariaLabel: title,
+        boardAriaLabel: t('live.goBoard'),
+        summary: summaryFor(start !== undefined),
+        root: start ? { truth: start, fen: goPosition(start) } : undefined,
+        moves: movesFromParam(movesParam, codec, rootTruth),
+        importPanel: makeImportPanel(id, codec, rootTruth),
+        onLineChange: syncLineToUrl(codec),
+        boardEditorHref: (truth) => editorHref(id, goPosition(goPlayablePosition(truth))),
       });
       return;
     }

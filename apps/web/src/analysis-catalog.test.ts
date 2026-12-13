@@ -60,6 +60,7 @@ describe('analysis catalog', () => {
       'jungle',
       'jungle-flip',
       'chinese-checkers',
+      'go',
       'gomoku',
     ]);
     for (const id of LOCALIZED_ANALYSIS_VARIANT_IDS) {

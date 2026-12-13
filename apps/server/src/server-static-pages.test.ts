@@ -1880,6 +1880,7 @@ test('every launched analysis board serves all three locales with its Chinese na
     'dark-chess': ['迷雾国际象棋', '迷霧西洋棋'],
     jungle: ['斗兽棋', '鬥獸棋'],
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
+    go: ['围棋', '圍棋'],
     gomoku: ['五子棋', '五子棋'],
     'chinese-checkers': ['中国跳棋', '中國跳棋'],
   };
@@ -2013,7 +2014,9 @@ test('every launched board editor serves all three locales with its Chinese name
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
     'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
     'ffq-banqi': ['翻翻棋', '翻翻棋'],
+    go: ['围棋', '圍棋'],
     gomoku: ['五子棋', '五子棋'],
+    'chinese-checkers': ['中国跳棋', '中國跳棋'],
   };
   const others = LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
@@ -2096,7 +2099,7 @@ test('a zh xiangqi board keeps its FEN card, and only launched boards have zh bo
     '/zh-hant/analysis/atomic-xiangqi',
     '/zh-hans/analysis/chess960',
     '/zh-hant/editor/fortress-xiangqi',
-    '/zh-hans/editor/chinese-checkers',
+    '/zh-hans/editor/xiangqi-mahjong',
     '/zh-hans/analysis',
     '/zh-hans/editor',
   ]) {

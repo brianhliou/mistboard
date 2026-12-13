@@ -13,9 +13,12 @@ export const EN_EDITOR = {
   'editor.duck': 'Duck',
   'editor.sideToMove': 'Side to move',
   'editor.opening': 'Opening (no ink bound)',
+  'editor.ccDeadlineNote':
+    'Moves count from 1 in this position, so each side has 50 moves to clear its starting corner.',
   'editor.colorRed': 'Red',
   'editor.colorBlack': 'Black',
   'editor.colorWhite': 'White',
+  'editor.colorBlue': 'Blue',
   'editor.startPosition': 'Start position',
   'editor.clearBoard': 'Clear board',
   'editor.flipBoard': 'Flip board',
@@ -43,6 +46,7 @@ export const EN_EDITOR = {
   'editor.mode': 'Editing mode',
   'editor.modeDeal': 'Starting deal',
   'editor.modeFree': 'Free edit',
+  'editor.fixedSetHint': 'Drag a piece to any empty hole, or tap the piece and then the hole.',
   'editor.dealHint': 'Drag one hidden piece onto another to swap them.',
   'editor.dealConfirm': 'Starting deal replaces this position with a new full deal.',
   'editor.dealConfirmYes': 'Replace',
@@ -61,6 +65,7 @@ export const EN_EDITOR = {
   'editor.pieceOnDuck': 'A piece cannot stand on the duck.',
   'editor.fullSetOne': '{piece}: the only one in the set is already face up.',
   'editor.fullSetMany': '{piece}: all {max} in the set are already face up.',
+  'editor.fullSetPlaced': '{piece}: all {max} are already on the board.',
   'editor.fenOverFullSet': '{piece}: the set has {max}, this FEN has {count}.',
   'editor.shuffleDeal': 'Reshuffle',
   'editor.shuffleDealHint': 'Mix the face-down pieces again',
@@ -86,8 +91,8 @@ export const EN_EDITOR = {
   'editor.role.bishop': 'Bishop',
   'editor.role.knight': 'Knight',
   'editor.role.pawn': 'Pawn',
-  'editor.role.stone': 'Stone',
-  'editor.role.piece': 'Piece',
+  'editor.role.stone': 'stone',
+  'editor.role.piece': 'piece',
 } as const;
 
 export type EditorI18nKey = keyof typeof EN_EDITOR;

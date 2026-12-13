@@ -71,6 +71,7 @@ const BOARD_FACTS: Readonly<Record<string, BoardFacts>> = {
     engine: true,
     imports: 'fen',
   },
+  go: { 'zh-hans': '围棋', 'zh-hant': '圍棋', engine: true, imports: 'fen' },
   gomoku: { 'zh-hans': '五子棋', 'zh-hant': '五子棋', engine: true, imports: 'game-record' },
   'chinese-checkers': {
     'zh-hans': '中国跳棋',
@@ -177,12 +178,17 @@ export function unreleasedAnalysisBoardRouteMeta(
   return analysisBoardRouteMeta([match[1]])[pathname];
 }
 
+/** Editors whose men are stones, not pieces. */
+const STONE_EDITORS = new Set(['go', 'gomoku']);
+
 function editorEnglishCopy(slug: string): { title: string; description: string } {
   const label = maybeGameSpecForId(slug)?.publicName;
   if (!label) throw new Error(`board editor ${slug} is not a game spec`);
   return {
     title: `${label} Board Editor | Mistboard`,
-    description: `Set up any ${label} position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free ${label} analysis board.`,
+    description: STONE_EDITORS.has(slug)
+      ? `Set up any ${label} position by hand: place black and white stones, choose the side to move, copy its position, and send it to the free ${label} analysis board.`
+      : `Set up any ${label} position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free ${label} analysis board.`,
   };
 }
 

@@ -53,9 +53,12 @@ const VARIANT_KEYS: Record<string, CopyKey> = {
   'atomic-xiangqi': 'variant.atomicXiangqi.name',
   chess: 'variant.chess.name',
   gomoku: 'variant.gomoku.name',
+  go: 'variant.go.name',
   'chinese-checkers': 'variant.chineseCheckers.name',
   'xiangqi-mahjong': 'variant.xiangqiMahjong.name',
   'three-kingdoms-banqi': 'variant.threeKingdomsBanqi.name',
+  'ffq-banqi': 'variant.ffqBanqi.name',
+  mahjong: 'variant.mahjong.name',
 };
 export function dataVariantName(variant: string, locale: BoardLocale): string {
   const key = VARIANT_KEYS[variant];

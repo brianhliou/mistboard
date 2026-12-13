@@ -24,6 +24,8 @@ beforeEach(() => {
   // Fanfanqi's board answers to its build flag, on wherever it is offered.
   vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
   vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+  // Go is launched; its build flag is the kill switch (#1231).
+  vi.stubEnv('VITE_GO_ENABLED', 'true');
   setResolvedAdmin(false);
   vi.stubGlobal(
     'fetch',
@@ -71,6 +73,11 @@ describe('Chinese checkers analysis gate', () => {
         '[role="option"][data-variant="chinese-checkers"]',
       ),
     ).toBeNull();
+    expect(
+      buildVariantPicker('xiangqi', '/editor').querySelector(
+        '[role="option"][data-variant="chinese-checkers"]',
+      ),
+    ).toBeNull();
   });
 
   it('mounts the board and offers it in the picker with the flag on', async () => {
@@ -86,12 +93,55 @@ describe('Chinese checkers analysis gate', () => {
         '[role="option"][data-variant="chinese-checkers"]',
       ),
     ).not.toBeNull();
-    // The editor has no Chinese checkers board, so its picker never lists it.
+    // The editor has a Chinese checkers board too, under the same flag.
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector(
-        '[role="option"][data-variant="chinese-checkers"]',
-      ),
+      buildVariantPicker('xiangqi', '/editor')
+        .querySelector('[role="option"][data-variant="chinese-checkers"]')
+        ?.getAttribute('href'),
+    ).toBe('/editor/chinese-checkers');
+  });
+});
+
+// Go's board answers to goOffered() (#1231): the build flag opens it to
+// everyone; with the flag off (the kill switch) only an admin gets the board
+// and the picker row, as with the Go table itself.
+describe('Go analysis gate', () => {
+  it('refuses the board and the picker row with the flag off for a non-admin', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    const worker = vi.fn();
+    vi.stubGlobal('Worker', worker);
+    expect(analysisVariantFromPath('/analysis/go')).toBe('go');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountAnalysisPage(root, 'go');
+    expect(root.querySelector('h1')?.textContent).toMatch(/^Go unavailable$/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(worker).not.toHaveBeenCalled();
+    expect(
+      buildVariantPicker('xiangqi').querySelector('[role="option"][data-variant="go"]'),
     ).toBeNull();
+  });
+
+  it('mounts the board for an admin with the flag off, and for everyone with it on', async () => {
+    for (const [flag, admin] of [
+      ['false', true],
+      ['true', false],
+    ] as const) {
+      vi.stubEnv('VITE_GO_ENABLED', flag);
+      setResolvedAdmin(admin);
+      const root = document.createElement('div');
+      document.body.append(root);
+      await mountAnalysisPage(root, 'go');
+      expect(root.querySelector('.review-shell--analysis')).not.toBeNull();
+      expect(root.querySelector('.go-board')).not.toBeNull();
+      expect(selectedRow(root)?.dataset.variant).toBe('go');
+      expect(
+        buildVariantPicker('xiangqi', '/editor').querySelector(
+          '[role="option"][data-variant="go"]',
+        ),
+      ).not.toBeNull();
+      root.remove();
+    }
   });
 });
 

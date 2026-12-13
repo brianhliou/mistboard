@@ -562,6 +562,8 @@ export async function mountChineseCheckersWatchReplay(
     playedMoves: () =>
       played().map((event, index) => ({
         ply: index + 1,
+        // Both holes: the embed matches a stored best move against the move played.
+        from: chineseCheckersHoleName(event.move.from),
         to: chineseCheckersHoleName(event.move.to),
       })),
     moveSoundAtPly: (at) => (at >= 1 && at <= maxPly() ? 'move' : null),

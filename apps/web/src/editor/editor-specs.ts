@@ -26,15 +26,29 @@
 // editor-specs.test.ts against normalizeStartFen's canonical spelling.
 
 import {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  CHINESE_CHECKERS_SPACING,
+  chineseCheckersHoleCenter,
+  chineseCheckersViewBox,
+  GO_CELL,
+  goBoardGeometry,
+  renderChineseCheckersBoardSvg,
+  renderGoBoardSvg,
+} from '@mistboard/board-render';
+import {
   BANQI_PIECE_COUNTS,
   type BanqiPieceRole,
   type BanqiPlayerBoard,
   type BanqiPlayerView,
   type BanqiSquare,
+  CHINESE_CHECKERS_HOLES,
   type Board as ChessBoard,
   type Color as ChessColor,
   type PieceRole as ChessRole,
   type Square as ChessSquare,
+  type ChineseCheckersSide,
+  chineseCheckersPosition,
+  createChineseCheckersGame,
   createInitialFortressXiangqiBoard,
   createInitialJungleBoard,
   createInitialXiangqiBoard,
@@ -52,7 +66,9 @@ import {
   type FortressXiangqiPlayerView,
   type FortressXiangqiSquare,
   ffqBanqiStateToDealtFen,
+  GO_DEFAULT_KOMI,
   GOMOKU_BOARD_SIZE,
+  type GoColor,
   type GomokuColor,
   JIEQI_PIECE_COUNTS,
   type JieqiPlayerBoard,
@@ -65,6 +81,7 @@ import {
   type JunglePieceRole,
   type JungleSquare,
   jieqiHomeSquares,
+  parseChineseCheckersHole,
   parseDuckXiangqiFen,
   parseFFQBanqiFen,
   type StandardXiangqiPlayerView,
@@ -84,9 +101,10 @@ import {
   installFortressXiangqiBoardStyles,
   renderFortressXiangqiBoardSvg,
 } from '../fortress-xiangqi-render.js';
+import { installGoBoardCss } from '../go-board-markers.js';
 import '../gomoku-board.css';
 import { gomokuBoardSvg } from '../gomoku-board.js';
-import type { I18nKey } from '../i18n/catalog.js';
+import { type I18nKey, t } from '../i18n/catalog.js';
 import { jungleFaceDownDiscSvg } from '../jungle-art.js';
 import type { JungleFlipRenderBoard } from '../jungle-flip-render.js';
 import { jungleFlipPieceGhostSvg, renderJungleFlipBoardSvg } from '../jungle-flip-render.js';
@@ -210,6 +228,9 @@ export interface EditorSpec {
   colors: readonly EditorColor[];
   /** Banqi and jungle-flip show one fixed orientation. */
   flippable: boolean;
+  /** Stone games (Go, Gomoku) list the first mover's palette first: the board
+   *  has no near side, so the palettes follow move order, not seating. */
+  firstColorOnTop?: boolean;
   /** Whether side-to-move may be '-' (banqi / jungle-flip's untouched opening). */
   openingTurn: boolean;
   dealt: DealtRules | null;
@@ -251,12 +272,27 @@ export interface EditorSpec {
    *  move". The page re-renders it on every update and passes the callback the
    *  card calls after it changes the model. Absent on every other variant. */
   extras?(model: EditorModel, onChange: () => void): HTMLElement | null;
+  /** The points of a board that is not a full files x ranks grid (Chinese
+   *  checkers' diamond); absent means every square of the grammar's grid. */
+  squares?: readonly string[];
+  /** The full set per colour of a variant with no deal, by role: the palette
+   *  stops at it and a FEN over it is refused (editor-deal.ts). */
+  full?: Readonly<Record<string, number>>;
+  /** Pieces never leave the board (Chinese checkers), so every position holds
+   *  exactly the full set: no palette, no delete brush and no clear, a FEN
+   *  with any other count is refused, and the pointer only moves a piece to an
+   *  empty point (drag, or tap the piece then the point). */
+  fixedSet?: boolean;
+  /** A standing line under "Side to move" about what the position leaves out
+   *  (Chinese checkers: the move counter). */
+  note?: I18nKey;
 }
 
 export const COLOR_LABEL_KEY: Record<EditorColor, I18nKey> = {
   red: 'editor.colorRed',
   black: 'editor.colorBlack',
   white: 'editor.colorWhite',
+  blue: 'editor.colorBlue',
 };
 
 // ── Shared helpers ──────────────────────────────────────────────────────────
@@ -1456,6 +1492,7 @@ const GOMOKU_SPEC: EditorSpec = {
   id: 'gomoku',
   colors: ['black', 'white'],
   // Gomoku coordinates never rotate with the seat: a1 is always bottom left.
+  firstColorOnTop: true,
   flippable: false,
   openingTurn: false,
   dealt: null,
@@ -1505,6 +1542,265 @@ const GOMOKU_SPEC: EditorSpec = {
   placementProblem: () => null,
 };
 
+// ── Chinese checkers ────────────────────────────────────────────────────────
+
+// variants-chinese-checkers.ts: the canonical diamond's 49 holes, named a to g
+// by rank 1 to 13 (Red's corner at rank 1). Its position string is one rank per
+// row of holes, north first, with R, B and runs of empty holes, then r or b.
+// The rows are not all the same width, so the shared placement reader (a fixed
+// grid) does not fit; this reads and writes it row by row from the hole list.
+//
+// The string carries no move counter, so a set-up position is move 1 for both
+// sides wherever it opens (the analysis board's ?fen=, a study): each side gets
+// its full 50 own moves before the starting-corner deadline, and the rule can
+// never fire on the first move of a position nobody has played into. The
+// editor says so under "Side to move" (`note`).
+const CC_ROWS: readonly (readonly string[])[] = (() => {
+  const rows = new Map<number, string[]>();
+  // Holes run row by row from the south, west to east, so each row's names
+  // come out in file order and the rows in rank order.
+  for (const hole of CHINESE_CHECKERS_HOLES) {
+    const row = rows.get(hole.r) ?? [];
+    row.push(hole.name);
+    rows.set(hole.r, row);
+  }
+  return [...rows.values()];
+})();
+const CC_SQUARES: readonly string[] = CC_ROWS.flat();
+const CC_PIECES_PER_SIDE = 10;
+const CC_GRAMMAR: PlacementGrammar = {
+  files: 7,
+  ranks: CC_ROWS.length,
+  roleChar: {},
+  upper: 'red',
+  lower: 'blue',
+  square: algebraic,
+};
+// Square hit boxes one row tall: the nearest neighbours are a row apart (or a
+// whole spacing apart on one row), so the boxes touch and never overlap.
+const CC_HIT = CHINESE_CHECKERS_SPACING * CHINESE_CHECKERS_ROW_FRACTION;
+
+function ccSide(color: EditorColor | null | undefined): ChineseCheckersSide | null {
+  return color === 'red' || color === 'blue' ? color : null;
+}
+
+function ccBoard(model: EditorModel): (ChineseCheckersSide | null)[] {
+  return CHINESE_CHECKERS_HOLES.map((hole) => ccSide(model.board.get(hole.name)?.color));
+}
+
+/** The placement field, read leniently (any number of pieces a side): the
+ *  kernel judges the counts when the position is checked. */
+function readChineseCheckersPlacement(text: string): EditorBoard | null {
+  const ranks = text.split('/');
+  if (ranks.length !== CC_ROWS.length) return null;
+  const board: EditorBoard = new Map();
+  for (const [i, rank] of ranks.entries()) {
+    // North first in the text, south first in CC_ROWS.
+    const row = CC_ROWS[CC_ROWS.length - 1 - i] ?? [];
+    if (!/^(?:\d+|[RB])+$/.test(rank)) return null;
+    let at = 0;
+    for (const token of rank.match(/\d+|[RB]/g) ?? []) {
+      if (token === 'R' || token === 'B') {
+        const square = row[at];
+        if (square) {
+          board.set(square, {
+            faceDown: false,
+            color: token === 'R' ? 'red' : 'blue',
+            role: 'piece',
+          });
+        }
+        at += 1;
+      } else {
+        at += Number(token);
+      }
+    }
+    if (at !== row.length) return null;
+  }
+  return board;
+}
+
+const CHINESE_CHECKERS_SPEC: EditorSpec = {
+  id: 'chinese-checkers',
+  colors: ['red', 'blue'],
+  flippable: true,
+  openingTurn: false,
+  dealt: null,
+  grammar: CC_GRAMMAR,
+  squares: CC_SQUARES,
+  full: { piece: CC_PIECES_PER_SIDE },
+  fixedSet: true,
+  note: 'editor.ccDeadlineNote',
+  geometry: {
+    // The diamond is symmetric under the board's own flip, so one box serves.
+    viewBox: () => chineseCheckersViewBox(CHINESE_CHECKERS_ROW_FRACTION),
+    center: (square, flipped) => {
+      const id = parseChineseCheckersHole(square);
+      if (id === null) return { x: 0, y: 0 };
+      return chineseCheckersHoleCenter(id, flipped, CHINESE_CHECKERS_ROW_FRACTION);
+    },
+    hit: CC_HIT,
+  },
+  palette: (color) => rolePalette(color, ['piece']),
+  tileEntry: null,
+  duckEntry: null,
+  start: () => {
+    const game = createChineseCheckersGame();
+    const model = emptyModel('red');
+    for (const [id, side] of game.board.entries()) {
+      const hole = CHINESE_CHECKERS_HOLES[id];
+      if (side && hole) model.board.set(hole.name, { faceDown: false, color: side, role: 'piece' });
+    }
+    return model;
+  },
+  toFen: (model) =>
+    chineseCheckersPosition({
+      board: ccBoard(model),
+      turn: model.turn === 'blue' ? 'blue' : 'red',
+    }),
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    const board = readChineseCheckersPlacement(fields[0] ?? '');
+    if (!board) return null;
+    return { ...emptyModel(fields[1] === 'b' ? 'blue' : 'red'), board };
+  },
+  renderSvg: (model, perspective) =>
+    renderChineseCheckersBoardSvg({
+      board: ccBoard(model),
+      piecesPerSide: CC_PIECES_PER_SIDE,
+      flip: perspective === 'blue',
+      rowFraction: CHINESE_CHECKERS_ROW_FRACTION,
+    }),
+  // The board's own token colours, so the palette marble matches the board's.
+  ghostSvg: (piece) =>
+    `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="var(--cc-${piece.color === 'blue' ? 'blue' : 'red'}, ${piece.color === 'blue' ? '#2b5fa8' : '#c2362b'})" stroke="rgba(0,0,0,0.35)" stroke-width="3"/></svg>`,
+  installStyles: () => {},
+  // Only the diamond's holes take a piece, and that is structural: the hit
+  // layer is `squares` (the 49 holes) and the reader writes only holes, so no
+  // other point ever reaches the model. The count is `fixedSet`'s: the
+  // editor only moves pieces, and refuses a FEN without ten a side.
+  placementProblem: () => null,
+};
+
+// ── Go ──────────────────────────────────────────────────────────────────────
+
+// Go 9x9 (#1231). The position is the kernel's position string (goPosition):
+// rows 9 to 1, B and W for the stones, an empty run as a number, then the side
+// to move, the passes, the prisoners and the komi. The editor sets the stones
+// and the side to move; it writes no passes, no prisoners and the site's komi.
+// A point is named as Go names it, columns A to J without I, so the hit
+// targets read "j9" where the board's labels read J9.
+const GO_SIZE = 9;
+const GO_FILES = 'abcdefghj';
+const GO_GRAMMAR: PlacementGrammar = {
+  files: GO_SIZE,
+  ranks: GO_SIZE,
+  roleChar: {},
+  upper: 'black',
+  lower: 'white',
+  square: (file, rank) => `${GO_FILES[file]}${rank}`,
+};
+const GO_GEO = goBoardGeometry(GO_SIZE);
+const GO_STONE_FILL: Readonly<Record<string, readonly [string, string]>> = {
+  black: ['#1f1f1f', '#050505'],
+  white: ['#faf7ee', '#7d735f'],
+};
+
+function goPointOf(square: string): { col: number; row: number } {
+  return { col: GO_FILES.indexOf(square[0] ?? ''), row: Number(square.slice(1)) - 1 };
+}
+
+function goBoardOf(board: EditorBoard): (GoColor | null)[] {
+  const out: (GoColor | null)[] = [];
+  for (const square of allSquares(GO_GRAMMAR)) {
+    const color = board.get(square)?.color;
+    out.push(color === 'black' || color === 'white' ? color : null);
+  }
+  return out;
+}
+
+function writeGoPlacement(board: EditorBoard): string {
+  const rows: string[] = [];
+  for (let rank = GO_SIZE; rank >= 1; rank -= 1) {
+    let row = '';
+    for (let file = 0; file < GO_SIZE; file += 1) {
+      const color = board.get(GO_GRAMMAR.square(file, rank))?.color;
+      row += color === 'black' ? 'B' : color === 'white' ? 'W' : '.';
+    }
+    rows.push(row.replace(/\.+/g, (run) => String(run.length)));
+  }
+  return rows.join('/');
+}
+
+function readGoPlacement(text: string): EditorBoard | null {
+  const rows = text.split('/');
+  if (rows.length !== GO_SIZE) return null;
+  const board: EditorBoard = new Map();
+  for (const [i, row] of rows.entries()) {
+    if (!/^(?:[1-9]|[BW])+$/.test(row)) return null;
+    let file = 0;
+    for (const token of row.match(/[1-9]|[BW]/g) ?? []) {
+      if (token === 'B' || token === 'W') {
+        if (file >= GO_SIZE) return null;
+        board.set(GO_GRAMMAR.square(file, GO_SIZE - i), {
+          faceDown: false,
+          color: token === 'B' ? 'black' : 'white',
+          role: 'stone',
+        });
+        file += 1;
+      } else {
+        file += Number(token);
+      }
+    }
+    if (file !== GO_SIZE) return null;
+  }
+  return board;
+}
+
+const GO_SPEC: EditorSpec = {
+  id: 'go',
+  colors: ['black', 'white'],
+  firstColorOnTop: true,
+  // Go coordinates never rotate with the seat: A1 is always bottom left.
+  flippable: false,
+  openingTurn: false,
+  dealt: null,
+  grammar: GO_GRAMMAR,
+  geometry: {
+    viewBox: () => ({ minX: 0, minY: 0, width: GO_GEO.edge, height: GO_GEO.edge }),
+    center: (square) => {
+      const { col, row } = goPointOf(square);
+      return { x: GO_GEO.x(col), y: GO_GEO.y(row) };
+    },
+    hit: GO_CELL,
+  },
+  palette: (color) => rolePalette(color, ['stone']),
+  tileEntry: null,
+  duckEntry: null,
+  start: () => emptyModel('black'),
+  // A stone with no liberties is the kernel's to report (parseGoPosition, via
+  // normalizeStartFen): the editor shows the reason and holds the links, as
+  // Gomoku's does for a finished row of five.
+  toFen: (model) =>
+    `${writeGoPlacement(model.board)} ${model.turn === 'white' ? 'w' : 'b'} 0 0,0 ${GO_DEFAULT_KOMI}`,
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    const board = readGoPlacement(fields[0] ?? '');
+    if (!board) return null;
+    return { ...emptyModel(fields[1] === 'w' ? 'white' : 'black'), board };
+  },
+  renderSvg: (model) =>
+    renderGoBoardSvg(
+      { size: GO_SIZE, board: goBoardOf(model.board) },
+      { includeStyle: false, label: t('live.goBoard') },
+    ),
+  ghostSvg: (piece) => {
+    const [fill, stroke] = GO_STONE_FILL[piece.color ?? 'black'] ?? GO_STONE_FILL.black!;
+    return `<svg viewBox="0 0 ${GO_CELL} ${GO_CELL}" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="${fill}" stroke="${stroke}"/></svg>`;
+  },
+  installStyles: () => installGoBoardCss(),
+  placementProblem: () => null,
+};
+
 // ── Registry ────────────────────────────────────────────────────────────────
 
 export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
@@ -1523,7 +1819,9 @@ export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
   'crazyhouse-xiangqi': CRAZYHOUSE_XIANGQI_SPEC,
   'dark-chess': DARK_CHESS_SPEC,
   'duck-xiangqi': DUCK_XIANGQI_SPEC,
+  go: GO_SPEC,
   gomoku: GOMOKU_SPEC,
+  'chinese-checkers': CHINESE_CHECKERS_SPEC,
 };
 
 export function editorSpec(id: EditorVariantId): EditorSpec {

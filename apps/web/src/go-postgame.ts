@@ -1,5 +1,6 @@
 import {
   exportFormatsForVariant,
+  formatGoPoint,
   GO_SPEC_ID,
   type GoColor,
   type GoMove,
@@ -25,7 +26,7 @@ import {
   type ReviewMetaPlayer,
   reviewOutcomeLine,
 } from './review/game-review-meta.js';
-import { mountGoReview } from './review/go-review.js';
+import { goAnalysisHref, mountGoReview } from './review/go-review.js';
 import { downloadRow } from './review/underboard-tabs.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
@@ -211,6 +212,8 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
         black: white ? profileTargetFor(white) : null,
       },
       urlPly: true,
+      // The analysis board at the position on screen, its engine included.
+      analyseFromHere: goAnalysisHref,
       // The final position shows the dead stones both players accepted, and
       // only when the game was scored; a resignation or timeout has no count.
       dead: go.dead ?? [],
@@ -238,6 +241,17 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
         },
         run: async (_progress, signal, onStatus) =>
           checkedAnalysis(await requestGameAnalysis('go', roomId, { signal, onStatus })),
+      },
+      // "Add to study": the game becomes a private study chapter from the empty
+      // board at the game's komi, its moves the mainline. A scored game's dead
+      // stones go with it as the chapter's `dead` tag, so the study shows the
+      // same count.
+      studyExport: {
+        variant: GO_SPEC_ID,
+        name: black?.name && white?.name ? `${black.name} vs ${white.name}` : variant,
+        ...(go.reason === 'score' && go.dead?.length
+          ? { tags: { dead: go.dead.map((point) => formatGoPoint(point, go.size)).join(' ') } }
+          : {}),
       },
     });
     const onPageHide = (event: PageTransitionEvent): void => {

@@ -9,9 +9,13 @@
 // replay all work. In analysis the game is fully revealed, so the tree replays and
 // branches on the TRUE move history like an open variant.
 
-import type { XiangqiColor, XiangqiGameState, XiangqiMove } from '@mistboard/game';
+import type { XiangqiColor, XiangqiGameState, XiangqiMove, XiangqiSquare } from '@mistboard/game';
 import { createDarkXiangqiInteractiveBoard } from '../dark-xiangqi-tree-board.js';
-import { type DarkXiangqiWireView, FOG_GEO } from '../live-dark-xiangqi.js';
+import {
+  type DarkXiangqiBoardMarker,
+  type DarkXiangqiWireView,
+  FOG_GEO,
+} from '../live-dark-xiangqi.js';
 import { xiangqiAppearanceChangedEvent } from '../theme.js';
 import { xiangqiBoardAspect } from '../xiangqi-board-aspect.js';
 import { xiangqiNotationChangedEvent } from '../xiangqi-notation.js';
@@ -30,16 +34,16 @@ export type DarkXiangqiReviewConfig = TreeReviewConfig<XiangqiMove, XiangqiGameS
 /** Handle returned by mountDarkXiangqiReview: snapshot the current tree to persist it. */
 export type DarkXiangqiReviewHandle = TreeReviewHandle;
 
-// Fog has no client engine and the SVG renderer has no arrow/marker overlay, so
-// Arrow/Marker are unused (setArrows/setMarkers are no-ops); the shapeTo* hooks are
-// never painted but the type requires them, so they pass the shape through opaquely.
+// Fog has no client engine and the board paints no arrows, so Arrow is unused
+// (setArrows is a no-op) and shapeToArrow passes the shape through opaquely.
+// Markers are painted: drawn circles and each move's judgment badge.
 const darkXiangqiPresentation: TreePresentation<
   XiangqiMove,
   XiangqiGameState,
   DarkXiangqiWireView,
   XiangqiColor,
   unknown,
-  unknown
+  DarkXiangqiBoardMarker
 > = {
   adapter: darkXiangqiTreeAdapter,
   engine: null,
@@ -62,7 +66,18 @@ const darkXiangqiPresentation: TreePresentation<
   // No glide animation for fog (the board re-renders on navigation).
   animateMove: () => {},
   shapeToArrow: (s: NodeShape) => s,
-  shapeToMarker: (s: NodeShape) => s,
+  shapeToMarker: (s: NodeShape): DarkXiangqiBoardMarker => ({
+    square: s.orig as XiangqiSquare,
+    kind: 'circle',
+    className: `xq-shape--${s.brush}`,
+  }),
+  // The badge rides the point the piece landed on, as on the xiangqi review.
+  moveGlyphMarker: (move: XiangqiMove, glyph): DarkXiangqiBoardMarker => ({
+    square: move.to,
+    kind: 'glyph',
+    text: glyph.text,
+    className: `xq-marker--${glyph.tone}`,
+  }),
 };
 
 export function mountDarkXiangqiReview(

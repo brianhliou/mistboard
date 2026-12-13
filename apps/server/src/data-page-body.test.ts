@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { GAME_SPECS } from '@mistboard/game';
 import { crawlerFixtureSources } from './crawler-content-fixtures.js';
 import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
 import {
   coachesPageBody,
   dataPageBody,
   dataRouteBody,
+  dataVariantName,
   forumPageBody,
   ratingStatsPageBody,
   statsPageBody,
@@ -186,6 +188,22 @@ test('every mirrored data label matches its actual catalog in every supported lo
       statsPageBody(DATA_STATS_FIXTURE, locale as keyof typeof DATA_PAGE_COPY),
       new RegExp(copy['stats.heading']),
     );
+  }
+});
+
+test('the zh data pages name Go, and every other live game, in Chinese as the play catalogs do', () => {
+  assert.equal(dataVariantName('go', 'en'), 'Go');
+  assert.equal(dataVariantName('go', 'zh-Hans'), '围棋');
+  assert.equal(dataVariantName('go', 'zh-Hant'), '圍棋');
+  // No live game falls back to its English name on a zh page.
+  for (const spec of GAME_SPECS) {
+    if (spec.runtimeStatus === 'retired') continue;
+    for (const locale of ['zh-Hans', 'zh-Hant'] as const)
+      assert.notEqual(
+        dataVariantName(spec.id, locale),
+        spec.publicName,
+        `${locale}: ${spec.id} has no Chinese name on the data pages`,
+      );
   }
 });
 
