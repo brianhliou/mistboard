@@ -16,6 +16,7 @@ import {
   VARIANT_ORDER_WINDOW_DAYS,
   type VariantOrderResponse,
 } from '../variant-order.js';
+import { viewerCountryCookieUpdate, viewerCountryFromRequest } from '../viewer-country.js';
 import {
   type HttpApiContext,
   isHttpAdminAuthorized,
@@ -79,6 +80,26 @@ export async function tryHandle(
         'cache-control': 'no-store',
         vary: 'Origin',
         ...(allowOrigin ? { 'access-control-allow-origin': allowOrigin } : {}),
+      },
+    );
+    return true;
+  }
+
+  if (pathname === '/api/viewer-country') {
+    if (!requireMethod(request, response, 'GET')) return true;
+    // The country cookie for a page that went out without one: the logged-out
+    // homes, which the edge caches for everyone (#1336). index.html's head
+    // script asks only when the browser has no mb_cc. Private and no-store,
+    // since the answer is this visitor's; no database, so it lands well before
+    // the app boots. Never edge-cache this route.
+    const setCookie = viewerCountryCookieUpdate(request);
+    writeJson(
+      response,
+      200,
+      { country: viewerCountryFromRequest(request) },
+      {
+        'cache-control': 'private, no-store',
+        ...(setCookie ? { 'set-cookie': setCookie } : {}),
       },
     );
     return true;

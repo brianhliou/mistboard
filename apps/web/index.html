@@ -217,6 +217,24 @@
       })();
     </script>
     <script>
+      // The edge-cached homes set no mb_cc cookie (#1336, decided 2026-12-12),
+      // so a browser without one asks for it here, beside the download of the
+      // page's own script. The answer sets the cookie; the event tells an app
+      // that already booted to re-read the country-dependent defaults
+      // (viewer-geo.ts VIEWER_COUNTRY_ARRIVED_EVENT, theme.ts).
+      (() => {
+        if (/(?:^|;\s*)mb_cc=[A-Z]{2}(?:;|$)/.test(document.cookie)) return;
+        fetch("/api/viewer-country", { headers: { accept: "application/json" } })
+          .then((resp) => (resp.ok ? resp.json() : null))
+          .then((data) => {
+            if (typeof data?.country === "string") {
+              window.dispatchEvent(new Event("mistboard:viewer-country"));
+            }
+          })
+          .catch(() => {});
+      })();
+    </script>
+    <script>
       // The homepage's games-played line starts its read here, beside the
       // download of the page's own script, and writes the total into the
       // prerendered page as soon as both are there, so a visitor sees the

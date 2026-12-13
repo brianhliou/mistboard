@@ -5,6 +5,7 @@ import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
 import { guardGoHttpRead } from './go-http.js';
+import { homeCacheControl, homeCachePolicy } from './home-edge-cache.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
@@ -316,8 +317,11 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // to the client as a readable cookie, so the nav can skip links that are
     // dead ends there (Discord in mainland China). setHeader survives the
     // later writeHead merges, like the headers above; nothing else sets a
-    // cookie on a page navigation.
-    if (isPageNavigationRequest(request, pathname)) {
+    // cookie on a page navigation. A logged-out home is the exception: the
+    // edge caches it for everyone, so it sets no cookie and the page fetches
+    // /api/viewer-country instead (home-edge-cache.ts, #1336).
+    const homeCache = homeCachePolicy(request, pathname);
+    if (isPageNavigationRequest(request, pathname) && homeCache !== 'edge') {
       const country = viewerCountryFromRequest(request);
       if (country) response.setHeader('set-cookie', viewerCountryCookie(country));
     }
@@ -817,6 +821,10 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       (pathname === '/' ? { route: '/', file: 'home.html' } : undefined);
     // Position/filter queries retain the existing request-specific share meta.
     if (prerender && !(prerender.kind === 'tool' && url.includes('?'))) {
+      // The homes' edge (or, signed in, private) caching. Set here rather than
+      // in servePrerenderedPage so only the three home paths carry it, and
+      // dropped again if the bake is missing and a fallback answers instead.
+      if (homeCache) response.setHeader('Cache-Control', homeCacheControl(homeCache));
       void servePrerenderedPage({
         response,
         staticDir: options.staticDir,
@@ -824,6 +832,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         pathname,
         practiceStudies: options.crawlerSources?.practiceStudies,
       }).catch(() => {
+        if (!response.headersSent) response.removeHeader('Cache-Control');
         if (prerender.fallback) {
           response.writeHead(302, { location: prerender.fallback });
           response.end();

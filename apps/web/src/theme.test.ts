@@ -13,7 +13,9 @@ import {
   readStoredTheme,
   setSiteThemePreference,
   siteThemeOptions,
+  xiangqiAppearanceChangedEvent,
 } from './theme.js';
+import { VIEWER_COUNTRY_ARRIVED_EVENT } from './viewer-geo.js';
 
 // The chess board and piece pickers are GONE (board 2026-07-31, pieces
 // 2026-07-26): each family ships one, and the wood board carries the
@@ -671,6 +673,37 @@ describe('appearance family gating', () => {
     });
     // The placeholder was replaced, not nested: still exactly one menu element.
     expect(host.querySelectorAll('.appearance-menu')).toHaveLength(1);
+  });
+});
+
+// A first visit to an edge-cached home (#1336) gets its country cookie after
+// the app booted; the inferred board defaults must follow it without a reload.
+describe('country arriving after boot', () => {
+  afterEach(() => {
+    document.cookie = 'mb_cc=; Max-Age=0; Path=/';
+  });
+
+  it('re-reads the inferred xiangqi defaults and tells the boards', () => {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: memoryStorage(),
+    });
+    initializeThemeSettings();
+    expect(document.documentElement.dataset.xiangqiPieceSet).toBe('international');
+
+    document.cookie = 'mb_cc=CN; Path=/';
+    expect(document.documentElement.dataset.xiangqiPieceSet).toBe('international');
+    let told = 0;
+    const listen = () => {
+      told += 1;
+    };
+    window.addEventListener(xiangqiAppearanceChangedEvent, listen);
+    window.dispatchEvent(new Event(VIEWER_COUNTRY_ARRIVED_EVENT));
+    window.removeEventListener(xiangqiAppearanceChangedEvent, listen);
+
+    expect(document.documentElement.dataset.xiangqiPieceSet).toBe('traditional');
+    expect(told).toBeGreaterThan(0);
+    expect(window.localStorage.getItem('mistboard.xiangqiPieceSet')).toBeNull();
   });
 });
 

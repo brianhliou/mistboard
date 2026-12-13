@@ -12,7 +12,7 @@ import {
 } from './send-email.js';
 import { isProductionLikeRuntime } from './server-policy.js';
 
-const accountSessionCookieName = 'mistboard_session';
+export const accountSessionCookieName = 'mistboard_session';
 // Sessions slide (#1317): sign-in and every renewal set the expiry to this
 // idle window from now, so only a session unused for the whole window expires.
 export const accountSessionIdleWindowMs = 90 * 24 * 60 * 60 * 1000;
