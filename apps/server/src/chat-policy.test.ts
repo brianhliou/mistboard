@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CHAT_POLICY, evaluateChatText, normalizeChatText } from './chat-policy.js';
 
@@ -30,4 +31,12 @@ test('evaluateChatText rejects severe local policy hits', () => {
     action: 'reject',
     reason: 'severe_language',
   });
+});
+
+test('a chat line holds 280 characters, and the composer allows the same', () => {
+  // A paste past the composer's maxLength is cut without a word, so the two
+  // limits must agree (a 140 cap cut a two-sentence reply mid-line, 2026-12-13).
+  assert.equal(CHAT_POLICY.maxLineChars, 280);
+  const composer = readFileSync(new URL('../../web/src/landing-chat.ts', import.meta.url), 'utf8');
+  assert.match(composer, new RegExp(`input\\.maxLength = ${CHAT_POLICY.maxLineChars};`));
 });
