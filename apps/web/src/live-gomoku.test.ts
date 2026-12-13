@@ -51,6 +51,17 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
   };
 });
 
+// Every sound the room asks for, in order (the live sound system itself stays real).
+const sounds = vi.hoisted(() => ({ played: [] as string[] }));
+vi.mock('./live-sound.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./live-sound.js')>();
+  return {
+    ...actual,
+    playSound: (kind: string) => sounds.played.push(kind),
+    playTerminalPlan: (result: string) => sounds.played.push(`end:${result}`),
+  };
+});
+
 const ROOM = 'gmk_webtest';
 const CREATED = { type: 'room-created', roomId: ROOM, gameSpecId: 'gomoku', at: 0 };
 const line = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2', 'd1', 'd2', 'e1'] as const;
@@ -747,5 +758,48 @@ describe('hidden Gomoku setup conformance', () => {
         );
       }
     }
+  });
+});
+
+// The live room plays the site's move sound for each stone as it arrives, and
+// the result for a seated player at the end.
+describe('Gomoku live room: sounds', () => {
+  beforeEach(() => {
+    sounds.played = [];
+  });
+
+  const arrive = (
+    options: TenantSocketClientOptions,
+    count: number,
+    seat: GomokuColor | 'spectator',
+  ) => {
+    const state = position(count + 1);
+    const view = seat === 'white' ? 'white' : 'black';
+    options.applyEvent({
+      type: 'event-appended',
+      seat,
+      event: events(count + 1).at(-1),
+      state: getGomokuPlayerView(state, view, seat === 'spectator'),
+    } as unknown as TenantSocketFrame);
+    options.render();
+  };
+
+  it("plays the move sound when the opponent's stone arrives, and none at load", async () => {
+    const options = await mount(position(1), 'black');
+    expect(sounds.played).toEqual([]);
+    arrive(options, 1, 'black');
+    expect(sounds.played).toEqual(['move']);
+  });
+
+  it('plays the result, not a move, for the stone that makes five', async () => {
+    const options = await mount(position(8), 'white');
+    arrive(options, 8, 'white');
+    expect(sounds.played).toEqual(['end:lose']);
+  });
+
+  it('stays silent for a spectator', async () => {
+    const options = await mount(position(1), 'spectator');
+    arrive(options, 1, 'spectator');
+    expect(sounds.played).toEqual([]);
   });
 });
