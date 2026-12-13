@@ -11,7 +11,7 @@ export const CHAT_POLICY = {
   servedLines: 100,
   visibleLines: 30,
   quietAfterMs: 7 * 24 * 60 * 60 * 1000,
-  maxLineChars: 140,
+  maxLineChars: 280,
   floodWindowMs: 60 * 1000,
   floodLimitPerWindow: 10,
   repeatedWindowMs: 5 * 60 * 1000,

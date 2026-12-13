@@ -775,7 +775,7 @@ function buildComposer(
 
   const input = document.createElement('input');
   input.type = 'text';
-  input.maxLength = 140;
+  input.maxLength = 280;
   input.placeholder = t('chat.placeholder', {}, locale);
   input.className = 'landing-chat-input';
 
