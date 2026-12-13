@@ -1,0 +1,155 @@
+{
+  "templates": [
+    {
+      "file": "apps/web/src/account.ts",
+      "pattern": "account.${}",
+      "keys": ["account.notificationBell", "account.notificationEmail"],
+      "reason": "channel is 'notificationBell' or 'notificationEmail'"
+    },
+    {
+      "file": "apps/web/src/creator-invitation.ts",
+      "pattern": "${}.invite.${}",
+      "keys": [
+        "coach.invite.heading",
+        "coach.invite.lede",
+        "coach.invite.firstTitle",
+        "coach.invite.firstBody",
+        "coach.invite.secondTitle",
+        "coach.invite.secondBody",
+        "coach.invite.next",
+        "coach.invite.contact",
+        "streamer.invite.heading",
+        "streamer.invite.lede",
+        "streamer.invite.firstTitle",
+        "streamer.invite.firstBody",
+        "streamer.invite.secondTitle",
+        "streamer.invite.secondBody",
+        "streamer.invite.next",
+        "streamer.invite.contact"
+      ],
+      "reason": "kind is 'coach' or 'streamer'; part is one of the eight copy slots"
+    },
+    {
+      "file": "apps/web/src/xiangqi-broadcast-names.ts",
+      "pattern": "${}One",
+      "keys": ["broadcast.roundCountOne", "broadcast.boardCountOne", "broadcast.gameCountOne"],
+      "reason": "countText's key is one of the three broadcast count keys; the One form is the singular"
+    }
+  ],
+  "casts": [
+    {
+      "file": "apps/web/src/i18n/catalog.ts",
+      "expression": "Object.keys(EN) as I18nKey[]",
+      "rule": "not a lookup",
+      "reason": "appTranslationKeys enumerates the catalog for tests and checks; no client code calls it"
+    },
+    {
+      "file": "apps/web/src/i18n/catalog.ts",
+      "expression": "merged as Partial<Record<I18nKey, string>>",
+      "rule": "not a lookup",
+      "reason": "types a loaded zh catalog; English fallback still goes through translationFor"
+    },
+    {
+      "file": "apps/web/src/notification-nav.ts",
+      "expression": "level.family.titleKey as I18nKey",
+      "rule": "literal values",
+      "reason": "titleKey is a string literal in packages/game achievements.ts, which this module imports"
+    },
+    {
+      "file": "apps/web/src/notification-nav.ts",
+      "expression": "definition.titleKey as I18nKey",
+      "rule": "literal values",
+      "reason": "titleKey is a string literal in packages/game achievements.ts, which this module imports"
+    },
+    {
+      "file": "apps/web/src/players/player-card.ts",
+      "expression": "TITLE_TOOLTIP[title as PlayerTitle] as I18nKey | undefined",
+      "rule": "literal values",
+      "reason": "TITLE_TOOLTIP's values are key literals in the same module"
+    },
+    {
+      "file": "apps/web/src/profile-achievements.ts",
+      "expression": "key as I18nKey",
+      "rule": "literal values",
+      "reason": "label() receives titleKey, descriptionKey or hintKey, string literals in packages/game achievements.ts"
+    },
+    {
+      "file": "apps/web/src/profile-achievements.ts",
+      "expression": "family.titleKey as I18nKey",
+      "rule": "literal values",
+      "reason": "string literal in packages/game achievements.ts"
+    },
+    {
+      "file": "apps/web/src/profile-achievements.ts",
+      "expression": "family.descriptionKey as I18nKey",
+      "rule": "literal values",
+      "reason": "string literal in packages/game achievements.ts"
+    },
+    {
+      "file": "apps/web/src/profile-achievements.ts",
+      "expression": "family.hintKey as I18nKey",
+      "rule": "literal values",
+      "reason": "string literal in packages/game achievements.ts"
+    },
+    {
+      "file": "apps/web/src/puzzles/queue-panel.ts",
+      "expression": "`puzzle.motifName.${id}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands puzzle.motifName.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/puzzles/queue-panel.ts",
+      "expression": "`puzzle.motifDesc.${id}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands puzzle.motifDesc.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/puzzles/queue-panel.ts",
+      "expression": "PUZZLE_THEME_LABEL_KEYS as Record<string, I18nKey | undefined>",
+      "rule": "literal values",
+      "reason": "PUZZLE_THEME_LABEL_KEYS's values are key literals in the same module"
+    },
+    {
+      "file": "apps/web/src/puzzles/themes.ts",
+      "expression": "`puzzle.tagDesc.${id}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands puzzle.tagDesc.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/puzzles/themes.ts",
+      "expression": "`puzzle.motifName.${motif.id}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands puzzle.motifName.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/puzzles/themes.ts",
+      "expression": "`puzzle.motifDesc.${motif.id}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands puzzle.motifDesc.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/puzzles/themes.ts",
+      "expression": "`puzzle.tagName.${tag.id}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands puzzle.tagName.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/xiangqi-mahjong-table.ts",
+      "expression": "`live.xmj.piece.${tilePiece(tile)}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands live.xmj.piece.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/xiangqi-mahjong-table.ts",
+      "expression": "`live.xmj.tai.${hit}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands live.xmj.tai.${} from the catalog"
+    },
+    {
+      "file": "apps/web/src/xiangqi-mahjong-table.ts",
+      "expression": "`live.xmj.tai.${key}` as I18nKey",
+      "rule": "anchored template",
+      "reason": "the build expands live.xmj.tai.${} from the catalog"
+    }
+  ]
+}
