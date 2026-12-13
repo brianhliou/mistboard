@@ -1,0 +1,95 @@
+/* Design spike (captured-look.ts): two alternative looks for the Fog chess
+   captured-pieces row, behind ?captured=a and ?captured=b. Every selector
+   carries [data-captured-look] so it outranks the current look's rules in
+   styles.css whatever the bundle order, and the default look is untouched. */
+
+/* Both looks drop the per-piece light disc. A black piece on the dark theme
+   gets a thin light rim from two stacked drop-shadows on the existing sprite,
+   so its silhouette reads against the dark rail. */
+:root .captures-strip .captures-row[data-captured-look] .captures-piece > piece {
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-effective-theme="dark"]
+  .captures-strip
+  .captures-row[data-captured-look]
+  .captures-piece
+  > piece.black {
+  filter: drop-shadow(0 0 0.6px rgba(236, 232, 222, 0.95))
+    drop-shadow(0 0 1.2px rgba(236, 232, 222, 0.45));
+}
+
+/* ── Look A: overlapped stacks, no badges ───────────────────────────────── */
+
+.captures-row[data-captured-look="a"] {
+  --capture-row-gap: 2px;
+  gap: 2px;
+}
+
+.captures-row[data-captured-look="a"] .captures-stack {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* Each repeat slides under the next and leaves about a third of a piece
+   showing, enough to count it; a run of four or more (pawns) packs tighter so
+   a full haul stays on one line of the rail. */
+.captures-row[data-captured-look="a"] .captures-stack > .captures-piece + .captures-piece {
+  margin-left: calc(var(--capture-piece-size) * -0.64);
+}
+
+.captures-row[data-captured-look="a"]
+  .captures-stack:has(> .captures-piece:nth-child(4))
+  > .captures-piece
+  + .captures-piece {
+  margin-left: calc(var(--capture-piece-size) * -0.72);
+}
+
+/* On the light theme two black silhouettes would merge into one blob; a 1px
+   page-coloured edge on the leading side of each repeat keeps them apart. The
+   dark theme's light rim (above) already does this. */
+:root:not([data-effective-theme="dark"])
+  .captures-row[data-captured-look="a"]
+  .captures-stack
+  > .captures-piece
+  + .captures-piece
+  > piece.black {
+  filter: drop-shadow(-1px 0 0 rgba(255, 255, 255, 0.92));
+}
+
+/* ── Look B: one tray behind the row, muted ×N counts ───────────────────── */
+
+.captures-strip .captures-row[data-captured-look="b"] {
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 6px 0 2px;
+  border-radius: calc(var(--capture-piece-size) / 2 + 1px);
+  background: hsla(40, 18%, 40%, 0.1);
+  box-shadow: inset 0 0 0 1px hsla(40, 14%, 40%, 0.12);
+}
+
+:root[data-effective-theme="dark"] .captures-strip .captures-row[data-captured-look="b"] {
+  background: hsla(40, 20%, 78%, 0.07);
+  box-shadow: inset 0 0 0 1px hsla(40, 20%, 78%, 0.09);
+}
+
+.captures-row[data-captured-look="b"] .captures-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.captures-row[data-captured-look="b"] .captures-tally {
+  /* The sprite has side padding; tuck the count into it. */
+  margin: 0 1px 0 -3px;
+  color: var(--site-muted);
+  font-size: max(10px, calc(var(--capture-piece-size) * 0.38));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
