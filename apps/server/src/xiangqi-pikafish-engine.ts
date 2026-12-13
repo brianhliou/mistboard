@@ -199,7 +199,12 @@ export function xiangqiEngineVersion(clientId: string | undefined): string | nul
   return isXiangqiEngineClientId(clientId) ? XIANGQI_ENGINE_VERSION : null;
 }
 
-export type XiangqiEngineOptions = { movetimeMs?: number; clock?: EngineClock };
+export type XiangqiEngineOptions = {
+  movetimeMs?: number;
+  clock?: EngineClock;
+  /** Low-clock mode (engine-low-clock.ts): the cheapest search, `go depth 1` under the movetime. */
+  lowClock?: boolean;
+};
 
 /**
  * Ask Pikafish for a move given the Pikafish-UCI move history since the
@@ -222,6 +227,7 @@ export async function xiangqiLiveEngineMove(
       nodes: tier.nodes,
       movetimeMs: opts.movetimeMs ?? tier.movetimeMs,
       ...(opts.clock ? { clock: opts.clock } : {}),
+      ...(opts.lowClock ? { lowClock: true } : {}),
     });
   } finally {
     release();
@@ -230,7 +236,13 @@ export async function xiangqiLiveEngineMove(
 
 export function xiangqiEngineMove(
   moves: string[],
-  opts: { nodes: number; movetimeMs: number; clock?: EngineClock; tierId?: string },
+  opts: {
+    nodes: number;
+    movetimeMs: number;
+    clock?: EngineClock;
+    tierId?: string;
+    lowClock?: boolean;
+  },
 ): Promise<UciEval> {
   const bin = pikafishXiangqiPath();
   const net = pikafishXiangqiNetPath(bin);
@@ -265,10 +277,13 @@ export function xiangqiEngineMove(
         // With a clock (MISTBOARD_BOT_TIME_RULE=native) the engine's own time
         // manager replaces the movetime; `movetimeMs` is then the told clock, so the
         // watchdog below still bounds the process.
-        goCommand: opts.clock
-          ? `go nodes ${nodes} ${uciClockWords(opts.clock)}`
-          : `go nodes ${nodes} movetime ${movetimeMs}`,
-        timeoutMs: opts.clock ? nativeWatchdogMs(opts.clock) : movetimeMs + 4000,
+        // Low-clock mode: depth 1 is the cheapest move the engine makes (~1 ms).
+        goCommand: opts.lowClock
+          ? `go depth 1 movetime ${movetimeMs}`
+          : opts.clock
+            ? `go nodes ${nodes} ${uciClockWords(opts.clock)}`
+            : `go nodes ${nodes} movetime ${movetimeMs}`,
+        timeoutMs: opts.clock && !opts.lowClock ? nativeWatchdogMs(opts.clock) : movetimeMs + 4000,
         timeoutMessage: 'pikafish-xiangqi move timed out',
       });
     },

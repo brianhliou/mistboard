@@ -289,8 +289,9 @@ for (const variant of CASES) {
         });
       if (exclusion === 'correspondence')
         f.room.projection.timeControl = { initialMs: 86_400_000, incrementMs: 0, daysPerMove: 1 };
+      // The emergency band: under 20 cheapest moves (700 ms warm UCI, 2 s Rapfi), no hold.
       if (exclusion === 'low-clock')
-        Object.assign(f.room.projection.clock!.remainingMs, { [f.seat]: 9_000 });
+        Object.assign(f.room.projection.clock!.remainingMs, { [f.seat]: 500 });
       await f.play();
       assert.deepEqual(f.appended, ['move-played']);
       assert.equal(

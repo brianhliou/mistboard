@@ -253,7 +253,7 @@ export function xiangqiFsfNetPath(binPath: string): string {
 export async function xiangqiFsfLiveEngineMove(
   engineId: string,
   moves: string[],
-  opts: { movetimeMs?: number; clock?: EngineClock } = {},
+  opts: { movetimeMs?: number; clock?: EngineClock; lowClock?: boolean } = {},
 ): Promise<UciEval> {
   const tier = xiangqiFsfEngineTierFor(engineId);
   if (!tier) throw new Error(`unknown Fairy-Stockfish Xiangqi engine: ${engineId}`);
@@ -282,10 +282,14 @@ export async function xiangqiFsfLiveEngineMove(
           positionCommand: position,
           // A clock (MISTBOARD_BOT_TIME_RULE=native) replaces the movetime with the
           // engine's own time manager; the watchdog still bounds the process.
-          goCommand: opts.clock
-            ? `${go.replace(/ movetime \d+/, '')} ${uciClockWords(opts.clock)}`
-            : go,
-          timeoutMs: opts.clock ? nativeWatchdogMs(opts.clock) : movetimeMs + 4000,
+          // Low-clock mode (engine-low-clock.ts): depth 1, the cheapest move.
+          goCommand: opts.lowClock
+            ? `go depth 1 movetime ${movetimeMs}`
+            : opts.clock
+              ? `${go.replace(/ movetime \d+/, '')} ${uciClockWords(opts.clock)}`
+              : go,
+          timeoutMs:
+            opts.clock && !opts.lowClock ? nativeWatchdogMs(opts.clock) : movetimeMs + 4000,
           timeoutMessage: 'fsf move timed out',
         }),
     );

@@ -547,6 +547,7 @@ async function playJungleSearchedEngineMove(
   // visit) budget; this movetime is the latency ceiling + time-pressure guard.
   const paceInput = {
     variant: 'jungle',
+    engineId,
     initialMs: clock?.initialMs,
     correspondence: room.projection.timeControl?.daysPerMove !== undefined,
     roomId: room.id,
@@ -560,7 +561,6 @@ async function playJungleSearchedEngineMove(
   };
   const budgetInput = {
     ...paceInput,
-    engineId,
     ceilingMs: engine.ceilingMs,
     flatReserveMs: CLOCK_SAFETY_MS,
     floorMs: MIN_MOVETIME_MS,

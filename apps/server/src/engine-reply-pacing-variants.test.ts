@@ -251,7 +251,8 @@ for (const path of CASES) {
       if (exclusion === 'eve') f.room.projection.seats.black = f.room.projection.seats.red;
       if (exclusion === 'correspondence')
         f.room.projection.timeControl = { initialMs: 86_400_000, incrementMs: 0, daysPerMove: 1 };
-      if (exclusion === 'low-clock') f.room.projection.clock!.remainingMs.red = 9_000;
+      // The emergency band: under 20 cheapest moves (800 ms for a fresh Misty), no hold.
+      if (exclusion === 'low-clock') f.room.projection.clock!.remainingMs.red = 500;
       await f.play();
       assert.deepEqual(f.appended, ['move-played']);
       assert.equal(f.room.pendingDebugArtifacts![0]!.payload.pace_wait_ms, 0);
@@ -269,9 +270,9 @@ for (const path of CASES) {
   }
 
   if (path !== 'jungle-ts') {
-    test(`${path}: at the 1+1 pacing reserve the search still gets a budget`, async (t) => {
-      // The pacing reserve bounds only the hold (skipped on a low clock); the search
-      // runs on the clock rule, well under the level's time.
+    test(`${path}: at the old 5 s pacing reserve the search still gets a budget`, async (t) => {
+      // 6.1 s of 60+1 is inside the low-clock reserve: the cheapest search, and a
+      // hold that comes out of the increment (the turn's allowance), not the bank.
       const f = fixture(t, path);
       f.room.projection.clock!.remainingMs.red = 6_100;
       f.setProviderHook(() => {
@@ -280,9 +281,17 @@ for (const path of CASES) {
         t.mock.timers.tick(200);
         return undefined;
       });
-      await f.play();
+      const pending = f.play();
+      await flush();
+      // Past the longest hold the allowance gives, short of the 5.9 s left on the clock.
+      t.mock.timers.tick(1_000);
+      await pending;
       assert.deepEqual(f.appended, ['move-played']);
-      assert.equal(f.room.pendingDebugArtifacts![0]!.payload.pace_reason, 'low-clock');
+      const payload = f.room.pendingDebugArtifacts![0]!.payload;
+      // KataGo's cheapest move is 850 ms, so 6.1 s is in its emergency band (17.2 s): no hold.
+      assert.equal(payload.pace_reason, path === 'jungle-katago' ? 'low-clock' : 'paced');
+      // Allowance: one cheapest move (40 ms) plus 0.8 of the 1 s increment.
+      assert.ok(Number(payload.pace_wait_ms) <= 840, `hold ${payload.pace_wait_ms}`);
     });
     test(`${path}: cleanup during search discards the reply`, async (t) => {
       const f = fixture(t, path);

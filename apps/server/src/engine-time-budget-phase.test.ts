@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
+import { lowClockReserveMs } from './engine-low-clock.js';
 import {
   type BotTimeRule,
   botMoveNumber,
@@ -241,23 +241,25 @@ const liveBase = {
   engineVsEngine: false,
 };
 
-test('liveBotMoveTime: paced flat searches like unpaced; the pacing reserve bounds only the hold', () => {
-  const flat = liveBotMoveTime({
+test('liveBotMoveTime: paced flat searches like unpaced, on the bank over the low-clock reserve', () => {
+  const input = {
     ...liveBase,
-    rule: 'flat',
+    rule: 'flat' as const,
     ply: 0,
     remainingMs: 60_000,
-    pacingEnabled: true,
     variant: 'xiangqi',
-  });
+  };
+  const flat = liveBotMoveTime({ ...input, pacingEnabled: true });
+  // The low-clock reserve (10.5 s at move 1) also stands in for the 1 s flat margin.
   const expected = budgetForMove({
-    remainingMs: 60_000,
+    remainingMs: 60_000 - lowClockReserveMs(input),
     incrementMs: 1_000,
     ceilingMs: CEIL,
-    reserveMs: 1_000,
+    reserveMs: 0,
     floorMs: 50,
   }).computeBudgetMs;
   assert.deepEqual(flat, { movetimeMs: expected, rule: 'flat', budgetMs: expected });
+  assert.deepEqual(liveBotMoveTime({ ...input, pacingEnabled: false }), flat);
 });
 
 test('liveBotMoveTime: a non-top tier stays flat under the phase switch', () => {
@@ -385,8 +387,11 @@ test('liveBotMoveTime: native carries the clock and no pace raise', () => {
     variant: 'xiangqi',
   });
   assert.equal(r.rule, 'native');
-  // The engine is told its clock less the native margin, not the pacing reserve.
-  assert.deepEqual(r.clock, { timeMs: 41_000 - NATIVE_TIME.reserveMs, incMs: 1_000 });
+  // The engine is told its clock less the low-clock reserve, which stands in for
+  // the native margin where larger (10.36 s at move 5 against 2.5 s).
+  const reserveMs = lowClockReserveMs({ ...liveBase, ply: 9, variant: 'xiangqi' });
+  assert.ok(reserveMs > NATIVE_TIME.reserveMs);
+  assert.deepEqual(r.clock, { timeMs: 41_000 - reserveMs, incMs: 1_000 });
 });
 
 /**

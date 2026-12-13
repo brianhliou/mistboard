@@ -27,6 +27,7 @@ import {
   chineseCheckersTenant,
 } from './chinese-checkers-tenant.js';
 import { ENGINE_FAILURE_ABORTED_REASON } from './engine-failure-abort.js';
+import { lowClockEmergencyMs } from './engine-low-clock.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 import { clearTenantRuntimeTimers } from './variant-tenant/ws.js';
@@ -116,8 +117,15 @@ test('with shared pacing on, the reply follows the shared formula', () => {
   // One legal move keeps only the short beat (about 0.45 to 0.95 s).
   const single = chineseCheckersReplyWaitMs({ ...on, legalCount: 1 });
   assert.ok(single >= 450 && single <= 950, String(single));
-  // A short bot clock, correspondence and engine-vs-engine never wait.
-  assert.equal(chineseCheckersReplyWaitMs({ ...on, remainingMs: 9_000, initialMs: 60_000 }), 0);
+  // A bot clock in the emergency band, correspondence and engine-vs-engine never wait.
+  const emergencyMs = lowClockEmergencyMs('chinese-checkers');
+  assert.equal(
+    chineseCheckersReplyWaitMs({ ...on, remainingMs: emergencyMs - 1, initialMs: 60_000 }),
+    0,
+  );
+  // Above it, a short clock still waits, inside the turn's small allowance.
+  const short = chineseCheckersReplyWaitMs({ ...on, remainingMs: 9_000, initialMs: 60_000 });
+  assert.ok(short > 0 && short < 500, String(short));
   assert.equal(chineseCheckersReplyWaitMs({ ...on, correspondence: true }), 0);
   assert.equal(chineseCheckersReplyWaitMs({ ...on, engineVsEngine: true }), 0);
 });

@@ -108,7 +108,7 @@ export function xiangqiEngineVersion(clientId: string | undefined): string | nul
 export function xiangqiLiveEngineMove(
   engineId: string,
   moves: string[],
-  opts: { movetimeMs?: number; clock?: EngineClock } = {},
+  opts: { movetimeMs?: number; clock?: EngineClock; lowClock?: boolean } = {},
 ): Promise<UciEval> {
   // The random floor bot has no UCI subprocess; the EvE runner's move provider
   // picks its move directly. Reaching here means a caller mis-routed it.

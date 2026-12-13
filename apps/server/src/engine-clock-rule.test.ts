@@ -2,12 +2,15 @@
  * The one clock rule every live bot follows (engine-time-budget.ts CLOCK_RULE,
  * decided 2026-12-13): it plays faster as its clock drops and never stops
  * moving. Each family is simulated on a sudden-death clock with the wall time
- * its moves really cost beyond the movetime, and with the reply pacing hold on
- * top, against an opponent who moves instantly.
+ * its moves really cost beyond the movetime (measured, engine-low-clock.ts), and
+ * with the reply pacing hold on, against an opponent who moves instantly. The
+ * low-clock reserve (engine-low-clock.ts) is what lets it last 300 bot moves at
+ * 30+0 and 150 at 15+0, the hold included.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { LOW_CLOCK_OVERHEAD_MS, lowClockReserveMs, turnAllowanceMs } from './engine-low-clock.js';
 import { replyPace } from './engine-reply-pacing.js';
 import { type BotTimeRule, budgetForMove, liveBotMoveTime } from './engine-time-budget.js';
 import { RAPFI_MOVE_OVERHEAD_MS } from './gomoku-engine.js';
@@ -25,10 +28,10 @@ type Family = {
   moveOverheadMs?: number;
   rules: readonly BotTimeRule[];
   /**
-   * Bot moves the family must survive with no increment, paced, at 15+0, 30+0
-   * and 1+0 (seconds). A sudden-death clock always runs out in a long enough
-   * game, since every move costs its overhead; these are longer than nearly
-   * every game of the variant (prod xq_7fe6c5c9 flagged after 64 bot moves).
+   * Bot moves the family must survive with no increment, paced or not, at 15+0,
+   * 30+0 and 1+0 (seconds): 150, 300 and 300 (Decided 2026-12-13: a bot never
+   * loses on time). Gomoku stops at the board: the bot fills at most 112 of the
+   * 225 points.
    */
   survives: { 15: number; 30: number; 60: number };
   /** One live move's movetime, as the family's loop computes it. */
@@ -37,34 +40,36 @@ type Family = {
 
 type LiveInput = Parameters<typeof liveBotMoveTime>[0];
 
+const LONG_GAME = { 15: 150, 30: 300, 60: 300 } as const;
+
 const FAMILIES: readonly Family[] = [
   {
-    // Warm UCI session; prod xq_7fe6c5c9 measured 15-25 ms a move, doubled here.
+    // Warm UCI session; prod xq_7fe6c5c9 measured 15-25 ms a move.
     name: 'xiangqi Pikafish L8',
     variant: 'xiangqi',
     engineId: 'pikafish-xiangqi-level-8',
     ceilingMs: 4_000,
-    overheadMs: 50,
+    overheadMs: LOW_CLOCK_OVERHEAD_MS.warmUci,
     rules: ['flat', 'phase', 'native'],
-    survives: { 15: 75, 30: 90, 60: 100 },
+    survives: LONG_GAME,
   },
   {
     name: 'xiangqi FSF L8',
     variant: 'xiangqi',
     engineId: 'fairy-stockfish-xiangqi-level-8',
     ceilingMs: 4_000,
-    overheadMs: 50,
+    overheadMs: LOW_CLOCK_OVERHEAD_MS.warmUci,
     rules: ['flat', 'phase', 'native'],
-    survives: { 15: 75, 30: 90, 60: 100 },
+    survives: LONG_GAME,
   },
   {
     name: 'jieqi',
     variant: 'jieqi',
     engineId: 'jqe-jieqi',
     ceilingMs: 5_000,
-    overheadMs: 50,
+    overheadMs: LOW_CLOCK_OVERHEAD_MS.warmUci,
     rules: ['flat', 'phase'],
-    survives: { 15: 75, 30: 90, 60: 100 },
+    survives: LONG_GAME,
     movetime: (input) =>
       jieqiLiveMoveBudgetMs({
         ceilingMs: input.ceilingMs,
@@ -83,26 +88,28 @@ const FAMILIES: readonly Family[] = [
       }),
   },
   {
-    // Engine-worker and Misty-family searches: more overhead than the rule assumes.
+    // A Misty process started per move: 26-28 ms measured (jungle-flip), 30 here.
     name: 'banqi',
     variant: 'banqi',
     engineId: 'misty-banqi-level-8',
     ceilingMs: 3_000,
-    overheadMs: 100,
+    overheadMs: LOW_CLOCK_OVERHEAD_MS.freshMisty,
     rules: ['flat'],
-    survives: { 15: 55, 30: 65, 60: 75 },
+    survives: LONG_GAME,
   },
   {
+    // Misty Jungle. KataGo (Jungle L8) has no move under 850 ms, so no +0 clock
+    // can carry it 300 moves; jungle-katago-time.test.ts keeps it off such paces.
     name: 'jungle',
     variant: 'jungle',
-    engineId: 'katago-jungle-level-8',
+    engineId: 'misty-jungle-level-2',
     ceilingMs: 3_000,
-    overheadMs: 100,
+    overheadMs: LOW_CLOCK_OVERHEAD_MS.freshMisty,
     rules: ['flat'],
-    survives: { 15: 55, 30: 65, 60: 75 },
+    survives: LONG_GAME,
   },
   {
-    // A fresh process per move: about 300 ms of start-up on prod.
+    // A fresh process per move: 54-56 ms measured through the live provider.
     name: 'gomoku Rapfi L8',
     variant: 'gomoku',
     engineId: 'rapfi-level-8',
@@ -110,7 +117,7 @@ const FAMILIES: readonly Family[] = [
     overheadMs: RAPFI_MOVE_OVERHEAD_MS,
     moveOverheadMs: RAPFI_MOVE_OVERHEAD_MS,
     rules: ['flat'],
-    survives: { 15: 30, 30: 45, 60: 60 },
+    survives: { 15: 112, 30: 112, 60: 112 },
   },
 ];
 
@@ -126,6 +133,11 @@ function simulate(
     rule: BotTimeRule;
     paced: boolean;
     maxMoves: number;
+    /**
+     * The engine returns before its movetime (a node-bound level), so the hold
+     * fills the rest of the reply: the case where pacing costs the most.
+     */
+    quickSearchMs?: number;
   },
 ): Run {
   let remainingMs = opts.startMs ?? opts.initialMs;
@@ -138,7 +150,8 @@ function simulate(
       engineId: family.engineId,
       roomId: `clock-rule-${family.name}`,
       ply: move * 2 + 1,
-      legalCount: 40,
+      // Every gomoku move fills a point; the loop passes the empty points.
+      legalCount: family.variant === 'gomoku' ? 224 - move * 2 : 40,
       initialMs: opts.initialMs,
       remainingMs,
       incrementMs: opts.incrementMs,
@@ -156,7 +169,9 @@ function simulate(
       `${family.name} move ${move}: movetime ${movetimeMs} at ${remainingMs}`,
     );
     if (move === 0) firstMs = movetimeMs;
-    const spentMs = movetimeMs + family.overheadMs;
+    const searchMs =
+      opts.quickSearchMs === undefined ? movetimeMs : Math.min(movetimeMs, opts.quickSearchMs);
+    const spentMs = searchMs + family.overheadMs;
     const pace = replyPace({
       ...input,
       computeMs: spentMs,
@@ -173,22 +188,25 @@ function simulate(
 }
 
 for (const family of FAMILIES) {
-  test(`${family.name}: outlasts a long game at 15+0, 30+0 and 1+0, paced or not`, () => {
+  test(`${family.name}: outlasts 150 moves at 15+0 and 300 at 30+0 and 1+0, paced or not`, () => {
     for (const rule of family.rules) {
       for (const paced of [false, true]) {
-        for (const seconds of [15, 30, 60] as const) {
-          const run = simulate(family, {
-            initialMs: seconds * 1_000,
-            incrementMs: 0,
-            rule,
-            paced,
-            maxMoves: family.survives[seconds],
-          });
-          assert.equal(
-            run.flaggedAt,
-            null,
-            `${family.name} ${rule} paced=${paced} ${seconds}+0 flagged at move ${run.flaggedAt}`,
-          );
+        for (const quickSearchMs of [undefined, 30]) {
+          for (const seconds of [15, 30, 60] as const) {
+            const run = simulate(family, {
+              initialMs: seconds * 1_000,
+              incrementMs: 0,
+              rule,
+              paced,
+              maxMoves: family.survives[seconds],
+              ...(quickSearchMs === undefined ? {} : { quickSearchMs }),
+            });
+            assert.equal(
+              run.flaggedAt,
+              null,
+              `${family.name} ${rule} paced=${paced} quick=${quickSearchMs} ${seconds}+0 flagged at move ${run.flaggedAt}`,
+            );
+          }
         }
       }
     }
@@ -225,7 +243,7 @@ for (const family of FAMILIES) {
 }
 
 test('the warm engines last at least 12 moves from 1 s left', () => {
-  for (const family of FAMILIES.filter((f) => f.overheadMs <= 50)) {
+  for (const family of FAMILIES.filter((f) => f.overheadMs <= 30)) {
     const run = simulate(family, {
       initialMs: 30_000,
       incrementMs: 0,
@@ -293,4 +311,71 @@ test('planted failure: the old reserve clamp would have stopped the bot', () => 
       }),
     /movetime 0/,
   );
+});
+
+test('planted failure: the 2026-12-13 rule without the low-clock reserve misses the bar', () => {
+  // c4f5b2373's flat branch: bank/30 with no low-clock reserve. Its floor of
+  // bank/60 keeps every move alive in theory, but each move's measured overhead
+  // is paid on top, so the clock ran out at 30+0 well inside 300 moves.
+  const noReserve = (input: LiveInput) =>
+    budgetForMove({
+      remainingMs: input.remainingMs ?? 0,
+      incrementMs: input.incrementMs ?? 0,
+      ceilingMs: input.ceilingMs,
+      reserveMs: input.flatReserveMs,
+      floorMs: input.floorMs,
+    }).computeBudgetMs;
+  const planted: Family = { ...FAMILIES[0]!, movetime: noReserve };
+  for (const paced of [false, true]) {
+    const run = simulate(planted, {
+      initialMs: 30_000,
+      incrementMs: 0,
+      rule: 'flat',
+      paced,
+      maxMoves: 300,
+    });
+    assert.ok(run.flaggedAt !== null, `paced=${paced}: the planted rule survived 300 moves`);
+  }
+});
+
+test('the low-clock reserve covers the moves left at the cheapest cost, capped at 40% of the clock', () => {
+  const base = { variant: 'xiangqi', engineId: 'pikafish-xiangqi-level-8', legalCount: 40 };
+  // 300 moves left at 35 ms (25 overhead + 10 search) is 10.5 s, under 40% of 30 s.
+  assert.equal(lowClockReserveMs({ ...base, ply: 1, initialMs: 30_000 }), 10_500);
+  // At 15+0 the cap holds it to 6 s.
+  assert.equal(lowClockReserveMs({ ...base, ply: 1, initialMs: 15_000 }), 6_000);
+  // Untimed games reserve nothing.
+  assert.equal(lowClockReserveMs({ ...base, ply: 1, initialMs: null }), 0);
+  // The allowance shrinks with the bank: the hold, search and overhead share it.
+  const at = (remainingMs: number) =>
+    turnAllowanceMs({ ...base, ply: 101, initialMs: 30_000, remainingMs, incrementMs: 0 });
+  assert.ok(at(30_000) > at(15_000) && at(15_000) > at(5_000));
+});
+
+test('above the reserve a gomoku search never drops under the 40 ms Rapfi needs', () => {
+  // Ply 100 with 125 empty points: 63 bot moves x 100 ms is a 6.3 s reserve. With
+  // 1.5 s over it, the clock floor (bank/60) alone gives 25 ms, where Rapfi's
+  // candidate levels return no move (measured 2026-12-13: L1 fails at 30 ms).
+  const input = {
+    variant: 'gomoku',
+    engineId: 'rapfi-level-1',
+    roomId: 'gomoku-floor',
+    ply: 100,
+    legalCount: 125,
+    initialMs: 30_000,
+    incrementMs: 0,
+    ceilingMs: 1_000,
+    flatReserveMs: 1_000,
+    floorMs: 50,
+    moveOverheadMs: RAPFI_MOVE_OVERHEAD_MS,
+    engineVsEngine: false,
+    pacingEnabled: false,
+  };
+  const reserveMs = lowClockReserveMs(input);
+  assert.equal(reserveMs, 6_300);
+  for (const rule of ['flat', 'phase'] as const) {
+    const move = liveBotMoveTime({ ...input, rule, remainingMs: reserveMs + 1_500 });
+    assert.equal(move.lowClock, undefined, rule);
+    assert.ok(move.movetimeMs >= 40, `${rule}: ${move.movetimeMs}`);
+  }
 });

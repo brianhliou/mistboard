@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { lowClockEmergencyMs, lowClockReserveMs, turnAllowanceMs } from './engine-low-clock.js';
 import { replyPace } from './engine-reply-pacing.js';
 import { budgetForMove, liveBotMoveTime } from './engine-time-budget.js';
 
@@ -8,7 +9,7 @@ import { budgetForMove, liveBotMoveTime } from './engine-time-budget.js';
 // latency ceiling. Time controls in play: 1+1, 3+2, 5+5.
 const CEIL = 6_000;
 
-test('at 1+0 and 1+1 the bot always moves, and a pace hold never spends the 10% reserve', () => {
+test('at 1+0 and 1+1 the bot always moves, and a pace hold stays within the turn allowance', () => {
   for (const incrementMs of [0, 1_000]) {
     let remainingMs = 60_000;
     for (let move = 0; move < 200; move++) {
@@ -30,9 +31,19 @@ test('at 1+0 and 1+1 the bot always moves, and a pace hold never spends the 10% 
       const computeMs = liveBotMoveTime({ ...input, rule: 'flat' }).movetimeMs;
       assert.ok(computeMs > 0, `1+${incrementMs / 1000} move ${move}: movetime ${computeMs}`);
       const pace = replyPace({ ...input, computeMs, cp: null, mate: null, enabled: true });
+      const allowanceMs = turnAllowanceMs(input);
+      if (pace.waitMs > 0) {
+        assert.ok(
+          computeMs + pace.waitMs <= allowanceMs,
+          `hold over the allowance at move ${move}`,
+        );
+        assert.ok(
+          remainingMs - computeMs - pace.waitMs >= lowClockEmergencyMs('xiangqi'),
+          `hold into the emergency band at move ${move}`,
+        );
+      }
       remainingMs -= computeMs;
       assert.ok(remainingMs > 0, `1+${incrementMs / 1000} move ${move}: ${remainingMs}`);
-      if (pace.waitMs > 0) assert.ok(remainingMs - pace.waitMs >= 6_000, `hold at move ${move}`);
       remainingMs -= pace.waitMs;
       remainingMs += incrementMs;
     }
@@ -53,7 +64,14 @@ test('disabled pacing, EvE and correspondence retain the existing flat budget', 
     floorMs: 50,
     engineVsEngine: false,
   };
-  const expected = budgetForMove({ ...input, reserveMs: 1_000 }).computeBudgetMs;
+  // Every rule spends only the bank over the low-clock reserve; the reserve
+  // (9.8 s here) also stands in for the 1 s flat margin.
+  const reserveMs = lowClockReserveMs({ ...input, variant: 'xiangqi' });
+  const expected = budgetForMove({
+    ...input,
+    remainingMs: input.remainingMs - reserveMs,
+    reserveMs: 0,
+  }).computeBudgetMs;
   for (const excluded of [
     { pacingEnabled: false },
     { pacingEnabled: true, engineVsEngine: true },
@@ -65,13 +83,13 @@ test('disabled pacing, EvE and correspondence retain the existing flat budget', 
 });
 
 test('queue waits come off the clock before the budget is allocated', () => {
-  const budget = liveBotMoveTime({
+  const input = {
     engineId: 'pikafish-xiangqi-level-8',
     roomId: 'queue',
     ply: 40,
     legalCount: 40,
     initialMs: 60_000,
-    remainingMs: 8_000,
+    remainingMs: 14_000,
     waitedMs: 1_900,
     incrementMs: 1_000,
     ceilingMs: CEIL,
@@ -80,17 +98,20 @@ test('queue waits come off the clock before the budget is allocated', () => {
     engineVsEngine: false,
     pacingEnabled: true,
     variant: 'xiangqi',
-    rule: 'flat',
-  });
+    rule: 'flat' as const,
+  };
+  const reserveMs = lowClockReserveMs(input);
   const expected = budgetForMove({
-    remainingMs: 8_000 - 1_900,
+    remainingMs: 14_000 - 1_900 - reserveMs,
     incrementMs: 1_000,
     ceilingMs: CEIL,
-    reserveMs: 1_000,
+    reserveMs: 0,
     floorMs: 50,
   }).computeBudgetMs;
-  assert.equal(budget.movetimeMs, expected);
-  assert.ok(expected < 1_000, `${expected}`);
+  assert.equal(liveBotMoveTime(input).movetimeMs, expected);
+  assert.ok(expected < liveBotMoveTime({ ...input, waitedMs: 0 }).movetimeMs);
+  // A wait that takes the clock to the reserve leaves the cheapest move.
+  assert.equal(liveBotMoveTime({ ...input, waitedMs: 14_000 - reserveMs }).lowClock, true);
 });
 
 test('untimed game thinks for the full ceiling', () => {
