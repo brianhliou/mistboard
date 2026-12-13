@@ -849,18 +849,18 @@ test('every mid-game rules card is a legal line, replayed by its kernel', async 
 test("a zh page names its script's card; the English page and other boards do not", async () => {
   const { articleOgImageUrl } = await import('./og-image.js');
   const host = 'https://mistboard.com';
-  assert.equal(articleOgImageUrl(host, 'banqi'), `${host}/og/article/banqi.png?v=8`);
+  assert.equal(articleOgImageUrl(host, 'banqi'), `${host}/og/article/banqi.png?v=9`);
   for (const prefix of ['zh-hans', 'zh-hant']) {
     for (const slug of ['banqi', 'pikafish']) {
       assert.equal(
         articleOgImageUrl(host, slug, prefix),
-        `${host}/og/article/${slug}.png?v=8&lang=${prefix}`,
+        `${host}/og/article/${slug}.png?v=9&lang=${prefix}`,
       );
     }
-    assert.equal(articleOgImageUrl(host, 'jungle', prefix), `${host}/og/article/jungle.png?v=8`);
+    assert.equal(articleOgImageUrl(host, 'jungle', prefix), `${host}/og/article/jungle.png?v=9`);
   }
   for (const other of ['vi', 'zh', 'en']) {
-    assert.equal(articleOgImageUrl(host, 'banqi', other), `${host}/og/article/banqi.png?v=8`);
+    assert.equal(articleOgImageUrl(host, 'banqi', other), `${host}/og/article/banqi.png?v=9`);
   }
 });
 

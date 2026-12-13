@@ -23,14 +23,17 @@ import {
   setStoredLocale,
 } from './i18n/locale.js';
 import { junglePieceSkinForSet } from './jungle-appearance-storage.js';
+import { jungleDobutsuPieceHrefs } from './jungle-art.js';
 import {
   isJunglePieceSet,
   JUNGLE_PIECE_SETS,
   type JunglePieceSet,
   readStoredJunglePieceSet,
   readStoredJungleRankNumbers,
+  writeStoredJunglePieceSet,
 } from './jungle-piece-set.js';
 import { junglePieceTilePreview } from './jungle-skins.js';
+import { applyWhenPieceArtReady, warmPieceArt } from './piece-art-warm.js';
 import { currentPieceFamily, orderPieceFamilies, type PieceFamily } from './piece-family-order.js';
 import { readStoredSoundSet, SOUND_SETS, type SoundSetId } from './sound-sets.js';
 import {
@@ -77,7 +80,9 @@ import {
 } from './theme.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
 import {
+  readStoredXiangqiBoardLayout,
   readStoredXiangqiPieceSet,
+  writeStoredXiangqiPieceSet,
   xiangqiBoardGrainFlag,
   xiangqiNotationOptions,
 } from './xiangqi-appearance-storage.js';
@@ -92,6 +97,8 @@ import { currentXiangqiNotationPreference } from './xiangqi-notation.js';
 import {
   XIANGQI_PIECE_SETS,
   type XiangqiPieceSet,
+  xiangqiPieceSetArtHrefs,
+  xiangqiPieceShapeForLayout,
   xiangqiPieceTilePreview,
 } from './xiangqi-piece-sets.js';
 import { XIANGQI_RIVER_TEXTS, type XiangqiRiverText } from './xiangqi-river-text.js';
@@ -182,7 +189,11 @@ function createPieceFamilySection(
           JUNGLE_PIECE_SETS.map((s) => ({ id: s.id, label: t(s.labelKey, {}, locale) })),
           readStoredJunglePieceSet(),
           (set: JunglePieceSet) => {
-            setJunglePieceSetPreference(set);
+            writeStoredJunglePieceSet(set);
+            markTilePicked('junglepiece', set);
+            applyWhenPieceArtReady('junglepiece', pieceTileArtHrefs('junglepiece', set), () =>
+              setJunglePieceSetPreference(set),
+            );
             onPick?.();
           },
           undefined,
@@ -195,7 +206,11 @@ function createPieceFamilySection(
           XIANGQI_PIECE_SETS.map((s) => ({ id: s.id, label: t(s.labelKey, {}, locale) })),
           readStoredXiangqiPieceSet(),
           (set: XiangqiPieceSet) => {
-            setXiangqiPieceSetPreference(set);
+            writeStoredXiangqiPieceSet(set);
+            markTilePicked('xqpiece', set);
+            applyWhenPieceArtReady('xqpiece', pieceTileArtHrefs('xqpiece', set), () =>
+              setXiangqiPieceSetPreference(set),
+            );
             onPick?.();
           },
           undefined,
@@ -206,6 +221,32 @@ function createPieceFamilySection(
     section.append(createJungleRankNumbersField(locale));
   }
   return section;
+}
+
+// The image files a piece tile's set draws on a board, which a pick fetches
+// before it applies (piece-art-warm.ts) and hovering or pressing the tile starts
+// early. Character sets have none, so their picks apply at once.
+function pieceTileArtHrefs(kind: TileKind, id: string): string[] {
+  if (kind === 'xqpiece') {
+    return xiangqiPieceSetArtHrefs(
+      id as XiangqiPieceSet,
+      xiangqiPieceShapeForLayout(readStoredXiangqiBoardLayout()),
+    );
+  }
+  if (kind === 'junglepiece' && isJunglePieceSet(id)) {
+    return junglePieceSkinForSet(id) === 'animals' ? jungleDobutsuPieceHrefs() : [];
+  }
+  return [];
+}
+
+// The picked tile reads as selected at once, while the board keeps the old set
+// until the new art has decoded; the setter's own sync confirms it afterwards.
+function markTilePicked(kind: TileKind, id: string): void {
+  for (const tile of document.querySelectorAll<HTMLElement>(`[data-theme-tile="${kind}"]`)) {
+    const on = tile.dataset.id === id;
+    tile.classList.toggle('selected', on);
+    tile.setAttribute('aria-checked', String(on));
+  }
 }
 
 let junglePreviewSyncBound = false;
@@ -538,6 +579,14 @@ function createTileField<T extends string>(
     tile.append(preview);
 
     tile.addEventListener('click', () => onChange(option.id));
+    if (kind === 'xqpiece' || kind === 'junglepiece') {
+      const warm = () => void warmPieceArt(pieceTileArtHrefs(kind, option.id));
+      tile.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'mouse') warm();
+      });
+      tile.addEventListener('pointerdown', warm);
+      tile.addEventListener('focus', warm);
+    }
     row.append(tile);
   }
 

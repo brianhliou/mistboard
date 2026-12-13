@@ -19,6 +19,7 @@ import {
   type XiangqiPieceRole,
 } from '@mistboard/game';
 import { XIANGQI_PIECE_CELL_INSET } from './board-metrics.js';
+import { svgImageHrefs } from './piece-art-warm.js';
 
 export type XiangqiPieceSet =
   | 'international'
@@ -733,7 +734,7 @@ export function assetTreasureMarks(set: AssetXiangqiPieceSet, color: XiangqiColo
 // ?v bump: the animal art files are swapped in place (stable URLs), so a version
 // query is needed to bust CDN/browser caches when the art changes (e.g. the v2
 // dobutsu-minimal swap). Bump on every animal-art change.
-const ANIMAL_ART_VERSION = 4;
+const ANIMAL_ART_VERSION = 5;
 // 16 (2026-10-14): the figures rebuilt from the Chess-style art, grown to radius
 // 43, ivory tusks and advisor neck band, cannon turned 15 degrees.
 // 17 (2026-10-15): smooth edges. Chariot, advisor and cannon redrawn from geometry
@@ -772,6 +773,38 @@ export function internationalStartingPieceHrefs(): string[] {
   return (['red', 'black'] as const).flatMap((color) =>
     roles.map((role) => internationalPieceHref({ color, role })),
   );
+}
+
+// Every image file a board in this set draws for the seven roles of both
+// colours, at the URLs the board asks for: face up, a soldier past the river,
+// and the set's own face-down back (jieqi, banqi). Read off the rendered
+// markup, so it cannot drift from the renderer. The piece picker fetches these
+// before it applies a set (piece-art-warm.ts). Empty for the character sets.
+export function xiangqiPieceSetArtHrefs(
+  set: XiangqiPieceSet,
+  shape: XiangqiPieceShape = 'disc',
+): string[] {
+  const roles: readonly XiangqiPieceRole[] = [
+    'general',
+    'advisor',
+    'elephant',
+    'horse',
+    'chariot',
+    'cannon',
+    'soldier',
+  ];
+  const markup = (['red', 'black'] as const)
+    .flatMap((color) => [
+      ...roles.map((role) => renderXiangqiPieceGlyphed({ color, role }, set, { shape })),
+      renderXiangqiPieceGlyphed({ color, role: 'soldier' }, set, { shape, crossed: true }),
+      renderXiangqiPieceGlyphed({ color, role: 'general' }, set, {
+        shape,
+        shrouded: true,
+        shroudedStyle: 'back',
+      }),
+    ])
+    .join('');
+  return svgImageHrefs(markup);
 }
 
 // A soldier past the river draws its own figure; a board in mid-game (the

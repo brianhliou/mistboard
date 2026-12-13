@@ -486,20 +486,20 @@ describe('landing play panel', () => {
       [...options[0]!.querySelectorAll<HTMLImageElement>('.landing-color-piece.jungle img')].map(
         (image) => image.getAttribute('src'),
       ),
-    ).toEqual(['/piece-sets/jungle/dobutsu/red-elephant.png?v=2']);
+    ).toEqual(['/piece-sets/jungle/dobutsu/red-elephant.png?v=3']);
     expect(
       [...options[1]!.querySelectorAll<HTMLImageElement>('.landing-color-piece.jungle img')].map(
         (image) => image.getAttribute('src'),
       ),
     ).toEqual([
-      '/piece-sets/jungle/dobutsu/red-elephant.png?v=2',
-      '/piece-sets/jungle/dobutsu/black-elephant.png?v=2',
+      '/piece-sets/jungle/dobutsu/red-elephant.png?v=3',
+      '/piece-sets/jungle/dobutsu/black-elephant.png?v=3',
     ]);
     expect(
       [...options[2]!.querySelectorAll<HTMLImageElement>('.landing-color-piece.jungle img')].map(
         (image) => image.getAttribute('src'),
       ),
-    ).toEqual(['/piece-sets/jungle/dobutsu/black-elephant.png?v=2']);
+    ).toEqual(['/piece-sets/jungle/dobutsu/black-elephant.png?v=3']);
   });
 
   it('localizes the open lobby requests window', async () => {
