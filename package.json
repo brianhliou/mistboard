@@ -34,6 +34,7 @@
     "study:analyse": "tsx apps/server/src/study-analysis-cli.ts",
     "videos:audit": "node scripts/videos-audit.mjs",
     "videos:mine": "node scripts/videos-mine.mjs",
+    "videos:refresh": "node scripts/videos-refresh.mjs",
     "db:seed:variant-corpus": "node scripts/seed-variant-corpus.mjs",
     "db:seed:variant-fixtures": "env DATABASE_URL=postgres://mistboard:mistboard@localhost:5435/mistboard npm run seed:variant-fixtures --workspace @mistboard/server",
     "db:import:xiangqi-broadcast": "env DATABASE_URL=postgres://mistboard:mistboard@localhost:5435/mistboard npm run import:xiangqi-broadcast --workspace @mistboard/server --",
