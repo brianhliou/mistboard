@@ -854,15 +854,19 @@ function envInt(name: string, fallback: number): number {
 // - `unknown_messages`: rate of WS frames with no matching handler.
 // - `parse_failures`: rate of WS frames that failed JSON.parse or
 //   shape validation.
+// - `handler_failures`: WS messages whose handler threw (ws-message-guard.ts).
+//   Should be zero; each one also logs `ws_message_handler_failure`.
 class WsCounters {
   totalSnapshotRequests = 0;
   totalUnknownMessages = 0;
   totalParseFailures = 0;
+  totalHandlerFailures = 0;
   private latencyByRegion = new Map<string, number[]>();
   private dailyLatency = new DailyRttAccumulator();
   private lastEmittedSnapshotRequests = 0;
   private lastEmittedUnknownMessages = 0;
   private lastEmittedParseFailures = 0;
+  private lastEmittedHandlerFailures = 0;
 
   recordSnapshotRequest(): void {
     this.totalSnapshotRequests += 1;
@@ -872,6 +876,9 @@ class WsCounters {
   }
   recordParseFailure(): void {
     this.totalParseFailures += 1;
+  }
+  recordHandlerFailure(): void {
+    this.totalHandlerFailures += 1;
   }
   recordLatencySample(region: string, rttMs: number, atMs = Date.now()): void {
     const normalizedRegion = normalizeLatencyRegion(region);
@@ -892,6 +899,8 @@ class WsCounters {
     snapshotRequestsDelta: number;
     unknownMessagesDelta: number;
     parseFailuresDelta: number;
+    handlerFailures: number;
+    handlerFailuresDelta: number;
     latencySamples: number;
     latencyP50: number | null;
     latencyP95: number | null;
@@ -904,6 +913,8 @@ class WsCounters {
     this.lastEmittedSnapshotRequests = this.totalSnapshotRequests;
     this.lastEmittedUnknownMessages = this.totalUnknownMessages;
     this.lastEmittedParseFailures = this.totalParseFailures;
+    const handlerFailuresDelta = this.totalHandlerFailures - this.lastEmittedHandlerFailures;
+    this.lastEmittedHandlerFailures = this.totalHandlerFailures;
     const allLatency: number[] = [];
     const latencyByRegion: Record<
       string,
@@ -922,6 +933,8 @@ class WsCounters {
       snapshotRequestsDelta,
       unknownMessagesDelta,
       parseFailuresDelta,
+      handlerFailures: this.totalHandlerFailures,
+      handlerFailuresDelta,
       latencySamples: allLatency.length,
       latencyP50: globalLatency?.p50 ?? null,
       latencyP95: globalLatency?.p95 ?? null,
@@ -934,9 +947,10 @@ class WsCounters {
 export const wsCounters = new WsCounters();
 
 // Fire-and-forget an alert email, logging the delivery outcome. Shared by the
-// engine-counter alerts and the infra (memory / loop-lag) alerts.
-export function dispatchAlertEmail(alert: EngineAlertEmailPayload): void {
-  void sendEngineAlertNotification(alert)
+// engine-counter alerts and the infra (memory / loop-lag) alerts. The promise
+// never rejects; a caller about to exit may wait on it.
+export function dispatchAlertEmail(alert: EngineAlertEmailPayload): Promise<void> {
+  return sendEngineAlertNotification(alert)
     .then((result) => {
       if (result.status === 'sent') {
         logger.info(
@@ -1248,6 +1262,8 @@ export function startObservability(
         ws_unknown_messages_tick: ws.unknownMessagesDelta,
         ws_parse_failures_total: ws.parseFailures,
         ws_parse_failures_tick: ws.parseFailuresDelta,
+        ws_handler_failures_total: ws.handlerFailures,
+        ws_handler_failures_tick: ws.handlerFailuresDelta,
         ws_latency_samples_tick: ws.latencySamples,
         ws_latency_p50_ms: ws.latencyP50,
         ws_latency_p95_ms: ws.latencyP95,
