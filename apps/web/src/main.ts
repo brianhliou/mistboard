@@ -1,3 +1,5 @@
+// First: built-ins older Safari lacks, before any other module body runs.
+import './legacy-polyfills.js';
 import './app-base.css';
 import {
   embedChannelFromSearch,
