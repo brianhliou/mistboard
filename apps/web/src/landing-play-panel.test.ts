@@ -954,6 +954,62 @@ describe('homepage play panel', () => {
     },
   );
 
+  it('keeps the waiting row and its "taken" notice through a lobby refresh when the seek was just cancelled', async () => {
+    vi.useFakeTimers();
+    let listed = true;
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/lobby' && init?.method === 'POST') {
+          // The seeker cancelled between the refresh and the click: the join
+          // finds no seek and the server makes this browser a ticket instead.
+          listed = false;
+          return Response.json({ status: 'waiting', ticketId: 't-race', pollAfterMs: 1_000 });
+        }
+        if (url.startsWith('/api/lobby/') && init?.method === 'DELETE') {
+          deletes.push(url);
+          return new Response(null, { status: 204 });
+        }
+        if (url === '/api/lobby')
+          return Response.json({
+            requests: listed
+              ? [
+                  {
+                    gameSpecId: 'jieqi',
+                    rated: false,
+                    timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+                    createdAt: Date.now(),
+                  },
+                ]
+              : [],
+          });
+        return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const join = () => board.querySelector<HTMLButtonElement>('.pp-feature-waiting .pp-act-join');
+    expect(join()).not.toBeNull();
+
+    // Click just before the 3 s refresh, so the refresh lands inside the notice.
+    await vi.advanceTimersByTimeAsync(2_500);
+    join()!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(join()?.textContent).toBe('Offer just taken, try another');
+    expect(deletes).toEqual(['/api/lobby/t-race?how=offer_taken']);
+
+    await vi.advanceTimersByTimeAsync(600); // the 3 s refresh: the seek is no longer listed
+    expect(join()?.textContent).toBe('Offer just taken, try another');
+
+    await vi.advanceTimersByTimeAsync(2_000); // notice read: the row redraws from fresh data
+    expect(board.querySelector('.pp-feature-waiting')).toBeNull();
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
   it('walks Gomoku Levels 1-8, shows its icon and clock, and starts the chosen Rapfi level', async () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     const fetchSpy = vi.fn(async (_input: string, _init?: RequestInit) =>
