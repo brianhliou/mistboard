@@ -57,6 +57,16 @@ describe('flair allowlist: web mirror <-> server authority', () => {
       const icon = buildFlairIcon(key, { labelled: true });
       expect(icon.dataset.flair).toBe(key);
       expect(icon.getAttribute('aria-label')).toBe(label);
+      // The zodiac is the one family drawn as a picture of its own (a
+      // full-colour webp), so it is an <img>, never a mask.
+      if (key.startsWith('zodiac-')) {
+        const img = icon.querySelector('img');
+        expect(img?.getAttribute('src'), key).toMatch(
+          new RegExp(`^/flair/zodiac/${key}\\.webp\\?v=\\d+$`),
+        );
+        expect(icon.querySelector('.flair-mask, svg'), key).toBeNull();
+        continue;
+      }
       // Variant flair paints a mask over currentColor; piece flair draws the
       // board's own piece SVG. Both have failed by rendering nothing visible:
       // an empty --flair-mask paints a solid block, and the mask art in an
@@ -128,6 +138,7 @@ describe('flair allowlist: web mirror <-> server authority', () => {
   it('groups the picker in board-settings order and covers every key once', () => {
     const groups = flairPickerGroups('en');
     expect(groups.map((group) => group.id)).toEqual([
+      'zodiac',
       'variants',
       ...XIANGQI_PIECE_SETS.map((entry) => `xiangqi-${entry.id}`),
       'jungle',
@@ -166,6 +177,16 @@ describe('flair allowlist: web mirror <-> server authority', () => {
     const standalone = buildFlairIcon(WEB_FLAIR_KEYS[0]!, { labelled: true });
     expect(standalone.getAttribute('role')).toBe('img');
     expect(standalone.hasAttribute('aria-hidden')).toBe(false);
+
+    // A zodiac picture's alt follows the same rule: empty beside a name, the
+    // animal's name when it stands alone. It loads lazily and off the main path.
+    const rat = buildFlairIcon('zodiac-rat', { locale: 'en' }).querySelector('img')!;
+    expect(rat.getAttribute('alt')).toBe('');
+    expect(rat.getAttribute('loading')).toBe('lazy');
+    expect(rat.getAttribute('decoding')).toBe('async');
+    const ratAlone = buildFlairIcon('zodiac-rat', { labelled: true, locale: 'en' });
+    expect(ratAlone.querySelector('img')?.getAttribute('alt')).toBe('Rat');
+    expect(flairPickerGroups('en')[0]?.label).toBe('Zodiac');
   });
 });
 

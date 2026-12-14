@@ -3,8 +3,9 @@
 // write; apps/web/src/flair.ts mirrors it with the rendering metadata, and
 // apps/web/src/flair-sync.test.ts fails the build if the two drift.
 //
-// Every family is drawn from art the site already ships, so adding flair
-// added no assets:
+// Every family but the zodiac is drawn from art the site already ships:
+//   zodiac-<animal>             the twelve Chinese zodiac animals, the one family
+//                               with art of its own (public/flair/zodiac/*.webp, #1429)
 //   variant-*                   the final variant markers (public/variant-markers/final/*.png)
 //   piece-<ink>-<role>          xiangqi pieces in the Traditional set (the first piece
 //                               flair; existing accounts store these keys, so they keep
@@ -91,6 +92,22 @@ const XIANGQI_FLAIR_SETS = [
   'animal-dobutsu',
 ] as const;
 
+// The zodiac in its traditional order, which is also the picker's order.
+const ZODIAC_ANIMALS = [
+  'rat',
+  'ox',
+  'tiger',
+  'rabbit',
+  'dragon',
+  'snake',
+  'horse',
+  'goat',
+  'monkey',
+  'rooster',
+  'dog',
+  'pig',
+] as const;
+
 const JUNGLE_INKS = ['red', 'black'] as const;
 const JUNGLE_ROLES = ['rat', 'cat', 'dog', 'wolf', 'leopard', 'tiger', 'lion', 'elephant'] as const;
 
@@ -102,6 +119,7 @@ type XiangqiRole = (typeof XIANGQI_ROLES)[number];
 type PrefixedXiangqiSet = Exclude<(typeof XIANGQI_FLAIR_SETS)[number], 'traditional'>;
 
 export type FlairKey =
+  | `zodiac-${(typeof ZODIAC_ANIMALS)[number]}`
   | VariantFlairKey
   | `piece-${XiangqiInk}-${XiangqiRole}`
   | `piece-${PrefixedXiangqiSet}-${XiangqiInk}-${XiangqiRole}`
@@ -112,9 +130,10 @@ function pieceKeys(prefix: string, inks: readonly string[], roles: readonly stri
   return inks.flatMap((ink) => roles.map((role) => `${prefix}-${ink}-${role}` as FlairKey));
 }
 
-// Picker order: variants, then each xiangqi set (red then black), then Jungle,
-// then chess.
+// Picker order: the zodiac, variants, then each xiangqi set (red then black),
+// then Jungle, then chess.
 export const FLAIR_KEYS: readonly FlairKey[] = [
+  ...ZODIAC_ANIMALS.map((animal) => `zodiac-${animal}` as const),
   ...VARIANT_FLAIR_KEYS,
   ...XIANGQI_FLAIR_SETS.flatMap((set) =>
     pieceKeys(set === 'traditional' ? 'piece' : `piece-${set}`, XIANGQI_INKS, XIANGQI_ROLES),

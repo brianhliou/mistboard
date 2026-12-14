@@ -31,7 +31,10 @@ describe('challenge player availability', () => {
       const url = String(input);
       if (url.includes('/following?'))
         return json({
-          entries: ['online', 'busy', 'offline', 'optedout'].map((handle) => ({ handle })),
+          entries: ['online', 'busy', 'offline', 'optedout'].map((handle) => ({
+            handle,
+            flair: handle === 'online' ? 'zodiac-rat' : null,
+          })),
           total: 4,
         });
       if (url.includes('/followers?'))
@@ -90,6 +93,19 @@ describe('challenge player availability', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(picker.canSend()).toBe(false);
     expect(picker.row.textContent).toContain('Playing now');
+  });
+
+  it('shows each player as their avatar, flair kept when a follower entry repeats them', async () => {
+    await open();
+    // 'online' is in both lists; the followers entry carries no flair and must not erase it.
+    const online = Array.from(document.querySelectorAll<HTMLElement>('[data-handle]'))
+      .find((option) => option.dataset.handle?.toLowerCase() === 'online')
+      ?.querySelector<HTMLElement>('.player-avatar');
+    expect(online?.dataset.avatarKind).toBe('zodiac');
+    expect(online?.querySelector('.landing-player-online-dot')).not.toBeNull();
+    const busy = pick('busy').querySelector<HTMLElement>('.player-avatar');
+    expect(busy?.dataset.avatarKind).toBe('letter');
+    expect(busy?.textContent).toBe('B');
   });
 
   it('preserves a correspondence recipient through pace and delivery switches without allowing an unchecked live send', async () => {

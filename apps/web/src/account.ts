@@ -36,6 +36,7 @@ import { buildFlairIcon, flairLabel, flairOfferedInPicker, flairPickerGroups } f
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import { refreshNotifications } from './notification-nav.js';
+import { buildPlayerAvatar, renderPlayerAvatar } from './player-avatar.js';
 import { postWithBrowserIdentity } from './room-create-retry.js';
 import { type AuthUser, buildLoadingState, buildNav, fetchCurrentUser } from './site-shell.js';
 import { setBoardCoordinatesPreference } from './theme.js';
@@ -113,6 +114,11 @@ export async function mountAccountSettings(root: HTMLElement): Promise<void> {
     return null;
   });
   renderAccountSettingsShell(shell, current, section, locale);
+  // The page is drawn after load, so the browser's own jump to a fragment has
+  // already missed; "Pick your flair" links land on #flair.
+  if (current && window.location.hash === '#flair') {
+    document.getElementById('flair')?.scrollIntoView?.({ block: 'start' });
+  }
 }
 
 // ── Shell renderers ──────────────────────────────────────────────────────────
@@ -439,7 +445,7 @@ function buildPublicProfileSettings(user: AuthUser, locale: Locale = currentLoca
   links.input.maxLength = 1504;
   links.help.textContent = t('account.publicLinksHelp', {}, locale);
 
-  const flair = buildFlairPicker(user.flair ?? null, locale);
+  const flair = buildFlairPicker(user.flair ?? null, locale, user);
 
   const status = document.createElement('p');
   status.className = 'account-status';
@@ -508,21 +514,51 @@ function buildPublicProfileSettings(user: AuthUser, locale: Locale = currentLoca
 
 // A radio grid rather than a <select>: flair is chosen by how it looks, and a
 // dropdown of 150 names shows the reader none of them. "No flair" is the first
-// option so clearing is as easy as picking. Every option is on screen at once,
-// one labelled grid per family or piece set; all the radios share one name, so
-// they stay a single choice.
+// option so clearing is as easy as picking. One labelled grid per family or
+// piece set, each a <details>: the zodiac and the variants start open, the
+// long piece sets start closed unless one holds the current choice. All the
+// radios share one name, so they stay a single choice. A preview of your
+// avatar (player-avatar.ts) at the top follows the choice as you make it.
 function buildFlairPicker(
   current: string | null,
   locale: Locale,
+  identity: { displayName: string; handle: string },
 ): { wrap: HTMLElement; value: () => string | null; setValue: (next: string | null) => void } {
   const wrap = document.createElement('div');
   wrap.className = 'account-field account-flair-field';
+  // The target of "Pick your flair" links (profile-summary-card.ts).
+  wrap.id = 'flair';
 
   const group = document.createElement('fieldset');
   group.className = 'account-flair-group';
   const legend = document.createElement('legend');
   legend.textContent = t('account.flair', {}, locale);
   group.append(legend);
+
+  // The preview always shows the flair, whatever the viewer's own
+  // playerFlairs preference: you have to see what you are choosing.
+  const preview = document.createElement('div');
+  preview.className = 'account-flair-preview';
+  const avatarOptions = {
+    displayName: identity.displayName,
+    handle: identity.handle,
+    size: 64,
+    locale,
+    alwaysShowFlair: true,
+  };
+  const previewAvatar = buildPlayerAvatar({ ...avatarOptions, flair: current });
+  previewAvatar.classList.add('account-flair-preview-avatar');
+  const previewIdentity = document.createElement('span');
+  previewIdentity.className = 'account-flair-preview-identity';
+  const previewName = document.createElement('span');
+  previewName.className = 'account-flair-preview-name';
+  previewName.textContent = identity.displayName;
+  const previewHandle = document.createElement('span');
+  previewHandle.className = 'account-flair-preview-handle';
+  previewHandle.textContent = `@${identity.handle}`;
+  previewIdentity.append(previewName, previewHandle);
+  preview.append(previewAvatar, previewIdentity);
+  group.append(preview);
 
   const newOptionsGrid = (): HTMLElement => {
     const grid = document.createElement('div');
@@ -531,6 +567,9 @@ function buildFlairPicker(
   };
 
   const inputs: HTMLInputElement[] = [];
+  const selected = (): string | null => inputs.find((input) => input.checked)?.value || null;
+  const updatePreview = () =>
+    renderPlayerAvatar(previewAvatar, { ...avatarOptions, flair: selected() });
   const addOption = (
     options: HTMLElement,
     key: string | null,
@@ -546,6 +585,7 @@ function buildFlairPicker(
     input.name = 'flair';
     input.value = key ?? '';
     input.checked = key === current;
+    input.addEventListener('change', updatePreview);
     inputs.push(input);
 
     const face = document.createElement('span');
@@ -570,7 +610,14 @@ function buildFlairPicker(
   for (const section of flairPickerGroups(locale)) {
     const keys = section.keys.filter((key) => key === current || flairOfferedInPicker(key));
     if (keys.length === 0) continue;
-    const heading = document.createElement('p');
+    const details = document.createElement('details');
+    details.className = 'account-flair-section';
+    details.dataset.flairSection = section.id;
+    details.open =
+      section.id === 'zodiac' ||
+      section.id === 'variants' ||
+      (current !== null && keys.includes(current));
+    const heading = document.createElement('summary');
     heading.className = 'account-flair-set-label';
     heading.id = `account-flair-group-${section.id}`;
     heading.textContent = section.label;
@@ -581,6 +628,10 @@ function buildFlairPicker(
     if (section.perRow) {
       options.classList.add('account-flair-options-rows');
       options.style.setProperty('--flair-per-row', String(section.perRow));
+      // Past 7 a row cannot keep 40px cells on a phone; it folds in half there.
+      if (section.perRow > 7) {
+        options.style.setProperty('--flair-per-row-narrow', String(Math.ceil(section.perRow / 2)));
+      }
     }
     for (const key of keys) {
       addOption(
@@ -590,7 +641,8 @@ function buildFlairPicker(
         buildFlairIcon(key, { labelled: false, locale }),
       );
     }
-    group.append(heading, options);
+    details.append(heading, options);
+    group.append(details);
   }
 
   const help = document.createElement('p');
@@ -601,9 +653,10 @@ function buildFlairPicker(
 
   return {
     wrap,
-    value: () => inputs.find((input) => input.checked)?.value || null,
+    value: selected,
     setValue: (next) => {
       for (const input of inputs) input.checked = (input.value || null) === next;
+      updatePreview();
     },
   };
 }

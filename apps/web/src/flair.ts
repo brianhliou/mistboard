@@ -6,8 +6,8 @@ import './flair.css';
 // rather than importing the server module so no server code reaches the client
 // bundle (the same reason variant-registry-sync.test.ts exists).
 //
-// Every family reuses art the site already ships, so flair added no assets:
-// variant-* points at the same PNGs as the variant markers, piece-* draws the
+// Every family but the zodiac reuses art the site already ships: zodiac-* is
+// the one family with art of its own (public/flair/zodiac, #1429), variant-* points at the same PNGs as the variant markers, piece-* draws the
 // board's own xiangqi piece in one of the board piece sets, jungle-* the Jungle
 // animal token and chess-* the cburnett chess piece.
 //
@@ -129,6 +129,49 @@ const PIECE_FLAIR: Record<string, PieceFlair> = Object.fromEntries(
   ),
 );
 
+// The zodiac: twelve animal heads drawn for flair, in the traditional order.
+// Each sits on a disc of its own colour when it is a player's avatar
+// (player-avatar.ts); inline beside a name it is the bare head. The art and
+// discs.json come from the flair art pipeline; this map is the bundle's copy of
+// discs.json, and flair-zodiac-art.test.ts fails if the two disagree or an
+// animal has no image. `version` goes on the URL as ?v=, so new art is a new
+// URL the server can mark immutable (isVersionedArtAssetUrl).
+type ZodiacAnimal =
+  | 'rat'
+  | 'ox'
+  | 'tiger'
+  | 'rabbit'
+  | 'dragon'
+  | 'snake'
+  | 'horse'
+  | 'goat'
+  | 'monkey'
+  | 'rooster'
+  | 'dog'
+  | 'pig';
+
+export const ZODIAC_FLAIR_ART: Readonly<
+  Record<string, { animal: ZodiacAnimal; disc: string; version: number }>
+> = {
+  'zodiac-rat': { animal: 'rat', disc: '#d9381e', version: 1 },
+  'zodiac-ox': { animal: 'ox', disc: '#6fa8d6', version: 1 },
+  'zodiac-tiger': { animal: 'tiger', disc: '#8e5a9c', version: 1 },
+  'zodiac-rabbit': { animal: 'rabbit', disc: '#e8b931', version: 1 },
+  'zodiac-dragon': { animal: 'dragon', disc: '#d9381e', version: 1 },
+  'zodiac-snake': { animal: 'snake', disc: '#6fa8d6', version: 1 },
+  'zodiac-horse': { animal: 'horse', disc: '#2f8f74', version: 1 },
+  'zodiac-goat': { animal: 'goat', disc: '#6fa8d6', version: 1 },
+  'zodiac-monkey': { animal: 'monkey', disc: '#8e5a9c', version: 1 },
+  'zodiac-rooster': { animal: 'rooster', disc: '#d9a85b', version: 1 },
+  'zodiac-dog': { animal: 'dog', disc: '#2f8f74', version: 1 },
+  'zodiac-pig': { animal: 'pig', disc: '#e8b931', version: 1 },
+};
+
+export function zodiacFlairSrc(key: FlairKey): string | null {
+  const art = ZODIAC_FLAIR_ART[key];
+  return art ? `/flair/zodiac/${key}.webp?v=${art.version}` : null;
+}
+
 // Jungle: the animals skin, the one a player can see on a board. The
 // characters skin is only a ?junglePieces= preview with no setting, and draws
 // its glyph in the viewer's system serif, so it is not offered.
@@ -166,10 +209,11 @@ const CHESS_FLAIR: Record<string, { ink: ChessColor; role: ChessPieceRole }> = O
   ),
 );
 
-// Declaration order is picker order: variants, each xiangqi set (red then
+// Declaration order is picker order: the zodiac, variants, each xiangqi set (red then
 // black), Jungle, then chess. Derived from the maps so the two can never
 // disagree inside web.
 export const FLAIR_KEYS: readonly string[] = [
+  ...Object.keys(ZODIAC_FLAIR_ART),
   ...Object.keys(VARIANT_FLAIR),
   ...Object.keys(PIECE_FLAIR),
   ...Object.keys(JUNGLE_FLAIR),
@@ -207,6 +251,13 @@ export type FlairPickerGroup = {
 // because it keeps a wearer's current flair even when it is no longer offered.
 export function flairPickerGroups(locale: Locale = currentLocale()): FlairPickerGroup[] {
   return [
+    {
+      id: 'zodiac',
+      label: t('account.flairGroupZodiac', undefined, locale),
+      keys: Object.keys(ZODIAC_FLAIR_ART),
+      // Two rows of six, so the twelve read as one cycle.
+      perRow: 6,
+    },
     {
       id: 'variants',
       label: t('bots.variants', undefined, locale),
@@ -251,6 +302,8 @@ function inkWord(ink: 'red' | 'black' | 'white', locale: Locale): string {
 }
 
 export function flairLabel(key: FlairKey, locale: Locale = currentLocale()): string {
+  const zodiac = ZODIAC_FLAIR_ART[key];
+  if (zodiac) return t(`account.flairZodiac.${zodiac.animal}`, undefined, locale);
   const variant = VARIANT_FLAIR[key];
   if (variant) return variantDisplayLabel(variant.specId);
   const piece = PIECE_FLAIR[key];
@@ -335,15 +388,28 @@ export function buildFlairIcon(
   opts: { labelled?: boolean; locale?: Locale } = {},
 ): HTMLElement {
   const label = flairLabel(key, opts.locale);
+  const zodiacSrc = zodiacFlairSrc(key);
   const variant = VARIANT_FLAIR[key];
   const piece = PIECE_FLAIR[key];
   const jungle = JUNGLE_FLAIR[key];
   const chess = CHESS_FLAIR[key];
   const wrap = document.createElement('span');
-  wrap.className = `flair flair-${variant ? 'variant' : 'piece'}`;
+  wrap.className = `flair flair-${zodiacSrc ? 'zodiac' : variant ? 'variant' : 'piece'}`;
   wrap.dataset.flair = key;
 
-  if (variant) {
+  if (zodiacSrc) {
+    // A real picture (unlike the variant masks): full-colour art on a
+    // transparent ground. Its alt is the name only when the flair stands alone;
+    // decorative, the wrapper is aria-hidden and the alt stays empty.
+    const img = document.createElement('img');
+    img.className = 'flair-zodiac-img';
+    img.src = zodiacSrc;
+    img.alt = opts.labelled ? label : '';
+    img.setAttribute('decoding', 'async');
+    img.setAttribute('loading', 'lazy');
+    img.draggable = false;
+    wrap.append(img);
+  } else if (variant) {
     const mask = document.createElement('span');
     mask.className = 'flair-mask';
     mask.style.setProperty('--flair-mask', `url('${variant.path}')`);

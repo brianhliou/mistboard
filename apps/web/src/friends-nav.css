@@ -104,31 +104,8 @@
   font-weight: 500;
 }
 
-/* The avatar disc: the player's flair, or the first letter of their name. */
-.friend-avatar {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--site-panel-soft);
-  color: var(--site-heading);
-  box-shadow: inset 0 0 0 1px var(--site-border-soft);
-}
-
-.friend-avatar-letter {
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.friend-avatar-flair .flair {
-  font-size: 13px;
-}
-
+/* The avatar disc itself is player-avatar.css; this file only places the
+   online dot on it. */
 .friend-avatar .friends-nav-dot {
   position: absolute;
   right: -1px;

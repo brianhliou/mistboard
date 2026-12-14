@@ -1552,7 +1552,8 @@ describe('account page auth flow', () => {
     const labels = Array.from(
       document.querySelectorAll('.account-flair-field .account-flair-set-label'),
     ).map((label) => label.textContent);
-    expect(labels.slice(0, 3)).toEqual([
+    expect(labels.slice(0, 4)).toEqual([
+      'Zodiac',
       'Variants',
       'Xiangqi: International',
       'Xiangqi: Traditional',
@@ -1561,6 +1562,13 @@ describe('account page auth flow', () => {
     const lacquer = document.querySelector('[data-flair-group="xiangqi-lacquer"]');
     expect(lacquer?.getAttribute('aria-labelledby')).toBe('account-flair-group-xiangqi-lacquer');
     expect(lacquer?.querySelectorAll('input[name="flair"]')).toHaveLength(14);
+    // 7 cells fit a phone; the 8-wide Jungle rows fold in half there.
+    expect(
+      lacquer instanceof HTMLElement && lacquer.style.getPropertyValue('--flair-per-row-narrow'),
+    ).toBe('');
+    const jungle = document.querySelector<HTMLElement>('[data-flair-group="jungle"]');
+    expect(jungle?.style.getPropertyValue('--flair-per-row')).toBe('8');
+    expect(jungle?.style.getPropertyValue('--flair-per-row-narrow')).toBe('4');
     expect(
       document.querySelector<HTMLInputElement>(
         'input[name="flair"][value="piece-lacquer-red-chariot"]',
@@ -1580,6 +1588,80 @@ describe('account page auth flow', () => {
     expect(requests.map((request) => request.flair)).toEqual(['chess-white-knight']);
     // One radio name across every group, so picking in one grid clears the others.
     expect(document.querySelectorAll('input[name="flair"]:checked')).toHaveLength(1);
+  });
+
+  it('leads with the zodiac, opens the section holding your flair, and previews your avatar', async () => {
+    window.history.replaceState(null, '', '/account/settings#flair');
+    const user = { ...testUser('misty'), flair: 'piece-lacquer-red-chariot' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user });
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+    const scrolled: Element[] = [];
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+
+    const { mountAccountSettings } = await import('./account.js');
+    try {
+      await mountAccountSettings(document.querySelector<HTMLElement>('#app') as HTMLElement);
+      await flushDom();
+    } finally {
+      Element.prototype.scrollIntoView = originalScroll;
+    }
+
+    const field = document.getElementById('flair');
+    expect(field?.classList.contains('account-flair-field')).toBe(true);
+    // "Pick your flair" links land on #flair; the page draws late, so it scrolls itself.
+    expect(scrolled).toContain(field);
+
+    const sections = Array.from(
+      document.querySelectorAll<HTMLDetailsElement>('.account-flair-section'),
+    );
+    const open = (id: string) =>
+      sections.find((section) => section.dataset.flairSection === id)?.open;
+    expect(sections[0]?.dataset.flairSection).toBe('zodiac');
+    expect(open('zodiac')).toBe(true);
+    expect(open('variants')).toBe(true);
+    expect(open('xiangqi-lacquer')).toBe(true);
+    expect(open('xiangqi-international')).toBe(false);
+    expect(open('jungle')).toBe(false);
+    // The zodiac radios come straight after "No flair", in the traditional order.
+    const values = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="flair"]'),
+    ).map((input) => input.value);
+    expect(values.slice(0, 4)).toEqual(['', 'zodiac-rat', 'zodiac-ox', 'zodiac-tiger']);
+    expect(
+      document.querySelector('input[name="flair"][value="zodiac-dragon"]')?.closest('label')
+        ?.textContent,
+    ).toBe('Dragon');
+
+    const preview = document.querySelector<HTMLElement>('.account-flair-preview-avatar');
+    expect(preview?.style.getPropertyValue('--player-avatar-size')).toBe('64px');
+    expect(preview?.dataset.avatarKind).toBe('flair');
+    expect(document.querySelector('.account-flair-preview-handle')?.textContent).toBe('@misty');
+
+    const dragon = document.querySelector<HTMLInputElement>(
+      'input[name="flair"][value="zodiac-dragon"]',
+    );
+    if (!dragon) throw new Error('missing zodiac option');
+    dragon.checked = true;
+    dragon.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(preview?.dataset.avatarKind).toBe('zodiac');
+    expect(preview?.querySelector('img')?.getAttribute('src')).toBe(
+      '/flair/zodiac/zodiac-dragon.webp?v=1',
+    );
+
+    const none = document.querySelector<HTMLInputElement>('input[name="flair"][value=""]');
+    if (!none) throw new Error('missing no-flair option');
+    none.checked = true;
+    none.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(preview?.dataset.avatarKind).toBe('letter');
   });
 });
 

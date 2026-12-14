@@ -2801,21 +2801,96 @@
 }
 
 /* A piece set lays out one side per row (red over black), so the row length is
-   the set's role count. Cells shrink below 44px rather than wrap, which keeps
-   the 8 Jungle animals in a row at 390px with no horizontal scroll. */
+   the set's role count. Cells shrink toward 40px, never below: a phone's tap
+   target. Seven fit a 390px phone; the 8 Jungle animals do not, so a row that
+   long folds in half (each side over two rows) when the section is narrower
+   than 8 cells and their gaps. */
 .account-flair-options-rows {
-  grid-template-columns: repeat(var(--flair-per-row), minmax(0, 48px));
+  grid-template-columns: repeat(var(--flair-per-row), minmax(40px, 48px));
+  gap: 4px;
+}
+
+@container (max-width: 347px) {
+  .account-flair-options-rows {
+    grid-template-columns: repeat(
+        var(--flair-per-row-narrow, var(--flair-per-row)),
+        minmax(40px, 48px)
+      );
+  }
+}
+
+/* Your avatar as others will see it, redrawn as the choice changes. */
+.account-flair-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.account-flair-preview-identity {
+  display: grid;
+  min-width: 0;
+}
+
+.account-flair-preview-name {
+  font-weight: 600;
+  color: var(--site-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-flair-preview-handle {
+  font-size: 0.8125rem;
+  color: var(--site-muted);
+}
+
+.account-flair-section {
+  container-type: inline-size;
+  margin-top: 6px;
 }
 
 .account-flair-set-label {
-  margin: 14px 0 0;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--site-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.account-flair-set-label::-webkit-details-marker {
+  display: none;
+}
+
+/* A flex summary drops the native marker, so the open state is drawn here. */
+.account-flair-set-label::before {
+  content: "";
+  width: 0.4em;
+  height: 0.4em;
+  margin-right: 0.6em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.account-flair-section[open] > .account-flair-set-label::before {
+  transform: rotate(45deg);
+}
+
+.account-flair-set-label:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 1px;
+  border-radius: var(--site-radius-sm);
 }
 
 .account-flair-option {
   position: relative;
+  min-width: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2869,7 +2944,7 @@
 
 .account-flair-option:has(input:checked) {
   border-color: var(--site-accent);
-  box-shadow: inset 0 0 0 1px var(--site-accent);
+  box-shadow: 0 0 0 2px var(--site-accent);
   background: var(--site-brand-accent-soft);
 }
 

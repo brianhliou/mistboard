@@ -29,10 +29,10 @@ import './friends-nav.css';
 import { compactPaceLabel } from '@mistboard/game/time-controls';
 import { track } from './analytics.js';
 import { correspondenceEnabled } from './feature-flags.js';
-import { buildFlairIconIfSet } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { buildPlayerAvatar } from './player-avatar.js';
 import { prependTitleBadge } from './player-titles.js';
 import { attachUserCard } from './user-card.js';
 import { ratingVariantLabel } from './variants.js';
@@ -160,24 +160,25 @@ function countLabel(count: number, locale: Locale): string {
 // ---------------------------------------------------------------------------
 // Shared pieces (the menu and the Friends page)
 
-// The person's flair in a round disc, or the first letter of their name when
-// they have none (or the viewer turned flairs off).
+// The person's avatar (player-avatar.ts): their flair in a round disc, or the
+// first letter of their name when they have none (or the viewer turned flairs
+// off). 30px in a list row; the Friends page's Online now cards pass 40.
 export function buildFriendAvatar(
   person: { displayName: string; handle?: string | null; flair?: string | null },
   locale: Locale,
+  size = 30,
 ): HTMLElement {
-  const avatar = document.createElement('span');
-  avatar.className = 'friend-avatar';
-  avatar.setAttribute('aria-hidden', 'true');
-  const flair = buildFlairIconIfSet(person.flair, { locale });
-  if (flair) {
-    avatar.classList.add('friend-avatar-flair');
-    avatar.append(flair);
-  } else {
-    avatar.classList.add('friend-avatar-letter');
-    const source = person.displayName.trim() || person.handle || '?';
-    avatar.textContent = Array.from(source)[0]?.toLocaleUpperCase() ?? '?';
-  }
+  const avatar = buildPlayerAvatar({
+    flair: person.flair,
+    displayName: person.displayName,
+    handle: person.handle,
+    size,
+    locale,
+  });
+  avatar.classList.add(
+    'friend-avatar',
+    avatar.dataset.avatarKind === 'letter' ? 'friend-avatar-letter' : 'friend-avatar-flair',
+  );
   return avatar;
 }
 

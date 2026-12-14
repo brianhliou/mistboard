@@ -1,0 +1,44 @@
+/* A player's avatar disc (player-avatar.ts). The host sets the size through
+   --player-avatar-size; everything inside scales from it. */
+.player-avatar {
+  --player-avatar-size: 30px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--player-avatar-size);
+  height: var(--player-avatar-size);
+  border-radius: 50%;
+  background: var(--site-panel-soft);
+  color: var(--site-heading);
+  box-shadow: inset 0 0 0 1px var(--site-border-soft);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.player-avatar-letter-text {
+  font-size: calc(var(--player-avatar-size) * 0.43);
+  font-weight: 700;
+}
+
+/* The flair inside fills a share of the disc, not 1.5em of the text around
+   it, and drops the trailing-icon spacing it carries beside a name. */
+.player-avatar > .flair {
+  width: 72%;
+  height: 72%;
+  margin: 0;
+  vertical-align: baseline;
+}
+
+/* Zodiac art is drawn to fill its circle, so it takes the whole disc, and the
+   disc is the animal's own colour. */
+.player-avatar-zodiac {
+  background: var(--player-avatar-disc);
+  box-shadow: none;
+}
+
+.player-avatar-zodiac > .flair {
+  width: 100%;
+  height: 100%;
+}

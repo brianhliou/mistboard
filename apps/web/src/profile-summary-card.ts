@@ -6,10 +6,10 @@ import './profile-summary-card.css';
 import type { RatingVariant } from '@mistboard/game';
 import { type BotPlayTarget, bindBotPlayControl } from './bot-play.js';
 import { correspondenceEnabled } from './feature-flags.js';
-import { buildFlairIconIfSet } from './flair.js';
 import { localizedBotName, variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
-import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
+import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { buildPlayerAvatar } from './player-avatar.js';
 import { buildTitleBadge } from './player-titles.js';
 import { renderVariantMarker } from './variant-markers.js';
 import {
@@ -287,12 +287,24 @@ function buildHeader(
   const header = document.createElement('div');
   header.className = 'profile-summary-card-header';
 
+  // The player's avatar (their flair, else their initial) leads the header;
+  // the presence dot sits on its corner. The flair is not repeated beside the
+  // name: the avatar already shows it.
+  const avatar = buildPlayerAvatar({
+    flair: profile.user.flair,
+    displayName: profile.user.displayName,
+    handle: profile.user.handle,
+    size: 40,
+    locale,
+  });
+  avatar.classList.add('profile-summary-card-player-avatar');
   if (live.online) {
     const dot = document.createElement('span');
     dot.className = 'profile-summary-card-dot';
     dot.setAttribute('aria-hidden', 'true');
-    header.append(dot);
+    avatar.append(dot);
   }
+  header.append(avatar);
 
   // Verified title flair: gold abbreviation ahead of the name, full name in
   // the tooltip (same treatment as the profile header h1).
@@ -305,8 +317,15 @@ function buildHeader(
   name.textContent = profile.user.displayName;
   header.append(name);
 
-  const flair = buildFlairIconIfSet(profile.user.flair, { locale });
-  if (flair) header.append(flair);
+  // Your own card with no flair set: a way to the picker, since the letter in
+  // the disc is the stand-in for one.
+  if (profile.isViewer && !profile.user.flair) {
+    const pick = document.createElement('a');
+    pick.className = 'profile-summary-card-pick-flair';
+    pick.href = `${localizedHref('/account/settings', locale)}#flair`;
+    pick.textContent = t('account.pickYourFlair', {}, locale);
+    header.append(pick);
+  }
 
   if (profile.user.accountRole === 'admin') {
     const badge = document.createElement('span');

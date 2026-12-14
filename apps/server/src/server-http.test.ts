@@ -13,7 +13,7 @@ import {
   isHashedBuildAssetPath,
   isIsolatedEngineAssetPath,
   isPageNavigationRequest,
-  isVersionedPieceSetAssetUrl,
+  isVersionedArtAssetUrl,
   robotsTxt,
 } from './server-http.js';
 import {
@@ -665,18 +665,22 @@ test('hashed build assets are served immutable; HTML and missing chunks are not'
   }
 });
 
-test('versioned piece art: only /piece-sets/ files asked for with a ?v= qualify', () => {
-  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v=2'), true);
+test('versioned art: only /piece-sets/ and /flair/ files asked for with a ?v= qualify', () => {
+  assert.equal(isVersionedArtAssetUrl('/flair/zodiac/zodiac-rat.webp?v=1'), true);
+  assert.equal(isVersionedArtAssetUrl('/flair/zodiac/zodiac-rat.webp'), false);
+  assert.equal(isVersionedArtAssetUrl('/flair/zodiac/?v=1'), false);
+  assert.equal(isVersionedArtAssetUrl('/flairs/zodiac-rat.webp?v=1'), false);
+  assert.equal(isVersionedArtAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v=2'), true);
   assert.equal(
-    isVersionedPieceSetAssetUrl('/piece-sets/xiangqi/international/red-general.png?x=1&v=18'),
+    isVersionedArtAssetUrl('/piece-sets/xiangqi/international/red-general.png?x=1&v=18'),
     true,
   );
-  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png'), false);
-  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v='), false);
-  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?x=2'), false);
-  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/?v=2'), false);
-  assert.equal(isVersionedPieceSetAssetUrl('/rules/jungle?v=2'), false);
-  assert.equal(isVersionedPieceSetAssetUrl('/assets/piece-sets/x.png?v=2'), false);
+  assert.equal(isVersionedArtAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png'), false);
+  assert.equal(isVersionedArtAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v='), false);
+  assert.equal(isVersionedArtAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?x=2'), false);
+  assert.equal(isVersionedArtAssetUrl('/piece-sets/jungle/?v=2'), false);
+  assert.equal(isVersionedArtAssetUrl('/rules/jungle?v=2'), false);
+  assert.equal(isVersionedArtAssetUrl('/assets/piece-sets/x.png?v=2'), false);
 });
 
 // #1295: the sixteen Jungle animals were revalidated on every visit. Over the

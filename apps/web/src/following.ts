@@ -334,7 +334,8 @@ function buildOnlineSection(online: readonly OnlineFriend[], locale: Locale): HT
     const card = document.createElement('div');
     card.className = 'following-online-card';
     card.dataset.handle = friend.handle;
-    const avatar = buildFriendAvatar(friend, locale);
+    // A card has room for the larger disc.
+    const avatar = buildFriendAvatar(friend, locale, 40);
     avatar.append(onlineDot(locale));
     const text = document.createElement('div');
     text.className = 'following-online-text';

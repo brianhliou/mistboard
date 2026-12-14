@@ -49,11 +49,21 @@
 }
 
 .profile-summary-card-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 0.6rem;
+  height: 0.6rem;
   border-radius: 50%;
   background: #6aa84f;
+  box-shadow: 0 0 0 2px var(--site-panel);
+}
+
+.profile-summary-card-pick-flair {
   flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--site-link, var(--site-accent));
+  white-space: nowrap;
 }
 
 .profile-summary-card-name {

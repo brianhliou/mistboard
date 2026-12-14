@@ -1,0 +1,50 @@
+{
+  "zodiac-rat": {
+    "disc": "#d9381e",
+    "version": 1
+  },
+  "zodiac-ox": {
+    "disc": "#6fa8d6",
+    "version": 1
+  },
+  "zodiac-tiger": {
+    "disc": "#8e5a9c",
+    "version": 1
+  },
+  "zodiac-rabbit": {
+    "disc": "#e8b931",
+    "version": 1
+  },
+  "zodiac-dragon": {
+    "disc": "#d9381e",
+    "version": 1
+  },
+  "zodiac-snake": {
+    "disc": "#6fa8d6",
+    "version": 1
+  },
+  "zodiac-horse": {
+    "disc": "#2f8f74",
+    "version": 1
+  },
+  "zodiac-goat": {
+    "disc": "#6fa8d6",
+    "version": 1
+  },
+  "zodiac-monkey": {
+    "disc": "#8e5a9c",
+    "version": 1
+  },
+  "zodiac-rooster": {
+    "disc": "#d9a85b",
+    "version": 1
+  },
+  "zodiac-dog": {
+    "disc": "#2f8f74",
+    "version": 1
+  },
+  "zodiac-pig": {
+    "disc": "#e8b931",
+    "version": 1
+  }
+}
