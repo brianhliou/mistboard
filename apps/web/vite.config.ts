@@ -4,6 +4,7 @@ import https from 'node:https';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vitest/config';
+import { enCatalogSplit } from './scripts/en-catalog-split.mjs';
 import { homeCriticalPathGuard, homePackageChunking } from './scripts/home-critical-path.mjs';
 import { posthogSourcemaps } from './scripts/posthog-sourcemaps.mjs';
 import {
@@ -274,6 +275,8 @@ export default defineConfig(({ command }) => {
       copyFilteredPublicDirPlugin(),
       homeCriticalPathGuard(),
       packageChunking.plugin,
+      // Each chunk carries the English strings its code names (#1404).
+      enCatalogSplit(),
       ...posthogSourcemaps({ command, cwd: __dirname }),
     ],
     build: {
