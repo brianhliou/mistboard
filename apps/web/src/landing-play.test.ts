@@ -5,6 +5,7 @@ import {
   type GameSpecId,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as analytics from './analytics.js';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { fetchPlayableEnginesOnce } from './landing.js';
@@ -14,6 +15,8 @@ import {
   buildLobbyRequestsWindow,
   joinLobbyFromPlay,
   type LandingRoomSetup,
+  LOBBY_JOIN_ERROR_MS,
+  LOBBY_JOIN_TIMEOUT_MS,
   landingPlayDeepLinkAccepts,
   maybeOpenPlayDeepLink,
   openLandingSetupDialog,
@@ -21,6 +24,7 @@ import {
   setRoomNavigator,
 } from './landing-play.js';
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
+import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 import type { AuthUser } from './site-shell.js';
@@ -2762,3 +2766,160 @@ function stubSignInForm(
   form.append(button);
   return form;
 }
+
+// #1415: a join from the lobby lists wrote its error to a status element that
+// was never on the page, put the whole row's text back as the label, could hang
+// on "Joining" for good, and sent no analytics event.
+describe('a failed join from the lobby lists', () => {
+  const openSeek = {
+    gameSpecId: 'dark-chess',
+    rated: false,
+    timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+    waitingMs: 5_000,
+  };
+  const COULD_NOT_JOIN = 'Could not join the lobby. Try again.';
+
+  afterEach(async () => {
+    await withdrawLobbySeeks();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  /** The lobby's own GET serves one open seek; the join POST does `join`. */
+  const stubLobby = (join: (init: RequestInit) => Promise<Response>) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/lobby' && init?.method === 'POST') return join(init);
+        if (url === '/api/lobby') return Promise.resolve(jsonResponse({ requests: [openSeek] }));
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+  };
+
+  const failedJoins = (tracked: { mock: { calls: unknown[][] } }) =>
+    tracked.mock.calls.filter(([name]) => name === 'lobby_join_failed').map(([, props]) => props);
+
+  const clickFailingTableRow = async () => {
+    vi.useFakeTimers();
+    stubLobby(async () => jsonResponse({ error: 'boom' }, { status: 503 }));
+    const board = buildLobbyPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const row = board.querySelector<HTMLButtonElement>('.landing-lobby-tbody .landing-lobby-trow');
+    expect(row).not.toBeNull();
+    row!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    return { board, row: row! };
+  };
+
+  it('shows the error beside the table rows, outside the rows the poll rebuilds', async () => {
+    const { board } = await clickFailingTableRow();
+    const notice = board.querySelector<HTMLElement>('.landing-lobby-join-error');
+    expect(notice?.isConnected).toBe(true);
+    expect(notice?.hidden).toBe(false);
+    expect(notice?.textContent).toBe(COULD_NOT_JOIN);
+    // The 3 s poll rebuilds the rows; the notice is not one of them.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(notice?.isConnected).toBe(true);
+    expect(notice?.hidden).toBe(false);
+    await vi.advanceTimersByTimeAsync(LOBBY_JOIN_ERROR_MS);
+    expect(notice?.hidden).toBe(true);
+  });
+
+  it('puts back the mode label of the row after "Try again", not the whole row text', async () => {
+    const { row } = await clickFailingTableRow();
+    const label = row.querySelector('.landing-play-action-label');
+    expect(label?.textContent).toBe('Try again');
+    await vi.advanceTimersByTimeAsync(1_800);
+    expect(label?.textContent).toBe('Casual');
+  });
+
+  it('tracks the failed join with the lobby bucket props and the reason', async () => {
+    const tracked = vi.spyOn(analytics, 'track');
+    await clickFailingTableRow();
+    expect(failedJoins(tracked)).toEqual([
+      expect.objectContaining({
+        reason: 'http',
+        httpStatus: 503,
+        stage: 'join',
+        source: 'lobby-seek',
+        rated: false,
+        initialMs: 180_000,
+        incrementMs: 2_000,
+        time_class: expect.any(String),
+      }),
+    ]);
+    expect(tracked).toHaveBeenCalledWith(
+      'lobby_join_attempted',
+      expect.objectContaining({ source: 'lobby-seek', initialMs: 180_000 }),
+    );
+  });
+
+  it('gives up on a join POST that never answers and says so', async () => {
+    vi.useFakeTimers();
+    const tracked = vi.spyOn(analytics, 'track');
+    stubLobby(
+      (init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+    const board = buildLobbyPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const label = () =>
+      board.querySelector('.landing-lobby-tbody .landing-play-action-label')?.textContent;
+    board.querySelector<HTMLButtonElement>('.landing-lobby-tbody .landing-lobby-trow')!.click();
+    await vi.advanceTimersByTimeAsync(LOBBY_JOIN_TIMEOUT_MS - 1);
+    expect(failedJoins(tracked)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(board.querySelector('.landing-lobby-join-error')?.textContent).toBe(COULD_NOT_JOIN);
+    expect(failedJoins(tracked)).toEqual([
+      expect.objectContaining({ reason: 'timeout', stage: 'join' }),
+    ]);
+    // The poll has rebuilt the rows meanwhile; the fresh row reads its mode.
+    expect(label()).toBe('Casual');
+  });
+
+  it('shows the error in the open requests window and puts back "Join"', async () => {
+    vi.useFakeTimers();
+    stubLobby(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const tracked = vi.spyOn(analytics, 'track');
+    const shell = buildLobbyRequestsWindow('en');
+    document.body.append(shell);
+    await vi.advanceTimersByTimeAsync(0);
+    const join = shell.querySelector<HTMLButtonElement>('.landing-lobby-request-row button')!;
+    join.click();
+    await vi.advanceTimersByTimeAsync(10);
+    const notice = shell.querySelector<HTMLElement>('.landing-lobby-join-error');
+    expect(notice?.isConnected).toBe(true);
+    expect(notice?.hidden).toBe(false);
+    expect(notice?.textContent).toBe(COULD_NOT_JOIN);
+    expect(failedJoins(tracked)).toEqual([
+      expect.objectContaining({ reason: 'network', stage: 'join' }),
+    ]);
+    await vi.advanceTimersByTimeAsync(1_800);
+    expect(join.textContent).toBe('Join');
+  });
+
+  it('localizes the error line', async () => {
+    await ensureLocaleCatalog('zh-Hans');
+    vi.useFakeTimers();
+    stubLobby(async () => jsonResponse({}, { status: 500 }));
+    const shell = buildLobbyRequestsWindow('zh-Hans');
+    document.body.append(shell);
+    await vi.advanceTimersByTimeAsync(0);
+    shell.querySelector<HTMLButtonElement>('.landing-lobby-request-row button')!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(shell.querySelector('.landing-lobby-join-error')?.textContent).toBe(
+      t('setup.couldNotJoinLobby', {}, 'zh-Hans'),
+    );
+    expect(shell.querySelector('.landing-lobby-join-error')?.textContent).not.toBe(COULD_NOT_JOIN);
+  });
+});

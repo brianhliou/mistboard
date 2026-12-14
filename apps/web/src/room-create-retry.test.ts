@@ -154,3 +154,81 @@ describe('postThroughRestart', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// #1415: a lobby join POST that never answered left its row on "Joining" for
+// good. With a timeout the request ends in the caller's error path.
+describe('postWithBrowserIdentity timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const hangingFetch = () => {
+    let seen: AbortSignal | undefined;
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          seen = init?.signal ?? undefined;
+          seen?.addEventListener('abort', () => reject(seen?.reason));
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return { fetchMock, signal: () => seen };
+  };
+
+  it('rejects with a TimeoutError and aborts the request once the time is up', async () => {
+    vi.useFakeTimers();
+    const { signal } = hangingFetch();
+    const outcome = postWithBrowserIdentity('/api/lobby', { method: 'POST' }, { timeoutMs: 10_000 })
+      .then(() => 'resolved')
+      .catch((err: unknown) => (err instanceof DOMException ? err.name : 'other'));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(signal()?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await outcome).toBe('TimeoutError');
+    expect(signal()?.aborted).toBe(true);
+  });
+
+  it('frees the caller even when the fetch ignores its signal', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const outcome = postWithBrowserIdentity('/api/lobby', { method: 'POST' }, { timeoutMs: 5_000 })
+      .then(() => 'resolved')
+      .catch((err: unknown) => (err as Error).name);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await outcome).toBe('TimeoutError');
+  });
+
+  it('passes an answer through and still honours the caller signal', async () => {
+    vi.useFakeTimers();
+    stubFetch([json(201, { ok: true })]);
+    const res = await postWithBrowserIdentity(
+      '/api/lobby',
+      { method: 'POST' },
+      { timeoutMs: 10_000 },
+    );
+    expect(res.status).toBe(201);
+    await vi.advanceTimersByTimeAsync(20_000); // the cleared timer never fires
+
+    const { signal } = hangingFetch();
+    const caller = new AbortController();
+    const outcome = postWithBrowserIdentity(
+      '/api/lobby',
+      { method: 'POST', signal: caller.signal },
+      { timeoutMs: 10_000 },
+    ).catch((err: unknown) => err);
+    caller.abort(new Error('left'));
+    expect(signal()?.aborted).toBe(true);
+    expect(((await outcome) as Error).message).toBe('left');
+  });
+
+  it('sends no signal of its own without a timeout', async () => {
+    const fetchMock = stubFetch([json(200, {})]);
+    const init = { method: 'GET' };
+    await postWithBrowserIdentity('/api/lobby', init);
+    expect(fetchMock).toHaveBeenCalledWith('/api/lobby', init);
+  });
+});

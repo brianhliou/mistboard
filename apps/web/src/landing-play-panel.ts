@@ -73,6 +73,8 @@ import {
   joinLobbyFromPlay,
   LANDING_TIME_PRESETS,
   type LandingGameSpecId,
+  LOBBY_JOIN_ERROR_MS,
+  LOBBY_JOIN_TIMEOUT_MS,
   type LobbyCorrespondenceFeed,
   type LobbyCorrespondenceSeek,
   landingVariantSupportsPve,
@@ -168,9 +170,10 @@ export const HOMEPAGE_HERO_EXCLUDED_GAME_SPEC_IDS: readonly GameSpecId[] = [
 const STORAGE_KEY = 'mistboard.playPanel.v1';
 const LOBBY_POLL_MS = 3_000;
 // How long a Join that lost its seek reads "Offer just taken", and the most a
-// join may hold the lobby rows still.
+// join may hold the lobby rows still: a join that times out, plus its error
+// notice, with room to spare.
 const OFFER_TAKEN_NOTICE_MS = 2_000;
-const LOBBY_REDRAW_HOLD_CAP_MS = 15_000;
+const LOBBY_REDRAW_HOLD_CAP_MS = LOBBY_JOIN_TIMEOUT_MS + LOBBY_JOIN_ERROR_MS + 4_000;
 
 /** How many cards a grid row holds: the browser's own column tracks, or at a
  *  measured width the tab's 140px minimum and 12px gap (landing-play-panel.css).
@@ -1226,7 +1229,19 @@ export function buildPlayPanel(
             release();
           }, OFFER_TAKEN_NOTICE_MS);
         },
-        onError: () => window.setTimeout(release, OFFER_TAKEN_NOTICE_MS),
+        // The status line is detached, so the error goes on a line of its own
+        // in the row's text, which the held redraw keeps until it is read.
+        onError: (message) => {
+          const notice = document.createElement('span');
+          notice.className = 'pp-join-error';
+          notice.setAttribute('role', 'alert');
+          notice.textContent = message;
+          join.parentElement?.querySelector('.pp-feature-text, .pp-tile-text')?.append(notice);
+          window.setTimeout(() => {
+            notice.remove();
+            release();
+          }, LOBBY_JOIN_ERROR_MS);
+        },
       },
     );
   };

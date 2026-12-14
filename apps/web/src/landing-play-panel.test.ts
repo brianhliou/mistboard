@@ -22,6 +22,7 @@ import { CUSTOM_INCREMENT_STEPS_MS, CUSTOM_INITIAL_STEPS_MS } from './landing-pa
 import {
   closeActiveLandingDialog,
   enabledLandingVariantGameSpecs,
+  LOBBY_JOIN_ERROR_MS,
   lobbyTakesCustomPace,
   setRoomNavigator,
 } from './landing-play.js';
@@ -1007,6 +1008,67 @@ describe('homepage play panel', () => {
     await vi.advanceTimersByTimeAsync(2_000); // notice read: the row redraws from fresh data
     expect(board.querySelector('.pp-feature-waiting')).toBeNull();
     board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
+  // #1415: the panel's join wrote its error to a detached status element, so
+  // only the button's "Try again" showed and nothing said what had happened.
+  it('shows the message of a failed join in the waiting row through a lobby refresh', async () => {
+    vi.useFakeTimers();
+    const tracked = vi.spyOn(analytics, 'track');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/lobby' && init?.method === 'POST')
+          return Response.json({ error: 'boom' }, { status: 500 });
+        if (url === '/api/lobby')
+          return Response.json({
+            requests: [
+              {
+                gameSpecId: 'jieqi',
+                rated: false,
+                timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+                createdAt: Date.now(),
+              },
+            ],
+          });
+        return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const error = () => board.querySelector<HTMLElement>('.pp-feature-waiting .pp-join-error');
+    const join = () => board.querySelector<HTMLButtonElement>('.pp-feature-waiting .pp-act-join');
+    expect(error()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    join()!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(error()?.textContent).toBe('Could not join the lobby. Try again.');
+    expect(error()?.closest('.pp-feature-text')).not.toBeNull();
+    expect(tracked).toHaveBeenCalledWith(
+      'lobby_join_failed',
+      expect.objectContaining({
+        reason: 'http',
+        httpStatus: 500,
+        stage: 'join',
+        source: 'panel-waiting',
+      }),
+    );
+
+    await vi.advanceTimersByTimeAsync(1_000); // the 3 s refresh lands inside the notice
+    expect(error()?.textContent).toBe('Could not join the lobby. Try again.');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(join()?.textContent).toBe('Join');
+
+    await vi.advanceTimersByTimeAsync(LOBBY_JOIN_ERROR_MS);
+    expect(error()).toBeNull();
+    expect(join()?.textContent).toBe('Join');
+    tracked.mockRestore();
+    board.remove();
+    await withdrawLobbySeeks();
     await vi.advanceTimersByTimeAsync(3_000);
   });
 

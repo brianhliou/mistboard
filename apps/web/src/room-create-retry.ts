@@ -26,12 +26,54 @@ export type RoomCreateRetryOptions = {
 // HTTP creates and live sockets must identify a guest by the same durable
 // browser id, rather than the per-room client id. This is attribution only;
 // neither this header nor the browser id grants a playing seat.
-export function postWithBrowserIdentity(url: string, init: RequestInit): Promise<Response> {
+//
+// `timeoutMs` is opt-in: a request still unanswered then is aborted and the
+// promise rejects with a `TimeoutError`, so a hung request ends in the caller's
+// error path instead of leaving its control busy forever (#1415). It covers the
+// wait for the response, not the reading of its body. Room creates leave it
+// off: postThroughRestart waits out a release on purpose.
+export function postWithBrowserIdentity(
+  url: string,
+  init: RequestInit,
+  opts: { timeoutMs?: number } = {},
+): Promise<Response> {
   const deviceId = deviceIdForBrowser();
-  if (!deviceId) return fetch(url, init);
-  const headers = new Headers(init.headers);
-  headers.set('x-mistboard-device-id', deviceId);
-  return fetch(url, { ...init, headers: Object.fromEntries(headers) });
+  let request = init;
+  if (deviceId) {
+    const headers = new Headers(init.headers);
+    headers.set('x-mistboard-device-id', deviceId);
+    request = { ...init, headers: Object.fromEntries(headers) };
+  }
+  if (opts.timeoutMs === undefined) return fetch(url, request);
+  return fetchWithTimeout(url, request, opts.timeoutMs);
+}
+
+function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const outer = init.signal;
+  if (outer) {
+    if (outer.aborted) controller.abort(outer.reason);
+    else outer.addEventListener('abort', () => controller.abort(outer.reason), { once: true });
+  }
+  return new Promise<Response>((resolve, reject) => {
+    // Rejects on its own as well as aborting, so the caller is freed even by a
+    // fetch that ignores its signal.
+    const timer = setTimeout(() => {
+      const reason = new DOMException(`request timed out after ${timeoutMs} ms`, 'TimeoutError');
+      controller.abort(reason);
+      reject(reason);
+    }, timeoutMs);
+    fetch(url, { ...init, signal: controller.signal }).then(
+      (response) => {
+        clearTimeout(timer);
+        resolve(response);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }
 
 async function isDrainRefusal(response: Response): Promise<boolean> {

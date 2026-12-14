@@ -258,7 +258,13 @@ describe('landing lobby bot seeks', () => {
     // Human seeks are tagged as such and sit ABOVE the bot block in the DOM.
     expect(row?.querySelector('.landing-lobby-kind')?.textContent).toBe('Human');
     const blocks = [...(lobbyTab?.children ?? [])].map((child) => child.className);
-    expect(blocks).toEqual(['landing-lobby-thead', 'landing-lobby-tbody', 'landing-lobby-seeds']);
+    // The join error line (#1415) sits between them, outside the rows the poll rebuilds.
+    expect(blocks).toEqual([
+      'landing-lobby-thead',
+      'landing-lobby-tbody',
+      'landing-lobby-join-error',
+      'landing-lobby-seeds',
+    ]);
   });
 
   it('starts the pairing straight from a quick-pairing chip, with no setup dialog', async () => {
