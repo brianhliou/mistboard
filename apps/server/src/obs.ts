@@ -20,6 +20,16 @@ import pino, { type Logger } from 'pino';
 import { DailyRttAccumulator, normalizeLatencyRegion } from './daily-rtt.js';
 import { type EngineAlertEmailPayload, sendEngineAlertNotification } from './engine-alert-email.js';
 import { isTimeoutish, type KnownEngineFailure } from './engine-known-failures.js';
+import {
+  type HttpCounters,
+  httpAlertLimits,
+  httpApiLatencyAlert,
+  httpCounters,
+  httpMetricFields,
+  httpRouteGroup,
+  httpServerErrorAlert,
+  httpStatusClass,
+} from './http-metrics.js';
 import { HTTP_ROUTE_WORDS } from './http-route-words.js';
 import {
   deliverEnginePoolWaitDigest,
@@ -322,15 +332,33 @@ export function observeBackgroundJobSync<T>(name: BackgroundJobName, run: () => 
   }
 }
 
-export function trackHttpRequest(request: IncomingMessage, response: ServerResponse): void {
+export function trackHttpRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  counters: HttpCounters = httpCounters,
+): void {
+  const startedAt = performance.now();
   const end = inFlightWork.startHttp(request.method ?? 'OTHER', request.url ?? '/');
-  const finish = () => {
+  // Grouped now: a route may rewrite request.url before it answers.
+  const group = httpRouteGroup(request.method, request.url ?? '/');
+  let counted = false;
+  const settle = (finished: boolean) => {
     end();
-    response.off('finish', finish);
-    response.off('close', finish);
+    response.off('finish', onFinish);
+    response.off('close', onClose);
+    if (counted) return;
+    counted = true;
+    counters.record(
+      group,
+      httpStatusClass(response.statusCode, finished),
+      performance.now() - startedAt,
+    );
   };
-  response.once('finish', finish);
-  response.once('close', finish);
+  const onFinish = () => settle(true);
+  // A close after the last byte was handed off still counts as answered.
+  const onClose = () => settle(response.writableFinished);
+  response.once('finish', onFinish);
+  response.once('close', onClose);
 }
 
 /** Wrap the Node HTTP entry, whose responses have the real stream lifecycle. */
@@ -854,15 +882,19 @@ function envInt(name: string, fallback: number): number {
 // - `unknown_messages`: rate of WS frames with no matching handler.
 // - `parse_failures`: rate of WS frames that failed JSON.parse or
 //   shape validation.
+// - `handler_failures`: WS messages whose handler threw (ws-message-guard.ts).
+//   Should be zero; each one also logs `ws_message_handler_failure`.
 class WsCounters {
   totalSnapshotRequests = 0;
   totalUnknownMessages = 0;
   totalParseFailures = 0;
+  totalHandlerFailures = 0;
   private latencyByRegion = new Map<string, number[]>();
   private dailyLatency = new DailyRttAccumulator();
   private lastEmittedSnapshotRequests = 0;
   private lastEmittedUnknownMessages = 0;
   private lastEmittedParseFailures = 0;
+  private lastEmittedHandlerFailures = 0;
 
   recordSnapshotRequest(): void {
     this.totalSnapshotRequests += 1;
@@ -872,6 +904,9 @@ class WsCounters {
   }
   recordParseFailure(): void {
     this.totalParseFailures += 1;
+  }
+  recordHandlerFailure(): void {
+    this.totalHandlerFailures += 1;
   }
   recordLatencySample(region: string, rttMs: number, atMs = Date.now()): void {
     const normalizedRegion = normalizeLatencyRegion(region);
@@ -892,6 +927,8 @@ class WsCounters {
     snapshotRequestsDelta: number;
     unknownMessagesDelta: number;
     parseFailuresDelta: number;
+    handlerFailures: number;
+    handlerFailuresDelta: number;
     latencySamples: number;
     latencyP50: number | null;
     latencyP95: number | null;
@@ -904,6 +941,8 @@ class WsCounters {
     this.lastEmittedSnapshotRequests = this.totalSnapshotRequests;
     this.lastEmittedUnknownMessages = this.totalUnknownMessages;
     this.lastEmittedParseFailures = this.totalParseFailures;
+    const handlerFailuresDelta = this.totalHandlerFailures - this.lastEmittedHandlerFailures;
+    this.lastEmittedHandlerFailures = this.totalHandlerFailures;
     const allLatency: number[] = [];
     const latencyByRegion: Record<
       string,
@@ -922,6 +961,8 @@ class WsCounters {
       snapshotRequestsDelta,
       unknownMessagesDelta,
       parseFailuresDelta,
+      handlerFailures: this.totalHandlerFailures,
+      handlerFailuresDelta,
       latencySamples: allLatency.length,
       latencyP50: globalLatency?.p50 ?? null,
       latencyP95: globalLatency?.p95 ?? null,
@@ -934,9 +975,10 @@ class WsCounters {
 export const wsCounters = new WsCounters();
 
 // Fire-and-forget an alert email, logging the delivery outcome. Shared by the
-// engine-counter alerts and the infra (memory / loop-lag) alerts.
-export function dispatchAlertEmail(alert: EngineAlertEmailPayload): void {
-  void sendEngineAlertNotification(alert)
+// engine-counter alerts and the infra (memory / loop-lag) alerts. The promise
+// never rejects; a caller about to exit may wait on it.
+export function dispatchAlertEmail(alert: EngineAlertEmailPayload): Promise<void> {
+  return sendEngineAlertNotification(alert)
     .then((result) => {
       if (result.status === 'sent') {
         logger.info(
@@ -1039,6 +1081,8 @@ export function startObservability(
   const histogram = monitorEventLoopDelay({ resolution: 20 });
   histogram.enable();
   const limits = infraAlertLimits();
+  const httpLimits = httpAlertLimits();
+  httpCounters.apiSlowMs = httpLimits.apiP95Ms;
   let lastTickAt = Date.now();
   let previousHeapMb = Math.round(process.memoryUsage().heapUsed / (1024 * 1024));
   let lastPulseAt = lastTickAt;
@@ -1177,6 +1221,17 @@ export function startObservability(
       notify(infraAlert);
     }
 
+    // HTTP alerts judge the rolling window, each under its own throttle bucket.
+    const http = httpCounters.snapshot(now);
+    for (const httpAlert of [
+      httpServerErrorAlert(http.window, httpLimits),
+      httpApiLatencyAlert(http.window, httpLimits),
+    ]) {
+      if (!httpAlert) continue;
+      logger.warn({ kind: 'http_alert', ...httpAlert }, 'http alert');
+      notify(httpAlert);
+    }
+
     logger.info(
       {
         kind: 'metrics',
@@ -1188,6 +1243,7 @@ export function startObservability(
         heap_used_mb: heapUsedMb,
         rss_mb: rssMb,
         tick_ms: tickMs,
+        ...httpMetricFields(http.groups),
         auth_start_requests_total: auth.startRequests,
         auth_start_requests_tick: auth.startRequestsDelta,
         auth_codes_sent_total: auth.codesSent,
@@ -1248,6 +1304,8 @@ export function startObservability(
         ws_unknown_messages_tick: ws.unknownMessagesDelta,
         ws_parse_failures_total: ws.parseFailures,
         ws_parse_failures_tick: ws.parseFailuresDelta,
+        ws_handler_failures_total: ws.handlerFailures,
+        ws_handler_failures_tick: ws.handlerFailuresDelta,
         ws_latency_samples_tick: ws.latencySamples,
         ws_latency_p50_ms: ws.latencyP50,
         ws_latency_p95_ms: ws.latencyP95,

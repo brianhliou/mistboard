@@ -55,6 +55,7 @@ import {
   type TenantManagedRoom,
   type VariantTenantRegistration,
 } from './variant-tenant/registry.js';
+import { guardClientMessage, WS_INTERNAL_ERROR_FRAME } from './ws-message-guard.js';
 
 export type WebSocketConnectionContext = {
   roomMgrCtx: RoomManagerContext;
@@ -333,12 +334,26 @@ export async function handleWebSocketConnection(
   broadcastSnapshot(ctx.roomMgrCtx, room);
   maybeReplayRematchRedirect(ctx.rematchOrch, room, client);
 
+  attachClientMessageHandler(ctx, socket, room, client);
+}
+
+export function attachClientMessageHandler(
+  ctx: WebSocketConnectionContext,
+  socket: Pick<WebSocket, 'close' | 'on'>,
+  room: Room,
+  client: Client,
+): void {
   socket.on('message', (raw) => {
     if (!recordClientMessage(ctx, client)) {
       socket.close(1008, 'rate limit');
       return;
     }
-    void handleMessage(ctx, room, client, raw.toString());
+    const text = raw.toString();
+    void guardClientMessage(
+      { runtime: 'chess', roomId: room.id, clientId: client.id, raw: text },
+      () => handleMessage(ctx, room, client, text),
+      () => ctx.send(client, WS_INTERNAL_ERROR_FRAME),
+    );
   });
 }
 

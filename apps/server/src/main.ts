@@ -9,7 +9,9 @@
 import { verifyEngineBinariesAtBoot } from './engine-boot-check.js';
 import { installShutdownHandlers, startServer } from './index.js';
 import { logger, startObservability } from './obs.js';
+import { installProcessFaultHandlers } from './process-fault-handlers.js';
 
+installProcessFaultHandlers();
 installShutdownHandlers();
 const started = await startServer();
 const stopObs = startObservability({
