@@ -106,6 +106,7 @@ const TERMINATION = {
   resignation: 'resignation',
   abandonment: 'abandonment',
   agreement: 'draw',
+  'tournament-cap': 'truncated',
 } as const satisfies Record<FFQBanqiEndReason, persistence.GameTermination>;
 
 export const ffqBanqiTenant: FFQBanqiTenant = {
@@ -125,6 +126,10 @@ export const ffqBanqiTenant: FFQBanqiTenant = {
     finishDraw: (state) => ({
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },
+    }),
+    finishTournamentCap: (state) => ({
+      ...state,
+      status: { type: 'finished', winner: null, reason: 'tournament-cap' },
     }),
     abort: (state, reason) => ({ ...state, status: { type: 'aborted', reason } }),
     isColor: (value): value is BanqiColor => value === 'red' || value === 'black',

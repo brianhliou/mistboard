@@ -88,7 +88,9 @@ export type FFQBanqiEndReason =
   | 'timeout'
   | 'resignation'
   | 'abandonment'
-  | 'agreement';
+  | 'agreement'
+  // A server-authored tournament limit, not a rules adjudication.
+  | 'tournament-cap';
 export type FFQBanqiCapture = {
   owner: BanqiColor;
   role: BanqiPieceRole;
