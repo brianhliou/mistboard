@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pveLabel, rosterLevelsBySpec } from './lib/variant-levels.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,16 +53,9 @@ function assert(condition, message) {
  * counts every `id:` in the array body instead, so the parser is measured
  * against the file rather than against itself.
  */
-function parseSpecs() {
+export function parseSpecs() {
   const text = read(SPECS);
-
-  const consts = new Map(
-    [...text.matchAll(/export const ([A-Z0-9_]+_SPEC_ID) = '([a-z0-9-]+)'/g)].map((m) => [
-      m[1],
-      m[2],
-    ]),
-  );
-  assert(consts.size > 0, `no *_SPEC_ID consts parsed from ${SPECS}`);
+  const consts = parseSpecConsts(text);
 
   const start = text.indexOf('export const GAME_SPECS');
   assert(start !== -1, `GAME_SPECS not found in ${SPECS}`);
@@ -133,14 +126,46 @@ function kebab(s) {
   return s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 }
 
-/** Spec ids that have a registered variant tenant, plus the engines defined. */
-function parseRegistry() {
-  const text = read(REGISTRY);
-  const importBlock = text.slice(text.indexOf('import {'), text.indexOf('} from'));
-  const tenants = new Set(
-    [...importBlock.matchAll(/([A-Z0-9_]+)_SPEC_ID/g)].map((m) => kebabConst(m[1])),
+/** `*_SPEC_ID` const name -> spec id, from where the consts are defined. */
+function parseSpecConsts(text = read(SPECS)) {
+  const consts = new Map(
+    [...text.matchAll(/export const ([A-Z0-9_]+_SPEC_ID) = '([a-z0-9-]+)'/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
   );
-  assert(tenants.size > 0, `no *_SPEC_ID imports parsed from ${REGISTRY}`);
+  assert(consts.size > 0, `no *_SPEC_ID consts parsed from ${SPECS}`);
+  return consts;
+}
+
+/**
+ * Spec ids that have a registered variant tenant, plus the engines defined.
+ *
+ * Tenants are read from each tenant block's own `gameSpecId:` field, resolved
+ * through the consts where game-specs.ts defines them. An earlier version read
+ * the names in the first `import { ... }` block instead, and broke when the
+ * registry moved to deep subpath imports (#1404, 2026-12-13: the first
+ * `import {` became a one-name import). Every tenant block also carries a
+ * `roomIdPrefix:`, so that count is the completeness check, measured against
+ * the file rather than against the parser.
+ */
+export function parseRegistry(text = read(REGISTRY)) {
+  const consts = parseSpecConsts();
+  const tenants = new Set();
+  for (const m of text.matchAll(/\bgameSpecId:\s*(?:([A-Z0-9_]+_SPEC_ID)|'([a-z0-9-]+)')/g)) {
+    let id = m[2];
+    if (id === undefined) {
+      id = consts.get(m[1]);
+      assert(id !== undefined, `${REGISTRY} references unknown const ${m[1]}`);
+    }
+    tenants.add(id);
+  }
+  assert(tenants.size > 0, `no tenant gameSpecId entries parsed from ${REGISTRY}`);
+  const prefixCount = (text.match(/\broomIdPrefix:\s*'/g) ?? []).length;
+  assert(
+    tenants.size === prefixCount,
+    `parsed ${tenants.size} tenant spec ids but ${REGISTRY} has ${prefixCount} roomIdPrefix: entries — parser is dropping some`,
+  );
 
   // Read each engine as (id, gameSpecId). Two things an earlier version got
   // wrong, both of which printed 'no bot' for a variant that has one:
@@ -157,10 +182,6 @@ function parseRegistry() {
     return { id: m[1], gameSpecId: spec?.[1] ?? null };
   });
   return { tenants, bots };
-}
-
-function kebabConst(s) {
-  return s.toLowerCase().replace(/_/g, '-');
 }
 
 /** Flag function name -> env var, from feature-flags.ts. */
@@ -366,4 +387,7 @@ async function main() {
   }
 }
 
-await main();
+// Run only as a command; the test imports the parsers.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await main();
+}
