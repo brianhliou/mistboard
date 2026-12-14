@@ -127,7 +127,7 @@ const baseAnnouncements: Announcement[] = [
     date: '2026-12-11',
     kind: 'update',
     headline: 'Set your own time.',
-    body: 'Choose 30 seconds to 3 hours for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.',
+    body: 'Choose 30 seconds to an hour for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.',
     href: '/?play=computer&gameSpecId=xiangqi',
     cta: 'Start a game',
   },

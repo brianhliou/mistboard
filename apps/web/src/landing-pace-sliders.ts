@@ -21,16 +21,16 @@ const MINUTE_MS = 60_000;
 
 // One slider step per entry, so the spacing is even under the thumb while the
 // times are fine at the short end and coarse at the long end: 1 to 60 minutes is
-// one drag, and the first five minutes get as much room as the last two hours.
+// one drag, and the first five minutes get as much room as the last half hour.
 // Every entry is a time people play. Both lists hold every preset's numbers,
 // because the sliders open on the pace that was picked, and both stay inside the
-// server's room clock range (10 seconds to 180 minutes, up to 60 seconds a move).
+// server's room clock range (10 seconds to 60 minutes, up to 30 seconds a move).
 export const CUSTOM_INITIAL_STEPS_MS: readonly number[] = [
-  0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 45, 60, 90, 120, 180,
+  0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 45, 60,
 ].map((minutes) => minutes * MINUTE_MS);
 
 export const CUSTOM_INCREMENT_STEPS_MS: readonly number[] = [
-  0, 1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 45, 60,
+  0, 1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30,
 ].map((seconds) => seconds * 1_000);
 
 const TIME_CLASS_LABEL_KEYS: Record<TimeClass, I18nKey> = {
