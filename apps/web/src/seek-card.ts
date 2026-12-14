@@ -22,7 +22,6 @@ import {
   variantDisplayLabel,
 } from './game-display.js';
 import { t } from './i18n/catalog.js';
-import { localizedHref } from './i18n/locale.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SeatSide } from './seat-start-view.js';
@@ -294,17 +293,9 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
       'current-game-seat-name',
     ),
   );
-  // A standing host seek is an ordinary seek card plus the photo and "Founder"
-  // beside the name, a link to the About page in the page's language (decided
-  // 2026-12-13; it sat in a row of its own under the card, and the card had its
-  // own tinted frame).
-  if (hostStanding) {
-    const badge = document.createElement('a');
-    badge.className = 'current-game-host-badge';
-    badge.href = localizedHref('/about');
-    badge.textContent = t('correspondence.hostBadge');
-    who.append(badge);
-  }
+  // No "Founder" badge (dropped 2026-12-13): it cut the name to "bria…" on a
+  // phone card, and the "Always open" group above these cards already says
+  // whose they are.
   seat.append(who);
 
   // The quiet lines under the board: the game, then the time and the rest on

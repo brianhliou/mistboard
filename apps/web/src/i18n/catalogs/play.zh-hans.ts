@@ -667,7 +667,6 @@ export const ZH_HANS_PLAY = {
     '你已经与 {name} 在该变体中有一盘进行中的对局。下完这盘后再开新局。',
   'correspondence.hostAllSpecsActive':
     '你已经与 {name} 在他下棋的每个变体中都有进行中的对局。下完一盘后再开新局。',
-  'correspondence.hostBadge': '创始人',
   'correspondence.yourStandingSeek': '你的常驻求战',
   'correspondence.standingGroupTitle': '随时开放',
   'correspondence.standingGroupBody': '创始人的常驻求战',

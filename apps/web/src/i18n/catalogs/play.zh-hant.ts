@@ -667,7 +667,6 @@ export const ZH_HANT_PLAY = {
     '你已經與 {name} 在該變體中有一盤進行中的對局。下完這盤後再開新局。',
   'correspondence.hostAllSpecsActive':
     '你已經與 {name} 在他下棋的每個變體中都有進行中的對局。下完一盤後再開新局。',
-  'correspondence.hostBadge': '創始人',
   'correspondence.yourStandingSeek': '你的常駐求戰',
   'correspondence.standingGroupTitle': '隨時開放',
   'correspondence.standingGroupBody': '創始人的常駐求戰',
