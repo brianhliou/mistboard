@@ -45,7 +45,11 @@ describe('createMultiPvBurstCollector', () => {
       [1, 5],
       [2, 5],
     ]);
-    expect(c.flush()?.map((l) => [l.multipv, l.depth])).toEqual([[1, 6]]);
+    // The stopped depth-6 tail reached only line 1; line 2 keeps its depth-5 result.
+    expect(c.flush()?.map((l) => [l.multipv, l.depth])).toEqual([
+      [1, 6],
+      [2, 5],
+    ]);
   });
 
   it('completes every line as a burst at MultiPV 1', () => {
@@ -63,6 +67,64 @@ describe('createMultiPvBurstCollector', () => {
     expect(c.push(info('info depth 18 multipv 1 score cp -96 pv e1e4 b7c7'))?.[0].scoreCp).toBe(
       -96,
     );
+  });
+
+  it('keeps all MultiPV lines when the search stops mid-depth (puzzle hxq_5f13b14, 2026-12-13)', () => {
+    // The panel showed 3 lines at depth 24, then only 2 once bestmove ended the
+    // search partway through depth 25: the unfinished tail replaced the full set.
+    const c = createMultiPvBurstCollector(3);
+    c.push(info('info depth 24 multipv 1 score cp 280 pv b3b10 a10a9'));
+    c.push(info('info depth 24 multipv 2 score cp 30 pv h3h10 i10i9'));
+    expect(
+      c.push(info('info depth 24 multipv 3 score cp -10 pv c4c5 a10a9'))?.map((l) => l.pvUci[0]),
+    ).toEqual(['b3b10', 'h3h10', 'c4c5']);
+    expect(c.push(info('info depth 25 multipv 1 score cp 290 pv b3b10 a10a9'))).toBeNull();
+    expect(c.push(info('info depth 25 multipv 2 score cp 20 pv h3h10 i10i9'))).toBeNull();
+    const tail = c.flush();
+    expect(tail?.map((l) => [l.multipv, l.pvUci[0], l.depth, l.scoreCp])).toEqual([
+      [1, 'b3b10', 25, 290],
+      [2, 'h3h10', 25, 20],
+      [3, 'c4c5', 24, -10],
+    ]);
+  });
+
+  it('fills a line dropped as an aspiration bound from its last exact result', () => {
+    // Pikafish marks the line it was searching when stopped `lowerbound` /
+    // `upperbound`; the collector drops it, so the burst closes one short.
+    const c = createMultiPvBurstCollector(3);
+    c.push(info('info depth 24 multipv 1 score cp 280 pv b3b10'));
+    c.push(info('info depth 24 multipv 2 score cp 30 pv h3h10'));
+    c.push(info('info depth 24 multipv 3 score cp -10 pv c4c5'));
+    c.push(info('info depth 25 multipv 1 score cp 290 pv b3b10'));
+    c.push(info('info depth 25 multipv 2 score cp 20 pv h3h10'));
+    expect(c.push(info('info depth 25 multipv 3 score cp 5 lowerbound pv c4c5'))).toBeNull();
+    // A short burst closed by the next multipv 1 is filled the same way.
+    const closed = c.push(info('info depth 26 multipv 1 score cp 300 pv b3b10'));
+    expect(closed?.map((l) => [l.multipv, l.pvUci[0], l.depth])).toEqual([
+      [1, 'b3b10', 25],
+      [2, 'h3h10', 25],
+      [3, 'c4c5', 24],
+    ]);
+    expect(c.flush()?.map((l) => [l.multipv, l.pvUci[0], l.depth])).toEqual([
+      [1, 'b3b10', 26],
+      [2, 'h3h10', 25],
+      [3, 'c4c5', 24],
+    ]);
+  });
+
+  it('fills from the shown lines without repeating a first move the new burst already has', () => {
+    const c = createMultiPvBurstCollector(3);
+    c.push(info('info depth 24 multipv 1 score cp 50 pv a1a2'));
+    c.push(info('info depth 24 multipv 2 score cp 40 pv b2b3'));
+    c.push(info('info depth 24 multipv 3 score cp 30 pv f2f3'));
+    // f2f3 jumps to first; the stopped search reports one more line, then ends.
+    c.push(info('info depth 25 multipv 1 score cp 60 pv f2f3'));
+    c.push(info('info depth 25 multipv 2 score cp 45 pv a1a2'));
+    expect(c.flush()?.map((l) => [l.multipv, l.pvUci[0], l.depth])).toEqual([
+      [1, 'f2f3', 25],
+      [2, 'a1a2', 25],
+      [3, 'b2b3', 24],
+    ]);
   });
 
   it('flush returns the pending burst once, for the bestmove tail', () => {

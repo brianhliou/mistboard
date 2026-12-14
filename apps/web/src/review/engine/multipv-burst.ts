@@ -22,17 +22,20 @@ import type { InfoFields } from './uci-info.js';
 export interface MultiPvBurstCollector {
   /** Feed one parsed info line. Returns the lines of a burst that just completed, else null. */
   push(info: InfoFields): CevalLine[] | null;
-  /** Return the pending, incomplete burst (bestmove ends a search mid-burst), else null. */
+  /** Return the pending, incomplete burst (bestmove ends a search mid-burst), its
+   *  missing lines kept from the last burst shown (`fillShortBurst`), else null. */
   flush(): CevalLine[] | null;
 }
 
 export function createMultiPvBurstCollector(multiPv: number): MultiPvBurstCollector {
   const expected = Math.max(1, Math.floor(multiPv));
   let pending = new Map<number, CevalLine>();
+  let shown: CevalLine[] = [];
 
   const take = (): CevalLine[] => {
-    const lines = [...pending.values()].sort((a, b) => a.multipv - b.multipv);
+    const lines = fillShortBurst(pending, shown, expected);
     pending = new Map();
+    shown = lines;
     return lines;
   };
 
@@ -61,6 +64,31 @@ export function createMultiPvBurstCollector(multiPv: number): MultiPvBurstCollec
       return pending.size > 0 ? take() : null;
     },
   };
+}
+
+/**
+ * A burst that closes short of MultiPV is not always a position with fewer
+ * moves. The search can stop partway through a depth (bestmove flushes the
+ * lines it reached), and the line Pikafish was searching when stopped comes
+ * back as a `lowerbound` / `upperbound` the collector drops. Rendering that
+ * burst as it stands took a line off the panel for good (3 lines shown, then
+ * 2 at the end). So a missing slot keeps the line last shown, at its own depth,
+ * until a deeper report replaces it, skipping any whose first move the new
+ * burst already holds so a promoted move never sits beside its stale copy.
+ */
+function fillShortBurst(
+  pending: Map<number, CevalLine>,
+  shown: CevalLine[],
+  expected: number,
+): CevalLine[] {
+  const used = new Set([...pending.values()].map((line) => line.pvUci[0]));
+  const spare = shown.filter((line) => !used.has(line.pvUci[0]));
+  const lines: CevalLine[] = [];
+  for (let slot = 1; slot <= expected; slot++) {
+    const line = pending.get(slot) ?? spare.shift();
+    if (line) lines.push({ ...line, multipv: lines.length + 1 });
+  }
+  return lines;
 }
 
 export interface ThrottledEmitter {
