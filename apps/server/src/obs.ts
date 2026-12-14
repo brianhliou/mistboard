@@ -20,6 +20,16 @@ import pino, { type Logger } from 'pino';
 import { DailyRttAccumulator, normalizeLatencyRegion } from './daily-rtt.js';
 import { type EngineAlertEmailPayload, sendEngineAlertNotification } from './engine-alert-email.js';
 import { isTimeoutish, type KnownEngineFailure } from './engine-known-failures.js';
+import {
+  type HttpCounters,
+  httpAlertLimits,
+  httpApiLatencyAlert,
+  httpCounters,
+  httpMetricFields,
+  httpRouteGroup,
+  httpServerErrorAlert,
+  httpStatusClass,
+} from './http-metrics.js';
 import { HTTP_ROUTE_WORDS } from './http-route-words.js';
 import {
   deliverEnginePoolWaitDigest,
@@ -322,15 +332,33 @@ export function observeBackgroundJobSync<T>(name: BackgroundJobName, run: () => 
   }
 }
 
-export function trackHttpRequest(request: IncomingMessage, response: ServerResponse): void {
+export function trackHttpRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  counters: HttpCounters = httpCounters,
+): void {
+  const startedAt = performance.now();
   const end = inFlightWork.startHttp(request.method ?? 'OTHER', request.url ?? '/');
-  const finish = () => {
+  // Grouped now: a route may rewrite request.url before it answers.
+  const group = httpRouteGroup(request.method, request.url ?? '/');
+  let counted = false;
+  const settle = (finished: boolean) => {
     end();
-    response.off('finish', finish);
-    response.off('close', finish);
+    response.off('finish', onFinish);
+    response.off('close', onClose);
+    if (counted) return;
+    counted = true;
+    counters.record(
+      group,
+      httpStatusClass(response.statusCode, finished),
+      performance.now() - startedAt,
+    );
   };
-  response.once('finish', finish);
-  response.once('close', finish);
+  const onFinish = () => settle(true);
+  // A close after the last byte was handed off still counts as answered.
+  const onClose = () => settle(response.writableFinished);
+  response.once('finish', onFinish);
+  response.once('close', onClose);
 }
 
 /** Wrap the Node HTTP entry, whose responses have the real stream lifecycle. */
@@ -1053,6 +1081,8 @@ export function startObservability(
   const histogram = monitorEventLoopDelay({ resolution: 20 });
   histogram.enable();
   const limits = infraAlertLimits();
+  const httpLimits = httpAlertLimits();
+  httpCounters.apiSlowMs = httpLimits.apiP95Ms;
   let lastTickAt = Date.now();
   let previousHeapMb = Math.round(process.memoryUsage().heapUsed / (1024 * 1024));
   let lastPulseAt = lastTickAt;
@@ -1191,6 +1221,17 @@ export function startObservability(
       notify(infraAlert);
     }
 
+    // HTTP alerts judge the rolling window, each under its own throttle bucket.
+    const http = httpCounters.snapshot(now);
+    for (const httpAlert of [
+      httpServerErrorAlert(http.window, httpLimits),
+      httpApiLatencyAlert(http.window, httpLimits),
+    ]) {
+      if (!httpAlert) continue;
+      logger.warn({ kind: 'http_alert', ...httpAlert }, 'http alert');
+      notify(httpAlert);
+    }
+
     logger.info(
       {
         kind: 'metrics',
@@ -1202,6 +1243,7 @@ export function startObservability(
         heap_used_mb: heapUsedMb,
         rss_mb: rssMb,
         tick_ms: tickMs,
+        ...httpMetricFields(http.groups),
         auth_start_requests_total: auth.startRequests,
         auth_start_requests_tick: auth.startRequestsDelta,
         auth_codes_sent_total: auth.codesSent,
