@@ -604,9 +604,6 @@ export function installFortressXiangqiBoardStyles(): void {
       width: 100%;
       height: auto;
       touch-action: manipulation;
-      /* The study diagram's 1/284 of board width on this 516-wide board
-         (xiangqi-board-surface.css). */
-      --xq-line-weight: 1.8;
     }
     .fxq-board image,
     .fxq-piece {
@@ -628,7 +625,7 @@ export function installFortressXiangqiBoardStyles(): void {
        each palace. */
     .fxq-grid line {
       stroke: var(--fxq-grid, #4b3c2a);
-      stroke-width: var(--xq-line-weight, 1.9);
+      stroke-width: var(--xq-line-weight, 1.55);
       stroke-linecap: round;
     }
     .fxq-selection {

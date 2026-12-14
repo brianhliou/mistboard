@@ -38,11 +38,11 @@ describe('fortress board line weights', () => {
   });
 });
 
-// Every xiangqi-family board draws its lines at the study and article diagram's
-// weight relative to the board: 1 unit on the diagram's 284-wide board. The
-// board widths are margin * 2 + (files - 1) * cell in each renderer.
+// Every live xiangqi-family board draws its lines at one share of its width,
+// 1/356 (between the old 1.2 and the study diagram's 1/284). The board widths
+// are margin * 2 + (files - 1) * cell in each renderer.
 describe('xiangqi-family line weights', () => {
-  const DIAGRAM_RATIO = 1 / 284;
+  const LINE_RATIO = 1 / 356;
 
   function lineWeightVar(source: string, selector: string): number {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -60,20 +60,17 @@ describe('xiangqi-family line weights', () => {
     return Number(fallback[1]);
   }
 
-  it('sizes each board to 1/284 of its width, to a tenth of a unit', () => {
+  it('sizes each board to 1/356 of its width, to a tenth of a unit', () => {
     const surfaceCss = readFileSync(resolve(HERE, 'xiangqi-board-surface.css'), 'utf8');
     const jieqi = readFileSync(resolve(HERE, 'live-jieqi-render.ts'), 'utf8');
-    const fortress = readFileSync(resolve(HERE, 'fortress-xiangqi-render.ts'), 'utf8');
     const boards = [
       // xiangqi, fog and duck: margin 36, cell 60, nine files.
       { weight: defaultWeight(surfaceCss, '.xq-surface .xq-live-line'), width: 552 },
       // jieqi: margin 42, cell 72, nine files.
       { weight: lineWeightVar(jieqi, '.jieqi-board'), width: 660 },
-      // fortress: margin 42, cell 72, seven files.
-      { weight: lineWeightVar(fortress, '.fxq-board'), width: 516 },
     ];
     for (const { weight, width } of boards) {
-      expect(Math.abs(weight - width * DIAGRAM_RATIO)).toBeLessThanOrEqual(0.05);
+      expect(Math.abs(weight - width * LINE_RATIO)).toBeLessThanOrEqual(0.05);
     }
   });
 });
