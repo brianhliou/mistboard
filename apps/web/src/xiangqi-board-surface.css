@@ -11,9 +11,14 @@
  * the same reason: `.xq-live-svg--cell` never matched `.fxq-board--cell`.
  */
 
+/* Line weight is set as a share of the board's width, so every xiangqi-family
+   board matches the study and article diagram: 1 unit on its 284-wide board,
+   1/284. The default suits the 552-wide boards (xiangqi, fog, duck): 552/284 =
+   1.9. A board of another size sets --xq-line-weight on its <svg> (jieqi 660
+   wide: 2.3; fortress 516 wide: 1.8). */
 .xq-surface .xq-live-line {
   stroke: var(--xq-live-ink, #5a3a14);
-  stroke-width: 1.2;
+  stroke-width: var(--xq-line-weight, 1.9);
 }
 
 .xq-surface .xq-live-cell--light {
@@ -81,7 +86,7 @@
 .xq-surface .xq-live-cell-frame {
   fill: none;
   stroke: var(--xq-live-ink, #5a3a14);
-  stroke-width: 1.2;
+  stroke-width: var(--xq-line-weight, 1.9);
 }
 
 .xq-surface--cell .xq-live-coord {
@@ -94,7 +99,7 @@
 .xq-surface .xq-live-start-mark {
   fill: none;
   stroke: var(--xq-live-ink, #5a3a14);
-  stroke-width: 1.2;
+  stroke-width: var(--xq-line-weight, 1.9);
   stroke-linecap: square;
 }
 

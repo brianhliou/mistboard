@@ -37,3 +37,43 @@ describe('fortress board line weights', () => {
     expect(palaceFallback).toBe(sharedGrid);
   });
 });
+
+// Every xiangqi-family board draws its lines at the study and article diagram's
+// weight relative to the board: 1 unit on the diagram's 284-wide board. The
+// board widths are margin * 2 + (files - 1) * cell in each renderer.
+describe('xiangqi-family line weights', () => {
+  const DIAGRAM_RATIO = 1 / 284;
+
+  function lineWeightVar(source: string, selector: string): number {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rule = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(source);
+    if (!rule) throw new Error(`no rule for ${selector}`);
+    const weight = /--xq-line-weight:\s*([\d.]+);/.exec(rule[1]);
+    if (!weight) throw new Error(`no --xq-line-weight in ${selector}`);
+    return Number(weight[1]);
+  }
+
+  function defaultWeight(source: string, selector: string): number {
+    const width = strokeWidthOf(source, selector);
+    const fallback = /^var\(--xq-line-weight,\s*([\d.]+)\)$/.exec(width);
+    if (!fallback) throw new Error(`${selector} does not read --xq-line-weight: ${width}`);
+    return Number(fallback[1]);
+  }
+
+  it('sizes each board to 1/284 of its width, to a tenth of a unit', () => {
+    const surfaceCss = readFileSync(resolve(HERE, 'xiangqi-board-surface.css'), 'utf8');
+    const jieqi = readFileSync(resolve(HERE, 'live-jieqi-render.ts'), 'utf8');
+    const fortress = readFileSync(resolve(HERE, 'fortress-xiangqi-render.ts'), 'utf8');
+    const boards = [
+      // xiangqi, fog and duck: margin 36, cell 60, nine files.
+      { weight: defaultWeight(surfaceCss, '.xq-surface .xq-live-line'), width: 552 },
+      // jieqi: margin 42, cell 72, nine files.
+      { weight: lineWeightVar(jieqi, '.jieqi-board'), width: 660 },
+      // fortress: margin 42, cell 72, seven files.
+      { weight: lineWeightVar(fortress, '.fxq-board'), width: 516 },
+    ];
+    for (const { weight, width } of boards) {
+      expect(Math.abs(weight - width * DIAGRAM_RATIO)).toBeLessThanOrEqual(0.05);
+    }
+  });
+});

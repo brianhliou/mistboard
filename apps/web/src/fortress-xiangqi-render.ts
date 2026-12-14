@@ -604,6 +604,9 @@ export function installFortressXiangqiBoardStyles(): void {
       width: 100%;
       height: auto;
       touch-action: manipulation;
+      /* The study diagram's 1/284 of board width on this 516-wide board
+         (xiangqi-board-surface.css). */
+      --xq-line-weight: 1.8;
     }
     .fxq-board image,
     .fxq-piece {
@@ -618,13 +621,14 @@ export function installFortressXiangqiBoardStyles(): void {
     .fxq-palace-band {
       fill: var(--fxq-palace-band, var(--fxq-board-bg, #f5dca8));
     }
-    /* 1.2 matches .xq-live-line, the class the shared surface stamps on the grid
-       lines. Only the palace diagonals reach this rule (xiangqiSurfacePalace
-       emits them unclassed), so a different value here shows up as four
-       conspicuously thicker lines inside each palace. */
+    /* Matches .xq-live-line, the class the shared surface stamps on the grid
+       lines; both read the board's --xq-line-weight. Only the palace diagonals
+       reach this rule (xiangqiSurfacePalace emits them unclassed), so a
+       different value here shows up as four conspicuously thicker lines inside
+       each palace. */
     .fxq-grid line {
       stroke: var(--fxq-grid, #4b3c2a);
-      stroke-width: 1.2;
+      stroke-width: var(--xq-line-weight, 1.9);
       stroke-linecap: round;
     }
     .fxq-selection {

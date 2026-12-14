@@ -86,7 +86,7 @@ const FEED_THUMB_RULES: ReadonlyArray<readonly [selector: string, declarations: 
     '.xq-marker--blast',
     'stroke:#d99a1e;stroke-opacity:0.55;stroke-width:3;fill:rgba(217, 154, 30, 0.28)',
   ],
-  ['.xq-surface .xq-live-line', `stroke:${t('--xq-live-ink')};stroke-width:1.2`],
+  ['.xq-surface .xq-live-line', `stroke:${t('--xq-live-ink')};stroke-width:1.9`],
   [
     '.xq-article-svg.xq-surface .xq-live-line',
     `stroke:${t('--xq-diagram-ink')};stroke-width:1`,

@@ -736,6 +736,9 @@ export function installJieqiBoardStyles(): void {
       touch-action: manipulation;
       -webkit-user-select: none;
       user-select: none;
+      /* The study diagram's 1/284 of board width on this 660-wide board
+         (xiangqi-board-surface.css). */
+      --xq-line-weight: 2.3;
     }
     .jieqi-board-bg { fill: var(--mini-xq-board-bg, #f5dca8); }
     .jieqi-piece-unknown-mark {
@@ -747,7 +750,7 @@ export function installJieqiBoardStyles(): void {
     }
     .jieqi-grid line {
       stroke: var(--mini-xq-grid, #5a3a14);
-      stroke-width: 1.2;
+      stroke-width: var(--xq-line-weight, 2.3);
     }
     .jieqi-selection { fill: rgba(31, 111, 91, 0.32); stroke: none; pointer-events: none; }
     .jieqi-hint { fill: var(--board-move-hint, rgba(31, 111, 91, 0.72)); opacity: 0.78; pointer-events: none; }
