@@ -214,19 +214,20 @@ export async function playVariantEngineGame<
     });
   }
 
+  const finished = (
+    status: Extract<TenantGameStateLike<C>['status'], { type: 'finished' }>,
+  ): VariantEveGameResult<C, M, Spec> => ({
+    events,
+    plyCount: history.length,
+    result: status.winner === null ? 'draw' : `${status.winner}-wins`,
+    status: 'completed',
+    termination: status.reason,
+    totalThinkTimeMs,
+  });
+
   while (history.length < input.maxPlies) {
     const state = replay();
-    if (state.status.type === 'finished') {
-      const winner = state.status.winner;
-      return {
-        events,
-        plyCount: history.length,
-        result: winner === null ? 'draw' : `${winner}-wins`,
-        status: 'completed',
-        termination: state.status.reason,
-        totalThinkTimeMs,
-      };
-    }
+    if (state.status.type === 'finished') return finished(state.status);
     if (state.status.type !== 'playing') {
       return aborted(events, history.length, 'invalid-game-state', totalThinkTimeMs);
     }
@@ -274,6 +275,22 @@ export async function playVariantEngineGame<
     });
   }
 
+  // The ply cap stopped the loop (or the forced opening filled it). A game the
+  // last allowed ply finished keeps its own result: a mate or a rules draw on
+  // that ply is not a cap. A game still playing is closed by the server-authored
+  // tournament-cap draw, persisted through onEvent before the result returns, so
+  // the stored log replays to a finished game and its game page can load
+  // (#1109). The row's termination stays 'truncated'.
+  const state = replay();
+  if (state.status.type === 'finished') return finished(state.status);
+  if (state.status.type === 'playing' && adapter.tenant.rules.finishTournamentCap) {
+    const lastAt = events[events.length - 1]!.at;
+    await push({
+      type: 'game-tournament-capped',
+      at: Math.max(lastAt, startedAt + Math.max(1, totalThinkTimeMs)),
+      roomId: input.roomId,
+    });
+  }
   return {
     events,
     plyCount: history.length,
