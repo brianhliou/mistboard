@@ -58,8 +58,8 @@ const ZH_HANS: Record<string, string> = {
   'Open the Fanfanqi board': '打开翻翻棋分析棋盘',
   'Profiles have a new look.': '个人主页换了新样子。',
   'Set your own time.': '自己设定用时。',
-  'Choose 30 seconds to 3 hours for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
-    '与机器人或通过邀请链接下休闲对局时，基本用时可以从 30 秒到 3 小时任选。另外新增 30+20 用时，有单独的古典等级分。',
+  'Choose 30 seconds to an hour for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
+    '与机器人或通过邀请链接下休闲对局时，基本用时可以从 30 秒到 1 小时任选。另外新增 30+20 用时，有单独的古典等级分。',
   // ── Go 9x9 launch ── terms follow the rules page and the Chinese Checkers entry.
   'Go 9x9 is open to everyone.': '9 路围棋向所有人开放。',
   'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
@@ -698,8 +698,8 @@ const ZH_HANT: Record<string, string> = {
   'Open the Fanfanqi board': '開啟翻翻棋分析棋盤',
   'Profiles have a new look.': '個人主頁換了新樣子。',
   'Set your own time.': '自己設定用時。',
-  'Choose 30 seconds to 3 hours for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
-    '與機器人或透過邀請連結下休閒對局時，基本用時可以從 30 秒到 3 小時任選。另外新增 30+20 用時，有單獨的古典等級分。',
+  'Choose 30 seconds to an hour for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
+    '與機器人或透過邀請連結下休閒對局時，基本用時可以從 30 秒到 1 小時任選。另外新增 30+20 用時，有單獨的古典等級分。',
   // ── Go 9x9 launch ──
   'Go 9x9 is open to everyone.': '9 路圍棋向所有人開放。',
   'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':

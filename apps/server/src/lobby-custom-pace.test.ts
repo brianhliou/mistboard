@@ -159,14 +159,16 @@ test('a custom Fog Chess seek is listed with its clock and a join at that clock 
   assert.deepEqual(chessCalls[0]?.slice(0, 5), ['pvp', 'dark-chess', 'engine', SEVEN_THREE, false]);
 });
 
-test('a custom seek is held to the room clock range: 10 s to 180 min, up to 60 s a move', async () => {
+test('a custom seek is held to the room clock range: 10 s to 60 min, up to 30 s a move', async () => {
   for (const [timeControl, status] of [
     [{ initialMs: 30_000, incrementMs: 0 }, 202],
     [{ initialMs: 10_000, incrementMs: 0 }, 202],
-    [{ initialMs: 180 * 60_000, incrementMs: 60_000 }, 202],
+    [{ initialMs: 60 * 60_000, incrementMs: 30_000 }, 202],
     [{ initialMs: 9_000, incrementMs: 0 }, 400],
-    [{ initialMs: 181 * 60_000, incrementMs: 0 }, 400],
-    [{ initialMs: 300_000, incrementMs: 61_000 }, 400],
+    [{ initialMs: 61 * 60_000, incrementMs: 0 }, 400],
+    [{ initialMs: 180 * 60_000, incrementMs: 0 }, 400],
+    [{ initialMs: 300_000, incrementMs: 31_000 }, 400],
+    [{ initialMs: 300_000, incrementMs: 60_000 }, 400],
     [{ initialMs: 300_000, incrementMs: -1_000 }, 400],
   ] as const) {
     const res = await call(lobbyContext(), 'POST', { timeControl });
