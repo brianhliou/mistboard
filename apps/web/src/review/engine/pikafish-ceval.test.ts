@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cevalEngineName, cevalSupported, createCeval } from './ceval.js';
+import { ENGINE_READY_TIMEOUT_MS } from './ceval-types.js';
 import {
   fsfUciToPikafishUci,
   isPikafishCevalVariant,
@@ -98,6 +99,36 @@ afterEach(() => {
 });
 
 describe('Pikafish ceval dispatch', () => {
+  it('rejects a load whose readyok never comes, so the panel shows its error (#1418)', async () => {
+    class SilentWorker extends FakeWorker {
+      override postMessage(message: { type: string; command?: string }): void {
+        if (message.type === 'command' && message.command === 'isready') return;
+        super.postMessage(message);
+      }
+    }
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('Worker', SilentWorker);
+      vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+      const handle = new PikafishCeval('xiangqi');
+      let outcome = 'pending';
+      const settled = handle.preload().then(
+        () => 'resolved',
+        (error: Error) => error.message,
+      );
+      void settled.then((value) => {
+        outcome = value;
+      });
+      await vi.advanceTimersByTimeAsync(ENGINE_READY_TIMEOUT_MS - 1);
+      expect(outcome).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(settled).resolves.toBe('pikafish-ceval: timed out waiting for readyok');
+      handle.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('claims standard xiangqi and nothing else', () => {
     expect(isPikafishCevalVariant('xiangqi')).toBe(true);
     expect(isPikafishCevalVariant('fortressxiangqi')).toBe(false);

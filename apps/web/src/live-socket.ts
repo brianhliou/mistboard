@@ -118,6 +118,7 @@ export function connectSocket(): void {
     applyEvent: applyStateFrame,
     onRematchState: (message) => applyRematchState(message as unknown as RematchStateMessage),
     render: renderFromSocket,
+    gameSpecId: () => liveState.gameSpecId,
   });
   client.connect();
 }
