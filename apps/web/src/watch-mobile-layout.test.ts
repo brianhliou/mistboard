@@ -282,11 +282,7 @@ describe('Watch phone layout (#838)', () => {
     expect(getComputedStyle(rows).flexWrap).toBe('nowrap');
     expect(getComputedStyle(rows).overflowY).toBe('visible');
     expect(getComputedStyle(element('.review-move-list__row')).display).toBe('flex');
-    // The cell's height is a 36px touch floor over the move-list row token
-    // (#1425), which jsdom cannot compute, so read the rule itself.
-    const css = readFileSync('src/watch-route.css', 'utf8');
-    const at = css.indexOf('  .watch-game-table .review-move-list__move {');
-    expect(css.slice(at, css.indexOf('}', at))).toMatch(/\n\s+height: max\(36px, /);
+    expect(getComputedStyle(element('.review-move-list__move')).height).toBe('36px');
     const jump = vi.fn();
     list.update(60, jump);
     const current = element('.review-move-list__move--current');

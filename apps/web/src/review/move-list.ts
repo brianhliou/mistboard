@@ -12,8 +12,6 @@
 //
 // This is the linear foundation the interactive move TREE (variations) extends —
 // same row/cell/highlight machinery, with branch children added later.
-import { fillMoveLabel, type MovePieceFamily, markMoveIconList } from '../move-piece-icons.js';
-import { movePieceNotationChangedEvent } from '../move-piece-notation.js';
 import './move-list.css';
 
 /** Fill a luck badge ("🎲 -7%"), the die in its own span so a narrow sheet (the embed) can
@@ -104,9 +102,6 @@ export type MoveListOptions = {
   /** Move number printed on the first row. Default 1; a composition rooted
    *  mid-game passes the position's own number so "20... Bxe4" is not "1. Bxe4". */
   firstNumber?: number;
-  /** Which piece letters the sheet may draw as pieces when the reader has
-   *  Symbols on (#1425); omitted, every label stays text. */
-  pieceIcons?: MovePieceFamily;
 };
 
 /** Bring `cell` into view inside its own scroll container, never by scrolling the
@@ -209,7 +204,6 @@ export function createScrollRevealer(
 export function createMoveList(entries: MoveListEntry[], opts: MoveListOptions = {}): MoveList {
   const panel = document.createElement('section');
   panel.className = 'review-move-list';
-  markMoveIconList(panel, opts.pieceIcons);
   if (opts.title) {
     const heading = document.createElement('h2');
     heading.className = 'review-move-list__title';
@@ -224,19 +218,6 @@ export function createMoveList(entries: MoveListEntry[], opts: MoveListOptions =
   const cellsByPly = new Map<number, HTMLButtonElement>();
   const branchesByPly = new Map<number, HTMLLIElement>();
   const lineCells = new Map<string, HTMLButtonElement>();
-  // Cells to redraw when the reader switches Symbols / Letters (#1425).
-  const sanCells: Array<{ el: HTMLElement; label: string; side: 0 | 1 }> = [];
-  if (opts.pieceIcons && typeof window !== 'undefined') {
-    const family = opts.pieceIcons;
-    const relabel = (): void => {
-      if (!panel.isConnected) {
-        window.removeEventListener(movePieceNotationChangedEvent, relabel);
-        return;
-      }
-      for (const cell of sanCells) fillMoveLabel(cell.el, cell.label, family, cell.side);
-    };
-    window.addEventListener(movePieceNotationChangedEvent, relabel);
-  }
   let onJump: ((ply: number) => void) | null = null;
   let onJumpLine: ((atPly: number, cursor: number) => void) | null = null;
 
@@ -353,9 +334,7 @@ export function createMoveList(entries: MoveListEntry[], opts: MoveListOptions =
     // Keep the glyph outside the label's overflow box so it cannot be ellipsized.
     const san = document.createElement('span');
     san.className = 'review-move-list__san';
-    const side = (entry.ply % 2 === 1) === ((opts.firstMover ?? 'a') === 'a') ? 0 : 1;
-    fillMoveLabel(san, entry.label, opts.pieceIcons, side);
-    if (opts.pieceIcons) sanCells.push({ el: san, label: entry.label, side });
+    san.textContent = entry.label;
     const evalEl = document.createElement('span');
     evalEl.className = 'review-move-list__eval';
     if (entry.assessment) evalEl.textContent = entry.assessment;

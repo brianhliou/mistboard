@@ -62,7 +62,6 @@ export type AuthUser = {
   flair: string | null;
   displayPreferences: {
     pieceAnimation?: 'none' | 'fast' | 'normal' | 'slow';
-    pieceNotation?: 'letters' | 'symbols';
   };
   accountPreferences?: Partial<AccountPreferences>;
   profileVisibility: 'private' | 'unlisted' | 'public';

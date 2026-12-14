@@ -529,10 +529,6 @@ body.embed-body {
    the move rows, not the list: the rows scroll, so a block pulled out with a
    negative margin was clipped back to the gutter and still read as inset. */
 .embed-card-moves .review-move-list {
-  /* A compact sheet (#1425): 15px moves and 13.5px numbers in both modes; the
-     rest follows from the tokens in theme.css. */
-  --move-text-size: 15px;
-  --move-number-ratio: 0.9;
   padding-inline: 0;
 }
 .embed-card-moves .review-move-list__row {
@@ -563,7 +559,7 @@ body.embed-body {
    moves line up down the column instead of drifting with label length. */
 .embed-card-moves .review-move-list__row {
   grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr);
-  align-items: var(--move-cell-align);
+  align-items: baseline;
   gap: 2px;
   background: transparent;
 }
@@ -573,7 +569,7 @@ body.embed-body {
 .embed-card-moves .review-move-list__number {
   padding-left: 0;
   background: none;
-  font-size: calc(var(--move-text-size) * var(--move-number-ratio));
+  font-size: 13.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -582,10 +578,8 @@ body.embed-body {
 }
 
 .embed-card-moves .review-move-list__move {
-  /* 3px in Letters, under 1px around a Symbols disc. */
-  padding: calc(var(--move-text-size) * var(--move-pad-block-ratio) * 0.65) 3px;
-  font-size: var(--move-text-size);
-  min-height: calc(var(--move-text-size) * var(--move-row-ratio));
+  padding: 3px;
+  font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--site-heading, inherit);
@@ -623,7 +617,7 @@ body.embed-body {
    so taller rows do not grow the card. */
 @media (pointer: coarse) {
   .embed-card-moves .review-move-list__move {
-    min-height: max(40px, calc(var(--move-text-size) * var(--move-row-ratio)));
+    min-height: 40px;
     align-items: center;
   }
 }

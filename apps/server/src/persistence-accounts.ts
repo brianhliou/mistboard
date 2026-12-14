@@ -28,12 +28,7 @@ export function isProfileVisibility(value: unknown): value is ProfileVisibility 
 }
 
 export type PieceAnimationPreference = 'none' | 'fast' | 'normal' | 'slow';
-// Symbols or letters for the piece in a move list (#1425).
-export type PieceNotationPreference = 'letters' | 'symbols';
-export type AccountDisplayPreferences = {
-  pieceAnimation?: PieceAnimationPreference;
-  pieceNotation?: PieceNotationPreference;
-};
+export type AccountDisplayPreferences = { pieceAnimation?: PieceAnimationPreference };
 
 export type ClockTenthsPreference = 'never' | 'low-time' | 'always';
 export type AccountPreferenceKey =
@@ -120,18 +115,6 @@ export function isPieceAnimationPreference(value: unknown): value is PieceAnimat
   return (
     typeof value === 'string' &&
     PIECE_ANIMATION_PREFERENCES.includes(value as PieceAnimationPreference)
-  );
-}
-
-export const PIECE_NOTATION_PREFERENCES: readonly PieceNotationPreference[] = [
-  'letters',
-  'symbols',
-];
-
-export function isPieceNotationPreference(value: unknown): value is PieceNotationPreference {
-  return (
-    typeof value === 'string' &&
-    PIECE_NOTATION_PREFERENCES.includes(value as PieceNotationPreference)
   );
 }
 
@@ -452,14 +435,10 @@ export function userFromRow(row: UserRow): UserAccount {
   };
 }
 
-/** The stored display preferences, keeping only the keys and values we know. */
-export function displayPreferencesFromJson(value: unknown): AccountDisplayPreferences {
+function displayPreferencesFromJson(value: unknown): AccountDisplayPreferences {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const { pieceAnimation, pieceNotation } = value as Record<string, unknown>;
-  return {
-    ...(isPieceAnimationPreference(pieceAnimation) ? { pieceAnimation } : {}),
-    ...(isPieceNotationPreference(pieceNotation) ? { pieceNotation } : {}),
-  };
+  const pieceAnimation = (value as Record<string, unknown>).pieceAnimation;
+  return isPieceAnimationPreference(pieceAnimation) ? { pieceAnimation } : {};
 }
 
 function accountPreferencesFromJson(value: unknown): AccountPreferences {

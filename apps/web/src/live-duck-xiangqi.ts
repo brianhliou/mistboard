@@ -244,7 +244,6 @@ const client = createTenantLiveClient<DuckXiangqiColor, DuckXiangqiPlayerView, D
     });
   },
   moveList: {
-    pieceIcons: 'xiangqi',
     rowClass: 'move-row xiangqi-move-row',
     cellPrefix: 'xiangqi-move-row',
     listClass: 'xiangqi-move-list',

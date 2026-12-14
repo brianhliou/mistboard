@@ -338,25 +338,6 @@ definePersistenceTests('account routes', () => {
       (await findUserByEmail('display-preference-route@example.com'))?.displayPreferences,
       { pieceAnimation: 'fast' },
     );
-
-    // The move-list Symbols switch (#1425) saves beside it, keeping the animation.
-    const notationResponse = captureResponse();
-    await tryHandle(
-      {},
-      jsonRequest(
-        { pieceNotation: 'symbols' },
-        accountSessionCookie('display-preference-route-session', sessionToken, expiresAt).split(
-          ';',
-        )[0],
-      ),
-      notationResponse,
-      '/api/account/display-preferences',
-    );
-    assert.equal(notationResponse.status, 200);
-    assert.deepEqual(
-      (await findUserByEmail('display-preference-route@example.com'))?.displayPreferences,
-      { pieceAnimation: 'fast', pieceNotation: 'symbols' },
-    );
   });
 
   test('account display-preferences route rejects unknown values and keys', async () => {
@@ -386,8 +367,6 @@ definePersistenceTests('account routes', () => {
     for (const body of [
       { pieceAnimation: 'instant' },
       { pieceAnimation: 'fast', boardCoordinates: 'inside' },
-      { pieceNotation: 'figurines' },
-      { pieceNotation: 'symbols', pieceAnimation: 'fast' },
     ]) {
       const response = captureResponse();
       const handled = await tryHandle(

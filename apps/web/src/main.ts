@@ -33,7 +33,6 @@ import { editorVariantFromPath } from './editor/editor-catalog.js';
 import { coordinateTrainerEnabled, correspondenceEnabled } from './feature-flags.js';
 import { ensureLocaleCatalog, type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, initializeLocaleFromCurrentUrl, resolveLocale } from './i18n/locale.js';
-import { applyMovePieceNotationAttribute } from './move-piece-notation.js';
 import {
   achievementsNotificationSource,
   challengesNotificationSource,
@@ -122,11 +121,7 @@ if (isEmbedDocument) {
   // Same idea for move labels: an embed's reader has no stored preference, so
   // without this every embed shows the coordinate default.
   const notation = embedNotationFromSearch(window.location.search);
-  if (notation) {
-    pinXiangqiNotation(notation);
-    // A pinned embed draws letters, so its move lists keep the Letters sizes.
-    applyMovePieceNotationAttribute();
-  }
+  if (notation) pinXiangqiNotation(notation);
 }
 
 // The account nav renders localized labels, so it waits for the locale chunk

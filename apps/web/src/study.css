@@ -1315,15 +1315,10 @@
     padding: 0 0 0 6px;
     background: none;
   }
-  .review-shell--study .review-rail-main .review-move-list {
-    /* The study's phone strip is compact like the analysis one (#1425). */
-    --move-text-size: 13px;
-    --move-number-ratio: calc(12 / 13);
-  }
   .review-shell--study .review-rail-main .review-move-list__move {
     flex: none;
     align-items: center;
-    min-height: max(32px, calc(var(--move-text-size) * var(--move-row-ratio)));
+    min-height: 32px;
     padding: 0 8px;
     border-radius: 6px;
   }

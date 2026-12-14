@@ -28,11 +28,6 @@ export function pinXiangqiNotation(preference: EmbedNotation | null): void {
   notationOverride = preference;
 }
 
-/** Whether an embed has pinned a notation (move lists then keep letters). */
-export function xiangqiNotationPinned(): boolean {
-  return notationOverride !== null;
-}
-
 /** Fired (on window) after the stored notation preference changes; review
  *  surfaces relabel their move trees on it. */
 export const xiangqiNotationChangedEvent = 'mistboard:xiangqi-notation-changed';

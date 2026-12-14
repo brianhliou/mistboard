@@ -338,7 +338,6 @@ const client = createTenantLiveClient<BanqiSeat, BanqiWireView, BanqiMove>({
     });
   },
   moveList: {
-    pieceIcons: 'banqi',
     rowClass: 'move-row xiangqi-move-row',
     cellPrefix: 'xiangqi-move-row',
     listClass: 'xiangqi-move-list',

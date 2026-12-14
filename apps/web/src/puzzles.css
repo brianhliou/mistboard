@@ -1225,9 +1225,6 @@ a.puzzle-streak-chip:focus-visible {
 }
 
 .puzzle-move-list {
-  /* 15px moves, 14px numbers; the rest from the tokens in theme.css (#1425). */
-  --move-text-size: 15px;
-  --move-number-ratio: calc(14 / 15);
   display: grid;
   align-content: start;
   gap: 0;
@@ -1243,16 +1240,11 @@ a.puzzle-streak-chip:focus-visible {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  min-height: max(28px, calc(var(--move-text-size) * var(--move-row-ratio)));
+  min-height: 28px;
   padding: 0 12px;
   color: var(--site-muted);
-  font-size: calc(var(--move-text-size) * var(--move-number-ratio));
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-}
-
-:root[data-piece-notation="symbols"] .puzzle-move-list:where([data-move-icons="on"]) {
-  --move-text-size: 16px;
-  --move-number-ratio: calc(14 / 16);
 }
 
 .puzzle-move-context {
@@ -1265,7 +1257,7 @@ a.puzzle-streak-chip:focus-visible {
   padding-inline: 6px;
   overflow-wrap: anywhere;
   color: var(--site-text);
-  font-size: var(--move-text-size);
+  font-size: 15px;
   font-weight: 400;
 }
 
@@ -2253,24 +2245,17 @@ a.puzzle-tag--link:hover {
     white-space: nowrap;
   }
 
-  /* The phone strip is compact (#1425): 14px moves and 13px numbers in
-     both modes, so it out-ranks the Symbols size below. */
-  :root .puzzles-shell .puzzle-move-list {
-    --move-text-size: 14px;
-    --move-number-ratio: calc(13 / 14);
-  }
-
   .puzzles-shell .puzzle-move-number {
     padding-inline: 4px 0;
-    font-size: calc(var(--move-text-size) * var(--move-number-ratio));
+    font-size: 13px;
   }
 
   .puzzles-shell .puzzle-move-red,
   .puzzles-shell .puzzle-move-black {
     padding: 0 6px;
     border-radius: 4px;
-    font-size: var(--move-text-size);
-    line-height: calc(var(--move-text-size) * 1.857);
+    font-size: 14px;
+    line-height: 26px;
     overflow-wrap: normal;
   }
 
@@ -3477,7 +3462,7 @@ a.puzzle-tag--link:hover {
 }
 @media (pointer: coarse) {
   .puzzle-move-item {
-    min-height: max(40px, calc(var(--move-text-size) * var(--move-row-ratio)));
+    min-height: 40px;
   }
 }
 

@@ -370,7 +370,6 @@ const duckXiangqiPresentation: TreePresentation<
   // coordinates drawn on the board, as on the Crazyhouse Xiangqi review.
   appearanceEvent: xiangqiAppearanceChangedEvent,
   labelsEvent: xiangqiNotationChangedEvent,
-  movePieceIcons: 'xiangqi',
   boardCols: 9,
   perspective: (flipped) => (flipped ? 'black' : 'red'),
   // Review plays BOTH sides: the interactive seat is the side to move.

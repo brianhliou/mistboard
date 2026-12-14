@@ -63,7 +63,6 @@ const chessPresentation: TreePresentation<
   appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
   boardCols: 8,
   perspective: (flipped) => (flipped ? 'black' : 'white'),
-  movePieceIcons: 'chess',
   // Review plays both sides: the interactive seat is the side to move.
   seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),
   createBoard: (opts) => createDarkChessInteractiveBoard({ ...opts, fog: false }),

@@ -1768,7 +1768,6 @@ function accountSettingsSectionLabel(
 function displayPreferenceLabel(id: DisplayPreferenceId, locale: Locale): string {
   const keyByPreference = {
     pieceAnimation: 'account.displayPieceAnimation',
-    pieceNotation: 'prefs.pieceNotation',
     materialDifference: 'account.displayMaterialDifference',
     boardHighlights: 'account.displayBoardHighlights',
     pieceDestinations: 'account.displayPieceDestinations',

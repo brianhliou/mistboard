@@ -44,8 +44,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Sizes come from the move-list tokens in theme.css (#1425). */
-  font-size: calc(var(--move-text-size) * var(--move-number-ratio));
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--site-muted);
   background: color-mix(in srgb, var(--site-muted) 10%, transparent);
@@ -60,15 +59,14 @@
   border: 0;
   background: transparent;
   text-align: left;
-  padding: calc(var(--move-text-size) * var(--move-pad-block-ratio)) 6px;
+  padding: 4px 6px;
   border-radius: 0;
   font: inherit;
-  font-size: var(--move-text-size);
-  min-height: calc(var(--move-text-size) * var(--move-row-ratio));
+  font-size: 13px;
   color: var(--site-text);
   cursor: pointer;
   display: flex;
-  align-items: var(--move-cell-align);
+  align-items: baseline;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;

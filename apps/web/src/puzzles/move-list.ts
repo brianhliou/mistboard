@@ -7,8 +7,6 @@
  */
 
 import { t } from '../i18n/catalog.js';
-import { fillMoveLabel, markMoveIconList } from '../move-piece-icons.js';
-import { type MovePieceFamily, movePieceFamilyForSpec } from '../move-piece-notation.js';
 import {
   oppositePuzzleColor,
   type PuzzleColor,
@@ -37,7 +35,6 @@ export function moveListPanel(
   panel.className = 'puzzle-moves';
   const list = document.createElement('ol');
   list.className = 'puzzle-move-list';
-  markMoveIconList(list, movePieceFamilyForSpec(session.puzzle.variant));
   const rows = puzzleMoveRows(session, onJump, exploration);
   for (const row of rows) {
     list.append(row);
@@ -252,12 +249,7 @@ function puzzleMoveRows(
         'puzzle-move-variation-number',
         `${number}${color === 'black' ? '…' : '.'}`,
       );
-      const cell = puzzleMoveCell(
-        `puzzle-move-${color}`,
-        move.label,
-        movePieceFamilyForSpec(session.puzzle.variant),
-        color === 'red' ? 0 : 1,
-      );
+      const cell = puzzleMoveCell(`puzzle-move-${color}`, move.label);
       dressMoveCell(cell, move, undefined);
       if (exploration && move.tryMove) {
         const attempt = move.tryMove;
@@ -280,15 +272,7 @@ function puzzleMoveRows(
 
   const out: HTMLElement[] = combined.length === 0 ? [puzzleMoveContextRow(session)] : [];
   for (const [number, row] of rows) {
-    out.push(
-      puzzleMoveRow(
-        number,
-        row,
-        firstColor,
-        session.setupIntro ? undefined : onJump,
-        movePieceFamilyForSpec(session.puzzle.variant),
-      ),
-    );
+    out.push(puzzleMoveRow(number, row, firstColor, session.setupIntro ? undefined : onJump));
     const attempts = variations.get(number);
     if (attempts?.length) out.push(variationBlock(number, attempts));
     variations.delete(number);
@@ -316,7 +300,6 @@ function puzzleMoveRow(
   rowMoves: PuzzleMoveRowCells,
   firstColor: PuzzleColor,
   onJump: JumpTo,
-  family: MovePieceFamily | undefined,
 ): HTMLElement {
   const row = document.createElement('li');
   row.className = 'puzzle-move-item';
@@ -328,15 +311,8 @@ function puzzleMoveRow(
   const redCell = puzzleMoveCell(
     'puzzle-move-red',
     rowMoves.red ? rowMoves.red.label : number === 1 && blackLeads ? '...' : '',
-    rowMoves.red ? family : undefined,
-    0,
   );
-  const blackCell = puzzleMoveCell(
-    'puzzle-move-black',
-    rowMoves.black ? rowMoves.black.label : '',
-    family,
-    1,
-  );
+  const blackCell = puzzleMoveCell('puzzle-move-black', rowMoves.black ? rowMoves.black.label : '');
   dressMoveCell(redCell, rowMoves.red, onJump);
   dressMoveCell(blackCell, rowMoves.black, onJump);
   row.append(numberCell, redCell, blackCell);
@@ -363,17 +339,10 @@ function dressMoveCell(cell: HTMLElement, move: PuzzleMoveCell | undefined, onJu
   cell.append(glyph);
 }
 
-/** A move cell draws its piece as an icon with Symbols on (#1425) when the
- *  puzzle's variant has a move-piece family; numbers and markers pass none. */
-function puzzleMoveCell(
-  className: string,
-  text: string,
-  family?: MovePieceFamily,
-  side: 0 | 1 = 0,
-): HTMLSpanElement {
+function puzzleMoveCell(className: string, text: string): HTMLSpanElement {
   const cell = document.createElement('span');
   cell.className = className;
-  fillMoveLabel(cell, text, family, side);
+  cell.textContent = text;
   return cell;
 }
 

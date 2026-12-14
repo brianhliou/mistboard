@@ -237,7 +237,6 @@ const client = createTenantLiveClient<
     });
   },
   moveList: {
-    pieceIcons: 'xiangqi',
     rowClass: 'move-row xiangqi-move-row',
     cellPrefix: 'xiangqi-move-row',
     listClass: 'xiangqi-move-list',

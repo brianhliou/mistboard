@@ -33,8 +33,6 @@ import {
   writeStoredJunglePieceSet,
 } from './jungle-piece-set.js';
 import { junglePieceTilePreview } from './jungle-skins.js';
-import { fillMoveLabelWithSymbol } from './move-piece-icons.js';
-import { type MovePieceNotation, readMovePieceNotation } from './move-piece-notation.js';
 import { applyWhenPieceArtReady, warmPieceArt } from './piece-art-warm.js';
 import { currentPieceFamily, orderPieceFamilies, type PieceFamily } from './piece-family-order.js';
 import { readStoredSoundSet, SOUND_SETS, type SoundSetId } from './sound-sets.js';
@@ -61,7 +59,6 @@ import {
   setBoardCoordinatesPreference,
   setJunglePieceSetPreference,
   setJungleRankNumbersPreference,
-  setMovePieceNotationPreference,
   setPieceAnimationPreference,
   setPieceEdgePreference,
   setSiteThemePreference,
@@ -401,10 +398,7 @@ export function buildAppearanceMenu(options: AppearanceMenuOptions = {}): HTMLEl
 
   // Move-notation display mode for xiangqi review/analysis move lists.
   if (xiangqiAppearanceEnabled()) {
-    addCategory('notation', t('prefs.notation', {}, locale), [
-      createXiangqiNotationList(),
-      createPieceNotationGroup(locale),
-    ]);
+    addCategory('notation', t('prefs.notation', {}, locale), [createXiangqiNotationList()]);
   }
 
   // Fog was our one row beyond the lichess set and sat last. HIDDEN FOR NOW
@@ -904,49 +898,6 @@ function createXiangqiNotationList(): HTMLDivElement {
     list.append(button);
   }
   return list;
-}
-
-// Symbols or letters for the piece in a move list (#1425), lichess's switch.
-// Not family-gated: chess lists draw figurines from it too.
-function createPieceNotationGroup(locale: Locale): HTMLDivElement {
-  const list = document.createElement('div');
-  list.className = 'appearance-choice-list appearance-notation-list';
-  list.setAttribute('role', 'radiogroup');
-  list.setAttribute('aria-label', t('prefs.pieceNotation', {}, locale));
-  const current = readMovePieceNotation();
-  const options: ReadonlyArray<{ id: MovePieceNotation; key: I18nKey }> = [
-    { id: 'letters', key: 'prefs.pieceNotationLetters' },
-    { id: 'symbols', key: 'prefs.pieceNotationSymbols' },
-  ];
-  for (const option of options) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'appearance-choice-option appearance-notation-option';
-    button.dataset.pieceNotationOption = option.id;
-    button.setAttribute('role', 'radio');
-    const selected = option.id === current;
-    button.setAttribute('aria-checked', String(selected));
-    if (selected) button.classList.add('selected');
-    const label = document.createElement('span');
-    label.textContent = t(option.key, {}, locale);
-    const preview = document.createElement('span');
-    preview.className = 'appearance-notation-preview';
-    if (option.id === 'symbols') fillMoveLabelWithSymbol(preview, 'Hc3', 'xiangqi');
-    else preview.textContent = 'Hc3';
-    button.append(label, preview);
-    button.addEventListener('click', () => {
-      if (readMovePieceNotation() === option.id) return;
-      setMovePieceNotationPreference(option.id);
-    });
-    list.append(button);
-  }
-  const heading = document.createElement('span');
-  heading.className = 'appearance-subheading';
-  heading.textContent = t('prefs.pieceNotation', {}, locale);
-  const group = document.createElement('div');
-  group.className = 'appearance-piece-notation';
-  group.append(heading, list);
-  return group;
 }
 
 function createSoundPanel(): HTMLDivElement {

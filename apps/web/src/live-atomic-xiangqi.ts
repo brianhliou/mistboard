@@ -219,7 +219,6 @@ const client = createTenantLiveClient<
     window.addEventListener(xiangqiNotationChangedEvent, () => ctx.renderAll());
   },
   moveList: {
-    pieceIcons: 'xiangqi',
     rowClass: 'move-row xiangqi-move-row',
     cellPrefix: 'xiangqi-move-row',
     listClass: 'xiangqi-move-list',
