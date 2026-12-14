@@ -229,6 +229,9 @@ describe('postWithBrowserIdentity timeout', () => {
     const fetchMock = stubFetch([json(200, {})]);
     const init = { method: 'GET' };
     await postWithBrowserIdentity('/api/lobby', init);
-    expect(fetchMock).toHaveBeenCalledWith('/api/lobby', init);
+    // A device id from an earlier test may add a header; the point is no signal.
+    const sent = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(sent?.method).toBe('GET');
+    expect(sent?.signal).toBeUndefined();
   });
 });
