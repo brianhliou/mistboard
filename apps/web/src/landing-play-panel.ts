@@ -167,6 +167,10 @@ export const HOMEPAGE_HERO_EXCLUDED_GAME_SPEC_IDS: readonly GameSpecId[] = [
 
 const STORAGE_KEY = 'mistboard.playPanel.v1';
 const LOBBY_POLL_MS = 3_000;
+// How long a Join that lost its seek reads "Offer just taken", and the most a
+// join may hold the lobby rows still.
+const OFFER_TAKEN_NOTICE_MS = 2_000;
+const LOBBY_REDRAW_HOLD_CAP_MS = 15_000;
 
 /** How many cards a grid row holds: the browser's own column tracks, or at a
  *  measured width the tab's 140px minimum and 12px gap (landing-play-panel.css).
@@ -1166,12 +1170,37 @@ export function buildPlayPanel(
     track('lobby_seek_prompt_shown', props);
   };
 
+  // Joins in flight or showing their notice; while any is, the lobby refresh
+  // keeps its data but leaves the waiting row and offer chips as drawn.
+  let lobbyRedrawHolds = 0;
+  const holdLobbyRedraw = (): (() => void) => {
+    lobbyRedrawHolds += 1;
+    let held = true;
+    const release = (): void => {
+      if (!held) return;
+      held = false;
+      window.clearTimeout(cap);
+      lobbyRedrawHolds -= 1;
+      if (lobbyRedrawHolds > 0 || !board.isConnected) return;
+      renderFeatures();
+      renderOffers();
+    };
+    // A join that never answers must not freeze the list.
+    const cap = window.setTimeout(release, LOBBY_REDRAW_HOLD_CAP_MS);
+    return release;
+  };
+
   const joinRequest = (
     request: OpenLobbyRequest,
     join: HTMLButtonElement,
     source: 'panel-waiting' | 'panel-offer',
   ): void => {
     const status = document.createElement('span');
+    // The 3 s lobby refresh rebuilds this row from the server's list. A join
+    // that lost the race to a cancel finds the seek gone, so the refresh would
+    // delete the row and its "taken" notice with it: hold the redraw until the
+    // notice has been read (or the join failed), then redraw from fresh data.
+    const release = holdLobbyRedraw();
     joinLobbyFromPlay(
       join,
       {
@@ -1194,8 +1223,10 @@ export function buildPlayPanel(
           window.setTimeout(() => {
             join.disabled = false;
             join.textContent = t('play.join', {}, locale);
-          }, 2_000);
+            release();
+          }, OFFER_TAKEN_NOTICE_MS);
         },
+        onError: () => window.setTimeout(release, OFFER_TAKEN_NOTICE_MS),
       },
     );
   };
@@ -1789,8 +1820,10 @@ export function buildPlayPanel(
     const refreshLobby = async (): Promise<void> => {
       try {
         openRequests = await fetchOpenLobbyRequests();
-        renderFeatures();
-        renderOffers();
+        if (lobbyRedrawHolds === 0) {
+          renderFeatures();
+          renderOffers();
+        }
         if (!searching) renderPersonRows();
         renderBadge();
       } catch (err) {
