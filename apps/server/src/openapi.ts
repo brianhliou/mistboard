@@ -354,7 +354,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
               playingBySpec: {
                 type: 'object',
                 description:
-                  'Live games in play per game spec id with at least one person seated; zero entries are omitted.',
+                  'People seated in live games in play, per game spec id: one per occupied seat, so a game between two people counts 2 and a game against a bot 1. Zero entries are omitted.',
                 additionalProperties: { type: 'integer' },
               },
               totalCompletedGames: {

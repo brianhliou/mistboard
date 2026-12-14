@@ -173,7 +173,7 @@ test('FFQ stays off current games, TV and presence Watch links with an enabled t
       assert.ok(watchChannelForId(channel)?.legacyVariants.includes(FFQ_BANQI_SPEC_ID));
     assert.equal(collectCurrentGames(ctx, now)[0]?.roomId, ROOM);
     const launched = collectLiveRoomStats(ctx, now);
-    assert.equal(launched.playingBySpec[FFQ_BANQI_SPEC_ID], 1);
+    assert.equal(launched.playingBySpec[FFQ_BANQI_SPEC_ID], 2);
     assert.equal(launched.playingRoomByUserId.get('admin-red'), ROOM);
     process.env[FLAG] = 'false';
     assert.equal(watchChannelForId(FFQ_BANQI_SPEC_ID), null);
