@@ -669,6 +669,8 @@ export const ZH_HANS_PLAY = {
     '你已经与 {name} 在他下棋的每个变体中都有进行中的对局。下完一盘后再开新局。',
   'correspondence.hostBadge': '创始人',
   'correspondence.yourStandingSeek': '你的常驻求战',
+  'correspondence.standingGroupTitle': '随时开放',
+  'correspondence.standingGroupBody': '创始人的常驻求战',
   'correspondence.hostFull': '{name} 已有 {limit} 盘对局在进行，达到上限。请过几天再试。',
   'correspondence.hostIsYou': '这是你。已登录的棋手可以在这里向你发起对局。',
   'correspondence.hostCouldNotStart': '无法开始该对局，请重试。',

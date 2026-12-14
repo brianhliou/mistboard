@@ -95,6 +95,7 @@ import {
   seatBoardView,
   seekRequestBody,
   splitInbox,
+  standingSeekGroups,
   variantFact,
   variantFactSpecIds,
 } from './correspondence-model.js';
@@ -404,13 +405,13 @@ function buildSignedIn(
     const tiles = document.createElement('div');
     tiles.className = 'correspondence-launchers';
     tiles.append(seekLauncher.tile);
-    // The host sees no Play tile: a tile whose button can never work for them
-    // only said so (decided 2026-12-13). Their standing seeks show in Open
-    // seeks as "Your standing seek".
-    const hostLauncher =
-      hostInfo && hostInfo.isHost !== true
-        ? buildHostLauncher(hostInfo, { preselect: hostLink?.gameSpecId })
-        : null;
+    // The host sees the page every player sees: the Play tile is there for
+    // them too, greyed with its button off and "This is you." on it (decided
+    // 2026-12-13), as their standing seeks show in Open seeks as disabled
+    // "Your standing seek" cards.
+    const hostLauncher = hostInfo
+      ? buildHostLauncher(hostInfo, { preselect: hostLink?.gameSpecId })
+      : null;
     if (hostLauncher) tiles.append(hostLauncher.tile);
     launchers.append(tiles);
     // Open seeks come after Post a seek, on a phone and a desktop alike
@@ -1184,8 +1185,10 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     for (const game of lead.games) {
       grid.append(buildInboxCard(ctx, game, lead.current.get(game.roomId), true));
     }
-    for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
+    const groups = standingSeekGroups(seeks);
+    for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
     host.append(grid);
+    appendStandingSeeks(ctx, host, groups.standing);
     return;
   }
   // Greyed standing host seeks are shown but not counted.
@@ -1213,10 +1216,34 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     if (seeks.length === 0) return;
   }
   // Each seek is a game card at its starting position (seek-card.ts), the
-  // same frame as the games in progress, rather than a text row.
-  const grid = buildGrid('correspondence-seek-grid');
-  for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
-  host.append(grid);
+  // same frame as the games in progress, rather than a text row. Seeks players
+  // posted come first; the host's standing seeks follow under their own label.
+  const groups = standingSeekGroups(seeks);
+  if (groups.players.length > 0) {
+    const grid = buildGrid('correspondence-seek-grid');
+    for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
+    host.append(grid);
+  }
+  appendStandingSeeks(ctx, host, groups.standing);
+}
+
+// The host's standing seeks, after the seeks players posted, under a quiet
+// label that reads them as the fallback they are: not dimmed, since greyed on
+// this page means "you can't take this" (decided 2026-12-13). The label shows
+// whenever there are standing seeks, with or without player seeks above it.
+function appendStandingSeeks(ctx: PageContext, host: HTMLElement, standing: OpenSeek[]): void {
+  if (standing.length === 0) return;
+  const head = document.createElement('div');
+  head.className = 'correspondence-seek-group-head';
+  const label = document.createElement('h3');
+  label.textContent = t('correspondence.standingGroupTitle');
+  const line = document.createElement('p');
+  line.className = 'correspondence-hint';
+  line.textContent = t('correspondence.standingGroupBody');
+  head.append(label, line);
+  const grid = buildGrid('correspondence-seek-grid is-standing');
+  for (const seek of standing) grid.append(buildOpenSeekCard(ctx, host, seek));
+  host.append(head, grid);
 }
 
 const sharedHandles = new WeakMap<HTMLElement, ReplayHandle[]>();
@@ -1961,6 +1988,7 @@ function buildLauncher(opts: {
 }): Launcher {
   const tile = document.createElement('section');
   tile.className = `correspondence-panel correspondence-launcher is-${opts.emphasis}`;
+  if (opts.disabled === true) tile.classList.add('is-disabled');
   if (opts.photo) tile.append(buildHostPhoto());
   const text = document.createElement('div');
   text.className = 'correspondence-launcher-text';

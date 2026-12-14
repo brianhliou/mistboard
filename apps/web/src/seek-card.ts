@@ -11,6 +11,7 @@
 // current-games.css, which both pages load.
 
 import { maybeGameSpecForId } from '@mistboard/game';
+import { buildHostPhoto } from './correspondence-host.js';
 import { seatInkForVariant, variantSeatsHaveInk } from './flip-seat-ink.js';
 import {
   displayLiveName,
@@ -280,6 +281,9 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
   const who = document.createElement('span');
   who.className = 'current-game-seat-who';
   if (discs) who.append(seekSeatDisc(seek.gameSpecId, poster ?? 'random'));
+  // The host's small photo before the name (kept 2026-12-13; it went with the
+  // tinted frame for a pass, and the frame stays gone).
+  if (hostStanding) who.append(buildHostPhoto(20, 'current-game-host-photo'));
   // The creator's profile link sits above the card-wide .current-game-open
   // overlay (current-games.css), a sibling rather than a child of it, so the two
   // anchors never nest.
@@ -290,10 +294,10 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
       'current-game-seat-name',
     ),
   );
-  // A standing host seek is an ordinary seek card plus one thing: "Founder"
+  // A standing host seek is an ordinary seek card plus the photo and "Founder"
   // beside the name, a link to the About page in the page's language (decided
   // 2026-12-13; it sat in a row of its own under the card, and the card had its
-  // own frame and a photo).
+  // own tinted frame).
   if (hostStanding) {
     const badge = document.createElement('a');
     badge.className = 'current-game-host-badge';

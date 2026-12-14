@@ -205,7 +205,7 @@ describe('buildSeekCard', () => {
     card.remove();
   });
 
-  it('draws a standing host seek as an ordinary seek card with Founder beside the username', () => {
+  it('draws a standing host seek as an ordinary seek card with the photo and Founder beside the username', () => {
     const terms = {
       gameSpecId: 'xiangqi',
       daysPerMove: 2,
@@ -222,12 +222,18 @@ describe('buildSeekCard', () => {
     );
     expect(card.classList.contains('is-seek')).toBe(true);
     expect(card.classList.contains('is-host-standing')).toBe(true);
-    // No photo and no row of its own: the badge sits in the seat row, after
-    // the name.
-    expect(card.querySelector('img')).toBeNull();
+    // No row of its own: the photo sits before the name in the seat row and
+    // the badge after it.
     expect(card.querySelector('.current-game-host-row')).toBeNull();
     const who = card.querySelector('.current-game-seat-who');
     const link = who?.querySelector<HTMLAnchorElement>('a.current-game-seat-name');
+    const photo = who?.querySelector<HTMLImageElement>('img.current-game-host-photo');
+    expect(photo).not.toBeNull();
+    expect(photo?.width).toBe(20);
+    expect(photo?.alt).toBe('');
+    expect(photo?.nextElementSibling).toBe(link);
+    expect(card.querySelectorAll('img')).toHaveLength(1);
+    expect(plain.querySelector('img')).toBeNull();
     // The username, as on every other seek, never the display name override.
     expect(link?.textContent).toBe('brianhliou-dev');
     expect(card.textContent).not.toContain('Brian H. Liou');
@@ -236,10 +242,12 @@ describe('buildSeekCard', () => {
     expect(badge?.textContent).toBe('Founder');
     expect(badge?.getAttribute('href')).toBe('/about');
     expect(badge?.previousElementSibling).toBe(link);
-    // Field by field the same card as an ordinary seek, the badge aside.
+    // Field by field the same card as an ordinary seek, the photo and badge
+    // aside.
     const shape = (el: HTMLElement): string[] => [...el.children].map((child) => child.className);
     expect(shape(card)).toEqual(shape(plain));
     badge?.remove();
+    photo?.remove();
     expect(card.querySelector('.current-game-seat')?.innerHTML).toBe(
       plain.querySelector('.current-game-seat')?.innerHTML,
     );
@@ -421,9 +429,14 @@ describe('seek card styles', () => {
     expect(-px(action, 'margin-block')).toBeLessThan(6);
   });
 
-  it('gives standing host seeks the ordinary seek frame, a badge and a muted self-view', () => {
+  it('gives standing host seeks the ordinary seek frame, a photo, a badge and a muted self-view', () => {
+    // No tinted frame of their own (decided 2026-12-13).
     expect(css).not.toContain('.current-game-card.is-seek.is-host-standing');
-    expect(css).not.toContain('.current-game-host-photo');
+    const photo = body('.current-game-host-photo');
+    expect(photo).toContain('flex: none');
+    expect(photo).toContain('border-radius: 50%');
+    expect(px(photo, 'width')).toBe(20);
+    expect(photo).not.toContain('--site-accent');
     expect(body('.current-game-host-badge')).toContain('border-radius: 999px');
     expect(body('.current-game-host-badge')).toContain('flex: none');
     // The badge link sits above the card's whole-card link (z-index 1).

@@ -487,8 +487,18 @@
 }
 
 /* Standing host seeks are ordinary seek cards (decided 2026-12-13): the same
-   frame, header, board, Accept and lines, plus "Founder" beside the name in the
-   seat row. The name gives way first on a narrow card; the badge never wraps. */
+   frame, header, board, Accept and lines, plus the host's small photo before
+   the name and "Founder" after it in the seat row. The name gives way first on
+   a narrow card; the photo and badge never shrink or wrap. */
+.current-game-host-photo {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--site-border);
+}
+
 .current-game-host-badge {
   flex: none;
   font-size: 11px;

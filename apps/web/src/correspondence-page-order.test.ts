@@ -175,19 +175,125 @@ describe('correspondence page order (#1058)', () => {
     expect(buttons[1]?.classList.contains('is-secondary')).toBe(true);
   });
 
-  // The host's own view: no tile whose button could never work for them.
-  it('shows the host no Play tile, only Post a seek', async () => {
+  // The host sees the page every player sees, the Play tile greyed with its
+  // button off (decided 2026-12-13).
+  it('shows the host the Play tile too, greyed with its button off', async () => {
     stubFetch({ '/api/correspondence/host': hostInfo(true) });
     const root = document.createElement('div');
     document.body.append(root);
     await mountCorrespondence(root);
     await settle();
     const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
-    expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual(['Post a seek']);
+    expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual([
+      'Post a seek',
+      'Play Brian H. Liou',
+    ]);
+    const play = tiles[1];
+    expect(play?.classList.contains('is-disabled')).toBe(true);
+    expect(play?.querySelector<HTMLButtonElement>(':scope > .correspondence-btn')?.disabled).toBe(
+      true,
+    );
+    expect(play?.textContent).toContain('This is you.');
+    expect(tiles[0]?.classList.contains('is-disabled')).toBe(false);
     expect(
-      root.querySelector('.correspondence-launcher > .correspondence-btn:disabled'),
-    ).toBeNull();
-    expect(root.textContent).not.toContain('This is you.');
+      tiles[0]?.querySelector<HTMLButtonElement>(':scope > .correspondence-btn')?.disabled,
+    ).toBe(false);
+  });
+
+  it("lists player seeks before the founder's standing seeks, under their own label", async () => {
+    const seek = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      gameSpecId: 'xiangqi',
+      daysPerMove: 3,
+      preferredColor: 'random',
+      rated: false,
+      creatorName: id,
+      creatorHandle: id,
+      createdAt: new Date().toISOString(),
+      isMine: false,
+      ...extra,
+    });
+    stubFetch({
+      // The server pins standing seeks first.
+      '/api/correspondence/seeks': {
+        seeks: [
+          seek('host-standing:xiangqi', {
+            creatorName: 'brianhliou',
+            creatorHandle: 'brianhliou',
+            isHostStanding: true,
+            unavailableReason: 'host_spec_active',
+          }),
+          seek('host-standing:jieqi', {
+            gameSpecId: 'jieqi',
+            creatorName: 'brianhliou',
+            creatorHandle: 'brianhliou',
+            isHostStanding: true,
+          }),
+          seek('riverhorse'),
+        ],
+      },
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const section = [...root.querySelectorAll<HTMLElement>('.correspondence-main > section')].find(
+      (el) => el.querySelector('h2')?.textContent?.startsWith('Open seeks'),
+    );
+    expect(section).toBeDefined();
+    const ids = [...(section?.querySelectorAll<HTMLElement>('[data-seek-id]') ?? [])].map(
+      (card) => card.dataset.seekId,
+    );
+    expect(ids).toEqual(['riverhorse', 'host-standing:jieqi', 'host-standing:xiangqi']);
+    // Player seeks, then the label, then the standing seeks in their own grid.
+    const kids = [...(section?.children ?? [])];
+    const label = section?.querySelector<HTMLElement>('.correspondence-seek-group-head');
+    expect(label?.querySelector('h3')?.textContent).toBe('Always open');
+    expect(label?.textContent).toContain('Standing seeks from the founder');
+    const playerGrid = kids.find((el) => el.querySelector('[data-seek-id="riverhorse"]'));
+    const standingGrid = kids.find((el) =>
+      el.querySelector('[data-seek-id="host-standing:jieqi"]'),
+    );
+    expect(playerGrid?.nextElementSibling).toBe(label);
+    expect(label?.nextElementSibling).toBe(standingGrid);
+    // Standing cards keep full strength; only the one this player cannot take
+    // is greyed.
+    expect(
+      standingGrid?.querySelector('[data-seek-id="host-standing:jieqi"]')?.classList,
+    ).not.toContain('is-unavailable');
+    expect(
+      standingGrid?.querySelector('[data-seek-id="host-standing:xiangqi"]')?.classList,
+    ).toContain('is-unavailable');
+  });
+
+  it('keeps the standing group and its label when no player has a seek open', async () => {
+    stubFetch({
+      '/api/correspondence/seeks': {
+        seeks: [
+          {
+            id: 'host-standing:xiangqi',
+            gameSpecId: 'xiangqi',
+            daysPerMove: 3,
+            preferredColor: 'random',
+            rated: false,
+            creatorName: 'brianhliou',
+            creatorHandle: 'brianhliou',
+            createdAt: new Date().toISOString(),
+            isMine: false,
+            isHostStanding: true,
+          },
+        ],
+      },
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const label = root.querySelector<HTMLElement>('.correspondence-seek-group-head');
+    expect(label?.textContent).toContain('Always open');
+    expect(
+      label?.nextElementSibling?.querySelector('[data-seek-id="host-standing:xiangqi"]'),
+    ).not.toBeNull();
   });
 
   it('says "Your open seeks" once, as the heading, on a posted seek', async () => {

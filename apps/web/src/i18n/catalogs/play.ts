@@ -438,6 +438,8 @@ export const EN_PLAY = {
     'You already have a game going with {name} in every variant he plays. Finish one to start another.',
   'correspondence.hostBadge': 'Founder',
   'correspondence.yourStandingSeek': 'Your standing seek',
+  'correspondence.standingGroupTitle': 'Always open',
+  'correspondence.standingGroupBody': 'Standing seeks from the founder',
   'correspondence.hostFull':
     '{name} has {limit} games going, the most at once. Try again in a few days.',
   'correspondence.hostIsYou': 'This is you. Signed-in players start games against you here.',

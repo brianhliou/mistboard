@@ -95,6 +95,35 @@
   font-size: 0.88rem;
 }
 
+/* The host's standing seeks follow the seeks players posted under a quiet
+   label (decided 2026-12-13): a small heading and a muted line, set off from
+   the player seeks above by a hairline. The cards themselves stay at full
+   strength; greyed means "you can't take this". */
+.correspondence-seek-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+
+.correspondence-grid + .correspondence-seek-group-head,
+.correspondence-quiet-panel + .correspondence-seek-group-head {
+  margin-top: 6px;
+}
+
+.correspondence-grid + .correspondence-seek-group-head {
+  padding-top: 14px;
+  border-top: 1px solid var(--site-border);
+}
+
+.correspondence-seek-group-head h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--site-heading);
+}
+
 /* Recently finished: the /games "Just finished" cards (current-games.css
    .current-game-finished) in the page's card grid, so a row holds as many
    cards as Your move above it, two on a phone. The shared grid drops its row
@@ -459,6 +488,14 @@
 .correspondence-launcher > .correspondence-host-photo {
   width: 40px;
   height: 40px;
+}
+
+/* A tile whose button cannot work for this player (the host's own Play tile,
+   a cap reached) is greyed like a seek they cannot take: the photo and title
+   dimmed, the line saying why at full strength. */
+.correspondence-launcher.is-disabled > .correspondence-host-photo,
+.correspondence-launcher.is-disabled .correspondence-launcher-text h2 {
+  opacity: 0.55;
 }
 
 .correspondence-launcher-text {
