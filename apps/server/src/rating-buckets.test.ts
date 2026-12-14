@@ -208,7 +208,7 @@ test('a 30+20 game rates as Classical, and a custom pace rates by its estimated 
     [240_000, 2_000, 'blitz'], // 320 s
     [420_000, 3_000, 'rapid'], // 540 s
     [1_500_000, 0, 'classical'], // 1500 s
-    [5_400_000, 30_000, 'classical'],
+    [3_600_000, 30_000, 'classical'], // 4800 s, the live pace cap
   ] as const) {
     assert.deepEqual(
       bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs, incrementMs }),

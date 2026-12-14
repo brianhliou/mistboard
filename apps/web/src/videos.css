@@ -642,7 +642,7 @@
     background: var(--site-bg);
   }
 
-  .videos-route:has(> .site-nav.hide) .videos-topics {
+  .videos-route > .site-nav.hide ~ * .videos-topics {
     top: 0;
   }
 
