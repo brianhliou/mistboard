@@ -33,6 +33,17 @@ test('buildGameQueryWhere never interpolates filter values into the SQL string',
   assert.deepEqual(values, [injection]);
 });
 
+test('buildGameQueryWhere narrows to correspondence games by their room-created time control', () => {
+  const { clause, values } = buildGameQueryWhere({ correspondence: true });
+  assert.match(clause, / AND EXISTS \(/);
+  assert.match(clause, /rc\.seq = 0/);
+  assert.match(clause, /rc\.payload->'timeControl' \? 'daysPerMove'/);
+  assert.doesNotMatch(clause, /NOT EXISTS/);
+  assert.deepEqual(values, []);
+  // Unset or false adds nothing.
+  assert.equal(buildGameQueryWhere({ correspondence: false }).clause, `games.status = 'completed'`);
+});
+
 test('buildGameQueryWhere filters a time class by the same estimate that names it', () => {
   // A custom pace is stored like any other, so a speed is a band, not a list of
   // presets. The bounds come from constants, so nothing is bound for them.
@@ -117,4 +128,13 @@ test('parseGameQueryFilters carries through valid filters', () => {
 // Chinese checkers (#1232): the admin browser filters a Blue win on blue-wins.
 test('parseGameQueryFilters accepts the Chinese checkers blue-wins result', () => {
   assert.deepEqual(parse('result=blue-wins'), { value: { result: 'blue-wins' } });
+});
+
+test('buildGameQueryWhere matches a player by display name or exactly by account handle', () => {
+  const { clause, values } = buildGameQueryWhere({ player: 'brianhliou' });
+  assert.match(clause, /gp\.display_name ILIKE \$3/);
+  assert.match(clause, /JOIN users u ON u\.id = gp\.subject_id/);
+  assert.match(clause, /gp\.subject_type = 'user'/);
+  assert.match(clause, /lower\(u\.handle\) = lower\(\$4\)/);
+  assert.deepEqual(values, ['%brianhliou%', '%brianhliou%', '%brianhliou%', 'brianhliou']);
 });

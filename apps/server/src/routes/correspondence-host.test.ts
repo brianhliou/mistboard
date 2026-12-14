@@ -244,6 +244,7 @@ test('per-player cap: two games with the host refuse a third in a free variant, 
     [
       ['xiangqi', 'player_limit_reached'],
       ['jieqi', 'player_limit_reached'],
+      ['banqi', 'player_limit_reached'],
     ],
   );
   const view = await viewHostStandingSeekResult(me, 'xiangqi', deps);
@@ -357,6 +358,7 @@ test('the standing seeks are a curated spotlight, in its order', () => {
     'xiangqi',
     'jieqi',
     'duck-xiangqi',
+    'banqi',
     'three-kingdoms-banqi',
     'dark-xiangqi',
     'dark-chess',
@@ -371,8 +373,9 @@ test('hostStandingSpecIds keeps the spotlight order and drops what the host card
   assert.deepEqual(hostStandingSpecIds([...reversed, 'dark-chess', 'gomoku']), [
     ...HOST_STANDING_SEEK_SPECS,
   ]);
-  assert.deepEqual(hostStandingSpecIds(['banqi', 'dark-chess', 'xiangqi']), [
+  assert.deepEqual(hostStandingSpecIds(['dark-chess', 'banqi', 'gomoku', 'xiangqi']), [
     'xiangqi',
+    'banqi',
     'dark-chess',
   ]);
   // Launch gates come through the host card's own list.
@@ -391,6 +394,7 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
     [
       'host-standing:xiangqi',
       'host-standing:jieqi',
+      'host-standing:banqi',
       'host-standing:dark-chess',
       'host-standing:go',
     ],
@@ -421,6 +425,7 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
     [
       ['xiangqi', undefined],
       ['jieqi', undefined],
+      ['banqi', undefined],
       ['dark-chess', 'host_spec_active'],
       ['go', undefined],
     ],
@@ -431,7 +436,7 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
   const hostSeeks = await listHostStandingSeeks(brian, playerHarness.deps, now);
   assert.deepEqual(
     hostSeeks.map((s) => s.gameSpecId),
-    ['xiangqi', 'jieqi', 'dark-chess', 'go'],
+    ['xiangqi', 'jieqi', 'banqi', 'dark-chess', 'go'],
   );
   assert.ok(hostSeeks.every((s) => s.creatorUserId === brian.id && s.isHostStanding === true));
   assert.ok(hostSeeks.every((s) => s.unavailableReason === undefined));
@@ -451,6 +456,7 @@ test('listHostStandingSeeks: priority order, per-spec exclusion, host cap, guest
     [
       ['xiangqi', 'host_full'],
       ['jieqi', 'host_full'],
+      ['banqi', 'host_full'],
       ['dark-chess', 'host_full'],
       ['go', 'host_full'],
     ],

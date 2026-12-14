@@ -193,6 +193,29 @@ test('historical xiangqi game query parser rejects malformed filters', () => {
   assert.deepEqual(parse('limit=0'), { ok: false, error: 'invalid_limit' });
 });
 
+test('the speed filter takes correspondence and nothing else', () => {
+  const parsed = parse('speed=correspondence&player=alice&plyMin=0');
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.filters, { speed: 'correspondence', player: 'alice', plyMin: 0 });
+  // Fail-closed: a speed we do not know is a 400, never "any speed".
+  assert.deepEqual(parse('speed=blitz'), { ok: false, error: 'invalid_speed' });
+  assert.deepEqual(parse('speed=Correspondence'), { ok: false, error: 'invalid_speed' });
+  assert.deepEqual(parse('speed='), { ok: true, filters: {} });
+});
+
+test('a speed reads only games played here', () => {
+  // A player name would otherwise add engine matches and engine games, and no
+  // filter would leave out broadcasts and the archive; none has a speed.
+  assert.deepEqual(searchLanes({ speed: 'correspondence' }), ['played']);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', player: 'alice' }), ['played']);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', event: 'Cup' }), ['played']);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', sourceSlug: 'mistboard-pvp' }), [
+    'played',
+  ]);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', sourceSlug: 'broadcast' }), []);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', sourceSlug: 'xqbase' }), []);
+});
+
 test('the detail response serves only the allowlisted tags', () => {
   // The stored row is the source's own, kept verbatim so the import stays
   // lossless. What we SERVE is a different decision: ElephantChess rows carry

@@ -325,24 +325,38 @@ export function variantFactSpecIds(
 
 // Other players' public seeks plus standing host seeks: your own normal seeks
 // live in "Your open seeks" with a Cancel button, while standing host seeks stay
-// visible to the host as disabled cards so they can be verified live. Seeks
-// this player can take keep server order; greyed ones (unavailableReason)
-// follow them.
+// visible to the host as disabled cards so they can be verified live. Ordered
+// by availableSeeksFirst.
 export function othersSeeks<
   T extends Pick<OpenSeek, 'isMine' | 'isHostStanding' | 'unavailableReason'>,
 >(seeks: readonly T[]): T[] {
   return availableSeeksFirst(seeks.filter((seek) => !seek.isMine || seek.isHostStanding === true));
 }
 
-// Seeks this player can take first, greyed standing host seeks after, each
-// group in its own order.
-export function availableSeeksFirst<T extends { unavailableReason?: string | null }>(
+// The order every seek list reads in (/correspondence, /games, the homepage
+// Correspondence tab): seeks players posted that this player can take, then
+// the host's standing seeks they can take, then greyed ones (unavailableReason)
+// last, each group in server order. Real players' seeks are never buried under
+// the host's fixed ones (decided 2026-12-13; the server lists standing seeks
+// first).
+export function availableSeeksFirst<
+  T extends { unavailableReason?: string | null; isHostStanding?: boolean },
+>(seeks: readonly T[]): T[] {
+  const rank = (seek: T): number =>
+    seek.unavailableReason != null ? 2 : seek.isHostStanding === true ? 1 : 0;
+  return [0, 1, 2].flatMap((group) => seeks.filter((seek) => rank(seek) === group));
+}
+
+// An ordered seek list split for the Open seeks section: the seeks players
+// posted, then the host's standing seeks (greyed ones included) under their
+// own quiet label, a fallback after the real ones.
+export function standingSeekGroups<T extends { isHostStanding?: boolean }>(
   seeks: readonly T[],
-): T[] {
-  return [
-    ...seeks.filter((seek) => seek.unavailableReason == null),
-    ...seeks.filter((seek) => seek.unavailableReason != null),
-  ];
+): { players: T[]; standing: T[] } {
+  return {
+    players: seeks.filter((seek) => seek.isHostStanding !== true),
+    standing: seeks.filter((seek) => seek.isHostStanding === true),
+  };
 }
 
 // How many listed seeks this player can take: what a count or empty state reads.

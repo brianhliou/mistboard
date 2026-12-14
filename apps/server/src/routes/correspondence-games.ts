@@ -150,9 +150,15 @@ export type FinishedCorrespondenceGameJson = ProfileGameRecord & { isNew: boolea
 export type FinishedCorrespondenceGamesJson = {
   games: FinishedCorrespondenceGameJson[];
   windowDays: number;
-  // The full history: the player's profile, whose Games tab lists every game.
+  // The full history: the games search, narrowed to this player's
+  // correspondence games, any length (decided 2026-12-13; it was the profile).
   historyHref: string;
 };
+
+export function correspondenceHistoryHref(handle: string): string {
+  const query = new URLSearchParams({ speed: 'correspondence', player: handle, plyMin: '0' });
+  return `/games/search?${query}`;
+}
 
 export type FinishedCorrespondenceDeps = {
   list: (userId: string, options: { since: Date; limit: number }) => Promise<ProfileGameRecord[]>;
@@ -192,7 +198,7 @@ export async function finishedCorrespondenceGamesForUser(
   return {
     games: marked.map((game) => ({ ...game, isNew: isNewFinishedGame(game, seenAt) })),
     windowDays: FINISHED_WINDOW_DAYS,
-    historyHref: `/@/${encodeURIComponent(user.handle)}`,
+    historyHref: correspondenceHistoryHref(user.handle),
   };
 }
 

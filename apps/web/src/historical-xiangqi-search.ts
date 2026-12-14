@@ -81,6 +81,8 @@ export type GamesSearchFilters = {
   player: string;
   event: string;
   source: string;
+  // '' (any) or 'correspondence': the games played here at days per move.
+  speed: string;
   result: string;
   from: string;
   to: string;
@@ -119,12 +121,17 @@ const STRING_FILTER_KEYS = [
   'player',
   'event',
   'source',
+  'speed',
   'result',
   'from',
   'to',
   'plyMin',
   'plyMax',
 ] as const;
+
+// The speeds the server knows (GAME_SEARCH_SPEEDS); a URL naming any other is
+// read as any speed rather than sent on to a 400.
+const SPEED_CORRESPONDENCE = 'correspondence';
 
 // Source values the server reads as a lane rather than an archive slug.
 const SOURCE_MISTBOARD = 'mistboard';
@@ -154,6 +161,7 @@ const EMPTY_FILTERS: Filters = {
   player: '',
   event: '',
   source: '',
+  speed: '',
   result: '',
   from: '',
   to: '',
@@ -344,6 +352,7 @@ function readFilters(): Filters {
     player: str('player'),
     event: str('event'),
     source: str('source'),
+    speed: str('speed').trim() === SPEED_CORRESPONDENCE ? SPEED_CORRESPONDENCE : '',
     result: str('result'),
     from: str('from'),
     to: str('to'),
@@ -475,6 +484,17 @@ function buildFilterForm(filters: Filters, onApply: (next: Filters) => void): HT
   );
   selects.set('source', source.select);
   form.append(source.field);
+
+  const speed = selectInput(
+    t('historical.speedLabel'),
+    [
+      { value: '', label: t('historical.anySpeed') },
+      { value: SPEED_CORRESPONDENCE, label: t('historical.speedCorrespondence') },
+    ],
+    filters.speed,
+  );
+  selects.set('speed', speed.select);
+  form.append(speed.field);
 
   const result = selectInput(
     t('historical.resultLabel'),
@@ -895,6 +915,7 @@ export function dataPageHref(filters: Filters): string | null {
   if (
     filters.player ||
     filters.event ||
+    filters.speed ||
     filters.result ||
     filters.from ||
     filters.to ||

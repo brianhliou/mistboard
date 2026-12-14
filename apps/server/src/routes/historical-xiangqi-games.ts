@@ -14,7 +14,13 @@ import { type HttpApiContext, requireMethod, requirePersistence, writeJson } fro
 // is always a launched spec id by the time it gets here (parse rejects the rest).
 export type GameSearchFilters = persistence.HistoricalXiangqiGameQueryFilters & {
   variant?: GameSpecId;
+  // Only 'correspondence' so far: the games played here at days per move, which
+  // the correspondence page's "All your correspondence games" link asks for.
+  speed?: GameSearchSpeed;
 };
+
+export const GAME_SEARCH_SPEEDS = ['correspondence'] as const;
+export type GameSearchSpeed = (typeof GAME_SEARCH_SPEEDS)[number];
 
 type ParseResult = { ok: true; filters: GameSearchFilters } | { ok: false; error: string };
 
@@ -291,6 +297,9 @@ export type SearchLane = 'played' | 'engine-match' | 'engine-game' | 'broadcast'
 //   the picked variant is anything else.
 export function searchLanes(filters: GameSearchFilters): SearchLane[] {
   const source = filters.sourceSlug;
+  // A speed is a property of games played here: correspondence games are all
+  // in the played lane, and no import, engine game or broadcast has one.
+  if (filters.speed) return !source || PLAYED_SOURCES.has(source) ? ['played'] : [];
   const xiangqiOnly = !filters.variant || filters.variant === XIANGQI_SPEC_ID;
   const lanes: SearchLane[] = [];
   if (!source || PLAYED_SOURCES.has(source)) lanes.push('played');
@@ -463,6 +472,7 @@ async function queryPlayedGames(
     ...(results.length > 0 ? { results } : {}),
     ...(filters.player ? { player: filters.player } : {}),
     ...(filters.event ? { event: filters.event } : {}),
+    ...(filters.speed === 'correspondence' ? { correspondence: true } : {}),
     ...playedPlyMin(filters, lane),
     ...(typeof filters.plyMax === 'number' ? { plyMax: filters.plyMax } : {}),
     ...(filters.playedFrom ? { endedFrom: new Date(`${filters.playedFrom}T00:00:00.000Z`) } : {}),
@@ -673,6 +683,13 @@ export function parseHistoricalXiangqiGameQuery(
   setTrimmed(filters, 'sourceSlug', search.get('source'));
   setTrimmed(filters, 'player', search.get('player'));
   setTrimmed(filters, 'event', search.get('event'));
+
+  const speed = search.get('speed')?.trim();
+  if (speed) {
+    const match = GAME_SEARCH_SPEEDS.find((id) => id === speed);
+    if (!match) return { ok: false, error: 'invalid_speed' };
+    filters.speed = match;
+  }
 
   const result = search.get('result');
   if (result) {

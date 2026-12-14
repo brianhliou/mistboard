@@ -205,34 +205,51 @@ describe('buildSeekCard', () => {
     card.remove();
   });
 
-  it('styles standing host seeks with the photo, the username, a profile link and a Founder link to About', () => {
+  it('draws a standing host seek as an ordinary seek card with the photo before the username and no badge', () => {
+    const terms = {
+      gameSpecId: 'xiangqi',
+      daysPerMove: 2,
+      creatorName: 'brianhliou-dev',
+      creatorHandle: 'brianhliou-dev',
+    } as const;
     const card = buildSeekCard(
-      {
-        id: 'host-standing:xiangqi',
-        gameSpecId: 'xiangqi',
-        daysPerMove: 2,
-        creatorName: 'brianhliou-dev',
-        creatorHandle: 'brianhliou-dev',
-        isHostStanding: true,
-      },
+      { ...terms, id: 'host-standing:xiangqi', isHostStanding: true },
       { action: accept(), color: 'random', href: '/challenge/host-standing%3Axiangqi' },
+    );
+    const plain = buildSeekCard(
+      { ...terms, id: 'seek-1' },
+      { action: accept(), color: 'random', href: '/challenge/seek-1' },
     );
     expect(card.classList.contains('is-seek')).toBe(true);
     expect(card.classList.contains('is-host-standing')).toBe(true);
-    const photo = card.querySelector<HTMLImageElement>('img.current-game-host-photo');
+    // No row of its own: the photo sits before the name in the seat row.
+    expect(card.querySelector('.current-game-host-row')).toBeNull();
+    const who = card.querySelector('.current-game-seat-who');
+    const link = who?.querySelector<HTMLAnchorElement>('a.current-game-seat-name');
+    const photo = who?.querySelector<HTMLImageElement>('img.current-game-host-photo');
     expect(photo).not.toBeNull();
-    expect(photo?.getAttribute('src')).toBe('/brand/brian-h-liou.jpg');
-    expect(photo?.getAttribute('alt')).toBe('');
-    const link = card.querySelector<HTMLAnchorElement>(
-      '.current-game-seat-who a.current-game-seat-name',
-    );
+    expect(photo?.width).toBe(20);
+    expect(photo?.alt).toBe('');
+    expect(photo?.nextElementSibling).toBe(link);
+    expect(card.querySelectorAll('img')).toHaveLength(1);
+    expect(plain.querySelector('img')).toBeNull();
     // The username, as on every other seek, never the display name override.
     expect(link?.textContent).toBe('brianhliou-dev');
     expect(card.textContent).not.toContain('Brian H. Liou');
     expect(link?.getAttribute('href')).toBe('/@/brianhliou-dev');
-    const badge = card.querySelector<HTMLAnchorElement>('a.current-game-host-badge');
-    expect(badge?.textContent).toBe('Founder');
-    expect(badge?.getAttribute('href')).toBe('/about');
+    // No Founder badge: it cut the name on a phone card (dropped 2026-12-13).
+    expect(card.querySelector('.current-game-host-badge')).toBeNull();
+    expect(card.textContent).not.toContain('Founder');
+    // Field by field the same card as an ordinary seek, the photo aside.
+    const shape = (el: HTMLElement): string[] => [...el.children].map((child) => child.className);
+    expect(shape(card)).toEqual(shape(plain));
+    photo?.remove();
+    expect(card.querySelector('.current-game-seat')?.innerHTML).toBe(
+      plain.querySelector('.current-game-seat')?.innerHTML,
+    );
+    expect(card.querySelector('.current-game-line')?.textContent).toBe(
+      plain.querySelector('.current-game-line')?.textContent,
+    );
   });
 
   it('greys a standing host seek this player cannot take: no way in, Accept disabled, the reason on the card', () => {
@@ -408,12 +425,15 @@ describe('seek card styles', () => {
     expect(-px(action, 'margin-block')).toBeLessThan(6);
   });
 
-  it('defines standing host seek frame, photo, badge and muted self-view styles', () => {
-    expect(body('.current-game-card.is-seek.is-host-standing')).toContain('--site-accent');
-    expect(body('.current-game-host-photo')).toContain('border-radius: 50%');
-    expect(body('.current-game-host-badge')).toContain('border-radius: 999px');
-    // The badge link sits above the card's whole-card link (z-index 1).
-    expect(body('a.current-game-host-badge')).toMatch(/z-index: 2/);
+  it('gives standing host seeks the ordinary seek frame, a photo and a muted self-view', () => {
+    // No tinted frame of their own (decided 2026-12-13).
+    expect(css).not.toContain('.current-game-card.is-seek.is-host-standing');
+    const photo = body('.current-game-host-photo');
+    expect(photo).toContain('flex: none');
+    expect(photo).toContain('border-radius: 50%');
+    expect(px(photo, 'width')).toBe(20);
+    expect(photo).not.toContain('--site-accent');
+    expect(css).not.toContain('.current-game-host-badge');
     expect(body('.current-game-card .current-game-seek-slot > .is-host-standing-mine')).toContain(
       'cursor: default',
     );
