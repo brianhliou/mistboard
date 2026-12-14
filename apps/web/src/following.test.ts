@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The hover card learns presence only from the surface that opens it, so the
+// test records what this page passes (the card itself has its own tests).
+const attachUserCardSpy = vi.hoisted(() => vi.fn(() => () => {}));
+vi.mock('./user-card.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./user-card.js')>()),
+  attachUserCard: attachUserCardSpy,
+}));
+
 type FollowingEntry = {
   handle: string;
   displayName: string;
@@ -222,6 +230,26 @@ describe('following page', () => {
     expect(zedRow?.hasAttribute('data-online')).toBe(true);
     expect(zedRow?.querySelector('.following-last-seen')?.textContent).toBe('Online');
     expect(zedRow?.querySelector('.friends-nav-watch')?.getAttribute('href')).toBe('/room/z1');
+  });
+
+  it('tells the hover card which friends are online', async () => {
+    attachUserCardSpy.mockClear();
+    stubFetch({
+      entries: [entry(), entry({ handle: 'zed', displayName: 'Zed' })],
+      online: [
+        { handle: 'zed', displayName: 'Zed', rating: null, playing: true, roomUrl: '/room/z1' },
+      ],
+    });
+    await mount();
+    const liveFor = (handle: string) =>
+      attachUserCardSpy.mock.calls
+        .filter((call) => (call as unknown[])[1] === handle)
+        .map((call) => (call as unknown[])[2]);
+    expect(liveFor('zed').length).toBeGreaterThan(1);
+    for (const live of liveFor('zed')) expect(live).toEqual({ online: true, playing: true });
+    const others = attachUserCardSpy.mock.calls.filter((call) => (call as unknown[])[1] !== 'zed');
+    expect(others.length).toBeGreaterThan(0);
+    for (const call of others) expect((call as unknown[])[2]).toEqual({});
   });
 
   it('lists friend correspondence games waiting on your move', async () => {

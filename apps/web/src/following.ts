@@ -40,7 +40,7 @@ import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { prependTitleBadge } from './player-titles.js';
 import { buildLoadingState, buildNav, buildNotice, fetchCurrentUser } from './site-shell.js';
-import { attachUserCard } from './user-card.js';
+import { attachUserCard, type UserCardLiveness } from './user-card.js';
 
 export type FollowingEntry = {
   handle: string;
@@ -311,6 +311,7 @@ function sectionShell(className: string, title: string): HTMLElement {
 function playerLink(
   person: { handle: string | null; displayName: string; title?: string | null },
   locale: Locale,
+  live: UserCardLiveness = {},
 ): HTMLElement {
   const holder = document.createElement(person.handle ? 'a' : 'span');
   holder.className = 'following-player-link';
@@ -322,7 +323,7 @@ function playerLink(
   name.className = 'following-player-name';
   name.textContent = person.displayName;
   holder.append(name);
-  if (person.handle) attachUserCard(holder, person.handle);
+  if (person.handle) attachUserCard(holder, person.handle, live);
   return holder;
 }
 
@@ -342,7 +343,7 @@ function buildOnlineSection(online: readonly OnlineFriend[], locale: Locale): HT
     const activity = document.createElement('span');
     activity.className = 'following-online-activity';
     activity.textContent = friendActivity(friend, locale);
-    text.append(playerLink(friend, locale), activity);
+    text.append(playerLink(friend, locale, { online: true, playing: friend.playing }), activity);
     card.append(avatar, text);
     const action = buildFriendAction(friend, locale, 'following');
     if (action) card.append(action);
@@ -622,7 +623,10 @@ function buildRow(
   const rating = document.createElement('span');
   rating.className = 'following-rating';
   rating.textContent = entry.bestRating ? ratingLabel(entry.bestRating) : '–';
-  text.append(playerLink(entry, locale), rating);
+  text.append(
+    playerLink(entry, locale, online ? { online: true, playing: online.playing } : {}),
+    rating,
+  );
   player.append(avatar, text);
   playerCell.append(player);
 

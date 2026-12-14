@@ -60,6 +60,7 @@
   letter-spacing: 0.04em;
   padding: 0.4rem 0.6rem;
   border-bottom: 1px solid var(--site-border);
+  white-space: nowrap;
 }
 
 .following-table td {
