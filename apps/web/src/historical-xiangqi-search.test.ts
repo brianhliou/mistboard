@@ -47,6 +47,7 @@ describe('historical xiangqi search page', () => {
     expect(historicalXiangqiResultLabel('1-0')).toBe('Red');
     expect(historicalXiangqiResultLabel('0-1')).toBe('Black');
     expect(historicalXiangqiResultLabel('1/2-1/2')).toBe('Draw');
+    expect(historicalXiangqiResultLabel('*')).toBe('Unfinished');
     expect(historicalXiangqiOutcomeLabel('1-0')).toBe('Red wins');
     expect(historicalXiangqiOutcomeLabel('0-1')).toBe('Black wins');
     expect(historicalXiangqiOutcomeLabel('1/2-1/2')).toBe('Draw');
@@ -527,6 +528,39 @@ describe('games search variant picker', () => {
     expect(chip({ variant: 'jieqi', result: '1/2-1/2' })).toEqual({ label: 'Draw', tone: 'draw' });
     // Older responses carried no variant: they were xiangqi.
     expect(chip({ variant: undefined, result: '1-0' })).toEqual({ label: 'Red', tone: 'red' });
+    // No result is said in words, never a bare '*'.
+    expect(chip({ variant: 'xiangqi', result: '*' })).toEqual({
+      label: 'Unfinished',
+      tone: 'neutral',
+    });
+  });
+
+  // Xiangqi Mahjong's east/west only alternate the deal: its winner is a
+  // player, never "Red" (the row used to read "* · Red vs Black").
+  it('names a Xiangqi Mahjong winner by player and its nameless seats as guests', async () => {
+    const xmj = (overrides: Partial<HistoricalXiangqiGameListItem>) =>
+      resultChip(
+        listItem({
+          variant: 'xiangqi-mahjong',
+          redNameRaw: 'ann',
+          blackNameRaw: 'Misty L3',
+          ...overrides,
+        }),
+      );
+    expect(xmj({ result: '1-0' })).toEqual({ label: 'ann', tone: 'neutral' });
+    expect(xmj({ result: '0-1' })).toEqual({ label: 'Misty L3', tone: 'neutral' });
+    expect(xmj({ result: '1-0', redNameRaw: null })).toEqual({ label: 'Won', tone: 'neutral' });
+    expect(xmj({ result: '1/2-1/2' })).toEqual({ label: 'Draw', tone: 'draw' });
+    expect(xmj({ result: '*' })).toEqual({ label: 'Unfinished', tone: 'neutral' });
+
+    stubSearch([
+      listItem({ variant: 'xiangqi-mahjong', redNameRaw: null, blackNameRaw: null, result: '0-1' }),
+    ]);
+    const root = document.createElement('div');
+    await mountHistoricalXiangqiSearch(root);
+    const row = root.querySelector('.historical-xiangqi-row');
+    expect(row?.querySelector('.historical-xiangqi-result')?.textContent).toBe('Won');
+    expect(row?.querySelector('.historical-xiangqi-matchup')?.textContent).toBe('Guest vs Guest');
   });
 
   it('labels a round once, whether it is stored as a number or as a label', () => {

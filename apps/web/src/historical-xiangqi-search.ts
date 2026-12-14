@@ -27,7 +27,7 @@ import { t } from './i18n/catalog.js';
 import { buildNav } from './site-shell.js';
 import { buildUiIcon } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
-import { brandsBlackAsBlue, seatColorWord } from './variant-seat-label.js';
+import { brandsBlackAsBlue, seatColorWord, seatsNamePlayers } from './variant-seat-label.js';
 import { WATCH_CHANNEL_MINI_IDS } from './watch-channel-markers.js';
 
 export type HistoricalXiangqiResult = '1-0' | '0-1' | '1/2-1/2' | '*';
@@ -622,9 +622,19 @@ export function resultChip(game: HistoricalXiangqiGameListItem): {
   tone: ResultTone;
 } {
   if (game.result === '1/2-1/2') return { label: t('historical.draw'), tone: 'draw' };
-  if (game.result === '*') return { label: '*', tone: 'neutral' };
+  // '*' is the PGN "no result": an unfinished archive game, or a stored result
+  // the server does not map. Said in words, never a bare asterisk.
+  if (game.result !== '1-0' && game.result !== '0-1') {
+    return { label: t('historical.unfinished'), tone: 'neutral' };
+  }
   const firstSeat = game.result === '1-0';
   const variant = game.variant ?? XIANGQI_SPEC_ID;
+  // A variant whose seat id is bookkeeping (Xiangqi Mahjong's east/west) names
+  // the winner by player, as its table does; "Won" when the seat has no name.
+  if (seatsNamePlayers(variant)) {
+    const winner = firstSeat ? game.redNameRaw : game.blackNameRaw;
+    return { label: winner?.trim() || t('watch.won'), tone: 'neutral' };
+  }
   let color: 'red' | 'black' | 'white';
   if (isFlipSeatVariant(variant)) {
     const ink = flipSeatInk(firstSeat ? 'red' : 'black', game.firstColor ?? null);
@@ -667,6 +677,8 @@ function gameRow(game: HistoricalXiangqiGameListItem): HTMLElement {
   const result = document.createElement('span');
   result.className = `historical-xiangqi-result historical-xiangqi-result-${chip.tone}`;
   result.textContent = chip.label;
+  // The chip clips at 62px; a winner named by player keeps the whole name here.
+  result.title = chip.label;
   link.append(result);
 
   const body = document.createElement('div');
@@ -730,6 +742,8 @@ function gameRow(game: HistoricalXiangqiGameListItem): HTMLElement {
 
 // A seat's colour word for a row with no stored name.
 function resultlessSeatName(variant: string, seat: 'first' | 'second'): string {
+  // No seat word to fall back on (game-display.ts fallbackSeatName): a guest.
+  if (seatsNamePlayers(variant)) return t('watch.guest');
   if (isFlipSeatVariant(variant)) return seat === 'first' ? t('setup.first') : t('setup.second');
   const seats = fixedSeatColors(variant);
   return seatColorWord(variant, seat === 'first' ? seats.first : seats.second);
@@ -928,7 +942,7 @@ export function historicalXiangqiResultLabel(result: HistoricalXiangqiResult): s
   if (result === '1-0') return t('setup.red');
   if (result === '0-1') return t('setup.black');
   if (result === '1/2-1/2') return t('historical.draw');
-  return '*';
+  return t('historical.unfinished');
 }
 
 export function historicalXiangqiOutcomeLabel(result: HistoricalXiangqiResult): string {
