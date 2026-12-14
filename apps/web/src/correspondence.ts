@@ -344,10 +344,11 @@ function buildSignedIn(
   // Your own open seeks and challenges: hidden while you have none.
   main.append(challenges);
 
-  // People you have played, each one press from a new challenge, beside the
-  // create cards (Post a seek, Play Brian), which follow what is waiting on
-  // you: one row on a desktop, stacked on a phone (correspondence.css). Recent
-  // opponents is hidden while there are none, and the create cards take the row.
+  // The page's main actions, after what is waiting on you: Post a seek first
+  // and strongest, Play the host beside it, then the people you have played as
+  // a lighter row under them, each one press from a new challenge (decided
+  // 2026-12-13; recent opponents used to sit beside the cards as a wall of
+  // bordered chips). Recent opponents is hidden while there are none.
   const startRow = document.createElement('div');
   startRow.className = 'correspondence-start-row';
   const recent = document.createElement('section');
@@ -356,7 +357,7 @@ function buildSignedIn(
   void renderRecentOpponents(recent);
   const launchers = document.createElement('div');
   launchers.className = 'correspondence-launchers-slot';
-  startRow.append(recent, launchers);
+  startRow.append(launchers, recent);
   main.append(startRow);
 
   // Games that ended leave the lists above the moment they end; this says how
@@ -403,9 +404,13 @@ function buildSignedIn(
     const tiles = document.createElement('div');
     tiles.className = 'correspondence-launchers';
     tiles.append(seekLauncher.tile);
-    const hostLauncher = hostInfo
-      ? buildHostLauncher(hostInfo, { preselect: hostLink?.gameSpecId })
-      : null;
+    // The host sees no Play tile: a tile whose button can never work for them
+    // only said so (decided 2026-12-13). Their standing seeks show in Open
+    // seeks as "Your standing seek".
+    const hostLauncher =
+      hostInfo && hostInfo.isHost !== true
+        ? buildHostLauncher(hostInfo, { preselect: hostLink?.gameSpecId })
+        : null;
     if (hostLauncher) tiles.append(hostLauncher.tile);
     launchers.append(tiles);
     // Open seeks come after Post a seek, on a phone and a desktop alike
@@ -1934,6 +1939,7 @@ export function buildSeekLauncher(
     body: t('correspondence.seekTileBody'),
     buttonLabel: t('correspondence.seekTileButton'),
     panel: startForm,
+    emphasis: 'primary',
     onOpen: () => {
       if (formStatus) formStatus.hidden = true;
     },
@@ -1948,10 +1954,13 @@ function buildLauncher(opts: {
   panel: HTMLElement;
   photo?: boolean;
   disabled?: boolean;
+  /** Post a seek is the page's primary action, Play the host the secondary
+   *  one (correspondence.css draws the difference). */
+  emphasis: 'primary' | 'secondary';
   onOpen?: () => void;
 }): Launcher {
   const tile = document.createElement('section');
-  tile.className = 'correspondence-panel correspondence-launcher';
+  tile.className = `correspondence-panel correspondence-launcher is-${opts.emphasis}`;
   if (opts.photo) tile.append(buildHostPhoto());
   const text = document.createElement('div');
   text.className = 'correspondence-launcher-text';
@@ -1963,7 +1972,8 @@ function buildLauncher(opts: {
   text.append(heading, body);
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'correspondence-btn';
+  button.className =
+    opts.emphasis === 'primary' ? 'correspondence-btn' : 'correspondence-btn is-secondary';
   button.textContent = opts.buttonLabel;
   button.disabled = opts.disabled === true;
 
@@ -1999,6 +2009,7 @@ export function buildHostLauncher(
     panel: buildHostCard(info, { preselect: options.preselect }),
     photo: true,
     disabled: info.isHost === true || info.canPlay === false,
+    emphasis: 'secondary',
   });
 }
 

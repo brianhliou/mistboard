@@ -11,7 +11,6 @@
 // current-games.css, which both pages load.
 
 import { maybeGameSpecForId } from '@mistboard/game';
-import { buildHostPhoto } from './correspondence-host.js';
 import { seatInkForVariant, variantSeatsHaveInk } from './flip-seat-ink.js';
 import {
   displayLiveName,
@@ -281,9 +280,6 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
   const who = document.createElement('span');
   who.className = 'current-game-seat-who';
   if (discs) who.append(seekSeatDisc(seek.gameSpecId, poster ?? 'random'));
-  if (hostStanding) {
-    who.append(buildHostPhoto(20, 'current-game-host-photo'));
-  }
   // The creator's profile link sits above the card-wide .current-game-open
   // overlay (current-games.css), a sibling rather than a child of it, so the two
   // anchors never nest.
@@ -294,6 +290,17 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
       'current-game-seat-name',
     ),
   );
+  // A standing host seek is an ordinary seek card plus one thing: "Founder"
+  // beside the name, a link to the About page in the page's language (decided
+  // 2026-12-13; it sat in a row of its own under the card, and the card had its
+  // own frame and a photo).
+  if (hostStanding) {
+    const badge = document.createElement('a');
+    badge.className = 'current-game-host-badge';
+    badge.href = localizedHref('/about');
+    badge.textContent = t('correspondence.hostBadge');
+    who.append(badge);
+  }
   seat.append(who);
 
   // The quiet lines under the board: the game, then the time and the rest on
@@ -321,17 +328,6 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
   meta.title = meta.textContent ?? '';
 
   article.append(seat, board, empty, meta);
-  if (hostStanding) {
-    const hostRow = document.createElement('div');
-    hostRow.className = 'current-game-host-row';
-    // "Founder", a link to the About page in the page's language.
-    const badge = document.createElement('a');
-    badge.className = 'current-game-host-badge';
-    badge.href = localizedHref('/about');
-    badge.textContent = t('correspondence.hostBadge');
-    hostRow.append(badge);
-    article.append(hostRow);
-  }
   if (reason) article.append(reason);
   if (options.notice) article.append(options.notice);
   if (options.status) article.append(options.status);

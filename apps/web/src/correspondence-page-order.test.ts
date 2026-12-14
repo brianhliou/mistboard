@@ -86,6 +86,21 @@ function stubFetch(overrides: Record<string, unknown> = {}): void {
   );
 }
 
+function hostInfo(isHost: boolean) {
+  return {
+    enabled: true,
+    host: { handle: 'brianhliou', displayName: 'Brian H. Liou' },
+    daysPerMove: 3,
+    gameSpecIds: ['xiangqi', 'jieqi'],
+    limits: { perVariant: 1, total: 15 },
+    signedIn: true,
+    isHost,
+    activeSpecsWithYou: [],
+    canPlay: !isHost,
+    reason: null,
+  };
+}
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -123,8 +138,8 @@ describe('correspondence page order (#1058)', () => {
     expect(at('Recent opponents')).toBeGreaterThan(at('Your open seeks'));
     expect(at('Recent opponents')).toBeGreaterThan(at('Waiting on opponent'));
 
-    // The create cards come after every list, inside the main column, in one
-    // row with Recent opponents (side by side on a desktop, correspondence.css).
+    // The create cards come after every list, inside the main column, with
+    // Recent opponents as a lighter row under them (decided 2026-12-13).
     const main = root.querySelector('.correspondence-main');
     const row = main?.querySelector(':scope > .correspondence-start-row');
     const recent = row?.querySelector(':scope > .correspondence-recent-opponents');
@@ -136,8 +151,43 @@ describe('correspondence page order (#1058)', () => {
     expect(ownSeeks).not.toBeNull();
     const position = ownSeeks?.compareDocumentPosition(launchers as Node) ?? 0;
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const beside = recent?.compareDocumentPosition(launchers as Node) ?? 0;
-    expect(beside & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const under = launchers?.compareDocumentPosition(recent as Node) ?? 0;
+    expect(under & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('draws Post a seek as the primary action and Play the host as the secondary one', async () => {
+    stubFetch({ '/api/correspondence/host': hostInfo(false) });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
+    expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual([
+      'Post a seek',
+      'Play Brian H. Liou',
+    ]);
+    expect(tiles[0]?.classList.contains('is-primary')).toBe(true);
+    expect(tiles[1]?.classList.contains('is-secondary')).toBe(true);
+    const buttons = tiles.map((tile) =>
+      tile.querySelector<HTMLButtonElement>(':scope > .correspondence-btn'),
+    );
+    expect(buttons[0]?.classList.contains('is-secondary')).toBe(false);
+    expect(buttons[1]?.classList.contains('is-secondary')).toBe(true);
+  });
+
+  // The host's own view: no tile whose button could never work for them.
+  it('shows the host no Play tile, only Post a seek', async () => {
+    stubFetch({ '/api/correspondence/host': hostInfo(true) });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
+    expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual(['Post a seek']);
+    expect(
+      root.querySelector('.correspondence-launcher > .correspondence-btn:disabled'),
+    ).toBeNull();
+    expect(root.textContent).not.toContain('This is you.');
   });
 
   it('says "Your open seeks" once, as the heading, on a posted seek', async () => {

@@ -486,29 +486,9 @@
   padding: 0 20px;
 }
 
-/* Standing host seeks (decided 2026-12-07): subtle distinct frame and accent
-   while keeping the exact dimensions and layout of regular seek cards. */
-.current-game-card.is-seek.is-host-standing {
-  --current-games-kind: var(--site-accent);
-  border-color: color-mix(in srgb, var(--site-accent) 42%, var(--site-border));
-  background: color-mix(in srgb, var(--site-accent) 4%, var(--site-panel));
-}
-
-.current-game-host-photo {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid color-mix(in srgb, var(--site-accent) 45%, var(--site-border));
-}
-
-.current-game-host-row {
-  display: flex;
-  align-items: center;
-  margin-top: 2px;
-}
-
+/* Standing host seeks are ordinary seek cards (decided 2026-12-13): the same
+   frame, header, board, Accept and lines, plus "Founder" beside the name in the
+   seat row. The name gives way first on a narrow card; the badge never wraps. */
 .current-game-host-badge {
   flex: none;
   font-size: 11px;

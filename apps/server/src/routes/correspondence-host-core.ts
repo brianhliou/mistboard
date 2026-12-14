@@ -51,12 +51,14 @@ export const HOST_MAX_GAMES_PER_VARIANT = 1;
 export const HOST_STANDING_SEEK_PREFIX = 'host-standing:';
 
 // The standing host seeks are a curated spotlight, in this order, not the host
-// card's full menu (decided 2026-12-13); the host card stays the way into the
-// rest. Each is listed only while the host card offers it (launch gates, flags).
+// card's full menu (decided 2026-12-13, regular Banqi added the same day ahead
+// of Three Kingdoms Banqi); the host card stays the way into the rest. Each is
+// listed only while the host card offers it (launch gates, flags).
 export const HOST_STANDING_SEEK_SPECS: readonly GameSpecId[] = [
   'xiangqi',
   'jieqi',
   'duck-xiangqi',
+  'banqi',
   'three-kingdoms-banqi',
   'dark-xiangqi',
   'dark-chess',

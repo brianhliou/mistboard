@@ -33,6 +33,7 @@ describe('historical xiangqi search page', () => {
         player: 'Hu Ronghua',
         event: '',
         source: 'xqbase',
+        speed: '',
         result: '1-0',
         from: '1970-01-01',
         to: '',
@@ -681,6 +682,7 @@ describe('the default minimum length', () => {
         player: '',
         event: '',
         source: '',
+        speed: '',
         result: '',
         from: '',
         to: '',
@@ -699,6 +701,7 @@ describe('the default minimum length', () => {
       player: '',
       event: '',
       source: '',
+      speed: '',
       result: '',
       from: '',
       to: '',
@@ -730,6 +733,64 @@ describe('the default minimum length', () => {
     expect(dataPageHref({ ...base, result: '1-0' })).toBeNull();
     expect(dataPageHref({ ...base, from: '2026-10-01' })).toBeNull();
     expect(dataPageHref({ ...base, plyMin: '40' })).toBeNull();
+    expect(dataPageHref({ ...base, speed: 'correspondence' })).toBeNull();
+  });
+});
+
+describe('the speed filter', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The correspondence page links "All your correspondence games" here.
+  it('reads the correspondence link, sends it on and shows it in the form', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/games/search?speed=correspondence&player=alice&plyMin=0',
+    );
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url);
+        return jsonResponse({ total: 0, offset: 0, limit: 50, games: [] });
+      }),
+    );
+    const root = document.createElement('div');
+
+    await mountHistoricalXiangqiSearch(root);
+
+    const api = new URL(requested[0] ?? '', 'https://example.test');
+    expect(api.searchParams.get('speed')).toBe('correspondence');
+    expect(api.searchParams.get('player')).toBe('alice');
+    expect(api.searchParams.get('plyMin')).toBe('0');
+    expect(window.location.search).toContain('speed=correspondence');
+    const speed = [...root.querySelectorAll<HTMLSelectElement>('select')].find((el) =>
+      [...el.options].some((option) => option.value === 'correspondence'),
+    );
+    expect(speed?.value).toBe('correspondence');
+    expect([...(speed?.options ?? [])].map((option) => option.value)).toEqual([
+      '',
+      'correspondence',
+    ]);
+  });
+
+  it('reads a speed it does not know as any speed instead of asking for a 400', async () => {
+    window.history.replaceState(null, '', '/games/search?speed=blitz');
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url);
+        return jsonResponse({ total: 0, offset: 0, limit: 50, games: [] });
+      }),
+    );
+
+    await mountHistoricalXiangqiSearch(document.createElement('div'));
+
+    expect(requested[0]).not.toContain('speed=');
+    expect(window.location.search).not.toContain('speed=');
   });
 });
 

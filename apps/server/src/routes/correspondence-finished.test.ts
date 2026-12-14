@@ -125,7 +125,9 @@ test('the endpoint reads a 14-day window capped at 10 and links the profile', as
   assert.equal(FINISHED_WINDOW_DAYS, 14);
   assert.equal(FINISHED_LIMIT, 10);
   assert.equal(body.windowDays, 14);
-  assert.equal(body.historyHref, '/@/alice');
+  // The link goes to the games search, narrowed to this player's
+  // correspondence games of any length, not to the profile.
+  assert.equal(body.historyHref, '/games/search?speed=correspondence&player=alice&plyMin=0');
   assert.deepEqual(
     body.games.map((row) => [row.roomId, row.isNew]),
     [
@@ -143,5 +145,5 @@ test('the endpoint keeps an unopenable game, marked, as the profile does', async
   };
   const body = await finishedCorrespondenceGamesForUser({ id: 'u', handle: 'a b' }, deps, NOW);
   assert.equal(body.games[0]?.unavailable, 'old-rules');
-  assert.equal(body.historyHref, '/@/a%20b');
+  assert.equal(body.historyHref, '/games/search?speed=correspondence&player=a+b&plyMin=0');
 });
