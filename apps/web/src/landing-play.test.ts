@@ -783,6 +783,8 @@ describe('landing play panel', () => {
     });
 
     it('a failed start still shows the error and frees the button', async () => {
+      const analytics = await import('./analytics.js');
+      const track = vi.spyOn(analytics, 'track');
       const run = await startBotGame(async () =>
         jsonResponse({ error: 'engine_unavailable' }, { status: 503 }),
       );
@@ -793,6 +795,11 @@ describe('landing play panel', () => {
       expect(run.status.textContent).toBe(t('home.setupErrorEngineUnavailable', {}, 'en'));
       expect(run.statusTexts).not.toContain(checking());
       expect(run.start.disabled).toBe(false);
+      // #1418: the failure is reported with its code and the variant.
+      expect(track).toHaveBeenCalledWith(
+        'room_create_failed',
+        expect.objectContaining({ mode: 'pve', reason: 'engine_unavailable' }),
+      );
     });
   });
 

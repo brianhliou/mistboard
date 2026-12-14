@@ -4634,6 +4634,11 @@ async function createRoomFromPlay(
   } catch (err) {
     cancelSlowNotice();
     console.warn(err);
+    track('room_create_failed', {
+      mode,
+      gameSpecId: setup.gameSpecId,
+      reason: err instanceof Error ? err.name : 'unknown',
+    });
     if (status?.isConnected) {
       status.textContent = roomCreationStatusText(err, mode);
     }

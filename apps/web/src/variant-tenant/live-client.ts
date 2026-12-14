@@ -27,6 +27,7 @@ import {
   maybeGameSpecAnalyticsProps,
   pairingAnalyticsProps,
   roomModeAnalyticsProps,
+  track,
 } from '../analytics.js';
 import { holdBoardSettle } from '../board-anim.js';
 import { correspondencePreview, renderCorrespondenceRoom } from '../correspondence-room.js';
@@ -310,6 +311,12 @@ export type TenantReplayCaptureConfig<V> = {
  */
 export const OWN_MOVE_TIMEOUT_MS = 5000;
 
+// A move-rejected's reason as move_rejected reports it: the referee's short
+// code ('illegal', 'not-your-turn'), never free text or the move itself.
+function rejectionReasonCode(reason: unknown): string {
+  return typeof reason === 'string' && /^[\w:-]{1,48}$/.test(reason) ? reason : 'unknown';
+}
+
 /**
  * Whether the player's own move is drawn at the click (#1397), declared by
  * every live client so a new game cannot forget to decide it.
@@ -512,6 +519,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     gameId: string;
     baseKey: string;
     view: V;
+    sentAt: number;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
@@ -553,9 +561,18 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       gameId: base.id,
       baseKey,
       view: predicted,
+      sentAt: Date.now(),
       timer: setTimeout(() => {
         if (ownMove !== entry) return;
         dropOwnMove();
+        // No answer at all: the server dropped the move, or the reply is
+        // stuck behind a socket that has not noticed it is dead.
+        track('move_timed_out', {
+          ...(maybeGameSpecAnalyticsProps(config.gameSpecId) ?? {}),
+          gameSpecId: config.gameSpecId,
+          timeoutMs: OWN_MOVE_TIMEOUT_MS,
+          connection: connection(),
+        });
         renderAll();
       }, OWN_MOVE_TIMEOUT_MS),
     };
@@ -908,6 +925,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       : (config.socketFactory ?? createTenantSocketClient);
     socket = createSocket({
       room,
+      gameSpecId: () => config.gameSpecId,
       applyHello: (frame) => {
         applyFrame(frame as TenantLiveFrame<C, V>);
         rebuildReplayHistory(frame as TenantLiveFrame<C, V>);
@@ -930,11 +948,19 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
         // The server refused the move: its own board comes back (the socket
         // renders after every message).
         const own = config.ownMove;
-        if (
-          ownMove &&
-          (message.type === 'move-rejected' ||
-            (own.mode === 'instant' && own.isRefusal?.(message) === true))
-        ) {
+        const refused =
+          own.mode === 'instant' && ownMove !== null && own.isRefusal?.(message) === true;
+        if (message.type === 'move-rejected' || refused) {
+          track('move_rejected', {
+            ...(maybeGameSpecAnalyticsProps(config.gameSpecId) ?? {}),
+            gameSpecId: config.gameSpecId,
+            reason:
+              message.type === 'move-rejected' ? rejectionReasonCode(message.reason) : message.type,
+            rolledBack: ownMove !== null,
+            waitedMs: ownMove ? Date.now() - ownMove.sentAt : null,
+          });
+        }
+        if (ownMove && (message.type === 'move-rejected' || refused)) {
           dropOwnMove();
         }
         config.onServerMessage?.(message);

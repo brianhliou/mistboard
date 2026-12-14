@@ -8,6 +8,7 @@ import {
   mountFailureText,
   shouldReloadForChunkLoadError,
   stylesheetServedDespiteFailure,
+  takeChunkReloadReport,
 } from './chunk-load-recovery.js';
 
 describe('chunk load recovery', () => {
@@ -138,6 +139,28 @@ describe('installGlobalChunkLoadRecovery', () => {
     expect(
       shouldReloadForChunkLoadError(new Error('Unable to preload CSS for /assets/other.css')),
     ).toBe(false);
+  });
+
+  it('leaves the next page one stale_chunk_reload report, without the URL query (#1418)', () => {
+    install(() => {});
+    expect(takeChunkReloadReport()).toBeNull();
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+      payload: new TypeError(
+        'Failed to fetch dynamically imported module: https://mistboard.com/assets/watch-old.js?token=redacted',
+      ),
+    });
+    window.dispatchEvent(event);
+
+    const report = takeChunkReloadReport();
+    expect(report).toMatchObject({
+      trigger: 'preload_error',
+      asset_path: '/assets/watch-old.js',
+      new_entry: false,
+    });
+    expect(typeof report?.reload_ms).toBe('number');
+    expect(JSON.stringify(report)).not.toContain('redacted');
+    // Reported once: a later page load in the tab is not another reload.
+    expect(takeChunkReloadReport()).toBeNull();
   });
 
   it('shares the one-shot session cap with the per-mount guards', () => {

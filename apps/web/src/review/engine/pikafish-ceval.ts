@@ -21,9 +21,12 @@ import type {
 import {
   applyResourceOptions,
   type CevalEngineSettings,
+  ENGINE_READY_TIMEOUT_MS,
   type EngineResourceState,
+  engineTimeoutMessage,
   hashOptions,
   uciGoCommand,
+  withEngineTimeout,
 } from './ceval-types.js';
 import { PIKAFISH_NNUE_BYTES } from './engine-net-bytes.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
@@ -179,7 +182,11 @@ export class PikafishCeval implements CevalHandle {
     this.send(`setoption name Hash value ${this.resources.hashMb}`);
     const ready = this.waitFor((line) => line === 'readyok');
     this.send('isready');
-    await ready;
+    await withEngineTimeout(
+      ready,
+      ENGINE_READY_TIMEOUT_MS,
+      engineTimeoutMessage('pikafish-ceval', 'readyok'),
+    );
   }
 
   private send(command: string): void {
