@@ -585,7 +585,9 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/videos',
     path: '/videos',
-    minChars: 4334,
+    // Lowered 2026-12-13 with the shelf redesign: the All view shows four
+    // videos a section (29 links, about 3,350 chars) where the old rows showed 68.
+    minChars: 3000,
     phrase:
       'Curated xiangqi (Chinese chess) videos in English and Chinese: rules, openings, tactics, endgames, and commented games.',
     phraseKey: 'videos.intro',
@@ -594,7 +596,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 7226,
+    baselineChars: 3347,
   },
   {
     routeId: '/zh-hans/videos',
