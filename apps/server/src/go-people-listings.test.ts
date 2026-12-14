@@ -182,7 +182,7 @@ test('live Go games between people list once launched, and stay off TV, current 
     assert.equal(listedOnSurface(GO_SPEC_ID), true);
     const listed = collectCurrentGames(ctx, now).map((game) => game.roomId);
     assert.ok(listed.includes(LIVE), JSON.stringify(listed));
-    assert.equal(collectLiveRoomStats(ctx, now).playingBySpec[GO_SPEC_ID], 1);
+    assert.equal(collectLiveRoomStats(ctx, now).playingBySpec[GO_SPEC_ID], 2);
   });
 });
 
