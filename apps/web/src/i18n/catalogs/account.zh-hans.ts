@@ -75,7 +75,6 @@ export const ZH_HANS_ACCOUNT = {
   'account.flairZodiac.rooster': '鸡',
   'account.flairZodiac.dog': '狗',
   'account.flairZodiac.pig': '猪',
-  'account.pickYourFlair': '选择个性图标',
   'account.publicProfileSaved': '公开资料已保存。',
   'account.invalidPublicProfile': '请检查简介、所在地和公开链接。',
   'account.settingsCopy': '邮箱用于登录。用户名会公开显示。',

@@ -143,22 +143,23 @@ describe('profile summary cards', () => {
     expect(avatar?.querySelector('.profile-summary-card-dot')).not.toBeNull();
     // Not repeated beside the name.
     expect(card.querySelectorAll('.flair')).toHaveLength(1);
-    expect(card.querySelector('.profile-summary-card-pick-flair')).toBeNull();
   });
 
-  it('offers your own card, with no flair yet, a way to pick one', () => {
-    const own = buildUserCard(profile({ isViewer: true, relation: null }), {}, 'en');
-    const pick = own.querySelector<HTMLAnchorElement>('.profile-summary-card-pick-flair');
-    expect(pick?.getAttribute('href')).toBe('/account/settings#flair');
-    expect(pick?.textContent).toBe('Pick your flair');
-    expect(own.querySelector<HTMLElement>('.player-avatar')?.textContent).toBe('C');
-    // Never on someone else's card, and not once you have one.
-    expect(buildUserCard(profile()).querySelector('.profile-summary-card-pick-flair')).toBeNull();
+  it("carries no link to the flair picker, on your own card or anyone else's", () => {
     const base = profile().user;
-    const withFlair = buildUserCard(
-      profile({ isViewer: true, relation: null, user: { ...base, flair: 'zodiac-ox' } }),
-    );
-    expect(withFlair.querySelector('.profile-summary-card-pick-flair')).toBeNull();
+    const cards = [
+      buildUserCard(profile({ isViewer: true, relation: null }), {}, 'en'),
+      buildUserCard(profile()),
+      buildUserCard(
+        profile({ isViewer: true, relation: null, user: { ...base, flair: 'zodiac-ox' } }),
+      ),
+    ];
+    // Your own card with no flair shows your initial in the disc, and nothing else.
+    expect(cards[0]?.querySelector<HTMLElement>('.player-avatar')?.textContent).toBe('C');
+    for (const card of cards) {
+      expect(card.querySelector('a[href*="#flair"]')).toBeNull();
+      expect(card.textContent).not.toContain('Pick your flair');
+    }
   });
 
   it('shows the game count in the footer', () => {

@@ -72,7 +72,6 @@ export const EN_ACCOUNT = {
   'account.flairZodiac.rooster': 'Rooster',
   'account.flairZodiac.dog': 'Dog',
   'account.flairZodiac.pig': 'Pig',
-  'account.pickYourFlair': 'Pick your flair',
   'account.publicProfileSaved': 'Public profile saved.',
   'account.invalidPublicProfile': 'Check the biography, location, and public links.',
   'account.settingsCopy': 'Email signs you in. Your username is public.',

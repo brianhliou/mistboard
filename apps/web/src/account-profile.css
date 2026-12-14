@@ -2777,7 +2777,7 @@
 /* ── Flair picker ─────────────────────────────────────────────────────────────
    A radio grid, not a <select>: flair is chosen by how it looks, and a dropdown
    of 150 names shows the reader none of them. One grid per family or piece set,
-   each under a small label. The radio itself is
+   behind tabs and a set selector. The radio itself is
    visually hidden and the swatch carries the selected state, so the control
    stays a real radio group for keyboard and screen-reader users. */
 .account-flair-group {
@@ -2803,7 +2803,7 @@
 /* A piece set lays out one side per row (red over black), so the row length is
    the set's role count. Cells shrink toward 40px, never below: a phone's tap
    target. Seven fit a 390px phone; the 8 Jungle animals do not, so a row that
-   long folds in half (each side over two rows) when the section is narrower
+   long folds in half (each side over two rows) when the panel is narrower
    than 8 cells and their gaps. */
 .account-flair-options-rows {
   grid-template-columns: repeat(var(--flair-per-row), minmax(40px, 48px));
@@ -2845,47 +2845,82 @@
   color: var(--site-muted);
 }
 
-.account-flair-section {
-  container-type: inline-size;
-  margin-top: 6px;
+/* Three tabs (Zodiac, Variants, Pieces) over one panel at a time. The marker
+   sits on the strip's own rule, as in the study chapter dialog. */
+.account-flair-tabs {
+  display: flex;
+  /* About the width of the widest grid, so the tabs sit over the icons rather than spanning a wide desktop form. */
+  max-width: 26rem;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--site-border-soft, var(--site-border));
 }
 
-.account-flair-set-label {
-  display: flex;
-  align-items: center;
+.account-flair-tab {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 40px;
-  margin: 0;
+  padding: 0 0.5rem;
+  font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--site-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
   cursor: pointer;
-  list-style: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.account-flair-set-label::-webkit-details-marker {
+.account-flair-tab:hover {
+  color: var(--site-text);
+  border-bottom-color: var(--site-border);
+}
+
+.account-flair-tab[aria-selected="true"] {
+  color: var(--site-link, var(--site-accent));
+  border-bottom-color: var(--site-link, var(--site-accent));
+}
+
+.account-flair-tab:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: -2px;
+  border-radius: var(--site-radius-sm);
+}
+
+/* The panel is the container the piece rows measure against. */
+.account-flair-panel {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.account-flair-panel[hidden],
+.account-flair-options[hidden] {
   display: none;
 }
 
-/* A flex summary drops the native marker, so the open state is drawn here. */
-.account-flair-set-label::before {
-  content: "";
-  width: 0.4em;
-  height: 0.4em;
-  margin-right: 0.6em;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 120ms ease;
+/* The Pieces panel's set selector, beside its label on one line. */
+.account-flair-set-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--site-muted);
 }
 
-.account-flair-section[open] > .account-flair-set-label::before {
-  transform: rotate(45deg);
+.account-flair-set-picker-label {
+  flex: 0 0 auto;
 }
 
-.account-flair-set-label:focus-visible {
-  outline: 2px solid var(--site-focus);
-  outline-offset: 1px;
-  border-radius: var(--site-radius-sm);
+.account-field .account-flair-set-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 18rem;
+  padding: 0 8px;
 }
 
 .account-flair-option {

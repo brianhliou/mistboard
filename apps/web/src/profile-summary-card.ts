@@ -8,7 +8,7 @@ import { type BotPlayTarget, bindBotPlayControl } from './bot-play.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { localizedBotName, variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
-import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
 import { buildPlayerAvatar } from './player-avatar.js';
 import { buildTitleBadge } from './player-titles.js';
 import { renderVariantMarker } from './variant-markers.js';
@@ -316,16 +316,6 @@ function buildHeader(
   name.href = `/@/${encodeURIComponent(profile.user.handle)}`;
   name.textContent = profile.user.displayName;
   header.append(name);
-
-  // Your own card with no flair set: a way to the picker, since the letter in
-  // the disc is the stand-in for one.
-  if (profile.isViewer && !profile.user.flair) {
-    const pick = document.createElement('a');
-    pick.className = 'profile-summary-card-pick-flair';
-    pick.href = `${localizedHref('/account/settings', locale)}#flair`;
-    pick.textContent = t('account.pickYourFlair', {}, locale);
-    header.append(pick);
-  }
 
   if (profile.user.accountRole === 'admin') {
     const badge = document.createElement('span');

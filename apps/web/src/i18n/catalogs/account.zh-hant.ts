@@ -75,7 +75,6 @@ export const ZH_HANT_ACCOUNT = {
   'account.flairZodiac.rooster': '雞',
   'account.flairZodiac.dog': '狗',
   'account.flairZodiac.pig': '豬',
-  'account.pickYourFlair': '選擇個性圖示',
   'account.publicProfileSaved': '公開個人資料已儲存。',
   'account.invalidPublicProfile': '請檢查簡介、所在地和公開連結。',
   'account.settingsCopy': '信箱用於登入。使用者名稱會公開顯示。',
