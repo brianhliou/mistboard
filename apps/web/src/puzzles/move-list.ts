@@ -7,7 +7,7 @@
  */
 
 import { t } from '../i18n/catalog.js';
-import { fillMoveLabel } from '../move-piece-icons.js';
+import { fillMoveLabel, markMoveIconList } from '../move-piece-icons.js';
 import { type MovePieceFamily, movePieceFamilyForSpec } from '../move-piece-notation.js';
 import {
   oppositePuzzleColor,
@@ -37,6 +37,7 @@ export function moveListPanel(
   panel.className = 'puzzle-moves';
   const list = document.createElement('ol');
   list.className = 'puzzle-move-list';
+  markMoveIconList(list, movePieceFamilyForSpec(session.puzzle.variant));
   const rows = puzzleMoveRows(session, onJump, exploration);
   for (const row of rows) {
     list.append(row);

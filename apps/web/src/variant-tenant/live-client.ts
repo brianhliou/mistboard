@@ -46,7 +46,12 @@ import {
 } from '../live-lifecycle-effects.js';
 import { initLiveSound, resetLiveSoundState } from '../live-sound.js';
 import { clearSeatTokenForRoom, type LiveRefs } from '../live-state.js';
-import { fillMoveLabel, type MovePieceFamily, type MovePieceSide } from '../move-piece-icons.js';
+import {
+  fillMoveLabel,
+  type MovePieceFamily,
+  type MovePieceSide,
+  markMoveIconList,
+} from '../move-piece-icons.js';
 import { movePieceNotationChangedEvent } from '../move-piece-notation.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { announceLiveRoomSeat } from '../review/spectator-chat.js';
@@ -1045,6 +1050,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     const pendingAnimation = consumePendingAnimation(lastDisplayedView);
     lastDisplayedView = displayed;
     if (moveList.listClass) refs.moveList.classList.add(moveList.listClass);
+    markMoveIconList(refs.moveList, moveList.masked ? undefined : moveList.pieceIcons);
     replay.renderShell(refs, renderAll);
     // Recordings may offer a standalone analysis handoff owned by their caller.
     const reviewUrl = tenant.reviewUrl(state.room);

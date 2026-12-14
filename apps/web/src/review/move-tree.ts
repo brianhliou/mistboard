@@ -11,7 +11,7 @@
 // board uses this. Both share the review-move-list CSS vocabulary.
 
 import { t } from '../i18n/catalog.js';
-import { fillMoveLabel, type MovePieceFamily } from '../move-piece-icons.js';
+import { fillMoveLabel, type MovePieceFamily, markMoveIconList } from '../move-piece-icons.js';
 import type { GameTree, GameTreeNode, TreePath } from './game-tree.js';
 import { createScrollRevealer, fillLuckBadge } from './move-list.js';
 import './move-list.css';
@@ -180,6 +180,7 @@ export function createMoveTree<M, T, V>(
 
   const panel = document.createElement('section');
   panel.className = 'review-move-list move-tree';
+  markMoveIconList(panel, opts.pieceIcons);
   if (opts.title) {
     const heading = document.createElement('h2');
     heading.className = 'review-move-list__title';

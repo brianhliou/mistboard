@@ -419,7 +419,7 @@
   --move-text-size: 14px;
   --move-number-ratio: calc(12 / 14);
 }
-:root[data-piece-notation="symbols"] .xiangqi-move-list {
+:root[data-piece-notation="symbols"] .xiangqi-move-list:where([data-move-icons="on"]) {
   --move-text-size: 16px;
   --move-number-ratio: 0.875;
 }

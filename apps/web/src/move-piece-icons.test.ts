@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { displayPreferenceStorageKey, readDisplayPreferences } from './display-preferences.js';
-import { fillMoveLabel, splitMovePieceLabel } from './move-piece-icons.js';
+import { fillMoveLabel, markMoveIconList, splitMovePieceLabel } from './move-piece-icons.js';
 import {
   adoptAccountMovePieceNotation,
   applyMovePieceNotationAttribute,
@@ -296,6 +296,18 @@ describe('the Symbols / Letters preference', () => {
     writeMovePieceNotation('letters');
     expect(list.el.querySelectorAll('.move-piece-icon').length).toBe(0);
     list.el.remove();
+  });
+
+  it('opts into the Symbols sizes only a list that draws pieces', () => {
+    const marked = (opts: { pieceIcons?: 'xiangqi' }) =>
+      createMoveList([{ ply: 1, label: 'Che3' }], opts).el.getAttribute('data-move-icons');
+    // A Go or jieqi list has no family: it keeps its Letters sizes with Symbols on.
+    expect(marked({})).toBeNull();
+    expect(marked({ pieceIcons: 'xiangqi' })).toBe('on');
+    const reused = document.createElement('ol');
+    markMoveIconList(reused, 'chess');
+    markMoveIconList(reused, undefined);
+    expect(reused.hasAttribute('data-move-icons')).toBe(false);
   });
 });
 

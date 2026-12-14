@@ -21,7 +21,7 @@ import {
   type MovePlayedEvent,
 } from './live-state.js';
 import { currentView } from './live-view.js';
-import { fillMoveLabel } from './move-piece-icons.js';
+import { fillMoveLabel, type MovePieceFamily, markMoveIconList } from './move-piece-icons.js';
 import { movePieceNotationChangedEvent } from './move-piece-notation.js';
 import { isColor } from './web-utils.js';
 
@@ -54,6 +54,7 @@ export function renderReplay(refs: MoveListRefs): void {
     });
   }
   refs.moveList.replaceChildren();
+  markMoveIconList(refs.moveList, liveMoveListFamily());
   const masked = shouldMaskMoveList();
   const entries = masked ? liveMoveListEntries() : revealedMoveListEntries();
   const entriesByPly = new Map(entries.map((entry) => [entry.ply, entry]));
@@ -236,11 +237,10 @@ function moveListCell(
 
   const button = document.createElement('button');
   button.type = 'button';
-  // Figurines only on plain chess: a Fog list keeps its letters (#1425).
   fillMoveLabel(
     button,
     moveLabel(entry, labelsByEventIndex),
-    liveState.state?.variant === 'chess' ? 'chess' : undefined,
+    liveMoveListFamily(),
     color === 'white' ? 0 : 1,
   );
   button.className = [color === 'white' ? 'white-ply' : 'black-ply', isActive ? 'active' : '']
@@ -248,6 +248,11 @@ function moveListCell(
     .join(' ');
   button.addEventListener('click', () => handleMoveListClick(entry.eventIndex));
   return button;
+}
+
+/** Figurines only on plain chess: a Fog list keeps its letters (#1425). */
+function liveMoveListFamily(): MovePieceFamily | undefined {
+  return liveState.state?.variant === 'chess' ? 'chess' : undefined;
 }
 
 function algebraicMoveLabels(): Map<number, string> {

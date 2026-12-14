@@ -221,6 +221,23 @@ function iconSvg(split: MovePieceSplit, family: MovePieceFamily): string {
 }
 
 /**
+ * Opt a move list into the Symbols sizes (#1425): the list element whose
+ * cells this module fills gets `data-move-icons="on"` when its family draws
+ * icons, and theme.css applies the Symbols token set only under that marker
+ * (with `data-piece-notation="symbols"` on <html>). A list with no family
+ * (Go, jieqi, the TV list) keeps its Letters sizes in both modes. Call it on
+ * the list's outermost element, the one a surface's own --move-text-size
+ * targets, every time the list is built.
+ */
+export function markMoveIconList(
+  list: HTMLElement,
+  family: MovePieceFamily | null | undefined,
+): void {
+  if (family) list.setAttribute('data-move-icons', 'on');
+  else list.removeAttribute('data-move-icons');
+}
+
+/**
  * Fill a move cell with its label: plain text, or with Symbols on the label
  * with its piece letter drawn as an icon. The cell's textContent is the label
  * either way.

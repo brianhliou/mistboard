@@ -12,7 +12,7 @@
 //
 // This is the linear foundation the interactive move TREE (variations) extends —
 // same row/cell/highlight machinery, with branch children added later.
-import { fillMoveLabel, type MovePieceFamily } from '../move-piece-icons.js';
+import { fillMoveLabel, type MovePieceFamily, markMoveIconList } from '../move-piece-icons.js';
 import { movePieceNotationChangedEvent } from '../move-piece-notation.js';
 import './move-list.css';
 
@@ -209,6 +209,7 @@ export function createScrollRevealer(
 export function createMoveList(entries: MoveListEntry[], opts: MoveListOptions = {}): MoveList {
   const panel = document.createElement('section');
   panel.className = 'review-move-list';
+  markMoveIconList(panel, opts.pieceIcons);
   if (opts.title) {
     const heading = document.createElement('h2');
     heading.className = 'review-move-list__title';

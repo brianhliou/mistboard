@@ -85,6 +85,39 @@ describe('move-list stylesheets', () => {
   });
 });
 
+// The Symbols sizes are opt-in per list (#1425): a list grows to 38px rows only
+// when it draws pieces, which its builder marks `data-move-icons="on"`
+// (markMoveIconList). A Symbols rule without the marker grows every list,
+// Go and jieqi included. Blind spot: a rule that keys Symbols on something
+// other than `data-piece-notation="symbols"` is not seen.
+const SYMBOLS_SELECTOR = /\[data-piece-notation=["']?symbols["']?\]/;
+const ICONS_MARKER = /\[data-move-icons=["']?on["']?\]/;
+
+/** Selectors that switch on Symbols without naming the drawn-pieces marker. */
+function unmarkedSymbolsRules(css: string): string[] {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...source.matchAll(/([^{}]+)\{/g)]
+    .map((match) => match[1].trim().replace(/\s+/g, ' '))
+    .filter((selector) => SYMBOLS_SELECTOR.test(selector) && !ICONS_MARKER.test(selector));
+}
+
+describe('Symbols move-list sizes', () => {
+  it('flag a planted Symbols rule that skips the marker', () => {
+    const planted = `
+      :root[data-piece-notation="symbols"] { --move-row-ratio: 2.375; }
+      :root[data-piece-notation="symbols"] .move-list:where([data-move-icons="on"]) { --move-text-size: 16px; }
+      /* :root[data-piece-notation="symbols"] .in-a-comment { } */`;
+    expect(unmarkedSymbolsRules(planted)).toEqual([':root[data-piece-notation="symbols"]']);
+  });
+
+  it('apply only to lists marked as drawing pieces', () => {
+    const found = files('src', '.css').flatMap((file) =>
+      unmarkedSymbolsRules(readFileSync(file, 'utf8')).map((s) => `${relative('src', file)}: ${s}`),
+    );
+    expect(found).toEqual([]);
+  });
+});
+
 // Every module that builds move-list rows fills their move cells through
 // fillMoveLabel / fillMoveLabelWithSymbol, so a new list gets Symbols, and the
 // Symbols sizes, without being remembered. Blind spots: a module that builds
@@ -109,7 +142,45 @@ function rowsWithoutRenderer(source: string): boolean {
   return ROW_CLASS.test(source) && !FILLS_LABELS.test(source);
 }
 
+// A module that fills move cells marks its list (markMoveIconList), or a list
+// that draws pieces keeps Letters sizes around 36px discs.
+const MARKS_LIST = /\bmarkMoveIconList\s*\(/;
+
+// Module -> why it fills a cell outside a move list.
+const UNLISTED_CELLS: Record<string, string> = {
+  'theme-settings-panel.ts': "the gear's one-move preview, not a list",
+};
+
+/** Whether a module fills move cells without marking the list they sit in. */
+function fillsWithoutMarker(source: string): boolean {
+  return FILLS_LABELS.test(source) && !MARKS_LIST.test(source);
+}
+
 describe('move-list renderers', () => {
+  it('flag a planted list that draws pieces without the marker', () => {
+    const planted = `
+      list.className = 'puzzle-move-list';
+      fillMoveLabel(cell, label, family, side);`;
+    expect(fillsWithoutMarker(planted)).toBe(true);
+    expect(fillsWithoutMarker(`${planted}\n markMoveIconList(list, family);`)).toBe(false);
+  });
+
+  it('mark every list that fills cells through the renderer', () => {
+    const fillers = files('src', '.ts')
+      .filter((file) => !file.endsWith('.test.ts'))
+      .filter((file) => FILLS_LABELS.test(readFileSync(file, 'utf8')))
+      .map((file) => relative('src', file));
+    expect(fillers).toEqual(
+      expect.arrayContaining(['review/move-list.ts', 'variant-tenant/live-client.ts']),
+    );
+    const missing = fillers.filter(
+      (file) =>
+        !UNLISTED_CELLS[file] && fillsWithoutMarker(readFileSync(join('src', file), 'utf8')),
+    );
+    expect(missing).toEqual([]);
+    for (const file of Object.keys(UNLISTED_CELLS)) expect(fillers).toContain(file);
+  });
+
   it('flag a planted row builder that writes textContent', () => {
     const planted = `
       const row = document.createElement('li');

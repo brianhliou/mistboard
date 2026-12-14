@@ -1250,7 +1250,7 @@ a.puzzle-streak-chip:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-piece-notation="symbols"] .puzzle-move-list {
+:root[data-piece-notation="symbols"] .puzzle-move-list:where([data-move-icons="on"]) {
   --move-text-size: 16px;
   --move-number-ratio: calc(14 / 16);
 }
