@@ -1359,6 +1359,9 @@
   }
 
   .watch-game-table .review-move-list {
+    /* A compact strip (#1425): 15px moves, 12px numbers, in both modes. */
+    --move-text-size: 15px;
+    --move-number-ratio: 0.8;
     flex: none;
     padding: 0;
   }
@@ -1391,13 +1394,13 @@
     flex: none;
     align-items: center;
     width: auto;
-    height: 36px;
-    min-height: 36px;
+    height: max(36px, calc(var(--move-text-size) * var(--move-row-ratio)));
+    min-height: max(36px, calc(var(--move-text-size) * var(--move-row-ratio)));
     padding: 0 6px;
     border: 0;
     border-radius: var(--site-radius-sm, 6px);
     box-shadow: none;
-    font-size: 15px;
+    font-size: var(--move-text-size);
   }
 
   .watch-game-table .review-move-list__move--current {

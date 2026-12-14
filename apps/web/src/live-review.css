@@ -1269,8 +1269,8 @@
 
   .live-review__cluster .round-table__box .move-list > .move-row > button {
     width: auto;
-    height: 36px;
-    min-height: 36px;
+    height: max(36px, calc(var(--move-text-size) * var(--move-row-ratio)));
+    min-height: max(36px, calc(var(--move-text-size) * var(--move-row-ratio)));
     padding: 0 6px;
     border: 0;
     border-radius: var(--site-radius-sm, 6px);

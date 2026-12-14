@@ -13,6 +13,7 @@ import {
   writeStoredJungleRankNumbers,
 } from './jungle-piece-set.js';
 import {
+  applyMovePieceNotationAttribute,
   type MovePieceNotation,
   readMovePieceNotation,
   writeMovePieceNotation,
@@ -198,6 +199,7 @@ export function initializeThemeSettings(): void {
   applyBanqiTile3d(readStoredBanqiTile3d());
   applyPieceEdge(readStoredPieceEdgeThick());
   applyXiangqiPieceSet(readStoredXiangqiPieceSet());
+  applyMovePieceNotationAttribute();
   applyJungleRankNumbers(readStoredJungleRankNumbers());
   if (!document.documentElement.dataset.boardFamily) {
     document.documentElement.dataset.boardFamily = defaultBoardFamily;

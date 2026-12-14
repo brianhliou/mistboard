@@ -639,28 +639,72 @@
   text-transform: uppercase;
 }
 
-/* A move list's piece letter drawn as the piece (#1425). Sized to the text and
-   sat on the baseline like a letter; the letter stays inside, clipped, so a
-   copied move still reads "Hc3". */
+/* Move-list sizes (#1425), defined once. A list sets only its move text size
+   (--move-text-size); row height, number size, disc, figurine and the gap
+   beside them are ratios of it, so a compact surface (an embed, the phone
+   strip) sets one value and the rest follow. The ratios are unitless so each
+   rule multiplies them by the size of its own list, not the root's.
+   `data-piece-notation` on <html> (move-piece-notation.ts) switches the
+   Symbols set: 16px moves in 38px rows with 36px discs. Letters keeps the
+   sizes the lists had before tokens: 13px moves, 12px numbers, rows sized to
+   their content (a row ratio of 0). */
+:root {
+  --move-text-size: 13px;
+  --move-number-ratio: calc(12 / 13);
+  --move-row-ratio: 0;
+  --move-pad-block-ratio: 0.3077; /* 4px at 13px */
+  --move-row-pad-ratio: 0.5; /* the live room's 7px rows at 14px */
+  --move-disc-ratio: 1.3;
+  --move-figurine-ratio: 1.1;
+  --move-icon-gap-ratio: 0.08;
+  --move-cell-align: baseline;
+}
+:root[data-piece-notation="symbols"] {
+  --move-text-size: 16px;
+  --move-number-ratio: calc(14 / 16);
+  --move-row-ratio: 2.375; /* 38px at 16px */
+  --move-pad-block-ratio: 0.0625; /* 1px at 16px: a 36px disc in a 38px row */
+  --move-row-pad-ratio: 0;
+  --move-disc-ratio: 2.25; /* 36px at 16px */
+  --move-figurine-ratio: 1.4;
+  --move-icon-gap-ratio: 0.25; /* 4px at 16px */
+  --move-cell-align: center;
+}
+
+/* A move list's piece letter drawn as the piece (#1425). The letter stays
+   inside, clipped, so a copied move still reads "Hc3". */
 .move-piece-icon {
   display: inline-block;
   position: relative;
-  width: 1.1em;
-  height: 1.1em;
-  margin-right: 0.04em;
-  vertical-align: -0.2em;
+  flex: none;
+  width: calc(var(--move-figurine-ratio) * 1em);
+  height: calc(var(--move-figurine-ratio) * 1em);
   line-height: 1;
-  align-self: center;
 }
 
 /* A disc carries a character or a drawing inside its ring, so it needs more
-   room than a chess figurine to read; 1.3em still fits a 26px move row. */
+   room than a chess figurine to read. */
 .move-piece-icon-xiangqi,
 .move-piece-icon-banqi {
-  width: 1.3em;
-  height: 1.3em;
-  margin-right: 0.08em;
-  vertical-align: -0.3em;
+  width: calc(var(--move-disc-ratio) * 1em);
+  height: calc(var(--move-disc-ratio) * 1em);
+}
+
+/* The icon and the rest of the label on one flex line, centred on each other
+   rather than on the text baseline, so a disc taller than the text sits level
+   with it. The rest keeps its ellipsis in a tight cell. */
+.move-label-symbol {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--move-icon-gap-ratio) * 1em);
+  min-width: 0;
+  max-width: 100%;
+}
+.move-label-symbol__after {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .move-piece-icon > svg {

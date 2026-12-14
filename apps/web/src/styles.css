@@ -902,7 +902,8 @@
   display: grid;
   align-content: start;
   gap: 2px;
-  grid-auto-rows: 32px;
+  /* Row sizes come from the move-list tokens in theme.css (#1425). */
+  grid-auto-rows: max(32px, calc(var(--move-text-size) * var(--move-row-ratio)));
   height: 96px;
   margin: 0;
   padding: 0;
@@ -914,7 +915,7 @@
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  min-height: 32px;
+  min-height: max(32px, calc(var(--move-text-size) * var(--move-row-ratio)));
   border-radius: var(--site-radius-sm);
 }
 
@@ -924,7 +925,7 @@
 
 .move-number {
   color: var(--site-muted);
-  font-size: 12px;
+  font-size: calc(var(--move-text-size) * var(--move-number-ratio));
   font-variant-numeric: tabular-nums;
   text-align: right;
   padding-right: 7px;
@@ -935,10 +936,10 @@
 .move-placeholder,
 .move-empty {
   min-width: 0;
-  height: 30px;
+  height: max(30px, calc(var(--move-text-size) * var(--move-row-ratio)));
   padding: 5px 7px;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--move-text-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -953,7 +954,7 @@
   .move-visible,
   .move-placeholder,
   .move-empty {
-    height: 40px;
+    height: max(40px, calc(var(--move-text-size) * var(--move-row-ratio)));
   }
 }
 

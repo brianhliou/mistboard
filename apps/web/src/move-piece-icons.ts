@@ -7,10 +7,16 @@
 // so copy, PGN and export keep their letters, and the letter stays in the cell
 // as visually hidden text so a selection copies "Che3", not an image.
 //
+// Chinese notation draws its piece character as the disc: 炮二平五 reads
+// [disc]二平五, 前马进七 reads 前[disc]进七. Only the character is replaced;
+// prefixes and numerals stay text, and a label the grammar below does not
+// read with confidence (an ink that contradicts the mover, a stray form) stays
+// text whole. The character stays in the cell, clipped, so a copy keeps it.
+//
 // Hidden information: the icon only ever stands in for a letter the label
 // already prints. A label with no letter (a banqi flip whose piece is unknown,
-// `f2(?)`, a WXF soldier ordinal `25.4`, a Chinese label) is left as it is, so
-// Symbols can never show a reader a piece identity Letters would not.
+// `f2(?)`, a WXF soldier ordinal `25.4`) is left as it is, so Symbols can
+// never show a reader a piece identity Letters would not.
 
 import { PIECE_SVGS } from '@mistboard/board-render';
 import type { XiangqiColor, XiangqiPieceRole } from '@mistboard/game';
@@ -75,6 +81,54 @@ const BANQI_FLIP = /^([a-h][1-8]\()([GAERHCSgaerhcs])(\).*)$/;
 // SAN: `Nf3`, `Qxe7+`, `Rae1`, a crazyhouse drop `N@f3`, and the promotion
 // piece in `e8=Q` (drawn in the mover's colour, as lichess does).
 const CHESS_HEAD = /^([KQRBN])(?=[a-h1-8x@])/;
+
+// Chinese: 炮二平五 (piece, file, move, number) or a positional prefix before
+// the piece and no file, 前马进七 / 後車退1 / 中兵进一 / 二兵平四. Red writes
+// hanzi numerals, black Arabic (full-width too); simplified and traditional.
+const CN_PIECE_CHARS = '车車马馬相象仕士帅帥将將炮砲包兵卒';
+const CN_NUMERAL = '[一二三四五六七八九1-9１-９]';
+const CN_OP = '[进進退平]';
+const CN_FILE_HEAD = new RegExp(`^([${CN_PIECE_CHARS}])(?=${CN_NUMERAL}${CN_OP}${CN_NUMERAL})`);
+const CN_PREFIX_HEAD = new RegExp(
+  `^([前后後中一二三四五1-5１-５])([${CN_PIECE_CHARS}])(?=${CN_OP}${CN_NUMERAL})`,
+);
+// Role, and the ink when the character names one (帅 is red's, 将 black's).
+const CN_PIECE: Record<string, { role: XiangqiPieceRole; ink?: XiangqiColor }> = {
+  车: { role: 'chariot' },
+  車: { role: 'chariot' },
+  马: { role: 'horse' },
+  馬: { role: 'horse' },
+  炮: { role: 'cannon' },
+  砲: { role: 'cannon' },
+  包: { role: 'cannon', ink: 'black' },
+  相: { role: 'elephant', ink: 'red' },
+  象: { role: 'elephant', ink: 'black' },
+  仕: { role: 'advisor', ink: 'red' },
+  士: { role: 'advisor', ink: 'black' },
+  帅: { role: 'general', ink: 'red' },
+  帥: { role: 'general', ink: 'red' },
+  将: { role: 'general', ink: 'black' },
+  將: { role: 'general', ink: 'black' },
+  兵: { role: 'soldier', ink: 'red' },
+  卒: { role: 'soldier', ink: 'black' },
+};
+
+function splitChineseLabel(label: string, color: XiangqiColor): MovePieceSplit | null {
+  const prefixed = CN_PREFIX_HEAD.exec(label);
+  const file = prefixed ? null : CN_FILE_HEAD.exec(label);
+  const before = prefixed ? prefixed[1] : '';
+  const letter = prefixed ? prefixed[2] : file?.[1];
+  if (!letter) return null;
+  const piece = CN_PIECE[letter];
+  if (!piece || (piece.ink && piece.ink !== color)) return null;
+  return {
+    before,
+    letter,
+    role: piece.role,
+    color,
+    after: label.slice(before.length + letter.length),
+  };
+}
 const CHESS_PROMOTION = /^(.*=)([QRBN])(.*)$/;
 
 /**
@@ -97,7 +151,7 @@ export function splitMovePieceLabel(
   }
   if (family === 'xiangqi') {
     const match = XIANGQI_HEAD.exec(label);
-    if (!match) return null;
+    if (!match) return splitChineseLabel(label, side === 0 ? 'red' : 'black');
     const role = XIANGQI_LETTER_ROLE[match[2]];
     return {
       before: match[1],
@@ -203,9 +257,13 @@ export function fillMoveLabelWithSymbol(
   letter.className = 'move-piece-letter';
   letter.textContent = split.letter;
   icon.append(letter);
-  el.replaceChildren(
-    ...(split.before ? [document.createTextNode(split.before)] : []),
-    icon,
-    document.createTextNode(split.after),
-  );
+  // One flex line centres the disc on the text (#1425); the rest of the label
+  // sits in its own span so a tight cell still ends it with an ellipsis.
+  const line = document.createElement('span');
+  line.className = 'move-label-symbol';
+  const after = document.createElement('span');
+  after.className = 'move-label-symbol__after';
+  after.textContent = split.after;
+  line.append(...(split.before ? [document.createTextNode(split.before)] : []), icon, after);
+  el.replaceChildren(line);
 }

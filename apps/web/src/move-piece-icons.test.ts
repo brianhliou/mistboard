@@ -3,6 +3,7 @@ import { displayPreferenceStorageKey, readDisplayPreferences } from './display-p
 import { fillMoveLabel, splitMovePieceLabel } from './move-piece-icons.js';
 import {
   adoptAccountMovePieceNotation,
+  applyMovePieceNotationAttribute,
   movePieceFamilyForSpec,
   movePieceNotationChangedEvent,
   movePieceSymbolsOn,
@@ -65,10 +66,68 @@ describe('splitMovePieceLabel', () => {
   });
 
   it('leaves labels with no piece letter alone', () => {
-    // A WXF soldier ordinal, Chinese notation and a coordinate label.
+    // A WXF soldier ordinal and a coordinate label.
     expect(splitMovePieceLabel('25.4', 'xiangqi')).toBeNull();
-    expect(splitMovePieceLabel('炮二平五', 'xiangqi')).toBeNull();
     expect(splitMovePieceLabel('h2e2', 'xiangqi')).toBeNull();
+  });
+
+  it('draws the piece character of Chinese labels, simplified and traditional', () => {
+    // Red writes hanzi numerals, black Arabic; only the piece character moves.
+    for (const [label, side, letter, role, after] of [
+      ['炮二平五', 0, '炮', 'cannon', '二平五'],
+      ['马8进7', 1, '马', 'horse', '8进7'],
+      ['馬二進三', 0, '馬', 'horse', '二進三'],
+      ['車1平2', 1, '車', 'chariot', '1平2'],
+      ['包8平5', 1, '包', 'cannon', '8平5'],
+      ['砲２平５', 1, '砲', 'cannon', '２平５'],
+      ['相三进五', 0, '相', 'elephant', '三进五'],
+      ['象3進5', 1, '象', 'elephant', '3進5'],
+      ['仕四进五', 0, '仕', 'advisor', '四进五'],
+      ['士4进5', 1, '士', 'advisor', '4进5'],
+      ['帅五平四', 0, '帅', 'general', '五平四'],
+      ['帥五進一', 0, '帥', 'general', '五進一'],
+      ['将5平6', 1, '将', 'general', '5平6'],
+      ['將5退1', 1, '將', 'general', '5退1'],
+      ['兵七进一', 0, '兵', 'soldier', '七进一'],
+      ['卒3进1', 1, '卒', 'soldier', '3进1'],
+    ] as const) {
+      expect(splitMovePieceLabel(label, 'xiangqi', side), label).toMatchObject({
+        before: '',
+        letter,
+        role,
+        color: side === 0 ? 'red' : 'black',
+        after,
+      });
+    }
+  });
+
+  it('keeps a positional prefix of a Chinese label as text', () => {
+    for (const [label, side, before, letter, after] of [
+      ['前马进七', 0, '前', '马', '进七'],
+      ['后车平四', 0, '后', '车', '平四'],
+      ['後車退1', 1, '後', '車', '退1'],
+      ['中兵进一', 0, '中', '兵', '进一'],
+      ['二兵平四', 0, '二', '兵', '平四'],
+      ['3卒平4', 1, '3', '卒', '平4'],
+      ['前炮进4+', 1, '前', '炮', '进4+'],
+    ] as const) {
+      expect(splitMovePieceLabel(label, 'xiangqi', side), label).toMatchObject({
+        before,
+        letter,
+        after,
+      });
+    }
+  });
+
+  it('leaves a Chinese label it cannot read with confidence as text', () => {
+    // An ink that contradicts the mover, a stray character, a broken move.
+    expect(splitMovePieceLabel('帅五平四', 'xiangqi', 1)).toBeNull();
+    expect(splitMovePieceLabel('卒3进1', 'xiangqi', 0)).toBeNull();
+    expect(splitMovePieceLabel('包8平5', 'xiangqi', 0)).toBeNull();
+    expect(splitMovePieceLabel('王五平四', 'xiangqi', 0)).toBeNull();
+    expect(splitMovePieceLabel('炮二五', 'xiangqi', 0)).toBeNull();
+    expect(splitMovePieceLabel('炮', 'xiangqi', 0)).toBeNull();
+    expect(splitMovePieceLabel('前马七', 'xiangqi', 0)).toBeNull();
   });
 
   it('reads banqi flip labels by case and never a face-down flip', () => {
@@ -138,12 +197,23 @@ describe('fillMoveLabel', () => {
     expect(icon(cell('e4', 'chess'))).toBeNull();
   });
 
-  it('keeps xiangqi letters under Chinese notation and under an embed pin', () => {
+  it('draws Chinese labels too, keeping the character for copy and the name for readers', () => {
+    writeMovePieceNotation('symbols');
+    writeStoredXiangqiNotation('chinese');
+    expect(movePieceSymbolsOn('xiangqi')).toBe(true);
+    const el = cell('前马进七', 'xiangqi', 0);
+    expect(icon(el)?.getAttribute('aria-label')).toBeTruthy();
+    expect(icon(el)?.querySelector('.move-piece-letter')?.textContent).toBe('马');
+    expect(el.textContent).toBe('前马进七');
+    const unread = cell('帅五平四', 'xiangqi', 1);
+    expect(icon(unread)).toBeNull();
+    expect(unread.textContent).toBe('帅五平四');
+  });
+
+  it('keeps xiangqi letters under an embed pin', () => {
     writeMovePieceNotation('symbols');
     writeStoredXiangqiNotation('wxf');
     expect(movePieceSymbolsOn('xiangqi')).toBe(true);
-    writeStoredXiangqiNotation('chinese');
-    expect(movePieceSymbolsOn('xiangqi')).toBe(false);
     writeStoredXiangqiNotation('algebraic');
     pinXiangqiNotation('algebraic');
     expect(movePieceSymbolsOn('xiangqi')).toBe(false);
@@ -161,6 +231,20 @@ describe('fillMoveLabel', () => {
 });
 
 describe('the Symbols / Letters preference', () => {
+  it('switches the move-size tokens through one attribute on the root', () => {
+    const root = document.documentElement;
+    applyMovePieceNotationAttribute();
+    expect(root.dataset.pieceNotation).toBe('letters');
+    writeMovePieceNotation('symbols');
+    expect(root.dataset.pieceNotation).toBe('symbols');
+    pinXiangqiNotation('algebraic');
+    applyMovePieceNotationAttribute();
+    expect(root.dataset.pieceNotation).toBe('letters');
+    pinXiangqiNotation(null);
+    writeMovePieceNotation('letters');
+    expect(root.dataset.pieceNotation).toBe('letters');
+  });
+
   it('persists in this browser and fires the relabel event', () => {
     let fired = 0;
     const onChange = () => {

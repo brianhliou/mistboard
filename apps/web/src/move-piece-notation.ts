@@ -4,11 +4,7 @@
 // and write it without loading the piece art.
 
 import { readDisplayPreferences, writeDisplayPreference } from './display-preferences.js';
-import {
-  currentXiangqiNotationStyle,
-  xiangqiNotationChangedEvent,
-  xiangqiNotationPinned,
-} from './xiangqi-notation.js';
+import { xiangqiNotationChangedEvent, xiangqiNotationPinned } from './xiangqi-notation.js';
 
 export type MovePieceNotation = 'letters' | 'symbols';
 
@@ -34,23 +30,34 @@ export function readMovePieceNotation(): MovePieceNotation {
 /** Write the switch and tell open move lists to relabel. */
 export function writeMovePieceNotation(value: MovePieceNotation): void {
   writeDisplayPreference('pieceNotation', value);
+  applyMovePieceNotationAttribute();
   window.dispatchEvent(new Event(movePieceNotationChangedEvent));
   // Every xiangqi-family list already relabels on the notation event.
   window.dispatchEvent(new Event(xiangqiNotationChangedEvent));
 }
 
 /**
- * Whether a list of this family draws icons now. Xiangqi draws them only in
- * algebraic and WXF (Chinese has no letter). No family draws them under an
- * embed's `?notation=` pin, which asks for a text notation by name.
+ * Whether a list of this family draws icons now. Xiangqi draws them in every
+ * notation: the letter of algebraic and WXF, the piece character of Chinese
+ * (a label it cannot read confidently stays text). No family draws them under
+ * an embed's `?notation=` pin, which asks for a text notation by name.
  */
-export function movePieceSymbolsOn(family: MovePieceFamily): boolean {
+export function movePieceSymbolsOn(_family: MovePieceFamily): boolean {
   if (readMovePieceNotation() !== 'symbols') return false;
-  if (xiangqiNotationPinned()) return false;
-  if (family === 'chess') return true;
-  if (family === 'banqi') return true;
-  const style = currentXiangqiNotationStyle();
-  return style === 'algebraic' || style === 'wxf';
+  return !xiangqiNotationPinned();
+}
+
+/**
+ * The one hook move-list stylesheets read (#1425): `data-piece-notation` on
+ * `<html>` switches the move-size tokens in theme.css between Letters and
+ * Symbols. Set at boot, after an embed pin, and on every switch change.
+ */
+export function applyMovePieceNotationAttribute(
+  root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement,
+): void {
+  if (!root) return;
+  root.dataset.pieceNotation =
+    readMovePieceNotation() === 'symbols' && !xiangqiNotationPinned() ? 'symbols' : 'letters';
 }
 
 /** The move-list family a game spec may draw as pieces; undefined keeps its
