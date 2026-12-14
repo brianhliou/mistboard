@@ -673,6 +673,17 @@
   color: var(--site-danger, #c0392b);
 }
 
+/* A failed join's message (#1415): one line beside the human seek rows, outside
+   the block the 3 s poll rebuilds, up for a reading time. */
+.landing-lobby-join-error {
+  margin: 0;
+  padding: 6px var(--landing-hook-pad, 12px);
+  border-bottom: 1px solid var(--site-border-soft);
+  color: var(--site-danger, #c0392b);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
 /* lichess labels only the right-hand columns, in plain sentence case (not the
    uppercase small-caps strip this used to be). */
 /* The grid `display` above outranks the UA sheet's [hidden] rule, so a header
