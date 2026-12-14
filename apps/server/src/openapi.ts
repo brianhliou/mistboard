@@ -407,6 +407,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                     handle: { type: 'string' },
                     displayName: { type: 'string' },
                     title: { type: ['string', 'null'] },
+                    flair: { type: ['string', 'null'] },
                     rating: { type: ['object', 'null'] },
                     playing: { type: 'boolean' },
                     champions: CHAMPIONS,

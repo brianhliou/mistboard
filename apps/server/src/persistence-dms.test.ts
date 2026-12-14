@@ -1,8 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  type AccountSession,
   countRecentDmMessagesByUser,
   countRecentDmThreadsStartedByUser,
   countUnreadDmThreads,
+  createAccountSession,
   createDmReport,
   createUser,
   deleteDmThreadForUser,
@@ -18,7 +20,14 @@ import {
   sendDmMessage,
   updateUserDmPolicy,
 } from './persistence.js';
-import { assert, definePersistenceTests, test } from './persistence-test-support.js';
+import {
+  assert,
+  definePersistenceTests,
+  pg,
+  sha256,
+  TEST_DATABASE_URL,
+  test,
+} from './persistence-test-support.js';
 import { tryHandle as tryHandleInboxRoute } from './routes/inbox.js';
 
 type ResponseCapture = {
@@ -273,6 +282,57 @@ definePersistenceTests('dms', () => {
     assert.equal(await hasFollow('dm_user_mo', 'dm_user_lena'), false);
   });
 
+  test("the thread list and conversation carry the other player's flair, gated like every flair read", async () => {
+    // #1429: the inbox draws each player's flair as their avatar. Flair is
+    // public profile data, read through linkableIdentitySql, so a private
+    // profile is a letter; nothing else joins the participant.
+    const now = new Date('2026-07-03T00:00:00Z');
+    await makeUser('dm_user_fviewer', 'dmfviewer', now);
+    await makeUser('dm_user_fzodiac', 'dmfzodiac', now);
+    await makeUser('dm_user_fplain', 'dmfplain', now);
+    await makeUser('dm_user_fpriv', 'dmfpriv', now);
+    await runSql(`UPDATE users SET flair = 'zodiac-tiger' WHERE id = 'dm_user_fzodiac'`);
+    await runSql(
+      `UPDATE users SET flair = 'variant-xiangqi', profile_visibility = 'private'
+       WHERE id = 'dm_user_fpriv'`,
+    );
+    for (const [index, target] of ['dmfzodiac', 'dmfplain', 'dmfpriv'].entries()) {
+      const sent = await sendDmMessage({
+        messageId: `dmsg_flair_${index}`,
+        senderId: 'dm_user_fviewer',
+        targetHandle: target,
+        bodyText: `hi ${target}`,
+        now: new Date(now.getTime() + index * 1000),
+      });
+      assert.equal(sent.ok, true);
+    }
+
+    const cookie = await makeSessionCookie('dm_user_fviewer');
+    const list = await getInbox('/api/inbox', cookie);
+    assert.equal(list.status, 200);
+    const threads = (
+      JSON.parse(list.body) as { threads: Array<{ other: Record<string, unknown> }> }
+    ).threads;
+    const byHandle = new Map(threads.map((thread) => [thread.other.handle, thread.other]));
+    assert.deepEqual(byHandle.get('dmfzodiac'), {
+      handle: 'dmfzodiac',
+      displayName: 'dmfzodiac',
+      flair: 'zodiac-tiger',
+    });
+    assert.equal(byHandle.get('dmfplain')?.flair, null, 'flair is present, null when unset');
+    assert.equal(byHandle.get('dmfpriv')?.flair, null, 'a private profile shows no flair');
+
+    const convo = await getInbox('/api/inbox/dmfzodiac', cookie);
+    assert.equal(convo.status, 200);
+    assert.deepEqual((JSON.parse(convo.body) as { other: unknown }).other, {
+      handle: 'dmfzodiac',
+      displayName: 'dmfzodiac',
+      flair: 'zodiac-tiger',
+    });
+    const privConvo = await getInbox('/api/inbox/dmfpriv', cookie);
+    assert.equal((JSON.parse(privConvo.body) as { other: { flair: unknown } }).other.flair, null);
+  });
+
   test('inbox routes require a session and reserve literal segments', async () => {
     for (const [method, path] of [
       ['GET', '/api/inbox'],
@@ -331,6 +391,41 @@ async function makeUser(id: string, handle: string, now: Date): Promise<void> {
     displayName: handle,
     now,
   });
+}
+
+async function makeSessionCookie(userId: string): Promise<string> {
+  const sessionId = `sess_${userId}`;
+  const token = `tok_${userId}`;
+  const session: AccountSession = {
+    id: sessionId,
+    userId,
+    tokenHash: sha256(token),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  };
+  await createAccountSession(session);
+  return `mistboard_session=${sessionId}.${token}`;
+}
+
+async function runSql(sql: string): Promise<void> {
+  const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
+async function getInbox(path: string, cookie: string): Promise<ResponseCapture> {
+  const capture = captureResponse();
+  await tryHandleInboxRoute(
+    {},
+    { method: 'GET', headers: { cookie } } as unknown as IncomingMessage,
+    capture,
+    path,
+    new URL(`http://localhost${path}`),
+  );
+  return capture;
 }
 
 function captureResponse(): ServerResponse & ResponseCapture {

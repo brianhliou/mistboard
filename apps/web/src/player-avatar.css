@@ -42,3 +42,15 @@
   width: 100%;
   height: 100%;
 }
+
+/* A round piece (xiangqi piece, Jungle token) is its own disc: it fills the
+   avatar and the neutral disc behind it goes. */
+.player-avatar-piece {
+  background: none;
+  box-shadow: none;
+}
+
+.player-avatar-piece > .flair {
+  width: 100%;
+  height: 100%;
+}

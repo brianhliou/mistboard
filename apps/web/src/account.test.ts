@@ -1643,7 +1643,7 @@ describe('account page auth flow', () => {
 
     const preview = document.querySelector<HTMLElement>('.account-flair-preview-avatar');
     expect(preview?.style.getPropertyValue('--player-avatar-size')).toBe('64px');
-    expect(preview?.dataset.avatarKind).toBe('flair');
+    expect(preview?.dataset.avatarKind).toBe('piece');
     expect(document.querySelector('.account-flair-preview-handle')?.textContent).toBe('@misty');
 
     const dragon = document.querySelector<HTMLInputElement>(

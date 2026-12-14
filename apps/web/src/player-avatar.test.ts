@@ -25,12 +25,19 @@ describe('buildPlayerAvatar', () => {
     expect(avatar.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('puts other flair on the neutral disc', () => {
+  it('lets a round piece be the disc itself', () => {
     const avatar = buildPlayerAvatar({ flair: 'piece-red-chariot', handle: 'ming' });
+    expect(avatar.dataset.avatarKind).toBe('piece');
+    expect(avatar.classList.contains('player-avatar-piece')).toBe(true);
+    expect(avatar.style.getPropertyValue('--player-avatar-disc')).toBe('');
+    expect(avatar.querySelector('.flair[data-flair="piece-red-chariot"]')).not.toBeNull();
+  });
+
+  it('puts flair that is not round on the neutral disc', () => {
+    const avatar = buildPlayerAvatar({ flair: 'chess-white-knight', handle: 'ming' });
     expect(avatar.dataset.avatarKind).toBe('flair');
     expect(avatar.classList.contains('player-avatar-flair')).toBe(true);
     expect(avatar.style.getPropertyValue('--player-avatar-disc')).toBe('');
-    expect(avatar.querySelector('.flair[data-flair="piece-red-chariot"]')).not.toBeNull();
     expect(avatar.style.getPropertyValue('--player-avatar-size')).toBe('30px');
   });
 

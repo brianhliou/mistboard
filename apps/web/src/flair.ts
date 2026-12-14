@@ -167,6 +167,12 @@ export const ZODIAC_FLAIR_ART: Readonly<
   'zodiac-pig': { animal: 'pig', disc: '#e8b931', version: 1 },
 };
 
+// A flair whose art is itself a round piece (a xiangqi piece or a Jungle
+// token): as an avatar it is the disc, drawn edge to edge (#1429).
+export function flairIsRoundPiece(key: FlairKey): boolean {
+  return Boolean(PIECE_FLAIR[key] || JUNGLE_FLAIR[key]);
+}
+
 export function zodiacFlairSrc(key: FlairKey): string | null {
   const art = ZODIAC_FLAIR_ART[key];
   return art ? `/flair/zodiac/${key}.webp?v=${art.version}` : null;

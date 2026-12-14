@@ -6,6 +6,8 @@ import './player-avatar.css';
 //
 //   zodiac flair  a disc of that animal's own colour with the head filling it:
 //                 the art is drawn to sit inside the circle, so it is not inset
+//   round piece   a xiangqi piece or Jungle token is itself a disc, so it is
+//                 the avatar, edge to edge, with no disc behind it
 //   other flair   the neutral disc with the icon at about 72%, room for the
 //                 piece's own ring and the mask art's margins
 //   no flair      the neutral disc with the letter
@@ -17,10 +19,16 @@ import './player-avatar.css';
 // Sizes in use: 30px in lists, 40px where a card has room, 64px for the
 // picker preview. Decorative by default (the name beside it names the player).
 
-import { buildFlairIcon, buildFlairIconIfSet, isFlairKey, ZODIAC_FLAIR_ART } from './flair.js';
+import {
+  buildFlairIcon,
+  buildFlairIconIfSet,
+  flairIsRoundPiece,
+  isFlairKey,
+  ZODIAC_FLAIR_ART,
+} from './flair.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 
-export type PlayerAvatarKind = 'zodiac' | 'flair' | 'letter';
+export type PlayerAvatarKind = 'zodiac' | 'piece' | 'flair' | 'letter';
 
 export type PlayerAvatarOptions = {
   flair: unknown;
@@ -56,7 +64,12 @@ export function renderPlayerAvatar(avatar: HTMLElement, opts: PlayerAvatarOption
     if (node.nodeType === Node.TEXT_NODE) node.remove();
   }
   avatar.querySelector(':scope > .player-avatar-letter-text')?.remove();
-  avatar.classList.remove('player-avatar-zodiac', 'player-avatar-flair', 'player-avatar-letter');
+  avatar.classList.remove(
+    'player-avatar-zodiac',
+    'player-avatar-piece',
+    'player-avatar-flair',
+    'player-avatar-letter',
+  );
   avatar.style.removeProperty('--player-avatar-disc');
 
   const icon = opts.alwaysShowFlair
@@ -69,6 +82,9 @@ export function renderPlayerAvatar(avatar: HTMLElement, opts: PlayerAvatarOption
   if (icon && typeof opts.flair === 'string' && ZODIAC_FLAIR_ART[opts.flair]) {
     kind = 'zodiac';
     avatar.style.setProperty('--player-avatar-disc', ZODIAC_FLAIR_ART[opts.flair]!.disc);
+    avatar.prepend(icon);
+  } else if (icon && typeof opts.flair === 'string' && flairIsRoundPiece(opts.flair)) {
+    kind = 'piece';
     avatar.prepend(icon);
   } else if (icon) {
     kind = 'flair';
