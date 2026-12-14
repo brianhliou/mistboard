@@ -164,6 +164,21 @@
    The 1px/6px padding mirrors what every tenant `__move` class already sets
    (live-xiangqi and the other tenant shells agree on it); a tenant that
    wants different cell padding has to change it here too. */
+/* With Symbols (#1425) the cells of a list that draws pieces take the token
+   text size like every other move list; in Letters, and on a list with no
+   pieces to draw, they keep inheriting the box's. */
+:root[data-piece-notation="symbols"]
+  .round-table__box
+  .move-list:where([data-move-icons="on"])
+  button.move-jump,
+:root[data-piece-notation="symbols"]
+  .round-table__box
+  .move-list:where([data-move-icons="on"])
+  > .move-row
+  > button {
+  font-size: var(--move-text-size);
+}
+
 .round-table__box .move-list button.move-jump {
   height: auto;
   min-height: 0;
@@ -179,7 +194,7 @@
 /* Touch floor (#576): a phone taps a move to scrub to it. */
 @media (pointer: coarse) {
   .round-table__box .move-list button.move-jump {
-    min-height: 40px;
+    min-height: max(40px, calc(var(--move-text-size) * var(--move-row-ratio)));
   }
 }
 

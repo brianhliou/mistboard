@@ -1366,7 +1366,7 @@
    36px keeps four rows in the 140px phone strip below. */
 @media (pointer: coarse) {
   .review-shell .review-move-list__move {
-    min-height: 36px;
+    min-height: max(36px, calc(var(--move-text-size) * var(--move-row-ratio)));
     align-items: center;
   }
 }

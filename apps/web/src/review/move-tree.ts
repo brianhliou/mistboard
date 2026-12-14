@@ -11,6 +11,7 @@
 // board uses this. Both share the review-move-list CSS vocabulary.
 
 import { t } from '../i18n/catalog.js';
+import { fillMoveLabel, type MovePieceFamily, markMoveIconList } from '../move-piece-icons.js';
 import type { GameTree, GameTreeNode, TreePath } from './game-tree.js';
 import { createScrollRevealer, fillLuckBadge } from './move-list.js';
 import './move-list.css';
@@ -103,6 +104,9 @@ export interface MoveTreeOptions<M = unknown, T = unknown> {
    *  (Xiangqi Mahjong: a claim or a pass hands the move back to the same seat),
    *  so the labels name the seat and the columns do not. */
   layout?: 'pairs' | 'single';
+  /** Draw each move's piece letter as the piece when the reader has Symbols on
+   *  (#1425). Absent = letters always (a hidden-info list never opts in). */
+  pieceIcons?: MovePieceFamily;
 }
 
 type MenuItem = { label: string; onClick: () => void };
@@ -176,6 +180,7 @@ export function createMoveTree<M, T, V>(
 
   const panel = document.createElement('section');
   panel.className = 'review-move-list move-tree';
+  markMoveIconList(panel, opts.pieceIcons);
   if (opts.title) {
     const heading = document.createElement('h2');
     heading.className = 'review-move-list__title';
@@ -261,7 +266,7 @@ export function createMoveTree<M, T, V>(
     button.className = 'review-move-list__move move-tree__move';
     const san = document.createElement('span');
     san.className = 'review-move-list__san';
-    san.textContent = node.label;
+    fillMoveLabel(san, node.label, opts.pieceIcons, isRed(shownPly(node)) ? 0 : 1);
     // The judgment glyph is its OWN slot, NOT appended inside `san`: san truncates with an
     // ellipsis when the row is tight (e.g. a jieqi reveal that also carries a luck badge), and a
     // glyph inside san would be clipped away with the label. A dedicated non-shrinking slot keeps

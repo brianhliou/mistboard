@@ -47,6 +47,13 @@ import {
 } from '../live-lifecycle-effects.js';
 import { initLiveSound, resetLiveSoundState } from '../live-sound.js';
 import { clearSeatTokenForRoom, type LiveRefs } from '../live-state.js';
+import {
+  fillMoveLabel,
+  type MovePieceFamily,
+  type MovePieceSide,
+  markMoveIconList,
+} from '../move-piece-icons.js';
+import { movePieceNotationChangedEvent } from '../move-piece-notation.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { announceLiveRoomSeat } from '../review/spectator-chat.js';
 import { roomIdFromPath } from '../room-url.js';
@@ -200,6 +207,13 @@ export type TenantMoveListConfig<C extends string, M, V = unknown> = {
    */
   plyWindow?: 'visible' | 'all';
   notate(move: M): string;
+  /**
+   * OPTIONAL: which piece letters the list may draw as pieces when the reader
+   * has Symbols on (#1425). Only a perfect-information list, or one whose
+   * labels already name the piece the viewer was shown (banqi's "f2(C)"),
+   * opts in; the icon replaces a letter and never adds one.
+   */
+  pieceIcons?: MovePieceFamily;
   /**
    * OPTIONAL position-aware labels for a whole line, in ply order from the
    * opening. A notation that names the piece (algebraic, WXF, Chinese) needs
@@ -982,6 +996,9 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       chrome.tickCountdowns();
     }, 100);
     document.addEventListener('keydown', (event) => replay.handleKeyboard(event, renderAll));
+    if (moveList.pieceIcons && !moveList.masked) {
+      window.addEventListener(movePieceNotationChangedEvent, () => renderAll());
+    }
     if (config.flippable && tenant.colors.length === 2) {
       setReplayFlipHandler(refs.actionSection, toggleFlip);
       document.addEventListener('keydown', (event) => {
@@ -1059,6 +1076,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     const pendingAnimation = consumePendingAnimation(lastDisplayedView);
     lastDisplayedView = displayed;
     if (moveList.listClass) refs.moveList.classList.add(moveList.listClass);
+    markMoveIconList(refs.moveList, moveList.masked ? undefined : moveList.pieceIcons);
     replay.renderShell(refs, renderAll);
     // Recordings may offer a standalone analysis handoff owned by their caller.
     const reviewUrl = tenant.reviewUrl(state.room);
@@ -1272,8 +1290,8 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       number.textContent = `${row.fullMove}.`;
       item.append(
         number,
-        moveCell(row[tenant.colors[0]], row.fullMove * 2 - 1, activePly, plyCount),
-        moveCell(row[tenant.colors[1]], row.fullMove * 2, activePly, plyCount),
+        moveCell(row[tenant.colors[0]], row.fullMove * 2 - 1, activePly, plyCount, 0),
+        moveCell(row[tenant.colors[1]], row.fullMove * 2, activePly, plyCount, 1),
       );
       liveRefs.moveList.append(item);
     }
@@ -1285,6 +1303,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     ply: number,
     activePly: number | null,
     plyCount: number,
+    side: MovePieceSide,
   ): HTMLElement {
     // A ply within the played range with no notation is a redacted opponent
     // move (fog): render the masked placeholder, never the move.
@@ -1308,7 +1327,11 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     ]
       .filter(Boolean)
       .join(' ');
-    cell.textContent = played ? (text ?? '...') : '';
+    if (played && text && !moveList.masked) {
+      fillMoveLabel(cell, text, moveList.pieceIcons, side);
+    } else {
+      cell.textContent = played ? (text ?? '...') : '';
+    }
     // A draw was offered after this move (lichess's "½?").
     if (played && state.drawOfferPlies.has(ply)) {
       const mark = document.createElement('span');

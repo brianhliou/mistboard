@@ -333,6 +333,7 @@ function crazyhouseXiangqiPresentation(): TreePresentation<
     boardAspect: () => xiangqiBoardAspect(LIVE_BOARD_GEO),
     appearanceEvent: xiangqiAppearanceChangedEvent,
     labelsEvent: xiangqiNotationChangedEvent,
+    movePieceIcons: 'xiangqi',
     boardCols: 9,
     perspective: (flipped) => (flipped ? 'black' : 'red'),
     seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),

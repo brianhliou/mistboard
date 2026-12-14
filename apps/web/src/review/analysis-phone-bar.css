@@ -143,6 +143,10 @@
   :is(.review-shell.review-shell--analysis, .has-review-info-sheet .review-shell)
     .review-rail-main
     .review-move-list {
+    /* A compact strip (#1425): its moves keep 13px text with Symbols too,
+       so the disc and the 32px cells still fit the 44px strip. */
+    --move-text-size: 13px;
+    --move-number-ratio: calc(12 / 13);
     padding: 0 8px;
   }
   :is(.review-shell.review-shell--analysis, .has-review-info-sheet .review-shell)
@@ -210,7 +214,7 @@
     .review-move-list__move {
     flex: none;
     align-items: center;
-    min-height: 32px;
+    min-height: max(32px, calc(var(--move-text-size) * var(--move-row-ratio)));
     padding: 0 8px;
     border-radius: 6px;
   }

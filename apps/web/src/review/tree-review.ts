@@ -18,6 +18,7 @@
 // (play a move → it branches the tree, promote/delete variations).
 
 import '../seat-disc-ink.css';
+import { type MovePieceFamily, movePieceNotationChangedEvent } from '../move-piece-notation.js';
 import './seat-labels.css';
 import { openAddToStudyDialog } from './add-to-study-dialog.js';
 import type { AnalysisJobPollOptions, AnalysisJobStatus } from './analysis-job-poll.js';
@@ -505,6 +506,9 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  (a notation display-mode change): the tree relabels and the move list
    *  rebuilds. Omit for variants with a single fixed notation. */
   labelsEvent?: string;
+  /** Which letters the move list may draw as pieces when the reader has
+   *  Symbols on (#1425). Omit for a hidden-info variant: its labels stay text. */
+  movePieceIcons?: MovePieceFamily;
   /** Opt into "Learn from your mistakes" (review/retro.ts). The one thing the
    *  flow needs from the variant is how to draw the played mistake as a warning
    *  arrow, so the opt-in IS that mapping: a Move to the board squares it
@@ -1843,6 +1847,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     },
     result: config.result,
     plyOffset: rootPly,
+    pieceIcons: presentation.movePieceIcons,
     localEval: localEvalFor,
     layout: presentation.moveListLayout,
   });
@@ -3731,6 +3736,17 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     for (const eventName of events) {
       window.addEventListener(eventName, onAppearance, { signal: keyboardAbort.signal });
     }
+  }
+  if (presentation.movePieceIcons) {
+    // Symbols / Letters changes only the cells, not the labels (#1425).
+    window.addEventListener(
+      movePieceNotationChangedEvent,
+      () => {
+        moveTree.rebuild();
+        moveTree.setCurrent(currentPath);
+      },
+      { signal: keyboardAbort.signal },
+    );
   }
   if (presentation.labelsEvent) {
     window.addEventListener(

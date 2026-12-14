@@ -403,7 +403,8 @@
 
 .xiangqi-move-list .move-row {
   display: block;
-  padding: 7px 10px;
+  /* 7px in Letters; none around a Symbols disc, whose row the token sets. */
+  padding: calc(var(--move-text-size) * var(--move-row-pad-ratio)) 10px;
   white-space: nowrap;
 }
 
@@ -414,9 +415,19 @@
   align-items: center;
 }
 
+.xiangqi-move-list {
+  /* The room's box sets 14px text, 12px numbers; padding is a ratio of it. */
+  --move-text-size: 14px;
+  --move-number-ratio: calc(12 / 14);
+}
+:root[data-piece-notation="symbols"] .xiangqi-move-list:where([data-move-icons="on"]) {
+  --move-text-size: 16px;
+  --move-number-ratio: 0.875;
+}
+
 .xiangqi-move-row__number {
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(var(--move-text-size) * var(--move-number-ratio));
   font-weight: 700;
 }
 

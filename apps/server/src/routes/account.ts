@@ -336,19 +336,29 @@ export async function tryHandle(
     }
     const body = await readJsonBody(request);
     const keys = Object.keys(body);
-    if (
-      keys.length !== 1 ||
-      keys[0] !== 'pieceAnimation' ||
-      !persistence.isPieceAnimationPreference(body.pieceAnimation)
-    ) {
+    // One key per request: the gear and the account page each save the one
+    // setting they changed.
+    const key = keys.length === 1 ? keys[0] : null;
+    const updated =
+      key === 'pieceAnimation' && persistence.isPieceAnimationPreference(body.pieceAnimation)
+        ? await persistence.updateUserDisplayPreference(
+            user.id,
+            'pieceAnimation',
+            body.pieceAnimation,
+            new Date(),
+          )
+        : key === 'pieceNotation' && persistence.isPieceNotationPreference(body.pieceNotation)
+          ? await persistence.updateUserDisplayPreference(
+              user.id,
+              'pieceNotation',
+              body.pieceNotation,
+              new Date(),
+            )
+          : undefined;
+    if (updated === undefined) {
       writeJson(response, 400, { error: 'invalid_display_preferences' });
       return true;
     }
-    const updated = await persistence.updateUserPieceAnimationPreference(
-      user.id,
-      body.pieceAnimation,
-      new Date(),
-    );
     if (!updated) {
       writeJson(response, 404, { error: 'user_not_found' });
       return true;

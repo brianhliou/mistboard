@@ -18,9 +18,16 @@ export const DISPLAY_PREFERENCE_DEFINITIONS = [
   { id: 'boardCoordinates', kind: 'boolean', defaultValue: false },
   { id: 'confirmMovesOnTouch', kind: 'boolean', defaultValue: true },
   { id: 'moveListWhilePlaying', kind: 'boolean', defaultValue: true },
-  // No move-notation row here: lichess's symbols/letters/coordinates switch
-  // was declared and rendered but nothing ever read it. Xiangqi notation is
-  // the theme gear's setting (xiangqi-appearance-storage.ts) and chess is SAN.
+  // Lichess's Symbols / Letters switch (#1425): the piece letter in a move
+  // list draws as a small piece icon. Set from the gear's Notation menu and
+  // read by move-piece-icons.ts. The notation style itself (algebraic,
+  // Chinese, WXF) is the gear's own setting in xiangqi-appearance-storage.ts.
+  {
+    id: 'pieceNotation',
+    kind: 'select',
+    defaultValue: 'letters',
+    options: ['letters', 'symbols'],
+  },
   { id: 'zenMode', kind: 'boolean', defaultValue: false },
   { id: 'boardResizeHandle', kind: 'boolean', defaultValue: true },
   { id: 'playerRatings', kind: 'boolean', defaultValue: true },
