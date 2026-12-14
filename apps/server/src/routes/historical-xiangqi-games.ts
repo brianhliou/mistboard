@@ -528,7 +528,7 @@ function playedGameItem(
     redNameEn: null,
     blackNameRaw: seatName(game, 'black'),
     blackNameEn: null,
-    result: historicalResult(game.result),
+    result: playedGameResult(game.result),
     plyCount: game.plyCount,
     moveFormat: 'mistboard',
   };
@@ -543,13 +543,17 @@ function playedGameItem(
 // the seat in the VARIANT's own vocabulary: a xiangqi game stores 'red', not
 // 'white'. Matching only 'white' silently drops every red seat, so accept both
 // spellings of the same seat. GameParticipantColor is `Color | XiangqiColor` for
-// exactly this reason.
+// exactly this reason. Chinese checkers seats red against blue and Xiangqi
+// Mahjong east against west, so those are the same two seats again.
 const SEAT_COLORS = {
-  white: ['white', 'red'],
-  black: ['black'],
+  white: ['white', 'red', 'east'],
+  black: ['black', 'blue', 'west'],
 } as const satisfies Record<string, readonly persistence.GameParticipantColor[]>;
 
-function seatName(game: persistence.RecentEveGameRecord, seat: 'white' | 'black'): string | null {
+export function seatName(
+  game: Pick<persistence.RecentEveGameRecord, 'whiteName' | 'blackName' | 'participants'>,
+  seat: 'white' | 'black',
+): string | null {
   const stored = seat === 'white' ? game.whiteName : game.blackName;
   if (stored) return stored;
   const accepted: readonly string[] = SEAT_COLORS[seat];
@@ -629,20 +633,26 @@ export function compareSearchItems(
   return sort === 'oldest' ? a.id.localeCompare(b.id) : b.id.localeCompare(a.id);
 }
 
-// The stored results a seat-keyed filter means. '1-0' is "the first seat won",
-// stored as 'red-wins' in the red/black variants and 'white-wins' in chess.
+// The stored results a seat-keyed filter means. '1-0' is "the first seat won":
+// 'red-wins' in the red/black variants (Chinese checkers' red included),
+// 'white-wins' in chess, 'east-wins' in Xiangqi Mahjong (east deals first).
+// '0-1' is the second seat: black, Chinese checkers' blue, mahjong's west.
+// The inverse of playedGameResult; a stored value either misses reads as '*'.
+const FIRST_SEAT_WINS = ['red-wins', 'white-wins', 'east-wins'] as const;
+const SECOND_SEAT_WINS = ['black-wins', 'blue-wins', 'west-wins'] as const;
+
 export function mistboardResults(
   result: persistence.HistoricalXiangqiResult | undefined,
 ): persistence.GameResult[] {
-  if (result === '1-0') return ['red-wins', 'white-wins'];
-  if (result === '0-1') return ['black-wins'];
+  if (result === '1-0') return [...FIRST_SEAT_WINS];
+  if (result === '0-1') return [...SECOND_SEAT_WINS];
   if (result === '1/2-1/2') return ['draw'];
   return [];
 }
 
-function historicalResult(result: string): persistence.HistoricalXiangqiResult {
-  if (result === 'red-wins' || result === 'white-wins') return '1-0';
-  if (result === 'black-wins') return '0-1';
+export function playedGameResult(result: string): persistence.HistoricalXiangqiResult {
+  if ((FIRST_SEAT_WINS as readonly string[]).includes(result)) return '1-0';
+  if ((SECOND_SEAT_WINS as readonly string[]).includes(result)) return '0-1';
   if (result === 'draw') return '1/2-1/2';
   return '*';
 }

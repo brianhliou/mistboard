@@ -11,6 +11,7 @@ import {
   seedBroadcastSourceFixture,
 } from '../broadcast-discovery-test-support.js';
 import { getPool } from '../persistence-db.js';
+import type { GameParticipant, GameParticipantColor } from '../persistence-games.js';
 import { definePersistenceTests } from '../persistence-test-support.js';
 import { getXiangqiBroadcastBoard } from '../persistence-xiangqi-broadcasts.js';
 import type { HttpApiContext } from './lib.js';
@@ -25,6 +26,7 @@ import {
   mistboardResults,
   pageAcrossLanes,
   parseHistoricalXiangqiGameQuery,
+  playedGameResult,
   playedLaneModes,
   playedPlyFloor,
   playedPlyMin,
@@ -33,6 +35,7 @@ import {
   SEARCH_WINDOW,
   searchableVariants,
   searchLanes,
+  seatName,
   tryHandle,
 } from './historical-xiangqi-games.js';
 
@@ -446,12 +449,60 @@ test('engine games (the bots, on a schedule) stay out of the feed until a search
   assert.equal(playedPlyFloor({ sourceSlug: 'engine-game' }), null);
 });
 
-test('a seat-keyed result filter spans the red and white first seats', () => {
-  assert.deepEqual(mistboardResults('1-0'), ['red-wins', 'white-wins']);
-  assert.deepEqual(mistboardResults('0-1'), ['black-wins']);
+test('a seat-keyed result filter spans every variant first and second seat', () => {
+  assert.deepEqual(mistboardResults('1-0'), ['red-wins', 'white-wins', 'east-wins']);
+  assert.deepEqual(mistboardResults('0-1'), ['black-wins', 'blue-wins', 'west-wins']);
   assert.deepEqual(mistboardResults('1/2-1/2'), ['draw']);
   assert.deepEqual(mistboardResults('*'), []);
   assert.deepEqual(mistboardResults(undefined), []);
+});
+
+// Xiangqi Mahjong stores east-wins/west-wins and seats east/west; Chinese
+// checkers stores blue-wins and seats red/blue. Both used to read as '*' and as
+// a nameless "Red vs Black" row.
+test('a played game result and seat names read every variant own seat ids', () => {
+  assert.equal(playedGameResult('red-wins'), '1-0');
+  assert.equal(playedGameResult('white-wins'), '1-0');
+  assert.equal(playedGameResult('east-wins'), '1-0');
+  assert.equal(playedGameResult('black-wins'), '0-1');
+  assert.equal(playedGameResult('blue-wins'), '0-1');
+  assert.equal(playedGameResult('west-wins'), '0-1');
+  assert.equal(playedGameResult('draw'), '1/2-1/2');
+  assert.equal(playedGameResult('something-new'), '*');
+  // Each result maps back to the filter that finds it.
+  for (const stored of [
+    'red-wins',
+    'white-wins',
+    'east-wins',
+    'black-wins',
+    'blue-wins',
+    'west-wins',
+    'draw',
+  ] as const) {
+    assert.ok(mistboardResults(playedGameResult(stored)).includes(stored), stored);
+  }
+
+  const seat = (color: GameParticipantColor, displayName: string): GameParticipant => ({
+    color,
+    displayName,
+    subjectType: 'user',
+    subjectId: null,
+    visibility: 'public',
+  });
+  const xmj = {
+    whiteName: null,
+    blackName: null,
+    participants: [seat('east', 'ann'), seat('west', 'Misty L3')],
+  };
+  assert.equal(seatName(xmj, 'white'), 'ann');
+  assert.equal(seatName(xmj, 'black'), 'Misty L3');
+  const checkers = {
+    whiteName: null,
+    blackName: null,
+    participants: [seat('red', 'bo'), seat('blue', 'cy')],
+  };
+  assert.equal(seatName(checkers, 'white'), 'bo');
+  assert.equal(seatName(checkers, 'black'), 'cy');
 });
 
 // The default floor hides games abandoned in the opening, which are most of

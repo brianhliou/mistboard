@@ -606,7 +606,7 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
   // The current games render as soon as they land; the seeks join the wall when
   // theirs does (usually first: it is the smaller read).
   void seeksRequest.then((list) => {
-    seeks = list;
+    seeks = list && gamesPageSeeks(list);
     if (isConnected() && lastResponse) render();
   });
   await refresh();
@@ -962,6 +962,13 @@ export function buildGamesSeekCard(
     href: null,
     status,
   });
+}
+
+// The host's standing seeks (the founder's pinned 3-day offers) belong to
+// /correspondence, which lists them under its own heading; /games shows only
+// the seeks players posted. Keyed on the server's flag, not a handle.
+export function gamesPageSeeks(list: CorrespondenceSeek[]): CorrespondenceSeek[] {
+  return list.filter((seek) => seek.isHostStanding !== true);
 }
 
 // null = the seek board is unavailable (correspondence disabled, or an error).
