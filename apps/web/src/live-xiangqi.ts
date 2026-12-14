@@ -250,6 +250,7 @@ const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, X
     window.addEventListener(xiangqiAppearanceChangedEvent, ctx.renderAll);
   },
   moveList: {
+    pieceIcons: 'xiangqi',
     rowClass: 'move-row xiangqi-move-row',
     cellPrefix: 'xiangqi-move-row',
     listClass: 'xiangqi-move-list',

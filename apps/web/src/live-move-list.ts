@@ -21,12 +21,17 @@ import {
   type MovePlayedEvent,
 } from './live-state.js';
 import { currentView } from './live-view.js';
+import { fillMoveLabel } from './move-piece-icons.js';
+import { movePieceNotationChangedEvent } from './move-piece-notation.js';
 import { isColor } from './web-utils.js';
 
 type MoveListRefs = Pick<LiveRefs, 'moveList' | 'replayControls' | 'replayMeta'>;
 
 let lastMoveListPlyCount: number | null = null;
 let lastMoveListWasLive: boolean | null = null;
+// The list last drawn, redrawn when the reader switches Symbols / Letters (#1425).
+let lastMoveListRefs: MoveListRefs | null = null;
+let pieceNotationListening = false;
 
 export function resetMoveListState(): void {
   lastMoveListPlyCount = null;
@@ -41,6 +46,13 @@ export function renderReplay(refs: MoveListRefs): void {
     control.onclick = () => handleReplayButtonClick(control.dataset.replay ?? '');
   }
 
+  lastMoveListRefs = refs;
+  if (!pieceNotationListening && typeof window !== 'undefined') {
+    pieceNotationListening = true;
+    window.addEventListener(movePieceNotationChangedEvent, () => {
+      if (lastMoveListRefs) renderReplay(lastMoveListRefs);
+    });
+  }
   refs.moveList.replaceChildren();
   const masked = shouldMaskMoveList();
   const entries = masked ? liveMoveListEntries() : revealedMoveListEntries();
@@ -224,7 +236,13 @@ function moveListCell(
 
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = moveLabel(entry, labelsByEventIndex);
+  // Figurines only on plain chess: a Fog list keeps its letters (#1425).
+  fillMoveLabel(
+    button,
+    moveLabel(entry, labelsByEventIndex),
+    liveState.state?.variant === 'chess' ? 'chess' : undefined,
+    color === 'white' ? 0 : 1,
+  );
   button.className = [color === 'white' ? 'white-ply' : 'black-ply', isActive ? 'active' : '']
     .filter(Boolean)
     .join(' ');

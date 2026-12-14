@@ -9,12 +9,12 @@ import type { FlairKey } from './flair.js';
 import type { GamePageCursor } from './game-page-cursor.js';
 import { PROVISIONAL_RD } from './glicko.js';
 import {
+  type AccountDisplayPreferences,
   type AccountLocale,
   type AccountPreferenceKey,
   type AccountRole,
   type DmPolicy,
   isUniqueViolation,
-  type PieceAnimationPreference,
   type ProfileVisibility,
   USER_COLUMNS,
   type UserAccount,
@@ -353,23 +353,25 @@ export async function updateUserPublicProfileDetails(
   return rows[0] ? userFromRow(rows[0]) : null;
 }
 
-export async function updateUserPieceAnimationPreference(
+/** Set one display preference key; the others in the JSON are kept. */
+export async function updateUserDisplayPreference<K extends keyof AccountDisplayPreferences>(
   userId: string,
-  pieceAnimation: PieceAnimationPreference,
+  key: K,
+  value: NonNullable<AccountDisplayPreferences[K]>,
   at: Date,
 ): Promise<UserAccount | null> {
   const { rows } = await getPool().query<UserRow>(
     `UPDATE users
      SET display_preferences = jsonb_set(
            display_preferences,
-           '{pieceAnimation}',
-           to_jsonb($2::text),
+           ARRAY[$2::text],
+           to_jsonb($3::text),
            true
          ),
-         updated_at = $3
+         updated_at = $4
      WHERE id = $1
      RETURNING ${USER_COLUMNS}`,
-    [userId, pieceAnimation, at],
+    [userId, key, value, at],
   );
   return rows[0] ? userFromRow(rows[0]) : null;
 }

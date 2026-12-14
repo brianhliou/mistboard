@@ -12,6 +12,11 @@ import {
   writeStoredJunglePieceSet,
   writeStoredJungleRankNumbers,
 } from './jungle-piece-set.js';
+import {
+  type MovePieceNotation,
+  readMovePieceNotation,
+  writeMovePieceNotation,
+} from './move-piece-notation.js';
 import { reorderPieceFamilySections } from './piece-family-order.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { readStoredSoundSet, type SoundSetId, storeSoundSet } from './sound-sets.js';
@@ -512,6 +517,19 @@ export function setPieceAnimationPreference(speed: PieceAnimationSpeed): void {
   }).catch(() => {});
 }
 
+/** The move-list Symbols / Letters switch (#1425): stored locally, saved to
+ *  the account when signed in, and open move lists relabel on its event. */
+export function setMovePieceNotationPreference(value: MovePieceNotation): void {
+  writeMovePieceNotation(value);
+  syncThemeControls();
+  if (!isLikelySignedIn()) return;
+  void fetch('/api/account/display-preferences', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pieceNotation: value }),
+  }).catch(() => {});
+}
+
 export function setXiangqiPieceSetPreference(pieceSet: XiangqiPieceSet): void {
   applyXiangqiPieceSet(pieceSet);
   writeStoredXiangqiPieceSet(pieceSet);
@@ -865,6 +883,14 @@ function syncThemeControls(): void {
     .querySelectorAll<HTMLButtonElement>('button[data-xq-notation-option]')
     .forEach((button) => {
       const isActive = button.dataset.xqNotationOption === notation;
+      button.setAttribute('aria-checked', String(isActive));
+      button.classList.toggle('selected', isActive);
+    });
+  const pieceNotation = readMovePieceNotation();
+  document
+    .querySelectorAll<HTMLButtonElement>('button[data-piece-notation-option]')
+    .forEach((button) => {
+      const isActive = button.dataset.pieceNotationOption === pieceNotation;
       button.setAttribute('aria-checked', String(isActive));
       button.classList.toggle('selected', isActive);
     });

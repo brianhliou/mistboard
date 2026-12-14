@@ -20,6 +20,7 @@
 import { type EmbedPov, hasOwnKey } from '@mistboard/game';
 import '../review/move-list.css';
 import { t } from '../i18n/catalog.js';
+import { movePieceFamilyForSpec } from '../move-piece-notation.js';
 import type { ReplayHandle } from '../replay.js';
 import { createMoveList, type MoveList, type MoveListEntry } from '../review/move-list.js';
 import { boardAspectForSpec } from '../watch-board-aspect.js';
@@ -833,14 +834,20 @@ export async function mountEmbedCard(
     annotateEntries(handle?.moveEntries?.() ?? [], annotations);
   const entries: MoveListEntry[] = sheetEntries();
   maxPly = handle.plyCount?.() ?? entries.length;
-  moveList = createMoveList(entries, handle.moveNumbering?.() ?? {});
+  moveList = createMoveList(entries, {
+    ...handle.moveNumbering?.(),
+    pieceIcons: movePieceFamilyForSpec(options.specId),
+  });
   if (handle.jumpToLine) moveList.bindLine(jumpLine);
   movesRoot.append(moveList.el);
   // The sheet is built from entries read once, so a change to what it shows (the
   // notation, or marks arriving) rebuilds it from fresh ones in place.
   const rebuildSheet = (): void => {
     if (!handle) return;
-    const fresh = createMoveList(sheetEntries(), handle.moveNumbering?.() ?? {});
+    const fresh = createMoveList(sheetEntries(), {
+      ...handle.moveNumbering?.(),
+      pieceIcons: movePieceFamilyForSpec(options.specId),
+    });
     if (handle.jumpToLine) fresh.bindLine(jumpLine);
     moveList?.el.replaceWith(fresh.el);
     moveList = fresh;

@@ -150,6 +150,8 @@ const xiangqiPresentation: TreePresentation<
   // creation; see xiangqi-tree-adapter.moveLabel).
   labelsEvent: xiangqiNotationChangedEvent,
   perspective: (flipped) => (flipped ? 'black' : 'red'),
+  movePieceIcons: 'xiangqi',
+
   // Review plays BOTH sides: the interactive seat is the side to move.
   seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),
   // Learn from your mistakes: the played mistake draws as a from→to arrow.

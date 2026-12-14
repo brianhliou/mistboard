@@ -377,6 +377,7 @@ export function mountXiangqiGamebook(root: HTMLElement, opts: XiangqiGamebookOpt
           ? 'b'
           : 'a',
       firstNumber: tree.root.truth.moveNumber,
+      pieceIcons: 'xiangqi',
     });
     // A record of the lesson so far, with no navigation into the solution.
     for (const cell of list.el.querySelectorAll<HTMLButtonElement>('button')) cell.disabled = true;

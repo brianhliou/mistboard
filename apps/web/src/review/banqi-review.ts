@@ -129,6 +129,7 @@ function makeBanqiPresentation(
     boardMaxPx: 560,
     phoneForkPicker: true,
     perspective: (flipped) => (flipped ? 'black' : 'red'),
+    movePieceIcons: 'banqi',
     // Review plays BOTH sides: the interactive seat is the side to move.
     seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),
     createBoard: (opts) => {

@@ -624,6 +624,61 @@
   opacity: 0.7;
 }
 
+/* Piece notation (#1425): its own heading under the notation styles. */
+.appearance-piece-notation {
+  border-top: 1px solid var(--site-border);
+}
+
+.appearance-subheading {
+  display: block;
+  padding: 10px 16px 4px;
+  color: var(--site-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A move list's piece letter drawn as the piece (#1425). Sized to the text and
+   sat on the baseline like a letter; the letter stays inside, clipped, so a
+   copied move still reads "Hc3". */
+.move-piece-icon {
+  display: inline-block;
+  position: relative;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 0.04em;
+  vertical-align: -0.2em;
+  line-height: 1;
+  align-self: center;
+}
+
+/* A disc carries a character or a drawing inside its ring, so it needs more
+   room than a chess figurine to read; 1.3em still fits a 26px move row. */
+.move-piece-icon-xiangqi,
+.move-piece-icon-banqi {
+  width: 1.3em;
+  height: 1.3em;
+  margin-right: 0.08em;
+  vertical-align: -0.3em;
+}
+
+.move-piece-icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.move-piece-letter {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .appearance-choice-option:only-child {
   border-radius: var(--menu-top-left-radius) var(--menu-top-right-radius)
     var(--menu-bottom-right-radius) var(--menu-bottom-left-radius);

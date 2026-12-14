@@ -100,6 +100,7 @@ const fortressPresentation: TreePresentation<
   // which is why /analysis/{variant} ignored every appearance change until 2026-08-27.
   appearanceEvent: xiangqiAppearanceChangedEvent,
   labelsEvent: xiangqiNotationChangedEvent,
+  movePieceIcons: 'xiangqi',
   boardCols: 7,
   perspective: (flipped) => (flipped ? 'black' : 'red'),
   seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),

@@ -15,6 +15,7 @@ import {
 } from './i18n/locale.js';
 import { initializeLiveInvites, setLiveInviteUser } from './live-invites.js';
 import { clearSeatTokenForRoom, liveState } from './live-state.js';
+import { adoptAccountMovePieceNotation } from './move-piece-notation.js';
 import {
   clearGuestNotificationBells,
   clearNotificationBells,
@@ -69,6 +70,8 @@ type AuthUser = {
   accountRole: 'player' | 'admin';
   locale: Locale | null;
   accountPreferences?: Partial<AccountPreferences>;
+  // Synced display settings; only the move-list Symbols switch is read here.
+  displayPreferences?: { pieceNotation?: 'letters' | 'symbols' };
   // Patron program: server-derived, present on /api/auth/me. Optional so older
   // cached payloads (pre-078) still parse.
   isPatron?: boolean;
@@ -504,6 +507,7 @@ async function loadCurrentUser(): Promise<AuthUser | null> {
     .then((user) => {
       applyResolvedAccountLocale(user);
       if (user) replaceAccountPreferences(user.accountPreferences);
+      if (user) adoptAccountMovePieceNotation(user.displayPreferences?.pieceNotation);
       cachedUser = user;
       setLiveInviteUser(user?.id ?? null);
       setResolvedSignedIn(user !== null);
