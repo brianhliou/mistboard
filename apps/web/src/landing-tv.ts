@@ -42,7 +42,7 @@ import { t } from './i18n/catalog.js';
 import type { PlayerTitle } from './player-titles.js';
 import { nameDecorationTarget } from './profile-link.js';
 import type { GameMeta, ReplayHandle } from './replay.js';
-import { renderWatchReplayFailure } from './replay-skeleton.js';
+import { renderWatchReplayFailure, renderWatchReplaySkeleton } from './replay-skeleton.js';
 import { mountShowcaseBoard } from './showcase-board.js';
 import type { ShowcaseEntry } from './showcase-cycler.js';
 import { showcaseRendererKindForSpec } from './showcase-dispatch.js';
@@ -63,6 +63,11 @@ export const LIVE_POLL_MAX_FAILURES = 3;
 // poll that featured another game mounted it at once, so the finishing move
 // and the result were never seen.
 export const LIVE_TV_FINISH_HOLD_MS = 5_000;
+// A board mount (renderer chunk import, postgame load, first paint) that has not
+// landed by now is abandoned. Every mount runs on one serial chain, so on
+// 2026-12-14 one chunk import stalled on a phone's cellular link held the chain
+// for good: every later live poll queued behind it and the skeleton never left.
+export const MOUNT_TIMEOUT_MS = 12_000;
 
 // A delayed air: `entry` goes on at `startMs` (when it ended) and stays on until
 // `endMs` (as long again as the game lasted).
@@ -237,6 +242,24 @@ export async function mountLandingTv(
     handleKind = null;
   };
 
+  // Bumped by every fresh mount and by a late landing (below): a mount that
+  // finishes under an older number painted a slot someone else now owns.
+  let mountEpoch = 0;
+
+  // A mount abandoned at MOUNT_TIMEOUT_MS that lands after all. It painted over
+  // the slot when it loaded, and its teardown empties it, so whatever the board
+  // was showing is gone: tear that down too, put the skeleton back, and forget
+  // the mode so the next poll's step mounts the channel's game again.
+  const onLateMount = (late: ReplayHandle): void => {
+    late.destroy();
+    if (destroyed) return;
+    mountEpoch += 1;
+    destroyHandle();
+    mode = null;
+    airing = null;
+    renderWatchReplaySkeleton(root);
+  };
+
   // Mount (or re-mount) the board for a game. Same renderer kind reloads in
   // place; a different kind tears down and re-mounts, pinning the panel height
   // so the page doesn't jump across the swap (cycler behavior, kept).
@@ -268,14 +291,16 @@ export async function mountLandingTv(
     // skeleton) so the mount never paints a frame of an empty, zero-height slot.
     const priorHeight = root.offsetHeight;
     destroyHandle();
+    const epoch = ++mountEpoch;
     if (priorHeight > 0) root.style.minHeight = `${priorHeight}px`;
     // The seat discs' dark ink is blue for the Jungle family (seat-disc-ink.css).
     // Re-stamped per mount, since one root shows every variant in turn.
     const inkFamily = seatInkFamily(entry.specId);
     if (inkFamily) root.dataset.seatInkFamily = inkFamily;
     else delete root.dataset.seatInkFamily;
+    let timer: number | null = null;
     try {
-      const next = await mountShowcaseBoard(root, entry.specId, entry.roomId, {
+      const mounting = mountShowcaseBoard(root, entry.specId, entry.roomId, {
         metadataByRoomId: options.metadataByRoomId,
         seatDiscs: true,
         reservesInSeats: true,
@@ -302,15 +327,43 @@ export async function mountLandingTv(
             }
           : {}),
       });
+      // A mount that never settles (a chunk import or postgame fetch stalled on a
+      // weak link) would hold the serial chain for good. Past MOUNT_TIMEOUT_MS it
+      // is abandoned: the step fails, the chain moves on, and the next poll's
+      // step tries again (a chunk that landed meanwhile is cached, so the retry
+      // is quick). If the abandoned mount lands after all, onLateMount drops it.
+      const next = await new Promise<ReplayHandle>((resolve, reject) => {
+        timer = window.setTimeout(() => {
+          timer = null;
+          mounting.then(onLateMount, () => undefined);
+          reject(new Error(`board mount timed out after ${MOUNT_TIMEOUT_MS} ms (${entry.roomId})`));
+        }, MOUNT_TIMEOUT_MS);
+        mounting.then(resolve, reject);
+      });
       if (destroyed) {
         next.destroy();
         return;
+      }
+      if (epoch !== mountEpoch) {
+        // A late landing wiped the slot while this mount ran: this board may be
+        // painted over or gone. Drop it; the next poll's step mounts afresh.
+        next.destroy();
+        renderWatchReplaySkeleton(root);
+        throw new Error(`board mount superseded by a late mount (${entry.roomId})`);
       }
       handle = next;
       handleKind = kind;
       handleLive = mountOptions.live;
       handleAutoplay = mountOptions.autoplay;
+    } catch (err) {
+      // The board this mount replaced is already torn down, so nothing is on
+      // it: forget the mode, or a sync would keep "frozen on this game" and
+      // never mount it again.
+      mode = null;
+      airing = null;
+      throw err;
     } finally {
+      if (timer !== null) window.clearTimeout(timer);
       root.style.minHeight = '';
     }
   };

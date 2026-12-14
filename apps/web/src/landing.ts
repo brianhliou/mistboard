@@ -583,8 +583,15 @@ function reloadOnPopState(): void {
   window.location.reload();
 }
 
+// A showcase fetch that has not answered by now is abandoned (the first paint
+// keeps the bundled pool, a refresh keeps the current one), so a request
+// stalled on a weak link cannot hold the pool for good.
+const SHOWCASE_FETCH_TIMEOUT_MS = 10_000;
+
 async function fetchShowcaseGames(): Promise<FeaturedGame[]> {
-  const resp = await fetch('/api/games/showcase');
+  const resp = await fetch('/api/games/showcase', {
+    signal: AbortSignal.timeout(SHOWCASE_FETCH_TIMEOUT_MS),
+  });
   if (!resp.ok) throw new Error(`failed to load showcase games: ${resp.status}`);
   const data = (await resp.json()) as { games: FeaturedGame[] };
   return data.games;

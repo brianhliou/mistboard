@@ -26,10 +26,18 @@ type MountRecord = {
 };
 
 const mounts: MountRecord[] = [];
+// When set, the next mount waits on it before it lands (a stalled chunk import or
+// postgame fetch); a promise that never settles is a mount that hangs for good.
+let nextMountGate: Promise<void> | null = null;
 
 vi.mock('./showcase-board.js', () => ({
   mountShowcaseBoard: vi.fn(
     async (_root: HTMLElement, specId: string, roomId: string, options: MountRecord['options']) => {
+      if (nextMountGate) {
+        const gate = nextMountGate;
+        nextMountGate = null;
+        await gate;
+      }
       const handle = {
         activeSampleId: () => roomId,
         destroy: vi.fn(),
@@ -52,6 +60,7 @@ import {
   LIVE_POLL_MAX_FAILURES,
   LIVE_POLL_TIMEOUT_MS,
   LIVE_TV_FINISH_HOLD_MS,
+  MOUNT_TIMEOUT_MS,
   mountLandingTv,
 } from './landing-tv.js';
 import type { ShowcaseEntry } from './showcase-cycler.js';
@@ -82,8 +91,9 @@ function liveFeatured(roomId: string, ply: number, withPayload = true): unknown 
 }
 
 async function flush(): Promise<void> {
-  // Let the poll fetch + the serialized mount chain settle.
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+  // Let the poll fetch + the serialized mount chain settle (each mount races its
+  // timeout, which costs a microtask hop of its own).
+  for (let i = 0; i < 16; i += 1) await Promise.resolve();
 }
 
 async function tick(): Promise<void> {
@@ -133,6 +143,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   mounts.length = 0;
   modes.length = 0;
+  nextMountGate = null;
   visibility = 'visible';
   Object.defineProperty(document, 'visibilityState', {
     configurable: true,
@@ -841,5 +852,60 @@ test('the homepage board never mounts a featured live game it may not show', asy
   featuredResponse = { featured: liveFeatured('liveXq', 4) };
   await tick();
   expect(lastMode()).toEqual({ roomId: 'liveXq', mode: 'live' });
+  tv.destroy();
+});
+
+// A board mount whose chunk import stalled on a phone link never settled, and
+// every later step (the live poll's mounts included) waited behind it, so the
+// skeleton stayed up until a reload (2026-12-14).
+test('a board mount that hangs times out, and a later live poll mounts the live game', async () => {
+  nextMountGate = new Promise<void>(() => undefined); // the boot mount never lands
+  const tv = await mountController([entryA]);
+  let settled = false;
+  void tv.firstBoard.then(() => {
+    settled = true;
+  });
+  await flush();
+  expect(mounts).toHaveLength(0);
+
+  featuredResponse = { featured: liveFeatured('liveGame', 3) };
+  await vi.advanceTimersByTimeAsync(MOUNT_TIMEOUT_MS);
+  await flush();
+  await tick();
+  expect(settled).toBe(true);
+  const live = mounts.find((mount) => mount.roomId === 'liveGame');
+  expect(live?.options.live).toBe(true);
+  expect(lastMode()).toEqual({ mode: 'live', roomId: 'liveGame' });
+  tv.destroy();
+});
+
+test('a mount that lands after its timeout is destroyed, and the board mounts again', async () => {
+  let land: () => void = () => undefined;
+  nextMountGate = new Promise<void>((resolve) => {
+    land = resolve;
+  });
+  const tv = await mountController([entryA]);
+  await flush();
+  await vi.advanceTimersByTimeAsync(MOUNT_TIMEOUT_MS);
+  await flush();
+  await tick();
+  // The retry put the game on the board.
+  expect(mounts).toHaveLength(1);
+  const retry = mounts[0]!;
+  expect(lastMode()).toEqual({ mode: 'frozen', roomId: 'gameA' });
+
+  // The stalled mount lands: it is torn down, never kept beside the retry.
+  land();
+  await flush();
+  expect(mounts).toHaveLength(2);
+  expect(mounts[1]!.handle.destroy).toHaveBeenCalled();
+
+  // Its paint and teardown wiped the slot, so the next poll mounts the game again,
+  // and exactly one board is left standing.
+  await tick();
+  expect(mounts).toHaveLength(3);
+  expect(retry.handle.destroy).toHaveBeenCalled();
+  expect(mounts.filter((mount) => mount.handle.destroy.mock.calls.length === 0)).toHaveLength(1);
+  expect(lastMode()).toEqual({ mode: 'frozen', roomId: 'gameA' });
   tv.destroy();
 });
