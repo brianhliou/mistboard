@@ -262,7 +262,7 @@ const inboxHandle = inboxMatch?.[1] ? decodeURIComponent(inboxMatch[1]) : null;
 // The Friends page (/following): the signed-in viewer's followed players.
 // Signed-in-only; the page itself renders a sign-in prompt for anonymous
 // visitors. Deliberately not in the sitemap (a private, self-only surface).
-const wantsFollowing = path === '/following' || page === 'following';
+const wantsFollowing = path === '/following' || path === '/friends' || page === 'following';
 // The bell's full history (/notifications): self-only like /following, with a
 // sign-in notice for anonymous visitors and never in the sitemap.
 const wantsNotifications = path === '/notifications';

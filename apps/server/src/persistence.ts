@@ -277,6 +277,18 @@ export {
   unwatchForumTopic,
   watchForumTopic,
 } from './persistence-forum-watches.js';
+export type {
+  FriendYourMoveGame,
+  HeadToHeadRecord,
+  RecentUnfollowedOpponent,
+} from './persistence-friends.js';
+export {
+  headToHeadRecords,
+  linkableFlairs,
+  listFriendCorrespondenceYourMove,
+  listRecentUnfollowedOpponents,
+  RECENT_OPPONENT_DAYS,
+} from './persistence-friends.js';
 export type { StoredPlyEval } from './persistence-game-analysis.js';
 export {
   deleteGameAnalysisProgress,

@@ -553,6 +553,7 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/inbox',
   '/inbox/abc123',
   '/following',
+  '/friends',
   '/notifications',
   '/correspondence',
   '/zh-hans/correspondence',
@@ -659,6 +660,7 @@ test('every room page is noindexed; the room-adjacent public pages are not', () 
 test('isNoindexRoute ignores a trailing slash', () => {
   assert.equal(isNoindexRoute('/account/'), true);
   assert.equal(isNoindexRoute('/following/'), true);
+  assert.equal(isNoindexRoute('/friends'), true);
   assert.equal(isNoindexRoute('/forum/reports/'), true);
 });
 

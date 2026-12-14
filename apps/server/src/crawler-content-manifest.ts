@@ -131,6 +131,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/following',
   },
   {
+    routeId: '/friends',
+    path: '/friends',
+  },
+  {
     routeId: '/notifications',
     path: '/notifications',
   },

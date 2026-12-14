@@ -13,10 +13,16 @@ import {
 
 type FakeClient = { id: string; userId?: string; seat: string };
 
-function legacyRoom(clients: FakeClient[], opts: { status?: string; paused?: boolean } = {}) {
+function legacyRoom(
+  clients: FakeClient[],
+  opts: { status?: string; paused?: boolean; timeControl?: Record<string, number> } = {},
+) {
   return {
     mode: 'pvp',
+    gameSpecId: 'dark-chess',
+    ...(opts.timeControl ? { timeControl: opts.timeControl } : {}),
     projection: {
+      variant: 'dark-chess',
       state: { status: { type: opts.status ?? 'playing' } },
       ...(opts.paused ? { paused: true } : {}),
     },
@@ -86,6 +92,34 @@ test('a player in a paused room and a live one is linked to the live one', () =>
   assert.equal(stats.playingRoomByUserId.get('u_alice'), 'room-live');
 });
 
+test('a linked room carries its variant and time control, and nothing else', () => {
+  enabledRooms.clear();
+  disabledRooms.clear();
+  enabledRooms.set('ffon_tc', {
+    projection: {
+      state: { status: { type: 'playing' } },
+      timeControl: { initialMs: 300_000, incrementMs: 3_000, secret: 1 },
+    },
+    clients: new Set([{ id: 'c9', userId: 'u_tenant', seat: 'red' }]),
+  } as unknown as TenantManagedRoom);
+  const stats = collectLiveRoomStats(
+    context({
+      'room-tc': legacyRoom([{ id: 'c1', userId: 'u_alice', seat: 'white' }], {
+        timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+      }),
+    }),
+  );
+  assert.deepEqual(stats.linkedRoomGames.get('room-tc'), {
+    gameSpecId: 'dark-chess',
+    timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+  });
+  assert.deepEqual(stats.linkedRoomGames.get('ffon_tc'), {
+    gameSpecId: 'xiangqi',
+    timeControl: { initialMs: 300_000, incrementMs: 3_000 },
+  });
+  enabledRooms.clear();
+});
+
 test('a tenant room is linked only while its tenant is enabled', () => {
   enabledRooms.clear();
   disabledRooms.clear();
@@ -143,15 +177,29 @@ test('online-following rows carry only the listed fields, and a room only when p
         ['u_amy', 'room/with space'],
         ['u_zed', 'room-old'],
       ]),
+      linkedRoomGames: new Map([
+        [
+          'room/with space',
+          { gameSpecId: 'xiangqi', timeControl: { initialMs: 1, incrementMs: 2 } },
+        ],
+        ['room-old', { gameSpecId: 'jieqi', timeControl: null }],
+      ]),
     },
     new Map([['u_amy', rating]]),
+    {
+      records: new Map([['u_amy', { wins: 3, draws: 1, losses: 2, lastGameAt: new Date(0) }]]),
+      flairs: new Map([['u_amy', 'variant-xiangqi']]),
+    },
   );
   for (const row of rows) {
     assert.deepEqual(Object.keys(row).sort(), [
       'displayName',
+      'flair',
+      'game',
       'handle',
       'playing',
       'rating',
+      'record',
       'roomUrl',
       'title',
     ]);
@@ -160,11 +208,17 @@ test('online-following rows carry only the listed fields, and a room only when p
     handle: 'amy',
     displayName: 'AMY',
     title: null,
+    flair: 'variant-xiangqi',
     rating,
+    record: { wins: 3, draws: 1, losses: 2 },
     playing: true,
     roomUrl: '/room/room%2Fwith%20space',
+    game: { gameSpecId: 'xiangqi', timeControl: { initialMs: 1, incrementMs: 2 } },
   });
   assert.equal(rows[1]?.playing, false);
   assert.equal(rows[1]?.roomUrl, null);
+  assert.equal(rows[1]?.game, null, 'no game without a room link');
   assert.equal(rows[1]?.rating, null);
+  assert.equal(rows[1]?.record, null);
+  assert.equal(rows[1]?.flair, null);
 });

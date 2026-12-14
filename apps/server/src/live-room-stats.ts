@@ -48,8 +48,17 @@ export interface LiveRoomStats {
   // link never lands on a closed surface. The id only: what a spectator then sees is the room's own
   // public view (roomViewPolicy), so no game state rides on this map.
   playingRoomByUserId: Map<string, string>;
+  // What each room in playingRoomByUserId is: its game spec id and time
+  // control, for the friends menu's "playing Xiangqi 5+3" line. Both are on
+  // the room's public page already; nothing about the position.
+  linkedRoomGames: Map<string, LinkedRoomGame>;
   anonymousOnline: number;
 }
+
+export type LinkedRoomGame = {
+  gameSpecId: string;
+  timeControl: { initialMs: number; incrementMs: number; daysPerMove?: number } | null;
+};
 
 // One pass over every live room (legacy dark-chess map + all variant-tenant
 // maps) collecting the connection facts the presence surfaces need.
@@ -63,14 +72,18 @@ export function collectLiveRoomStats(
   // Users whose linked room above is genuinely in play; a later in-play room
   // never displaces one of these, and an idle one never displaces anything.
   const linkedInPlay = new Set<string>();
-  const linkRoom = (userId: string, roomId: string, inPlay: boolean) => {
+  const linkedRoomGames = new Map<string, LinkedRoomGame>();
+  const linkRoom = (userId: string, roomId: string, inPlay: boolean, game: LinkedRoomGame) => {
     if (linkedInPlay.has(userId)) return;
     if (inPlay) {
       playingRoomByUserId.set(userId, roomId);
       linkedInPlay.add(userId);
     } else if (!playingRoomByUserId.has(userId)) {
       playingRoomByUserId.set(userId, roomId);
+    } else {
+      return;
     }
+    linkedRoomGames.set(roomId, game);
   };
   const playingRoomIds = new Set<string>();
   const playingBySpec: Record<string, number> = {};
@@ -102,7 +115,12 @@ export function collectLiveRoomStats(
       if (client.seat !== 'spectator') seatedHuman = true;
       if (roomPlaying && client.userId && client.seat !== 'spectator') {
         playingUserIds.add(client.userId);
-        if (discoverable) linkRoom(client.userId, roomId, inPlay);
+        if (discoverable) {
+          linkRoom(client.userId, roomId, inPlay, {
+            gameSpecId: room.gameSpecId ?? room.projection.variant,
+            timeControl: linkedTimeControl(room.timeControl),
+          });
+        }
       }
     }
     if (inPlay && seatedHuman && discoverable) countSpec(room.projection.variant);
@@ -136,7 +154,12 @@ export function collectLiveRoomStats(
           onlineIdentities.add(`u:${client.userId}`);
           if (roomPlaying && client.seat && client.seat !== 'spectator') {
             playingUserIds.add(client.userId);
-            if (linkable && discoverable) linkRoom(client.userId, roomId, inPlay);
+            if (linkable && discoverable) {
+              linkRoom(client.userId, roomId, inPlay, {
+                gameSpecId: tenant.gameSpecId,
+                timeControl: linkedTimeControl(room.projection?.timeControl),
+              });
+            }
           }
         } else if (client.id) {
           onlineIdentities.add(`c:${client.id}`);
@@ -160,6 +183,18 @@ export function collectLiveRoomStats(
     onlineIdentities,
     playingUserIds,
     playingRoomByUserId,
+    linkedRoomGames,
     anonymousOnline,
+  };
+}
+
+function linkedTimeControl(
+  timeControl: { initialMs: number; incrementMs: number; daysPerMove?: number } | null | undefined,
+): LinkedRoomGame['timeControl'] {
+  if (!timeControl) return null;
+  return {
+    initialMs: timeControl.initialMs,
+    incrementMs: timeControl.incrementMs,
+    ...(timeControl.daysPerMove != null ? { daysPerMove: timeControl.daysPerMove } : {}),
   };
 }
