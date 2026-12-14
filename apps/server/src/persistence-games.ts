@@ -1379,6 +1379,14 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
         OR EXISTS (
           SELECT 1 FROM game_participants gp
           WHERE gp.game_id = games.room_id AND gp.display_name ILIKE ${bind(like)}
+        )
+        -- A handle names one account exactly, whatever its display name reads
+        -- ("brianhliou" is "Brian H. Liou"), so a profile's history link finds it.
+        OR EXISTS (
+          SELECT 1 FROM game_participants gp
+          JOIN users u ON u.id = gp.subject_id
+          WHERE gp.game_id = games.room_id AND gp.subject_type = 'user'
+            AND lower(u.handle) = lower(${bind(filters.player)})
         ))`,
     );
   }

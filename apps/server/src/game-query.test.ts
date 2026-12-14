@@ -129,3 +129,12 @@ test('parseGameQueryFilters carries through valid filters', () => {
 test('parseGameQueryFilters accepts the Chinese checkers blue-wins result', () => {
   assert.deepEqual(parse('result=blue-wins'), { value: { result: 'blue-wins' } });
 });
+
+test('buildGameQueryWhere matches a player by display name or exactly by account handle', () => {
+  const { clause, values } = buildGameQueryWhere({ player: 'brianhliou' });
+  assert.match(clause, /gp\.display_name ILIKE \$3/);
+  assert.match(clause, /JOIN users u ON u\.id = gp\.subject_id/);
+  assert.match(clause, /gp\.subject_type = 'user'/);
+  assert.match(clause, /lower\(u\.handle\) = lower\(\$4\)/);
+  assert.deepEqual(values, ['%brianhliou%', '%brianhliou%', '%brianhliou%', 'brianhliou']);
+});
