@@ -230,7 +230,7 @@
 
 .xq-live-line {
   stroke: var(--xq-live-ink, #5a3a14);
-  stroke-width: 1.2;
+  stroke-width: var(--xq-line-weight, 1.55);
 }
 
 .xq-live-cell--light {
@@ -265,9 +265,10 @@
   fill: var(--xq-live-palace-band, rgba(255, 255, 255, 0));
 }
 
+/* The diagonals weigh what the grid does (xiangqi-board-surface.css). */
 .xq-live-palace line {
   stroke: var(--xq-live-ink, #5a3a14);
-  stroke-width: 1.2;
+  stroke-width: var(--xq-line-weight, 1.55);
 }
 
 .xq-live-fog-mask {
