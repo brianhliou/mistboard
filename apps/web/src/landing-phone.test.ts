@@ -5,19 +5,20 @@ import { fallbackPlayableEngines } from './landing-play.js';
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 
-// The phone home ends after the two article strips: live event banners and the chat
-// room, then the footer. Everything else is never built there, so it never
-// fetches (mobile pass #576).
+// The phone home builds its own small set (mobile pass #576, #1437): the TV,
+// Play, the tiles, its own puzzle and forum boxes, News, the article strips,
+// the chat room and the mission. The desktop-only widgets are never built
+// there, so they never fetch.
 beforeAll(() => loadLandingContent());
 
 describe('phone home widget set', () => {
-  // Endpoints owned by widgets the phone home leaves out.
+  // Endpoints owned by widgets the phone home leaves out. The day's puzzle and
+  // the forum topics are fetched on a phone too, by its own boxes (#1437).
   const DESKTOP_ONLY_FETCHES = [
-    '/api/puzzles/daily', // puzzle of the day
-    '/api/forum/topics', // active forum topics
     '/api/studies/public', // latest studies
     '/api/xiangqi/broadcasts', // event banners
   ];
+  const SHARED_FETCHES = ['/api/puzzles/daily', '/api/forum/topics'];
   const DESKTOP_ONLY_SELECTORS = [
     '.landing-lobby-panel',
     '.landing-event-banners',
@@ -99,17 +100,15 @@ describe('phone home widget set', () => {
     expect(stage.el.querySelector('.landing-chat-column .landing-chat-mount')).not.toBeNull();
     expect(stage.el.querySelector(':scope > .landing-demo + *')).not.toBeNull();
     // The h1 tagline stays in the DOM (search, screen readers) though the phone
-    // hides it; the mission sits above News, with a link to /about
-    // (2026-11-08). The footer still closes the page.
+    // hides it; the mission closes the phone home, just above the footer,
+    // with a link to /about (#1437).
     expect(stage.el.querySelector('.landing-play-intro .landing-about h1')?.textContent).toBe(
       'Bringing people together across cultures through Chinese chess.',
     );
     expect(
       stage.el.querySelector('.landing-play-intro > .landing-about-more')?.getAttribute('href'),
     ).toBe('/about');
-    const mission = stage.el.querySelector(
-      '.landing-phone-mission + .landing-news-column',
-    )?.previousElementSibling;
+    const mission = stage.el.querySelector('.landing-demo > .landing-phone-mission');
     expect(mission?.querySelector('.landing-phone-mission-text')?.textContent).toBe(
       "Bring people together across cultures through Chinese chess and the world's classic strategy games.",
     );
@@ -166,9 +165,17 @@ describe('phone home widget set', () => {
     for (const selector of DESKTOP_ONLY_SELECTORS) {
       expect(stage.el.querySelector(selector), selector).not.toBeNull();
     }
+    // The phone's own boxes are never built on desktop.
+    for (const selector of [
+      '.landing-phone-play-again',
+      '.landing-phone-puzzle',
+      '.landing-phone-forum',
+    ]) {
+      expect(stage.el.querySelector(selector), selector).toBeNull();
+    }
     expect(stage.el.querySelector('.landing-chat-column .landing-chat-mount')).not.toBeNull();
     await vi.waitFor(() => {
-      for (const url of DESKTOP_ONLY_FETCHES) {
+      for (const url of [...DESKTOP_ONLY_FETCHES, ...SHARED_FETCHES]) {
         expect(
           fetchedUrls().some((fetched) => fetched.startsWith(url)),
           url,
@@ -217,33 +224,29 @@ describe('phone home TV strip', () => {
 });
 
 describe('phone home shortcut tiles', () => {
-  it('links the six destinations in order, each with an icon', () => {
+  // One row (#1437): Puzzles, Forum and Watch have their own boxes and the TV.
+  it('links the three destinations in order, each with an icon', () => {
     const nav = buildLandingPhoneTiles('en');
     expect(nav.tagName).toBe('NAV');
     expect(nav.getAttribute('aria-label')).toBe('More on Mistboard');
     const tiles = [...nav.querySelectorAll<HTMLAnchorElement>('a.landing-phone-tile')];
     expect(tiles.map((tile) => [tile.textContent, tile.getAttribute('href')])).toEqual([
-      ['Puzzles', '/puzzles'],
       ['Rules', '/rules'],
       ['Study', '/study'],
       ['Analysis', '/analysis/xiangqi'],
-      ['Forum', '/forum'],
-      ['Watch', '/watch'],
     ]);
     expect(
       tiles.map((tile) =>
         tile.querySelector('svg.landing-phone-tile-art')?.getAttribute('data-art'),
       ),
-    ).toEqual(['puzzles', 'rules', 'study', 'analysis', 'forum', 'watch']);
+    ).toEqual(['rules', 'study', 'analysis']);
   });
 
   it('localizes labels and hrefs', () => {
     const nav = buildLandingPhoneTiles('zh-Hans');
     const tiles = [...nav.querySelectorAll<HTMLAnchorElement>('a.landing-phone-tile')];
-    expect(tiles[0]?.textContent).toBe('题目');
-    expect(tiles[3]?.textContent).toBe('分析');
-    // Rules is a localized content path; Puzzles is not, so it stays unprefixed.
-    expect(tiles[1]?.getAttribute('href')).toBe('/zh-hans/rules');
-    expect(tiles[0]?.getAttribute('href')).toBe('/puzzles');
+    expect(tiles[2]?.textContent).toBe('分析');
+    expect(tiles[0]?.getAttribute('href')).toBe('/zh-hans/rules');
+    expect(tiles[1]?.getAttribute('href')).toBe('/zh-hans/study');
   });
 });

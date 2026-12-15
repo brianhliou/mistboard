@@ -13,7 +13,7 @@ import { renderXiangqiBoardSvg } from './xiangqi-board.js';
 // Fortress daily still sitting in a visitor's cache reads as a miss here.
 const HOME_PUZZLE_VARIANTS: readonly string[] = [XIANGQI_SPEC_ID];
 
-type HomeDailyPuzzle = {
+export type HomeDailyPuzzle = {
   daily: {
     day: string;
     persisted: boolean;
