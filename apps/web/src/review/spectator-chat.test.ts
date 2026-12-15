@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setResolvedSignedIn } from '../signed-in-state.js';
 import { announceLiveRoomSeat, buildLiveRoomChat, buildSpectatorChat } from './spectator-chat.js';
@@ -439,5 +440,16 @@ describe('player chat polling authentication', () => {
     expect(panel.textContent).not.toContain('private message');
     expect(panel.querySelector('form')).toBeNull();
     expect(playerRequests(fetchSpy)).toHaveLength(1);
+  });
+});
+
+describe('spectator chat decorated handle layout (#1238)', () => {
+  it('lays a decorated handle out in a row so the flair survives the ellipsis', () => {
+    // The handle is capped at 42% and ellipsizes; as plain inline text a long
+    // titled name cut the flair off ("XGM chat-poster-6...").
+    const css = readFileSync('src/review/spectator-chat.css', 'utf8');
+    const at = css.indexOf('.review-spectator-chat__handle.player-name--decorated {');
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(at, css.indexOf('}', at))).toContain('display: inline-flex;');
   });
 });
