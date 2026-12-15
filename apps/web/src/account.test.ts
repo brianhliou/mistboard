@@ -1647,6 +1647,52 @@ describe('account page auth flow', () => {
     }
   });
 
+  it('offers the launched variants in shelf order and no retired one (#1334)', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    await mountFlairPicker(null);
+    const offered = Array.from(
+      flairPanel('variants')?.querySelectorAll<HTMLInputElement>('input[name="flair"]') ?? [],
+    ).map((input) => input.value);
+    const { flairPickerGroups, flairOfferedInPicker } = await import('./flair.js');
+    const variantKeys = flairPickerGroups('en')
+      .filter((group) => offered.some((key) => group.keys.includes(key as never)))
+      .flatMap((group) => group.keys);
+    // The offered row is the allowlist's own order (canonicalVariantOrderIndex)
+    // minus what the picker withholds.
+    expect(offered).toEqual(variantKeys.filter((key) => flairOfferedInPicker(key)));
+    for (const key of [
+      'variant-ffq-banqi',
+      'variant-three-kingdoms-banqi',
+      'variant-xiangqi-mahjong',
+    ]) {
+      expect(offered, key).toContain(key);
+    }
+    expect(offered.indexOf('variant-xiangqi')).toBeLessThan(offered.indexOf('variant-ffq-banqi'));
+    for (const key of ['variant-atomic-xiangqi', 'variant-fortress-xiangqi']) {
+      expect(offered, key).not.toContain(key);
+    }
+  });
+
+  it('keeps a stored retired variant flair selected, and submits it unchanged (#1334)', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    const requests: { flair?: unknown }[] = [];
+    await mountFlairPicker('variant-atomic-xiangqi', requests);
+    expect(selectedFlairTab()).toBe('variants');
+    const atomic = document.querySelector<HTMLInputElement>(
+      'input[name="flair"][value="variant-atomic-xiangqi"]',
+    );
+    expect(atomic?.checked).toBe(true);
+    // The other retired variant is still withheld.
+    expect(
+      document.querySelector('input[name="flair"][value="variant-fortress-xiangqi"]'),
+    ).toBeNull();
+    document
+      .querySelector<HTMLFormElement>('.account-public-profile-form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushDom();
+    expect(requests.map((request) => request.flair)).toEqual(['variant-atomic-xiangqi']);
+  });
+
   it('moves between tabs with the arrow, Home and End keys', async () => {
     window.history.replaceState(null, '', '/account/settings');
     await mountFlairPicker(null);

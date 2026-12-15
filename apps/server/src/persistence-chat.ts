@@ -5,7 +5,10 @@
 // Hiding is soft (hidden_at) so a timeout can strike a user's lines while the
 // rows stay auditable.
 
+import type { FlairKey } from './flair.js';
+import { linkableIdentitySql } from './persistence-correspondence-seeks.js';
 import { getPool } from './persistence-db.js';
+import type { PlayerTitle } from './persistence-titles.js';
 
 export const CHAT_LINE_MAX = 140;
 export const CHAT_ROOM_LOBBY = 'lobby';
@@ -15,6 +18,10 @@ export const CHAT_REPORT_REASON_MAX = 240;
 export type ChatLineRecord = {
   id: string;
   authorHandle: string | null;
+  // The author's title and flair, gated like a profile link
+  // (linkableIdentitySql): null for a private or closed account (#1238).
+  authorTitle: PlayerTitle | null;
+  authorFlair: FlairKey | null;
   bodyText: string;
   createdAt: Date;
 };
@@ -38,10 +45,15 @@ export async function listChatLines(room: string, limit: number): Promise<ChatLi
   const { rows } = await getPool().query<{
     id: string;
     handle: string | null;
+    title: PlayerTitle | null;
+    flair: FlairKey | null;
     body_text: string;
     created_at: Date;
   }>(
-    `SELECT chat_lines.id, users.handle, chat_lines.body_text, chat_lines.created_at
+    `SELECT chat_lines.id, users.handle,
+            ${linkableIdentitySql('users', 'title')} AS title,
+            ${linkableIdentitySql('users', 'flair')} AS flair,
+            chat_lines.body_text, chat_lines.created_at
      FROM chat_lines
      LEFT JOIN users ON users.id = chat_lines.author_account_id
      WHERE chat_lines.room = $1 AND chat_lines.hidden_at IS NULL
@@ -53,6 +65,8 @@ export async function listChatLines(room: string, limit: number): Promise<ChatLi
     .map((row) => ({
       id: row.id,
       authorHandle: row.handle,
+      authorTitle: row.title ?? null,
+      authorFlair: row.flair ?? null,
       bodyText: row.body_text,
       createdAt: row.created_at,
     }))

@@ -607,6 +607,21 @@ a.forum-post-author-name:focus-visible {
   text-decoration: underline;
 }
 
+/* A titled author reads "XGM Alice" wherever the forum names one (posts,
+   topic and category rows, search, reports): the badge a touch smaller than
+   the name with a gap, as in title-badge.css's rows of people. Every class
+   forum.ts passes to authorProfileLink is listed (forum.test.ts checks). */
+a:is(
+  .forum-post-author-name,
+  .forum-topic-author,
+  .forum-category-latest-author,
+  .forum-search-author,
+  .forum-report-author
+) > .title-badge {
+  font-size: 0.85em;
+  margin-right: 5px;
+}
+
 .forum-post-author-handle {
   color: var(--site-muted);
   font-size: 12px;

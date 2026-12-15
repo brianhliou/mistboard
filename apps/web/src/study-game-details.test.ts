@@ -72,6 +72,20 @@ describe('study owner in the About tab', () => {
     expect(el?.querySelector('a')?.getAttribute('href')).toBe('/@/mistboard');
   });
 
+  it('badges a titled owner before the name and flairs it after; a bare owner keeps its DOM (#1238)', () => {
+    const el = studyOwnerByline({
+      owner: { handle: 'master', displayName: 'Master', title: 'xgm', flair: 'zodiac-tiger' },
+    });
+    const link = el?.querySelector('a');
+    expect(link?.firstElementChild?.classList.contains('title-badge')).toBe(true);
+    expect(link?.querySelector('.player-name-text')?.textContent).toBe('Master');
+    expect(link?.lastElementChild?.classList.contains('flair')).toBe(true);
+    const plain = studyOwnerByline({
+      owner: { handle: 'mistboard', displayName: 'Mistboard', title: null, flair: null },
+    });
+    expect(plain?.querySelector('a')?.innerHTML).toBe('Mistboard');
+  });
+
   it('falls back to the handle, and renders nothing without an owner', () => {
     const el = studyOwnerByline({ owner: { handle: 'a b', displayName: '' } });
     expect(el?.textContent).toBe('Study by @a b');

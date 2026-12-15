@@ -191,6 +191,10 @@ function studyView(study: persistence.StudyRecord, isOwner: boolean) {
           owner: {
             handle: study.ownerHandle,
             displayName: study.ownerDisplayName ?? study.ownerHandle,
+            // Gated like the profile link (#1238): null for a private or closed
+            // account, and for an owner with none.
+            title: study.ownerTitle ?? null,
+            flair: study.ownerFlair ?? null,
           },
         }
       : {}),
@@ -216,7 +220,12 @@ function publicStudyView(study: persistence.PublicStudySummary) {
     chapterNames: study.chapterNames,
     // Chapter 1's board for the card thumbnail; null when there is none to draw.
     previewBoard: study.previewBoard,
-    owner: { handle: study.ownerHandle, displayName: study.ownerDisplayName },
+    owner: {
+      handle: study.ownerHandle,
+      displayName: study.ownerDisplayName,
+      title: study.ownerTitle ?? null,
+      flair: study.ownerFlair ?? null,
+    },
     likeCount: study.likeCount,
   };
 }

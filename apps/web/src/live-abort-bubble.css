@@ -2,13 +2,14 @@
    the board stage, so nothing around the board moves when it shows or goes,
    and it never takes a tap. Dark glass with light text like the banqi chase
    bubble (live-banqi-chase-bubble.css): the board keeps its own colours in
-   both site themes, so the bubble does too. No caret: it points at no square,
-   it sits on the middle of the board (the river at game start). */
+   both site themes, so the bubble does too. No caret: it points at no square.
+   It sits at the board's top edge, never on the middle, where the first move
+   goes on a Gomoku or Go board (#1334); live-abort-bubble.ts places it. */
 .abort-bubble {
   position: absolute;
   left: 50%;
-  top: 50%;
-  translate: -50% -50%;
+  top: 6px;
+  translate: -50% 0;
   z-index: 16;
   box-sizing: border-box;
   width: max-content;

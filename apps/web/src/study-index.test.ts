@@ -324,6 +324,87 @@ describe('study index card chapter previews', () => {
   });
 });
 
+describe('study index owner names (#1238)', () => {
+  const study = (id: string, owner: Record<string, unknown>) => ({
+    id,
+    name: `Study ${id}`,
+    description: '',
+    visibility: 'public',
+    chapterCount: 1,
+    chapterNames: ['One'],
+    updatedAt: '2026-07-23T12:00:00.000Z',
+    createdAt: '2026-07-23T12:00:00.000Z',
+    owner,
+    likeCount: 2,
+  });
+
+  async function mountCards(): Promise<HTMLElement[]> {
+    window.history.replaceState({}, '', '/study?tab=recommended');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          studies: [
+            study('titled', {
+              handle: 'master',
+              displayName: 'Master',
+              title: 'xgm',
+              flair: 'zodiac-tiger',
+            }),
+            study('plain', { handle: 'plain', displayName: 'Plain', title: null, flair: null }),
+          ],
+        }),
+      ),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountStudyIndex(root);
+    await vi.waitFor(() => expect(root.querySelectorAll('.study-index__meta')).toHaveLength(2));
+    return [...root.querySelectorAll<HTMLElement>('.study-index__meta')];
+  }
+
+  it('badges a titled owner before the name and flairs it after; a bare owner keeps its text', async () => {
+    const [titled, plain] = await mountCards();
+    const owner = titled?.querySelector('.study-index__owner');
+    expect(owner?.firstElementChild?.classList.contains('title-badge')).toBe(true);
+    expect(owner?.querySelector('.player-name-text')?.textContent).toBe('Master');
+    expect(owner?.lastElementChild?.classList.contains('flair')).toBe(true);
+    // Never a link inside the card's own link.
+    expect(owner?.closest('a')?.querySelector('a')).toBeNull();
+    expect(titled?.textContent).toMatch(/^♥ 2 · XGMMaster · /);
+    // No title, no flair: the plain text line it always was.
+    expect(plain?.childNodes).toHaveLength(1);
+    expect(plain?.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(plain?.textContent).toMatch(/^♥ 2 · Plain · /);
+  });
+
+  it('keeps the title and drops the flair when the viewer turns player flair off', async () => {
+    const values = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return values.size;
+        },
+        clear: () => values.clear(),
+        getItem: (key: string) => values.get(key) ?? null,
+        key: (index: number) => Array.from(values.keys())[index] ?? null,
+        removeItem: (key: string) => values.delete(key),
+        setItem: (key: string, value: string) => values.set(key, value),
+      } satisfies Storage,
+    });
+    try {
+      const { writeDisplayPreference } = await import('./display-preferences.js');
+      writeDisplayPreference('playerFlairs', false);
+      const [titled] = await mountCards();
+      expect(titled?.querySelector('.title-badge')?.textContent).toBe('XGM');
+      expect(titled?.querySelector('.flair')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, 'localStorage');
+    }
+  });
+});
+
 // The rail used to be plain links, so every tab was a full page load that put up
 // the "Loading studies" notice until the list arrived: on a slow connection a
 // flash per click. It now stays on the page.

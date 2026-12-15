@@ -7,7 +7,10 @@
 
 import { randomBytes } from 'node:crypto';
 import { ADMIN_ONLY_STUDY_SPEC_IDS, FLAG_GATED_STUDY_SPEC_IDS } from '@mistboard/game';
+import type { FlairKey } from './flair.js';
+import { linkableIdentitySql } from './persistence-correspondence-seeks.js';
 import { getPool, isInitialized } from './persistence-db.js';
+import type { PlayerTitle } from './persistence-titles.js';
 import {
   STUDY_PREVIEW_PLIES,
   type StudyPreviewBoard,
@@ -66,6 +69,10 @@ export type StudyRecord = {
    *  export can credit the author); the owner's own listing does not need it. */
   ownerHandle?: string;
   ownerDisplayName?: string;
+  /** The owner's title and flair, only where `ownerHandle` is, and only for an
+   *  open, non-private account (linkableIdentitySql, #1238). */
+  ownerTitle?: PlayerTitle;
+  ownerFlair?: FlairKey;
   name: string;
   description: string;
   /** Per-locale overrides for `name`/`description` (see migration 115). */
@@ -178,6 +185,8 @@ type StudyRow = {
   slug: string | null;
   owner_handle?: string;
   owner_display_name?: string;
+  owner_title?: PlayerTitle | null;
+  owner_flair?: FlairKey | null;
   name: string;
   description: string;
   i18n: Record<string, unknown>;
@@ -234,6 +243,8 @@ function mapStudy(row: StudyRow): StudyRecord {
     slug: row.slug ?? null,
     ...(row.owner_handle ? { ownerHandle: row.owner_handle } : {}),
     ...(row.owner_display_name ? { ownerDisplayName: row.owner_display_name } : {}),
+    ...(row.owner_title ? { ownerTitle: row.owner_title } : {}),
+    ...(row.owner_flair ? { ownerFlair: row.owner_flair } : {}),
     name: row.name,
     description: row.description,
     i18n: row.i18n ?? {},
@@ -528,7 +539,9 @@ export async function getStudyById(id: string): Promise<StudyWithChapters | null
       .map((column) => `s.${column}`)
       .join(', ')},
             u.handle AS owner_handle,
-            u.display_name AS owner_display_name
+            u.display_name AS owner_display_name,
+            ${linkableIdentitySql('u', 'title')} AS owner_title,
+            ${linkableIdentitySql('u', 'flair')} AS owner_flair
        FROM studies s
        JOIN users u ON u.id = s.owner_id
       WHERE s.id = $1`,
@@ -711,6 +724,8 @@ export async function listClassicalStudies(
       .join(', ')},
             u.handle AS owner_handle,
             u.display_name AS owner_display_name,
+            ${linkableIdentitySql('u', 'title')} AS owner_title,
+            ${linkableIdentitySql('u', 'flair')} AS owner_flair,
             count(DISTINCT c.id) AS chapter_count,
             count(DISTINCT l.user_id) AS like_count,
             ${CHAPTER_PREVIEW},
@@ -721,7 +736,7 @@ export async function listClassicalStudies(
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE ${publicStudyFilter(access)}
         AND (u.handle = 'mistboard' OR s.id = ANY($1::text[]))${filter.clause}
-      GROUP BY s.id, u.handle, u.display_name`,
+      GROUP BY s.id, u.id`,
     params,
   );
   const ranked = rows.flatMap((row) => {
@@ -793,6 +808,8 @@ export async function listTopPublicStudies(
       .join(', ')},
             u.handle AS owner_handle,
             u.display_name AS owner_display_name,
+            ${linkableIdentitySql('u', 'title')} AS owner_title,
+            ${linkableIdentitySql('u', 'flair')} AS owner_flair,
             count(DISTINCT c.id) AS chapter_count,
             count(DISTINCT l.user_id) AS like_count,
             ${CHAPTER_PREVIEW},
@@ -802,7 +819,7 @@ export async function listTopPublicStudies(
        LEFT JOIN study_chapters c ON c.study_id = s.id
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE ${publicStudyFilter(access)}${filter.clause}
-      GROUP BY s.id, u.handle, u.display_name
+      GROUP BY s.id, u.id
       -- Newest first by release, or by creation for a study with no release
       -- time, so a study made ahead of its article enters at the top when it
       -- goes public. Not by last edit: an edit to an old study (a fixed
@@ -839,6 +856,8 @@ export async function listFeaturedStudies(
       .join(', ')},
             u.handle AS owner_handle,
             u.display_name AS owner_display_name,
+            ${linkableIdentitySql('u', 'title')} AS owner_title,
+            ${linkableIdentitySql('u', 'flair')} AS owner_flair,
             count(DISTINCT c.id) AS chapter_count,
             count(DISTINCT l.user_id) AS like_count,
             ${CHAPTER_PREVIEW},
@@ -850,7 +869,7 @@ export async function listFeaturedStudies(
       WHERE ${effectivelyPublicStudySql()}
         AND s.featured_at IS NOT NULL
         AND u.profile_visibility IN ('public', 'unlisted')${filter.clause}${adminOnlyStudyFilter(access)}
-      GROUP BY s.id, u.handle, u.display_name
+      GROUP BY s.id, u.id
       ORDER BY s.featured_at DESC, s.updated_at DESC, s.id
       LIMIT $1 OFFSET ${offsetParam}`,
     params,
@@ -938,6 +957,8 @@ export async function listFavoriteStudies(
       .join(', ')},
             u.handle AS owner_handle,
             u.display_name AS owner_display_name,
+            ${linkableIdentitySql('u', 'title')} AS owner_title,
+            ${linkableIdentitySql('u', 'flair')} AS owner_flair,
             count(DISTINCT c.id) AS chapter_count,
             count(DISTINCT l.user_id) AS like_count,
             ${CHAPTER_PREVIEW},
@@ -950,7 +971,7 @@ export async function listFavoriteStudies(
       WHERE fav.user_id = $1
         AND ${effectivelyPublicStudySql()}
         AND u.profile_visibility IN ('public', 'unlisted')${filter.clause}${adminOnlyStudyFilter(access)}
-      GROUP BY s.id, u.handle, u.display_name
+      GROUP BY s.id, u.id
       ORDER BY s.updated_at DESC, s.id
       LIMIT $2`,
     params,
