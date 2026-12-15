@@ -251,4 +251,73 @@ describe('landing forum preview', () => {
     const row = box.querySelector<HTMLAnchorElement>('a.landing-forum-topic');
     expect(row?.getAttribute('href')).toBe('/forum/t/topic_1/first-topic');
   });
+
+  it("puts the latest poster's title badge and flair on the name, and nothing for a plain author (#1238)", async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          topics: [
+            {
+              id: 'topic_1',
+              slug: 'topic-1',
+              title: 'Topic 1',
+              category: { slug: 'general-discussion', name: 'General Games Discussion' },
+              latestPost: {
+                post: { id: 'post_1' },
+                author: {
+                  handle: 'alice',
+                  displayName: 'Alice',
+                  title: 'xim',
+                  flair: 'zodiac-tiger',
+                },
+                createdAt: '2026-06-01T00:05:00.000Z',
+              },
+              postCount: 1,
+              pinned: false,
+              locked: false,
+              lastPostAt: '2026-06-01T00:05:00.000Z',
+            },
+            {
+              id: 'topic_2',
+              slug: 'topic-2',
+              title: 'Topic 2',
+              category: { slug: 'general-discussion', name: 'General Games Discussion' },
+              latestPost: {
+                post: { id: 'post_2' },
+                author: { handle: 'bob', displayName: 'Bob', title: null, flair: null },
+                createdAt: '2026-06-01T00:05:00.000Z',
+              },
+              postCount: 1,
+              pinned: false,
+              locked: false,
+              lastPostAt: '2026-06-01T00:05:00.000Z',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const { buildLandingForumPreview } = await import('./landing-forum-preview.js');
+
+    const box = buildLandingForumPreview();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const rows = box.querySelectorAll<HTMLAnchorElement>('a.landing-forum-topic');
+    const alice = rows[0]?.querySelector('.landing-forum-topic-author');
+    expect(alice?.firstElementChild?.classList.contains('title-badge')).toBe(true);
+    expect(alice?.firstElementChild?.textContent).toBe('XIM');
+    expect(alice?.querySelector('.player-name-text')?.textContent).toBe('Alice');
+    expect(alice?.lastElementChild?.classList.contains('flair')).toBe(true);
+    expect(rows[0]?.querySelector('.landing-forum-topic-meta')?.textContent).toBe(
+      'General Games Discussion · by XIMAlice',
+    );
+    // Still one link per row: the decorated name is a span, not an anchor.
+    expect(rows[0]?.querySelectorAll('a').length).toBe(0);
+    // No title and no flair: the plain name, as before.
+    const bob = rows[1]?.querySelector('.landing-forum-topic-author');
+    expect(bob?.outerHTML).toBe('<span class="landing-forum-topic-author">Bob</span>');
+    expect(rows[1]?.querySelector('.landing-forum-topic-meta')?.textContent).toBe(
+      'General Games Discussion · by Bob',
+    );
+  });
 });

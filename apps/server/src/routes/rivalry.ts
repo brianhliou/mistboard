@@ -2,8 +2,8 @@
 //
 // Gated like a profile: both accounts must be linkable (open, not private),
 // otherwise 404, and the same account twice is a 404 too. A visitor who is
-// one of the two also sees their private games together; anyone else sees
-// only games both players listed publicly. The page is built by rivalry.ts.
+// one of the two also sees their private games together; anyone else, and the
+// share card, sees every game but a private game or a private seat. The page is built by rivalry.ts.
 // `?view=score` answers the score alone (the profile line and the game-end
 // subtitle), without reading analysis or drawing boards.
 

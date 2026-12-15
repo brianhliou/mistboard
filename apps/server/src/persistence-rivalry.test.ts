@@ -4,6 +4,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { STANDARD_JIEQI_DEAL } from '@mistboard/game';
+import { rivalryOgImagePath } from './og-rivalry.js';
 import {
   type AccountSession,
   createAccountSession,
@@ -22,7 +23,7 @@ import {
 } from './persistence-test-support.js';
 import { resetProfileBoardCache } from './profile-game-boards.js';
 import type { RivalryResponse } from './rivalry.js';
-import { tryHandle } from './routes/rivalry.js';
+import { loadPublicRivalryScore, tryHandle } from './routes/rivalry.js';
 import './variant-tenant/register-tenants.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -163,6 +164,67 @@ definePersistenceTests('rivalry', () => {
     assert.equal(asB.viewerSide, 'b');
   });
 
+  // One score everywhere (decided 2026-12-15): the share card, its cache key,
+  // the score-only read and the page a link opens count the same games. A
+  // link or unlisted game counts on all of them; a private game on none,
+  // because anyone the link reaches sees the card.
+  test('rivalry: the share card and the page count the same games', async () => {
+    for (const [id, handle] of [
+      ['rv_o_a', 'rvoa'],
+      ['rv_o_b', 'rvob'],
+    ] as const) {
+      await makeUser(id, handle);
+    }
+    await game('rv-o-public', { red: 'rv_o_a', black: 'rv_o_b', result: 'red-wins', at: at(1) });
+    await game('rv-o-link', {
+      red: 'rv_o_a',
+      black: 'rv_o_b',
+      result: 'black-wins',
+      at: at(2),
+      visibility: 'link',
+    });
+    await game('rv-o-unlisted', {
+      red: 'rv_o_b',
+      black: 'rv_o_a',
+      result: 'draw',
+      at: at(3),
+      visibility: 'unlisted',
+    });
+    await game('rv-o-private', {
+      red: 'rv_o_a',
+      black: 'rv_o_b',
+      result: 'red-wins',
+      at: at(4),
+      visibility: 'private',
+    });
+    await game('rv-o-private-seat', {
+      red: 'rv_o_a',
+      black: 'rv_o_b',
+      result: 'red-wins',
+      at: at(5),
+      seatVisibility: 'private',
+    });
+
+    const page = (
+      JSON.parse((await get('/api/users/rvoa/vs/rvob')).body) as { rivalry: RivalryResponse }
+    ).rivalry;
+    const scoreOnly = (
+      JSON.parse((await get('/api/users/rvoa/vs/rvob?view=score')).body) as {
+        rivalry: RivalryResponse;
+      }
+    ).rivalry;
+    const card = await loadPublicRivalryScore('rvoa', 'rvob');
+    assert.ok(card);
+    assert.deepEqual(page.score, { a: 1, b: 1, draws: 1, total: 3 });
+    assert.deepEqual(
+      page.games.map((row) => row.roomId),
+      ['rv-o-unlisted', 'rv-o-link', 'rv-o-public'],
+    );
+    assert.deepEqual(scoreOnly.score, page.score);
+    assert.deepEqual(card.score, page.score);
+    assert.ok(rivalryOgImagePath('rvoa', 'rvob', card.score).endsWith('&s=1-1-1'));
+  });
+
   // Hidden-info regression: a jieqi rivalry whose deals differ only in pieces
   // nobody turned over serializes to the same bytes, analysis stored or not.
   test('rivalry: a jieqi payload is the same whatever the face-down pieces are', async () => {
@@ -294,7 +356,8 @@ async function game(
     at: Date;
     plyCount?: number;
     mode?: 'pvp' | 'pve';
-    visibility?: 'public' | 'private';
+    visibility?: 'public' | 'link' | 'unlisted' | 'private';
+    seatVisibility?: 'public' | 'private';
     variant?: string;
   },
 ): Promise<void> {
@@ -303,7 +366,7 @@ async function game(
     displayName: userId ?? 'Guest',
     subjectType: userId ? ('user' as const) : ('guest' as const),
     subjectId: userId,
-    visibility: 'public' as const,
+    visibility: opts.seatVisibility ?? ('public' as const),
   });
   await recordGameEnd(roomId, {
     variant: opts.variant ?? 'xiangqi',

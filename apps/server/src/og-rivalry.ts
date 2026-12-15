@@ -1,8 +1,9 @@
 // The share card for /@/<a>/vs/<b> (#1428): two handles and the score between
 // them. The site card's family (paper, ink, the brand-green bar, the raster
 // mark), with each player in the colour the page gives them. The score is the
-// public one, the same an anonymous visitor reads, because anyone the link is
-// sent to sees the card: private games never move it.
+// one an anonymous visitor reads on the page: every game but a private one
+// (public, link and unlisted games count), because anyone the link is sent to
+// sees the card. persistence-rivalry.test.ts pins card and page to one total.
 
 import type { ServerResponse } from 'node:http';
 import { loadLogoMarkHref, logoMarkImage, paperBackground, SITE_CARD_INK } from './og-image.js';

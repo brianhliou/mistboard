@@ -67,6 +67,9 @@ const SIZED: { file: string; selector: string; prop: string }[] = [
   },
   { file: 'src/styles.css', selector: '.move-list button', prop: 'height' },
   { file: 'src/styles.css', selector: '.move-empty', prop: 'height' },
+  // Friends rows: the menu holding Unfollow.
+  { file: 'src/following.css', selector: '.following-more-toggle', prop: 'min-height' },
+  { file: 'src/following.css', selector: '.following-more-toggle', prop: 'min-width' },
   // Home play panel (#573 owns the row design; these are sizes only).
   { file: 'src/landing-play-panel.css', selector: '.pp-act', prop: 'height' },
   { file: 'src/landing-play-panel.css', selector: '.pp-tab', prop: 'min-height' },
