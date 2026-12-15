@@ -262,9 +262,22 @@ export const PRICE = { perGbMonth: 10, perOldGameMonth: 80 } as const;
 
 /** Sleeps in our test of the fog engine on a Shako VM, 2026-12-08/09. The engine
  *  process survived every one (same pid). Record: the private probe note
- *  shako-fog-engine-probe-2026-12-08.md. Wake speed is left out of the post: one
- *  wake in three paid about 4.6 s extra on its first move. */
+ *  shako-fog-engine-probe-2026-12-08.md. One wake in three paid about 4.6 s extra
+ *  on its first move, so the post gives wake time from the later test below. */
 export const SHAKO_TEST_SLEEPS = 3;
+
+/** Wake test, 2026-12-12 05:23-06:48 UTC: rounds 20 minutes apart, both fog
+ *  engine services woken by fog-engine-probe.mjs from the Railway web container,
+ *  time to the first healthy answer (Shako over the internet to Helsinki, Railway
+ *  over its internal network). Only the five rounds whose sleep and restore show
+ *  in the Shako VM's event log count; Railway's service was 34-44 s old at each
+ *  answer, so it had restarted. Record: the private note
+ *  research/shako-railway-wake-2026-12-12.md. */
+export const WAKE_TEST = {
+  tries: 5,
+  shakoMs: { min: 674, max: 715 },
+  railwayMs: { min: 42_828, max: 61_990 },
+} as const;
 
 /** The KNIGHT C6 board as Misty stores it, in hex. Printed 2026-12-11 by the
  *  engine's own `pack` and `split_packed` (public misty, PR 19 head) for

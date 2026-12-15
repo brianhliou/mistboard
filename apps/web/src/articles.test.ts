@@ -699,6 +699,7 @@ describe('article public listing gates', () => {
       '/blog/server-enforced-fog',
       // Moved from brianhliou.com (2026-05-07), a draft until Brian's go.
       '/blog/chess960-starting-positions',
+      '/blog/fog-chess-concepts',
     ]);
   });
 

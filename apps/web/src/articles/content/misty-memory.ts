@@ -263,7 +263,7 @@ export const mistyMemoryArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: 'That last part is what caught our eye, because Misty spends most of the day waiting for someone to play. On December 8 we tried a copy of it on a Shako machine, using credit Shako gave us. The machine slept three times, and each time it woke, Misty was still up and ready to play. For now, the bots you play here stay where they are. Later on, we’d like to try them on Shako too.',
+          text: 'That last part is what caught our eye, because Misty spends most of the day waiting for someone to play. On December 8 we tried a copy of it on a Shako machine, using credit Shako gave us. The machine slept three times, and each time it woke, Misty was still up and ready to play. Three days later we let it fall asleep and woke it five more times, and it answered in under a second every time. The same engine asleep on Railway, where the site runs, took 43 to 62 seconds to answer. For now, the bots you play here stay where they are. Later on, we’d like to try them on Shako too.',
         },
         {
           kind: 'cta',

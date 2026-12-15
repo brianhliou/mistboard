@@ -19,6 +19,7 @@ import {
   NEW_RECORD_PARTS,
   OLD_RECORD_PARTS,
   SHAKO_TEST_SLEEPS,
+  WAKE_TEST,
   OLD_SET_DATA_MB,
   OLD_SET_EMPTY_MILLIONS,
   OLD_SET_SLOTS_MILLIONS,
@@ -100,6 +101,8 @@ function allowedNumbers(): Set<string> {
     OLD_SET_EMPTY_MILLIONS,
     REPEATED_BYTES,
     STOCKFISH_MB,
+    Math.round(WAKE_TEST.railwayMs.min / 1000),
+    Math.round(WAKE_TEST.railwayMs.max / 1000),
     MISTY_MEMORY.newTrimMillions - MISTY_MEMORY.capMillions,
     Math.round(MISTY_MEMORY.meanMoveAllAfter),
     ...UPDATE_MEMORY.flatMap((r) => [r.oldListMb, r.newPositionsMb, r.oldListMb + r.newPositionsMb]),
@@ -182,6 +185,17 @@ describe('misty-memory numbers', () => {
     // Shako is prepaid and we never added a card, so the post says whose credit it was.
     expect(text).toContain('using credit Shako gave us');
     expect(text).not.toMatch(/(hosted|running|runs) on Shako/i);
+  });
+
+  it('gives the wake times from the recorded test', () => {
+    const text = readerText(mistyMemoryArticle);
+    expect(WAKE_TEST.tries).toBe(5);
+    expect(text).toContain('woke it five more times');
+    expect(WAKE_TEST.shakoMs.max).toBeLessThan(1000);
+    expect(text).toContain('it answered in under a second every time');
+    const railwayS = `${Math.round(WAKE_TEST.railwayMs.min / 1000)} to ${Math.round(WAKE_TEST.railwayMs.max / 1000)} seconds`;
+    expect(railwayS).toBe('43 to 62 seconds');
+    expect(text).toContain(`took ${railwayS} to answer`);
   });
 
   it('derives the record arithmetic from the byte counts', () => {
