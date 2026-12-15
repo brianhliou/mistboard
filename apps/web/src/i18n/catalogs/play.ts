@@ -1121,6 +1121,21 @@ export const EN_PLAY = {
   'live.botLadderViewAchievements': 'View achievements',
   'live.botLadderChallengeNext': 'Challenge {bot} →',
   'live.botLadderGuestSignIn': 'Sign in to save your bot ladder progress',
+  // Board labels for screen readers: lowercase so the English label reads as
+  // before ("red chariot").
+  'game.pieceLabel': '{color} {role}',
+  'game.hiddenPieceLabel': '{color} hidden piece',
+  'game.pieceColor.red': 'red',
+  'game.pieceColor.black': 'black',
+  'game.pieceRole.general': 'general',
+  'game.pieceRole.advisor': 'advisor',
+  'game.pieceRole.elephant': 'elephant',
+  'game.pieceRole.horse': 'horse',
+  'game.pieceRole.chariot': 'chariot',
+  'game.pieceRole.cannon': 'cannon',
+  'game.pieceRole.soldier': 'soldier',
+  'game.resizeBoard': 'Resize board',
+  'game.resizeBoardHint': 'Drag to resize the board (double-click to reset)',
 } as const;
 
 export type PlayI18nKey = keyof typeof EN_PLAY;

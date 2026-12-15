@@ -6,6 +6,7 @@
 // board surface opens at the user's chosen size. Double-click resets to max.
 
 import { embedRouteFromPath } from './embed/embed-route.js';
+import { t } from './i18n/catalog.js';
 import './board-resize.css';
 
 const STORAGE_KEY = 'mistboard-board-scale';
@@ -91,8 +92,8 @@ export function attachBoardResizeGrip(
   const grip = document.createElement('button');
   grip.type = 'button';
   grip.className = 'board-resize-grip';
-  grip.title = 'Drag to resize the board (double-click to reset)';
-  grip.setAttribute('aria-label', 'Resize board');
+  grip.title = t('game.resizeBoardHint');
+  grip.setAttribute('aria-label', t('game.resizeBoard'));
   // Returned but never appended and never wired inside an embed. Callers
   // either ignore the return value (puzzles.ts) or only reposition it
   // (review-layout.ts, whose positionGrip tolerates an unmounted node), so

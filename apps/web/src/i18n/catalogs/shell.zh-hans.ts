@@ -233,4 +233,5 @@ export const ZH_HANS_SHELL = {
   'home.setupErrorEngineGame': '无法开始人机对局，请重试。',
   'home.setupErrorRoom': '无法创建房间，请重试。',
   'home.gamesPlayedMonthTitle': '过去 30 天内完成的对局',
+  'nav.displaySoundSettings': '显示与音效设置',
 } satisfies Partial<Record<ShellI18nKey, string>>;

@@ -1277,6 +1277,7 @@ export const EN_REVIEW = {
   'review.gradeCard.loss': 'Lost {points} points of win chance',
   'review.gradeCard.scoreLoss': 'Lost {points} points',
   'review.gradeCard.best': 'Better was {move}',
+  'analysis.variantMarker': '{variant} marker',
 } as const;
 
 export type ReviewI18nKey = keyof typeof EN_REVIEW;
