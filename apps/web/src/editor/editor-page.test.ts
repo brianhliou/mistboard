@@ -288,6 +288,41 @@ describe('editor page', () => {
     ).toBe(true);
   });
 
+  it('xiangqi: a round trip with no piece changed keeps both move counters', () => {
+    const seed = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 7 12';
+    const el = mount('xiangqi', seed);
+    expect(fenField(el).value).toBe(seed);
+    expect(linkFen(el)).toBe(seed);
+    // Side to move is not a piece change.
+    const red = el.querySelector<HTMLInputElement>('input[name="editor-turn"][value="red"]')!;
+    red.checked = true;
+    red.dispatchEvent(new Event('change'));
+    expect(fields(el).slice(-3)).toEqual(['-', '7', '12']);
+  });
+
+  it('xiangqi: a piece change keeps the move number and restarts the half-move clock', () => {
+    const el = mount(
+      'xiangqi',
+      'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 7 12',
+    );
+    brush(el, 'delete').click();
+    square(el, 'a1').click();
+    expect(fields(el).slice(-2)).toEqual(['0', '12']);
+    expect(linkFen(el).split(' ').slice(-2)).toEqual(['0', '12']);
+    // Putting the piece back is the opened placement again: both counters return.
+    palette(el, 'red', 'chariot').click();
+    square(el, 'a1').click();
+    expect(fields(el).slice(-2)).toEqual(['7', '12']);
+  });
+
+  it('xiangqi: a FEN typed into the box brings its own counters', () => {
+    const el = mount('xiangqi');
+    const field = fenField(el);
+    field.value = '4k4/9/9/9/9/9/9/9/9/4K4 r - - 3 40';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(fields(el).slice(-2)).toEqual(['3', '40']);
+  });
+
   it('xiangqi: an unreadable ?fen= falls back to the start position', () => {
     const el = mount('xiangqi', 'not a fen');
     expect(fenField(el).value).toBe(

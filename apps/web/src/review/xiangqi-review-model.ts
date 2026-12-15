@@ -62,6 +62,22 @@ export function buildXiangqiReplayFromMoves(
   return { views, moves: applied, maxPly: applied.length };
 }
 
+/** The game state after the legal prefix of `moves` (record rules, as the
+ *  analysis board plays them). The analysis import uses it to read a paste as a
+ *  continuation of the line on the board. */
+export function xiangqiStateAfterMoves(
+  moves: readonly XiangqiMove[],
+  startState?: XiangqiGameState,
+): XiangqiGameState {
+  let state = startState ?? createInitialStandardXiangqiState('analysis');
+  for (const move of moves) {
+    state = resumeAdjudicatedDraw(state);
+    if (state.status.type !== 'playing' || !isStandardXiangqiLegalMove(state, move)) break;
+    state = applyXiangqiRecordMove(state, move);
+  }
+  return state;
+}
+
 /** Clamp a ply into range and return its truth view (never null). */
 export function xiangqiReplayViewAtPly(
   replay: XiangqiReplay,
