@@ -228,12 +228,16 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
 
   function open(): void {
     if (disposed || !media.matches || !host.isConnected || dialog.open) return;
-    dialog.showModal();
+    // Safari before 15.4 has no <dialog> methods; legacy-polyfills.ts adds
+    // them, and these guards keep a finished game from throwing without it.
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
     presented = true;
     trigger.setAttribute('aria-expanded', 'true');
   }
   function close(): void {
-    dialog.close();
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
     trigger.setAttribute('aria-expanded', 'false');
   }
   function sync(): void {

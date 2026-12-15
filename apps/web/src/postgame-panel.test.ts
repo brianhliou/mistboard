@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   abortedGameActions,
+  clearPostGameSheet,
   postGameActions,
   renderGameResult,
+  renderPostGameActions,
   resultScore,
 } from './postgame-panel.js';
 
@@ -185,5 +187,45 @@ describe('renderGameResult', () => {
   it('scores draws and first-seat wins', () => {
     expect(resultScore(null)).toBe('½-½');
     expect(resultScore(0)).toBe('1-0');
+  });
+});
+
+describe('post-game sheet without <dialog> support', () => {
+  // Safari before 15.4 makes <dialog> an unknown element: no showModal, close
+  // or open. Desktop syncs the sheet closed on every finished-game render, and
+  // that close() threw "r.close is not a function" in live rooms.
+  const names = ['show', 'showModal', 'close', 'open'] as const;
+  const saved = names.map(
+    (name) => [name, Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name)] as const,
+  );
+  afterEach(() => {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(HTMLDialogElement.prototype, name, descriptor);
+    }
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it.each([
+    [1024, false],
+    [390, true],
+  ])('renders, re-renders and clears at %ipx without throwing', (width, phone) => {
+    for (const name of names)
+      delete (HTMLDialogElement.prototype as unknown as Record<string, unknown>)[name];
+    const media = new EventTarget() as MediaQueryList;
+    Object.defineProperty(media, 'matches', { value: width <= 600 });
+    vi.spyOn(window, 'matchMedia').mockReturnValue(media);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const rematch = document.createElement('button');
+    rematch.textContent = 'Rematch';
+    const input = { variant: 'xiangqi', mode: 'pvp', seated: true, rematch, reviewHref: '/game/r' };
+
+    expect(() => renderPostGameActions(host, input)).not.toThrow();
+    const sheet = host.querySelector('dialog.postgame-sheet');
+    expect(sheet?.hasAttribute('open')).toBe(phone);
+    expect(() => renderPostGameActions(host, input)).not.toThrow();
+    expect(() => clearPostGameSheet(host)).not.toThrow();
+    expect(sheet?.hasAttribute('open')).toBe(false);
   });
 });
