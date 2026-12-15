@@ -1,6 +1,7 @@
 import {
   applyFFQBanqiMove,
   applyGomokuRoomMove,
+  applyThreeKingdomsBanqiMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
   chineseCheckersKernelState,
   chineseCheckersPosition,
@@ -23,6 +24,7 @@ import {
   parseGomokuFen,
   parseGoPosition,
   parseThreeKingdomsBanqiFen,
+  threeKingdomsBanqiStateToEngineFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
@@ -1052,12 +1054,46 @@ describe('three kingdoms banqi analysis board', () => {
     expect(fenBox(root).value).toBe(START);
   });
 
-  it('mounts with no engine panel, offers New deal and a Board editor with the deal', async () => {
-    const createCeval = vi.spyOn(ceval, 'createCeval');
+  it('mounts the MistyThreeKingdomsBanqi engine panel, fed the public engine FEN only', async () => {
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 0,
+      seldepth: 0,
+      nodes: 0,
+      nps: 0,
+      lines: [],
+    }));
+    const createCeval = vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'three-kingdoms-banqi',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const minted = await mountAt(id);
+    const dealt = urlFen()!;
+    minted.remove();
+    // The link carries the deal (sixth field); the engine must never see it.
+    const root = await mountAt(id, `?fen=${encodeURIComponent(dealt)}&moves=a1-a1`);
+    expect(root.querySelector('.engine-panel')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(createCeval).toHaveBeenCalledWith('three-kingdoms-banqi');
+    const parsed = parseThreeKingdomsBanqiFen(dealt);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const flipped = applyThreeKingdomsBanqiMove(parsed.state, { from: 'a1', to: 'a1' });
+    const sent = evaluate.mock.lastCall![0];
+    expect(sent.initialFen).toBe(threeKingdomsBanqiStateToEngineFen(flipped));
+    // Nine fields: the public board, seat, first ink, scores, clock, move
+    // number, the covered pool as counts and the last move.
+    expect(sent.initialFen?.split(' ')).toHaveLength(9);
+    expect(sent.initialFen?.split(' ')[0]).toMatch(/X/);
+    expect(JSON.stringify(evaluate.mock.calls)).not.toContain(dealt.split(' ')[5]!);
+  });
+
+  it('offers New deal and a Board editor with the deal', async () => {
     const root = await mountAt(id);
-    expect(root.querySelector('.engine-panel')).toBeNull();
-    expect(root.querySelector('.engine-panel__switch')).toBeNull();
-    expect(createCeval).not.toHaveBeenCalled();
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     expect(menuItem(root, 'Analyse from here')).toBeUndefined();
     menuItem(root, 'New deal')!.click();

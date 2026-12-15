@@ -115,3 +115,22 @@ describe('MistyFFQ (ffq-banqi)', () => {
     expect(mistyStepDone('not json')).toBe(false);
   });
 });
+
+describe('MistyThreeKingdomsBanqi (three-kingdoms-banqi)', () => {
+  it('dispatches Three Kingdoms Banqi to the Misty backend, supported without isolation', () => {
+    expect(isMistyCevalVariant('three-kingdoms-banqi')).toBe(true);
+    expect(mistyEngineName('three-kingdoms-banqi')).toBe('MistyThreeKingdomsBanqi');
+    expect(cevalEngineName('three-kingdoms-banqi')).toBe('MistyThreeKingdomsBanqi');
+    expect(cevalSupported('three-kingdoms-banqi')).toBe(true);
+    expect(cevalSupportsInfinite('three-kingdoms-banqi')).toBe(true);
+  });
+
+  it("scores on Misty's value * 1000 scale, one line, the classical search with no net", () => {
+    // The server's level 7 and its analysis store value * 1000 from the seat to move.
+    expect(usesMistyScoreScale('three-kingdoms-banqi')).toBe(true);
+    const engine = new MistyCeval('three-kingdoms-banqi');
+    expect(engine.maxMultiPv).toBe(1);
+    expect(engine.winK).toBeUndefined();
+    expect(engine.engineLabel).toEqual({ kind: 'search' });
+  });
+});

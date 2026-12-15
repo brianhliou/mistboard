@@ -610,9 +610,10 @@ export async function mountVariantAnalysisPage(
     }
     case 'three-kingdoms-banqi': {
       // Banqi's contract (styles installer, dealt fen pinned, New deal, the
-      // Board editor with the deal, #1308), with no engine (the presentation
-      // has none). The tree is rooted at a deal minted here or a fen from the
-      // URL; nothing is read from any game.
+      // Board editor with the deal, #1308), with the in-browser
+      // MistyThreeKingdomsBanqi fed the public engine FEN only (the
+      // presentation's engine block). The tree is rooted at a deal minted here
+      // or a fen from the URL; nothing is read from any game.
       const [
         { mountThreeKingdomsBanqiReview },
         { makeThreeKingdomsBanqiTreeAdapter },
