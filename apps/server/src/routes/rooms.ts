@@ -10,6 +10,7 @@ import { currentAccountUser } from './../account-session.js';
 import { BANQI_PLAYABLE_ENGINES, banqiEngineAvailable } from '../banqi-engine.js';
 import { isBotSpecPlayable, parsePublicBotId } from './../bot-profile-policy.js';
 import { playableLiveEngines } from './../engine-registry.js';
+import { reportEngineReservationFailure } from './../engine-reservation-refusal.js';
 import { isFairPlayMarked } from '../fair-play.js';
 import { ratedEnabled } from './../feature-flags.js';
 import { isFFQBanqiRequest } from './../ffq-banqi-access.js';
@@ -18,7 +19,6 @@ import { gateGameSpecRequest } from './../game-spec-request-gate.js';
 import { InternalEngineClientError } from './../internal-engine-client.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from '../jungle-engine.js';
 import { JUNGLE_FLIP_PLAYABLE_ENGINES, jungleFlipEngineAvailable } from '../jungle-flip-engine.js';
-import { engineCounters, logger } from './../obs.js';
 import * as persistence from './../persistence.js';
 import { createWithPairing } from './../room-pairing.js';
 import { isJunglePlayableEngineClientId } from '../server-jungle-engine.js';
@@ -194,20 +194,20 @@ export async function tryHandle(
       response.end(JSON.stringify({ error: 'invalid_engine' }));
       return true;
     }
-    // A custom pace (#1375) is open to casual Fog Chess games, bot and friend
-    // alike (decided 2026-12-12), inside the room clock range
-    // parseRoomTimeControl already enforced. Rated stays on the rated presets,
-    // checked next; a bot game also has to clear the engine floor below.
-    // (Xiangqi variants are delegated above, so this only sees dark-chess.)
+    // A custom pace (#1375) is open to casual Fog Chess friend games, inside the
+    // room clock range parseRoomTimeControl already enforced. Rated stays on the
+    // rated presets, checked next; a bot game is held to 5+5 or 10+5 below
+    // (#1431). (Xiangqi variants are delegated above, so this only sees dark-chess.)
     if (rated && timeControl && !isAllowedRatedTimeControl(timeControl)) {
       response.writeHead(400, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: 'rated_time_control_unsupported' }));
       return true;
     }
     // An engine that cannot honor a pace must not be handed one. Fog Chess Misty
-    // loses on time at 3+2 and worse at 1+1 (#283), so PvE there needs a 5s
-    // increment or more, and a custom pace a 5 minute start or more, by the
-    // shared policy the picker narrows to. Same
+    // loses on time at 3+2 and worse at 1+1 (#283), and a Fog bot holds an
+    // engine seat for the whole game, so PvE there takes only 5+5 or 10+5
+    // (#1431): no custom pace, no Classical, by the shared policy the picker
+    // narrows to. Same
     // defense-in-depth as the off-menu check above: the UI mirrors this, it does
     // not enforce it. (Tenant variants delegate before this point; none is
     // floored today, so their own create handlers do not need the check yet.)
@@ -277,23 +277,13 @@ export async function tryHandle(
         ctx.releaseLiveEngineReservation(engineReservationId, 'room-create-failed');
       }
       if (err instanceof InternalEngineClientError) {
-        const busy = err.reason === 'http_error' && err.status === 429;
-        engineCounters.recordReservationFailure({ busy });
-        logger.warn(
-          {
-            kind: 'live_engine_reservation_failed',
-            engine_id: selectedEngineId,
-            color: engineColor,
-            engine_error_reason: err.reason,
-            status: err.status ?? null,
-            timeout_ms: err.timeoutMs ?? null,
-            message: err.message,
-          },
-          'live engine reservation failed',
-        );
-        writeJson(response, 503, {
-          error: busy ? 'engine_busy' : 'engine_unavailable',
+        // One log line per refusal; a full worker logs `live_engine_busy` (#1431).
+        const error = reportEngineReservationFailure(err, {
+          gameSpecId: variant,
+          engineId: selectedEngineId,
+          color: engineColor,
         });
+        writeJson(response, 503, { error });
         return true;
       }
       throw err;

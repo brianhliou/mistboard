@@ -126,14 +126,16 @@ export function takeLiveEngineReservations(holder: LiveEngineReservationSet): st
   return ids;
 }
 
-/** Well inside the worker's 30-minute seat TTL, so two misses in a row are fine. */
-const SEAT_RENEWAL_INTERVAL_MS = 5 * 60_000;
+/** A third of the worker's 10-minute seat TTL (#1431), so two misses in a row
+ * are fine, and an abandoned game's seat frees 7 to 10 minutes after the last
+ * renewal. */
+export const SEAT_RENEWAL_INTERVAL_MS = 3 * 60_000;
 
 /**
  * Keep the bot's seat while the human thinks (#1375).
  *
- * The worker frees a seat no turn has used for 30 minutes, which is how a
- * leaked seat gets cleaned up. On a 30 + 20 the human can spend that long on
+ * The worker frees a seat no turn has used for 10 minutes (#1431; it was 30),
+ * which is how a leaked seat gets cleaned up. A human can spend that long on
  * one move, and then another game could take the seat: the bot's next turn met
  * a full worker and forfeited.
  *
@@ -222,7 +224,7 @@ export function liveEngineReservationForSeat(
  * A stopping server hands back every engine-service seat its rooms hold (#567).
  * Seats live only in the worker's memory and this process's rooms; nothing
  * persists them, so a restart used to leave each PvE game's seat held on the
- * worker until its 30-minute TTL. The new server's re-reservation on hydration
+ * worker until its TTL (30 minutes then). The new server's re-reservation on hydration
  * then met a full worker: a Fog Xiangqi room refused to load, and a Fog chess
  * bot's turn hit 429 and forfeited. Each id is cleared before the release so
  * nothing presents it again; the next server reserves its own seat on

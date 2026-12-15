@@ -54,16 +54,45 @@ describe('buildPlayAgainRoomRequestBody', () => {
   it('carries the current time control into the rematch (1+1 stays 1+1)', () => {
     liveState.roomMode = 'pve';
     liveState.seat = 'white';
-    liveState.pveEngineId = 'python-v2-v1.0';
-    liveState.state = makeView();
+    liveState.pveEngineId = 'chess-bot';
+    liveState.state = makeView({ variant: 'chess' });
     liveState.timeControl = { initialMs: 60_000, incrementMs: 1_000 };
 
     expect(buildPlayAgainRoomRequestBody()).toEqual({
       mode: 'pve',
-      variant: 'dark-chess',
-      engineId: 'python-v2-v1.0',
+      variant: 'chess',
+      engineId: 'chess-bot',
       preferredColor: 'black',
       timeControl: { initialMs: 60_000, incrementMs: 1_000 },
+    });
+  });
+
+  it('drops a Fog bot pace the bot no longer plays, so the server picks 10+5 (#1431)', () => {
+    liveState.roomMode = 'pve';
+    liveState.seat = 'white';
+    liveState.state = makeView();
+    liveState.timeControl = { initialMs: 1_800_000, incrementMs: 20_000 };
+    expect(buildPlayAgainRoomRequestBody()).toEqual({
+      mode: 'pve',
+      variant: 'dark-chess',
+      preferredColor: 'black',
+    });
+
+    liveState.timeControl = { initialMs: 300_000, incrementMs: 5_000 };
+    expect(buildPlayAgainRoomRequestBody()?.timeControl).toEqual({
+      initialMs: 300_000,
+      incrementMs: 5_000,
+    });
+  });
+
+  it('keeps a custom pace for a Fog friend rematch', () => {
+    liveState.roomMode = 'pvp';
+    liveState.seat = 'white';
+    liveState.state = makeView();
+    liveState.timeControl = { initialMs: 1_800_000, incrementMs: 20_000 };
+    expect(buildPlayAgainRoomRequestBody()?.timeControl).toEqual({
+      initialMs: 1_800_000,
+      incrementMs: 20_000,
     });
   });
 });

@@ -27,6 +27,7 @@ import {
   DAYS_PER_MOVE_OPTIONS,
   DEFAULT_DAYS_PER_MOVE,
   defaultEngineTimeControl,
+  engineTimeControlIds,
   isAllowedEngineTimeControl,
   isCustomLivePace,
   RATED_TIME_CONTROLS,
@@ -85,7 +86,6 @@ import { createLandingLiveChallenge } from './landing-live-challenge.js';
 import {
   buildPaceSliders,
   type CustomPace,
-  customPaceFloor,
   normalizeStoredCustomPace,
   variantTakesCustomPace,
 } from './landing-pace-sliders.js';
@@ -282,9 +282,9 @@ export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) 
 
 // Whether this variant's bot can play at this pace, from the shared policy in
 // @mistboard/game (isAllowedEngineTimeControl) that the create route also
-// rejects against. The fog bots need a 5s increment or more because their
-// per-move floor outruns a 2s increment and they lose on time in long games
-// (#283); see that policy for the detail.
+// rejects against. The fog bots play 5+5 and 10+5 only: their per-move floor
+// outruns a 2s increment (#283), and a Fog bot holds an engine seat for the
+// whole game, so long games are out too (#1431); see that policy for the detail.
 function engineCanPlayPreset(gameSpecId: LandingGameSpecId, id: LandingTimePresetId): boolean {
   const preset = LANDING_TIME_PRESETS.find((candidate) => candidate.id === id);
   return preset !== undefined && isAllowedEngineTimeControl(gameSpecId, preset);
@@ -316,8 +316,8 @@ export function allowedTimePresetIds(
   mode: LandingPlayMode,
 ): ReadonlySet<LandingTimePresetId> {
   const tenantLanding = webVariantTenantForSpecId(gameSpecId)?.landing;
-  // The no-tenant-config fallback is fog chess. Its PvE needs a 5s increment
-  // (#283), which narrows this set below to 5+5 and slower for bot games.
+  // The no-tenant-config fallback is fog chess. Its PvE takes 5+5 and 10+5 only
+  // (#283, #1431), which narrows this set below for bot games.
   const offered = tenantLanding
     ? new Set<LandingTimePresetId>(tenantLanding.timePresetIds)
     : new Set<LandingTimePresetId>(LANDING_TIME_PRESETS.map((preset) => preset.id));
@@ -2626,11 +2626,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // Casual games against a bot or by invite link, and online seeks casual or
   // rated (#1398: a rated one rates by its estimated length). Other rated
   // games and challenges to a named player take presets only, and the server
-  // refuses anything else there. The variant's casual human offer decides, not
-  // the bot one: a bot with a pace floor (Fog) still takes Custom, with sliders
-  // that start at the floor (syncCustomTime).
+  // refuses anything else there. The variant's casual human offer decides,
+  // except that a bot limited to named presets takes no Custom: the Fog bots
+  // play 5+5 and 10+5 only (#1431), and the server refuses any other pace.
   const customAvailable = () =>
-    (choice.mode === 'pve' ||
+    ((choice.mode === 'pve' && engineTimeControlIds(selectedGameSpecId) === null) ||
       (choice.mode === 'lobby' && lobbyTakesCustomPace(selectedGameSpecId)) ||
       (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
     (!rated || choice.mode === 'lobby') &&
@@ -2687,7 +2687,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // sync (rated keeps only rated-eligible paces, and a pick that is no longer offered falls back to 3+2).
   // Presets or sliders, and the line under Time that goes with them.
   syncCustomTime = () => {
-    paceSliders.setFloor(customPaceFloor(selectedGameSpecId, choice.mode));
     const corrActive = selectedTimeMode === 'correspondence';
     const custom = activeCustomPace() !== null;
     presetGroup.hidden = corrActive || custom;
@@ -5064,8 +5063,8 @@ export function joinLobbyFromPlay(
   const engineRepaced = engineSetup !== setup;
 
   // A custom clock (#1398) is the seeker's own pick, so the offer never swaps it
-  // for the bot default: where the bot cannot play it (the Fog floor, 5+5), no
-  // bot is offered at all.
+  // for the bot default: where the bot cannot play it (the Fog bots take 5+5
+  // and 10+5 only, #1431), no bot is offered at all.
   const customBelowEngineFloor =
     engineRepaced && isCustomLivePace(setup.timeControl.initialMs, setup.timeControl.incrementMs);
   const botFallback = opts?.botFallback;
