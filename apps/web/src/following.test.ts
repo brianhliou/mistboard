@@ -198,7 +198,7 @@ describe('following page', () => {
     expect(rows[0]?.querySelectorAll('.following-record-bar > span')).toHaveLength(3);
     // The record opens the rivalry page (#1428); no record, no link.
     expect(rows[0]?.querySelector('.following-record-link')?.getAttribute('href')).toBe(
-      '/@/me/vs/conan',
+      '/@/me/vs/conan?from=friends',
     );
     expect(rows[1]?.querySelector('.following-record-link')).toBeNull();
     expect(rows[0]?.querySelector('.following-last-game')?.textContent).toBe('3 days ago');
@@ -366,7 +366,9 @@ describe('following page', () => {
     const menu = root.querySelector<HTMLElement>('.following-more-menu')!;
     const toggle = root.querySelector<HTMLButtonElement>('.following-more-toggle')!;
     expect(menu.hidden).toBe(true);
-    expect(menu.querySelector('.following-menu-link')?.getAttribute('href')).toBe('/@/me/vs/conan');
+    expect(menu.querySelector('.following-menu-link')?.getAttribute('href')).toBe(
+      '/@/me/vs/conan?from=friends',
+    );
     toggle.click();
     expect(menu.hidden).toBe(false);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -508,7 +510,9 @@ describe('recent opponents tab', () => {
     const row = root.querySelector<HTMLElement>('.recent-row')!;
     expect(row.querySelector('.following-player-name')?.textContent).toBe('Bo');
     expect(row.querySelector('.following-games')?.textContent).toBe('4');
-    expect(row.querySelector('.following-games a')?.getAttribute('href')).toBe('/@/me/vs/bo');
+    expect(row.querySelector('.following-games a')?.getAttribute('href')).toBe(
+      '/@/me/vs/bo?from=friends',
+    );
     expect(row.querySelector('.following-last-game')?.textContent).toBe('2 days ago');
     const follow = row.querySelector<HTMLButtonElement>('.friends-nav-follow')!;
     follow.click();

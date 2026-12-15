@@ -145,7 +145,7 @@ export async function hydrateProfileRivalry(
   if (record) {
     // "You lead Bo 13 : 9" says what it is; a label before it would repeat it.
     const link = el('a', 'pf-rivalry-link', record);
-    link.href = localizedHref(rivalryHref(me.handle, profileHandle), locale);
+    link.href = localizedHref(rivalryHref(me.handle, profileHandle, 'profile'), locale);
     line.append(link);
   } else {
     line.append(

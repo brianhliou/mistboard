@@ -13,6 +13,13 @@ import {
   rivalryHref,
   rivalryViewerLine,
 } from './rivalry.js';
+import { rivalryEntryFrom } from './rivalry-link.js';
+
+const { trackRivalryViewedMock } = vi.hoisted(() => ({ trackRivalryViewedMock: vi.fn() }));
+vi.mock('./analytics.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./analytics.js')>()),
+  trackRivalryViewed: trackRivalryViewedMock,
+}));
 
 beforeAll(async () => {
   await loadAppI18nDomains();
@@ -264,6 +271,16 @@ describe('rivalry copy', () => {
     expect(rivalryHref('ana', 'b o')).toBe('/@/ana/vs/b%20o');
   });
 
+  it('tags each entry link with its from, and reads only known ones back', () => {
+    for (const from of ['friends', 'profile', 'card', 'postgame'] as const) {
+      expect(rivalryHref('ana', 'bo', from)).toBe(`/@/ana/vs/bo?from=${from}`);
+      expect(rivalryEntryFrom(from)).toBe(from);
+    }
+    expect(rivalryEntryFrom(null)).toBe('direct');
+    expect(rivalryEntryFrom('')).toBe('direct');
+    expect(rivalryEntryFrom('evil')).toBe('direct');
+  });
+
   it('has every key in both Chinese catalogs and no em dash in English', () => {
     const keys = Object.keys(EN_COMMUNITY).filter((key) => key.startsWith('rivalry.'));
     expect(keys.length).toBeGreaterThan(40);
@@ -276,6 +293,78 @@ describe('rivalry copy', () => {
 });
 
 describe('mountRivalry', () => {
+  afterEach(() => {
+    trackRivalryViewedMock.mockClear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  const stubRead = (read: Rivalry) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ rivalry: read }), { status: 200 })),
+    );
+
+  it('sends rivalry_viewed once with its entry point and strips from off the address', async () => {
+    window.history.replaceState(null, '', '/@/ana/vs/bo?from=friends&x=1#games');
+    stubRead(rivalry(['a', 'b', 'draw'], { viewerSide: 'a' }));
+    const replace = vi.spyOn(window.history, 'replaceState');
+    await mountRivalry(document.createElement('div'), 'ana', 'bo');
+    expect(trackRivalryViewedMock).toHaveBeenCalledTimes(1);
+    expect(trackRivalryViewedMock).toHaveBeenCalledWith({
+      from: 'friends',
+      viewer_is_player: true,
+      signed_in: true,
+      total_games: 3,
+    });
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(`${location.pathname}${location.search}${location.hash}`).toBe('/@/ana/vs/bo?x=1#games');
+  });
+
+  it('calls a link with no from direct and leaves the address alone', async () => {
+    window.history.replaceState(null, '', '/@/ana/vs/bo');
+    stubRead(rivalry(['a']));
+    const replace = vi.spyOn(window.history, 'replaceState');
+    await mountRivalry(document.createElement('div'), 'ana', 'bo');
+    expect(trackRivalryViewedMock).toHaveBeenCalledWith({
+      from: 'direct',
+      viewer_is_player: false,
+      signed_in: false,
+      total_games: 1,
+    });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('strips an unknown from and counts it direct; sends nothing when the page is not found', async () => {
+    window.history.replaceState(null, '', '/@/ana/vs/ghost?from=evil');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"error":"not_found"}', { status: 404 })),
+    );
+    await mountRivalry(document.createElement('div'), 'ana', 'ghost');
+    expect(location.search).toBe('');
+    expect(trackRivalryViewedMock).not.toHaveBeenCalled();
+  });
+
+  it('shares the page address without the from it was opened with', async () => {
+    window.history.replaceState(null, '', '/@/ana/vs/bo?from=card');
+    stubRead(rivalry(['a']));
+    const share = vi.fn(async (_data: { url: string }) => {});
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      const root = document.createElement('div');
+      await mountRivalry(root, 'ana', 'bo');
+      const button = [...root.querySelectorAll<HTMLButtonElement>('.rivalry-btn')].find(
+        (b) => b.textContent === t('rivalry.share', {}, 'en'),
+      )!;
+      button.click();
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
+    const url = new URL(share.mock.calls[0]![0].url);
+    expect(url.pathname).toBe('/@/ana/vs/bo');
+    expect(url.searchParams.has('from')).toBe(false);
+  });
+
   it('says not found on a 404', async () => {
     vi.stubGlobal(
       'fetch',
@@ -331,7 +420,7 @@ describe('hydrateProfileRivalry (#1389)', () => {
     expect(line?.querySelector('.pf-rivalry-label')).toBeNull();
     const link = line?.querySelector<HTMLAnchorElement>('.pf-rivalry-link');
     expect(link?.textContent).toBe('You lead Bo 13 : 9');
-    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo');
+    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo?from=profile');
     expect(strip.classList.contains('pf-strip-empty')).toBe(false);
   });
 

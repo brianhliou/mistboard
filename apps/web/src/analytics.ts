@@ -29,6 +29,7 @@ import {
 } from './game-start-source.js';
 import type { Locale, LocaleResolution } from './i18n/locale.js';
 import { rememberLastPlayedVariant } from './last-played-variant.js';
+import type { RivalryEntry } from './rivalry-link.js';
 import { inferredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
 
 export type GameSpecAnalyticsProps = {
@@ -775,4 +776,19 @@ export function trackCorrespondenceSeekAccepted(props: {
     | 'home';
 }): void {
   track('correspondence_seek_accepted', props);
+}
+
+// Rivalry page opens (#1428). `from` is the link that brought the viewer: the
+// Friends page, a profile's record line, the name hover card, the game-end
+// subtitle, or `direct` for a shared or typed URL. Fired once per page load,
+// after the read succeeds, so `total_games` is the score total the page shows.
+// `game_spec_id` rides along only when the page is filtered to one variant.
+export function trackRivalryViewed(props: {
+  from: RivalryEntry | 'direct';
+  viewer_is_player: boolean;
+  signed_in: boolean;
+  total_games: number;
+  game_spec_id?: string;
+}): void {
+  track('rivalry_viewed', props);
 }

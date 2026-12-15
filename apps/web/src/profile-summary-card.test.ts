@@ -385,7 +385,7 @@ describe("the hover card's rivalry line (#1428)", () => {
     const first = await hover('bo-once');
     const link = first.card.querySelector<HTMLAnchorElement>('.profile-summary-card-rivalry a');
     expect(link?.textContent).toBe('You lead Bo 13 : 9');
-    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo-once');
+    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo-once?from=card');
     expect(fetchMock.mock.calls.find(([url]) => url.includes('/vs/'))?.[0]).toBe(
       '/api/users/ana/vs/bo-once?view=score',
     );

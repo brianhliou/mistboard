@@ -756,7 +756,7 @@ function loadViewerRivalry(handle: string): RivalryCacheEntry | null {
     pending: fetchRivalryScore(viewer, handle).then((rivalry) => {
       const text = rivalry ? rivalryViewerLine(rivalry) : null;
       entry.settled = text
-        ? { text, href: localizedHref(rivalryHref(viewer, handle), currentLocale()) }
+        ? { text, href: localizedHref(rivalryHref(viewer, handle, 'card'), currentLocale()) }
         : null;
       return entry.settled;
     }),

@@ -103,7 +103,7 @@ async function appendRivalryLine(
   if (!text || el.querySelector('.game-result__rivalry')) return;
   const link = document.createElement('a');
   link.className = 'game-result__rivalry';
-  link.href = localizedHref(rivalryHref(pair.handle, pair.other));
+  link.href = localizedHref(rivalryHref(pair.handle, pair.other, 'postgame'));
   link.textContent = text;
   el.append(link);
   syncSheetResult(anchor);

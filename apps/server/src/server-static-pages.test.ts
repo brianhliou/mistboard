@@ -4520,6 +4520,13 @@ test('rivalry link previews carry both names, the public score and the card, and
       response.body.includes('https://mistboard.com/og/rivalry/Conan/bo.png?v=1&s=13-9-2'),
   );
   assert.match(response.body, /<meta name="robots" content="noindex, follow">/);
+  // The preview names the bare page: the ?from= an entry link adds for
+  // rivalry_viewed never reaches a shared card.
+  assert.match(
+    response.body,
+    /property="og:url" content="https:\/\/mistboard\.com\/@\/Conan\/vs\/bo"/,
+  );
+  assert.doesNotMatch(response.body, /from=/);
 
   const missing = captureResponse();
   await serveSpaShellWithRoutePreloads({
