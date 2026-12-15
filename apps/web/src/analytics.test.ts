@@ -1,8 +1,9 @@
 import { DARK_CHESS_SPEC_ID, gameSpecForId } from '@mistboard/game';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   analyticsTimeClass,
   applyInternalTag,
+  applyLadderStepArm,
   classifyTimeControl,
   createGameLifecycleTracker,
   gameSpecAnalyticsProps,
@@ -22,6 +23,7 @@ import {
   rememberGameStartSource,
   resetTrackedGameStartsForTests,
 } from './game-start-source.js';
+import { ladderStepArm, resetLadderStepArmForTests } from './ladder-step-split.js';
 
 describe('classifyTimeControl', () => {
   it('classifies bullet (1+0)', () => {
@@ -731,13 +733,75 @@ describe('internal browser tag', () => {
 
   it('re-tags after sign-out, because posthog.reset() clears super properties', () => {
     const calls: string[] = [];
-    const register = vi.fn(() => calls.push('register'));
+    const register = vi.fn((props: Record<string, unknown>) =>
+      calls.push(`register:${Object.keys(props).join(',')}`),
+    );
     const reset = vi.fn(() => calls.push('reset'));
     setPostHogInstance({ capture: vi.fn(), identify: vi.fn(), reset, register });
     markInternalBrowser();
     calls.length = 0;
     resetIdentity();
-    expect(calls).toEqual(['reset', 'register']);
+    // The ladder step arm (#1432) is a super property too, so it is re-applied.
+    expect(calls).toEqual(['reset', 'register:is_internal', 'register:ladder_step_arm']);
+  });
+});
+
+// #1432: every event carries the browser's ladder step arm as a super property,
+// and the two game events carry it explicitly, so a funnel can split on it
+// even for events captured before the SDK registered it.
+describe('ladder step arm', () => {
+  const capture = vi.fn();
+  const named = (name: string) =>
+    (capture.mock.calls as Array<[string, Record<string, unknown>]>).filter(([n]) => n === name);
+
+  beforeEach(() => {
+    capture.mockReset();
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
+    sessionStorage.clear();
+    resetTrackedGameStartsForTests();
+    resetLadderStepArmForTests();
+    setPostHogInstance({ capture, identify: vi.fn(), reset: vi.fn() });
+  });
+
+  afterEach(() => {
+    resetLadderStepArmForTests();
+  });
+
+  it.each([
+    ['control', 0.2],
+    ['test', 0.7],
+  ] as const)('puts the %s arm on game_started and game_finished', (arm, draw) => {
+    ladderStepArm(() => draw);
+    const base = { gameId: `g_${arm}`, game_spec: 'xiangqi' };
+    const t = createGameLifecycleTracker();
+    t.update({ statusType: 'playing', seat: 'red', baseProps: base });
+    t.update({
+      statusType: 'finished',
+      seat: 'red',
+      baseProps: base,
+      outcome: { winner: 'red', reason: 'checkmate', moveNumber: 30 },
+    });
+    expect(named('game_started')).toHaveLength(1);
+    expect(named('game_started')[0][1]).toMatchObject({ ladder_step_arm: arm });
+    expect(named('game_finished')).toHaveLength(1);
+    expect(named('game_finished')[0][1]).toMatchObject({ ladder_step_arm: arm });
+  });
+
+  it('puts the arm on a correspondence game_started', () => {
+    ladderStepArm(() => 0.9);
+    createGameLifecycleTracker().update({
+      statusType: 'playing',
+      baseProps: { gameId: 'jq_arm', game_spec: 'jieqi', time_class: 'correspondence' },
+    });
+    expect(named('game_started')).toHaveLength(1);
+    expect(named('game_started')[0][1]).toMatchObject({ ladder_step_arm: 'test' });
+  });
+
+  it('registers the arm as a super property', () => {
+    ladderStepArm(() => 0.1);
+    const register = vi.fn();
+    applyLadderStepArm({ register });
+    expect(register).toHaveBeenCalledWith({ ladder_step_arm: 'control' });
   });
 });
 
