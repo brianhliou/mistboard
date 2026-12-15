@@ -3120,12 +3120,14 @@
   }
 
   /* The three newest News entries, the freshest thing on the page, above the
-     evergreen article strips (2026-11-08). */
+     evergreen article strip (2026-11-08). */
   .landing-demo .landing-news-column {
     order: 6;
   }
 
-  /* Deep dives above the blog row here too, as at every width (2026-10-26). */
+  /* A phone mount builds one article row, blog posts and deep dives newest
+     first (#1437). The two orders below place the prerendered desktop rows,
+     deep dives first, until the mount takes their cards into it. */
   .landing-demo .landing-dives-row {
     order: 7;
   }
@@ -3306,6 +3308,24 @@
     padding: 0;
   }
 
+  /* The one article row (#1437) holds blog posts and deep dives; each card
+     names its kind above the title, small, like the News box's dates. */
+  .landing-demo .landing-articles-row .landing-article-card-kind {
+    display: block;
+    margin: 7px 0 0;
+    padding: 0 10px;
+    color: var(--site-accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  .landing-demo .landing-articles-row .landing-article-card-kind + .landing-article-card-title {
+    margin-top: 3px;
+  }
+
   .landing-demo .landing-articles-row .landing-carousel-nav {
     display: none;
   }
@@ -3451,17 +3471,33 @@
   }
 
   /* Solve and More puzzles sit at the foot of the column, level with the
-     board's lower half, so the column reads top (what) and bottom (go). */
+     board's lower half, so the column reads top (what) and bottom (go): two
+     buttons of one size, Solve filled and More puzzles outlined (the
+     correspondence page's secondary button), each at least 44px tall. */
+  .landing-demo
+    .landing-phone-puzzle-text
+    :is(.landing-phone-puzzle-solve, .landing-phone-puzzle-more) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 4px 6px;
+    border: 1px solid var(--site-accent);
+    border-radius: 10px;
+    line-height: 1.15;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: normal;
+  }
+
   .landing-demo .landing-phone-puzzle-solve {
     margin-top: auto;
-    padding: 9px 20px;
-    border-radius: 10px;
     background: var(--site-accent);
     color: var(--site-on-accent);
     font-size: 16px;
     font-weight: 700;
-    line-height: 1.2;
-    text-decoration: none;
   }
 
   .landing-demo .landing-phone-puzzle-solve::after {
@@ -3483,19 +3519,32 @@
   .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more {
     position: relative;
     z-index: 1;
-    padding: 4px 0;
+    background: transparent;
+    color: var(--site-accent-strong);
     font-size: 14px;
+    font-weight: 700;
   }
 
-  /* Solved today: one line in place of the box. */
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more:hover {
+    background: color-mix(in srgb, var(--site-accent) 12%, transparent);
+  }
+
+  /* Solved today: one line in place of the box. Its More puzzles link takes
+     the line's full height so the tap target stays 44px. */
   .landing-demo .landing-phone-puzzle.landing-phone-puzzle-solved {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     margin: 0;
-    padding: 12px 14px;
+    padding: 1px 14px;
     font-size: 15px;
+  }
+
+  .landing-demo .landing-phone-puzzle-solved .landing-phone-puzzle-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .landing-demo .landing-phone-puzzle-solved-label {

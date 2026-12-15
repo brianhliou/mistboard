@@ -51,6 +51,7 @@ import {
   isPhoneHome,
   type LandingTvStrip,
 } from './landing-phone.js';
+import { mergePrebuiltArticleRows } from './landing-phone-articles.js';
 import {
   buildLandingPhoneForum,
   buildLandingPhonePlayAgain,
@@ -130,6 +131,7 @@ function showcaseCaptionText(variant: string | undefined, endedAt: string | unde
 type LandingContent = Pick<
   typeof ArticlesModule,
   | 'buildHomeArticleCards'
+  | 'buildHomePhoneArticleCards'
   | 'HOME_ARTICLE_ROW_SIZE'
   | 'initLandingCarousel'
   | 'mountArticleThumbnails'
@@ -154,6 +156,7 @@ export function loadLandingContent(): Promise<LandingContent> {
   ]).then(([articles, data, news]) => {
     landingContent = {
       buildHomeArticleCards: articles.buildHomeArticleCards,
+      buildHomePhoneArticleCards: articles.buildHomePhoneArticleCards,
       HOME_ARTICLE_ROW_SIZE: articles.HOME_ARTICLE_ROW_SIZE,
       initLandingCarousel: articles.initLandingCarousel,
       mountArticleThumbnails: articles.mountArticleThumbnails,
@@ -801,7 +804,8 @@ export function watchHrefForTvGame(mode: LandingTvMode, roomId: string): string 
 
 // `phone` builds the phone home (mobile pass #576, #1437): the TV board, Play
 // a game, Play again (after a bot game), the shortcut tiles, the day's puzzle,
-// the forum's latest threads, News, both article strips, the chat room, then
+// the forum's latest threads, News, one article strip (blog posts and deep
+// dives, newest first), the chat room, then
 // the mission with games-played totals and the footer. The lobby panel, event
 // banners (until the broadcast pages work on a phone, Brian 2026-10-23) and top
 // studies are not built at all there, so none of them fetches, polls or opens
@@ -1063,11 +1067,16 @@ export function buildLandingStage(
   const buildContent = (
     content: LandingContent,
   ): { articleCards: HTMLElement | null; deepDives: HTMLElement | null; news: HTMLElement } => {
-    const articleCards = content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale);
+    // The phone home has one article row, both kinds newest first (#1437).
+    const articleCards = phone
+      ? content.buildHomePhoneArticleCards(locale)
+      : content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale);
     articleCards?.classList.add('landing-articles-row');
-    const deepDives = content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale, {
-      row: 'deep-dives',
-    });
+    const deepDives = phone
+      ? null
+      : content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale, {
+          row: 'deep-dives',
+        });
     deepDives?.classList.add('landing-articles-row', 'landing-dives-row');
     // The phone home shows the three newest entries; the rest stay at /feed.
     const news = content.buildLandingAnnouncements(
@@ -1077,8 +1086,13 @@ export function buildLandingStage(
     return { articleCards, deepDives, news };
   };
   const built = landingContent ? buildContent(landingContent) : null;
-  const articleCards = built ? built.articleCards : (opts.prebuilt?.articles ?? null);
-  const deepDives = built ? built.deepDives : (opts.prebuilt?.dives ?? null);
+  // A phone holds the two prerendered desktop rows' cards in its one row.
+  const articleCards = built
+    ? built.articleCards
+    : phone
+      ? mergePrebuiltArticleRows(opts.prebuilt?.articles, opts.prebuilt?.dives, locale)
+      : (opts.prebuilt?.articles ?? null);
+  const deepDives = built ? built.deepDives : phone ? null : (opts.prebuilt?.dives ?? null);
   const news = built ? built.news : opts.prebuilt?.news;
   if (news) newsColumn.append(news);
   const chatColumn = document.createElement('div');

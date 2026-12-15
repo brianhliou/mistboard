@@ -98,6 +98,7 @@ export const ZH_HANS_CONTENT = {
   'articles.communityPosts': '社区文章',
   'articles.latest': '博客',
   'articles.deepDives': '象棋深度文章',
+  'articles.kindDeepDive': '深度文章',
   'articles.topicAll': '全部',
   'articles.topicEngineering': '技术',
   'articles.featured': '精选',

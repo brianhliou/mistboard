@@ -88,14 +88,35 @@ describe('phone home widget set', () => {
       ).toBe(false);
     }
     // What the phone home keeps: TV, a single Play button and the
-    // games-played line, tiles, both article rows, the chat room and the footer.
+    // games-played line, tiles, one article row, the chat room and the footer.
     expect(stage.el.querySelector('.landing-tv-strip')).not.toBeNull();
     expect(stage.el.querySelector('.landing-play-quick')).toBeNull();
     expect(stage.el.querySelectorAll('.landing-play-action')).toHaveLength(1);
     expect(stage.el.querySelector('.landing-phone-tiles')).not.toBeNull();
-    // Both article rows: the newest posts, then the deep dives (2026-10-17).
-    expect(stage.el.querySelector('.landing-articles-row:not(.landing-dives-row)')).not.toBeNull();
-    expect(stage.el.querySelector('.landing-dives-row .landing-article-card')).not.toBeNull();
+    // One article row (#1437): blog posts and deep dives together, newest
+    // first, each card led by its kind. No separate deep-dives row.
+    expect(stage.el.querySelector('.landing-dives-row')).toBeNull();
+    const articleRows = stage.el.querySelectorAll('.landing-articles-row');
+    expect(articleRows).toHaveLength(1);
+    const phoneRow = articleRows[0]!;
+    expect(phoneRow.classList.contains('landing-phone-articles-row')).toBe(true);
+    expect(phoneRow.querySelector('.landing-row-label')?.textContent).toBe('Articles');
+    expect(phoneRow.querySelector('.landing-row-more')?.getAttribute('href')).toBe('/blog');
+    const phoneCards = [...phoneRow.querySelectorAll<HTMLElement>('a.landing-article-card')];
+    expect(phoneCards.length).toBeGreaterThan(0);
+    expect(phoneCards.length).toBeLessThanOrEqual(8);
+    const phoneHrefs = phoneCards.map((card) => card.getAttribute('href'));
+    expect(new Set(phoneHrefs).size).toBe(phoneHrefs.length);
+    const phoneDates = phoneCards.map((card) => card.dataset.date ?? '');
+    expect(phoneDates).toEqual([...phoneDates].sort().reverse());
+    expect(new Set(phoneCards.map((card) => card.dataset.phoneKind))).toEqual(
+      new Set(['blog', 'deep-dive']),
+    );
+    for (const card of phoneCards) {
+      expect(card.querySelector('.landing-article-card-kind')?.textContent).toBe(
+        card.dataset.phoneKind === 'deep-dive' ? 'Deep dive' : 'Blog',
+      );
+    }
     expect(stage.el.querySelector('.landing-activity-value')?.textContent).toBe('4,888');
     expect(stage.el.querySelector('.landing-chat-column .landing-chat-mount')).not.toBeNull();
     expect(stage.el.querySelector(':scope > .landing-demo + *')).not.toBeNull();
@@ -174,6 +195,14 @@ describe('phone home widget set', () => {
       expect(stage.el.querySelector(selector), selector).toBeNull();
     }
     expect(stage.el.querySelector('.landing-chat-column .landing-chat-mount')).not.toBeNull();
+    // Desktop keeps its two article rows, the blog row and the deep dives,
+    // with no kind label on the cards (#1437 merges them on the phone only).
+    expect(stage.el.querySelector('.landing-phone-articles-row')).toBeNull();
+    expect(
+      stage.el.querySelector('.landing-articles-row:not(.landing-dives-row) .landing-article-card'),
+    ).not.toBeNull();
+    expect(stage.el.querySelector('.landing-dives-row .landing-article-card')).not.toBeNull();
+    expect(stage.el.querySelector('.landing-article-card-kind')).toBeNull();
     await vi.waitFor(() => {
       for (const url of [...DESKTOP_ONLY_FETCHES, ...SHARED_FETCHES]) {
         expect(

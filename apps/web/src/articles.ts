@@ -32,6 +32,7 @@ import {
   SITE_AUTHOR,
 } from './articles/site-author.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
+import { buildPhoneArticleRow } from './landing-phone-articles.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
 import './articles.css';
@@ -813,17 +814,17 @@ export type HomeArticleRow = 'latest' | 'deep-dives';
 /** Cards the homepage row shows at once (landing.ts). */
 export const HOME_ARTICLE_ROW_SIZE = 6;
 
-export function buildHomeArticleCards(
-  limit = 8,
-  locale: Locale = currentLocale(),
-  options: HomeArticleCardOptions = {},
-): HTMLElement | null {
+/** The articles a homepage row holds, newest first, and how many it could hold. */
+function homeArticleRowArticles(
+  row: HomeArticleRow,
+  limit: number,
+  options: HomeArticleCardOptions,
+): { kept: Article[]; candidates: number } {
   const leadOnTie = HOME_ARTICLE_LEAD_ON_TIE as readonly string[];
   const tieRank = (article: Article): number => {
     const index = leadOnTie.indexOf(article.slug);
     return index === -1 ? leadOnTie.length : index;
   };
-  const row = options.row ?? 'latest';
   const articleItems = articles
     .filter((article) => isArticleListedInThisEnv(article) && article.kind !== 'rules')
     // Engineering posts join the latest row and never the deep-dives row
@@ -857,8 +858,39 @@ export function buildHomeArticleCards(
     return (now.getTime() - published) / DAY_MS <= maxAgeDays;
   });
   const kept = fresh.length >= minCards ? fresh : ordered.slice(0, minCards);
+  return {
+    kept: kept.map((item) => item.article).slice(0, limit),
+    candidates: articleItems.length,
+  };
+}
 
-  const cards = kept.map((item) => landingArticleCard(item.article, locale)).slice(0, limit);
+/**
+ * The phone home's one article row (#1437): what the two desktop rows hold
+ * (six each, by their own rules), merged newest first, eight at most, each
+ * card led by its kind (landing-phone-articles.ts).
+ */
+export function buildHomePhoneArticleCards(
+  locale: Locale = currentLocale(),
+  options: Omit<HomeArticleCardOptions, 'row'> = {},
+): HTMLElement | null {
+  const entries = (['latest', 'deep-dives'] as const).flatMap((row) =>
+    homeArticleRowArticles(row, HOME_ARTICLE_ROW_SIZE, options).kept.map((article) => ({
+      card: landingArticleCard(article, locale),
+      date: articleDateKey(article),
+      kind: row === 'deep-dives' ? ('deep-dive' as const) : ('blog' as const),
+    })),
+  );
+  return buildPhoneArticleRow(entries, locale);
+}
+
+export function buildHomeArticleCards(
+  limit = 8,
+  locale: Locale = currentLocale(),
+  options: HomeArticleCardOptions = {},
+): HTMLElement | null {
+  const row = options.row ?? 'latest';
+  const { kept, candidates } = homeArticleRowArticles(row, limit, options);
+  const cards = kept.map((article) => landingArticleCard(article, locale));
   if (cards.length === 0) return null;
 
   const section = document.createElement('section');
@@ -888,7 +920,7 @@ export function buildHomeArticleCards(
   const moreHref =
     row === 'latest'
       ? localizedHref('/blog', locale)
-      : articleItems.length > cards.length
+      : candidates > cards.length
         ? articleTopicHref(row, locale)
         : null;
   if (moreHref) {
@@ -950,6 +982,9 @@ function landingArticleCard(article: Article, locale: Locale): HTMLElement {
   link.className = 'landing-article-card hover-card';
   link.dataset.cardKind = 'article';
   link.href = localizedArticleHref(article, locale);
+  // The phone's merged row orders prerendered cards by it (landing-phone-articles.ts).
+  const dateKey = articleDateKey(article);
+  if (dateKey) link.dataset.date = dateKey;
 
   const thumb = document.createElement('div');
   thumb.className = 'landing-article-card-thumb';

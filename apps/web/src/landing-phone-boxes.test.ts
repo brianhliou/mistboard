@@ -197,6 +197,27 @@ describe('phone puzzle box', () => {
     );
   });
 
+  it('styles Solve filled and More puzzles outlined, one size, each at least 44px tall', () => {
+    // The selector's last line: Biome wraps the long selector.
+    const pair = landingCssRule(':is(.landing-phone-puzzle-solve, .landing-phone-puzzle-more)');
+    expect(pair).toContain('min-height: 44px');
+    expect(pair).toContain('align-self: stretch');
+    expect(pair).toContain('border: 1px solid var(--site-accent)');
+    expect(landingCssRule('.landing-demo .landing-phone-puzzle-solve')).toContain(
+      'background: var(--site-accent)',
+    );
+    const more = landingCssRule(
+      '.landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more',
+    );
+    expect(more).toContain('background: transparent');
+    // Above Solve's box-wide overlay, so the tap reaches More puzzles.
+    expect(more).toContain('z-index: 1');
+    // The solved line's More puzzles keeps a 44px tap height too.
+    expect(
+      landingCssRule('.landing-demo .landing-phone-puzzle-solved .landing-phone-puzzle-more'),
+    ).toContain('min-height: 44px');
+  });
+
   it('leaves the goal line out for a best-move puzzle', () => {
     const plain = daily();
     plain.puzzle.goal = { type: 'winning-advantage', winner: 'red' };

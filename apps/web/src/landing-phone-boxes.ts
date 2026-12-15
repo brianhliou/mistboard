@@ -180,8 +180,8 @@ function phonePuzzleMoreLink(locale: Locale): HTMLAnchorElement {
 /**
  * The puzzle box. Reads only the daily payload and the browser's solved set:
  * opening the puzzle page is what books an attempt, never this box. Solve is
- * the box's link and covers the whole box; More puzzles sits above it as its
- * own link.
+ * the box's link and covers the whole box; More puzzles is its own link, an
+ * outlined button under Solve, stacked above Solve's box-wide overlay.
  */
 export function buildLandingPhonePuzzle(daily: HomeDailyPuzzle, locale: Locale): HTMLElement {
   const { puzzle } = daily;
