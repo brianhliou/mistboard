@@ -1518,10 +1518,15 @@ describe('duck xiangqi analysis board', () => {
 });
 
 describe('Xiangqi Mahjong analysis board', () => {
-  it.each([undefined, false])('shows the unlaunched-variant page for admin=%s', async (admin) => {
+  it.each([undefined, false])('shows the normal not-found page for admin=%s', async (admin) => {
     setResolvedAdmin(admin);
+    document.title = 'Xiangqi Mahjong analysis · Mistboard';
     const root = await mountAt('xiangqi-mahjong');
-    expect(root.textContent).toContain('Xiangqi Mahjong unavailable');
+    expect(root.classList.contains('not-found-route')).toBe(true);
+    expect(root.querySelector('.not-found-heading')?.textContent).toBe('Page not found');
+    expect(document.title).toBe('Page not found · Mistboard');
+    expect(root.textContent).not.toContain('unavailable');
+    expect(root.textContent).not.toContain('not enabled in this build');
     expect(root.querySelector('.xmj-table')).toBeNull();
     expect(root.querySelector('.review-shell')).toBeNull();
   });

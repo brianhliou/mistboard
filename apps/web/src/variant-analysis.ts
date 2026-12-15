@@ -357,6 +357,18 @@ export async function mountVariantAnalysisPage(
   id: VariantAnalysisId,
   picker: HTMLElement,
 ): Promise<void> {
+  // Xiangqi Mahjong's game is launched but its analysis board is admin-only
+  // (xmjAnalysisOffered): anyone else gets the site's normal not-found page,
+  // as an unknown URL does, rather than a page that reads like a broken build
+  // (decided 2026-12-15).
+  if (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) {
+    const { mountNotFound } = await import('./pages-static.js');
+    root.classList.remove('analysis-route');
+    mountNotFound(root);
+    document.title = `${t('notFound.heading')} · Mistboard`;
+    return;
+  }
+
   root.classList.add('landing-page');
   root.replaceChildren(buildNav());
 
@@ -364,13 +376,11 @@ export async function mountVariantAnalysisPage(
   // This roomless board reads no game data; protected replays still go through
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
-  // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
-  // hand. Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
+  // Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
   // behind goOffered(), its kill switch.
   if (
     (id === 'gomoku' && !gomokuOffered()) ||
     (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
-    (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) ||
     (id === 'chinese-checkers' && !chineseCheckersEnabled()) ||
     (id === 'go' && !goOffered())
   ) {
