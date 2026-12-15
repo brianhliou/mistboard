@@ -151,10 +151,16 @@ function pageForPostCount(postCount: number): number {
 
 // "Category · by Name", with the latest poster's title badge and flair on the
 // name. A plain span, never a link: the whole row is already one.
+// The category gives way first, so a long name keeps its badge and flair and
+// is cut letter by letter, never dropped whole (an inline-flex name is one
+// box to the line's own ellipsis).
 function topicMeta(topic: ForumTopicSummary): HTMLElement {
-  const meta = span(
-    'landing-forum-topic-meta',
-    `${localizedStudyName(topic.category.name, topic.category.i18n)} · `,
+  const meta = span('landing-forum-topic-meta', '');
+  meta.append(
+    span(
+      'landing-forum-topic-category',
+      `${localizedStudyName(topic.category.name, topic.category.i18n)} · `,
+    ),
   );
   const author = topic.latestPost?.author ?? null;
   if (!author?.displayName) {
