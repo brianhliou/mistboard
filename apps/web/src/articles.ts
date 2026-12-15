@@ -92,6 +92,7 @@ import { variantDiagramGlides } from './board-anim.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
 import { ffqBanqiOffered, loadFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { variantNameKeyForSpecId } from './game-display.js';
 import {
   homeArticleThumbSrc,
   LAZY_BACKGROUND_DATASET_KEY,
@@ -731,7 +732,7 @@ function buildRulesLanding(lang?: ArticleLang): HTMLElement {
     tile.append(renderRulesMarkerThumb(article.slug));
     const label = document.createElement('span');
     label.className = 'rules-landing-tile-label';
-    label.textContent = variantNavLabel(localized.title);
+    label.textContent = rulesGameName(localized, locale);
     tile.append(label);
     if (localized.kind === 'rules' && localized.tagline) {
       const tagline = document.createElement('span');
@@ -1732,7 +1733,7 @@ function buildVariantSidebar(
     const localized = entryLang ? translateArticle(entry, entryLang) : entry;
     const label = document.createElement('span');
     label.className = 'article-variant-label';
-    label.textContent = variantNavLabel(localized.title);
+    label.textContent = rulesGameName(localized, locale);
     link.append(label);
     if (entry.slug === currentSlug) {
       link.classList.add('active');
@@ -1757,12 +1758,27 @@ export function listedRulesArticles(): Article[] {
   );
 }
 
-// Sidebar labels are variant names, not page titles. Page titles carry search
-// terms that the rail must not: an alias parenthetical ("Banqi Rules (Chinese
-// Dark Chess)") or a zh subtitle after a fullwidth colon ("暗棋规则：玩法详解…")
-// would otherwise render in full and widen the rail enough to push the article
-// column off centre. Strip the search freight first, then the "Rules" suffix.
-export function variantNavLabel(title: string): string {
+/** The game a rules page is about, as the rail, the /rules tiles, the index
+ *  entry and the "Play X" button name it: the variant's catalog name in the
+ *  reader's locale, never a cut of the page title. Titles are search copy and
+ *  get rewritten for search (#1349 made zh-hant banqi "暗棋規則與玩法：…"), and
+ *  a label carved from one renamed the game with every retitle: the button
+ *  read "下暗棋規則與玩法". The chess primer is no rules spec but is the `chess`
+ *  spec's game. A page whose game has no catalog name (unlisted ones: Hong
+ *  Kong mahjong, Shogi4) falls back to its title; article-rail-label.test.ts
+ *  holds every label, fallback included, to a short name. */
+export function rulesGameName(
+  article: { slug: string; title: string; gameSpecId?: GameSpecId },
+  locale: Locale,
+): string {
+  const spec = article.gameSpecId ?? gameSpecIdFromRulesSlug(article.slug) ?? article.slug;
+  const key = variantNameKeyForSpecId(spec);
+  return key ? t(key, {}, locale) : titleGameName(article.title);
+}
+
+// Fallback for a rules page with no catalog name: strip the search freight (an
+// alias parenthetical, a zh subtitle after a fullwidth colon), then "Rules".
+function titleGameName(title: string): string {
   return title
     .replace(/^How to play\s+/i, '')
     .replace(/：.*$/u, '')
@@ -3161,7 +3177,7 @@ function buildRulesPlayCta(
     return null;
   }
 
-  const game = variantNavLabel(title);
+  const game = rulesGameName({ slug, title, gameSpecId }, locale);
   const row = document.createElement('div');
   row.className = 'article-cta-row article-play-cta';
 
