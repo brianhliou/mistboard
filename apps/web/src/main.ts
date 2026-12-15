@@ -16,7 +16,7 @@ import {
 import './board-fog.css';
 import './styles.css';
 import { initializeAccountNav } from './account-nav.js';
-import { analysisVariantFromPath, analysisVariantLabel } from './analysis-catalog.js';
+import { analysisVariantFromPath } from './analysis-catalog.js';
 import { captureException, initializeAnalytics, track, trackLocaleResolved } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
 import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
@@ -55,7 +55,7 @@ import {
 } from './restart-banner.js';
 import { captureServerRender } from './server-render-fallback.js';
 import { syncNavQuickPieces } from './site-shell.js';
-import { initializeThemeSettings, pinSiteTheme } from './theme.js';
+import { initializeThemeSettings, pinSiteTheme, relabelThemeControls } from './theme.js';
 import {
   legacyGameRouteForRoomId,
   type WebVariantTenant,
@@ -86,6 +86,7 @@ trackLocaleResolved(bootLocaleResolution);
 // in installGlobalChunkLoadRecovery above.
 const localeReady = ensureLocaleCatalog(bootLocale).catch(() => undefined);
 initializeThemeSettings();
+void localeReady.then(() => relabelThemeControls());
 // The phone bar's pieces button in a prerendered page shows the set the build
 // baked; redraw it from the reader's own now, not when the route chunk mounts
 // (piece-set-first-paint.ts holds the first-paint hide this ends).
@@ -556,18 +557,21 @@ if (replaySample) {
     import('./profile.js').then(({ mountRatingStats }) => mountRatingStats(appRoot)),
   );
 } else if (analysisVariant) {
-  setTitle(t('analysis.pageTitle', { variant: analysisVariantLabel(analysisVariant) }));
+  // The title is set inside the mount, after the locale chunk: built before it,
+  // t() returns English, and a stored zh locale on an unprefixed URL then shows
+  // a Chinese board under an English tab title.
   void mountOrReport(() =>
-    import('./analysis-page.js').then(({ mountAnalysisPage }) =>
-      mountAnalysisPage(appRoot, analysisVariant),
-    ),
+    import('./analysis-page.js').then(({ analysisPageTitle, mountAnalysisPage }) => {
+      setTitle(analysisPageTitle(analysisVariant));
+      return mountAnalysisPage(appRoot, analysisVariant);
+    }),
   );
 } else if (editorVariant) {
-  setTitle(t('editor.pageTitle', { variant: analysisVariantLabel(editorVariant) }));
   void mountOrReport(() =>
-    import('./editor/editor-page.js').then(({ mountEditorPage }) =>
-      mountEditorPage(appRoot, editorVariant),
-    ),
+    import('./editor/editor-page.js').then(({ editorPageTitle, mountEditorPage }) => {
+      setTitle(editorPageTitle(editorVariant));
+      return mountEditorPage(appRoot, editorVariant);
+    }),
   );
 } else if (wantsPracticePosition) {
   setTitleKey('nav.practice');

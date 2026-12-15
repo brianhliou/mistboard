@@ -118,11 +118,11 @@ export function mountXiangqiAnalysis(
       ? {}
       : { phoneAnalysisBar: { variantName: variantDisplayLabel(XIANGQI_SPEC_ID) } }),
     pageClassName: 'xiangqi-review',
-    ariaLabel: 'Xiangqi analysis',
+    ariaLabel: t('analysis.pageTitle', { variant: variantDisplayLabel(XIANGQI_SPEC_ID) }),
     eyebrow: 'Analysis',
-    title: opts.title ?? 'Xiangqi analysis',
+    title: opts.title ?? t('analysis.pageTitle', { variant: variantDisplayLabel(XIANGQI_SPEC_ID) }),
     summary: statusSummary(finalStatus, replay.maxPly),
-    boardAriaLabel: 'Xiangqi board',
+    boardAriaLabel: t('broadcast.boardAriaLabel'),
     metaCard: metaCardEl,
     // Pass the raw moves so the review's tree truncates an illegal seed itself and
     // surfaces the notice (the legal prefix drives the client sweep above).

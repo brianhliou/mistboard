@@ -103,6 +103,12 @@ export interface EditorPageOptions {
   fen?: string | null;
 }
 
+// The page heading and the tab title share one string, built after the locale
+// chunk loads so the title is in the same language as the editor around it.
+export function editorPageTitle(variant: EditorVariantId): string {
+  return t('editor.pageTitle', { variant: variantDisplayLabel(variant) });
+}
+
 export function mountEditorPage(
   root: HTMLElement,
   variant: EditorVariantId,
@@ -135,7 +141,7 @@ export function mountEditorPage(
   root.classList.add('editor-route');
   const heading = document.createElement('h1');
   heading.className = 'visually-hidden';
-  heading.textContent = t('editor.pageTitle', { variant: variantDisplayLabel(variant) });
+  heading.textContent = editorPageTitle(variant);
   root.append(heading);
 
   const seed = options.fen ?? new URLSearchParams(window.location.search).get('fen');
@@ -1275,7 +1281,7 @@ export function renderEditorShellForPrerender(
   return prerenderMount(locale, (root) => {
     const spec = editorSpec(variant);
     const heading = document.createElement('h1');
-    heading.textContent = t('editor.pageTitle', { variant: variantDisplayLabel(variant) });
+    heading.textContent = editorPageTitle(variant);
     root.append(heading, buildVariantPicker(variant, '/editor'));
     const line = (...parts: string[]): void => {
       const label = document.createElement('p');

@@ -53,6 +53,12 @@ function variantMount(id: Exclude<AnalysisVariantId, 'xiangqi'>): Promise<Analys
   );
 }
 
+// The page heading and the tab title share one string, built after the locale
+// chunk loads so the title is in the same language as the board around it.
+export function analysisPageTitle(variant: AnalysisVariantId): string {
+  return t('analysis.pageTitle', { variant: variantDisplayLabel(variant) });
+}
+
 export async function mountAnalysisPage(
   root: HTMLElement,
   variant: AnalysisVariantId,
@@ -66,7 +72,7 @@ export async function mountAnalysisPage(
   if (!root.querySelector('h1')) {
     const heading = document.createElement('h1');
     heading.className = 'visually-hidden';
-    heading.textContent = t('analysis.pageTitle', { variant: variantDisplayLabel(variant) });
+    heading.textContent = analysisPageTitle(variant);
     root.prepend(heading);
   }
 }
@@ -174,7 +180,12 @@ function variantIcon(id: AnalysisVariantId, size: number): HTMLSpanElement {
   icon.className = 'analysis-variant-picker__icon';
   icon.setAttribute('aria-hidden', 'true');
   const miniId = variantMiniIdForGameSpec(id);
-  if (miniId) icon.innerHTML = renderVariantMarker(miniId, { size });
+  if (miniId) {
+    icon.innerHTML = renderVariantMarker(miniId, {
+      size,
+      label: t('analysis.variantMarker', { variant: variantDisplayLabel(id) }),
+    });
+  }
   return icon;
 }
 
@@ -363,7 +374,7 @@ export function renderAnalysisShellForPrerender(
 ): Promise<string> {
   return prerenderMount(locale, (root) => {
     const heading = document.createElement('h1');
-    heading.textContent = t('analysis.pageTitle', { variant: variantDisplayLabel(variant) });
+    heading.textContent = analysisPageTitle(variant);
     root.append(heading, buildVariantPicker(variant));
     if (variant === 'xiangqi') root.append(xiangqiImportPanelCopy(locale));
     // Only a variant with an editor links one: /editor/<slug> 404s otherwise.
