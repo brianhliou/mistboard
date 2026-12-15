@@ -26,6 +26,8 @@ export type ChaseRuleCase = {
   cycle: string[];
   /** The lead and the cycle in WXF notation as the rulebook prints them. */
   printed: string[];
+  /** The board's heading, when it is neither a WXF diagram nor a constructed example. */
+  label?: string;
 };
 
 // Diagram 1 (p. 40): a lone chariot checks on h10 and h9; the general steps
@@ -117,6 +119,21 @@ export const MUTUAL_CHASE_CASE: ChaseRuleCase = {
   ],
 };
 
+// From a game on Mistboard that ended in a repetition draw: Black, a horse
+// against a chariot and a crossed soldier, attacks the chariot on c5 from a4,
+// the chariot steps to b5, and the horse returns to c3 to attack it there. Under
+// the WXF rules a horse may not chase a chariot forever (Article 20.6), so Black
+// would have to vary or lose. The FEN is the position after Red's 65th move.
+export const HORSE_CHASE_GAME_CASE: ChaseRuleCase = {
+  id: 'mistboard-horse-chase',
+  wxfDiagram: null,
+  wxfPage: null,
+  label: 'A GAME ON MISTBOARD',
+  fen: '2baka3/9/b8/9/4P4/2R6/9/B1nA5/9/2B1KA3 b',
+  cycle: ['c3a4', 'c5b5', 'a4c3', 'b5c5'],
+  printed: ['H3-1', 'R7=8', 'H1+3', 'R8=7'],
+};
+
 export const CHASE_RULE_CASES: readonly ChaseRuleCase[] = [
   PERPETUAL_CHECK_CASE,
   UNPROTECTED_CHASE_CASE,
@@ -159,7 +176,7 @@ export function playChaseCase(c: ChaseRuleCase, cycles = 1): XiangqiGameState[] 
 }
 
 // Replay once at load so a bad transcription fails the build, not a reader.
-for (const c of CHASE_RULE_CASES) playChaseCase(c);
+for (const c of [...CHASE_RULE_CASES, HORSE_CHASE_GAME_CASE]) playChaseCase(c);
 
 const BOARD_BLOCK_H = XQ_BOARD_H + 52;
 
@@ -176,7 +193,7 @@ function caseBoard(c: ChaseRuleCase, plies = 2, dots: XiangqiSquare[] = []) {
         state: chaseCaseStart(c),
         x: 0,
         y: 0,
-        label: c.wxfDiagram === null ? 'EXAMPLE POSITION' : `WXF DIAGRAM ${c.wxfDiagram}`,
+        label: c.label ?? (c.wxfDiagram === null ? 'EXAMPLE POSITION' : `WXF DIAGRAM ${c.wxfDiagram}`),
         perspective: 'red',
         arrows: arrowsFor(c, plies),
         dots: dots.map((square) => ({ square, capture: true })),
@@ -190,6 +207,7 @@ export const CHASE_CHECK_AND_CHASE_BOARD = caseBoard(CHECK_AND_CHASE_CASE, 2, ['
 export const CHASE_IDLE_BOARD = caseBoard(IDLE_CASE);
 export const CHASE_PROTECTED_BOARD = caseBoard(PROTECTED_CHASE_CASE, 2, ['h2' as XiangqiSquare]);
 export const CHASE_MUTUAL_BOARD = caseBoard(MUTUAL_CHASE_CASE, 2);
+export const CHASE_HORSE_GAME_BOARD = caseBoard(HORSE_CHASE_GAME_CASE, 2, ['c5' as XiangqiSquare]);
 
 // Card art: Red's half of Diagram 29, the chariot's first attack and the
 // protected cannon it attacks. (Diagram 18's half put the c5 soldier under the

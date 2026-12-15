@@ -18,6 +18,7 @@ import {
   chaseCaseMove,
   chaseCaseStart,
   chaseCaseTokens,
+  HORSE_CHASE_GAME_CASE,
   IDLE_CASE,
   MUTUAL_CHASE_CASE,
   PERPETUAL_CHECK_CASE,
@@ -63,8 +64,10 @@ function cyclePlies(c: ChaseRuleCase): { mover: XiangqiColor; state: XiangqiGame
   }));
 }
 
+const ALL_CASES = [...CHASE_RULE_CASES, HORSE_CHASE_GAME_CASE];
+
 describe('chase-rule diagrams', () => {
-  it.each(CHASE_RULE_CASES.map((c) => [c.id, c] as const))('%s: one printed cycle is legal and repeats', (_id, c) => {
+  it.each(ALL_CASES.map((c) => [c.id, c] as const))('%s: one printed cycle is legal and repeats', (_id, c) => {
     const states = playChaseCase(c);
     const lead = c.lead?.length ?? 0;
     expect(states).toHaveLength(lead + c.cycle.length + 1);
@@ -72,7 +75,7 @@ describe('chase-rule diagrams', () => {
   });
 
   it.each(
-    CHASE_RULE_CASES.map((c) => [c.id, c] as const),
+    ALL_CASES.map((c) => [c.id, c] as const),
   )('%s: the printed WXF notation names the same moves', (_id, c) => {
     const states = playChaseCase(c);
     expect(c.printed).toHaveLength(chaseCaseTokens(c).length);
@@ -142,6 +145,51 @@ describe('chase-rule diagrams', () => {
       expect(attackedBy(state, mover), `${mover} after its move`).toContain(target);
       expect(isProtected(state, target)).toBe(false);
     }
+  });
+
+  // The Mistboard game: Black's horse chases Red's chariot on every move, a
+  // horse against a chariot (forbidden even when protected, Article 20.6, and
+  // here it is protected on c5). Red attacks the horse only on alternate moves,
+  // so Red does not chase.
+  it('Mistboard game: every black move attacks the chariot, nothing checks, and Red attacks the horse only every other move', () => {
+    const start = chaseCaseStart(HORSE_CHASE_GAME_CASE);
+    const pieces = (s: XiangqiGameState) =>
+      (Object.keys(s.board) as XiangqiSquare[])
+        .filter((sq) => s.board[sq])
+        .map((sq) => `${s.board[sq]!.color} ${s.board[sq]!.role}`)
+        .sort();
+    // Black has one horse (and its advisors and elephants) against a chariot and a crossed soldier.
+    expect(pieces(start).filter((p) => !/advisor|elephant|general/.test(p))).toEqual([
+      'black horse',
+      'red chariot',
+      'red soldier',
+    ]);
+    expect(start.board['e6' as XiangqiSquare]).toMatchObject({ color: 'red', role: 'soldier' });
+    const redAttacksHorse: boolean[] = [];
+    const chariotProtected: [XiangqiSquare, boolean][] = [];
+    for (const { mover, state } of cyclePlies(HORSE_CHASE_GAME_CASE)) {
+      expect(isStandardXiangqiGeneralInCheck(state, 'red')).toBe(false);
+      expect(isStandardXiangqiGeneralInCheck(state, 'black')).toBe(false);
+      const squareOf = (role: 'horse' | 'chariot') =>
+        (Object.keys(state.board) as XiangqiSquare[]).find((sq) => state.board[sq]?.role === role)!;
+      if (mover === 'black') {
+        expect(attackedBy(state, 'black')).toEqual([squareOf('chariot')]);
+        chariotProtected.push([squareOf('chariot'), isProtected(state, squareOf('chariot'))]);
+      } else {
+        redAttacksHorse.push(attackedBy(state, 'red').includes(squareOf('horse')));
+      }
+    }
+    expect(redAttacksHorse).toEqual([false, true]);
+    // The a3 elephant guards c5 and nothing guards b5, so the chase is forbidden
+    // only through the horse-against-chariot exception (20.6), as the prose says.
+    expect(chariotProtected).toEqual([
+      ['c5', true],
+      ['b5', false],
+    ]);
+    // The first chase is the one the board marks: the horse on a4 attacks the chariot on c5.
+    const first = playChaseCase(HORSE_CHASE_GAME_CASE)[1]!;
+    expect(first.board['a4' as XiangqiSquare]).toMatchObject({ color: 'black', role: 'horse' });
+    expect(first.board['c5' as XiangqiSquare]).toMatchObject({ color: 'red', role: 'chariot' });
   });
 
   it('idle example: no piece is ever attacked by either side', () => {

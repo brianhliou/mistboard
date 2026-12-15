@@ -1,5 +1,6 @@
 import {
   CHASE_CHECK_AND_CHASE_BOARD,
+  CHASE_HORSE_GAME_BOARD,
   CHASE_IDLE_BOARD,
   CHASE_MUTUAL_BOARD,
   CHASE_PERPETUAL_CHECK_BOARD,
@@ -8,6 +9,12 @@ import {
   CHASE_UNPROTECTED_BOARD,
 } from '../xiangqi-chase-rule-diagrams.js';
 import type { Article, ArticleBlock } from '../types.js';
+import {
+  count,
+  pawns,
+  repetitionRecordAsOf,
+  XIANGQI_REPETITION_RECORD as R,
+} from './xiangqi-perpetual-check-and-chase-data.js';
 
 // The perpetual check and chase rules, kept to the WXF text. Every rule claim
 // is pinned to an article of the WXF World Xiangqi Rules (English edition,
@@ -154,6 +161,24 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'paragraph',
           text: 'A general or a soldier attacking a piece forever is a draw, and so is a chariot, horse or cannon attacking together with one (20.9). In the other direction, chasing an enemy soldier that has not yet crossed the river is allowed (20.3, Diagrams 59 and 60).',
+        },
+      ],
+    },
+    {
+      heading: 'How often it happens here',
+      blocks: [
+        {
+          kind: 'paragraph',
+          text: `As of ${repetitionRecordAsOf(R)}, people had finished ${count(R.finishedGames)} games of standard xiangqi on Mistboard, ${count(R.humanVsHuman)} of them against each other and the rest against a bot. Only ${count(R.repetitionDraws)} ended in a draw by repetition. Perpetual check decided ${count(R.perpetualCheckLosses)} more, each a loss for the side that kept checking. None of the draws hid a perpetual check by one side, and no rated game has ever ended by repetition.`,
+        },
+        {
+          kind: 'raw-svg',
+          svg: CHASE_HORSE_GAME_BOARD,
+          caption: "A game on Mistboard. Arrows: the horse's first attack and the chariot's escape. Dot: the chariot under attack.",
+        } as ArticleBlock,
+        {
+          kind: 'paragraph',
+          text: `A chase rule would have turned only ${count(R.chaseWouldLose)} of the ${count(R.repetitionDraws)} draws into losses, fewer than perpetual check already decides. In each, a person playing a bot was losing, ${pawns(R.chaserBehindCentipawns[0])} to ${pawns(R.chaserBehindCentipawns[1])} pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse. Here Black has a horse against a chariot and a crossed soldier. The horse attacks the chariot from a4, and when the chariot steps to b5, attacks it again from c3. The elephant on a3 guards c5. A horse may not chase a chariot forever even when it is protected (20.6), so under the WXF rules Black would have had to vary or lose.`,
         },
       ],
     },
