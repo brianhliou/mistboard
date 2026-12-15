@@ -1049,6 +1049,14 @@
       "zh-hant": "免費線上下象棋：分析、人機對弈與題目"
     }
   },
+  "xiangqi-perpetual-check-and-chase": {
+    "title": "Perpetual check and chase in xiangqi",
+    "kind": "article",
+    "description": "In xiangqi a side may not check or chase forever. The WXF rules, case by case on the board, and how they differ from repetition in chess.",
+    "status": "draft",
+    "publishedAt": "2026-12-01",
+    "liveAt": 1796140800000
+  },
   "xiangqi-world-championship": {
     "title": "The Xiangqi World Championship",
     "kind": "article",

@@ -272,6 +272,8 @@ describe('article public listing gates', () => {
       '/blog/is-jungle-a-draw',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
       '/blog/meng-fanrui-2026-national-title',
+      // The perpetual check and chase rules, a draft dated Tuesday 2026-12-01.
+      '/blog/xiangqi-perpetual-check-and-chase',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
       '/blog/rapfi-vs-katagomo',
       // The xiangqi own-net engineering post, a draft dated Tuesday 2026-11-24.
@@ -644,6 +646,7 @@ describe('article public listing gates', () => {
       // The guide to playing xiangqi online, scheduled for 2026-12-16.
       '/blog/xiangqi-online',
       '/blog/is-jungle-a-draw',
+      '/blog/xiangqi-perpetual-check-and-chase',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
