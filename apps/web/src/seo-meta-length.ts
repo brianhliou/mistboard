@@ -33,11 +33,13 @@ export const SEO_DESCRIPTION_MIN = 100;
  * Second floor for a description written mostly in Chinese, in characters.
  * Bing counts characters, not width: its 2026-10-15 scan flagged zh
  * descriptions of up to 98 characters (196 wide) and English ones only at 74
- * and below. A full translation of a 140-character English summary is about
- * 60 characters, so this is as far as the floor can go without asking for
- * padding.
+ * and below. The floor was 60 (about a full translation of a 140-character
+ * English summary) until 2026-12-15, when Bing's scan flagged 185 short
+ * descriptions, 46 of its 50 samples zh pages at 61-86 characters (#1441).
+ * zh descriptions are now written for the zh reader at 100-150 characters,
+ * not translated from the English.
  */
-export const SEO_ZH_DESCRIPTION_MIN_CHARS = 60;
+export const SEO_ZH_DESCRIPTION_MIN_CHARS = 100;
 
 export function seoMetaLengthProblems(
   page: string,

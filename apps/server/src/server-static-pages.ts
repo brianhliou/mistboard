@@ -157,14 +157,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/videos': {
     title: '象棋视频库：规则、开局与残局 | Mistboard',
     description:
-      '精心挑选的中文与英文象棋（中国象棋）视频，内容涵盖规则、开局、战术、残局和讲解对局。可以按标题或作者搜索，也可以按主题筛选。',
+      '象棋视频库：精心挑选的中文与英文象棋（中国象棋）教学视频，涵盖规则、开局、战术、残局和名局讲解。可以按标题或作者搜索，也可以按主题筛选，从刚学走法的入门到进阶提高，都能找到合适的视频，都可以免费观看。',
     htmlLang: 'zh-Hans',
     localeGroup: '/videos',
   },
   '/zh-hant/videos': {
     title: '象棋影片庫：規則、開局與殘局 | Mistboard',
     description:
-      '精心挑選的中文與英文象棋（中國象棋）影片，內容涵蓋規則、開局、戰術、殘局和講解對局。可以按標題或作者搜尋，也可以按主題篩選。',
+      '象棋影片庫：精心挑選的中文與英文象棋（中國象棋）教學影片，涵蓋規則、開局、戰術、殘局和名局講解。可以按標題或作者搜尋，也可以按主題篩選，從剛學走法的入門到進階提升，都能找到合適的影片，都可以免費觀看。',
     htmlLang: 'zh-Hant',
     localeGroup: '/videos',
   },
@@ -179,14 +179,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/broadcast/xiangqi': {
     title: '象棋赛事直播 · 赛程、对阵与赛果 | Mistboard',
     description:
-      '象棋（中国象棋）赛事直播：每项赛事的轮次、对阵和赛果，正在进行的对局实时更新，每盘棋都可在 Mistboard 在线复盘，并附引擎评估与棋手资料。',
+      '象棋赛事直播：象棋（中国象棋）重要赛事的轮次、对阵和赛果，正在进行的对局实时更新。每盘棋都可以在 Mistboard 在线复盘，并附引擎评估与棋手资料。免费观看，无需注册账号，赛后也能随时回看每一盘。',
     htmlLang: 'zh-Hans',
     localeGroup: '/broadcast/xiangqi',
   },
   '/zh-hant/broadcast/xiangqi': {
     title: '象棋賽事直播 · 賽程、對陣與賽果 | Mistboard',
     description:
-      '象棋（中國象棋）賽事直播：每項賽事的輪次、對陣和賽果，正在進行的對局即時更新，每盤棋都可在 Mistboard 線上覆盤，並附引擎評估與棋手資料。',
+      '象棋賽事轉播：象棋（中國象棋）重要賽事的輪次、對陣和賽果，進行中的對局即時更新。每盤棋都可以在 Mistboard 線上複盤，並附上引擎評估與棋手資料。免費觀看，不必註冊帳號，賽後也能隨時回看每一盤。',
     htmlLang: 'zh-Hant',
     localeGroup: '/broadcast/xiangqi',
   },
@@ -202,14 +202,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/players': {
     title: '象棋棋手 · 象协竞赛积分与对局 | Mistboard',
     description:
-      '顶尖象棋棋手名录：每位棋手的象协竞赛积分、所属队伍，以及 Mistboard 对局库中的全部对局，每盘都附引擎评估，可在线复盘。',
+      '顶尖象棋棋手名录：每位棋手的中国象协竞赛积分、所属队伍，以及 Mistboard 对局库中的全部对局，每盘都附引擎评估，可以在线复盘。每位棋手一个页面，中英文名字都能查到，可以免费浏览，无需注册账号。',
     htmlLang: 'zh-Hans',
     localeGroup: '/players',
   },
   '/zh-hant/players': {
     title: '象棋棋手 · 象協競賽積分與對局 | Mistboard',
     description:
-      '頂尖象棋棋手名錄：每位棋手的象協競賽積分、所屬隊伍，以及 Mistboard 對局庫中的全部對局，每盤都附引擎評估，可線上覆盤。',
+      '頂尖象棋棋手名錄：每位棋手的中國象協競賽積分、所屬隊伍，以及 Mistboard 對局庫中的全部對局，每盤都附引擎評估，可以線上複盤。每位棋手一個頁面，中英文名字都查得到，可以免費瀏覽，不必註冊帳號。',
     htmlLang: 'zh-Hant',
     localeGroup: '/players',
   },
@@ -229,28 +229,28 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/bots': {
     title: '象棋人机对战 · 八个等级与皮卡鱼 | Mistboard',
     description:
-      '和电脑下象棋：八个难度等级，从入门一直到很强，最高一级的对手是皮卡鱼。免费网页版，直接在浏览器里下，无需下载，也无需注册账号。',
+      '象棋人机对战：在浏览器里免费和电脑下中国象棋，八个难度等级从入门一直到很强，最高一级的对手是皮卡鱼。新手可以从最低级练起，高手可以挑战全力的皮卡鱼。无需下载，也无需注册账号，打开网页就能马上开始下棋。',
     htmlLang: 'zh-Hans',
     localeGroup: '/bots',
   },
   '/zh-hant/bots': {
     title: '象棋人機對戰 · 八個等級與皮卡魚 | Mistboard',
     description:
-      '和電腦下象棋：八個難度等級，從入門一直到很強，最高一級的對手是皮卡魚。免費網頁版，直接在瀏覽器裡下，無需下載，也無需註冊帳號。',
+      '象棋人機對戰：在瀏覽器裡免費和電腦下中國象棋，八個難度等級從入門一路到很強，最高一級的對手是皮卡魚。新手可以從最低級練起，高手可以挑戰全力的皮卡魚。不用下載，也不必註冊帳號，打開網頁就能馬上開始下棋。',
     htmlLang: 'zh-Hant',
     localeGroup: '/bots',
   },
   '/zh-hans/about': {
     title: '关于 Mistboard | Mistboard',
     description:
-      'Mistboard 是免费、开源的中国象棋对弈与学习网站，支持英文、简体中文和繁体中文。通过中国象棋与世界经典策略游戏，让不同文化背景的人走到一起。',
+      '关于 Mistboard：一个免费、开源、无广告的中国象棋对弈与学习网站，支持英文、简体中文和繁体中文。这里可以下象棋、揭棋、暗棋等棋类，也能学棋和观看赛事直播。我们希望通过象棋与世界经典策略游戏，让不同文化背景的人走到一起。',
     htmlLang: 'zh-Hans',
     localeGroup: '/about',
   },
   '/zh-hant/about': {
     title: '關於 Mistboard | Mistboard',
     description:
-      'Mistboard 是免費、開源的象棋對弈與學習網站，支援英文、簡體中文和繁體中文。透過象棋與世界經典策略遊戲，連結不同文化背景的人。',
+      '關於 Mistboard：一個免費、開源、無廣告的象棋對弈與學習網站，支援英文、簡體中文和繁體中文。這裡可以下象棋、揭棋、暗棋等棋類，也能學棋和觀看賽事轉播。我們希望透過象棋與世界經典策略遊戲，連結不同文化背景的人。',
     htmlLang: 'zh-Hant',
     localeGroup: '/about',
   },
@@ -263,14 +263,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/faq': {
     title: '常见问题：对弈、账号与计分 | Mistboard',
     description:
-      '关于 Mistboard 网页版的常见问题：如何与电脑或朋友下象棋，是否需要下载或注册账号，计分对局与防作弊如何运作，以及棋谱库的对局来自哪里。',
+      'Mistboard 常见问题：网站提供哪些棋类，怎样和电脑或朋友下象棋，是否需要下载或注册账号，计分对局与防作弊如何运作，以及棋谱库里的对局来自哪里。第一次来这里下棋之前，可以先在本页找到这些问题的答案。',
     htmlLang: 'zh-Hans',
     localeGroup: '/faq',
   },
   '/zh-hant/faq': {
     title: '常見問題：對弈、帳號與計分 | Mistboard',
     description:
-      '關於 Mistboard 網頁版的常見問題：如何與電腦或朋友下象棋，是否需要下載或註冊帳號，計分對局與防作弊如何運作，以及棋譜庫的對局來自哪裡。',
+      'Mistboard 常見問題：網站提供哪些棋類，怎樣和電腦或朋友下象棋，是否需要下載或註冊帳號，積分對局與防作弊如何運作，以及棋譜庫裡的對局來自哪裡。第一次來這裡下棋之前，可以先在本頁找到這些問題的答案。',
     htmlLang: 'zh-Hant',
     localeGroup: '/faq',
   },
@@ -348,14 +348,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/contribute': {
     title: '参与贡献：玩家、教师与开发者 | Mistboard',
     description:
-      'Mistboard 免费且开源，玩家、教师、游戏创作者和引擎作者都可以参与。从一件你在意、想改进的事开始：下棋并反馈问题、审阅中文翻译、制作教学内容，或提交代码与引擎。',
+      '参与 Mistboard：这是一个免费、开源的象棋网站，玩家、教师、翻译者、游戏创作者和引擎作者都可以参与贡献。从一件你在意、想改进的事开始：下棋并反馈问题、审阅中文翻译、制作教学内容，或提交代码与引擎。',
     htmlLang: 'zh-Hans',
     localeGroup: '/contribute',
   },
   '/zh-hant/contribute': {
     title: '參與貢獻：玩家、教師與開發者 | Mistboard',
     description:
-      'Mistboard 免費且開源，玩家、教師、遊戲創作者和引擎作者都可以參與。從一件你在意、想改進的事開始：下棋並回報問題、審閱中文翻譯、製作教學內容，或提交程式碼與引擎。',
+      '參與 Mistboard：這是一個免費、開源的象棋網站，玩家、教師、譯者、遊戲創作者和引擎作者都可以參與貢獻。從一件你在意、想改進的事開始：下棋並回報問題、審閱中文翻譯、製作教學內容，或提交程式碼與引擎。',
     htmlLang: 'zh-Hant',
     localeGroup: '/contribute',
   },
@@ -377,28 +377,28 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/washington-xiangqi': {
     title: '华州象棋 Washington Xiangqi：大西雅图地区的象棋',
     description:
-      '面向大西雅图地区的线下象棋，正在贝尔维尤筹备聚会。欢迎各种水平的棋友，无论是多年老手还是刚学走法的新手。想下棋、学棋、提供场地或协助组织，欢迎来信联系华州象棋。',
+      '华州象棋：大西雅图地区的线下象棋（中国象棋）聚会，目前正在贝尔维尤筹备。欢迎各种水平的棋友，无论是多年老手还是刚学走法的新手。想来下棋、学棋，或者愿意提供场地、协助组织活动，也都欢迎写信联系华州象棋。',
     htmlLang: 'zh-Hans',
     localeGroup: '/washington-xiangqi',
   },
   '/zh-hant/washington-xiangqi': {
     title: '華州象棋 Washington Xiangqi：大西雅圖地區的象棋',
     description:
-      '面向大西雅圖地區的實體象棋，正在貝爾維尤籌備聚會。歡迎各種程度的棋友，無論是多年老手還是剛學走法的新手。想下棋、學棋、提供場地或協助組織，歡迎來信聯繫華州象棋。',
+      '華州象棋：大西雅圖地區的實體象棋（中國象棋）聚會，目前正在貝爾維尤籌備。歡迎各種程度的棋友，無論是多年老手還是剛學走法的新手。想來下棋、學棋，或是願意提供場地、協助籌辦活動，也都歡迎來信聯繫華州象棋。',
     htmlLang: 'zh-Hant',
     localeGroup: '/washington-xiangqi',
   },
   '/zh-hans/creators': {
     title: '与我们合作：创作者与棋手 | Mistboard',
     description:
-      'Mistboard 将对弈和研究与赛事直播、原创游戏和引擎挑战赛连接起来。我们跨越语言，在线上和线下与棋手、教师、创作者及主办方合作。网站免费、开源、无广告。',
+      '与 Mistboard 合作：我们把象棋对弈和研究与赛事直播、原创游戏和引擎挑战赛连接起来，跨越语言，在线上和线下与棋手、教师、创作者及赛事主办方合作。网站免费、开源、无广告。页面说明合作方式和联系渠道。',
     htmlLang: 'zh-Hans',
     localeGroup: '/creators',
   },
   '/zh-hant/creators': {
     title: '與我們合作：創作者與棋手 | Mistboard',
     description:
-      'Mistboard 將對弈和研究與賽事直播、原創遊戲和引擎挑戰賽連結起來。我們跨越語言，在線上和線下與棋手、教師、創作者及主辦方合作。網站免費、開源、無廣告。',
+      '與 Mistboard 合作：我們把象棋對弈和研究與賽事轉播、原創遊戲和引擎挑戰賽連結起來，跨越語言，在線上和線下與棋手、教師、創作者及賽事主辦單位合作。網站免費、開源、無廣告。頁面說明合作方式和聯絡管道。',
     htmlLang: 'zh-Hant',
     localeGroup: '/creators',
   },
@@ -420,14 +420,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/champions': {
     title: '引擎冠军与挑战赛 | Mistboard',
     description:
-      '揭棋、暗棋、斗兽棋和翻翻兽棋的现任冠军引擎：Mistboard 上最强的机器人，附头衔历史，以及任何引擎如何在公开对抗赛中挑战头衔。',
+      '引擎冠军与挑战赛：揭棋、暗棋、斗兽棋、翻翻兽棋等棋类的现任冠军引擎，也就是 Mistboard 上最强的电脑。页面列出头衔历史，并说明任何引擎作者如何通过公开对抗赛挑战头衔。你也可以免费和冠军引擎对弈。',
     htmlLang: 'zh-Hans',
     localeGroup: '/champions',
   },
   '/zh-hant/champions': {
     title: '引擎冠軍與挑戰賽 | Mistboard',
     description:
-      '揭棋、暗棋、鬥獸棋和翻翻獸棋的現任冠軍引擎：Mistboard 上最強的機器人，附頭銜歷史，以及任何引擎如何在公開對抗賽中挑戰頭銜。',
+      '引擎冠軍與挑戰賽：揭棋、暗棋、鬥獸棋、翻翻獸棋等棋類的現任冠軍引擎，也就是 Mistboard 上最強的電腦。頁面列出頭銜歷史，並說明任何引擎作者如何透過公開對抗賽挑戰頭銜。你也可以免費和冠軍引擎對弈。',
     htmlLang: 'zh-Hant',
     localeGroup: '/champions',
   },
@@ -447,14 +447,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/learn/xiangqi': {
     title: '学下象棋：免费互动入门课程 | Mistboard',
     description:
-      '免费的互动象棋入门课程，边玩边学：从七种棋子的走法和摆棋开始，再学吃子、保护、将军、应将、将死、困毙和长将等规则与基本战术。',
+      '学下象棋：免费的互动入门课程，边下边学。从七种棋子的走法和摆棋开始，再学吃子、保护、将军、应将、将死、困毙和长将等规则与基本战术。每一课都在棋盘上动手练习，学完马上就能和电脑对弈，无需注册账号，适合完全零基础的新手。',
     htmlLang: 'zh-Hans',
     localeGroup: '/learn/xiangqi',
   },
   '/zh-hant/learn/xiangqi': {
     title: '學下象棋：免費互動入門課程 | Mistboard',
     description:
-      '免費的互動象棋入門課程，邊玩邊學：從七種棋子的走法和擺棋開始，再學吃子、保護、將軍、應將、將死、困斃和長將等規則與基本戰術。',
+      '學下象棋：免費的互動入門課程，邊下邊學。從七種棋子的走法和擺棋開始，再學吃子、保護、將軍、應將、將死、困斃和長將等規則與基本戰術。每一課都在棋盤上動手練習，學完馬上就能和電腦對弈，不必註冊帳號，適合完全零基礎的新手。',
     htmlLang: 'zh-Hant',
     localeGroup: '/learn/xiangqi',
   },
@@ -467,14 +467,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/analysis/xiangqi': {
     title: '象棋AI在线分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard',
     description:
-      '免费的象棋AI在线分析棋盘：在浏览器里用皮卡鱼引擎在线分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。',
+      '免费的象棋AI在线分析棋盘：在浏览器里用皮卡鱼引擎分析任意中国象棋局面，看评分和最佳着法。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局，再用链接分享局面。也支持 Mistboard 上的象棋变体。无需下载，无需注册。',
     htmlLang: 'zh-Hans',
     localeGroup: '/analysis/xiangqi',
   },
   '/zh-hant/analysis/xiangqi': {
     title: '象棋AI線上分析 · 皮卡魚引擎免費分析棋盤 | Mistboard',
     description:
-      '免費的象棋AI線上分析棋盤：在瀏覽器裡用皮卡魚引擎線上分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。',
+      '免費的象棋AI線上分析棋盤：在瀏覽器裡用皮卡魚引擎分析任意象棋局面，看評分和最佳著法。可以貼上棋譜或 FEN 匯入，擺出變著分支，複盤任何一盤對局，再用連結分享局面。也支援 Mistboard 上的象棋變體。不用下載，免註冊。',
     htmlLang: 'zh-Hant',
     localeGroup: '/analysis/xiangqi',
   },
@@ -486,14 +486,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/editor/xiangqi': {
     title: '象棋摆残局 · 免费棋盘编辑器 | Mistboard',
     description:
-      '在棋盘编辑器里摆出任意象棋局面或残局：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到分析棋盘让引擎分析，或者从这个局面开始和电脑对练。免费，无需注册。',
+      '象棋摆残局：在免费的棋盘编辑器里摆出任意中国象棋局面或残局，逐个放置棋子，设定走棋方，实时得到局面的 FEN。再一键送到分析棋盘让皮卡鱼引擎分析，或从这个局面开始和电脑对练。也支持象棋变体，无需注册。',
     htmlLang: 'zh-Hans',
     localeGroup: '/editor/xiangqi',
   },
   '/zh-hant/editor/xiangqi': {
     title: '象棋擺殘局 · 免費棋盤編輯器 | Mistboard',
     description:
-      '在棋盤編輯器裡擺出任意象棋局面或殘局：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到分析棋盤讓引擎分析，或者從這個局面開始和電腦對練。免費，無需註冊。',
+      '象棋擺殘局：在免費的棋盤編輯器裡擺出任意中國象棋局面或殘局，逐個放置棋子，設定走棋方，即時得到局面的 FEN。再一鍵送到分析棋盤讓皮卡魚引擎分析，或從這個局面開始和電腦對練。也支援象棋變體，不必註冊帳號。',
     htmlLang: 'zh-Hant',
     localeGroup: '/editor/xiangqi',
   },
@@ -520,14 +520,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/practice': {
     title: '象棋残局练习：与电脑对练 | Mistboard',
     description:
-      '和电脑练习象棋残局：每个局面都设定一个目标，比如将死对方或守和若干回合，电脑负责防守，一旦你把胜势丢掉，它会马上提示你。',
+      '象棋残局练习：和电脑对练中国象棋残局。每个局面都设定一个目标，比如将死对方或守和若干回合，电脑负责防守，一旦你把胜势丢掉，它会马上提示你。从基本残局练起，直接在浏览器里免费练习，无需注册账号，随时都能开始。',
     htmlLang: 'zh-Hans',
     localeGroup: '/practice',
   },
   '/zh-hant/practice': {
     title: '象棋殘局練習：與電腦對練 | Mistboard',
     description:
-      '和電腦練習象棋殘局：每個局面都設定一個目標，比如將死對方或守和若干回合，電腦負責防守，一旦你把勝勢丟掉，它會馬上提示你。',
+      '象棋殘局練習：和電腦對練象棋殘局。每個局面都設定一個目標，比如將死對方或守和若干回合，電腦負責防守，一旦你把勝勢丟掉，它會馬上提醒你。從基本殘局練起，直接在瀏覽器裡免費練習，不必註冊帳號，隨時都能開始。',
     htmlLang: 'zh-Hant',
     localeGroup: '/practice',
   },
@@ -542,14 +542,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/study': {
     title: '象棋研习：带注解对局与古典排局 | Mistboard',
     description:
-      '浏览公开的象棋（中国象棋）及其变体研习：带注解的对局、古典残局排局、开局变着和题目，全部在互动棋盘上呈现，并附有完整着法与评注。',
+      '象棋研习：浏览公开的象棋（中国象棋）及其变体研习，包括带注解的对局、古典残局排局、开局变着和各种题目。全部在可以操作的互动棋盘上呈现，附完整着法与评注，可以一步一步回放。所有研习都可以免费浏览，无需注册账号。',
     htmlLang: 'zh-Hans',
     localeGroup: '/study',
   },
   '/zh-hant/study': {
     title: '象棋研習：帶註解對局與古典排局 | Mistboard',
     description:
-      '瀏覽公開的象棋（中國象棋）及其變體研習：帶註解的對局、古典殘局排局、開局變著和題目，全部在互動棋盤上呈現，並附有完整著法與評註。',
+      '象棋研習：瀏覽公開的象棋（中國象棋）及其變體研習，包括帶註解的對局、古典殘局排局、開局變著和各種題目。全部在可以操作的互動棋盤上呈現，附完整著法與評註，可以一步一步重播。所有研習都可以免費瀏覽，不必註冊帳號。',
     htmlLang: 'zh-Hant',
     localeGroup: '/study',
   },
@@ -577,7 +577,7 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/correspondence': {
     title: '与 Brian H. Liou 下通信对局 | Mistboard',
     description:
-      '与 Brian H. Liou 下一盘休闲通信对局，每步 3 天：象棋或其变体。他是真人，不是机器人。选择游戏和执子方，对局立即开始。',
+      '与 Brian H. Liou 下一盘休闲通信对局，每步 3 天：可以下象棋（中国象棋）或其变体。他是真人，不是机器人。选择游戏和执子方，对局立即开始，不必一次下完，每一步都有充裕的时间思考。免费，不计等级分。',
     imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
     htmlLang: 'zh-Hans',
     localeGroup: '/correspondence',
@@ -585,7 +585,7 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hant/correspondence': {
     title: '與 Brian H. Liou 下通信對局 | Mistboard',
     description:
-      '與 Brian H. Liou 下一盤休閒通信對局，每步 3 天：象棋或其變體。他是真人，不是機器人。選擇遊戲和執子方，對局立即開始。',
+      '與 Brian H. Liou 下一盤休閒通信對局，每步 3 天：可以下象棋（中國象棋）或其變體。他是真人，不是機器人。選擇遊戲和執子方，對局立即開始，不必一次下完，每一步都有充裕的時間思考。免費，不計等級分。',
     imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
     htmlLang: 'zh-Hant',
     localeGroup: '/correspondence',
@@ -606,14 +606,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/data/about': {
     title: '关于棋谱数据：格式与使用许可 | Mistboard',
     description:
-      'Mistboard 每月对局数据说明：逐项介绍 JSONL 和 PGN 文件格式、CC BY 4.0 许可与署名方式、包含和排除哪些对局，以及迷雾和暗子信息如何记录。',
+      'Mistboard 每月对局数据说明：逐项介绍 JSONL 和 PGN 文件的字段格式、CC BY 4.0 许可与署名方式、包含和排除哪些对局，以及迷雾和暗子信息如何记录。对局数据可以免费下载，用于研究或训练引擎。',
     htmlLang: 'zh-Hans',
     localeGroup: '/data/about',
   },
   '/zh-hant/data/about': {
     title: '關於棋譜資料：格式與使用授權 | Mistboard',
     description:
-      'Mistboard 每月對局資料說明：逐項介紹 JSONL 和 PGN 檔案格式、CC BY 4.0 授權與署名方式、包含和排除哪些對局，以及迷霧和暗子資訊如何記錄。',
+      'Mistboard 每月對局資料說明：逐項介紹 JSONL 和 PGN 檔案的欄位格式、CC BY 4.0 授權與署名方式、包含和排除哪些對局，以及迷霧和暗子資訊如何記錄。對局資料可以免費下載，用於研究或訓練引擎。',
     htmlLang: 'zh-Hant',
     localeGroup: '/data/about',
   },
@@ -639,14 +639,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/terms': {
     title: '使用条款：对弈、计分与公平竞赛 | Mistboard',
     description:
-      '使用 mistboard.com 的规则：匿名与计分对弈、账号和评分、公平竞赛要求、已结束对局按 CC BY 4.0 公开的许可，以及赞助扣款、取消和退款规定。',
+      'Mistboard 使用条款：在 mistboard.com 下棋和使用网站的规则，包括匿名与计分对弈、账号和等级分、公平竞赛要求、已结束对局按 CC BY 4.0 公开的许可，以及赞助的扣款、取消和退款规定。',
     htmlLang: 'zh-Hans',
     localeGroup: '/terms',
   },
   '/zh-hant/terms': {
     title: '使用條款：對弈、計分與公平競賽 | Mistboard',
     description:
-      '使用 mistboard.com 的規則：匿名與計分對弈、帳號和評分、公平競賽要求、已結束對局按 CC BY 4.0 公開的授權，以及贊助扣款、取消和退款規定。',
+      'Mistboard 使用條款：在 mistboard.com 下棋和使用網站的規則，包括匿名與積分對弈、帳號和等級分、公平競賽要求、已結束對局按 CC BY 4.0 公開的授權，以及贊助的扣款、取消和退款規定。',
     htmlLang: 'zh-Hant',
     localeGroup: '/terms',
   },
@@ -659,14 +659,14 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/zh-hans/privacy': {
     title: '隐私政策：网站收集的数据与用途 | Mistboard',
     description:
-      '说明 mistboard.com 收集的分析数据、对局记录，以及注册账号时的用户名和邮箱；介绍这些数据的用途、计分对局的公平性数据与私信的保存。网站无广告，也不出售你的数据。',
+      'Mistboard 隐私政策：说明 mistboard.com 收集的分析数据、对局记录，以及注册账号时的用户名和邮箱；介绍这些数据的用途、计分对局的公平性数据与私信的保存。网站无广告，也不出售你的数据。',
     htmlLang: 'zh-Hans',
     localeGroup: '/privacy',
   },
   '/zh-hant/privacy': {
     title: '隱私政策：網站收集的資料與用途 | Mistboard',
     description:
-      '說明 mistboard.com 收集的分析資料、對局記錄，以及註冊帳號時的使用者名稱和信箱；介紹這些資料的用途、計分對局的公平性資料與私訊的保存。網站無廣告，也不出售你的資料。',
+      'Mistboard 隱私權政策：說明 mistboard.com 收集的分析資料、對局記錄，以及註冊帳號時的使用者名稱和信箱；介紹這些資料的用途、積分對局的公平性資料與私訊的保存。網站無廣告，也不出售你的資料。',
     htmlLang: 'zh-Hant',
     localeGroup: '/privacy',
   },
@@ -773,13 +773,13 @@ export const ARTICLES_INDEX_META: Record<
   'zh-hans': {
     title: '象棋与变体文章 | Mistboard',
     description:
-      '关于象棋（中国象棋）及其变体的长文：规则详解、历届冠军与棋手、引擎研究、残局题目，以及 Mistboard 是怎样做出来的。',
+      '象棋与变体文章：关于象棋（中国象棋）及其变体的长文，包括规则详解、历届冠军与顶尖棋手、引擎研究、残局与题目，以及 Mistboard 是怎样做出来的。文中的棋局都可以在棋盘上逐步回放，免费阅读，无需注册。',
     htmlLang: 'zh-Hans',
   },
   'zh-hant': {
     title: '象棋與變體文章 | Mistboard',
     description:
-      '關於象棋（中國象棋）及其變體的長文：規則詳解、歷屆冠軍與棋手、引擎研究、殘局題目，以及 Mistboard 是怎樣做出來的。',
+      '象棋與變體文章：關於象棋（中國象棋）及其變體的長文，包括規則詳解、歷屆冠軍與頂尖棋手、引擎研究、殘局與題目，以及 Mistboard 是怎樣做出來的。文中的棋局都可以在棋盤上逐步重播，免費閱讀，不必註冊。',
     htmlLang: 'zh-Hant',
   },
 };
@@ -842,13 +842,13 @@ export const RULES_INDEX_META: Record<
   'zh-hans': {
     title: '象棋与变体规则 | Mistboard',
     description:
-      'Mistboard 上每一种棋的完整规则：象棋（中国象棋）、揭棋、暗棋、斗兽棋和国际象棋，以及迷雾、鸭子等各种象棋变体。',
+      '象棋与变体规则：Mistboard 上每一种棋的完整规则，包括象棋（中国象棋）、揭棋、暗棋、斗兽棋、围棋、五子棋和国际象棋，以及迷雾、鸭子等象棋变体。规则写得清楚易懂，学会后就能在线免费对弈，无需注册。',
     htmlLang: 'zh-Hans',
   },
   'zh-hant': {
     title: '象棋與變體規則 | Mistboard',
     description:
-      'Mistboard 上每一種棋類的完整規則：象棋（中國象棋）、揭棋、暗棋、鬥獸棋和西洋棋，以及迷霧、鴨子等各種象棋變體。',
+      '象棋與變體規則：Mistboard 上每一種棋類的完整規則，包括象棋（中國象棋）、揭棋、暗棋、鬥獸棋、圍棋、五子棋和西洋棋，以及迷霧、鴨子等象棋變體。規則寫得清楚易懂，學會後就能線上免費對弈，不必註冊。',
     htmlLang: 'zh-Hant',
   },
 };

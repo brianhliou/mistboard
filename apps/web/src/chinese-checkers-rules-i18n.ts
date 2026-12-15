@@ -24,7 +24,7 @@ const ZH_HANS: Readonly<Record<string, string>> = {
   'Race all your pieces across the diamond before your opponent does.':
     '比对手更快把全部棋子移到菱形棋盘的对角阵地。',
   'The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.':
-    '本站双人中国跳棋的完整规则：棋子怎样走一步，怎样跳过一枚棋子并接着连跳，先把十枚棋子全部走进对面角落的一方获胜，以及什么时候判和棋。',
+    '中国跳棋规则：本站双人中国跳棋的完整玩法。棋子每次可以走一步到相邻空位，也可以跳过一枚棋子并接着连跳；先把十枚棋子全部走进对面角落的一方获胜。还说明什么时候判和棋。学会之后就能在 Mistboard 免费在线对弈。',
   'Players learning two-player Chinese Checkers on Mistboard.':
     '在 Mistboard 上学习双人中国跳棋的玩家。',
   'Each turn, move one piece: a step to a neighboring hole, or a chain of hops over single pieces.':
@@ -115,7 +115,7 @@ const ZH_HANT: Readonly<Record<string, string>> = {
   'Race all your pieces across the diamond before your opponent does.':
     '比對手更快把全部棋子移到菱形棋盤的對角陣地。',
   'The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.':
-    '本站雙人中國跳棋的完整規則：棋子怎樣走一步，怎樣跳過一枚棋子並接著連跳，先把十枚棋子全部走進對面角落的一方獲勝，以及什麼時候判和棋。',
+    '中國跳棋規則：本站雙人中國跳棋的完整玩法。棋子每次可以走一步到相鄰空位，也可以跳過一枚棋子並接著連跳；先把十枚棋子全部走進對面角落的一方獲勝。也說明什麼時候判和棋。學會之後就能在 Mistboard 免費線上對弈。',
   'Players learning two-player Chinese Checkers on Mistboard.':
     '在 Mistboard 上學習雙人中國跳棋的玩家。',
   'Each turn, move one piece: a step to a neighboring hole, or a chain of hops over single pieces.':
