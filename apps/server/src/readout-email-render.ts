@@ -1,15 +1,21 @@
 import { CONTENT_CAVEATS, contentSummary } from './content-readout.js';
 import { emailPublicHost, escapeHtml, type RenderedEmail } from './email-layout.js';
-import type {
-  MistboardReadoutAction,
-  MistboardReadoutProduct,
-  MistboardReadoutV1,
+import {
+  type MistboardReadoutAction,
+  type MistboardReadoutProduct,
+  type MistboardReadoutV1,
+  renderReachLines,
 } from './mistboard-readout.js';
 
 const number = (value: number): string => value.toLocaleString('en-US');
 const E = escapeHtml;
 const green = '#16604b';
 const muted = '#696760';
+const FOOTER_COUNTS =
+  'Database counts include guest browsers and accounts; bot-vs-bot games are excluded. Returning players counts anyone who had played before the week, so it is not a cohort rate.';
+const FOOTER_COHORT = 'The line on new players who came back the next week is the cohort figure.';
+const FOOTER_STATS =
+  'The /stats page counts Pacific-time weeks and only public variants, so its weekly number differs from this one.';
 
 export function readoutDelta(current: number, previous: number | undefined): string {
   if (previous === undefined) return 'Comparison unavailable';
@@ -18,6 +24,15 @@ export function readoutDelta(current: number, previous: number | undefined): str
   if (!previous) return current ? `${absolute} (new)` : '0 (flat)';
   const percent = Math.round((delta / previous) * 100);
   return `${absolute} (${percent > 0 ? '+' : ''}${percent}%)`;
+}
+
+/** The headline's second figure: the same count with the period's five
+ *  busiest players left out, so one heavy account cannot carry the week.
+ *  Empty on snapshots from before the reach figures (2026-12-14). */
+export function readoutWithoutTopFive(product: MistboardReadoutProduct): string {
+  const reach = product.reach;
+  if (!reach) return '';
+  return `${number(reach.gamesWithoutTopFive)} without the five busiest players, ${readoutDelta(reach.gamesWithoutTopFive, reach.previousGamesWithoutTopFive)}`;
 }
 
 function previousProduct(report: MistboardReadoutV1): MistboardReadoutProduct | undefined {
@@ -166,6 +181,8 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
         },
       ].filter((metric) => typeof metric.current === 'number')
     : [];
+  // Reach past the regulars (2026-12-14); a snapshot from before it has none.
+  const reach = product?.reach ? renderReachLines(product.reach) : [];
   const variants = product?.completedGamesByVariant ?? [];
   const oldVariants = before
     ? new Map(before.completedGamesByVariant.map((entry) => [entry.variant, entry.count]))
@@ -260,7 +277,8 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
   let summary =
     'Product activity is unavailable. Inspect the full report before drawing a conclusion.';
   if (product) {
-    summary = `Completed games ${readoutDelta(product.completedGames, product.previousCompletedGames)}${typeof product.humanPlayers === 'number' ? `; players ${readoutDelta(product.humanPlayers, product.previousHumanPlayers)}` : ''}.`;
+    const withoutTopFive = readoutWithoutTopFive(product);
+    summary = `Completed games ${readoutDelta(product.completedGames, product.previousCompletedGames)}${withoutTopFive ? `; ${withoutTopFive}` : ''}${typeof product.humanPlayers === 'number' ? `; players ${readoutDelta(product.humanPlayers, product.previousHumanPlayers)}` : ''}.`;
     if (before) {
       const additional = product.completedGames - product.previousCompletedGames;
       const gains = variants
@@ -290,6 +308,7 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
     period,
     summary,
     metrics,
+    reach,
     actions,
     extraActions,
     breakdown,
@@ -310,6 +329,7 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
     period,
     summary,
     metrics,
+    reach,
     actions,
     extraActions,
     breakdown,
@@ -322,11 +342,13 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
   } = buildReadoutSummary(report);
   const contentUrl = `${emailPublicHost}/ops?tab=activity#content`;
   const contentHtml = `<h2 style="font-size:17px;margin:24px 0 9px">Content</h2><p style="font-size:13px;line-height:1.7">${content.map(E).join('<br>')}</p><p style="font-size:12px">${contentCaveats.map(E).join('<br>')}</p><a href="${E(contentUrl)}">Article comparison and definitions →</a>`;
+  const footer = [FOOTER_COUNTS, ...(reach.length ? [FOOTER_COHORT] : []), FOOTER_STATS].join(' ');
   const text: string[] = ['Mistboard weekly review', period, '', summary, ''];
   for (const metric of metrics)
     text.push(
       `${metric.label}: ${number(metric.current)} · ${readoutDelta(metric.current, metric.previous)}${metric.previous === undefined ? '' : ` vs ${number(metric.previous)}`}`,
     );
+  text.push(...reach);
   text.push('', 'What needs attention');
   if (!actions.length) text.push('No action needed.');
   for (const action of actions)
@@ -366,7 +388,7 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
     ...contentCaveats,
     contentUrl,
     '',
-    'Database counts include guest browsers and accounts; bot-vs-bot games are excluded. Returning players is not a cohort-retention rate.',
+    footer,
     `${emailPublicHost}/ops`,
   );
 
@@ -386,7 +408,7 @@ export function renderReadoutEmail(report: MistboardReadoutV1): RenderedEmail {
   const playTable = playBreakdown.length
     ? `<h2 style="font-size:17px;margin:24px 0 10px">Opponent and time control</h2>${breakdownTable('Games', playBreakdown)}${pvpConcentration ? `<p style="font-size:13px;line-height:1.6">${E(pvpConcentration)}</p>` : ''}`
     : '';
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(title)}</title></head><body style="margin:0;background:#eeeae3;color:#34322d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif"><div style="display:none;max-height:0;overflow:hidden">${E(summary)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 8px"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border:1px solid #d8d7d4;border-radius:9px;background:#fff"><tr><td style="padding:24px 16px"><div style="font-size:12px;color:#1f6f5b;font-weight:700">MISTBOARD / ${report.trigger === 'weekly' ? 'WEEKLY REVIEW' : 'OPERATING CHECK'}</div><p style="font-size:12px;color:${muted};line-height:1.6">${E(period)}</p><h1 style="font-size:25px;line-height:1.25;margin:12px 0">${E(title)}</h1><p style="font-size:14px;line-height:1.6">${E(summary)}</p><table role="presentation" width="100%" cellspacing="6" cellpadding="0">${cards.length ? `<tr>${cards.slice(0, 2).join('')}</tr><tr>${cards.slice(2, 4).join('')}</tr>` : ''}</table><h2 style="font-size:17px;margin:24px 0 10px">What needs attention</h2>${attention || '<p style="font-size:14px">No action needed.</p>'}${deploy ? `<div style="margin-top:12px;padding:14px;border:1px solid #dedbd4;border-radius:4px"><strong style="font-size:12px">Release follow-up</strong><p style="font-size:13px;line-height:1.6">${E(deploy)}</p><a href="${E(emailPublicHost)}/ops?tab=operations#deploy-history" style="font-size:13px;color:#1f6f5b">Open deploy history →</a></div>` : ''}${extraActions ? `<p>${extraActions} more ${extraActions === 1 ? 'action' : 'actions'} in the full report.</p>` : ''}${table}${playTable}${contentHtml}${context.length ? `<h2 style="font-size:17px;margin:24px 0 9px">Other changes</h2><p style="font-size:13px;line-height:1.7">${context.map(E).join('<br>')}</p>` : ''}<p style="font-size:11px;color:${muted};line-height:1.6">UTC days. Database counts include guests and accounts; bot-vs-bot games are excluded. Returning players is not a cohort-retention rate.</p><a href="${E(emailPublicHost)}/ops" style="display:inline-block;margin-top:8px;padding:12px 16px;background:#1f6f5b;color:#fff;border-radius:5px;text-decoration:none;font-size:13px;font-weight:700">Full report and history →</a></td></tr></table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(title)}</title></head><body style="margin:0;background:#eeeae3;color:#34322d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif"><div style="display:none;max-height:0;overflow:hidden">${E(summary)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 8px"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border:1px solid #d8d7d4;border-radius:9px;background:#fff"><tr><td style="padding:24px 16px"><div style="font-size:12px;color:#1f6f5b;font-weight:700">MISTBOARD / ${report.trigger === 'weekly' ? 'WEEKLY REVIEW' : 'OPERATING CHECK'}</div><p style="font-size:12px;color:${muted};line-height:1.6">${E(period)}</p><h1 style="font-size:25px;line-height:1.25;margin:12px 0">${E(title)}</h1><p style="font-size:14px;line-height:1.6">${E(summary)}</p><table role="presentation" width="100%" cellspacing="6" cellpadding="0">${cards.length ? `<tr>${cards.slice(0, 2).join('')}</tr><tr>${cards.slice(2, 4).join('')}</tr>` : ''}</table>${reach.length ? `<p style="font-size:13px;line-height:1.7;margin:10px 0">${reach.map(E).join('<br>')}</p>` : ''}<h2 style="font-size:17px;margin:24px 0 10px">What needs attention</h2>${attention || '<p style="font-size:14px">No action needed.</p>'}${deploy ? `<div style="margin-top:12px;padding:14px;border:1px solid #dedbd4;border-radius:4px"><strong style="font-size:12px">Release follow-up</strong><p style="font-size:13px;line-height:1.6">${E(deploy)}</p><a href="${E(emailPublicHost)}/ops?tab=operations#deploy-history" style="font-size:13px;color:#1f6f5b">Open deploy history →</a></div>` : ''}${extraActions ? `<p>${extraActions} more ${extraActions === 1 ? 'action' : 'actions'} in the full report.</p>` : ''}${table}${playTable}${contentHtml}${context.length ? `<h2 style="font-size:17px;margin:24px 0 9px">Other changes</h2><p style="font-size:13px;line-height:1.7">${context.map(E).join('<br>')}</p>` : ''}<p style="font-size:11px;color:${muted};line-height:1.6">UTC days. ${E(footer)}</p><a href="${E(emailPublicHost)}/ops" style="display:inline-block;margin-top:8px;padding:12px 16px;background:#1f6f5b;color:#fff;border-radius:5px;text-decoration:none;font-size:13px;font-weight:700">Full report and history →</a></td></tr></table></td></tr></table></body></html>`;
   return { text: text.join('\n'), html };
 }
 

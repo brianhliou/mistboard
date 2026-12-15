@@ -10,7 +10,7 @@
  * recipients, enablement, and the send rule are the caller's business.
  */
 import type { MistboardReadoutV1 } from './mistboard-readout.js';
-import { readoutDelta, renderReadoutEmail } from './readout-email-render.js';
+import { readoutDelta, readoutWithoutTopFive, renderReadoutEmail } from './readout-email-render.js';
 import { sendTransactionalEmail, transactionalEmailConfigured } from './send-email.js';
 
 const fromAddress =
@@ -72,7 +72,8 @@ export function readoutEmailSubject(report: MistboardReadoutV1): string {
   if (!report.product || report.verdict === 'unknown' || report.verdict === 'blocked') {
     return `Mistboard weekly readout ${date}: ${verdict}`;
   }
-  return `Mistboard weekly ${date}: games ${readoutDelta(report.product.completedGames, report.product.previousCompletedGames)}; ${report.actions.length ? `${report.actions.length} to review` : 'no action needed'}`;
+  const withoutTopFive = readoutWithoutTopFive(report.product);
+  return `Mistboard weekly ${date}: games ${readoutDelta(report.product.completedGames, report.product.previousCompletedGames)}${withoutTopFive ? `, ${withoutTopFive}` : ''}; ${report.actions.length ? `${report.actions.length} to review` : 'no action needed'}`;
 }
 
 export async function sendReadoutEmail(

@@ -95,6 +95,28 @@ export type MistboardReadoutProduct = {
   // 2026-12-13; completedGamesByMode carries this period only). Optional so
   // older snapshots parse.
   play?: MistboardReadoutPlay;
+  // How far play reaches past the regulars (added 2026-12-14). Optional so
+  // older snapshots parse; absent, nothing renders.
+  reach?: MistboardReadoutReach;
+};
+
+// Counted games and countedPlayerSeat players over UTC Monday weeks, this
+// period and the one before (collectReach in persistence-mistboard-readout.ts).
+export type MistboardReadoutReach = {
+  // Counted games with no counted seat held by one of the period's five
+  // players with the most counted games (ties broken by id); the previous
+  // figure uses that period's own top five.
+  gamesWithoutTopFive: number;
+  previousGamesWithoutTopFive: number;
+  // Players whose first counted game ever ended inside the period.
+  newPlayers: number;
+  previousNewPlayers: number;
+  // Of previousNewPlayers, how many finished a counted game this period.
+  newPlayersReturned: number;
+  // The same pair one week earlier: the new players of the period before
+  // previousPeriodStart, and how many of them played in the previous period.
+  earlierNewPlayers: number;
+  earlierNewPlayersReturned: number;
 };
 
 // People-vs-people play, split by the clock's speed class (gameTimeClass in
@@ -128,6 +150,20 @@ export type MistboardReadoutTrendPoint = {
   humanPlayers: number | null;
   activeAccounts28d?: number | null;
 };
+
+// The reach figures in plain words, shared by the markdown report and the
+// email summary.
+export function renderReachLines(reach: MistboardReadoutReach): string[] {
+  const count = (value: number) => value.toLocaleString('en-US');
+  const share = (returned: number, cohort: number) =>
+    `${count(returned)} of ${count(cohort)}${cohort > 0 ? ` (${Math.round((returned / cohort) * 100)}%)` : ''}`;
+  return [
+    `Games without the five busiest players: ${count(reach.gamesWithoutTopFive)} (was ${count(reach.previousGamesWithoutTopFive)})`,
+    `New players: ${count(reach.newPlayers)} (was ${count(reach.previousNewPlayers)})`,
+    `New players who came back the next week: ${share(reach.newPlayersReturned, reach.previousNewPlayers)}; ` +
+      `the week before ${share(reach.earlierNewPlayersReturned, reach.earlierNewPlayers)}`,
+  ];
+}
 
 // Exact preceding weekly snapshot, never the most recent daily report. The
 // latter is an alert baseline and usually overlaps six days of this week.
@@ -1128,28 +1164,41 @@ function botTimeLossActions(
   // The KataGo seat's losses on time are told by its own rule below, with the
   // shared process named as the likely cause; one game is one line.
   const katagoRooms = new Set(botTiming.katagoJungle?.timeLossRoomIds ?? []);
-  return botTiming.variants.flatMap((entry) => {
-    const fresh = entry.timeLossRoomIds.filter(
-      (roomId) =>
-        !reported.has(`${entry.variant}:${roomId}`) &&
-        !(entry.variant === 'jungle' && katagoRooms.has(roomId)),
-    );
-    if (fresh.length === 0) return [];
-    const plural = fresh.length === 1 ? '' : 's';
-    return [
-      {
-        code: 'bot-time-losses',
-        severity: 'action' as const,
-        dedupeKey: `bot-time-losses:${entry.variant}:${fresh.join(',')}`,
-        ownerIssue: 1061,
-        text:
-          `${entry.variant}: the bot lost ${fresh.length} new game${plural} on time ` +
-          `(${entry.timeLosses} in the last 7 days, expected 0): ${fresh.slice(0, 3).join(', ')}` +
-          `${fresh.length > 3 ? ', ...' : ''}. ` +
-          "Read those games' live-engine-decision artifacts for the reply that ran out the clock.",
-      },
-    ];
-  });
+  // Every variant's new losses are one action: one rule is one item to review,
+  // however many variants it touched.
+  const perVariant = botTiming.variants
+    .map((entry) => ({
+      variant: entry.variant,
+      timeLosses: entry.timeLosses,
+      fresh: entry.timeLossRoomIds.filter(
+        (roomId) =>
+          !reported.has(`${entry.variant}:${roomId}`) &&
+          !(entry.variant === 'jungle' && katagoRooms.has(roomId)),
+      ),
+    }))
+    .filter((entry) => entry.fresh.length > 0)
+    .sort((a, b) => a.variant.localeCompare(b.variant));
+  if (perVariant.length === 0) return [];
+  const freshKeys = perVariant
+    .flatMap((entry) => entry.fresh.map((roomId) => `${entry.variant}:${roomId}`))
+    .sort();
+  const freshRooms = perVariant.flatMap((entry) => entry.fresh);
+  const windowLosses = perVariant.reduce((sum, entry) => sum + entry.timeLosses, 0);
+  const byVariant = perVariant.map((entry) => `${entry.variant} ${entry.fresh.length}`).join(', ');
+  const plural = freshRooms.length === 1 ? '' : 's';
+  return [
+    {
+      code: 'bot-time-losses',
+      severity: 'action' as const,
+      dedupeKey: `bot-time-losses:${freshKeys.join(',')}`,
+      ownerIssue: null,
+      text:
+        `Bots lost ${freshRooms.length} new game${plural} on time ` +
+        `(${byVariant}; ${windowLosses} in the last 7 days, expected 0): ` +
+        `${freshRooms.slice(0, 3).join(', ')}${freshRooms.length > 3 ? ', ...' : ''}. ` +
+        "Read those games' live-engine-decision artifacts for the reply that ran out the clock.",
+    },
+  ];
 }
 
 // Two rules for the shared KataGo jungle process.
@@ -1454,6 +1503,7 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
         `- Busiest player: ${product.topPlayerGames} of the ${product.completedGames} completed games (${Math.round((product.topPlayerGames / product.completedGames) * 100)}%)`,
       );
     }
+    if (product.reach) lines.push(...renderReachLines(product.reach).map((line) => `- ${line}`));
     if (product.guestSignInConversion) {
       lines.push(
         '- Guest sign-in after playing a person (UTC game-finish week; distinct browsers; sign-in within 7 days):',
