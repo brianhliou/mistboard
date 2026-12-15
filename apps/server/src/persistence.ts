@@ -544,6 +544,16 @@ export {
   viewerRelationForHandle,
 } from './persistence-relations.js';
 export type {
+  RivalryAccount,
+  RivalryAnalysisRow,
+  RivalryGameRow,
+} from './persistence-rivalry.js';
+export {
+  loadLatestGameAnalyses,
+  loadRivalryAccount,
+  queryRivalryGames,
+} from './persistence-rivalry.js';
+export type {
   ActiveRoomDeadline,
   CorrespondenceGameSummary,
   DeadlineWarningCandidate,
