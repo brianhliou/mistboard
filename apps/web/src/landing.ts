@@ -565,6 +565,7 @@ export function prepareRoomTransition(
   url: string,
   teardownLanding: () => void,
   title: string,
+  reload: () => void = () => window.location.reload(),
 ): void {
   teardownLanding();
   window.history.pushState(null, '', url);
@@ -572,15 +573,28 @@ export function prepareRoomTransition(
   document.title = `${title} · Mistboard`;
   root.classList.remove('landing-page', 'game-route');
   root.replaceChildren();
-  window.addEventListener('popstate', reloadOnPopState);
+  if (roomPopStateListener) window.removeEventListener('popstate', roomPopStateListener);
+  roomPopStateListener = reloadOffRoomOnPopState(
+    `${window.location.pathname}${window.location.search}`,
+    reload,
+  );
+  window.addEventListener('popstate', roomPopStateListener);
 }
 
+let roomPopStateListener: (() => void) | null = null;
+
 // After an in-place landing -> room swap, Back/Forward changes the URL without a
-// document load, leaving the live DOM stranded on a non-room URL. A full reload
-// re-runs main.ts route dispatch for whatever URL we landed on. The listener
-// dies with the document on reload, so it never needs explicit removal.
-function reloadOnPopState(): void {
-  window.location.reload();
+// document load. A step to any other address (Back to the homepage) would leave
+// the live room stranded on a non-room URL, and the room has no teardown, so a
+// full reload re-runs main.ts route dispatch for that URL. A step that stays on
+// the room's own address (a #fragment entry, or Forward back to it) leaves the
+// room on screen: reloading there dropped the live game's state for nothing.
+// The listener dies with the document on reload, so it never needs removal.
+function reloadOffRoomOnPopState(roomAddress: string, reload: () => void): () => void {
+  return () => {
+    if (`${window.location.pathname}${window.location.search}` === roomAddress) return;
+    reload();
+  };
 }
 
 // A showcase fetch that has not answered by now is abandoned (the first paint

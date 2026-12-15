@@ -56,3 +56,33 @@ describe('landing to room swap', () => {
     expect(document.title).toBe('Xiangqi · Mistboard');
   });
 });
+
+// Back/Forward after the in-place swap reloads, because the live room has no
+// teardown and would sit stranded on the homepage's URL. A step that stays on
+// the room's own address (a #fragment entry) has nothing to recover from, and
+// reloading there threw the live game away.
+describe('popstate after the landing to room swap', () => {
+  const popTo = (address: string) => {
+    window.history.replaceState(null, '', address);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  it('keeps the room on a step within its own address', () => {
+    window.history.replaceState(null, '', '/');
+    const reload = vi.fn();
+    prepareRoomTransition(document.createElement('div'), '/room/xq_abc123', vi.fn(), 'X', reload);
+    popTo('/room/xq_abc123#moves');
+    popTo('/room/xq_abc123');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('reloads on a step to any other address', () => {
+    window.history.replaceState(null, '', '/');
+    const reload = vi.fn();
+    prepareRoomTransition(document.createElement('div'), '/room/xq_abc123', vi.fn(), 'X', reload);
+    popTo('/');
+    expect(reload).toHaveBeenCalledOnce();
+    popTo('/room/xq_abc123?other=1');
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+});

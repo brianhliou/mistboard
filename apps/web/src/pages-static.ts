@@ -363,13 +363,17 @@ type ArticleModules = {
   theme: typeof import('./theme.js');
 };
 
-// The article on screen, kept so a rules-rail click can swap its content in
-// place. `teardown` releases what the content (not the rail) mounted.
+// The article on screen, kept so a link to another article can swap it in
+// place. `teardown` releases what the content (not the rail) mounted;
+// `teardownPage` what the page element itself carries (lightbox, play links,
+// rail thumbnails), which lives until the whole page is replaced.
 let mountedArticle: {
   root: HTMLElement;
   slug: string;
+  lang: ArticleLangOrNull;
   modules: ArticleModules;
   teardown: () => void;
+  teardownPage: () => void;
 } | null = null;
 
 export async function mountArticle(
@@ -387,25 +391,21 @@ export async function mountArticle(
   };
   await loadArticleI18nFor(lang);
   mountedArticle?.teardown();
+  mountedArticle?.teardownPage();
   root.replaceChildren();
   root.classList.add(...ARTICLE_ROUTE_CLASS.split(' '));
   applyArticleChrome(modules, slug, lang);
   const articlePage = modules.articles.buildArticlePage(slug, lang ?? undefined);
   root.append(buildNav(), articlePage);
-  // Delegated from the page, so it covers content swapped in later.
-  modules.articles.mountArticleLightbox(articlePage);
-  modules.articles.mountArticlePlayLinks(articlePage);
-  const rail = articlePage.querySelector<HTMLElement>(':scope > .article-variant-sidebar');
-  // The variant rail carries board-kind thumbnails that mount like index cards.
-  // It outlives a rail swap, so they mount once, outside the content teardown.
-  if (rail) modules.articles.mountArticleThumbnails(rail);
   mountedArticle = {
     root,
     slug,
+    lang: lang ?? null,
     modules,
+    teardownPage: mountArticlePage(modules, articlePage),
     teardown: mountArticleContent(modules, articlePage),
   };
-  if (rail) installRulesRailNavigation();
+  installArticleLinkNavigation();
   // The client builds the page after the load event, when the browser has
   // already given up looking for the #fragment, so the mount scrolls to it.
   scrollToLocationHash();
@@ -449,6 +449,21 @@ function applyArticleChrome(modules: ArticleModules, slug: string, lang?: Articl
   else applyDocumentLocale(currentLocale());
 }
 
+/** Mounts what the page element itself carries and keeps across a rail swap:
+ *  the delegated lightbox and play links, and the variant rail's board-kind
+ *  thumbnails. Returns their teardown. */
+function mountArticlePage(modules: ArticleModules, page: HTMLElement): () => void {
+  const stopLightbox = modules.articles.mountArticleLightbox(page);
+  const stopPlayLinks = modules.articles.mountArticlePlayLinks(page);
+  const rail = page.querySelector<HTMLElement>(':scope > .article-variant-sidebar');
+  const railThumbnails = rail ? modules.articles.mountArticleThumbnails(rail) : [];
+  return () => {
+    stopLightbox();
+    stopPlayLinks();
+    for (const controller of railThumbnails) controller.destroy();
+  };
+}
+
 /** Mounts the widgets, TOC tracking and thumbnails of everything in the page
  *  except the variant rail; returns their teardown. */
 function mountArticleContent(modules: ArticleModules, page: HTMLElement): () => void {
@@ -467,105 +482,160 @@ function mountArticleContent(modules: ArticleModules, page: HTMLElement): () => 
   };
 }
 
-// --- in-place rules navigation ----------------------------------------------
-// A rules page was a full document load per rail click: the prerendered HTML
-// painted, then the client rebuilt the whole page, and the rail jumped back to
-// its top. Rail clicks between rules pages of one locale now swap the centre
-// and TOC columns in place, so the rail (its scroll and its thumbnails) stays.
-// Anything else (a modified click, a cross-locale link, a page with no rail)
-// keeps the browser's own navigation.
+// --- in-place article navigation ---------------------------------------------
+// A link from one article to another was a full document load: the prerendered
+// HTML painted, then the client rebuilt the whole page (and on a rules page the
+// rail jumped back to its top). A plain click from an article to another
+// article of the same locale now swaps the page in place under the site nav;
+// between two rules pages the rail element itself stays, with its scroll and
+// thumbnails. Anything else (a modified click, a cross-locale link, an alias or
+// an article this build does not show) keeps the browser's own navigation, so
+// the server answers it as it would a typed address.
 
-const RULES_ARTICLE_PATH = /^(\/zh-han[st])?\/rules\/([^/]+)$/;
+const ARTICLE_PATH = /^(\/zh-han[st])?\/(blog|rules)\/([^/]+)$/;
+
+type ArticleRoute = {
+  prefix: string;
+  base: 'blog' | 'rules';
+  slug: string;
+  lang: ArticleLangOrNull;
+};
+
+/** The article a path names (/blog/<slug> or /rules/<slug>, either with an
+ *  optional /zh-hans or /zh-hant prefix); null for any other path. Mirrors
+ *  main.ts's articleSlugFromPath/articleLangFromPath. */
+export function articleRoute(pathname: string): ArticleRoute | null {
+  const match = pathname.match(ARTICLE_PATH);
+  if (!match) return null;
+  let slug: string;
+  try {
+    slug = decodeURIComponent(match[3]!);
+  } catch {
+    return null;
+  }
+  const prefix = match[1] ?? '';
+  const lang = prefix === '/zh-hans' ? 'zh-Hans' : prefix === '/zh-hant' ? 'zh-Hant' : null;
+  return { prefix, base: match[2] as ArticleRoute['base'], slug, lang };
+}
 
 /** The rules article a path names, with its locale prefix; null for any other
- *  path. Mirrors main.ts's articleSlugFromPath/articleLangFromPath for rules. */
+ *  path. */
 export function rulesArticleRoute(
   pathname: string,
 ): { prefix: string; slug: string; lang: ArticleLangOrNull } | null {
-  const match = pathname.match(RULES_ARTICLE_PATH);
-  if (!match) return null;
-  const prefix = match[1] ?? '';
-  const lang = prefix === '/zh-hans' ? 'zh-Hans' : prefix === '/zh-hant' ? 'zh-Hant' : null;
-  return { prefix, slug: decodeURIComponent(match[2]!), lang };
+  const route = articleRoute(pathname);
+  if (route?.base !== 'rules') return null;
+  return { prefix: route.prefix, slug: route.slug, lang: route.lang };
 }
 
-let rulesNavInstalled = false;
-let rulesNavPushed = false;
+/** True when `route` is an article's own address: a registered slug (not an
+ *  alias the server redirects) under its kind's base. */
+function isCanonicalArticleRoute(modules: ArticleModules, route: ArticleRoute): boolean {
+  const article = modules.findArticle(route.slug);
+  if (!article || article.slug !== route.slug) return false;
+  return (article.kind === 'rules' ? 'rules' : 'blog') === route.base;
+}
 
-function installRulesRailNavigation(): void {
-  if (rulesNavInstalled) return;
-  rulesNavInstalled = true;
+let articleNavInstalled = false;
+let articleNavPushed = false;
+
+function installArticleLinkNavigation(): void {
+  if (articleNavInstalled) return;
+  articleNavInstalled = true;
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = (event.target as Element | null)?.closest?.('a.article-variant-link[href]');
-    if (!(link instanceof HTMLAnchorElement) || !link.closest('.article-variant-sidebar')) return;
+    const current = mountedArticle;
+    if (!current?.root.isConnected) return;
+    const link = (event.target as Element | null)?.closest?.('a[href]');
+    if (!(link instanceof HTMLAnchorElement) || !current.root.contains(link)) return;
     if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
     const url = new URL(link.href, window.location.href);
     if (url.origin !== window.location.origin) return;
-    const target = rulesArticleRoute(url.pathname);
-    const here = rulesArticleRoute(window.location.pathname);
+    const target = articleRoute(url.pathname);
+    const here = articleRoute(window.location.pathname);
     if (!target || !here || target.prefix !== here.prefix) return;
-    event.preventDefault();
-    if (target.slug === here.slug) {
+    if (url.pathname === window.location.pathname) {
+      // A #fragment on the page on screen: the browser scrolls to it.
+      if (url.hash) return;
+      event.preventDefault();
       window.scrollTo(0, 0);
       return;
     }
-    if (!swapRulesArticle(target.slug, target.lang)) {
+    if (!isCanonicalArticleRoute(current.modules, target)) return;
+    event.preventDefault();
+    if (!swapArticle(target.slug, target.lang)) {
       window.location.assign(url.href);
       return;
     }
-    window.history.pushState({ rulesArticle: true }, '', `${url.pathname}${url.search}${url.hash}`);
-    rulesNavPushed = true;
+    window.history.pushState({ article: true }, '', `${url.pathname}${url.search}${url.hash}`);
+    articleNavPushed = true;
     window.scrollTo(0, 0);
-    afterRulesSwap();
+    afterArticleSwap();
   });
   window.addEventListener('popstate', () => {
-    const here = rulesArticleRoute(window.location.pathname);
+    const current = mountedArticle;
+    const here = articleRoute(window.location.pathname);
     // A hash step within the page on screen: the browser scrolls it.
-    if (here && here.slug === mountedArticle?.slug) return;
-    if (here && swapRulesArticle(here.slug, here.lang)) {
-      afterRulesSwap();
-    } else if (rulesNavPushed) {
+    if (here && current && here.slug === current.slug && here.lang === current.lang) return;
+    if (
+      here &&
+      current &&
+      here.lang === current.lang &&
+      isCanonicalArticleRoute(current.modules, here) &&
+      swapArticle(here.slug, here.lang)
+    ) {
+      afterArticleSwap();
+    } else if (articleNavPushed) {
       window.location.reload();
     }
   });
 }
 
-/** Replaces the mounted rules page's content columns with `slug`'s, keeping the
- *  rail element. False when there is no rail to keep or the target has none
- *  (not found, not a rules page): the caller then loads the page instead. */
-export function swapRulesArticle(slug: string, lang?: ArticleLangOrNull): boolean {
+/** Replaces the mounted article page with `slug`'s in place, under the same
+ *  site nav. Between two pages that both carry the variant rail, the rail
+ *  element stays and only the content columns swap. False when no article is
+ *  mounted or the target would not render (not found, not shown in this
+ *  build): the caller then loads the page instead. */
+export function swapArticle(slug: string, lang?: ArticleLangOrNull): boolean {
   const current = mountedArticle;
-  if (!current) return false;
+  if (!current?.root.isConnected) return false;
   const main = current.root.querySelector<HTMLElement>(':scope > main.article-page');
-  const rail = main?.querySelector<HTMLElement>(':scope > .article-variant-sidebar');
-  if (!main || !rail) return false;
+  if (!main) return false;
   const { modules } = current;
   const next = modules.articles.buildArticlePage(slug, lang ?? undefined);
+  if (!next.dataset.articleSlug) return false;
+  const rail = main.querySelector<HTMLElement>(':scope > .article-variant-sidebar');
   const nextRail = next.querySelector(':scope > .article-variant-sidebar');
-  if (!nextRail) return false;
-  nextRail.remove();
 
   current.teardown();
   applyArticleChrome(modules, slug, lang);
-  main.className = next.className;
-  for (const key of Object.keys(main.dataset)) delete main.dataset[key];
-  Object.assign(main.dataset, next.dataset);
-  main.replaceChildren(rail, ...next.children);
-  for (const link of rail.querySelectorAll<HTMLAnchorElement>('a.article-variant-link')) {
-    const active =
-      rulesArticleRoute(new URL(link.href, window.location.href).pathname)?.slug === slug;
-    link.classList.toggle('active', active);
-    if (active) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+  if (rail && nextRail) {
+    nextRail.remove();
+    main.className = next.className;
+    for (const key of Object.keys(main.dataset)) delete main.dataset[key];
+    Object.assign(main.dataset, next.dataset);
+    main.replaceChildren(rail, ...next.children);
+    for (const link of rail.querySelectorAll<HTMLAnchorElement>('a.article-variant-link')) {
+      const active =
+        rulesArticleRoute(new URL(link.href, window.location.href).pathname)?.slug === slug;
+      link.classList.toggle('active', active);
+      if (active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    current.teardown = mountArticleContent(modules, main);
+  } else {
+    current.teardownPage();
+    main.replaceWith(next);
+    current.teardownPage = mountArticlePage(modules, next);
+    current.teardown = mountArticleContent(modules, next);
   }
   current.slug = slug;
-  current.teardown = mountArticleContent(modules, main);
+  current.lang = lang ?? null;
   return true;
 }
 
-function afterRulesSwap(): void {
+function afterArticleSwap(): void {
   const path = window.location.pathname;
   // A page load counts one pageview (main.ts); a swap is a page too.
   track('$pageview', { path });
