@@ -826,6 +826,9 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/verify-title' ||
     // The player report form: signed-in only, and empty without a player.
     normalized === '/report' ||
+    // A signed-in player's own puzzle results: nothing for search. It was
+    // noindex only because no puzzle answers to "dashboard" until #1440.
+    normalized === '/puzzles/dashboard' ||
     // Unlisted since 2026-11-25: the rating distribution stays reachable by
     // URL, but nothing links it and search should drop it.
     normalized === '/player/rating-stats' ||
@@ -834,6 +837,11 @@ export function isNoindexRoute(pathname: string): boolean {
     // "Duplicate without user-selected canonical" until 2026-11-27. Link
     // previews keep their own og: meta; only search drops them.
     /^\/room\/[^/]+$/.test(normalized) ||
+    // One puzzle (and the fixed trainer pages beside it, /puzzles/dashboard
+    // included): playable and shareable, never a search landing page. Decided
+    // 2026-12-15: ~70% of the URLs we submitted for one search click in 28
+    // days. The /puzzles hub stays indexed. zh-hans/zh-hant twins redirect here.
+    /^\/puzzles\/[^/]+$/.test(normalized) ||
     isSitePlayedGamePage(normalized) ||
     // An unreleased analysis board, in any language: reachable by URL for
     // testers, never a search landing page.

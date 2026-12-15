@@ -1,8 +1,6 @@
 // Dates come from the public records shown by a server body, never request time.
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { CANONICAL_VARIANT_ORDER } from '@mistboard/game';
-import { historicalBoardPage, puzzleBoardBody, puzzleHeading } from './board-pages.js';
+import { historicalBoardPage } from './board-pages.js';
 import { dataPageBody, dataRouteBody } from './data-page-body.js';
 import { type DataListing, isDataVariantKey } from './game-data-files.js';
 import { SITEMAP_SLICE_MS, sliceYielder } from './loop-yield.js';
@@ -13,7 +11,6 @@ import {
   type HistoricalXiangqiGame,
   listHistoricalSitemapGames,
 } from './persistence-historical-xiangqi.js';
-import { discoverablePuzzles, getPuzzleStore } from './puzzle-store.js';
 import { loadDataListing } from './routes/data.js';
 import { type SitemapEntry, sitemapContract, sitemapPathIsTracked } from './sitemap-content.js';
 
@@ -108,48 +105,24 @@ export async function datedServerBodies(
   return dates;
 }
 
+// Individual puzzle pages had a section here from #962 until 2026-12-15, when
+// they went noindex (isNoindexRoute): about 70% of the URLs we submitted for
+// one search click in 28 days. The puzzle walk is in git history.
 export type ArchiveSitemapSources = {
   historical: (afterId: string) => Promise<HistoricalXiangqiGame[]>;
-  puzzleDates: () => Promise<Map<string, Date>>;
-  puzzles: typeof getPuzzleStore;
 };
-
-export function puzzleContentDate(
-  sourceKind: string,
-  createdAt: Date,
-  seedLastmod?: string,
-): Date | null {
-  if (sourceKind !== 'seed') return createdAt;
-  if (!seedLastmod || !/^\d{4}-\d{2}-\d{2}$/.test(seedLastmod)) return null;
-  return new Date(Math.max(createdAt.getTime(), Date.parse(seedLastmod)));
-}
 
 const archiveCache = new Map<string, { at: number; entries: Promise<SitemapEntry[]> }>();
 
-function liveArchiveSources(staticDir: string): ArchiveSitemapSources {
+function liveArchiveSources(): ArchiveSitemapSources {
   return {
     // The index structure is unchanged. Bound each new file by the sitemap limit.
     historical: listHistoricalSitemapGames,
-    puzzleDates: async () => {
-      const { rows } = await getPool().query<{ id: string; created_at: Date; source_kind: string }>(
-        'SELECT id, created_at, source_kind FROM puzzles WHERE hidden_reason IS NULL ORDER BY seq, id LIMIT 50000',
-      );
-      const seed = await readFile(resolve(staticDir, 'puzzle-content-date.json'), 'utf8')
-        .then((json) => JSON.parse(json) as { lastmod: string })
-        .catch(() => null);
-      return new Map(
-        rows.flatMap((row) => {
-          const date = puzzleContentDate(row.source_kind, row.created_at, seed?.lastmod);
-          return date ? [[row.id, date] as const] : [];
-        }),
-      );
-    },
-    puzzles: getPuzzleStore,
   };
 }
 
 export async function archiveSitemapEntries(
-  section: 'historical' | 'puzzles',
+  section: 'historical',
   sources?: ArchiveSitemapSources,
   staticDir = '',
 ): Promise<SitemapEntry[]> {
@@ -158,7 +131,7 @@ export async function archiveSitemapEntries(
     const key = `${staticDir}\n${section}`;
     const cached = archiveCache.get(key);
     if (cached && Date.now() - cached.at < 60_000) return cached.entries;
-    const entries = archiveSitemapEntries(section, liveArchiveSources(staticDir), staticDir);
+    const entries = archiveSitemapEntries(section, liveArchiveSources(), staticDir);
     archiveCache.set(key, { at: Date.now(), entries });
     entries.catch(() => archiveCache.delete(key));
     return entries;
@@ -167,38 +140,23 @@ export async function archiveSitemapEntries(
   const entries: SitemapEntry[] = [];
   // Every render below is synchronous CPU: hand the loop back between pages (#1379).
   const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  if (section === 'historical') {
-    let afterId = '';
-    let scanned = 0;
-    while (scanned < 50000) {
-      const games = await load.historical(afterId);
-      if (!games.length) break;
-      for (const game of games) {
-        await yieldSlice();
-        if (game.visibility !== 'public') continue;
-        const path = `/historical-xiangqi/game/${encodeURIComponent(game.id)}`;
-        const page = await historicalBoardPage(path, 'en', async () => game);
-        if (page?.body && bodyMeetsSitemapFloor(path, page.body))
-          entries.push({ path, lastmod: game.updatedAt.toISOString().slice(0, 10) });
-      }
-      const next = games.at(-1)!.id;
-      if (next <= afterId) throw new Error('historical sitemap cursor did not advance');
-      afterId = next;
-      scanned += games.length;
-    }
-  } else {
-    const store = await load.puzzles();
-    const dates = await load.puzzleDates();
-    for (const puzzle of discoverablePuzzles(store)) {
+  let afterId = '';
+  let scanned = 0;
+  while (scanned < 50000) {
+    const games = await load.historical(afterId);
+    if (!games.length) break;
+    for (const game of games) {
       await yieldSlice();
-      const date = dates.get(puzzle.id);
-      if (!date) continue;
-      const path = `/puzzles/${encodeURIComponent(puzzle.id)}`;
-      // A conservative floor: provenance can only add text on the served page.
-      const body = await puzzleBoardBody(puzzle, puzzleHeading(puzzle, 'en'), 'en', null);
-      if (bodyMeetsSitemapFloor(path, body))
-        entries.push({ path, lastmod: date.toISOString().slice(0, 10) });
+      if (game.visibility !== 'public') continue;
+      const path = `/historical-xiangqi/game/${encodeURIComponent(game.id)}`;
+      const page = await historicalBoardPage(path, 'en', async () => game);
+      if (page?.body && bodyMeetsSitemapFloor(path, page.body))
+        entries.push({ path, lastmod: game.updatedAt.toISOString().slice(0, 10) });
     }
+    const next = games.at(-1)!.id;
+    if (next <= afterId) throw new Error('historical sitemap cursor did not advance');
+    afterId = next;
+    scanned += games.length;
   }
   return entries;
 }

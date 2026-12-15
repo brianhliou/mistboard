@@ -520,7 +520,7 @@ const ZH_HANS: Record<string, string> = {
   // summary are the same sentence, and a reader who sees both should not get
   // two renderings of it.
   'Red’s opening cannon reaches the riverbank first, one move from firing down any of five files, and in fog you never see it coming. Whether that breaks the game came down to one elephant move, one poisoned defense, and a coin flip we priced with the engine.':
-    '红方的起手炮抢先赶到河沿，只差一步就能沿五条纵线中的任何一条开火，而在迷雾里你根本看不见它的到来。这会不会毁掉整个棋种，最终落在一步飞象、一个有毒的防守，以及一次我们用引擎算清了价码的硬币对赌上。',
+    '迷雾象棋的巡河炮问题：红方的起手炮抢先赶到河沿，只差一步就能沿五条纵线中任何一条开火，而在迷雾里你根本看不见它的到来。这会不会毁掉整个棋种，最终取决于一步飞象、一个有毒的防守，以及一次我们用引擎算清了价码的硬币对赌。',
 
   // ── 2026-08-23 .. 2026-08-27 backfill ──
   'Set up any position, then share it.': '任意摆一个局面，然后分享出去。',
@@ -1145,7 +1145,7 @@ const ZH_HANT: Record<string, string> = {
   // summary are the same sentence, and a reader who sees both should not get
   // two renderings of it.
   'Red’s opening cannon reaches the riverbank first, one move from firing down any of five files, and in fog you never see it coming. Whether that breaks the game came down to one elephant move, one poisoned defense, and a coin flip we priced with the engine.':
-    '紅方的起手炮搶先趕到河沿，只差一步就能沿五條縱線中的任何一條開火，而在迷霧裡你根本看不見它的到來。這會不會毀掉整個棋種，最終落在一步飛象、一個有毒的防守，以及一次我們用引擎算清了價碼的硬幣對賭上。',
+    '迷霧象棋的巡河炮問題：紅方的起手炮搶先趕到河沿，只差一步就能沿五條直線中任何一條開火，而在迷霧裡你根本看不見它的到來。這會不會毀掉整個棋種，最終取決於一步飛象、一個有毒的防守，以及一次我們用引擎算清了價碼的硬幣對賭。',
 
   // ── 2026-08-23 .. 2026-08-27 backfill ──
   'Set up any position, then share it.': '任意擺一個局面，然後分享出去。',

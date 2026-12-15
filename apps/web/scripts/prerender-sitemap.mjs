@@ -133,10 +133,6 @@ export async function writePrerenderSitemap(distDir, publicHost, repoRoot, track
     }
   }
   await visit(distDir);
-  await fs.writeFile(
-    resolve(distDir, 'puzzle-content-date.json'),
-    JSON.stringify({ lastmod: datedBy(['packages/game/seed']) }),
-  );
   // leaderboard.html is an alias whose canonical is /player.
   // /games and /watch have no prerender artifact: the server writes their
   // crawler body (STATIC_ROUTE_BODIES), so the source date is that file's.

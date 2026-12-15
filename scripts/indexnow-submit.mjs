@@ -9,10 +9,11 @@
 //   npm run indexnow -- --prerendered         # exclude studies from either mode
 //   npm run indexnow -- --dry-run             # preview, never write state
 //   npm run indexnow -- --batch 500
+//   npm run indexnow -- --changed --cap 200   # most URLs one run sends
 //   npm run indexnow -- --base https://mistboard.com
 //
 // release-prod.mjs runs `--changed` after a deploy's smokes pass, across all
-// sitemap sections (pages, studies, players, broadcasts), with no fixed count.
+// sitemap sections (pages, studies, players, broadcasts), up to the cap below.
 // It compares lastmod with ~/.config/mistboard/indexnow-state.json; URLs with
 // no lastmod are sent when new and refreshed only after more than 30 days.
 // Missing, unreadable or corrupt state seeds a baseline and sends nothing.
@@ -21,6 +22,12 @@
 // a partial baseline would turn the next release into a full submission. So a
 // manual sweep with no state records nothing, and an empty section refuses to
 // seed (the server answers 200 with no rows when a section's loader fails).
+// A `--changed` run sends at most `--cap` URLs (default 200): Bing flags one
+// big submission as "batch mode" (2,098 URLs after the 12-13 puzzle wave,
+// #1439). Pages go before `/puzzles/*`, each tier newest lastmod first, so an
+// article or rules edit never queues behind a puzzle wave. URLs over the cap
+// are not recorded in state, so the next run selects them again; the log
+// line counts them as `carriedOver`. The sitemap still lists every URL.
 // `--prerendered` remains a scope filter: everything except studies, including
 // players and broadcasts. A manual sweep also skips fetching study sections.
 //
@@ -39,6 +46,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
+export const DEFAULT_CAP = 200;
 const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
 
 // Read each URL's own lastmod, rather than pairing independent loc/date lists:
@@ -93,6 +101,30 @@ export function selectChangedUrls(entries, state, now) {
   return { urls, state, seeded: false };
 }
 
+const isPuzzle = (url) => /\/puzzles\/[^/]/.test(new URL(url).pathname);
+const lastmodTime = (lastmod) => {
+  const time = lastmod === null ? Number.NaN : Date.parse(lastmod);
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
+};
+
+// Non-puzzle pages first, then puzzles; each tier newest lastmod first, with
+// no lastmod last and sitemap order kept on ties. Returns what this run sends
+// and what waits for a later one.
+export function prioritizeAndCap(entries, cap) {
+  const ordered = entries
+    .map((entry, index) => ({
+      entry,
+      index,
+      puzzle: isPuzzle(entry.url),
+      time: lastmodTime(entry.lastmod),
+    }))
+    .sort(
+      (x, y) => x.puzzle - y.puzzle || (y.time > x.time) - (y.time < x.time) || x.index - y.index,
+    )
+    .map(({ entry }) => entry);
+  return { send: ordered.slice(0, cap), carriedOver: ordered.slice(cap) };
+}
+
 export function recordAcceptedBatch(state, entries, status, now) {
   if (status !== 200 && status !== 202) return state;
   return {
@@ -118,10 +150,13 @@ export async function main(
       prerendered: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       batch: { type: 'string', default: '500' },
+      cap: { type: 'string', default: String(DEFAULT_CAP) },
     },
   });
   const size = Number(a.batch);
   if (!Number.isInteger(size) || size < 1) throw new Error('--batch wants a positive integer');
+  const cap = Number(a.cap);
+  if (!Number.isInteger(cap) || cap < 1) throw new Error('--cap wants a positive integer');
   const base = a.base.replace(/\/$/, '');
   const host = new URL(base).host;
   const statePath = resolve(directory, `indexnow-state-${host}.json`);
@@ -158,9 +193,13 @@ export async function main(
   }
   const keepState = a.changed || loaded !== null;
   let state = plan.state;
-  const selected = plan.urls.filter(
+  const filtered = plan.urls.filter(
     ({ url }) => (!a.only || url.includes(a.only)) && (!a.prerendered || !/\/study\//.test(url)),
   );
+  // Only --changed is capped: a manual sweep is an explicit full submission.
+  const { send: selected, carriedOver } = a.changed
+    ? prioritizeAndCap(filtered, cap)
+    : { send: filtered, carriedOver: [] };
   const urls = selected.map(({ url }) => url);
   const selection = [
     a.changed ? 'changed' : '',
@@ -170,6 +209,9 @@ export async function main(
     .filter(Boolean)
     .join(', ');
   console.log(`${urls.length} urls from sitemap${selection ? ` (${selection})` : ''}`);
+  if (carriedOver.length > 0) {
+    console.log(`${carriedOver.length} over the cap of ${cap}: carried over to the next run`);
+  }
   if (plan.seeded) console.log('state unavailable: seeding current sitemap, submitting nothing');
   if (a['dry-run']) {
     for (const url of urls.slice(0, 20)) console.log(`  ${url}`);
@@ -231,6 +273,7 @@ export async function main(
     submitted: urls.length,
     accepted,
     failedBatches: failed,
+    carriedOver: carriedOver.length,
     sample: urls.slice(0, 3),
   });
   return failed ? 1 : 0;

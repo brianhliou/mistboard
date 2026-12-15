@@ -497,7 +497,7 @@ export const ZH_HANS_CONTENT = {
   'contribute.crossLinkOr': '或',
   'creators.heading': '与我们合作',
   'creators.intro':
-    'Mistboard 将对弈和研究与赛事直播、原创游戏和引擎挑战赛连接起来。我们跨越语言，在线上和线下与棋手、教师、创作者及主办方合作。网站免费、开源、无广告。',
+    '与 Mistboard 合作：我们把象棋对弈和研究与赛事直播、原创游戏和引擎挑战赛连接起来，跨越语言，在线上和线下与棋手、教师、创作者及赛事主办方合作。网站免费、开源、无广告。页面说明合作方式和联系渠道。',
   'creators.playersHeading': '有等级称号的棋手和教练',
   'creators.playersPrefix': '经过认证的称号徽章，以及一个',
   'creators.playersCoachLink': '教练页面',
