@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { writeDisplayPreference } from './display-preferences.js';
 import { ZODIAC_FLAIR_ART } from './flair.js';
-import { buildPlayerAvatar, playerAvatarLetter, renderPlayerAvatar } from './player-avatar.js';
+import {
+  buildFlairAvatar,
+  buildPlayerAvatar,
+  playerAvatarLetter,
+  renderPlayerAvatar,
+} from './player-avatar.js';
 
 describe('buildPlayerAvatar', () => {
   beforeEach(() => {
@@ -64,6 +69,19 @@ describe('buildPlayerAvatar', () => {
       alwaysShowFlair: true,
     });
     expect(preview.dataset.avatarKind).toBe('zodiac');
+  });
+
+  it('builds a flair-only avatar for dense lists: nothing for no flair or flairs off', () => {
+    expect(
+      buildFlairAvatar({ flair: 'zodiac-ox', handle: 'niu', size: 20 })?.dataset.avatarKind,
+    ).toBe('zodiac');
+    expect(
+      buildFlairAvatar({ flair: 'piece-black-cannon', handle: 'pao' })?.dataset.avatarKind,
+    ).toBe('piece');
+    expect(buildFlairAvatar({ flair: null, handle: 'plain' })).toBeNull();
+    expect(buildFlairAvatar({ flair: 'zodiac-cat', handle: 'plain' })).toBeNull();
+    writeDisplayPreference('playerFlairs', false);
+    expect(buildFlairAvatar({ flair: 'zodiac-ox', handle: 'niu' })).toBeNull();
   });
 
   it('redraws in place, keeping what the host added beside the face', () => {

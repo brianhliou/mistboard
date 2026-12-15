@@ -2353,6 +2353,23 @@
   white-space: nowrap;
 }
 
+/* Flair before an online name (#1429). A player without flair gets an empty
+   slot of the same width in the column when anyone in it has one, so the
+   names line up; the one-line online list has nothing to line up. */
+.leaderboard-online-list .player-avatar {
+  flex: none;
+}
+
+.leaderboard-avatar-slot {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.leaderboard-online-list .leaderboard-avatar-slot {
+  display: none;
+}
+
 /* The provisional "?" hangs in the cell's right padding, out of flow, so
    "1662?" never outgrows the column (the panel's overflow would clip it) and
    every rating right-aligns on its last digit, flagged or not. The padding is
@@ -2541,8 +2558,9 @@
 }
 
 /* Five ladders leave a table as little as 183px wide: slimmer rank and rating
-   cells give the name the room. Past 1720px the cells can be roomy. */
-@media (min-width: 1140px) and (max-width: 1720px) {
+   cells give the name the room. Wider windows keep them slim too: the ladders
+   stop growing at 230px a table (below), which is all the longest names need. */
+@media (min-width: 1140px) {
   .leaderboard-table td {
     padding: 4px 1px 4px 3px;
   }
@@ -2608,8 +2626,26 @@
     padding: 4px 0;
   }
 
+  .leaderboard-online-list .leaderboard-avatar-slot {
+    display: block;
+  }
+
+  .leaderboard-online-measuring .leaderboard-online-list .leaderboard-avatar-slot {
+    display: none;
+  }
+
   .leaderboard-ladders {
     grid-column: 2;
+  }
+}
+
+/* A wide window: the online column grows to 260px, room for a 24-character
+   handle with flair, and the ladders stop at 230px a table, room for the
+   longest names on them (17 characters, December 2026). What is left stays
+   on the right. */
+@media (min-width: 1520px) {
+  .leaderboard-body {
+    grid-template-columns: fit-content(260px) minmax(0, 1150px);
   }
 }
 

@@ -53,6 +53,16 @@ export function buildPlayerAvatar(opts: PlayerAvatarOptions): HTMLElement {
   return avatar;
 }
 
+// The flair alone, for a dense list where a column of letter discs would be
+// noise (the ladder and online list): null when the player has no flair, or
+// the viewer turned flairs off, so the caller leaves that row plain.
+export function buildFlairAvatar(
+  opts: Omit<PlayerAvatarOptions, 'alwaysShowFlair'>,
+): HTMLElement | null {
+  const avatar = buildPlayerAvatar(opts);
+  return avatar.dataset.avatarKind === 'letter' ? null : avatar;
+}
+
 // Redraw an avatar in place (the picker preview follows the radio group).
 // Children the host added beside the face, such as an online dot, are kept.
 export function renderPlayerAvatar(avatar: HTMLElement, opts: PlayerAvatarOptions): void {
