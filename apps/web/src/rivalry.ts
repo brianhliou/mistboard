@@ -142,7 +142,7 @@ export function rivalryHeadlineText(
       if (viewerSide)
         return t(
           mine(headline.slow) ? 'rivalry.headlineYouSlow' : 'rivalry.headlineYouFast',
-          {},
+          { name: name(viewerSide === 'a' ? 'b' : 'a') },
           locale,
         );
       return t(
@@ -155,7 +155,11 @@ export function rivalryHeadlineText(
       const vb = gameVariantLabel(headline.b, locale);
       if (viewerSide) {
         const [own, theirs] = viewerSide === 'a' ? [va, vb] : [vb, va];
-        return t('rivalry.headlineYouVariantSplit', { own, theirs }, locale);
+        return t(
+          'rivalry.headlineYouVariantSplit',
+          { own, theirs, name: name(viewerSide === 'a' ? 'b' : 'a') },
+          locale,
+        );
       }
       return t('rivalry.headlineVariantSplit', { a: name('a'), b: name('b'), va, vb }, locale);
     }

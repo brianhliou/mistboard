@@ -141,14 +141,18 @@ export async function hydrateProfileRivalry(
   const rivalry = await load(me.handle, profileHandle);
   if (!rivalry?.viewerSide) return;
   const line = el('p', 'pf-rivalry');
-  line.append(el('span', 'pf-rivalry-label', t('rivalry.viewerRecord', {}, locale)), ' ');
   const record = rivalryViewerLine(rivalry, locale);
   if (record) {
+    // "You lead Bo 13 : 9" says what it is; a label before it would repeat it.
     const link = el('a', 'pf-rivalry-link', record);
     link.href = localizedHref(rivalryHref(me.handle, profileHandle), locale);
     line.append(link);
   } else {
-    line.append(el('span', 'pf-rivalry-none', t('rivalry.viewerNone', {}, locale)));
+    line.append(
+      el('span', 'pf-rivalry-label', t('rivalry.viewerRecord', {}, locale)),
+      ' ',
+      el('span', 'pf-rivalry-none', t('rivalry.viewerNone', {}, locale)),
+    );
   }
   strip.classList.remove('pf-strip-empty');
   strip.append(line);

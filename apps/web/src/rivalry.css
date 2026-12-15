@@ -557,3 +557,27 @@ a.rivalry-game-link:focus-visible {
     height: 180px;
   }
 }
+
+/* On a phone a game row wraps wherever its text runs out, so the date lands
+   on either line. Two fixed lines instead: variant and result, then date and
+   accuracy. */
+@media (max-width: 519px) {
+  .rivalry-game-link {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+
+  .rivalry-game-date {
+    grid-column: 2;
+  }
+
+  .rivalry-game-outcome {
+    justify-self: end;
+  }
+
+  .rivalry-game-acc {
+    grid-column: 3;
+    justify-self: end;
+  }
+}

@@ -173,7 +173,9 @@ describe('rivalry page', () => {
       '/xiangqi/game/xq_3?ply=21',
       '/xiangqi/game/xq_9',
     ]);
-    expect(moments[0]!.textContent).toContain('Ana turned it by 640 on move 11.');
+    expect(moments[0]!.textContent).toContain(
+      'Ana let 640 points of winning chances slip on move 11.',
+    );
     expect(page.querySelector('.rivalry-top-game-acc')?.textContent).toBe('91% / 89%');
     expect(page.querySelector('.rivalry-headline')?.textContent).toBe('Ana leads by 3.');
     // Twelve rows show; the rest wait behind the button.
@@ -204,17 +206,17 @@ describe('rivalry copy', () => {
       'Ana wins the long games. Bo wins the fast ones.',
     );
     expect(rivalryHeadlineText({ ...base, headline: split, viewerSide: 'a' }, 'en')).toBe(
-      'You win the long games. They win the fast ones.',
+      'You win the long games. Bo wins the fast ones.',
     );
     expect(rivalryHeadlineText({ ...base, headline: split, viewerSide: 'b' }, 'en')).toBe(
-      'You win the fast games. They win the long ones.',
+      'You win the fast games. Ana wins the long ones.',
     );
     expect(
       rivalryHeadlineText(
         { ...base, headline: { kind: 'streak', who: 'b', length: 4 }, viewerSide: 'a' },
         'en',
       ),
-    ).toBe('They have won the last 4 games.');
+    ).toBe('Bo has won the last 4 games.');
     expect(rivalryHeadlineText({ ...base, headline: null }, 'en')).toBeNull();
   });
 
@@ -306,7 +308,7 @@ describe('hydrateProfileRivalry (#1389)', () => {
     );
     expect(calls).toEqual(['ana/bo']);
     const line = strip.querySelector('.pf-rivalry');
-    expect(line?.querySelector('.pf-rivalry-label')?.textContent).toBe('Your record against them');
+    expect(line?.querySelector('.pf-rivalry-label')).toBeNull();
     const link = line?.querySelector<HTMLAnchorElement>('.pf-rivalry-link');
     expect(link?.textContent).toBe('You lead Bo 13 : 9');
     expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo');
