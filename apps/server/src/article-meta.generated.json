@@ -693,9 +693,13 @@
     "title": "How Fan Wang cut our fog bot from 7 GB to under 1 GB",
     "kind": "article",
     "description": "Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.",
-    "status": "draft",
-    "publishedAt": "2026-12-31",
-    "liveAt": 1798732800000
+    "status": "published",
+    "publishedAt": "2026-12-18",
+    "liveAt": 1797609600000,
+    "zhTitles": {
+      "zh-hans": "Fan Wang 如何把我们的迷雾机器人从 7 GB 降到 1 GB 以下",
+      "zh-hant": "Fan Wang 如何把我們的迷霧機器人從 7 GB 降到 1 GB 以下"
+    }
   },
   "mistybanqi": {
     "title": "How MistyBanqi Plays and How It Was Built",

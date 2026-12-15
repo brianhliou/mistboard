@@ -181,7 +181,7 @@ export function storageSvg(): string {
   const slot = (i: number, y: number, letter: string, fill: string) => {
     const x = X0 + i * step;
     return letter
-      ? bar(x, y, size, size, fill, `Position ${letter}`) + text(x + size / 2, y + size / 2 + 4, letter, 'text-anchor="middle" fill="#fff" font-weight="600"')
+      ? bar(x, y, size, size, fill, `Position ${letter}`) + text(x + size / 2, y + size / 2 + 4, letter, 'text-anchor="middle" fill="#fff" font-weight="600" translate="no"')
       : `<rect x="${(x + 0.5).toFixed(1)}" y="${y + 0.5}" width="${(size - 1).toFixed(1)}" height="${(size - 1).toFixed(1)}" rx="2" fill="${EMPTY}" fill-opacity="0.18" stroke="${EMPTY}" stroke-opacity="0.8"><title>Empty slot</title></rect>`;
   };
   // The row holds them in the order they came, with C arriving twice.
@@ -282,7 +282,8 @@ export function recordSvg(): string {
       `What one position stores. Before, ${MISTY_MEMORY.bytesBefore} bytes, including White’s pieces and the move number. After, those are stored once for the whole list and a position takes ${MISTY_MEMORY.bytesAfter} bytes.`,
     ),
     text(beforeX, 12, 'Before', 'font-weight="700"'),
-    text(afterX, 12, 'After', 'font-weight="700"'),
+    // Keyed apart: the bare word "After" already translates as a move label.
+    text(afterX, 12, 'After', 'font-weight="700" data-i18n-key="After the fixes"'),
     ...rows.map(({ name, note, was, now, fill }, i) => {
       const y = top + i * rowH;
       return [

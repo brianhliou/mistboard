@@ -228,8 +228,8 @@ describe('misty-memory numbers', () => {
     const { positions, oldSlots, repeats, newSlots } = SLOT_EXAMPLE;
     expect(newSlots).toBe(positions + repeats);
     expect(positions / oldSlots).toBeCloseTo(MISTY_MEMORY.oldTrimMillions / OLD_SET_SLOTS_MILLIONS, 2);
-    const labels = svgTextLabels(storageSvg());
-    const letters = labels.filter((l) => /^[A-J]$/.test(l));
+    // The letters are translate="no" (a bare "D" is a draw in the zh dictionary).
+    const letters = [...storageSvg().matchAll(/<text\b[^>]*translate="no"[^>]*>([A-J])<\/text>/g)].map((m) => m[1]);
     expect(letters).toHaveLength(positions + newSlots);
     expect(new Set(letters.slice(0, positions)).size).toBe(positions);
     expect(new Set(letters.slice(positions)).size).toBe(positions);

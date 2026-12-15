@@ -38,7 +38,7 @@ const REPLY_NF6 = darkChessVariant.applyMove(AFTER_NF3, { from: 'g8', to: 'f6' }
 const REPLY_D6 = darkChessVariant.applyMove(AFTER_NF3, { from: 'd7', to: 'd6' });
 
 export const mistyMemoryArticle: Article = {
-  status: 'draft',
+  status: 'published',
   slug: 'misty-memory',
   kind: 'article',
   publisher: 'mistboard',
@@ -50,7 +50,7 @@ export const mistyMemoryArticle: Article = {
   summary:
     'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.',
   showSummaryOnPage: false,
-  publishedAt: '2026-12-31', // date on sign-off
+  publishedAt: '2026-12-18',
   thumbnail: { kind: 'svg', svg: MISTY_MEMORY_THUMBNAIL },
   audience: 'Engine developers and players curious how the fog bot is built',
   tldr: [
