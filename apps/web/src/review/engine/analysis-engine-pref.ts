@@ -6,13 +6,13 @@
 // predate it and keep their own keys (their review mounts set `localEngine`
 // themselves). Defaults OFF: a first visit does not start a worker unasked.
 
-const STORAGE_KEY = 'mistboard.review.analysis.localEngine';
+export const ANALYSIS_ENGINE_PREF_KEY = 'mistboard.review.analysis.localEngine';
 
 /** Read the stored choice. Missing, malformed or unreadable storage (Safari
  *  private mode throws on access) all fall back to off. */
 export function readAnalysisEngineOn(): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === 'on';
+    return window.localStorage.getItem(ANALYSIS_ENGINE_PREF_KEY) === 'on';
   } catch {
     return false;
   }
@@ -22,7 +22,7 @@ export function readAnalysisEngineOn(): boolean {
  *  over: the panel still holds its state for this page. */
 export function writeAnalysisEngineOn(on: boolean): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off');
+    window.localStorage.setItem(ANALYSIS_ENGINE_PREF_KEY, on ? 'on' : 'off');
   } catch {
     // ignore
   }
