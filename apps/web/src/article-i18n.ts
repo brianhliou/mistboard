@@ -36,6 +36,8 @@ export const ARTICLE_LANG_PREFIX: Record<ArticleLang, string> = {
 // contract. A partial dictionary may exist while work is in progress, but it
 // is never a promise that the public article is localized.
 export const TRANSLATED_ARTICLE_SLUGS = [
+  // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day.
+  'misty-memory',
   // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
   'xiangqi-online',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
@@ -507,6 +509,221 @@ const ZH_HANS: Record<string, string> = {
   'a black soldier was taken': '被吃的是黑卒',
   'Black HP: 60 → 58': '黑方血量：60 → 58',
   'WHAT EACH PLAYER SEES': '双方各自看到的信息',
+  // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day. Misty is 它; memory is 内存 / 記憶體, bytes 字节 / 位元組, hash set 哈希集合 / 雜湊集合.
+  'How Fan Wang cut our fog bot from 7 GB to under 1 GB':
+    'Fan Wang 如何把我们的迷雾机器人从 7 GB 降到 1 GB 以下',
+  "Misty's memory fix": 'Misty 的内存修复',
+  "Cutting a fog of war chess bot's memory from 7 GB to under 1 GB":
+    '把迷雾国际象棋机器人的内存从 7 GB 降到 1 GB 以下',
+  'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
+    '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
+  MEMORY: '内存',
+  '7 GB TO UNDER 1 GB': '降到原来的七分之一以下',
+  'A card reading Memory, 7 GB to under 1 GB': '卡片上写着：内存，降到原来的七分之一以下',
+  'Engine developers and players curious how the fog bot is built':
+    '引擎开发者，以及想了解迷雾机器人如何构建的棋手',
+  'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
+    '我们的迷雾国际象棋机器人 Misty，在最吃内存的一盘测试对局中用了 7,017 MB 内存。经过 Fan Wang 的三项修复，它只用 937 MB，下出的着法完全相同。',
+  'When the list was full, most of that memory held nothing Misty needed. It was empty slots, repeated facts and padding, and positions about to be thrown away.':
+    '清单满的时候，这些内存大部分存的都是 Misty 用不着的东西：空槽位、重复的信息和填充，以及马上就要被丢弃的局面。',
+  'The cost is time: in the two games that filled the list, the slowest move got 8 to 14 seconds slower.':
+    '代价是时间：在清单被填满的两盘对局中，最慢的一步慢了 8 到 14 秒。',
+  'Misty is the bot you play Fog Chess against here. It can’t see the whole board, so it remembers every position that could be hiding in the fog. In a long game that took up to 7 GB of memory, and every game being played needs its own. That cost is why we [planned to switch the fog bots off](/blog/fog-future) this December.':
+    'Misty 是你在这里下迷雾国际象棋时的对手机器人。它看不到整个棋盘，所以会记住迷雾里可能藏着的每一个局面。在一盘长对局中，这最多要占 7 GB 内存，而每一盘正在进行的对局都需要各自的一份。正因为这笔成本，我们曾[计划在今年 12 月关闭迷雾机器人](/blog/fog-future)。',
+  'The post that announced it also asked engine builders for a fog bot that needs less. Ten days later Fan Wang, who builds [Shako](https://shako.dev), had written [three fixes](https://github.com/brianhliou/misty/pull/18) for ours. Misty now needs under 1 GB in the same games and plays the same moves.':
+    '宣布这件事的那篇文章也向引擎开发者征求一个用内存更少的迷雾机器人。十天后，正在开发 [Shako](https://shako.dev) 的 Fan Wang 为我们的机器人写好了[三项修复](https://github.com/brianhliou/misty/pull/18)。现在 Misty 在同样的对局中只需不到 1 GB，下出的着法完全相同。',
+  Before: '修复前',
+  'After all three fixes': '三项修复全部完成后',
+  '8 GB budget': '8 GB 预算',
+  'Game 1 before: 3,776 MB': '第 1 盘修复前：3,776 MB',
+  '3,776 MB': '3,776 MB',
+  'Game 1 after: 817 MB': '第 1 盘修复后：817 MB',
+  '817 MB': '817 MB',
+  'Game 17': '第 17 盘',
+  'Game 17 before: 3,235 MB': '第 17 盘修复前：3,235 MB',
+  '3,235 MB': '3,235 MB',
+  'Game 17 after: 663 MB': '第 17 盘修复后：663 MB',
+  '663 MB': '663 MB',
+  'Game 20': '第 20 盘',
+  'Game 20 before: 5,954 MB': '第 20 盘修复前：5,954 MB',
+  '5,954 MB': '5,954 MB',
+  'Game 20 after: 889 MB': '第 20 盘修复后：889 MB',
+  '889 MB': '889 MB',
+  'Game 25': '第 25 盘',
+  'Game 25 before: 7,017 MB': '第 25 盘修复前：7,017 MB',
+  '7,017 MB': '7,017 MB',
+  'Game 25 after: 937 MB': '第 25 盘修复后：937 MB',
+  '937 MB': '937 MB',
+  'Peak memory of the four heaviest bench games: up to 7,017 MB before, at most 937 MB after':
+    '四盘最吃内存的基准测试对局的内存峰值：修复前最高 7,017 MB，修复后最多 937 MB',
+  'The most memory Misty used in each of Fan’s four heaviest test games. Stockfish runs beside it as a separate program, adds about 250 MB, and isn’t counted.':
+    'Misty 在 Fan 的四盘最吃内存的测试对局中各自用到的最大内存。Stockfish 作为单独的程序在旁边运行，另占约 250 MB，未计入。',
+  'What Misty has to remember': 'Misty 要记住什么',
+  'Say Misty has White. The game goes e4 e5, Nf3, and then Black makes a move Misty can’t see:':
+    '假设 Misty 执白。对局走了 e4 e5、Nf3，然后黑方走了一步 Misty 看不到的棋：',
+  'WHAT MISTY SEES': 'Misty 看到的局面',
+  'Black had 19 moves that leave White looking at exactly this. Any of them could be the real one, so Misty keeps a list of all 19 positions. Here are three:':
+    '黑方有 19 步棋都会让白方看到完全一样的局面。其中任何一步都可能是真正走的那步，所以 Misty 会把这 19 个局面全部列进清单。下面是其中三个：',
+  'KNIGHT C6': '马 c6',
+  'KNIGHT F6': '马 f6',
+  'PAWN D6': '兵 d6',
+  'Next turn, each of those positions branches into every move Black could make from it, and Misty drops the ones that don’t match what it sees. Six moves into a quiet opening, 59,371 are left.':
+    '下一回合，每个局面都会分出黑方从该局面能走的每一步，Misty 再丢掉与它看到的情况不符的那些。在一盘平静的开局里走到第六步，还剩 59,371 个。',
+  'How long the list gets after that depends on the game. When the two sides are in contact, Misty sees a lot and the list stays short. When both shuffle pieces around behind their own pawns, it can rule out almost nothing and the list explodes. The authors of [Obscuro](https://arxiv.org/abs/2506.01242), the Carnegie Mellon engine Misty is modelled on, worked out a case with about 2 billion possible positions. So there has to be a limit, and Misty’s is 16 million. Past that, it plays from a random sample.':
+    '之后清单会变得多长，取决于这盘棋。双方短兵相接时，Misty 看得到很多，清单就保持很短。双方都在自己的兵后面来回挪动棋子时，它几乎什么都排除不了，清单就会暴涨。Misty 以卡内基梅隆大学的引擎 [Obscuro](https://arxiv.org/abs/2506.01242) 为蓝本，Obscuro 的作者算出过一个约有 20 亿个可能局面的例子。所以必须设一个上限，Misty 的上限是 1,600 万个。超过之后，它就从随机样本中下棋。',
+  'Where the memory went': '内存都去哪了',
+  'After each move by the opponent, Misty reads the old list and builds a new one from it, so both are in memory at once. With a full list, that step took 4,721 MB. **Misty needed 512 MB of it.** The rest was three kinds of waste, and each fix removes one:':
+    '对手每走一步，Misty 都会读取旧清单，并据此建立一份新清单，所以两份清单同时在内存里。清单满的时候，这一步要占 4,721 MB。**其中 Misty 真正需要的是 512 MB。** 其余是三种浪费，每项修复去掉一种：',
+  'Before: 4,721 MB': '修复前：4,721 MB',
+  'What Misty needs: 512 MB': 'Misty 需要的部分：512 MB',
+  'Positions over the limit: 896 MB': '超出上限的局面：896 MB',
+  'Empty slots: 2,033 MB': '空槽位：2,033 MB',
+  'Repeats and padding: 1,280 MB': '重复与填充：1,280 MB',
+  'What Misty needs': 'Misty 需要的部分',
+  'two lists of 16 million positions, 16 bytes each': '两份清单，各 1,600 万个局面，每个 16 字节',
+  '512 MB': '512 MB',
+  'Positions over the limit': '超出上限的局面',
+  '16 million too many, 56 bytes each': '多出 1,600 万个，每个 56 字节',
+  'Fix 1': '修复 1',
+  '896 MB': '896 MB',
+  'Empty slots': '空槽位',
+  '35 million spare places with nothing in them': '3,500 万个空着的位置，什么都没存',
+  'Fix 2': '修复 2',
+  '2,033 MB': '2,033 MB',
+  'Repeats and padding': '重复与填充',
+  '40 bytes of every position, in both lists': '两份清单里每个局面的 40 字节',
+  'Fix 3': '修复 3',
+  '1,280 MB': '1,280 MB',
+  'After: 576 MB': '修复后：576 MB',
+  'Positions Misty needs: 512 MB': 'Misty 需要的局面：512 MB',
+  'Extra positions: 64 MB': '多出的局面：64 MB',
+  'One update of a full list held 4,721 MB, of which Misty needed 512 MB. After the fixes it holds 576 MB.':
+    '满清单的一次更新占用 4,721 MB，其中 Misty 需要的是 512 MB。修复后只占 576 MB。',
+  'One update of a full list, at its largest. Worked out from the engine’s code; the rest of the bot is left out.':
+    '满清单的一次更新，取其最大时。根据引擎代码推算，机器人的其他部分未计入。',
+  'Fix 1: throw extras away sooner': '修复 1：更早丢掉多余的局面',
+  'The extras are positions that do match what Misty sees. There are just too many of them, so Misty keeps a sample, and to be fair every position needs the same chance of staying. It can’t choose them up front, because it doesn’t know how many are coming.':
+    '多余的局面确实与 Misty 看到的情况相符，只是数量太多，所以 Misty 只保留一个样本；为了公平，每个局面留下的机会必须相同。它没法事先挑选，因为它不知道接下来还会来多少个。',
+  'So it runs a lottery. Each position gets a random-looking number as it arrives, and the 16 million lowest numbers win. Once 16 million are in, a position with a higher number than all of them has lost for good, since new arrivals can only push the winning line lower.':
+    '所以它办了一场抽签。每个局面一到，就分到一个看似随机的号码，号码最小的 1,600 万个胜出。一旦已有 1,600 万个局面，号码比它们都大的局面就永远出局了，因为新来的局面只会把胜出线压得更低。',
+  'Losers can go at any time, then, and the sample comes out the same. Misty used to let them build up until the list was twice its limit. Now it clears them out at a quarter over:':
+    '所以出局的局面随时都可以丢掉，样本结果不变。Misty 以前任由它们堆积，直到清单达到上限的两倍。现在超出上限四分之一时就清理：',
+  'Before: clears out at twice the limit': '修复前：达到上限两倍时清理',
+  '16 million that stay': '留下的 1,600 万个',
+  'the 16 million lowest numbers': '号码最小的 1,600 万个',
+  '16 million that have lost': '已出局的 1,600 万个',
+  'already lost': '已出局',
+  'After: clears out at a quarter over': '修复后：超出四分之一时清理',
+  '4 million that have lost': '已出局的 400 万个',
+  'Misty used to clear out the losing positions at twice its limit of 16 million. Now it does at a quarter over.':
+    'Misty 以前在达到 1,600 万上限的两倍时才清理出局的局面，现在超出四分之一时就清理。',
+  'New positions in memory just before a clear-out, to scale.':
+    '清理前一刻内存中的新局面，按比例绘制。',
+  'On its own this saved little. Fan put that down to the way the new positions were stored, which is the next fix.':
+    '单靠这一项省下的不多。Fan 认为原因在于新局面的存储方式，这就是下一项修复。',
+  'Fix 2: leave no empty slots': '修复 2：不留空槽位',
+  'Different moves can lead to the same position, and Misty wants it on the list once. So it kept new positions in a hash set, which works like a wall of pigeonholes. The position itself decides which hole it goes in, so a repeat turns up where the first one already sits and is caught at once.':
+    '不同的着法可能走出同一个局面，而 Misty 希望它在清单里只出现一次。所以它把新局面放进一个哈希集合，就像一整面墙的分格信箱。局面本身决定它放进哪一格，所以重复的局面会落到第一个已经待着的那一格，马上就被发现。',
+  'That is only quick while plenty of holes are empty, so a hash set doubles in size whenever it gets too full. At its fullest, more than half of Misty’s was empty, and an empty slot takes as much room as a full one.':
+    '只有在空格很多时这样才快，所以哈希集合一旦太满就会扩大一倍。Misty 的集合在最满的时候，仍有一半以上是空的，而一个空槽位占的空间和装满的一样多。',
+  'Now new positions go into one long row, filled from the front, with no gaps. A row can’t spot a repeat as it arrives, so Misty lets repeats in. At each clear-out it sorts the row, which puts them side by side, and deletes the spares.':
+    '现在新局面放进一长排，从前往后填，不留空隙。一排没法在重复局面到来时认出它，所以 Misty 先让重复的进来。每次清理时它会给这一排排序，让重复的局面挨在一起，再删掉多余的。',
+  'Before: 21 slots for 10 positions': '修复前：10 个局面占 21 个槽位',
+  'Empty slot': '空槽位',
+  'Position F': '局面 F',
+  'Position A': '局面 A',
+  'Position H': '局面 H',
+  'Position C': '局面 C',
+  'Position J': '局面 J',
+  'Position B': '局面 B',
+  'Position E': '局面 E',
+  'Position G': '局面 G',
+  'Position I': '局面 I',
+  'Position D': '局面 D',
+  'After: 11 slots, with no gaps': '修复后：11 个槽位，没有空隙',
+  'the second C goes when Misty sorts': '第二个 C 在 Misty 排序时删掉',
+  '10 positions took 21 slots in a hash set. In a row they take 11, one of them a repeat.':
+    '10 个局面在哈希集合里占了 21 个槽位。放在一排里只占 11 个，其中一个是重复的。',
+  'An example with ten positions. The old set was about as empty as this one when Misty cleared it out.':
+    '一个有十个局面的例子。Misty 清理时，旧集合大约和这个一样空。',
+  'The price is time, and Fan’s measurements put it on that sorting. In the two test games that filled the list, the slowest move went from 50 to 64 seconds and from 57 to 65. The two that never filled it got no slower, and the average over all four stayed at about 5 seconds a move.':
+    '代价是时间，Fan 的测量表明时间花在了排序上。在清单被填满的两盘测试对局中，最慢的一步分别从 50 秒变成 64 秒、从 57 秒变成 65 秒。清单从没满过的两盘没有变慢，四盘的平均用时仍是每步约 5 秒。',
+  'Fix 3: store shared facts once': '修复 3：共同的信息只存一次',
+  'Look again at the three boards above. White’s pieces stand on the same squares in all of them, because Misty always knows where its own pieces are. The move number and whose turn it is are the same too. Misty stored all of that again with every position, up to 16 million times. Now it stores them once for the whole list.':
+    '再看看上面那三个棋盘。白方棋子在三个棋盘上都站在同样的格子上，因为 Misty 总是知道自己的棋子在哪里。回合数和轮到谁走也都一样。Misty 以前会随每个局面把这些再存一遍，最多存 1,600 万次。现在整份清单只存一次。',
+  'Take the first board, the one with the knight on c6. Here is everything Misty used to store for it, and what it stores now:':
+    '以第一个棋盘为例，就是马在 c6 的那个。下面是 Misty 以前为它存储的全部内容，以及现在存储的内容：',
+  'Before: 56 bytes': '修复前：56 字节',
+  'After: 16 bytes': '修复后：16 字节',
+  'the board, one digit a square': '棋盘，每格一个数字',
+  'everything, packed': '全部内容，紧凑存放',
+  'Black’s pieces': '黑方棋子',
+  'empty squares': '空格',
+  'White’s pieces': '白方棋子',
+  'move number': '回合数',
+  'en passant, whose turn': '吃过路兵、轮到谁走',
+  'filler, never used': '填充，从不使用',
+  'who can castle': '谁能王车易位',
+  'count towards a draw': '和棋计数',
+  'green: where Black’s': '绿色：黑方棋子',
+  'pieces are': '所在的位置',
+  'grey: castling and': '灰色：王车易位',
+  'other rules': '等其他规则',
+  'The bytes Misty stores for the board with the knight on c6. Before, 56 bytes, with one digit for every square. After, 16 bytes.':
+    'Misty 为马在 c6 的那个棋盘存储的字节。修复前是 56 字节，每格一个数字。修复后是 16 字节。',
+  'The real bytes for one position, two digits to a byte, with the squares set out as a board. Orange is the same in every position on the list, so it is now stored once.':
+    '一个局面实际存储的字节，每两个数字是一个字节，各格按棋盘排列。橙色部分在清单里每个局面都一样，所以现在只存一次。',
+  'In the old version you can still see the board. Each digit is one square: 7 is a black pawn, 1 is a white pawn, and 0 is an empty square. Counted up by kind, it looks like this:':
+    '在旧版本里，你还能看出棋盘。每个数字是一格：7 是黑兵，1 是白兵，0 是空格。按种类汇总起来是这样：',
+  'Misty’s own': 'Misty 自己的',
+  'White’s pieces: 8 bytes before': '白方棋子：修复前 8 字节',
+  'once for the list': '整份清单只存一次',
+  'Move number': '回合数',
+  'and whose turn it is': '和轮到谁走',
+  'Move number: 5 bytes before': '回合数：修复前 5 字节',
+  'what the fog is hiding': '迷雾藏着的部分',
+  'Black’s pieces: 8 bytes before': '黑方棋子：修复前 8 字节',
+  'Black’s pieces: 8 bytes after': '黑方棋子：修复后 8 字节',
+  'Squares with no black piece': '没有黑方棋子的格子',
+  'a mark on each, saying so': '每格一个标记，注明这一点',
+  'Squares with no black piece: 16 bytes before': '没有黑方棋子的格子：修复前 16 字节',
+  'Squares with no black piece: 6 bytes after': '没有黑方棋子的格子：修复后 6 字节',
+  'Castling and other rules': '王车易位等其他规则',
+  'mostly wasted space before': '修复前大多是浪费的空间',
+  'Castling and other rules: 19 bytes before': '王车易位等其他规则：修复前 19 字节',
+  'Castling and other rules: 2 bytes after': '王车易位等其他规则：修复后 2 字节',
+  'One position': '一个局面',
+  '56 bytes': '56 字节',
+  '16 bytes': '16 字节',
+  'What one position stores. Before, 56 bytes, including White’s pieces and the move number. After, those are stored once for the whole list and a position takes 16 bytes.':
+    '一个局面存储的内容。修复前是 56 字节，包括白方棋子和回合数。修复后，这些在整份清单里只存一次，一个局面只占 16 字节。',
+  'What Misty stores for one position, in bytes. The colors mean the same as above, and the sizes are the same for all three boards.':
+    'Misty 为一个局面存储的内容，以字节计。颜色的含义同上，三个棋盘的大小都一样。',
+  'Black’s pieces take the same room as before, since they are what differs. The rest is packed tighter. An empty square used to take as much room as a piece. Now one bit is enough to say there is no black piece on a square. The last row is the small print of the rules, such as who can still castle. It had 19 bytes set aside for what fits in 2.':
+    '黑方棋子占的空间和以前一样，因为各局面不同的正是它们。其余部分存得更紧凑。以前一个空格占的空间和一枚棋子一样多，现在用一个位就足以表示某格上没有黑方棋子。最后一行是规则的细则，比如谁还能王车易位。以前为它预留了 19 字节，其实 2 字节就装得下。',
+  'Same moves, an eighth of the memory': '着法相同，内存只用八分之一',
+  'Before changing anything, Fan wrote a test that plays the same games on any version of Misty, with the same opponent and the same amount of search. It ran 28 games, then tried the fixes on the four that used the most memory. With all three fixes on, Misty chose the same move every time.':
+    '在动手修改之前，Fan 先写了一个测试，能在任何版本的 Misty 上重下同样的对局，对手相同，搜索量也相同。它跑了 28 盘，再在其中最吃内存的四盘上试验这些修复。三项修复全部打开后，Misty 每一步选的着法都相同。',
+  'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.':
+    '11 月时，我们算过一盘长对局所需内存的价格是[每月约 80 美元](/blog/fog-future)。按同样的价格，Misty 在最吃内存的测试对局中所需的内存现在约为 10 美元。迷雾机器人会继续运行。自 12 月 13 日起，真实对局也已用上全部三项修复。',
+  'What this opens up': '这带来了什么',
+  'Misty will always need a limit, because a list of billions won’t fit on any server we would run. But the limit can now go up, and that matters for how well it plays.':
+    'Misty 永远需要一个上限，因为数十亿个局面的清单放不进我们会运行的任何服务器。但现在上限可以调高了，而这关系到它下得有多好。',
+  'Past the limit, the real position may not be in the sample. The longest list in a game here against a person was 82 million positions, and a sample of 16 million keeps the real one only about one time in five. That whole list would have taken 4.6 GB. At 16 bytes a position it takes 1.3 GB.':
+    '超过上限后，真实局面可能不在样本里。这里与真人对局时出现过的最长清单有 8,200 万个局面，而 1,600 万个的样本大约只有五分之一的机会留住真实局面。这整份清单原本要占 4.6 GB，按每个局面 16 字节计算只要 1.3 GB。',
+  'Lists that long are rare, and a higher limit would make losing the real position rarer still. When it does happen, Misty has [no way to go back for it](https://github.com/brianhliou/misty/issues/10) yet. It could replay everything it has seen since the first move and draw a new sample.':
+    '这么长的清单很少见，而更高的上限会让丢失真实局面的情况更少。真的发生时，Misty 目前还[没有办法把它找回来](https://github.com/brianhliou/misty/issues/10)。它可以从第一步起重放自己看到的一切，再重新抽一个样本。',
+  'What holds the limit down now is time. A longer list takes longer to sort, and the slowest moves already take about a minute. So the next job is a faster update. The code is [on GitHub](https://github.com/brianhliou/misty) if you’d like to work on it.':
+    '现在压住上限的是时间。清单越长，排序越久，而最慢的几步已经要一分钟左右。所以下一步要做的是更快的更新。代码[在 GitHub 上](https://github.com/brianhliou/misty)，欢迎一起来改进。',
+  'Thank you, Fan': '谢谢你，Fan',
+  'Fan first wrote to offer the fog bots a home on Shako. We wrote back that finding a home wasn’t the problem: Misty used too much memory while it was playing. Two days later Fan sent the fixes, along with a test to show that Misty still played the same moves. That is a lot of work to put into someone else’s bot, and we’re grateful for it.':
+    'Fan 最初来信，是想让迷雾机器人在 Shako 上安家。我们回信说，找地方安家不是问题所在：问题是 Misty 下棋时用的内存太多。两天后，Fan 发来了这些修复，还附上一个测试，证明 Misty 下出的着法没有变。为别人的机器人投入这么多工夫，我们非常感激。',
+  '[Shako](https://shako.dev), which Fan is building, is a cloud for AI agents and the things they make. Each agent gets a real Linux machine to work on, set up so it can use your API keys without ever seeing them. When nothing is happening, the machine goes to sleep and costs less. When it wakes, its programs are still open where they left off.':
+    'Fan 正在开发的 [Shako](https://shako.dev) 是一个为 AI 智能体及其产出打造的云平台。每个智能体都有一台真正的 Linux 机器可以工作，并且经过设置，能使用你的 API 密钥却永远看不到密钥本身。没有任务时，机器会休眠，费用也更低。醒来时，它的程序仍停在原处开着。',
+  'That last part is what caught our eye, because Misty spends most of the day waiting for someone to play. On December 8 we tried a copy of it on a Shako machine, using credit Shako gave us. The machine slept three times, and each time it woke, Misty was still up and ready to play. Three days later we let it fall asleep and woke it five more times, and it answered in under a second every time. The same engine asleep on Railway, where the site runs, took 43 to 62 seconds to answer. For now, the bots you play here stay where they are. Later on, we’d like to try them on Shako too.':
+    '最后这一点引起了我们的注意，因为 Misty 一天中大部分时间都在等人来下棋。12 月 8 日，我们用 Shako 提供的额度，在一台 Shako 机器上试运行了它的一个副本。机器休眠了三次，每次醒来，Misty 都仍在运行，随时可以下棋。三天后，我们让它进入休眠，又唤醒了五次，每次它都在一秒内回应。同一个引擎在本站所在的 Railway 上休眠后，要 43 到 62 秒才回应。目前，你在这里对弈的机器人仍留在原处。以后我们也想在 Shako 上试试它们。',
+  'Take a look at Shako': '看看 Shako',
+  'After the fixes': '修复后',
   // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
   'Play Xiangqi Online Free: Analysis, Bots and Puzzles': '免费在线下象棋：分析、人机对弈与题目',
   'Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.':
@@ -8395,6 +8612,181 @@ const ZH_HANT: Record<string, string> = {
   'a black soldier was taken': '被吃的是黑卒',
   'Black HP: 60 → 58': '黑方血量：60 → 58',
   'WHAT EACH PLAYER SEES': '雙方各自看到的資訊',
+  // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day. Misty is 它; memory is 内存 / 記憶體, bytes 字节 / 位元組, hash set 哈希集合 / 雜湊集合.
+  'How Fan Wang cut our fog bot from 7 GB to under 1 GB':
+    'Fan Wang 如何把我們的迷霧機器人從 7 GB 降到 1 GB 以下',
+  "Misty's memory fix": 'Misty 的記憶體修復',
+  "Cutting a fog of war chess bot's memory from 7 GB to under 1 GB":
+    '把迷霧西洋棋機器人的記憶體從 7 GB 降到 1 GB 以下',
+  'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
+    '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
+  MEMORY: '記憶體',
+  '7 GB TO UNDER 1 GB': '降到原來的七分之一以下',
+  'A card reading Memory, 7 GB to under 1 GB': '卡片上寫著：記憶體，降到原來的七分之一以下',
+  'Engine developers and players curious how the fog bot is built':
+    '引擎開發者，以及想了解迷霧機器人如何建構的棋手',
+  'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
+    '我們的迷霧西洋棋機器人 Misty，在最吃記憶體的一盤測試對局中用了 7,017 MB 記憶體。經過 Fan Wang 的三項修復，它只用 937 MB，下出的走法完全相同。',
+  'When the list was full, most of that memory held nothing Misty needed. It was empty slots, repeated facts and padding, and positions about to be thrown away.':
+    '清單滿的時候，這些記憶體大部分存的都是 Misty 用不著的東西：空槽位、重複的資訊和填充，以及馬上就要被丟棄的局面。',
+  'The cost is time: in the two games that filled the list, the slowest move got 8 to 14 seconds slower.':
+    '代價是時間：在清單被填滿的兩盤對局中，最慢的一步慢了 8 到 14 秒。',
+  'Misty is the bot you play Fog Chess against here. It can’t see the whole board, so it remembers every position that could be hiding in the fog. In a long game that took up to 7 GB of memory, and every game being played needs its own. That cost is why we [planned to switch the fog bots off](/blog/fog-future) this December.':
+    'Misty 是你在這裡下迷霧西洋棋時的對手機器人。它看不到整個棋盤，所以會記住迷霧裡可能藏著的每一個局面。在一盤長對局中，這最多要佔 7 GB 記憶體，而每一盤正在進行的對局都需要各自的一份。正因為這筆成本，我們曾[計劃在今年 12 月關閉迷霧機器人](/blog/fog-future)。',
+  'The post that announced it also asked engine builders for a fog bot that needs less. Ten days later Fan Wang, who builds [Shako](https://shako.dev), had written [three fixes](https://github.com/brianhliou/misty/pull/18) for ours. Misty now needs under 1 GB in the same games and plays the same moves.':
+    '宣布這件事的那篇文章也向引擎開發者徵求一個用記憶體更少的迷霧機器人。十天後，正在開發 [Shako](https://shako.dev) 的 Fan Wang 為我們的機器人寫好了[三項修復](https://github.com/brianhliou/misty/pull/18)。現在 Misty 在同樣的對局中只需不到 1 GB，下出的走法完全相同。',
+  Before: '修復前',
+  'After all three fixes': '三項修復全部完成後',
+  '8 GB budget': '8 GB 預算',
+  'Game 1 before: 3,776 MB': '第 1 盤修復前：3,776 MB',
+  'Game 1 after: 817 MB': '第 1 盤修復後：817 MB',
+  'Game 17': '第 17 盤',
+  'Game 17 before: 3,235 MB': '第 17 盤修復前：3,235 MB',
+  'Game 17 after: 663 MB': '第 17 盤修復後：663 MB',
+  'Game 20': '第 20 盤',
+  'Game 20 before: 5,954 MB': '第 20 盤修復前：5,954 MB',
+  'Game 20 after: 889 MB': '第 20 盤修復後：889 MB',
+  'Game 25': '第 25 盤',
+  'Game 25 before: 7,017 MB': '第 25 盤修復前：7,017 MB',
+  'Game 25 after: 937 MB': '第 25 盤修復後：937 MB',
+  'Peak memory of the four heaviest bench games: up to 7,017 MB before, at most 937 MB after':
+    '四盤最吃記憶體的基準測試對局的記憶體峰值：修復前最高 7,017 MB，修復後最多 937 MB',
+  'The most memory Misty used in each of Fan’s four heaviest test games. Stockfish runs beside it as a separate program, adds about 250 MB, and isn’t counted.':
+    'Misty 在 Fan 的四盤最吃記憶體的測試對局中各自用到的最大記憶體。Stockfish 作為單獨的程式在旁邊執行，另佔約 250 MB，未計入。',
+  'What Misty has to remember': 'Misty 要記住什麼',
+  'Say Misty has White. The game goes e4 e5, Nf3, and then Black makes a move Misty can’t see:':
+    '假設 Misty 執白。對局走了 e4 e5、Nf3，然後黑方走了一步 Misty 看不到的棋：',
+  'Black had 19 moves that leave White looking at exactly this. Any of them could be the real one, so Misty keeps a list of all 19 positions. Here are three:':
+    '黑方有 19 步棋都會讓白方看到完全一樣的局面。其中任何一步都可能是真正走的那步，所以 Misty 會把這 19 個局面全部列進清單。下面是其中三個：',
+  'KNIGHT C6': '馬 c6',
+  'KNIGHT F6': '馬 f6',
+  'Next turn, each of those positions branches into every move Black could make from it, and Misty drops the ones that don’t match what it sees. Six moves into a quiet opening, 59,371 are left.':
+    '下一回合，每個局面都會分出黑方從該局面能走的每一步，Misty 再丟掉與它看到的情況不符的那些。在一盤平靜的開局裡走到第六步，還剩 59,371 個。',
+  'How long the list gets after that depends on the game. When the two sides are in contact, Misty sees a lot and the list stays short. When both shuffle pieces around behind their own pawns, it can rule out almost nothing and the list explodes. The authors of [Obscuro](https://arxiv.org/abs/2506.01242), the Carnegie Mellon engine Misty is modelled on, worked out a case with about 2 billion possible positions. So there has to be a limit, and Misty’s is 16 million. Past that, it plays from a random sample.':
+    '之後清單會變得多長，取決於這盤棋。雙方短兵相接時，Misty 看得到很多，清單就保持很短。雙方都在自己的兵後面來回挪動棋子時，它幾乎什麼都排除不了，清單就會暴漲。Misty 以卡內基美隆大學的引擎 [Obscuro](https://arxiv.org/abs/2506.01242) 為藍本，Obscuro 的作者算出過一個約有 20 億個可能局面的例子。所以必須設一個上限，Misty 的上限是 1,600 萬個。超過之後，它就從隨機樣本中下棋。',
+  'Where the memory went': '記憶體都去哪了',
+  'After each move by the opponent, Misty reads the old list and builds a new one from it, so both are in memory at once. With a full list, that step took 4,721 MB. **Misty needed 512 MB of it.** The rest was three kinds of waste, and each fix removes one:':
+    '對手每走一步，Misty 都會讀取舊清單，並據此建立一份新清單，所以兩份清單同時在記憶體裡。清單滿的時候，這一步要佔 4,721 MB。**其中 Misty 真正需要的是 512 MB。** 其餘是三種浪費，每項修復去掉一種：',
+  'Before: 4,721 MB': '修復前：4,721 MB',
+  'Repeats and padding: 1,280 MB': '重複與填充：1,280 MB',
+  'two lists of 16 million positions, 16 bytes each': '兩份清單，各 1,600 萬個局面，每個 16 位元組',
+  '16 million too many, 56 bytes each': '多出 1,600 萬個，每個 56 位元組',
+  'Fix 1': '修復 1',
+  '35 million spare places with nothing in them': '3,500 萬個空著的位置，什麼都沒存',
+  'Fix 2': '修復 2',
+  'Repeats and padding': '重複與填充',
+  '40 bytes of every position, in both lists': '兩份清單裡每個局面的 40 位元組',
+  'Fix 3': '修復 3',
+  'After: 576 MB': '修復後：576 MB',
+  'One update of a full list held 4,721 MB, of which Misty needed 512 MB. After the fixes it holds 576 MB.':
+    '滿清單的一次更新佔用 4,721 MB，其中 Misty 需要的是 512 MB。修復後只佔 576 MB。',
+  'One update of a full list, at its largest. Worked out from the engine’s code; the rest of the bot is left out.':
+    '滿清單的一次更新，取其最大時。根據引擎程式碼推算，機器人的其他部分未計入。',
+  'Fix 1: throw extras away sooner': '修復 1：更早丟掉多餘的局面',
+  'The extras are positions that do match what Misty sees. There are just too many of them, so Misty keeps a sample, and to be fair every position needs the same chance of staying. It can’t choose them up front, because it doesn’t know how many are coming.':
+    '多餘的局面確實與 Misty 看到的情況相符，只是數量太多，所以 Misty 只保留一個樣本；為了公平，每個局面留下的機會必須相同。它沒辦法事先挑選，因為它不知道接下來還會來多少個。',
+  'So it runs a lottery. Each position gets a random-looking number as it arrives, and the 16 million lowest numbers win. Once 16 million are in, a position with a higher number than all of them has lost for good, since new arrivals can only push the winning line lower.':
+    '所以它辦了一場抽籤。每個局面一到，就分到一個看似隨機的號碼，號碼最小的 1,600 萬個勝出。一旦已有 1,600 萬個局面，號碼比它們都大的局面就永遠出局了，因為新來的局面只會把勝出線壓得更低。',
+  'Losers can go at any time, then, and the sample comes out the same. Misty used to let them build up until the list was twice its limit. Now it clears them out at a quarter over:':
+    '所以出局的局面隨時都可以丟掉，樣本結果不變。Misty 以前任由它們堆積，直到清單達到上限的兩倍。現在超出上限四分之一時就清理：',
+  'Before: clears out at twice the limit': '修復前：達到上限兩倍時清理',
+  '16 million that stay': '留下的 1,600 萬個',
+  'the 16 million lowest numbers': '號碼最小的 1,600 萬個',
+  '16 million that have lost': '已出局的 1,600 萬個',
+  'After: clears out at a quarter over': '修復後：超出四分之一時清理',
+  '4 million that have lost': '已出局的 400 萬個',
+  'Misty used to clear out the losing positions at twice its limit of 16 million. Now it does at a quarter over.':
+    'Misty 以前在達到 1,600 萬上限的兩倍時才清理出局的局面，現在超出四分之一時就清理。',
+  'New positions in memory just before a clear-out, to scale.':
+    '清理前一刻記憶體中的新局面，按比例繪製。',
+  'On its own this saved little. Fan put that down to the way the new positions were stored, which is the next fix.':
+    '單靠這一項省下的不多。Fan 認為原因在於新局面的儲存方式，這就是下一項修復。',
+  'Fix 2: leave no empty slots': '修復 2：不留空槽位',
+  'Different moves can lead to the same position, and Misty wants it on the list once. So it kept new positions in a hash set, which works like a wall of pigeonholes. The position itself decides which hole it goes in, so a repeat turns up where the first one already sits and is caught at once.':
+    '不同的走法可能走出同一個局面，而 Misty 希望它在清單裡只出現一次。所以它把新局面放進一個雜湊集合，就像一整面牆的分格信箱。局面本身決定它放進哪一格，所以重複的局面會落到第一個已經待著的那一格，馬上就被發現。',
+  'That is only quick while plenty of holes are empty, so a hash set doubles in size whenever it gets too full. At its fullest, more than half of Misty’s was empty, and an empty slot takes as much room as a full one.':
+    '只有在空格很多時這樣才快，所以雜湊集合一旦太滿就會擴大一倍。Misty 的集合在最滿的時候，仍有一半以上是空的，而一個空槽位佔的空間和裝滿的一樣多。',
+  'Now new positions go into one long row, filled from the front, with no gaps. A row can’t spot a repeat as it arrives, so Misty lets repeats in. At each clear-out it sorts the row, which puts them side by side, and deletes the spares.':
+    '現在新局面放進一長排，從前往後填，不留空隙。一排沒辦法在重複局面到來時認出它，所以 Misty 先讓重複的進來。每次清理時它會給這一排排序，讓重複的局面挨在一起，再刪掉多餘的。',
+  'Before: 21 slots for 10 positions': '修復前：10 個局面佔 21 個槽位',
+  'After: 11 slots, with no gaps': '修復後：11 個槽位，沒有空隙',
+  'the second C goes when Misty sorts': '第二個 C 在 Misty 排序時刪掉',
+  '10 positions took 21 slots in a hash set. In a row they take 11, one of them a repeat.':
+    '10 個局面在雜湊集合裡佔了 21 個槽位。放在一排裡只佔 11 個，其中一個是重複的。',
+  'An example with ten positions. The old set was about as empty as this one when Misty cleared it out.':
+    '一個有十個局面的例子。Misty 清理時，舊集合大約和這個一樣空。',
+  'The price is time, and Fan’s measurements put it on that sorting. In the two test games that filled the list, the slowest move went from 50 to 64 seconds and from 57 to 65. The two that never filled it got no slower, and the average over all four stayed at about 5 seconds a move.':
+    '代價是時間，Fan 的測量顯示時間花在了排序上。在清單被填滿的兩盤測試對局中，最慢的一步分別從 50 秒變成 64 秒、從 57 秒變成 65 秒。清單從沒滿過的兩盤沒有變慢，四盤的平均用時仍是每步約 5 秒。',
+  'Fix 3: store shared facts once': '修復 3：共同的資訊只存一次',
+  'Look again at the three boards above. White’s pieces stand on the same squares in all of them, because Misty always knows where its own pieces are. The move number and whose turn it is are the same too. Misty stored all of that again with every position, up to 16 million times. Now it stores them once for the whole list.':
+    '再看看上面那三個棋盤。白方棋子在三個棋盤上都站在同樣的格子上，因為 Misty 總是知道自己的棋子在哪裡。回合數和輪到誰走也都一樣。Misty 以前會隨每個局面把這些再存一遍，最多存 1,600 萬次。現在整份清單只存一次。',
+  'Take the first board, the one with the knight on c6. Here is everything Misty used to store for it, and what it stores now:':
+    '以第一個棋盤為例，就是馬在 c6 的那個。下面是 Misty 以前為它儲存的全部內容，以及現在儲存的內容：',
+  'Before: 56 bytes': '修復前：56 位元組',
+  'After: 16 bytes': '修復後：16 位元組',
+  'the board, one digit a square': '棋盤，每格一個數字',
+  'everything, packed': '全部內容，緊湊存放',
+  'move number': '回合數',
+  'en passant, whose turn': '吃過路兵、輪到誰走',
+  'filler, never used': '填充，從不使用',
+  'who can castle': '誰能王車易位',
+  'count towards a draw': '和棋計數',
+  'green: where Black’s': '綠色：黑方棋子',
+  'grey: castling and': '灰色：王車易位',
+  'other rules': '等其他規則',
+  'The bytes Misty stores for the board with the knight on c6. Before, 56 bytes, with one digit for every square. After, 16 bytes.':
+    'Misty 為馬在 c6 的那個棋盤儲存的位元組。修復前是 56 位元組，每格一個數字。修復後是 16 位元組。',
+  'The real bytes for one position, two digits to a byte, with the squares set out as a board. Orange is the same in every position on the list, so it is now stored once.':
+    '一個局面實際儲存的位元組，每兩個數字是一個位元組，各格按棋盤排列。橘色部分在清單裡每個局面都一樣，所以現在只存一次。',
+  'In the old version you can still see the board. Each digit is one square: 7 is a black pawn, 1 is a white pawn, and 0 is an empty square. Counted up by kind, it looks like this:':
+    '在舊版本裡，你還能看出棋盤。每個數字是一格：7 是黑兵，1 是白兵，0 是空格。按種類彙總起來是這樣：',
+  'White’s pieces: 8 bytes before': '白方棋子：修復前 8 位元組',
+  'once for the list': '整份清單只存一次',
+  'Move number': '回合數',
+  'and whose turn it is': '和輪到誰走',
+  'Move number: 5 bytes before': '回合數：修復前 5 位元組',
+  'what the fog is hiding': '迷霧藏著的部分',
+  'Black’s pieces: 8 bytes before': '黑方棋子：修復前 8 位元組',
+  'Black’s pieces: 8 bytes after': '黑方棋子：修復後 8 位元組',
+  'Squares with no black piece': '沒有黑方棋子的格子',
+  'a mark on each, saying so': '每格一個標記，註明這一點',
+  'Squares with no black piece: 16 bytes before': '沒有黑方棋子的格子：修復前 16 位元組',
+  'Squares with no black piece: 6 bytes after': '沒有黑方棋子的格子：修復後 6 位元組',
+  'Castling and other rules': '王車易位等其他規則',
+  'mostly wasted space before': '修復前大多是浪費的空間',
+  'Castling and other rules: 19 bytes before': '王車易位等其他規則：修復前 19 位元組',
+  'Castling and other rules: 2 bytes after': '王車易位等其他規則：修復後 2 位元組',
+  'One position': '一個局面',
+  '56 bytes': '56 位元組',
+  '16 bytes': '16 位元組',
+  'What one position stores. Before, 56 bytes, including White’s pieces and the move number. After, those are stored once for the whole list and a position takes 16 bytes.':
+    '一個局面儲存的內容。修復前是 56 位元組，包括白方棋子和回合數。修復後，這些在整份清單裡只存一次，一個局面只佔 16 位元組。',
+  'What Misty stores for one position, in bytes. The colors mean the same as above, and the sizes are the same for all three boards.':
+    'Misty 為一個局面儲存的內容，以位元組計。顏色的含義同上，三個棋盤的大小都一樣。',
+  'Black’s pieces take the same room as before, since they are what differs. The rest is packed tighter. An empty square used to take as much room as a piece. Now one bit is enough to say there is no black piece on a square. The last row is the small print of the rules, such as who can still castle. It had 19 bytes set aside for what fits in 2.':
+    '黑方棋子佔的空間和以前一樣，因為各局面不同的正是它們。其餘部分存得更緊湊。以前一個空格佔的空間和一枚棋子一樣多，現在用一個位元就足以表示某格上沒有黑方棋子。最後一行是規則的細則，比如誰還能王車易位。以前為它預留了 19 位元組，其實 2 位元組就裝得下。',
+  'Same moves, an eighth of the memory': '走法相同，記憶體只用八分之一',
+  'Before changing anything, Fan wrote a test that plays the same games on any version of Misty, with the same opponent and the same amount of search. It ran 28 games, then tried the fixes on the four that used the most memory. With all three fixes on, Misty chose the same move every time.':
+    '在動手修改之前，Fan 先寫了一個測試，能在任何版本的 Misty 上重下同樣的對局，對手相同，搜尋量也相同。它跑了 28 盤，再在其中最吃記憶體的四盤上試驗這些修復。三項修復全部開啟後，Misty 每一步選的走法都相同。',
+  'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.':
+    '11 月時，我們算過一盤長對局所需記憶體的價格是[每月約 80 美元](/blog/fog-future)。按同樣的價格，Misty 在最吃記憶體的測試對局中所需的記憶體現在約為 10 美元。迷霧機器人會繼續運行。自 12 月 13 日起，真實對局也已用上全部三項修復。',
+  'What this opens up': '這帶來了什麼',
+  'Misty will always need a limit, because a list of billions won’t fit on any server we would run. But the limit can now go up, and that matters for how well it plays.':
+    'Misty 永遠需要一個上限，因為數十億個局面的清單放不進我們會運行的任何伺服器。但現在上限可以調高了，而這關係到它下得有多好。',
+  'Past the limit, the real position may not be in the sample. The longest list in a game here against a person was 82 million positions, and a sample of 16 million keeps the real one only about one time in five. That whole list would have taken 4.6 GB. At 16 bytes a position it takes 1.3 GB.':
+    '超過上限後，真實局面可能不在樣本裡。這裡與真人對局時出現過的最長清單有 8,200 萬個局面，而 1,600 萬個的樣本大約只有五分之一的機會留住真實局面。這整份清單原本要佔 4.6 GB，按每個局面 16 位元組計算只要 1.3 GB。',
+  'Lists that long are rare, and a higher limit would make losing the real position rarer still. When it does happen, Misty has [no way to go back for it](https://github.com/brianhliou/misty/issues/10) yet. It could replay everything it has seen since the first move and draw a new sample.':
+    '這麼長的清單很少見，而更高的上限會讓遺失真實局面的情況更少。真的發生時，Misty 目前還[沒有辦法把它找回來](https://github.com/brianhliou/misty/issues/10)。它可以從第一步起重播自己看到的一切，再重新抽一個樣本。',
+  'What holds the limit down now is time. A longer list takes longer to sort, and the slowest moves already take about a minute. So the next job is a faster update. The code is [on GitHub](https://github.com/brianhliou/misty) if you’d like to work on it.':
+    '現在壓住上限的是時間。清單越長，排序越久，而最慢的幾步已經要一分鐘左右。所以下一步要做的是更快的更新。程式碼[在 GitHub 上](https://github.com/brianhliou/misty)，歡迎一起來改進。',
+  'Thank you, Fan': '謝謝你，Fan',
+  'Fan first wrote to offer the fog bots a home on Shako. We wrote back that finding a home wasn’t the problem: Misty used too much memory while it was playing. Two days later Fan sent the fixes, along with a test to show that Misty still played the same moves. That is a lot of work to put into someone else’s bot, and we’re grateful for it.':
+    'Fan 最初來信，是想讓迷霧機器人在 Shako 上安家。我們回信說，找地方安家不是問題所在：問題是 Misty 下棋時用的記憶體太多。兩天後，Fan 寄來了這些修復，還附上一個測試，證明 Misty 下出的走法沒有變。為別人的機器人投入這麼多工夫，我們非常感激。',
+  '[Shako](https://shako.dev), which Fan is building, is a cloud for AI agents and the things they make. Each agent gets a real Linux machine to work on, set up so it can use your API keys without ever seeing them. When nothing is happening, the machine goes to sleep and costs less. When it wakes, its programs are still open where they left off.':
+    'Fan 正在開發的 [Shako](https://shako.dev) 是一個為 AI 代理及其產出打造的雲端平台。每個代理都有一台真正的 Linux 機器可以工作，並且經過設定，能使用你的 API 金鑰卻永遠看不到金鑰本身。沒有任務時，機器會休眠，費用也更低。醒來時，它的程式仍停在原處開著。',
+  'That last part is what caught our eye, because Misty spends most of the day waiting for someone to play. On December 8 we tried a copy of it on a Shako machine, using credit Shako gave us. The machine slept three times, and each time it woke, Misty was still up and ready to play. Three days later we let it fall asleep and woke it five more times, and it answered in under a second every time. The same engine asleep on Railway, where the site runs, took 43 to 62 seconds to answer. For now, the bots you play here stay where they are. Later on, we’d like to try them on Shako too.':
+    '最後這一點引起了我們的注意，因為 Misty 一天中大部分時間都在等人來下棋。12 月 8 日，我們用 Shako 提供的額度，在一台 Shako 機器上試運行了它的一個副本。機器休眠了三次，每次醒來，Misty 都仍在運行，隨時可以下棋。三天後，我們讓它進入休眠，又喚醒了五次，每次它都在一秒內回應。同一個引擎在本站所在的 Railway 上休眠後，要 43 到 62 秒才回應。目前，你在這裡對弈的機器人仍留在原處。以後我們也想在 Shako 上試試它們。',
+  'After the fixes': '修復後',
   // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
   'Play Xiangqi Online Free: Analysis, Bots and Puzzles': '免費線上下象棋：分析、人機對弈與題目',
   'Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.':

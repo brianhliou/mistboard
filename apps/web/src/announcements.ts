@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-18',
+    kind: 'article',
+    headline: 'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.',
+    body: 'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.',
+    href: '/blog/misty-memory',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-12-16',
     kind: 'article',
     headline: 'A guide to playing xiangqi free on Mistboard.',
