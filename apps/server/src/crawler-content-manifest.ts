@@ -554,7 +554,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 572,
+    baselineChars: 561,
   },
   {
     routeId: '/zh-hant/rules',
@@ -567,7 +567,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 580,
+    baselineChars: 559,
   },
   {
     routeId: '/watch',
