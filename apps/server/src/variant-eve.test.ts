@@ -10,7 +10,10 @@ import {
   FORTRESS_XIANGQI_RANDOM_ENGINE_ID,
   fortressXiangqiEngineTierFor,
 } from './fortress-xiangqi-fsf-engine.js';
+import { GOMOKU_RANDOM_ENGINE_ID } from './gomoku-engine-catalog.js';
+import { createGomokuEveAdapter } from './gomoku-eve-adapter.js';
 import { playVariantEngineGame, type VariantEveMoveRequest } from './variant-eve.js';
+import { replayTenantEvents } from './variant-tenant/runtime.js';
 
 // The adapters wire real kernels and real tenants; only the engine call is
 // scripted here, so a game exercises replay, legal-move generation, the UCI
@@ -182,4 +185,86 @@ test('hidden deals: each game seed deals its own setup when the opening policy n
   assert.notEqual(a, 'null');
   assert.notEqual(a, b);
   assert.equal(a, again);
+});
+
+// #1109: the cap closes a still-playing game with the tournament-cap draw, but a
+// game the last allowed ply finished keeps its own result. Gomoku on an empty
+// board: black lays a1..e1 while white answers on row 3, so black's fifth stone
+// is ply 9.
+const GOMOKU_FIVE_LINE = ['a1', 'a3', 'b1', 'b3', 'c1', 'c3', 'd1', 'd3', 'e1'] as const;
+
+function scriptedGomoku() {
+  const adapter = createGomokuEveAdapter();
+  return {
+    ...adapter,
+    createSetup: () => ({ stones: [], turn: 'black' as const }),
+    // The forced opening picks among legalMoves by seed; offering only the
+    // scripted placement makes it play the line.
+    legalMoves: (state: Parameters<typeof adapter.legalMoves>[0]) => {
+      const legal = adapter.legalMoves(state);
+      // 15x15 board, empty at the start: the stones placed so far name the ply.
+      return legal.filter((move) => move.to === GOMOKU_FIVE_LINE[225 - legal.length]);
+    },
+  };
+}
+
+for (const [label, openingPolicy] of [
+  ['the engine loop', undefined],
+  ['the forced opening', { kind: 'random_first_n_plies', n: 12, seed: '7' }],
+] as const) {
+  test(`gomoku: a five on the last allowed ply in ${label} keeps its win, not a cap`, async () => {
+    const adapter = scriptedGomoku();
+    const persisted: string[] = [];
+    const result = await playVariantEngineGame(adapter, {
+      roomId: `gmk_eve_cap_five_${openingPolicy ? 'opening' : 'loop'}`,
+      firstEngineId: GOMOKU_RANDOM_ENGINE_ID,
+      secondEngineId: GOMOKU_RANDOM_ENGINE_ID,
+      maxPlies: GOMOKU_FIVE_LINE.length,
+      openingPolicy,
+      rng: () => 0,
+      onEvent: async (event) => {
+        persisted.push(event.type);
+      },
+    });
+    assert.equal(result.status, 'completed');
+    assert.equal(result.result, 'black-wins');
+    assert.equal(result.termination, 'five');
+    assert.equal(result.plyCount, GOMOKU_FIVE_LINE.length);
+    assert.equal(persisted.at(-1), 'move-played');
+    assert.ok(result.events.every((event) => event.type !== 'game-tournament-capped'));
+  });
+}
+
+test('gomoku: one ply short of the five, the cap closes the game as a truncated draw', async () => {
+  const adapter = scriptedGomoku();
+  const result = await playVariantEngineGame(adapter, {
+    roomId: 'gmk_eve_cap_short',
+    firstEngineId: GOMOKU_RANDOM_ENGINE_ID,
+    secondEngineId: GOMOKU_RANDOM_ENGINE_ID,
+    maxPlies: GOMOKU_FIVE_LINE.length - 1,
+    rng: () => 0,
+  });
+  assert.equal(result.result, 'draw');
+  assert.equal(result.termination, 'truncated');
+  assert.equal(result.events.at(-1)?.type, 'game-tournament-capped');
+  assert.deepEqual(replayTenantEvents(adapter.tenant, result.events).state.status, {
+    type: 'finished',
+    winner: null,
+    reason: 'tournament-cap',
+  });
+});
+
+test('fortress: an engine failure at the cap boundary aborts without a cap event', async () => {
+  const result = await playVariantEngineGame(fortressXiangqiEveAdapter, {
+    roomId: 'fxq_eve_cap_failure',
+    firstEngineId: 'fairy-stockfish-fortress-xiangqi-level-1',
+    secondEngineId: 'fairy-stockfish-fortress-xiangqi-level-2',
+    maxPlies: 2,
+    moveProvider: async ({ history, legalMoves }) =>
+      history.length === 1 ? null : fortressXiangqiEveAdapter.moveToUci(legalMoves[0]!),
+  });
+  assert.equal(result.status, 'aborted');
+  assert.equal(result.termination, 'engine-failure');
+  assert.equal(result.plyCount, 1);
+  assert.ok(result.events.every((event) => event.type !== 'game-tournament-capped'));
 });
