@@ -31,11 +31,12 @@ import { t } from './i18n/catalog.js';
 import { createGameMetaCard } from './review/game-meta-card.js';
 import { editorHref } from './review/position-links.js';
 import { buildXiangqiClientAnalysisSource } from './review/xiangqi-client-analysis.js';
-import { importXiangqiPaste } from './review/xiangqi-import.js';
-import { mountXiangqiReview } from './review/xiangqi-review.js';
+import { importXiangqiGame, importXiangqiPaste } from './review/xiangqi-import.js';
+import { mountXiangqiReview, type XiangqiReviewHandle } from './review/xiangqi-review.js';
 import {
   buildXiangqiReplayFromMoves,
   xiangqiReplayViewAtPly,
+  xiangqiStateAfterMoves,
 } from './review/xiangqi-review-model.js';
 import { buildNav } from './site-shell.js';
 import { DEFAULT_STUDY_VARIANT } from './study-catalog.js';
@@ -78,6 +79,16 @@ export interface XiangqiAnalysisOptions {
    *  root. A problem link opens on the root so the solution is not the first
    *  thing the reader sees. */
   initialPosition?: 'start' | 'end';
+  /** Open the board at a new ?moves= / ?fen= URL. The /analysis route passes
+   *  its in-place navigation (one history entry, no reload, the engine kept);
+   *  without it an import loads the URL (the embed). */
+  navigate?: (url: URL) => void;
+  /** The local engine's remembered on/off state (analysis-engine-pref.ts). */
+  localEngine?: { enabled: boolean; onToggle(on: boolean): void };
+}
+
+function coordinateMoves(moves: readonly XiangqiMove[]): string {
+  return moves.map((move) => `${move.from}-${move.to}`).join(' ');
 }
 
 /** Mount the interactive analysis board for a standard-xiangqi move list. An empty
@@ -87,7 +98,7 @@ export function mountXiangqiAnalysis(
   root: HTMLElement,
   moves: XiangqiMove[],
   opts: XiangqiAnalysisOptions = {},
-): void {
+): XiangqiReviewHandle {
   const replay = buildXiangqiReplayFromMoves(moves, opts.startState, { record: true });
 
   const finalStatus = xiangqiReplayViewAtPly(replay, replay.maxPly).status;
@@ -108,8 +119,15 @@ export function mountXiangqiAnalysis(
       status: finalStatus.type === 'finished' ? finishedStatusLine(finalStatus) : null,
     }).el;
 
+  const navigate = opts.navigate ?? ((url: URL) => window.location.assign(url.toString()));
+  // The line from the root to the board's current move, as onLineChange last
+  // reported it: an import that does not replay from the standard start may
+  // continue it.
+  let currentLine: XiangqiMove[] = [];
+
   root.replaceChildren(...(opts.nav === false ? [] : [buildNav()]));
-  mountXiangqiReview(root, {
+  return mountXiangqiReview(root, {
+    ...(opts.localEngine ? { localEngine: opts.localEngine } : {}),
     record: true,
     reviewSurface: 'analysis',
     // The embed (nav: false) keeps the plain stack: it lives in someone
@@ -145,11 +163,12 @@ export function mountXiangqiAnalysis(
       opts.startState ? standardXiangqiEngineFen(opts.startState) : undefined,
     ),
     // Underboard FEN + moves boxes (lichess.org/analysis): a successful import
-    // re-mounts via the shareable ?moves= / ?fen= link, so the seeded board has
-    // a URL.
+    // re-seeds the board from the shareable ?moves= / ?fen= link (in place on
+    // the /analysis route), so the seeded board has a URL.
     // The line on screen is always in the address bar (coordinate `from-to`
     // tokens, the same spelling the import path accepts).
     onLineChange: (moves) => {
+      currentLine = [...moves];
       const url = new URL(window.location.href);
       if (moves.length === 0) url.searchParams.delete('moves');
       else url.searchParams.set('moves', moves.map((m) => `${m.from}-${m.to}`).join(' '));
@@ -162,21 +181,30 @@ export function mountXiangqiAnalysis(
         const trimmed = text.trim();
         if (!trimmed) return t('analysis.pasteGameToImport');
         const result = importXiangqiPaste(trimmed);
-        if (result.error || result.moves.length === 0) {
-          return result.error ?? 'No moves recognized.';
-        }
-        // A full-game import replaces any custom position: it anchors at the
-        // standard start, UNLESS the paste carried its own [FEN], in which case
-        // the moves only replay correctly from that position.
         const url = new URL(window.location.href);
-        if (result.startFen) url.searchParams.set('fen', result.startFen);
-        else url.searchParams.delete('fen');
-        url.searchParams.set(
-          'moves',
-          result.moves.map((move) => `${move.from}-${move.to}`).join(' '),
-        );
-        window.location.assign(url.toString());
-        return null;
+        if (!result.error && result.moves.length > 0) {
+          // A full-game import replaces any custom position: it anchors at the
+          // standard start, UNLESS the paste carried its own [FEN], in which
+          // case the moves only replay correctly from that position.
+          if (result.startFen) url.searchParams.set('fen', result.startFen);
+          else url.searchParams.delete('fen');
+          url.searchParams.set('moves', coordinateMoves(result.moves));
+          navigate(url);
+          return null;
+        }
+        // Moves that are not a game from the standard start may be the next
+        // moves from the board's current position: they extend the line there,
+        // and the board keeps its own root (?fen= stays).
+        if (!result.startFen && (opts.startState || currentLine.length > 0)) {
+          const here = xiangqiStateAfterMoves(currentLine, opts.startState);
+          const continued = importXiangqiGame(trimmed, { initialState: here });
+          if (!continued.error && continued.moves.length > 0) {
+            url.searchParams.set('moves', coordinateMoves([...currentLine, ...continued.moves]));
+            navigate(url);
+            return null;
+          }
+        }
+        return result.error ?? 'No moves recognized.';
       },
       onImportFen: (fen) => {
         const trimmed = fen.trim();
@@ -186,7 +214,7 @@ export function mountXiangqiAnalysis(
         const url = new URL(window.location.href);
         url.searchParams.delete('moves');
         url.searchParams.set('fen', standardXiangqiFen(parsed.state));
-        window.location.assign(url.toString());
+        navigate(url);
         return null;
       },
     },

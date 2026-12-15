@@ -99,6 +99,7 @@ async function mountAt(id: VariantId, query = ''): Promise<HTMLElement> {
 }
 
 const urlFen = (): string | null => new URLSearchParams(window.location.search).get('fen');
+const lineInUrl = (): string | null => new URLSearchParams(window.location.search).get('moves');
 const fenBox = (root: HTMLElement): HTMLInputElement =>
   root.querySelector<HTMLInputElement>('.review-import input')!;
 const clickSquare = (root: HTMLElement, square: string): void => {
@@ -966,27 +967,32 @@ describe('hidden-deal analysis boards', () => {
   it('the FEN box pins a public paste as a dealt fen on Enter; the moves box keeps the fen', async () => {
     const root = await mountAt('banqi');
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const entries = window.history.length;
     const box = fenBox(root);
     box.value = PUBLIC_MIDGAME.banqi;
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    const setUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
-    expect(setUrl.pathname).toBe('/analysis/banqi');
-    expect(setUrl.searchParams.get('fen')!.split(' ')).toHaveLength(6);
-    expect(setUrl.searchParams.get('fen')!.startsWith(`${PUBLIC_MIDGAME.banqi} `)).toBe(true);
-    expect(setUrl.searchParams.has('moves')).toBe(false);
+    // Applied in place: one history entry, no reload.
+    await vi.waitFor(() => expect(fenBox(root).value).toBe(PUBLIC_MIDGAME.banqi));
+    expect(assign).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(entries + 1);
+    expect(window.location.pathname).toBe('/analysis/banqi');
+    const pinned = urlFen()!;
+    expect(pinned.split(' ')).toHaveLength(6);
+    expect(pinned.startsWith(`${PUBLIC_MIDGAME.banqi} `)).toBe(true);
+    expect(new URLSearchParams(window.location.search).has('moves')).toBe(false);
     // A bad paste is reported inline, not navigated.
-    box.value = 'nonsense';
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fenBox(root).value = 'nonsense';
+    fenBox(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     expect(root.querySelector('.review-import__error')?.textContent).toMatch(/ranks|FEN/i);
+    expect(window.history.length).toBe(entries + 1);
 
     const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves')!;
     // An unreadable token stops the import (covered under "import block"), so
     // the line here is all readable.
     movesBox.value = 'a4-a4,';
     movesBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    const importUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
-    expect(importUrl.searchParams.get('moves')).toBe('a4-a4');
-    expect(importUrl.searchParams.get('fen')).toBe(urlFen());
+    await vi.waitFor(() => expect(lineInUrl()).toBe('a4-a4'));
+    expect(urlFen()).toBe(pinned);
   });
 });
 
@@ -1403,6 +1409,57 @@ describe('perfect-info analysis boards', () => {
     const root = await mountAt('jungle');
     expect(root.querySelector('.review-import')).not.toBeNull();
     expect(root.querySelector('.review-import__button--dealt')).toBeNull();
+  });
+});
+
+// An import applies in place: one pushed history entry and the board re-seeded
+// from the new URL, no reload, so the engine and the rest of the page survive.
+// A line not legal from the root but legal from the position on screen
+// continues the line on screen.
+describe('analysis import in place', () => {
+  // Red elephant on a1, black rat on g9.
+  const fen = '6r/7/7/7/7/7/7/7/E6 r 0 1';
+  const query = `?fen=${encodeURIComponent(fen)}&moves=a1-a2 g9-g8`;
+  const paste = (root: HTMLElement, text: string): void => {
+    const box = root.querySelector<HTMLTextAreaElement>('.review-import textarea')!;
+    box.value = text;
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  };
+  const popped = (): Promise<void> =>
+    new Promise((resolve) => {
+      window.addEventListener('popstate', () => resolve(), { once: true });
+      window.history.back();
+    });
+
+  it('a line legal from the root replaces the board without a reload; Back restores it', async () => {
+    const root = await mountAt('jungle', query);
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const entries = window.history.length;
+    paste(root, 'a1-b1 g9-f9');
+    await vi.waitFor(() =>
+      expect(root.querySelector('.move-tree')?.textContent).toContain('a1-b1'),
+    );
+    expect(assign).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(entries + 1);
+    expect(lineInUrl()).toBe('a1-b1 g9-f9');
+    expect(urlFen()).toBe(fen);
+    expect(root.querySelectorAll('.move-tree')).toHaveLength(1);
+    await popped();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.move-tree')?.textContent).toContain('a1-a2'),
+    );
+    expect(lineInUrl()).toBe('a1-a2 g9-g8');
+    expect(root.querySelector('.move-tree')?.textContent).not.toContain('a1-b1');
+  });
+
+  it('a line legal only from the position on screen continues it', async () => {
+    const root = await mountAt('jungle', query);
+    paste(root, 'a2-a3');
+    await vi.waitFor(() => expect(lineInUrl()).toBe('a1-a2 g9-g8 a2-a3'));
+    expect(root.querySelector('.review-import__error')).toBeNull();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.move-tree')?.textContent).toContain('a2-a3'),
+    );
   });
 });
 

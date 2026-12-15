@@ -404,3 +404,79 @@ describe('mountXiangqiAnalysisPage', () => {
     root.remove();
   });
 });
+
+describe('mountXiangqiAnalysisPage import in place', () => {
+  beforeEach(() => {
+    window.history.pushState({}, '', '/analysis/xiangqi');
+  });
+
+  function pasteMoves(root: HTMLElement, text: string): void {
+    const box = root.querySelector<HTMLTextAreaElement>('.review-import textarea')!;
+    box.focus();
+    box.value = text;
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+  }
+
+  function currentMoves(): string | null {
+    return new URLSearchParams(window.location.search).get('moves');
+  }
+
+  const popped = (): Promise<void> =>
+    new Promise((resolve) => {
+      window.addEventListener('popstate', () => setTimeout(resolve, 0), { once: true });
+      window.history.back();
+    });
+
+  it('re-seeds the board without a reload, in one history entry that Back undoes', async () => {
+    window.history.pushState({}, '', '/analysis/xiangqi?moves=b3-e3');
+    const root = freshRoot();
+    mountXiangqiAnalysisPage(root);
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const entries = window.history.length;
+    pasteMoves(root, '1. h3-e3 h10-g8');
+    expect(assign).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(entries + 1);
+    expect(currentMoves()).toBe('h3-e3 h10-g8');
+    expect(root.textContent).toContain('h10-g8');
+    expect(root.textContent).not.toContain('b3-e3');
+    // One board on the page, not a second one stacked under the first.
+    expect(root.querySelectorAll('.xiangqi-live-board')).toHaveLength(1);
+    await popped();
+    expect(currentMoves()).toBe('b3-e3');
+    expect(root.textContent).toContain('b3-e3');
+    expect(root.textContent).not.toContain('h10-g8');
+    expect(root.querySelectorAll('.xiangqi-live-board')).toHaveLength(1);
+    assign.mockRestore();
+    root.remove();
+  });
+
+  it('continues the line on the board when the moves are not legal from the start', () => {
+    window.history.pushState({}, '', '/analysis/xiangqi?moves=h3-e3 h8-e8');
+    const root = freshRoot();
+    mountXiangqiAnalysisPage(root);
+    // The red cannon on e3 takes the e7 soldier over the e4 soldier: there is
+    // no cannon on e3 in the start position.
+    pasteMoves(root, 'e3-e7');
+    expect(currentMoves()).toBe('h3-e3 h8-e8 e3-e7');
+    expect(root.querySelector('.review-import__error')?.textContent ?? '').toBe('');
+    root.remove();
+  });
+
+  it('a game legal from the start replaces the line, and moves legal from neither are refused', () => {
+    window.history.pushState({}, '', '/analysis/xiangqi?moves=h3-e3 h8-e8');
+    const root = freshRoot();
+    mountXiangqiAnalysisPage(root);
+    pasteMoves(root, 'b3-d3');
+    expect(currentMoves()).toBe('b3-d3');
+    const entries = window.history.length;
+    pasteMoves(root, 'e3-e7');
+    expect(window.history.length).toBe(entries);
+    expect(currentMoves()).toBe('b3-d3');
+    const error = root.querySelector<HTMLElement>('.review-import__error')!;
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).not.toBe('');
+    root.remove();
+  });
+});
