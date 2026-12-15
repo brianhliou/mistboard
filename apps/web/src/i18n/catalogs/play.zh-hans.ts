@@ -130,7 +130,6 @@ export const ZH_HANS_PLAY = {
   'setup.soon': '即将推出',
   'setup.noComputerOpponentYet': '{variant} 暂时没有机器人对手',
   'setup.ratedComingSoon': '计分（即将推出）',
-  'setup.ratedSwitchedToLobby': '计分对局只与真人对弈，已为你切换到寻找对手。',
   'setup.ratedSignIn': '计分（需登录）',
   'setup.ratedUnavailable': '计分（此变体不支持）',
   'setup.createRoom': '创建房间',
