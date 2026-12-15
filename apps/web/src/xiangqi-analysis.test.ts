@@ -464,6 +464,17 @@ describe('mountXiangqiAnalysisPage import in place', () => {
     root.remove();
   });
 
+  it('on a set-up position, moves legal there are read from it, not from the standard start', () => {
+    const fen = '1nbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    window.history.pushState({}, '', `/analysis/xiangqi?fen=${encodeURIComponent(fen)}`);
+    const root = freshRoot();
+    mountXiangqiAnalysisPage(root);
+    pasteMoves(root, 'b3-d3');
+    expect(currentMoves()).toBe('b3-d3');
+    expect(new URL(window.location.href).searchParams.get('fen')).not.toBeNull();
+    root.remove();
+  });
+
   it('a game legal from the start replaces the line, and moves legal from neither are refused', () => {
     window.history.pushState({}, '', '/analysis/xiangqi?moves=h3-e3 h8-e8');
     const root = freshRoot();

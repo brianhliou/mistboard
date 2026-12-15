@@ -182,7 +182,19 @@ export function mountXiangqiAnalysis(
         if (!trimmed) return t('analysis.pasteGameToImport');
         const result = importXiangqiPaste(trimmed);
         const url = new URL(window.location.href);
-        if (!result.error && result.moves.length > 0) {
+        // On a set-up position (?fen=) a paste with no [FEN] of its own is read
+        // from that position first, the way the other variant boards read it
+        // from their root: the reader set the position up to play moves on it.
+        if (!result.startFen && opts.startState) {
+          const fromRoot = importXiangqiGame(trimmed, { initialState: opts.startState });
+          if (!fromRoot.error && fromRoot.moves.length > 0) {
+            url.searchParams.set('moves', coordinateMoves(fromRoot.moves));
+            navigate(url);
+            return null;
+          }
+        }
+        const fromStandardStart = !result.error && result.moves.length > 0;
+        if (fromStandardStart && (result.startFen || !opts.startState)) {
           // A full-game import replaces any custom position: it anchors at the
           // standard start, UNLESS the paste carried its own [FEN], in which
           // case the moves only replay correctly from that position.
@@ -203,6 +215,13 @@ export function mountXiangqiAnalysis(
             navigate(url);
             return null;
           }
+        }
+        // Last, a whole game from the standard start replaces the set-up position.
+        if (fromStandardStart) {
+          url.searchParams.delete('fen');
+          url.searchParams.set('moves', coordinateMoves(result.moves));
+          navigate(url);
+          return null;
         }
         return result.error ?? 'No moves recognized.';
       },
