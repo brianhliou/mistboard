@@ -287,6 +287,11 @@ test('the weekly email and the page summary carry the reach lines, and an old sn
     assert.ok(rendered.text.includes(line), line);
     assert.ok(rendered.html.includes(escapeHtml(line)), line);
   }
+  // The summary line carries the same count beside the total.
+  assert.match(
+    rendered.text,
+    /Completed games [^\n]*; 1,957 without the five busiest players, \+211 \(\+12%\)/,
+  );
   // The main numbers come before the actions.
   assert.ok(rendered.text.indexOf(lines[0]!) < rendered.text.indexOf('What needs attention'));
   for (const body of [rendered.text, rendered.html]) {

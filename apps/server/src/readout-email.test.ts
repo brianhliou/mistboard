@@ -129,6 +129,30 @@ test('the subject line carries the date and the verdict', () => {
     readoutEmailSubject(report('weekly')),
     'Mistboard weekly 2026-09-07: games +1 (+14%); no action needed',
   );
+  // With the reach figures, the count without the five busiest players rides
+  // beside the total.
+  assert.equal(
+    readoutEmailSubject(
+      report('weekly', {
+        ...healthyFacts,
+        product: {
+          ...healthyFacts.product!,
+          completedGames: 2557,
+          previousCompletedGames: 2282,
+          reach: {
+            newPlayers: 343,
+            previousNewPlayers: 296,
+            newPlayersReturned: 24,
+            earlierNewPlayers: 361,
+            earlierNewPlayersReturned: 22,
+            gamesWithoutTopFive: 1952,
+            previousGamesWithoutTopFive: 1741,
+          },
+        },
+      }),
+    ),
+    'Mistboard weekly 2026-09-07: games +275 (+12%), 1,952 without the five busiest players, +211 (+12%); no action needed',
+  );
   assert.equal(
     readoutEmailSubject(report('daily', brokenFacts)),
     'Mistboard daily check 2026-09-07: ACTION',

@@ -26,6 +26,15 @@ export function readoutDelta(current: number, previous: number | undefined): str
   return `${absolute} (${percent > 0 ? '+' : ''}${percent}%)`;
 }
 
+/** The headline's second figure: the same count with the period's five
+ *  busiest players left out, so one heavy account cannot carry the week.
+ *  Empty on snapshots from before the reach figures (2026-12-14). */
+export function readoutWithoutTopFive(product: MistboardReadoutProduct): string {
+  const reach = product.reach;
+  if (!reach) return '';
+  return `${number(reach.gamesWithoutTopFive)} without the five busiest players, ${readoutDelta(reach.gamesWithoutTopFive, reach.previousGamesWithoutTopFive)}`;
+}
+
 function previousProduct(report: MistboardReadoutV1): MistboardReadoutProduct | undefined {
   const comparison = report.comparison;
   if (
@@ -268,7 +277,8 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
   let summary =
     'Product activity is unavailable. Inspect the full report before drawing a conclusion.';
   if (product) {
-    summary = `Completed games ${readoutDelta(product.completedGames, product.previousCompletedGames)}${typeof product.humanPlayers === 'number' ? `; players ${readoutDelta(product.humanPlayers, product.previousHumanPlayers)}` : ''}.`;
+    const withoutTopFive = readoutWithoutTopFive(product);
+    summary = `Completed games ${readoutDelta(product.completedGames, product.previousCompletedGames)}${withoutTopFive ? `; ${withoutTopFive}` : ''}${typeof product.humanPlayers === 'number' ? `; players ${readoutDelta(product.humanPlayers, product.previousHumanPlayers)}` : ''}.`;
     if (before) {
       const additional = product.completedGames - product.previousCompletedGames;
       const gains = variants
