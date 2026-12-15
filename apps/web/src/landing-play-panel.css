@@ -817,6 +817,14 @@
   line-height: 1.25;
 }
 
+/* A failed Join's message (#1415), a line under the row's text while the held
+   redraw keeps the row on screen. */
+.pp-join-error {
+  color: var(--site-danger, #c0392b);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
 .pp-offer .pp-name,
 .pp-tile .pp-name {
   font-size: 13.5px;

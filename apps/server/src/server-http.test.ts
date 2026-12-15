@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
 import { LOGGED_OUT_HOME_CACHE_CONTROL } from './home-edge-cache.js';
+import { logger } from './obs.js';
 import {
   createHttpRequestHandler,
   isHashedBuildAssetPath,
@@ -138,7 +139,7 @@ test('request boundary contains synchronous and deferred dispatch decoding failu
 });
 
 test('request boundary contains unexpected synchronous failures', async (t) => {
-  const errors = t.mock.method(console, 'error', () => {});
+  const errors = t.mock.method(logger, 'error', () => {});
   await withRequestHandler(
     {
       drainController: {

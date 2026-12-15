@@ -68,3 +68,37 @@ it('links Play now directly to the lobby', async () => {
   root.remove();
   await Promise.resolve();
 });
+
+// The founder's pinned 3-day seeks are listed on /correspondence under their
+// own heading; on /games they crowded out the seeks players posted.
+it('leaves the host standing seeks to /correspondence', async () => {
+  const hostSeek = {
+    ...openSeek,
+    creatorName: 'Brian',
+    creatorHandle: 'brianhliou',
+    isHostStanding: true,
+  };
+  const root = await mountWithSeeks([
+    { ...hostSeek, id: 'host-standing:xiangqi', isMine: false },
+    { ...hostSeek, id: 'host-standing:jieqi', gameSpecId: 'jieqi', isMine: false },
+    { ...openSeek, isMine: false },
+  ]);
+  const ids = [...root.querySelectorAll<HTMLElement>('[data-kind="seek"]')].map(
+    (card) => card.dataset.seekId,
+  );
+  expect(ids).toEqual(['seek_1']);
+  root.remove();
+  await Promise.resolve();
+
+  // With only the host's seeks open, the wall has no seek and no deadline line.
+  const hostOnly = await mountWithSeeks([
+    { ...hostSeek, id: 'host-standing:xiangqi', isMine: false },
+  ]);
+  expect(hostOnly.querySelectorAll('[data-kind="seek"]')).toHaveLength(0);
+  expect(
+    hostOnly.querySelector<HTMLElement>('[data-section="playing"] .correspondence-deadline-list')
+      ?.hidden,
+  ).toBe(true);
+  hostOnly.remove();
+  await Promise.resolve();
+});

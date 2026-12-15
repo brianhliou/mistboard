@@ -1135,6 +1135,136 @@ describe('tenant socket client', () => {
     expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
   });
 
+  // Disconnect telemetry (#1418): one event per drop, one per recovery, and
+  // the terminal states; never the board, a move or a seat token.
+  function liveClient(overrides: Partial<TenantSocketClientOptions> = {}) {
+    const made = makeClient({ socketUrls: HOSTS, gameSpecId: () => 'jieqi', ...overrides });
+    made.client.connect();
+    lastSocket().open();
+    lastSocket().message({
+      type: 'hello',
+      mode: 'live',
+      seat: 'red',
+      state: { id: 'secret-deal', board: { a1: { color: 'red', role: 'chariot' } } },
+    });
+    return made;
+  }
+
+  function tracked(name: string): Record<string, unknown>[] {
+    return vi
+      .mocked(track)
+      .mock.calls.filter(([event]) => event === name)
+      .map(([, props]) => props as Record<string, unknown>);
+  }
+
+  it('reports a mid-game drop once, then the reconnect with the outage length', () => {
+    liveClient();
+    vi.advanceTimersByTime(42_000);
+    lastSocket().closeWith(1006, '');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({
+        gameSpecId: 'jieqi',
+        cause: 'network',
+        code: 1006,
+        connectedMs: 42_000,
+        host: 'socket.example.test',
+      }),
+    ]);
+    // The redials during the outage are not new drops.
+    drainBackoff();
+    lastSocket().closeWith(1006, '');
+    vi.advanceTimersByTime(tenantReconnectDelayMs(2));
+    expect(tracked('socket_dropped')).toHaveLength(1);
+    expect(tracked('socket_reconnected')).toEqual([]);
+
+    lastSocket().open();
+    lastSocket().message({
+      type: 'hello',
+      mode: 'live',
+      seat: 'red',
+      state: { id: 'secret-deal' },
+    });
+    const [reconnected] = tracked('socket_reconnected');
+    expect(reconnected).toMatchObject({ gameSpecId: 'jieqi', cause: 'network', attempts: 2 });
+    expect(reconnected?.outageMs).toBe(tenantReconnectDelayMs(1) + tenantReconnectDelayMs(2));
+    // A later hello on the same socket is not another reconnect.
+    lastSocket().message({
+      type: 'hello',
+      mode: 'live',
+      seat: 'red',
+      state: { id: 'secret-deal' },
+    });
+    expect(tracked('socket_reconnected')).toHaveLength(1);
+    const sent = JSON.stringify(vi.mocked(track).mock.calls);
+    expect(sent).not.toContain('secret-deal');
+    expect(sent).not.toContain('chariot');
+  });
+
+  it('tells a page being left and a server restart apart from a network drop', () => {
+    liveClient();
+    window.dispatchEvent(new Event('pagehide'));
+    lastSocket().closeWith(1001, 'going away');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({ cause: 'page_unload', code: 1001, reason: 'going away' }),
+    ]);
+
+    vi.mocked(track).mockClear();
+    window.dispatchEvent(new Event('pageshow'));
+    liveClient();
+    lastSocket().message({ type: 'server_restart_scheduled', phase: 'pending', restartAt: 1_234 });
+    lastSocket().closeWith(1006, '');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({ cause: 'server_restart' }),
+    ]);
+
+    vi.mocked(track).mockClear();
+    liveClient();
+    lastSocket().closeWith(1001, 'server shutting down');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({ cause: 'server_restart', reason: 'server shutting down' }),
+    ]);
+  });
+
+  it('does not report a drop for a socket that never delivered the room', () => {
+    const { client } = makeClient({ gameSpecId: () => 'jieqi' });
+    client.connect();
+    lastSocket().open();
+    lastSocket().closeWith(1006, '');
+    expect(tracked('socket_dropped')).toEqual([]);
+  });
+
+  it('reports a displaced seat and a rejected socket as terminal states', () => {
+    liveClient();
+    lastSocket().closeWith(4000, 'duplicate session');
+    expect(tracked('socket_displaced')).toEqual([
+      expect.objectContaining({ gameSpecId: 'jieqi', code: 4000, reason: 'duplicate session' }),
+    ]);
+    expect(tracked('socket_dropped')).toEqual([]);
+
+    liveClient();
+    lastSocket().closeWith(1008, 'seat token mismatch for <script>?');
+    expect(tracked('socket_rejected')).toEqual([
+      expect.objectContaining({ gameSpecId: 'jieqi', code: 1008, reason: 'other' }),
+    ]);
+  });
+
+  it('reports a move dropped on a closed socket once per outage, and never a ping', () => {
+    const { client } = liveClient();
+    lastSocket().closeWith(1006, '');
+    expect(client.send({ type: 'move', from: 'a1', to: 'a2' })).toBe(false);
+    expect(client.send({ type: 'move', from: 'a1', to: 'a3' })).toBe(false);
+    expect(client.send({ type: 'ping', at: 1 })).toBe(false);
+    const dropped = tracked('move_send_dropped');
+    expect(dropped).toEqual([
+      expect.objectContaining({
+        gameSpecId: 'jieqi',
+        why: 'socket_not_open',
+        connection: 'reconnecting',
+      }),
+    ]);
+    expect(JSON.stringify(dropped)).not.toContain('a2');
+  });
+
   it('reports the first open with its dial time and whether the page carried a dns-prefetch', () => {
     const hint = document.createElement('link');
     hint.rel = 'dns-prefetch';

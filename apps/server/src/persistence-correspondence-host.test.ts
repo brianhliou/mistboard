@@ -140,8 +140,8 @@ definePersistenceTests('correspondence host', () => {
     const userSeekId = (postedSeek.json.seek as { id: string }).id;
 
     // Guest sees the curated standing host seeks first, in the spotlight's
-    // order (those this test's launch gates admit), then Bo's seek. Banqi is
-    // not in the spotlight, though the host card offers it.
+    // order (those this test's launch gates admit), then Bo's seek. Banqi joined
+    // the spotlight on 2026-12-13.
     const guestBoard = await callSeekRoute('GET', '/api/correspondence/seeks', '');
     assert.equal(guestBoard.status, 200);
     const guestSeeks = guestBoard.json.seeks as Array<Record<string, unknown>>;
@@ -154,7 +154,7 @@ definePersistenceTests('correspondence host', () => {
       HOST_STANDING_SEEK_SPECS.filter((id) => standingSpecs.includes(id)),
     );
     assert.deepEqual(standingSpecs.slice(0, 2), [XIANGQI_SPEC_ID, JIEQI_SPEC_ID]);
-    assert.ok(!standingSpecs.includes(BANQI_SPEC_ID));
+    assert.ok(standingSpecs.includes(BANQI_SPEC_ID));
     assert.deepEqual(
       guestStanding.map((s) => s.id),
       standingSpecs.map((id) => hostStandingSeekId(id as typeof XIANGQI_SPEC_ID)),

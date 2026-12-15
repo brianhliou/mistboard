@@ -22,7 +22,6 @@ import {
   variantDisplayLabel,
 } from './game-display.js';
 import { t } from './i18n/catalog.js';
-import { localizedHref } from './i18n/locale.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SeatSide } from './seat-start-view.js';
@@ -281,9 +280,9 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
   const who = document.createElement('span');
   who.className = 'current-game-seat-who';
   if (discs) who.append(seekSeatDisc(seek.gameSpecId, poster ?? 'random'));
-  if (hostStanding) {
-    who.append(buildHostPhoto(20, 'current-game-host-photo'));
-  }
+  // The host's small photo before the name (kept 2026-12-13; it went with the
+  // tinted frame for a pass, and the frame stays gone).
+  if (hostStanding) who.append(buildHostPhoto(20, 'current-game-host-photo'));
   // The creator's profile link sits above the card-wide .current-game-open
   // overlay (current-games.css), a sibling rather than a child of it, so the two
   // anchors never nest.
@@ -294,6 +293,9 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
       'current-game-seat-name',
     ),
   );
+  // No "Founder" badge (dropped 2026-12-13): it cut the name to "bria…" on a
+  // phone card, and the "Always open" group above these cards already says
+  // whose they are.
   seat.append(who);
 
   // The quiet lines under the board: the game, then the time and the rest on
@@ -321,17 +323,6 @@ export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions)
   meta.title = meta.textContent ?? '';
 
   article.append(seat, board, empty, meta);
-  if (hostStanding) {
-    const hostRow = document.createElement('div');
-    hostRow.className = 'current-game-host-row';
-    // "Founder", a link to the About page in the page's language.
-    const badge = document.createElement('a');
-    badge.className = 'current-game-host-badge';
-    badge.href = localizedHref('/about');
-    badge.textContent = t('correspondence.hostBadge');
-    hostRow.append(badge);
-    article.append(hostRow);
-  }
   if (reason) article.append(reason);
   if (options.notice) article.append(options.notice);
   if (options.status) article.append(options.status);

@@ -31,11 +31,11 @@ describe('custom pace steps', () => {
     expect(gaps.at(-1)).toBeGreaterThan(gaps[0]!);
   });
 
-  it('stays inside the range the server takes: 10 s to 180 min, 0 to 60 s a move', () => {
+  it('stays inside the range the server takes: 10 s to 60 min, 0 to 30 s a move', () => {
     expect(CUSTOM_INITIAL_STEPS_MS[0]).toBeGreaterThanOrEqual(10_000);
-    expect(CUSTOM_INITIAL_STEPS_MS.at(-1)).toBe(180 * 60_000);
+    expect(CUSTOM_INITIAL_STEPS_MS.at(-1)).toBe(60 * 60_000);
     expect(CUSTOM_INCREMENT_STEPS_MS[0]).toBe(0);
-    expect(CUSTOM_INCREMENT_STEPS_MS.at(-1)).toBe(60_000);
+    expect(CUSTOM_INCREMENT_STEPS_MS.at(-1)).toBe(30_000);
   });
 
   it('holds every preset, because the sliders open on the picked one', () => {
@@ -57,6 +57,9 @@ describe('custom pace steps', () => {
       { initialMs: 37 * 60_000, incrementMs: 0 },
       { initialMs: 1_200_000, incrementMs: '10000' },
       { initialMs: 1_200_000, incrementMs: 90_000 },
+      // Above the 60 min + 30 s cap (cut from 180 min + 60 s on 2026-12-14).
+      { initialMs: 180 * 60_000, incrementMs: 0 },
+      { initialMs: 1_200_000, incrementMs: 45_000 },
     ])
       expect(normalizeStoredCustomPace(bad)).toBeUndefined();
   });

@@ -170,7 +170,8 @@ describe('correspondence host tile', () => {
   it('names the host by full name and opens the form in a dialog', () => {
     const { tile } = buildHostLauncher(info());
     expect(tile.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
-    expect(tile.textContent).toContain('A casual game at 2 days per move. It starts right away.');
+    expect(tile.textContent).toContain('A casual game at 2 days per move.');
+    expect(tile.classList.contains('is-secondary')).toBe(true);
     expect(tile.textContent).not.toMatch(/builds/);
     expect(tile.querySelector('img.correspondence-host-photo')).not.toBeNull();
     const dialog = tile.querySelector('dialog');

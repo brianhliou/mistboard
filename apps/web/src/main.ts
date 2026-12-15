@@ -15,7 +15,7 @@ import './board-fog.css';
 import './styles.css';
 import { initializeAccountNav } from './account-nav.js';
 import { analysisVariantFromPath, analysisVariantLabel } from './analysis-catalog.js';
-import { captureException, initializeAnalytics, trackLocaleResolved } from './analytics.js';
+import { captureException, initializeAnalytics, track, trackLocaleResolved } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
 import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
 import { initializeAuthSourceTracking } from './auth-redirect.js';
@@ -27,6 +27,7 @@ import {
   mountFailureText,
   reloadForChunkLoadError,
   stylesheetServedDespiteFailure,
+  takeChunkReloadReport,
 } from './chunk-load-recovery.js';
 import { editorVariantFromPath } from './editor/editor-catalog.js';
 import { coordinateTrainerEnabled, correspondenceEnabled } from './feature-flags.js';
@@ -65,6 +66,10 @@ import { pinXiangqiNotation } from './xiangqi-notation.js';
 // post-bootstrap lazy loads on long-lived tabs (/watch) that no per-mount guard
 // wraps — gets the one-shot stale-chunk reload after a deploy.
 installGlobalChunkLoadRecovery();
+// This page is the landing of a stale-chunk reload: report it from here, since
+// the page that reloaded could not (#1418).
+const chunkReloadReport = takeChunkReloadReport();
+if (chunkReloadReport) track('stale_chunk_reload', chunkReloadReport);
 // Resolved before the initializer, which writes a URL-prefixed locale into
 // storage: reading the source after that write would report every /zh-hans
 // visit as 'stored' and hide how the visitor actually arrived.

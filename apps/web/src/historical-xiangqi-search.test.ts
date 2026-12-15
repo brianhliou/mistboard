@@ -33,6 +33,7 @@ describe('historical xiangqi search page', () => {
         player: 'Hu Ronghua',
         event: '',
         source: 'xqbase',
+        speed: '',
         result: '1-0',
         from: '1970-01-01',
         to: '',
@@ -47,6 +48,7 @@ describe('historical xiangqi search page', () => {
     expect(historicalXiangqiResultLabel('1-0')).toBe('Red');
     expect(historicalXiangqiResultLabel('0-1')).toBe('Black');
     expect(historicalXiangqiResultLabel('1/2-1/2')).toBe('Draw');
+    expect(historicalXiangqiResultLabel('*')).toBe('Unfinished');
     expect(historicalXiangqiOutcomeLabel('1-0')).toBe('Red wins');
     expect(historicalXiangqiOutcomeLabel('0-1')).toBe('Black wins');
     expect(historicalXiangqiOutcomeLabel('1/2-1/2')).toBe('Draw');
@@ -527,6 +529,39 @@ describe('games search variant picker', () => {
     expect(chip({ variant: 'jieqi', result: '1/2-1/2' })).toEqual({ label: 'Draw', tone: 'draw' });
     // Older responses carried no variant: they were xiangqi.
     expect(chip({ variant: undefined, result: '1-0' })).toEqual({ label: 'Red', tone: 'red' });
+    // No result is said in words, never a bare '*'.
+    expect(chip({ variant: 'xiangqi', result: '*' })).toEqual({
+      label: 'Unfinished',
+      tone: 'neutral',
+    });
+  });
+
+  // Xiangqi Mahjong's east/west only alternate the deal: its winner is a
+  // player, never "Red" (the row used to read "* · Red vs Black").
+  it('names a Xiangqi Mahjong winner by player and its nameless seats as guests', async () => {
+    const xmj = (overrides: Partial<HistoricalXiangqiGameListItem>) =>
+      resultChip(
+        listItem({
+          variant: 'xiangqi-mahjong',
+          redNameRaw: 'ann',
+          blackNameRaw: 'Misty L3',
+          ...overrides,
+        }),
+      );
+    expect(xmj({ result: '1-0' })).toEqual({ label: 'ann', tone: 'neutral' });
+    expect(xmj({ result: '0-1' })).toEqual({ label: 'Misty L3', tone: 'neutral' });
+    expect(xmj({ result: '1-0', redNameRaw: null })).toEqual({ label: 'Won', tone: 'neutral' });
+    expect(xmj({ result: '1/2-1/2' })).toEqual({ label: 'Draw', tone: 'draw' });
+    expect(xmj({ result: '*' })).toEqual({ label: 'Unfinished', tone: 'neutral' });
+
+    stubSearch([
+      listItem({ variant: 'xiangqi-mahjong', redNameRaw: null, blackNameRaw: null, result: '0-1' }),
+    ]);
+    const root = document.createElement('div');
+    await mountHistoricalXiangqiSearch(root);
+    const row = root.querySelector('.historical-xiangqi-row');
+    expect(row?.querySelector('.historical-xiangqi-result')?.textContent).toBe('Won');
+    expect(row?.querySelector('.historical-xiangqi-matchup')?.textContent).toBe('Guest vs Guest');
   });
 
   it('labels a round once, whether it is stored as a number or as a label', () => {
@@ -681,6 +716,7 @@ describe('the default minimum length', () => {
         player: '',
         event: '',
         source: '',
+        speed: '',
         result: '',
         from: '',
         to: '',
@@ -699,6 +735,7 @@ describe('the default minimum length', () => {
       player: '',
       event: '',
       source: '',
+      speed: '',
       result: '',
       from: '',
       to: '',
@@ -730,6 +767,64 @@ describe('the default minimum length', () => {
     expect(dataPageHref({ ...base, result: '1-0' })).toBeNull();
     expect(dataPageHref({ ...base, from: '2026-10-01' })).toBeNull();
     expect(dataPageHref({ ...base, plyMin: '40' })).toBeNull();
+    expect(dataPageHref({ ...base, speed: 'correspondence' })).toBeNull();
+  });
+});
+
+describe('the speed filter', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The correspondence page links "All your correspondence games" here.
+  it('reads the correspondence link, sends it on and shows it in the form', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/games/search?speed=correspondence&player=alice&plyMin=0',
+    );
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url);
+        return jsonResponse({ total: 0, offset: 0, limit: 50, games: [] });
+      }),
+    );
+    const root = document.createElement('div');
+
+    await mountHistoricalXiangqiSearch(root);
+
+    const api = new URL(requested[0] ?? '', 'https://example.test');
+    expect(api.searchParams.get('speed')).toBe('correspondence');
+    expect(api.searchParams.get('player')).toBe('alice');
+    expect(api.searchParams.get('plyMin')).toBe('0');
+    expect(window.location.search).toContain('speed=correspondence');
+    const speed = [...root.querySelectorAll<HTMLSelectElement>('select')].find((el) =>
+      [...el.options].some((option) => option.value === 'correspondence'),
+    );
+    expect(speed?.value).toBe('correspondence');
+    expect([...(speed?.options ?? [])].map((option) => option.value)).toEqual([
+      '',
+      'correspondence',
+    ]);
+  });
+
+  it('reads a speed it does not know as any speed instead of asking for a 400', async () => {
+    window.history.replaceState(null, '', '/games/search?speed=blitz');
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url);
+        return jsonResponse({ total: 0, offset: 0, limit: 50, games: [] });
+      }),
+    );
+
+    await mountHistoricalXiangqiSearch(document.createElement('div'));
+
+    expect(requested[0]).not.toContain('speed=');
+    expect(window.location.search).not.toContain('speed=');
   });
 });
 

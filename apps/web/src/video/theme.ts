@@ -40,9 +40,9 @@ export const BOARD_HEIGHT_FILL = 1;
 
 export const VIDEO_BOARD_STYLE = `
   .xq-live-bg { fill: #f5dca8; }
-  .xq-live-line { stroke: #5a3a14; stroke-width: 1.2; }
+  .xq-live-line { stroke: #5a3a14; stroke-width: 1.55; }
   .xq-live-palace-band { fill: rgba(255, 255, 255, 0); }
-  .xq-live-palace line { stroke: #5a3a14; stroke-width: 1.2; }
+  .xq-live-palace line { stroke: #5a3a14; stroke-width: 1.55; }
   .xq-live-river-label {
     display: block;
     fill: #5a3a14;

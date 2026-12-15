@@ -4,6 +4,7 @@
 // pushed in via setPosition() from the postgame's ply navigation; scores are
 // normalised to the first ink's POV (Red, or Black in Gomoku), regardless of turn.
 // Before a flip game binds ink ownership, the same seat is labelled P1 instead.
+import { track } from '../../analytics.js';
 import { t } from '../../i18n/catalog.js';
 import { menuGlyphMarkup } from '../../menu-glyph.js';
 import {
@@ -876,6 +877,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       })
       .catch((err: unknown) => {
         if (generation !== searchGeneration || !on) return;
+        reportEngineFailure('search', err);
         setProgress(null);
         sub.textContent = t('engine.error', {
           error: (err as Error).message ?? t('engine.failed'),
@@ -988,6 +990,20 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     debounceId = setTimeout(evaluateNow, DEBOUNCE_MS);
   }
 
+  // One event per stage per panel: a crashed engine fails every later search
+  // the same way, and stepping through a game must not send one per move.
+  const reportedFailures = new Set<EngineFailureStage>();
+  function reportEngineFailure(stage: EngineFailureStage, err: unknown): void {
+    if (reportedFailures.has(stage)) return;
+    reportedFailures.add(stage);
+    track('engine_failed', {
+      stage,
+      variant: opts.variant,
+      engine: handle?.engineName ?? engineName,
+      ...engineFailureReason(err),
+    });
+  }
+
   function turnOn(): void {
     const engine = ensureHandle();
     if (!engine) return;
@@ -1018,6 +1034,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         if (generation === searchGeneration) evaluateNow();
       })
       .catch((err: unknown) => {
+        reportEngineFailure('load', err);
         if (on && load === loadGeneration)
           sub.textContent = t('engine.unavailable', {
             error: (err as Error).message ?? t('engine.failed'),
@@ -1354,6 +1371,22 @@ export function formatNetSize(bytes: number): string {
 }
 
 /** `loading Pikafish · 6 / 11 MB` while a large engine asset downloads. */
+type EngineFailureStage = 'load' | 'search';
+
+/** A reason code for an engine failure, from its error alone: never the
+ *  message itself, which can quote engine output about the position (#1418). */
+export function engineFailureReason(err: unknown): { reason: string; source: string } {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  const source = /^([\w-]+):/.exec(message)?.[1] ?? 'unknown';
+  let reason = 'other';
+  if (/timed out|did not start/i.test(message)) reason = 'timeout';
+  else if (message.startsWith('ceval_unsupported')) reason = 'unsupported';
+  else if (/worker error|crash/i.test(message)) reason = 'crashed';
+  else if (/load engine script|global missing/i.test(message)) reason = 'script_load';
+  else if (/init failed/i.test(message)) reason = 'init_failed';
+  return { reason, source };
+}
+
 export function formatLoadProgress(engineName: string, progress: CevalLoadProgress): string {
   const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)}`;
   const amount =

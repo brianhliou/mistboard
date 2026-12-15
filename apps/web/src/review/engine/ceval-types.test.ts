@@ -1,15 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyResourceOptions,
   type CevalEngineSettings,
   clampThreads,
   defaultEngineThreads,
   effortForSearchMs,
+  engineTimeoutMessage,
   hashOptions,
   pickHash,
   requestEffort,
   searchMsForEffort,
   uciGoCommand,
+  withEngineTimeout,
 } from './ceval-types.js';
 
 describe('search time (#1285)', () => {
@@ -84,5 +86,27 @@ describe('engine resources (#1285)', () => {
     expect(defaultEngineThreads(1)).toBe(1);
     expect(defaultEngineThreads(4)).toBe(3);
     expect(defaultEngineThreads(32)).toBe(8);
+  });
+});
+
+describe('withEngineTimeout (#1418)', () => {
+  it('passes the answer through and rejects with the message once the time runs out', async () => {
+    vi.useFakeTimers();
+    try {
+      await expect(withEngineTimeout(Promise.resolve('readyok'), 1_000, 'late')).resolves.toBe(
+        'readyok',
+      );
+      const never = withEngineTimeout(new Promise<string>(() => {}), 1_000, 'late');
+      const settled = never.then(
+        () => 'resolved',
+        (error: Error) => error.message,
+      );
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(settled).resolves.toBe('late');
+      expect(vi.getTimerCount()).toBe(0);
+      expect(engineTimeoutMessage('ceval', 'readyok')).toBe('ceval: timed out waiting for readyok');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

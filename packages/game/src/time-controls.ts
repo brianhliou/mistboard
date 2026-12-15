@@ -118,11 +118,12 @@ export const RATED_TIME_CONTROLS: readonly TimeControlSpec[] = TIME_CONTROLS.fil
 );
 
 // The live clock range a room accepts (server parseRoomTimeControl): 10 seconds
-// to three hours to start, up to a minute added a move. A custom pace (the two
+// to an hour to start, up to 30 seconds added a move (cut from three hours and a
+// minute on 2026-12-14). A custom pace (the two
 // sliders) is any pace in this range that is not a preset.
 export const LIVE_PACE_MIN_INITIAL_MS = 10_000;
-export const LIVE_PACE_MAX_INITIAL_MS = 180 * 60 * 1000;
-export const LIVE_PACE_MAX_INCREMENT_MS = 60_000;
+export const LIVE_PACE_MAX_INITIAL_MS = 60 * 60 * 1000;
+export const LIVE_PACE_MAX_INCREMENT_MS = 30_000;
 
 /** A live pace inside the room clock range that matches no preset (#1398). */
 export function isCustomLivePace(

@@ -269,3 +269,30 @@ export interface CevalEngineLabel {
    *  built into the engine binary. */
   readonly netBytes?: number;
 }
+
+/** How long a browser engine may take to answer `isready` (#1418). Past it the
+ *  wait rejects, so the panel shows its error text instead of "loading" for
+ *  good. Generous: the first `readyok` can follow a Hash allocation. */
+export const ENGINE_READY_TIMEOUT_MS = 30_000;
+
+/** The message an engine wait rejects with when it runs out of time. */
+export function engineTimeoutMessage(engine: string, waitingFor: string): string {
+  return `${engine}: timed out waiting for ${waitingFor}`;
+}
+
+/** `promise`, or a rejection with `message` once `ms` passes first. */
+export function withEngineTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}

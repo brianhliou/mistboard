@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Xiangqi, Jieqi, Fog and Duck xiangqi boards draw their grid lines a little heavier ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- The founder's standing correspondence seeks include regular Banqi ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- Custom live clocks go up to 60 minutes plus 30 seconds a move ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Custom time when finding a person online, rated by the length of the clock ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Fanfanqi is rated, live and by correspondence, in its own pool ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Your own move shows the moment you play it on Xiangqi, Jieqi, Banqi and most other live boards, instead of after the server answers ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -112,6 +115,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The video library opens on a featured beginner video and a row of four per topic, with a compact list on phones ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- The Current games page no longer lists the founder's standing correspondence seeks ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- Open seeks on the Correspondence page list players' seeks first, with the founder's standing seeks after them under Always open ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- The Correspondence page leads with Post a seek, and Recently finished opens your correspondence games in Games search ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- Each page downloads only the English text its code uses, so first loads are smaller ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Dobutsu piece art for xiangqi and Jungle downloads about four times smaller, and the Jungle board art about half the size ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - The analysis board and board editor game lists open in two columns and fit the screen without scrolling ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - The homepage loads faster, downloading about 40% less code before it appears ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -143,6 +151,14 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Joining an open game on the homepage that someone just cancelled now says so instead of the row silently disappearing ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- Joining a game from the homepage lobby shows an error when it fails and stops waiting after 10 seconds ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- Games search shows the winner and player names for Xiangqi Mahjong and Chinese checkers games ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- The analysis panel keeps every line you asked for when a timed search ends partway through a depth ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- An unexpected error in one game no longer restarts the server and ends other live games ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- Browser analysis shows an error after 30 seconds instead of loading forever when an engine fails to start ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- The homepage TV board recovers when a game stalls while loading, instead of staying on Loading game ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
+- The number playing beside each game on the homepage counts people, so a game between two players shows 2 ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Live games no longer freeze for several seconds about once an hour while the sitemaps rebuild ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Starting a game against the computer no longer flashes a bot availability check before the board opens ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Switching to a new piece set keeps the old pieces on the board until the new ones have loaded ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))

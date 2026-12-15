@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { liveObservePolicy } from '../../server/src/server-policy.js';
 import {
   availableSeekCount,
+  availableSeeksFirst,
   type CorrespondenceGame,
   correspondenceInProgress,
   correspondenceRatedAvailable,
@@ -21,6 +22,7 @@ import {
   seatBoardView,
   seekRequestBody,
   splitInbox,
+  standingSeekGroups,
   startFormPrefillHref,
   URGENT_DEADLINE_MS,
   variantFact,
@@ -160,9 +162,9 @@ describe('othersSeeks', () => {
 
   it('keeps standing host seeks even when isMine is true for the host', () => {
     const seeks = [
+      { id: 'host-standing:xiangqi', isMine: true, isHostStanding: true },
       { id: 'user-1', isMine: false },
       { id: 'user-mine', isMine: true },
-      { id: 'host-standing:xiangqi', isMine: true, isHostStanding: true },
       { id: 'host-standing:jieqi', isMine: true, isHostStanding: true },
     ];
     expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual([
@@ -173,25 +175,43 @@ describe('othersSeeks', () => {
   });
 });
 
-describe('greyed standing host seeks', () => {
-  it('lists them after the seeks this player can take and never counts them', () => {
+describe('seek order', () => {
+  // The server pins standing host seeks first; a player's seek still leads.
+  it('lists player seeks, then standing host seeks, then greyed seeks', () => {
     const seeks = [
       {
         id: 'host-standing:xiangqi',
         isMine: false,
         isHostStanding: true,
-        unavailableReason: 'host_full' as const,
+        unavailableReason: 'host_spec_active' as const,
       },
       { id: 'host-standing:jieqi', isMine: false, isHostStanding: true },
+      { id: 'host-standing:banqi', isMine: false, isHostStanding: true },
       { id: 'user-1', isMine: false },
+      { id: 'user-2', isMine: false },
     ];
     expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual([
-      'host-standing:jieqi',
       'user-1',
+      'user-2',
+      'host-standing:jieqi',
+      'host-standing:banqi',
       'host-standing:xiangqi',
     ]);
-    expect(availableSeekCount(seeks)).toBe(2);
+    expect(availableSeeksFirst(seeks).map((seek) => seek.id)).toEqual(
+      othersSeeks(seeks).map((seek) => seek.id),
+    );
+    expect(availableSeekCount(seeks)).toBe(4);
     expect(availableSeekCount(seeks.slice(0, 1))).toBe(0);
+  });
+
+  it('splits an ordered list into player seeks and the standing group', () => {
+    const ordered = othersSeeks([
+      { id: 'host-standing:xiangqi', isMine: false, isHostStanding: true },
+      { id: 'user-1', isMine: false },
+    ]);
+    const groups = standingSeekGroups(ordered);
+    expect(groups.players.map((seek) => seek.id)).toEqual(['user-1']);
+    expect(groups.standing.map((seek) => seek.id)).toEqual(['host-standing:xiangqi']);
   });
 });
 

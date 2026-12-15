@@ -27,10 +27,12 @@ export interface LiveRoomStats {
   // Before that, abandoned rapid games stayed in
   // the count for up to 10 minutes after /games had dropped them at 5.
   playing: number;
-  // Per game spec id: rooms counted in `playing` above that also hold at least
-  // one connected human in a seat (not a spectator). The homepage's "N playing"
-  // per variant reads it, so an engine-vs-engine room (bakeoff, ladder runs)
-  // that nobody sits in does not advertise a variant as busy. Zero entries are
+  // Per game spec id: people seated in rooms counted in `playing` above, one per
+  // occupied seat (several tabs on one seat count once), so a game between two
+  // guests reads "2 playing" and a game against a bot "1". Spectators never
+  // count. The homepage's "N playing" per variant reads it, so an
+  // engine-vs-engine room (bakeoff, ladder runs) that nobody sits in does not
+  // advertise a variant as busy. Zero entries are
   // absent. Legacy rooms key on the projection's variant id, which is the game
   // spec id ('dark-chess'); tenant rooms on the tenant's gameSpecId.
   playingBySpec: Record<string, number>;
@@ -88,8 +90,8 @@ export function collectLiveRoomStats(
   const playingRoomIds = new Set<string>();
   const playingBySpec: Record<string, number> = {};
   let playing = 0;
-  const countSpec = (specId: string) => {
-    playingBySpec[specId] = (playingBySpec[specId] ?? 0) + 1;
+  const countSpec = (specId: string, seats: number) => {
+    if (seats > 0) playingBySpec[specId] = (playingBySpec[specId] ?? 0) + seats;
   };
   for (const [roomId, room] of ctx.rooms.entries()) {
     const discoverable = !isUnlistedPlaytestGame({
@@ -109,10 +111,10 @@ export function collectLiveRoomStats(
         !isStaleLiveRoom(room, room.timeControl, room.events ?? [], nowMs);
       if (inPlay && discoverable) playing += 1;
     }
-    let seatedHuman = false;
+    const seated = new Set<string>();
     for (const client of room.clients) {
       onlineIdentities.add(client.userId ? `u:${client.userId}` : `c:${client.id}`);
-      if (client.seat !== 'spectator') seatedHuman = true;
+      if (client.seat !== 'spectator') seated.add(String(client.seat));
       if (roomPlaying && client.userId && client.seat !== 'spectator') {
         playingUserIds.add(client.userId);
         if (discoverable) {
@@ -123,7 +125,7 @@ export function collectLiveRoomStats(
         }
       }
     }
-    if (inPlay && seatedHuman && discoverable) countSpec(room.projection.variant);
+    if (inPlay && discoverable) countSpec(room.projection.variant, seated.size);
   }
   for (const tenant of registeredVariantTenants()) {
     const linkable = tenant.enabled() && listedOnSurface(tenant.gameSpecId);
@@ -147,9 +149,9 @@ export function collectLiveRoomStats(
           );
         if (inPlay && discoverable) playing += 1;
       }
-      let seatedHuman = false;
+      const seated = new Set<string>();
       for (const client of room.clients) {
-        if (client.seat && client.seat !== 'spectator') seatedHuman = true;
+        if (client.seat && client.seat !== 'spectator') seated.add(String(client.seat));
         if (client.userId) {
           onlineIdentities.add(`u:${client.userId}`);
           if (roomPlaying && client.seat && client.seat !== 'spectator') {
@@ -169,7 +171,7 @@ export function collectLiveRoomStats(
       // playing"), so an unlisted tenant's room stays out of it: a hidden
       // playtest an admin plays on prod (Three Kingdoms banqi, #684) must not
       // name itself there.
-      if (inPlay && seatedHuman && linkable && discoverable) countSpec(tenant.gameSpecId);
+      if (inPlay && linkable && discoverable) countSpec(tenant.gameSpecId, seated.size);
     }
   }
   let anonymousOnline = 0;

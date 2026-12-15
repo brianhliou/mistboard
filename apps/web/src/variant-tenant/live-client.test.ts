@@ -1800,4 +1800,77 @@ describe('own move at the click (ownMove instant)', () => {
     expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
     expect(ctx().canActNow()).toBe(true);
   });
+
+  // Rolled-back moves are reported (#1418) with the variant and a reason
+  // code, never the move itself or the board.
+  describe('reports', () => {
+    const capture = vi.fn();
+    const named = (name: string) =>
+      (capture.mock.calls as Array<[string, Record<string, unknown>]>)
+        .filter(([n]) => n === name)
+        .map(([, props]) => props);
+
+    beforeEach(() => {
+      capture.mockReset();
+      setPostHogInstance({ capture, identify: vi.fn(), reset: vi.fn() });
+    });
+
+    function noMoveOrBoard(): void {
+      const sent = JSON.stringify(capture.mock.calls);
+      expect(sent).not.toContain('a1');
+      expect(sent).not.toContain('a2');
+      expect(sent).not.toContain('squares');
+    }
+
+    it('a move the server rejects, with its reason code', () => {
+      const { h, play } = instant();
+      play();
+      h.feedMessage({ type: 'move-rejected', reason: 'game-over' });
+      expect(named('move_rejected')).toEqual([
+        expect.objectContaining({ gameSpecId: 'testline', reason: 'game-over', rolledBack: true }),
+      ]);
+      noMoveOrBoard();
+    });
+
+    it("the tenant's own refusal, by its message type", () => {
+      const { h, play } = instant({
+        ownMove: { mode: 'instant', predict, isRefusal: (m) => m.type === 'test-forbidden' },
+      });
+      play();
+      h.feedMessage({ type: 'test-forbidden', from: 'a1' });
+      expect(named('move_rejected')).toEqual([
+        expect.objectContaining({ gameSpecId: 'testline', reason: 'test-forbidden' }),
+      ]);
+      noMoveOrBoard();
+    });
+
+    it('a free-text rejection reason as unknown', () => {
+      const { h, play } = instant();
+      play();
+      h.feedMessage({ type: 'move-rejected', reason: 'cannot move a1 to a2 now' });
+      expect(named('move_rejected')).toEqual([expect.objectContaining({ reason: 'unknown' })]);
+      noMoveOrBoard();
+    });
+
+    it('a move rolled back after 5 s with no answer', () => {
+      vi.useFakeTimers();
+      const { play } = instant();
+      play();
+      vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS);
+      expect(named('move_timed_out')).toEqual([
+        expect.objectContaining({ gameSpecId: 'testline', timeoutMs: OWN_MOVE_TIMEOUT_MS }),
+      ]);
+      noMoveOrBoard();
+    });
+
+    it('nothing for a move the server accepts', () => {
+      vi.useFakeTimers();
+      const { h, play } = instant();
+      play();
+      h.feedEvent({ state: after, event: moveEvent('red', 'a1', 'a2', 1) });
+      vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS * 2);
+      expect(named('move_timed_out')).toEqual([]);
+      expect(named('move_rejected')).toEqual([]);
+    });
+  });
 });

@@ -37,3 +37,40 @@ describe('fortress board line weights', () => {
     expect(palaceFallback).toBe(sharedGrid);
   });
 });
+
+// Every live xiangqi-family board draws its lines at one share of its width,
+// 1/356 (between the old 1.2 and the study diagram's 1/284). The board widths
+// are margin * 2 + (files - 1) * cell in each renderer.
+describe('xiangqi-family line weights', () => {
+  const LINE_RATIO = 1 / 356;
+
+  function lineWeightVar(source: string, selector: string): number {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rule = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(source);
+    if (!rule) throw new Error(`no rule for ${selector}`);
+    const weight = /--xq-line-weight:\s*([\d.]+);/.exec(rule[1]);
+    if (!weight) throw new Error(`no --xq-line-weight in ${selector}`);
+    return Number(weight[1]);
+  }
+
+  function defaultWeight(source: string, selector: string): number {
+    const width = strokeWidthOf(source, selector);
+    const fallback = /^var\(--xq-line-weight,\s*([\d.]+)\)$/.exec(width);
+    if (!fallback) throw new Error(`${selector} does not read --xq-line-weight: ${width}`);
+    return Number(fallback[1]);
+  }
+
+  it('sizes each board to 1/356 of its width, to a tenth of a unit', () => {
+    const surfaceCss = readFileSync(resolve(HERE, 'xiangqi-board-surface.css'), 'utf8');
+    const jieqi = readFileSync(resolve(HERE, 'live-jieqi-render.ts'), 'utf8');
+    const boards = [
+      // xiangqi, fog and duck: margin 36, cell 60, nine files.
+      { weight: defaultWeight(surfaceCss, '.xq-surface .xq-live-line'), width: 552 },
+      // jieqi: margin 42, cell 72, nine files.
+      { weight: lineWeightVar(jieqi, '.jieqi-board'), width: 660 },
+    ];
+    for (const { weight, width } of boards) {
+      expect(Math.abs(weight - width * LINE_RATIO)).toBeLessThanOrEqual(0.05);
+    }
+  });
+});

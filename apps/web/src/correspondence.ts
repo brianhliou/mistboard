@@ -95,6 +95,7 @@ import {
   seatBoardView,
   seekRequestBody,
   splitInbox,
+  standingSeekGroups,
   variantFact,
   variantFactSpecIds,
 } from './correspondence-model.js';
@@ -344,10 +345,11 @@ function buildSignedIn(
   // Your own open seeks and challenges: hidden while you have none.
   main.append(challenges);
 
-  // People you have played, each one press from a new challenge, beside the
-  // create cards (Post a seek, Play Brian), which follow what is waiting on
-  // you: one row on a desktop, stacked on a phone (correspondence.css). Recent
-  // opponents is hidden while there are none, and the create cards take the row.
+  // The page's main actions, after what is waiting on you: Post a seek first
+  // and strongest, Play the host beside it, then the people you have played as
+  // a lighter row under them, each one press from a new challenge (decided
+  // 2026-12-13; recent opponents used to sit beside the cards as a wall of
+  // bordered chips). Recent opponents is hidden while there are none.
   const startRow = document.createElement('div');
   startRow.className = 'correspondence-start-row';
   const recent = document.createElement('section');
@@ -356,7 +358,7 @@ function buildSignedIn(
   void renderRecentOpponents(recent);
   const launchers = document.createElement('div');
   launchers.className = 'correspondence-launchers-slot';
-  startRow.append(recent, launchers);
+  startRow.append(launchers, recent);
   main.append(startRow);
 
   // Games that ended leave the lists above the moment they end; this says how
@@ -403,6 +405,10 @@ function buildSignedIn(
     const tiles = document.createElement('div');
     tiles.className = 'correspondence-launchers';
     tiles.append(seekLauncher.tile);
+    // The host sees the page every player sees: the Play tile is there for
+    // them too, greyed with its button off and "This is you." on it (decided
+    // 2026-12-13), as their standing seeks show in Open seeks as disabled
+    // "Your standing seek" cards.
     const hostLauncher = hostInfo
       ? buildHostLauncher(hostInfo, { preselect: hostLink?.gameSpecId })
       : null;
@@ -1179,8 +1185,10 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     for (const game of lead.games) {
       grid.append(buildInboxCard(ctx, game, lead.current.get(game.roomId), true));
     }
-    for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
+    const groups = standingSeekGroups(seeks);
+    for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
     host.append(grid);
+    appendStandingSeeks(ctx, host, groups.standing);
     return;
   }
   // Greyed standing host seeks are shown but not counted.
@@ -1208,10 +1216,34 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     if (seeks.length === 0) return;
   }
   // Each seek is a game card at its starting position (seek-card.ts), the
-  // same frame as the games in progress, rather than a text row.
-  const grid = buildGrid('correspondence-seek-grid');
-  for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
-  host.append(grid);
+  // same frame as the games in progress, rather than a text row. Seeks players
+  // posted come first; the host's standing seeks follow under their own label.
+  const groups = standingSeekGroups(seeks);
+  if (groups.players.length > 0) {
+    const grid = buildGrid('correspondence-seek-grid');
+    for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
+    host.append(grid);
+  }
+  appendStandingSeeks(ctx, host, groups.standing);
+}
+
+// The host's standing seeks, after the seeks players posted, under a quiet
+// label that reads them as the fallback they are: not dimmed, since greyed on
+// this page means "you can't take this" (decided 2026-12-13). The label shows
+// whenever there are standing seeks, with or without player seeks above it.
+function appendStandingSeeks(ctx: PageContext, host: HTMLElement, standing: OpenSeek[]): void {
+  if (standing.length === 0) return;
+  const head = document.createElement('div');
+  head.className = 'correspondence-seek-group-head';
+  const label = document.createElement('h3');
+  label.textContent = t('correspondence.standingGroupTitle');
+  const line = document.createElement('p');
+  line.className = 'correspondence-hint';
+  line.textContent = t('correspondence.standingGroupBody');
+  head.append(label, line);
+  const grid = buildGrid('correspondence-seek-grid is-standing');
+  for (const seek of standing) grid.append(buildOpenSeekCard(ctx, host, seek));
+  host.append(head, grid);
 }
 
 const sharedHandles = new WeakMap<HTMLElement, ReplayHandle[]>();
@@ -1934,6 +1966,7 @@ export function buildSeekLauncher(
     body: t('correspondence.seekTileBody'),
     buttonLabel: t('correspondence.seekTileButton'),
     panel: startForm,
+    emphasis: 'primary',
     onOpen: () => {
       if (formStatus) formStatus.hidden = true;
     },
@@ -1948,10 +1981,14 @@ function buildLauncher(opts: {
   panel: HTMLElement;
   photo?: boolean;
   disabled?: boolean;
+  /** Post a seek is the page's primary action, Play the host the secondary
+   *  one (correspondence.css draws the difference). */
+  emphasis: 'primary' | 'secondary';
   onOpen?: () => void;
 }): Launcher {
   const tile = document.createElement('section');
-  tile.className = 'correspondence-panel correspondence-launcher';
+  tile.className = `correspondence-panel correspondence-launcher is-${opts.emphasis}`;
+  if (opts.disabled === true) tile.classList.add('is-disabled');
   if (opts.photo) tile.append(buildHostPhoto());
   const text = document.createElement('div');
   text.className = 'correspondence-launcher-text';
@@ -1963,7 +2000,8 @@ function buildLauncher(opts: {
   text.append(heading, body);
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'correspondence-btn';
+  button.className =
+    opts.emphasis === 'primary' ? 'correspondence-btn' : 'correspondence-btn is-secondary';
   button.textContent = opts.buttonLabel;
   button.disabled = opts.disabled === true;
 
@@ -1999,6 +2037,7 @@ export function buildHostLauncher(
     panel: buildHostCard(info, { preselect: options.preselect }),
     photo: true,
     disabled: info.isHost === true || info.canPlay === false,
+    emphasis: 'secondary',
   });
 }
 

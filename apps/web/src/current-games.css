@@ -486,52 +486,17 @@
   padding: 0 20px;
 }
 
-/* Standing host seeks (decided 2026-12-07): subtle distinct frame and accent
-   while keeping the exact dimensions and layout of regular seek cards. */
-.current-game-card.is-seek.is-host-standing {
-  --current-games-kind: var(--site-accent);
-  border-color: color-mix(in srgb, var(--site-accent) 42%, var(--site-border));
-  background: color-mix(in srgb, var(--site-accent) 4%, var(--site-panel));
-}
-
+/* Standing host seeks are ordinary seek cards (decided 2026-12-13): the same
+   frame, header, board, Accept and lines, plus the host's small photo before
+   the name in the seat row. The name gives way first on a narrow card; the
+   photo never shrinks. */
 .current-game-host-photo {
   flex: none;
   width: 20px;
   height: 20px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid color-mix(in srgb, var(--site-accent) 45%, var(--site-border));
-}
-
-.current-game-host-row {
-  display: flex;
-  align-items: center;
-  margin-top: 2px;
-}
-
-.current-game-host-badge {
-  flex: none;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1.2;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--site-accent-soft);
-  color: var(--site-accent-strong);
-  white-space: nowrap;
-}
-
-/* "Founder" links to the About page: above the card's whole-card link, as a
-   name link is. */
-a.current-game-host-badge {
-  position: relative;
-  z-index: 2;
-  text-decoration: none;
-}
-
-a.current-game-host-badge:hover {
-  text-decoration: underline;
+  border: 1px solid var(--site-border);
 }
 
 .current-game-card .current-game-seek-slot > .is-host-standing-mine {

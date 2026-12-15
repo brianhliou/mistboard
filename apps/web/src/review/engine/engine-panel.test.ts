@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as analytics from '../../analytics.js';
 import * as ceval from './ceval.js';
 import {
   createEnginePanel,
+  engineFailureReason,
   formatEngineLabel,
   nearestTick,
   numberPvMoves,
@@ -809,6 +811,83 @@ describe('createEnginePanel search time (#1285)', () => {
     } finally {
       cleanup(panel);
     }
+  });
+
+  it('shows a failed load and reports it once with a reason code (#1418)', async () => {
+    const track = vi.spyOn(analytics, 'track');
+    const { panel } = mountMocked({
+      preload: async () => {
+        throw new Error('pikafish-ceval: timed out waiting for readyok');
+      },
+    });
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(panel.el.querySelector('.engine-panel__sub')?.textContent).toContain(
+        'timed out waiting for readyok',
+      );
+      panel.setOn(false);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const failed = track.mock.calls.filter(([event]) => event === 'engine_failed');
+      expect(failed).toEqual([
+        [
+          'engine_failed',
+          expect.objectContaining({
+            stage: 'load',
+            variant: 'xiangqi',
+            reason: 'timeout',
+            source: 'pikafish-ceval',
+          }),
+        ],
+      ]);
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('reports a crashed search once, not once per position, and never the position', async () => {
+    const track = vi.spyOn(analytics, 'track');
+    const { panel } = mountMocked({
+      evaluate: async () => {
+        throw new Error('pikafish-ceval: worker error: RuntimeError: unreachable');
+      },
+    });
+    try {
+      panel.setPosition([], 'secret-fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      panel.setPosition(['a1a2'], 'secret-fen b', true);
+      await vi.advanceTimersByTimeAsync(151);
+      const failed = track.mock.calls.filter(([event]) => event === 'engine_failed');
+      expect(failed).toEqual([
+        ['engine_failed', expect.objectContaining({ stage: 'search', reason: 'crashed' })],
+      ]);
+      expect(JSON.stringify(failed)).not.toMatch(/secret-fen|a1a2|unreachable/);
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('turns engine errors into reason codes', () => {
+    expect(
+      engineFailureReason(new Error('ceval_unsupported: page is not cross-origin isolated')),
+    ).toEqual({
+      reason: 'unsupported',
+      source: 'ceval_unsupported',
+    });
+    expect(engineFailureReason(new Error('ceval: failed to load engine script')).reason).toBe(
+      'script_load',
+    );
+    expect(engineFailureReason(new Error('pikajieqi-ceval: worker init failed')).reason).toBe(
+      'init_failed',
+    );
+    expect(engineFailureReason(new Error('Rapfi initialization timed out'))).toEqual({
+      reason: 'timeout',
+      source: 'unknown',
+    });
+    expect(engineFailureReason('???').reason).toBe('other');
   });
 
   it('keeps the download count moving when the position changes mid-download', async () => {

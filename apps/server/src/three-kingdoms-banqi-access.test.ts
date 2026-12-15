@@ -318,7 +318,7 @@ test('live stats: an admin TK game in play never names the variant on /api/live-
     // Planted: with the local flag on the same room IS counted, so the fixture
     // really is a game in play and the flag-off assertion is not vacuous.
     await withFlag('true', async () => {
-      assert.equal(collectLiveRoomStats(ctx).playingBySpec[THREE_KINGDOMS_BANQI_SPEC_ID], 1);
+      assert.equal(collectLiveRoomStats(ctx).playingBySpec[THREE_KINGDOMS_BANQI_SPEC_ID], 2);
     });
     await withFlag(undefined, async () => {
       const stats = collectLiveRoomStats(ctx);

@@ -245,7 +245,7 @@ test('factory: a casual room takes any custom pace inside the clock range (#1375
       for (const [initialMs, incrementMs] of [
         [10_000, 0],
         [2_700_000, 15_000],
-        [10_800_000, 60_000],
+        [3_600_000, 30_000],
       ] as const) {
         assert.deepEqual(
           await create(mode, initialMs, incrementMs),
@@ -254,8 +254,8 @@ test('factory: a casual room takes any custom pace inside the clock range (#1375
         );
       }
       assert.equal((await create(mode, 9_000, 0)).status, 400);
-      assert.equal((await create(mode, 10_860_000, 0)).status, 400);
-      assert.equal((await create(mode, 60_000, 61_000)).status, 400);
+      assert.equal((await create(mode, 3_660_000, 0)).status, 400);
+      assert.equal((await create(mode, 60_000, 31_000)).status, 400);
     }
   });
 });

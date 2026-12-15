@@ -802,11 +802,12 @@ export function interleaveByVariant(
 // The homepage airs a finished fog game at its recorded pace, so a
 // days-per-move game would sit on one ply for hours with frozen clocks. The
 // room-created event (seq 0) is the durable home of the time control.
-const NOT_CORRESPONDENCE_SQL = `NOT EXISTS (
+const CORRESPONDENCE_SQL = `EXISTS (
          SELECT 1 FROM events rc
          WHERE rc.room_id = games.room_id AND rc.seq = 0
            AND rc.payload->'timeControl' ? 'daysPerMove'
        )`;
+const NOT_CORRESPONDENCE_SQL = `NOT ${CORRESPONDENCE_SQL}`;
 
 // Recent substantial PvP, watch-style: any finish past the ply floor.
 async function queryShowcasePvp(
@@ -1301,6 +1302,9 @@ export type GameQueryFilters = {
   termination?: GameTermination;
   rated?: boolean;
   timeClass?: TimeClass;
+  // Only correspondence (days-per-move) games, read from the room-created event
+  // like NOT_CORRESPONDENCE_SQL: the games search's speed filter.
+  correspondence?: boolean;
   plyMin?: number;
   plyMax?: number;
   endedFrom?: Date;
@@ -1375,6 +1379,14 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
         OR EXISTS (
           SELECT 1 FROM game_participants gp
           WHERE gp.game_id = games.room_id AND gp.display_name ILIKE ${bind(like)}
+        )
+        -- A handle names one account exactly, whatever its display name reads
+        -- ("riverhorse" may read "River Horse"), so a profile's history link finds it.
+        OR EXISTS (
+          SELECT 1 FROM game_participants gp
+          JOIN users u ON u.id = gp.subject_id
+          WHERE gp.game_id = games.room_id AND gp.subject_type = 'user'
+            AND lower(u.handle) = lower(${bind(filters.player)})
         ))`,
     );
   }
@@ -1415,6 +1427,7 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
   if (filters.timeClass) {
     conditions.push(timeClassSql(filters.timeClass));
   }
+  if (filters.correspondence === true) conditions.push(CORRESPONDENCE_SQL);
   if (typeof filters.plyMin === 'number') {
     conditions.push(`games.ply_count >= ${bind(filters.plyMin)}`);
   }

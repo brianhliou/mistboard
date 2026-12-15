@@ -38,6 +38,7 @@ import {
   socketClosedDuringJoin,
 } from '../server-ws-messages.js';
 import { rememberExcludedDevice } from '../stats-excluded-device.js';
+import { guardClientMessage, WS_INTERNAL_ERROR_FRAME } from '../ws-message-guard.js';
 import {
   appendTenantEvent,
   appendTenantSeatAssigned,
@@ -446,7 +447,12 @@ export function createTenantWsRuntime<
         socket.close(1008, 'rate limit');
         return;
       }
-      void handleMessage(ctx, room, client, raw.toString());
+      const text = raw.toString();
+      void guardClientMessage(
+        { runtime: tenant.kind, roomId: room.id, clientId: client.id, raw: text },
+        () => handleMessage(ctx, room, client, text),
+        () => sendPayload(client, WS_INTERNAL_ERROR_FRAME),
+      );
     });
 
     socket.on('close', () => {
@@ -513,7 +519,12 @@ export function createTenantWsRuntime<
         socket.close(1008, 'rate limit');
         return;
       }
-      void handleMessage(ctx, room, client, raw.toString());
+      const text = raw.toString();
+      void guardClientMessage(
+        { runtime: tenant.kind, roomId: room.id, clientId: client.id, raw: text },
+        () => handleMessage(ctx, room, client, text),
+        () => sendPayload(client, WS_INTERNAL_ERROR_FRAME),
+      );
     });
 
     socket.on('close', () => {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cevalEngineName, cevalSupported, createCeval } from './ceval.js';
+import { ENGINE_READY_TIMEOUT_MS } from './ceval-types.js';
 import {
   fsfUciToPikafishUci,
   isPikafishCevalVariant,
@@ -15,6 +16,8 @@ type FakeMessage = { type: string; line?: string; loaded?: number; total?: numbe
  *  ticks before `ready`, and searches in Pikafish's a0-i9 coordinates. */
 class FakeWorker {
   static latest: FakeWorker | null = null;
+  /** When set, a `go movetime` search prints these lines instead of the default. */
+  static script: string[] | null = null;
   readonly commands: string[] = [];
   init: { jsUrl?: string; wasmUrl?: string; netUrl?: string } | null = null;
   onmessage: ((event: MessageEvent<FakeMessage>) => void) | null = null;
@@ -56,6 +59,11 @@ class FakeWorker {
       queueMicrotask(() => this.emit({ type: 'line', line: 'uciok' }));
     } else if (message.command === 'isready') {
       queueMicrotask(() => this.emit({ type: 'line', line: 'readyok' }));
+    } else if (message.command.startsWith('go movetime') && FakeWorker.script) {
+      const script = FakeWorker.script;
+      queueMicrotask(() => {
+        for (const line of script) this.emit({ type: 'line', line });
+      });
     } else if (
       message.command.startsWith('go depth') ||
       message.command.startsWith('go movetime')
@@ -95,9 +103,40 @@ class FakeWorker {
 afterEach(() => {
   vi.unstubAllGlobals();
   FakeWorker.latest = null;
+  FakeWorker.script = null;
 });
 
 describe('Pikafish ceval dispatch', () => {
+  it('rejects a load whose readyok never comes, so the panel shows its error (#1418)', async () => {
+    class SilentWorker extends FakeWorker {
+      override postMessage(message: { type: string; command?: string }): void {
+        if (message.type === 'command' && message.command === 'isready') return;
+        super.postMessage(message);
+      }
+    }
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('Worker', SilentWorker);
+      vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+      const handle = new PikafishCeval('xiangqi');
+      let outcome = 'pending';
+      const settled = handle.preload().then(
+        () => 'resolved',
+        (error: Error) => error.message,
+      );
+      void settled.then((value) => {
+        outcome = value;
+      });
+      await vi.advanceTimersByTimeAsync(ENGINE_READY_TIMEOUT_MS - 1);
+      expect(outcome).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(settled).resolves.toBe('pikafish-ceval: timed out waiting for readyok');
+      handle.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('claims standard xiangqi and nothing else', () => {
     expect(isPikafishCevalVariant('xiangqi')).toBe(true);
     expect(isPikafishCevalVariant('fortressxiangqi')).toBe(false);
@@ -214,6 +253,36 @@ describe('Pikafish ceval session', () => {
     const second = (FakeWorker.latest?.commands ?? []).slice(before);
     expect(second).toContain('setoption name Threads value 7');
     expect(second.some((c) => c.startsWith('setoption name Hash'))).toBe(false);
+    handle.dispose();
+  });
+
+  it('keeps three lines when the search stops partway through a depth (2026-12-13)', async () => {
+    // MultiPV 3, 5s: depth 24 reports all three lines, the stop lands while
+    // depth 25 has reported two, and bestmove used to leave only those two.
+    vi.stubGlobal('Worker', FakeWorker);
+    FakeWorker.script = [
+      'info depth 24 seldepth 30 multipv 1 score cp 288 nodes 9000000 nps 1800000 pv b2b9 a9a8',
+      'info depth 24 seldepth 30 multipv 2 score cp 21 nodes 9000000 nps 1800000 pv h2h9 i9i8',
+      'info depth 24 seldepth 30 multipv 3 score cp -4 nodes 9000000 nps 1800000 pv c3c4 a9a8',
+      'info depth 25 seldepth 31 multipv 1 score cp 290 nodes 9900000 nps 1800000 pv b2b9 a9a8',
+      'info depth 25 seldepth 31 multipv 2 score cp 20 nodes 9900000 nps 1800000 pv h2h9 i9i8',
+      'bestmove b2b9 ponder a9a8',
+    ];
+    const handle = new PikafishCeval('xiangqi');
+    const shown: number[] = [];
+    const result = await handle.evaluate({
+      movesUci: [],
+      multiPv: 3,
+      searchMs: 5_000,
+      onUpdate: (update) => shown.push(update.lines.length),
+    });
+    expect(result.depth).toBe(25);
+    expect(result.lines.map((l) => [l.multipv, l.pvUci[0], l.depth, l.scoreCp])).toEqual([
+      [1, 'b3b10', 25, 290],
+      [2, 'h3h10', 25, 20],
+      [3, 'c4c5', 24, -4],
+    ]);
+    expect(shown.at(-1)).toBe(3);
     handle.dispose();
   });
 

@@ -86,6 +86,21 @@ function stubFetch(overrides: Record<string, unknown> = {}): void {
   );
 }
 
+function hostInfo(isHost: boolean) {
+  return {
+    enabled: true,
+    host: { handle: 'brianhliou', displayName: 'Brian H. Liou' },
+    daysPerMove: 3,
+    gameSpecIds: ['xiangqi', 'jieqi'],
+    limits: { perVariant: 1, total: 15 },
+    signedIn: true,
+    isHost,
+    activeSpecsWithYou: [],
+    canPlay: !isHost,
+    reason: null,
+  };
+}
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -123,8 +138,8 @@ describe('correspondence page order (#1058)', () => {
     expect(at('Recent opponents')).toBeGreaterThan(at('Your open seeks'));
     expect(at('Recent opponents')).toBeGreaterThan(at('Waiting on opponent'));
 
-    // The create cards come after every list, inside the main column, in one
-    // row with Recent opponents (side by side on a desktop, correspondence.css).
+    // The create cards come after every list, inside the main column, with
+    // Recent opponents as a lighter row under them (decided 2026-12-13).
     const main = root.querySelector('.correspondence-main');
     const row = main?.querySelector(':scope > .correspondence-start-row');
     const recent = row?.querySelector(':scope > .correspondence-recent-opponents');
@@ -136,8 +151,149 @@ describe('correspondence page order (#1058)', () => {
     expect(ownSeeks).not.toBeNull();
     const position = ownSeeks?.compareDocumentPosition(launchers as Node) ?? 0;
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const beside = recent?.compareDocumentPosition(launchers as Node) ?? 0;
-    expect(beside & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const under = launchers?.compareDocumentPosition(recent as Node) ?? 0;
+    expect(under & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('draws Post a seek as the primary action and Play the host as the secondary one', async () => {
+    stubFetch({ '/api/correspondence/host': hostInfo(false) });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
+    expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual([
+      'Post a seek',
+      'Play Brian H. Liou',
+    ]);
+    expect(tiles[0]?.classList.contains('is-primary')).toBe(true);
+    expect(tiles[1]?.classList.contains('is-secondary')).toBe(true);
+    const buttons = tiles.map((tile) =>
+      tile.querySelector<HTMLButtonElement>(':scope > .correspondence-btn'),
+    );
+    expect(buttons[0]?.classList.contains('is-secondary')).toBe(false);
+    expect(buttons[1]?.classList.contains('is-secondary')).toBe(true);
+  });
+
+  // The host sees the page every player sees, the Play tile greyed with its
+  // button off (decided 2026-12-13).
+  it('shows the host the Play tile too, greyed with its button off', async () => {
+    stubFetch({ '/api/correspondence/host': hostInfo(true) });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
+    expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual([
+      'Post a seek',
+      'Play Brian H. Liou',
+    ]);
+    const play = tiles[1];
+    expect(play?.classList.contains('is-disabled')).toBe(true);
+    expect(play?.querySelector<HTMLButtonElement>(':scope > .correspondence-btn')?.disabled).toBe(
+      true,
+    );
+    expect(play?.textContent).toContain('This is you.');
+    expect(tiles[0]?.classList.contains('is-disabled')).toBe(false);
+    expect(
+      tiles[0]?.querySelector<HTMLButtonElement>(':scope > .correspondence-btn')?.disabled,
+    ).toBe(false);
+  });
+
+  it("lists player seeks before the founder's standing seeks, under their own label", async () => {
+    const seek = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      gameSpecId: 'xiangqi',
+      daysPerMove: 3,
+      preferredColor: 'random',
+      rated: false,
+      creatorName: id,
+      creatorHandle: id,
+      createdAt: new Date().toISOString(),
+      isMine: false,
+      ...extra,
+    });
+    stubFetch({
+      // The server pins standing seeks first.
+      '/api/correspondence/seeks': {
+        seeks: [
+          seek('host-standing:xiangqi', {
+            creatorName: 'brianhliou',
+            creatorHandle: 'brianhliou',
+            isHostStanding: true,
+            unavailableReason: 'host_spec_active',
+          }),
+          seek('host-standing:jieqi', {
+            gameSpecId: 'jieqi',
+            creatorName: 'brianhliou',
+            creatorHandle: 'brianhliou',
+            isHostStanding: true,
+          }),
+          seek('riverhorse'),
+        ],
+      },
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const section = [...root.querySelectorAll<HTMLElement>('.correspondence-main > section')].find(
+      (el) => el.querySelector('h2')?.textContent?.startsWith('Open seeks'),
+    );
+    expect(section).toBeDefined();
+    const ids = [...(section?.querySelectorAll<HTMLElement>('[data-seek-id]') ?? [])].map(
+      (card) => card.dataset.seekId,
+    );
+    expect(ids).toEqual(['riverhorse', 'host-standing:jieqi', 'host-standing:xiangqi']);
+    // Player seeks, then the label, then the standing seeks in their own grid.
+    const kids = [...(section?.children ?? [])];
+    const label = section?.querySelector<HTMLElement>('.correspondence-seek-group-head');
+    expect(label?.querySelector('h3')?.textContent).toBe('Always open');
+    expect(label?.textContent).toContain('Standing seeks from the founder');
+    const playerGrid = kids.find((el) => el.querySelector('[data-seek-id="riverhorse"]'));
+    const standingGrid = kids.find((el) =>
+      el.querySelector('[data-seek-id="host-standing:jieqi"]'),
+    );
+    expect(playerGrid?.nextElementSibling).toBe(label);
+    expect(label?.nextElementSibling).toBe(standingGrid);
+    // Standing cards keep full strength; only the one this player cannot take
+    // is greyed.
+    expect(
+      standingGrid?.querySelector('[data-seek-id="host-standing:jieqi"]')?.classList,
+    ).not.toContain('is-unavailable');
+    expect(
+      standingGrid?.querySelector('[data-seek-id="host-standing:xiangqi"]')?.classList,
+    ).toContain('is-unavailable');
+  });
+
+  it('keeps the standing group and its label when no player has a seek open', async () => {
+    stubFetch({
+      '/api/correspondence/seeks': {
+        seeks: [
+          {
+            id: 'host-standing:xiangqi',
+            gameSpecId: 'xiangqi',
+            daysPerMove: 3,
+            preferredColor: 'random',
+            rated: false,
+            creatorName: 'brianhliou',
+            creatorHandle: 'brianhliou',
+            createdAt: new Date().toISOString(),
+            isMine: false,
+            isHostStanding: true,
+          },
+        ],
+      },
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const label = root.querySelector<HTMLElement>('.correspondence-seek-group-head');
+    expect(label?.textContent).toContain('Always open');
+    expect(
+      label?.nextElementSibling?.querySelector('[data-seek-id="host-standing:xiangqi"]'),
+    ).not.toBeNull();
   });
 
   it('says "Your open seeks" once, as the heading, on a posted seek', async () => {

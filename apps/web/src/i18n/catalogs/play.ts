@@ -386,7 +386,7 @@ export const EN_PLAY = {
   'correspondence.waitingOnOpponent': 'Waiting on opponent',
   'correspondence.recentlyFinished': 'Recently finished',
   'correspondence.finishedNew': 'New',
-  'correspondence.finishedAllGames': 'All your games',
+  'correspondence.finishedAllGames': 'All your correspondence games',
   'correspondence.finishedWindow': 'The last {days} days.',
   'correspondence.bellEndedWon': 'Your correspondence game vs {opponent} ended: you won',
   'correspondence.bellEndedLost': 'Your correspondence game vs {opponent} ended: you lost',
@@ -412,10 +412,9 @@ export const EN_PLAY = {
   'correspondence.seekLimitReached': 'You can have up to {limit} open games at once.',
   'correspondence.couldNotPostGame': 'Could not post that game. Try again.',
   'correspondence.seekTileTitle': 'Post a seek',
-  'correspondence.seekTileBody':
-    'It stays open until another player accepts it, here, on the homepage or on the Current games page. Or make a link to send a friend.',
+  'correspondence.seekTileBody': 'Any player can accept it, or send the link to a friend.',
   'correspondence.seekTileButton': 'New seek',
-  'correspondence.hostTileBody': 'A casual game at {days} days per move. It starts right away.',
+  'correspondence.hostTileBody': 'A casual game at {days} days per move.',
   'correspondence.hostTileButton': 'Play',
   'correspondence.dialogClose': 'Close',
   'correspondence.hostTitle': 'Play {name}',
@@ -436,8 +435,9 @@ export const EN_PLAY = {
     'You already have an active game in this variant with {name}. Finish it to start another.',
   'correspondence.hostAllSpecsActive':
     'You already have a game going with {name} in every variant he plays. Finish one to start another.',
-  'correspondence.hostBadge': 'Founder',
   'correspondence.yourStandingSeek': 'Your standing seek',
+  'correspondence.standingGroupTitle': 'Always open',
+  'correspondence.standingGroupBody': 'Standing seeks from the founder',
   'correspondence.hostFull':
     '{name} has {limit} games going, the most at once. Try again in a few days.',
   'correspondence.hostIsYou': 'This is you. Signed-in players start games against you here.',

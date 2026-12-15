@@ -266,6 +266,12 @@ const ENGINE_SEAT_RETRY_MS = 3_000;
 // text at all; only a slower start says "Creating" and, for a bot game,
 // "Checking bot availability." (a text that flashed for one frame read as noise).
 const SLOW_START_NOTICE_MS = 600;
+// A lobby join POST unanswered this long ends in the error path instead of
+// leaving its control busy (#1415). A waiting ticket the server made anyway is
+// never polled, so the server drops it from the list after its stale window.
+export const LOBBY_JOIN_TIMEOUT_MS = 10_000;
+// How long a failed join's message stays up (the repo's 6 s notice floor).
+export const LOBBY_JOIN_ERROR_MS = 6_000;
 export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) => ({
   id: tc.id,
   label: tc.label,
@@ -593,7 +599,8 @@ export function buildLobbyRequestsWindow(
   placeholder.textContent = ' ';
   list.append(placeholder);
 
-  shell.append(header, list);
+  const joinError = lobbyJoinErrorNotice();
+  shell.append(header, joinError.el, list);
 
   const render = (requests: OpenLobbyRequest[]) => {
     count.textContent = t('play.waitingCount', { count: requests.length }, locale);
@@ -606,7 +613,7 @@ export function buildLobbyRequestsWindow(
       return;
     }
     for (const request of requests) {
-      list.append(lobbyRequestRow(request, locale));
+      list.append(lobbyRequestRow(request, locale, joinError.show));
     }
   };
 
@@ -1229,11 +1236,17 @@ export function buildLobbyPanel(
   seedsBlock.className = 'landing-lobby-seeds';
   for (const seed of seeds) seedsBlock.append(engineSeedRow(seed, locale));
 
-  lobbyPanelEl.append(lobbyHead, lobbyRows, seedsBlock);
+  // Sits outside the rows the 3 s poll rebuilds, so a failed join's message
+  // outlives the redraw of the row it came from.
+  const joinError = lobbyJoinErrorNotice();
+
+  lobbyPanelEl.append(lobbyHead, lobbyRows, joinError.el, seedsBlock);
   // No human seeks simply means no human rows: the bot rows below carry the
   // list, so an empty-state line would only add noise above them.
   const renderLobby = (requests: OpenLobbyRequest[]): void => {
-    lobbyRows.replaceChildren(...requests.map((request) => lobbyTableRow(request, locale)));
+    lobbyRows.replaceChildren(
+      ...requests.map((request) => lobbyTableRow(request, locale, joinError.show)),
+    );
     // One poll feeds both tabs: the same open seeks that fill this table are
     // what make a Quick pairing chip an instant match rather than a queue.
     quickPairPools.applyOpenSeeks(requests);
@@ -1502,7 +1515,33 @@ function correspondenceListFooter(locale: Locale): HTMLElement {
   return footer;
 }
 
-function lobbyTableRow(request: OpenLobbyRequest, locale: Locale): HTMLElement {
+// A lobby row's join has no status line on the page (the row is the control),
+// so its error used to be written to a detached element and never seen (#1415).
+// The list keeps this one line beside its rows instead, up for a reading time.
+function lobbyJoinErrorNotice(): { el: HTMLElement; show: (message: string) => void } {
+  const el = document.createElement('p');
+  el.className = 'landing-lobby-join-error';
+  el.setAttribute('role', 'alert');
+  el.hidden = true;
+  let timer: number | null = null;
+  const show = (message: string): void => {
+    el.textContent = message;
+    el.hidden = false;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      el.hidden = true;
+      el.textContent = '';
+    }, LOBBY_JOIN_ERROR_MS);
+  };
+  return { el, show };
+}
+
+function lobbyTableRow(
+  request: OpenLobbyRequest,
+  locale: Locale,
+  onJoinError: (message: string) => void,
+): HTMLElement {
   // The whole row is the join control (lichess hooks have no per-row button):
   // clicking anywhere on it enters the pairing pool. The mode cell carries a
   // `landing-play-action-label` span so setButtonLabel writes the waiting /
@@ -1547,8 +1586,9 @@ function lobbyTableRow(request: OpenLobbyRequest, locale: Locale): HTMLElement {
   mode.className = 'landing-lobby-td landing-lobby-td-mode';
   const modeLabel = document.createElement('span');
   modeLabel.className = 'landing-play-action-label';
-  modeLabel.textContent =
+  const modeText =
     request.rated === false ? t('play.casual', {}, locale) : t('play.rated', {}, locale);
+  modeLabel.textContent = modeText;
   mode.append(buildSpeedIcon(timeClass), modeLabel);
   row.setAttribute(
     'aria-label',
@@ -1570,14 +1610,15 @@ function lobbyTableRow(request: OpenLobbyRequest, locale: Locale): HTMLElement {
     // queueing invisibly.
     joinLobbyFromPlay(join, setup, status, locale, undefined, {
       startSource: 'lobby-seek',
+      idleLabel: modeText,
       onNoInstantMatch: () => {
         modeLabel.textContent = t('play.offerTaken', {}, locale);
         window.setTimeout(() => {
           join.disabled = false;
-          modeLabel.textContent =
-            request.rated === false ? t('play.casual', {}, locale) : t('play.rated', {}, locale);
+          modeLabel.textContent = modeText;
         }, 2000);
       },
+      onError: onJoinError,
     });
   });
   row.append(thumb, game, rating, time, mode);
@@ -1689,7 +1730,11 @@ export function corrSeekRow(
   return row;
 }
 
-function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLocale()): HTMLElement {
+function lobbyRequestRow(
+  request: OpenLobbyRequest,
+  locale: Locale,
+  onJoinError: (message: string) => void,
+): HTMLElement {
   const row = document.createElement('div');
   row.className = 'landing-lobby-request-row';
 
@@ -1732,6 +1777,7 @@ function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLoca
     // no waiting UI (`status` is never attached), so a non-instant match means
     // the offer was already taken: fail fast rather than queue invisibly.
     joinLobbyFromPlay(join, setup, status, locale, undefined, {
+      idleLabel: t('play.join', {}, locale),
       onNoInstantMatch: () => {
         join.textContent = t('play.offerTaken', {}, locale);
         window.setTimeout(() => {
@@ -1739,6 +1785,7 @@ function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLoca
           join.textContent = t('play.join', {}, locale);
         }, 2000);
       },
+      onError: onJoinError,
     });
   });
 
@@ -4564,6 +4611,11 @@ async function createRoomFromPlay(
   } catch (err) {
     cancelSlowNotice();
     console.warn(err);
+    track('room_create_failed', {
+      mode,
+      gameSpecId: setup.gameSpecId,
+      reason: err instanceof Error ? err.name : 'unknown',
+    });
     if (status?.isConnected) {
       status.textContent = roomCreationStatusText(err, mode);
     }
@@ -4881,7 +4933,13 @@ export function joinLobbyFromPlay(
      *  freshly-created ticket and hand control back to the caller. */
     onNoInstantMatch?: () => void;
     onMatched?: () => void;
-    onError?: () => void;
+    /** The join failed; `message` is the localized error also written to
+     *  `status`, for a caller whose status line is not on the page. */
+    onError?: (message: string) => void;
+    /** The label the control goes back to after an error. Give it when the
+     *  caller has already changed the label (a "Joining" swap) before this
+     *  call; otherwise the control's own label is read here. */
+    idleLabel?: string;
     /** Labels the game this wait ends in (game_started.entry_source). */
     startSource?: GameStartSource;
     /** The bot the 15 s "nobody came" offer starts when no engine id is given:
@@ -4894,7 +4952,9 @@ export function joinLobbyFromPlay(
 ): () => Promise<void> {
   setup = { ...setup, rated: setup.rated && landingVariantSupportsRated(setup.gameSpecId) };
   const controller = new AbortController();
-  const originalText = button.textContent ?? '';
+  // The control's own label, never the whole row's text: a lobby row is one
+  // button whose label is a single cell (#1415).
+  const originalText = opts?.idleLabel ?? buttonLabel(button);
   const queueJoinedAt = Date.now();
   const bucketProps = {
     variant: 'standard',
@@ -5086,16 +5146,24 @@ export function joinLobbyFromPlay(
     return true;
   };
 
-  const handleLobbyError = (err: unknown) => {
+  const handleLobbyError = (err: unknown, stage: 'join' | 'poll') => {
     if (!active) return;
     console.warn(err);
+    track('lobby_join_failed', {
+      ...bucketProps,
+      ...lobbyFailureReason(err),
+      stage,
+      source: opts?.startSource,
+      waitMs: Date.now() - queueJoinedAt,
+    });
     clearOfferTimer();
     removeOffer();
     button.disabled = false;
     button.removeAttribute('aria-busy');
     setButtonLabel(button, t('setup.tryAgain', {}, locale));
-    status.textContent = t('setup.couldNotJoinLobby', {}, locale);
-    opts?.onError?.();
+    const message = t('setup.couldNotJoinLobby', {}, locale);
+    status.textContent = message;
+    opts?.onError?.(message);
     window.setTimeout(() => {
       if (button.disabled) return;
       setButtonLabel(button, originalText);
@@ -5107,11 +5175,11 @@ export function joinLobbyFromPlay(
     const response = await fetch(`/api/lobby/${encodeURIComponent(ticketId)}`, {
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error(`lobby poll failed: ${response.status}`);
+    if (!response.ok) throw new LobbyHttpError('lobby poll', response.status);
     const ticket = (await response.json()) as LobbyTicketResponse;
     if (!active || redirectIfMatched(ticket)) return;
     pollTimer = window.setTimeout(() => {
-      void poll().catch(handleLobbyError);
+      void poll().catch((err: unknown) => handleLobbyError(err, 'poll'));
     }, ticket.pollAfterMs ?? 1_000);
   };
 
@@ -5122,18 +5190,24 @@ export function joinLobbyFromPlay(
     status.textContent = t('setup.waitingForOpponent', {}, locale);
     if (withdrawingPrior) await withdrawingPrior;
     if (!active) return;
+    track('lobby_join_attempted', { ...bucketProps, source: opts?.startSource });
     // Not aborted on cancel: the server makes the ticket whether or not this
-    // tab reads the answer, so the answer is needed to withdraw it.
-    const response = await postWithBrowserIdentity('/api/lobby', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        gameSpecId: setup.gameSpecId,
-        timeControl: setup.timeControl,
-        rated: setup.rated,
-      }),
-    });
-    if (!response.ok) throw new Error(`lobby join failed: ${response.status}`);
+    // tab reads the answer, so the answer is needed to withdraw it. Only a
+    // request that never answers is given up (LOBBY_JOIN_TIMEOUT_MS).
+    const response = await postWithBrowserIdentity(
+      '/api/lobby',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          gameSpecId: setup.gameSpecId,
+          timeControl: setup.timeControl,
+          rated: setup.rated,
+        }),
+      },
+      { timeoutMs: LOBBY_JOIN_TIMEOUT_MS },
+    );
+    if (!response.ok) throw new LobbyHttpError('lobby join', response.status);
     const ticket = (await response.json()) as LobbyTicketResponse;
     track('lobby_queue_joined', bucketProps);
     if (!active) {
@@ -5155,7 +5229,7 @@ export function joinLobbyFromPlay(
     ticketId = ticket.ticketId;
     window.addEventListener('pagehide', onPageHide);
     pollTimer = window.setTimeout(() => {
-      void poll().catch(handleLobbyError);
+      void poll().catch((err: unknown) => handleLobbyError(err, 'poll'));
     }, ticket.pollAfterMs ?? 1_000);
     scheduleEngineOffer();
   };
@@ -5167,8 +5241,35 @@ export function joinLobbyFromPlay(
     opts?.onWithdrawn?.();
     return cancel();
   });
-  starting = start().catch(handleLobbyError);
+  starting = start().catch((err: unknown) => handleLobbyError(err, 'join'));
   return () => cancel();
+}
+
+class LobbyHttpError extends Error {
+  constructor(
+    what: string,
+    readonly status: number,
+  ) {
+    super(`${what} failed: ${status}`);
+    this.name = 'LobbyHttpError';
+  }
+}
+
+/** Why a lobby join or poll failed, for lobby_join_failed. */
+export function lobbyFailureReason(err: unknown): { reason: string; httpStatus?: number } {
+  if (err instanceof LobbyHttpError) return { reason: 'http', httpStatus: err.status };
+  const name = (err as { name?: unknown } | null)?.name;
+  if (name === 'TimeoutError') return { reason: 'timeout' };
+  // fetch rejects with a TypeError when the network fails; a body that is not
+  // JSON throws a SyntaxError.
+  if (err instanceof TypeError) return { reason: 'network' };
+  if (err instanceof SyntaxError) return { reason: 'bad_response' };
+  return { reason: 'other' };
+}
+
+function buttonLabel(button: HTMLButtonElement): string {
+  const label = button.querySelector<HTMLElement>('.landing-play-action-label');
+  return (label ?? button).textContent ?? '';
 }
 
 function setButtonLabel(button: HTMLButtonElement, text: string): void {

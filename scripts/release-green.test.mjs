@@ -121,6 +121,7 @@ async function releaseScenario({
     announceNews: () => events.push('announce'),
     submitIndexNow: noop,
     rebuildBlog: noop,
+    purgeHomepageEdgeCache: async () => events.push('edge purge'),
     formatDuration: () => '0ms',
     adoptionSummary: () => '',
     reportDrainHold: noop,
@@ -196,6 +197,11 @@ test('a green assembled batch authorizes the changelog HEAD without a new candid
   assert.equal(release.ciRunUrl, batchRun.url);
   assert.equal(release.ciTestedRevision, BASE);
   assert.ok(events.indexOf('production drain') < events.indexOf('git push release head'));
+  // The edge-cached homepage is purged once prod serves the new revision, so
+  // the smokes read the new build's page.
+  const purge = events.indexOf('edge purge');
+  assert.ok(purge > events.indexOf('production revision wait'));
+  assert.ok(purge < events.indexOf('smoke'));
 });
 
 test('unmarked branch accounting refuses push before a lock, CI, drain or push', async () => {
