@@ -97,6 +97,21 @@ export async function loadRivalryScore(
   return { players, viewerSide, score, firstGameAt, lastGameAt };
 }
 
+/** The score an anonymous visitor reads, from two raw handles: the share card
+ *  and the page's preview tags. Null for anything the API would 400 or 404. */
+export async function loadPublicRivalryScore(
+  handleA: string,
+  handleB: string,
+): Promise<RivalryScoreResponse | null> {
+  if (!HANDLE_PATTERN.test(handleA) || !HANDLE_PATTERN.test(handleB)) return null;
+  const [a, b] = await Promise.all([
+    persistence.loadRivalryAccount(handleA),
+    persistence.loadRivalryAccount(handleB),
+  ]);
+  if (!a || !b || a.id === b.id) return null;
+  return loadRivalryScore(a, b, null);
+}
+
 export async function loadRivalry(
   a: persistence.RivalryAccount,
   b: persistence.RivalryAccount,

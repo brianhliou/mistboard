@@ -80,6 +80,8 @@ test('malformed request targets return 400 and leave the HTTP server healthy', a
       '/og/game/%ZZ.png',
       '/og/broadcast/board/%ZZ.png',
       '/og/player/%ZZ.png',
+      '/og/rivalry/%ZZ/bo.png',
+      '/@/%ZZ/vs/bo',
       '/og/study/%ZZ.png',
       '/og/study/valid/%ZZ.png',
       '/study/%ZZ',

@@ -15,6 +15,7 @@ import { serveAnyGameOgImage } from './og-game-tenant.js';
 import { isArticleOgLang, serveArticleOgImage, serveStudyOgImage } from './og-image.js';
 import { servePlayerOgImage } from './og-player.js';
 import { servePositionOgImage } from './og-position.js';
+import { serveRivalryOgImage } from './og-rivalry.js';
 import * as persistence from './persistence.js';
 import { type PrerenderRoute, readPrerenderRoutes } from './prerender-routes.js';
 import { RequestBodyTooLargeError } from './routes/lib.js';
@@ -439,6 +440,32 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
           response.end();
         }
       });
+      return;
+    }
+
+    // /og/rivalry/:a/:b.png: the rivalry page's card (#1428), the public score.
+    const rivalryOgMatch = pathname.match(/^\/og\/rivalry\/([^/]+)\/([^/]+)\.png$/);
+    if (rivalryOgMatch && persistence.isInitialized()) {
+      let handles: [string, string] | null = null;
+      try {
+        handles = [decodeURIComponent(rivalryOgMatch[1]!), decodeURIComponent(rivalryOgMatch[2]!)];
+      } catch {
+        handles = null;
+      }
+      if (!handles) {
+        response.writeHead(302, { location: '/og-image.png' });
+        response.end();
+        return;
+      }
+      void serveRivalryOgImage(handles[0], handles[1], response, options.staticDir).catch(
+        (err: Error) => {
+          console.warn('rivalry og render failed', err.message);
+          if (!response.headersSent) {
+            response.writeHead(302, { location: '/og-image.png' });
+            response.end();
+          }
+        },
+      );
       return;
     }
 
