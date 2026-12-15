@@ -232,12 +232,32 @@ describe('rivalry copy', () => {
   });
 
   it('starts the running score at level and scales to the widest lead', () => {
-    const { points, max, zeroY } = rivalryChartPoints([{ diff: 1 }, { diff: 2 }, { diff: -1 }]);
+    const { points, aPeak, bPeak, zeroY } = rivalryChartPoints([
+      { diff: 1 },
+      { diff: 2 },
+      { diff: -1 },
+    ]);
     expect(points).toHaveLength(4);
     expect(points[0]).toEqual([0, zeroY]);
-    expect(max).toBe(2);
+    expect(aPeak).toBe(2);
+    expect(bPeak).toBe(1);
     expect(points[2]![1]).toBeLessThan(zeroY);
     expect(points[3]![1]).toBeGreaterThan(zeroY);
+  });
+
+  it('scales each side to its own peak, so a side that barely led takes little room', () => {
+    const { points, zeroY } = rivalryChartPoints([{ diff: -1 }, { diff: 2 }, { diff: 4 }]);
+    // 160 high, 8 padding: lead +4 at the top edge, -1 at the bottom edge.
+    expect(Math.min(...points.map(([, y]) => y))).toBe(8);
+    expect(Math.max(...points.map(([, y]) => y))).toBe(152);
+    // Four fifths of the height sits above the zero line.
+    expect(zeroY).toBeCloseTo(8 + (144 * 4) / 5, 1);
+  });
+
+  it('gives a side that never led no room and no label', () => {
+    const { bPeak, zeroY } = rivalryChartPoints([{ diff: 1 }, { diff: 2 }]);
+    expect(bPeak).toBe(0);
+    expect(zeroY).toBe(152);
   });
 
   it('builds the page link from both handles', () => {

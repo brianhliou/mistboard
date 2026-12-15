@@ -405,22 +405,31 @@ async function shareOrCopy(url: string, button: HTMLButtonElement, locale: Local
 const CHART_W = 600;
 const CHART_H = 160;
 
-/** The running score's points in the chart's viewBox: x by game, y by lead. */
+/**
+ * The running score's points in the chart's viewBox: x by game, y by lead.
+ * The scale spans only the leads that happened, so a side that never led
+ * takes no room, and each side's label shows its own peak.
+ */
 export function rivalryChartPoints(series: ReadonlyArray<{ diff: number }>): {
   points: Array<[number, number]>;
-  max: number;
+  aPeak: number;
+  bPeak: number;
   zeroY: number;
 } {
-  const max = Math.max(1, ...series.map((point) => Math.abs(point.diff)));
+  const diffs = series.map((point) => point.diff);
+  const aPeak = Math.max(0, ...diffs);
+  const bPeak = Math.max(0, ...diffs.map((diff) => -diff));
+  const span = Math.max(1, aPeak + bPeak);
   const pad = 8;
   const usable = CHART_H - pad * 2;
-  const yOf = (diff: number) => pad + usable / 2 - (diff / max) * (usable / 2);
+  const yOf = (diff: number) => pad + ((aPeak - diff) / span) * usable;
   // A leading zero: the score before the first game.
-  const all = [0, ...series.map((point) => point.diff)];
+  const all = [0, ...diffs];
   const step = CHART_W / Math.max(1, all.length - 1);
   return {
     points: all.map((diff, i) => [round(i * step), round(yOf(diff))]),
-    max,
+    aPeak,
+    bPeak,
     zeroY: round(yOf(0)),
   };
 }
@@ -443,7 +452,7 @@ function svg<K extends keyof SVGElementTagNameMap>(
 function buildChart(rivalry: Rivalry, locale: Locale): HTMLElement {
   const section = el('section', 'rivalry-section rivalry-chart');
   section.append(el('h2', 'rivalry-h2', t('rivalry.chartTitle', {}, locale)));
-  const { points, max, zeroY } = rivalryChartPoints(rivalry.series);
+  const { points, aPeak, bPeak, zeroY } = rivalryChartPoints(rivalry.series);
   const frame = el('div', 'rivalry-chart-frame');
   const plot = svg('svg', {
     viewBox: `0 0 ${CHART_W} ${CHART_H}`,
@@ -469,9 +478,17 @@ function buildChart(rivalry: Rivalry, locale: Locale): HTMLElement {
     svg('polyline', { points: line, class: 'rivalry-line' }),
   );
   const top = el('span', 'rivalry-chart-label rivalry-chart-top rivalry-a');
-  top.textContent = t('rivalry.chartAhead', { name: nameOf(rivalry, 'a'), count: max }, locale);
+  if (aPeak > 0) {
+    top.textContent = t('rivalry.chartAhead', { name: nameOf(rivalry, 'a'), count: aPeak }, locale);
+  }
   const bottom = el('span', 'rivalry-chart-label rivalry-chart-bottom rivalry-b');
-  bottom.textContent = t('rivalry.chartAhead', { name: nameOf(rivalry, 'b'), count: max }, locale);
+  if (bPeak > 0) {
+    bottom.textContent = t(
+      'rivalry.chartAhead',
+      { name: nameOf(rivalry, 'b'), count: bPeak },
+      locale,
+    );
+  }
   frame.append(top, plot, bottom);
   const axis = el('div', 'rivalry-chart-axis');
   const first = rivalry.series[0]!;
