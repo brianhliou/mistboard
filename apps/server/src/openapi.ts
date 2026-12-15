@@ -263,7 +263,12 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
       updatedAt: { type: 'string', format: 'date-time' },
       owner: {
         type: 'object',
-        properties: { handle: { type: 'string' }, displayName: { type: 'string' } },
+        properties: {
+          handle: { type: 'string' },
+          displayName: { type: 'string' },
+          title: { type: ['string', 'null'] },
+          flair: { type: ['string', 'null'] },
+        },
       },
       chapterCount: { type: 'integer' },
       chapterNames: { type: 'array', items: { type: 'string' } },

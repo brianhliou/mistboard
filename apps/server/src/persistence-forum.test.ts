@@ -293,6 +293,102 @@ definePersistenceTests('forum', () => {
     assert.equal(latestBody.posts[0]?.author?.handle, 'bob');
   });
 
+  test("an author's title and flair ride the forum reads only for an open, non-private profile (#1238)", async () => {
+    const now = new Date('2026-06-02T00:00:00Z');
+    const authors = [
+      ['forum_user_titled', 'forumtitled', 'xgm', 'zodiac-tiger', 'public', false],
+      ['forum_user_private', 'forumprivate', 'xim', 'variant-xiangqi', 'private', false],
+      ['forum_user_closed', 'forumclosed', 'xfm', 'zodiac-ox', 'public', true],
+    ] as const;
+    for (const [id, handle] of authors) {
+      await createUser({
+        id,
+        email: `${handle}@example.com`,
+        emailVerifiedAt: now,
+        handle,
+        displayName: handle,
+        now,
+      });
+    }
+    const created = await createForumTopic({
+      id: 'topic_identity',
+      postId: 'post_identity_open',
+      categorySlug: 'general-discussion',
+      authorAccountId: 'forum_user_titled',
+      authorRole: 'player',
+      title: 'Identity gate topic',
+      slug: 'identity-gate-topic',
+      bodyText: 'identity gate opening',
+      now,
+    });
+    assert.equal(created.ok, true);
+    for (const [i, author] of ['forum_user_private', 'forum_user_closed'].entries()) {
+      const reply = await addForumPost({
+        id: `post_identity_reply_${i}`,
+        topicId: 'topic_identity',
+        authorAccountId: author,
+        bodyText: `identity gate reply ${i}`,
+        now: new Date(now.getTime() + (i + 1) * 60_000),
+      });
+      assert.equal(reply.ok, true);
+    }
+    // Decorate and gate after posting: a closed account cannot post.
+    for (const [id, , title, flair, visibility, closed] of authors) {
+      await getPool().query(
+        `UPDATE users SET title = $2, flair = $3, profile_visibility = $4,
+                closed_at = CASE WHEN $5 THEN now() ELSE NULL END
+         WHERE id = $1`,
+        [id, title, flair, visibility, closed],
+      );
+    }
+    const decoration = (author: { title?: unknown; flair?: unknown } | null | undefined) => [
+      author?.title ?? null,
+      author?.flair ?? null,
+    ];
+    const open = ['xgm', 'zodiac-tiger'];
+    const none = [null, null];
+
+    const topics = await listForumTopics({ limit: 5 });
+    const topic = topics.find((entry) => entry.id === 'topic_identity');
+    assert.deepEqual(decoration(topic?.author), open);
+    // The latest reply is the closed account's.
+    assert.deepEqual(decoration(topic?.latestPost?.author), none);
+
+    const detail = await getForumTopic('topic_identity');
+    assert.deepEqual(
+      detail?.posts.map((post) => decoration(post.author)),
+      [open, none, none],
+    );
+
+    const categories = await listForumCategories();
+    const general = categories.find((category) => category.slug === 'general-discussion');
+    assert.deepEqual(decoration(general?.latestPost?.author), none);
+
+    const latest = await listLatestForumPosts({ limit: 10 });
+    assert.deepEqual(
+      latest
+        .filter((entry) => entry.topic.id === 'topic_identity')
+        .map((entry) => [entry.post.id, ...decoration(entry.author)]),
+      [
+        ['post_identity_reply_1', null, null],
+        ['post_identity_reply_0', null, null],
+        ['post_identity_open', 'xgm', 'zodiac-tiger'],
+      ],
+    );
+
+    const found = await searchForumPosts({ query: 'identity gate' });
+    assert.deepEqual(
+      found.posts
+        .map((entry) => [entry.post.id, ...decoration(entry.author)])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      [
+        ['post_identity_open', 'xgm', 'zodiac-tiger'],
+        ['post_identity_reply_0', null, null],
+        ['post_identity_reply_1', null, null],
+      ],
+    );
+  });
+
   test('locked forum topics reject replies', async () => {
     const now = new Date('2026-06-01T00:00:00Z');
     await createUser({

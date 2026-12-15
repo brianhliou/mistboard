@@ -1,6 +1,8 @@
 import { emitAchievementTrigger } from './achievement-triggers.js';
+import type { FlairKey } from './flair.js';
 import { forumExcerpt } from './forum-excerpt.js';
 import type { AccountRole } from './persistence-accounts.js';
+import { linkableIdentitySql } from './persistence-correspondence-seeks.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import { ensureForumTopicWatch, isWatchingForumTopic } from './persistence-forum-watches.js';
 import type { PlayerTitle } from './persistence-titles.js';
@@ -40,7 +42,10 @@ export type ForumAuthor = {
   displayName: string;
   // Verified player title (088), null for everyone else. Named `title` on the
   // AUTHOR, never on the topic: forum topics have their own unrelated title.
+  // Title and flair follow the linkable-profile gate (linkableIdentitySql): a
+  // private or closed account's posts carry neither (#1238).
   title: PlayerTitle | null;
+  flair: FlairKey | null;
 } | null;
 
 export type ForumCategoryLatestPost = {
@@ -218,7 +223,8 @@ export async function listForumCategories(): Promise<ForumCategory[]> {
             latest.created_at AS latest_post_created_at,
             latest.author_handle AS latest_post_author_handle,
             latest.author_display_name AS latest_post_author_display_name,
-            latest.author_title AS latest_post_author_title
+            latest.author_title AS latest_post_author_title,
+            latest.author_flair AS latest_post_author_flair
      FROM forum_categories c
      LEFT JOIN forum_topics t ON t.category_id = c.id AND t.hidden_at IS NULL
      LEFT JOIN LATERAL (
@@ -229,7 +235,7 @@ export async function listForumCategories(): Promise<ForumCategory[]> {
               latest_post.id AS post_id,
               latest_post.created_at AS created_at,
               u.handle AS author_handle,
-              COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title
+              COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair
        FROM forum_topics latest_topic
        LEFT JOIN LATERAL (
          SELECT p.id, p.author_account_id, p.created_at
@@ -245,7 +251,7 @@ export async function listForumCategories(): Promise<ForumCategory[]> {
      ) latest ON TRUE
      GROUP BY c.id, latest.topic_id, latest.topic_slug, latest.topic_title,
               latest.topic_post_count, latest.post_id, latest.created_at,
-              latest.author_handle, latest.author_display_name, latest.author_title
+              latest.author_handle, latest.author_display_name, latest.author_title, latest.author_flair
      ORDER BY c.sort_order ASC, c.name ASC`,
   );
   return rows.map(categoryFromRow);
@@ -316,7 +322,7 @@ export async function searchForumPosts(options: {
               p.body_text,
               p.created_at AS post_created_at,
               u.handle AS author_handle,
-              COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title,
+              COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair,
               t.id AS topic_id,
               t.slug AS topic_slug,
               t.title AS topic_title,
@@ -387,7 +393,7 @@ export async function listLatestForumPosts(
             p.body_text,
             p.created_at AS post_created_at,
             u.handle AS author_handle,
-            COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title,
+            COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair,
             t.id AS topic_id,
             t.slug AS topic_slug,
             t.title AS topic_title,
@@ -578,7 +584,7 @@ export async function addForumPost(input: {
          RETURNING id, author_account_id, body_text, created_at, updated_at, hidden_at
        )
        SELECT i.id, i.body_text, i.created_at, i.updated_at, i.hidden_at,
-              u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title
+              u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair
        FROM inserted i
        LEFT JOIN users u ON u.id = i.author_account_id`,
       [input.id, input.topicId, input.authorAccountId, input.bodyText, input.now],
@@ -663,7 +669,7 @@ export async function updateForumPost(input: {
          RETURNING id, author_account_id, body_text, created_at, updated_at, hidden_at
        )
        SELECT p.id, p.body_text, p.created_at, p.updated_at, p.hidden_at,
-              u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title
+              u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair
        FROM updated p
        LEFT JOIN users u ON u.id = p.author_account_id`,
       [input.postId, input.bodyText, input.now],
@@ -1000,7 +1006,7 @@ async function listForumPosts(
     `SELECT p.id,
             CASE WHEN p.hidden_at IS NULL THEN p.body_text ELSE '' END AS body_text,
             p.created_at, p.updated_at, p.hidden_at,
-            u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title
+            u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair
      FROM forum_posts p
      LEFT JOIN users u ON u.id = p.author_account_id
      WHERE p.topic_id = $1
@@ -1014,11 +1020,11 @@ async function listForumPosts(
 const FORUM_TOPIC_SELECT = `SELECT t.id, t.slug, t.title, t.post_count, t.pinned_at, t.locked_at,
           t.created_at, t.updated_at, t.last_post_at,
           c.slug AS category_slug, c.name AS category_name, c.i18n AS category_i18n,
-          u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, u.title AS author_title,
+          u.handle AS author_handle, COALESCE(u.display_name, u.handle) AS author_display_name, ${linkableIdentitySql('u', 'title')} AS author_title, ${linkableIdentitySql('u', 'flair')} AS author_flair,
           latest_post.id AS latest_post_id,
           latest_post.created_at AS latest_post_created_at,
           latest_u.handle AS latest_post_author_handle,
-          COALESCE(latest_u.display_name, latest_u.handle) AS latest_post_author_display_name, latest_u.title AS latest_post_author_title,
+          COALESCE(latest_u.display_name, latest_u.handle) AS latest_post_author_display_name, ${linkableIdentitySql('latest_u', 'title')} AS latest_post_author_title, ${linkableIdentitySql('latest_u', 'flair')} AS latest_post_author_flair,
           latest_post.body_text AS latest_post_body_text
    FROM forum_topics t
    JOIN forum_categories c ON c.id = t.category_id
@@ -1035,9 +1041,9 @@ const FORUM_TOPIC_SELECT = `SELECT t.id, t.slug, t.title, t.post_count, t.pinned
 const FORUM_REPORT_SELECT = `SELECT r.id, r.status, r.target_type, r.reason, r.resolution_note,
           r.created_at, r.updated_at, r.resolved_at,
           reporter.handle AS reporter_handle,
-          COALESCE(reporter.display_name, reporter.handle) AS reporter_display_name, reporter.title AS reporter_title,
+          COALESCE(reporter.display_name, reporter.handle) AS reporter_display_name, ${linkableIdentitySql('reporter', 'title')} AS reporter_title, ${linkableIdentitySql('reporter', 'flair')} AS reporter_flair,
           resolver.handle AS resolver_handle,
-          COALESCE(resolver.display_name, resolver.handle) AS resolver_display_name, resolver.title AS resolver_title,
+          COALESCE(resolver.display_name, resolver.handle) AS resolver_display_name, ${linkableIdentitySql('resolver', 'title')} AS resolver_title, ${linkableIdentitySql('resolver', 'flair')} AS resolver_flair,
           t.id AS topic_id,
           t.slug AS topic_slug,
           t.title AS topic_title,
@@ -1050,7 +1056,7 @@ const FORUM_REPORT_SELECT = `SELECT r.id, r.status, r.target_type, r.reason, r.r
           p.created_at AS post_created_at,
           p.hidden_at AS post_hidden_at,
           post_author.handle AS post_author_handle,
-          COALESCE(post_author.display_name, post_author.handle) AS post_author_display_name, post_author.title AS post_author_title,
+          COALESCE(post_author.display_name, post_author.handle) AS post_author_display_name, ${linkableIdentitySql('post_author', 'title')} AS post_author_title, ${linkableIdentitySql('post_author', 'flair')} AS post_author_flair,
           CASE
             WHEN p.id IS NULL THEN NULL
             ELSE GREATEST(1, (
@@ -1119,6 +1125,7 @@ type ForumCategoryRow = {
   latest_post_author_handle: string | null;
   latest_post_author_display_name: string | null;
   latest_post_author_title: PlayerTitle | null;
+  latest_post_author_flair: FlairKey | null;
 };
 
 type ForumTopicRow = {
@@ -1137,11 +1144,13 @@ type ForumTopicRow = {
   author_handle: string | null;
   author_display_name: string | null;
   author_title: PlayerTitle | null;
+  author_flair: FlairKey | null;
   latest_post_id: string | null;
   latest_post_created_at: Date | null;
   latest_post_author_handle: string | null;
   latest_post_author_display_name: string | null;
   latest_post_author_title: PlayerTitle | null;
+  latest_post_author_flair: FlairKey | null;
   latest_post_body_text: string | null;
 };
 
@@ -1154,6 +1163,7 @@ type ForumPostRow = {
   author_handle: string | null;
   author_display_name: string | null;
   author_title: PlayerTitle | null;
+  author_flair: FlairKey | null;
 };
 
 type ForumPostSearchRow = {
@@ -1164,6 +1174,7 @@ type ForumPostSearchRow = {
   author_handle: string | null;
   author_display_name: string | null;
   author_title: PlayerTitle | null;
+  author_flair: FlairKey | null;
   topic_id: string;
   topic_slug: string;
   topic_title: string;
@@ -1186,9 +1197,11 @@ type ForumReportRow = {
   reporter_handle: string | null;
   reporter_display_name: string | null;
   reporter_title: PlayerTitle | null;
+  reporter_flair: FlairKey | null;
   resolver_handle: string | null;
   resolver_display_name: string | null;
   resolver_title: PlayerTitle | null;
+  resolver_flair: FlairKey | null;
   topic_id: string;
   topic_slug: string;
   topic_title: string;
@@ -1203,6 +1216,7 @@ type ForumReportRow = {
   post_author_handle: string | null;
   post_author_display_name: string | null;
   post_author_title: PlayerTitle | null;
+  post_author_flair: FlairKey | null;
   post_page: number | null;
 };
 
@@ -1237,6 +1251,7 @@ function categoryFromRow(row: ForumCategoryRow): ForumCategory {
               row.latest_post_author_handle,
               row.latest_post_author_display_name,
               row.latest_post_author_title,
+              row.latest_post_author_flair,
             ),
             createdAt: row.latest_post_created_at,
           }
@@ -1254,7 +1269,12 @@ function topicFromRow(row: ForumTopicRow): ForumTopicSummary {
       name: row.category_name,
       i18n: row.category_i18n ?? {},
     },
-    author: authorFromRow(row.author_handle, row.author_display_name, row.author_title),
+    author: authorFromRow(
+      row.author_handle,
+      row.author_display_name,
+      row.author_title,
+      row.author_flair,
+    ),
     latestPost:
       row.latest_post_id && row.latest_post_created_at
         ? {
@@ -1265,6 +1285,7 @@ function topicFromRow(row: ForumTopicRow): ForumTopicSummary {
               row.latest_post_author_handle,
               row.latest_post_author_display_name,
               row.latest_post_author_title,
+              row.latest_post_author_flair,
             ),
             createdAt: row.latest_post_created_at,
             excerpt: forumExcerpt(row.latest_post_body_text ?? ''),
@@ -1283,7 +1304,12 @@ function topicFromRow(row: ForumTopicRow): ForumTopicSummary {
 function postFromRow(row: ForumPostRow): ForumPost {
   return {
     id: row.id,
-    author: authorFromRow(row.author_handle, row.author_display_name, row.author_title),
+    author: authorFromRow(
+      row.author_handle,
+      row.author_display_name,
+      row.author_title,
+      row.author_flair,
+    ),
     bodyText: row.body_text,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1312,7 +1338,12 @@ function postSearchResultFromRow(row: ForumPostSearchRow, query?: string): Forum
         i18n: row.category_i18n ?? {},
       },
     },
-    author: authorFromRow(row.author_handle, row.author_display_name, row.author_title),
+    author: authorFromRow(
+      row.author_handle,
+      row.author_display_name,
+      row.author_title,
+      row.author_flair,
+    ),
     createdAt: row.post_created_at,
   };
 }
@@ -1324,8 +1355,18 @@ function reportFromRow(row: ForumReportRow): ForumReport {
     targetType: row.target_type,
     reason: row.reason,
     resolutionNote: row.resolution_note,
-    reporter: authorFromRow(row.reporter_handle, row.reporter_display_name, row.reporter_title),
-    resolver: authorFromRow(row.resolver_handle, row.resolver_display_name, row.resolver_title),
+    reporter: authorFromRow(
+      row.reporter_handle,
+      row.reporter_display_name,
+      row.reporter_title,
+      row.reporter_flair,
+    ),
+    resolver: authorFromRow(
+      row.resolver_handle,
+      row.resolver_display_name,
+      row.resolver_title,
+      row.resolver_flair,
+    ),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     resolvedAt: row.resolved_at,
@@ -1349,6 +1390,7 @@ function reportFromRow(row: ForumReportRow): ForumReport {
             row.post_author_handle,
             row.post_author_display_name,
             row.post_author_title,
+            row.post_author_flair,
           ),
           createdAt: row.post_created_at ?? row.created_at,
           hiddenAt: row.post_hidden_at,
@@ -1361,9 +1403,10 @@ function authorFromRow(
   handle: string | null,
   displayName: string | null,
   title: PlayerTitle | null = null,
+  flair: FlairKey | null = null,
 ): ForumAuthor {
   if (!handle) return null;
-  return { handle, displayName: displayName ?? handle, title };
+  return { handle, displayName: displayName ?? handle, title, flair };
 }
 
 function clampInt(value: number, min: number, max: number): number {
