@@ -4,7 +4,9 @@
  * built on the seen-set. All best-effort: puzzle play works without storage.
  */
 
-import { PUZZLE_NEW_PLAYER_RATING } from '@mistboard/game';
+// A deep import: the phone home page reads the solved list before the landing
+// mounts, and the package barrel would carry every rules engine with it (#1404).
+import { PUZZLE_NEW_PLAYER_RATING } from '@mistboard/game/puzzle-rating-defaults';
 import type { PuzzleSummary } from './adapter.js';
 
 const SOLVED_PUZZLES_STORAGE_KEY = 'mistboard:puzzles:solved';
