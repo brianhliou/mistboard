@@ -513,17 +513,17 @@ const ZH_HANS: Record<string, string> = {
   'How Fan Wang cut our fog bot from 7 GB to under 1 GB':
     'Fan Wang 如何把我们的迷雾机器人从 7 GB 降到 1 GB 以下',
   "Misty's memory fix": 'Misty 的内存修复',
-  "Cutting a fog of war chess bot's memory from 7 GB to under 1 GB":
-    '把迷雾国际象棋机器人的内存从 7 GB 降到 1 GB 以下',
+  "Cutting a fog of war chess bot's memory to under 1 GB":
+    '把迷雾国际象棋机器人的内存降到 1 GB 以下',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
-    '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
+    '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。文中讲解每项修复的原理，以及 Misty 在 Shako 上从休眠中醒来有多快。',
   MEMORY: '内存',
   '7 GB TO UNDER 1 GB': '降到原来的七分之一以下',
   'A card reading Memory, 7 GB to under 1 GB': '卡片上写着：内存，降到原来的七分之一以下',
   'Engine developers and players curious how the fog bot is built':
     '引擎开发者，以及想了解迷雾机器人如何构建的棋手',
   'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
-    '我们的迷雾国际象棋机器人 Misty，在最吃内存的一盘测试对局中用了 7,017 MB 内存。经过 Fan Wang 的三项修复，它只用 937 MB，下出的着法完全相同。',
+    '我们的迷雾国际象棋机器人 Misty，在最吃内存的一盘测试对局中用了 7,017 MB 内存。经过 Fan Wang 的三项修复，它只用 937 MB，下出的着法完全相同。文中讲解每项修复的原理，以及 Misty 在 Shako 上从休眠中醒来有多快。',
   'When the list was full, most of that memory held nothing Misty needed. It was empty slots, repeated facts and padding, and positions about to be thrown away.':
     '清单满的时候，这些内存大部分存的都是 Misty 用不着的东西：空槽位、重复的信息和填充，以及马上就要被丢弃的局面。',
   'The cost is time: in the two games that filled the list, the slowest move got 8 to 14 seconds slower.':
@@ -8601,17 +8601,17 @@ const ZH_HANT: Record<string, string> = {
   'How Fan Wang cut our fog bot from 7 GB to under 1 GB':
     'Fan Wang 如何把我們的迷霧機器人從 7 GB 降到 1 GB 以下',
   "Misty's memory fix": 'Misty 的記憶體修復',
-  "Cutting a fog of war chess bot's memory from 7 GB to under 1 GB":
-    '把迷霧西洋棋機器人的記憶體從 7 GB 降到 1 GB 以下',
+  "Cutting a fog of war chess bot's memory to under 1 GB":
+    '把迷霧西洋棋機器人的記憶體降到 1 GB 以下',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
-    '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
+    '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。文中講解每項修復的原理，以及 Misty 在 Shako 上從休眠中醒來有多快。',
   MEMORY: '記憶體',
   '7 GB TO UNDER 1 GB': '降到原來的七分之一以下',
   'A card reading Memory, 7 GB to under 1 GB': '卡片上寫著：記憶體，降到原來的七分之一以下',
   'Engine developers and players curious how the fog bot is built':
     '引擎開發者，以及想了解迷霧機器人如何建構的棋手',
   'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
-    '我們的迷霧西洋棋機器人 Misty，在最吃記憶體的一盤測試對局中用了 7,017 MB 記憶體。經過 Fan Wang 的三項修復，它只用 937 MB，下出的走法完全相同。',
+    '我們的迷霧西洋棋機器人 Misty，在最吃記憶體的一盤測試對局中用了 7,017 MB 記憶體。經過 Fan Wang 的三項修復，它只用 937 MB，下出的走法完全相同。文中講解每項修復的原理，以及 Misty 在 Shako 上從休眠中醒來有多快。',
   'When the list was full, most of that memory held nothing Misty needed. It was empty slots, repeated facts and padding, and positions about to be thrown away.':
     '清單滿的時候，這些記憶體大部分存的都是 Misty 用不著的東西：空槽位、重複的資訊和填充，以及馬上就要被丟棄的局面。',
   'The cost is time: in the two games that filled the list, the slowest move got 8 to 14 seconds slower.':

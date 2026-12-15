@@ -46,7 +46,7 @@ export const mistyMemoryArticle: Article = {
   topic: 'engineering',
   title: 'How Fan Wang cut our fog bot from 7 GB to under 1 GB',
   cardTitle: "Misty's memory fix",
-  seoTitle: "Cutting a fog of war chess bot's memory from 7 GB to under 1 GB",
+  seoTitle: "Cutting a fog of war chess bot's memory to under 1 GB",
   summary:
     'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.',
   showSummaryOnPage: false,
