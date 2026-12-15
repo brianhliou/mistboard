@@ -371,6 +371,18 @@ function renderAnalysisLink(view: PlayerView | null): void {
   setReplayAnalysisHref(refs.actionSection, isLive() ? base : `${base}?ply=${ply}`);
 }
 
+// A seated player's handle and the opponent's after a game between two people,
+// for the "You lead Ana 13 : 9" subtitle (#1428). A guest or bot seat has no
+// handle, and the server refuses any pair it does not count.
+function resultRivalryPair(): { handle: string; other: string } | null {
+  if (liveState.roomMode !== 'pvp' && liveState.roomMode !== 'correspondence') return null;
+  if (!isColor(liveState.seat)) return null;
+  const opponent = liveState.seat === 'white' ? 'black' : 'white';
+  const handle = liveState.seatProfiles[liveState.seat]?.handle;
+  const other = liveState.seatProfiles[opponent]?.handle;
+  return handle && other && handle !== other ? { handle, other } : null;
+}
+
 // The result at the end of the move list (postgame-panel.ts); null clears it.
 function renderResult(view: PlayerView | null): void {
   const status = view?.status;
@@ -378,6 +390,7 @@ function renderResult(view: PlayerView | null): void {
     renderGameResult(refs.actionSection, {
       score: resultScore(status.winner === null ? null : status.winner === 'white' ? 0 : 1),
       summary: finishedStatusLine(status),
+      rivalry: resultRivalryPair(),
     });
   } else if (status?.type === 'aborted') {
     renderGameResult(refs.actionSection, { score: null, summary: t('live.statusGameAborted') });

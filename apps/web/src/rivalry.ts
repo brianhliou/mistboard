@@ -19,21 +19,23 @@ import { prependTitleBadge } from './player-titles.js';
 import { el, gameVariantLabel } from './profile-dom.js';
 import { buildProfileGameBoard } from './profile-game-board.js';
 import { timeClassLabel } from './profile-model.js';
+import {
+  type RivalryPlayer,
+  type RivalryScore,
+  type RivalryScoreOnly,
+  type RivalrySide,
+  rivalryHref,
+  rivalryPlayerName,
+} from './rivalry-link.js';
 import { tagShareUrl } from './share-link-tags.js';
 import { buildNav, buildNotice } from './site-shell.js';
 
-export type RivalrySide = 'a' | 'b';
+export { fetchRivalryScore, rivalryHref, rivalryViewerLine } from './rivalry-link.js';
+export type { RivalryPlayer, RivalryScore, RivalryScoreOnly, RivalrySide };
 export type RivalryOutcome = RivalrySide | 'draw';
 type Seat = 'white' | 'black';
 type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
 
-export type RivalryPlayer = {
-  handle: string;
-  displayName: string;
-  title: string | null;
-  flair: string | null;
-};
-export type RivalryScore = { a: number; b: number; draws: number; total: number };
 type Accuracy = { a: number; b: number };
 export type RivalryGame = {
   roomId: string;
@@ -108,12 +110,6 @@ export type Rivalry = {
   headline: RivalryHeadline | null;
 };
 
-/** The score alone, from `?view=score`: the profile line and game-end subtitle. */
-export type RivalryScoreOnly = Pick<
-  Rivalry,
-  'players' | 'viewerSide' | 'score' | 'firstGameAt' | 'lastGameAt'
->;
-
 /** Below this many games the page shows the score and list only. */
 export const RIVALRY_MIN_CARD_GAMES = 5;
 const GAMES_SHOWN = 12;
@@ -125,19 +121,12 @@ const OPENING_NAME: Readonly<Record<string, I18nKey>> = {
   'pawn-opening': 'profile.openingPawn',
 };
 
-export function rivalryHref(handle: string, other: string): string {
-  return `/@/${encodeURIComponent(handle)}/vs/${encodeURIComponent(other)}`;
-}
-
 /** "13 : 9": wins only; draws are said beside it. */
 export function rivalryScoreText(score: RivalryScore): string {
   return `${score.a} : ${score.b}`;
 }
 
-function nameOf(rivalry: Pick<Rivalry, 'players'>, side: RivalrySide): string {
-  const player = rivalry.players[side === 'a' ? 0 : 1];
-  return player.displayName || player.handle;
-}
+const nameOf = rivalryPlayerName;
 
 /** The headline sentence, in the viewer's own voice when they are one of the two. */
 export function rivalryHeadlineText(
@@ -195,27 +184,6 @@ export function rivalryHeadlineText(
   }
 }
 
-/** "You lead Ana 13 : 9", from the viewer's side: the profile line and the
- *  game-end subtitle. Null when the viewer is not one of the two or they have
- *  no counted game. */
-export function rivalryViewerLine(
-  rivalry: RivalryScoreOnly,
-  locale: Locale = currentLocale(),
-): string | null {
-  const side = rivalry.viewerSide;
-  if (!side || rivalry.score.total === 0) return null;
-  const other: RivalrySide = side === 'a' ? 'b' : 'a';
-  const own = rivalry.score[side];
-  const theirs = rivalry.score[other];
-  const key: I18nKey =
-    own > theirs
-      ? 'rivalry.viewerLead'
-      : own < theirs
-        ? 'rivalry.viewerTrail'
-        : 'rivalry.viewerLevel';
-  return t(key, { name: nameOf(rivalry, other), score: `${own} : ${theirs}` }, locale);
-}
-
 export async function fetchRivalry(handle: string, other: string): Promise<Rivalry | null> {
   const response = await fetch(
     `/api/users/${encodeURIComponent(handle)}/vs/${encodeURIComponent(other)}`,
@@ -224,23 +192,6 @@ export async function fetchRivalry(handle: string, other: string): Promise<Rival
   if (response.status === 404 || response.status === 400) return null;
   if (!response.ok) throw new Error(`rivalry ${response.status}`);
   return ((await response.json()) as { rivalry: Rivalry }).rivalry;
-}
-
-/** The score-only read; null on any failure, so a caller just leaves its line out. */
-export async function fetchRivalryScore(
-  handle: string,
-  other: string,
-): Promise<RivalryScoreOnly | null> {
-  try {
-    const response = await fetch(
-      `/api/users/${encodeURIComponent(handle)}/vs/${encodeURIComponent(other)}?view=score`,
-      { credentials: 'same-origin' },
-    );
-    if (!response.ok) return null;
-    return ((await response.json()) as { rivalry: RivalryScoreOnly }).rivalry;
-  } catch {
-    return null;
-  }
 }
 
 export async function mountRivalry(

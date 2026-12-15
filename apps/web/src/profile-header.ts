@@ -18,6 +18,12 @@ import {
 import { el, gameVariantLabel, profileIcon, variantMark } from './profile-dom.js';
 import type { ProfileRelation, UserProfile } from './profile-model.js';
 import { timeAgo } from './relative-time.js';
+import {
+  fetchRivalryScore,
+  type RivalryScoreOnly,
+  rivalryHref,
+  rivalryViewerLine,
+} from './rivalry-link.js';
 import type { UiIconName } from './ui-icon.js';
 import { variantMiniIdForRawVariant } from './variants.js';
 
@@ -118,6 +124,34 @@ export async function hydrateProfilePresence(
   dot.setAttribute('role', 'img');
   dot.setAttribute('aria-label', label);
   dot.title = label;
+}
+
+// A signed-in visitor on someone else's profile sees their record against that
+// player, linking to the rivalry page (#1389, #1428). It lands after the page
+// draws, in the strip, so nothing above it moves; any failure leaves no line.
+export async function hydrateProfileRivalry(
+  strip: HTMLElement,
+  profileHandle: string,
+  viewer: Promise<{ handle: string } | null>,
+  locale: Locale,
+  load: (handle: string, other: string) => Promise<RivalryScoreOnly | null> = fetchRivalryScore,
+): Promise<void> {
+  const me = await viewer.catch(() => null);
+  if (!me?.handle || me.handle.toLowerCase() === profileHandle.toLowerCase()) return;
+  const rivalry = await load(me.handle, profileHandle);
+  if (!rivalry?.viewerSide) return;
+  const line = el('p', 'pf-rivalry');
+  line.append(el('span', 'pf-rivalry-label', t('rivalry.viewerRecord', {}, locale)), ' ');
+  const record = rivalryViewerLine(rivalry, locale);
+  if (record) {
+    const link = el('a', 'pf-rivalry-link', record);
+    link.href = localizedHref(rivalryHref(me.handle, profileHandle), locale);
+    line.append(link);
+  } else {
+    line.append(el('span', 'pf-rivalry-none', t('rivalry.viewerNone', {}, locale)));
+  }
+  strip.classList.remove('pf-strip-empty');
+  strip.append(line);
 }
 
 export type ProfileActionHooks = {

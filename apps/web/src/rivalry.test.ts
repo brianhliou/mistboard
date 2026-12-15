@@ -1,11 +1,13 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hasAppTranslation, type I18nKey, loadAppI18nDomains, t } from './i18n/catalog.js';
 import { EN_COMMUNITY } from './i18n/catalogs/community.js';
+import { hydrateProfileRivalry } from './profile-header.js';
 import {
   buildRivalryPage,
   mountRivalry,
   type Rivalry,
   type RivalryGame,
+  type RivalryPlayer,
   rivalryChartPoints,
   rivalryHeadlineText,
   rivalryHref,
@@ -273,5 +275,80 @@ describe('mountRivalry', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/users/ana/vs/bo');
     expect(root.querySelector('.rivalry-score-line')?.textContent).toBe('1:1');
     expect(document.title).toContain('Ana vs Bo');
+  });
+});
+
+describe('hydrateProfileRivalry (#1389)', () => {
+  const score = (a: number, b: number, viewerSide: 'a' | 'b' | null) => ({
+    players: [
+      { handle: 'ana', displayName: 'Ana', title: null, flair: null },
+      { handle: 'bo', displayName: 'Bo', title: null, flair: null },
+    ] as [RivalryPlayer, RivalryPlayer],
+    viewerSide,
+    score: { a, b, draws: 1, total: a + b + 1 },
+    firstGameAt: null,
+    lastGameAt: null,
+  });
+
+  it("shows a signed-in visitor's record against the player, linking to their games", async () => {
+    const strip = document.createElement('div');
+    strip.className = 'pf-strip pf-strip-empty';
+    const calls: string[] = [];
+    await hydrateProfileRivalry(
+      strip,
+      'bo',
+      Promise.resolve({ handle: 'ana' }),
+      'en',
+      async (h, o) => {
+        calls.push(`${h}/${o}`);
+        return score(13, 9, 'a');
+      },
+    );
+    expect(calls).toEqual(['ana/bo']);
+    const line = strip.querySelector('.pf-rivalry');
+    expect(line?.querySelector('.pf-rivalry-label')?.textContent).toBe('Your record against them');
+    const link = line?.querySelector<HTMLAnchorElement>('.pf-rivalry-link');
+    expect(link?.textContent).toBe('You lead Bo 13 : 9');
+    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo');
+    expect(strip.classList.contains('pf-strip-empty')).toBe(false);
+  });
+
+  it('says they have not played yet when the score is empty', async () => {
+    const strip = document.createElement('div');
+    await hydrateProfileRivalry(
+      strip,
+      'bo',
+      Promise.resolve({ handle: 'ana' }),
+      'en',
+      async () => ({
+        ...score(0, 0, 'a'),
+        score: { a: 0, b: 0, draws: 0, total: 0 },
+      }),
+    );
+    expect(strip.querySelector('.pf-rivalry-none')?.textContent).toBe(
+      'You have not played each other yet',
+    );
+    expect(strip.querySelector('.pf-rivalry-link')).toBeNull();
+  });
+
+  it('adds nothing for a guest, the owner, a non-player or a failed read', async () => {
+    const loader = vi.fn(async () => score(1, 0, 'a'));
+    for (const viewer of [Promise.resolve(null), Promise.resolve({ handle: 'Bo' })]) {
+      const strip = document.createElement('div');
+      await hydrateProfileRivalry(strip, 'bo', viewer, 'en', loader);
+      expect(strip.childElementCount).toBe(0);
+    }
+    expect(loader).not.toHaveBeenCalled();
+    for (const read of [null, score(1, 0, null)]) {
+      const strip = document.createElement('div');
+      await hydrateProfileRivalry(
+        strip,
+        'bo',
+        Promise.resolve({ handle: 'ana' }),
+        'en',
+        async () => read,
+      );
+      expect(strip.childElementCount).toBe(0);
+    }
   });
 });

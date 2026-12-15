@@ -200,8 +200,12 @@ a.following-player-link:hover {
   display: none;
 }
 
-.following-unfollow {
+.following-unfollow,
+.following-menu-link {
   display: block;
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-decoration: none;
   width: 100%;
   font: inherit;
   font-size: 0.85rem;
@@ -214,6 +218,8 @@ a.following-player-link:hover {
   cursor: pointer;
 }
 
+.following-menu-link:hover,
+.following-menu-link:focus-visible,
 .following-unfollow:hover:not(:disabled) {
   background: var(--site-panel-soft, var(--site-border));
 }
@@ -221,6 +227,24 @@ a.following-player-link:hover {
 .following-unfollow:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The record and the games count open the rivalry page (#1428). */
+.following-rivalry-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.following-record-link {
+  display: inline-block;
+}
+
+.following-rivalry-link:hover .following-record-text,
+.following-rivalry-link:focus-visible .following-record-text,
+.following-games .following-rivalry-link:hover,
+.following-games .following-rivalry-link:focus-visible {
+  color: var(--site-link);
+  text-decoration: underline;
 }
 
 /* Online now and Your move: sections above the full list. */

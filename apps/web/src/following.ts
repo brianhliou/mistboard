@@ -37,8 +37,9 @@ import {
 } from './friends-nav.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
-import { currentLocale, type Locale } from './i18n/locale.js';
+import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import { prependTitleBadge } from './player-titles.js';
+import { rivalryHref } from './rivalry-link.js';
 import { buildLoadingState, buildNav, buildNotice, fetchCurrentUser } from './site-shell.js';
 import { attachUserCard, type UserCardLiveness } from './user-card.js';
 
@@ -189,10 +190,10 @@ export async function mountFollowing(root: HTMLElement): Promise<void> {
     return;
   }
   if (tab === 'recent') {
-    renderRecent(body, data.recentOpponents, locale);
+    renderRecent(body, data.recentOpponents, locale, user.handle);
     return;
   }
-  renderFollowing(body, sub, data, online ?? [], locale);
+  renderFollowing(body, sub, data, online ?? [], locale, user.handle);
 }
 
 function loadingKey(tab: FriendsTab) {
@@ -212,6 +213,7 @@ function renderFollowing(
   data: FriendsData,
   online: readonly OnlineFriend[],
   locale: Locale,
+  viewer: string,
 ): void {
   let total = data.total;
   const updateCount = () => {
@@ -266,7 +268,7 @@ function renderFollowing(
 
   for (const entry of sortByLastActive(data.following)) {
     const friend = onlineByHandle.get(entry.handle.toLowerCase()) ?? null;
-    tbody.append(buildRow(entry, friend, locale, onUnfollowed));
+    tbody.append(buildRow(entry, friend, locale, onUnfollowed, viewer));
   }
 
   search.addEventListener('input', () => {
@@ -411,7 +413,12 @@ function buildTabs(active: FriendsTab, locale: Locale): HTMLElement {
   return nav;
 }
 
-function renderRecent(body: HTMLElement, opponents: RecentOpponent[], locale: Locale): void {
+function renderRecent(
+  body: HTMLElement,
+  opponents: RecentOpponent[],
+  locale: Locale,
+  viewer: string,
+): void {
   if (opponents.length === 0) {
     body.replaceChildren(emptyNote(t('following.recentEmpty', {}, locale)));
     return;
@@ -448,7 +455,13 @@ function renderRecent(body: HTMLElement, opponents: RecentOpponent[], locale: Lo
     playerCell.append(player);
     const gamesCell = document.createElement('td');
     gamesCell.className = 'following-games';
-    gamesCell.textContent = String(opponent.games);
+    // The count opens the rivalry page (#1428).
+    const gamesLink = document.createElement('a');
+    gamesLink.className = 'following-rivalry-link';
+    gamesLink.href = localizedHref(rivalryHref(viewer, opponent.handle), locale);
+    gamesLink.textContent = String(opponent.games);
+    gamesLink.title = t('rivalry.link', {}, locale);
+    gamesCell.append(gamesLink);
     const lastGameCell = document.createElement('td');
     lastGameCell.className = 'following-last-game';
     lastGameCell.textContent = formatAgo(opponent.lastGameAt, locale) ?? '–';
@@ -570,7 +583,11 @@ function buildHead(locale: Locale): HTMLTableSectionElement {
   return thead;
 }
 
-function buildRecordCell(record: FriendRecord | null, locale: Locale): HTMLTableCellElement {
+function buildRecordCell(
+  record: FriendRecord | null,
+  locale: Locale,
+  href: string,
+): HTMLTableCellElement {
   const cell = document.createElement('td');
   cell.className = 'following-record';
   const played = record ? record.wins + record.draws + record.losses : 0;
@@ -595,8 +612,13 @@ function buildRecordCell(record: FriendRecord | null, locale: Locale): HTMLTable
     segment.style.flexGrow = String(count);
     bar.append(segment);
   }
-  cell.title = t('following.recordTitle', record, locale);
-  cell.append(text, bar);
+  // The record opens the rivalry page (#1428).
+  const link = document.createElement('a');
+  link.className = 'following-record-link following-rivalry-link';
+  link.href = href;
+  link.title = t('following.recordTitle', record, locale);
+  link.append(text, bar);
+  cell.append(link);
   return cell;
 }
 
@@ -605,7 +627,9 @@ function buildRow(
   online: OnlineFriend | null,
   locale: Locale,
   onUnfollowed: (row: HTMLTableRowElement) => void,
+  viewer: string,
 ): HTMLTableRowElement {
+  const rivalry = localizedHref(rivalryHref(viewer, entry.handle), locale);
   const row = document.createElement('tr');
   row.className = 'following-row';
   row.dataset.handle = entry.handle;
@@ -654,11 +678,11 @@ function buildRow(
 
   const moreCell = document.createElement('td');
   moreCell.className = 'following-more-cell';
-  moreCell.append(buildMoreMenu(entry, row, locale, onUnfollowed));
+  moreCell.append(buildMoreMenu(entry, row, locale, onUnfollowed, rivalry));
 
   row.append(
     playerCell,
-    buildRecordCell(entry.record, locale),
+    buildRecordCell(entry.record, locale, rivalry),
     lastGameCell,
     lastSeenCell,
     actionCell,
@@ -667,12 +691,13 @@ function buildRow(
   return row;
 }
 
-// "···": the row's quieter actions. Today only Unfollow.
+// "···": the row's quieter actions: the games together, and Unfollow.
 function buildMoreMenu(
   entry: FollowingEntry,
   row: HTMLTableRowElement,
   locale: Locale,
   onUnfollowed: (row: HTMLTableRowElement) => void,
+  rivalryLink: string,
 ): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'following-more';
@@ -705,7 +730,12 @@ function buildMoreMenu(
         unfollow.disabled = false;
       });
   });
-  menu.append(unfollow);
+  const together = document.createElement('a');
+  together.className = 'following-menu-link';
+  together.setAttribute('role', 'menuitem');
+  together.href = rivalryLink;
+  together.textContent = t('rivalry.link', {}, locale);
+  menu.append(together, unfollow);
 
   toggle.addEventListener('click', (event) => {
     event.stopPropagation();
