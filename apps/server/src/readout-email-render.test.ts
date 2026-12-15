@@ -261,3 +261,51 @@ test('the weekly email shows opponent, PvP time control and PvP concentration, a
   assert.doesNotMatch(old.text, /Opponent and time control|PvP concentration/);
   assert.doesNotMatch(old.html, /Opponent and time control/);
 });
+
+test('the weekly email and the page summary carry the reach lines, and an old snapshot carries none', () => {
+  const value = report();
+  value.product = {
+    ...value.product!,
+    reach: {
+      gamesWithoutTopFive: 1_957,
+      previousGamesWithoutTopFive: 1_746,
+      newPlayers: 343,
+      previousNewPlayers: 296,
+      newPlayersReturned: 24,
+      earlierNewPlayers: 360,
+      earlierNewPlayersReturned: 21,
+    },
+  };
+  const lines = [
+    'Games without the five busiest players: 1,957 (was 1,746)',
+    'New players: 343 (was 296)',
+    'New players who came back the next week: 24 of 296 (8%); the week before 21 of 360 (6%)',
+  ];
+  assert.deepEqual(buildReadoutSummary(value).reach, lines);
+  const rendered = renderReadoutEmail(value);
+  for (const line of lines) {
+    assert.ok(rendered.text.includes(line), line);
+    assert.ok(rendered.html.includes(escapeHtml(line)), line);
+  }
+  // The main numbers come before the actions.
+  assert.ok(rendered.text.indexOf(lines[0]!) < rendered.text.indexOf('What needs attention'));
+  for (const body of [rendered.text, rendered.html]) {
+    assert.match(body, /is the cohort figure/);
+    assert.match(
+      body,
+      /The \/stats page counts Pacific-time weeks and only public variants, so its weekly number differs from this one\./,
+    );
+    assert.doesNotMatch(body, /not a cohort-retention rate/);
+  }
+
+  // A snapshot stored before the reach figures: no lines, no cohort sentence.
+  const old = report();
+  delete old.product!.reach;
+  const stored = JSON.parse(JSON.stringify(old)) as typeof old;
+  assert.deepEqual(buildReadoutSummary(stored).reach, []);
+  const oldRendered = renderReadoutEmail(stored);
+  for (const body of [oldRendered.text, oldRendered.html]) {
+    assert.doesNotMatch(body, /five busiest|New players|cohort figure|undefined|NaN/);
+    assert.match(body, /\/stats page counts Pacific-time weeks/);
+  }
+});

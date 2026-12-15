@@ -21,6 +21,7 @@ import {
   renderKatagoJungle,
   renderMistboardReadoutMarkdown,
   renderPlay,
+  renderReachLines,
   renderTrend,
   weeklyPeriodEnd,
 } from './mistboard-readout.js';
@@ -591,6 +592,47 @@ test('a week that doubled on one player is not a surge to chase', () => {
     factsWithProduct({ completedGames: 156, previousCompletedGames: 69, humanPlayers: 36 }),
   );
   assert.equal(unknown.actions[0]?.code, 'product-activity-surged');
+});
+
+test('the reach lines render beside the busiest player, and an old snapshot renders none', () => {
+  const report = reportWith(
+    factsWithProduct({
+      completedGames: 2_400,
+      previousCompletedGames: 2_100,
+      topPlayerGames: 200,
+      reach: {
+        gamesWithoutTopFive: 1_957,
+        previousGamesWithoutTopFive: 1_746,
+        newPlayers: 343,
+        previousNewPlayers: 296,
+        newPlayersReturned: 24,
+        earlierNewPlayers: 360,
+        earlierNewPlayersReturned: 21,
+      },
+    }),
+  );
+  const markdown = renderMistboardReadoutMarkdown(report);
+  assert.match(
+    markdown,
+    /- Busiest player: 200 of the 2400 completed games \(8%\)\n- Games without the five busiest players: 1,957 \(was 1,746\)\n- New players: 343 \(was 296\)\n- New players who came back the next week: 24 of 296 \(8%\); the week before 21 of 360 \(6%\)\n/,
+  );
+  // An empty cohort reads as a count, never a divided-by-zero percentage.
+  const empty = renderReachLines({
+    gamesWithoutTopFive: 0,
+    previousGamesWithoutTopFive: 0,
+    newPlayers: 0,
+    previousNewPlayers: 0,
+    newPlayersReturned: 0,
+    earlierNewPlayers: 0,
+    earlierNewPlayersReturned: 0,
+  });
+  assert.equal(empty[2], 'New players who came back the next week: 0 of 0; the week before 0 of 0');
+
+  const legacy = JSON.parse(JSON.stringify(report)) as typeof report;
+  delete legacy.product!.reach;
+  const legacyMarkdown = renderMistboardReadoutMarkdown(legacy);
+  assert.doesNotMatch(legacyMarkdown, /five busiest|New players|undefined|NaN/);
+  assert.match(legacyMarkdown, /Busiest player: 200 of the 2400/);
 });
 
 test('a high abort share fires on the crossing, once', () => {
@@ -1368,10 +1410,10 @@ test('a bot loss on time alerts in the first readout that holds it, once per gam
   assert.equal(day1.verdict, 'action');
   assert.equal(day1.actions.length, 1);
   assert.equal(day1.actions[0]?.code, 'bot-time-losses');
-  assert.equal(day1.actions[0]?.ownerIssue, 1061);
+  assert.equal(day1.actions[0]?.ownerIssue, null);
   assert.match(
     day1.actions[0]!.text,
-    /^xiangqi: the bot lost 1 new game on time \(1 in the last 7 days, expected 0\): room_a\./,
+    /^Bots lost 1 new game on time \(xiangqi 1; 1 in the last 7 days, expected 0\): room_a\./,
   );
 
   // Still in the rolling window the next day: already reported, quiet.
@@ -1392,10 +1434,10 @@ test('a bot loss on time alerts in the first readout that holds it, once per gam
   assert.match(day4.actions[0]!.text, /: room_b\./);
   const day5 = reportWith(botFacts(botVariant('xiangqi', ['room_b', 'room_c'])), day4);
   assert.equal(day5.actions.length, 1);
-  assert.match(day5.actions[0]!.text, /lost 1 new game on time \(2 in the last 7 days/);
+  assert.match(day5.actions[0]!.text, /lost 1 new game on time \(xiangqi 1; 2 in the last 7 days/);
   assert.notEqual(day5.alertKey, day4.alertKey);
 
-  // Two variants losing on the same day are two lines.
+  // Only the variant with a new loss is named.
   const both = reportWith(
     botFacts(botVariant('xiangqi', ['room_b', 'room_c']), botVariant('duck-xiangqi', ['room_d'])),
     day5,
@@ -1404,6 +1446,37 @@ test('a bot loss on time alerts in the first readout that holds it, once per gam
     both.actions.map((action) => action.dedupeKey),
     ['bot-time-losses:duck-xiangqi:room_d'],
   );
+});
+
+test('new bot losses on time in several variants are one action with no owner issue', () => {
+  const quiet = reportWith(botFacts(botVariant('xiangqi', [])));
+  const many = reportWith(
+    botFacts(
+      botVariant('xiangqi', ['room_x']),
+      botVariant('go', ['room_g']),
+      botVariant('chinese-checkers', ['room_c']),
+    ),
+    quiet,
+  );
+  assert.equal(many.actions.length, 1);
+  const action = many.actions[0]!;
+  assert.equal(action.code, 'bot-time-losses');
+  assert.equal(action.ownerIssue, null);
+  assert.equal(
+    action.dedupeKey,
+    'bot-time-losses:chinese-checkers:room_c,go:room_g,xiangqi:room_x',
+  );
+  assert.match(
+    action.text,
+    /^Bots lost 3 new games on time \(chinese-checkers 1, go 1, xiangqi 1; 3 in the last 7 days, expected 0\): room_c, room_g, room_x\. Read those games'/,
+  );
+  // More than three new games: three room ids, then an ellipsis.
+  const more = reportWith(
+    botFacts(botVariant('xiangqi', ['room_x', 'room_y']), botVariant('go', ['room_g', 'room_h'])),
+    quiet,
+  );
+  assert.equal(more.actions.length, 1);
+  assert.match(more.actions[0]!.text, /: room_g, room_h, room_x, \.\.\.\. Read/);
 });
 
 test('a bot timing collector failure is unknown and the losses it hid are told after', () => {

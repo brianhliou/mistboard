@@ -134,11 +134,15 @@
   align-items: center;
   min-height: 44px;
 }
-.readouts-admin-context {
+.readouts-admin-context,
+.readouts-admin-reach {
   padding-left: 20px;
 }
 .readouts-admin-context li {
   margin: 10px 0;
+}
+.readouts-admin-reach li {
+  margin: 6px 0;
 }
 .readouts-admin-footer {
   display: flex;
