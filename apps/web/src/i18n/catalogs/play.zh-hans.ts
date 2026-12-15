@@ -223,6 +223,12 @@ export const ZH_HANS_PLAY = {
   'live.waitingFirstMoveAbortingInTime': '等待第一步，{time} 后中止',
   'live.opponentLeftWinIn': '对手已离开，{seconds} 秒后你获胜',
   'live.resignTitle': '这盘棋要认输吗？',
+  'live.xiangqiRepwarn.checkTitle': '要因长将判负吗？',
+  'live.xiangqiRepwarn.chaseTitle': '要因长捉判负吗？',
+  'live.xiangqiRepwarn.checkBody': '这步棋使局面第三次重复。你在这一循环中每步都在将军，因此判负。',
+  'live.xiangqiRepwarn.chaseBody':
+    '这步棋使局面第三次重复。你在这一循环中每步都在捉同一个子，因此判负。',
+  'live.xiangqiRepwarn.playMove': '仍然走棋',
   'live.resignBody': '你的对手将获胜。此操作无法撤销。',
   'live.abortTitle': '要中止这盘棋吗？',
   'live.abortBody': '本局将无结果结束，双方都不受影响。',

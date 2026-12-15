@@ -223,6 +223,12 @@ export const ZH_HANT_PLAY = {
   'live.waitingFirstMoveAbortingInTime': '等待第一步，{time} 後中止',
   'live.opponentLeftWinIn': '對手已離開，{seconds} 秒後你獲勝',
   'live.resignTitle': '這盤棋要認輸嗎？',
+  'live.xiangqiRepwarn.checkTitle': '要因長將判負嗎？',
+  'live.xiangqiRepwarn.chaseTitle': '要因長捉判負嗎？',
+  'live.xiangqiRepwarn.checkBody': '這步棋使局面第三次重複。你在這一循環中每步都在將軍，因此判負。',
+  'live.xiangqiRepwarn.chaseBody':
+    '這步棋使局面第三次重複。你在這一循環中每步都在捉同一個子，因此判負。',
+  'live.xiangqiRepwarn.playMove': '仍然走棋',
   'live.resignBody': '你的對手將獲勝。此操作無法復原。',
   'live.abortTitle': '要中止這盤棋嗎？',
   'live.abortBody': '本局將無結果結束，雙方都不受影響。',

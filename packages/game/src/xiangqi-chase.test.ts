@@ -175,12 +175,21 @@ describe('stored mistboard.com repetition games', () => {
 
   it('under wxf-v1, keeps every perpetual check loss and changes only the chases', () => {
     for (const g of STORED) {
-      if (g.roomId === 'xq_3ac18e2c-a36d-4124-a32a-437129dfd437') continue; // open: see the report
       assert.equal(
         verdict(replayStored(g, true)),
         WXF_FLIPS[g.roomId] ?? storedVerdict(g),
         g.roomId,
       );
     }
+    assert.equal(Object.keys(WXF_FLIPS).length, 5);
+  });
+
+  it('never counts a move made out of check as a chase (xq_3ac18e2c is a draw)', () => {
+    // A black chariot blocks a cannon check and so attacks the checking cannon.
+    // Decided 2026-12-15: the block answers the check and is not a chase.
+    const g = STORED.find((x) => x.roomId === 'xq_3ac18e2c-a36d-4124-a32a-437129dfd437');
+    assert.ok(g);
+    assert.equal(verdict(replayStored(g, true)), 'repetition');
+    assert.equal(verdict(replayStored(g, false)), 'repetition');
   });
 });

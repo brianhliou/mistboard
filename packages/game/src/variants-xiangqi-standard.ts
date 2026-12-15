@@ -426,9 +426,17 @@ export function xiangqiRepetitionLoss(
   for (let i = window.start; i < window.end; i++) {
     const ply = plies[i]!;
     const next = xiangqiChaseNext(position, boards[i + 1]!, moves[i]!);
-    const chased = ply.gaveCheck
-      ? new Set<string>()
-      : xiangqiNewChaseTargets(position, next, ply.mover);
+    // A move made while in check answers the check and is never a chase, even
+    // when the piece that blocks or steps away also attacks a piece, such as a
+    // chariot that blocks a cannon check and so attacks the cannon (stored game
+    // xq_3ac18e2c). WXF leaves this case to the arbiter; Fairy-Stockfish would
+    // call it a chase, Pikafish keeps it a draw, and Mistboard follows the draw
+    // (decided 2026-12-15).
+    const answeredCheck = i > 0 && plies[i - 1]!.gaveCheck;
+    const chased =
+      ply.gaveCheck || answeredCheck
+        ? new Set<string>()
+        : xiangqiNewChaseTargets(position, next, ply.mover);
     const prior = common[ply.mover];
     common[ply.mover] = prior ? new Set([...prior].filter((id) => chased.has(id))) : chased;
     position = next;
