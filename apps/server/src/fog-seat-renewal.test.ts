@@ -12,6 +12,7 @@ import {
   InternalEngineClientError,
   requestInternalEngineReservation,
 } from './internal-engine-client.js';
+import { logger } from './obs.js';
 import {
   type LiveEngineReservationHolder,
   type LiveEngineReservationSet,
@@ -134,8 +135,16 @@ test('a seat nobody is playing for expires after 10 minutes', async (t) => {
       // Still held inside the TTL.
       await assert.rejects(requestInternalEngineReservation(SEAT), isFull);
     }
+    const logged: Record<string, unknown>[] = [];
+    t.mock.method(logger, 'info', (fields: Record<string, unknown>) => logged.push(fields));
     t.mock.timers.setTime(START + 10 * MINUTE);
     await requestInternalEngineReservation(SEAT);
+    // The lapse is logged, so prod shows abandoned games freeing their seats (#1431).
+    const expired = logged.filter((f) => f.kind === 'live_engine_reservation_expired');
+    assert.equal(expired.length, 1);
+    assert.equal(expired[0].reservation_id, reservationId);
+    assert.equal(expired[0].idle_ms, 10 * MINUTE);
+    assert.equal(expired[0].active_seats, 0);
   });
 });
 

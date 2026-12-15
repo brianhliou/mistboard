@@ -713,10 +713,26 @@ class EngineReservationStore {
     return this.reservations.size;
   }
 
+  /** Free seats whose TTL ran out. Pruning is lazy, so the log line comes at the
+   * next reserve, renew or count after the lapse; `idle_ms` says how long the
+   * seat went untouched (#1431: an abandoned game's seat shows up here). */
   pruneExpired(): void {
     const now = Date.now();
     for (const [id, reservation] of this.reservations) {
-      if (reservation.expiresAt <= now) this.reservations.delete(id);
+      if (reservation.expiresAt > now) continue;
+      this.reservations.delete(id);
+      logger.info(
+        {
+          kind: 'live_engine_reservation_expired',
+          engine_id: reservation.engineId,
+          color: reservation.color,
+          reservation_id: id,
+          idle_ms: now - reservation.lastSeenAt,
+          active_seats: this.reservations.size,
+          max_seats: this.maxSeats,
+        },
+        'live engine reservation expired',
+      );
     }
   }
 }

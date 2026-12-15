@@ -10,7 +10,7 @@ import { currentAccountUser } from './../account-session.js';
 import { BANQI_PLAYABLE_ENGINES, banqiEngineAvailable } from '../banqi-engine.js';
 import { isBotSpecPlayable, parsePublicBotId } from './../bot-profile-policy.js';
 import { playableLiveEngines } from './../engine-registry.js';
-import { reportEngineReservationFailure } from './../engine-reservation-refusal.js';
+import { reportEngineReservationFailure } from '../engine-reservation-refusal.js';
 import { isFairPlayMarked } from '../fair-play.js';
 import { ratedEnabled } from './../feature-flags.js';
 import { isFFQBanqiRequest } from './../ffq-banqi-access.js';
