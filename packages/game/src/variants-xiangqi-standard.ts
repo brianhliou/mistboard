@@ -17,11 +17,12 @@
 //     is exactly how elephantops's outcome()/isStalemate() score it: both
 //     checkmate and stalemate return { winner: opposite(sideToMove) }.
 //   - 3-fold repetition / no-progress clock → draw, EXCEPT when the repetition
-//     was manufactured by one side's perpetual check: see
-//     xiangqiPerpetualCheckLoser below. The tenant reclassifies those as a loss
-//     for the checking side ('chasing'), which is what every real xiangqi
-//     ruleset (AXF/WXF/CXA) does. This kernel keeps returning 'repetition' so it
-//     stays a pure sync function; the override lives in the tenant.
+//     was manufactured by one side's perpetual check (and, in rooms stamped
+//     'wxf-v1', one side's perpetual chase): see xiangqiRepetitionLoss below.
+//     applyStandardXiangqiMove keeps returning 'repetition' so it stays a pure
+//     function of the position counts; applyStandardXiangqiRuledMove, which the
+//     room and the bots' guard use, reclassifies it as a loss for the checking
+//     side ('chasing') or the chasing side ('perpetual-chase').
 
 import type { Square as EoSquare } from 'elephantops';
 import { makeSquare as eoMakeSquare, parseSquare as eoParseSquare } from 'elephantops/util';
@@ -40,12 +41,34 @@ import {
   type XiangqiMove,
   type XiangqiSquare,
 } from './variants-xiangqi.js';
+import { xiangqiChaseNext, xiangqiChaseStart, xiangqiNewChaseTargets } from './xiangqi-chase.js';
 
 // The stamp belongs only to standard xiangqi. The shared/Fog state and its
 // constructor retain their original semantics. Missing or unknown stamps are
 // legacy rules, including for stored puzzles and older client payloads.
-export type StandardXiangqiGameState = XiangqiGameState & { progressClockLimit?: number };
+export type StandardXiangqiGameState = XiangqiGameState & {
+  progressClockLimit?: number;
+  adjudicationRule?: StandardXiangqiAdjudicationRule;
+};
 export const DEFAULT_STANDARD_PROGRESS_CLOCK_LIMIT = 120;
+
+// The repetition rule a room was created under. 'wxf-v1' (from 2026-12-15):
+// a sole perpetual checker loses, then a sole perpetual chaser loses (WXF
+// rules, xiangqi-chase.ts). Unstamped rooms keep the earlier rule, where only
+// a perpetual check loses, so a finished game always replays to its result.
+export const STANDARD_XIANGQI_WXF_RULE = 'wxf-v1';
+export type StandardXiangqiAdjudicationRule = typeof STANDARD_XIANGQI_WXF_RULE;
+
+export function standardXiangqiAdjudicationRule(
+  value: unknown,
+): StandardXiangqiAdjudicationRule | null {
+  return typeof value === 'object' &&
+    value !== null &&
+    'adjudicationRule' in value &&
+    value.adjudicationRule === STANDARD_XIANGQI_WXF_RULE
+    ? STANDARD_XIANGQI_WXF_RULE
+    : null;
+}
 
 export function standardXiangqiProgressClockLimit(value: unknown): 60 | 120 {
   return typeof value === 'object' &&
@@ -69,9 +92,11 @@ export function createStandardXiangqiStateFromSetup(
   id: string,
   setup?: unknown,
 ): StandardXiangqiGameState {
+  const rule = standardXiangqiAdjudicationRule(setup);
   return {
     ...createInitialXiangqiState(id),
     progressClockLimit: standardXiangqiProgressClockLimit(setup),
+    ...(rule ? { adjudicationRule: rule } : {}),
   };
 }
 
@@ -90,6 +115,7 @@ export type StandardXiangqiPlayerView = {
   moveNumber: number;
   lastMove?: XiangqiMove;
   progressClockLimit?: number;
+  adjudicationRule?: StandardXiangqiAdjudicationRule;
 };
 
 // ── elephantops boundary (CHECKED path) ─────────────────────────────────────
@@ -290,12 +316,9 @@ export function isStandardXiangqiGeneralInCheck(
 // Mutual perpetual check and check-free repetitions stay draws, matching the
 // published rules. Returns the losing colour, or null to keep the draw.
 //
-// Deliberate scope limit, mirroring the Fortress kernel
-// (fortressXiangqiPerpetualCheckLoser): this is the deterministic, pure-kernel
-// subset. Perpetual material *chase* (non-check harassment, which needs "is this
-// piece genuinely chased, net of protection and trades") is NOT covered, and
-// neither is the checker-versus-chaser tiebreak that depends on it. Those need a
-// chase classifier; until one exists a perpetual chase still draws.
+// This is the whole rule for rooms created before the WXF chase rule (no
+// 'wxf-v1' stamp), and the first step of xiangqiRepetitionLoss for stamped
+// rooms, which then also judges perpetual chase.
 export function xiangqiPerpetualCheckLoser(
   moves: readonly XiangqiMove[],
   initialState: XiangqiGameState = createInitialXiangqiState('adjudicate'),
@@ -331,17 +354,12 @@ export type XiangqiRepetitionPly = { mover: XiangqiColor; gaveCheck: boolean; ke
 export function perpetualCheckLoserOfPlies(
   plies: readonly XiangqiRepetitionPly[],
 ): XiangqiColor | null {
-  if (plies.length === 0) return null;
-  const repeatedKey = plies[plies.length - 1]!.key;
-  const occurrences = plies.flatMap((ply, i) => (ply.key === repeatedKey ? [i] : []));
-  if (occurrences.length < 2) return null;
   // Judge every move from the first of the three occurrences through the last,
   // as Pikafish and Fairy-Stockfish do: a side loses only if it checked on all
-  // of its moves across the whole repetition, not just the final lap. When the
-  // first occurrence is the starting position it is not in plies, so the
-  // window then runs from the first ply.
-  const start = occurrences.length >= 3 ? occurrences.at(-3)! + 1 : 0;
-  const cycle = plies.slice(start, occurrences.at(-1)! + 1);
+  // of its moves across the whole repetition, not just the final lap.
+  const window = repetitionWindow(plies);
+  if (!window) return null;
+  const cycle = plies.slice(window.start, window.end);
   const perpetualBy = (color: XiangqiColor): boolean => {
     const own = cycle.filter((ply) => ply.mover === color);
     return own.length > 0 && own.every((ply) => ply.gaveCheck);
@@ -351,6 +369,122 @@ export function perpetualCheckLoserOfPlies(
   if (redPerpetual && !blackPerpetual) return 'red';
   if (blackPerpetual && !redPerpetual) return 'black';
   return null;
+}
+
+// ── WXF repetition judgment (perpetual check, then perpetual chase) ────────
+
+export type XiangqiRepetitionLoss = {
+  loser: XiangqiColor;
+  /** 'chasing' is the stored reason for a perpetual check loss (kept from the
+   *  first rule); 'perpetual-chase' is a perpetual chase loss. */
+  reason: 'chasing' | 'perpetual-chase';
+};
+
+/**
+ * Judge a three-fold repetition. Perpetual check first: a sole perpetual
+ * checker loses and mutual perpetual check draws. Then, under 'wxf-v1' only, a
+ * sole perpetual chaser loses (xiangqi-chase.ts); both or neither draws. A move
+ * that gives check never counts as a chase, so a side that alternates check and
+ * chase is not a perpetual chaser (WXF 20.2). Returns null to keep the draw.
+ */
+export function xiangqiRepetitionLoss(
+  moves: readonly XiangqiMove[],
+  initialState: XiangqiGameState,
+  rule: StandardXiangqiAdjudicationRule | null,
+): XiangqiRepetitionLoss | null {
+  let state = initialState;
+  const plies: XiangqiRepetitionPly[] = [];
+  const boards: XiangqiBoard[] = [state.board];
+  for (const move of moves) {
+    if (state.status.type !== 'playing') break;
+    const mover = state.status.turn;
+    if (!isStandardXiangqiLegalMove(state, move)) return null; // desync: do not adjudicate
+    state = applyStandardXiangqiMove(state, move);
+    const opponent: XiangqiColor = mover === 'red' ? 'black' : 'red';
+    const gaveCheck = isStandardXiangqiGeneralInCheckOnBoard(state.board, opponent, state);
+    const key = positionRepetitionKey({ ...state, status: { type: 'playing', turn: opponent } });
+    plies.push({ mover, gaveCheck, key });
+    boards.push(state.board);
+  }
+  const window = repetitionWindow(plies);
+  if (!window) return null;
+  const cycle = plies.slice(window.start, window.end);
+  const perpetualCheck = (color: XiangqiColor): boolean => {
+    const own = cycle.filter((ply) => ply.mover === color);
+    return own.length > 0 && own.every((ply) => ply.gaveCheck);
+  };
+  const redChecks = perpetualCheck('red');
+  const blackChecks = perpetualCheck('black');
+  if (redChecks || blackChecks) {
+    if (redChecks && blackChecks) return null;
+    return { loser: redChecks ? 'red' : 'black', reason: 'chasing' };
+  }
+  if (rule !== STANDARD_XIANGQI_WXF_RULE) return null;
+
+  let position = xiangqiChaseStart(boards[window.start]!);
+  const common: Partial<Record<XiangqiColor, Set<string>>> = {};
+  for (let i = window.start; i < window.end; i++) {
+    const ply = plies[i]!;
+    const next = xiangqiChaseNext(position, boards[i + 1]!, moves[i]!);
+    const chased = ply.gaveCheck
+      ? new Set<string>()
+      : xiangqiNewChaseTargets(position, next, ply.mover);
+    const prior = common[ply.mover];
+    common[ply.mover] = prior ? new Set([...prior].filter((id) => chased.has(id))) : chased;
+    position = next;
+  }
+  const redChases = (common.red?.size ?? 0) > 0;
+  const blackChases = (common.black?.size ?? 0) > 0;
+  if (redChases === blackChases) return null;
+  return { loser: redChases ? 'red' : 'black', reason: 'perpetual-chase' };
+}
+
+/** The plies of the repetition that ended the line, as [start, end) indexes:
+ *  from the move after the first of the three occurrences through the move
+ *  that made the last. When the first occurrence is the starting position it
+ *  is not a ply, so the window then starts at 0. */
+function repetitionWindow(
+  plies: readonly XiangqiRepetitionPly[],
+): { start: number; end: number } | null {
+  if (plies.length === 0) return null;
+  const repeatedKey = plies[plies.length - 1]!.key;
+  const occurrences = plies.flatMap((ply, i) => (ply.key === repeatedKey ? [i] : []));
+  if (occurrences.length < 2) return null;
+  return {
+    start: occurrences.length >= 3 ? occurrences.at(-3)! + 1 : 0,
+    end: occurrences.at(-1)! + 1,
+  };
+}
+
+/**
+ * applyStandardXiangqiMove plus the repetition ruling: a three-fold repetition
+ * that one side forced by perpetual check (every room) or perpetual chase
+ * (rooms stamped 'wxf-v1') is a loss for that side instead of a draw. The room
+ * and the bots' move guard both use this, so a bot is judged by the same rule.
+ * `initialState` is where `state.moveLog` starts; it defaults to the standard
+ * opening position carrying the state's own stamp.
+ */
+export function applyStandardXiangqiRuledMove(
+  state: StandardXiangqiGameState,
+  move: XiangqiMove,
+  initialState: XiangqiGameState = createStandardXiangqiStateFromSetup(state.id, state),
+): StandardXiangqiGameState {
+  const next = applyStandardXiangqiMove(state, move);
+  if (next.status.type !== 'finished' || next.status.reason !== 'repetition') return next;
+  const loss = xiangqiRepetitionLoss(
+    next.moveLog ?? [],
+    initialState,
+    standardXiangqiAdjudicationRule(state),
+  );
+  if (!loss) return next;
+  return {
+    ...next,
+    status: {
+      type: 'finished',
+      winner: loss.loser === 'red' ? 'black' : 'red',
+      reason: loss.reason,
+    },
+  };
 }
 
 // Check detection against a board that may already belong to a finished state
@@ -415,5 +549,8 @@ export function getStandardXiangqiPlayerView(
     moveNumber: state.moveNumber,
     lastMove: state.lastMove,
     progressClockLimit: standardXiangqiProgressClockLimit(state),
+    ...(standardXiangqiAdjudicationRule(state)
+      ? { adjudicationRule: STANDARD_XIANGQI_WXF_RULE }
+      : {}),
   };
 }

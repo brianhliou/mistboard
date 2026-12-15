@@ -85,6 +85,7 @@ export * from './variants-three-kingdoms-banqi.js';
 export * from './variants-xiangqi.js';
 export * from './variants-xiangqi-standard.js';
 export * from './xiangqi-broadcast.js';
+export * from './xiangqi-chase.js';
 export * from './xiangqi-endgame-corpus.js';
 export * from './xiangqi-endgame-hub.js';
 export * from './xiangqi-endgame-hub-checks.js';

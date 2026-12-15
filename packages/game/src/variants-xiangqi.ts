@@ -108,6 +108,9 @@ export type XiangqiGameEndReason =
   // move of the cycle. Xiangqi scores it as a LOSS for the checker, not a draw.
   // Standard play only — the FoW kernel does not adjudicate it.
   | 'chasing'
+  // Perpetual chase (standard play, rooms stamped 'wxf-v1'): a repetition one
+  // side manufactured by threatening the same piece on every move of the cycle.
+  | 'perpetual-chase'
   | 'progress-clock';
 
 /**
