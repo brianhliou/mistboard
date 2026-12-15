@@ -16,6 +16,7 @@ import {
   LOCALIZED_EDITOR_SLUGS,
 } from './server-policy.js';
 import { SITEMAP_STATIC_ROUTES } from './server-static-pages.js';
+import { sitemapPathIsTracked } from './sitemap-content.js';
 
 // Presence, not fidelity: crawler copy can drift from rendered copy. There is
 // one fixture per DB-backed template, no JS, and minChars is only a floor;
@@ -184,6 +185,20 @@ test('the unlisted rating distribution is noindex and out of the sitemap', () =>
   // /player itself stays indexed and in the sitemap.
   assert.ok(!isNoindexRoute('/player'));
   assert.ok(SITEMAP_STATIC_ROUTES.includes('/player'));
+});
+
+// Decided 2026-12-15: one puzzle page is playable and shareable, never a search
+// landing page. Its body contract stays for previews; the hub stays indexed.
+test('puzzle pages keep their body contract but are noindex and not sitemap content', () => {
+  const entry = CRAWLER_CONTENT_MANIFEST.find((row) => row.routeId === '/puzzles/*');
+  assert.ok(entry);
+  for (const path of [entry.path, '/puzzles/dashboard', '/puzzles/abc/']) {
+    assert.ok(isNoindexRoute(path), path);
+    assert.ok(!sitemapPathIsTracked(path), path);
+  }
+  assert.ok(!isNoindexRoute('/puzzles'));
+  assert.ok(sitemapPathIsTracked('/puzzles'));
+  assert.ok(SITEMAP_STATIC_ROUTES.includes('/puzzles'));
 });
 
 // #1314: the launched board editors joined the analysis boards on 2026-12-03.

@@ -1406,6 +1406,8 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     source: 'prerender',
     baselineChars: 8328,
   },
+  // Noindex and out of the sitemap since 2026-12-15 (isNoindexRoute). The
+  // contract stays: the body still serves share previews and a no-JS reader.
   {
     routeId: '/puzzles/*',
     path: '/puzzles/crawler-puzzle',

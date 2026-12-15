@@ -1739,13 +1739,16 @@ export async function servePrerenderedPage(params: {
 // (serveStudyPage) and only the study roots are listed. The per-study chapter
 // selection that section used is in git history if a chapter set earns its way
 // back.
+//
+// Individual puzzle pages had a section (sitemap-puzzles.xml, from #962) until
+// 2026-12-15: about 70% of the URLs submitted, one search click in 28 days.
+// They are noindex now (isNoindexRoute) and the old file path 404s.
 export const SITEMAP_SECTIONS = [
   'pages',
   'studies',
   'players',
   'broadcasts',
   'historical',
-  'puzzles',
 ] as const;
 export type SitemapSection = (typeof SITEMAP_SECTIONS)[number];
 
@@ -1870,7 +1873,6 @@ type DynamicSitemapSection = Exclude<SitemapSection, 'pages'>;
 export const DYNAMIC_SITEMAP_SECTIONS: readonly DynamicSitemapSection[] = [
   'players',
   'broadcasts',
-  'puzzles',
   'studies',
   'historical',
 ];
@@ -1888,8 +1890,6 @@ function sectionLoader(
       return broadcastSectionEntries;
     case 'historical':
       return () => archiveSitemapEntries('historical', undefined, staticDir);
-    case 'puzzles':
-      return () => archiveSitemapEntries('puzzles', undefined, staticDir);
   }
 }
 

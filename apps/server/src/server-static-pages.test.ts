@@ -2515,6 +2515,52 @@ test('a puzzle linked by id or by short code names the full-id URL as canonical'
   }
 });
 
+// Decided 2026-12-15: one puzzle page stays playable and shareable (its title,
+// description, og tags and canonical are unchanged) but leaves search, in meta
+// and header alike, and the sitemap index no longer names a puzzle file. Per-
+// puzzle pages were ~70% of the URLs submitted for one search click in 28 days.
+// The /puzzles hub stays indexed.
+test('puzzle pages are noindex,follow and out of the sitemap; the /puzzles hub stays indexed', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const index = captureResponse();
+  serveSitemapIndex({ response: index, publicHost: 'https://mistboard.com' });
+  assert.match(index.body, /sitemap-pages\.xml/);
+  assert.doesNotMatch(index.body, /puzzle/);
+  assert.equal(sitemapSectionFromPath('/sitemap-puzzles.xml'), null);
+
+  const puzzle = (loadSeedPuzzleRegistry('xiangqi') as readonly XiangqiPuzzle[])[0]!;
+  for (const search of ['', '?lang=zh-hans']) {
+    const response = captureResponse();
+    await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname: `/puzzles/${puzzle.id}`,
+      search,
+      publicHost: 'https://mistboard.com',
+      puzzle: async () => puzzle,
+    });
+    assert.equal(response.status, 200, search);
+    assert.deepEqual(robotsTags(response.body), ['noindex, follow'], search);
+    assert.equal(response.headers['x-robots-tag'], 'noindex, follow', search);
+    // Still a real page: its own preview and the crawler copy, not the shell.
+    assert.doesNotMatch(response.body, /<title>Mistboard<\/title>/, search);
+    assert.doesNotMatch(response.body, /<meta property="og:title" content="old">/, search);
+    assert.match(response.body, /class="crawler-copy"/, search);
+  }
+  for (const pathname of ['/puzzles', '/puzzles/']) {
+    const hub = captureResponse();
+    await serveSpaShellWithRoutePreloads({
+      response: hub,
+      staticDir,
+      pathname,
+      publicHost: 'https://mistboard.com',
+    });
+    assert.ok(!robotsTags(hub.body).some((tag) => tag.includes('noindex')), pathname);
+    assert.equal(hub.headers['x-robots-tag'], undefined, pathname);
+  }
+});
+
 test('a puzzle lookup that throws keeps the generic shell with noindex', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
@@ -2625,8 +2671,10 @@ test('public puzzle previews name the puzzle, side and goal without solution hin
       for (const tag of ['<meta property="og:description"', '<meta name="twitter:description"']) {
         assert.ok(response.body.includes(`${tag} content="${description}">`));
       }
-      assert.match(response.body, /<meta name="robots" content="max-image-preview:large"/);
-      assert.doesNotMatch(head, /noindex|SOLUTION_HINT|cannon|a1|a2|a3|a9|a8|utm_source/);
+      // Playable and shareable, out of search (2026-12-15).
+      assert.deepEqual(robotsTags(response.body), ['noindex, follow']);
+      assert.equal(response.headers['x-robots-tag'], 'noindex, follow');
+      assert.doesNotMatch(head, /SOLUTION_HINT|cannon|a1|a2|a3|a9|a8|utm_source/);
       assert.match(response.body, /class="crawler-copy"/);
       assert.match(response.body, /<details><summary>Solution<\/summary>/);
       assert.ok(
@@ -3116,7 +3164,7 @@ test('serveStudyPage without persistence serves the plain shell (no meta leak, n
 test('study chapters are out of the sitemap; study roots stay', () => {
   assert.deepEqual(
     [...SITEMAP_SECTIONS],
-    ['pages', 'studies', 'players', 'broadcasts', 'historical', 'puzzles'],
+    ['pages', 'studies', 'players', 'broadcasts', 'historical'],
   );
   const index = captureResponse();
   serveSitemapIndex({ response: index, publicHost: 'https://mistboard.test' });
@@ -4486,7 +4534,7 @@ test('a sitemap section serves its last copy while the rebuild is pending', asyn
 test('sitemap section rebuilds run one at a time across sections', async () => {
   const started: string[] = [];
   const release = new Map<string, () => void>();
-  const cache = (section: 'players' | 'puzzles' | 'historical', fail = false) =>
+  const cache = (section: 'players' | 'broadcasts' | 'historical', fail = false) =>
     sitemapSectionCache(section, '/static-serial', {
       load: () => {
         started.push(section);
@@ -4495,17 +4543,17 @@ test('sitemap section rebuilds run one at a time across sections', async () => {
         });
       },
     });
-  const reads = [cache('players', true)(), cache('puzzles')(), cache('historical')()];
+  const reads = [cache('players', true)(), cache('broadcasts')(), cache('historical')()];
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   assert.deepEqual(started, ['players'], 'the second section waits for the first');
   release.get('players')!();
   await assert.rejects(reads[0]!, /db down/);
   await settle();
-  assert.deepEqual(started, ['players', 'puzzles'], 'a failed rebuild still hands over');
-  release.get('puzzles')!();
+  assert.deepEqual(started, ['players', 'broadcasts'], 'a failed rebuild still hands over');
+  release.get('broadcasts')!();
   await settle();
-  assert.deepEqual(started, ['players', 'puzzles', 'historical']);
+  assert.deepEqual(started, ['players', 'broadcasts', 'historical']);
   release.get('historical')!();
   assert.deepEqual(await Promise.all(reads.slice(1)), [[], []]);
 });
