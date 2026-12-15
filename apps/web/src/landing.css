@@ -2438,8 +2438,22 @@
    so the dev variant sheet (bare .showcase-widget) keeps its in-flow
    seats-inside layout. Covers both renderers: the chessground single pane and
    the tenant .replay-layout-solo. */
+  /* Width-flush when it fits, height-flush when it would not: the board is as
+     wide as the rail unless that would stand it taller than the xiangqi board at
+     the rail's width (the band's intended height, the same box the daily puzzle
+     beside it uses), and then it takes that height and the width its own shape
+     gives (Jungle, Chinese checkers). --showcase-board-aspect is the mounted
+     board's width over height, read from its viewBox by
+     landing-tv-board-aspect.ts; unset (chess, the skeleton) reads as square.
+     One rule for every board, so a tall board never grows the band and opens
+     blank space in the hero beside it. */
   .landing-board-column #landing-replay {
-    --showcase-widget-size: 100cqw;
+    --showcase-board-max-height: calc(100cqw * 612 / 552);
+    --showcase-widget-size: min(
+      100cqw,
+      var(--showcase-board-max-height) *
+      var(--showcase-board-aspect, 1)
+    );
   }
 
   /* Desktop only: reserve the out-of-flow seat rows: exactly one caption line
@@ -2452,11 +2466,10 @@
     margin-block: calc(var(--landing-board-caption-line) + var(--landing-board-caption-gap));
   }
 
-  /* Hug the box to the inner (center-facing = right) edge of the left rail, so the
-   gutter to the center column is uniform and any pillarbox slack falls to the
-   outer edge (mirror of the puzzle box hugging left on the right rail). */
+  /* A height-flush (narrower) board centres in the rail; a width-flush one fills
+     it, so this only places the tall boards. */
   .landing-page .landing-board-column {
-    align-items: flex-end;
+    align-items: center;
   }
 
   /* Chess (chessground single visible pane) */
@@ -2514,7 +2527,7 @@
   .landing-page .landing-board-column #landing-replay .replay-layout-solo {
     position: relative;
     width: var(--showcase-widget-size);
-    margin-left: auto;
+    margin-inline: auto;
     gap: 0;
     align-items: flex-end;
   }
@@ -2557,19 +2570,6 @@
      beyond the shared width var below — the base rules already lay it out. */
   .landing-page .landing-board-column #landing-replay .replay-layout-solo .showcase-board-row {
     width: var(--showcase-widget-size);
-  }
-
-  /* Jungle's 7x9 board is taller for its width than xiangqi's: at the rail
-     width it stood 437px and grew the first band whenever the viewer reached
-     it. Its board takes the xiangqi board's height instead (rail x 612/552),
-     its width follows the 336:432 board, and it centres in the rail (Brian,
-     2026-10-31). */
-  .landing-page .landing-board-column #landing-replay:has(.jungle-live-svg) {
-    --showcase-widget-size: calc(100cqw * 612 / 552 * 336 / 432);
-  }
-
-  .landing-page .landing-board-column:has(.jungle-live-svg) {
-    align-items: center;
   }
 } /* end @media (min-width: 1241px) — homepage viewer flush box model */
 

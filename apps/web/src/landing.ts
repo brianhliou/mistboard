@@ -69,6 +69,7 @@ import {
 } from './landing-play-panel.js';
 import { homepageShowcaseGames, pickHeroPovForGame } from './landing-showcase.js';
 import { homepageTvAdmits, type LandingTvMode, mountLandingTv } from './landing-tv.js';
+import { trackShowcaseBoardAspect } from './landing-tv-board-aspect.js';
 import { fetchLiveStats } from './live-stats-client.js';
 import { participantNameDecoration } from './profile-link.js';
 import type { GameMeta } from './replay.js';
@@ -870,6 +871,9 @@ export function buildLandingStage(
   // paint already holds the viewer's room instead of an empty slot that the
   // skeleton, then the board, grow into.
   renderWatchReplaySkeleton(replayRoot);
+  // The board's shape drives its desktop size (landing.css): a tall board goes
+  // height-flush instead of growing the band beside the hero.
+  trackShowcaseBoardAspect(replayRoot);
   viewerLink.append(replayRoot);
   boardColumn.append(viewerLink);
   // Honest "recent · 2h ago" caption: kept wired (the cycler's onGameChange still
