@@ -500,9 +500,12 @@
 }
 
 .current-game-card .current-game-seek-slot > .is-host-standing-mine {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-inline-start: auto;
   padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-color: var(--site-border);
   background: transparent;
   color: var(--site-muted);

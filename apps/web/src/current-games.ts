@@ -926,7 +926,10 @@ export function buildGamesSeekCard(
     standing.type = 'button';
     standing.className = 'current-game-seek-accept is-host-standing-mine';
     standing.disabled = true;
-    standing.textContent = t('correspondence.yourStandingSeek');
+    // A seek card's action slot is Accept-sized; the full phrase overflowed it.
+    standing.textContent = t('correspondence.yourStandingSeekShort');
+    standing.title = t('correspondence.yourStandingSeek');
+    standing.setAttribute('aria-label', t('correspondence.yourStandingSeek'));
     return buildSeekCard(seek, {
       action: standing,
       color: seek.preferredColor,
