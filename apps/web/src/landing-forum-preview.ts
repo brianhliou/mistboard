@@ -1,5 +1,8 @@
+import type { FlairKey } from './flair.js';
 import { appendForumLocale } from './forum-language.js';
 import { t } from './i18n/catalog.js';
+import type { PlayerTitle } from './player-titles.js';
+import { appendWithNameNode, decorateNameEl, nameDecorationTarget } from './profile-link.js';
 import { buildSiteBox } from './site-box.js';
 import { fitRowsToBody } from './site-box-fit.js';
 import { localizedStudyName } from './study-i18n.js';
@@ -9,6 +12,10 @@ import './landing-forum-preview.css';
 type ForumAuthor = {
   handle: string;
   displayName: string;
+  // Title and flair (#1238), sent only for an open, non-private account, as on
+  // the forum's own pages; the badge goes before the name and the flair after.
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
 } | null;
 
 type ForumTopicSummary = {
@@ -94,12 +101,7 @@ function topicRow(topic: ForumTopicSummary): HTMLElement {
   main.append(title);
   const excerpt = (topic.translated?.excerpt ?? topic.latestPost?.excerpt)?.trim() ?? '';
   if (excerpt) main.append(span('landing-forum-topic-excerpt', excerpt));
-  main.append(
-    span(
-      'landing-forum-topic-meta',
-      `${localizedStudyName(topic.category.name, topic.category.i18n)} · ${latestAuthorLabel(topic.latestPost?.author ?? null)}`,
-    ),
-  );
+  main.append(topicMeta(topic));
 
   const createdAt = topic.latestPost?.createdAt ?? topic.lastPostAt;
   const activity = document.createElement('span');
@@ -147,10 +149,22 @@ function pageForPostCount(postCount: number): number {
   return Math.max(1, Math.ceil(postCount / postPageSize));
 }
 
-function latestAuthorLabel(author: ForumAuthor): string {
-  return author?.displayName
-    ? t('homeForum.by', { name: author.displayName })
-    : t('homeForum.latestActivity');
+// "Category · by Name", with the latest poster's title badge and flair on the
+// name. A plain span, never a link: the whole row is already one.
+function topicMeta(topic: ForumTopicSummary): HTMLElement {
+  const meta = span(
+    'landing-forum-topic-meta',
+    `${localizedStudyName(topic.category.name, topic.category.i18n)} · `,
+  );
+  const author = topic.latestPost?.author ?? null;
+  if (!author?.displayName) {
+    meta.append(t('homeForum.latestActivity'));
+    return meta;
+  }
+  const name = span('landing-forum-topic-author', author.displayName);
+  decorateNameEl(name, author.displayName, nameDecorationTarget(author));
+  appendWithNameNode(meta, (token) => t('homeForum.by', { name: token }), name);
+  return meta;
 }
 
 function formatTimeAgo(iso: string): string {

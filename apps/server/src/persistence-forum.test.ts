@@ -389,6 +389,71 @@ definePersistenceTests('forum', () => {
     );
   });
 
+  test("the homepage preview's topics read gives the latest poster's title and flair only for an open profile (#1238)", async () => {
+    const now = new Date('2026-06-03T00:00:00Z');
+    // Each author opens one topic, so each topic's latest post is theirs.
+    const authors = [
+      ['preview_user_open', 'previewopen', 'xgm', 'zodiac-tiger', 'public', false],
+      ['preview_user_private', 'previewprivate', 'xim', 'variant-xiangqi', 'private', false],
+      ['preview_user_closed', 'previewclosed', 'xfm', 'zodiac-ox', 'public', true],
+    ] as const;
+    for (const [i, [id, handle]] of authors.entries()) {
+      await createUser({
+        id,
+        email: `${handle}@example.com`,
+        emailVerifiedAt: now,
+        handle,
+        displayName: handle,
+        now,
+      });
+      const created = await createForumTopic({
+        id: `topic_${handle}`,
+        postId: `post_${handle}`,
+        categorySlug: 'general-discussion',
+        authorAccountId: id,
+        authorRole: 'player',
+        title: `Preview topic ${i}`,
+        slug: `preview-topic-${i}`,
+        bodyText: `preview gate ${i}`,
+        now: new Date(now.getTime() + i * 60_000),
+      });
+      assert.equal(created.ok, true);
+    }
+    // Decorate and gate after posting: a closed account cannot post.
+    for (const [id, , title, flair, visibility, closed] of authors) {
+      await getPool().query(
+        `UPDATE users SET title = $2, flair = $3, profile_visibility = $4,
+                closed_at = CASE WHEN $5 THEN now() ELSE NULL END
+         WHERE id = $1`,
+        [id, title, flair, visibility, closed],
+      );
+    }
+
+    // The exact request the homepage's forum box makes (landing-forum-preview.ts).
+    const response = captureResponse();
+    const handled = await tryHandleForumRoute(
+      {},
+      { method: 'GET', headers: {} } as unknown as IncomingMessage,
+      response,
+      '/api/forum/topics',
+      new URL('http://localhost/api/forum/topics?limit=8&locale=en'),
+    );
+    assert.equal(handled, true);
+    assert.equal(response.status, 200);
+    type AuthorJson = { handle?: string; title?: unknown; flair?: unknown } | null;
+    const body = JSON.parse(response.body) as {
+      topics: { id: string; latestPost: { author: AuthorJson } | null }[];
+    };
+    const latestAuthor = (handle: string) => {
+      const author = body.topics.find((topic) => topic.id === `topic_${handle}`)?.latestPost
+        ?.author;
+      return [author?.title ?? null, author?.flair ?? null];
+    };
+    assert.deepEqual(latestAuthor('previewopen'), ['xgm', 'zodiac-tiger']);
+    assert.deepEqual(latestAuthor('previewprivate'), [null, null]);
+    assert.deepEqual(latestAuthor('previewclosed'), [null, null]);
+  });
+
   test('locked forum topics reject replies', async () => {
     const now = new Date('2026-06-01T00:00:00Z');
     await createUser({
