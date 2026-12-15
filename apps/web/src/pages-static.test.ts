@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
 import { hasSiteByline } from './articles/site-author.js';
+import { buildArticlePage } from './articles.js';
 import { articles } from './articles-data.js';
 import { mountCreators } from './creators-page.js';
 import { ABJCHESS_BROWSER_BUILD_URL } from './engine-credits.js';
@@ -979,6 +980,135 @@ describe('rules rail navigation', () => {
     expect(root.querySelector('main.article-page')?.getAttribute('data-article-lang')).toBe(
       'zh-Hans',
     );
+  });
+});
+
+// A link from one article to another was a full document load: only the
+// rules rail was swapped in place. Any plain click from an article to another
+// article of the same locale now swaps the page under the same document.
+describe('article to article navigation', () => {
+  const bakedHead = (path: string) =>
+    `<!doctype html><html><head><link rel="canonical" href="https://mistboard.com${path}" />` +
+    `<meta name="description" content="baked ${path}" /></head><body></body></html>`;
+
+  const click = (el: Element, init: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+    el.dispatchEvent(event);
+    return event;
+  };
+
+  // Two blog posts this build shows (a page that renders, not the not-found one).
+  function twoBlogPosts(): [string, string] {
+    const shown = articles.filter(
+      (a) => a.kind !== 'rules' && buildArticlePage(a.slug).dataset.articleSlug === a.slug,
+    );
+    expect(shown.length).toBeGreaterThan(1);
+    return [shown[0]!.slug, shown[1]!.slug];
+  }
+
+  async function mountBlog(path: string): Promise<HTMLElement> {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.startsWith('/blog/') || url.startsWith('/rules/')) {
+          return { ok: true, text: async () => bakedHead(url), json: async () => ({}) };
+        }
+        return { ok: false, text: async () => '', json: async () => ({}) };
+      }),
+    );
+    window.history.replaceState(null, '', path);
+    const root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    await mountArticle(root, decodeURIComponent(path.split('/').pop()!));
+    return root;
+  }
+
+  // A body link to `href`, as an article's prose carries one.
+  function bodyLink(root: HTMLElement, href: string): HTMLAnchorElement {
+    const link = document.createElement('a');
+    link.href = href;
+    link.textContent = 'another article';
+    root.querySelector('main.article-page .article-sheet')!.append(link);
+    return link;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+    document.head
+      .querySelectorAll('link[rel="canonical"], meta[name="description"]')
+      .forEach((el) => {
+        el.remove();
+      });
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('swaps a blog post for another in place, keeping the nav, then back on popstate', async () => {
+    const [from, to] = twoBlogPosts();
+    const root = await mountBlog(`/blog/${from}`);
+    const nav = root.querySelector('.site-nav');
+    const before = root.querySelector('h1')!.textContent;
+
+    const event = click(bodyLink(root, `/blog/${to}`));
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(window.location.pathname).toBe(`/blog/${to}`);
+    expect(root.querySelector('.site-nav')).toBe(nav);
+    expect(root.querySelectorAll('main.article-page')).toHaveLength(1);
+    expect(root.querySelector<HTMLElement>('main.article-page')!.dataset.articleSlug).toBe(to);
+    expect(root.querySelector('h1')!.textContent).not.toBe(before);
+    const article = articles.find((a) => a.slug === to)!;
+    expect(document.title).toBe(`${article.seoTitle ?? article.title} | Mistboard`);
+    await vi.waitFor(() =>
+      expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+        `https://mistboard.com/blog/${to}`,
+      ),
+    );
+
+    window.history.replaceState(null, '', `/blog/${from}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(root.querySelector<HTMLElement>('main.article-page')!.dataset.articleSlug).toBe(from);
+    expect(root.querySelector('h1')!.textContent).toBe(before);
+    expect(root.querySelector('.site-nav')).toBe(nav);
+  });
+
+  it('swaps from a rules page to a blog post in place', async () => {
+    const [, to] = twoBlogPosts();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, text: async () => '', json: async () => ({}) })),
+    );
+    window.history.replaceState(null, '', '/rules/banqi');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountArticle(root, 'banqi');
+    const nav = root.querySelector('.site-nav');
+
+    expect(click(bodyLink(root, `/blog/${to}`)).defaultPrevented).toBe(true);
+    expect(window.location.pathname).toBe(`/blog/${to}`);
+    expect(root.querySelector('.site-nav')).toBe(nav);
+    expect(root.querySelector('.article-variant-sidebar')).toBeNull();
+    expect(root.querySelector<HTMLElement>('main.article-page')!.dataset.articleSlug).toBe(to);
+  });
+
+  it('leaves aliases, unknown slugs and the wrong base to the browser', async () => {
+    const [from] = twoBlogPosts();
+    const root = await mountBlog(`/blog/${from}`);
+    const rulesSlug = articles.find((a) => a.kind === 'rules')!.slug;
+    for (const href of ['/blog/dark-chess', '/blog/no-such-article', `/blog/${rulesSlug}`]) {
+      let prevented: boolean | null = null;
+      const record = (event: Event) => {
+        prevented = event.defaultPrevented;
+        event.preventDefault();
+      };
+      document.addEventListener('click', record);
+      click(bodyLink(root, href));
+      document.removeEventListener('click', record);
+      expect(prevented, href).toBe(false);
+    }
+    expect(window.location.pathname).toBe(`/blog/${from}`);
   });
 });
 
