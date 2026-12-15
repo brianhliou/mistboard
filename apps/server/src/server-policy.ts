@@ -831,6 +831,11 @@ export function isNoindexRoute(pathname: string): boolean {
     // "Duplicate without user-selected canonical" until 2026-11-27. Link
     // previews keep their own og: meta; only search drops them.
     /^\/room\/[^/]+$/.test(normalized) ||
+    // One puzzle (and the fixed trainer pages beside it, /puzzles/dashboard
+    // included): playable and shareable, never a search landing page. Decided
+    // 2026-12-15: ~70% of the URLs we submitted for one search click in 28
+    // days. The /puzzles hub stays indexed. zh-hans/zh-hant twins redirect here.
+    /^\/puzzles\/[^/]+$/.test(normalized) ||
     isSitePlayedGamePage(normalized) ||
     // An unreleased analysis board, in any language: reachable by URL for
     // testers, never a search landing page.
