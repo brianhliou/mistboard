@@ -49,6 +49,22 @@ export type Announcement = {
 const baseAnnouncements: Announcement[] = [
   {
     date: '2026-12-16',
+    kind: 'update',
+    headline: 'Pick a flair for your avatar.',
+    body: 'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.',
+    href: '/account/settings#flair',
+    cta: 'Choose your flair',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'update',
+    headline: 'See your record against every friend.',
+    body: 'The Friends page shows who you follow, who is online, and how your games against each of them stand. Tap a score for the full head-to-head: the running score, your openings and the top moments.',
+    href: '/friends',
+    cta: 'Open Friends',
+  },
+  {
+    date: '2026-12-16',
     kind: 'article',
     headline: 'A guide to playing xiangqi free on Mistboard.',
     body: 'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.',

@@ -35,6 +35,15 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-16 (flair; Friends and the rivalry page) ── 个性图标 / 生肖 / 好友 follow the account and Friends catalogs.
+  'Pick a flair for your avatar.': '给头像选一个个性图标。',
+  'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.':
+    '可以选十二生肖之一，或者你喜欢的棋类里的一枚棋子。它会显示在全站你的名字旁边。',
+  'Choose your flair': '选择个性图标',
+  'See your record against every friend.': '看看你和每位好友的战绩。',
+  'The Friends page shows who you follow, who is online, and how your games against each of them stand. Tap a score for the full head-to-head: the running score, your openings and the top moments.':
+    '好友页面会显示你关注的玩家、谁在线，以及你和每位好友的对局战绩。点开比分即可查看完整的交手记录：比分走势、你们下过的开局和精彩时刻。',
+  'Open Friends': '打开好友页面',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -675,6 +684,15 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-16 (flair; Friends and the rivalry page) ── 個性圖示 / 生肖 / 好友 follow the account and Friends catalogs.
+  'Pick a flair for your avatar.': '給頭像選一個個性圖示。',
+  'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.':
+    '可以選十二生肖之一，或者你喜歡的棋類裡的一枚棋子。它會顯示在全站你的名字旁邊。',
+  'Choose your flair': '選擇個性圖示',
+  'See your record against every friend.': '看看你和每位好友的戰績。',
+  'The Friends page shows who you follow, who is online, and how your games against each of them stand. Tap a score for the full head-to-head: the running score, your openings and the top moments.':
+    '好友頁面會顯示你關注的玩家、誰在線，以及你和每位好友的對局戰績。點開比分即可查看完整的交手記錄：比分走勢、你們下過的開局和精彩時刻。',
+  'Open Friends': '打開好友頁面',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
