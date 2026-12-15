@@ -49,8 +49,8 @@ export const ENDGAME_PAGE_TEXT = {
   cardTitle: tri('Xiangqi Basic Endgames', '象棋残局', '象棋殘局'),
   summary: tri(
     'Xiangqi basic endgames, which win and which draw: a table of 35 common endings with the result and the key idea for each, every result checked against the chessdb.cn tablebase, and every position ready to practice against the computer.',
-    '哪些象棋残局能赢，哪些只能和：35种常见残局的胜和表，每一种都附结果和要点，结果全部经象棋云库 chessdb.cn 核对，每个局面都可以直接和电脑练习。',
-    '哪些象棋殘局能贏，哪些只能和：35種常見殘局的勝和表，每一種都附結果和要點，結果全部經象棋雲庫 chessdb.cn 核對，每個局面都可以直接和電腦練習。',
+    '象棋残局：哪些子力能赢，哪些只能和。35 种常见基本残局的胜和表，每一种都附结果和要点，结果全部经象棋云库 chessdb.cn 核对，每个局面都可以直接和电脑练习。适合想打好残局基本功的象棋爱好者。',
+    '象棋殘局：哪些子力能贏，哪些只能和。35 種常見基本殘局的勝和表，每一種都附結果和要點，結果全部經象棋雲庫 chessdb.cn 核對，每個局面都可以直接和電腦練習。適合想打好殘局基本功的象棋愛好者。',
   ),
   introDecides: tri(
     'Two counts decide most xiangqi endgames before a move is played: what the attacker has left, and how much of the defence is still standing. Advisors and elephants never cross the river, but around their own general they are worth more than their size. A lone chariot, the strongest piece on the board, beats a general missing one elephant and only draws against the full defence of two advisors and two elephants (士象全). Three high soldiers or two horses break that same defence.',

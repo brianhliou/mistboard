@@ -12,7 +12,7 @@ const ZH_HANS: Readonly<Record<string, string>> = {
   'How to play Go': '围棋规则',
   'Surround more of the board than your opponent.': '比对手围住更多的地盘。',
   'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.':
-    '在 9 路棋盘上下围棋的规则说明，采用中国规则：怎样落子与提子、什么是打劫、怎样停一手结束对局、怎样处理死子，以及最后如何数子计分。',
+    '围棋规则入门：在 9 路小棋盘上按中国规则下围棋。讲解怎样落子与提子、什么是打劫、怎样停一手结束对局、怎样处理死子，以及最后如何数子计分。学会后可以在 Mistboard 免费在线下围棋，无需注册账号。',
   'Go Rules: How to Play Go on a 9x9 Board': '围棋规则：9 路围棋怎么下',
   'Players learning Go on Mistboard.': '在 Mistboard 学下围棋的玩家。',
   'Players take turns placing stones on the points of the board. A stone never moves once it is placed.':
@@ -87,7 +87,7 @@ const ZH_HANT: Readonly<Record<string, string>> = {
   'How to play Go': '圍棋規則',
   'Surround more of the board than your opponent.': '比對手圍住更多的地盤。',
   'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.':
-    '在 9 路棋盤上下圍棋的規則說明，採用中國規則：怎樣落子與提子、什麼是打劫、怎樣停一手結束對局、怎樣處理死子，以及最後如何數子計分。',
+    '圍棋規則入門：在 9 路小棋盤上依中國規則下圍棋。講解怎樣落子與提子、什麼是打劫、怎樣虛手結束對局、怎樣處理死子，以及最後如何數子計分。學會後可以在 Mistboard 免費線上下圍棋，不必註冊帳號。',
   'Go Rules: How to Play Go on a 9x9 Board': '圍棋規則：9 路圍棋怎麼下',
   'Players learning Go on Mistboard.': '在 Mistboard 學下圍棋的玩家。',
   'Players take turns placing stones on the points of the board. A stone never moves once it is placed.':

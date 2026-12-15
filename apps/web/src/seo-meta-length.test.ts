@@ -15,6 +15,7 @@ import {
   SEO_DESCRIPTION_MIN,
   SEO_TITLE_MAX,
   SEO_TITLE_MIN,
+  SEO_ZH_DESCRIPTION_MIN_CHARS,
   seoMetaLengthProblems,
   seoTextLength,
 } from './seo-meta-length.js';
@@ -58,6 +59,22 @@ describe('seoTextLength', () => {
     // Thirty CJK characters are sixty wide: a zh title is held to the same width.
     const zh = `${'暗'.repeat(30)} | Mistboard`;
     expect(seoMetaLengthProblems('/zh', { title: zh, description })).toHaveLength(1);
+  });
+
+  // Planted failure: /zh-hans/blog/pikafish's description before #1441, 86
+  // characters (172 wide), one of the zh pages Bing's 2026-12-15 scan flagged.
+  it('flags a zh description under the character floor though it is wide enough', () => {
+    const title = '皮卡鱼象棋在线免费对弈 | Mistboard';
+    const thin =
+      '皮卡鱼象棋在线免费对弈，不用注册、不用安装。摆好局面或导入棋谱，皮卡鱼就在浏览器里分析，给出评分和最佳着法；另有八个较容易的电脑级别。想下载引擎，页面附皮卡鱼官方项目链接。';
+    expect(seoTextLength(thin)).toBeGreaterThanOrEqual(SEO_DESCRIPTION_MIN);
+    expect(seoMetaLengthProblems('/zh-hans/blog/pikafish', { title, description: thin })).toEqual([
+      `/zh-hans/blog/pikafish: zh description ${[...thin].length} chars < ${SEO_ZH_DESCRIPTION_MIN_CHARS}: ${thin}`,
+    ]);
+    const full = `${thin}${'棋'.repeat(SEO_ZH_DESCRIPTION_MIN_CHARS - [...thin].length)}`;
+    expect(seoMetaLengthProblems('/zh-hans/blog/pikafish', { title, description: full })).toEqual(
+      [],
+    );
   });
 
   it('counts a CJK character as two and everything else as one', () => {
