@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const categories = [
@@ -2094,3 +2095,22 @@ async function flushPromises(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
+
+describe('forum author title badge spacing (#1238)', () => {
+  it('gives the badge its gap on every author link class forum.ts builds', () => {
+    // A badge with no rule ran into the name ("XGMembed-tester").
+    const source = readFileSync('src/forum.ts', 'utf8');
+    const classes = new Set([
+      ...[...source.matchAll(/authorProfileLink\([^,]+,\s*'([a-z-]+)'\)/g)].map((m) => m[1]),
+      ...[...source.matchAll(/authorClassName:\s*'([a-z-]+)'/g)].map((m) => m[1]),
+    ]);
+    expect(classes.size).toBeGreaterThanOrEqual(5);
+    const css = readFileSync('src/forum.css', 'utf8');
+    const at = css.indexOf('> .title-badge {');
+    expect(at).toBeGreaterThan(-1);
+    const selector = css.slice(css.lastIndexOf('}', at) + 1, at);
+    const block = css.slice(at, css.indexOf('}', at));
+    for (const name of classes) expect(selector).toContain(`.${name}`);
+    expect(block).toContain('margin-right: 5px;');
+  });
+});
