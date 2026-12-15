@@ -317,3 +317,22 @@
   color: var(--site-muted, var(--site-text));
   font-size: 0.78rem;
 }
+
+.profile-summary-card-rivalry {
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+  border-top: 1px solid var(--site-border-soft, var(--site-border));
+  font-size: 0.82rem;
+}
+
+.profile-summary-card-rivalry-link {
+  color: var(--site-link);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.profile-summary-card-rivalry-link:hover,
+.profile-summary-card-rivalry-link:focus-visible {
+  text-decoration: underline;
+}

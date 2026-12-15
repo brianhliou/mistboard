@@ -8,9 +8,11 @@ import { type BotPlayTarget, bindBotPlayControl } from './bot-play.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { localizedBotName, variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
-import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
+import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import { buildPlayerAvatar } from './player-avatar.js';
 import { buildTitleBadge } from './player-titles.js';
+import { fetchRivalryScore, rivalryHref, rivalryViewerLine } from './rivalry-link.js';
+import { resolvedViewerHandle } from './signed-in-state.js';
 import { renderVariantMarker } from './variant-markers.js';
 import {
   ratingVariantLabel,
@@ -93,10 +95,15 @@ const MAX_RATING_TILES = 6;
 
 // ── card body ───────────────────────────────────────────────────────────────
 
+// The viewer's record against this player (#1428): "You lead Bo 13 : 9" and
+// the rivalry page it opens, as the profile shows it.
+export type UserCardRivalry = { text: string; href: string };
+
 export function buildUserCard(
   profile: UserCardProfile,
   live: UserCardLiveness = {},
   locale: Locale = currentLocale(),
+  rivalry: UserCardRivalry | null = null,
 ): HTMLElement {
   const card = buildCardShell('user');
 
@@ -110,7 +117,23 @@ export function buildUserCard(
   }
 
   card.append(buildFooter(profile, locale));
+  if (rivalry) appendUserCardRivalry(card, rivalry);
   return card;
+}
+
+// The record goes under the actions, above the footer, so when it lands after
+// the card has drawn only the footer moves and Message, Challenge and Follow
+// stay under the pointer.
+export function appendUserCardRivalry(card: HTMLElement, rivalry: UserCardRivalry): void {
+  if (card.querySelector('.profile-summary-card-rivalry')) return;
+  const line = document.createElement('p');
+  line.className = 'profile-summary-card-rivalry';
+  const link = document.createElement('a');
+  link.className = 'profile-summary-card-rivalry-link';
+  link.href = rivalry.href;
+  link.textContent = rivalry.text;
+  line.append(link);
+  card.insertBefore(line, card.querySelector('.profile-summary-card-footer'));
 }
 
 // What a host page can say about a bot that the bot's own record cannot: the
@@ -673,6 +696,16 @@ let pointerInAnchor = false;
 const userProfileCache = new Map<string, Promise<UserCardProfile | null>>();
 const botProfileCache = new Map<string, Promise<BotSummaryProfile | null>>();
 
+// Per-page cache of the viewer's rivalry line, keyed by viewer and hovered
+// handle, beside the profile cache: one score read per player per page, a
+// "no games" or failed read included (it would only fail again on the next
+// hover). `settled` lets a re-hover draw the line with the card.
+type RivalryCacheEntry = {
+  pending: Promise<UserCardRivalry | null>;
+  settled?: UserCardRivalry | null;
+};
+const userRivalryCache = new Map<string, RivalryCacheEntry>();
+
 const SHOW_DELAY_MS = 220;
 // Long enough to carry the pointer across the 8px gap from the name onto the
 // card and reach a link on it without the card closing under it.
@@ -709,6 +742,27 @@ async function fetchBotProfile(botId: string): Promise<BotSummaryProfile | null>
   const resolved = await pending;
   if (!resolved) botProfileCache.delete(key);
   return resolved;
+}
+
+// Null when nobody is signed in (or auth has not settled yet) and on the
+// viewer's own card: neither has a record to show, so neither reads one.
+function loadViewerRivalry(handle: string): RivalryCacheEntry | null {
+  const viewer = resolvedViewerHandle();
+  if (!viewer || viewer.toLowerCase() === handle.toLowerCase()) return null;
+  const key = `${viewer.toLowerCase()}:${handle.toLowerCase()}`;
+  const existing = userRivalryCache.get(key);
+  if (existing) return existing;
+  const entry: RivalryCacheEntry = {
+    pending: fetchRivalryScore(viewer, handle).then((rivalry) => {
+      const text = rivalry ? rivalryViewerLine(rivalry) : null;
+      entry.settled = text
+        ? { text, href: localizedHref(rivalryHref(viewer, handle), currentLocale()) }
+        : null;
+      return entry.settled;
+    }),
+  };
+  userRivalryCache.set(key, entry);
+  return entry;
 }
 
 function ensurePopover(): HTMLElement {
@@ -776,7 +830,9 @@ function attachProfileSummaryCard<T>(
   anchor: HTMLElement,
   subjectKey: string,
   load: () => Promise<T | null>,
-  render: (profile: T) => HTMLElement,
+  // `reposition` re-places the card after something lands in it late; it does
+  // nothing once the card has closed or moved on to another subject.
+  render: (profile: T, reposition: () => void) => HTMLElement,
 ): () => void {
   const onEnter = () => {
     pointerInAnchor = true;
@@ -791,7 +847,11 @@ function attachProfileSummaryCard<T>(
       // the anchor the pointer moved to in the meantime.
       if (pendingSubjectKey !== subjectKey || (!pointerInAnchor && !pointerInCard)) return;
       const el = ensurePopover();
-      el.replaceChildren(render(profile));
+      el.replaceChildren(
+        render(profile, () => {
+          if (!el.hidden && popoverSubjectKey === subjectKey) positionPopover(el, anchor);
+        }),
+      );
       popoverSubjectKey = subjectKey;
       positionPopover(el, anchor);
     }, SHOW_DELAY_MS);
@@ -821,8 +881,24 @@ export function attachUserCard(
   return attachProfileSummaryCard(
     anchor,
     `user:${handle.toLowerCase()}`,
-    () => fetchProfile(handle),
-    (profile) => buildUserCard(profile, live),
+    // The score read starts with the profile read, so on most hovers it has
+    // landed by the time the card draws and the line comes with it.
+    async () => {
+      const rivalry = loadViewerRivalry(handle);
+      const profile = await fetchProfile(handle);
+      return profile ? { profile, rivalry } : null;
+    },
+    ({ profile, rivalry }, reposition) => {
+      const card = buildUserCard(profile, live, currentLocale(), rivalry?.settled ?? null);
+      if (rivalry && rivalry.settled === undefined) {
+        void rivalry.pending.then((line) => {
+          if (!line) return;
+          appendUserCardRivalry(card, line);
+          reposition();
+        });
+      }
+      return card;
+    },
   );
 }
 
@@ -831,7 +907,7 @@ export function attachBotCard(anchor: HTMLElement, botId: string): () => void {
     anchor,
     `bot:${botId.toLowerCase()}`,
     () => fetchBotProfile(botId),
-    buildBotSummaryCard,
+    (profile) => buildBotSummaryCard(profile),
   );
 }
 
