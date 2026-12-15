@@ -14,9 +14,12 @@ import {
   rapfiStrongestRequest,
   selectRapfiMove,
 } from '@mistboard/game';
+import { LOW_CLOCK_OVERHEAD_MS } from './engine-low-clock.js';
 import { resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
+import { engineRetryDelayMs, writeEngineEvent } from './engine-write-backoff.js';
 import {
   GOMOKU_ANALYSIS_HASH_BYTES,
   type GomokuAnalysisOptions,
@@ -32,6 +35,13 @@ import {
 } from './variant-tenant/engine-decisions.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
+
+/**
+ * Wall time a live Rapfi move costs beyond its search (process start, net load,
+ * I/O): measured 54 ms p50, 56 ms p90 through `gomokuLiveEngineMove` at a 10 ms
+ * `timeout_turn` (2026-12-13, dev Mac); was an unmeasured 300.
+ */
+export const RAPFI_MOVE_OVERHEAD_MS = LOW_CLOCK_OVERHEAD_MS.rapfi;
 
 // All live Gomoku rooms share this cap. A slot is held until the child is reaped;
 // withEngineProcess also accounts for it in the server-wide physical process cap.
@@ -194,15 +204,19 @@ export function scheduleGomokuEngineMove(
 ): void {
   const seat = engineSeat(room);
   if (room.engineTimer || thinking.has(room) || seat === null || !engineToMove(room, seat)) return;
+  // At once, unless the bot's last move write failed: then it backs off (#1396).
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playGomokuEngineMoveIfReady(ctx, room, provider).catch((error: Error) => {
-      logger.error(
-        { kind: 'gomoku_engine_move_failure', room_id: room.id, error: error.message },
-        'Gomoku engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'gomoku_engine_move_failure',
+        variant: 'gomoku',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(error),
+      });
     });
-  }, 0);
+  }, engineRetryDelayMs(room));
   room.engineTimer.unref();
 }
 
@@ -250,6 +264,9 @@ export async function playGomokuEngineMoveIfReady(
     ceilingMs: tier.timeMs,
     flatReserveMs: 1_000,
     floorMs: 50,
+    // A fresh Rapfi process per move: start-up and net load cost about 60 ms of
+    // wall time beyond the search (engine-low-clock.ts), so a fast clock spends that too.
+    moveOverheadMs: RAPFI_MOVE_OVERHEAD_MS,
   };
   let movetimeMs = liveBotMoveTime(budgetInput).movetimeMs;
   if (movetimeMs <= 0 || !isCurrent()) return;
@@ -325,11 +342,7 @@ export async function playGomokuEngineMoveIfReady(
     // Engine forfeits use the shared engineFailureAbort summary path. Unlike
     // seat-resigned, they are excluded from results and ratings, even after the
     // pregame game-aborted window has closed. Never award an infrastructure win.
-    if (!move)
-      logger.warn(
-        { kind: 'gomoku_engine_failed_closed', room_id: room.id },
-        'Rapfi failed twice; aborting the game as an engine failure',
-      );
+
     const thinkTimeMs = Date.now() - startedAt;
     const search = lastSearch as UciEval | null;
     const pace = replyPace({
@@ -348,6 +361,16 @@ export async function playGomokuEngineMoveIfReady(
     const event = move
       ? { type: 'move-played' as const, at: Date.now(), roomId: room.id, color: seat, move }
       : { type: 'seat-forfeited' as const, at: Date.now(), roomId: room.id, color: seat };
+    if (!move)
+      reportEngineTrouble({
+        kind: 'gomoku_engine_failed_closed',
+        variant: 'gomoku',
+        effect: 'game-ended',
+        roomId: room.id,
+        engineId,
+        ply: state.ply,
+        error: attemptErrorText(attempts),
+      });
     queueEngineDecision(room, {
       ...buildLiveEngineDecisionPayload({
         variant: 'gomoku',
@@ -368,7 +391,7 @@ export async function playGomokuEngineMoveIfReady(
       }),
       ...replyPacePayload(pace),
     });
-    const seq = await ctx.appendEvent(room, event);
+    const seq = await writeEngineEvent(room, () => ctx.appendEvent(room, event));
     if (seq >= 0) ctx.broadcastEventAppended(room, event, seq);
   } finally {
     thinking.delete(room);

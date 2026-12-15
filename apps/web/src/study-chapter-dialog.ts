@@ -90,9 +90,15 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   const orientation = (): 'red' | 'black' => (orientationInput.value === 'black' ? 'black' : 'red');
 
   // --- tab strip --------------------------------------------------------------
-  const tabs: Array<{ id: TabId; label: string }> = [{ id: 'empty', label: 'Empty' }];
-  if (host.composable) tabs.push({ id: 'position', label: 'Position' });
-  if (host.importable) tabs.push({ id: 'game', label: 'Game' }, { id: 'pgn', label: 'PGN' });
+  const tabs: Array<{ id: TabId; label: string }> = [
+    { id: 'empty', label: t('study.chapterTabEmpty') },
+  ];
+  if (host.composable) tabs.push({ id: 'position', label: t('study.chapterTabPosition') });
+  if (host.importable)
+    tabs.push(
+      { id: 'game', label: t('study.chapterTabGame') },
+      { id: 'pgn', label: t('study.chapterTabPgn') },
+    );
 
   const strip = document.createElement('div');
   strip.className = 'study-chapter-dialog__tabs';
@@ -112,7 +118,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   // --- panels -----------------------------------------------------------------
   const emptyPanel = document.createElement('p');
   emptyPanel.className = 'study-chapter-dialog__hint';
-  emptyPanel.textContent = 'Starts from the opening position, ready to play moves on.';
+  emptyPanel.textContent = t('study.chapterEmptyHint');
 
   const positionPanel = document.createElement('div');
   positionPanel.className = 'study-chapter-dialog__panel';
@@ -123,7 +129,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   fenInput.setAttribute('aria-label', t('study.startFenAria'));
   const fenHint = document.createElement('p');
   fenHint.className = 'study-chapter-dialog__hint';
-  fenHint.textContent = 'Paste a FEN to start from a composed or mid-game position.';
+  fenHint.textContent = t('study.chapterFenHint');
   positionPanel.append(fenInput, fenHint);
 
   const gamePanel = document.createElement('div');
@@ -132,11 +138,10 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   gameInput.type = 'text';
   gameInput.className = 'study-create-dialog__control';
   gameInput.placeholder = 'https://mistboard.com/xiangqi/game/…';
-  gameInput.setAttribute('aria-label', 'Mistboard game link');
+  gameInput.setAttribute('aria-label', t('study.chapterGameAria'));
   const gameHint = document.createElement('p');
   gameHint.className = 'study-chapter-dialog__hint';
-  gameHint.textContent =
-    'Paste a link to a game played here, a game from the database, or a broadcast board.';
+  gameHint.textContent = t('study.chapterGameHint');
   gamePanel.append(gameInput, gameHint);
 
   const pgnPanel = document.createElement('div');
@@ -145,11 +150,10 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   area.className = 'study-create-dialog__control study-chapter-dialog__pgn';
   area.rows = 9;
   area.placeholder = '[Event "..."]\n\n1. C2.5 C8.5 2. H2+3';
-  area.setAttribute('aria-label', 'PGN text');
+  area.setAttribute('aria-label', t('study.chapterPgnAria'));
   const pgnHint = document.createElement('p');
   pgnHint.className = 'study-chapter-dialog__hint';
-  pgnHint.textContent =
-    'Coordinates, WXF and Chinese notation all read. Each game in the file becomes its own chapter.';
+  pgnHint.textContent = t('study.chapterPgnHint');
   // A bare file input is browser chrome and looks it. Hide it behind a label
   // styled as our own button, which is also the whole drop target.
   const file = document.createElement('input');
@@ -160,7 +164,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   const filePick = document.createElement('label');
   filePick.className = 'study-chapter-dialog__file';
   filePick.htmlFor = file.id;
-  filePick.textContent = 'Choose a .pgn file';
+  filePick.textContent = t('study.chapterChooseFile');
   pgnPanel.append(area, pgnHint, filePick, file);
 
   const feedback = document.createElement('p');
@@ -183,7 +187,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   const submitLabel = (): string => {
     if (active !== 'pgn') return t('study.add');
     const count = countGames(area.value);
-    return count > 1 ? `Import ${count} games` : 'Import';
+    return count > 1 ? t('study.chapterImportGames', { count }) : t('study.chapterImport');
   };
   const refreshSubmit = (): void => {
     submit.textContent = submitLabel();
@@ -209,7 +213,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
   const readFile = (chosen: File | undefined): void => {
     if (!chosen) return;
     if (chosen.size > MAX_BYTES) {
-      feedback.textContent = 'That file is larger than 4 MB. Split it and import in parts.';
+      feedback.textContent = t('study.chapterFileTooLarge');
       return;
     }
     chosen
@@ -221,7 +225,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
         refreshSubmit();
       })
       .catch(() => {
-        feedback.textContent = 'That file could not be read.';
+        feedback.textContent = t('study.chapterFileUnreadable');
       });
   };
   file.addEventListener('change', () => readFile(file.files?.[0]));
@@ -256,11 +260,11 @@ export function openChapterDialog(host: ChapterDialogHost): void {
     if (active === 'game') {
       const source = parseXiangqiGameSource(gameInput.value);
       if (!source) {
-        feedback.textContent = 'Paste a Mistboard game link, for example /xiangqi/game/xq_…';
+        feedback.textContent = t('study.chapterGameInvalid');
         return;
       }
       submit.disabled = true;
-      submit.textContent = 'Loading game…';
+      submit.textContent = t('study.chapterLoadingGame');
       void fetchXiangqiGameSource(source)
         .then(async (result: Awaited<ReturnType<typeof fetchXiangqiGameSource>>) => {
           if (!result.ok) {
@@ -294,7 +298,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
     if (active === 'pgn') {
       const parsed = importXiangqiPgnChapters(area.value.trim());
       if (parsed.chapters.length === 0) {
-        feedback.textContent = parsed.skipped[0]?.reason ?? 'Paste a game or choose a file first.';
+        feedback.textContent = parsed.skipped[0]?.reason ?? t('study.chapterPgnEmpty');
         return;
       }
       submit.disabled = true;
@@ -322,7 +326,7 @@ export function openChapterDialog(host: ChapterDialogHost): void {
       }
     }
     submit.disabled = true;
-    submit.textContent = 'Adding…';
+    submit.textContent = t('study.chapterAdding');
     void host
       .createChapter(name, rootFen, undefined, orientation())
       .then((error) => {
@@ -385,7 +389,10 @@ async function runImport(
   let failed = 0;
   let lastError: string | null = null;
   for (const chapter of chapters) {
-    submit.textContent = `Importing ${done + failed + 1}/${chapters.length}…`;
+    submit.textContent = t('study.chapterImporting', {
+      current: done + failed + 1,
+      total: chapters.length,
+    });
     const error = await host.createChapter(chapter.name, undefined, chapter.root, orientation);
     if (error) {
       failed += 1;
@@ -393,7 +400,8 @@ async function runImport(
     } else done += 1;
   }
   if (failed > 0) {
-    feedback.textContent = `Imported ${done} of ${chapters.length}. ${lastError ?? ''}`.trim();
+    feedback.textContent =
+      `${t('study.chapterImportedSome', { done, total: chapters.length })} ${lastError ?? ''}`.trim();
   }
   return failed;
 }

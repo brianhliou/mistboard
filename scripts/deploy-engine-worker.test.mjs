@@ -169,14 +169,60 @@ test('engine changes expose runtime files beside lab work and reject incomplete 
     { mergeBase: WORKER },
     { total_commits: 2 },
     { commits: [{ sha: WORKER }] },
-    {
-      files: Array.from({ length: 300 }, (_, n) => ({ filename: `src/${n}.py`, status: 'added' })),
-    },
   ])
     assert.throws(
       () => compareEngine(BASE, HEAD, () => JSON.stringify(comparison(change))),
       /incomplete/,
     );
+});
+
+test("a compare truncated at 300 files falls back to each commit's own files", () => {
+  const MID = 'd'.repeat(40);
+  const truncated = comparison({
+    total_commits: 2,
+    commits: [{ sha: MID }, { sha: HEAD }],
+    files: Array.from({ length: 300 }, (_, n) => ({ filename: `lab/${n}.py`, status: 'added' })),
+  });
+  const perCommit = {
+    [MID]: [
+      ...Array.from({ length: 416 }, (_, n) => ({ filename: `lab/${n}.py`, status: 'added' })),
+      { filename: 'lab/moved.py', previous_filename: 'src/old.py', status: 'renamed' },
+    ],
+    [HEAD]: [
+      { filename: 'src/live_move.py', status: 'modified' },
+      { filename: 'lab/moved.py', status: 'modified' },
+    ],
+  };
+  const calls = [];
+  const fake = (files) => (_cmd, args) => {
+    calls.push(args[1]);
+    const sha = args[1].match(/commits\/([a-f0-9]{40})/)?.[1];
+    return JSON.stringify(sha ? files[sha] : truncated);
+  };
+  const changes = compareEngine(BASE, HEAD, fake(perCommit));
+  assert.equal(changes.files.length, 418);
+  const kind = Object.fromEntries(changes.files.map((file) => [file.filename, file.kind]));
+  assert.equal(
+    kind['src/live_move.py'],
+    'runtime/build',
+    'a runtime file past the 300 cut is seen',
+  );
+  assert.equal(
+    kind['lab/moved.py'],
+    'runtime/build',
+    'a later edit does not hide a rename from runtime',
+  );
+  assert.equal(kind['lab/415.py'], 'lab');
+  assert.equal(calls.filter((path) => path.includes('/commits/')).length, 2);
+  // Planted failure: a commit whose own list hits GitHub's 3000-file cap is refused.
+  const huge = {
+    ...perCommit,
+    [MID]: Array.from({ length: 3000 }, (_, n) => ({ filename: `lab/${n}.py`, status: 'added' })),
+  };
+  assert.throws(() => compareEngine(BASE, HEAD, fake(huge)), /may be truncated/);
+});
+
+test('deployment plan prints an unknown baseline', () => {
   const output = [];
   printDeploymentPlan(
     { engineSha: HEAD, mistboardSha: WORKER, ci: { description: 'success' }, baseline: null },

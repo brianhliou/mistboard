@@ -147,7 +147,6 @@ function renderHistoricalXiangqiGame(root: HTMLElement, game: HistoricalXiangqiG
       name: online
         ? ['Online game', formatDate(game.playedOn)].filter(Boolean).join(', ')
         : archiveStudyName(game),
-      label: t('review.newStudyFromGame'),
     },
     // Roomless archive game: whole-game analysis is the shared client ceval sweep
     // (same as /analysis/xiangqi), computed on request. No server Pikafish cache.

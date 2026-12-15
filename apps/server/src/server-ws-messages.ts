@@ -26,6 +26,9 @@ export type ClientMessage = {
   token?: string;
   at?: number;
   rttMs?: number;
+  /** On a move: the client's smoothed round trip, for lag compensation (#1411).
+   *  Unvalidated; lagCreditForMove treats anything unusable as no lag. */
+  lagMs?: unknown;
 };
 
 // Known client->server message types. Anything outside this set increments
@@ -62,4 +65,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   } catch {
     return null;
   }
+}
+
+// ws readyState CLOSING (2) and CLOSED (3). A join awaits persistence and
+// account reads before it registers its close handler, so a socket that closed
+// in that window must not be added to the room: its close event has already
+// fired and nothing would ever remove it.
+export function socketClosedDuringJoin(socket: { readyState?: number }): boolean {
+  return socket.readyState === 2 || socket.readyState === 3;
 }

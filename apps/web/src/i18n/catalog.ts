@@ -1,9 +1,12 @@
-// App translation catalog. English is statically bundled: it is the fallback
-// for every lookup and the compile-time key authority (I18nKey below plus the
-// per-domain `satisfies` checks in catalogs/*.zh-*.ts). The zh catalogs ship
-// as lazy per-locale chunks (src/i18n/locales/*) so an English-only visitor
-// never downloads them; the bootstrap in main.ts awaits ensureLocaleCatalog()
-// before first render, after which t() stays fully synchronous.
+// App translation catalog. English (en-catalog.ts) is the fallback for every
+// lookup and the compile-time key authority (I18nKey below plus the per-domain
+// `satisfies` checks in catalogs/*.zh-*.ts). In the client build each chunk
+// carries the English strings its own code names (scripts/en-catalog-split.mjs,
+// #1404), so a key a chunk uses is registered before that chunk's code runs.
+// The zh catalogs ship as lazy per-locale chunks (src/i18n/locales/*) so an
+// English-only visitor never downloads them; the bootstrap in main.ts awaits
+// ensureLocaleCatalog() before first render, after which t() stays fully
+// synchronous.
 import { CRITICAL_ACCOUNT_I18N_KEYS, EN_ACCOUNT } from './catalogs/account.js';
 import { CRITICAL_COMMUNITY_I18N_KEYS, EN_COMMUNITY } from './catalogs/community.js';
 import { CRITICAL_CONTENT_I18N_KEYS, EN_CONTENT } from './catalogs/content.js';
@@ -11,6 +14,7 @@ import { CRITICAL_EDITOR_I18N_KEYS, EN_EDITOR } from './catalogs/editor.js';
 import { CRITICAL_PLAY_I18N_KEYS, EN_PLAY } from './catalogs/play.js';
 import { CRITICAL_REVIEW_I18N_KEYS, EN_REVIEW } from './catalogs/review.js';
 import { CRITICAL_SHELL_I18N_KEYS, EN_SHELL } from './catalogs/shell.js';
+import { EN } from './en-catalog.js';
 import { currentLocale, type Locale } from './locale.js';
 
 export type I18nParams = Record<string, number | string>;
@@ -92,6 +96,7 @@ const APP_I18N_DOMAIN_DEFS: readonly AppI18nDomainDef[] = [
       'chat',
       'title',
       'verifyTitle',
+      'report',
       'coach',
       'streamer',
       'challenge',
@@ -159,17 +164,11 @@ const APP_I18N_DOMAIN_DEFS: readonly AppI18nDomainDef[] = [
   },
 ];
 
-const EN = {
-  ...EN_SHELL,
-  ...EN_CONTENT,
-  ...EN_ACCOUNT,
-  ...EN_COMMUNITY,
-  ...EN_PLAY,
-  ...EN_REVIEW,
-  ...EN_EDITOR,
-} as const;
-
 export type I18nKey = keyof typeof EN;
+
+// In the client build only the keys of loaded chunks are present, so a lookup
+// can miss; the build fails when it can prove one would (en-catalog-split.mjs).
+const ENGLISH: Partial<Record<I18nKey, string>> = EN;
 
 type LocaleDomainCatalogs = Readonly<Record<DomainName, Readonly<Record<string, string>>>>;
 
@@ -238,21 +237,30 @@ export async function loadAppI18nDomains(): Promise<readonly AppI18nDomain[]> {
   }));
 }
 
-export const CRITICAL_I18N_KEYS = [
-  ...CRITICAL_SHELL_I18N_KEYS,
-  ...CRITICAL_CONTENT_I18N_KEYS,
-  ...CRITICAL_ACCOUNT_I18N_KEYS,
-  ...CRITICAL_COMMUNITY_I18N_KEYS,
-  ...CRITICAL_PLAY_I18N_KEYS,
-  ...CRITICAL_REVIEW_I18N_KEYS,
-  ...CRITICAL_EDITOR_I18N_KEYS,
-] as const satisfies readonly I18nKey[];
+// Built in a pure call: a bare array spread counts as a side effect, which kept
+// every domain's critical-key list in the client bundle though only the
+// checker and tests read it.
+function criticalI18nKeys() {
+  return [
+    ...CRITICAL_SHELL_I18N_KEYS,
+    ...CRITICAL_CONTENT_I18N_KEYS,
+    ...CRITICAL_ACCOUNT_I18N_KEYS,
+    ...CRITICAL_COMMUNITY_I18N_KEYS,
+    ...CRITICAL_PLAY_I18N_KEYS,
+    ...CRITICAL_REVIEW_I18N_KEYS,
+    ...CRITICAL_EDITOR_I18N_KEYS,
+  ] as const satisfies readonly I18nKey[];
+}
+
+export const CRITICAL_I18N_KEYS = /* @__PURE__ */ criticalI18nKeys();
 
 export function t(key: I18nKey, params: I18nParams = {}, locale: Locale = currentLocale()): string {
   const template = translationFor(locale, key);
   return interpolate(template, params);
 }
 
+// Checker and test helpers. In the client build English holds only the keys
+// of the chunks loaded so far, so these answer for those keys alone.
 export function hasAppTranslation(locale: Locale, key: I18nKey): boolean {
   if (locale === 'en') return key in EN;
   return loadedCatalogs[locale]?.[key] !== undefined;
@@ -263,11 +271,25 @@ export function appTranslationKeys(): I18nKey[] {
 }
 
 function translationFor(locale: Locale, key: I18nKey): string {
-  if (locale === 'en') return EN[key];
   // English fallback covers both untranslated keys and a locale chunk that has
   // not been registered yet (bootstrap awaits ensureLocaleCatalog, so the
   // latter only happens when the chunk failed to load).
-  return loadedCatalogs[locale]?.[key] ?? EN[key];
+  const text = locale === 'en' ? ENGLISH[key] : (loadedCatalogs[locale]?.[key] ?? ENGLISH[key]);
+  return text ?? missingEnglish(key);
+}
+
+// A key whose English string no loaded chunk carries: show the key, never a
+// blank, and report it once. The build check makes this unreachable for keys
+// the code names; a key built at runtime outside src/i18n/dynamic-keys.json is
+// the case it catches.
+const reportedMissing = new Set<string>();
+
+function missingEnglish(key: I18nKey): string {
+  if (!reportedMissing.has(key)) {
+    reportedMissing.add(key);
+    console.error(`i18n: no English string loaded for "${key}"`);
+  }
+  return key;
 }
 
 function mergeDomainCatalogs(domains: LocaleDomainCatalogs): Partial<Record<I18nKey, string>> {

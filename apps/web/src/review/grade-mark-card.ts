@@ -1,6 +1,6 @@
 // Hover / tap card for a move-grade mark (?!, ?, ??): the grade, the win-chance points the
-// move cost, and the better move ("Mistake / Lost 12 points of win chance / Better was
-// c3-c4"). The same card as the luck die's (mark-card.ts), opened from the same two places:
+// move cost (in Go, the points of score lead: "Lost 5.3 points"), and the better move
+// ("Mistake / Lost 12 points of win chance / Better was c3-c4"). The same card as the luck die's (mark-card.ts), opened from the same two places:
 // the badge pinned to the board, and the glyph after the move in the move list.
 //
 // The card reads the analysis mark the glyph itself came from (analysis-marks.ts), so it can
@@ -28,7 +28,11 @@ export function gradeCardHtml(grade: MarkGrade): string {
   const lines = [
     `<div class="luck-card__head"><span class="luck-card__title review-move--${grade.judgment}">${t(`review.gradeCard.${grade.judgment}`)}</span></div>`,
   ];
-  if (grade.loss !== undefined && grade.loss > 0) {
+  if (grade.scoreLoss !== undefined && grade.scoreLoss > 0) {
+    lines.push(
+      `<div class="luck-card__swing">${t('review.gradeCard.scoreLoss', { points: grade.scoreLoss })}</div>`,
+    );
+  } else if (grade.loss !== undefined && grade.loss > 0) {
     lines.push(
       `<div class="luck-card__swing">${t('review.gradeCard.loss', { points: grade.loss })}</div>`,
     );
@@ -43,7 +47,7 @@ export function gradeCardHtml(grade: MarkGrade): string {
 
 function gradeCardContent(grade: MarkGrade): MarkCardContent {
   return {
-    key: `${grade.judgment}:${grade.loss ?? ''}:${grade.best ?? ''}`,
+    key: `${grade.judgment}:${grade.loss ?? ''}:${grade.scoreLoss ?? ''}:${grade.best ?? ''}`,
     html: gradeCardHtml(grade),
     tone: grade.judgment,
   };

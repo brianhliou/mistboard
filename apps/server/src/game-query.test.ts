@@ -33,11 +33,29 @@ test('buildGameQueryWhere never interpolates filter values into the SQL string',
   assert.deepEqual(values, [injection]);
 });
 
-test('buildGameQueryWhere expands a time class into its time-control pairs', () => {
-  const { clause, values } = buildGameQueryWhere({ timeClass: 'blitz' });
-  // 3+2 blitz → initial_ms 180000, increment_ms 2000, both bound as params.
-  assert.match(clause, /games\.initial_ms = \$1 AND games\.increment_ms = \$2/);
-  assert.deepEqual(values, [180_000, 2_000]);
+test('buildGameQueryWhere narrows to correspondence games by their room-created time control', () => {
+  const { clause, values } = buildGameQueryWhere({ correspondence: true });
+  assert.match(clause, / AND EXISTS \(/);
+  assert.match(clause, /rc\.seq = 0/);
+  assert.match(clause, /rc\.payload->'timeControl' \? 'daysPerMove'/);
+  assert.doesNotMatch(clause, /NOT EXISTS/);
+  assert.deepEqual(values, []);
+  // Unset or false adds nothing.
+  assert.equal(buildGameQueryWhere({ correspondence: false }).clause, `games.status = 'completed'`);
+});
+
+test('buildGameQueryWhere filters a time class by the same estimate that names it', () => {
+  // A custom pace is stored like any other, so a speed is a band, not a list of
+  // presets. The bounds come from constants, so nothing is bound for them.
+  const blitz = buildGameQueryWhere({ timeClass: 'blitz', plyMin: 4 });
+  assert.match(blitz.clause, /\(games\.initial_ms \+ 40 \* games\.increment_ms\) >= 180000/);
+  assert.match(blitz.clause, /\(games\.initial_ms \+ 40 \* games\.increment_ms\) < 480000/);
+  assert.match(blitz.clause, /games\.ply_count >= \$1/);
+  assert.deepEqual(blitz.values, [4]);
+  // Classical is open-ended, but a days-per-move allowance is not a live speed.
+  const classical = buildGameQueryWhere({ timeClass: 'classical' });
+  assert.match(classical.clause, />= 1500000/);
+  assert.match(classical.clause, /games\.initial_ms < 86400000/);
 });
 
 test('buildGameQueryWhere applies ply and date bounds', () => {
@@ -105,4 +123,18 @@ test('parseGameQueryFilters carries through valid filters', () => {
     offset: 50,
     limit: 25,
   });
+});
+
+// Chinese checkers (#1232): the admin browser filters a Blue win on blue-wins.
+test('parseGameQueryFilters accepts the Chinese checkers blue-wins result', () => {
+  assert.deepEqual(parse('result=blue-wins'), { value: { result: 'blue-wins' } });
+});
+
+test('buildGameQueryWhere matches a player by display name or exactly by account handle', () => {
+  const { clause, values } = buildGameQueryWhere({ player: 'brianhliou' });
+  assert.match(clause, /gp\.display_name ILIKE \$3/);
+  assert.match(clause, /JOIN users u ON u\.id = gp\.subject_id/);
+  assert.match(clause, /gp\.subject_type = 'user'/);
+  assert.match(clause, /lower\(u\.handle\) = lower\(\$4\)/);
+  assert.deepEqual(values, ['%brianhliou%', '%brianhliou%', '%brianhliou%', 'brianhliou']);
 });

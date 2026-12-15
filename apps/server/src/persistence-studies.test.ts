@@ -1,5 +1,6 @@
 import type { UserAccount } from './persistence.js';
 import { createUser } from './persistence.js';
+import { getPool } from './persistence-db.js';
 import {
   addChapter,
   cloneStudy,
@@ -16,6 +17,7 @@ import {
   renameChapter,
   reorderStudyChapters,
   STUDY_PAGE_MAX,
+  type StudyVisibility,
   setChapterGamebook,
   setChapterOrientation,
   setChapterTags,
@@ -145,6 +147,29 @@ definePersistenceTests('studies', () => {
     assert.ok(retry.ok);
   });
 
+  test('user:<handle> keeps one owner in a study search', async () => {
+    const [one, two] = [await makeUser('author-one'), await makeUser('author-two')];
+    for (const [owner, name] of [
+      [one, 'Cannon openings'],
+      [one, 'Horse endings'],
+      [two, 'Cannon endings'],
+    ] as const) {
+      const study = await makeStudy(owner.id, name);
+      assert.ok(study);
+      await updateStudyMeta(study.id, owner.id, { visibility: 'public' });
+    }
+    const names = async (q: string) =>
+      (await listTopPublicStudies(10, q)).map((study) => study.name).sort();
+    assert.deepEqual(await names(`user:${one.handle}`), ['Cannon openings', 'Horse endings']);
+    assert.deepEqual(await names(`USER:@${two.handle.toUpperCase()}`), ['Cannon endings']);
+    assert.deepEqual(await names(`cannon user:${one.handle}`), ['Cannon openings']);
+    assert.deepEqual(await names('user:study-nobody'), []);
+    assert.deepEqual(
+      (await listStudiesForOwner(one.id, `user:${one.handle} horse`)).map((study) => study.name),
+      ['Horse endings'],
+    );
+  });
+
   test('lists an owner studies with chapter counts and name previews', async () => {
     const owner = await makeUser('list');
     await makeStudy(owner.id, 'A');
@@ -163,6 +188,7 @@ definePersistenceTests('studies', () => {
     const [first, second] = studies;
     assert.equal(first!.name, 'B');
     assert.equal(first!.chapterCount, 2);
+    assert.equal(first!.variant, 'xiangqi');
     assert.deepEqual(first!.chapterNames, ['Chapter 1', 'Chapter 2']);
     // The preview carries each chapter's translation overlay, so a card can
     // localize its chapter names instead of showing the base text to everyone.
@@ -644,5 +670,113 @@ definePersistenceTests('studies', () => {
       'a later tree save must not clear translations',
     );
     assert.deepEqual(saved.chapter.root, newTree);
+  });
+
+  const HOUR = 3_600_000;
+  const at = (hours: number) => new Date(Date.now() + hours * HOUR);
+
+  /** A study made `age` hours ago, with the visibility and release it is given. */
+  async function makeScheduled(
+    ownerId: string,
+    name: string,
+    opts: { age: number; visibility: StudyVisibility; releaseAt?: Date },
+  ) {
+    const study = await createStudy({
+      ownerId,
+      name,
+      description: '',
+      visibility: opts.visibility,
+      releaseAt: opts.releaseAt ?? null,
+      chapter: { name: 'Chapter 1', variant: 'xiangqi', orientation: 'red', root: tree },
+    });
+    assert.ok(study);
+    await getPool().query('UPDATE studies SET created_at = $2 WHERE id = $1', [
+      study.id,
+      at(-opts.age),
+    ]);
+    return study;
+  }
+  const publicNames = async () => (await listTopPublicStudies()).map((study) => study.name);
+
+  test('a study scheduled for later reads as unlisted and no list shows it', async () => {
+    const owner = await makeUser('release-future');
+    const study = await makeScheduled(owner.id, 'Scheduled', {
+      age: 1,
+      visibility: 'unlisted',
+      releaseAt: at(24),
+    });
+    assert.equal((await getStudyById(study.id))?.visibility, 'unlisted');
+    assert.deepEqual(await publicNames(), []);
+    assert.equal(await setStudyLike(study.id, owner.id, true), null);
+    assert.deepEqual(await setStudyFeatured(study.id, true), { ok: false, error: 'not_public' });
+  });
+
+  test('a released study is public everywhere and enters the list at its release', async () => {
+    const owner = await makeUser('release-past');
+    const fan = await makeUser('release-past-fan');
+    // Made first, released after "Between" was made and before "Newest" was.
+    const study = await makeScheduled(owner.id, 'Released', {
+      age: 72,
+      visibility: 'unlisted',
+      releaseAt: at(-2),
+    });
+    await makeScheduled(owner.id, 'Between', { age: 24, visibility: 'public' });
+    assert.deepEqual(await publicNames(), ['Released', 'Between']);
+    await makeScheduled(owner.id, 'Newest', { age: 1, visibility: 'public' });
+    assert.deepEqual(await publicNames(), ['Newest', 'Released', 'Between']);
+
+    assert.equal((await getStudyById(study.id))?.visibility, 'public');
+    assert.equal((await setStudyLike(study.id, fan.id, true))?.likeCount, 1);
+    assert.deepEqual(
+      (await listFavoriteStudies(fan.id)).map((entry) => entry.id),
+      [study.id],
+    );
+    assert.ok((await setStudyFeatured(study.id, true)).ok);
+    // An edit that leaves visibility alone keeps the release and the staff pick.
+    await updateStudyMeta(study.id, owner.id, { description: 'edited' });
+    assert.deepEqual(
+      (await listFeaturedStudies()).map((entry) => [entry.id, entry.visibility]),
+      [[study.id, 'public']],
+    );
+  });
+
+  test('a private study never turns public through a release time', async () => {
+    const owner = await makeUser('release-private');
+    const study = await makeScheduled(owner.id, 'Private', {
+      age: 24,
+      visibility: 'private',
+      releaseAt: at(-1),
+    });
+    assert.equal((await getStudyById(study.id))?.visibility, 'private');
+    assert.deepEqual(await publicNames(), []);
+    assert.equal(await setStudyLike(study.id, owner.id, true), null);
+    assert.deepEqual(await setStudyFeatured(study.id, true), { ok: false, error: 'not_public' });
+  });
+
+  test('a visibility write clears the release unless the same write sets it', async () => {
+    const owner = await makeUser('release-clear');
+    const study = await makeScheduled(owner.id, 'Released', {
+      age: 24,
+      visibility: 'unlisted',
+      releaseAt: at(-1),
+    });
+    assert.ok((await setStudyFeatured(study.id, true)).ok);
+
+    // Hiding a released study must hide it: a kept release would show it still.
+    await updateStudyMeta(study.id, owner.id, { visibility: 'unlisted' });
+    const hidden = await getStudyById(study.id);
+    assert.deepEqual(
+      [hidden?.visibility, hidden?.releaseAt, hidden?.featuredAt],
+      ['unlisted', null, null],
+    );
+    assert.deepEqual(await publicNames(), []);
+
+    const later = at(48);
+    await updateStudyMeta(study.id, owner.id, { visibility: 'unlisted', releaseAt: later });
+    const scheduled = await getStudyById(study.id);
+    assert.deepEqual([scheduled?.visibility, scheduled?.releaseAt], ['unlisted', later]);
+
+    await updateStudyMeta(study.id, owner.id, { releaseAt: null });
+    assert.equal((await getStudyById(study.id))?.releaseAt, null);
   });
 });

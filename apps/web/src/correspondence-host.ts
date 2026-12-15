@@ -1,5 +1,6 @@
 import type { FirstMoveOwedFailure } from './correspondence-first-move.js';
 import type { SeekPreferredColor } from './correspondence-model.js';
+import { displayLiveName, variantDisplayLabel, variantNameKeyForSpecId } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 
@@ -13,16 +14,32 @@ export type HostInfo = {
   host: { handle: string; displayName: string };
   daysPerMove: number;
   gameSpecIds: string[];
-  limits: { perPlayer: number; total: number };
+  limits: { perVariant?: number; perPlayer?: number; total: number };
   signedIn: boolean;
   isHost?: boolean;
+  activeWithYou?: number;
+  activeSpecsWithYou?: string[];
   canPlay?: boolean;
-  reason?: 'player_limit_reached' | 'host_full' | null;
+  reason?: 'host_spec_active' | 'host_full' | 'player_limit_reached' | null;
 };
 
-// The offer is the author by name: every surface reads his full name and photo,
-// not whatever the host account's display name says.
+// The server's cap on the host's games at once (HOST_MAX_ACTIVE_GAMES in
+// correspondence-host-core.ts), for a refusal that arrives without its limit.
+export const HOST_MAX_ACTIVE_GAMES_FALLBACK = 30;
+// The same for one player's games with the host (HOST_MAX_GAMES_PER_PLAYER).
+export const HOST_MAX_GAMES_PER_PLAYER_FALLBACK = 2;
+
+// Two names (decided 2026-12-13). The host card's title and its Play button
+// talk about the author as a person and read HOST_NAME, as the news items and
+// the /play-brian page do. Everything that names his account as a player
+// (seek cards, seats, refusals, opponent labels) reads the account's name by
+// the rule every account follows: hostDisplayName.
 export const HOST_NAME = 'Brian H. Liou';
+
+/** The host account's name as a player: its display name, else its handle. */
+export function hostDisplayName(info: Pick<HostInfo, 'host'>): string {
+  return displayLiveName(info.host.displayName, info.host.handle);
+}
 export const HOST_PHOTO = '/brand/brian-h-liou.jpg';
 
 /** The host offer, or null while it is off (404) or unreachable. */
@@ -62,6 +79,20 @@ export function parseHostDeepLink(search: string): HostDeepLink | null {
   return { gameSpecId: game ? game : null };
 }
 
+/** The current address as a ?play=host link (other params kept), with the game
+ *  set when one is given: what signing in from the host card returns to, so the
+ *  signed-in draw opens the host form the way the deep link does (#1355). */
+export function hostDeepLinkPath(
+  gameSpecId: string | null,
+  at: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location,
+): string {
+  const params = new URLSearchParams(at.search);
+  params.set(HOST_PLAY_PARAM, HOST_PLAY_VALUE);
+  if (gameSpecId) params.set(HOST_GAME_PARAM, gameSpecId);
+  else params.delete(HOST_GAME_PARAM);
+  return `${at.pathname}?${params.toString()}${at.hash}`;
+}
+
 /** The link's game when it is one of the card's variants, else null. */
 export function hostDeepLinkGame(
   gameSpecId: string | null | undefined,
@@ -71,18 +102,38 @@ export function hostDeepLinkGame(
   return cardSpecIds.includes(gameSpecId) ? gameSpecId : null;
 }
 
+/** The host's offered variants that this player does not already have an active game in. */
+export function hostAvailableSpecIds<T extends string>(info: HostInfo, offered: readonly T[]): T[] {
+  const active = new Set(info.activeSpecsWithYou ?? []);
+  return hostOfferedSpecIds(info, offered).filter((id) => !active.has(id));
+}
+
+function hostVariantLabel(gameSpecId: string, locale: Locale): string {
+  const key = variantNameKeyForSpecId(gameSpecId);
+  return key ? t(key, {}, locale) : variantDisplayLabel(gameSpecId);
+}
+
 export function hostRefusalText(
   code: string | null | undefined,
-  info: HostInfo,
+  info: Pick<HostInfo, 'limits' | 'host'>,
   limit: number | undefined,
   locale: Locale = currentLocale(),
+  gameSpecId?: string,
 ): string {
-  const name = HOST_NAME;
+  const name = hostDisplayName(info);
   switch (code) {
+    case 'host_spec_active':
+      return gameSpecId
+        ? t(
+            'correspondence.hostSpecActive',
+            { name, variant: hostVariantLabel(gameSpecId, locale) },
+            locale,
+          )
+        : t('correspondence.hostAllSpecsActive', { name }, locale);
     case 'player_limit_reached':
       return t(
         'correspondence.hostPlayerLimit',
-        { name, limit: limit ?? info.limits.perPlayer },
+        { name, limit: limit ?? info.limits.perPlayer ?? 1 },
         locale,
       );
     case 'host_full':
@@ -112,7 +163,7 @@ export type HostStartOutcome =
   | { kind: 'sign-in' }
   | { kind: 'first-move-owed'; failure: FirstMoveOwedFailure }
   // A cap refusal stays refused until a game ends; anything else may pass on retry.
-  | { kind: 'refused'; message: string; capped: boolean; error?: string };
+  | { kind: 'refused'; message: string; capped: boolean; error?: string; gameSpecId?: string };
 
 /** Starts a casual game against the host; the outcome says what to show. */
 export async function startHostGame(
@@ -127,7 +178,12 @@ export async function startHostGame(
       body: JSON.stringify({ gameSpecId: request.gameSpecId, side: request.side }),
     });
     const result = (await res.json().catch(() => null)) as
-      | ({ url?: string; error?: string; limit?: number } & FirstMoveOwedFailure)
+      | ({
+          url?: string;
+          error?: string;
+          limit?: number;
+          gameSpecId?: string;
+        } & FirstMoveOwedFailure)
       | null;
     if (res.ok && result?.url) return { kind: 'started', url: result.url };
     if (res.status === 401) return { kind: 'sign-in' };
@@ -135,11 +191,14 @@ export async function startHostGame(
       return { kind: 'first-move-owed', failure: result };
     }
     const capped = result?.error === 'player_limit_reached' || result?.error === 'host_full';
+    const refusedSpecId =
+      result?.error === 'host_spec_active' ? (result.gameSpecId ?? request.gameSpecId) : undefined;
     return {
       kind: 'refused',
-      message: hostRefusalText(result?.error, info, result?.limit, locale),
+      message: hostRefusalText(result?.error, info, result?.limit, locale, refusedSpecId),
       capped,
       ...(result?.error ? { error: result.error } : {}),
+      ...(refusedSpecId ? { gameSpecId: refusedSpecId } : {}),
     };
   } catch {
     return {

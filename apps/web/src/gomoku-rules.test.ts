@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import openingPool from '../../../packages/game/src/gomoku-openings.json' with { type: 'json' };
 import { articleIsIndexable, canonicalArticleBase } from '../../server/src/article-meta.js';
 import { isArticleTranslationPublished } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse } from './article-prose.js';
 import { blogPosts } from './articles/blog-listing.js';
 import { createGomokuArticle, GOMOKU_OPENINGS_STUDY_URL } from './articles/content/gomoku.js';
@@ -28,6 +29,10 @@ import {
 } from './variant-public-surfaces.js';
 
 afterEach(() => vi.unstubAllEnvs());
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('public Gomoku rules page', () => {
   it('ends with computer and friend CTAs', () => {
@@ -143,14 +148,14 @@ describe('public Gomoku rules page', () => {
         a.getAttribute('href'),
       );
       expect(tileHrefs).toEqual(railHrefs);
-      expect(railHrefs[railHrefs.indexOf(`${prefix}/rules/xiangqi-mahjong-32`) + 1]).toBe(href);
+      expect(railHrefs[railHrefs.indexOf(`${prefix}/rules/go`) + 1]).toBe(href);
     },
   );
 
-  it('places the public Gomoku rules after Xiangqi Mahjong, ahead of unlisted games', () => {
+  it('places the public Gomoku rules after Go, ahead of unlisted games', () => {
     const rules = articles.filter((article) => article.kind === 'rules' && !article.sourceLang);
     const slugs = buildRulesArticleRailEntries(rules).map((article) => article.slug);
-    expect(slugs[slugs.indexOf('xiangqi-mahjong-32') + 1]).toBe('gomoku');
+    expect(slugs[slugs.indexOf('go') + 1]).toBe('gomoku');
   });
 
   it('publishes the Chinese pages now the English is signed off', () => {

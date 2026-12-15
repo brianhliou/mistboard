@@ -32,12 +32,16 @@ import {
   cevalSupportsInfinite,
   defaultEngineThreads,
   depthForEffort,
+  ENGINE_READY_TIMEOUT_MS,
   effortForSearchMs,
+  engineTimeoutMessage,
   hashOptions,
   searchMsForEffort,
   uciGoCommand,
+  withEngineTimeout,
 } from './ceval-types.js';
 import { CHINESE_CHECKERS_ENGINE_NAME, ChineseCheckersCeval } from './chinese-checkers-ceval.js';
+import { GO_ENGINE_NAME, GoCeval } from './go-ceval.js';
 import { isMistyCevalVariant, MistyCeval, mistyEngineName } from './misty-ceval.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import {
@@ -136,7 +140,7 @@ function snapshotAssets(assets: FsfEngineAssets): FsfEngineAssets {
 export function cevalSupported(variant?: CevalVariant): boolean {
   if (variant === 'gomoku') return typeof Worker === 'function' && typeof WebAssembly === 'object';
   // Plain JavaScript in a worker: no WebAssembly or SharedArrayBuffer.
-  if (variant === 'chinesecheckers') return typeof Worker === 'function';
+  if (variant === 'chinesecheckers' || variant === 'go') return typeof Worker === 'function';
   if (variant && isMistyCevalVariant(variant)) return true;
   return (
     typeof SharedArrayBuffer === 'function' &&
@@ -149,6 +153,7 @@ export function cevalSupported(variant?: CevalVariant): boolean {
 export function cevalEngineName(variant: CevalVariant): string {
   if (variant === 'gomoku') return 'Rapfi';
   if (variant === 'chinesecheckers') return CHINESE_CHECKERS_ENGINE_NAME;
+  if (variant === 'go') return GO_ENGINE_NAME;
   if (variant === 'jieqi' && abjchessCevalEnabled()) return ABJCHESS_ENGINE_NAME;
   return (
     mistyEngineName(variant) ??
@@ -291,7 +296,7 @@ async function loadEngineCore(assets: FsfEngineAssets): Promise<EngineCore> {
 
   const ready = core.waitFor((line) => line === 'readyok');
   core.send('isready');
-  await ready;
+  await withEngineTimeout(ready, ENGINE_READY_TIMEOUT_MS, engineTimeoutMessage('ceval', 'readyok'));
   return core;
 }
 
@@ -386,7 +391,7 @@ class Ceval implements CevalHandle {
       if (this.token === myToken) req.onUpdate?.(snapshot());
     });
 
-    return await new Promise<CevalUpdate>((resolve) => {
+    return await new Promise<CevalUpdate>((resolve, reject) => {
       const off = core.onLine((line) => {
         if (this.token !== myToken || !started) return;
         if (line.startsWith('info ')) {
@@ -415,11 +420,24 @@ class Ceval implements CevalHandle {
 
       const ready = core.waitFor((line) => line === 'readyok');
       core.send('isready');
-      void ready.then(() => {
-        if (this.token !== myToken) return;
-        started = true;
-        core.send(uciGoCommand(req));
-      });
+      void withEngineTimeout(
+        ready,
+        ENGINE_READY_TIMEOUT_MS,
+        engineTimeoutMessage('ceval', 'readyok'),
+      ).then(
+        () => {
+          if (this.token !== myToken) return;
+          started = true;
+          core.send(uciGoCommand(req));
+        },
+        (error: unknown) => {
+          if (this.token !== myToken) return;
+          off();
+          if (this.currentOff === off) this.currentOff = null;
+          emitter.cancel();
+          reject(error);
+        },
+      );
     });
   }
 
@@ -457,6 +475,8 @@ export function createCeval(
       return new RapfiCeval();
     case 'chinesecheckers':
       return new ChineseCheckersCeval();
+    case 'go':
+      return new GoCeval();
     case 'fortressxiangqi':
     case 'atomicxiangqi':
     case 'crazyhousexiangqi':

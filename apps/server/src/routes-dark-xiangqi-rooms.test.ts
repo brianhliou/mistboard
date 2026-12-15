@@ -381,6 +381,78 @@ test('Dark Xiangqi room route accepts valid PvP time controls', async () => {
   }
 });
 
+// Custom time (#1375), decided 2026-12-12: a casual Fog Xiangqi game takes any
+// pace in the room clock range, and a bot game any custom pace at or above the
+// engine floor of 5 minutes and 5 s a move (#283).
+test('Dark Xiangqi room route takes a custom pace, a bot game only at or above 5+5 (#1375)', async () => {
+  const before = process.env[darkXiangqiFlag];
+  process.env[darkXiangqiFlag] = 'true';
+  try {
+    const startedPaces: (RoomTimeControl | undefined)[] = [];
+    let reservations = 0;
+    const ctx = testContext({
+      reserveLiveEngineSeat: async () => {
+        reservations += 1;
+        return 'reservation';
+      },
+      createDarkXiangqiRoom: async (timeControl) => {
+        startedPaces.push(timeControl);
+        return { ok: true, room: darkXiangqiRoom('dxq_custom') };
+      },
+    });
+    const create = async (mode: 'pve' | 'pvp', timeControl: RoomTimeControl) => {
+      const response = captureResponse();
+      await handleDarkXiangqiCreate(ctx, response, {
+        gameSpecId: DARK_XIANGQI_SPEC_ID,
+        mode,
+        timeControl,
+      });
+      return response;
+    };
+
+    // A friend game: no floor, anywhere in the room clock range.
+    for (const timeControl of [
+      { initialMs: 30_000, incrementMs: 0 },
+      { initialMs: 2_700_000, incrementMs: 15_000 },
+    ]) {
+      const response = await create('pvp', timeControl);
+      assert.equal(response.status, 201, JSON.stringify(timeControl));
+    }
+    assert.equal(reservations, 0, 'a friend game takes no engine seat');
+
+    // A bot game under 5 minutes or under 5 s a move is refused before an
+    // engine seat is reserved.
+    for (const timeControl of [
+      { initialMs: 240_000, incrementMs: 10_000 },
+      { initialMs: 1_200_000, incrementMs: 3_000 },
+      { initialMs: 30_000, incrementMs: 0 },
+    ]) {
+      const response = await create('pve', timeControl);
+      assert.equal(response.status, 400, JSON.stringify(timeControl));
+      assert.deepEqual(responseJson(response), { error: 'engine_time_control_unsupported' });
+    }
+    assert.equal(reservations, 0, 'a refused bot game holds no engine seat');
+
+    // At or above the floor it starts, at exactly the pace asked for.
+    for (const timeControl of [
+      { initialMs: 300_000, incrementMs: 8_000 },
+      { initialMs: 2_700_000, incrementMs: 15_000 },
+    ]) {
+      const response = await create('pve', timeControl);
+      assert.equal(response.status, 201, JSON.stringify(timeControl));
+    }
+
+    assert.deepEqual(startedPaces, [
+      { initialMs: 30_000, incrementMs: 0 },
+      { initialMs: 2_700_000, incrementMs: 15_000 },
+      { initialMs: 300_000, incrementMs: 8_000 },
+      { initialMs: 2_700_000, incrementMs: 15_000 },
+    ]);
+  } finally {
+    restoreFlag(before);
+  }
+});
+
 test('Dark Xiangqi room route rejects invalid time controls before room creation', async () => {
   const before = process.env[darkXiangqiFlag];
   process.env[darkXiangqiFlag] = 'true';

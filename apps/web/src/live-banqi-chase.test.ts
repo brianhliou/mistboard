@@ -30,6 +30,7 @@ vi.mock('./variant-tenant/live-client.js', async (importOriginal) => {
             connect: () => {},
             close: () => {},
             reconnectNow: () => {},
+            reclaim: () => {},
             send: (payload: unknown) => {
               harness.sent.push(payload);
               return true;

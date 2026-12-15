@@ -5,12 +5,128 @@
 // Postgres-gated tests in persistence-puzzles.test.ts.
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { xiangqiPuzzleTrainingTags } from '@mistboard/game';
 import { loadAllSeedPuzzles, seedPuzzleContentHash } from '@mistboard/game/puzzle-seed';
 import { positionPuzzleFixture } from './fixtures/xiangqi-position-packet.js';
 import { close, getPool, init, isInitialized } from './persistence-db.js';
 import { getPuzzleStore, playerPuzzleCount, resetPuzzleStoreForTests } from './puzzle-store.js';
+import { type FakePuzzleRow, puzzleStoreRead } from './puzzle-store-test-support.js';
+
+/** Serves `rows` as the puzzles table and returns the ids whose content the
+ *  store fetched, in order. */
+function servePuzzleRows(t: TestContext, rows: () => readonly FakePuzzleRow[]): string[] {
+  const fetched: string[] = [];
+  t.mock.method(getPool(), 'query', async (sql: string, values?: [string[]]) => {
+    if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
+    const read = puzzleStoreRead(sql, values, rows);
+    assert.ok(read, `unexpected query: ${sql}`);
+    fetched.push(...(values?.[0] ?? []));
+    return read;
+  });
+  return fetched;
+}
+
+function persistedStore(t: TestContext): void {
+  resetPuzzleStoreForTests();
+  init('postgres://unused@127.0.0.1:9/never');
+  t.after(async () => {
+    await close();
+    resetPuzzleStoreForTests();
+  });
+}
+
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+test('an expired snapshot serves at once and refetches only the rows that changed', async (t) => {
+  persistedStore(t);
+  let now = 1_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const seed = loadAllSeedPuzzles().filter((puzzle) => puzzle.variant === 'xiangqi');
+  let corpus: { id: string; title: string }[] = seed.slice(0, 5);
+  const ids = corpus.map((puzzle) => puzzle.id);
+  const fetched = servePuzzleRows(t, () => corpus.map((data) => ({ data })));
+
+  const first = await getPuzzleStore();
+  assert.deepEqual(
+    first.puzzles.map((puzzle) => puzzle.id),
+    ids,
+  );
+  assert.deepEqual(fetched, ids);
+
+  // One row edited, one withheld, one added.
+  const added = seed[5]!;
+  corpus = [{ ...corpus[0]!, title: 'Edited' }, ...corpus.slice(2), added];
+  now += 6 * 60_000;
+  fetched.length = 0;
+  assert.equal(await getPuzzleStore(), first, 'the request that finds it expired does not wait');
+  await settled();
+
+  const next = await getPuzzleStore();
+  assert.deepEqual(fetched, [ids[0], added.id]);
+  assert.deepEqual(
+    next.puzzles.map((puzzle) => puzzle.id),
+    [ids[0], ids[2], ids[3], ids[4], added.id],
+  );
+  assert.equal(next.byId.get(ids[0]!)?.title, 'Edited');
+  assert.equal(next.byId.has(ids[1]!), false);
+  for (const id of ids.slice(2)) {
+    assert.deepEqual(next.tagsById.get(id), first.tagsById.get(id));
+    assert.equal(next.difficultyById.get(id), first.difficultyById.get(id));
+  }
+  assert.ok(next.difficultyById.has(added.id));
+});
+
+test('a failed refresh keeps the last good corpus and the next read retries', async (t) => {
+  persistedStore(t);
+  let now = 1_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const data = loadAllSeedPuzzles().find((puzzle) => puzzle.variant === 'xiangqi')!;
+  let broken = false;
+  let title = data.title;
+  servePuzzleRows(t, () => {
+    if (broken) throw new Error('database away');
+    return [{ data: { ...data, title } }];
+  });
+  const first = await getPuzzleStore();
+  now += 6 * 60_000;
+  broken = true;
+  assert.equal(await getPuzzleStore(), first);
+  await settled();
+  assert.equal(await getPuzzleStore(), first);
+  await settled();
+  assert.equal(warn.mock.callCount(), 2);
+  broken = false;
+  title = 'Recovered';
+  assert.equal(await getPuzzleStore(), first);
+  await settled();
+  assert.equal((await getPuzzleStore()).byId.get(data.id)?.title, 'Recovered');
+});
+
+test('a first load lets other work run between puzzles', async (t) => {
+  persistedStore(t);
+  // Repeated so the work takes many slices on any machine.
+  const rows = Array.from({ length: 6 }, (_, copy) =>
+    loadAllSeedPuzzles()
+      .filter((puzzle) => puzzle.variant === 'xiangqi')
+      .map((puzzle) => ({ data: { ...puzzle, id: `${puzzle.id}-${copy}` } })),
+  ).flat();
+  servePuzzleRows(t, () => rows);
+  let turns = 0;
+  let loading = true;
+  const tick = () => {
+    if (!loading) return;
+    turns += 1;
+    setImmediate(tick);
+  };
+  setImmediate(tick);
+  await getPuzzleStore();
+  loading = false;
+  // Nothing in the fake database waits, so every turn is one the load gave up;
+  // loading the corpus in one go gives up none.
+  assert.ok(turns > 0);
+});
 
 test('all serving snapshots withhold a planted source history on a position-only record', async (t) => {
   resetPuzzleStoreForTests();
@@ -26,17 +142,11 @@ test('all serving snapshots withhold a planted source history on a position-only
     sourceGame: { gameId: 'PRIVATE_GAME_REF', ply: 50 },
     initial: { ...good.initial, id: 'planted-position', moveLog: ['PRIVATE_GAME_HISTORY'] },
   };
-  t.mock.method(getPool(), 'query', async (sql: string) =>
-    sql.includes('SELECT seed_hash')
-      ? { rows: [{ seed_hash: seedPuzzleContentHash() }] }
-      : {
-          rows: [
-            { data: good, position_only: true },
-            { data: planted, position_only: true },
-            { data: { ...planted, id: 'stripped-credit', credit: undefined }, position_only: true },
-          ],
-        },
-  );
+  servePuzzleRows(t, () => [
+    { data: good, position_only: true },
+    { data: planted, position_only: true },
+    { data: { ...planted, id: 'stripped-credit', credit: undefined }, position_only: true },
+  ]);
   t.mock.method(console, 'warn', () => {});
   const snapshot = await getPuzzleStore();
   assert.equal(snapshot.byId.has(good.id), true);
@@ -89,13 +199,7 @@ test('player provenance survives JSON storage and reload alongside derived train
     themes: ['matein4'],
   };
   const stored = JSON.stringify(puzzle);
-  let reads = 0;
-  t.mock.method(getPool(), 'query', async (sql: string) => {
-    if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    assert.match(sql, /SELECT data, position_only FROM puzzles WHERE hidden_reason IS NULL/);
-    reads += 1;
-    return { rows: [{ data: JSON.parse(stored) }] };
-  });
+  const fetched = servePuzzleRows(t, () => [{ data: JSON.parse(stored) }]);
   for (let reload = 0; reload < 2; reload += 1) {
     const store = await getPuzzleStore();
     assert.deepEqual(store.byId.get(puzzle.id), JSON.parse(stored));
@@ -107,7 +211,7 @@ test('player provenance survives JSON storage and reload alongside derived train
     ]);
     resetPuzzleStoreForTests();
   }
-  assert.equal(reads, 2);
+  assert.deepEqual(fetched, [puzzle.id, puzzle.id]);
 });
 
 test('player puzzle count matches exact tags in the discoverable snapshot only', async () => {

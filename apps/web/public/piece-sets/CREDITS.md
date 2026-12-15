@@ -23,7 +23,6 @@ Released with the rest of the repository under AGPL-3.0-or-later.
 | `xiangqi/international-grid` | International, square-grid cannon | 2026-10 | The cannon's own figure for the square grid; derived from `xiangqi/international`. |
 | `xiangqi/animal-dobutsu` | Animal Dobutsu | 2026-06 | Includes the Fortress treasure (peacock) and the Duck Xiangqi duck (2026-09). |
 | `jungle/dobutsu` | Jungle Dobutsu | 2026-06 | The same Dobutsu drawings in Jungle's eight ranks; `board/` holds the terrain tiles (grass, water, trap, den). |
-| `jungle/origami` | Jungle Origami | 2026-06 | Not served: retired when Dobutsu became the Jungle set. |
 
 ## Third-party art
 

@@ -12,6 +12,7 @@ import {
   type CrazyhouseXiangqiEvent,
   crazyhouseXiangqiTenant,
 } from './crazyhouse-xiangqi-tenant.js';
+import { type FortressXiangqiEvent, fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
 import { logger } from './obs.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import {
@@ -20,6 +21,7 @@ import {
   type ReplayableGameDeps,
 } from './replayable-games.js';
 import { crazyhouseXiangqiPostgameForApi } from './routes/crazyhouse-xiangqi-games.js';
+import { fortressXiangqiPostgameForApi } from './routes/fortress-xiangqi-games.js';
 import { answerApiFailure } from './server-http.js';
 import {
   isKnownUnreplayableGame,
@@ -251,6 +253,37 @@ test("a person's list keeps a game it cannot open and says why", async () => {
   );
 });
 
+// Fortress's kernel answers an illegal move with the state it was given rather
+// than a throw. A log from before 2026-09-02, when a soldier could step sideways
+// on its own side of the river, replayed with those moves dropped, so the list
+// showed it as openable and the page answered 404.
+test('a game whose kernel silently refuses an old move is marked, and its page is a 410', async () => {
+  const roomId = 'fxq_legacy_rules';
+  const at = (n: number) => ({ at: n, roomId });
+  const events: FortressXiangqiEvent[] = [
+    { type: 'room-created', ...at(1), gameSpecId: 'fortress-xiangqi' },
+    { type: 'seat-assigned', ...at(2), clientId: 'r', seat: 'red' },
+    { type: 'seat-assigned', ...at(3), clientId: 'b', seat: 'black' },
+    { type: 'move-played', ...at(4), color: 'red', move: { from: 'b3', to: 'c3' } },
+    { type: 'seat-resigned', ...at(5), color: 'black' },
+  ];
+  const row = { ...record(roomId), variant: 'fortress-xiangqi' };
+  const marked = await markUnavailableGames([row], {
+    registrationForRoomId: () => ({ replays: tenantReplayCheck(fortressXiangqiTenant) }),
+    loadRoomsEvents: async () => new Map([[roomId, events]]),
+    gamePageUrl: () => `/x/${roomId}`,
+  });
+  assert.equal(marked[0]?.unavailable, 'old-rules');
+
+  const failure = await fortressXiangqiPostgameForApi(roomId, {
+    getGameSummary: async () => row,
+    loadRoomEvents: async () => events,
+  }).catch((err: unknown) => err);
+  const { sent, response } = fakeResponse();
+  answerApiFailure(response, `/api/fortress-xiangqi/games/${roomId}`, failure);
+  assert.equal(sent.status, 410);
+});
+
 test('the live game-page check reads the tenant registry', async () => {
   // Side-effect import, as index.ts does: every tenant registers itself.
   await import('./variant-tenant/register-tenants.js');
@@ -322,7 +355,8 @@ test('hidden FFQ personal history is opt-in and discovery still excludes it', as
 // The profile passes a list of lifted specs (#1232). An FFQ insider's list
 // keeps every FFQ row the old `true` kept, a room matched by prefix alone
 // included; planted: a list without FFQ, or naming only Chinese checkers,
-// still drops them.
+// still drops them. Chinese checkers is public since its launch, so its row
+// stays whatever the list names.
 test('a lifted-spec list keeps hidden FFQ rows only when it names FFQ', async (t) => {
   const spec = gameSpecForId('ffq-banqi');
   const surface = spec.publicSurface;
@@ -344,7 +378,12 @@ test('a lifted-spec list keeps hidden FFQ rows only when it names FFQ', async (t
   };
   const ids = async (lifted: readonly string[]) =>
     (await markUnavailableGames(rows, deps, lifted)).map((row) => row.roomId);
-  assert.deepEqual(await ids(['ffq-banqi']), ['ffq_personal', 'ffq_prefix_only', 'xq_listed']);
-  assert.deepEqual(await ids([]), ['xq_listed']);
+  assert.deepEqual(await ids(['ffq-banqi']), [
+    'ffq_personal',
+    'ffq_prefix_only',
+    'ccp_other',
+    'xq_listed',
+  ]);
+  assert.deepEqual(await ids([]), ['ccp_other', 'xq_listed']);
   assert.deepEqual(await ids(['chinese-checkers']), ['ccp_other', 'xq_listed']);
 });

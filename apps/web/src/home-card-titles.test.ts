@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_LANGS, hasTranslation, TRANSLATED_ARTICLE_SLUGS } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { buildHomeArticleCards, type HomeArticleRow } from './articles.js';
 import { articles } from './articles-data.js';
 import type { Locale } from './i18n/locale.js';
@@ -40,6 +41,10 @@ function titleWidth(text: string): number {
   }
   return width;
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('homepage card titles', () => {
   it('measures a known title the way Chrome renders it', () => {

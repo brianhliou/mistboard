@@ -1,12 +1,13 @@
+import { CHAT_ROOM_LOBBY } from './persistence-chat.js';
 import { getPool } from './persistence-db.js';
 
-// Durable machine translations of forum text (130, 189). Reads use text/plan
+// Durable machine translations of forum text and chat lines (130, 189, 227). Reads use text/plan
 // hash and locale and return the row's prompt version; model is provenance
 // only. Whether an old prompt's row is still servable is decided by the
 // caller against the glossary (forum-translation.ts, `translationIsStale`).
 
 export type ForumTranslationLocale = 'en' | 'zh-Hans' | 'zh-Hant';
-export type ForumTranslationSourceKind = 'topic' | 'post';
+export type ForumTranslationSourceKind = 'topic' | 'post' | 'chat';
 
 export type ForumTranslationSource = {
   kind: ForumTranslationSourceKind;
@@ -21,26 +22,26 @@ export type StoredForumTranslation = {
   promptVersion: string | null;
 };
 
-// The visible source text for a topic title or post body. Hidden topics and
-// hidden posts return null exactly as the public reads do, so the translate
-// endpoint cannot be used to read moderated text back out.
+const SOURCE_TEXT_SQL: Record<ForumTranslationSourceKind, string> = {
+  topic: `SELECT title AS text FROM forum_topics WHERE id = $1 AND hidden_at IS NULL`,
+  post: `SELECT p.body_text AS text
+         FROM forum_posts p
+         JOIN forum_topics t ON t.id = p.topic_id
+         WHERE p.id = $1 AND p.hidden_at IS NULL AND t.hidden_at IS NULL`,
+  // Lobby only: game, study and player rooms have no Translate control, and a
+  // player room is private to its two seats.
+  chat: `SELECT body_text AS text FROM chat_lines
+         WHERE id = $1 AND room = '${CHAT_ROOM_LOBBY}' AND hidden_at IS NULL`,
+};
+
+// The visible source text for a topic title, post body or lobby chat line.
+// Hidden rows return null exactly as the public reads do, so the translate
+// endpoints cannot be used to read moderated text back out.
 export async function getForumTranslationSource(
   kind: ForumTranslationSourceKind,
   id: string,
 ): Promise<ForumTranslationSource | null> {
-  const { rows } =
-    kind === 'topic'
-      ? await getPool().query<{ text: string }>(
-          `SELECT title AS text FROM forum_topics WHERE id = $1 AND hidden_at IS NULL`,
-          [id],
-        )
-      : await getPool().query<{ text: string }>(
-          `SELECT p.body_text AS text
-           FROM forum_posts p
-           JOIN forum_topics t ON t.id = p.topic_id
-           WHERE p.id = $1 AND p.hidden_at IS NULL AND t.hidden_at IS NULL`,
-          [id],
-        );
+  const { rows } = await getPool().query<{ text: string }>(SOURCE_TEXT_SQL[kind], [id]);
   const row = rows[0];
   if (!row) return null;
   return { kind, id, text: row.text };

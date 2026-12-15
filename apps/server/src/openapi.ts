@@ -13,6 +13,7 @@
 
 import {
   GAMES_SEARCH_DEFAULT_MIN_PLIES,
+  RATED_POOL_BASES,
   XIANGQI_MOTIFS,
   XIANGQI_TRAINING_TAGS,
 } from '@mistboard/game';
@@ -53,13 +54,28 @@ const PERSISTENCE = ERROR_RESPONSE('The database is unavailable (`persistence_di
 
 const TIME_CLASS = {
   type: 'string',
-  enum: ['bullet', 'blitz', 'rapid', 'correspondence'],
+  enum: ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'],
   default: 'blitz',
 };
 
 const GAME_ID_NOTE =
   'A room id: the last segment of a game’s review URL. This route matches the raw ' +
   'request line, so it takes no query string at all.';
+
+const PROFILE_GAME_COUNTS = {
+  type: 'object',
+  description:
+    'Games each filter lists (they overlap). On the games route: first page only, narrowed by variant, opponent and dates.',
+  properties: {
+    all: { type: 'integer' },
+    wins: { type: 'integer' },
+    losses: { type: 'integer' },
+    draws: { type: 'integer' },
+    rated: { type: 'integer' },
+    withPlayers: { type: 'integer' },
+    withBots: { type: 'integer' },
+  },
+};
 
 const CHAMPIONS: Schema = {
   type: 'array',
@@ -70,10 +86,24 @@ const CHAMPIONS: Schema = {
     additionalProperties: false,
     properties: {
       variant: { type: 'string' },
-      timeClass: { type: 'string', enum: ['bullet', 'blitz', 'rapid', 'correspondence'] },
+      timeClass: {
+        type: 'string',
+        enum: ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'],
+      },
     },
   },
 };
+
+/** Every rating pool the server keeps, from the `rated` spec flags (the same
+ *  list the server buckets by), so a new rated variant joins the reference
+ *  without a hand edit. Two pool names are not the game's name and get one. */
+const RATING_POOL_GLOSS: Readonly<Record<string, string>> = {
+  dark_xiangqi: 'Fog Xiangqi',
+  fog: 'fog chess',
+};
+const RATING_POOL_LIST = RATED_POOL_BASES.map((pool) =>
+  RATING_POOL_GLOSS[pool] ? `\`${pool}\` (${RATING_POOL_GLOSS[pool]})` : `\`${pool}\``,
+).join(', ');
 
 export function buildOpenApiDocument(origin: string): Record<string, unknown> {
   // The rail /watch serves, so retired channels drop out and launched ones
@@ -86,7 +116,10 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
       roomId: { type: 'string' },
       variant: { type: 'string', description: 'A game spec id, e.g. `xiangqi`, `dark-chess`.' },
       mode: { type: 'string', enum: ['pvp', 'pve', 'eve', 'imported', 'manual'] },
-      result: { type: 'string', description: '`red-wins`, `black-wins`, `white-wins`, `draw`, …' },
+      result: {
+        type: 'string',
+        description: '`red-wins`, `black-wins`, `white-wins`, `blue-wins`, `draw`, …',
+      },
       termination: { type: 'string' },
       plyCount: { type: 'integer' },
       startedAt: { type: 'string', format: 'date-time' },
@@ -205,10 +238,17 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             description: 'The variant’s full game state at the puzzle start.',
           },
           sourceGame: { type: 'object', description: 'Attribution for mined puzzles.' },
+          solution: {
+            type: 'array',
+            items: { type: 'object' },
+            description:
+              'The full line, solver moves on even plies. Only on `/api/puzzles/{id}`, where the client grades a move at once; the attempt route stays the record.',
+          },
         },
       },
     ],
-    description: 'The solution is never included; it is revealed by a solving action.',
+    description:
+      'Storm, Streak and the daily slot leave out the solution; it is revealed by a solving action.',
   };
 
   const studySummary: Schema = {
@@ -314,7 +354,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
               playingBySpec: {
                 type: 'object',
                 description:
-                  'Live games in play per game spec id with at least one person seated; zero entries are omitted.',
+                  'People seated in live games in play, per game spec id: one per occupied seat, so a game between two people counts 2 and a game against a bot 1. Zero entries are omitted.',
                 additionalProperties: { type: 'integer' },
               },
               totalCompletedGames: {
@@ -554,6 +594,11 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                     creatorHandle: { type: ['string', 'null'] },
                     createdAt: { type: 'string', format: 'date-time' },
                     isMine: { type: 'boolean' },
+                    isHostStanding: { type: 'boolean' },
+                    unavailableReason: {
+                      type: 'string',
+                      enum: ['player_limit_reached', 'host_full', 'host_spec_active'],
+                    },
                   },
                 },
               },
@@ -758,7 +803,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           query(
             'variant',
             { type: 'string', default: 'fog' },
-            'A rating pool, in underscores: `xiangqi`, `jieqi`, `duck_xiangqi`, `banqi`, `three_kingdoms_banqi`, `jungle`, `jungle_flip`, `dark_xiangqi` (Fog Xiangqi), `fog` (fog chess). A game spec id is accepted too.',
+            `A rating pool, in underscores: ${RATING_POOL_LIST}. A game spec id is accepted too.`,
           ),
           query('timeClass', TIME_CLASS, 'Which clock class.'),
           query('limit', { type: 'integer', minimum: 1, maximum: 500, default: 100 }, 'Rows.'),
@@ -854,6 +899,8 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                   },
                   puzzleRatings: { type: 'array', items: { type: 'object' } },
                   puzzleStreak: ref('PlayStreak'),
+                  studiesCount: { type: 'integer', description: 'Public studies.' },
+                  forumPostsCount: { type: 'integer', description: 'Visible forum posts.' },
                   puzzleModes: {
                     type: 'object',
                     description:
@@ -871,6 +918,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                   },
                   games: { type: 'array', items: { type: 'object' } },
                   gamesTotal: { type: 'integer' },
+                  gameCounts: PROFILE_GAME_COUNTS,
                 },
               },
             },
@@ -898,12 +946,18 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           query(
             'variant',
             { type: 'string' },
-            'Rating pool, e.g. `xiangqi`, or casual activity spec `ffq-banqi`; unknown values list every variant.',
+            'Rating pool, e.g. `xiangqi` or `ffq_banqi`; unknown values list every variant.',
           ),
           query(
             'result',
             { type: 'string', enum: ['win', 'loss', 'draw'] },
             'Result from this player’s seat.',
+          ),
+          query('rated', { type: 'string', enum: ['1'] }, 'Rated games only.'),
+          query(
+            'with',
+            { type: 'string', enum: ['players', 'bots'] },
+            'Games against people, or against a bot.',
           ),
           query('vs', { type: 'string' }, 'Opponent handle (case-insensitive, exact).'),
         ],
@@ -913,16 +967,59 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             properties: {
               games: { type: 'array', items: { type: 'object' } },
               total: { type: 'integer', description: 'Games matching the filters.' },
+              gameCounts: PROFILE_GAME_COUNTS,
             },
           }),
           '400': ERROR_RESPONSE(
-            '`invalid_handle`, `invalid_result`, `invalid_opponent`, `invalid_before`',
+            '`invalid_handle`, `invalid_result`, `invalid_rated`, `invalid_opponent_kind`, `invalid_opponent`, `invalid_before`',
           ),
           '404': NOT_FOUND,
           '503': PERSISTENCE,
         },
       },
     },
+    '/api/users/{handle}/activity': {
+      get: {
+        tags: ['Players'],
+        summary: 'What a player did, day by day',
+        description:
+          'The newest days with any public activity, newest first: finished games per variant, rated puzzles, public studies and forum posts. Private profiles are 404.',
+        parameters: [
+          pathParam('handle', 'The player’s handle.'),
+          query('tz', { type: 'string' }, 'IANA time zone the days are read in; UTC if absent.'),
+          query(
+            'before',
+            { type: 'string', format: 'date' },
+            'Only days before this one (YYYY-MM-DD): `nextBefore` from the last page.',
+          ),
+        ],
+        responses: {
+          '200': OK({
+            type: 'object',
+            properties: {
+              days: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    day: { type: 'string', format: 'date' },
+                    games: { type: 'array', items: { type: 'object' } },
+                    puzzles: { type: 'array', items: { type: 'object' } },
+                    studies: { type: 'array', items: { type: 'object' } },
+                    forumTopics: { type: 'array', items: { type: 'object' } },
+                  },
+                },
+              },
+              nextBefore: { type: ['string', 'null'], format: 'date' },
+            },
+          }),
+          '400': ERROR_RESPONSE('`invalid_handle` or `invalid_before`'),
+          '404': NOT_FOUND,
+          '503': PERSISTENCE,
+        },
+      },
+    },
+
     '/api/users/{handle}/rating-history': {
       get: {
         tags: ['Players'],
@@ -1204,7 +1301,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           query(
             'q',
             { type: 'string' },
-            'Case-insensitive name substring; surrounding whitespace is trimmed, blank is ignored.',
+            'Case-insensitive name substring; blank is ignored. `user:<handle>` keeps one owner.',
           ),
         ],
         responses: {
@@ -1588,7 +1685,12 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         description:
           'A query shorter than 2 or longer than 120 characters returns an empty result, not an error.',
         parameters: [
-          query('q', { type: 'string', minLength: 2, maxLength: 120 }, 'Search text.', true),
+          query(
+            'q',
+            { type: 'string', minLength: 2, maxLength: 120 },
+            'Search text. `user:<handle>` keeps one author.',
+            true,
+          ),
           query('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 }, 'Rows.'),
           query(
             'offset',

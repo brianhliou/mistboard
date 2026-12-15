@@ -18,6 +18,7 @@ import {
   FLAG_GATED_STUDY_SPEC_IDS,
   FORTRESS_XIANGQI_SPEC_ID,
   GAME_SPECS,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   gameSpecForLegacyLiveRoom,
@@ -63,7 +64,9 @@ test('canonical display order contains exactly the current public variant shelf'
     DARK_CHESS_SPEC_ID,
     JUNGLE_SPEC_ID,
     JUNGLE_FLIP_SPEC_ID,
+    CHINESE_CHECKERS_SPEC_ID,
     XIANGQI_MAHJONG_SPEC_ID,
+    GO_SPEC_ID,
     GOMOKU_SPEC_ID,
   ]);
 });
@@ -243,6 +246,7 @@ test('FFQ banqi has canonical metadata matching its distinct kernel rules', () =
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'ffq_banqi',
+    rated: true,
     publicSurface: 'casual',
     runtimeStatus: 'live',
   });
@@ -251,17 +255,19 @@ test('FFQ banqi has canonical metadata matching its distinct kernel rules', () =
   assert.equal(legacyLiveRoomForGameSpec(spec.id), null);
 });
 
-test('FFQ banqi supports casual public play and observed studies while keeping ratings and correspondence closed', () => {
+test('FFQ banqi is public, rated in its own pool live and by correspondence (2026-12-12), with observed studies', () => {
   const spec = maybeGameSpecForId('ffq-banqi');
   assert.ok(spec);
   assert.equal(isPublicGameSpec(spec.id), true);
   assert.equal(CANONICAL_VARIANT_ORDER.includes(spec.id), true);
   assert.equal(isRetiredGameSpec(spec.id), false);
-  assert.equal(ratingPoolForSpec(spec.id), null);
-  assert.equal(isRatedPoolBase(spec.ratingPoolBase), false);
+  // Its own pool, never merged with plain banqi.
+  assert.equal(ratingPoolForSpec(spec.id), 'ffq_banqi');
+  assert.notEqual(ratingPoolForSpec(spec.id), ratingPoolForSpec(BANQI_SPEC_ID));
+  assert.equal(isRatedPoolBase(spec.ratingPoolBase), true);
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(spec.id), false);
   assert.equal(isCorrespondenceAllowlistedSpec(spec.id), false);
-  assert.equal(isCorrespondenceRatedSpec(spec.id), false);
+  assert.equal(isCorrespondenceRatedSpec(spec.id), true);
   assert.equal(isStudyEligibleSpecId(spec.id), true);
   assert.equal(isAdminOnlyStudySpecId(spec.id), false);
   assert.equal(hasStartFen(spec.id), false, 'the observer FEN is not an import format');
@@ -314,6 +320,8 @@ test('RATED_POOL_BASES derives from the rated flag and matches the RatingVariant
     xiangqi_mahjong: true,
     gomoku: true,
     chinese_checkers: true,
+    go: true,
+    ffq_banqi: true,
   };
   assert.deepEqual(Object.keys(unionMembers).sort(), [...RATED_POOL_BASES].sort());
 });
@@ -324,14 +332,19 @@ test('Three Kingdoms Banqi has its own rating pool, live and correspondence (202
   assert.equal(isCorrespondenceRatedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), true);
 });
 
-test('Chinese checkers has its own rating pool, rated live and by correspondence while hidden (#1232)', () => {
+test('Chinese checkers is launched with its own rating pool, rated live and by correspondence (#1232)', () => {
   assert.equal(ratingPoolForSpec(CHINESE_CHECKERS_SPEC_ID), 'chinese_checkers');
   assert.equal(isRatedPoolBase('chinese_checkers'), true);
-  assert.equal(isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID), true);
   assert.equal(isCorrespondenceRatedSpec(CHINESE_CHECKERS_SPEC_ID), true);
-  // FFQ banqi, the other restricted spec, has no pool and stays casual.
-  assert.equal(ratingPoolForSpec(FFQ_BANQI_SPEC_ID), null);
-  assert.equal(isCorrespondenceRatedSpec(FFQ_BANQI_SPEC_ID), false);
+  assert.ok(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID));
+});
+
+test('Go has its own rating pool, rated live and by correspondence (#1231)', () => {
+  assert.equal(ratingPoolForSpec(GO_SPEC_ID), 'go');
+  assert.equal(isRatedPoolBase('go'), true);
+  assert.equal(isPublicGameSpec(GO_SPEC_ID), true);
+  assert.equal(isCorrespondenceRatedSpec(GO_SPEC_ID), true);
 });
 
 test('ratingPoolForSpec is rated for launched pools and null for casual-only specs', () => {
@@ -428,6 +441,7 @@ test('Xiangqi Mahjong is not played by correspondence, publicly or by allowlist'
 });
 
 test('admin-only study variants are study-eligible and not yet launched', () => {
+  // Empty since Go launched (#1231); the loop holds for the next one added.
   assert.deepEqual(ADMIN_ONLY_STUDY_SPEC_IDS, []);
   for (const id of ADMIN_ONLY_STUDY_SPEC_IDS) {
     assert.equal(isStudyEligibleSpecId(id), true, `${id} is admin-only but has no study board`);
@@ -453,15 +467,21 @@ test('Gomoku studies are public and position-rooted', () => {
   assert.equal(isAdminOnlyStudySpecId(GOMOKU_SPEC_ID), false);
 });
 
-test('Chinese checkers studies are position-rooted and flag-gated, not admin-only (#1232)', () => {
+test('Go studies are public and position-rooted', () => {
+  assert.equal(isStudyEligibleSpecId(GO_SPEC_ID), true);
+  assert.equal(hasStartFen(GO_SPEC_ID), true);
+  assert.equal(isPublicGameSpec(GO_SPEC_ID), true);
+  assert.equal(isAdminOnlyStudySpecId(GO_SPEC_ID), false);
+});
+
+test('Chinese checkers studies are position-rooted and, since launch, not flag-gated (#1232)', () => {
   assert.equal(isStudyEligibleSpecId(CHINESE_CHECKERS_SPEC_ID), true);
   assert.equal(hasStartFen(CHINESE_CHECKERS_SPEC_ID), true);
-  assert.equal(isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID), true);
   assert.equal(isAdminOnlyStudySpecId(CHINESE_CHECKERS_SPEC_ID), false);
-  assert.equal(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID), true);
+  assert.equal(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID), false);
   // The list is the unlaunched ones only: every launched study variant is ungated.
   for (const id of STUDY_ELIGIBLE_SPEC_IDS) {
-    if (id === CHINESE_CHECKERS_SPEC_ID) continue;
     assert.equal(isFlagGatedStudySpecId(id), false, `${id} is not flag-gated`);
   }
   for (const id of FLAG_GATED_STUDY_SPEC_IDS) {
@@ -473,15 +493,13 @@ test('Chinese checkers studies are position-rooted and flag-gated, not admin-onl
 });
 
 test('hidden banqi correspondence derives a restricted set, separate from grants and public play', () => {
-  // Chinese checkers (#1232) joins as a flag-gated restricted spec; it is the
-  // one restricted spec with a rating pool, so its correspondence may be rated.
-  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [
-    FFQ_BANQI_SPEC_ID,
-    CHINESE_CHECKERS_SPEC_ID,
-  ]);
+  // FFQ banqi is restricted as tenant-gated and rated in its own pool since
+  // 2026-12-12. Chinese checkers (#1232) and Go (#1231) left this set at their
+  // launches.
+  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [FFQ_BANQI_SPEC_ID]);
   for (const id of CORRESPONDENCE_RESTRICTED_SPEC_IDS) {
     assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), false);
-    assert.equal(isCorrespondenceRatedSpec(id), id === CHINESE_CHECKERS_SPEC_ID, id);
+    assert.equal(isCorrespondenceRatedSpec(id), true, id);
     assert.equal(isCorrespondenceAllowlistedSpec(id), false);
   }
   assert.ok(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(THREE_KINGDOMS_BANQI_SPEC_ID));

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildProfileOverview } from './profile.js';
+import { buildProfileStrip } from './profile-header.js';
 
 // A challenge to one particular player starts on their profile (the
 // /correspondence form dropped "A player", 2026-10-04): a Challenge button in
 // the action row opens the directed-challenge dialog, which posts a seek
 // targeted at that player's handle.
 
-type Overview = Parameters<typeof buildProfileOverview>[0];
+type Overview = Parameters<typeof buildProfileStrip>[0];
 
 function profile(overrides: Partial<Overview> = {}): Overview {
   return {
@@ -38,48 +38,45 @@ describe('profile Challenge', () => {
   });
 
   it("shows on someone else's profile for a signed-in viewer", () => {
-    const overview = buildProfileOverview(profile(), document.createElement('div'), 'en');
-    expect(challengeButton(overview)?.textContent).toBe('Challenge');
+    const strip = buildProfileStrip(profile(), {}, 'en');
+    expect(challengeButton(strip)?.textContent).toBe('Challenge');
     // One Challenge entry point, not a second button beside an existing one.
-    expect(overview.querySelectorAll('button[data-action="challenge"]')).toHaveLength(1);
+    expect(strip.querySelectorAll('button[data-action="challenge"]')).toHaveLength(1);
   });
 
   it('is absent for a signed-out viewer (no relation)', () => {
-    const overview = buildProfileOverview(
-      profile({ relation: null }),
-      document.createElement('div'),
-      'en',
-    );
-    expect(challengeButton(overview)).toBeNull();
+    const strip = buildProfileStrip(profile({ relation: null }), {}, 'en');
+    expect(challengeButton(strip)).toBeNull();
   });
 
   it('is absent on your own profile', () => {
-    const overview = buildProfileOverview(
-      profile({ isViewer: true, relation: null }),
-      document.createElement('div'),
-      'en',
-    );
-    expect(challengeButton(overview)).toBeNull();
-    expect(overview.textContent).toContain('Edit profile');
+    const strip = buildProfileStrip(profile({ isViewer: true, relation: null }), {}, 'en');
+    expect(challengeButton(strip)).toBeNull();
+    expect(strip.textContent).toContain('Edit profile');
   });
 
   it('is absent on a profile you blocked', () => {
-    const overview = buildProfileOverview(
+    const strip = buildProfileStrip(
       profile({ relation: { following: false, blocked: true } }),
-      document.createElement('div'),
+      {},
       'en',
     );
-    expect(challengeButton(overview)).toBeNull();
+    expect(challengeButton(strip)).toBeNull();
   });
 
-  it('opens the dialog named for the player and posts a seek targeted at their handle', () => {
+  it('opens the dialog named for the player and posts a seek targeted at their handle', async () => {
     const fetchMock = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
-    const overview = buildProfileOverview(profile(), document.createElement('div'), 'en');
-    challengeButton(overview)?.click();
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
-    expect(dialog?.querySelector('h2')?.textContent).toContain('River Horse');
-    dialog?.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.click();
+    const strip = buildProfileStrip(profile(), {}, 'en');
+    challengeButton(strip)?.click();
+    // The dialog module loads on the click.
+    const dialog = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
+      if (!found) throw new Error('no dialog yet');
+      return found;
+    });
+    expect(dialog.querySelector('h2.landing-setup-title')?.textContent).toContain('River Horse');
+    dialog.querySelector<HTMLButtonElement>('.landing-setup-start')?.click();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('/api/correspondence/seeks');
@@ -89,5 +86,48 @@ describe('profile Challenge', () => {
     expect(body).toMatchObject({ preferredColor: 'random' });
     expect(typeof body.gameSpecId).toBe('string');
     expect(typeof body.daysPerMove).toBe('number');
+  });
+
+  it('keeps the sender on the profile and opens the sent confirmation', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            seek: { id: 'seek_sent1', gameSpecId: 'xiangqi', daysPerMove: 3 },
+            challengeUrl: '/challenge/seek_sent1',
+          }),
+          { status: 201 },
+        );
+      }
+      return new Promise<Response>(() => {});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const navigationErrors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const before = location.href;
+    const strip = buildProfileStrip(profile(), {}, 'en');
+    challengeButton(strip)?.click();
+    const form = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-dialog]');
+      if (!found) throw new Error('no dialog yet');
+      return found;
+    });
+    form.querySelector<HTMLButtonElement>('.landing-setup-start')?.click();
+
+    const sent = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLDialogElement>('dialog[data-challenge-sent]');
+      if (!found) throw new Error('no confirmation yet');
+      return found;
+    });
+    expect(sent.querySelector('h2.landing-setup-title')?.textContent).toBe(
+      'Challenge sent to @river_horse',
+    );
+    // The form gave way to the confirmation, and nothing navigated.
+    expect(document.querySelector('dialog[data-challenge-dialog]')).toBeNull();
+    expect(location.href).toBe(before);
+    expect(navigationErrors.mock.calls.some((call) => String(call[0]).includes('navigation'))).toBe(
+      false,
+    );
+    navigationErrors.mockRestore();
+    sent.remove();
   });
 });

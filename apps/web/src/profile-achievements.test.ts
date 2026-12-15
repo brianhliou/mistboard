@@ -2,6 +2,8 @@ import {
   ACHIEVEMENT_FAMILIES,
   ACHIEVEMENTS,
   type AchievementDefinition,
+  achievementLevelId,
+  BOT_LADDER_FAMILIES,
   BOT_LADDERS,
   getAchievementFamily,
 } from '@mistboard/game';
@@ -9,15 +11,16 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setAccountNavUser } from './account-nav.js';
 import { hasAppTranslation, type I18nKey, loadAppI18nDomains, t } from './i18n/catalog.js';
 import { SUPPORTED_LOCALES } from './i18n/locale.js';
-import { buildProfileIdentity } from './profile.js';
 import {
   ACHIEVEMENT_CARD_TOTAL,
   buildAchievementFamilyCard,
   buildProfileAchievementsPage,
-  buildProfileAchievementsSummary,
+  buildProfileBadges,
+  earnedAchievementCount,
   mountProfileAchievements,
   PREVIEW_FAMILY_STATES,
 } from './profile-achievements.js';
+import { buildProfileHeader, buildProfileSide } from './profile-header.js';
 
 // Extra badges exercise the three-badge limit alongside the real catalog.
 // Ids starting `test-badge-` resolve to a badge-tier copy of first-game.
@@ -35,7 +38,7 @@ vi.mock('@mistboard/game', async (importOriginal) => {
   };
 });
 
-type Profile = Parameters<typeof buildProfileIdentity>[0];
+type Profile = Parameters<typeof buildProfileHeader>[0];
 
 function profile(overrides: Partial<Profile> = {}): Profile {
   return {
@@ -62,55 +65,72 @@ beforeAll(async () => {
 });
 
 describe('achievements on the profile', () => {
-  it('shows nothing when the account holds none, or the payload predates the field', () => {
+  it('counts none and shows no badge when the account holds none, or the payload predates the field', () => {
     for (const achievements of [undefined, [], [{ id: 'arena:future:1', awardedAt: AUG(1) }]]) {
-      const identity = buildProfileIdentity(profile({ achievements }), 'en');
-      expect(identity.querySelector('.profile-achievements')).toBe(null);
+      const held = profile({ achievements });
+      expect(buildProfileHeader(held, 'en').querySelector('.pf-badges')).toBe(null);
+      expect(buildProfileSide(held, 'en').querySelector('.pf-band-name')?.textContent).toBe(
+        '0 achievements',
+      );
     }
   });
 
-  it('standard achievements are a count link to the page, not pills', () => {
-    const identity = buildProfileIdentity(
-      profile({
-        achievements: [
-          { id: 'first-game', awardedAt: AUG(1) },
-          { id: 'first-pvp', awardedAt: AUG(2) },
-          { id: 'first-rated', awardedAt: AUG(3) },
-        ],
-      }),
-      'en',
-    );
-    const link = identity.querySelector<HTMLAnchorElement>('.profile-achievements-link');
-    expect(link?.textContent).toBe('3 achievements');
-    expect(link?.getAttribute('href')).toBe('/@/river_horse/achievements');
-    expect(identity.querySelector('.profile-achievement-badges')).toBe(null);
+  it('standard achievements are a count link to the page, not badges', () => {
+    const held = profile({
+      achievements: [
+        { id: 'first-game', awardedAt: AUG(1) },
+        { id: 'first-pvp', awardedAt: AUG(2) },
+        { id: 'first-rated', awardedAt: AUG(3) },
+      ],
+    });
+    const band = buildProfileSide(held, 'en').querySelector<HTMLAnchorElement>('a.pf-band');
+    expect(band?.querySelector('.pf-band-name')?.textContent).toBe('3 achievements');
+    expect(band?.getAttribute('href')).toBe('/@/river_horse/achievements');
+    expect(buildProfileHeader(held, 'en').querySelector('[data-achievement-id]')).toBe(null);
   });
 
   it('counts one in the singular and localizes', () => {
-    const one = [{ id: 'first-game', awardedAt: AUG(1) }];
-    expect(buildProfileAchievementsSummary('h', one, 'en')?.textContent).toBe('1 achievement');
-    expect(buildProfileAchievementsSummary('h', one, 'zh-Hant')?.textContent).toBe('1 項成就');
+    const held = profile({ achievements: [{ id: 'first-game', awardedAt: AUG(1) }] });
+    const count = (locale: 'en' | 'zh-Hant') =>
+      buildProfileSide(held, locale).querySelector('.pf-band-name')?.textContent;
+    expect(count('en')).toBe('1 achievement');
+    expect(count('zh-Hant')).toBe('1 項成就');
   });
 
-  it('shows badge-tier achievements, newest three only, beside the link', () => {
-    const line = buildProfileAchievementsSummary(
-      'h',
-      [
-        { id: 'first-game', awardedAt: AUG(1) },
-        { id: 'test-badge-a', awardedAt: AUG(2) },
-        { id: 'test-badge-b', awardedAt: AUG(5) },
-        { id: 'test-badge-c', awardedAt: AUG(3) },
-        { id: 'test-badge-d', awardedAt: AUG(4) },
-      ],
-      'en',
-    );
-    const badges = [...(line?.querySelectorAll<HTMLElement>('.profile-achievement-badge') ?? [])];
+  it('shows badge-tier achievements in the header, newest three only', () => {
+    const achievements = [
+      { id: 'first-game', awardedAt: AUG(1) },
+      { id: 'test-badge-a', awardedAt: AUG(2) },
+      { id: 'test-badge-b', awardedAt: AUG(5) },
+      { id: 'test-badge-c', awardedAt: AUG(3) },
+      { id: 'test-badge-d', awardedAt: AUG(4) },
+    ];
+    const badges = buildProfileBadges('h', achievements, 'en');
     expect(badges.map((badge) => badge.dataset.achievementId)).toEqual([
       'test-badge-b',
       'test-badge-d',
       'test-badge-c',
     ]);
-    expect(line?.querySelector('.profile-achievements-link')?.textContent).toBe('5 achievements');
+    expect(badges[0]?.getAttribute('href')).toBe('/@/h/achievements');
+    expect(earnedAchievementCount(achievements)).toBe(5);
+  });
+
+  it('badges the strongest bot of a game only once its top level is beaten', () => {
+    const ladder = BOT_LADDER_FAMILIES.find((family) => family.gameSpecId === 'xiangqi')!;
+    const labels = (count: number) =>
+      [
+        ...buildProfileHeader(
+          profile({
+            achievements: ladder.levels.slice(0, count).map((level) => ({
+              id: achievementLevelId(ladder.id, level.threshold),
+              awardedAt: AUG(1),
+            })),
+          }),
+          'en',
+        ).querySelectorAll('.pf-badge'),
+      ].map((badge) => badge.getAttribute('aria-label'));
+    expect(labels(ladder.levels.length - 1)).toEqual([]);
+    expect(labels(ladder.levels.length)).toEqual(['Beat the strongest Xiangqi bot']);
   });
 
   it('shows each fog legacy badge independently or together with localized copy and icons', () => {
@@ -134,35 +154,29 @@ describe('achievements on the profile', () => {
         },
       ] as const;
       for (const held of [[badges[0]], [badges[1]], badges]) {
-        const identity = buildProfileIdentity(
+        const header = buildProfileHeader(
           profile({ achievements: held.map(({ id }) => ({ id, awardedAt: AUG(2) })) }),
           locale,
         );
-        expect(identity.querySelectorAll('.profile-achievement-badge')).toHaveLength(held.length);
+        expect(header.querySelectorAll('.pf-badge')).toHaveLength(held.length);
         for (const { id, icon, name, key } of held) {
-          const badge = identity.querySelector<HTMLElement>(
-            `.profile-achievement-badges [data-achievement-id="${id}"]`,
-          );
-          expect(badge?.textContent).toBe(name);
+          const badge = header.querySelector<HTMLElement>(`[data-achievement-id="${id}"]`);
+          expect(badge?.getAttribute('aria-label')).toBe(name);
           expect(badge?.title).toContain(t(key, {}, locale));
           expect(badge?.querySelector(`.ui-icon-achievement-${icon}`)).not.toBe(null);
         }
-        expect(identity.querySelector('.profile-achievements-link')).not.toBe(null);
       }
     }
   });
 
   it('a family counts once, from its first tier, however many tiers are held', () => {
-    const line = buildProfileAchievementsSummary(
-      'h',
-      [
+    expect(
+      earnedAchievementCount([
         { id: 'first-game', awardedAt: AUG(1) },
         { id: 'wins:10', awardedAt: AUG(2) },
         { id: 'wins:50', awardedAt: AUG(9) },
-      ],
-      'en',
-    );
-    expect(line?.querySelector('.profile-achievements-link')?.textContent).toBe('2 achievements');
+      ]),
+    ).toBe(2);
   });
 });
 

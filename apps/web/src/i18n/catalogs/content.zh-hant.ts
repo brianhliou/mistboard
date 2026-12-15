@@ -14,8 +14,7 @@ export const ZH_HANT_CONTENT = {
   'videos.intro': '精選中文與英文象棋影片：規則、開局、戰術、殘局與講解對局。',
   'videos.introMainland': '精選象棋與揭棋中文影片：規則、開局、戰術與思路。',
   'videos.searchLabel': '搜尋影片',
-  'videos.searchPlaceholder': '依標題或作者搜尋',
-  'videos.filterLabel': '依主題篩選',
+  'videos.searchPlaceholder': '搜尋',
   'videos.allTag': '全部',
   'videos.count': '{count} 部影片',
   'videos.countOne': '1 部影片',
@@ -35,13 +34,9 @@ export const ZH_HANT_CONTENT = {
   'videos.topicLabel': '主題',
   'videos.levelLabel': '難度',
   'videos.variantLabel': '棋種',
-  'videos.sourceLabel': '來源',
   'videos.source.youtube': 'YouTube',
   'videos.source.bilibili': '嗶哩嗶哩',
   'videos.languageLabel': '語言',
-  'videos.allLanguages': '所有語言',
-  'videos.language.en': '英語',
-  'videos.language.zh': '中文',
   'videos.level.intro': '入門',
   'videos.level.intermediate': '中級',
   'videos.level.advanced': '高級',
@@ -55,8 +50,14 @@ export const ZH_HANT_CONTENT = {
   'videos.sort.newest': '最新',
   'videos.sort.longest': '最長',
   'videos.sort.shortest': '最短',
-  'videos.previousVideos': '上一組影片',
-  'videos.moreVideos': '更多影片',
+  'videos.startHere': '從這裡開始',
+  'videos.forBeginners': '新手入門',
+  'videos.seeAll': '查看全部',
+  'videos.browseAll': '瀏覽全部 {count} 部影片',
+  'videos.filters': '篩選',
+  'videos.clearFilters': '清除篩選',
+  'videos.languageName.en': 'English',
+  'videos.languageName.zh': '中文',
   'articles.heading': '文章',
   'articles.navigation': '網誌導覽',
   'articles.byMistboard': 'Mistboard 官方文章',
@@ -260,6 +261,8 @@ export const ZH_HANT_CONTENT = {
   'source.katagomo':
     'KataGomo，作者 hzyhhzy：鬥獸棋版 KataGo（AnimalChess2025 分支），本站最強的鬥獸棋機器人，MIT；經作者許可使用。',
   'source.katago': 'KataGo，作者 lightvector：KataGomo 所基於的引擎，MIT。',
+  'source.katagoGo': 'KataGo，作者 lightvector：圍棋機器人等級 4 至 8 及圍棋覆盤分析，MIT。',
+  'source.katagoNetworks': 'KataGo 專案提供的 KataGo 神經網路，採用 KataGo 神經網路授權條款。',
   'source.rapfi': 'Rapfi，作者 dhbloo 及貢獻者：五子棋最強對手及八個機器人等級，GPL-3.0。',
   'source.rapfiNetworks': 'Rapfi 專案提供的 Rapfi 神經網路，CC0 1.0。',
   'source.rapfiCopy':
@@ -355,7 +358,7 @@ export const ZH_HANT_CONTENT = {
     '大多數對局都可以在觀戰頁即時觀看。揭棋和暗棋的觀眾看到的就是棋盤的實際樣子，背面朝上的棋子也一樣。迷霧對局在進行中不能觀戰，這樣沒有人能在對局中把完整棋盤告訴玩家。任何對局結束後，都可以從任一方視角，或在完整揭示狀態下復盤。',
   'faq.libraryQuestion': '棋譜庫裡的對局從哪裡來？',
   'faq.libraryAnswer':
-    '四個來源：我們自己重新錄入的公有領域古譜、經主辦方同意轉播的比賽、從公開棋譜庫取得並在頁面上註明出處的個別賽事，以及在本站下的對局。我們不轉載其他網站的棋譜庫。別處有規模很大的象棋資料庫，複製過來並不難。那些是建庫的人的成果，所以我們先徵求同意。這樣棋譜庫會比原本可以達到的規模小，但裡面每一局的來源都說得清楚。',
+    '公有領域古譜、賽事轉播、註明出處的公開棋譜記錄，以及在本站下的對局。題目和開局統計同樣取材於註明出處的公開記錄，並連結回原賽事和棋手。',
   'faq.libraryExplorer':
     '開局庫另外使用了一份獲授權的匿名網路對局資料，所以它統計的局數比棋譜庫列出的要多。',
   'faq.ratedQuestion': '計分對局如何運作？',
@@ -412,7 +415,7 @@ export const ZH_HANT_CONTENT = {
   'privacy.intro': '本頁說明我們在 mistboard.com 託管網站上收集什麼。本頁始終是目前版本。',
   'privacy.collectHeading': '我們收集什麼',
   'privacy.collectBody':
-    '分析資料、你下過的對局，以及如果你建立帳號，你的使用者名稱和信箱。我們使用 PostHog 做分析：它會按瀏覽器記錄你造訪的頁面和在頁面上的操作，如果你登入，這些記錄會關聯到你的帳號。你的瀏覽器會在本機儲存中保存一個隨機識別碼，以便把你未登入時下的對局在統計中計為同一位訪客；它不是 Cookie，不會離開本站，也不會顯示給其他玩家。圍繞計分對局，為保持誠實公平，我們會收集更多資料。私訊保存在我們的伺服器上，以便送達並保留在你的收件匣中。當對話被檢舉、需要執行站點規則或法律要求時，我們可能會查看私訊。',
+    '分析資料、你下過的對局，以及如果你建立帳號，你的使用者名稱和信箱。我們使用 PostHog 做分析：它會按瀏覽器記錄你造訪的頁面和在頁面上的操作，如果你登入，這些記錄會關聯到你的帳號。你的瀏覽器會在本機儲存中保存一個隨機識別碼，以便把你未登入時下的對局在統計中計為同一位訪客；它不是 Cookie，不會離開本站，也不會顯示給其他玩家。圍繞計分對局，為保持誠實公平，我們會收集更多資料。私訊保存在我們的伺服器上，以便送達並保留在你的收件匣中。當對話被檢舉、需要執行站點規則或法律要求時，我們可能會查看私訊。如果你檢舉棋手，我們會保存你的檢舉和你附上的對局，以便審核；對方不會知道是誰檢舉的。論壇貼文發布時，其文字會傳送給提供翻譯的外部服務商；聊天訊息只在有讀者要求翻譯時才會傳送。',
   'privacy.noDoHeading': '我們不會做什麼',
   'privacy.noDoBody':
     '沒有廣告。我們不出售你的資料。不錄製你的螢幕。我們尊重 Do Not Track。休閒對局不需要帳號。',
@@ -617,6 +620,8 @@ export const ZH_HANT_CONTENT = {
   'thanks.dandelionAuthor': 'Dandelion 4 神經網路，作者 Kouza',
   'thanks.katagoBody':
     '本站最強的鬥獸棋機器人：hzyhhzy 的鬥獸棋版 KataGo，使用 Dandelion 4 神經網路，經作者許可在本站執行。',
+  'thanks.katagoGoBody':
+    '驅動圍棋機器人等級 4 至 8，並負責圍棋覆盤分析，使用 KataGo 專案提供的神經網路。',
   'thanks.rapfiAuthors': 'dhbloo 和 Rapfi 的貢獻者',
   'thanks.rapfiBuildAuthor': '瀏覽器建置：Brian H. Liou',
   'thanks.rapfiBotBio':

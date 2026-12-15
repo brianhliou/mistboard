@@ -5,8 +5,11 @@ import {
   type XiangqiPuzzle,
 } from '@mistboard/game';
 import {
-  XIANGQI_POSITION_PACKET_ENGINE, XIANGQI_POSITION_PACKET_VERSION, xiangqiPositionPuzzleHash,
-  type XiangqiPositionPacket, type XiangqiPositionReceipt,
+  XIANGQI_POSITION_PACKET_ENGINE,
+  XIANGQI_POSITION_PACKET_VERSION,
+  type XiangqiPositionPacketV1,
+  type XiangqiPositionReceipt,
+  xiangqiPositionPuzzleHash,
 } from '../xiangqi-puzzle-position-packet.js';
 
 export function positionPuzzleFixture(winning = false): XiangqiPuzzle {
@@ -48,7 +51,7 @@ export function positionReceiptFixture(puzzle: XiangqiPuzzle): XiangqiPositionRe
   return { puzzleHash: xiangqiPositionPuzzleHash(puzzle), turns };
 }
 
-export function positionPacketFixture(winning = false): XiangqiPositionPacket {
+export function positionPacketFixture(winning = false): XiangqiPositionPacketV1 {
   const puzzle = positionPuzzleFixture(winning);
   return { version: XIANGQI_POSITION_PACKET_VERSION, source: 'dpxq', engine: XIANGQI_POSITION_PACKET_ENGINE,
     admissionProfile: XIANGQI_PUZZLE_ADMISSION_PROFILE, verificationProfile: XIANGQI_PUZZLE_VERIFICATION_PROFILE,

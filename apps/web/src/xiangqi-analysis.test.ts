@@ -237,7 +237,7 @@ describe('mountXiangqiAnalysisPage', () => {
     const items = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')];
     expect(items.map((b) => b.textContent?.trim())).toEqual([
       'Flip board',
-      'Study',
+      'Add to study',
       'Clear moves',
       'Board editor',
       'Hide best move arrows',
@@ -279,7 +279,7 @@ describe('mountXiangqiAnalysisPage', () => {
       );
     expect([group('position'), group('analysis'), group('display')]).toEqual([
       [],
-      ['Study', 'Clear moves'],
+      ['Add to study', 'Clear moves'],
       ['Opening explorer', 'Hide best move arrows'],
     ]);
     expect(root.querySelector('.analysis-tools-sheet .review-import__editor-link')).not.toBeNull();

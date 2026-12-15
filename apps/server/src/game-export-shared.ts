@@ -13,6 +13,8 @@ export const SITE_NAME = 'Mistboard';
 
 export const PGN_CONTENT_TYPE = 'application/x-chess-pgn; charset=utf-8';
 export const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+// The type Go programs and browsers register for .sgf (Sabaki, KaTrain, CGoban).
+export const SGF_CONTENT_TYPE = 'application/x-go-sgf; charset=utf-8';
 
 export type PublicationTimeControl = {
   initial_ms: number | null;
@@ -69,7 +71,8 @@ export type PgnResultToken = '1-0' | '0-1' | '1/2-1/2' | '*';
 // win in xiangqi, so the two first-mover spellings map onto the same token.
 export function pgnResult(result: string): PgnResultToken {
   if (result === 'white-wins' || result === 'red-wins') return '1-0';
-  if (result === 'black-wins') return '0-1';
+  // Blue is Chinese checkers' second seat (#1232).
+  if (result === 'black-wins' || result === 'blue-wins') return '0-1';
   if (result === 'draw') return '1/2-1/2';
   return '*';
 }
@@ -79,6 +82,7 @@ export function normalizeJsonResult(result: string): string {
   if (result === 'white-wins') return 'white';
   if (result === 'red-wins') return 'red';
   if (result === 'black-wins') return 'black';
+  if (result === 'blue-wins') return 'blue';
   if (result === 'draw') return 'draw';
   return result;
 }

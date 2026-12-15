@@ -3,13 +3,13 @@
 // (correspondence.ts): option buttons, side buttons with each variant's
 // pieces, the label-beside-control row, and the variant tile. Their styles are
 // landing-play.css.
-import { PIECE_SVGS } from '@mistboard/board-render';
+import { PIECE_SVGS } from '@mistboard/board-render/pieces';
+import type { GameSpecId } from '@mistboard/game';
 import {
   DARK_CHESS_SPEC_ID,
-  type GameSpecId,
   JUNGLE_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
 import { currentJunglePieceSkin, currentJungleRankNumbers } from './jungle-appearance-storage.js';

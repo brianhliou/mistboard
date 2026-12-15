@@ -7,15 +7,14 @@
 // source of truth. No copy lives elsewhere: the jungle posts that drew a blog widget
 // moved to mistboard articles (2026-10), which render through this recipe.
 
-import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render';
+import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render/generated/jungle-glyph-paths';
+import type { JungleColor, JunglePieceRole } from '@mistboard/game';
 import {
   JUNGLE_COLORS,
   JUNGLE_JUMP_DIRS,
   JUNGLE_RANK,
-  type JungleColor,
-  type JunglePieceRole,
   jungleRoleMayEnterWater,
-} from '@mistboard/game';
+} from '@mistboard/game/variants-jungle';
 import { roundPieceBox } from './board-metrics.js';
 
 // The composition spec. Ratios are relative to the token's nominal size (a cell-sized
@@ -87,10 +86,13 @@ export function jungleTokenSquare(cx: number, cy: number, half: number, attrs: s
 const PIECES_DIR = '/piece-sets/jungle/dobutsu';
 const BOARD_DIR = '/piece-sets/jungle/dobutsu/board';
 /** Cache-buster for the piece PNGs; bump when the art in public/ changes. v2 = the
- *  "Dobutsu Minimal" edition (2026-07-02). */
-const PIECES_VERSION = 2;
-/** Cache-buster for board terrain PNGs; bump when board art in public/ changes. */
-const BOARD_VERSION = 2;
+ *  "Dobutsu Minimal" edition (2026-07-02); v3 = the same art palette-quantized
+ *  (2026-12-13). */
+const PIECES_VERSION = 3;
+/** Cache-buster for board terrain PNGs; bump when board art in public/ changes.
+ *  v3 = grass, water, den and trap palette-quantized (2026-12-13); flip-board
+ *  kept its original bytes because the quantized one failed the banding gate. */
+const BOARD_VERSION = 3;
 
 /** Dobutsu animal cutout href. */
 export function jungleDobutsuPieceHref(color: JungleColor, role: JunglePieceRole): string {
@@ -137,6 +139,11 @@ const RANK_SCALE = 0.0066;
 const RANK_OFFSET = [-0.3, -0.3] as const;
 // Cream halo painted behind the fill (in the baked glyph's 100-unit box) so the
 // corner digit stays crisp when an elephant ear or lion mane passes near it.
+// The animal cutout, in units of the token size: midway between the old
+// ranks-on (0.94, nudged 0.025/0.03 down-right) and ranks-off (1.0, centred)
+// sizes, used in both states.
+const ANIMAL_ART_SCALE = 0.97;
+const ANIMAL_ART_OFFSET = [0.0125, 0.015] as const;
 const RANK_HALO_ATTRS = ` paint-order="stroke" stroke="${JUNGLE_ART.discFill}" stroke-width="11" stroke-linejoin="round"`;
 
 export function bakedJungleGlyph(
@@ -219,9 +226,12 @@ export function framedTokenSvg(opts: FramedTokenOptions): string {
   const faceHalf = size * JUNGLE_ART.discRadiusRatio;
   const ringHalf = size * JUNGLE_ART.ringRadiusRatio;
   const ringW = size * (ringStrokeRatio ?? JUNGLE_ART.ringStrokeRatio);
-  const imgSize = size * (JUNGLE_ART.fit[role] ?? 1) * (showRank ? 0.94 : 1);
-  const imgDx = showRank ? size * 0.025 : 0;
-  const imgDy = showRank ? size * 0.03 : 0;
+  // One size and place for the animal with rank numbers on or off, so the toggle
+  // only adds or removes the digit (2026-12-13; before, the art was 0.94 and
+  // nudged down-right with ranks on, 1.0 and centred with them off).
+  const imgSize = size * (JUNGLE_ART.fit[role] ?? 1) * ANIMAL_ART_SCALE;
+  const imgDx = size * ANIMAL_ART_OFFSET[0];
+  const imgDy = size * ANIMAL_ART_OFFSET[1];
   const open = filterId ? `<g filter="url(#${filterId})">` : '<g>';
   return [
     open,

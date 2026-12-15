@@ -3,6 +3,7 @@ import http from 'node:http';
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse } from './article-prose.js';
 import {
   BANQI_BOARD_W,
@@ -38,6 +39,10 @@ afterEach(() => setImmediate());
 // on purpose, so they opt out of the homepage row's age cut rather than being
 // rewritten every time the calendar moves past one of them.
 const NO_AGE_CUT = { maxAgeDays: Number.POSITIVE_INFINITY };
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('Jieqi review explanation', () => {
   it('explains grading before the reveal and luck after it, with a worked example', () => {
@@ -263,6 +268,10 @@ describe('article public listing gates', () => {
     expect(hrefs).toEqual([
       // The Misty memory engineering post, a draft with a placeholder date of 2026-12-31.
       '/blog/misty-memory',
+      // The guide to playing xiangqi online, scheduled for Wednesday 2026-12-16.
+      '/blog/xiangqi-online',
+      // Is Jungle a draw?, scheduled for Tuesday 2026-12-15.
+      '/blog/is-jungle-a-draw',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
       '/blog/meng-fanrui-2026-national-title',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
@@ -624,7 +633,7 @@ describe('article public listing gates', () => {
 
   it('limits the homepage article widget to editorial article cards ordered by publish date', () => {
     const hrefs = [
-      ...(buildHomeArticleCards(50, undefined, NO_AGE_CUT)?.querySelectorAll<HTMLAnchorElement>(
+      ...(buildHomeArticleCards(100, undefined, NO_AGE_CUT)?.querySelectorAll<HTMLAnchorElement>(
         '.landing-article-card[data-card-kind="article"]',
       ) ?? []),
     ].map((link) => link.getAttribute('href'));
@@ -636,6 +645,9 @@ describe('article public listing gates', () => {
     expect(hrefs).toEqual([
       // The Misty memory draft, placeholder date 2026-12-31.
       '/blog/misty-memory',
+      // The guide to playing xiangqi online, scheduled for 2026-12-16.
+      '/blog/xiangqi-online',
+      '/blog/is-jungle-a-draw',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
@@ -1364,9 +1376,9 @@ describe('blog post read-next footer', () => {
     // DEV so the page renders while it is still scheduled.
     vi.stubEnv('DEV', true);
     expect(footerLinks('pikafish')).toEqual([
+      '/blog/xiangqi-online',
       '/blog/xiangqi-nnue-training',
       '/blog/pikafish-reveal-bug',
-      '/blog/jieqi-platform',
     ]);
   });
 

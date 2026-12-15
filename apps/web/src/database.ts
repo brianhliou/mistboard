@@ -4,7 +4,7 @@
 // through to the variant's review route. Admin-gated by the
 // /api/admin/games/query endpoint (open in local dev). No nav entry.
 import './database.css';
-import { findTimeControl, maybeGameSpecForId } from '@mistboard/game';
+import { compactPaceLabel, findTimeControl, maybeGameSpecForId } from '@mistboard/game';
 import { isFlipSeatVariant } from './flip-seat-ink.js';
 import {
   type FeaturedGame,
@@ -228,6 +228,7 @@ function buildFilterForm(
     { value: 'bullet', label: 'Bullet' },
     { value: 'blitz', label: 'Blitz' },
     { value: 'rapid', label: 'Rapid' },
+    { value: 'classical', label: 'Classical' },
   ]);
   addSelect('result', 'Result', [
     { value: '', label: 'Any result' },
@@ -315,9 +316,16 @@ export type WinSegment = {
 // when the variant has no two-seat result (mahjong keys wins on the wind).
 // Mirrors matchupSeats in game-display.ts, which works from a game row; here
 // there is only the variant id, so the family decides.
-function resultSeatsForVariant(variant: string): readonly ['white' | 'red', 'black'] | null {
+// Chinese checkers stores its second seat's win as blue-wins (#1232); the
+// server counts it in the second seat's blackWins aggregate.
+type ResultSeat = 'white' | 'red' | 'black' | 'blue';
+
+function resultSeatsForVariant(
+  variant: string,
+): readonly ['white' | 'red', 'black' | 'blue'] | null {
   const family = maybeGameSpecForId(variant)?.family;
   if (family === 'mahjong') return null;
+  if (family === 'chinese-checkers') return ['red', 'blue'];
   if (family === 'xiangqi' || family === 'jungle') return ['red', 'black'];
   return ['white', 'black'];
 }
@@ -325,12 +333,12 @@ function resultSeatsForVariant(variant: string): readonly ['white' | 'red', 'bla
 // What a seat is called on the summary and in the result filter. Flip variants
 // (banqi, jungle-flip) seat by move order, so 'red' there is the first-mover
 // slot, not an ink: the word must not claim a colour half the games did not have.
-function resultSeatLabel(variant: string, seat: 'white' | 'red' | 'black'): string {
+function resultSeatLabel(variant: string, seat: ResultSeat): string {
   if (isFlipSeatVariant(variant)) return seat === 'black' ? 'Second' : 'First';
   return seatColorWord(variant, seat);
 }
 
-function seatSegmentClass(variant: string, seat: 'white' | 'red' | 'black'): WinSegment['cls'] {
+function seatSegmentClass(variant: string, seat: ResultSeat): WinSegment['cls'] {
   if (seat === 'black' && brandsBlackAsBlue(variant)) return 'blue';
   return seat;
 }
@@ -666,10 +674,11 @@ function pct(value: number, total: number): string {
   return `${Math.round((value / total) * 100)}%`;
 }
 
-function resultTone(result: string): 'white' | 'black' | 'draw' | 'red' {
+function resultTone(result: string): 'white' | 'black' | 'draw' | 'red' | 'blue' {
   if (result === 'white-wins') return 'white';
   if (result === 'black-wins') return 'black';
   if (result === 'red-wins') return 'red';
+  if (result === 'blue-wins') return 'blue';
   return 'draw';
 }
 
@@ -677,6 +686,7 @@ function resultLabel(result: string): string {
   if (result === 'white-wins') return 'White';
   if (result === 'black-wins') return 'Black';
   if (result === 'red-wins') return 'Red';
+  if (result === 'blue-wins') return 'Blue';
   return 'Draw';
 }
 
@@ -687,9 +697,7 @@ function timeControlLabel(game: GameRow): string {
   const spec = findTimeControl(game.initialMs ?? undefined, game.incrementMs ?? undefined);
   if (spec) return spec.label;
   if (game.initialMs == null) return 'Untimed';
-  const minutes = Math.round(game.initialMs / 60000);
-  const increment = Math.round((game.incrementMs ?? 0) / 1000);
-  return `${minutes}+${increment}`;
+  return compactPaceLabel(game.initialMs, game.incrementMs ?? 0);
 }
 
 function formatDate(iso: string | undefined): string {

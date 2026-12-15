@@ -10,11 +10,27 @@
 // event-loop lag percentiles, heap/rss.
 
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import {
+  monitorEventLoopDelay,
+  PerformanceObserver,
+  constants as perfConstants,
+  performance,
+} from 'node:perf_hooks';
 import pino, { type Logger } from 'pino';
 import { DailyRttAccumulator, normalizeLatencyRegion } from './daily-rtt.js';
 import { type EngineAlertEmailPayload, sendEngineAlertNotification } from './engine-alert-email.js';
 import { isTimeoutish, type KnownEngineFailure } from './engine-known-failures.js';
+import {
+  type HttpCounters,
+  httpAlertLimits,
+  httpApiLatencyAlert,
+  httpCounters,
+  httpMetricFields,
+  httpRouteGroup,
+  httpServerErrorAlert,
+  httpStatusClass,
+} from './http-metrics.js';
+import { HTTP_ROUTE_WORDS } from './http-route-words.js';
 import {
   deliverEnginePoolWaitDigest,
   persistEnginePoolWait,
@@ -46,6 +62,7 @@ const WORK_PULSE_MS = 20;
 const MAX_COMPLETED_WORK = 1024;
 const MAX_STALL_WORK = 20;
 
+// Page routes. /api routes are named segment by segment below.
 const HTTP_ROUTE_PATTERNS: [RegExp, string][] = [
   [/^\/study\/[^/]+\/[^/]+\/?$/, '/study/:id/:chapterId'],
   [/^\/study\/[^/]+\/?$/, '/study/:id'],
@@ -53,44 +70,42 @@ const HTTP_ROUTE_PATTERNS: [RegExp, string][] = [
     /^\/(game|watch|player|profile|u|bot|blog|articles|rules|practice|analysis|editor)\/[^/]+(?:\/.*)?$/,
     '/$1/:id',
   ],
-  [
-    /^\/api\/studies\/[^/]+\/chapters\/[^/]+(?:\/.*)?$/,
-    '/api/studies/:id/chapters/:chapterId/:action',
-  ],
-  [/^\/api\/studies\/[^/]+(?:\/.*)?$/, '/api/studies/:id/:action'],
-  [/^\/api\/(games|rooms)\/[^/]+(?:\/.*)?$/, '/api/$1/:id/:action'],
-  [
-    /^\/api\/(xiangqi|jieqi|banqi|jungle|jungle-flip|gomoku|fog-xiangqi|duck-xiangqi|ffq-banqi|three-kingdoms-banqi)\/games\/[^/]+\/(analysis|decisions)\/jobs\/[^/]+\/?$/,
-    '/api/$1/games/:id/$2/jobs/:jobId',
-  ],
-  [
-    /^\/api\/(xiangqi|jieqi|banqi|jungle|jungle-flip|gomoku|fog-xiangqi|duck-xiangqi|ffq-banqi|three-kingdoms-banqi)\/games\/[^/]+\/(analysis|decisions)\/?$/,
-    '/api/$1/games/:id/$2',
-  ],
-  [
-    /^\/api\/(xiangqi|jieqi|banqi|jungle|jungle-flip|gomoku|fog-xiangqi|duck-xiangqi|ffq-banqi|three-kingdoms-banqi)\/games\/[^/]+(?:\/.*)?$/,
-    '/api/$1/games/:id/:action',
-  ],
+  [/^\/(players\/teams|players|puzzles)\/[^/]+(?:\/.*)?$/, '/$1/:id'],
   [/^\/(assets|og)\/.*$/, '/$1/:path'],
-  [/^\/api\/.*$/, '/api/:unclassified'],
 ];
+const API_ROUTE_MAX_SEGMENTS = 8;
 
 // Only literal route grammar leaves this function. Unknown paths fail closed;
 // neither query strings nor user-controlled ids/slugs become diagnostic labels.
+// An /api path keeps each segment that is a route word (HTTP_ROUTE_WORDS) and
+// names every other one ':id', so the label is the matched pattern
+// ('/api/xiangqi/broadcasts/boards/:id/events') with bounded cardinality.
 export function httpRoutePattern(url: string): string {
   const pathname = url.split('?', 1)[0] ?? '/';
+  if (pathname.startsWith('/api/') || pathname === '/api') return apiRoutePattern(pathname);
   const locale = pathname.match(/^\/(zh-hans|zh-hant|vi)(?=\/)/)?.[0] ?? '';
   const path = pathname.slice(locale.length);
-  if (
-    /^\/(?:|health|metrics|api\/(?:live-stats|stats\/public|games\/showcase|rooms|lobby|bots|studies|games|auth\/(?:start|confirm|logout)|account|notifications))\/?$/.test(
-      path,
-    )
-  )
-    return locale + path;
+  if (/^\/(?:|health|metrics|players|players\/teams|puzzles)\/?$/.test(path)) return locale + path;
   for (const [pattern, label] of HTTP_ROUTE_PATTERNS) {
     if (pattern.test(path)) return locale + path.replace(pattern, label);
   }
   return '/:unclassified';
+}
+
+function apiRoutePattern(pathname: string): string {
+  // A trailing slash names the same route.
+  const end = pathname.length > 1 && pathname.endsWith('/') ? pathname.length - 1 : pathname.length;
+  let label = '';
+  let from = 1;
+  for (let i = 0; from <= end; i += 1) {
+    if (i === API_ROUTE_MAX_SEGMENTS) return `${label}/:rest`;
+    const slash = pathname.indexOf('/', from);
+    const to = slash === -1 || slash > end ? end : slash;
+    const segment = pathname.slice(from, to);
+    label += HTTP_ROUTE_WORDS.has(segment) ? `/${segment}` : '/:id';
+    from = to + 1;
+  }
+  return label;
 }
 
 type BackgroundJobName =
@@ -100,11 +115,20 @@ type BackgroundJobName =
   | 'study_curator'
   | 'xiangqi_broadcast_poll'
   | 'xiangqi_broadcast_analysis'
+  | 'fair_play_scorer'
   | 'bot_vs_bot_scheduler'
   | 'game_analysis'
   | 'game_decisions'
   | 'guest_abort_sweep'
-  | 'stale_paused_sweep';
+  | 'stale_paused_sweep'
+  | 'engine_seat_renewal'
+  | 'fog_engine_keepalive'
+  | 'uci_session_sweep'
+  | 'puzzle_snapshot_load'
+  | 'sitemap_warmup'
+  | 'sitemap_section_refresh'
+  | 'player_pages_refresh'
+  | 'xiangqi_broadcast_index_refresh';
 
 type WorkSpan = {
   kind: 'http' | 'job';
@@ -113,7 +137,106 @@ type WorkSpan = {
   started_at_ms: number;
   finished_at_ms?: number;
 };
-type StallWindow = { start: number; end: number };
+// cpuUserUs/cpuSystemUs: process.cpuUsage() across the window, all threads.
+// A stall with little CPU was a wait (sync I/O, a throttled container), not work.
+type StallWindow = { start: number; end: number; cpuUserUs?: number; cpuSystemUs?: number };
+
+const MAX_GC_PAUSES = 1024;
+const GC_KIND_LABELS = new Map<number, string>([
+  [perfConstants.NODE_PERFORMANCE_GC_MAJOR, 'major'],
+  [perfConstants.NODE_PERFORMANCE_GC_MINOR, 'minor'],
+  [perfConstants.NODE_PERFORMANCE_GC_INCREMENTAL, 'incremental'],
+  [perfConstants.NODE_PERFORMANCE_GC_WEAKCB, 'weakcb'],
+]);
+
+export type GcStallFields = {
+  gc_count: number;
+  gc_pause_ms: number;
+  gc_pause_max_ms: number;
+  gc_pause_max_kind: string;
+  gc_pauses_dropped: number;
+};
+
+/** Garbage-collection pauses of the current metrics tick, in epoch ms. */
+export class GcPauses {
+  private starts: number[] = [];
+  private durations: number[] = [];
+  private kinds: number[] = [];
+  private cursor = 0;
+  private dropped = 0;
+
+  // Full, it overwrites the oldest pause: the stall being reported is recent.
+  record(startMs: number, durationMs: number, kind: number): void {
+    if (this.starts.length < MAX_GC_PAUSES) {
+      this.starts.push(startMs);
+      this.durations.push(durationMs);
+      this.kinds.push(kind);
+      return;
+    }
+    this.starts[this.cursor] = startMs;
+    this.durations[this.cursor] = durationMs;
+    this.kinds[this.cursor] = kind;
+    this.cursor = (this.cursor + 1) % MAX_GC_PAUSES;
+    this.dropped += 1;
+  }
+
+  across(windows: StallWindow[]): GcStallFields {
+    let count = 0;
+    let total = 0;
+    let longest = 0;
+    let longestKind = -1;
+    for (let i = 0; i < this.starts.length; i += 1) {
+      const start = this.starts[i]!;
+      const duration = this.durations[i]!;
+      if (!windows.some((w) => start < w.end && start + duration > w.start)) continue;
+      count += 1;
+      total += duration;
+      if (duration > longest) {
+        longest = duration;
+        longestKind = this.kinds[i]!;
+      }
+    }
+    return {
+      gc_count: count,
+      gc_pause_ms: roundTenth(total),
+      gc_pause_max_ms: roundTenth(longest),
+      gc_pause_max_kind: count === 0 ? 'none' : (GC_KIND_LABELS.get(longestKind) ?? 'other'),
+      gc_pauses_dropped: this.dropped,
+    };
+  }
+
+  endTick(): void {
+    this.starts = [];
+    this.durations = [];
+    this.kinds = [];
+    this.cursor = 0;
+    this.dropped = 0;
+  }
+}
+
+export function cpuStallFields(windows: StallWindow[]): {
+  cpu_window_ms: number;
+  cpu_user_ms: number;
+  cpu_system_ms: number;
+} {
+  let wall = 0;
+  let user = 0;
+  let system = 0;
+  for (const w of windows) {
+    wall += w.end - w.start;
+    user += w.cpuUserUs ?? 0;
+    system += w.cpuSystemUs ?? 0;
+  }
+  return {
+    cpu_window_ms: wall,
+    cpu_user_ms: roundTenth(user / 1000),
+    cpu_system_ms: roundTenth(system / 1000),
+  };
+}
+
+function roundTenth(value: number): number {
+  return Math.round(value * 10) / 10;
+}
 
 export class InFlightWork {
   private active = new Map<number, WorkSpan>();
@@ -199,15 +322,43 @@ export async function observeBackgroundJob<T>(
   }
 }
 
-export function trackHttpRequest(request: IncomingMessage, response: ServerResponse): void {
-  const end = inFlightWork.startHttp(request.method ?? 'OTHER', request.url ?? '/');
-  const finish = () => {
+/** The synchronous twin, for a timer whose whole body runs on one loop turn. */
+export function observeBackgroundJobSync<T>(name: BackgroundJobName, run: () => T): T {
+  const end = inFlightWork.startJob(name);
+  try {
+    return run();
+  } finally {
     end();
-    response.off('finish', finish);
-    response.off('close', finish);
+  }
+}
+
+export function trackHttpRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  counters: HttpCounters = httpCounters,
+): void {
+  const startedAt = performance.now();
+  const end = inFlightWork.startHttp(request.method ?? 'OTHER', request.url ?? '/');
+  // Grouped now: a route may rewrite request.url before it answers.
+  const group = httpRouteGroup(request.method, request.url ?? '/');
+  let counted = false;
+  const settle = (finished: boolean) => {
+    end();
+    response.off('finish', onFinish);
+    response.off('close', onClose);
+    if (counted) return;
+    counted = true;
+    counters.record(
+      group,
+      httpStatusClass(response.statusCode, finished),
+      performance.now() - startedAt,
+    );
   };
-  response.once('finish', finish);
-  response.once('close', finish);
+  const onFinish = () => settle(true);
+  // A close after the last byte was handed off still counts as answered.
+  const onClose = () => settle(response.writableFinished);
+  response.once('finish', onFinish);
+  response.once('close', onClose);
 }
 
 /** Wrap the Node HTTP entry, whose responses have the real stream lifecycle. */
@@ -731,15 +882,19 @@ function envInt(name: string, fallback: number): number {
 // - `unknown_messages`: rate of WS frames with no matching handler.
 // - `parse_failures`: rate of WS frames that failed JSON.parse or
 //   shape validation.
+// - `handler_failures`: WS messages whose handler threw (ws-message-guard.ts).
+//   Should be zero; each one also logs `ws_message_handler_failure`.
 class WsCounters {
   totalSnapshotRequests = 0;
   totalUnknownMessages = 0;
   totalParseFailures = 0;
+  totalHandlerFailures = 0;
   private latencyByRegion = new Map<string, number[]>();
   private dailyLatency = new DailyRttAccumulator();
   private lastEmittedSnapshotRequests = 0;
   private lastEmittedUnknownMessages = 0;
   private lastEmittedParseFailures = 0;
+  private lastEmittedHandlerFailures = 0;
 
   recordSnapshotRequest(): void {
     this.totalSnapshotRequests += 1;
@@ -749,6 +904,9 @@ class WsCounters {
   }
   recordParseFailure(): void {
     this.totalParseFailures += 1;
+  }
+  recordHandlerFailure(): void {
+    this.totalHandlerFailures += 1;
   }
   recordLatencySample(region: string, rttMs: number, atMs = Date.now()): void {
     const normalizedRegion = normalizeLatencyRegion(region);
@@ -769,6 +927,8 @@ class WsCounters {
     snapshotRequestsDelta: number;
     unknownMessagesDelta: number;
     parseFailuresDelta: number;
+    handlerFailures: number;
+    handlerFailuresDelta: number;
     latencySamples: number;
     latencyP50: number | null;
     latencyP95: number | null;
@@ -781,6 +941,8 @@ class WsCounters {
     this.lastEmittedSnapshotRequests = this.totalSnapshotRequests;
     this.lastEmittedUnknownMessages = this.totalUnknownMessages;
     this.lastEmittedParseFailures = this.totalParseFailures;
+    const handlerFailuresDelta = this.totalHandlerFailures - this.lastEmittedHandlerFailures;
+    this.lastEmittedHandlerFailures = this.totalHandlerFailures;
     const allLatency: number[] = [];
     const latencyByRegion: Record<
       string,
@@ -799,6 +961,8 @@ class WsCounters {
       snapshotRequestsDelta,
       unknownMessagesDelta,
       parseFailuresDelta,
+      handlerFailures: this.totalHandlerFailures,
+      handlerFailuresDelta,
       latencySamples: allLatency.length,
       latencyP50: globalLatency?.p50 ?? null,
       latencyP95: globalLatency?.p95 ?? null,
@@ -811,9 +975,10 @@ class WsCounters {
 export const wsCounters = new WsCounters();
 
 // Fire-and-forget an alert email, logging the delivery outcome. Shared by the
-// engine-counter alerts and the infra (memory / loop-lag) alerts.
-export function dispatchAlertEmail(alert: EngineAlertEmailPayload): void {
-  void sendEngineAlertNotification(alert)
+// engine-counter alerts and the infra (memory / loop-lag) alerts. The promise
+// never rejects; a caller about to exit may wait on it.
+export function dispatchAlertEmail(alert: EngineAlertEmailPayload): Promise<void> {
+  return sendEngineAlertNotification(alert)
     .then((result) => {
       if (result.status === 'sent') {
         logger.info(
@@ -916,22 +1081,47 @@ export function startObservability(
   const histogram = monitorEventLoopDelay({ resolution: 20 });
   histogram.enable();
   const limits = infraAlertLimits();
+  const httpLimits = httpAlertLimits();
+  httpCounters.apiSlowMs = httpLimits.apiP95Ms;
   let lastTickAt = Date.now();
   let previousHeapMb = Math.round(process.memoryUsage().heapUsed / (1024 * 1024));
   let lastPulseAt = lastTickAt;
   let pulseLagMaxMs = 0;
   let stalls: StallWindow[] = [];
+  let lastPulseCpu = process.cpuUsage();
+  let tickStartCpu = lastPulseCpu;
   const sampleStall = (now: number) => {
     const limit = limits.loopLagP99Ms;
     const lag = Math.max(0, now - lastPulseAt - WORK_PULSE_MS);
+    const cpu = process.cpuUsage();
     pulseLagMaxMs = Math.max(pulseLagMaxMs, lag);
     if (limit > 0 && lag >= limit) {
-      stalls.push({ start: lastPulseAt, end: now });
+      stalls.push({
+        start: lastPulseAt,
+        end: now,
+        cpuUserUs: cpu.user - lastPulseCpu.user,
+        cpuSystemUs: cpu.system - lastPulseCpu.system,
+      });
     }
     lastPulseAt = now;
+    lastPulseCpu = cpu;
   };
   const pulse = setInterval(() => sampleStall(Date.now()), WORK_PULSE_MS);
   pulse.unref();
+  // GC pauses run on the loop thread, so a long one is a stall by itself.
+  // Entry times are on the monotonic clock; stall windows are epoch ms.
+  const gcPauses = new GcPauses();
+  const recordGc = (entries: readonly PerformanceEntry[]) => {
+    const epochOffset = Date.now() - performance.now();
+    for (const entry of entries) {
+      // `detail` is Node's; the web workspace type-checks this file against DOM types.
+      const { detail } = entry as { detail?: { kind?: number } | null };
+      const kind = detail?.kind ?? -1;
+      gcPauses.record(entry.startTime + epochOffset, entry.duration, kind);
+    }
+  };
+  const gcObserver = new PerformanceObserver((list) => recordGc(list.getEntries()));
+  gcObserver.observe({ entryTypes: ['gc'] });
   let digestRunning = false;
   const deliverDigest = (): void => {
     if (digestRunning) return;
@@ -991,11 +1181,24 @@ export function startObservability(
     const lagOverLimit = limit > 0 && Math.max(loopLagP99Ms, loopLagMaxMs) >= limit;
     // Attribution is a set of overlapping candidates, not a claim of causation.
     // Keep diagnostics in logs during warm-up as well as on alerting ticks.
+    // sampleStall(now) above left lastPulseCpu at this instant.
+    const tickCpu = lastPulseCpu;
     if (stalls.length > 0 || lagOverLimit) {
-      const work = inFlightWork.across(
-        stalls.length > 0 ? stalls : [{ start: tickStart, end: now }],
-        now,
-      );
+      const windows: StallWindow[] =
+        stalls.length > 0
+          ? stalls
+          : [
+              {
+                start: tickStart,
+                end: now,
+                cpuUserUs: tickCpu.user - tickStartCpu.user,
+                cpuSystemUs: tickCpu.system - tickStartCpu.system,
+              },
+            ];
+      const work = inFlightWork.across(windows, now);
+      // Pauses that ended just before this callback may still sit in the
+      // observer's queue; take them now rather than miss the one that mattered.
+      recordGc(gcObserver.takeRecords());
       const attribution = {
         attribution_window: stalls.length > 0 ? 'pulse' : 'metrics_tick',
         in_flight_work: work.work,
@@ -1003,6 +1206,8 @@ export function startObservability(
         heap_sample_interval_ms: tickMs,
         heap_before_mb: previousHeapMb,
         heap_after_mb: heapUsedMb,
+        ...gcPauses.across(windows),
+        ...cpuStallFields(windows),
       };
       logger.warn(
         { kind: 'loop_stall', loop_lag_max_ms: loopLagMaxMs, ...attribution },
@@ -1016,6 +1221,17 @@ export function startObservability(
       notify(infraAlert);
     }
 
+    // HTTP alerts judge the rolling window, each under its own throttle bucket.
+    const http = httpCounters.snapshot(now);
+    for (const httpAlert of [
+      httpServerErrorAlert(http.window, httpLimits),
+      httpApiLatencyAlert(http.window, httpLimits),
+    ]) {
+      if (!httpAlert) continue;
+      logger.warn({ kind: 'http_alert', ...httpAlert }, 'http alert');
+      notify(httpAlert);
+    }
+
     logger.info(
       {
         kind: 'metrics',
@@ -1027,6 +1243,7 @@ export function startObservability(
         heap_used_mb: heapUsedMb,
         rss_mb: rssMb,
         tick_ms: tickMs,
+        ...httpMetricFields(http.groups),
         auth_start_requests_total: auth.startRequests,
         auth_start_requests_tick: auth.startRequestsDelta,
         auth_codes_sent_total: auth.codesSent,
@@ -1087,6 +1304,8 @@ export function startObservability(
         ws_unknown_messages_tick: ws.unknownMessagesDelta,
         ws_parse_failures_total: ws.parseFailures,
         ws_parse_failures_tick: ws.parseFailuresDelta,
+        ws_handler_failures_total: ws.handlerFailures,
+        ws_handler_failures_tick: ws.handlerFailuresDelta,
         ws_latency_samples_tick: ws.latencySamples,
         ws_latency_p50_ms: ws.latencyP50,
         ws_latency_p95_ms: ws.latencyP95,
@@ -1097,9 +1316,11 @@ export function startObservability(
     );
     histogram.reset();
     inFlightWork.endTick();
+    gcPauses.endTick();
     stalls = [];
     pulseLagMaxMs = 0;
     previousHeapMb = heapUsedMb;
+    tickStartCpu = tickCpu;
   }, intervalMs);
   timer.unref();
 
@@ -1107,6 +1328,7 @@ export function startObservability(
     clearInterval(timer);
     clearInterval(digestTimer);
     clearInterval(pulse);
+    gcObserver.disconnect();
     histogram.disable();
   };
 }

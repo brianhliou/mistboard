@@ -7,6 +7,7 @@ import {
   enabledLandingVariantGameSpecs,
   joinLobbyFromPlay,
   landingPlayDeepLinkAccepts,
+  landingVariantSupportsRated,
   openLandingSetupDialog,
   roomCreationRequestBody,
   setRoomNavigator,
@@ -81,11 +82,13 @@ describe('FFQ hidden admin room entry', () => {
       for (let i = 0; i < 30; i++) await Promise.resolve();
       const post = fetchSpy.mock.calls.find(([url]) => url === '/api/rooms');
       expect(post).toBeDefined();
+      // Rated since 2026-12-12: a signed-in friend setup opens on Rated like
+      // every rated variant; a guest's stays casual.
       expect(JSON.parse(String(post![1]?.body))).toMatchObject({
         mode: 'pvp',
         gameSpecId: FFQ_BANQI_SPEC_ID,
         preferredColor: 'black',
-        rated: false,
+        rated: signedIn,
       });
       expect(navigate).toHaveBeenCalledWith('/room/ffq_public');
     },
@@ -125,10 +128,11 @@ describe('FFQ hidden admin room entry', () => {
     },
   );
 
-  it('forces a stale rated lobby setup to casual in the posted request', async () => {
+  it('offers Rated and posts a rated lobby seek as rated (2026-12-12)', async () => {
     spec.publicSurface = 'casual';
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
     setResolvedAdmin(false);
+    expect(landingVariantSupportsRated(FFQ_BANQI_SPEC_ID)).toBe(true);
     const fetchSpy = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
       Response.json({ status: 'matched', roomId: 'ffq_lobby', url: '/room/ffq_lobby' }),
     );
@@ -152,7 +156,7 @@ describe('FFQ hidden admin room entry', () => {
     expect(post).toBeDefined();
     expect(JSON.parse(String(post![1]?.body))).toMatchObject({
       gameSpecId: FFQ_BANQI_SPEC_ID,
-      rated: false,
+      rated: true,
     });
     await cancel();
   });
@@ -223,7 +227,7 @@ describe('FFQ hidden admin room entry', () => {
     }
   });
 
-  it('creates casual rooms with fixed Red/Black seats and runtime-gated bot levels', () => {
+  it('creates rated friend rooms and casual bot rooms with fixed Red/Black seats and runtime-gated bot levels', () => {
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
     setResolvedAdmin(true);
     const tenant = webVariantTenantForSpecId(FFQ_BANQI_SPEC_ID);
@@ -232,7 +236,7 @@ describe('FFQ hidden admin room entry', () => {
       firstLabel: 'Red',
       secondColor: 'black',
       secondLabel: 'Black',
-      supportsRated: false,
+      supportsRated: true,
     });
     expect(tenant?.landing?.engineOptions).toBeUndefined();
     expect(variantSupportsPve(FFQ_BANQI_SPEC_ID)).toBe(false);
@@ -300,7 +304,7 @@ describe('FFQ hidden admin room entry', () => {
         gameSpecId: FFQ_BANQI_SPEC_ID,
         mode: 'pvp',
         preferredColor,
-        rated: false,
+        rated: true,
         timeControl: { initialMs: 600_000, incrementMs: 5_000 },
       });
     }

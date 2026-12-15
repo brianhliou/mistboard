@@ -9,6 +9,7 @@ import { crazyhouseXiangqiEveAdapter } from './crazyhouse-xiangqi-eve-adapter.js
 import { duckXiangqiEveAdapter } from './duck-xiangqi-eve-adapter.js';
 import { ffqBanqiEveAdapter } from './ffq-banqi-eve-adapter.js';
 import { fortressXiangqiEveAdapter } from './fortress-xiangqi-eve-adapter.js';
+import { goEveAdapter } from './go-eve-adapter.js';
 import { gomokuEveAdapter } from './gomoku-eve-adapter.js';
 import { jieqiEveAdapter } from './jieqi-eve-adapter.js';
 import { jungleEveAdapter } from './jungle-eve-adapter.js';
@@ -31,6 +32,7 @@ const VARIANT_EVE_ADAPTERS: readonly AnyVariantEveAdapter[] = [
   // Data-only (#488): no random floor, so they play scheduled games but are
   // never ladder-rated.
   jungleEveAdapter,
+  goEveAdapter,
   chineseCheckersEveAdapter,
 ];
 

@@ -39,6 +39,12 @@
   background: none;
 }
 
+/* The Chinese checkers diamond is drawn on nothing, as on the live board, so
+   the frame's shadow would outline an empty rectangle round it. */
+.study-thumbnail.study-thumbnail--board[data-board-shape="chinese-checkers"] {
+  box-shadow: none;
+}
+
 /* Board ink follows the site's xiangqi diagram palette (articles.css
    --xq-diagram-*), with the disc colours from the live piece set. */
 .study-thumbnail__wood {

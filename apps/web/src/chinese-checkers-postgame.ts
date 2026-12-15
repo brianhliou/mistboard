@@ -274,7 +274,6 @@ export async function mountChineseCheckersPostgame(
         variant: CHINESE_CHECKERS_SPEC_ID,
         name:
           model.red?.name && model.blue?.name ? `${model.red.name} vs ${model.blue.name}` : variant,
-        label: t('review.newStudyFromGame'),
       },
     });
     const onPageHide = (event: PageTransitionEvent): void => {

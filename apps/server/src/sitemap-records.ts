@@ -5,6 +5,7 @@ import { CANONICAL_VARIANT_ORDER } from '@mistboard/game';
 import { historicalBoardPage, puzzleBoardBody, puzzleHeading } from './board-pages.js';
 import { dataPageBody, dataRouteBody } from './data-page-body.js';
 import { type DataListing, isDataVariantKey } from './game-data-files.js';
+import { SITEMAP_SLICE_MS, sliceYielder } from './loop-yield.js';
 import { COUNTED_USER, countedPublicGame } from './persistence-counted-games.js';
 import { getPool, isInitialized } from './persistence-db.js';
 import { publishedEngineGame, publishedGame } from './persistence-game-data.js';
@@ -164,6 +165,8 @@ export async function archiveSitemapEntries(
   }
   const load = sources;
   const entries: SitemapEntry[] = [];
+  // Every render below is synchronous CPU: hand the loop back between pages (#1379).
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   if (section === 'historical') {
     let afterId = '';
     let scanned = 0;
@@ -171,6 +174,7 @@ export async function archiveSitemapEntries(
       const games = await load.historical(afterId);
       if (!games.length) break;
       for (const game of games) {
+        await yieldSlice();
         if (game.visibility !== 'public') continue;
         const path = `/historical-xiangqi/game/${encodeURIComponent(game.id)}`;
         const page = await historicalBoardPage(path, 'en', async () => game);
@@ -186,6 +190,7 @@ export async function archiveSitemapEntries(
     const store = await load.puzzles();
     const dates = await load.puzzleDates();
     for (const puzzle of discoverablePuzzles(store)) {
+      await yieldSlice();
       const date = dates.get(puzzle.id);
       if (!date) continue;
       const path = `/puzzles/${encodeURIComponent(puzzle.id)}`;

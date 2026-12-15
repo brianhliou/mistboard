@@ -15,6 +15,10 @@
     "./puzzle-seed": {
       "types": "./dist/puzzle-seed.d.ts",
       "default": "./dist/puzzle-seed.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
     }
   },
   "scripts": {

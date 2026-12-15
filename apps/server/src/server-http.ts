@@ -3,15 +3,15 @@ import type { RoomTimeControl, VariantId } from '@mistboard/game';
 import serveHandler from 'serve-handler';
 import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
-import {
-  serveChineseCheckersRulesPage,
-  servesChineseCheckersRulesPage,
-} from './chinese-checkers-rules-page.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
+import { guardGoHttpRead } from './go-http.js';
+import { homeCacheControl, homeCachePolicy } from './home-edge-cache.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
+import { httpRoutePattern, logger } from './obs.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
 import { isCardAspect } from './og-card-board.js';
+import { serveCorrespondenceOgImage } from './og-correspondence.js';
 import { serveAnyGameOgImage } from './og-game-tenant.js';
 import { isArticleOgLang, serveArticleOgImage, serveStudyOgImage } from './og-image.js';
 import { servePlayerOgImage } from './og-player.js';
@@ -19,6 +19,7 @@ import { servePositionOgImage } from './og-position.js';
 import * as persistence from './persistence.js';
 import { type PrerenderRoute, readPrerenderRoutes } from './prerender-routes.js';
 import { RequestBodyTooLargeError } from './routes/lib.js';
+import { isSecurityTxtRequest, securityTxt } from './security-txt.js';
 import type { DrainController } from './server-drain.js';
 import {
   clientIpForRateLimit,
@@ -132,8 +133,9 @@ export function createHttpRequestHandler(options: ServerHttpHandlerOptions) {
         return;
       }
       void guardFFQBanqiHttpRead(options, request, response, url)
-        .then((handled) => {
-          if (!handled) dispatch(request, response);
+        .then(async (handled) => {
+          if (handled || (await guardGoHttpRead(options, request, response, url))) return;
+          dispatch(request, response);
         })
         .catch((err) => answerHttpFailure(response, request.url ?? '/', err));
     } catch (err) {
@@ -316,8 +318,11 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // to the client as a readable cookie, so the nav can skip links that are
     // dead ends there (Discord in mainland China). setHeader survives the
     // later writeHead merges, like the headers above; nothing else sets a
-    // cookie on a page navigation.
-    if (isPageNavigationRequest(request, pathname)) {
+    // cookie on a page navigation. A logged-out home is the exception: the
+    // edge caches it for everyone, so it sets no cookie and the page fetches
+    // /api/viewer-country instead (home-edge-cache.ts, #1336).
+    const homeCache = homeCachePolicy(request, pathname);
+    if (isPageNavigationRequest(request, pathname) && homeCache !== 'edge') {
       const country = viewerCountryFromRequest(request);
       if (country) response.setHeader('set-cookie', viewerCountryCookie(country));
     }
@@ -336,20 +341,15 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     if (request.method === 'POST') options.drainController.trackRequest?.(response);
     if (request.method === 'POST' && options.drainController.isDraining()) {
       response.once('finish', () => {
-        if (response.statusCode === 503) options.drainController.noteRefusedCreate(pathname);
+        if (response.statusCode === 503) {
+          options.drainController.noteRefusedCreate(pathname, clientIpForRateLimit(request));
+        }
       });
     }
 
     if (pathname === '/admin/drain' || pathname === '/admin/drain/cancel') {
       void options.drainController.handleRequest(request, response, pathname).catch((err) => {
-        console.error(
-          JSON.stringify({
-            level: 'error',
-            kind: 'drain_handler_failure',
-            error: (err as Error).message,
-            at: Date.now(),
-          }),
-        );
+        logHttpRouteFailure(url, err, '500', 'drain_handler_failure');
         if (!response.headersSent) {
           response.writeHead(500, { 'content-type': 'application/json' });
           response.end(JSON.stringify({ error: 'internal_error' }));
@@ -389,12 +389,26 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       return;
     }
 
+    // /og/correspondence.png: the house correspondence offer's card (#1357).
+    // Needs no persistence: the host photo and the offer are fixed.
+    if (pathname === '/og/correspondence.png') {
+      void serveCorrespondenceOgImage(response, options.staticDir).catch((err: Error) => {
+        console.warn('correspondence og render failed', err.message);
+        if (!response.headersSent) {
+          response.writeHead(302, { location: '/og-image.png' });
+          response.end();
+        }
+      });
+      return;
+    }
+
     // /og/game/:id.png — the per-game card. A tenant room id (jq_, xq_, …)
     // draws the variant's position card; anything else is the fog chess card.
     const ogImageMatch = pathname.match(/^\/og\/game\/([^/]+)\.png$/);
     if (ogImageMatch && persistence.isInitialized()) {
       const roomId = decodeURIComponent(ogImageMatch[1]!);
-      void serveAnyGameOgImage(roomId, response, options.staticDir).catch((err) => {
+      const lang = new URLSearchParams(search).get('lang');
+      void serveAnyGameOgImage(roomId, response, options.staticDir, lang).catch((err) => {
         console.warn('og image render failed', (err as Error).message);
         if (!response.headersSent) {
           response.writeHead(302, { location: '/og-image.png' });
@@ -523,7 +537,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
           ...(lang ? { lang } : {}),
           ...(meta.zhTitles ? { zhTitles: meta.zhTitles } : {}),
         }).catch((err: Error) => {
-          console.warn('article og render failed', err.message);
+          logHttpRouteFailure(url, err, aspect || lang ? '500' : 'fallback');
           if (!response.headersSent) {
             // An aspect or zh URL must not answer with the wide site card.
             if (aspect || lang) {
@@ -548,6 +562,15 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       return;
     }
 
+    if (isSecurityTxtRequest(pathname)) {
+      response.writeHead(200, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'public, max-age=86400',
+      });
+      response.end(securityTxt(options.publicHost));
+      return;
+    }
+
     // IndexNow ownership proof; see indexnow.ts.
     if (isIndexNowKeyRequest(pathname)) {
       response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
@@ -567,7 +590,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         section: sitemapSection,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, '500');
         // A failure after the head went out cannot change the status; a second
         // writeHead would throw from inside this catch.
         if (!response.headersSent) response.writeHead(500);
@@ -584,7 +608,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         response,
         publicHost: options.publicHost,
         staticDir: options.staticDir,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -612,7 +637,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         response,
         publicHost: options.publicHost,
         staticDir: options.staticDir,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -639,7 +665,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         langPrefix: blogIndexMatch[1],
         view: blogIndexMatch[2] === 'community' ? 'community' : 'mistboard',
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -659,7 +686,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         response,
         publicHost: options.publicHost,
         staticDir: options.staticDir,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -678,7 +706,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         langPrefix,
         search,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -700,7 +729,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         langPrefix,
         search,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -713,21 +743,9 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     if (rulesArticleRouteMatch) {
       const langPrefix = rulesArticleRouteMatch[1];
       const slug = decodeURIComponent(rulesArticleRouteMatch[2]!);
-      if (servesChineseCheckersRulesPage(slug)) {
-        void serveChineseCheckersRulesPage({
-          response,
-          staticDir: options.staticDir,
-          langPrefix,
-        }).catch(() => {
-          if (!response.headersSent) {
-            response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-          }
-          response.end('Not found');
-        });
-        return;
-      }
       if (articleIsRetired(slug)) {
-        void serveGoneShell({ response, staticDir: options.staticDir }).catch(() => {
+        void serveGoneShell({ response, staticDir: options.staticDir }).catch((err) => {
+          logHttpRouteFailure(url, err, 'fallback');
           request.url = '/';
           void serveHandler(request, response, { public: options.staticDir });
         });
@@ -741,7 +759,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         langPrefix,
         search,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -793,7 +812,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix: rulesIndexMatch[1],
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
       });
@@ -807,13 +827,19 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       (pathname === '/' ? { route: '/', file: 'home.html' } : undefined);
     // Position/filter queries retain the existing request-specific share meta.
     if (prerender && !(prerender.kind === 'tool' && url.includes('?'))) {
+      // The homes' edge (or, signed in, private) caching. Set here rather than
+      // in servePrerenderedPage so only the three home paths carry it, and
+      // dropped again if the bake is missing and a fallback answers instead.
+      if (homeCache) response.setHeader('Cache-Control', homeCacheControl(homeCache));
       void servePrerenderedPage({
         response,
         staticDir: options.staticDir,
         file: prerender.file,
         pathname,
         practiceStudies: options.crawlerSources?.practiceStudies,
-      }).catch(() => {
+      }).catch((err) => {
+        logHttpRouteFailure(url, err, 'fallback');
+        if (!response.headersSent) response.removeHeader('Cache-Control');
         if (prerender.fallback) {
           response.writeHead(302, { location: prerender.fallback });
           response.end();
@@ -826,7 +852,10 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
           pathname: pathname.replace(/\/+$/, '') || '/',
           publicHost: options.publicHost,
         })
-          .catch(() => false)
+          .catch((err) => {
+            logHttpRouteFailure(url, err, 'fallback');
+            return false;
+          })
           .then((served) => {
             if (served) return;
             request.url = '/';
@@ -865,7 +894,10 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         search,
         publicHost: options.publicHost,
       })
-        .catch(() => false)
+        .catch((err) => {
+          logHttpRouteFailure(url, err, 'fallback');
+          return false;
+        })
         .then((served) => {
           if (served) return;
           request.url = '/';
@@ -929,21 +961,35 @@ export function answerApiFailure(
     return;
   }
   const tooLarge = err instanceof RequestBodyTooLargeError;
-  if (!tooLarge) {
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        kind: 'api_handler_failure',
-        url,
-        error: (err as Error).message,
-        at: Date.now(),
-      }),
-    );
-  }
+  if (!tooLarge) logHttpRouteFailure(url, err, '500', 'api_handler_failure');
   if (!response.headersSent) {
     response.writeHead(tooLarge ? 413 : 500, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ error: tooLarge ? 'request_body_too_large' : 'internal_error' }));
   }
+}
+
+/**
+ * A route that threw and answered a 500, or fell back to another page, logs
+ * through pino with its route and stack. The route is the matched pattern
+ * (httpRoutePattern), never the raw path or query, which carry ids.
+ */
+export function logHttpRouteFailure(
+  url: string,
+  err: unknown,
+  answer: '500' | 'fallback',
+  kind = 'http_route_failure',
+): void {
+  const error = err instanceof Error ? err : null;
+  const fields = {
+    kind,
+    route: httpRoutePattern(url),
+    answer,
+    error_name: error?.name ?? typeof err,
+    error: error ? error.message.slice(0, 500) : 'non-error rejection',
+    stack: error?.stack,
+  };
+  if (answer === '500') logger.error(fields, 'http route failed');
+  else logger.warn(fields, 'http route failed, served a fallback');
 }
 
 // Paths no crawler should spend a fetch on: each answers a file download or a

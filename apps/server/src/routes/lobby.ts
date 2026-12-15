@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   gameSpecForLegacyLiveRoom,
+  isCustomLivePace,
   isRetiredGameSpec,
   JIEQI_SPEC_ID,
   type RoomTimeControl,
@@ -26,6 +27,7 @@ import {
   type HttpApiContext,
   isAllowedRatedTimeControl,
   isAllowedTimeControl,
+  lobbyTakesCustomPace,
   parseRoomTimeControl,
   readJsonBody,
   requireMethod,
@@ -79,6 +81,10 @@ function scheduleSeekExpiry(ctx: HttpApiContext, ticket: LobbyTicket): void {
   timer.unref();
   seekTimers.set(ticket, timer);
 }
+
+// Whether this lobby takes a custom pace (#1398); lives in lib.ts so the tenant
+// rematch reads the same rule.
+export { lobbyTakesCustomPace };
 
 function lobbyNow(ctx: HttpApiContext): number {
   return ctx.now?.() ?? Date.now();
@@ -203,10 +209,17 @@ export async function tryHandle(
       response.end(JSON.stringify({ error: 'invalid_time_control' }));
       return true;
     }
-    // Matchmaking is scoped to official playable TCs so the queue can't fragment
-    // into off-menu buckets; each tenant declares its own allowlist.
+    // Each tenant declares its preset allowlist. A custom pace (the two
+    // sliders, #1398) is taken too where the lobby offers every preset; it pairs
+    // only with a seek at exactly the same clock, like a preset does.
+    const customPace =
+      timeControl !== null &&
+      timeControl !== undefined &&
+      lobbyTakesCustomPace(registration ?? null) &&
+      isCustomLivePace(timeControl.initialMs, timeControl.incrementMs);
     if (
       timeControl &&
+      !customPace &&
       (tenantLobby
         ? !tenantLobby.allowsTimeControl(timeControl)
         : !isAllowedTimeControl(timeControl))
@@ -215,7 +228,10 @@ export async function tryHandle(
       response.end(JSON.stringify({ error: 'time_control_unsupported' }));
       return true;
     }
-    if (lobbyRated && timeControl && !isAllowedRatedTimeControl(timeControl)) {
+    // A rated custom seek rates in the time class its estimated length falls in
+    // (rating-buckets.ts bucketForGame). Only the lobby rates a custom pace:
+    // invites, challenges and friend rooms keep the rated presets.
+    if (lobbyRated && timeControl && !customPace && !isAllowedRatedTimeControl(timeControl)) {
       response.writeHead(400, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: 'rated_time_control_unsupported' }));
       return true;

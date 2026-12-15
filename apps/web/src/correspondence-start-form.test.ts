@@ -132,7 +132,9 @@ describe('correspondence Start a game: Casual/Rated', () => {
   });
 
   // Decided 2026-11-12: once the player picks, the form opens on their last pick.
-  it('opens on the last pick, and a forced Casual on an unratable variant is not saved', () => {
+  // Fanfanqi was the last correspondence game without a pool; rated since
+  // 2026-12-12, it opens on the pick like the rest.
+  it('opens on the last pick on every ratable variant, Fanfanqi included', () => {
     setRatedModeEnabled(true, true);
     const pick = (panel: HTMLElement, label: string) =>
       [...(gameTypeField(panel)?.querySelectorAll('button') ?? [])]
@@ -153,9 +155,8 @@ describe('correspondence Start a game: Casual/Rated', () => {
 
     // Gomoku rates by correspondence since 2026-12-01, so it opens on the pick too.
     expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'gomoku' }))).toBe('Rated');
-    // FFQ banqi has no rating pool: it opens on Casual, and that does not overwrite the pick.
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
-    expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'ffq-banqi' }))).toBe('Casual');
+    expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'ffq-banqi' }))).toBe('Rated');
     vi.unstubAllEnvs();
     expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'xiangqi' }))).toBe('Rated');
 
@@ -275,7 +276,7 @@ describe('correspondence Start a game: restricted banqi', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses each tenant room gate for picker visibility; FFQ posts only casual, Three Kingdoms only when picked', () => {
+  it('uses each tenant room gate for picker visibility; FFQ and Three Kingdoms post rated when asked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
@@ -298,9 +299,9 @@ describe('correspondence Start a game: restricted banqi', () => {
       vi.stubGlobal('fetch', fetchMock);
       const body = postedBody(panel, fetchMock);
       expect(body).toMatchObject({ gameSpecId });
-      // A link that asks for rated gets it on Three Kingdoms (2026-12-01); FFQ has no pool.
-      if (gameSpecId === 'ffq-banqi') expect(body.rated).not.toBe(true);
-      else expect(body.rated).toBe(true);
+      // A link that asks for rated gets it: Three Kingdoms since 2026-12-01,
+      // Fanfanqi since 2026-12-12.
+      expect(body.rated).toBe(true);
     }
     const tk = buildStartForm(() => {}, { gameSpecId: 'three-kingdoms-banqi' });
     const tkRated = [...gameTypeField(tk)!.querySelectorAll('button')].find(
@@ -327,11 +328,13 @@ describe('correspondence Start a game: Chinese checkers (#1232)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is offered only behind its flag, opens on Casual, and posts rated only when Rated is picked', () => {
+  it('is offered as a launched game, opens on Casual, and posts rated only when Rated is picked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
+    // Launched: correspondence-eligible like every public spec, so the picker
+    // offers it from the shared list; the server flag still refuses the seek.
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-    expect(offered()).not.toContain('chinese-checkers');
+    expect(offered()).toContain('chinese-checkers');
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
     expect(offered()).toContain('chinese-checkers');
     setRatedModeEnabled(true, true);
@@ -359,6 +362,31 @@ describe('correspondence Start a game: Chinese checkers (#1232)', () => {
       gameSpecId: 'chinese-checkers',
       rated: true,
     });
+  });
+});
+
+describe('correspondence Start a game: Go 9x9 (#1231)', () => {
+  afterEach(() => {
+    setResolvedAdmin(undefined);
+    setRatedModeEnabled(false);
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('is offered as a launched game, and posts rated when asked', () => {
+    // Launched: correspondence-eligible like every public spec, so the picker
+    // offers it from the shared list; the server flag still refuses the seek.
+    const offered = () =>
+      [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
+    setResolvedAdmin(false);
+    expect(offered()).toContain('go');
+    setRatedModeEnabled(true, true);
+    const panel = buildStartForm(() => {}, { gameSpecId: 'go', rated: true });
+    expect(panel.querySelector('select')?.value).toBe('go');
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = postedBody(panel, fetchMock);
+    expect(body).toMatchObject({ gameSpecId: 'go', rated: true });
   });
 });
 

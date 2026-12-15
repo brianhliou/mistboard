@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleCatalog } from './i18n/catalog.js';
-import { type DeployHistoryEntry, deployRowCells, mountMetrics } from './metrics.js';
+import {
+  type DeployHistoryEntry,
+  deployRowCells,
+  mountMetrics,
+  pvpTimeClassSeries,
+  pvpTimeClassText,
+} from './metrics.js';
 
 const publicStats = {
   generatedAt: '2026-07-21T00:00:00.000Z',
@@ -460,6 +466,51 @@ describe('metrics page', () => {
     expect(root.textContent).not.toContain('+30 this week');
   });
 
+  it('splits the review week vs people by time control and charts it, skipping empty classes', async () => {
+    const pvp = { pvpBullet: 0, pvpRapid: 0, pvpCorrespondence: 0, pvpUntimed: 0 };
+    stubFetch({
+      '/api/stats/admin': () =>
+        json({
+          ...adminMetrics,
+          weekly: [
+            week('2026-07-06', { ...pvp, pvpBlitz: 30, pvpClassical: 0, pvpCorrespondence: 2 }),
+            week('2026-07-13', { ...pvp, pvpBlitz: 200, pvpClassical: 12, pvpBullet: 1 }),
+            week('2026-07-20', { ...pvp, pvpBlitz: 5, pvpClassical: 1 }),
+          ],
+        }),
+    });
+    const root = mountRoot();
+    await mountMetrics(root, { admin: true });
+    expect(root.querySelector('.metrics-pvp-time-classes')?.textContent).toBe(
+      'Vs people by time control, change on the week before: bullet 1 (+1), blitz 200 (+170), classical 12 (+12), correspondence 0 (-2).',
+    );
+    const section = [...root.querySelectorAll('.metrics-weekly-section')].find(
+      (node) => node.querySelector('h2')?.textContent === 'Games vs people by time control',
+    );
+    expect(
+      [...(section?.querySelectorAll('.weekly-chart-legend li') ?? [])].map((n) => n.textContent),
+    ).toEqual(['Bullet and blitz', 'Rapid', 'Classical', 'Correspondence']);
+  });
+
+  it('PvP time control text and series read a payload from before the split as empty', () => {
+    const old = week('2026-07-13');
+    expect(pvpTimeClassText(old, week('2026-07-06'))).toBeNull();
+    expect(
+      pvpTimeClassText(
+        week('2026-07-20', {
+          pvpBullet: 0,
+          pvpBlitz: 3,
+          pvpRapid: 0,
+          pvpClassical: 0,
+          pvpCorrespondence: 0,
+          pvpUntimed: 0,
+        }),
+        undefined,
+      ),
+    ).toBe('Vs people by time control: blitz 3.');
+    expect(pvpTimeClassSeries([old]).map((series) => series.values)).toEqual([[0], [0], [0], [0]]);
+  });
+
   it('selects historical weeks and refuses to compare a partial week or a missing baseline', async () => {
     window.history.replaceState(null, '', '/metrics?week=2026-07-20');
     stubFetch();
@@ -709,6 +760,7 @@ describe('metrics page', () => {
     );
     expect(sectionTitles).toEqual([
       'Games per week',
+      'Games vs people by time control',
       'Players per week',
       'Active players, rolling 28 days',
       'Lifetime totals and live status',

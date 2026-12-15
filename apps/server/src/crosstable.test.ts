@@ -403,3 +403,13 @@ test('crosstable build: score tallies the whole record from a side, games list n
     ],
   });
 });
+
+// Chinese checkers (#1232) seats Red against Blue and stores a Blue win as
+// `blue-wins`; the crosstable scored it as a draw and dropped the blue seat.
+test('crosstable: a Chinese checkers blue seat is the second seat and wins on blue-wins', () => {
+  assert.equal(crosstableSeatForColor('chinese-checkers', 'red'), 'white');
+  assert.equal(crosstableSeatForColor('chinese-checkers', 'blue'), 'black');
+  assert.equal(crosstableOutcome('blue-wins', 'chinese-checkers', 'black'), 'a');
+  assert.equal(crosstableOutcome('blue-wins', 'chinese-checkers', 'white'), 'b');
+  assert.equal(crosstableOutcome('red-wins', 'chinese-checkers', 'white'), 'a');
+});

@@ -177,7 +177,12 @@ test('a jieqi card FEN is the public spelling: no deal field, face-down pieces s
   const card = variantTenantForRoomId(JQ_ROOM)?.card;
   assert.ok(card, 'jieqi registers a card');
   assert.notEqual(card.layout, 'match');
-  if (card.layout === 'match' || card.layout === 'gomoku' || card.layout === 'chinese-checkers')
+  if (
+    card.layout === 'match' ||
+    card.layout === 'gomoku' ||
+    card.layout === 'go' ||
+    card.layout === 'chinese-checkers'
+  )
     return;
   const events = finishedJieqiEvents();
   for (const ply of [0, 1]) {
@@ -428,6 +433,7 @@ test('the card draws the analysed turning point, else the final position, else t
   if (
     entry.card.layout === 'match' ||
     entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'go' ||
     entry.card.layout === 'chinese-checkers'
   )
     assert.fail('xiangqi uses a board card');
@@ -487,6 +493,7 @@ test('a jieqi card never carries a glyph on a face-down piece', async () => {
   if (
     entry.card.layout === 'match' ||
     entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'go' ||
     entry.card.layout === 'chinese-checkers'
   )
     assert.fail('jieqi uses a board card');
@@ -675,6 +682,15 @@ test('tenants with review URLs bind cards except Fanfanqi, which exports without
         entry.finishedGameOpensRoom || entry.reviewRouteBase,
         `${entry.kind}: a card needs a page`,
       );
+      assert.equal(entry.card.variant, entry.gameSpecId, entry.kind);
+      assert.equal(entry.card.finalPosition([], `${entry.roomIdPrefix}x`), null);
+      continue;
+    }
+    if (entry.card?.layout === 'go') {
+      // Go draws stones from a replay like Gomoku; its page and card are both
+      // admin-only while the variant is hidden (go-http.ts).
+      assert.equal(entry.reviewRouteBase, '/go/game', entry.kind);
+      assert.equal(entry.export?.gameRouteBase, '/go/game', entry.kind);
       assert.equal(entry.card.variant, entry.gameSpecId, entry.kind);
       assert.equal(entry.card.finalPosition([], `${entry.roomIdPrefix}x`), null);
       continue;

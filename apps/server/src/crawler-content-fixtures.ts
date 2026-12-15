@@ -307,9 +307,20 @@ export const CRAWLER_PROFILE: UserProfile = {
   puzzleRatings: [],
   puzzleStreak: { current: 0, best: 0 },
   puzzleModes: { storm: { best: 0, runs: 0 }, streak: { best: 0, runs: 0 } },
+  studiesCount: 0,
+  forumPostsCount: 0,
   achievements: [],
   games: [CRAWLER_PUBLIC_GAME],
   gamesTotal: 1,
+  gameCounts: {
+    all: 1,
+    wins: 1,
+    losses: 0,
+    draws: 0,
+    rated: 0,
+    withPlayers: 1,
+    withBots: 0,
+  },
 };
 export const CRAWLER_BOT: BotProfilePage = {
   id: 'pikafish',

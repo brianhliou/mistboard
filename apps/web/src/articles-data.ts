@@ -28,6 +28,7 @@ import { coUpArticle } from './articles/content/co-up.js';
 import { luatCoUpArticle } from './articles/content/luat-co-up.js';
 import { jieqiPlatformArticle } from './articles/content/jieqi-platform.js';
 import { pikafishArticle } from './articles/content/pikafish.js';
+import { xiangqiOnlineArticle } from './articles/content/xiangqi-online.js';
 import { abJchessVsJqeArticle } from './articles/content/ab-jchess-vs-jqe.js';
 import { rapfiVsKatagomoArticle } from './articles/content/rapfi-vs-katagomo.js';
 import { abJchessArticle } from './articles/content/ab-jchess.js';
@@ -64,6 +65,8 @@ import { atomicXiangqiArticle } from './articles/content/atomic-xiangqi.js';
 import { atomicXiangqiBuildArticle } from './articles/content/atomic-xiangqi-build.js';
 import { crazyhouseXiangqiArticle } from './articles/content/crazyhouse-xiangqi.js';
 import { gomokuArticle } from './articles/content/gomoku.js';
+import { chineseCheckersArticle } from './articles/content/chinese-checkers.js';
+import { goArticle } from './articles/content/go.js';
 import { duckXiangqiStrategyArticle } from './articles/content/duck-xiangqi-strategy.js';
 import { duckXiangqiArticle } from './articles/content/duck-xiangqi.js';
 import { fortressXiangqiArticle } from './articles/content/fortress-xiangqi.js';
@@ -71,6 +74,7 @@ import { jieqiArticle } from './articles/content/jieqi.js';
 import { jungleArticle } from './articles/content/jungle.js';
 import { jungleFlipArticle } from './articles/content/jungle-flip.js';
 import { douShouQiEngineArticle } from './articles/content/dou-shou-qi-engine.js';
+import { jungleDrawArticle } from './articles/content/jungle-draw.js';
 import { jungleDenTermArticle } from './articles/content/jungle-den-term.js';
 import { mahjongArticle } from './articles/content/mahjong.js';
 import { xiangqiMahjong32Article } from './articles/content/xiangqi-mahjong-32.js';
@@ -136,6 +140,7 @@ export const articles: Article[] = [
   tenThousandGamesArticle,
   unstyledFirstPaintArticle,
   mistyMemoryArticle,
+  xiangqiOnlineArticle,
   pikafishArticle,
   choiCoTuongVoiMayArticle,
   xadrezChinesContraOComputadorArticle,
@@ -172,6 +177,7 @@ export const articles: Article[] = [
   atomicXiangqiArticle,
   atomicXiangqiBuildArticle,
   crazyhouseXiangqiArticle,
+  goArticle,
   gomokuArticle,
   antiXiangqiArticle,
   benedictXiangqiArticle,
@@ -181,6 +187,7 @@ export const articles: Article[] = [
   jieqiArticle,
   jungleArticle,
   jungleFlipArticle,
+  chineseCheckersArticle,
   mahjongArticle,
   xiangqiMahjong32Article,
   banqiArticle,
@@ -190,6 +197,7 @@ export const articles: Article[] = [
   banqiEngineArticle,
   douShouQiEngineArticle,
   jungleDenTermArticle,
+  jungleDrawArticle,
   banqiLuckArticle,
   banqiPerpetualChaseArticle,
   banqiChariotEndgameArticle,

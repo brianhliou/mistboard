@@ -378,7 +378,9 @@ test('Level 8 and strongest room budgets shrink to the clock floor, skip expired
       const budget = Number(timeout.split(' ').at(-1));
       assert.ok(budget > 0 && budget <= 5_000);
       if (remaining === 4_000) assert.ok(budget <= 100, timeout);
-      if (remaining === 500) assert.equal(budget, 50);
+      // A short clock searches no less than Rapfi's 40 ms low-clock move: under
+      // about 40 ms its candidate levels return no move (engine-low-clock.ts).
+      if (remaining === 500) assert.equal(budget, 40);
       if (remaining === null) assert.equal(budget, 5_000);
       assert.equal(room.events.at(-1)?.type, 'move-played');
       const payload = room.pendingDebugArtifacts![0]!.payload;
@@ -818,4 +820,39 @@ test('Gomoku records selected-candidate search telemetry before appending its mo
   assert.equal(payload.pace_reason, 'off');
   assert.equal((payload.search as { nodes: number }).nodes, 4370);
   assert.equal(payload.move, payload.engine_move);
+});
+
+test('a bot whose move write keeps failing backs off, and a write that lands resets it (#1396)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { room, ctx } = fixture();
+  let writerDown = true;
+  let searches = 0;
+  const flaky: GomokuEngineContext = {
+    ...ctx,
+    appendEvent: async (target, event) => {
+      if (writerDown) throw new Error('planted: the event writer is down');
+      return ctx.appendEvent(target, event);
+    },
+  };
+  scheduleGomokuEngineMove(flaky, room, async () => {
+    searches++;
+    return { to: 'h8' };
+  });
+  const advance = async (ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 100) {
+      t.mock.timers.tick(100);
+      await nextTurn();
+    }
+  };
+  // Waits of 1, 2, 4, 8, 16, 32 and 60 seconds: turns at 0, 1, 3, 7, 15, 31, 63
+  // and 123 seconds. Retrying at once would search on every tick.
+  await advance(180_000);
+  assert.equal(searches, 8);
+  assert.equal(room.projection.state.ply, 0);
+  // Once the writer is back, the next turn lands and the backoff resets.
+  writerDown = false;
+  await advance(60_000);
+  assert.equal(searches, 9);
+  assert.equal(room.projection.state.ply, 1);
+  assert.equal(room.engineTimer, null);
 });

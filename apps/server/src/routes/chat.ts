@@ -8,6 +8,8 @@
 //   POST /api/chat/player/:roomId post a line to that private player room
 //   GET  /api/chat/study/:studyId per-study chat room
 //   POST /api/chat/study/:studyId post a line to that study's chat room
+//   POST /api/chat/lobby/translate signed-in: one line in the reader's language
+//                                 { lineId, locale }
 //   GET  /api/chat/lobby/reports  admin: open chat report queue
 //   POST /api/chat/lobby/reports/:id admin: resolve/dismiss a report
 //   POST /api/chat/{room}/report  signed-in: report a line { lineId, reason? }
@@ -27,6 +29,10 @@
 // fail-closed: reading or posting to a player room requires a signed-in account
 // that holds a seat in that room, verified against room_seat_tokens.
 //
+// Translation is lobby only and goes through the forum's service: same cache,
+// same per-account and daily limits, and only a line the reader is served (not
+// hidden, not by an author they blocked) can be asked for.
+//
 // Post guards, in order: room gate (lobby only), signed in, active timeout,
 // flood budget (10 lines/min, DB-counted), link denial for accounts under
 // 7 days, length (<=140, trimmed). Plaintext rendering keeps links non-clickable for
@@ -36,7 +42,8 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentAccountUser } from './../account-session.js';
 import { CHAT_POLICY, evaluateChatText } from './../chat-policy.js';
-import { lobbyChatEnabled } from './../feature-flags.js';
+import { forumTranslationEnabled, lobbyChatEnabled } from './../feature-flags.js';
+import { isTranslationLocale } from './../forum-translation.js';
 import { type LobbyChatNoticeSource, lobbyDrainNotice } from './../lobby-chat-notice.js';
 import * as persistence from './../persistence.js';
 import {
@@ -46,10 +53,15 @@ import {
   requirePersistence,
   writeJson,
 } from './lib.js';
+import {
+  translationMissLimiterByAccount,
+  translationService,
+  writeTranslationResult,
+} from './translation-service.js';
 
 const LINK_PATTERN = /https?:\/\/|www\./i;
 
-type ChatRoomAction = 'room' | 'report' | 'timeout' | 'hide';
+type ChatRoomAction = 'room' | 'report' | 'timeout' | 'hide' | 'translate';
 
 type ChatRoomTarget = {
   kind: 'lobby' | 'game' | 'study' | 'player' | 'broadcast';
@@ -175,6 +187,43 @@ export async function tryHandle(
     return true;
   }
 
+  if (target?.action === 'translate') {
+    if (!requireMethod(request, response, 'POST')) return true;
+    const user = await currentAccountUser(request);
+    if (!user) {
+      writeJson(response, 401, { error: 'not_signed_in' });
+      return true;
+    }
+    if (!forumTranslationEnabled()) {
+      writeJson(response, 503, { error: 'translation_unavailable' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    const lineId = typeof body.lineId === 'string' ? body.lineId : '';
+    const locale = isTranslationLocale(body.locale) ? body.locale : null;
+    if (!lineId || lineId.length > 80 || !locale) {
+      writeJson(response, 400, { error: 'invalid_request' });
+      return true;
+    }
+    const translatable = await persistence.listTranslatableChatLineIds({
+      room: target.room,
+      readerId: user.id,
+      limit: CHAT_POLICY.servedLines,
+    });
+    if (!translatable.has(lineId)) {
+      writeJson(response, 404, { error: 'not_found' });
+      return true;
+    }
+    const result = await translationService().translate({
+      kind: 'chat',
+      id: lineId,
+      target: locale,
+      meter: () => translationMissLimiterByAccount.check(`acct:${user.id}`),
+    });
+    writeTranslationResult(response, result, locale);
+    return true;
+  }
+
   if (target?.action === 'timeout') {
     if (!requireMethod(request, response, 'POST')) return true;
     if (!(await requireAdminSession(request, response))) return true;
@@ -238,6 +287,15 @@ export async function tryHandle(
     const timeoutUntil = viewer
       ? await persistence.activeChatTimeout(target.room, viewer.id)
       : null;
+    // Null for a guest and while translation is off: no line offers the control.
+    const translatable =
+      viewer && target.kind === 'lobby' && forumTranslationEnabled()
+        ? await persistence.listTranslatableChatLineIds({
+            room: target.room,
+            readerId: viewer.id,
+            limit: CHAT_POLICY.servedLines,
+          })
+        : null;
     // The one system message the lobby keeps (#579): a restart notice while a
     // release drain is open, absent otherwise. Lobby only; game, study and
     // player rooms stay people-only.
@@ -248,6 +306,7 @@ export async function tryHandle(
         handle: line.authorHandle,
         text: line.bodyText,
         createdAt: line.createdAt.toISOString(),
+        ...(translatable?.has(line.id) ? { canTranslate: true } : {}),
       })),
       canPost: !!viewer && !timeoutUntil,
       canReport: !!viewer,
@@ -333,7 +392,7 @@ function chatRoomTarget(pathname: string): ChatRoomTarget | null {
   if (pathname === '/api/chat/lobby') {
     return { kind: 'lobby', room: persistence.CHAT_ROOM_LOBBY, scopeId: null, action: 'room' };
   }
-  const lobbyAction = pathname.match(/^\/api\/chat\/lobby\/(report|timeout|hide)$/);
+  const lobbyAction = pathname.match(/^\/api\/chat\/lobby\/(report|timeout|hide|translate)$/);
   if (lobbyAction) {
     return {
       kind: 'lobby',

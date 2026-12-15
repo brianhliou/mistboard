@@ -1,15 +1,9 @@
 import { boardFen, pieceFen } from '@mistboard/board-render/interactive';
-import {
-  algebraicMoveLabels,
-  type Color,
-  clockRemainingMs,
-  coordinateMoveLabel,
-  darkChessVariant,
-  type GameEvent,
-  type GameState,
-  type PieceRole,
-  replayGameEvents,
-} from '@mistboard/game';
+import type { Color, GameEvent, GameState, PieceRole } from '@mistboard/game';
+import { clockRemainingMs } from '@mistboard/game/clocks';
+import { replayGameEvents } from '@mistboard/game/events';
+import { algebraicMoveLabels, coordinateMoveLabel } from '@mistboard/game/notation';
+import { darkChessVariant } from '@mistboard/game/variants';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import 'chessground/assets/chessground.base.css';

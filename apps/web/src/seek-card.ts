@@ -10,6 +10,8 @@
 // disc split between both inks on both seats. Styles live in
 // current-games.css, which both pages load.
 
+import { maybeGameSpecForId } from '@mistboard/game';
+import { buildHostPhoto } from './correspondence-host.js';
 import { seatInkForVariant, variantSeatsHaveInk } from './flip-seat-ink.js';
 import {
   displayLiveName,
@@ -23,6 +25,7 @@ import { t } from './i18n/catalog.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SeatSide } from './seat-start-view.js';
+import { seekUnavailableText } from './seek-accept.js';
 import { renderStartPositionSvg } from './start-position-board.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { seatInkFamily } from './variant-seat-label.js';
@@ -36,6 +39,10 @@ export type SeekCardSeek = {
   // means the name renders as plain text (profile-link.ts, fail-closed).
   creatorHandle?: string | null;
   rated?: boolean;
+  isHostStanding?: boolean;
+  // A standing host seek this player cannot take (the server's reason). The
+  // card stays listed, greyed: no way in, a disabled Accept, the reason on it.
+  unavailableReason?: string | null;
 };
 
 export type SeekCardOptions = {
@@ -113,22 +120,85 @@ function seekSeatDisc(gameSpecId: string, side: SeatSide | 'random'): HTMLElemen
 export function seekMetaParts(
   seek: Pick<SeekCardSeek, 'gameSpecId' | 'daysPerMove' | 'rated'>,
 ): string[] {
-  const parts = [
-    variantDisplayLabel(seek.gameSpecId),
-    seek.daysPerMove === 1
-      ? t('games.oneDayPerMove')
-      : t('games.daysPerMove', { count: seek.daysPerMove }),
-  ];
+  const parts = [variantDisplayLabel(seek.gameSpecId), seekTimeText(seek)];
   if (seek.rated) parts.push(t('games.rated'));
   return parts;
 }
 
-export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTMLElement {
+function seekTimeText(seek: Pick<SeekCardSeek, 'daysPerMove'>): string {
+  return seek.daysPerMove === 1
+    ? t('games.oneDayPerMove')
+    : t('games.daysPerMove', { count: seek.daysPerMove });
+}
+
+// The seat a seek's starting board is drawn for. A picked side draws the seat
+// still to be filled; random draws the first seat for a fog variant, whose
+// start is a seat's own view (seat-start-view.ts: its own pieces and what they
+// see, from the public starting position, never a game's state), and no seat
+// for the rest, which keep their default side.
+export function seekBoardSide(gameSpecId: string, accepter: SeatSide | null): SeatSide | undefined {
+  if (accepter) return accepter;
+  return maybeGameSpecForId(gameSpecId)?.visibility === 'dark' ? 'first' : undefined;
+}
+
+// A start board fills the card's board box and its viewBox centres it. The
+// Three Kingdoms board carries an inline height:auto (sized by width on its
+// rules page), which left it at the top of the box; dropped here so the
+// stylesheet's height applies, as for every other variant.
+export function fitStartBoardSvg(svg: SVGSVGElement | null): void {
+  if (!svg) return;
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.style.removeProperty('height');
+}
+
+// A greyed seek's control: Accept, disabled, in the seat it would take.
+function unavailableSeekAction(): HTMLElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'current-game-seek-accept is-unavailable';
+  button.disabled = true;
+  button.setAttribute('aria-disabled', 'true');
+  button.textContent = t('correspondence.accept');
+  return button;
+}
+
+export function buildSeekCard(seek: SeekCardSeek, givenOptions: SeekCardOptions): HTMLElement {
+  const hostStanding = seek.isHostStanding === true;
+  const unavailableText = seekUnavailableText(seek);
+  // A seek this player cannot take keeps its card but loses every way in: no
+  // card-wide link, Accept disabled, and the reason written on the card.
+  let options = givenOptions;
+  let reason: HTMLElement | null = null;
+  if (unavailableText) {
+    reason = document.createElement('p');
+    reason.className = 'current-game-seek-unavailable';
+    reason.textContent = unavailableText;
+    reason.title = unavailableText;
+    options = { ...givenOptions, href: null, action: unavailableSeekAction(), status: null };
+  }
   const article = document.createElement('article');
-  article.className = 'current-game-card is-seek';
+  article.className = hostStanding
+    ? 'current-game-card is-seek is-host-standing'
+    : 'current-game-card is-seek';
   article.dataset.kind = 'seek';
   article.dataset.seekId = seek.id;
+  if (reason) {
+    article.classList.add('is-unavailable');
+    article.setAttribute('aria-disabled', 'true');
+    // A click or tap anywhere on the card does nothing, the name and badge
+    // links included.
+    article.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+  }
   const variant = variantDisplayLabel(seek.gameSpecId);
+  // Every seek, the host's standing ones included, names its poster by the
+  // name the server sends: the username (decided 2026-12-13).
   const creator = displayLiveName(seek.creatorName, t('games.anonymous'));
   const color = seekColor(options.color);
   const discs = color !== null && variantSeatsHaveInk(seek.gameSpecId);
@@ -179,7 +249,7 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   board.append(placeholder);
   if (accepter) board.dataset.perspective = accepter;
   const drawStartBoard = () =>
-    renderStartPositionSvg(seek.gameSpecId, accepter ?? undefined)
+    renderStartPositionSvg(seek.gameSpecId, seekBoardSide(seek.gameSpecId, accepter))
       .then((svg) => {
         if (!svg || !board.isConnected) return;
         const frame = document.createElement('div');
@@ -187,7 +257,7 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
         frame.setAttribute('translate', 'no');
         frame.setAttribute('aria-hidden', 'true');
         frame.innerHTML = svg;
-        frame.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        fitStartBoardSvg(frame.querySelector('svg'));
         board.replaceChildren(frame);
       })
       .catch((err) => console.warn('[seek-card] start board failed', err));
@@ -210,6 +280,9 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   const who = document.createElement('span');
   who.className = 'current-game-seat-who';
   if (discs) who.append(seekSeatDisc(seek.gameSpecId, poster ?? 'random'));
+  // The host's small photo before the name (kept 2026-12-13; it went with the
+  // tinted frame for a pass, and the frame stays gone).
+  if (hostStanding) who.append(buildHostPhoto(20, 'current-game-host-photo'));
   // The creator's profile link sits above the card-wide .current-game-open
   // overlay (current-games.css), a sibling rather than a child of it, so the two
   // anchors never nest.
@@ -220,19 +293,37 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
       'current-game-seat-name',
     ),
   );
+  // No "Founder" badge (dropped 2026-12-13): it cut the name to "bria…" on a
+  // phone card, and the "Always open" group above these cards already says
+  // whose they are.
   seat.append(who);
 
-  // One quiet line, as on a game card. Your own seek's "who it waits for"
-  // leads it once the controls have taken the empty seat.
+  // The quiet lines under the board: the game, then the time and the rest on
+  // a line of their own, so a long variant name and the days both read in full
+  // on a phone card (decided 2026-12-13). The terms keep a game card's order,
+  // and a hidden " · " between the lines keeps the text one sentence. Your own
+  // seek's "who it waits for" leads the first once the controls have taken the
+  // empty seat.
   const meta = document.createElement('p');
   meta.className = 'current-game-meta current-game-line';
   const side = !discs && color !== null && options.colorLabel ? [options.colorLabel] : [];
-  const terms = [...seekMetaParts(seek), ...side, ...(options.details ?? [])].join(' · ');
-  if (options.action && options.waiting) meta.append(options.waiting, ` · ${terms}`);
-  else meta.textContent = terms;
-  meta.title = meta.textContent ?? terms;
+  const [variantTerm, ...rest] = seekMetaParts(seek);
+  const game = document.createElement('span');
+  game.className = 'current-game-seek-game';
+  if (options.action && options.waiting) game.append(options.waiting, ` · ${variantTerm}`);
+  else game.textContent = variantTerm ?? '';
+  const sep = document.createElement('span');
+  sep.className = 'current-game-seek-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  sep.textContent = ' · ';
+  const time = document.createElement('span');
+  time.className = 'current-game-seek-time';
+  time.textContent = [...rest, ...side, ...(options.details ?? [])].join(' · ');
+  meta.append(game, sep, time);
+  meta.title = meta.textContent ?? '';
 
   article.append(seat, board, empty, meta);
+  if (reason) article.append(reason);
   if (options.notice) article.append(options.notice);
   if (options.status) article.append(options.status);
   return article;

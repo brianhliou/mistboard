@@ -14,7 +14,7 @@
 //     inconsistent across browsers. Deltas are in viewBox user units, so CSS
 //     board sizing costs nothing.
 
-import { maybeGameSpecForId } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import { displayPreferenceStorageKey, readDisplayPreferences } from './display-preferences.js';
 import { readStoredBanqiTile3d } from './xiangqi-appearance-storage.js';
 

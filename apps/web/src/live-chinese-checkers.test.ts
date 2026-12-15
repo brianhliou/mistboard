@@ -59,6 +59,21 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
   };
 });
 
+// Every move sound the room starts, by its click times (the clicks still play).
+const sounds = vi.hoisted(() => ({ moves: [] as number[][] }));
+vi.mock('./live-chinese-checkers-sound.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./live-chinese-checkers-sound.js')>();
+  return {
+    ...actual,
+    playChineseCheckersMoveSounds: (
+      ...args: Parameters<typeof actual.playChineseCheckersMoveSounds>
+    ) => {
+      sounds.moves.push([...args[0]]);
+      actual.playChineseCheckersMoveSounds(...args);
+    },
+  };
+});
+
 const ROOM = 'ccp_webtest';
 
 /** The selector list of seat-disc-ink.css's red-and-blue family block: the
@@ -584,12 +599,33 @@ function dragHole(
   }
 }
 
-/** The board at rest: no ghost in hand, no marble hidden, nothing selected. */
+/** The board at rest: no ghost in hand, no marble hidden or faded, no drag
+ *  target, nothing selected. */
 function expectAtRest(label: string): void {
   expect(document.querySelectorAll('.board-drag-ghost'), label).toHaveLength(0);
   expect(document.querySelectorAll('.cc-piece[visibility="hidden"]'), label).toHaveLength(0);
+  expect(document.querySelectorAll('.cc-drag-source'), label).toHaveLength(0);
+  expect(document.querySelectorAll('.cc-drag-target'), label).toHaveLength(0);
   expect(document.querySelector('.cc-selected'), label).toBeNull();
 }
+
+/** Moves the pointer of a drag in hand over `hole` (null: off the board). */
+function dragOver(hole: number | null): void {
+  const original = document.elementFromPoint;
+  document.elementFromPoint = () => (hole === null ? null : hit(hole));
+  try {
+    document.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 160, clientY: 100 }),
+    );
+  } finally {
+    document.elementFromPoint = original;
+  }
+}
+
+const litTargets = () =>
+  [...document.querySelectorAll('.cc-drag-target[visibility="visible"]')].map((target) =>
+    Number(target.getAttribute('data-target-hole')),
+  );
 
 // Drag and drop (#1232): a marble is dragged with the shared board drag every
 // other board uses (installBoardDrag: its 4px threshold, ghost, touch-action
@@ -614,8 +650,10 @@ describe('Chinese checkers drag and drop', () => {
       during: () => {
         const ghost = document.querySelector('.board-drag-ghost');
         expect(ghost?.querySelector('svg circle')).not.toBeNull();
-        expect(marble(from)?.getAttribute('visibility')).toBe('hidden');
-        expect(document.querySelector('.cc-selected')).not.toBeNull();
+        // The marble stays on its hole, faded, with no selection disc under it.
+        expect(marble(from)?.getAttribute('visibility')).toBeNull();
+        expect(marble(from)?.classList.contains('cc-drag-source')).toBe(true);
+        expect(document.querySelector('.cc-selected')).toBeNull();
         expect(document.querySelectorAll('.cc-hints .cc-hint')).toHaveLength(destinations.length);
         expect(moveSent()).toEqual([]);
       },
@@ -625,6 +663,74 @@ describe('Chinese checkers drag and drop', () => {
     // One move, and the trailing click on the destination did not tap again.
     expect(moveSent()).toEqual([{ type: 'move', from, to }]);
     expectAtRest('after the drop');
+  });
+
+  // Planted 2026-12-08: with decorateDrag's call removed from decorateBoard,
+  // the faded marble, the dropped disc and every lit target fail here.
+  it('fades the lifted marble on its hole and lights only the legal hole under it', async () => {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const { from, destinations, unreachable } = redChoice(state);
+    const to = destinations[0]!;
+    const blue = chineseCheckersKernelState(state).board.indexOf('blue');
+    dragHole(from, to, {
+      during: () => {
+        // The ghost in hand is the marble at full strength, not the faded one.
+        expect(document.querySelector('.board-drag-ghost .cc-drag-source')).toBeNull();
+        // One hidden target per destination, the hover green of the grid
+        // boards (Jungle's targetHover), never a hit or a marble.
+        const targets = [...document.querySelectorAll('.cc-drag-target')];
+        expect(targets.map((t) => Number(t.getAttribute('data-target-hole'))).sort()).toEqual(
+          [...destinations].sort(),
+        );
+        expect(targets[0]!.getAttribute('fill')).toBe('rgba(31,111,91,0.30)');
+        expect(targets[0]!.closest('[pointer-events="none"]')).not.toBeNull();
+        expect(targets[0]!.getAttribute('cx')).toBe(hit(to)!.getAttribute('cx'));
+        // The size of the marble, not of the wider selection disc.
+        expect(targets[0]!.getAttribute('r')).toBe(marble(from)!.getAttribute('r'));
+        expect(litTargets()).toEqual([]);
+
+        // Over a legal hole: that hole alone is lit, and its dot gives way.
+        dragOver(to);
+        expect(litTargets()).toEqual([to]);
+        expect(document.querySelectorAll('.cc-hint[visibility="hidden"]')).toHaveLength(1);
+        // Lit through a redraw mid-drag (a clock or a frame).
+        options.render();
+        expect(litTargets()).toEqual([to]);
+        expect(marble(from)?.classList.contains('cc-drag-source')).toBe(true);
+        // Illegal holes and off the board: nothing lit, every dot back.
+        for (const [label, hole] of [
+          ['unreachable', unreachable],
+          ['own hole', from],
+          ["rival's marble", blue],
+          ['off the board', null],
+        ] as const) {
+          dragOver(hole);
+          expect(litTargets(), label).toEqual([]);
+          expect(document.querySelectorAll('.cc-hint[visibility="hidden"]'), label).toHaveLength(0);
+        }
+        if (destinations[1] !== undefined) {
+          dragOver(destinations[1]);
+          expect(litTargets()).toEqual([destinations[1]]);
+        }
+        dragOver(to);
+      },
+    });
+    expect(moveSent()).toEqual([{ type: 'move', from, to }]);
+    expectAtRest('after the drop');
+    // A move after the drop lights nothing.
+    dragOver(to);
+    expect(document.querySelectorAll('.cc-drag-target')).toHaveLength(0);
+  });
+
+  it('keeps the selection disc and an unfaded marble for click-select', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from } = redChoice(state);
+    tapHole(from);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+    expect(marble(from)?.classList.contains('cc-drag-source')).toBe(false);
+    expect(document.querySelectorAll('.cc-drag-target')).toHaveLength(0);
   });
 
   it('chooses a hop chain by the hole it ends on, as a click does', async () => {
@@ -1125,5 +1231,157 @@ describe('Chinese checkers starting-corner deadline in the room', () => {
     expect(marblesOnScreen()).toEqual(marblesOf(states.at(-2)!));
     cells()[log.length - 1]!.click();
     expect(marblesOnScreen()).toEqual(marblesOf(last));
+  });
+});
+
+// The player's own move plays the moment it is released (2026-12-09): on prod
+// the board froze for one network round trip (270 ms and more) before the
+// marble moved, because the move animated only from the server's echo. A tap
+// hops it from its origin at once, a drop lands it where it was dropped; the
+// echo then changes nothing on the board, sounds nothing and does not cut the
+// hop short, and a refusal, a fallen clock or no answer at all puts the
+// server's board back.
+describe('Chinese checkers own move at its release', () => {
+  let recorder: ReturnType<typeof recordMarbleAnimations>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    stubReducedMotion(false);
+    recorder = recordMarbleAnimations();
+    sounds.moves = [];
+  });
+  afterEach(() => {
+    recorder.restore();
+    vi.useRealTimers();
+  });
+
+  async function tapped() {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const own = longestMove(state);
+    const path = chineseCheckersMovePath(chineseCheckersKernelState(state), own)!;
+    expect(path.length).toBeGreaterThan(2);
+    tapHole(own.from);
+    tapHole(own.to);
+    return { state, options, own, path, echo: moveFrame(state, own, 3) };
+  }
+
+  it('hops a tapped move from its origin before the server answers, and the echo leaves it be', async () => {
+    const { options, own, path, echo } = await tapped();
+    expect(moveSent()).toEqual([{ type: 'move', from: own.from, to: own.to }]);
+    // At once, with no echo: the marble hops its path onto the hole it was sent to.
+    expect(recorder.calls).toHaveLength(1);
+    expect(recorder.calls[0]!.hole).toBe(String(own.to));
+    expect(recorder.calls[0]!.frames).toEqual(chineseCheckersMoveKeyframes(path, false));
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+    expect(sounds.moves).toHaveLength(1);
+    // Nothing on the board takes a tap until the server answers.
+    expect(document.querySelectorAll('.cc-hit[aria-disabled="false"]')).toHaveLength(0);
+    const travelling = marble(own.to);
+
+    // The echo mid-hop: no second hop, no sound, and no redraw under the marble.
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(marble(own.to)).toBe(travelling);
+    vi.advanceTimersByTime(recorder.calls[0]!.duration);
+    expect(recorder.calls).toHaveLength(1);
+    expect(sounds.moves).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+  });
+
+  it('treats an echo after the hop as already played', async () => {
+    const { options, echo } = await tapped();
+    vi.advanceTimersByTime(recorder.calls[0]!.duration + 50);
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(sounds.moves).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+  });
+
+  it('lands a dropped marble on its hole before the server answers, with no slide', async () => {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const chain = longestMove(state);
+    dragHole(chain.from, chain.to);
+    const echo = moveFrame(state, chain, 3);
+    // At once: where it was dropped, not back on its origin.
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+    expect(recorder.calls).toEqual([]);
+    expect(sounds.moves).toEqual([[0]]);
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(recorder.calls).toEqual([]);
+    expect(sounds.moves).toEqual([[0]]);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+  });
+
+  it("queues the bot's reply behind the player's hop", async () => {
+    const { options, own, echo } = await tapped();
+    const duration = recorder.calls[0]!.duration;
+    const reply = moveFrame(
+      echo.next,
+      getChineseCheckersLegalMoves(chineseCheckersKernelState(echo.next))[0]!,
+      4,
+    );
+    // Echo and reply land together, mid-hop.
+    options.applyEvent(echo.frame);
+    options.render();
+    options.applyEvent(reply.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+    vi.advanceTimersByTime(duration);
+    expect(recorder.calls.map((call) => call.hole)).toEqual([
+      String(own.to),
+      String(reply.next.lastMove?.to),
+    ]);
+    expect(sounds.moves).toHaveLength(2);
+    expect(marblesOnScreen()).toEqual(marblesOf(reply.next));
+  });
+
+  it("puts the server's board back when the move is refused", async () => {
+    const { state, options, own } = await tapped();
+    options.onServerMessage?.({
+      type: 'move-rejected',
+      from: own.from,
+      to: own.to,
+      reason: 'occupied',
+    });
+    expect(marblesOnScreen()).toEqual(marblesOf(state));
+    expect(document.querySelector('[data-cc-notice]')?.textContent).toBeTruthy();
+    // The turn is the player's again: the marble can be picked up.
+    tapHole(own.from);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+  });
+
+  it("puts the server's board back when the clock falls first, or nothing answers", async () => {
+    const flagged = await tapped();
+    flagged.options.applySnapshot({
+      type: 'snapshot',
+      seat: 'red',
+      state: getChineseCheckersPlayerView(
+        {
+          ...flagged.state,
+          status: { type: 'finished', winner: 'blue', reason: 'timeout' },
+        } as ChineseCheckersRoomState,
+        'red',
+      ),
+    } as unknown as TenantSocketFrame);
+    flagged.options.render();
+    // Once the hop in flight lands (a socket render waits for it).
+    vi.advanceTimersByTime(recorder.calls[0]!.duration);
+    expect(marblesOnScreen()).toEqual(marblesOf(flagged.state));
+
+    const silent = await tapped();
+    vi.advanceTimersByTime(4000);
+    expect(marblesOnScreen()).toEqual(marblesOf(silent.echo.next));
+    vi.advanceTimersByTime(1000);
+    expect(marblesOnScreen()).toEqual(marblesOf(silent.state));
+    // A late echo then plays the move from its origin, as any arriving move does.
+    silent.options.applyEvent(silent.echo.frame);
+    silent.options.render();
+    expect(recorder.calls.at(-1)?.hole).toBe(String(silent.own.to));
+    expect(marblesOnScreen()).toEqual(marblesOf(silent.echo.next));
   });
 });

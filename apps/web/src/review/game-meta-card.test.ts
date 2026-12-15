@@ -113,3 +113,26 @@ describe('game meta card players', () => {
     expect(rule).toContain('clip-path: inset(50%)');
   });
 });
+
+// Go's scored result: the lead at the status weight, the totals muted behind a
+// middle dot, and the komi working only as hover text.
+describe('game meta card status detail', () => {
+  it('appends the detail as a muted span and clears it with the status', () => {
+    const card = createGameMetaCard({
+      headline: ['5+3', 'Casual'],
+      status: 'White wins by 38.5',
+      statusDetail: '63.5 to 25',
+      statusTitle: 'White wins by 38.5 points: Black 25, White 63.5 (56 + 7.5 komi)',
+    });
+    const status = card.el.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(status?.textContent).toBe('White wins by 38.5 · 63.5 to 25');
+    expect(status?.querySelector('.game-meta-card__status-detail')?.textContent).toBe(
+      '· 63.5 to 25',
+    );
+    expect(status?.title).toContain('7.5 komi');
+    card.setStatus('Black wins by resignation');
+    expect(status?.textContent).toBe('Black wins by resignation');
+    expect(status?.querySelector('.game-meta-card__status-detail')).toBeNull();
+    expect(status?.hasAttribute('title')).toBe(false);
+  });
+});

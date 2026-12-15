@@ -15,6 +15,7 @@ import { type FFQBanqiEvent, ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { ffqBanqiLiveWatchPayloadFor } from './routes/ffq-banqi-games.js';
 import { createTenantRuntimeRoomFromEvents } from './variant-tenant/runtime.js';
 import './variant-tenant/register-tenants.js';
+import { handleApiRequest } from './http-api.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { onlineFollowingRows } from './online-following.js';
 import { close, getPool, init } from './persistence-db.js';
@@ -25,7 +26,11 @@ import type { HttpApiContext } from './routes/lib.js';
 import { canServeLiveBoard } from './server-policy.js';
 import { registeredVariantTenants, type TenantManagedRoom } from './variant-tenant/registry.js';
 import { listedOnSurface, listWatchChannels, watchChannelForId } from './watch-channels.js';
-import { collectLiveTvCandidates, liveWatchPayloadForFeatured } from './watch-live.js';
+import {
+  collectLiveTvCandidates,
+  liveWatchPayloadForFeatured,
+  resetLiveTvFeaturedForTest,
+} from './watch-live.js';
 import { clearWatchRailCache } from './watch-rail-cache.js';
 
 const FLAG = 'MISTBOARD_FFQ_BANQI_ENABLED';
@@ -168,7 +173,7 @@ test('FFQ stays off current games, TV and presence Watch links with an enabled t
       assert.ok(watchChannelForId(channel)?.legacyVariants.includes(FFQ_BANQI_SPEC_ID));
     assert.equal(collectCurrentGames(ctx, now)[0]?.roomId, ROOM);
     const launched = collectLiveRoomStats(ctx, now);
-    assert.equal(launched.playingBySpec[FFQ_BANQI_SPEC_ID], 1);
+    assert.equal(launched.playingBySpec[FFQ_BANQI_SPEC_ID], 2);
     assert.equal(launched.playingRoomByUserId.get('admin-red'), ROOM);
     process.env[FLAG] = 'false';
     assert.equal(watchChannelForId(FFQ_BANQI_SPEC_ID), null);
@@ -262,6 +267,7 @@ function roomFor(
   setup: ReturnType<typeof createFFQBanqiDeal>,
   correspondence = false,
   finished = false,
+  rated = false,
 ) {
   const moves: FFQBanqiMove[] = Array.from({ length: 32 }, (_, index) => index)
     .filter((index) => !(FFQ_BANQI_FACE_UP_SQUARES as readonly number[]).includes(index))
@@ -275,6 +281,7 @@ function roomFor(
       roomId: ROOM,
       gameSpecId: FFQ_BANQI_SPEC_ID,
       setup: { deal: setup },
+      ...(rated ? { rated: true } : {}),
       timeControl: {
         initialMs: correspondence ? 259_200_000 : 300_000,
         incrementMs: correspondence ? 0 : 5_000,
@@ -357,8 +364,93 @@ test('launched FFQ discovery lists correspondence while live TV stays masked and
     await filterReplayableGames([{ ...rows[0]!, timeControl: { daysPerMove: 3 } }], deps),
     [{ ...rows[0]!, timeControl: { daysPerMove: 3 } }],
   );
+  // Rated since 2026-12-12: a rated room's TV payload says so, and the rated
+  // flag widens nothing. The whole payload is still identical across two deals
+  // that differ only in a covered piece.
+  const ratedPayload = ffqBanqiLiveWatchPayloadFor(ROOM, roomFor(deal, false, false, true));
+  assert.ok(ratedPayload);
+  assert.equal((payload.game as { rated: boolean }).rated, false);
+  assert.equal((ratedPayload.game as { rated: boolean }).rated, true);
+  assert.equal(
+    JSON.stringify(ratedPayload),
+    JSON.stringify(ffqBanqiLiveWatchPayloadFor(ROOM, roomFor(swapped, false, false, true))),
+  );
+  assert.equal(
+    JSON.stringify(ratedPayload),
+    serialized.replace('"rated":false', '"rated":true'),
+    'the rated flag is the only difference from the casual payload',
+  );
   process.env[FLAG] = 'false';
   assert.equal(ffqBanqiLiveWatchPayloadFor(ROOM, room), null);
+});
+
+// A board following a live game names it (?room=&ply=) on every poll. Refusing
+// that name as a private read made the homepage drop a running game every 12 s
+// and air an old one, then find the same game again.
+test('a TV board keeps following a live FFQ game through the whole API door', async (t) => {
+  const spec = gameSpecForId(FFQ_BANQI_SPEC_ID);
+  const surface = spec.publicSurface;
+  const flag = process.env[FLAG];
+  spec.publicSurface = 'casual';
+  process.env[FLAG] = 'true';
+  t.mock.timers.enable({ apis: ['Date'], now });
+  resetLiveTvFeaturedForTest();
+  t.after(() => {
+    spec.publicSurface = surface;
+    if (flag === undefined) delete process.env[FLAG];
+    else process.env[FLAG] = flag;
+    ffqBanqiRooms.clear();
+    resetLiveTvFeaturedForTest();
+  });
+  const poll = async (query: string) => {
+    let status = 0;
+    let body = '';
+    const response = {
+      setHeader: () => {},
+      writeHead: (code: number) => {
+        status = code;
+      },
+      end: (value: string) => {
+        body = value;
+      },
+    } as unknown as ServerResponse;
+    const url = `/api/watch/live?channel=top${query}`;
+    await handleApiRequest(ctx, { method: 'GET', url, headers: {} } as IncomingMessage, response);
+    return { body, status };
+  };
+  const deal = createFFQBanqiDeal(800);
+  ffqBanqiRooms.set(ROOM, roomFor(deal));
+  const tuned = await poll('');
+  assert.equal(tuned.status, 200);
+  const ply = JSON.parse(tuned.body).featured.ply as number;
+
+  const following = await poll(`&room=${ROOM}&ply=${ply}`);
+  assert.equal(following.status, 200);
+  const { featured } = JSON.parse(following.body);
+  assert.equal(featured.roomId, ROOM);
+  assert.equal('payload' in featured, false, 'an unchanged position carries no board');
+
+  // Naming the room adds nothing to what the plain feed says: the next move
+  // arrives in the same masked frame, whatever lies under the covered pieces.
+  const behind = await poll(`&room=${ROOM}&ply=${ply - 1}`);
+  assert.equal(behind.body, tuned.body);
+  const swapped = [...deal];
+  const i = 24;
+  const j = swapped.findIndex(
+    (piece, index) =>
+      !(FFQ_BANQI_FACE_UP_SQUARES as readonly number[]).includes(index) &&
+      index > i &&
+      JSON.stringify(piece) !== JSON.stringify(deal[i]),
+  );
+  assert.ok(j > i);
+  [swapped[i], swapped[j]] = [swapped[j]!, swapped[i]!];
+  ffqBanqiRooms.set(ROOM, roomFor(swapped));
+  assert.equal((await poll(`&room=${ROOM}&ply=${ply - 1}`)).body, behind.body);
+
+  // Behind a closed door the name finds nothing.
+  spec.publicSurface = 'hidden';
+  const hidden = await poll(`&room=${ROOM}&ply=${ply}`);
+  assert.equal(JSON.parse(hidden.body).featured, null);
 });
 
 test('finished public FFQ correspondence lists the whole summary without covered identities', async (t) => {

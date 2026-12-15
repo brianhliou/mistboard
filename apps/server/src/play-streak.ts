@@ -19,14 +19,41 @@ export type PlayStreak = {
 
 const TIME_ZONE_PATTERN = /^[A-Za-z0-9_+\-/]{1,64}$/;
 
+// Names Intl still reports as canonical that the tz database has since renamed.
+// Debian's Postgres image keeps the old spellings in a package it does not
+// install, so AT TIME ZONE rejects them and the request fails.
+const RENAMED_ZONES: Readonly<Record<string, string>> = {
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Godthab': 'America/Nuuk',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+};
+
 // Any string the browser could produce from Intl.resolvedOptions().timeZone;
 // anything else (or an unknown zone) resolves to UTC. The name is also handed
-// to Postgres's AT TIME ZONE, whose tz database is the same IANA set.
+// to Postgres's AT TIME ZONE, so it comes back as Intl's canonical name under
+// its current spelling, which Postgres knows.
 export function resolveTimeZone(candidate: string | null | undefined): string {
   if (!candidate || !TIME_ZONE_PATTERN.test(candidate)) return 'UTC';
   try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: candidate });
-    return candidate;
+    const { timeZone } = new Intl.DateTimeFormat('en-CA', {
+      timeZone: candidate,
+    }).resolvedOptions();
+    return RENAMED_ZONES[timeZone] ?? timeZone;
   } catch {
     return 'UTC';
   }

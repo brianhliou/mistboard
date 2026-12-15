@@ -78,6 +78,7 @@ type CtxOverrides = Partial<{
   drawOffer: Color | null;
   drawOfferCooldown: number;
   sent: unknown[];
+  reclaimSeat: () => void;
 }>;
 
 function chromeHarness(
@@ -120,6 +121,7 @@ function chromeHarness(
   const chrome = createTenantRoomChrome(tenantOverride, ctx);
   chrome.setRenderTarget(refs, {
     reconnectNow: () => {},
+    reclaimSeat: () => overrides.reclaimSeat?.(),
     sendSocket: (payload) => {
       overrides.sent?.push(payload);
       return true;
@@ -192,6 +194,28 @@ describe('tenant room chrome action status', () => {
     });
     chrome.renderActionStatus();
     expect(refs.actionStatus.querySelector('a')).toBeNull();
+  });
+
+  it('tells a screen whose seat another device took, and Play here takes it back', () => {
+    const reclaimSeat = vi.fn();
+    const { chrome, refs } = chromeHarness({ connectionState: 'displaced', reclaimSeat });
+    chrome.renderActionStatus();
+    const text = refs.actionStatus.textContent ?? '';
+    expect(text).toContain('Open on another device');
+    expect(text).toContain('This game is open on another device.');
+    expect(text).not.toContain('tab');
+    const playHere = refs.actionStatus.querySelector<HTMLButtonElement>('button[data-play-here]');
+    expect(playHere?.textContent).toBe('Play here');
+    playHere?.click();
+    expect(reclaimSeat).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Play here only to a displaced screen', () => {
+    for (const connectionState of ['connected', 'reconnecting', 'rejected']) {
+      const { chrome, refs } = chromeHarness({ connectionState, closeReason: 'private room' });
+      chrome.renderActionStatus();
+      expect(refs.actionStatus.querySelector('button[data-play-here]')).toBeNull();
+    }
   });
 
   describe('a live game refused to a visitor with no seat', () => {
@@ -435,15 +459,15 @@ describe('tenant room chrome correspondence status (#1058)', () => {
     const { chrome, refs } = chromeHarness({
       view: playingView({ status: { type: 'playing', turn: 'red' } }),
       timeControl: twoDays,
-      seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+      seatDisplayNames: { white: 'Me', red: 'brianhliou' },
       seatProfiles: { red: { handle: 'host' } },
     });
     chrome.renderActionStatus();
     await settle();
     chrome.renderActionStatus();
-    expect(refs.actionStatus.textContent).toContain('Waiting on Brian H. Liou');
+    expect(refs.actionStatus.textContent).toContain('Waiting on brianhliou');
     expect(refs.actionStatus.textContent).toContain(
-      'Brian H. Liou is a person, not a bot, and replies within 2 days.',
+      'brianhliou is a person, not a bot, and replies within 2 days.',
     );
   });
 
@@ -470,18 +494,16 @@ describe('tenant room chrome correspondence status (#1058)', () => {
         view: playingView({ status: { type: 'playing', turn: 'white' } }),
         timeControl: twoDays,
         abortDeadline: deadline(),
-        seatDisplayNames: { white: 'Brian H. Liou', red: 'Me' },
+        seatDisplayNames: { white: 'brianhliou', red: 'Me' },
         seatProfiles: { white: { handle: 'host' } },
       });
       chrome.renderActionStatus();
       await settle();
       chrome.renderActionStatus();
       chrome.renderGameControls();
-      expect(refs.actionStatus.querySelector('strong')?.textContent).toBe(
-        'Brian H. Liou moves first',
-      );
+      expect(refs.actionStatus.querySelector('strong')?.textContent).toBe('brianhliou moves first');
       expect(refs.actionStatus.textContent).toContain(
-        "Brian H. Liou is a person, not a bot. If you're away when it's your turn, we'll email you.",
+        "brianhliou is a person, not a bot. If you're away when it's your turn, we'll email you.",
       );
       expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
       expect(refs.gameControls.textContent).not.toContain('aborting');
@@ -493,7 +515,7 @@ describe('tenant room chrome correspondence status (#1058)', () => {
         view: playingView({ status: { type: 'playing', turn: 'white' } }),
         timeControl: twoDays,
         abortDeadline: deadline(),
-        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatDisplayNames: { white: 'Me', red: 'brianhliou' },
         seatProfiles: { red: { handle: 'host' } },
       });
       chrome.renderActionStatus();
@@ -502,7 +524,7 @@ describe('tenant room chrome correspondence status (#1058)', () => {
       chrome.renderGameControls();
       expect(refs.actionStatus.textContent).toContain('Your move');
       expect(refs.actionStatus.textContent).toContain(
-        'You have 2 days for each move. Brian H. Liou is a person, not a bot.',
+        'You have 2 days for each move. brianhliou is a person, not a bot.',
       );
       expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
     });
@@ -512,7 +534,7 @@ describe('tenant room chrome correspondence status (#1058)', () => {
       const { chrome, refs } = chromeHarness({
         view: playingView({ moveNumber: 2, status: { type: 'playing', turn: 'white' } }),
         timeControl: twoDays,
-        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatDisplayNames: { white: 'Me', red: 'brianhliou' },
         seatProfiles: { red: { handle: 'host' } },
       });
       chrome.renderActionStatus();
@@ -631,6 +653,20 @@ describe('tenant room chrome player names', () => {
     expect(names[0]).toContain('Misty DMX');
     expect(names[1]).toContain('brian');
     expect(`${names[0]}${names[1]}`).not.toContain('You');
+  });
+
+  // Rounded to minutes, 0:30+0 read "1+0" and 1:30+5 read "2+5" (#1375).
+  it.each([
+    [30_000, 0, '0:30+0'],
+    [90_000, 5_000, '1:30+5'],
+    [1_200_000, 10_000, '20+10'],
+  ])('names a %i ms start with a %i ms increment %s', (initialMs, incrementMs, label) => {
+    const { chrome, refs } = chromeHarness({
+      clock: { ...armedClock, initialMs, incrementMs },
+      timeControl: { initialMs, incrementMs },
+    });
+    chrome.renderMeta();
+    expect(refs.gameInfo.textContent).toContain(label);
   });
 
   it('falls back to You / Guest for anonymous seats, seat label for an empty one', () => {
@@ -860,7 +896,7 @@ describe('tenant room chrome player discs', () => {
       seatInk: (seat) => (seat === 'white' ? 'black' : 'red'),
     };
     const { chrome, refs } = chromeHarness(
-      { seatDisplayNames: { white: 'brianhliou-dev', red: 'Misty' } },
+      { seatDisplayNames: { white: 'brianhliou', red: 'Misty' } },
       flipTenant,
     );
     chrome.renderMeta();
@@ -1506,6 +1542,36 @@ describe('tenant room chrome action row', () => {
     chrome.renderGameControls();
     expect(labels(refs).map((b) => b.label)).toEqual(['Resign']);
     expect(question(refs)).toBeNull();
+  });
+
+  it("puts a tenant's slot controls where ½ sits, before the flag or Abort", () => {
+    const pass = document.createElement('button');
+    pass.setAttribute('aria-label', 'Pass');
+    const withSlot: WebVariantTenant<Color> = {
+      ...tenant,
+      drawOffers: false,
+      gameActions: () => ({ kind: 'slot', elements: [pass] }),
+    };
+    const later = chromeHarness({ view: afterMoveOne }, withSlot);
+    later.chrome.renderGameControls();
+    expect(labels(later.refs).map((b) => b.label)).toEqual(['Pass', 'Resign']);
+    const opening = chromeHarness({ view: playingView({ moveNumber: 1 }) }, withSlot);
+    opening.chrome.renderGameControls();
+    expect(labels(opening.refs).map((b) => b.label)).toEqual(['Pass', 'Abort']);
+  });
+
+  it("lets a tenant's panel replace the whole row, Resign included", () => {
+    const panel = document.createElement('div');
+    panel.dataset.testPanel = '';
+    const withPanel: WebVariantTenant<Color> = {
+      ...tenant,
+      gameActions: () => ({ kind: 'panel', elements: [panel] }),
+    };
+    const { chrome, refs } = chromeHarness({ view: afterMoveOne }, withPanel);
+    chrome.renderGameControls();
+    expect([...refs.gameControls.children]).toEqual([panel]);
+    expect(refs.gameControlsSection.hidden).toBe(false);
+    expect(refs.gameControls.querySelector('[data-game-action="resign"]')).toBeNull();
   });
 
   it('shows the offerer a quiet pending line where ½ was, beside the flag', () => {

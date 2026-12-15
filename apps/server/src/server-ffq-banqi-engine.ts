@@ -1,4 +1,5 @@
 // Hidden FFQ PvE lifecycle (#809), mirrored from TK.
+
 import {
   type BanqiColor,
   type FFQ_BANQI_SPEC_ID,
@@ -13,6 +14,7 @@ import {
 import { type EngineMoveAttempt, resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
   type FFQBanqiEngineProvider,
@@ -110,14 +112,13 @@ export function scheduleFFQBanqiEngineMove(ctx: EngineContext, room: FFQBanqiEng
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playFFQBanqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        {
-          kind: 'ffq_banqi_engine_move_failure',
-          room_id: room.id,
-          error: (err as Error).message,
-        },
-        'FFQ banqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'ffq_banqi_engine_move_failure',
+        variant: 'ffq-banqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -262,14 +263,16 @@ export async function playFFQBanqiEngineMoveIfReady(
       ? { type: 'seat-resigned', at: Date.now(), roomId: room.id, color: seat }
       : { type: 'move-played', at: Date.now(), roomId: room.id, color: seat, move: chosen };
   if (chosen === null) {
-    logger.warn(
-      {
-        kind: 'ffq_banqi_engine_failed_closed',
-        room_id: room.id,
-        fen: ffqBanqiStateToFen(state),
-      },
-      'FFQ banqi engine gave no legal move; resigning its seat',
-    );
+    reportEngineTrouble({
+      kind: 'ffq_banqi_engine_failed_closed',
+      variant: 'ffq-banqi',
+      effect: 'game-ended',
+      roomId: room.id,
+      engineId,
+      ply: state.ply,
+      error: attemptErrorText(attempts),
+      detail: { fen: ffqBanqiStateToFen(state) },
+    });
   }
   // The masked public FEN only: the decision artifact carries nothing the bot
   // seat could not see.

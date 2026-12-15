@@ -18,11 +18,21 @@ import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { landingBotLadder } from './landing-bot-policy.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
-import { enabledLandingVariantGameSpecs, setRoomNavigator } from './landing-play.js';
+import { CUSTOM_INCREMENT_STEPS_MS, CUSTOM_INITIAL_STEPS_MS } from './landing-pace-sliders.js';
+import {
+  closeActiveLandingDialog,
+  enabledLandingVariantGameSpecs,
+  LOBBY_JOIN_ERROR_MS,
+  lobbyTakesCustomPace,
+  setRoomNavigator,
+} from './landing-play.js';
 import {
   buildPlayPanel,
   CORR_CARD_MIN_READABLE_PX,
   gridColumnCount,
+  HOME_DEFAULT_ROW_SPECS,
+  HOME_GAME_ROWS,
+  homeComputerRows,
   orderPanelSpecs,
   panelBotPaces,
   panelPersonPaces,
@@ -190,6 +200,180 @@ describe('homepage play panel', () => {
     expect(specsOf(buildPlayPanel('en', { hydrate: false }), '.pp-row-bot')).toEqual(bots);
   });
 
+  describe('eight game rows (decided 2026-12-11, reordered 2026-12-13)', () => {
+    const botSpecs = (board: HTMLElement, visibleOnly = false): string[] =>
+      [...board.querySelectorAll<HTMLElement>('.pp-row-bot')]
+        .filter((el) => !visibleOnly || !el.hidden)
+        .map((el) => el.dataset.gameSpec as string);
+    const defaults = [
+      'jieqi',
+      'xiangqi',
+      'gomoku',
+      'go',
+      'chinese-checkers',
+      'jungle',
+      'banqi',
+      'ffq-banqi',
+    ];
+
+    // Every default on, as in production (the test build leaves some flags off).
+    const offerDefaults = (): void => {
+      for (const flag of [
+        'XIANGQI',
+        'GOMOKU',
+        'GO',
+        'CHINESE_CHECKERS',
+        'XIANGQI_MAHJONG',
+        'THREE_KINGDOMS_BANQI',
+      ]) {
+        vi.stubEnv(`VITE_${flag}_ENABLED`, 'true');
+      }
+    };
+
+    it('names the eight defaults in order, all ids the registry knows', () => {
+      expect(HOME_DEFAULT_ROW_SPECS).toEqual(defaults);
+      expect(HOME_GAME_ROWS).toBe(8);
+      for (const id of HOME_DEFAULT_ROW_SPECS) expect(gameSpecForId(id).id).toBe(id);
+    });
+
+    it('fills a skipped default from the next offered game and lists recent games first', () => {
+      const offered = orderPanelSpecs([
+        ...defaults.filter((id) => id !== 'gomoku'),
+        'duck-xiangqi',
+        'jungle-flip',
+      ]);
+      // Gomoku not offered: its row goes to the first offered non-default.
+      expect(homeComputerRows(offered, [])).toEqual([
+        'jieqi',
+        'xiangqi',
+        'go',
+        'chinese-checkers',
+        'jungle',
+        'banqi',
+        'ffq-banqi',
+        orderPanelSpecs(['duck-xiangqi', 'jungle-flip'])[0],
+      ]);
+      // Recent first, most recent leading; an unoffered recent id is skipped
+      // and a recent default is not listed twice.
+      expect(homeComputerRows(offered, ['jungle-flip', 'gomoku', 'banqi'])).toEqual([
+        'jungle-flip',
+        'banqi',
+        'jieqi',
+        'xiangqi',
+        'go',
+        'chinese-checkers',
+        'jungle',
+        'ffq-banqi',
+      ]);
+      expect(homeComputerRows(['jieqi', 'banqi'], ['nope'])).toEqual(['jieqi', 'banqi']);
+    });
+
+    it('shows the eight defaults then All games on a first visit', () => {
+      offerDefaults();
+      setFFQBanqiEngineOptions(
+        [1, 4].map((level) => ({
+          id: `misty-ffq-banqi-level-${level}`,
+          name: `Misty Level ${level}`,
+          familyName: 'Misty',
+          kind: 'container',
+        })),
+      );
+      try {
+        const board = buildPlayPanel('en', { hydrate: false });
+        const offered = orderPanelSpecs(
+          enabledLandingVariantGameSpecs('pvp', 'en').map((v) => v.gameSpecId),
+        );
+        const expected = homeComputerRows(
+          offered.filter((id) => defaults.includes(id) || id !== 'ffq-banqi'),
+          [],
+        );
+        expect(botSpecs(board)).toHaveLength(8);
+        expect(botSpecs(board, true)).toHaveLength(8);
+        // Each default the build offers holds its place.
+        const shown = botSpecs(board);
+        expect(shown.filter((id) => defaults.includes(id))).toEqual(
+          defaults.filter((id) => shown.includes(id)),
+        );
+        expect(shown.slice(0, 3)).toEqual(expected.slice(0, 3));
+        const view = board.querySelector('.pp-view-computer')!;
+        const all = view.lastElementChild as HTMLButtonElement;
+        expect(all.className).toBe('pp-all-games');
+        expect(all.textContent).toBe('All games');
+      } finally {
+        setFFQBanqiEngineOptions([]);
+      }
+    });
+
+    it('moves recently played games to the top, most recent first', () => {
+      offerDefaults();
+      const fresh = botSpecs(buildPlayPanel('en', { hydrate: false }));
+      expect(fresh).toHaveLength(8);
+      const tail = fresh.at(-1)!;
+      window.localStorage.setItem(
+        'mistboard:recent-played-variants',
+        JSON.stringify([tail, 'banqi']),
+      );
+      const returning = botSpecs(buildPlayPanel('en', { hydrate: false }));
+      expect(returning).toEqual(
+        [tail, 'banqi', ...fresh.filter((id) => id !== tail && id !== 'banqi')].slice(0, 8),
+      );
+    });
+
+    it('gives one of the eight rows to Play again, so the card keeps its height', () => {
+      offerDefaults();
+      localStorage.setItem(
+        'mistboard:last-bot-game',
+        JSON.stringify({
+          gameSpecId: 'jieqi',
+          botId: 'pikafish-jieqi-level-5',
+          timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+        }),
+      );
+      const board = buildPlayPanel('en', { hydrate: false });
+      expect(board.querySelectorAll('.pp-features > .pp-feature-again')).toHaveLength(1);
+      expect(botSpecs(board)).toHaveLength(8);
+      const visible = botSpecs(board, true);
+      expect(visible).toHaveLength(7);
+      expect(visible).toEqual(botSpecs(board).slice(0, 7));
+    });
+
+    it.each([
+      ['en', 'All games'],
+      ['zh-Hans', '全部棋种'],
+      ['zh-Hant', '全部棋種'],
+    ] as const)('labels the All games row in %s', (locale, label) => {
+      const board = buildPlayPanel(locale, { hydrate: false });
+      expect(board.querySelector('.pp-all-games')?.textContent).toBe(label);
+    });
+
+    it('opens the Play a game window on every game from All games', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ requests: [] })),
+      );
+      const tracked = vi.spyOn(analytics, 'track');
+      const board = buildPlayPanel('en', { hydrate: false });
+      document.body.append(board);
+      board.querySelector<HTMLButtonElement>('.pp-all-games')!.click();
+      const dialog = document.querySelector('.landing-setup-dialog');
+      expect(dialog).not.toBeNull();
+      expect(tracked).toHaveBeenCalledWith(
+        'setup_dialog_opened',
+        expect.objectContaining({ source: 'panel-all-games', mode: 'pve' }),
+      );
+      const tiles = [
+        ...dialog!.querySelectorAll<HTMLElement>('.landing-variant-card[data-game-spec]'),
+      ].map((el) => el.dataset.gameSpec);
+      // More games than the panel lists, every panel row among them.
+      expect(tiles.length).toBeGreaterThan(8);
+      for (const id of botSpecs(board)) expect(tiles).toContain(id);
+      closeActiveLandingDialog('dismissed');
+      await flush();
+      // A later test's spyOn would reuse this spy and its calls.
+      tracked.mockRestore();
+    });
+  });
+
   it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(
     'links every game name on both tabs to its public rules in %s',
     (locale) => {
@@ -327,7 +511,9 @@ describe('homepage play panel', () => {
       'DARK_XIANGQI',
       'JUNGLE',
       'JUNGLE_FLIP',
+      'CHINESE_CHECKERS',
       'XIANGQI_MAHJONG',
+      'GO',
       'GOMOKU',
       'THREE_KINGDOMS_BANQI',
       'FFQ_BANQI',
@@ -390,7 +576,9 @@ describe('homepage play panel', () => {
     const bots = [...board.querySelectorAll<HTMLElement>('.pp-row-bot')].map(
       (el) => el.dataset.gameSpec,
     );
-    expect(bots).toEqual(orderPanelSpecs(expected));
+    // Eight rows (decided 2026-12-11); every other bot game is under All games.
+    expect(bots).toEqual(homeComputerRows(orderPanelSpecs(expected), []));
+    expect(bots).toHaveLength(Math.min(HOME_GAME_ROWS, expected.length));
     for (const spec of bots) {
       expect(firstPaintBots, `${spec} must already have a row before the live roster`).toContain(
         spec,
@@ -398,8 +586,6 @@ describe('homepage play panel', () => {
     }
     // No row is added, dropped or moved once the rosters answer.
     expect(firstPaintBots).toEqual(bots);
-    const banqiFamily = firstPaintBots.filter((spec) => spec !== 'ffq-banqi');
-    expect(banqiFamily.indexOf('three-kingdoms-banqi')).toBe(banqiFamily.indexOf('banqi') + 1);
     // A generic fallback row is not coverage if its bot does not play this
     // spec. In particular, TK cannot send Misty's public-profile botId.
     for (const spec of expected) {
@@ -435,9 +621,7 @@ describe('homepage play panel', () => {
     ]) {
       expect(board.querySelector(`[data-game-spec="${spec}"]`)).toBeNull();
     }
-    expect(bots.at(-1)).toBe('gomoku');
     expect(people.at(-1)).toBe('gomoku');
-    expect(banqiFamily.indexOf('three-kingdoms-banqi')).toBe(banqiFamily.indexOf('banqi') + 1);
   });
 
   it('omits flag-off variants and hidden playtests from both tabs', () => {
@@ -487,10 +671,15 @@ describe('homepage play panel', () => {
   });
 
   it.each(['true', 'false'])(
-    'paints the static TK Levels 1-7 after Banqi only with the public flag (%s), before any engine response',
+    'paints the static TK Levels 1-7 in its row only with the public flag (%s), before any engine response',
     (flag) => {
       vi.useFakeTimers();
       vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', flag);
+      // TK is not a default row (2026-12-13); a browser that played it lists it first.
+      localStorage.setItem(
+        'mistboard:recent-played-variants',
+        JSON.stringify(['three-kingdoms-banqi']),
+      );
       vi.stubGlobal(
         'fetch',
         vi.fn(() => new Promise<Response>(() => {})),
@@ -504,7 +693,7 @@ describe('homepage play panel', () => {
         return;
       }
       const tk = row(board, 'three-kingdoms-banqi');
-      expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('banqi');
+      expect(tk.previousElementSibling).toBeNull();
       expect(stepValue(tk, 'level')).toBe('Level 4');
       expect(tk.querySelector('.pp-step-tag')).toBeNull();
       const easier = tk.querySelectorAll<HTMLButtonElement>('.pp-step-level .pp-step-btn')[0]!;
@@ -523,9 +712,13 @@ describe('homepage play panel', () => {
     },
   );
 
-  it('hydrates the TK row after Banqi, defaults to Level 4, and starts the exact engine-only pick', async () => {
+  it('hydrates the TK row at the top once played, defaults to Level 4, and starts the exact engine-only pick', async () => {
     vi.useFakeTimers();
     vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
+    localStorage.setItem(
+      'mistboard:recent-played-variants',
+      JSON.stringify(['three-kingdoms-banqi']),
+    );
     const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) =>
       Response.json(
         url === '/api/engines/playable'
@@ -542,11 +735,17 @@ describe('homepage play panel', () => {
     expect(stepValue(row(board, 'three-kingdoms-banqi'), 'level')).toBe('Level 4');
     await vi.advanceTimersByTimeAsync(0);
     const tk = row(board, 'three-kingdoms-banqi');
-    expect(tk.previousElementSibling?.getAttribute('data-game-spec')).toBe('banqi');
+    expect(tk.previousElementSibling).toBeNull();
     expect(tk.querySelector('.pp-step-main')?.textContent).toBe('Misty');
     expect(stepValue(tk, 'level')).toBe('Level 4');
     expect(stepValue(tk, 'clock')).toBe('10+5');
-    expect(panelBotPaces('three-kingdoms-banqi').ids).toEqual(['1m1', '3m2', '5m5', '10m5']);
+    expect(panelBotPaces('three-kingdoms-banqi').ids).toEqual([
+      '1m1',
+      '3m2',
+      '5m5',
+      '10m5',
+      '30m20',
+    ]);
     clickNext(tk, 'level');
     tk.querySelector<HTMLButtonElement>('.pp-act')!.click();
     await flush();
@@ -756,6 +955,123 @@ describe('homepage play panel', () => {
     },
   );
 
+  it('keeps the waiting row and its "taken" notice through a lobby refresh when the seek was just cancelled', async () => {
+    vi.useFakeTimers();
+    let listed = true;
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/lobby' && init?.method === 'POST') {
+          // The seeker cancelled between the refresh and the click: the join
+          // finds no seek and the server makes this browser a ticket instead.
+          listed = false;
+          return Response.json({ status: 'waiting', ticketId: 't-race', pollAfterMs: 1_000 });
+        }
+        if (url.startsWith('/api/lobby/') && init?.method === 'DELETE') {
+          deletes.push(url);
+          return new Response(null, { status: 204 });
+        }
+        if (url === '/api/lobby')
+          return Response.json({
+            requests: listed
+              ? [
+                  {
+                    gameSpecId: 'jieqi',
+                    rated: false,
+                    timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+                    createdAt: Date.now(),
+                  },
+                ]
+              : [],
+          });
+        return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const join = () => board.querySelector<HTMLButtonElement>('.pp-feature-waiting .pp-act-join');
+    expect(join()).not.toBeNull();
+
+    // Click just before the 3 s refresh, so the refresh lands inside the notice.
+    await vi.advanceTimersByTimeAsync(2_500);
+    join()!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(join()?.textContent).toBe('Offer just taken, try another');
+    expect(deletes).toEqual(['/api/lobby/t-race?how=offer_taken']);
+
+    await vi.advanceTimersByTimeAsync(600); // the 3 s refresh: the seek is no longer listed
+    expect(join()?.textContent).toBe('Offer just taken, try another');
+
+    await vi.advanceTimersByTimeAsync(2_000); // notice read: the row redraws from fresh data
+    expect(board.querySelector('.pp-feature-waiting')).toBeNull();
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
+  // #1415: the panel's join wrote its error to a detached status element, so
+  // only the button's "Try again" showed and nothing said what had happened.
+  it('shows the message of a failed join in the waiting row through a lobby refresh', async () => {
+    vi.useFakeTimers();
+    const tracked = vi.spyOn(analytics, 'track');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/lobby' && init?.method === 'POST')
+          return Response.json({ error: 'boom' }, { status: 500 });
+        if (url === '/api/lobby')
+          return Response.json({
+            requests: [
+              {
+                gameSpecId: 'jieqi',
+                rated: false,
+                timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+                createdAt: Date.now(),
+              },
+            ],
+          });
+        return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const error = () => board.querySelector<HTMLElement>('.pp-feature-waiting .pp-join-error');
+    const join = () => board.querySelector<HTMLButtonElement>('.pp-feature-waiting .pp-act-join');
+    expect(error()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    join()!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(error()?.textContent).toBe('Could not join the lobby. Try again.');
+    expect(error()?.closest('.pp-feature-text')).not.toBeNull();
+    expect(tracked).toHaveBeenCalledWith(
+      'lobby_join_failed',
+      expect.objectContaining({
+        reason: 'http',
+        httpStatus: 500,
+        stage: 'join',
+        source: 'panel-waiting',
+      }),
+    );
+
+    await vi.advanceTimersByTimeAsync(1_000); // the 3 s refresh lands inside the notice
+    expect(error()?.textContent).toBe('Could not join the lobby. Try again.');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(join()?.textContent).toBe('Join');
+
+    await vi.advanceTimersByTimeAsync(LOBBY_JOIN_ERROR_MS);
+    expect(error()).toBeNull();
+    expect(join()?.textContent).toBe('Join');
+    tracked.mockRestore();
+    board.remove();
+    await withdrawLobbySeeks();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
   it('walks Gomoku Levels 1-8, shows its icon and clock, and starts the chosen Rapfi level', async () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     const fetchSpy = vi.fn(async (_input: string, _init?: RequestInit) =>
@@ -909,14 +1225,22 @@ describe('homepage play panel', () => {
     expect(panelCss).not.toMatch(/^\.pp-thumb \{/m);
   });
 
-  it('reserves ten natural-height rows on the shared card only in the three-column hero', () => {
+  it('reserves eight game rows and All games on the shared card only in the three-column hero', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     const desktop = css.match(/@media \(min-width: 1241px\) \{([\s\S]*?)^\}/m)?.[1] ?? '';
-    expect(desktop).toMatch(/--pp-min-rows: 10;/);
-    expect(desktop).toMatch(/--pp-row-height: 40px;/);
+    expect(desktop).toMatch(new RegExp(`--pp-min-rows: ${HOME_GAME_ROWS + 1};`));
+    expect(desktop).toMatch(/--pp-row-min: 44px;/);
     expect(desktop).toMatch(/--pp-card-border-width: 1px;/);
     expect(desktop).toMatch(
-      /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-height\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
+      /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-min\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
+    );
+    // A Play again or waiting row is exactly a game row's height, and All
+    // games is a row too, so the floor is filled to the pixel.
+    expect(desktop).toMatch(
+      /\.landing-demo \.pp-view-computer \.pp-feature \{[^}]*height: var\(--pp-row-min\);/,
+    );
+    expect(desktop).toMatch(
+      /\.landing-demo \.pp-all-games \{[^}]*min-height: var\(--pp-row-min\);/,
     );
     expect(desktop).toMatch(
       /\.landing-demo \.pp-view-computer \.pp-row \{[^}]*flex: 1 0 auto;\s*min-height: var\(--pp-row-min\);\s*max-height: calc\(var\(--pp-row-min\) \+ 4px\);/,
@@ -1387,6 +1711,195 @@ describe('homepage play panel', () => {
     await vi.advanceTimersByTimeAsync(3_000);
   });
 
+  // #1398: Custom is the last live step; it opens the two sliders, the tiles
+  // seek at their clock, and an open game at a custom clock is a chip to join.
+  it('offers Custom as the last live step where the lobby takes every clock', () => {
+    vi.stubEnv('VITE_XIANGQI_MAHJONG_ENABLED', 'true');
+    const live = (spec: string) =>
+      panelPersonPaces(spec as never, 'casual', true).filter((p) => p.kind === 'live');
+    expect(live('xiangqi').at(-1)).toEqual({ kind: 'live', id: 'custom' });
+    expect(live('jieqi').at(-1)).toEqual({ kind: 'live', id: 'custom' });
+    expect(lobbyTakesCustomPace('xiangqi')).toBe(true);
+    // Go offers every preset since 30+20 joined it.
+    expect(lobbyTakesCustomPace('go')).toBe(true);
+    // A Fog seek is a people game: no bot floor, so any clock (decided 2026-12-12).
+    expect(lobbyTakesCustomPace('dark-chess')).toBe(true);
+    expect(lobbyTakesCustomPace('dark-xiangqi')).toBe(true);
+    // Xiangqi Mahjong plays two clocks and FFQ banqi keeps its own.
+    expect(lobbyTakesCustomPace('xiangqi-mahjong')).toBe(false);
+    expect(live('xiangqi-mahjong').some((p) => p.kind === 'live' && p.id === 'custom')).toBe(false);
+    expect(lobbyTakesCustomPace(FFQ_BANQI_SPEC_ID)).toBe(false);
+  });
+
+  it('seeks at the sliders clock from the Custom step and badges only that exact clock', async () => {
+    vi.useFakeTimers();
+    rememberLivePace();
+    const seek = (initialMin: number, incSec: number) => ({
+      gameSpecId: 'xiangqi',
+      rated: false,
+      timeControl: { initialMs: initialMin * 60_000, incrementMs: incSec * 1_000 },
+      waitingMs: 4_000,
+    });
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json({ status: 'waiting', ticketId: 't1', pollAfterMs: 60_000 });
+        }
+        if (input === '/api/lobby') return Response.json({ requests: [seek(8, 2)] });
+        return Response.json({});
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    const custom = () => board.querySelector<HTMLElement>('.pp-view-person .pp-custom')!;
+    expect(custom().hidden).toBe(true);
+    for (let i = 0; i < 12 && stepValue(paceBar(board), 'clock') !== 'Custom'; i++) {
+      clickNext(paceBar(board), 'clock');
+    }
+    expect(stepValue(paceBar(board), 'clock')).toBe('Custom');
+    expect(custom().hidden).toBe(false);
+    // The sliders open on the slowest clock, the step Custom sits beside.
+    const xiangqi = () => row(board, 'xiangqi', 'person');
+    expect(xiangqi().querySelector('.pp-act')?.getAttribute('aria-label')).toMatch(/ · 30\+20$/);
+    expect(xiangqi().classList.contains('has-waiting')).toBe(false);
+    const [m, sec] = custom().querySelectorAll<HTMLInputElement>('input[type="range"]');
+    const slide = (minutes: number, seconds: number) => {
+      m!.value = String(CUSTOM_INITIAL_STEPS_MS.indexOf(minutes * 60_000));
+      m!.dispatchEvent(new Event('input', { bubbles: true }));
+      sec!.value = String(CUSTOM_INCREMENT_STEPS_MS.indexOf(seconds * 1_000));
+      sec!.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    slide(8, 3);
+    expect(xiangqi().querySelector('.pp-act')?.getAttribute('aria-label')).toMatch(/ · 8\+3$/);
+    // An open 8+2 is not this clock: no badge, but it is still a chip to join.
+    expect(xiangqi().classList.contains('has-waiting')).toBe(false);
+    slide(8, 2);
+    expect(xiangqi().classList.contains('has-waiting')).toBe(true);
+    slide(8, 3);
+    xiangqi().querySelector<HTMLButtonElement>('.pp-act')!.click();
+    await flush();
+    expect(posts.at(-1)).toMatchObject({
+      gameSpecId: 'xiangqi',
+      rated: false,
+      timeControl: { initialMs: 480_000, incrementMs: 3_000 },
+    });
+    // The pick and its clock come back on this device.
+    const again = buildPlayPanel('en', { hydrate: false });
+    expect(stepValue(paceBar(again), 'clock')).toBe('Custom');
+    expect(
+      row(again, 'xiangqi', 'person').querySelector('.pp-act')?.getAttribute('aria-label'),
+    ).toMatch(/ · 8\+3$/);
+    // Back to presets returns to the preset shown before Custom, or on a
+    // panel that opened on Custom, to the default clock.
+    again.querySelector<HTMLButtonElement>('.pp-custom .landing-pace-back')!.click();
+    expect(stepValue(paceBar(again), 'clock')).toBe('5+5');
+    expect(again.querySelector<HTMLElement>('.pp-custom')?.hidden).toBe(true);
+    board.querySelector<HTMLButtonElement>('.pp-custom .landing-pace-back')!.click();
+    expect(stepValue(paceBar(board), 'clock')).toBe('30+20');
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
+  it('lists an open game at a custom clock with its clock, and Join posts that clock', async () => {
+    vi.useFakeTimers();
+    rememberLivePace();
+    const tc = { initialMs: 420_000, incrementMs: 3_000 };
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json(
+            { status: 'matched', ticketId: 'c1', url: '/room/custom_paired' },
+            { status: 201 },
+          );
+        }
+        if (input === '/api/lobby') {
+          return Response.json({
+            requests: [{ gameSpecId: 'jieqi', rated: false, timeControl: tc, waitingMs: 2_000 }],
+          });
+        }
+        return Response.json({});
+      }),
+    );
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    const chip = board.querySelector<HTMLElement>('.pp-offers .pp-offer');
+    expect(chip?.dataset.gameSpec).toBe('jieqi');
+    expect(chip?.querySelector('.pp-tile-meta')?.textContent).toContain('7+3');
+    // A custom clock is no preset tile's, so no tile badges it.
+    expect(row(board, 'jieqi', 'person').classList.contains('has-waiting')).toBe(false);
+    chip!.querySelector<HTMLButtonElement>('.pp-act-join')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    expect(posts.at(-1)).toMatchObject({ gameSpecId: 'jieqi', rated: false, timeControl: tc });
+    expect(navigate).toHaveBeenCalledWith('/room/custom_paired');
+    setRoomNavigator(null);
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
+  it('seeks a rated Custom game and says it rates by the length of the clock', async () => {
+    vi.useFakeTimers();
+    rememberLivePace();
+    setResolvedSignedIn(true);
+    setRatedModeEnabled(true);
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json({ status: 'waiting', ticketId: 'r1', pollAfterMs: 60_000 });
+        }
+        if (input === '/api/lobby') return Response.json({ requests: [] });
+        return Response.json({});
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    [...board.querySelectorAll<HTMLButtonElement>('.pp-mode-btn')]
+      .find((el) => el.textContent === 'Rated')!
+      .click();
+    expect(board.querySelector('.pp-note')?.textContent).toMatch(/^Rated: 1\+1/);
+    for (let i = 0; i < 12 && stepValue(paceBar(board), 'clock') !== 'Custom'; i++) {
+      clickNext(paceBar(board), 'clock');
+    }
+    expect(stepValue(paceBar(board), 'clock')).toBe('Custom');
+    // 30+20 by default: classical.
+    expect(board.querySelector('.pp-note')?.textContent).toBe(
+      'Rated as Classical, by the length of the clock.',
+    );
+    const [m, sec] = board.querySelectorAll<HTMLInputElement>('.pp-custom input[type="range"]');
+    m!.value = String(CUSTOM_INITIAL_STEPS_MS.indexOf(4 * 60_000));
+    m!.dispatchEvent(new Event('input', { bubbles: true }));
+    sec!.value = String(CUSTOM_INCREMENT_STEPS_MS.indexOf(1_000));
+    sec!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(board.querySelector('.pp-note')?.textContent).toBe(
+      'Rated as Blitz, by the length of the clock.',
+    );
+    row(board, 'xiangqi', 'person').querySelector<HTMLButtonElement>('.pp-act')!.click();
+    await flush();
+    expect(posts.at(-1)).toMatchObject({
+      gameSpecId: 'xiangqi',
+      rated: true,
+      timeControl: { initialMs: 240_000, incrementMs: 1_000 },
+    });
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
   // #1321: a guest who picks Rated signs in over the panel, never leaving the
   // homepage; the panel comes back on the same tab with Rated on.
   it('signs a guest who picks Rated in over the panel and comes back on Rated', async () => {
@@ -1520,7 +2033,7 @@ describe('homepage play panel', () => {
     ).toBe(true);
     expect(row(signedIn, 'xiangqi', 'person').querySelector('.pp-act')?.textContent).toBe('Find');
     expect(signedIn.querySelector('.pp-note')?.textContent).toBe(
-      'Rated: 1+1, 3+2, 5+5, 10+5. Correspondence is casual for now.',
+      'Rated: 1+1, 3+2, 5+5, 10+5, 30+20. Correspondence is casual for now.',
     );
   });
 
@@ -1607,16 +2120,19 @@ describe('homepage play panel', () => {
     for (let i = 0; i < 12; i++) {
       const shown = stepValue(paceBar(board), 'clock');
       seen.add(shown);
+      // The Custom step plays the sliders' clock, 30+20 until they move.
+      const clock = shown === 'Custom' ? '30+20' : shown;
       for (const el of tiles(board)) {
         const spec = el.dataset.gameSpec!;
         const label = el.querySelector('.pp-act')?.getAttribute('aria-label') ?? '';
         const note = tileNote(el);
-        if (label.endsWith(` · ${shown}`)) expect(note, `${spec} ${shown}`).toBeNull();
+        if (label.endsWith(` · ${clock}`)) expect(note, `${spec} ${shown}`).toBeNull();
         else expect(note, `${spec} ${shown}: ${label}`).toMatch(/^\S+ instead$/);
       }
       btns()[1]!.click();
     }
     expect(seen.size).toBeGreaterThan(2);
+    expect(seen.has('Custom')).toBe(true);
   });
 
   it('remembers the one shared pace on this device', () => {
@@ -1763,7 +2279,8 @@ describe('homepage play panel', () => {
   it('narrows rated to the rated clocks; days per move are rated where correspondence rates', () => {
     // Rated switch off: rated is live clocks only.
     const rated = panelPersonPaces('xiangqi', 'rated', true);
-    const ratedIds = new Set(RATED_TIME_CONTROLS.map((tc) => tc.id));
+    // Custom rates too, in the class its estimated length falls in (#1398).
+    const ratedIds = new Set<string>([...RATED_TIME_CONTROLS.map((tc) => tc.id), 'custom']);
     expect(rated.every((p) => p.kind === 'live' && ratedIds.has(p.id))).toBe(true);
     const casual = panelPersonPaces('xiangqi', 'casual', true);
     expect(casual.some((p) => p.kind === 'days')).toBe(true);
@@ -1790,6 +2307,7 @@ describe('homepage play panel', () => {
   });
 
   it('ignores a play-count order cached by an earlier visit', () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     localStorage.setItem(
       'mistboard.playPanel.v1',
       JSON.stringify({ order: ['jieqi', 'banqi', 'xiangqi', 'crazyhouse-xiangqi'] }),
@@ -1799,8 +2317,7 @@ describe('homepage play panel', () => {
       (row) => row.dataset.gameSpec as string,
     );
     expect(specs.length).toBeGreaterThan(1);
-    expect(specs).toEqual(orderPanelSpecs(specs));
-    expect(specs[0]).toBe('xiangqi');
+    expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'gomoku']);
   });
 
   // Prod, 2026-10-09: a guest's seek outlived the bot game the same tab
@@ -2586,13 +3103,15 @@ describe('homepage play panel: Correspondence tab', () => {
     }
   });
 
-  it('wraps the card terms line to two lines in the tab only', () => {
+  it('gives the card terms two one-line rows in the tab, the time on its own', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     const rule = css.match(
       /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-seek\s+>\s+\.current-game-line \{([^}]*)\}/,
     );
     expect(rule?.[1]).toMatch(/white-space: normal;/);
-    expect(rule?.[1]).toMatch(/-webkit-line-clamp: 2;/);
+    expect(css).toMatch(
+      /> \.current-game-line\s+> :is\(\.current-game-seek-game, \.current-game-seek-time\) \{[^}]*white-space: nowrap;/,
+    );
     // The page's own one-line rule is untouched.
     const page = readFileSync('src/current-games.css', 'utf8');
     expect(page).toMatch(
@@ -2651,6 +3170,50 @@ describe('homepage play panel: Correspondence tab', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     expect(css).toMatch(/\.pp-view-person,\s*\.pp-view-corr \{\s*position: absolute;\s*inset: 0;/);
     expect(css).not.toMatch(/pp-view-moves|pp-move-rows|pp-moves-foot/);
+  });
+
+  it('filters standing host seeks out of Play a person offers and badge, while keeping them on the Correspondence tab', async () => {
+    setResolvedSignedIn(true);
+    const seeks = [
+      seek('user-1', { gameSpecId: 'xiangqi', daysPerMove: 3 }),
+      {
+        ...seek('host-standing:xiangqi', { gameSpecId: 'xiangqi', daysPerMove: 2 }),
+        creatorName: 'Brian',
+        creatorHandle: 'brianhliou-dev',
+        isHostStanding: true,
+      },
+      {
+        ...seek('host-standing:jieqi', { gameSpecId: 'jieqi', daysPerMove: 2 }),
+        creatorName: 'Brian',
+        creatorHandle: 'brianhliou-dev',
+        isHostStanding: true,
+      },
+    ];
+    const board = await mountWith({ seeks });
+
+    // Play a person tab badge counts only non-standing offers (1 user seek, not the 2 standing ones).
+    const personTab = [...board.querySelectorAll<HTMLButtonElement>('.pp-tab')].find((b) =>
+      b.textContent?.includes('Play a person'),
+    )!;
+    expect(personTab.querySelector('.pp-badge')?.textContent).toBe('1');
+    personTab.click();
+    await flush();
+    const offerChips = [...board.querySelectorAll<HTMLElement>('.pp-view-person .pp-offer')];
+    expect(offerChips).toHaveLength(1);
+    expect(offerChips[0]?.textContent).toContain('Player user-1');
+    expect(offerChips[0]?.textContent).not.toContain('Brian');
+
+    // Correspondence tab shows user seek FIRST, then both standing host seeks with is-host-standing.
+    const view = await openTab(board);
+    const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards.map((c) => c.dataset.seekId)).toEqual([
+      'user-1',
+      'host-standing:xiangqi',
+      'host-standing:jieqi',
+    ]);
+    expect(cards[0]?.classList.contains('is-host-standing')).toBe(false);
+    expect(cards[1]?.classList.contains('is-host-standing')).toBe(true);
+    expect(cards[2]?.classList.contains('is-host-standing')).toBe(true);
   });
 });
 

@@ -58,6 +58,7 @@ describe('challenge link copy', () => {
       const card = buildChallengeCard(VIEW);
       document.body.append(card);
       const input = card.querySelector<HTMLInputElement>('.challenge-share-link')!;
+      expect(input.hidden).toBe(true);
       const button = copyButton(card);
       button.click();
       await vi.waitFor(() => expect(settled).toBe(true));
@@ -65,6 +66,7 @@ describe('challenge link copy', () => {
       expect(unhandled).not.toHaveBeenCalled();
       expect(button.textContent).toBe('Copy link');
       expect(document.activeElement).toBe(input);
+      expect(input.hidden).toBe(false);
       card.remove();
     } finally {
       process.off('unhandledRejection', unhandled);

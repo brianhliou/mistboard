@@ -26,6 +26,7 @@ import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -49,6 +50,7 @@ for (const flag of [
   'ATOMIC_XIANGQI',
   'DUCK_XIANGQI',
   'FORTRESS_XIANGQI',
+  'GO',
   'GOMOKU',
   'JIEQI',
   'JUNGLE',
@@ -83,6 +85,7 @@ const TENANTS: Record<string, AnyTenant> = Object.fromEntries(
     duckXiangqiTenant,
     ffqBanqiTenant,
     fortressXiangqiTenant,
+    goTenant,
     gomokuTenant,
     jieqiTenant,
     jungleFlipTenant,

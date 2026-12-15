@@ -24,7 +24,7 @@ offers an admin-only **friend** setup, via the standard play picker or
 `/?play=friend&gameSpecId=ffq-banqi&side=red`. The admin hint only controls that
 entry's appearance; server authorization owns access. A cold room load needs
 no stored hint. Bot and lobby setups exclude FFQ, and its fixed seats say
-Red/Black. Ratings, correspondence and studies exclude FFQ; there is no public
+Red/Black. Since 2026-12-12 FFQ is rated in its own pool, live and by correspondence. Studies exclude FFQ; there is no public
 listing, rules page, watch channel, analysis, embed, export or review route.
 Live and finished games use the same masked room client.
 
@@ -122,13 +122,17 @@ This FFQ-specific dialect does not claim compatibility with an external engine.
 
 ## Unverified against Tencent's live app
 
-Check these two first: **cannons have no quiet move**, and **cannons can capture
-their own covered pieces**. Those are intentional kernel rules, with dedicated
-tests; do not replace them with standard banqi movement by assumption.
+Confirmed 2026-12-13 by a Tiantian Fanfanqi player on the Mistboard forum: the
+random deal with four face-up pieces on fixed squares, the rank order, cannons
+capturing covered pieces of either ink, and the damage table all match the live
+app.
 
-The remaining setup, damage table, 30-ply threshold, exact chase definition and
-resets, result precedence, and covered-capture/pool disclosure also need a live
-app comparison. The supplied rules govern this implementation until that
+Still unconfirmed: **cannons have no quiet move**. It is an intentional kernel
+rule, with dedicated tests; do not replace it with standard banqi movement by
+assumption.
+
+The 30-ply threshold, exact chase definition and resets, result precedence, and
+covered-capture/pool disclosure also need a live app comparison. The supplied rules govern this implementation until that
 comparison is available. `FFQ_BANQI_RULES` records the choices in one object.
 
 Tests mirror the source self-test names `flip_reset` and `chase4_forbid5`, cover

@@ -127,7 +127,81 @@ describe('broadcast board review seats', () => {
     expect(top?.querySelector('.review-seat__detail')?.textContent).toBe('常熟文旅酒店');
   });
 
-  it('reads dot, name, team, then the captured pieces', () => {
+  // #1374: the bar carries the photo, title and rating, and the credit the
+  // photo is used under sits beside the board.
+  describe('the player in the bar', () => {
+    const mountPair = () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(null, { status: 204 })),
+      );
+      const root = document.createElement('div');
+      document.body.append(root);
+      const review = mountBroadcastBoardReview(root, {
+        board: {
+          id: 'league-r01-b3',
+          tourSlug: 'league',
+          roundId: 'league-r01',
+          boardNumber: 3,
+          red: { name: '曹岩磊', nameEn: 'Cao Yanlei', federation: '上海嘉弘实业象棋队' },
+          black: { name: '无名氏', nameEn: 'Wu Mingshi' },
+          result: '1-0',
+        },
+        timeline: [{ ply: 1, color: 'red', move: { from: 'h3', to: 'e3' } }],
+        playerSlugs: { red: 'cao-yanlei', black: null },
+      });
+      return { root, review };
+    };
+    const seat = (root: HTMLElement, at: string) => root.querySelector(`.review-seat--${at}`);
+
+    it('shows photo, title, name and rating, and a tile alone where we have none', () => {
+      const { root, review } = mountPair();
+      const bottom = seat(root, 'bottom');
+      expect(bottom?.querySelector('img.xqp-avatar-bar')).not.toBeNull();
+      expect(bottom?.querySelector('.review-seat__title')?.textContent).toBe('NM');
+      // The name alone, linked: the title is not printed twice.
+      const name = bottom?.querySelector<HTMLAnchorElement>('a.player-name-link');
+      expect(name?.textContent).toBe('Cao Yanlei');
+      expect(name?.getAttribute('href')).toBe('/players/cao-yanlei');
+      expect(bottom?.querySelector('.review-seat__rating')?.textContent).toMatch(/^\d{4}$/);
+
+      const top = seat(root, 'top');
+      expect(top?.querySelector('.xqp-avatar-tile')?.textContent).toBe('无');
+      expect(top?.querySelector('img')).toBeNull();
+      expect(top?.querySelector('.review-seat__title')).toBeNull();
+      expect(top?.querySelector('.review-seat__rating')).toBeNull();
+      review.destroy();
+      root.remove();
+    });
+
+    // The owner's terms are a credit and a link; the player's page has both.
+    it('prints no photo credit by the board, and links the name to the page that has it', () => {
+      const { root, review } = mountPair();
+      expect(root.querySelector('.xqp-photo-credit')).toBeNull();
+      expect(root.textContent).not.toContain('永乐象棋棋谱网');
+      const bar = root.querySelector('img.xqp-avatar-bar')?.closest('.review-seat');
+      expect(bar?.querySelector('a')?.getAttribute('href')).toBe('/players/cao-yanlei');
+      review.destroy();
+      root.remove();
+    });
+
+    it('keeps the same photo with its player when the board flips', () => {
+      const { root, review } = mountPair();
+      const photo = seat(root, 'bottom')?.querySelector('img');
+      root.querySelector<HTMLButtonElement>('[data-move-nav-menu]')?.click();
+      [...root.querySelectorAll<HTMLButtonElement>('button')]
+        .find((el) => el.textContent?.includes('Flip board'))
+        ?.click();
+      expect(seat(root, 'top')?.textContent).toContain('Cao Yanlei');
+      // The same element, so a flip or a move never reloads the image.
+      expect(seat(root, 'top')?.querySelector('img')).toBe(photo);
+      expect(seat(root, 'bottom')?.querySelector('.xqp-avatar-tile')).not.toBeNull();
+      review.destroy();
+      root.remove();
+    });
+  });
+
+  it('reads photo, dot, title, name, rating, team, then the captured pieces', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(null, { status: 204 })),
@@ -139,7 +213,7 @@ describe('broadcast board review seats', () => {
         tourSlug: 'league',
         roundId: 'league-r01',
         boardNumber: 2,
-        red: { name: '李家庆', nameEn: 'Li Jiaqing', federation: 'West Malaysia' },
+        red: { name: '曹岩磊', nameEn: 'Cao Yanlei', federation: '上海嘉弘实业象棋队' },
         black: { name: '刘柏宏', nameEn: 'Liu Baihong', federation: '常熟文旅酒店' },
         result: '1-0',
       },
@@ -151,19 +225,34 @@ describe('broadcast board review seats', () => {
     });
 
     for (const strip of root.querySelectorAll('.review-seat')) {
-      const order = [...strip.children].map((child) =>
+      const parts = strip.querySelectorAll(
+        '.xqp-avatar-bar, .review-seat__line > *, .review-seat__material',
+      );
+      const order = [...parts].map((child) =>
         [
+          'xqp-avatar-bar',
           'review-seat__disc',
+          'review-seat__title',
           'review-seat__name',
+          'review-seat__rating',
           'review-seat__detail',
           'review-seat__material',
         ].find((name) => child.classList.contains(name)),
       );
       expect(order).toEqual([
+        'xqp-avatar-bar',
         'review-seat__disc',
+        'review-seat__title',
         'review-seat__name',
+        'review-seat__rating',
         'review-seat__detail',
         'review-seat__material',
+      ]);
+      // The name never shares its line with the rating or the team.
+      const second = strip.querySelector('.review-seat__line--sub');
+      expect([...(second?.children ?? [])].map((child) => child.className)).toEqual([
+        'review-seat__rating',
+        'review-seat__detail',
       ]);
     }
     expect(root.querySelector('.review-seat--bottom .review-capture-piece')).not.toBeNull();

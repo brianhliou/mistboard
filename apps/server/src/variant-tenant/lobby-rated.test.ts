@@ -21,6 +21,8 @@ import { chineseCheckersTenant } from '../chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from '../crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from '../dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from '../duck-xiangqi-tenant.js';
+import { ffqBanqiTenant } from '../ffq-banqi-tenant.js';
+import { goTenant } from '../go-tenant.js';
 import { gomokuTenant } from '../gomoku-tenant.js';
 import { jieqiTenant } from '../jieqi-tenant.js';
 import { jungleFlipTenant } from '../jungle-flip-tenant.js';
@@ -74,12 +76,27 @@ function liveTenants(): VariantTenantRegistration[] {
 }
 
 function lobbyTenants(): VariantTenantRegistration[] {
-  return liveTenants().filter((registration) => registration.lobby !== null);
+  return liveTenants().filter((registration) => lobbyWhenEnabled(registration) !== null);
 }
 
 // Every tenant's launch flag follows MISTBOARD_<KIND>_ENABLED (feature-flags.ts).
 function enableFlagFor(kind: string): string {
   return `MISTBOARD_${kind.toUpperCase().replace(/-/g, '_')}_ENABLED`;
+}
+
+// A flag-gated tenant's lobby is a getter that is null while its launch flag
+// is off (Fanfanqi), so a capability filter reads it with the flag on, the way
+// the tests below then drive it.
+function lobbyWhenEnabled(registration: VariantTenantRegistration) {
+  const flag = enableFlagFor(registration.kind);
+  const previous = process.env[flag];
+  process.env[flag] = 'true';
+  try {
+    return registration.lobby;
+  } finally {
+    if (previous === undefined) delete process.env[flag];
+    else process.env[flag] = previous;
+  }
 }
 
 async function withTenantEnabled<T>(
@@ -110,7 +127,7 @@ function roomRated(room: TenantManagedRoom | undefined): boolean | undefined {
 test('lobby: every matchmaking tenant with a rating pool offers rated seeks', () => {
   const casualOnly = lobbyTenants()
     .filter((registration) => ratingPoolForSpec(registration.gameSpecId as GameSpecId) !== null)
-    .filter((registration) => registration.lobby?.supportsRated !== true)
+    .filter((registration) => lobbyWhenEnabled(registration)?.supportsRated !== true)
     .map((registration) => registration.gameSpecId);
   assert.deepEqual(
     casualOnly,
@@ -121,7 +138,7 @@ test('lobby: every matchmaking tenant with a rating pool offers rated seeks', ()
 
 test('lobby: no tenant advertises rated without a rating pool to write to', () => {
   const poolless = lobbyTenants()
-    .filter((registration) => registration.lobby?.supportsRated === true)
+    .filter((registration) => lobbyWhenEnabled(registration)?.supportsRated === true)
     .filter((registration) => ratingPoolForSpec(registration.gameSpecId as GameSpecId) === null)
     .map((registration) => registration.gameSpecId);
   assert.deepEqual(
@@ -132,8 +149,12 @@ test('lobby: no tenant advertises rated without a rating pool to write to', () =
 });
 
 test('lobby: every rated lobby threads the rated flag into the room it creates', async () => {
-  const rated = lobbyTenants().filter((registration) => registration.lobby?.supportsRated);
+  const rated = lobbyTenants().filter(
+    (registration) => lobbyWhenEnabled(registration)?.supportsRated,
+  );
   assert.ok(rated.length > 0, 'expected at least one rated lobby tenant');
+  // Planted: Fanfanqi's lobby was casual-only until it was rated on 2026-12-12.
+  assert.ok(rated.some((registration) => registration.gameSpecId === 'ffq-banqi'));
   for (const registration of rated) {
     await withTenantEnabled(registration, async () => {
       const lobby = registration.lobby!;
@@ -158,7 +179,9 @@ test('lobby: every rated lobby threads the rated flag into the room it creates',
 // forwards the flag fails here. Chinese checkers was the case until it got a
 // rating pool (#1232); it is now a rated lobby.
 test('lobby: a casual-only lobby never creates a rated room; Chinese checkers is rated', async () => {
-  const casualOnly = lobbyTenants().filter((registration) => !registration.lobby?.supportsRated);
+  const casualOnly = lobbyTenants().filter(
+    (registration) => !lobbyWhenEnabled(registration)?.supportsRated,
+  );
   assert.equal(
     casualOnly.some((registration) => registration.gameSpecId === 'chinese-checkers'),
     false,
@@ -344,8 +367,11 @@ test('friend rooms: lobbyOffersRated is the lobby capability, per spec', () => {
 });
 
 test('friend rooms: every variant whose lobby rates creates a rated friend room', async () => {
-  const rated = routingTenants().filter((registration) => registration.lobby?.supportsRated);
+  const rated = routingTenants().filter(
+    (registration) => lobbyWhenEnabled(registration)?.supportsRated,
+  );
   assert.ok(rated.length > 0, 'expected at least one rated lobby tenant');
+  assert.ok(rated.some((registration) => registration.gameSpecId === 'ffq-banqi'));
   await withRatedOn(async () => {
     for (const registration of rated) {
       await withTenantEnabled(registration, async () => {
@@ -384,7 +410,9 @@ test('friend rooms: every variant whose lobby rates creates a rated friend room'
 });
 
 test('friend rooms: rated needs a signed-in creator, a rated pace and a human opponent', async () => {
-  const rated = routingTenants().filter((registration) => registration.lobby?.supportsRated);
+  const rated = routingTenants().filter(
+    (registration) => lobbyWhenEnabled(registration)?.supportsRated,
+  );
   await withRatedOn(async () => {
     for (const registration of rated) {
       await withTenantEnabled(registration, async () => {
@@ -424,7 +452,9 @@ test('friend rooms: rated needs a signed-in creator, a rated pace and a human op
 });
 
 test('friend rooms: a variant whose lobby does not rate refuses a rated friend room', async () => {
-  const casualOnly = routingTenants().filter((registration) => !registration.lobby?.supportsRated);
+  const casualOnly = routingTenants().filter(
+    (registration) => !lobbyWhenEnabled(registration)?.supportsRated,
+  );
   await withRatedOn(async () => {
     for (const registration of casualOnly) {
       await withTenantEnabled(registration, async () => {
@@ -500,7 +530,9 @@ const EXCLUDED_TWO = {
 } as UserAccount;
 
 test('friend rooms: a stats-excluded creator gets a rated friend room on every rated variant', async () => {
-  const rated = routingTenants().filter((registration) => registration.lobby?.supportsRated);
+  const rated = routingTenants().filter(
+    (registration) => lobbyWhenEnabled(registration)?.supportsRated,
+  );
   assert.ok(
     rated.some((registration) => registration.gameSpecId === xiangqiMahjongTenant.gameSpecId),
     'xiangqi mahjong is a rated friend-room variant',
@@ -630,12 +662,15 @@ const RATED_LOBBY_TENANTS = [
   duckXiangqiTenant,
   jieqiTenant,
   banqiTenant,
+  // Rated 2026-12-12; also puts its masked deal under the snapshot test below.
+  ffqBanqiTenant,
   threeKingdomsBanqiTenant,
   jungleTenant,
   jungleFlipTenant,
   darkXiangqiTenant,
   xiangqiMahjongTenant,
   chineseCheckersTenant,
+  goTenant,
 ] as unknown as readonly AnyTenant[];
 
 function userSeatToken(color: string, userId: string): TenantSeatTokenState<string> {
@@ -656,7 +691,7 @@ function userSeatToken(color: string, userId: string): TenantSeatTokenState<stri
 test('lobby: a finished rated game between two accounts is summarised as rated', async () => {
   const covered = new Set(RATED_LOBBY_TENANTS.map((tenant) => tenant.gameSpecId));
   const missing = lobbyTenants()
-    .filter((registration) => registration.lobby?.supportsRated)
+    .filter((registration) => lobbyWhenEnabled(registration)?.supportsRated)
     .map((registration) => registration.gameSpecId)
     .filter((gameSpecId) => !covered.has(gameSpecId));
   assert.deepEqual(missing, [], `add these tenants to RATED_LOBBY_TENANTS: ${missing.join(', ')}`);

@@ -180,7 +180,7 @@ export function ffqBanqiLiveWatchPayloadFor(
       plyCount: timeline.filter((entry) => entry.type === 'move-played').length,
       startedAt: new Date(room.events[0]!.at).toISOString(),
       endedAt: null,
-      rated: false,
+      rated: projection.rated === true,
       visibility: 'public',
       initialMs: projection.timeControl?.initialMs ?? null,
       incrementMs: projection.timeControl?.incrementMs ?? null,

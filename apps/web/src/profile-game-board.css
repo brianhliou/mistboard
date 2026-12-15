@@ -1,0 +1,25 @@
+/* A finished game's last board in a profile list (profile-game-board.ts). It
+   fills its container; the container sets the width. The class is doubled so
+   this wins over the old fixed-width thumbnail rules in account-profile.css
+   whatever order the two sheets load in. */
+.profile-game-board.profile-game-board {
+  display: block;
+  width: 100%;
+  /* The row's link lies under the board, so a click goes through to it. */
+  pointer-events: none;
+}
+
+.profile-game-board.profile-game-board > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Most boards round themselves by this much; gomoku and mahjong do not. */
+  border-radius: 1.9%;
+  /* The room boards' card lift smears into a halo at this size. */
+  filter: none;
+}
+
+/* Below reading size here, whatever the reader's coordinates setting. */
+.profile-game-board .gomoku-coordinate {
+  display: none;
+}

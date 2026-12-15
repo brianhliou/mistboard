@@ -37,12 +37,15 @@ describe('article instrumentation', () => {
   // test used to read lost all fifteen of its steppers on 2026-11-13.
   // Explicit timeout: mountPendingWidgets mounts EVERY widget on the page, and
   // a page with many boards measured 8.5s to 17s, straddling the 15s default.
-  it('reports a board embed once, on first interaction, not per move', { timeout: 60_000 }, () => {
+  it('reports a board embed once, on first interaction, not per move', {
+    timeout: 60_000,
+  }, async () => {
     const events = recorder();
     const page = buildArticlePage('puzzles-with-more-than-one-solution');
     document.body.append(page);
     const controllers = mountPendingWidgets(page);
     try {
+      await Promise.all(controllers.map((controller) => controller.ready));
       const next = page.querySelector<HTMLButtonElement>('.xq-replay .stepper-button-next');
       expect(next).not.toBeNull();
       // Scrolling past an embed must not look like reading it.

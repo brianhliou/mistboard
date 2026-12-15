@@ -11,7 +11,9 @@
 // Only the `international` piece set has crossed art;
 // the rest ignore the flag, which is why passing it is always safe.
 
-import { fortressXiangqiCrossedRiver, hasCrossedRiver, type XiangqiColor } from '@mistboard/game';
+import type { XiangqiColor } from '@mistboard/game';
+import { fortressXiangqiCrossedRiver } from '@mistboard/game/variants-fortress-xiangqi';
+import { hasCrossedRiver } from '@mistboard/game/variants-xiangqi';
 
 /**
  * `rank` is the 1-10 board rank (red's back rank is 1), matching coordOf().

@@ -28,7 +28,11 @@ import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
+import { sendHtml } from './html-response.js';
+import { SITEMAP_SLICE_MS, serialQueue, sliceYielder } from './loop-yield.js';
+import { observeBackgroundJob } from './obs.js';
 import { broadcastPageMeta } from './og-broadcast.js';
+import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import {
   type TenantGameCardStore,
   type TenantGamePageMeta,
@@ -38,6 +42,7 @@ import {
 import { articleOgImageUrl, GAME_OG_IMAGE_VERSION, STUDY_OG_IMAGE_VERSION } from './og-image.js';
 import {
   isPositionOgVariant,
+  PAGELESS_POSITION_VARIANTS,
   POSITION_OG_IMAGE_VERSION,
   type PositionOgVariant,
   positionOgVariantLabel,
@@ -112,6 +117,9 @@ type SpaRouteMeta = {
    *  /analysis/xiangqi). Only on routes outside a locale group, which name
    *  themselves. */
   canonicalPath?: string;
+  /** Path + query of the route's own share card (no host). Omit to keep the
+   *  site card from index.html. */
+  imagePath?: string;
 };
 
 const XIANGQI_ANALYSIS_EN = {
@@ -547,11 +555,31 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
       'Every xiangqi (Chinese chess) and variant game in progress on Mistboard right now: live games with clocks, and correspondence games waiting on a move.',
   },
   // The house correspondence offer (#1058). The page stays noindex; this head
-  // is what a shared link previews instead of the site's default card.
+  // and its own card (#1357, og-correspondence.ts) are what a shared link
+  // previews instead of the site's default card.
   '/correspondence': {
     title: 'Play Brian H. Liou by Correspondence | Mistboard',
     description:
-      'Play a casual correspondence game against Brian H. Liou at 2 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
+      'Play a casual correspondence game against Brian H. Liou at 3 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    localeGroup: '/correspondence',
+  },
+  // #1359: the same page in Chinese; noindex like the English one.
+  '/zh-hans/correspondence': {
+    title: '与 Brian H. Liou 下通信对局 | Mistboard',
+    description:
+      '与 Brian H. Liou 下一盘休闲通信对局，每步 3 天：象棋或其变体。他是真人，不是机器人。选择游戏和执子方，对局立即开始。',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    htmlLang: 'zh-Hans',
+    localeGroup: '/correspondence',
+  },
+  '/zh-hant/correspondence': {
+    title: '與 Brian H. Liou 下通信對局 | Mistboard',
+    description:
+      '與 Brian H. Liou 下一盤休閒通信對局，每步 3 天：象棋或其變體。他是真人，不是機器人。選擇遊戲和執子方，對局立即開始。',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
+    htmlLang: 'zh-Hant',
+    localeGroup: '/correspondence',
   },
   '/games/search': {
     // Unfiltered, this route lists the most recently finished games across
@@ -709,7 +737,7 @@ export function positionRouteMeta(pathname: string, search: string): RoutePageMe
   const slug = match[3] ?? 'xiangqi';
   // Unknown slugs get the plain shell (the client 404s them); never another
   // variant's meta.
-  if (!isPositionOgVariant(slug)) return null;
+  if (!isPositionOgVariant(slug) || PAGELESS_POSITION_VARIANTS.has(slug)) return null;
   // A locale prefix is a route only on a spelled-out board with a zh entry.
   if (localePrefix && (!match[3] || !SPA_ROUTE_META[pathname])) return null;
   const copy = positionPageCopy(surface, slug, localePrefix);
@@ -1322,9 +1350,7 @@ export async function serveSpaShellWithRoutePreloads(params: {
       title: routeMeta.title,
       description: routeMeta.description,
       url: `${params.publicHost}${positionMeta?.urlPath ?? params.pathname}`,
-      imageUrl: positionMeta?.imagePath
-        ? `${params.publicHost}${positionMeta.imagePath}`
-        : undefined,
+      imageUrl: routeMeta.imagePath ? `${params.publicHost}${routeMeta.imagePath}` : undefined,
     });
   }
   const dataBody = await dataRouteBody(
@@ -1416,15 +1442,16 @@ export async function serveSpaShellWithRoutePreloads(params: {
     STATIC_ROUTE_BODIES[params.pathname.replace(/\/+$/, '') || '/'] ??
     (await (params.routeBody ?? botsDirectoryBody)(params.pathname).catch(() => null));
   if (body) html = html.replace('<div id="app"></div>', crawlerCopyRoot(body));
-  params.response.writeHead(200, {
-    'content-type': 'text/html; charset=utf-8',
-    ...(nofollow
+  await sendHtml(
+    params.response,
+    200,
+    html,
+    nofollow
       ? { 'x-robots-tag': 'noindex, nofollow' }
       : noindex
         ? { 'x-robots-tag': 'noindex, follow' }
-        : {}),
-  });
-  params.response.end(html);
+        : {},
+  );
   return true;
 }
 
@@ -1465,8 +1492,7 @@ export async function serveGamePage(params: {
   });
   if (preloadLinks) html = html.replace('</head>', `${preloadLinks}</head>`);
 
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // /study/:id — a public study gets its own title/description (the study name is
@@ -1609,8 +1635,7 @@ export async function serveStudyPage(params: {
   });
   if (preloadLinks) html = html.replace('</head>', `${preloadLinks}</head>`);
 
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // Serves the SPA shell with a 404 status for an unknown page navigation, so the
@@ -1630,8 +1655,7 @@ export async function serveNotFoundShell(params: {
     html.replace(/<title>[^<]*<\/title>/, '<title>Page not found · Mistboard</title>'),
     'noindex, follow',
   );
-  params.response.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 404, html);
 }
 
 // 410 for a page that existed and is not coming back (a retired variant's
@@ -1647,8 +1671,7 @@ export async function serveGoneShell(params: {
     html.replace(/<title>[^<]*<\/title>/, '<title>Page retired · Mistboard</title>'),
     'noindex, nofollow',
   );
-  params.response.writeHead(410, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 410, html);
 }
 
 function gamePageParticipantName(game: persistence.GameRecord, color: Color): string {
@@ -1702,8 +1725,7 @@ export async function servePrerenderedPage(params: {
       (_match, root, end) => `${root}<div class="crawler-copy">${practice}</div>${end}`,
     );
   }
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // The sitemap is an index of sections rather than one list, so Search
@@ -1777,7 +1799,9 @@ async function listEveryPublicStudy(): Promise<persistence.PublicStudySummary[]>
 // told a crawler the alternates existed and then never pointed at them.
 async function studySitemapEntries(): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   for (const summary of await listEveryPublicStudy()) {
+    await yieldSlice();
     const study = await persistence.getStudyById(summary.id);
     if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) continue;
     const basePath = `/study/${encodeURIComponent(study.id)}`;
@@ -1874,6 +1898,13 @@ function sectionLoader(
   }
 }
 
+// Section rebuilds take turns. Each is half an hour fresh, so after a boot they
+// all fall stale together, and on prod (2026-12-13, #1379) four ran at once.
+// Every loader hands the loop back after a slice, but four yielding together
+// resume in the same loop turn and run their slices back to back; one at a
+// time keeps a turn to one slice of sitemap work.
+const oneSectionAtATime = serialQueue();
+
 /** One section's stale-while-revalidate cache. serveSitemap keeps one per
  *  section and staticDir; tests pass their own loader and clock. */
 export function sitemapSectionCache(
@@ -1881,7 +1912,11 @@ export function sitemapSectionCache(
   staticDir: string,
   opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
 ): () => Promise<SitemapEntry[]> {
-  return staleWhileRevalidate(opts.load ?? sectionLoader(section, staticDir), {
+  const load = opts.load ?? sectionLoader(section, staticDir);
+  // A refresh outlives the request that found the copy stale (#1379).
+  const refresh = () =>
+    oneSectionAtATime(() => observeBackgroundJob('sitemap_section_refresh', load));
+  return staleWhileRevalidate(refresh, {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,
     ...(opts.now ? { now: opts.now } : {}),
@@ -1924,9 +1959,11 @@ export function warmSitemaps(
   const started = new Promise<void>((resolve) => {
     start = resolve;
   });
-  const done = started.then(async () => {
-    for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
-  });
+  const done = started.then(() =>
+    observeBackgroundJob('sitemap_warmup', async () => {
+      for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
+    }),
+  );
   const timer = setTimeout(start, opts.delayMs ?? 10_000);
   timer.unref();
   return { timer, done };
@@ -1936,7 +1973,9 @@ export function warmSitemaps(
 async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> {
   if (!persistence.isInitialized()) return [];
   const entries: SitemapEntry[] = [];
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   for (const entry of playerSitemapEntries(await cachedPlayers())) {
+    await yieldSlice();
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await livePlayerPage(entry.path, staticDir);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
@@ -1953,7 +1992,9 @@ async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> 
 async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
   if (!persistence.isInitialized()) return [];
   const entries: SitemapEntry[] = [];
+  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
   for (const entry of broadcastSitemapEntries(await listBroadcastRoundDates())) {
+    await yieldSlice();
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await liveBroadcastPage(entry.path);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
@@ -2069,8 +2110,7 @@ export async function serveArticlePage(params: {
       : [params.staticDir, canonicalBase, `${params.slug}.html`];
     const prerendered = await fs.readFile(resolve(...segments), 'utf-8').catch(() => null);
     if (prerendered !== null) {
-      params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      params.response.end(prerendered);
+      await sendHtml(params.response, 200, prerendered);
       return;
     }
 
@@ -2110,8 +2150,7 @@ export async function serveArticlePage(params: {
       html = setRobotsMeta(html, 'noindex, follow');
     }
   }
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 // Preserve the baked index and all its styles when a schedule advances. The
@@ -2197,8 +2236,9 @@ export async function serveArticlesIndexPage(params: {
       .readFile(resolve(params.staticDir, bakedFile), 'utf-8')
       .catch(() => null);
     if (prerendered !== null) {
-      params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      params.response.end(
+      await sendHtml(
+        params.response,
+        200,
         await supplementArticleIndex(
           prerendered,
           params.staticDir,
@@ -2224,8 +2264,9 @@ export async function serveArticlesIndexPage(params: {
       params.view === 'community' ? '/community' : ''
     }`,
   });
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(
+  await sendHtml(
+    params.response,
+    200,
     await supplementArticleIndex(html, params.staticDir, 'article', langKey, params.view),
   );
 }
@@ -2249,8 +2290,7 @@ export async function serveContentLanguageIndexPage(params: {
     .readFile(resolve(params.staticDir, `blog/${params.slug}.html`), 'utf-8')
     .catch(() => null);
   if (prerendered !== null) {
-    params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    params.response.end(prerendered);
+    await sendHtml(params.response, 200, prerendered);
     return;
   }
   const url = `${params.publicHost}/blog/${params.slug}`;
@@ -2258,8 +2298,7 @@ export async function serveContentLanguageIndexPage(params: {
   html = html.replace('<html lang="en">', `<html lang="${meta.htmlLang}">`);
   html = injectPageMeta(html, { title: meta.title, description: meta.description, url });
   html = html.replace('</head>', `<link rel="canonical" href="${url}"></head>`);
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(html);
+  await sendHtml(params.response, 200, html);
 }
 
 export async function serveRulesIndexPage(params: {
@@ -2281,8 +2320,9 @@ export async function serveRulesIndexPage(params: {
       .readFile(resolve(params.staticDir, bakedFile), 'utf-8')
       .catch(() => null);
     if (prerendered !== null) {
-      params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      params.response.end(
+      await sendHtml(
+        params.response,
+        200,
         await supplementArticleIndex(prerendered, params.staticDir, 'rules', langKey),
       );
       return;
@@ -2307,8 +2347,11 @@ export async function serveRulesIndexPage(params: {
     '</head>',
     `<link rel="canonical" href="${url}">${localeAlternateLinks(params.publicHost, '/rules')}</head>`,
   );
-  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  params.response.end(await supplementArticleIndex(html, params.staticDir, 'rules', langKey));
+  await sendHtml(
+    params.response,
+    200,
+    await supplementArticleIndex(html, params.staticDir, 'rules', langKey),
+  );
 }
 
 function escapeHtml(str: string): string {

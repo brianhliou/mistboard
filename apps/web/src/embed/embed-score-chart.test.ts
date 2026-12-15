@@ -4,7 +4,8 @@ import {
   createInitialJungleFlipState,
   jungleFlipStateToDealtFen,
 } from '@mistboard/game';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as localeModule from '../i18n/locale.js';
 import { createEmbedScoreChart, type EmbedScoreSeries } from './embed-score-chart.js';
 import { studyScoreSeatColors } from './embed-score-seat-colors.js';
 
@@ -73,6 +74,18 @@ describe('study score chart seat advantage', () => {
       'var(--eval-compare-b, #d9822b)',
     ]);
     expect(el.textContent).toContain('Win chance for Red');
+  });
+
+  it('names the side in the reader’s language, with no English around it', () => {
+    const locale = vi.spyOn(localeModule, 'currentLocale').mockReturnValue('zh-Hans');
+    try {
+      const { el } = createEmbedScoreChart(data, { variant: 'xiangqi', onJump: () => {} });
+      const legend = el.querySelector('.embed-score-chart__legend')?.textContent;
+      expect(legend).toContain('红方胜率');
+      expect(legend).not.toContain('Win chance');
+    } finally {
+      locale.mockRestore();
+    }
   });
 
   it('resolves chess to White/Black and preserves that pairing for a Black perspective', () => {

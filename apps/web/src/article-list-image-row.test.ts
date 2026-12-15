@@ -58,6 +58,17 @@ describe('image-row block', () => {
     ]);
     expect(cells[1]!.querySelectorAll('img')).toHaveLength(1);
     expect((cells[1] as HTMLElement).style.maxWidth).toBe('200px');
+    expect((cells[1] as HTMLElement).style.flexBasis).toBe('');
+  });
+
+  it('gives a wide screenshot a basis that stacks it on a phone', () => {
+    const figure = renderBlock({
+      kind: 'image-row',
+      items: [{ src: '/wide.png', alt: 'Wide', width: 395 }],
+    });
+    const cell = figure.querySelector('.article-image-row-item') as HTMLElement;
+    expect(cell.style.maxWidth).toBe('395px');
+    expect(cell.style.flexBasis).toBe('300px');
   });
 
   it('counts list items and image alts as prose', () => {

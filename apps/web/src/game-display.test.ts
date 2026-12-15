@@ -51,6 +51,27 @@ describe('Gomoku display name', () => {
   });
 });
 
+// Go 9x9 (#1231) is admin-only, but its admin surfaces (setup, room title,
+// review, card) read the catalog name, so zh admins see 围棋 / 圍棋.
+describe('Go display name', () => {
+  it.each([
+    ['/en/watch', 'Go'],
+    ['/zh-hans/watch', '围棋'],
+    ['/zh-hant/watch', '圍棋'],
+  ])('localizes the variant name at %s', async (path, label) => {
+    await ensureLocaleCatalog('zh-Hans');
+    await ensureLocaleCatalog('zh-Hant');
+    const previousPath = window.location.pathname;
+    window.history.pushState(null, '', path);
+    try {
+      expect(variantNameKeyForSpecId('go')).toBe('variant.go.name');
+      expect(variantDisplayLabel('go')).toBe(label);
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+});
+
 // Unlaunched (#1232), but its rooms and records name it in all three scripts.
 describe('Chinese checkers display name', () => {
   it.each([
@@ -95,14 +116,24 @@ describe('gameOutcome for Chinese checkers', () => {
 // and rendered the literal seat word instead. Every "X vs Y" surface now goes
 // through matchupSeats/matchupLabel.
 describe('matchupSeats', () => {
-  it('puts Gomoku Black first, with or without persisted participants', () => {
-    expect(matchupSeats(game('gomoku'))).toEqual(['black', 'white']);
+  it.each(['gomoku', 'go'])('puts %s Black first, with or without persisted participants', (id) => {
+    expect(matchupSeats(game(id))).toEqual(['black', 'white']);
     const seats = [participant('white', 'alice'), participant('black', 'bob')];
-    expect(matchupSeats(game('gomoku', seats))).toEqual(['black', 'white']);
-    expect(matchupLabel(game('gomoku', seats))).toBe('bob vs alice');
-    expect(matchupLabel(game('gomoku'))).toBe('Black vs White');
-    expect(firstMoverColorName('gomoku')).toBe('Black');
-    expect(secondMoverColorName('gomoku')).toBe('White');
+    expect(matchupSeats(game(id, seats))).toEqual(['black', 'white']);
+    expect(matchupLabel(game(id, seats))).toBe('bob vs alice');
+    expect(matchupLabel(game(id))).toBe('Black vs White');
+    expect(firstMoverColorName(id)).toBe('Black');
+    expect(secondMoverColorName(id)).toBe('White');
+    expect(
+      liveMatchupNames(
+        [
+          { color: 'white', name: 'alice' },
+          { color: 'black', name: 'bob' },
+        ],
+        'Guest',
+        id,
+      ),
+    ).toEqual({ first: 'bob', second: 'alice' });
   });
 
   it('resolves xiangqi to red vs black from the spec family', () => {
@@ -132,11 +163,11 @@ describe('matchupLabel', () => {
     expect(
       matchupLabel(
         game(XIANGQI_SPEC_ID, [
-          participant('red', 'brianhliou-dev'),
+          participant('red', 'brianhliou'),
           participant('black', 'PikaJieqi - Strong'),
         ]),
       ),
-    ).toBe('brianhliou-dev vs PikaJieqi - Strong');
+    ).toBe('brianhliou vs PikaJieqi - Strong');
   });
 
   it('falls back to red/black seat words for xiangqi rows with no name data', () => {
@@ -401,6 +432,8 @@ describe('correspondence side names', () => {
       'dark-xiangqi': 'Red/Black',
       jungle: 'Red/Blue',
       'jungle-flip': 'First/Second',
+      'chinese-checkers': 'Red/Blue',
+      go: 'Black/White',
       gomoku: 'Black/White',
       'three-kingdoms-banqi': 'First/Second',
     });
@@ -415,10 +448,11 @@ describe('correspondence side names', () => {
     expect(firstMoverColorName('no-such-spec')).toBe('White');
   });
 
-  // Chinese checkers (#1232) is restricted correspondence while hidden: its
-  // inbox and seek rows name its own marbles, red moving first.
+  // Chinese checkers (#1232) is launched correspondence: its inbox and seek
+  // rows name its own marbles, red moving first.
   it('names Chinese checkers Red and Blue', () => {
-    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).not.toContain(CHINESE_CHECKERS_SPEC_ID);
     expect(
       `${firstMoverColorName(CHINESE_CHECKERS_SPEC_ID)}/${secondMoverColorName(CHINESE_CHECKERS_SPEC_ID)}`,
     ).toBe('Red/Blue');

@@ -20,14 +20,15 @@ import {
 const side = (text: string) => parseMatchSide(text, chineseCheckersEngines);
 
 test('a tiny fixed-seed mirror match tallies by seat, and repeats exactly', async () => {
-  // Seed 5 is one whose six level-1 games split 4-2; the level table and the
+  // Seed 5 is one whose six level-1 games split 2-4; the level table and the
   // bot's search decide that, so a change to either may need another seed (7
   // went 3-3 after a level 1 change, 3 after the move 50 rule, 540466244, and
-  // 12 went 5-1 once the bot steers its last pieces out of its corner).
+  // 12 went 5-1 once the bot steers its last pieces out of its corner; seed 5
+  // went from 4-2 to 2-4 once it guards its last piece outside the target).
   const options = { red: side('1'), blue: side('1'), games: 6, seed: 5, noSolo: true } as const;
   const records = await runFirstMoveMatch(options);
   const tally = tallyBySeat(records);
-  assert.deepEqual(tally, { red: 4, blue: 2, draws: 0 });
+  assert.deepEqual(tally, { red: 2, blue: 4, draws: 0 });
   assert.equal(checkTally(records, tally), null);
   const again = await runFirstMoveMatch(options);
   assert.deepEqual(
@@ -37,7 +38,7 @@ test('a tiny fixed-seed mirror match tallies by seat, and repeats exactly', asyn
   // The planted check: the same counts with the seats swapped must fail.
   assert.notEqual(tally.red, tally.blue, 'the fixture needs unequal seats to catch a swap');
   const swapped = { red: tally.blue, blue: tally.red, draws: tally.draws };
-  assert.match(checkTally(records, swapped) ?? '', /^red: tally 2, records 4$/);
+  assert.match(checkTally(records, swapped) ?? '', /^red: tally 4, records 2$/);
 });
 
 test('the stronger side wins from either seat, and the tally follows the seat', async () => {

@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
+import { LOGGED_OUT_HOME_CACHE_CONTROL } from './home-edge-cache.js';
+import { logger } from './obs.js';
 import {
   createHttpRequestHandler,
   isHashedBuildAssetPath,
@@ -102,6 +104,19 @@ test('malformed request targets return 400 and leave the HTTP server healthy', a
   });
 });
 
+// The /correspondence card (#1357) needs no database: it answers with the
+// card from the built web bundle, and with the site card when the bundle has
+// no host photo, never an error.
+test('/og/correspondence.png answers without persistence', async () => {
+  const webPublic = resolve(import.meta.dirname, '../../web/public');
+  await withRequestHandler({ staticDir: webPublic }, async (send) => {
+    assert.equal(await send('/og/correspondence.png'), 200);
+  });
+  await withRequestHandler({}, async (send) => {
+    assert.equal(await send('/og/correspondence.png'), 302);
+  });
+});
+
 test('request boundary contains synchronous and deferred dispatch decoding failures', async () => {
   await withRequestHandler(
     {
@@ -122,7 +137,7 @@ test('request boundary contains synchronous and deferred dispatch decoding failu
 });
 
 test('request boundary contains unexpected synchronous failures', async (t) => {
-  const errors = t.mock.method(console, 'error', () => {});
+  const errors = t.mock.method(logger, 'error', () => {});
   await withRequestHandler(
     {
       drainController: {
@@ -604,7 +619,11 @@ test('homepage prerender survives a missing build manifest (socketless)', async 
       });
       assert.equal(result.status, path === '/' ? 200 : 404, `${withManifest}: ${path}`);
       if (path === '/') assert.equal(result.body, expected);
-      assert.equal(headers.has('cache-control'), false);
+      // Only the logged-out home is edge-cacheable (#1336); a 404 never is.
+      assert.equal(
+        headers.get('cache-control'),
+        path === '/' ? LOGGED_OUT_HOME_CACHE_CONTROL : undefined,
+      );
     }
   }
 });
@@ -637,9 +656,10 @@ test('hashed build assets are served immutable; HTML and missing chunks are not'
     assert.equal(missing.headers.get('cache-control'), null);
     await missing.text();
 
+    // The home is held at the edge for minutes (#1336), never pinned for a year.
     const page = await fetch(`${base}/`, { headers: { accept: 'text/html' } });
     assert.equal(page.status, 200);
-    assert.equal(page.headers.get('cache-control'), null);
+    assert.equal(page.headers.get('cache-control'), LOGGED_OUT_HOME_CACHE_CONTROL);
     await page.text();
   } finally {
     await new Promise<void>((done) => server.close(() => done()));

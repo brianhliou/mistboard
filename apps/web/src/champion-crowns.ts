@@ -6,7 +6,7 @@ import './champion-crowns.css';
 /** Web mirror of the public server Champion, without account identifiers. */
 export type Championship = {
   readonly variant: RatingVariant;
-  readonly timeClass: 'bullet' | 'blitz' | 'rapid' | 'correspondence';
+  readonly timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
 };
 
 export const CHAMPION_CROWN_IMAGE = '/champion-crown.png';
@@ -31,12 +31,15 @@ export const RATING_VARIANT_LABEL_KEY: Record<RatingVariant, I18nKey> = {
   gomoku: 'variant.gomoku.name',
   // Private while its spec is hidden (#1232): no champion is computed for it.
   chinese_checkers: 'variant.chineseCheckers.name',
+  go: 'variant.go.name',
+  ffq_banqi: 'variant.ffqBanqi.name',
 };
 
 const PACE_LABEL_KEY: Record<Championship['timeClass'], I18nKey> = {
   bullet: 'live.timeClassBullet',
   blitz: 'live.timeClassBlitz',
   rapid: 'live.timeClassRapid',
+  classical: 'live.timeClassClassical',
   correspondence: 'setup.correspondence',
 };
 

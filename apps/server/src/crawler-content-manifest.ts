@@ -83,6 +83,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/titles',
   },
   {
+    routeId: '/reports',
+    path: '/reports',
+  },
+  {
     routeId: '/practice/position',
     path: '/practice/position',
   },
@@ -135,6 +139,14 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/correspondence',
   },
   {
+    routeId: '/zh-hans/correspondence',
+    path: '/zh-hans/correspondence',
+  },
+  {
+    routeId: '/zh-hant/correspondence',
+    path: '/zh-hant/correspondence',
+  },
+  {
     routeId: '/challenge/*',
     path: '/challenge/crawler',
   },
@@ -145,6 +157,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
   {
     routeId: '/verify-title',
     path: '/verify-title',
+  },
+  {
+    routeId: '/report',
+    path: '/report',
   },
   {
     routeId: '/player/rating-stats',
@@ -209,6 +225,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
   {
     routeId: '/gomoku/game/*',
     path: '/gomoku/game/crawler',
+  },
+  {
+    routeId: '/go/game/*',
+    path: '/go/game/crawler',
   },
   {
     routeId: '/chinese-checkers/game/*',
@@ -565,7 +585,9 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/videos',
     path: '/videos',
-    minChars: 4334,
+    // Lowered 2026-12-13 with the shelf redesign: the All view shows four
+    // videos a section (29 links, about 3,350 chars) where the old rows showed 68.
+    minChars: 3000,
     phrase:
       'Curated xiangqi (Chinese chess) videos in English and Chinese: rules, openings, tactics, endgames, and commented games.',
     phraseKey: 'videos.intro',
@@ -574,7 +596,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 7226,
+    baselineChars: 3347,
   },
   {
     routeId: '/zh-hans/videos',
@@ -1927,6 +1949,8 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
     'jieqi',
     'banqi',
     'ffq-banqi',
+    'chinese-checkers',
+    'go',
     'gomoku',
   ]);
   const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
@@ -1947,7 +1971,8 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
         // Measured 2026-12-02: the prerender holds only the heading, board
         // picker and editor link. The English pages reach the floor on their
         // own (150-168 weighted chars) except the three with the shortest
-        // names and Fanfanqi (127, no editor link); the zh pages stay at 78-100. The audit follows each page's
+        // names, Fanfanqi (127) and Chinese Checkers (135,
+        // 2026-12-08); the zh pages stay at 78-100. The audit follows each page's
         // hreflang alternates one hop, so a passing English page still fails
         // through its zh pages: its gap says so, and the web prerender test
         // allows a gap on a passing page only when it names the alternates.

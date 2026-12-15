@@ -1,13 +1,13 @@
 // Chinese checkers on TV (#1232): the registration names its channel, the live
-// payload is a spectator's whole board, and nothing is listed until the spec is
-// public with the flag on. Flag off: no channel, no candidate, no payload. Flag
-// on with the spec hidden (today): the same, for a logged-out visitor and for
-// the API reference. The public case flips the spec in memory only, to prove
-// the fixture would be listed after a launch, as the Gomoku test does.
+// payload is a spectator's whole board, and a live game is listed with the spec
+// public (launched) and the flag on. Flag off, the kill switch: no channel, no
+// candidate, no payload. The hidden case flips the spec in memory only, to
+// prove the pre-launch gate still drops the same room.
 //
-// Planted failure: the public, enabled case must list the same room, so a gate
-// that drops every Chinese checkers row (or a fixture that is never eligible)
-// fails here rather than passing the hidden checks vacuously.
+// Planted failure: the public, enabled case must list the same room the other
+// cases drop, so a gate that drops every Chinese checkers row (or a fixture
+// that is never eligible) fails here rather than passing the absent checks
+// vacuously.
 
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
@@ -146,7 +146,7 @@ test('chinese checkers watch: the registration names its channel and family', ()
 test('chinese checkers watch: listed only when the flag is on and the spec public', () => {
   const now = 1_800_000_000_000;
   chineseCheckersRooms.set(ROOM_ID, liveRoom(now - 1_000));
-  assert.equal(spec.publicSurface, 'hidden');
+  assert.equal(spec.publicSurface, 'casual', 'launched');
   const absent = {
     channel: null,
     railed: false,
@@ -160,8 +160,8 @@ test('chinese checkers watch: listed only when the flag is on and the spec publi
       setFlag(enabled);
       const seen = listings(now);
       if (surface === 'casual' && enabled) {
-        // Planted: the same room is listed after a launch, so the hidden rows
-        // above are not passing on an ineligible fixture.
+        // Launched: the same room is listed, so the absent rows are not
+        // passing on an ineligible fixture.
         assert.equal(seen.channel?.family, 'chinese-checkers');
         assert.deepEqual(seen.channel?.legacyVariants, ['chinese-checkers']);
         assert.equal(seen.railed, true);
@@ -185,17 +185,18 @@ test('chinese checkers watch: the live payload refuses with the flag off', async
   assert.equal(await liveWatchPayloadForFeatured(featured), null);
 });
 
-test('chinese checkers watch: the featured path serves nothing while the spec is hidden', async () => {
+test('chinese checkers watch: the featured path serves the launched game', async () => {
   chineseCheckersRooms.set(ROOM_ID, liveRoom(Date.now()));
   setFlag(true);
-  assert.equal(spec.publicSurface, 'hidden');
-  assert.equal(await liveWatchPayloadForFeatured(featured), null);
-  // Planted: the same room is served once public, so the null above is the gate.
-  spec.publicSurface = 'casual';
+  assert.equal(spec.publicSurface, 'casual');
   const served = (await liveWatchPayloadForFeatured(featured)) as {
     game?: { roomId?: string };
   } | null;
   assert.equal(served?.game?.roomId, ROOM_ID);
+  // Planted: the same room serves nothing with the spec hidden, so the payload
+  // above is the launch, not a gate that never closes.
+  spec.publicSurface = 'hidden';
+  assert.equal(await liveWatchPayloadForFeatured(featured), null);
 });
 
 test('chinese checkers watch: the live payload is the whole board, as a spectator sees it', async () => {

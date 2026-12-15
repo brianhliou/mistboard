@@ -318,6 +318,7 @@ export const xiangqiArticle: Article = {
         playHref: '/?play=lobby&gameSpecId=xiangqi',
         secondary: [
           { label: 'Play vs computer', href: '/?play=computer&gameSpecId=xiangqi', emphasis: 'secondary' },
+          { label: 'Guide to playing online', href: '/blog/xiangqi-online', emphasis: 'secondary' },
         ],
       }),
     ],

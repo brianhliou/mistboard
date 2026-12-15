@@ -20,6 +20,8 @@ import {
   isAbortReason,
   isRetiredGameSpec,
   isRoomPairing,
+  lagCreditForMove,
+  lagQuotaAfterCredit,
   maybeGameSpecForId,
 } from '@mistboard/game';
 import { countDeployGatingRooms, resumablePveRoomPredicate } from '../deploy-gate.js';
@@ -115,19 +117,45 @@ export function nextTenantClockForMove<C extends string>(
   // The tenant's clockOwner answer for the state after the move; undefined
   // for a tenant without the hook, which keeps the turn-driven path below.
   nextOwner?: C | null,
+  // The tenant's clockInterlude answer for the states before and after the move.
+  interlude: { before: boolean; after: boolean } = { before: false, after: false },
+  // The tenant's clockRunsFrom answer: when that owner's clock starts. Never
+  // before `at`; absent means at once.
+  ownerRunsFrom?: number,
+  // The move event's lagCreditMs (#1411). Undefined charges exactly as before.
+  lagCreditMs?: number,
 ): TenantClockState<C> | undefined {
   if (!clock) return clock;
+  // Re-clamped against the cap, the quota and the elapsed time, so replaying a
+  // stored credit gives back the same value and a forged one gains no more.
+  const credit =
+    lagCreditMs === undefined
+      ? undefined
+      : lagCreditForMove(clock, movedColor, at, lagCreditMs, policy);
+  const charged = credit === undefined ? clock : withLagQuotaAfterCredit(clock, movedColor, credit);
+  // The mover is charged up to `at - credit`; credit never exceeds the elapsed
+  // time, so that is never before runningSince.
+  const chargedAt = at - (credit ?? 0);
   if (nextOwner !== undefined) {
-    return nextOwnerDrivenClock(
+    const next = nextOwnerDrivenClock(
       tenant,
-      clock,
+      charged,
       at,
       movedColor,
       prevMoveNumber,
       nextStatus,
       policy,
       nextOwner,
+      !interlude.before,
+      Math.max(at, ownerRunsFrom ?? at),
+      chargedAt,
     );
+    if (interlude.after) {
+      return interlude.before ? next : { ...next, heldMs: next.remainingMs };
+    }
+    if (!interlude.before) return next;
+    const { heldMs, ...rest } = next;
+    return heldMs && nextStatus.type === 'playing' ? { ...rest, remainingMs: heldMs } : rest;
   }
   if (clock.activeColor === null && clock.runningSince === null) {
     const remainingMs = {
@@ -152,7 +180,7 @@ export function nextTenantClockForMove<C extends string>(
     return { ...clock, remainingMs };
   }
   if (clock.activeColor !== movedColor || clock.runningSince === null) return clock;
-  const remaining = Math.max(0, tenantClockRemainingMs(clock, movedColor, at));
+  const remaining = Math.max(0, tenantClockRemainingMs(clock, movedColor, chargedAt));
   const nextActiveColor = nextStatus.type === 'playing' ? nextStatus.turn : null;
   // A game-ending move keeps the spent value under both policies; the
   // days-per-move reset only matters when the mover will move again.
@@ -163,7 +191,7 @@ export function nextTenantClockForMove<C extends string>(
         ? clock.initialMs
         : remaining + clock.incrementMs;
   return {
-    ...clock,
+    ...charged,
     activeColor: nextActiveColor,
     remainingMs: {
       ...clock.remainingMs,
@@ -182,6 +210,11 @@ export function nextTenantClockForMove<C extends string>(
  * armed, so the chrome does not fall back to its pre-game shape mid-hand. The
  * increment lands when the running seat's own move hands the clock on, so a
  * turn made of several actions (draw, then discard) earns it once.
+ *
+ * `runsFrom` (at or after `at`) is when a new owner starts paying: a
+ * `runningSince` in the future charges nothing until then (every
+ * remaining-time read clamps the elapsed time at zero), which is how a seat
+ * that cannot answer yet is kept off its own clock without a second event.
  */
 function nextOwnerDrivenClock<C extends string>(
   tenant: { colors: readonly C[]; armsClockOnFirstMove?: boolean },
@@ -192,9 +225,14 @@ function nextOwnerDrivenClock<C extends string>(
   nextStatus: TenantGameStatus<C>,
   policy: ClockPolicyKind,
   nextOwner: C | null,
+  earnsTime: boolean,
+  runsFrom: number,
+  // When the running seat stops paying: `at`, less any lag credit (#1411).
+  chargedAt: number = at,
 ): TenantClockState<C> {
   const playing = nextStatus.type === 'playing';
   const owner = playing ? nextOwner : null;
+  const ownerSince = owner === null ? at : runsFrom;
   if (clock.activeColor === null && clock.runningSince === null) {
     const remainingMs = {
       ...clock.remainingMs,
@@ -204,17 +242,20 @@ function nextOwnerDrivenClock<C extends string>(
       ? prevMoveNumber === 0
       : movedColor === lastSeat(tenant) && prevMoveNumber === 1;
     if (armsNow && playing) {
-      return { ...clock, activeColor: owner, remainingMs, runningSince: at };
+      return { ...clock, activeColor: owner, remainingMs, runningSince: ownerSince };
     }
     return { ...clock, remainingMs };
   }
   const remainingMs = { ...clock.remainingMs };
   const running = clock.activeColor;
   if (running !== null && clock.runningSince !== null) {
-    const spent = Math.max(0, tenantClockRemainingMs(clock, running, at));
+    const spent = Math.max(
+      0,
+      tenantClockRemainingMs(clock, running, running === movedColor ? chargedAt : at),
+    );
     const handsOn = running === movedColor && owner !== running;
     remainingMs[running] =
-      handsOn && playing
+      handsOn && playing && earnsTime
         ? policy === 'days-per-move'
           ? clock.initialMs
           : spent + clock.incrementMs
@@ -224,8 +265,16 @@ function nextOwnerDrivenClock<C extends string>(
     ...clock,
     activeColor: owner,
     remainingMs,
-    runningSince: playing ? at : null,
+    runningSince: playing ? ownerSince : null,
   };
+}
+
+function withLagQuotaAfterCredit<C extends string>(
+  clock: TenantClockState<C>,
+  movedColor: C,
+  credit: number,
+): TenantClockState<C> {
+  return { ...clock, lagQuotaMs: lagQuotaAfterCredit(clock, movedColor, credit) };
 }
 
 export function expireTenantClock<C extends string>(
@@ -549,7 +598,18 @@ export function replayTenantEvents<
             first.setup,
           )
         : initialTenantProjection(tenant, firstRoomId);
-    return events.reduce((projection, event) => applyTenantEvent(tenant, projection, event), seed);
+    return events.reduce((projection, event) => {
+      const next = applyTenantEvent(tenant, projection, event);
+      // Most kernels refuse an illegal move by returning the state they were
+      // given, so an old log would replay "successfully" with moves missing and
+      // never reach its end. The live path records legal moves only, so a stored
+      // move the kernel refuses means the rules changed under the game. (A
+      // projection handed back untouched is the stray double submit, not this.)
+      if (event.type === 'move-played' && next !== projection && next.state === projection.state) {
+        throw new Error(`stored move refused at move ${projection.state.moveNumber}`);
+      }
+      return next;
+    }, seed);
   });
 }
 
@@ -688,6 +748,16 @@ export function applyTenantEvent<
           nextState.status,
           clockPolicyKindFor(projection.timeControl),
           tenant.clockOwner ? tenant.clockOwner(nextState) : undefined,
+          tenant.clockInterlude
+            ? {
+                before: tenant.clockInterlude(projection.state),
+                after: tenant.clockInterlude(nextState),
+              }
+            : undefined,
+          tenant.clockOwner && tenant.clockRunsFrom
+            ? tenant.clockRunsFrom(nextState, event.at, projection.state)
+            : undefined,
+          event.lagCreditMs,
         ),
       state: nextState,
     };

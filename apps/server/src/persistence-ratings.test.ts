@@ -1,7 +1,10 @@
 import {
   CHINESE_CHECKERS_SPEC_ID,
   correspondenceTimeControl,
+  FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
+  GO_SPEC_ID,
+  isPublicGameSpec,
   ratingPoolForSpec,
 } from '@mistboard/game';
 import {
@@ -15,6 +18,7 @@ import {
   getUserGamesPage,
   getUserProfileByHandle,
   getUserRatingHistory,
+  queryGames,
   recordGameEnd,
   recordGameStart,
 } from './persistence.js';
@@ -64,6 +68,45 @@ test('Chinese checkers uses its own live pools and its own correspondence pool (
     bucketForGame({ variant: CHINESE_CHECKERS_SPEC_ID, ...correspondenceTimeControl(3) }),
     { variant: 'chinese_checkers', timeClass: 'correspondence' },
   );
+});
+
+test('Go uses its own live pools and its own correspondence pool (#1231)', () => {
+  for (const [initialMs, incrementMs, timeClass] of [
+    [60_000, 1_000, 'bullet'],
+    [180_000, 2_000, 'blitz'],
+    [300_000, 5_000, 'rapid'],
+    [600_000, 5_000, 'rapid'],
+  ] as const) {
+    assert.deepEqual(bucketForGame({ variant: GO_SPEC_ID, initialMs, incrementMs }), {
+      variant: 'go',
+      timeClass,
+    });
+  }
+  assert.deepEqual(bucketForGame({ variant: GO_SPEC_ID, ...correspondenceTimeControl(3) }), {
+    variant: 'go',
+    timeClass: 'correspondence',
+  });
+});
+
+// Rated 2026-12-12 (migration 233): every offered Fanfanqi preset rates in its
+// own pool, never plain banqi's. Planted: before, bucketForGame returned null.
+test('Fanfanqi uses its own live pools for every offered preset and its own correspondence pool', () => {
+  for (const [initialMs, incrementMs, timeClass] of [
+    [60_000, 1_000, 'bullet'],
+    [180_000, 2_000, 'blitz'],
+    [300_000, 5_000, 'rapid'],
+    [600_000, 5_000, 'rapid'],
+    [1_800_000, 20_000, 'classical'],
+  ] as const) {
+    assert.deepEqual(bucketForGame({ variant: FFQ_BANQI_SPEC_ID, initialMs, incrementMs }), {
+      variant: 'ffq_banqi',
+      timeClass,
+    });
+  }
+  assert.deepEqual(bucketForGame({ variant: FFQ_BANQI_SPEC_ID, ...correspondenceTimeControl(3) }), {
+    variant: 'ffq_banqi',
+    timeClass: 'correspondence',
+  });
 });
 
 async function poolRows(client: InstanceType<typeof pg.Client>, timeClass: string) {
@@ -229,11 +272,312 @@ definePersistenceTests('ratings', () => {
         'the live blitz pool is untouched by a correspondence game',
       );
 
-      // Hidden: the pool stays off the ladders and the profile rail.
+      // Launched (#1232): the pool is on the ladders and the profile rail.
       const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
-      assert.ok(!ladders.some((entry) => entry.variant === 'chinese_checkers'));
+      assert.ok(ladders.some((entry) => entry.variant === 'chinese_checkers'));
       const profile = await getUserProfileByHandle('ccblue', null);
-      assert.ok(!profile?.ratings.some((rating) => rating.variant === 'chinese_checkers'));
+      assert.ok(profile?.ratings.some((rating) => rating.variant === 'chinese_checkers'));
+    } finally {
+      await client.end();
+    }
+  });
+
+  // #1231: black against white, komi 7, so a scored tie (jigo) is a draw.
+  // Planted: a pool missing from the user_ratings CHECK (migration 226) fails
+  // the first write; a jigo stored as a win fails the draw assertions.
+  test('Go rates both seats in its own pool; a jigo is a draw; casual, PvE and bots do not move it', async () => {
+    const now = new Date();
+    for (const id of ['goblack', 'gowhite', 'goother']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        now,
+      });
+    }
+    const seats = (black: string, white: string) =>
+      (['black', 'white'] as const).map((color) => {
+        const id = color === 'black' ? black : white;
+        return {
+          color,
+          displayName: id,
+          subjectType: 'user' as const,
+          subjectId: id,
+          visibility: 'public' as const,
+        };
+      });
+    const summary = {
+      variant: GO_SPEC_ID,
+      mode: 'pvp' as const,
+      rated: true,
+      result: 'white-wins' as const,
+      termination: 'points' as const,
+      plyCount: 60,
+      startedAt: now,
+      endedAt: now,
+      initialMs: 180_000,
+      incrementMs: 2_000,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: seats('goblack', 'gowhite'),
+    };
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const ratings = async () =>
+        (
+          await client.query<{
+            user_id: string;
+            variant: string;
+            time_class: string;
+            elo_rating: number;
+            games_played: number;
+          }>(
+            `SELECT user_id, variant, time_class, elo_rating, games_played FROM user_ratings
+             WHERE user_id IN ('goblack', 'gowhite', 'goother') ORDER BY user_id, time_class`,
+          )
+        ).rows;
+
+      // A rated live game won on points by White: White gains, Black loses.
+      await recordGameEnd('go-rated-blitz', summary);
+      const afterWin = await ratings();
+      assert.deepEqual(
+        afterWin.map((row) => [row.user_id, row.variant, row.time_class]),
+        [
+          ['goblack', 'go', 'blitz'],
+          ['gowhite', 'go', 'blitz'],
+        ],
+      );
+      const blackWin = afterWin.find((row) => row.user_id === 'goblack')!;
+      const whiteWin = afterWin.find((row) => row.user_id === 'gowhite')!;
+      assert.ok(whiteWin.elo_rating > 1500);
+      assert.ok(blackWin.elo_rating < 1500);
+      const participants = await client.query<{ color: string; elo_after: number | null }>(
+        'SELECT color, elo_after FROM game_participants WHERE game_id = $1 ORDER BY color',
+        ['go-rated-blitz'],
+      );
+      assert.deepEqual(
+        participants.rows.map((row) => [row.color, row.elo_after !== null]),
+        [
+          ['black', true],
+          ['white', true],
+        ],
+      );
+
+      // A jigo is rated as a draw: both seats play a second rated game and the
+      // lower-rated Black gains from it.
+      await recordGameEnd('go-rated-jigo', { ...summary, result: 'draw' });
+      const afterDraw = await ratings();
+      const blackDraw = afterDraw.find((row) => row.user_id === 'goblack')!;
+      const whiteDraw = afterDraw.find((row) => row.user_id === 'gowhite')!;
+      assert.equal(blackDraw.games_played, 2);
+      assert.equal(whiteDraw.games_played, 2);
+      assert.ok(blackDraw.elo_rating > blackWin.elo_rating, 'Black gains from the draw');
+      assert.ok(whiteDraw.elo_rating < whiteWin.elo_rating, 'White loses from the draw');
+      assert.equal(
+        blackDraw.elo_rating - blackWin.elo_rating,
+        whiteWin.elo_rating - whiteDraw.elo_rating,
+        'a draw moves both seats by the same amount',
+      );
+
+      // Casual, PvE (even a malformed rated one) and a bot seat move nobody.
+      await recordGameEnd('go-casual', { ...summary, rated: false });
+      await recordGameEnd('go-pve', { ...summary, mode: 'pve' });
+      await recordGameEnd('go-bot', {
+        ...summary,
+        mode: 'pve',
+        participants: [
+          seats('goblack', 'gowhite')[0]!,
+          {
+            color: 'white' as const,
+            displayName: 'Level 3',
+            subjectType: 'bot' as const,
+            subjectId: 'go-bot-level-3',
+            visibility: 'public' as const,
+          },
+        ],
+      });
+      assert.deepEqual(await ratings(), afterDraw);
+
+      // Rated correspondence writes the Go correspondence pool, never a live one.
+      await recordGameEnd('go-rated-correspondence', {
+        ...summary,
+        participants: seats('goother', 'gowhite'),
+        result: 'black-wins',
+        ...correspondenceTimeControl(3),
+      });
+      const afterCorrespondence = await ratings();
+      const correspondenceRows = afterCorrespondence.filter(
+        (row) => row.time_class === 'correspondence',
+      );
+      assert.deepEqual(
+        correspondenceRows.map((row) => [row.user_id, row.variant]),
+        [
+          ['goother', 'go'],
+          ['gowhite', 'go'],
+        ],
+      );
+      assert.ok(correspondenceRows.find((row) => row.user_id === 'goother')!.elo_rating > 1500);
+      assert.deepEqual(
+        afterCorrespondence.filter((row) => row.time_class !== 'correspondence'),
+        afterDraw,
+        'the live blitz pool is untouched by a correspondence game',
+      );
+
+      // Launched (#1231): the pool is on the ladders and the profile rail.
+      const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
+      assert.ok(ladders.some((entry) => entry.variant === 'go'));
+      const profile = await getUserProfileByHandle('gowhite', null);
+      assert.ok(profile?.ratings.some((rating) => rating.variant === 'go'));
+    } finally {
+      await client.end();
+    }
+  });
+
+  // Rated 2026-12-12. Planted: without migration 233 the first rated write
+  // fails the user_ratings CHECK; before the spec was rated, nobody moved.
+  test('Fanfanqi rates both seats in its own pool; casual, PvE and bots do not move it', async () => {
+    const now = new Date();
+    for (const id of ['ffqred', 'ffqblack', 'ffqother']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        now,
+      });
+    }
+    const seats = (red: string, black: string) =>
+      (['red', 'black'] as const).map((color) => {
+        const id = color === 'red' ? red : black;
+        return {
+          color,
+          displayName: id,
+          subjectType: 'user' as const,
+          subjectId: id,
+          visibility: 'public' as const,
+        };
+      });
+    const summary = {
+      variant: FFQ_BANQI_SPEC_ID,
+      mode: 'pvp' as const,
+      rated: true,
+      result: 'red-wins' as const,
+      termination: 'points' as const,
+      plyCount: 40,
+      startedAt: now,
+      endedAt: now,
+      initialMs: 180_000,
+      incrementMs: 2_000,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: seats('ffqred', 'ffqblack'),
+    };
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const ratings = async () =>
+        (
+          await client.query<{
+            user_id: string;
+            variant: string;
+            time_class: string;
+            elo_rating: number;
+            games_played: number;
+          }>(
+            `SELECT user_id, variant, time_class, elo_rating, games_played FROM user_ratings
+             WHERE user_id IN ('ffqred', 'ffqblack', 'ffqother') ORDER BY user_id, time_class`,
+          )
+        ).rows;
+
+      await recordGameEnd('ffq-rated-blitz', summary);
+      const afterWin = await ratings();
+      assert.deepEqual(
+        afterWin.map((row) => [row.user_id, row.variant, row.time_class]),
+        [
+          ['ffqblack', 'ffq_banqi', 'blitz'],
+          ['ffqred', 'ffq_banqi', 'blitz'],
+        ],
+      );
+      assert.ok(afterWin.find((row) => row.user_id === 'ffqred')!.elo_rating > 1500);
+      assert.ok(afterWin.find((row) => row.user_id === 'ffqblack')!.elo_rating < 1500);
+      const participants = await client.query<{ color: string; elo_after: number | null }>(
+        'SELECT color, elo_after FROM game_participants WHERE game_id = $1 ORDER BY color',
+        ['ffq-rated-blitz'],
+      );
+      assert.deepEqual(
+        participants.rows.map((row) => [row.color, row.elo_after !== null]),
+        [
+          ['black', true],
+          ['red', true],
+        ],
+      );
+
+      // Casual, PvE (even a malformed rated one) and a bot seat move nobody.
+      await recordGameEnd('ffq-casual', { ...summary, rated: false });
+      await recordGameEnd('ffq-pve', { ...summary, mode: 'pve' });
+      await recordGameEnd('ffq-bot', {
+        ...summary,
+        mode: 'pve',
+        participants: [
+          seats('ffqred', 'ffqblack')[0]!,
+          {
+            color: 'black' as const,
+            displayName: 'Level 1',
+            subjectType: 'bot' as const,
+            subjectId: 'misty-ffq-banqi-level-1',
+            visibility: 'public' as const,
+          },
+        ],
+      });
+      assert.deepEqual(await ratings(), afterWin);
+
+      // Rated correspondence writes the Fanfanqi correspondence pool only.
+      await recordGameEnd('ffq-rated-correspondence', {
+        ...summary,
+        participants: seats('ffqother', 'ffqblack'),
+        ...correspondenceTimeControl(3),
+      });
+      const afterCorrespondence = await ratings();
+      assert.deepEqual(
+        afterCorrespondence
+          .filter((row) => row.time_class === 'correspondence')
+          .map((row) => [row.user_id, row.variant]),
+        [
+          ['ffqblack', 'ffq_banqi'],
+          ['ffqother', 'ffq_banqi'],
+        ],
+      );
+      assert.deepEqual(
+        afterCorrespondence.filter((row) => row.time_class !== 'correspondence'),
+        afterWin,
+        'the live blitz pool is untouched by a correspondence game',
+      );
+
+      // Public spec: the pool is on the ladders and the profile rail.
+      const listed = isPublicGameSpec(FFQ_BANQI_SPEC_ID);
+      const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
+      assert.equal(
+        ladders.some((entry) => entry.variant === 'ffq_banqi'),
+        listed,
+      );
+      const profile = await getUserProfileByHandle('ffqred', null);
+      assert.ok(profile);
+      assert.equal(
+        profile.ratings.some((rating) => rating.variant === 'ffq_banqi'),
+        listed,
+      );
     } finally {
       await client.end();
     }
@@ -377,6 +721,86 @@ definePersistenceTests('ratings', () => {
     } finally {
       await client.end();
     }
+  });
+
+  test('a rated 30+20 game moves both accounts in the Classical pool and reaches its ladder (#1375)', async () => {
+    const now = new Date();
+    for (const id of ['clred', 'clblack']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        profileVisibility: 'public',
+        now,
+      });
+    }
+    const game = {
+      variant: 'xiangqi',
+      mode: 'pvp' as const,
+      result: 'red-wins' as const,
+      termination: 'resignation' as const,
+      plyCount: 40,
+      startedAt: now,
+      endedAt: now,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: (['red', 'black'] as const).map((color) => ({
+        color,
+        displayName: `cl${color}`,
+        subjectType: 'user' as const,
+        subjectId: `cl${color}`,
+        visibility: 'public' as const,
+      })),
+    };
+    await recordGameEnd('classical-rated', {
+      ...game,
+      rated: true,
+      initialMs: 1_800_000,
+      incrementMs: 20_000,
+    });
+    await recordGameEnd('classical-custom', {
+      ...game,
+      rated: false,
+      initialMs: 5_400_000,
+      incrementMs: 30_000,
+    });
+    await recordGameEnd('classical-not-correspondence', {
+      ...game,
+      rated: false,
+      ...correspondenceTimeControl(3),
+    });
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const rows = await poolRows(client, 'classical');
+      assert.deepEqual(
+        rows.map((row) => row.user_id),
+        ['clblack', 'clred'],
+      );
+      assert.ok(rows[1]!.elo_rating > 1500, 'red won');
+      for (const timeClass of ['bullet', 'blitz', 'rapid', 'correspondence']) {
+        assert.deepEqual(await poolRows(client, timeClass), [], timeClass);
+      }
+    } finally {
+      await client.end();
+    }
+    const board = await getLeaderboard({ variant: 'xiangqi', timeClass: 'classical', limit: 10 });
+    assert.deepEqual(
+      board.map((entry) => entry.handle),
+      ['clred', 'clblack'],
+    );
+    // The games filter names a custom pace by the same speed the game page does.
+    const listed = await queryGames({ timeClass: 'classical' });
+    assert.deepEqual(listed.games.map((entry) => entry.roomId).sort(), [
+      'classical-custom',
+      'classical-rated',
+    ]);
   });
 
   test('rated PvP game updates both players Glicko ratings', async () => {

@@ -1,17 +1,19 @@
 import { prerenderMount } from './prerender-copy.js';
-// Curated video library at /videos, lichess.org/video style: a filterable grid
-// of verified English-first xiangqi videos. External cards link out in
-// a new tab instead of embedding: the dev server is cross-origin isolated
-// site-wide (COEP require-corp in vite.config.ts), which blocks YouTube
-// iframes (the embed document sends no COEP), while thumbnail <img> loads pass
-// because img.youtube.com sends CORP: cross-origin. Link-out behaves identically in dev
+// Curated video library at /videos. External cards link out in a new tab
+// instead of embedding: the dev server is cross-origin isolated site-wide (COEP
+// require-corp in vite.config.ts), which blocks YouTube iframes (the embed
+// document sends no COEP), while thumbnail <img> loads pass because
+// img.youtube.com sends CORP: cross-origin. Link-out behaves identically in dev
 // and prod; revisit lazy embeds only if the dev header scoping changes.
 //
-// The catalog filters on four axes (topic / level / game / spoken language) plus
-// a source filter. It opens in editorial order (`featured`), which is the order
-// of the VIDEOS array itself, and can be re-sorted by recency or length. Watch
-// URL and thumbnail are derived per `source` so first-party Mistboard videos
-// render alongside YouTube ones.
+// The page has two views. The default one is an editorial home: a large
+// "Start here" pick (see pickFeatured) and then short curated rows by topic. Any narrowing (a topic tab, a filter, a search, a non-default sort, or
+// "Browse all") swaps it for a plain ranked grid. Controls are one language
+// switch, one row of topic tabs and one Filters menu for the rest (level, game,
+// sort), replacing the stacked chip rows the page used to carry.
+//
+// Watch URL and thumbnail are derived per `source` so first-party Mistboard
+// videos render alongside YouTube and Bilibili ones.
 
 import './videos.css';
 
@@ -24,6 +26,7 @@ import {
   isShort,
   isVideoAvailableForViewer,
   isVideoLive,
+  OUR_CHANNEL_SHELF_ON,
   VIDEO_LANGUAGES,
   VIDEO_LEVELS,
   VIDEO_TAGS,
@@ -72,9 +75,11 @@ const SOURCE_LABEL_KEYS: Record<VideoSource, `videos.source.${VideoSource}`> = {
   mistboard: 'videos.source.mistboard',
 };
 
-const LANGUAGE_LABEL_KEYS: Record<VideoLanguage, `videos.language.${VideoLanguage}`> = {
-  en: 'videos.language.en',
-  zh: 'videos.language.zh',
+// The switch names each language in itself, as language pickers do, so a
+// reader who cannot read the page's locale still finds their own.
+const LANGUAGE_NAME_KEYS: Record<VideoLanguage, `videos.languageName.${VideoLanguage}`> = {
+  en: 'videos.languageName.en',
+  zh: 'videos.languageName.zh',
 };
 
 // Site locale to spoken video language. Both Chinese locales want Mandarin
@@ -111,12 +116,43 @@ export interface VideoFilters {
   query: string;
 }
 
+/** Below this many videos in a language the home view would be a featured pick
+ *  over empty rows, so the page opens straight on the grid instead. */
+const HOME_MIN_VIDEOS = 8;
+/** Videos per curated row: phones list four, 900px and up show four across.
+ *  A row holds only what some width shows, because a row also claims its
+ *  videos (see buildHome) and a hidden one would be kept out of later rows. */
+const ROW_LENGTH = 4;
+/** A row thinner than this reads as an accident rather than a shelf. */
+const ROW_MIN = 3;
+
+type Topic = VideoTag | 'all';
+
+let sortGroupSeq = 0;
+
 export function mountVideos(root: HTMLElement): void {
   const locale = currentLocale();
   document.title = `${t('videos.heading', {}, locale)} · Mistboard`;
   root.replaceChildren();
   root.classList.add('landing-page', 'videos-route');
-  root.append(buildNav(locale), buildVideosPage(locale));
+  const nav = buildNav(locale);
+  root.append(nav, buildVideosPage(locale));
+  trackNavHeight(root, nav);
+}
+
+// The topic tabs stick under the site nav on narrow screens (videos.css), and
+// the nav's height changes with the width and what it holds, so publish it
+// rather than guess it.
+function trackNavHeight(root: HTMLElement, nav: HTMLElement): void {
+  if (typeof ResizeObserver !== 'function') return;
+  const observer = new ResizeObserver(() => {
+    if (!nav.isConnected) {
+      observer.disconnect();
+      return;
+    }
+    root.style.setProperty('--videos-nav-h', `${nav.offsetHeight}px`);
+  });
+  observer.observe(nav);
 }
 
 export function buildVideosPage(locale: Locale = currentLocale()): HTMLElement {
@@ -130,198 +166,129 @@ export function buildVideosPage(locale: Locale = currentLocale()): HTMLElement {
   heading.className = 'site-section-heading';
   heading.textContent = t('videos.heading', {}, locale);
 
+  const youtubeBlocked = isBlockedForViewer(YOUTUBE_BLOCKED_IN);
+
   const intro = document.createElement('p');
   intro.className = 'videos-intro';
-  intro.textContent = t(
-    isBlockedForViewer(YOUTUBE_BLOCKED_IN) ? 'videos.introMainland' : 'videos.intro',
-    {},
-    locale,
-  );
+  intro.textContent = t(youtubeBlocked ? 'videos.introMainland' : 'videos.intro', {}, locale);
 
-  // Ours lead. The library's job changed the day the channel published: it is
-  // the site's one surface that can turn a visitor into a subscriber, and a
-  // page whose every card sends traffic to another channel cannot do that.
-  // The curated catalogue still carries the page while there is one episode.
-  const ours = document.createElement('section');
-  ours.className = 'videos-ours';
-  const oursHeading = document.createElement('h2');
-  oursHeading.className = 'videos-ours-heading';
-  oursHeading.textContent = t('videos.ourHeading', {}, locale);
-  const oursIntro = document.createElement('p');
-  oursIntro.className = 'videos-ours-intro';
-  oursIntro.textContent = t('videos.ourIntro', {}, locale);
-  const oursList = document.createElement('ul');
-  oursList.className = 'videos-grid videos-ours-grid';
-  const live = FIRST_PARTY_VIDEOS.filter(
-    (video) => isVideoLive(video) && isVideoAvailableForViewer(video),
-  );
-  for (const video of live.filter((video) => !isShort(video)))
-    oursList.append(buildVideoCard(video, locale));
-  // Shorts get their own row: a 9:16 card in the 16:9 grid would set every
-  // row's height. Newest first, like the episodes.
-  const shorts = live.filter(isShort).reverse();
-  const shortsBlock: HTMLElement[] = [];
-  if (shorts.length) {
-    const shortsHeading = document.createElement('h3');
-    shortsHeading.className = 'videos-shorts-heading';
-    shortsHeading.textContent = t('videos.shortsHeading', {}, locale);
-    const shortsList = document.createElement('ul');
-    shortsList.className = 'videos-grid videos-shorts-grid';
-    for (const video of shorts) shortsList.append(buildVideoCard(video, locale));
-    shortsBlock.push(shortsHeading, shortsList);
-  }
-  ours.append(oursHeading, oursIntro, oursList, ...shortsBlock);
-  const youtubeBlocked = isBlockedForViewer(YOUTUBE_BLOCKED_IN);
-  if (!youtubeBlocked) {
-    const subscribe = document.createElement('a');
-    subscribe.className = 'videos-subscribe';
-    subscribe.href = 'https://www.youtube.com/@Mistboard?sub_confirmation=1';
-    subscribe.target = '_blank';
-    subscribe.rel = 'noopener noreferrer';
-    subscribe.textContent = t('videos.subscribe', {}, locale);
-    subscribe.addEventListener('click', () => {
-      track('video_clicked', { kind: 'subscribe', source: 'youtube', video_key: null });
-    });
-    ours.append(subscribe);
-  }
+  const ours = OUR_CHANNEL_SHELF_ON ? buildOurShelf(locale, youtubeBlocked) : null;
 
-  // Which facet options actually exist in the data, so a chip never filters to
-  // nothing (the mainland shelf has no advanced videos today); language, variant,
-  // and source facets render only when they discriminate (more than one present),
-  // so the page never shows a dead single-option facet.
-  const presentTags = VIDEO_TAGS.filter((tag) =>
-    available.some((video) => video.tags.includes(tag)),
-  );
-  const presentLevels = VIDEO_LEVELS.filter((level) =>
-    available.some((video) => video.level === level),
-  );
   const presentLanguages = VIDEO_LANGUAGES.filter((language) =>
     available.some((video) => video.language === language),
   );
-  const presentVariants = presentVideoVariants(available);
   const presentSources = presentVideoSources(available);
 
-  const controls = document.createElement('div');
-  controls.className = 'videos-controls';
+  // The language is a single choice, never "all": the two shelves are ranked
+  // separately and a mixed list interleaves nothing useful. It opens on the
+  // visitor's own language when the library stocks it, and the switch only
+  // renders when there is a second language to switch to, so a mainland
+  // visitor (Bilibili only, all Chinese) sees no switch at all.
+  const preferredLanguage = videoLanguageForLocale(locale);
+  const state: {
+    language: VideoLanguage | null;
+    topic: Topic;
+    levels: Set<VideoLevel>;
+    variants: Set<VideoVariant>;
+    query: string;
+    sort: VideoSort;
+    browseAll: boolean;
+  } = {
+    language: presentLanguages.includes(preferredLanguage)
+      ? preferredLanguage
+      : (presentLanguages[0] ?? null),
+    topic: 'all',
+    levels: new Set(),
+    variants: new Set(),
+    query: '',
+    sort: 'featured',
+    browseAll: false,
+  };
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'videos-toolbar';
+
+  const languageButtons = new Map<VideoLanguage, HTMLButtonElement>();
+  if (presentLanguages.length > 1) {
+    const switcher = document.createElement('div');
+    switcher.className = 'videos-language';
+    switcher.setAttribute('role', 'group');
+    switcher.setAttribute('aria-label', t('videos.languageLabel', {}, locale));
+    for (const language of presentLanguages) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'videos-language-option';
+      button.dataset.value = language;
+      button.lang = language;
+      button.textContent = t(LANGUAGE_NAME_KEYS[language], {}, locale);
+      button.addEventListener('click', () => {
+        if (state.language === language) return;
+        state.language = language;
+        state.browseAll = false;
+        apply();
+      });
+      languageButtons.set(language, button);
+      switcher.append(button);
+    }
+    toolbar.append(switcher);
+  }
 
   const search = document.createElement('input');
   search.type = 'search';
   search.className = 'videos-search';
   search.placeholder = t('videos.searchPlaceholder', {}, locale);
   search.setAttribute('aria-label', t('videos.searchLabel', {}, locale));
-
-  const sortWrap = document.createElement('label');
-  sortWrap.className = 'videos-sort';
-  const sortText = document.createElement('span');
-  sortText.className = 'videos-sort-label';
-  sortText.textContent = t('videos.sortLabel', {}, locale);
-  const sortSelect = document.createElement('select');
-  sortSelect.className = 'videos-sort-select';
-  for (const option of SORT_OPTIONS) {
-    const opt = document.createElement('option');
-    opt.value = option;
-    opt.textContent = t(SORT_LABEL_KEYS[option], {}, locale);
-    sortSelect.append(opt);
-  }
-  sortWrap.append(sortText, sortSelect);
-  controls.append(search, sortWrap);
-
-  const facets = document.createElement('div');
-  facets.className = 'videos-facets';
-
-  const state: {
-    tags: Set<VideoTag>;
-    levels: Set<VideoLevel>;
-    variants: Set<VideoVariant>;
-    sources: Set<VideoSource>;
-    languages: Set<VideoLanguage>;
-    query: string;
-    sort: VideoSort;
-  } = {
-    tags: new Set(),
-    levels: new Set(),
-    variants: new Set(),
-    sources: new Set(),
-    languages: new Set(),
-    query: '',
-    sort: 'featured',
-  };
-
-  // The one facet that starts with a selection: a visitor reading zh-Hant should
-  // land on Chinese-language video, not on an English list they cannot follow.
-  // Two guards keep the default honest. It only applies when the facet renders
-  // (never an invisible filter), and only when the visitor's language actually
-  // has entries, so an unrepresented locale falls open to the whole catalog
-  // instead of to an empty grid that reads as a broken page. The chip sits first
-  // in the facet stack, pressed, with All beside it: the narrowing is visible
-  // and one click from undone.
-  const preferredLanguage = videoLanguageForLocale(locale);
-  if (presentLanguages.length > 1 && presentLanguages.includes(preferredLanguage)) {
-    state.languages.add(preferredLanguage);
-  }
-
-  const groups: Array<() => void> = [];
-
-  if (presentLanguages.length > 1) {
-    const languageGroup = buildChipGroup({
-      labelText: t('videos.languageLabel', {}, locale),
-      allLabel: t('videos.allLanguages', {}, locale),
-      values: presentLanguages,
-      optionLabel: (language) => t(LANGUAGE_LABEL_KEYS[language], {}, locale),
-      selected: state.languages,
-      onChange: apply,
-    });
-    facets.append(languageGroup.row);
-    groups.push(languageGroup.sync);
-  }
-
-  const topicGroup = buildChipGroup({
-    labelText: t('videos.topicLabel', {}, locale),
-    allLabel: t('videos.allTag', {}, locale),
-    values: presentTags,
-    optionLabel: (tag) => t(TAG_LABEL_KEYS[tag], {}, locale),
-    selected: state.tags,
-    onChange: apply,
+  search.addEventListener('input', () => {
+    state.query = search.value;
+    apply();
   });
-  facets.append(topicGroup.row);
-  groups.push(topicGroup.sync);
 
-  const levelGroup = buildChipGroup({
-    labelText: t('videos.levelLabel', {}, locale),
-    allLabel: t('videos.allTag', {}, locale),
-    values: presentLevels,
-    optionLabel: (level) => t(LEVEL_LABEL_KEYS[level], {}, locale),
-    selected: state.levels,
-    onChange: apply,
+  const filters = buildFiltersMenu(locale, {
+    onLevel(level) {
+      toggle(state.levels, level);
+      apply();
+    },
+    onVariant(variant) {
+      toggle(state.variants, variant);
+      apply();
+    },
+    onSort(sort) {
+      state.sort = sort;
+      apply();
+    },
+    onClear() {
+      state.levels.clear();
+      state.variants.clear();
+      state.sort = 'featured';
+      apply();
+    },
   });
-  facets.append(levelGroup.row);
-  groups.push(levelGroup.sync);
+  toolbar.append(search, filters.root);
 
-  if (presentVariants.length > 1) {
-    const variantGroup = buildChipGroup({
-      labelText: t('videos.variantLabel', {}, locale),
-      allLabel: t('videos.allTag', {}, locale),
-      values: presentVariants,
-      optionLabel: (variant) => t(VARIANT_LABEL_KEYS[variant], {}, locale),
-      selected: state.variants,
-      onChange: apply,
+  const topics = document.createElement('div');
+  topics.className = 'videos-topics';
+  topics.setAttribute('role', 'group');
+  topics.setAttribute('aria-label', t('videos.topicLabel', {}, locale));
+  const topicButtons = new Map<Topic, HTMLButtonElement>();
+  for (const topic of ['all', ...VIDEO_TAGS] as const) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'videos-topic';
+    button.dataset.value = topic;
+    button.textContent = t(topic === 'all' ? 'videos.allTag' : TAG_LABEL_KEYS[topic], {}, locale);
+    button.addEventListener('click', () => {
+      state.topic = topic;
+      // "All" is also the way home from "Browse all".
+      state.browseAll = false;
+      apply();
+      revealList();
     });
-    facets.append(variantGroup.row);
-    groups.push(variantGroup.sync);
+    topicButtons.set(topic, button);
+    topics.append(button);
   }
 
-  if (presentSources.length > 1) {
-    const sourceGroup = buildChipGroup({
-      labelText: t('videos.sourceLabel', {}, locale),
-      allLabel: t('videos.allTag', {}, locale),
-      values: presentSources,
-      optionLabel: (source) => t(SOURCE_LABEL_KEYS[source], {}, locale),
-      selected: state.sources,
-      onChange: apply,
-    });
-    facets.append(sourceGroup.row);
-    groups.push(sourceGroup.sync);
-  }
+  const home = document.createElement('div');
+  home.className = 'videos-home';
 
   const count = document.createElement('p');
   count.className = 'videos-count';
@@ -352,28 +319,104 @@ export function buildVideosPage(locale: Locale = currentLocale()): HTMLElement {
   );
   note.hidden = !presentSources.some((source) => source === 'youtube' || source === 'bilibili');
 
-  search.addEventListener('input', () => {
-    state.query = search.value;
+  function showTopic(topic: Topic): void {
+    state.topic = topic;
+    state.browseAll = topic === 'all';
     apply();
-  });
-  sortSelect.addEventListener('change', () => {
-    state.sort = (sortSelect.value as VideoSort) ?? 'featured';
-    apply();
-  });
+    revealList();
+  }
+
+  // Bring the top of the new list on screen. Where the tabs stick (under
+  // 900px) they never leave the screen, so a tap deep in the page would leave
+  // the reader mid-list: scroll to what starts under them instead. Elsewhere
+  // the tabs themselves come into view, which is a no-op when they already are.
+  function revealList(): void {
+    const sticky =
+      typeof getComputedStyle === 'function' && getComputedStyle(topics).position === 'sticky';
+    const target = sticky ? (home.hidden ? count : home) : topics;
+    if (typeof target.scrollIntoView !== 'function') return;
+    const reduceMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
 
   function apply(): void {
+    const shelf =
+      state.language === null
+        ? available
+        : available.filter((video) => video.language === state.language);
+
+    // Every option on screen is derived from the current language's shelf, so
+    // no single control can narrow the page to nothing.
+    const presentTags = VIDEO_TAGS.filter((tag) => shelf.some((video) => video.tags.includes(tag)));
+    const presentLevels = VIDEO_LEVELS.filter((level) =>
+      shelf.some((video) => video.level === level),
+    );
+    const presentVariants = presentVideoVariants(shelf);
+    if (state.topic !== 'all' && !presentTags.includes(state.topic)) state.topic = 'all';
+    for (const level of state.levels)
+      if (!presentLevels.includes(level)) state.levels.delete(level);
+    for (const variant of state.variants) {
+      if (!presentVariants.includes(variant)) state.variants.delete(variant);
+    }
+
+    for (const [language, button] of languageButtons) {
+      button.setAttribute('aria-pressed', String(state.language === language));
+    }
+    for (const [topic, button] of topicButtons) {
+      button.hidden = topic !== 'all' && !presentTags.includes(topic);
+      button.setAttribute('aria-pressed', String(state.topic === topic));
+    }
+    filters.sync({
+      levels: presentLevels.length > 1 ? presentLevels : [],
+      variants: presentVariants.length > 1 ? presentVariants : [],
+      selectedLevels: state.levels,
+      selectedVariants: state.variants,
+      sort: state.sort,
+    });
+
+    const isHome =
+      state.topic === 'all' &&
+      !state.browseAll &&
+      state.levels.size === 0 &&
+      state.variants.size === 0 &&
+      state.query.trim() === '' &&
+      state.sort === 'featured' &&
+      shelf.length >= HOME_MIN_VIDEOS;
+
+    home.hidden = !isHome;
+    count.hidden = isHome;
+    if (isHome) {
+      home.replaceChildren(
+        ...buildHome(shelf, presentTags, locale, {
+          onSeeAllTopic: showTopic,
+          onSeeAllBeginners() {
+            state.levels = new Set(['intro']);
+            showTopic('all');
+          },
+          onBrowseAll() {
+            showTopic('all');
+          },
+        }),
+      );
+      grid.replaceChildren();
+      grid.hidden = true;
+      empty.hidden = true;
+      return;
+    }
+    home.replaceChildren();
+
     const matches = sortVideos(
-      filterVideos(available, {
-        tags: state.tags,
+      filterVideos(shelf, {
+        tags: state.topic === 'all' ? new Set() : new Set([state.topic]),
         levels: state.levels,
         variants: state.variants,
-        sources: state.sources,
-        languages: state.languages,
+        sources: new Set(),
+        languages: new Set(),
         query: state.query,
       }),
       state.sort,
     );
-    for (const sync of groups) sync();
     count.textContent =
       matches.length === 1
         ? t('videos.countOne', {}, locale)
@@ -386,10 +429,332 @@ export function buildVideosPage(locale: Locale = currentLocale()): HTMLElement {
   apply();
 
   section.append(heading, intro);
-  if (live.length > 0 || !youtubeBlocked) section.append(ours);
-  section.append(controls, facets, count, grid, empty);
+  if (ours) section.append(ours);
+  section.append(toolbar, topics, home, count, grid, empty);
   if (!note.hidden) section.append(note);
   return section;
+}
+
+function toggle<T>(set: Set<T>, value: T): void {
+  if (set.has(value)) set.delete(value);
+  else set.add(value);
+}
+
+// Ours lead when the shelf is on. The library's job changed the day the
+// channel published: it is the site's one surface that can turn a visitor
+// into a subscriber, and a page whose every card sends traffic to another
+// channel cannot do that. Returns null when there is nothing to show.
+function buildOurShelf(locale: Locale, youtubeBlocked: boolean): HTMLElement | null {
+  const live = FIRST_PARTY_VIDEOS.filter(
+    (video) => isVideoLive(video) && isVideoAvailableForViewer(video),
+  );
+  if (live.length === 0 && youtubeBlocked) return null;
+  const ours = document.createElement('section');
+  ours.className = 'videos-ours';
+  const oursHeading = document.createElement('h2');
+  oursHeading.className = 'videos-ours-heading';
+  oursHeading.textContent = t('videos.ourHeading', {}, locale);
+  const oursIntro = document.createElement('p');
+  oursIntro.className = 'videos-ours-intro';
+  oursIntro.textContent = t('videos.ourIntro', {}, locale);
+  const oursList = document.createElement('ul');
+  oursList.className = 'videos-grid videos-ours-grid';
+  for (const video of live.filter((video) => !isShort(video)))
+    oursList.append(buildVideoCard(video, locale));
+  // Shorts get their own row: a 9:16 card in the 16:9 grid would set every
+  // row's height. Newest first, like the episodes.
+  const shorts = live.filter(isShort).reverse();
+  const shortsBlock: HTMLElement[] = [];
+  if (shorts.length) {
+    const shortsHeading = document.createElement('h3');
+    shortsHeading.className = 'videos-shorts-heading';
+    shortsHeading.textContent = t('videos.shortsHeading', {}, locale);
+    const shortsList = document.createElement('ul');
+    shortsList.className = 'videos-grid videos-shorts-grid';
+    for (const video of shorts) shortsList.append(buildVideoCard(video, locale));
+    shortsBlock.push(shortsHeading, shortsList);
+  }
+  ours.append(oursHeading, oursIntro, oursList, ...shortsBlock);
+  if (!youtubeBlocked) {
+    const subscribe = document.createElement('a');
+    subscribe.className = 'videos-subscribe';
+    subscribe.href = 'https://www.youtube.com/@Mistboard?sub_confirmation=1';
+    subscribe.target = '_blank';
+    subscribe.rel = 'noopener noreferrer';
+    subscribe.textContent = t('videos.subscribe', {}, locale);
+    subscribe.addEventListener('click', () => {
+      track('video_clicked', { kind: 'subscribe', source: 'youtube', video_key: null });
+    });
+    ours.append(subscribe);
+  }
+  return ours;
+}
+
+interface HomeActions {
+  onSeeAllTopic: (topic: VideoTag) => void;
+  onSeeAllBeginners: () => void;
+  onBrowseAll: () => void;
+}
+
+/** The "Start here" pick: the first video in editorial order that teaches the
+ *  rules to a beginner (tagged basics, level intro), so a newcomer's first click
+ *  is a lesson rather than whatever leads the ranking (on the Bilibili-only
+ *  shelf, an opening). Falls back to the first video when none qualifies. */
+export function pickFeatured(shelf: readonly VideoEntry[]): VideoEntry | undefined {
+  return (
+    shelf.find(
+      (video) =>
+        video.variant === 'xiangqi' && video.tags.includes('basics') && video.level === 'intro',
+    ) ?? shelf[0]
+  );
+}
+
+// The editorial home: the "Start here" pick large, then rows. The featured
+// entry is left out of the rows so no row repeats it.
+function buildHome(
+  shelf: readonly VideoEntry[],
+  presentTags: readonly VideoTag[],
+  locale: Locale,
+  actions: HomeActions,
+): HTMLElement[] {
+  const featured = pickFeatured(shelf);
+  if (!featured) return [];
+  const rest = shelf.filter((video) => video !== featured);
+  const blocks: HTMLElement[] = [buildFeatured(featured, locale)];
+
+  // Each video appears once on the home view: a row takes only videos no
+  // earlier row showed, so a video tagged twice does not repeat down the page.
+  const shown = new Set<VideoEntry>([featured]);
+  const take = (videos: readonly VideoEntry[]): VideoEntry[] => {
+    const fresh = videos.filter((video) => !shown.has(video)).slice(0, ROW_LENGTH);
+    if (fresh.length >= ROW_MIN) for (const video of fresh) shown.add(video);
+    return fresh;
+  };
+
+  const beginners = take(rest.filter((video) => video.level === 'intro'));
+  if (beginners.length >= ROW_MIN) {
+    blocks.push(
+      buildRow('intro', t('videos.forBeginners', {}, locale), beginners, locale, () =>
+        actions.onSeeAllBeginners(),
+      ),
+    );
+  }
+  // Basics is left to the beginners row, which it mostly duplicates; the tab
+  // still reaches it.
+  for (const tag of presentTags) {
+    if (tag === 'basics') continue;
+    const videos = take(rest.filter((video) => video.tags.includes(tag)));
+    if (videos.length < ROW_MIN) continue;
+    blocks.push(
+      buildRow(tag, t(TAG_LABEL_KEYS[tag], {}, locale), videos, locale, () =>
+        actions.onSeeAllTopic(tag),
+      ),
+    );
+  }
+
+  const browseAll = document.createElement('button');
+  browseAll.type = 'button';
+  browseAll.className = 'videos-browse-all';
+  browseAll.textContent = t('videos.browseAll', { count: shelf.length }, locale);
+  browseAll.addEventListener('click', actions.onBrowseAll);
+  blocks.push(browseAll);
+  return blocks;
+}
+
+function buildRow(
+  key: string,
+  title: string,
+  videos: readonly VideoEntry[],
+  locale: Locale,
+  onSeeAll: () => void,
+): HTMLElement {
+  const row = document.createElement('section');
+  row.className = 'videos-shelf';
+  row.dataset.row = key;
+
+  const header = document.createElement('div');
+  header.className = 'videos-shelf-header';
+  const heading = document.createElement('h2');
+  heading.className = 'videos-shelf-heading';
+  heading.textContent = title;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'videos-shelf-more';
+  more.textContent = t('videos.seeAll', {}, locale);
+  more.addEventListener('click', onSeeAll);
+  header.append(heading, more);
+
+  const list = document.createElement('ul');
+  list.className = 'videos-row';
+  for (const video of videos.slice(0, ROW_LENGTH)) list.append(buildVideoCard(video, locale));
+
+  row.append(header, list);
+  return row;
+}
+
+interface FiltersMenuActions {
+  onLevel: (level: VideoLevel) => void;
+  onVariant: (variant: VideoVariant) => void;
+  onSort: (sort: VideoSort) => void;
+  onClear: () => void;
+}
+
+interface FiltersMenuState {
+  levels: readonly VideoLevel[];
+  variants: readonly VideoVariant[];
+  selectedLevels: ReadonlySet<VideoLevel>;
+  selectedVariants: ReadonlySet<VideoVariant>;
+  sort: VideoSort;
+}
+
+// One "Filters" button holding the secondary axes. A <details> keeps it
+// keyboard- and screen-reader-operable without a popover library; an outside
+// click or Escape closes it.
+function buildFiltersMenu(
+  locale: Locale,
+  actions: FiltersMenuActions,
+): { root: HTMLElement; sync: (state: FiltersMenuState) => void } {
+  const root = document.createElement('details');
+  root.className = 'videos-filters';
+
+  const summary = document.createElement('summary');
+  summary.className = 'videos-filters-button';
+  const label = document.createElement('span');
+  label.textContent = t('videos.filters', {}, locale);
+  const badge = document.createElement('span');
+  badge.className = 'videos-filters-count';
+  badge.hidden = true;
+  summary.append(label, badge);
+
+  const panel = document.createElement('div');
+  panel.className = 'videos-filters-panel';
+
+  const levelGroup = buildFilterGroup(t('videos.levelLabel', {}, locale));
+  const variantGroup = buildFilterGroup(t('videos.variantLabel', {}, locale));
+  const sortGroup = buildFilterGroup(t('videos.sortLabel', {}, locale));
+  sortGroupSeq += 1;
+  const sortName = `videos-sort-${sortGroupSeq}`;
+  const sortInputs = new Map<VideoSort, HTMLInputElement>();
+  for (const sort of SORT_OPTIONS) {
+    const { option, input } = buildFilterOption('radio', t(SORT_LABEL_KEYS[sort], {}, locale));
+    input.name = sortName;
+    input.value = sort;
+    input.addEventListener('change', () => {
+      if (input.checked) actions.onSort(sort);
+    });
+    sortInputs.set(sort, input);
+    sortGroup.options.append(option);
+  }
+
+  const clear = document.createElement('button');
+  clear.type = 'button';
+  clear.className = 'videos-filters-clear';
+  clear.textContent = t('videos.clearFilters', {}, locale);
+  clear.addEventListener('click', actions.onClear);
+
+  panel.append(levelGroup.root, variantGroup.root, sortGroup.root, clear);
+  root.append(summary, panel);
+
+  const onOutside = (event: Event) => {
+    if (!root.isConnected) {
+      document.removeEventListener('click', onOutside);
+      document.removeEventListener('keydown', onKey);
+      return;
+    }
+    if (root.open && event.target instanceof Node && !root.contains(event.target)) {
+      root.open = false;
+    }
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && root.open) {
+      root.open = false;
+      summary.focus();
+    }
+  };
+  document.addEventListener('click', onOutside);
+  document.addEventListener('keydown', onKey);
+
+  let levelKey = '';
+  let variantKey = '';
+
+  function sync(state: FiltersMenuState): void {
+    // Rebuild the option lists only when the language changed what exists, so
+    // a click never replaces the checkbox under the pointer.
+    const nextLevelKey = state.levels.join(',');
+    if (nextLevelKey !== levelKey) {
+      levelKey = nextLevelKey;
+      levelGroup.options.replaceChildren(
+        ...state.levels.map((level) => {
+          const { option, input } = buildFilterOption(
+            'checkbox',
+            t(LEVEL_LABEL_KEYS[level], {}, locale),
+          );
+          input.value = level;
+          input.addEventListener('change', () => actions.onLevel(level));
+          return option;
+        }),
+      );
+    }
+    const nextVariantKey = state.variants.join(',');
+    if (nextVariantKey !== variantKey) {
+      variantKey = nextVariantKey;
+      variantGroup.options.replaceChildren(
+        ...state.variants.map((variant) => {
+          const { option, input } = buildFilterOption(
+            'checkbox',
+            t(VARIANT_LABEL_KEYS[variant], {}, locale),
+          );
+          input.value = variant;
+          input.addEventListener('change', () => actions.onVariant(variant));
+          return option;
+        }),
+      );
+    }
+    levelGroup.root.hidden = state.levels.length === 0;
+    variantGroup.root.hidden = state.variants.length === 0;
+    for (const input of levelGroup.options.querySelectorAll('input')) {
+      input.checked = state.selectedLevels.has(input.value as VideoLevel);
+    }
+    for (const input of variantGroup.options.querySelectorAll('input')) {
+      input.checked = state.selectedVariants.has(input.value as VideoVariant);
+    }
+    for (const [sort, input] of sortInputs) input.checked = state.sort === sort;
+
+    const active =
+      state.selectedLevels.size + state.selectedVariants.size + (state.sort === 'featured' ? 0 : 1);
+    badge.textContent = String(active);
+    badge.hidden = active === 0;
+    clear.hidden = active === 0;
+    root.classList.toggle('is-active', active > 0);
+  }
+
+  return { root, sync };
+}
+
+function buildFilterGroup(legendText: string): { root: HTMLElement; options: HTMLElement } {
+  const root = document.createElement('fieldset');
+  root.className = 'videos-filter-group';
+  const legend = document.createElement('legend');
+  legend.className = 'videos-filter-legend';
+  legend.textContent = legendText;
+  const options = document.createElement('div');
+  options.className = 'videos-filter-options';
+  root.append(legend, options);
+  return { root, options };
+}
+
+function buildFilterOption(
+  type: 'checkbox' | 'radio',
+  text: string,
+): { option: HTMLLabelElement; input: HTMLInputElement } {
+  const option = document.createElement('label');
+  option.className = 'videos-filter-option';
+  const input = document.createElement('input');
+  input.type = type;
+  const span = document.createElement('span');
+  span.textContent = text;
+  option.append(input, span);
+  return { option, input };
 }
 
 // Cross-axis AND, within-axis OR: a video shows if it matches at least one
@@ -416,7 +781,7 @@ export function filterVideos(videos: readonly VideoEntry[], filters: VideoFilter
 // Editorial order first: `featured` is the VIDEOS array as written, so the
 // ranking is maintained by moving lines in videos-data.ts rather than by a score
 // this has to recompute. It is deliberately a no-op sort and not the absence of
-// one, so that a filtered subset still comes out ranked: the facets slice the
+// one, so that a filtered subset still comes out ranked: the filters slice the
 // list, the order survives the slice.
 //
 // The other modes reorder it. Length sorts push unknown-duration videos to the
@@ -449,93 +814,11 @@ function presentVideoSources(videos: readonly VideoEntry[]): VideoSource[] {
   return (['youtube', 'bilibili', 'mistboard'] as const).filter((source) => seen.has(source));
 }
 
-// Unlike the variant/source helpers this is computed once at module load: the
-// card renderer consults it per card to decide whether a language badge carries
-// information, and VIDEOS is a static list that cannot change at runtime.
-const PRESENT_LANGUAGES: readonly VideoLanguage[] = (() => {
-  const seen = new Set<VideoLanguage>();
-  for (const video of VIDEOS) seen.add(video.language);
-  return VIDEO_LANGUAGES.filter((language) => seen.has(language));
-})();
-
-interface ChipGroupOptions<T extends string> {
-  labelText: string;
-  allLabel: string;
-  values: readonly T[];
-  optionLabel: (value: T) => string;
-  selected: Set<T>;
-  onChange: () => void;
-}
-
-// A labelled facet row: an "All" chip that clears the selection plus one toggle
-// chip per value. Returns the row element and a `sync` that reflects the current
-// selection into aria-pressed after any change.
-function buildChipGroup<T extends string>(
-  options: ChipGroupOptions<T>,
-): {
-  row: HTMLElement;
-  sync: () => void;
-} {
-  const row = document.createElement('div');
-  row.className = 'videos-facet';
-
-  const label = document.createElement('span');
-  label.className = 'videos-facet-label';
-  label.textContent = options.labelText;
-
-  const chips = document.createElement('div');
-  chips.className = 'videos-tags';
-  chips.setAttribute('role', 'group');
-  chips.setAttribute('aria-label', options.labelText);
-
-  const allChip = buildChip(options.allLabel);
-  allChip.dataset.value = 'all';
-  allChip.addEventListener('click', () => {
-    options.selected.clear();
-    options.onChange();
-  });
-  chips.append(allChip);
-
-  const chipByValue = new Map<T, HTMLButtonElement>();
-  for (const value of options.values) {
-    const chip = buildChip(options.optionLabel(value));
-    chip.dataset.value = value;
-    chip.addEventListener('click', () => {
-      if (options.selected.has(value)) options.selected.delete(value);
-      else options.selected.add(value);
-      options.onChange();
-    });
-    chipByValue.set(value, chip);
-    chips.append(chip);
-  }
-
-  row.append(label, chips);
-
-  function sync(): void {
-    allChip.setAttribute('aria-pressed', String(options.selected.size === 0));
-    for (const [value, chip] of chipByValue) {
-      chip.setAttribute('aria-pressed', String(options.selected.has(value)));
-    }
-  }
-
-  return { row, sync };
-}
-
-function buildChip(label: string): HTMLButtonElement {
-  const chip = document.createElement('button');
-  chip.type = 'button';
-  chip.className = 'videos-tag-chip';
-  chip.textContent = label;
-  chip.setAttribute('aria-pressed', 'false');
-  return chip;
-}
-
-export function buildVideoCard(video: VideoEntry, locale: Locale = currentLocale()): HTMLElement {
-  const item = document.createElement('li');
-  item.className = 'videos-card';
-
-  const link = document.createElement('a');
-  link.className = 'videos-card-link';
+// Shared by the card and the featured pick: destination, new-tab policy, and
+// the click event. Outbound clicks are the only signal the library has: a
+// YouTube visit leaves no pageview here, and the referrer is stripped on the
+// way back.
+function wireVideoLink(link: HTMLAnchorElement, video: VideoEntry): void {
   link.href = videoWatchUrl(video);
   switch (video.source) {
     case 'youtube':
@@ -546,8 +829,6 @@ export function buildVideoCard(video: VideoEntry, locale: Locale = currentLocale
     case 'mistboard':
       break;
   }
-  // Outbound clicks are the only signal the library has: a YouTube visit
-  // leaves no pageview here, and the referrer is stripped on the way back.
   link.addEventListener('click', () => {
     track('video_clicked', {
       kind: 'card',
@@ -558,9 +839,11 @@ export function buildVideoCard(video: VideoEntry, locale: Locale = currentLocale
       language: video.language,
     });
   });
+}
 
+function buildThumb(video: VideoEntry, locale: Locale, className: string): HTMLElement {
   const thumb = document.createElement('span');
-  thumb.className = 'videos-thumb';
+  thumb.className = className;
   const img = document.createElement('img');
   img.referrerPolicy = 'no-referrer';
   // A failed remote request (hotlink protection, COEP or a blocker) falls back
@@ -582,50 +865,84 @@ export function buildVideoCard(video: VideoEntry, locale: Locale = currentLocale
     badge.className = 'videos-source-badge';
     badge.textContent = t('videos.badge.mistboard', {}, locale);
     thumb.append(badge);
-  } else if (video.source === 'bilibili') {
-    const badge = document.createElement('span');
-    badge.className = 'videos-source-badge';
-    badge.textContent = t('videos.source.bilibili', {}, locale);
-    thumb.append(badge);
   }
+  if (video.durationMinutes !== undefined) {
+    const duration = document.createElement('span');
+    duration.className = 'videos-duration';
+    duration.textContent = t('videos.duration', { count: video.durationMinutes }, locale);
+    thumb.append(duration);
+  }
+  return thumb;
+}
+
+// "author · YouTube": where the click goes is part of deciding to click.
+function buildMeta(video: VideoEntry, locale: Locale, className: string): HTMLElement {
+  const meta = document.createElement('span');
+  meta.className = className;
+  const author = document.createElement('span');
+  author.className = 'videos-card-author';
+  author.textContent = videoDisplayCopy(video, locale).author;
+  meta.append(author);
+  if (video.source !== 'mistboard') {
+    const source = document.createElement('span');
+    source.className = 'videos-card-source';
+    source.textContent = t(SOURCE_LABEL_KEYS[video.source], {}, locale);
+    meta.append(document.createTextNode(' · '), source);
+  }
+  return meta;
+}
+
+function buildFeatured(video: VideoEntry, locale: Locale): HTMLElement {
+  const featured = document.createElement('article');
+  featured.className = 'videos-featured';
+
+  const link = document.createElement('a');
+  link.className = 'videos-featured-link';
+  wireVideoLink(link, video);
+
+  const body = document.createElement('span');
+  body.className = 'videos-featured-body';
+  const eyebrow = document.createElement('span');
+  eyebrow.className = 'videos-featured-eyebrow';
+  eyebrow.textContent = t('videos.startHere', {}, locale);
+  const title = document.createElement('span');
+  title.className = 'videos-featured-title';
+  title.textContent = videoDisplayCopy(video, locale).title;
+  const meta = buildMeta(video, locale, 'videos-featured-meta');
+  const about = document.createElement('span');
+  about.className = 'videos-featured-about';
+  about.textContent = [
+    t(LEVEL_LABEL_KEYS[video.level], {}, locale),
+    ...video.tags.slice(0, 1).map((tag) => t(TAG_LABEL_KEYS[tag], {}, locale)),
+  ].join(' · ');
+  body.append(eyebrow, title, meta, about);
+
+  const thumb = buildThumb(video, locale, 'videos-thumb videos-featured-thumb');
+  // The pick is above the fold: fetch it now, not when it scrolls in.
+  const img = thumb.querySelector('img');
+  if (img) img.loading = 'eager';
+  link.append(thumb, body);
+  featured.append(link);
+  return featured;
+}
+
+export function buildVideoCard(video: VideoEntry, locale: Locale = currentLocale()): HTMLElement {
+  const item = document.createElement('li');
+  item.className = 'videos-card';
+
+  const link = document.createElement('a');
+  link.className = 'videos-card-link';
+  wireVideoLink(link, video);
 
   const title = document.createElement('span');
   title.className = 'videos-card-title';
-  const copy = videoDisplayCopy(video, locale);
-  title.textContent = copy.title;
+  title.textContent = videoDisplayCopy(video, locale).title;
 
-  const meta = document.createElement('span');
-  meta.className = 'videos-card-meta';
-  meta.textContent =
-    video.durationMinutes === undefined
-      ? copy.author
-      : `${copy.author} · ${t('videos.duration', { count: video.durationMinutes }, locale)}`;
-
-  const tags = document.createElement('span');
-  tags.className = 'videos-card-tags';
-
-  const levelBadge = document.createElement('span');
-  levelBadge.className = 'videos-card-tag videos-card-level';
-  levelBadge.textContent = t(LEVEL_LABEL_KEYS[video.level], {}, locale);
-  tags.append(levelBadge);
-
-  // Only informative once the catalog is mixed: on a single-language library the
-  // badge would repeat the same word on every card.
-  if (PRESENT_LANGUAGES.length > 1) {
-    const languageBadge = document.createElement('span');
-    languageBadge.className = 'videos-card-tag videos-card-language';
-    languageBadge.textContent = t(LANGUAGE_LABEL_KEYS[video.language], {}, locale);
-    tags.append(languageBadge);
-  }
-
-  for (const tag of video.tags) {
-    const badge = document.createElement('span');
-    badge.className = 'videos-card-tag';
-    badge.textContent = t(TAG_LABEL_KEYS[tag], {}, locale);
-    tags.append(badge);
-  }
-
-  link.append(thumb, title, meta, tags);
+  link.append(
+    buildThumb(video, locale, 'videos-thumb'),
+    title,
+    buildMeta(video, locale, 'videos-card-meta'),
+  );
   item.append(link);
   return item;
 }

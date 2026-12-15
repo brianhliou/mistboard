@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   BANQI_SPEC_ID,
@@ -100,9 +101,19 @@ test('bucketForGame buckets each rated live pace into its own time class', () =>
   );
 });
 
-test('bucketForGame yields no bucket for an unofficial or correspondence pace', () => {
-  // Off-menu pace: no spec, so no bucket.
+test('bucketForGame yields no bucket for a pace outside the live range or correspondence', () => {
+  // No variant: no pool, custom pace or not.
   assert.equal(bucketForGame({ initialMs: 240_000, incrementMs: 0 }), null);
+  // Outside the room clock range (10 s to 180 min, increment up to 60 s).
+  assert.equal(bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 5_000, incrementMs: 0 }), null);
+  assert.equal(
+    bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 181 * 60_000, incrementMs: 0 }),
+    null,
+  );
+  assert.equal(
+    bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 300_000, incrementMs: 61_000 }),
+    null,
+  );
   // Correspondence cadences are days-per-move; their ms values match no live
   // spec, which is what keeps correspondence casual by construction (the
   // perfect-information correspondence allowance rests on it).
@@ -173,13 +184,76 @@ test('correspondence buckets fail closed: dev paces, non-eligible specs, unknown
 
 test('the correspondence time class parses and is listed after the live paces', () => {
   assert.equal(parseRatingTimeClass('correspondence'), 'correspondence');
-  assert.equal(parseRatingTimeClass('classical'), null);
-  assert.deepEqual(PUBLIC_RATING_TIME_CLASSES, ['bullet', 'blitz', 'rapid', 'correspondence']);
+  assert.equal(parseRatingTimeClass('classical'), 'classical');
+  assert.equal(parseRatingTimeClass('hyperbullet'), null);
+  assert.deepEqual(PUBLIC_RATING_TIME_CLASSES, [
+    'bullet',
+    'blitz',
+    'rapid',
+    'classical',
+    'correspondence',
+  ]);
+});
+
+test('a 30+20 game rates as Classical, and a custom pace rates by its estimated length (#1398)', () => {
+  assert.deepEqual(
+    bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 1_800_000, incrementMs: 20_000 }),
+    { variant: gameSpecForId(XIANGQI_SPEC_ID).ratingPoolBase, timeClass: 'classical' },
+  );
+  // Estimate = start + 40 increments: bullet under 180 s, blitz under 480 s,
+  // rapid under 1500 s, classical from there.
+  for (const [initialMs, incrementMs, timeClass] of [
+    [30_000, 0, 'bullet'], // 30 s
+    [120_000, 1_000, 'bullet'], // 160 s
+    [240_000, 2_000, 'blitz'], // 320 s
+    [420_000, 3_000, 'rapid'], // 540 s
+    [1_500_000, 0, 'classical'], // 1500 s
+    [3_600_000, 30_000, 'classical'], // 4800 s, the live pace cap
+  ] as const) {
+    assert.deepEqual(
+      bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs, incrementMs }),
+      { variant: gameSpecForId(XIANGQI_SPEC_ID).ratingPoolBase, timeClass },
+      `${initialMs}+${incrementMs}`,
+    );
+  }
+  // FFQ banqi rates in its own pool by the same length rule; its lobby never
+  // takes a custom pace (lobby-custom-pace.test.ts), so only its fixed clocks
+  // reach here.
+  assert.deepEqual(
+    bucketForGame({ variant: 'ffq-banqi', initialMs: 420_000, incrementMs: 3_000 }),
+    { variant: 'ffq_banqi', timeClass: 'rapid' },
+  );
+  assert.deepEqual(
+    bucketForGame({ variant: 'ffq-banqi', initialMs: 180_000, incrementMs: 2_000 }),
+    { variant: 'ffq_banqi', timeClass: 'blitz' },
+  );
+});
+
+test('the newest user_ratings time class CHECK admits every class the code can write', () => {
+  // A rated result is written in the same transaction as the finished game, so
+  // a class the CHECK refuses loses the game as well as the rating.
+  const dir = new URL('../migrations/', import.meta.url);
+  const checks = readdirSync(dir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .flatMap((file) => {
+      const sql = readFileSync(new URL(file, dir), 'utf8');
+      return [...sql.matchAll(/user_ratings_time_class_check\s+CHECK\s*\(([^;]*?)\)\s*;/gi)];
+    });
+  const newest = checks.at(-1)?.[1] ?? '';
+  const admitted = [...newest.matchAll(/'([a-z]+)'/g)].map((match) => match[1]);
+  assert.deepEqual([...admitted].sort(), [...PUBLIC_RATING_TIME_CLASSES].sort());
 });
 
 test('surfaces show no correspondence ladder while rated correspondence is held', () => {
-  assert.deepEqual(visibleRatingTimeClasses(false), ['bullet', 'blitz', 'rapid']);
-  assert.deepEqual(visibleRatingTimeClasses(true), ['bullet', 'blitz', 'rapid', 'correspondence']);
+  assert.deepEqual(visibleRatingTimeClasses(false), ['bullet', 'blitz', 'rapid', 'classical']);
+  assert.deepEqual(visibleRatingTimeClasses(true), [
+    'bullet',
+    'blitz',
+    'rapid',
+    'classical',
+    'correspondence',
+  ]);
   // Default reads the env: off unless MISTBOARD_CORRESPONDENCE_RATED_ENABLED is on.
   const prior = process.env.MISTBOARD_CORRESPONDENCE_RATED_ENABLED;
   delete process.env.MISTBOARD_CORRESPONDENCE_RATED_ENABLED;
@@ -191,14 +265,16 @@ test('surfaces show no correspondence ladder while rated correspondence is held'
 });
 
 test('launched Gomoku has a public pool and every live lobby pace has its own bucket', () => {
-  // The one private pool is hidden Chinese checkers (#1232); every other rated
-  // pool, Gomoku's included, is public.
-  assert.deepEqual(PRIVATE_RATING_POOLS, ['chinese_checkers']);
+  // No pool is private since Go launched (#1231); every rated pool, Gomoku's,
+  // Chinese checkers' and Go's included, is public.
+  assert.deepEqual(PRIVATE_RATING_POOLS, []);
   assert.equal(isPublicRatingPool('gomoku'), true);
   assert.equal(parseRatingVariant('gomoku'), 'gomoku');
-  assert.equal(publicRatingPoolSql('r.variant'), "r.variant NOT IN ('chinese_checkers')");
+  assert.equal(parseRatingVariant('chinese_checkers'), 'chinese_checkers');
+  assert.equal(parseRatingVariant('go'), 'go');
+  assert.equal(publicRatingPoolSql('r.variant'), 'TRUE');
   for (const pool of RATED_POOL_BASES) {
-    assert.equal(isPublicRatingPool(pool), pool !== 'chinese_checkers', pool);
+    assert.equal(isPublicRatingPool(pool), true, pool);
   }
   for (const [initialMs, incrementMs, timeClass] of [
     [60_000, 1_000, 'bullet'],

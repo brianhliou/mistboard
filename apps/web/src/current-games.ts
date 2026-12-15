@@ -36,6 +36,7 @@
 
 import './current-games.css';
 import { type GameEvent, XIANGQI_MAHJONG_SPEC_ID } from '@mistboard/game';
+import { availableSeeksFirst } from './correspondence-model.js';
 import {
   type BoardSeat,
   type CurrentGame,
@@ -92,6 +93,7 @@ import {
   accepterColorLabel,
   buildCorrespondenceListDeadlineNotice,
   buildSeekAcceptAction,
+  isSeekAvailable,
   posterColorLabel,
 } from './seek-accept.js';
 import { buildSeekCard } from './seek-card.js';
@@ -122,6 +124,9 @@ export type CorrespondenceSeek = {
   creatorHandle?: string | null;
   rated?: boolean;
   isMine?: boolean;
+  isHostStanding?: boolean;
+  // A standing host seek this player cannot take: listed, greyed, never counted.
+  unavailableReason?: string;
   // Move order the poster picked: 'first' | 'second' | 'random'.
   preferredColor?: string;
 };
@@ -324,7 +329,7 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
       playing.grid.replaceChildren(...order);
     }
     playing.root.hidden = order.length === 0;
-    seekDeadline.hidden = !(seeks ?? []).some((seek) => !seek.isMine);
+    seekDeadline.hidden = !(seeks ?? []).some((seek) => !seek.isMine && isSeekAvailable(seek));
     // Board mounts happen after the cards are on screen so a slow renderer
     // import never blocks the cards' text from appearing.
     for (const game of games) {
@@ -337,15 +342,18 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
 
   // One card per open seek, built once: its start board is drawn on creation
   // and must not be redrawn on every poll.
+  // Keyed by id and the greyed reason, so a seek that becomes takeable (or
+  // stops being) is rebuilt; greyed seeks follow the ones you can take.
   function seekCardList(): HTMLElement[] {
-    const list = seeks ?? [];
-    const live = new Set(list.map((seek) => seek.id));
+    const list = availableSeeksFirst(seeks ?? []);
+    const key = (seek: CorrespondenceSeek) => `${seek.id}|${seek.unavailableReason ?? ''}`;
+    const live = new Set(list.map(key));
     for (const id of [...seekCards.keys()]) if (!live.has(id)) seekCards.delete(id);
     return list.map((seek) => {
-      let card = seekCards.get(seek.id);
+      let card = seekCards.get(key(seek));
       if (!card) {
         card = buildGamesSeekCard(seek);
-        seekCards.set(seek.id, card);
+        seekCards.set(key(seek), card);
       }
       return card;
     });
@@ -598,7 +606,7 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
   // The current games render as soon as they land; the seeks join the wall when
   // theirs does (usually first: it is the smaller read).
   void seeksRequest.then((list) => {
-    seeks = list;
+    seeks = list && gamesPageSeeks(list);
     if (isConnected() && lastResponse) render();
   });
   await refresh();
@@ -913,6 +921,19 @@ export function buildGamesSeekCard(
   seek: CorrespondenceSeek,
   options: { signedIn?: boolean; navigate?: (url: string) => void } = {},
 ): HTMLElement {
+  if (seek.isMine && seek.isHostStanding) {
+    const standing = document.createElement('button');
+    standing.type = 'button';
+    standing.className = 'current-game-seek-accept is-host-standing-mine';
+    standing.disabled = true;
+    standing.textContent = t('correspondence.yourStandingSeek');
+    return buildSeekCard(seek, {
+      action: standing,
+      color: seek.preferredColor,
+      colorLabel: posterColorLabel(seek.gameSpecId, seek.preferredColor),
+      href: null,
+    });
+  }
   if (seek.isMine) {
     return buildSeekCard(seek, {
       color: seek.preferredColor,
@@ -941,6 +962,13 @@ export function buildGamesSeekCard(
     href: null,
     status,
   });
+}
+
+// The host's standing seeks (the founder's pinned 3-day offers) belong to
+// /correspondence, which lists them under its own heading; /games shows only
+// the seeks players posted. Keyed on the server's flag, not a handle.
+export function gamesPageSeeks(list: CorrespondenceSeek[]): CorrespondenceSeek[] {
+  return list.filter((seek) => seek.isHostStanding !== true);
 }
 
 // null = the seek board is unavailable (correspondence disabled, or an error).

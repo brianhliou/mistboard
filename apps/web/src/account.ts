@@ -2285,6 +2285,13 @@ function buildLoginForm(
       code.focus();
       code.select();
     } catch (err) {
+      track('auth_failed', {
+        stage: 'start',
+        reason: authFailureReason(err),
+        resend: isResend,
+        source: authContext.source,
+        ...inlineProps,
+      });
       showStatus(
         err instanceof Error
           ? authErrorMessage(err.message, locale)
@@ -2378,6 +2385,12 @@ function buildLoginForm(
       }
       finish(data.user);
     } catch (err) {
+      track('auth_failed', {
+        stage: 'confirm',
+        reason: authFailureReason(err),
+        source: authContext.source,
+        ...inlineProps,
+      });
       showStatus(
         err instanceof Error
           ? authErrorMessage(err.message, locale)
@@ -2463,6 +2476,15 @@ async function fetchAuthJson<T>(
   } catch {
     throw new Error(resp.ok ? 'auth_bad_response' : `auth_http_${resp.status}`);
   }
+}
+
+// The reason code auth_failed reports: the server's error code or ours
+// ('auth_request_failed', 'auth_http_503'), never the address or the code.
+export function authFailureReason(err: unknown): string {
+  const message = err instanceof Error ? err.message : '';
+  if (/^[a-z][a-z0-9_]{0,63}$/.test(message)) return message;
+  const status = /^(?:start|confirm) failed: (\d{3})$/.exec(message)?.[1];
+  return status ? `auth_http_${status}` : 'other';
 }
 
 function authErrorMessage(value: string, locale: Locale = currentLocale()): string {

@@ -11,6 +11,7 @@ import {
   seedBroadcastSourceFixture,
 } from '../broadcast-discovery-test-support.js';
 import { getPool } from '../persistence-db.js';
+import type { GameParticipant, GameParticipantColor } from '../persistence-games.js';
 import { definePersistenceTests } from '../persistence-test-support.js';
 import { getXiangqiBroadcastBoard } from '../persistence-xiangqi-broadcasts.js';
 import type { HttpApiContext } from './lib.js';
@@ -25,6 +26,7 @@ import {
   mistboardResults,
   pageAcrossLanes,
   parseHistoricalXiangqiGameQuery,
+  playedGameResult,
   playedLaneModes,
   playedPlyFloor,
   playedPlyMin,
@@ -33,6 +35,7 @@ import {
   SEARCH_WINDOW,
   searchableVariants,
   searchLanes,
+  seatName,
   tryHandle,
 } from './historical-xiangqi-games.js';
 
@@ -188,6 +191,29 @@ test('historical xiangqi game query parser rejects malformed filters', () => {
   assert.deepEqual(parse('to=1982-02-31'), { ok: false, error: 'invalid_to' });
   assert.deepEqual(parse('plyMin=-1'), { ok: false, error: 'invalid_ply_min' });
   assert.deepEqual(parse('limit=0'), { ok: false, error: 'invalid_limit' });
+});
+
+test('the speed filter takes correspondence and nothing else', () => {
+  const parsed = parse('speed=correspondence&player=alice&plyMin=0');
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.filters, { speed: 'correspondence', player: 'alice', plyMin: 0 });
+  // Fail-closed: a speed we do not know is a 400, never "any speed".
+  assert.deepEqual(parse('speed=blitz'), { ok: false, error: 'invalid_speed' });
+  assert.deepEqual(parse('speed=Correspondence'), { ok: false, error: 'invalid_speed' });
+  assert.deepEqual(parse('speed='), { ok: true, filters: {} });
+});
+
+test('a speed reads only games played here', () => {
+  // A player name would otherwise add engine matches and engine games, and no
+  // filter would leave out broadcasts and the archive; none has a speed.
+  assert.deepEqual(searchLanes({ speed: 'correspondence' }), ['played']);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', player: 'alice' }), ['played']);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', event: 'Cup' }), ['played']);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', sourceSlug: 'mistboard-pvp' }), [
+    'played',
+  ]);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', sourceSlug: 'broadcast' }), []);
+  assert.deepEqual(searchLanes({ speed: 'correspondence', sourceSlug: 'xqbase' }), []);
 });
 
 test('the detail response serves only the allowlisted tags', () => {
@@ -352,8 +378,10 @@ test('searchable variants are the launched channels in the canonical shelf order
     'CRAZYHOUSE_XIANGQI',
     'JUNGLE',
     'JUNGLE_FLIP',
+    'CHINESE_CHECKERS',
     'XIANGQI_MAHJONG',
     'MAHJONG',
+    'GO',
     'GOMOKU',
   ];
   const saved = flags.map((flag) => process.env[`MISTBOARD_${flag}_ENABLED`]);
@@ -444,12 +472,60 @@ test('engine games (the bots, on a schedule) stay out of the feed until a search
   assert.equal(playedPlyFloor({ sourceSlug: 'engine-game' }), null);
 });
 
-test('a seat-keyed result filter spans the red and white first seats', () => {
-  assert.deepEqual(mistboardResults('1-0'), ['red-wins', 'white-wins']);
-  assert.deepEqual(mistboardResults('0-1'), ['black-wins']);
+test('a seat-keyed result filter spans every variant first and second seat', () => {
+  assert.deepEqual(mistboardResults('1-0'), ['red-wins', 'white-wins', 'east-wins']);
+  assert.deepEqual(mistboardResults('0-1'), ['black-wins', 'blue-wins', 'west-wins']);
   assert.deepEqual(mistboardResults('1/2-1/2'), ['draw']);
   assert.deepEqual(mistboardResults('*'), []);
   assert.deepEqual(mistboardResults(undefined), []);
+});
+
+// Xiangqi Mahjong stores east-wins/west-wins and seats east/west; Chinese
+// checkers stores blue-wins and seats red/blue. Both used to read as '*' and as
+// a nameless "Red vs Black" row.
+test('a played game result and seat names read every variant own seat ids', () => {
+  assert.equal(playedGameResult('red-wins'), '1-0');
+  assert.equal(playedGameResult('white-wins'), '1-0');
+  assert.equal(playedGameResult('east-wins'), '1-0');
+  assert.equal(playedGameResult('black-wins'), '0-1');
+  assert.equal(playedGameResult('blue-wins'), '0-1');
+  assert.equal(playedGameResult('west-wins'), '0-1');
+  assert.equal(playedGameResult('draw'), '1/2-1/2');
+  assert.equal(playedGameResult('something-new'), '*');
+  // Each result maps back to the filter that finds it.
+  for (const stored of [
+    'red-wins',
+    'white-wins',
+    'east-wins',
+    'black-wins',
+    'blue-wins',
+    'west-wins',
+    'draw',
+  ] as const) {
+    assert.ok(mistboardResults(playedGameResult(stored)).includes(stored), stored);
+  }
+
+  const seat = (color: GameParticipantColor, displayName: string): GameParticipant => ({
+    color,
+    displayName,
+    subjectType: 'user',
+    subjectId: null,
+    visibility: 'public',
+  });
+  const xmj = {
+    whiteName: null,
+    blackName: null,
+    participants: [seat('east', 'ann'), seat('west', 'Misty L3')],
+  };
+  assert.equal(seatName(xmj, 'white'), 'ann');
+  assert.equal(seatName(xmj, 'black'), 'Misty L3');
+  const checkers = {
+    whiteName: null,
+    blackName: null,
+    participants: [seat('red', 'bo'), seat('blue', 'cy')],
+  };
+  assert.equal(seatName(checkers, 'white'), 'bo');
+  assert.equal(seatName(checkers, 'black'), 'cy');
 });
 
 // The default floor hides games abandoned in the opening, which are most of

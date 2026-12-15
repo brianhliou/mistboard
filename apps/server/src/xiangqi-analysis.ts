@@ -121,7 +121,17 @@ export type AnalyzeXiangqiGameOptions = {
    * minus the declined-sacrifice half of `!!`.
    */
   moves?: readonly XiangqiMove[];
+  /** The board `moves` start from (the offer pass replays on it). Defaults to
+   *  the standard start; a set-up position passes its parsed FEN here and its
+   *  engine FEN as `rootFen`. */
   initialState?: XiangqiGameState;
+  /**
+   * Engine FEN (standardXiangqiEngineFen) of a set-up start, or null/absent for
+   * the standard start. The real path then sends `position fen <rootFen> moves …`
+   * and reads Black-first parity from it. An injected `evaluate` gets only the
+   * move prefix, so it owns both the start and the POV.
+   */
+  rootFen?: string | null;
 };
 
 /**
@@ -168,7 +178,7 @@ export async function analyzeXiangqiGame(
       }
       return evals;
     },
-    { nodes: opts.nodes, multiPv: XIANGQI_ANALYSIS_MULTI_PV },
+    { nodes: opts.nodes, multiPv: XIANGQI_ANALYSIS_MULTI_PV, rootFen: opts.rootFen },
   );
 }
 
@@ -207,8 +217,9 @@ async function attachOfferLines(
     const beforeEval = byPly.get(ply - 1);
     const afterEval = byPly.get(ply);
     if (!beforeEval || !afterEval) continue;
-    // Red moves first, so odd plies are Red's.
-    const moverIsRed = ply % 2 === 1;
+    // Read the mover off the board, not the ply's parity: a set-up position can
+    // hand the first move to Black.
+    const moverIsRed = before.status.turn === 'red';
     const redBefore = winPercent(beforeEval.cp, beforeEval.mate, XIANGQI_ANALYSIS_ENGINE_ID);
     const redAfter = winPercent(afterEval.cp, afterEval.mate, XIANGQI_ANALYSIS_ENGINE_ID);
     const pvAfter: XiangqiMove[] = [];

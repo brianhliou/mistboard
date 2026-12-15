@@ -11,6 +11,7 @@ import {
   userFromRow,
 } from './persistence-accounts.js';
 import { getPool, withTransaction } from './persistence-db.js';
+import { dropStoredDataFilesForUser } from './persistence-game-data.js';
 
 export type EmailLoginChallenge = {
   id: string;
@@ -322,6 +323,32 @@ export async function closeUserAccount(
     );
     await client.query('DELETE FROM coach_profiles WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM account_email_change_challenges WHERE user_id = $1', [userId]);
+    // A finished game keeps the name its seat had when it was played
+    // (game_participants.display_name, with games.white_name / black_name as
+    // the fallback), and every game page, single-game export and /data file
+    // reads it from there. The closed handle replaces it, so the account's past
+    // games stop naming it (#1354); the seat's subject id still ties them to
+    // the closed account.
+    await client.query(
+      `UPDATE games g
+       SET white_name = CASE WHEN g.white_name = ANY(names.old) THEN $2 ELSE g.white_name END,
+           black_name = CASE WHEN g.black_name = ANY(names.old) THEN $2 ELSE g.black_name END
+       FROM (
+         SELECT p.game_id, array_agg(p.display_name) || $3::text[] AS old
+         FROM game_participants p
+         WHERE p.subject_type = 'user' AND p.subject_id = $1
+         GROUP BY p.game_id
+       ) names
+       WHERE g.room_id = names.game_id
+         AND (g.white_name = ANY(names.old) OR g.black_name = ANY(names.old))`,
+      [userId, identity.closedHandle, [user.handle, user.displayName]],
+    );
+    await client.query(
+      `UPDATE game_participants SET display_name = $2
+       WHERE subject_type = 'user' AND subject_id = $1`,
+      [userId, identity.closedHandle],
+    );
+    await dropStoredDataFilesForUser(client, userId);
     return { ok: true };
   });
 }

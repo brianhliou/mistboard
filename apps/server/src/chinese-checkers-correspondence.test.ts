@@ -1,9 +1,10 @@
-// Correspondence Chinese checkers (#1232). The game joins correspondence as a
-// restricted spec while it is hidden: the flag alone admits a seek, a challenge
-// or an accept (there is no grant and no role gate), a rated request passes the
-// same rated switches as every other variant and rates in the game's own
-// correspondence pool, and with the flag off an open seek is invisible and
-// every door refuses, rated or not. The game itself runs under days-per-move clocks: Red
+// Correspondence Chinese checkers (#1232). Launched, the game is an eligible
+// correspondence spec like any public variant: an open seek is listed to
+// everyone, the flag alone admits posting, a challenge or an accept (there is
+// no grant and no role gate), a rated request passes the same rated switches as
+// every other variant and rates in the game's own correspondence pool, and the
+// flag stays a kill switch: off, every door refuses, rated or not, as for
+// launched Three Kingdoms banqi. The game itself runs under days-per-move clocks: Red
 // owes the first move, each move hands the deadline to the other seat, a
 // finished game replays and exports for its review page, and an unanswered
 // game aborts on the first deadline. The generic per-variant sweep (a lapsed
@@ -77,9 +78,9 @@ function registration() {
   return found;
 }
 
-test('Chinese checkers is a restricted correspondence spec with a rated correspondence pool', () => {
-  assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID), true);
-  assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID), false);
+test('Chinese checkers is an eligible correspondence spec with a rated correspondence pool', () => {
+  assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID), true);
   assert.equal(isCorrespondenceAllowlistedSpec(CHINESE_CHECKERS_SPEC_ID), false, 'no grant');
   assert.equal(isCorrespondenceRatedSpec(CHINESE_CHECKERS_SPEC_ID), true);
   assert.equal(ratedSeekError(CHINESE_CHECKERS_SPEC_ID, correspondenceTimeControl(3), true), null);
@@ -91,11 +92,12 @@ test('Chinese checkers is a restricted correspondence spec with a rated correspo
   assert.equal(typeof registration().sweepDueDeadline, 'function');
 });
 
-test('flag off: no seek is shown, none can be posted, and no game can be made', async (t) => {
+test('flag off (kill switch): none can be posted and no game can be made', async (t) => {
   flag(t, false);
   const seeks = [{ gameSpecId: 'xiangqi' }, { gameSpecId: CHINESE_CHECKERS_SPEC_ID }];
-  assert.deepEqual(await seeksVisibleTo(seeks, null), [{ gameSpecId: 'xiangqi' }]);
-  assert.deepEqual(await seeksVisibleTo(seeks, player), [{ gameSpecId: 'xiangqi' }]);
+  // Launched: the list filter is the eligible set, which no flag narrows.
+  assert.deepEqual(await seeksVisibleTo(seeks, null), seeks);
+  assert.deepEqual(await seeksVisibleTo(seeks, player), seeks);
   assert.equal(await mayPlayCorrespondence(player, CHINESE_CHECKERS_SPEC_ID), false);
   assert.deepEqual(
     await createSeekResult(
@@ -104,9 +106,9 @@ test('flag off: no seek is shown, none can be posted, and no game can be made', 
       { gameSpecId: CHINESE_CHECKERS_SPEC_ID, daysPerMove: 3 },
       'board',
     ),
-    { status: 403, body: { error: 'variant_not_granted' } },
+    { status: 404, body: { error: 'variant_disabled' } },
   );
-  // Rated is no way round the hidden gate, with every rated switch on.
+  // Rated is no way round the kill switch, with every rated switch on.
   env(t, 'MISTBOARD_RATED_ENABLED', 'true');
   env(t, 'MISTBOARD_CORRESPONDENCE_RATED_ENABLED', 'true');
   assert.deepEqual(
@@ -116,19 +118,20 @@ test('flag off: no seek is shown, none can be posted, and no game can be made', 
       { gameSpecId: CHINESE_CHECKERS_SPEC_ID, daysPerMove: 3, rated: true },
       'board',
     ),
-    { status: 403, body: { error: 'variant_not_granted' } },
+    { status: 404, body: { error: 'variant_disabled' } },
   );
   const created = await registration().createCorrespondenceGameForSeek!(terms);
   assert.equal(created.ok, false, 'the factory refuses behind the flag too');
   assert.equal(chineseCheckersRooms.size, 0);
 });
 
-test('flag on: a signed-in player sees and posts a seek, a guest sees none, rated follows its switch', async (t) => {
+test('flag on: everyone sees a seek, a signed-in player posts one, rated follows its switch', async (t) => {
   flag(t, true);
   const seeks = [{ gameSpecId: 'xiangqi' }, { gameSpecId: CHINESE_CHECKERS_SPEC_ID }];
-  // A guest has no account, and correspondence needs one.
-  assert.deepEqual(await seeksVisibleTo(seeks, null), [{ gameSpecId: 'xiangqi' }]);
+  assert.deepEqual(await seeksVisibleTo(seeks, null), seeks);
   assert.deepEqual(await seeksVisibleTo(seeks, player), seeks);
+  // A guest has no account, and correspondence needs one to play.
+  assert.equal(await mayPlayCorrespondence(null, CHINESE_CHECKERS_SPEC_ID), false);
   assert.equal(await mayPlayCorrespondence(player, CHINESE_CHECKERS_SPEC_ID), true);
   // Past the gate, term parsing answers: the same call refused above now reaches it.
   assert.deepEqual(

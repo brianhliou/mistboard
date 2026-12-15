@@ -20,6 +20,8 @@ export type PuzzleAttempt =
       ply: number;
       state: PuzzleState;
       lastMove?: PuzzleMove;
+      // A checkmate puzzle solved by a mate in one off the stored line.
+      alternativeMate?: boolean;
     }
   | {
       ok: false;
@@ -159,8 +161,9 @@ export async function submitPuzzleAttempt(
   return { attempt: body.attempt, rating: body.rating ?? null };
 }
 
-// Fetch the full solution line (the reveal endpoint is the only route that
-// exposes solution moves). POST because it books a failed rated attempt.
+// Fetch the full solution line, booking the reveal: the detail payload carries
+// the line too since #1401 (graded at the click), but taking it as help goes
+// through here. POST because it books a failed rated attempt.
 export async function fetchPuzzleSolution(
   id: string,
   qualitySessionId?: string,
@@ -181,8 +184,9 @@ export async function fetchPuzzleSolution(
 }
 
 // Fetch just the next correct move for the current ply (server computes it via
-// the per-variant *PuzzleNextMove helpers; the client never holds the full line
-// for a hint). POST because it books a failed rated attempt.
+// the per-variant *PuzzleNextMove helpers), so the hint is booked as help taken
+// and works on boards whose payload has no line. POST because it books a failed
+// rated attempt.
 export async function fetchPuzzleHint(
   id: string,
   playedPlyCount: number,

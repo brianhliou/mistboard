@@ -8,6 +8,7 @@ import {
   createInitialBanqiState,
   createInitialCrazyhouseXiangqiState,
   createInitialDuckXiangqiState,
+  createInitialFFQBanqiState,
   createInitialFortressXiangqiState,
   createInitialJieqiState,
   createInitialJungleFlipState,
@@ -15,6 +16,7 @@ import {
   createInitialThreeKingdomsBanqiState,
   createInitialXiangqiState,
   duckXiangqiFen,
+  ffqBanqiStateToFen,
   fortressXiangqiEngineFen,
   jieqiStateToPikafishFen,
   jungleFlipStateToEngineFen,
@@ -48,6 +50,7 @@ const START_FENS: Record<PositionOgVariant, string> = {
   banqi: banqiStateToEngineFen(createInitialBanqiState('t')),
   'jungle-flip': jungleFlipStateToEngineFen(createInitialJungleFlipState('t')),
   jungle: jungleStateToEngineFen(createInitialJungleState('t')),
+  'ffq-banqi': ffqBanqiStateToFen(createInitialFFQBanqiState('t', () => 0.5)),
   'dark-chess': 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
   // The duck starts OFF the board ('-' in the seventh field), so the start
   // position is the one duck FEN that draws no duck.

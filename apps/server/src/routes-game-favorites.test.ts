@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
+import { GO_SPEC_ID, gameSpecForId } from '@mistboard/game';
 import { accountSessionCookie, hashSecret } from './account-session.js';
 import { createAccountSession, createUser } from './persistence.js';
 import { definePersistenceTests, pg, TEST_DATABASE_URL, test } from './persistence-test-support.js';
@@ -84,7 +85,106 @@ definePersistenceTests('game favorite routes', () => {
     assert.equal(signedOutList.status, 401);
     assert.deepEqual(JSON.parse(signedOutList.body), { error: 'authentication_required' });
   });
+
+  // #1231: a signed-in viewer admitted to a hidden playtest (Go: an admin)
+  // reads and saves the Save state of its finished games and sees them in the
+  // saved list; any other account still gets not-found and an empty list.
+  test('a hidden playtest game is saveable only by a viewer admitted to it', async (t) => {
+    const spec = gameSpecForId(GO_SPEC_ID);
+    const surface = spec.publicSurface;
+    spec.publicSurface = 'hidden';
+    const goFlag = process.env.MISTBOARD_GO_ENABLED;
+    delete process.env.MISTBOARD_GO_ENABLED;
+    t.after(() => {
+      spec.publicSurface = surface;
+      if (goFlag === undefined) delete process.env.MISTBOARD_GO_ENABLED;
+      else process.env.MISTBOARD_GO_ENABLED = goFlag;
+    });
+
+    const admin = await signedIn('favorite-go-admin', 'admin');
+    const player = await signedIn('favorite-go-player', 'player');
+    const roomId = 'go_favorite-route-hidden';
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query(
+        `INSERT INTO games
+           (room_id, variant, result, termination, ply_count, started_at, ended_at,
+            mode, status, visibility)
+         VALUES
+           ($1, 'go', 'black-wins', 'resignation', 40, now(), now(), 'pve', 'completed', 'public')`,
+        [roomId],
+      );
+    } finally {
+      await client.end();
+    }
+    const path = `/api/games/${roomId}/favorite`;
+
+    const refused = await call('GET', path, player);
+    assert.equal(refused.status, 404);
+    assert.deepEqual(JSON.parse(refused.body), { error: 'not_found' });
+    assert.equal((await call('PUT', path, player)).status, 404);
+
+    const state = await call('GET', path, admin);
+    assert.equal(state.status, 200);
+    assert.deepEqual(JSON.parse(state.body), { authenticated: true, favorited: false });
+    const saved = await call('PUT', path, admin);
+    assert.equal(saved.status, 200);
+    assert.deepEqual(JSON.parse(saved.body), { authenticated: true, favorited: true });
+
+    const adminList = JSON.parse((await call('GET', '/api/games/favorites', admin)).body) as {
+      games: Array<{ roomId: string }>;
+      total: number;
+    };
+    assert.equal(adminList.total, 1);
+    assert.deepEqual(
+      adminList.games.map((game) => game.roomId),
+      [roomId],
+    );
+
+    // A bookmark row the player could not have made through the route (say,
+    // saved before a role change) still lists nothing for them.
+    const bookmark = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await bookmark.connect();
+    try {
+      await bookmark.query(`INSERT INTO game_favorites (game_id, user_id) VALUES ($1, $2)`, [
+        roomId,
+        'favorite-go-player',
+      ]);
+    } finally {
+      await bookmark.end();
+    }
+    const playerList = JSON.parse((await call('GET', '/api/games/favorites', player)).body) as {
+      games: unknown[];
+      total: number;
+    };
+    assert.equal(playerList.total, 0);
+    assert.deepEqual(playerList.games, []);
+    assert.equal((await call('GET', path, player)).status, 404);
+  });
 });
+
+async function signedIn(userId: string, accountRole: 'admin' | 'player'): Promise<string> {
+  const now = new Date('2026-12-09T12:00:00.000Z');
+  await createUser({
+    id: userId,
+    email: `${userId}@example.com`,
+    emailVerifiedAt: now,
+    handle: userId,
+    displayName: userId,
+    accountRole,
+    now,
+  });
+  const token = `${userId}-token`;
+  const expiresAt = new Date(Date.now() + 86_400_000);
+  await createAccountSession({
+    id: `${userId}-session`,
+    userId,
+    tokenHash: hashSecret(token),
+    expiresAt,
+  });
+  return accountSessionCookie(`${userId}-session`, token, expiresAt).split(';')[0]!;
+}
 
 async function call(method: string, url: string, cookie?: string): Promise<ResponseCapture> {
   const request = Readable.from([]) as unknown as IncomingMessage;

@@ -1,27 +1,37 @@
-// Machine-drafted 2026-12-05, not native-reviewed, from the English rules page
-// signed off on 2026-12-05 (chinese-checkers-rules-article.ts). Kept beside the
-// unlaunched rules page so article-i18n.ts has no orphan keys while the page
-// stays out of the published article registry.
+// zh-Hans and zh-Hant for the Chinese Checkers rules page
+// (articles/content/chinese-checkers.ts). Machine-drafted 2026-12-05, not
+// native-reviewed, from the English signed off that day; the TL;DR and audience
+// lines were added at launch (#1232). article-i18n.ts spreads
+// chineseCheckersRulesDictionary into its flat dictionaries and scopes it to the
+// page, so the page keeps its own wording where a short label ("The board and
+// setup") already means something else site-wide.
 
-import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT, hasOwnKey } from '@mistboard/game';
+import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT } from '@mistboard/game';
 import type { ArticleLang } from './article-i18n.js';
-import type { Article } from './articles/types.js';
 import { CC_RULES_MANY_HOPS } from './chinese-checkers-rules-diagrams.js';
+import {
+  type ChineseCheckersShowcase,
+  chineseCheckersShowcase,
+  chineseCheckersShowcaseStudyLine,
+} from './chinese-checkers-showcase.js';
 
 const DEADLINE = CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT;
 const MANY_HOPS = CC_RULES_MANY_HOPS.destinations.length;
 
-const SHOWCASE_STUDY_LINK_RE =
-  /^Every move is graded for both sides by the same analysis as a finished game’s review\. The \[full study\]\((\/study\/[^)]+)\) has three games between the two bots\.$/;
-
 const ZH_HANS: Readonly<Record<string, string>> = {
   'How to play Chinese Checkers': '中国跳棋规则',
+  'Chinese Checkers Rules: Steps, Hops and How to Win': '中国跳棋规则：走步、跳子与胜负',
   'Race all your pieces across the diamond before your opponent does.':
     '比对手更快把全部棋子移到菱形棋盘的对角阵地。',
   'The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.':
-    '本站双人中国跳棋的玩法规则：走步、跳子与连跳、胜负与和棋。',
-  'Testers trying Chinese Checkers before it is offered to players.':
-    '在公开上线前试玩中国跳棋的测试者。',
+    '本站双人中国跳棋的完整规则：棋子怎样走一步，怎样跳过一枚棋子并接着连跳，先把十枚棋子全部走进对面角落的一方获胜，以及什么时候判和棋。',
+  'Players learning two-player Chinese Checkers on Mistboard.':
+    '在 Mistboard 上学习双人中国跳棋的玩家。',
+  'Each turn, move one piece: a step to a neighboring hole, or a chain of hops over single pieces.':
+    '每回合走一枚棋子：一步走到相邻的孔位，或者一次或连续多次跳过单个棋子。',
+  'Nothing is captured: the first player to get all 10 pieces into the corner across the board wins.':
+    '棋盘上不会吃子：谁先把全部 10 枚棋子移进对面的阵地，谁就获胜。',
+  [`Every piece has to be out of your starting corner by your ${DEADLINE}th move, or you lose.`]: `你必须在自己第 ${DEADLINE} 步结束前把所有棋子移出起始角，否则判负。`,
   'Chinese Checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to get all 10 pieces into the corner across the board wins.':
     '中国跳棋是一场竞速对局。红蓝双方各执 10 枚棋子，开局摆在菱形棋盘相对的两个角里，轮流每次走一枚棋子。棋盘上不会吃子，谁先把自己的全部 10 枚棋子移进对面的阵地，谁就获胜。',
   'In China it is called tiaoqi (跳棋), "jump chess", and families play it there as they do in the West.':
@@ -57,13 +67,22 @@ const ZH_HANS: Readonly<Record<string, string>> = {
   [`Every piece has to be out of your starting corner by your ${DEADLINE}th move. If one of your pieces is still there when that move ends, you lose. After it, your pieces can hop through your starting corner but cannot stop there.`]: `在你走完第 ${DEADLINE} 步时，所有棋子都必须离开自己的起始角。如果这一步结束后仍有棋子留在起始角里，就判你负。此后，你的棋子可以借道跳过起始角，但不能停在里面。`,
   'The rule is there so that nobody can leave a piece at home to keep the other player from ever getting all their pieces home. The board warns you when the move is 10 moves away.':
     '这条规则是为了防止有人故意把棋子留在家里，让对手永远无法把全部棋子送进阵地。距离期限还剩 10 步时，棋盘会发出提醒。',
+  // Diagram labels: the accessible names inside each board figure's SVG.
+  'The classic six-pointed star board of 121 holes, each of its six points filled with 10 pieces of one colour':
+    '经典的 121 孔六角星棋盘，六个角各摆满 10 枚同色棋子',
+  'Chinese Checkers board: the starting position, Red at the bottom and Blue at the top':
+    '中国跳棋棋盘：初始局面，红方在下，蓝方在上',
+  'Chinese Checkers board: a Red piece and the six holes it can step to':
+    '中国跳棋棋盘：一枚红子及其可以走到的六个相邻孔位',
+  'Chinese Checkers board: Red has hopped over a Blue piece': '中国跳棋棋盘：红子跳过了一枚蓝子',
+  'Chinese Checkers board: a Red piece has made three hops in one move':
+    '中国跳棋棋盘：一枚红子在一步中连跳了三次',
+  [`Chinese Checkers board: a middle-game position where one Red piece can move to ${MANY_HOPS} holes`]: `中国跳棋棋盘：中局局面，一枚红子可以走到 ${MANY_HOPS} 个孔位`,
+  'Chinese Checkers board: all of Red’s pieces are in its target and Red has won':
+    '中国跳棋棋盘：红方全部棋子都已进入目标阵地，红方获胜',
   Draws: '和棋',
   'The game is a draw when the same position comes up for the third time with the same player to move, or when 400 moves have been played between the two players. You can resign at any time, and a player whose clock runs out loses.':
     '当同一局面在轮到同一方行棋时第三次出现，或双方合计走满 400 步时，对局判和。你可以随时认输，超时的一方判负。',
-  'A game between the bots': '机器人对局示例',
-  'Level 7 plays Blue against Level 6 here. Level 7 gets its last piece home on move 34, when Level 6 has 9 of its 10 pieces home and is one step from finishing. Watch Blue’s move 13: one piece makes 5 hops in a single move.':
-    '这盘棋由 7 级机器人执蓝对阵 6 级机器人。7 级在第 34 步把最后一枚棋子送进终点，此时 6 级已有 9 枚棋子到达终点，离完成只差一步。留意蓝方第 13 步：一枚棋子在单步内完成了 5 次连跳。',
-  'Chinese Checkers: Level 7 against Level 6, annotated': '中国跳棋：7 级对阵 6 级（附注解）',
   'Common questions': '常见问题',
   'Are pieces captured when you hop over them?': '跳过棋子时会把它吃掉吗？',
   'No. A hop only moves your piece. Nothing is ever taken off the board, and you can hop over your own pieces as well as your opponent’s.':
@@ -92,12 +111,18 @@ const ZH_HANS: Readonly<Record<string, string>> = {
 
 const ZH_HANT: Readonly<Record<string, string>> = {
   'How to play Chinese Checkers': '中國跳棋規則',
+  'Chinese Checkers Rules: Steps, Hops and How to Win': '中國跳棋規則：走步、跳子與勝負',
   'Race all your pieces across the diamond before your opponent does.':
     '比對手更快把全部棋子移到菱形棋盤的對角陣地。',
   'The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.':
-    '本站雙人中國跳棋的玩法規則：走步、跳子與連跳、勝負與和棋。',
-  'Testers trying Chinese Checkers before it is offered to players.':
-    '在公開上線前試玩中國跳棋的測試者。',
+    '本站雙人中國跳棋的完整規則：棋子怎樣走一步，怎樣跳過一枚棋子並接著連跳，先把十枚棋子全部走進對面角落的一方獲勝，以及什麼時候判和棋。',
+  'Players learning two-player Chinese Checkers on Mistboard.':
+    '在 Mistboard 上學習雙人中國跳棋的玩家。',
+  'Each turn, move one piece: a step to a neighboring hole, or a chain of hops over single pieces.':
+    '每回合走一枚棋子：一步走到相鄰的孔位，或者一次或連續多次跳過單個棋子。',
+  'Nothing is captured: the first player to get all 10 pieces into the corner across the board wins.':
+    '棋盤上不會吃子：誰先把全部 10 枚棋子移進對面的陣地，誰就獲勝。',
+  [`Every piece has to be out of your starting corner by your ${DEADLINE}th move, or you lose.`]: `你必須在自己第 ${DEADLINE} 步結束前把所有棋子移出起始角，否則判負。`,
   'Chinese Checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to get all 10 pieces into the corner across the board wins.':
     '中國跳棋是一場競速對局。紅藍雙方各執 10 枚棋子，開局擺在菱形棋盤相對的兩個角裡，輪流每次走一枚棋子。棋盤上不會吃子，誰先把自己的全部 10 枚棋子移進對面的陣地，誰就獲勝。',
   'In China it is called tiaoqi (跳棋), "jump chess", and families play it there as they do in the West.':
@@ -133,13 +158,22 @@ const ZH_HANT: Readonly<Record<string, string>> = {
   [`Every piece has to be out of your starting corner by your ${DEADLINE}th move. If one of your pieces is still there when that move ends, you lose. After it, your pieces can hop through your starting corner but cannot stop there.`]: `在你走完第 ${DEADLINE} 步時，所有棋子都必須離開自己的起始角。如果這一步結束後仍有棋子留在起始角裡，就判你負。此後，你的棋子可以借道跳過起始角，但不能停在裡面。`,
   'The rule is there so that nobody can leave a piece at home to keep the other player from ever getting all their pieces home. The board warns you when the move is 10 moves away.':
     '這條規則是為了防止有人故意把棋子留在家裡，讓對手永遠無法把全部棋子送進陣地。距離期限還剩 10 步時，棋盤會發出提醒。',
+  // Diagram labels: the accessible names inside each board figure's SVG.
+  'The classic six-pointed star board of 121 holes, each of its six points filled with 10 pieces of one colour':
+    '經典的 121 孔六角星棋盤，六個角各擺滿 10 枚同色棋子',
+  'Chinese Checkers board: the starting position, Red at the bottom and Blue at the top':
+    '中國跳棋棋盤：初始局面，紅方在下，藍方在上',
+  'Chinese Checkers board: a Red piece and the six holes it can step to':
+    '中國跳棋棋盤：一枚紅子及其可以走到的六個相鄰孔位',
+  'Chinese Checkers board: Red has hopped over a Blue piece': '中國跳棋棋盤：紅子跳過了一枚藍子',
+  'Chinese Checkers board: a Red piece has made three hops in one move':
+    '中國跳棋棋盤：一枚紅子在一步中連跳了三次',
+  [`Chinese Checkers board: a middle-game position where one Red piece can move to ${MANY_HOPS} holes`]: `中國跳棋棋盤：中局局面，一枚紅子可以走到 ${MANY_HOPS} 個孔位`,
+  'Chinese Checkers board: all of Red’s pieces are in its target and Red has won':
+    '中國跳棋棋盤：紅方全部棋子都已進入目標陣地，紅方獲勝',
   Draws: '和棋',
   'The game is a draw when the same position comes up for the third time with the same player to move, or when 400 moves have been played between the two players. You can resign at any time, and a player whose clock runs out loses.':
     '當同一局面在輪到同一方行棋時第三次出現，或雙方合計走滿 400 步時，對局判和。你可以隨時認輸，超時的一方判負。',
-  'A game between the bots': '機器人對局示例',
-  'Level 7 plays Blue against Level 6 here. Level 7 gets its last piece home on move 34, when Level 6 has 9 of its 10 pieces home and is one step from finishing. Watch Blue’s move 13: one piece makes 5 hops in a single move.':
-    '這盤棋由 7 級機器人執藍對陣 6 級機器人。7 級在第 34 步把最後一枚棋子送進終點，此時 6 級已有 9 枚棋子到達終點，離完成只差一步。留意藍方第 13 步：一枚棋子在單步內完成了 5 次連跳。',
-  'Chinese Checkers: Level 7 against Level 6, annotated': '中國跳棋：7 級對陣 6 級（附註解）',
   'Common questions': '常見問題',
   'Are pieces captured when you hop over them?': '跳過棋子時會把它吃掉嗎？',
   'No. A hop only moves your piece. Nothing is ever taken off the board, and you can hop over your own pieces as well as your opponent’s.':
@@ -166,43 +200,49 @@ const ZH_HANT: Readonly<Record<string, string>> = {
   'Play a friend': '和朋友下',
 };
 
-const DICTS: Readonly<Record<ArticleLang, Readonly<Record<string, string>>>> = {
+// The game section's strings, present only while the page shows a study, so
+// the dictionaries hold no key the page does not use.
+const SHOWCASE_ZH_HANS: Readonly<Record<string, string>> = {
+  'A game between the bots': '机器人对局示例',
+  'Level 7 plays Blue against Level 6 here. Level 7 gets its last piece home on move 34, when Level 6 has 9 of its 10 pieces home and is one step from finishing. Watch Blue’s move 13: one piece makes 5 hops in a single move.':
+    '这盘棋由 7 级机器人执蓝对阵 6 级机器人。7 级在第 34 步把最后一枚棋子送进终点，此时 6 级已有 9 枚棋子到达终点，离完成只差一步。留意蓝方第 13 步：一枚棋子在单步内完成了 5 次连跳。',
+  'Chinese Checkers: Level 7 against Level 6, annotated': '中国跳棋：7 级对阵 6 级（附注解）',
+};
+
+const SHOWCASE_ZH_HANT: Readonly<Record<string, string>> = {
+  'A game between the bots': '機器人對局示例',
+  'Level 7 plays Blue against Level 6 here. Level 7 gets its last piece home on move 34, when Level 6 has 9 of its 10 pieces home and is one step from finishing. Watch Blue’s move 13: one piece makes 5 hops in a single move.':
+    '這盤棋由 7 級機器人執藍對陣 6 級機器人。7 級在第 34 步把最後一枚棋子送進終點，此時 6 級已有 9 枚棋子到達終點，離完成只差一步。留意藍方第 13 步：一枚棋子在單步內完成了 5 次連跳。',
+  'Chinese Checkers: Level 7 against Level 6, annotated': '中國跳棋：7 級對陣 6 級（附註解）',
+};
+
+const BASE: Readonly<Record<ArticleLang, Readonly<Record<string, string>>>> = {
   'zh-Hans': ZH_HANS,
   'zh-Hant': ZH_HANT,
 };
 
-const SKIP_KEYS = new Set(['slug', 'gameSpecId', 'kind', 'status', 'href', 'path', 'svg']);
+const SHOWCASE: Readonly<Record<ArticleLang, Readonly<Record<string, string>>>> = {
+  'zh-Hans': SHOWCASE_ZH_HANS,
+  'zh-Hant': SHOWCASE_ZH_HANT,
+};
 
-export function translateChineseCheckersRulesText(lang: ArticleLang, text: string): string {
-  const dict = DICTS[lang];
-  if (hasOwnKey(dict, text)) return dict[text]!;
-  const studyMatch = SHOWCASE_STUDY_LINK_RE.exec(text);
-  if (studyMatch) {
-    const href = studyMatch[1]!;
-    return lang === 'zh-Hans'
-      ? `每一步都由与终局复盘相同的分析引擎为双方评级。[完整棋谱](${href})收录了两个机器人之间的三盘对局。`
-      : `每一步都由與終局覆盤相同的分析引擎為雙方評級。[完整棋譜](${href})收錄了兩個機器人之間的三盤對局。`;
-  }
-  return text;
+function studyLine(lang: ArticleLang, showcase: ChineseCheckersShowcase): string {
+  const href = `/study/${showcase.study}`;
+  return lang === 'zh-Hans'
+    ? `每一步都由与终局复盘相同的分析引擎为双方评级。[完整棋谱](${href})收录了两个机器人之间的三盘对局。`
+    : `每一步都由與終局覆盤相同的分析引擎為雙方評級。[完整棋譜](${href})收錄了兩個機器人之間的三盤對局。`;
 }
 
-export function hasChineseCheckersRulesTranslation(lang: ArticleLang, text: string): boolean {
-  return hasOwnKey(DICTS[lang], text) || SHOWCASE_STUDY_LINK_RE.test(text);
-}
-
-function deepTranslate<T>(value: T, lang: ArticleLang): T {
-  if (typeof value === 'string') return translateChineseCheckersRulesText(lang, value) as T;
-  if (Array.isArray(value)) return value.map((item) => deepTranslate(item, lang)) as T;
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = SKIP_KEYS.has(k) ? v : deepTranslate(v, lang);
-    }
-    return out as T;
-  }
-  return value;
-}
-
-export function translateChineseCheckersRulesArticle(article: Article, lang: ArticleLang): Article {
-  return deepTranslate(article, lang);
+/** Every zh string of the page in one script, the game section's included
+ *  when the page shows a study. */
+export function chineseCheckersRulesDictionary(
+  lang: ArticleLang,
+  showcase: ChineseCheckersShowcase | null = chineseCheckersShowcase(),
+): Record<string, string> {
+  if (!showcase) return { ...BASE[lang] };
+  return {
+    ...BASE[lang],
+    ...SHOWCASE[lang],
+    [chineseCheckersShowcaseStudyLine(showcase)]: studyLine(lang, showcase),
+  };
 }

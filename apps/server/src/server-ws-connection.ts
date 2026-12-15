@@ -44,13 +44,18 @@ import {
 } from './server-policy.js';
 import { assignSeat, displaceOlderSeatClients } from './server-seat-session.js';
 import type { Client, Room, SeatAssignment } from './server-types.js';
-import { isKnownClientMessageType, parseClientMessage } from './server-ws-messages.js';
+import {
+  isKnownClientMessageType,
+  parseClientMessage,
+  socketClosedDuringJoin,
+} from './server-ws-messages.js';
 import { rememberExcludedDevice } from './stats-excluded-device.js';
 import {
   registeredVariantTenants,
   type TenantManagedRoom,
   type VariantTenantRegistration,
 } from './variant-tenant/registry.js';
+import { guardClientMessage, WS_INTERNAL_ERROR_FRAME } from './ws-message-guard.js';
 
 export type WebSocketConnectionContext = {
   roomMgrCtx: RoomManagerContext;
@@ -234,6 +239,16 @@ export async function handleWebSocketConnection(
     socket.close(1008, 'private room');
     return;
   }
+  // The socket can close during the awaits above (a reload mid-join): adding
+  // it now would leave a dead client counted as a live seat until restart.
+  if (socketClosedDuringJoin(socket)) {
+    if (!solo && seat !== 'spectator') {
+      scheduleForfeitTimeout(ctx.roomMgrCtx, room);
+      scheduleAbortTimeout(ctx.roomMgrCtx, room);
+      broadcastSnapshot(ctx.roomMgrCtx, room);
+    }
+    return;
+  }
   const client: Client = {
     debugRequested,
     devViews,
@@ -248,6 +263,11 @@ export async function handleWebSocketConnection(
     solo,
   };
   room.clients.add(client);
+  // Registered before the awaits below, so a close during them still removes
+  // the client instead of leaving it counted as connected.
+  socket.on('close', () => {
+    void handleClose(ctx, room, client);
+  });
   if (!solo && seat !== 'spectator') {
     displaceOlderSeatClients(room, client);
     ctx.clearPendingVacate(room, seat);
@@ -314,16 +334,26 @@ export async function handleWebSocketConnection(
   broadcastSnapshot(ctx.roomMgrCtx, room);
   maybeReplayRematchRedirect(ctx.rematchOrch, room, client);
 
+  attachClientMessageHandler(ctx, socket, room, client);
+}
+
+export function attachClientMessageHandler(
+  ctx: WebSocketConnectionContext,
+  socket: Pick<WebSocket, 'close' | 'on'>,
+  room: Room,
+  client: Client,
+): void {
   socket.on('message', (raw) => {
     if (!recordClientMessage(ctx, client)) {
       socket.close(1008, 'rate limit');
       return;
     }
-    void handleMessage(ctx, room, client, raw.toString());
-  });
-
-  socket.on('close', () => {
-    void handleClose(ctx, room, client);
+    const text = raw.toString();
+    void guardClientMessage(
+      { runtime: 'chess', roomId: room.id, clientId: client.id, raw: text },
+      () => handleMessage(ctx, room, client, text),
+      () => ctx.send(client, WS_INTERNAL_ERROR_FRAME),
+    );
   });
 }
 
@@ -404,6 +434,7 @@ async function handleMessage(
         from: message.from,
         to: message.to,
         promotion: message.promotion,
+        lagMs: message.lagMs,
       });
     }
     if (message.type === 'resign') {

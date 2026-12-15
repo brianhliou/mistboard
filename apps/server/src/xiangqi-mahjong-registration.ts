@@ -14,6 +14,7 @@ import {
   type XmjMove,
   type XmjRoomState,
   type XmjSeat,
+  xmjReviewViewFor,
 } from '@mistboard/game';
 import * as persistence from './persistence.js';
 import {
@@ -84,13 +85,10 @@ const xiangqiMahjongWs = createTenantWsRuntime(xiangqiMahjongTenant, {
  * The paces the table offers (web registry timePresetIds): every site preset.
  * A match is about 32 discards a player over six hands, and no clock runs
  * while a claim is open (xmjClockOwner), so even 1+1 leaves a few seconds a
- * discard. All four are rated, as everywhere.
+ * discard. All of them are rated, as everywhere.
  */
-const XMJ_LOBBY_TIME_CONTROL_IDS: ReadonlySet<string> = new Set(['1m1', '3m2', '5m5', '10m5']);
-
 export function xmjLobbyAllowsTimeControl(timeControl: RoomTimeControl): boolean {
-  const spec = findTimeControl(timeControl.initialMs, timeControl.incrementMs);
-  return spec !== null && XMJ_LOBBY_TIME_CONTROL_IDS.has(spec.id);
+  return findTimeControl(timeControl.initialMs, timeControl.incrementMs) !== null;
 }
 
 export async function createXiangqiMahjongRoom(
@@ -241,6 +239,21 @@ registerVariantTenant({
       // The match state holds the secret walls and concealed tiles. Project
       // just the public tai totals at this boundary, even after the finish.
       return { east: state.match.scores[0], west: state.match.scores[1] };
+    },
+    finalHands(events, roomId) {
+      if (!isTenantEventLog(xiangqiMahjongTenant, events, roomId)) return null;
+      const { state } = replayTenantEvents(xiangqiMahjongTenant, events);
+      if (state.status.type !== 'finished') return null;
+      const { hands, melds, scores } = xmjReviewViewFor(state);
+      const laid = (seat: XmjSeat) =>
+        melds[seat].map(({ tiles, claimed }) => ({ tiles, ...(claimed ? { claimed } : {}) }));
+      return {
+        variant: 'xiangqi-mahjong',
+        hands: { east: [...(hands.east ?? [])], west: [...(hands.west ?? [])] },
+        melds: { east: laid('east'), west: laid('west') },
+        scores: { east: scores.east, west: scores.west },
+        winner: state.status.winner,
+      };
     },
   },
   // No postgame page either: a finished game opens at its room, which shows

@@ -8,6 +8,7 @@
 // a user_ratings CHECK migration) as part of that variant's integration — the
 // client registry doesn't substitute for that, it just centralizes the UI surface.
 
+import type { GameSpecId, RatingVariant } from '@mistboard/game';
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
@@ -18,7 +19,7 @@ import {
   DUCK_XIANGQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
-  type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   isPublicGameSpec,
@@ -26,24 +27,26 @@ import {
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   maybeGameSpecForId,
-  type RatingVariant,
   ratingPoolForSpec,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
 import {
   banqiEnabled,
   chineseCheckersEnabled,
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
+  ffqBanqiEnabled,
+  goEnabled,
   jieqiEnabled,
   jungleEnabled,
   jungleFlipEnabled,
   threeKingdomsBanqiEnabled,
   xiangqiEnabled,
 } from './feature-flags.js';
+import type { I18nKey } from './i18n/catalog.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 
 // The rated-pool union lives on the game spec now (single source of truth). Kept
@@ -93,6 +96,8 @@ const xiangqiMahjongSpec = gameSpecForId(XIANGQI_MAHJONG_SPEC_ID);
 // allowlisted playtest, and the server keeps the pool off every grid.
 const xiangqiMahjongPublic = isPublicGameSpec(XIANGQI_MAHJONG_SPEC_ID);
 const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chineseCheckersEnabled();
+const goOpen = isPublicGameSpec(GO_SPEC_ID) && goEnabled();
+const ffqBanqiOpen = isPublicGameSpec(FFQ_BANQI_SPEC_ID) && ffqBanqiEnabled();
 
 // Marker coverage is broader than the rated/current variant registry: the play
 // picker can surface casual tenants, and rules/articles can reference variants
@@ -103,6 +108,7 @@ const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chines
 export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniId | null>> = {
   // Gomoku shares its marker across play and rating surfaces.
   gomoku: 'gomoku',
+  go: 'go',
   [DARK_CHESS_SPEC_ID]: 'dark-chess',
   [FORTRESS_XIANGQI_SPEC_ID]: 'fortress-xiangqi',
   [DUCK_XIANGQI_SPEC_ID]: 'duck-xiangqi',
@@ -112,7 +118,7 @@ export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniI
   [DARK_XIANGQI_SPEC_ID]: 'dark-xiangqi',
   [JIEQI_SPEC_ID]: 'jieqi',
   [BANQI_SPEC_ID]: 'banqi',
-  // Hidden admin playtest: its marker, without a public play or rating row.
+  // Shared by play and rating surfaces.
   'ffq-banqi': 'ffq-banqi',
   [JUNGLE_SPEC_ID]: 'jungle',
   [JUNGLE_FLIP_SPEC_ID]: 'jungle-flip',
@@ -170,6 +176,18 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: banqiOn,
     onProfile: banqiOn,
+  },
+  // Fanfanqi: rated in its own pool since 2026-12-12. The grids show it while
+  // the spec is public and its flag (the kill switch) is on.
+  {
+    id: currentRatingVariantForSpec(FFQ_BANQI_SPEC_ID),
+    gameSpecId: FFQ_BANQI_SPEC_ID,
+    apiParam: FFQ_BANQI_SPEC_ID,
+    label: gameSpecForId(FFQ_BANQI_SPEC_ID).publicName,
+    miniId: 'ffq-banqi',
+    enabled: false,
+    onLeaderboard: ffqBanqiOpen,
+    onProfile: ffqBanqiOpen,
   },
   {
     id: currentRatingVariantForSpec(THREE_KINGDOMS_BANQI_SPEC_ID),
@@ -251,9 +269,21 @@ export const VARIANTS: VariantDef[] = [
     onLeaderboard: jungleFlipOn,
     onProfile: jungleFlipOn,
   },
+  // Chinese checkers (#1232): rated in its own pool. The grids show it while
+  // the spec is public and its flag (the kill switch) is on.
+  {
+    id: currentRatingVariantForSpec(CHINESE_CHECKERS_SPEC_ID),
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    apiParam: CHINESE_CHECKERS_SPEC_ID,
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
+    miniId: 'chinese-checkers',
+    enabled: false,
+    onLeaderboard: chineseCheckersOpen,
+    onProfile: chineseCheckersOpen,
+  },
   // Xiangqi Mahjong: the 32 pieces as tiles, rated by the four-hand match.
-  // Last on the canonical order (a new family), and on the grids only once
-  // its spec is public.
+  // A new family on the canonical order, and on the grids only once its spec
+  // is public.
   {
     id: currentRatingVariantForSpec(XIANGQI_MAHJONG_SPEC_ID),
     gameSpecId: xiangqiMahjongSpec.id,
@@ -263,6 +293,17 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: xiangqiMahjongPublic,
     onProfile: xiangqiMahjongPublic,
+  },
+  // Go 9x9: on the grids once its spec is public and its flag is on.
+  {
+    id: currentRatingVariantForSpec(GO_SPEC_ID),
+    gameSpecId: GO_SPEC_ID,
+    apiParam: GO_SPEC_ID,
+    label: gameSpecForId(GO_SPEC_ID).publicName,
+    miniId: 'go',
+    enabled: false,
+    onLeaderboard: goOpen,
+    onProfile: goOpen,
   },
   // A definition exists while hidden; only publicSurface opens the grids.
   {
@@ -274,19 +315,6 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: isPublicGameSpec(GOMOKU_SPEC_ID),
     onProfile: isPublicGameSpec(GOMOKU_SPEC_ID),
-  },
-  // Chinese checkers (#1232): rated in its own pool, which the server keeps
-  // off every public rating surface while the spec is hidden. The grids open
-  // only once it is public and its flag is on.
-  {
-    id: currentRatingVariantForSpec(CHINESE_CHECKERS_SPEC_ID),
-    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
-    apiParam: CHINESE_CHECKERS_SPEC_ID,
-    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
-    miniId: 'chinese-checkers',
-    enabled: false,
-    onLeaderboard: chineseCheckersOpen,
-    onProfile: chineseCheckersOpen,
   },
   // Retired 2026-10-11, so off the canonical order and at the tail: the
   // entries stay so labels and finished games resolve, and no rating surface
@@ -325,25 +353,19 @@ export const profileRatingVariants = VARIANTS.filter((v) => v.onProfile);
 
 // Profile activity can exist without a rating pool. Keep this registry apart
 // from VARIANTS so casual-only games never reach ladders or champion crowns.
-// Chinese checkers left this list when it got a rating pool (#1232): its games,
-// casual ones included, reach a profile through its VARIANTS entry.
-export type ProfileActivityVariantId = typeof FFQ_BANQI_SPEC_ID;
+// Chinese checkers (#1232) and Fanfanqi (2026-12-12) left this list when they
+// got rating pools: their games, casual ones included, reach a profile through
+// their VARIANTS entries. Empty until the next public casual-only variant.
+export type ProfileActivityVariantId = never;
 
 export interface ProfileActivityVariantDef {
   id: ProfileActivityVariantId;
   gameSpecId: ProfileActivityVariantId;
   miniId: VariantMiniId;
-  labelKey: 'variant.ffqBanqi.name';
+  labelKey: I18nKey;
 }
 
-export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [
-  {
-    id: FFQ_BANQI_SPEC_ID,
-    gameSpecId: FFQ_BANQI_SPEC_ID,
-    miniId: 'ffq-banqi',
-    labelKey: 'variant.ffqBanqi.name',
-  },
-];
+export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [];
 
 function profileActivityVariantOpen(id: ProfileActivityVariantId): boolean {
   return isPublicGameSpec(id);

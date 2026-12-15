@@ -25,6 +25,8 @@ import { hasOwnKey } from '@mistboard/game';
 const BOARD_ASPECT_BY_SPEC_ID: Readonly<Record<string, number>> = {
   // Gomoku: 15 x 15 intersections (gomoku-board.ts).
   gomoku: 1,
+  // Go: a square board (go-board.ts).
+  go: 1,
   // Chinese checkers: the side-7 diamond, CHINESE_CHECKERS_VIEWBOX 312 x 381.6
   // (chinese-checkers-board.ts; live-chinese-checkers.css carries the same).
   'chinese-checkers': 312 / 381.6,

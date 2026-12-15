@@ -10,6 +10,7 @@ import {
   createInitialJungleState,
   getJunglePlayerView,
   type JungleColor,
+  type JungleGameState,
   type JungleGameStatus,
   type JungleMove,
   type JunglePieceRole,
@@ -126,6 +127,8 @@ const client = createTenantLiveClient<JungleColor, JungleWireView, JungleMove>({
   defaultRoomId: 'jgl_dev',
   flippable: true,
   boardClass: 'jungle-live-board',
+  // Perfect information: the mover knows the whole result (#1397).
+  ownMove: { mode: 'instant', predict: viewAfterOwnJungleMove },
   chrome: {
     roomMode: () => roomMode,
   },
@@ -248,6 +251,28 @@ const client = createTenantLiveClient<JungleColor, JungleWireView, JungleMove>({
   },
 });
 
+/**
+ * The board after this seat's own move, drawn at the click (#1397). The wire
+ * view carries no progress clock or repetition counts, so a draw by either
+ * shows when the server's answer lands; the board itself is exact.
+ */
+function viewAfterOwnJungleMove(view: JungleWireView, payload: unknown): JungleWireView | null {
+  const { from, to } = (payload ?? {}) as { from?: unknown; to?: unknown };
+  const move = view.legalMoves.find((m) => m.from === from && m.to === to);
+  if (!move) return null;
+  const state: JungleGameState = {
+    id: view.id,
+    board: view.board,
+    status: view.status,
+    moveNumber: view.moveNumber,
+    progressClock: 0,
+    positionCounts: {},
+    ...(view.lastMove ? { lastMove: view.lastMove } : {}),
+  };
+  const next = applyJungleMove(state, move);
+  return next === state ? null : getJunglePlayerView(next, view.perspective);
+}
+
 export function bootstrapJungleLiveRoom(): void {
   client.bootstrap();
 }
@@ -284,7 +309,7 @@ function installJungleBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      if (core?.state.view) renderBoard(liveRefs, core.displayedView());
     },
   });
   installBoardDrag({
@@ -298,7 +323,8 @@ function installJungleBoardInteraction(liveRefs: LiveRefs): void {
       const view = core?.state.view;
       if (!view) return;
       handleSquareClick(view, square as JungleSquare);
-      renderBoard(liveRefs, view);
+      // The displayed view: after a move, the board with that move played.
+      renderBoard(liveRefs, core?.displayedView() ?? view);
     },
     canDragFrom: (square) => canDragJunglePiece(square as JungleSquare),
     ghostHtml: (square) => {
@@ -308,7 +334,7 @@ function installJungleBoardInteraction(liveRefs: LiveRefs): void {
     onDragStart: (from) => {
       selectedSquare = from as JungleSquare;
       draggingFrom = from as JungleSquare;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      if (core?.state.view) renderBoard(liveRefs, core.displayedView());
     },
     onDrop: (from, to) =>
       dropJunglePiece(liveRefs, from as JungleSquare, to as JungleSquare | null),
@@ -337,13 +363,14 @@ function dropJunglePiece(liveRefs: LiveRefs, from: JungleSquare, to: JungleSquar
   } else {
     selectedSquare = null;
   }
-  if (core?.state.view) renderBoard(liveRefs, core.state.view);
+  if (core?.state.view) renderBoard(liveRefs, core.displayedView());
 }
 
 function handleSquareClick(view: JungleWireView, square: JungleSquare): void {
   if (!core?.replay.isLive() || core.connection() !== 'connected') return;
   const seat = core.state.seat;
-  if (!isJungleColor(seat) || view.status.type !== 'playing' || view.status.turn !== seat) {
+  // canActNow is false while the player's own move waits on the server.
+  if (!isJungleColor(seat) || !core.canActNow()) {
     selectedSquare = null;
     return;
   }

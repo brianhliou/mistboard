@@ -14,6 +14,7 @@ import {
   broadcastRecordsCredit,
   broadcastSourcePageHref,
   xiangqiBroadcastRoundStart,
+  xiangqiMoveToFsfUci,
 } from '@mistboard/game';
 import './live-xiangqi.css';
 import './seat-disc-ink.css';
@@ -24,8 +25,11 @@ import { currentLocale, localizedHref } from './i18n/locale.js';
 import { renderXiangqiBoardSvg } from './live-xiangqi.js';
 import { playerTitleFor } from './players/player-title.js';
 import { formatEval, winProbRed } from './review/engine/eval-format.js';
+import {
+  formatXiangqiEngineMove,
+  formatXiangqiEnginePvLine,
+} from './review/engine/xiangqi-pv-format.js';
 import { buildBroadcastChat } from './review/spectator-chat.js';
-import { formatXiangqiEngineMove } from './review/xiangqi-review.js';
 import { buildXiangqiReplayFromMoves } from './review/xiangqi-review-model.js';
 import { bindScrollFade } from './scroll-fade.js';
 import { seatDiscEl } from './seat-disc.js';
@@ -540,7 +544,7 @@ export async function mountXiangqiBroadcastBoard(
       // after it, so the layout rules below the review's apply.
       const live = data.board.status !== 'complete';
       const liveEval = live ? currentLiveEval(data) : null;
-      const enginePanel = liveEval ? renderLiveEnginePanel(liveEval) : null;
+      const enginePanel = liveEval ? renderLiveEnginePanel(liveEval, data.timeline) : null;
       const maxPly = data.timeline.length;
       keepRailScroll(root, () => {
         review = mountBroadcastBoardReview(root, data, {
@@ -2376,6 +2380,18 @@ function liveEvalTone(cp: number | null, mate: number | null): string {
   return 'is-even';
 }
 
+// The server's line from the head position, in the reader's notation like the
+// move list beside it (the page repaints on a notation change); per-move
+// squares if the head cannot be rebuilt.
+function liveEnginePvText(
+  pvUci: readonly string[],
+  timeline: readonly BroadcastMoveTimelineEntry[],
+): string {
+  const movesUci = timeline.map((entry) => xiangqiMoveToFsfUci(entry.move));
+  const formatted = formatXiangqiEnginePvLine(pvUci, { movesUci });
+  return (formatted?.moves ?? pvUci.map(formatXiangqiEngineMove)).join(' ');
+}
+
 type LiveEnginePanel = {
   el: HTMLElement;
   /** Show the "live" tag when the viewer is NOT at the head: the numbers are
@@ -2386,7 +2402,10 @@ type LiveEnginePanel = {
 // A compact, read-only cousin of the review's engine panel: headline eval,
 // engine name and depth, then the ranked lines. No switch, no settings: the
 // search ran on the server and every viewer sees the same result.
-function renderLiveEnginePanel(evaluation: BroadcastLiveEval): LiveEnginePanel {
+function renderLiveEnginePanel(
+  evaluation: BroadcastLiveEval,
+  timeline: readonly BroadcastMoveTimelineEntry[],
+): LiveEnginePanel {
   const el = document.createElement('section');
   el.className = 'xqb-engine';
   el.setAttribute('aria-label', t('broadcast.engine'));
@@ -2420,7 +2439,7 @@ function renderLiveEnginePanel(evaluation: BroadcastLiveEval): LiveEnginePanel {
     score.textContent = formatEval(line.cp, line.mate);
     const pv = document.createElement('span');
     pv.className = 'xqb-engine-line-pv';
-    pv.textContent = line.pv.slice(0, 8).map(formatXiangqiEngineMove).join(' ');
+    pv.textContent = liveEnginePvText(line.pv.slice(0, 8), timeline);
     item.append(score, pv);
     lines.append(item);
   }

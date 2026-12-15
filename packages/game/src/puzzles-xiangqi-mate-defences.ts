@@ -35,7 +35,9 @@ export const XIANGQI_DEFENCE_MATE_PROFILE = {
   kernelLeafMaxNodes: 50_000,
   kernelLeafMaxTimeMs: 2_000,
   /** Per candidate. Hitting any of them rejects the candidate. The mate in 6
-   * used 447 tree nodes and 222 oracle calls. */
+   * used 447 tree nodes and 222 oracle calls. `maxTimeMs` counts the oracle's
+   * charged search time (`XiangqiMateOracleAnswer.elapsedMs`), never the wall
+   * clock, so a replay from stored searches stops where the live run did. */
   maxTreeNodes: 20_000,
   maxKernelNodes: 1_000_000,
   maxOracleCalls: 1_500,
@@ -54,6 +56,10 @@ export type XiangqiDefenceMateLimits = {
   maxOracleCalls: number;
   maxTimeMs: number;
   kernelLeafMateIn: number;
+  /** The kernel leaf's wall-clock cap. Omitted, the profile's 2 s, and it is
+   * not recorded; `null` bounds the leaf by nodes alone, so a leaf's verdict
+   * does not depend on the machine (#1310). */
+  kernelLeafMaxTimeMs?: number | null;
 };
 
 /** What the oracle says at a solver turn: its best move and the mate it sees
@@ -61,6 +67,12 @@ export type XiangqiDefenceMateLimits = {
 export type XiangqiMateOracleAnswer = {
   move: XiangqiMove;
   mate: number | null;
+  /** The search time this answer is charged against `maxTimeMs`: the time
+   * the engine search took when it was run, the same when it is answered
+   * from stored evidence; 0 or absent when no search ran (a repeated
+   * position). The proof's clock is the sum of these, so a verdict is a
+   * function of the answers and never of how fast they arrived. */
+  elapsedMs?: number;
 };
 
 /** Asked only at solver turns, with the moves still allowed. */
@@ -150,7 +162,6 @@ export async function proveXiangqiMateAgainstEveryDefence(
   oracle: XiangqiMateOracle,
   limits: Partial<XiangqiDefenceMateLimits> = {},
   run?: XiangqiDefenceProofRunBudget,
-  now: () => number = () => performance.now(),
 ): Promise<XiangqiDefenceMateEvidence> {
   const profile = XIANGQI_DEFENCE_MATE_PROFILE;
   const budget: XiangqiDefenceMateLimits = {
@@ -159,8 +170,17 @@ export async function proveXiangqiMateAgainstEveryDefence(
     maxOracleCalls: limits.maxOracleCalls ?? profile.maxOracleCalls,
     maxTimeMs: limits.maxTimeMs ?? profile.maxTimeMs,
     kernelLeafMateIn: limits.kernelLeafMateIn ?? profile.kernelLeafMateIn,
+    ...(limits.kernelLeafMaxTimeMs !== undefined
+      ? { kernelLeafMaxTimeMs: limits.kernelLeafMaxTimeMs }
+      : {}),
   };
-  const started = now();
+  const leafMaxTimeMs =
+    budget.kernelLeafMaxTimeMs === undefined
+      ? profile.kernelLeafMaxTimeMs
+      : budget.kernelLeafMaxTimeMs;
+  /** Charged search time: the sum of the oracle answers' `elapsedMs`. Kernel
+   * leaves charge nothing; their own node caps bound them. */
+  let spentMs = 0;
   let solverNodes = 0;
   let defenderNodes = 0;
   let kernelNodes = 0;
@@ -180,7 +200,7 @@ export async function proveXiangqiMateAgainstEveryDefence(
     defenderNodes,
     kernelNodes,
     oracleCalls,
-    elapsedMs: Math.round(now() - started),
+    elapsedMs: Math.round(spentMs),
     limits: budget,
   });
   if (
@@ -204,7 +224,7 @@ export async function proveXiangqiMateAgainstEveryDefence(
     else defenderNodes += 1;
     if (run) run.spentTreeNodes += 1;
     if (solverNodes + defenderNodes > budget.maxTreeNodes) throw new Stop('tree-node-cap');
-    if (now() - started >= budget.maxTimeMs) throw new Stop('time-cap');
+    if (spentMs >= budget.maxTimeMs) throw new Stop('time-cap');
     if (run?.exhausted) throw new Stop('run-budget');
   };
   /** Path from the root to the current node, for `failedAt`. */
@@ -227,7 +247,7 @@ export async function proveXiangqiMateAgainstEveryDefence(
       if (room <= 0) throw new Stop('kernel-node-cap');
       const proof = proveXiangqiMateGoal(s, left, {
         maxNodes: Math.min(profile.kernelLeafMaxNodes, room),
-        maxTimeMs: profile.kernelLeafMaxTimeMs,
+        maxTimeMs: leafMaxTimeMs,
       });
       kernelNodes += proof.nodes;
       if (run) run.spentKernelNodes += proof.nodes;
@@ -246,7 +266,12 @@ export async function proveXiangqiMateAgainstEveryDefence(
     oracleCalls += 1;
     if (run) run.spentOracleCalls += 1;
     const answer = await oracle(s, left);
-    if (now() - started >= budget.maxTimeMs) throw new Stop('time-cap');
+    const charged = answer?.elapsedMs ?? 0;
+    // A cost that is not a time is an oracle fault, like a dead engine.
+    if (!Number.isFinite(charged) || charged < 0)
+      throw new Error(`oracle search cost error: ${charged}`);
+    spentMs += charged;
+    if (spentMs >= budget.maxTimeMs) throw new Stop('time-cap');
     if (!answer || answer.mate === null || answer.mate <= 0) return fail('engine-no-mate');
     if (answer.mate > left) return fail('engine-mate-beyond-goal');
     if (!isStandardXiangqiLegalMove(s, answer.move)) return fail('engine-move-illegal');

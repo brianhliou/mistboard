@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleIsLive } from './articles/publish-time.js';
 import { buildArticlesIndex, buildHomeArticleCards, buildRulesIndex } from './articles.js';
 import { articles } from './articles-data.js';
@@ -41,6 +42,10 @@ function hasArt(box: Element | null): boolean {
     ) !== null
   );
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('article card thumbnails', () => {
   afterEach(() => {

@@ -4,6 +4,7 @@
 // pushed in via setPosition() from the postgame's ply navigation; scores are
 // normalised to the first ink's POV (Red, or Black in Gomoku), regardless of turn.
 // Before a flip game binds ink ownership, the same seat is labelled P1 instead.
+import { track } from '../../analytics.js';
 import { t } from '../../i18n/catalog.js';
 import { menuGlyphMarkup } from '../../menu-glyph.js';
 import {
@@ -32,7 +33,12 @@ import {
 } from './engine-settings-pref.js';
 import { engineUnsupportedCopy } from './engine-unsupported-copy.js';
 import type { EvalBar } from './eval-bar.js';
-import { formatEval, formatMistyEval } from './eval-format.js';
+import {
+  formatChineseCheckersEval,
+  formatEval,
+  formatGoEval,
+  formatMistyEval,
+} from './eval-format.js';
 import { formatGomokuEval } from './gomoku-eval-format.js';
 import { usesMistyScoreScale } from './misty-ceval.js';
 import { rapfiCevalPosition } from './rapfi-ceval.js';
@@ -183,9 +189,11 @@ export interface EnginePvPosition {
 }
 
 /** A formatted PV: its moves, and the ply of the position it starts from
- *  (0 = the first side to move at move 1). */
+ *  (0 = the first side to move at move 1). Without a ply (from the line or
+ *  from setPosition) the line is unnumbered: a surface whose move list numbers
+ *  its own way leaves the line without numbers rather than disagree. */
 export interface EnginePvLine {
-  readonly startPly: number;
+  readonly startPly?: number;
   readonly moves: readonly string[];
 }
 
@@ -265,7 +273,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   const el = document.createElement('section');
   el.className = 'engine-panel';
   el.dataset.engineSupported = supported ? 'true' : 'false';
-  if (opts.variant === 'gomoku') {
+  // Black moves first in both: the first seat's ink is Black's.
+  if (opts.variant === 'gomoku' || opts.variant === 'go') {
     el.dataset.seatInkFamily = 'gomoku';
     if (opts.evalBar) opts.evalBar.el.dataset.seatInkFamily = 'gomoku';
   }
@@ -868,6 +877,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       })
       .catch((err: unknown) => {
         if (generation !== searchGeneration || !on) return;
+        reportEngineFailure('search', err);
         setProgress(null);
         sub.textContent = t('engine.error', {
           error: (err as Error).message ?? t('engine.failed'),
@@ -939,9 +949,14 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         ? rapfiCevalPosition({ initialFen, movesUci: [] }).turn === 2
           ? 'black'
           : 'red'
-        : initialFen?.split(' ')[1] === 'b'
-          ? 'black'
-          : 'red';
+        : opts.variant === 'go'
+          ? // A Go position names the side to move b or w; Black is the first seat.
+            initialFen?.split(' ')[1] === 'w'
+            ? 'black'
+            : 'red'
+          : initialFen?.split(' ')[1] === 'b'
+            ? 'black'
+            : 'red';
     currentPerspective = isUnboundFlipPosition(opts.variant, initialFen) ? 'first-player' : 'bound';
     opts.evalBar?.setNeutral(currentPerspective === 'first-player');
     // Lines still on screen were searched for the position just left: repaint
@@ -975,6 +990,20 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     debounceId = setTimeout(evaluateNow, DEBOUNCE_MS);
   }
 
+  // One event per stage per panel: a crashed engine fails every later search
+  // the same way, and stepping through a game must not send one per move.
+  const reportedFailures = new Set<EngineFailureStage>();
+  function reportEngineFailure(stage: EngineFailureStage, err: unknown): void {
+    if (reportedFailures.has(stage)) return;
+    reportedFailures.add(stage);
+    track('engine_failed', {
+      stage,
+      variant: opts.variant,
+      engine: handle?.engineName ?? engineName,
+      ...engineFailureReason(err),
+    });
+  }
+
   function turnOn(): void {
     const engine = ensureHandle();
     if (!engine) return;
@@ -1005,6 +1034,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         if (generation === searchGeneration) evaluateNow();
       })
       .catch((err: unknown) => {
+        reportEngineFailure('load', err);
         if (on && load === loadGeneration)
           sub.textContent = t('engine.unavailable', {
             error: (err as Error).message ?? t('engine.failed'),
@@ -1271,7 +1301,7 @@ function renderLine(
 // Chip tone by who's ahead (Red POV), matching the on-board eval bar's palette:
 // Red-ahead reads light, Black-ahead dark, near-even neutral.
 function evalTone(cp: number | null, mate: number | null, variant: CevalVariant): string {
-  const scale = usesMistyScoreScale(variant) ? 1000 : 100;
+  const scale = usesMistyScoreScale(variant) || variant === 'go' ? 1000 : 100;
   const value = mate != null ? (mate > 0 ? 1 : -1) : (cp ?? 0) / scale;
   if (value > 0.15) return 'is-red';
   if (value < -0.15) return 'is-black';
@@ -1284,6 +1314,8 @@ export function formatScore(variant: CevalVariant, cp: number | null, mate: numb
   // Gomoku's short form ("W in 7") keeps the headline one width as a lead
   // turns into a forced win; the words go in the headline's tooltip.
   if (variant === 'gomoku') return formatGomokuEval(cp, mate, { compact: true });
+  if (variant === 'chinesecheckers') return formatChineseCheckersEval(cp, mate);
+  if (variant === 'go') return formatGoEval(cp, mate) || '–';
   return usesMistyScoreScale(variant) ? formatMistyEval(cp, mate) : formatEval(cp, mate);
 }
 
@@ -1339,6 +1371,22 @@ export function formatNetSize(bytes: number): string {
 }
 
 /** `loading Pikafish · 6 / 11 MB` while a large engine asset downloads. */
+type EngineFailureStage = 'load' | 'search';
+
+/** A reason code for an engine failure, from its error alone: never the
+ *  message itself, which can quote engine output about the position (#1418). */
+export function engineFailureReason(err: unknown): { reason: string; source: string } {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  const source = /^([\w-]+):/.exec(message)?.[1] ?? 'unknown';
+  let reason = 'other';
+  if (/timed out|did not start/i.test(message)) reason = 'timeout';
+  else if (message.startsWith('ceval_unsupported')) reason = 'unsupported';
+  else if (/worker error|crash/i.test(message)) reason = 'crashed';
+  else if (/load engine script|global missing/i.test(message)) reason = 'script_load';
+  else if (/init failed/i.test(message)) reason = 'init_failed';
+  return { reason, source };
+}
+
 export function formatLoadProgress(engineName: string, progress: CevalLoadProgress): string {
   const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)}`;
   const amount =

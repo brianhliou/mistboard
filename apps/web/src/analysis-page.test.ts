@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, analysisVariantFromPath } from './analysis-catalog.js';
-import { buildVariantPicker, mountAnalysisPage } from './analysis-page.js';
+import {
+  buildVariantPicker,
+  mountAnalysisPage,
+  pickerColumnMove,
+  pickerRowsPerColumn,
+} from './analysis-page.js';
 import { setResolvedAdmin, writeAdminHint } from './signed-in-state.js';
 import { variantPublicSurfaceEnabled } from './variant-public-surfaces.js';
 
@@ -19,6 +24,8 @@ beforeEach(() => {
   // Fanfanqi's board answers to its build flag, on wherever it is offered.
   vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
   vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+  // Go is launched; its build flag is the kill switch (#1231).
+  vi.stubEnv('VITE_GO_ENABLED', 'true');
   setResolvedAdmin(false);
   vi.stubGlobal(
     'fetch',
@@ -44,9 +51,10 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-// Chinese checkers (#1232) is unreleased: the route parses, but with the build
-// flag off the board does not mount (no worker starts) and no picker offers it,
-// not even its own page's; an admin gets nothing extra.
+// Chinese checkers keeps its build flag as a kill switch after launch (#1232),
+// as Gomoku does: the route parses, but with the flag off the board does not
+// mount (no worker starts) and no picker offers it, not even its own page's; an
+// admin gets nothing extra.
 describe('Chinese checkers analysis gate', () => {
   it.each([false, true])('refuses the board with the flag off (admin=%s)', async (admin) => {
     setResolvedAdmin(admin);
@@ -65,6 +73,11 @@ describe('Chinese checkers analysis gate', () => {
         '[role="option"][data-variant="chinese-checkers"]',
       ),
     ).toBeNull();
+    expect(
+      buildVariantPicker('xiangqi', '/editor').querySelector(
+        '[role="option"][data-variant="chinese-checkers"]',
+      ),
+    ).toBeNull();
   });
 
   it('mounts the board and offers it in the picker with the flag on', async () => {
@@ -80,12 +93,55 @@ describe('Chinese checkers analysis gate', () => {
         '[role="option"][data-variant="chinese-checkers"]',
       ),
     ).not.toBeNull();
-    // The editor has no Chinese checkers board, so its picker never lists it.
+    // The editor has a Chinese checkers board too, under the same flag.
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector(
-        '[role="option"][data-variant="chinese-checkers"]',
-      ),
+      buildVariantPicker('xiangqi', '/editor')
+        .querySelector('[role="option"][data-variant="chinese-checkers"]')
+        ?.getAttribute('href'),
+    ).toBe('/editor/chinese-checkers');
+  });
+});
+
+// Go's board answers to goOffered() (#1231): the build flag opens it to
+// everyone; with the flag off (the kill switch) only an admin gets the board
+// and the picker row, as with the Go table itself.
+describe('Go analysis gate', () => {
+  it('refuses the board and the picker row with the flag off for a non-admin', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    const worker = vi.fn();
+    vi.stubGlobal('Worker', worker);
+    expect(analysisVariantFromPath('/analysis/go')).toBe('go');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountAnalysisPage(root, 'go');
+    expect(root.querySelector('h1')?.textContent).toMatch(/^Go unavailable$/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(worker).not.toHaveBeenCalled();
+    expect(
+      buildVariantPicker('xiangqi').querySelector('[role="option"][data-variant="go"]'),
     ).toBeNull();
+  });
+
+  it('mounts the board for an admin with the flag off, and for everyone with it on', async () => {
+    for (const [flag, admin] of [
+      ['false', true],
+      ['true', false],
+    ] as const) {
+      vi.stubEnv('VITE_GO_ENABLED', flag);
+      setResolvedAdmin(admin);
+      const root = document.createElement('div');
+      document.body.append(root);
+      await mountAnalysisPage(root, 'go');
+      expect(root.querySelector('.review-shell--analysis')).not.toBeNull();
+      expect(root.querySelector('.go-board')).not.toBeNull();
+      expect(selectedRow(root)?.dataset.variant).toBe('go');
+      expect(
+        buildVariantPicker('xiangqi', '/editor').querySelector(
+          '[role="option"][data-variant="go"]',
+        ),
+      ).not.toBeNull();
+      root.remove();
+    }
   });
 });
 
@@ -127,8 +183,8 @@ describe('Gomoku analysis admission and offerings', () => {
     expect(root.querySelector('.review-eval-bar')).not.toBeNull();
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     const menu = root.querySelector('.move-nav-menu');
-    expect(menu?.textContent ?? '').not.toMatch(/Board editor|Study|Flip board/);
-    expect(root.querySelector('a[href^="/editor/gomoku"]')).toBeNull();
+    expect(menu?.textContent ?? '').toContain('Board editor');
+    expect(menu?.textContent ?? '').not.toMatch(/Study|Flip board/);
     expect(root.querySelector('[data-analysis-bar="flip"]')).toBeNull();
     root
       .querySelector('[data-square="a1"] .gomoku-hit')!
@@ -149,11 +205,12 @@ describe('Gomoku analysis admission and offerings', () => {
     expect(
       !!buildVariantPicker('gomoku').querySelector('[role="option"][data-variant="gomoku"]'),
     ).toBe(offered);
+    // The editor's picker asks the same gate (#1372).
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector(
+      !!buildVariantPicker('xiangqi', '/editor').querySelector(
         '[role="option"][data-variant="gomoku"]',
       ),
-    ).toBeNull();
+    ).toBe(offered);
   });
 
   it('does not let a stale admin hint offer Gomoku after player auth resolves', () => {
@@ -429,10 +486,61 @@ describe('analysis variant dropdown', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('the analysis and editor lists fill two columns top to bottom', () => {
+    const { picker, list, rows } = mountPicker('xiangqi');
+    expect(picker.classList.contains('analysis-variant-picker--columns')).toBe(true);
+    expect(list.style.getPropertyValue('--picker-rows')).toBe(String(Math.ceil(rows.length / 2)));
+    const editor = buildVariantPicker('xiangqi', '/editor');
+    expect(editor.classList.contains('analysis-variant-picker--columns')).toBe(true);
+  });
+
+  it('ArrowRight and ArrowLeft cross columns in the two-column list', () => {
+    const { button, rows } = mountPicker('xiangqi');
+    const perColumn = Math.ceil(rows.length / 2);
+    button.click();
+    expect(document.activeElement).toBe(rows[0]);
+    expect(key(rows[0]!, 'ArrowRight').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(rows[perColumn]);
+    key(rows[perColumn]!, 'ArrowRight');
+    expect(document.activeElement).toBe(rows[perColumn]);
+    key(rows[perColumn]!, 'ArrowLeft');
+    expect(document.activeElement).toBe(rows[0]);
+    key(rows[0]!, 'ArrowLeft');
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it('ArrowRight crosses columns in the editor list too', () => {
+    const editor = buildVariantPicker('xiangqi', '/editor');
+    document.body.append(editor);
+    const rows = [...editor.querySelectorAll<HTMLAnchorElement>('[role="option"]')];
+    editor.querySelector<HTMLButtonElement>('.analysis-variant-picker__button')!.click();
+    key(rows[0]!, 'ArrowRight');
+    expect(document.activeElement).toBe(rows[Math.ceil(rows.length / 2)]);
+  });
+
   it('hovering a row moves the one highlight to it', () => {
     const { button, rows } = mountPicker('xiangqi');
     button.click();
     rows[2]!.dispatchEvent(new Event('pointermove', { bubbles: true }));
     expect(document.activeElement).toBe(rows[2]);
+  });
+});
+
+describe('picker column layout', () => {
+  it('splits the rows over the columns, the first column the longer', () => {
+    expect(pickerRowsPerColumn(13, 2)).toBe(7);
+    expect(pickerRowsPerColumn(16, 2)).toBe(8);
+    expect(pickerRowsPerColumn(12, 1)).toBe(12);
+    expect(pickerRowsPerColumn(0, 2)).toBe(1);
+  });
+
+  it('moves to the same row of the next column, clamped into a short last column', () => {
+    // 13 rows in two columns: 0-6 and 7-12.
+    expect(pickerColumnMove(2, 'right', 13, 7)).toBe(9);
+    expect(pickerColumnMove(6, 'right', 13, 7)).toBe(12);
+    expect(pickerColumnMove(9, 'right', 13, 7)).toBe(9);
+    expect(pickerColumnMove(9, 'left', 13, 7)).toBe(2);
+    expect(pickerColumnMove(2, 'left', 13, 7)).toBe(2);
+    expect(pickerColumnMove(-1, 'right', 13, 7)).toBe(-1);
   });
 });

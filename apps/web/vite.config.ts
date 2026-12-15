@@ -4,6 +4,8 @@ import https from 'node:https';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vitest/config';
+import { enCatalogSplit } from './scripts/en-catalog-split.mjs';
+import { homeCriticalPathGuard, homePackageChunking } from './scripts/home-critical-path.mjs';
 import { posthogSourcemaps } from './scripts/posthog-sourcemaps.mjs';
 import {
   DEV_PUBLIC_STUDIES_ORIGIN,
@@ -255,6 +257,7 @@ function copyFilteredPublicDirPlugin(): Plugin {
 }
 
 export default defineConfig(({ command }) => {
+  const packageChunking = homePackageChunking();
   const derivedDevWebSocketUrl =
     command === 'serve' && !process.env.VITE_MISTBOARD_WS_URL && process.env.MISTBOARD_DEV_API_URL
       ? devWebSocketUrlForApiUrl(DEV_API_URL)
@@ -270,6 +273,10 @@ export default defineConfig(({ command }) => {
       annotationsApiPlugin(),
       devApiProxyPlugin(),
       copyFilteredPublicDirPlugin(),
+      homeCriticalPathGuard(),
+      packageChunking.plugin,
+      // Each chunk carries the English strings its code names (#1404).
+      enCatalogSplit(),
       ...posthogSourcemaps({ command, cwd: __dirname }),
     ],
     build: {
@@ -279,6 +286,10 @@ export default defineConfig(({ command }) => {
       // route-chunk CSS + modulepreload links into the prerendered pages, so
       // their first paint is fully styled (no FOUC before the JS chunks land).
       manifest: true,
+      // Two chunks for the shared game and board-render packages, so deep
+      // imports keep the home page lean without splitting the packages into a
+      // chunk per route (#1404; scripts/home-critical-path.mjs).
+      rolldownOptions: { output: { codeSplitting: packageChunking.codeSplitting } },
     },
     ...(derivedDevWebSocketUrl
       ? {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetPieceArtWarmForTest } from './piece-art-warm.js';
 import {
   boardThemes,
   buildAppearanceMenu,
@@ -13,7 +14,9 @@ import {
   readStoredTheme,
   setSiteThemePreference,
   siteThemeOptions,
+  xiangqiAppearanceChangedEvent,
 } from './theme.js';
+import { VIEWER_COUNTRY_ARRIVED_EVENT } from './viewer-geo.js';
 
 // The chess board and piece pickers are GONE (board 2026-07-31, pieces
 // 2026-07-26): each family ships one, and the wood board carries the
@@ -546,6 +549,61 @@ describe('appearance family gating', () => {
     }
   });
 
+  // A set the browser has not loaded used to swap in at once, so every board
+  // showed blank pieces until each file arrived (about 1.4 s for the Dobutsu set
+  // on Fast 4G). The pick now marks its tile at once and keeps the old pieces on
+  // the board until the new set's files have decoded; a later pick wins.
+  it('keeps the old piece set on the board until the picked set has decoded', async () => {
+    resetPieceArtWarmForTest();
+    const pending = new Map<string, () => void>();
+    vi.stubGlobal(
+      'Image',
+      class {
+        decoding = '';
+        src = '';
+        decode(): Promise<void> {
+          return new Promise((resolve) => pending.set(this.src, resolve));
+        }
+      },
+    );
+    let appearanceEvents = 0;
+    const onAppearance = () => {
+      appearanceEvents += 1;
+    };
+    window.addEventListener('mistboard:xiangqi-appearance-changed', onAppearance);
+    try {
+      await rebuildThemePanel();
+      const tile = (id: string) =>
+        document.querySelector<HTMLButtonElement>(
+          `[data-theme-control] [data-theme-tile="xqpiece"][data-id="${id}"]`,
+        );
+      const before = document.documentElement.dataset.xiangqiPieceSet;
+      expect(before).not.toBe('wood');
+
+      tile('animal-dobutsu')?.click();
+      tile('wood')?.click();
+      // The picked tile and the stored choice move at once; the boards do not.
+      expect(tile('wood')?.getAttribute('aria-checked')).toBe('true');
+      expect(tile('animal-dobutsu')?.getAttribute('aria-checked')).toBe('false');
+      expect(window.localStorage.getItem('mistboard.xiangqiPieceSet')).toBe('wood');
+      expect(document.documentElement.dataset.xiangqiPieceSet).toBe(before);
+      expect(appearanceEvents).toBe(0);
+      expect([...pending.keys()].some((href) => href.includes('/piece-sets/xiangqi/wood/'))).toBe(
+        true,
+      );
+
+      for (const resolve of pending.values()) resolve();
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.xiangqiPieceSet).toBe('wood');
+      });
+      // The superseded Dobutsu pick never lands on the board.
+      expect(appearanceEvents).toBe(1);
+    } finally {
+      window.removeEventListener('mistboard:xiangqi-appearance-changed', onAppearance);
+      resetPieceArtWarmForTest();
+    }
+  });
+
   it('offers board coordinates in the gear, off by default, for a guest too', async () => {
     // They were only on the account page, so a signed-out reader could not
     // turn them on at all (2026-10-17).
@@ -671,6 +729,37 @@ describe('appearance family gating', () => {
     });
     // The placeholder was replaced, not nested: still exactly one menu element.
     expect(host.querySelectorAll('.appearance-menu')).toHaveLength(1);
+  });
+});
+
+// A first visit to an edge-cached home (#1336) gets its country cookie after
+// the app booted; the inferred board defaults must follow it without a reload.
+describe('country arriving after boot', () => {
+  afterEach(() => {
+    document.cookie = 'mb_cc=; Max-Age=0; Path=/';
+  });
+
+  it('re-reads the inferred xiangqi defaults and tells the boards', () => {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: memoryStorage(),
+    });
+    initializeThemeSettings();
+    expect(document.documentElement.dataset.xiangqiPieceSet).toBe('international');
+
+    document.cookie = 'mb_cc=CN; Path=/';
+    expect(document.documentElement.dataset.xiangqiPieceSet).toBe('international');
+    let told = 0;
+    const listen = () => {
+      told += 1;
+    };
+    window.addEventListener(xiangqiAppearanceChangedEvent, listen);
+    window.dispatchEvent(new Event(VIEWER_COUNTRY_ARRIVED_EVENT));
+    window.removeEventListener(xiangqiAppearanceChangedEvent, listen);
+
+    expect(document.documentElement.dataset.xiangqiPieceSet).toBe('traditional');
+    expect(told).toBeGreaterThan(0);
+    expect(window.localStorage.getItem('mistboard.xiangqiPieceSet')).toBeNull();
   });
 });
 

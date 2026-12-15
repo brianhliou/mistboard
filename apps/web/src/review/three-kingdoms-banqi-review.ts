@@ -19,6 +19,8 @@ import {
   threeKingdomsBanqiMoveLabel,
   threeKingdomsBanqiStateToDealtFen,
 } from '@mistboard/game';
+import { banqiRevealOdds } from '../banqi-reveal-odds.js';
+import { t } from '../i18n/catalog.js';
 import { banqiPieceGhostSvg } from '../live-banqi-render.js';
 import { createThreeKingdomsBanqiInteractiveBoard } from '../three-kingdoms-banqi-board.js';
 import {
@@ -34,6 +36,7 @@ import { withFaceDownReview } from './face-down-faces.js';
 import { type FlipLuckDetail, flipLuckPieceSvg, publicFlipLuckDetail } from './flip-luck.js';
 import type { NodeShape, VariantTreeAdapter } from './game-tree.js';
 import { attachLuckMarkCard } from './luck-mark-card.js';
+import { renderStudyHiddenPool } from './study-hidden-pool.js';
 import {
   makeThreeKingdomsBanqiReplayTreeAdapter,
   makeThreeKingdomsBanqiTreeAdapter,
@@ -121,6 +124,7 @@ const presentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  firstSeatInk: (view) => view.firstColor,
   // The pieces this seat took, then its points. `owner` is the ink of the
   // pieces in the row, so the points are the other ink's score.
   seatCaptures: (host, view, _rootView, owner) => {
@@ -129,6 +133,15 @@ const presentation: TreePresentation<
     const scorer: BanqiColor = owner === 'red' ? 'black' : 'red';
     host.append(seatPoints(threeKingdomsBanqiInkScores(view.captured)[scorer]));
   },
+  hiddenPool: (host, view, rootView) =>
+    renderStudyHiddenPool(
+      host,
+      view,
+      rootView,
+      banqiRevealOdds(view).pool,
+      (ink) => t(ink === 'red' ? 'setup.red' : 'setup.black'),
+      banqiPieceGhostSvg,
+    ),
   moveGlyphMarker: (move: ThreeKingdomsBanqiMove, glyph): TkBoardMarker => ({
     square: move.to,
     kind: 'glyph',

@@ -19,7 +19,7 @@ import {
 } from './live-render.js';
 import { handleReplayKeyboard } from './live-replay.js';
 import { gameSpecIdForRoomBootstrap } from './live-room-bootstrap.js';
-import { connectSocket, initSocket, reconnectNow, sendSocket } from './live-socket.js';
+import { connectSocket, initSocket, reclaimSeat, reconnectNow, sendSocket } from './live-socket.js';
 import { maybePlaySnapshotSound } from './live-sound.js';
 import {
   type ConnectionState,
@@ -110,7 +110,7 @@ export function bootstrapLiveRoom(): void {
 
   // ── Initialize render + socket modules ─────────────────────────────────────
 
-  initRender(app, { sendSocket, reconnectNow });
+  initRender(app, { sendSocket, reconnectNow, reclaimSeat });
   initSocket({
     render,
     reconcileInteractionState,

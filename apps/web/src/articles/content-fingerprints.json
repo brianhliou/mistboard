@@ -55,6 +55,10 @@
     "hash": "d9139f8176026230",
     "updatedAt": "2026-11-25"
   },
+  "chinese-checkers": {
+    "hash": "a143879ff02e63cb",
+    "updatedAt": "2026-12-09"
+  },
   "crazyhouse-xiangqi": {
     "hash": "fbd7416d348847a6",
     "updatedAt": "2026-12-04"
@@ -111,6 +115,10 @@
     "hash": "2766874a101bfb37",
     "updatedAt": "2026-10-24"
   },
+  "go": {
+    "hash": "b18240e59d4d59ae",
+    "updatedAt": null
+  },
   "gomoku": {
     "hash": "91ab8e5f6cceed5e",
     "updatedAt": "2026-11-15"
@@ -126,6 +134,10 @@
   "how-puzzle-mining-works": {
     "hash": "dd57578f76e8eb23",
     "updatedAt": "2026-10-28"
+  },
+  "is-jungle-a-draw": {
+    "hash": "a93e46a6a8952421",
+    "updatedAt": null
   },
   "jieqi": {
     "hash": "f8e11754a41da470",
@@ -204,7 +216,7 @@
     "updatedAt": "2026-10-15"
   },
   "one-opponent-four-variants": {
-    "hash": "cfb30649a5fba520",
+    "hash": "3b5c148370e427f9",
     "updatedAt": null
   },
   "one-thousand-games": {
@@ -280,7 +292,7 @@
     "updatedAt": null
   },
   "xiangqi": {
-    "hash": "dd5f81c2ef76d6f4",
+    "hash": "62ef5437e67a5d69",
     "updatedAt": "2026-11-27"
   },
   "xiangqi-champions": {
@@ -301,6 +313,10 @@
   },
   "xiangqi-nnue-training": {
     "hash": "58a892cf36f40b5c",
+    "updatedAt": null
+  },
+  "xiangqi-online": {
+    "hash": "3036e72496773f1f",
     "updatedAt": null
   },
   "xiangqi-world-championship": {

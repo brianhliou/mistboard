@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type HostInfo, hostOfferedSpecIds } from './correspondence-host.js';
+import { type HostInfo, hostAvailableSpecIds, hostOfferedSpecIds } from './correspondence-host.js';
 import { t } from './i18n/catalog.js';
 import { buildLandingHostOpponent, landingHostRowVisible } from './landing-host-opponent.js';
 
 const INFO: HostInfo = {
-  host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+  host: { handle: 'brianhliou', displayName: 'brianhliou' },
   daysPerMove: 2,
   gameSpecIds: ['xiangqi', 'jieqi'],
-  limits: { perPlayer: 2, total: 15 },
+  limits: { perVariant: 1, total: 15 },
   signedIn: true,
   isHost: false,
+  activeSpecsWithYou: [],
   canPlay: true,
   reason: null,
 };
@@ -45,6 +46,16 @@ describe('hostOfferedSpecIds', () => {
     expect(hostOfferedSpecIds(INFO, ['jieqi', 'banqi', 'xiangqi'])).toEqual(['jieqi', 'xiangqi']);
     expect(hostOfferedSpecIds(INFO, ['banqi'])).toEqual([]);
   });
+
+  it('hostAvailableSpecIds also excludes variants already active against the host', () => {
+    expect(
+      hostAvailableSpecIds({ ...INFO, activeSpecsWithYou: ['xiangqi'] }, [
+        'jieqi',
+        'banqi',
+        'xiangqi',
+      ]),
+    ).toEqual(['jieqi']);
+  });
 });
 
 describe('buildLandingHostOpponent', () => {
@@ -63,7 +74,7 @@ describe('buildLandingHostOpponent', () => {
     row.setInfo(INFO);
     button('host').click();
     expect(row.hostPicked()).toBe(true);
-    expect(row.summary()).toBe('Brian H. Liou');
+    expect(row.summary()).toBe('brianhliou');
     expect(button('host').getAttribute('aria-checked')).toBe('true');
     expect(onChange).toHaveBeenCalled();
     button('anyone').click();
@@ -74,14 +85,14 @@ describe('buildLandingHostOpponent', () => {
   it('disables the author with the reason on the control at either cap', () => {
     for (const [reason, short, full] of [
       [
-        'player_limit_reached',
-        'You have 2 games going',
-        t('correspondence.hostPlayerLimit', { name: 'Brian H. Liou', limit: 2 }, 'en'),
+        'host_spec_active',
+        'Active game in every variant',
+        t('correspondence.hostAllSpecsActive', { name: 'brianhliou' }, 'en'),
       ],
       [
         'host_full',
         'Full, try again in a few days',
-        t('correspondence.hostFull', { name: 'Brian H. Liou', limit: 15 }, 'en'),
+        t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
       ],
     ] as const) {
       const { row, button } = build();

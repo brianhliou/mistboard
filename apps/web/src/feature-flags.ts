@@ -50,9 +50,17 @@ export function gomokuEnabled(): boolean {
   return import.meta.env.VITE_GOMOKU_ENABLED === 'true';
 }
 
-// Chinese checkers (#1232), unlaunched: off by default, including in dev. Local
-// play: MISTBOARD_CHINESE_CHECKERS_ENABLED=true npm run dev:memory (dev.mjs
-// mirrors it into this flag).
+// Go 9x9 (#1231) build-time kill switch. The spec is public; this flag shows its
+// play surfaces. Off by default; dev.mjs mirrors the server flag (on in dev
+// through the product profile) into it. With it off only an admin is offered Go
+// (go-access.ts), and the server's goAdmits is the gate.
+export function goEnabled(): boolean {
+  return import.meta.env.VITE_GO_ENABLED === 'true';
+}
+
+// Chinese Checkers (#1232) build-time kill switch. The spec is public; this
+// flag shows its play surfaces and pages. Off by default; dev.mjs mirrors the
+// server flag (on in dev through the product profile) into it.
 export function chineseCheckersEnabled(): boolean {
   return import.meta.env.VITE_CHINESE_CHECKERS_ENABLED === 'true';
 }

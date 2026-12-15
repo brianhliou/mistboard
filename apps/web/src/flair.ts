@@ -16,17 +16,16 @@ import './flair.css';
 // A Traditional piece is named by its own character, which is the piece's name
 // in Chinese and needs no translation; English adds the role word alongside it.
 
-import { PIECE_SVGS } from '@mistboard/board-render';
-import {
-  type Color as ChessColor,
-  type PieceRole as ChessPieceRole,
-  canonicalVariantOrderIndex,
-  isPublicGameSpec,
-  type JungleColor,
-  type JunglePieceRole,
-  type XiangqiColor,
-  type XiangqiPieceRole,
+import { PIECE_SVGS } from '@mistboard/board-render/pieces';
+import type {
+  Color as ChessColor,
+  PieceRole as ChessPieceRole,
+  JungleColor,
+  JunglePieceRole,
+  XiangqiColor,
+  XiangqiPieceRole,
 } from '@mistboard/game';
+import { canonicalVariantOrderIndex, isPublicGameSpec } from '@mistboard/game/game-specs';
 import { readDisplayPreferences } from './display-preferences.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
@@ -49,8 +48,8 @@ import { xiangqiCharacter } from './xiangqi-pieces.js';
 // Markers for unreleased variants that join at launch (matching server
 // VARIANT_FLAIR_SPEC_IDS in apps/server/src/flair.ts). Explicit rather than
 // reading `isPublicGameSpec` so hiding an already-launched variant never
-// invalidates existing wearers.
-const UNRELEASED_VARIANT_FLAIR_IDS: ReadonlySet<VariantMiniId> = new Set(['chinese-checkers']);
+// invalidates existing wearers. Empty since Go 9x9 launched (#1231).
+const UNRELEASED_VARIANT_FLAIR_IDS: ReadonlySet<VariantMiniId> = new Set();
 
 // Each variant flair is `variant-<marker id>`: every launched or retired
 // variant marker is a flair, and its mask path is read from

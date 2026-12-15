@@ -42,6 +42,10 @@ const EVE_DATA_ONLY_VARIANTS: ReadonlyMap<string, string> = new Map([
     'KataGo over Misty plus two retired Misty levels, no random floor yet; never ladder-rated',
   ],
   [
+    'go',
+    'people play it against each other and the bot (#1231), but the bot ladder has no random floor and no published ratings',
+  ],
+  [
     'chinese-checkers',
     'unlaunched (#1232); L1 already scores ~0.96 against random, so the L4 = random+400 anchor cannot hold; ladder left open',
   ],

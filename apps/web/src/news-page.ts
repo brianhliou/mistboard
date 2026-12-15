@@ -5,7 +5,7 @@
 import './news-page.css';
 import { localizeAnnouncement } from './announcement-i18n.js';
 import { type Announcement, announcementSlug, announcements } from './announcements.js';
-import { localizedArticleHref } from './article-i18n.js';
+import { localizedArticleHref } from './article-i18n-runtime.js';
 import { articles } from './articles-data.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';

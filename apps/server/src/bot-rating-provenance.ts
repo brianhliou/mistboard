@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { isChineseCheckersEngineId, isRapfiEngineId } from '@mistboard/game';
+import {
+  GO_KATAGO_LEVELS,
+  goBotLevelForEngineId,
+  isChineseCheckersEngineId,
+  isRapfiEngineId,
+} from '@mistboard/game';
 import type pg from 'pg';
 import { knownEngineIds, loadEngine } from './engine-registry.js';
 import { firstPartyBotEngineFor } from './first-party-bots.js';
@@ -68,6 +73,13 @@ export function loadBotRatingPins(engineIds: Iterable<string>): BotRatingPins {
     if (id === 'misty-xiangqi-mahjong' || isChineseCheckersEngineId(id)) {
       // In-process bots (the tile bot, the Chinese checkers search), no external weights.
       nets[id] = null;
+      continue;
+    }
+    const goLevel = goBotLevelForEngineId(id);
+    if (goLevel !== null) {
+      // Levels 1-3 are our own search, no weights.
+      const net = GO_KATAGO_LEVELS[goLevel]?.net;
+      nets[id] = net ? sha('scripts/fetch-katago-go-nets.sh', `${net}_sha`) : null;
       continue;
     }
     // Community engines have no local pin. Missing current provenance is stale,

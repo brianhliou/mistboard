@@ -19,7 +19,6 @@ import {
   formatXiangqiMove,
   formatXiangqiMoveFromAfter,
   formatXiangqiMoves,
-  fsfUciToXiangqiSquares,
   getStandardXiangqiPlayerView,
   type StandardXiangqiPlayerView,
   standardXiangqiEngineFen,
@@ -36,6 +35,7 @@ import '../live-xiangqi.css';
 import { t } from '../i18n/catalog.js';
 import { engineArrowsFromLines } from '../review/engine/engine-arrows.js';
 import { createEnginePanel } from '../review/engine/engine-panel.js';
+import { XIANGQI_ENGINE_PV_FORMAT } from '../review/engine/xiangqi-pv-format.js';
 import { installBoardDrag } from '../variant-tenant/board-drag.js';
 import {
   animateXiangqiBoardMove,
@@ -229,11 +229,6 @@ async function handleXiangqiBoardDrop(
   ctx.renderSession();
 }
 
-function formatXiangqiEngineMove(uci: string): string {
-  const squares = fsfUciToXiangqiSquares(uci);
-  return squares ? `${squares.from}-${squares.to}` : uci;
-}
-
 // Post-completion engine analysis: an on/off toggle, eval + principal-variation
 // lines, and the engine's candidate moves drawn as arrows on the puzzle board.
 // Reuses the review board's ceval stack unchanged; the only puzzle-specific bit
@@ -255,7 +250,15 @@ function createPuzzleAnalysis(): PuzzleAnalysisController {
 
   const panel = createEnginePanel({
     variant: 'xiangqi',
-    formatPvMove: formatXiangqiEngineMove,
+    // The lines read in the reader's notation, as the move list beside them
+    // does, and repaint when it changes. Unnumbered: the move list numbers its
+    // rows from the puzzle's first move, not by the game's move number the
+    // FEN carries.
+    ...XIANGQI_ENGINE_PV_FORMAT,
+    formatPvLine: (pvUci, position) => {
+      const line = XIANGQI_ENGINE_PV_FORMAT.formatPvLine(pvUci, position);
+      return line && { moves: line.moves };
+    },
     onLines: (lines) => {
       arrows = lines?.length ? engineArrowsFromLines(lines) : [];
       paintArrows();

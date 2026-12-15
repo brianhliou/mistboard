@@ -31,6 +31,7 @@ const BOARD_RATIO: Record<string, number | 'content'> = {
   jungle: 432 / 336,
   'jungle-flip': 1,
   gomoku: 1,
+  go: 1,
   'chinese-checkers': 381.6 / 312,
   'xiangqi-mahjong': 'content',
 };

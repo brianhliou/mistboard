@@ -622,7 +622,8 @@ for (const incrementMs of [0, 1_000]) {
     const rest = xmjOrderedTiles();
     for (const tile of front) rest.splice(rest.indexOf(tile), 1);
     const roomId = `xmj_forced-discard-${incrementMs}`;
-    const drawAt = 13_000 + 60_000 + incrementMs - 100;
+    // East's clock starts when the pause after west's discard ends (#1370).
+    const drawAt = 13_000 + XMJ_CLAIM_PAUSE_MS + 60_000 + incrementMs - 100;
     const moves: XmjMove[] = [
       { by: 'east', at: 10_000, action: 'declare-ready', tile: 'bH' },
       { by: 'west', at: 12_000, action: 'pass' },
@@ -696,20 +697,148 @@ for (const incrementMs of [0, 1_000]) {
         clock.remainingMs.west,
         'neither seat pays for the wait',
       );
-      assert.equal(after.activeColor, 'west', 'the next claim decision starts west’s clock');
-      assert.equal(after.runningSince, Date.now());
+      assert.equal(after.activeColor, 'west', 'the next claim decision is on west’s clock');
+      // East's forced discard opens west's claim pause; west's clock starts at its end.
+      const pauseEnd = drawAt + 2 * XMJ_CLAIM_PAUSE_MS;
+      assert.equal(after.runningSince, pauseEnd);
       const restored = hydrate(JSON.parse(JSON.stringify(room.events)));
       assert.deepEqual(
         restored.projection,
         room.projection,
         'reconnect preserves the paused clock',
       );
-      scheduleTenantLifecycleTimers(tenant, room, ctx);
-      mock.timers.tick(100);
-      assert.equal(tenantClockRemainingMs(after, 'west', Date.now()), after.remainingMs.west - 100);
+      assert.equal(
+        tenantClockRemainingMs(after, 'west', pauseEnd - 100),
+        after.remainingMs.west,
+        'west cannot pass inside the claim pause, so it is not charged for it',
+      );
+      assert.equal(
+        tenantClockRemainingMs(after, 'west', pauseEnd + 100),
+        after.remainingMs.west - 100,
+        'west pays from the end of the pause',
+      );
     } finally {
       clearTenantRuntimeTimers(room);
       mock.timers.reset();
     }
   });
 }
+
+/** A 60+0 room on one wall, both seats taken, with these moves played. */
+function claimPauseRoom(roomId: string, wall: readonly XmjTile[], moves: XmjMove[]) {
+  return hydrate([
+    {
+      type: 'room-created',
+      at: 1_000,
+      roomId,
+      gameSpecId: XIANGQI_MAHJONG_SPEC_ID,
+      timeControl: { initialMs: 60_000, incrementMs: 0 },
+      setup: { walls: [[...wall]], firstDealer: 'east' },
+    },
+    {
+      type: 'clock-started',
+      at: 1_000,
+      roomId,
+      clock: {
+        initialMs: 60_000,
+        incrementMs: 0,
+        remainingMs: { east: 60_000, west: 60_000 },
+        activeColor: null,
+        runningSince: null,
+      },
+    },
+    { type: 'seat-assigned', at: 2_000, roomId, clientId: 'client-east', seat: 'east' },
+    { type: 'seat-assigned', at: 3_000, roomId, clientId: 'client-west', seat: 'west' },
+    ...moves.map(
+      (move): XmjEvent => ({ type: 'move-played', at: move.at, roomId, color: move.by, move }),
+    ),
+  ]);
+}
+
+test('xmj clock (#1370): the claimant is not charged for the claim pause after a discard', () => {
+  // The ordered wall deals east rK rA rA rE rE and west rR rR rH rH: no claim
+  // on either discard below, so each pause ends in the claimant's pass.
+  const wall = xmjOrderedTiles();
+  const moves: XmjMove[] = [
+    { by: 'east', at: 10_000, action: 'discard', tile: 'rK' },
+    { by: 'west', at: 10_000 + XMJ_CLAIM_PAUSE_MS, action: 'pass' },
+    { by: 'west', at: 15_000, action: 'discard', tile: 'rC' },
+  ];
+  // The opening discard arms the clock with west, the claimant, on it.
+  const opened = claimPauseRoom('xmj_claim-pause-open', wall, moves.slice(0, 1));
+  const armed = opened.projection.clock;
+  assert.ok(armed);
+  assert.equal(armed.activeColor, 'west');
+  assert.equal(
+    tenantClockRemainingMs(armed, 'west', 10_000 + XMJ_CLAIM_PAUSE_MS),
+    60_000,
+    'the claimant’s time does not drop during the pause',
+  );
+  assert.equal(tenantClockRemainingMs(armed, 'west', 10_000 + XMJ_CLAIM_PAUSE_MS + 400), 59_600);
+
+  // A later discard (the clock already running) holds east off its clock the same way.
+  const room = claimPauseRoom('xmj_claim-pause-later', wall, moves);
+  const clock = room.projection.clock;
+  assert.ok(clock);
+  assert.equal(clock.activeColor, 'east');
+  assert.equal(clock.remainingMs.west, 60_000 - (15_000 - 10_000 - XMJ_CLAIM_PAUSE_MS));
+  assert.equal(clock.remainingMs.east, 60_000, 'east has not been charged for anything yet');
+  const pauseEnd = 15_000 + XMJ_CLAIM_PAUSE_MS;
+  assert.equal(tenantClockRemainingMs(clock, 'east', 15_000), 60_000);
+  assert.equal(tenantClockRemainingMs(clock, 'east', pauseEnd), 60_000);
+  assert.equal(tenantClockRemainingMs(clock, 'east', pauseEnd + 500), 59_500);
+  assert.deepEqual(
+    claimPauseRoom('xmj_claim-pause-later', wall, moves).projection.clock,
+    clock,
+    'a reconnect rebuilds the same clock from the log',
+  );
+});
+
+test('xmj clock (#1370): a claimant sitting on a claim flags from the end of the pause', async () => {
+  // East is dealt rK rA rP rP rE and west rR rR rH rH, and west draws rP: west's
+  // discard of it gives east a pung, so no automatic pass ends that pause and
+  // only east's clock can. Both seats have moved, so no first-move timer runs.
+  const front: XmjTile[] = ['rK', 'rA', 'rP', 'rP', 'rE', 'rR', 'rR', 'rH', 'rH', 'rP'];
+  const rest = xmjOrderedTiles();
+  for (const tile of front) rest.splice(rest.indexOf(tile), 1);
+  const discardAt = 15_000;
+  const room = claimPauseRoom(
+    'xmj_claim-pause-flag',
+    [...front, ...rest],
+    [
+      { by: 'east', at: 10_000, action: 'discard', tile: 'rK' },
+      { by: 'west', at: 10_000 + XMJ_CLAIM_PAUSE_MS, action: 'pass' },
+      { by: 'west', at: discardAt, action: 'discard', tile: 'rP' },
+    ],
+  );
+  assert.equal(room.projection.state.match.hand.phase.type, 'claim');
+  assert.ok(tenant.rules.pendingAction?.(room.projection.state) == null, 'east has a claim');
+  const clock = room.projection.clock;
+  assert.equal(clock?.activeColor, 'east');
+  assert.equal(clock?.remainingMs.east, 60_000);
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: discardAt });
+  try {
+    const ctx = {
+      appendEvent: async (_room: unknown, event: XmjEvent) =>
+        appendTenantRuntimeEvent(tenant, room, event),
+      broadcastEventAppended: () => {},
+    };
+    scheduleTenantLifecycleTimers(tenant, room, ctx);
+    mock.timers.tick(60_000 + 25);
+    await Promise.resolve();
+    assert.equal(room.projection.state.status.type, 'playing', 'the pause is not east’s time');
+    mock.timers.tick(XMJ_CLAIM_PAUSE_MS);
+    await Promise.resolve();
+    assert.equal(
+      room.events.some((event) => event.type === 'clock-expired'),
+      true,
+      'the timer still fires once the time, counted from the pause end, runs out',
+    );
+    const status = room.projection.state.status as { type: string; winner?: XmjSeat };
+    assert.equal(status.type, 'finished');
+    assert.equal(status.winner, 'west');
+  } finally {
+    clearTenantRuntimeTimers(room);
+    mock.timers.reset();
+  }
+});

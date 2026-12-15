@@ -30,7 +30,9 @@ test('Misty homepage tier requests resolve and seat only playable tiers of the r
   const net = join(dir, 'net');
   writeFileSync(
     bin,
-    `#!${process.execPath}\nconsole.log('id name MistyJungle 0.0.7'); console.log('info string classical_skill 1');\n`,
+    // A shell script, not a node one: the skill probe gives up after 1.5 s, and
+    // a node start under a loaded full gate once took longer than that.
+    `#!/bin/sh\nprintf 'id name MistyJungle 0.0.7\\ninfo string classical_skill 1\\n'\n`,
     { mode: 0o755 },
   );
   writeFileSync(net, 'fixture net');

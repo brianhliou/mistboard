@@ -251,3 +251,9 @@
   font-size: 13px;
   color: var(--site-text);
 }
+
+/* Go's totals after the result: muted, and never split across lines. */
+.game-meta-card__status-detail {
+  color: var(--site-muted);
+  white-space: nowrap;
+}

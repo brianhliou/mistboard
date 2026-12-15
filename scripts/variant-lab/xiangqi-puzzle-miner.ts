@@ -6,6 +6,9 @@ import {
   verifyXiangqiSolverTurnV4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
+  type XiangqiLineMateProfile,
   type XiangqiLineMateProof,
 } from './xiangqi-puzzle-verification.ts';
 // Standard-xiangqi (9x10) puzzle miner: lichess-style, mined from REAL games.
@@ -24,8 +27,10 @@ import {
 //      Require a clear win and >35 percentage points of score separation;
 //      immediate mates separately check the strongest non-immediate answer;
 //      the defender reply is the engine's best (its uniqueness is not required).
-//      A later non-unique key rejects the candidate; accepted lines end at mate or the
-//      ply cap, always ending on the solver's move — so puzzles are born clean
+//      A later non-unique key rejects the candidate (from 2026-12-03, under a
+//      profile with `advantageEndsAtMaterial`, a line with no mating key ends
+//      at its last capture instead, if that capture won most of the advantage);
+//      accepted lines end at mate or the ply cap, always ending on the solver's move — so puzzles are born clean
 //      rather than trusting one PV. The whole line is then kernel-replayed and
 //      re-validated with validateStandardXiangqiPuzzle before it is accepted.
 //
@@ -102,10 +107,12 @@ import {
   type XiangqiMove,
   type XiangqiPuzzle,
   type XiangqiVerifyLine,
+  xiangqiMaterialBalance,
   xiangqiMoveToPikafishUci,
   xiangqiPuzzleHasStartingChoice,
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
+import { trimXiangqiWinningAdvantageMoves } from '../../packages/game/src/puzzles-xiangqi-trim.ts';
 import { PikafishEngine, XIANGQI_SOLVER_GATE_DEFAULTS } from './xiangqi-pikafish-uci.ts';
 
 export type XiangqiPuzzleMinerOptions = {
@@ -141,6 +148,12 @@ export type XiangqiPuzzleMinerOptions = {
   maxSolutionPlies: number;
   /** v4 builder: a line without a mating key stops here (#1254). */
   maxAdvantageSolutionPlies?: number;
+  /** v4 builder, lines without a mating key (decided 2026-12-03): a later
+   *  solver turn with more than one good move ends the line at the solver's
+   *  last capture instead of rejecting it, when the material won covers
+   *  `minMaterialShare` of the root advantage
+   *  (`xiangqiAdvantageLineEndAtMaterial`). Unset keeps the reject. */
+  advantageEndsAtMaterial?: { minMaterialShare: number };
   minSolutionPlies: number;
   /** #712: refuse a puzzle whose key move captures or checks. */
   quietKey?: boolean;
@@ -919,6 +932,8 @@ export type GatedLineResult =
       evals: number;
       /** v4: the board proof of each mating solver move. */
       proofs?: XiangqiLineMateProof[];
+      /** An advantage line ended at its material (`advantageEndsAtMaterial`). */
+      materialEnd?: XiangqiAdvantageMaterialEnd;
     }
   | { ok: false; reason: string; evals: number; proofs?: XiangqiLineMateProof[] };
 
@@ -1073,6 +1088,81 @@ const MATE_GOAL_WAIVED_REASONS = new Set([
   'runner-up-mates',
 ]);
 
+/** The share of the root advantage an advantage line cut at an ambiguous
+ * turn must have won in material to be kept (decided 2026-12-03). "Most of"
+ * the advantage: above half, with room for the positional part of the eval
+ * and for the coarse cp-per-unit conversion below. */
+export const XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE = 0.6;
+
+/** Centipawns per `XIANGQI_EXCHANGE_VALUE` unit (soldier 1, chariot 9). The
+ * repo's other material table (`MATERIAL_CP` in puzzles-xiangqi-difficulty.ts)
+ * prices a soldier at 100 and a chariot at 900, the same scale. Pikafish's cp
+ * is normalised to win chances rather than to a soldier, so the comparison
+ * with the engine score is approximate; the share above leaves room for it. */
+export const XIANGQI_CP_PER_EXCHANGE_UNIT = 100;
+
+/** Advantage lines whose later turn is ambiguous in the sense of "more than one
+ * good move": the runner-up is too close, or also mates. A turn that fails for
+ * another reason (the best move no longer wins, missing evidence) still
+ * rejects the line. */
+const ADVANTAGE_AMBIGUITY_REASONS = new Set([
+  'insufficient-separation',
+  'runner-up-mates',
+  'mate-not-unique',
+]);
+
+export type XiangqiAdvantageMaterialEnd = {
+  /** The solver ply that had more than one good move, and why. */
+  ambiguousPly: number;
+  ambiguousReason: string;
+  /** Material the solver netted over the kept line and the defender's reply
+   * to its last move, in cp. */
+  netCp: number;
+  /** What it had to reach: the share of (root score minus the solver's
+   * starting material lead). */
+  neededCp: number;
+};
+
+/**
+ * End an advantage line once its material is won (decided 2026-12-03, the
+ * lichess rule): `line` is the line as built up to a later solver turn that
+ * had more than one good move. Keep it up to the solver's last capture
+ * (`trimXiangqiWinningAdvantageMoves`). It must still be `minPlies` long,
+ * else it rejects as before (`followup-not-unique`). The kept line must also
+ * net, counting the defender's reply to its last move (so an immediate
+ * recapture counts against it), at least `minMaterialShare` of the advantage
+ * the root score claims beyond the solver's starting material lead; else
+ * `trimmed-material-short`. That guard stops a small early grab from standing
+ * in for a payoff that came later in the engine's line.
+ */
+export function xiangqiAdvantageLineEndAtMaterial(
+  initial: XiangqiGameState,
+  line: readonly XiangqiMove[],
+  rootCp: number,
+  minPlies: number,
+  minMaterialShare: number,
+):
+  | { ok: true; pv: XiangqiMove[]; netCp: number; neededCp: number }
+  | { ok: false; reason: string; netCp?: number; neededCp?: number } {
+  if (initial.status.type !== 'playing') return { ok: false, reason: 'not-playing' };
+  const solver = initial.status.turn;
+  const solverLine = line.length % 2 === 0 ? line.slice(0, -1) : line.slice();
+  const kept = trimXiangqiWinningAdvantageMoves(initial, solverLine);
+  if (kept.length < minPlies) return { ok: false, reason: 'followup-not-unique' };
+  let end = initial;
+  for (const move of line.slice(0, kept.length + 1)) end = applyStandardXiangqiMove(end, move);
+  const startLead = xiangqiMaterialBalance(initial.board, solver);
+  const netCp = Math.round(
+    (xiangqiMaterialBalance(end.board, solver) - startLead) * XIANGQI_CP_PER_EXCHANGE_UNIT,
+  );
+  const neededCp = Math.round(
+    minMaterialShare * Math.max(0, rootCp - startLead * XIANGQI_CP_PER_EXCHANGE_UNIT),
+  );
+  if (netCp <= 0 || netCp < neededCp)
+    return { ok: false, reason: 'trimmed-material-short', netCp, neededCp };
+  return { ok: true, pv: kept, netCp, neededCp };
+}
+
 /**
  * The v4 line (#1254, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`). A turn with
  * no mate is judged by the engine under the strict separation rule. A mating
@@ -1082,12 +1172,17 @@ const MATE_GOAL_WAIVED_REASONS = new Set([
  * (kernel to mate in 3, else the engine-witness proof). The shown line is the
  * engine's moves with its best defence, and must run the full 2N-1 plies and
  * end in the solver's board mate. A line with no mating key stops at
- * `maxAdvantageSolutionPlies`, as before.
+ * `maxAdvantageSolutionPlies`, as before. With `advantageEndsAtMaterial` set
+ * (decided 2026-12-03), a line with no mating key whose later solver turn has
+ * more than one good move ends before that turn, at the solver's last capture,
+ * under the material guard of `xiangqiAdvantageLineEndAtMaterial`; without it,
+ * or on a mating line, that turn rejects the line (`followup-not-unique`).
  */
 export async function buildDefenceProvedLine(
   engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
   postBlunderState: XiangqiGameState,
   opts: XiangqiPuzzleMinerOptions,
+  profile: XiangqiLineMateProfile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 ): Promise<GatedLineResult> {
   if (!xiangqiPuzzleHasStartingChoice(postBlunderState))
     return { ok: false, reason: 'no-choice-at-root', evals: 0 };
@@ -1099,7 +1194,6 @@ export async function buildDefenceProvedLine(
   };
   if (opts.verifyNodes !== 25_000_000 || opts.verifyDepth !== 0)
     return { ok: false, reason: 'verification-profile-mismatch', evals: 0 };
-  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
   const replyLimits = {
     nodes: profile.defenderReply.nodes,
     movetimeMs: profile.defenderReply.movetimeMs,
@@ -1115,6 +1209,7 @@ export async function buildDefenceProvedLine(
   let firstScore: XiangqiVerifyLine | null = null;
   let firstSecondCp: number | null = null;
   let mateIn: number | null = null;
+  let ambiguous: { ply: number; reason: string } | null = null;
   let searches = 0;
   const evals = () => searches + oracle.calls();
   const reject = (reason: string): GatedLineResult => ({
@@ -1141,7 +1236,7 @@ export async function buildDefenceProvedLine(
     }
     let turn: Awaited<ReturnType<typeof verifyXiangqiSolverTurnV4>>;
     try {
-      turn = await verifyXiangqiSolverTurnV4(engine, cur, pv.length, gate);
+      turn = await verifyXiangqiSolverTurnV4(engine, cur, pv.length, gate, profile);
     } catch (error) {
       return reject(error instanceof Error ? error.message : 'search-error');
     }
@@ -1168,6 +1263,17 @@ export async function buildDefenceProvedLine(
     if (turn.judgment.verdict !== 'pass' && !goalOnly) {
       if (firstSolverPly)
         return reject(ply.reason === 'insufficient-separation' ? 'near-tie' : turn.judgment.reason);
+      // Decided 2026-12-03: an advantage puzzle ends once the material is won,
+      // so a later turn with more than one good move ends the line before it
+      // (settled after the loop). A mating line still needs every move unique.
+      if (
+        mateIn === null &&
+        opts.advantageEndsAtMaterial &&
+        ADVANTAGE_AMBIGUITY_REASONS.has(turn.judgment.reason)
+      ) {
+        ambiguous = { ply: pv.length, reason: turn.judgment.reason };
+        break;
+      }
       return reject('followup-not-unique');
     }
     const solverMove = turn.answer;
@@ -1184,7 +1290,14 @@ export async function buildDefenceProvedLine(
       const runnerUp = ply.second?.mate ?? null;
       if (left > 1 && runnerUp !== null && runnerUp > 0 && runnerUp <= left)
         return reject(firstSolverPly ? 'mate-not-unique' : 'followup-not-unique');
-      const proof = await proveXiangqiLineMateMove(cur, solverMove, left, oracle);
+      const proof = await proveXiangqiLineMateMove(
+        cur,
+        solverMove,
+        left,
+        oracle,
+        undefined,
+        profile,
+      );
       proofs.push(proof);
       if (proof.verdict !== 'pass') return reject(proof.reason);
     }
@@ -1206,6 +1319,29 @@ export async function buildDefenceProvedLine(
       pv.pop();
       break;
     }
+  }
+  if (ambiguous && opts.advantageEndsAtMaterial && firstScore) {
+    const ended = xiangqiAdvantageLineEndAtMaterial(
+      makeXiangqiPuzzleInitial(postBlunderState, postBlunderState.id),
+      pv,
+      firstScore.scoreCp,
+      opts.minSolutionPlies,
+      opts.advantageEndsAtMaterial.minMaterialShare,
+    );
+    if (!ended.ok) return reject(ended.reason);
+    return {
+      ok: true,
+      pv: ended.pv,
+      verifyScore: firstScore,
+      secondScoreCp: firstSecondCp,
+      evals: evals(),
+      materialEnd: {
+        ambiguousPly: ambiguous.ply,
+        ambiguousReason: ambiguous.reason,
+        netCp: ended.netCp,
+        neededCp: ended.neededCp,
+      },
+    };
   }
   if (pv.length % 2 === 0) pv.pop();
   if (pv.length < 1 || !firstScore) return reject('too-short');
@@ -1230,6 +1366,30 @@ export async function buildDefenceProvedLine(
     ...(proofs.length ? { proofs } : {}),
   };
 }
+
+/** The v4 line with every kernel proof bounded by nodes alone (#1310,
+ * `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED`): the same judgment on
+ * any machine. */
+export const buildNodeBoundedDefenceProvedLine = (
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+): Promise<GatedLineResult> =>
+  buildDefenceProvedLine(
+    engine,
+    postBlunderState,
+    opts,
+    XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  );
+
+/** The node-bounded line with no automatic 100M search on a mating key
+ * (`XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5`, 2026-12-04). */
+export const buildV5DefenceProvedLine = (
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+): Promise<GatedLineResult> =>
+  buildDefenceProvedLine(engine, postBlunderState, opts, XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5);
 
 function bumpReject(metrics: XiangqiPuzzleMinerMetrics, reason: string): void {
   metrics.rejects[reason] = (metrics.rejects[reason] ?? 0) + 1;

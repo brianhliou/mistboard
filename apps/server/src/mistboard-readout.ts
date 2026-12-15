@@ -91,6 +91,29 @@ export type MistboardReadoutProduct = {
   // not send anyone looking for a channel that is one player. Optional so
   // older snapshots parse.
   topPlayerGames?: number;
+  // Counted games by opponent for this period and the one before (added
+  // 2026-12-13; completedGamesByMode carries this period only). Optional so
+  // older snapshots parse.
+  play?: MistboardReadoutPlay;
+};
+
+// People-vs-people play, split by the clock's speed class (gameTimeClass in
+// persistence-counted-games.ts), and how concentrated it is: a week of PvP can
+// be a handful of browsers playing each other, which the raw count hides.
+export type MistboardReadoutPlay = {
+  pvpGames: number;
+  previousPvpGames: number;
+  pveGames: number;
+  previousPveGames: number;
+  // Fastest first; a class with no games in either period is left out.
+  pvpByTimeClass: Array<{ timeClass: string; count: number; previous: number }>;
+  // Distinct counted players (countedPlayerSeat) with a seat in a counted PvP
+  // game this period, and the period before.
+  pvpPlayers: number;
+  previousPvpPlayers: number;
+  // PvP games this period with at least one seat held by one of the five
+  // counted players with the most PvP games (ties broken by id, so stable).
+  pvpTop5Games: number;
 };
 
 // One Monday-to-Monday UTC week, oldest first, so a weekly readout carries a
@@ -192,6 +215,9 @@ export type MistboardReadoutDeployDrain = {
   // it never committed (cancelled or lapsed while still pending).
   heldMs: number;
   refusedCreates: number;
+  // Distinct clients behind refusedCreates: one client retrying through the
+  // 503 (#478) is many requests. Absent on drains summarized before 2026-12-13.
+  refusedClients?: number;
   buildRevision: string | null;
 };
 
@@ -282,10 +308,30 @@ export const BOT_TIME_LOSS_ROOM_ID_CAP = 20;
 
 export const DEPLOY_HELD_CREATES_MS = 5 * 60 * 1000;
 
+// Who a drain turned away: distinct clients when the summary counted them,
+// else the request count older summaries carry.
+export function drainRefusedCount(
+  drain: Pick<MistboardReadoutDeployDrain, 'refusedCreates' | 'refusedClients'>,
+): number {
+  return drain.refusedClients ?? drain.refusedCreates;
+}
+
 export function isDisruptiveDrain(
-  drain: Pick<MistboardReadoutDeployDrain, 'heldMs' | 'refusedCreates'>,
+  drain: Pick<MistboardReadoutDeployDrain, 'heldMs' | 'refusedCreates' | 'refusedClients'>,
 ): boolean {
-  return drain.heldMs > DEPLOY_HELD_CREATES_MS || drain.refusedCreates > 0;
+  return drain.heldMs > DEPLOY_HELD_CREATES_MS || drainRefusedCount(drain) > 0;
+}
+
+function drainRefusedText(
+  drain: Pick<MistboardReadoutDeployDrain, 'refusedCreates' | 'refusedClients'>,
+  outcome: string,
+): string {
+  const requests = drain.refusedCreates;
+  if (requests === 0 && !drain.refusedClients) return `0 refused (${outcome})`;
+  const requestText = `${requests} request${requests === 1 ? '' : 's'}`;
+  if (drain.refusedClients === undefined) return `${requestText} refused (${outcome})`;
+  const clients = drain.refusedClients;
+  return `${clients} client${clients === 1 ? '' : 's'} refused (${requestText}, ${outcome})`;
 }
 
 /** A drain_summary audit payload as the readout reads it; null when malformed. */
@@ -306,6 +352,7 @@ export function deployDrainFromSummary(
     committed && commitWaitMs !== null
       ? commitWaitMs
       : (num('durationMs') ?? endedAt - activatedAt);
+  const refusedClients = num('refusedClients');
   return {
     activatedAt,
     endedAt,
@@ -313,6 +360,7 @@ export function deployDrainFromSummary(
     committed,
     heldMs,
     refusedCreates: num('refusedCreates') ?? 0,
+    ...(refusedClients === null ? {} : { refusedClients }),
     buildRevision,
   };
 }
@@ -1035,12 +1083,14 @@ function deployDisruptionActions(
   if (fresh.length === 0) return [];
   // A hold alone is the cost of every release, so it is only a watch; a player
   // actually turned away is the disruption, and that asks for action (2026-12-02).
-  const refused = fresh.reduce((sum, drain) => sum + drain.refusedCreates, 0);
+  // Judged on distinct clients where the summary has them (2026-12-13): one
+  // client retrying through the 503 is one player turned away, not sixteen.
+  const refused = fresh.reduce((sum, drain) => sum + drainRefusedCount(drain), 0);
   const list = fresh
     .map(
       (drain) =>
         `${new Date(drain.activatedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC held ` +
-        `${(drain.heldMs / 60_000).toFixed(1)} min, ${drain.refusedCreates} refused (${drain.outcome})`,
+        `${(drain.heldMs / 60_000).toFixed(1)} min, ${drainRefusedText(drain, drain.outcome)}`,
     )
     .join('; ');
   const plural = fresh.length === 1 ? '' : 's';
@@ -1387,8 +1437,9 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
     if (activeLine) lines.push(activeLine);
     const trendLine = renderTrend(report);
     if (trendLine) lines.push(trendLine);
-    const modesLine = renderModes(product.completedGamesByMode);
+    const modesLine = renderModes(product.completedGamesByMode, product.play);
     if (modesLine) lines.push(modesLine);
+    if (product.play) lines.push(...renderPlay(product.play));
     if (product.completedGamesByVariant.length > 0) {
       lines.push(`- Variants: ${renderVariants(product.completedGamesByVariant)}`);
     }
@@ -1659,15 +1710,58 @@ function renderActiveAccounts(product: MistboardReadoutProduct): string | null {
 
 // The by-mode counts include bot-vs-bot, which the headline count deliberately
 // excludes, so the two lines have to say why they disagree.
-function renderModes(byMode: Record<string, number>): string | null {
-  const human = Object.entries(byMode)
-    .filter(([mode, count]) => count > 0 && (mode === 'pvp' || mode === 'pve'))
-    .sort((left, right) => right[1] - left[1])
-    .map(([mode, count]) => `${mode} ${count}`);
+// With the play split (2026-12-13) both human modes print with their
+// week-over-week change, a mode with no games this period included; older
+// snapshots print this period's nonzero counts alone.
+function renderModes(
+  byMode: Record<string, number>,
+  play?: Pick<
+    MistboardReadoutPlay,
+    'pvpGames' | 'previousPvpGames' | 'pveGames' | 'previousPveGames'
+  >,
+): string | null {
+  const human = play
+    ? [
+        ['pvp', play.pvpGames, play.previousPvpGames] as const,
+        ['pve', play.pveGames, play.previousPveGames] as const,
+      ]
+        .filter(([, count, before]) => count > 0 || before > 0)
+        .sort((left, right) => right[1] - left[1])
+        .map(
+          ([mode, count, before]) =>
+            `${mode} ${count} (${signedDelta(count - before)} week over week)`,
+        )
+    : Object.entries(byMode)
+        .filter(([mode, count]) => count > 0 && (mode === 'pvp' || mode === 'pve'))
+        .sort((left, right) => right[1] - left[1])
+        .map(([mode, count]) => `${mode} ${count}`);
   const eve = byMode.eve ?? 0;
   if (human.length === 0 && eve === 0) return null;
   const suffix = eve > 0 ? `, plus ${eve} bot-vs-bot outside the count above` : '';
   return `- Modes: ${human.join(', ')}${suffix}`;
+}
+
+// PvP by speed class, then how concentrated it is: a PvP count that grew on
+// five browsers playing each other reads very differently from one that grew
+// on fifty people.
+export function renderPlay(play: MistboardReadoutPlay): string[] {
+  const lines: string[] = [];
+  if (play.pvpByTimeClass.length > 0) {
+    const parts = play.pvpByTimeClass.map(
+      (entry) => `${entry.timeClass} ${entry.count} (${signedDelta(entry.count - entry.previous)})`,
+    );
+    lines.push(`- PvP by time control, change week over week: ${parts.join(', ')}`);
+  }
+  if (play.pvpGames > 0 || play.previousPvpGames > 0) {
+    const share =
+      play.pvpGames > 0
+        ? `; the top 5 players sit in ${play.pvpTop5Games} of ${play.pvpGames} PvP games (${Math.round((play.pvpTop5Games / play.pvpGames) * 100)}%)`
+        : '';
+    lines.push(
+      `- PvP players: ${play.pvpPlayers} (${play.previousPvpPlayers} the week before)${share}`,
+    );
+  }
+  return lines;
 }
 
 // Says what is left to reach, and says "cleared" once there is nothing left,

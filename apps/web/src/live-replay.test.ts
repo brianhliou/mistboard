@@ -1,4 +1,10 @@
-import type { GameEvent, PlayerView } from '@mistboard/game';
+import {
+  type GameEvent,
+  type PlayerView,
+  replayGameEvents,
+  type Square,
+  variantForId,
+} from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   captureFogView,
@@ -10,6 +16,7 @@ import {
 import { playSound } from './live-sound.js';
 import { liveState } from './live-state.js';
 import { currentView } from './live-view.js';
+import { allSquares } from './web-utils.js';
 
 vi.mock('./live-sound.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./live-sound.js')>();
@@ -246,6 +253,104 @@ describe('live fog replay', () => {
 
     expect(playSound).toHaveBeenCalledTimes(1);
     expect(playSound).toHaveBeenCalledWith('king-capture');
+  });
+});
+
+// #1369: a finished Fog Chess room steps through the full game, as /game/:id does.
+describe('finished fog chess room replay', () => {
+  const play = (at: number, color: 'white' | 'black', from: Square, to: Square): GameEvent => ({
+    type: 'move-played',
+    at,
+    roomId,
+    color,
+    move: { from, to },
+  });
+  const fullLog: GameEvent[] = [
+    roomCreated,
+    play(2, 'white', 'e2', 'e4'),
+    play(3, 'black', 'd7', 'd5'),
+    play(4, 'white', 'g1', 'f3'),
+    play(5, 'black', 'b8', 'c6'),
+  ];
+  // White's own log: the server drops black's moves while the game is live.
+  const whiteLog = (plies: number): GameEvent[] =>
+    fullLog
+      .slice(0, plies + 1)
+      .filter((event) => event.type !== 'move-played' || event.color === 'white');
+  const whiteViewAt = (plies: number): PlayerView =>
+    variantForId('dark-chess').getPlayerView(
+      replayGameEvents(fullLog.slice(0, plies + 1)).state,
+      'white',
+    );
+
+  // White plays live, one server frame per ply, each its fogged view.
+  function playLive(plies: number): void {
+    liveState.roomMode = 'pvp';
+    liveState.seat = 'white';
+    liveState.solo = false;
+    for (let ply = 0; ply <= plies; ply += 1) capture(whiteViewAt(ply), whiteLog(ply));
+  }
+
+  // The game-end snapshot: the whole log and the whole board (server roomViewPolicy).
+  function finish(): void {
+    const finalLog: GameEvent[] = [
+      ...fullLog,
+      { type: 'seat-resigned', at: 6, roomId, color: 'black' },
+    ];
+    const final = replayGameEvents(finalLog).state;
+    capture(
+      {
+        id: final.id,
+        variant: final.variant,
+        board: final.board,
+        visibleSquares: allSquares,
+        legalMoves: [],
+        status: final.status,
+        perspective: 'white',
+        moveNumber: final.moveNumber,
+        ...(final.lastMove ? { lastMove: final.lastMove } : {}),
+      },
+      finalLog,
+    );
+  }
+
+  it('shows a mid-game ply with the pieces the seat could not see', () => {
+    playLive(4);
+    // Under fog, white cannot see black's g8 knight after 1.e4 d5.
+    expect(whiteViewAt(2).board.g8).toBeUndefined();
+    finish();
+    expect(liveState.state?.status.type).toBe('finished');
+
+    handleReplayButtonClick('first');
+    handleReplayButtonClick('next');
+    handleReplayButtonClick('next');
+
+    const view = currentView();
+    expect(view?.lastMove).toEqual({ from: 'd7', to: 'd5' });
+    expect(view?.board.d5).toEqual({ color: 'black', role: 'pawn' });
+    expect(view?.board.g8).toEqual({ color: 'black', role: 'knight' });
+    expect(view?.board.b8).toEqual({ color: 'black', role: 'knight' });
+    expect(view?.visibleSquares).toHaveLength(64);
+  });
+
+  it('keeps a live game on the seat’s fogged views', () => {
+    playLive(4);
+    expect(liveState.state?.status.type).toBe('playing');
+
+    handleReplayButtonClick('first');
+    handleReplayButtonClick('next');
+    handleReplayButtonClick('next');
+
+    const view = currentView();
+    expect(replayMetaLabel()).toBe('Replay · ply 2 of 4');
+    expect(view).toBe(getFogViewHistory().get(2));
+    expect(view?.board.g8).toBeUndefined();
+    expect(view?.board.b8).toBeUndefined();
+    expect(view?.visibleSquares.length).toBeLessThan(64);
+
+    handleReplayButtonClick('latest');
+    expect(currentView()).toBe(liveState.state);
+    expect(currentView()?.board.b8).toBeUndefined();
   });
 });
 

@@ -95,6 +95,35 @@
   font-size: 0.88rem;
 }
 
+/* The host's standing seeks follow the seeks players posted under a quiet
+   label (decided 2026-12-13): a small heading and a muted line, set off from
+   the player seeks above by a hairline. The cards themselves stay at full
+   strength; greyed means "you can't take this". */
+.correspondence-seek-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+
+.correspondence-grid + .correspondence-seek-group-head,
+.correspondence-quiet-panel + .correspondence-seek-group-head {
+  margin-top: 6px;
+}
+
+.correspondence-grid + .correspondence-seek-group-head {
+  padding-top: 14px;
+  border-top: 1px solid var(--site-border);
+}
+
+.correspondence-seek-group-head h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--site-heading);
+}
+
 /* Recently finished: the /games "Just finished" cards (current-games.css
    .current-game-finished) in the page's card grid, so a row holds as many
    cards as Your move above it, two on a phone. The shared grid drops its row
@@ -261,6 +290,19 @@
   cursor: default;
 }
 
+/* The secondary action: outlined in the accent, beside the filled primary. */
+.correspondence-btn.is-secondary {
+  border: 1px solid var(--site-accent);
+  background: transparent;
+  color: var(--site-accent-strong);
+}
+
+.correspondence-btn.is-secondary:hover,
+:root[data-effective-theme="dark"] .correspondence-btn.is-secondary:hover {
+  filter: none;
+  background: color-mix(in srgb, var(--site-accent) 12%, transparent);
+}
+
 .correspondence-ghost {
   flex: none;
   display: inline-flex;
@@ -397,38 +439,33 @@
 
 /* ---- Start tiles ------------------------------------------------------------------- */
 
-/* Two small tiles side by side, each opening its form in a dialog; a phone
-   stacks them. They follow the games waiting on you (#1058); a phone with games
-   draws them as one compact row (below). */
+/* The page's main actions, each opening its form in a dialog: Post a seek
+   (primary: the accent frame and the filled button) and Play the host
+   (secondary: a plain panel and an outlined button), side by side from a
+   tablet up with the primary the wider, stacked on a phone. They follow the
+   games waiting on you (#1058); a phone with games draws them as one compact
+   row (below). */
 .correspondence-launchers {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 440px));
-  gap: 16px;
-}
-
-/* Recent opponents and the create cards: stacked like the page's other
-   sections on a phone, side by side from a tablet up, each half the row.
-   Recent opponents is hidden while there are none, and the create cards then
-   keep their own widths across the row. */
-.correspondence-start-row {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 560px;
 }
 
 @media (min-width: 761px) {
-  .correspondence-start-row:has(> .correspondence-recent-opponents:not([hidden])) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 24px;
+  .correspondence-launchers:has(> .correspondence-launcher + .correspondence-launcher) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 16px;
+    max-width: 960px;
   }
+}
 
-  .correspondence-start-row:has(> .correspondence-recent-opponents:not([hidden]))
-    .correspondence-launchers {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  }
+/* The create cards, then Recent opponents as a lighter row under them. */
+.correspondence-start-row {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 .correspondence-launcher {
@@ -438,9 +475,27 @@
   gap: 14px;
 }
 
+.correspondence-launcher.is-primary {
+  border-color: color-mix(in srgb, var(--site-accent) 55%, var(--site-border));
+  background: color-mix(in srgb, var(--site-accent) 7%, var(--site-panel));
+  padding: 16px 18px;
+}
+
+.correspondence-launcher.is-primary .correspondence-launcher-text h2 {
+  font-size: 1.15rem;
+}
+
 .correspondence-launcher > .correspondence-host-photo {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
+}
+
+/* A tile whose button cannot work for this player (the host's own Play tile,
+   a cap reached) is greyed like a seek they cannot take: the photo and title
+   dimmed, the line saying why at full strength. */
+.correspondence-launcher.is-disabled > .correspondence-host-photo,
+.correspondence-launcher.is-disabled .correspondence-launcher-text h2 {
+  opacity: 0.55;
 }
 
 .correspondence-launcher-text {
@@ -468,240 +523,36 @@
   min-height: 40px;
 }
 
-.correspondence-dialog {
-  padding: 0;
-  border: 1px solid var(--site-border);
-  border-radius: var(--site-radius);
-  background: var(--site-panel);
-  color: var(--site-text);
-  width: min(440px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  box-shadow: 0 18px 48px rgba(15, 30, 24, 0.22);
-  font: inherit;
-}
-
-.correspondence-dialog::backdrop {
-  background: rgba(15, 30, 24, 0.42);
-}
-
-.correspondence-dialog > .correspondence-panel {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 20px 20px 18px;
-}
-
-.correspondence-dialog > .correspondence-panel > h2,
-.correspondence-dialog .correspondence-host-text h2 {
-  padding-right: 32px;
-}
-
-.correspondence-dialog-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--site-muted);
-  font: inherit;
-  font-size: 1.4rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.correspondence-dialog-close:hover {
-  color: var(--site-heading);
-}
-
-/* In a dialog the form stacks at every width, the phone layout. */
-.correspondence-dialog .correspondence-start-form {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 14px;
-}
-
-.correspondence-dialog .correspondence-start-form > .correspondence-field,
-.correspondence-dialog .correspondence-start-form > .correspondence-field:first-child {
-  flex: none;
-}
-
-.correspondence-dialog .correspondence-start-form > .correspondence-hint,
-.correspondence-dialog .correspondence-start-form > .correspondence-form-status {
-  order: 0;
-  flex: none;
-}
-
-.correspondence-dialog .correspondence-start-form > .correspondence-btn {
-  align-self: stretch;
-}
-
-/* ---- Post a seek: the Play a game panel (landing-play.css, open layout) ----
-   The panel carries .landing-setup-dialog--open, so the shared rows, option
-   groups, variant tiles and side pieces style it; only the dialog frame, the
-   heading and the phone sheet are set here. */
-.correspondence-dialog.correspondence-dialog--setup {
-  width: min(660px, calc(100vw - 32px));
-  max-width: none;
-  border-color: color-mix(in srgb, var(--site-accent) 22%, transparent);
-}
-
-.correspondence-dialog > .correspondence-panel.correspondence-seek {
-  padding: 0;
-}
-
-.correspondence-seek .landing-setup-header > .landing-setup-title {
-  margin: 0;
-  padding: 0;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--site-text);
-}
-
-.correspondence-seek-form {
-  display: grid;
-}
-
-/* Play the host: the photo and pitch line up with the rows' left edge, with
-   room on the right for the close button. */
-.correspondence-seek > .correspondence-host-intro.landing-setup-header {
-  padding: 20px 54px 10px 24px;
-}
-
-.correspondence-host-days {
-  align-self: center;
-  color: var(--site-text);
-  font-weight: 600;
-}
-
-/* The dialog scrolls as a whole when it must; no scroller inside it. */
-.correspondence-seek.landing-setup-dialog--open .landing-setup-accordion {
-  overflow: visible;
-}
-
-.correspondence-seek.landing-setup-dialog--open .landing-setup-actions {
-  gap: 10px;
-}
-
-.correspondence-seek .correspondence-form-status {
-  text-align: center;
-}
-
-/* Every variant shows: the seek list is short, and the dialog scrolls as a
-   whole on a short screen rather than nesting a scroller in the grid. */
-.correspondence-seek.landing-setup-dialog--open .landing-variant-grid {
-  max-height: none;
-  overflow-y: visible;
-}
-
-/* The phone's variant row: the Play a game row over a see-through native
-   select, so a tap opens the phone's own picker. Hidden on a larger screen,
-   where the tile grid picks. */
-.correspondence-seek .correspondence-seek-variant-row {
-  position: relative;
-  display: none;
-}
-
-.correspondence-seek-variant-select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px;
-}
-
-.correspondence-seek .correspondence-seek-variant-row:focus-within {
-  border-color: var(--site-accent);
-  outline: 2px solid var(--site-focus);
-}
-
-/* A phone gets the Play a game sheet: full width from the bottom edge, each
-   label above its control, the variant as one row. */
-@media (max-width: 600px) {
-  .correspondence-dialog.correspondence-dialog--setup {
-    width: 100%;
-    max-height: calc(100dvh - 24px);
-    margin: auto 0 0;
-    border-bottom: 0;
-    border-radius: 16px 16px 0 0;
-  }
-
-  .correspondence-seek .landing-variant-grid {
-    display: none;
-  }
-
-  .correspondence-seek .correspondence-seek-variant-row {
-    display: flex;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-row:not(:first-child) {
-    grid-template-columns: none;
-    align-items: stretch;
-    gap: 5px;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-accordion {
-    padding: 2px 16px;
-  }
-
-  /* Side pieces at Play a game's phone sizes, so Random's pair and its word
-     fit a third of a 390px row. */
-  .correspondence-seek.landing-setup-dialog--open
-    .landing-setup-row
-    .landing-color-glyph:has(.landing-color-piece) {
-    height: 28px;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-row .landing-color-piece.jungle,
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-row .landing-color-piece.chess,
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-row .landing-color-piece.xiangqi {
-    width: 28px;
-    height: 28px;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open
-    .landing-setup-row
-    .landing-color-glyph.random
-    .landing-color-piece.jungle,
-  .correspondence-seek.landing-setup-dialog--open
-    .landing-setup-row
-    .landing-color-glyph.random
-    .landing-color-piece.chess,
-  .correspondence-seek.landing-setup-dialog--open
-    .landing-setup-row
-    .landing-color-glyph.random
-    .landing-color-piece.xiangqi {
-    width: 22px;
-    height: 22px;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-row .landing-color-piece.stone {
-    width: 22px;
-    height: 22px;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open
-    .landing-setup-row
-    .landing-color-glyph.random
-    .landing-color-piece.stone {
-    width: 20px;
-    height: 20px;
-  }
-
-  .correspondence-seek.landing-setup-dialog--open .landing-setup-actions {
-    padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 .correspondence-host-signin {
   align-self: flex-start;
+}
+
+/* Signed out: the two ways to start a game, equal halves, stacked on a phone.
+   The buttons sit on one line whatever the copy's length. */
+.correspondence-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+
+.correspondence-offers .correspondence-host-signin {
+  margin-top: auto;
+}
+
+.correspondence-anyone-markers {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, 26px);
+  gap: 4px;
+  /* The host photo's footprint, so the two cards line up. */
+  width: 56px;
+  height: 56px;
+  --variant-marker-color: var(--site-heading);
+}
+
+.correspondence-anyone-markers .variant-marker {
+  width: 26px;
+  height: 26px;
 }
 
 /* A phone with games: the two create cards share one row, title and button
@@ -727,16 +578,48 @@
   .correspondence-shell.has-games .correspondence-launcher .correspondence-btn {
     align-self: stretch;
   }
+
+  /* Half a phone row: the primary keeps its frame and filled button, not the
+     larger title, so "Post a seek" stays on one line. */
+  .correspondence-shell.has-games .correspondence-launcher.is-primary {
+    padding: 10px 12px;
+  }
+
+  .correspondence-shell.has-games
+    .correspondence-launcher.is-primary
+    .correspondence-launcher-text
+    h2 {
+    font-size: 1.05rem;
+  }
 }
 
 /* ---- Recent opponents -------------------------------------------------------------- */
 
-/* Equal columns, so the names and Challenge buttons line up instead of running
-   as one ragged line of pills; a phone gets two a row. */
+/* A supporting row under the create cards, not a third card: a small label,
+   then each name with a text Challenge after it, running on and wrapping. No
+   frames, so the two cards above stay the page's actions (decided 2026-12-13).
+   Challenge keeps a 40px tap height with no box drawn around it. */
+.correspondence-recent-opponents {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 0;
+}
+
+.correspondence-recent-opponents .correspondence-section-head h2 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--site-muted);
+}
+
 .correspondence-recent-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -745,16 +628,12 @@
 .correspondence-recent-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   min-width: 0;
-  padding: 6px 6px 6px 10px;
-  border: 1px solid var(--site-border);
-  border-radius: 8px;
-  background: var(--site-panel);
+  max-width: 100%;
 }
 
 .correspondence-recent-name {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -763,18 +642,25 @@
 
 .correspondence-recent-challenge {
   flex: none;
-  padding: 4px 8px;
-  border: 1px solid var(--site-border);
-  border-radius: 6px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
   background: transparent;
-  color: var(--site-heading);
+  color: var(--site-accent-strong);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.85rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .correspondence-recent-challenge:hover {
-  border-color: var(--site-accent, currentColor);
+  text-decoration: underline;
+}
+
+.correspondence-recent-challenge:focus-visible {
+  outline: 2px solid var(--site-accent-strong);
+  outline-offset: -2px;
+  border-radius: 6px;
 }
 
 @media (max-width: 640px) {
@@ -919,20 +805,6 @@
   color: var(--site-muted);
 }
 
-.correspondence-form-status {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--site-accent-strong);
-}
-
-.correspondence-form-status.is-error {
-  color: var(--site-warning-text);
-}
-
-.correspondence-form-status[hidden] {
-  display: none;
-}
-
 /* ---- Your own Fog Chess board (the seat's PlayerView) --------------------------- */
 
 .correspondence-seat-board {
@@ -1049,8 +921,7 @@
   gap: 18px;
 }
 
-.correspondence-how h2,
-.correspondence-first h2 {
+.correspondence-how h2 {
   margin: 0;
   font-size: 1.35rem;
   font-weight: 600;
@@ -1100,36 +971,6 @@
   font-size: 0.9rem;
   line-height: 1.55;
   color: var(--site-muted);
-}
-
-/* Nothing in play: an invitation, not an empty box. */
-.correspondence-first {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px 24px;
-  padding: 24px;
-}
-
-.correspondence-first > div {
-  flex: 1 1 320px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.correspondence-first p {
-  margin: 0;
-  max-width: 60ch;
-  color: var(--site-muted);
-  line-height: 1.5;
-}
-
-.correspondence-first .correspondence-btn {
-  align-self: center;
-  min-height: 46px;
-  padding: 0 22px;
 }
 
 /* Below a laptop the buttons drop under the copy and take the full width. */

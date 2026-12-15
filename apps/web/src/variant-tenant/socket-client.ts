@@ -97,6 +97,9 @@ export type TenantSocketClientOptions = {
   onServerMessage?(message: { type: string; [key: string]: unknown }): void;
   // Full re-render, called after every connection/frame state change.
   render(): void;
+  // The room's game spec for the failure events (socket_dropped and the rest);
+  // read when an event fires, since a shell may learn it from the hello.
+  gameSpecId?(): string | null | undefined;
 };
 
 export type TenantSocketClient = {
@@ -105,8 +108,12 @@ export type TenantSocketClient = {
   // into a fresh client. Terminal — create a new client to reconnect.
   close(): void;
   // User-initiated retry: resets the backoff and reconnects immediately.
-  // No-op in the terminal displaced/rejected states.
+  // No-op in the displaced/rejected states.
   reconnectNow(): void;
+  // "Play here": the seat moved to another device (4000 'duplicate session');
+  // reconnect with this browser's id and token, which takes it back and moves
+  // the other device to this same state. No-op unless displaced.
+  reclaim(): void;
   send(payload: unknown): boolean;
   startPing(intervalMs?: number): void;
   connection(): TenantConnectionState;
@@ -134,6 +141,13 @@ export const SOCKET_OPEN_TIMEOUT_MS = 6_000;
 // is back within a second, which one failed open cannot tell apart from a
 // host this browser will never reach.
 export const SOCKET_FALLBACK_AFTER_FAILED_OPENS = 2;
+// Except on a page's first dial: a client that has never opened a socket and
+// whose dial to the primary hangs for the whole open timeout moves to the
+// fallback after that one. A restart refuses fast (1006 within a second); a
+// hang is the slow path seen in China, where the primary stalled 12 to 18 s
+// before opening (#1410, read 2026-12-13). Leaving the fallback still takes
+// two failures, so a tab does not bounce between hosts every 6 s.
+export const SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK = 1;
 
 export function createTenantSocketClient(options: TenantSocketClientOptions): TenantSocketClient {
   let socketUrls = options.socketUrls ?? (options.socketUrl ? [options.socketUrl] : []);
@@ -149,6 +163,13 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   let hostIndex =
     socketUrls.length > 1 && readSessionHost() === 'fallback' ? socketUrls.length - 1 : 0;
   let failedOpens = 0;
+  // Whether any socket of this client has opened; until one has, every dial
+  // is still the page's first attempt to reach the room.
+  let everOpened = false;
+  // The dial in flight, until it opens or fails, so a dial replaced before
+  // either is reported too.
+  let pendingDial: { socket: WebSocket; url: string; dialedAt: number } | null = null;
+  let reportedFirstOpen = false;
 
   let socket: WebSocket | null = null;
   let openTimer: number | null = null;
@@ -162,9 +183,20 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   let noticeTier: TenantNoticeTier = 'none';
   let noticeTierTimers: number[] = [];
   let latencyMs: number | null = null;
+  // The last few pong round trips, for the lag a move reports (#1411).
+  const recentRttMs: number[] = [];
   let lastLatencySampleSentAt = 0;
   let pingTimer: number | null = null;
   let closed = false;
+  // Failure reporting (#1418). An outage opens when a socket that delivered a
+  // state frame closes and ends at the next state frame; one socket_dropped
+  // and one socket_reconnected per outage, however many redials it took.
+  let deliveredState = false;
+  let connectedAt = 0;
+  let outage: { at: number; cause: SocketDropCause } | null = null;
+  let reportedDroppedMove = false;
+  let unloading = false;
+  let restartScheduled = false;
   const correspondence = createCorrespondenceRoom(options.room, sendImmediately, options.render);
 
   function connect(): void {
@@ -179,7 +211,13 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       socket = null;
       previous.removeEventListener('message', onMessage);
       previous.close();
+      // A redial (the player's retry, a reclaim) replacing a dial that had
+      // not opened yet: report it, but it says nothing about the host.
+      if (pendingDial?.socket === previous) {
+        recordFailedOpen(pendingDial.url, pendingDial.dialedAt, { abandoned: true });
+      }
     }
+    pendingDial = null;
     connectionState = clientId ? 'reconnecting' : 'connecting';
     options.render();
 
@@ -191,6 +229,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     socket = next;
     let opened = false;
     const dialedAt = Date.now();
+    pendingDial = { socket: next, url: socketUrl, dialedAt };
     clearOpenTimer();
     openTimer = window.setTimeout(() => {
       openTimer = null;
@@ -198,6 +237,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       // Detach before closing so the close event below does not count the
       // same failure twice.
       socket = null;
+      pendingDial = null;
       next.removeEventListener('message', onMessage);
       next.close();
       connectionState = 'disconnected';
@@ -206,14 +246,17 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       recordFailedOpen(socketUrl, dialedAt, { timedOut: true });
       scheduleReconnect();
     }, SOCKET_OPEN_TIMEOUT_MS);
+    deliveredState = false;
     next.addEventListener('message', onMessage);
     next.addEventListener('open', () => {
       if (socket !== next) return;
       opened = true;
+      everOpened = true;
+      pendingDial = null;
       failedOpens = 0;
       clearOpenTimer();
-      // A send during CONNECTING may have armed a reconnect; an open socket
-      // needs no pending teardown.
+      recordFirstOpen(socketUrl, dialedAt);
+      // An open socket needs no pending teardown, whatever armed one.
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -233,11 +276,15 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       if (socket !== next) return;
       correspondence.reset();
       clearOpenTimer();
+      pendingDial = null;
       closeReason = event.reason;
+      // Another device took the seat. Tabs of this browser share its client
+      // id and never get this; the player can take it back with reclaim().
       if (event.code === 4000 && event.reason === 'duplicate session') {
         connectionState = 'displaced';
         socket = null;
         clearNoticeTiers();
+        recordTerminal('socket_displaced', event.code, event.reason);
         options.render();
         return;
       }
@@ -245,9 +292,11 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
         connectionState = 'rejected';
         socket = null;
         clearNoticeTiers();
+        recordTerminal('socket_rejected', event.code, event.reason);
         options.render();
         return;
       }
+      if (deliveredState) recordDrop(event.code, event.reason);
       connectionState = 'disconnected';
       startNoticeTiers();
       options.render();
@@ -271,18 +320,48 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     }
   }
 
+  // The first socket this page opens, once per client: how long the dial took
+  // (DNS, TCP, TLS and the upgrade; a WebSocket has no resource-timing entry)
+  // and when, from navigation start, the socket came up. dnsHint says whether
+  // the page carried a dns-prefetch link (the room shell does since
+  // 2026-12-12), so the dial time can be compared with and without it. Later
+  // reconnects are not reported: the name is resolved by then.
+  function recordFirstOpen(url: string, dialedAt: number): void {
+    if (reportedFirstOpen) return;
+    reportedFirstOpen = true;
+    track('socket_opened', {
+      host: hostOf(url),
+      hostIndex,
+      dialMs: Date.now() - dialedAt,
+      sinceNavigationMs: Math.round(globalThis.performance?.now?.() ?? 0),
+      dnsHint: document.querySelector('link[rel="dns-prefetch"]') !== null,
+    });
+  }
+
   // A socket that closed or timed out without ever opening. Every one is
   // reported (host, how long it took, how it ended), because before 2026-09-12
   // the only trace of a player who could not reach the socket host was an
   // unmoved seat row. After enough of them on one host the client moves to
   // the next on the shortest backoff rather than the escalated one: the
-  // player has already sat through the failures.
+  // player has already sat through the failures. The last host wraps to the
+  // first: a tab that fell back during an outage on its own side (asleep,
+  // offline) must not stay pinned to the fallback for its whole life. A dial
+  // that failed while the browser reports no network says nothing about the
+  // host, so it is reported (online: false) but moves nothing. Read 2026-12-13
+  // (#1407): one tab left on a finished room logged 1,626 fallback failures
+  // over two weeks, most a few ms long and arriving in bursts after the
+  // machine woke, while players on a working network fell back fine. A page's
+  // first dial that hangs to the open timeout on the primary moves at once
+  // (SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK). A dial abandoned for a redial
+  // before it opened or failed is reported and counts toward nothing.
   function recordFailedOpen(
     url: string,
     dialedAt: number,
-    how: { timedOut?: boolean; code?: number; reason?: string },
+    how: { timedOut?: boolean; code?: number; reason?: string; abandoned?: boolean },
   ): void {
-    failedOpens += 1;
+    const offline = browserOffline();
+    const counts = !offline && !how.abandoned;
+    if (counts) failedOpens += 1;
     const host = hostOf(url);
     track('socket_connect_failed', {
       host,
@@ -292,14 +371,105 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       timedOut: how.timedOut ?? false,
       code: how.code ?? null,
       reason: how.reason ?? '',
+      abandoned: how.abandoned ?? false,
+      firstDial: !everOpened,
+      online: !offline,
+      hidden: document.visibilityState === 'hidden',
     });
-    if (failedOpens < SOCKET_FALLBACK_AFTER_FAILED_OPENS) return;
-    if (hostIndex >= socketUrls.length - 1) return;
-    hostIndex += 1;
+    if (!counts) return;
+    if (socketUrls.length < 2) return;
+    const onLastHost = hostIndex === socketUrls.length - 1;
+    const threshold =
+      how.timedOut && !everOpened && !onLastHost
+        ? SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK
+        : SOCKET_FALLBACK_AFTER_FAILED_OPENS;
+    if (failedOpens < threshold) return;
+    hostIndex = (hostIndex + 1) % socketUrls.length;
     failedOpens = 0;
     writeSessionHost(hostIndex === socketUrls.length - 1 ? 'fallback' : null);
     track('socket_host_fallback', { from: host, to: hostOf(socketUrls[hostIndex]) });
     reconnectAttempt = 0;
+  }
+
+  function analyticsBase(): Record<string, unknown> {
+    return {
+      gameSpecId: options.gameSpecId?.() ?? null,
+      online: !browserOffline(),
+      hidden: document.visibilityState === 'hidden',
+    };
+  }
+
+  // A socket that had delivered the room's state closed. The cause says
+  // whether it was a failure at all: a page being left or reloaded (a
+  // stale-chunk reload after a deploy included) and a server restart the
+  // server announced are expected, so a dashboard counts only 'network'.
+  function recordDrop(code: number, reason: string): void {
+    deliveredState = false;
+    if (outage) return;
+    const cause: SocketDropCause = unloading
+      ? 'page_unload'
+      : restartScheduled || code === 1001 || code === 1012
+        ? 'server_restart'
+        : browserOffline()
+          ? 'offline'
+          : document.visibilityState === 'hidden'
+            ? 'background'
+            : 'network';
+    outage = { at: Date.now(), cause };
+    track('socket_dropped', {
+      ...analyticsBase(),
+      cause,
+      code,
+      reason: closeReasonCode(reason),
+      connectedMs: connectedAt > 0 ? Date.now() - connectedAt : null,
+      host: hostOf(socketUrls[hostIndex] ?? ''),
+    });
+  }
+
+  function recordReconnected(): void {
+    if (!outage) return;
+    const { at, cause } = outage;
+    outage = null;
+    track('socket_reconnected', {
+      ...analyticsBase(),
+      cause,
+      outageMs: Date.now() - at,
+      attempts: reconnectAttempt,
+      host: hostOf(socketUrls[hostIndex] ?? ''),
+    });
+  }
+
+  function recordTerminal(
+    name: 'socket_displaced' | 'socket_rejected',
+    code: number,
+    reason: string,
+  ): void {
+    deliveredState = false;
+    const outageMs = outage ? Date.now() - outage.at : null;
+    outage = null;
+    track(name, { ...analyticsBase(), code, reason: closeReasonCode(reason), outageMs });
+  }
+
+  // A move the client could not send. One per outage: the player clicking
+  // again while the socket is down is the same failure.
+  function recordDroppedMove(payload: unknown, why: string): void {
+    if ((payload as { type?: unknown } | null)?.type !== 'move') return;
+    if (reportedDroppedMove) return;
+    reportedDroppedMove = true;
+    track('move_send_dropped', {
+      ...analyticsBase(),
+      why,
+      connection: connectionState,
+      outageMs: outage ? Date.now() - outage.at : null,
+    });
+  }
+
+  function onPageHide(): void {
+    unloading = true;
+  }
+
+  function onPageShow(): void {
+    unloading = false;
   }
 
   function close(): void {
@@ -307,6 +477,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     closed = true;
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('online', onWake);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
     clearOpenTimer();
     if (reconnectTimer) {
       window.clearTimeout(reconnectTimer);
@@ -369,6 +541,14 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     connect();
   }
 
+  function reclaim(): void {
+    if (closed) return;
+    if (connectionState !== 'displaced') return;
+    reconnectAttempt = 0;
+    closeReason = '';
+    connect();
+  }
+
   function onVisibilityChange(): void {
     if (document.visibilityState === 'visible') onWake();
   }
@@ -382,7 +562,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     reconnectNow();
   }
 
-  function send(payload: unknown): boolean {
+  function send(rawPayload: unknown): boolean {
+    const payload = withMoveLag(rawPayload, smoothedLagMs(recentRttMs));
     if (!closed && connectionState === 'connected' && socket?.readyState === WebSocket.OPEN) {
       const intercepted = correspondence.intercept(payload);
       if (intercepted !== undefined) return intercepted;
@@ -391,9 +572,25 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   }
 
   function sendImmediately(payload: unknown): boolean {
-    if (closed) return false;
-    if (connectionState === 'displaced' || connectionState === 'rejected') return false;
+    if (closed) {
+      recordDroppedMove(payload, 'closed');
+      return false;
+    }
+    if (connectionState === 'displaced' || connectionState === 'rejected') {
+      recordDroppedMove(payload, connectionState);
+      return false;
+    }
     if (!socket || socket.readyState !== WebSocket.OPEN) {
+      recordDroppedMove(
+        payload,
+        socket?.readyState === WebSocket.CONNECTING ? 'dial_in_flight' : 'socket_not_open',
+      );
+      // A dial still in flight belongs to its open timer: the ping loop runs
+      // from the first dial, and a reconnect armed here closed a slow dial
+      // unreported every 5 s, so a primary that took 12 s to open never got
+      // to time out and fall back (#1410). The payload is dropped, as any
+      // send before open always was.
+      if (socket?.readyState === WebSocket.CONNECTING && openTimer !== null) return false;
       // A send against a closed socket is the cheapest disconnect detector we
       // have (e.g. the ping loop, or a move clicked after a silent drop), so
       // it kicks off recovery rather than failing inert.
@@ -408,6 +605,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     const message = JSON.parse(event.data) as TenantServerMessage;
     if (message.type === 'pong') {
       latencyMs = Math.max(0, Date.now() - message.at);
+      recentRttMs.push(latencyMs);
+      if (recentRttMs.length > LAG_RTT_SAMPLES) recentRttMs.shift();
       maybeSendLatencySample(latencyMs);
       // No re-render: the value feeds the latency-sample telemetry and is
       // never on screen (the account dropdown's PING times the socket host
@@ -415,6 +614,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
     if (message.type === 'server_restart_scheduled') {
+      restartScheduled = true;
       setRestartBanner(
         message.phase ?? 'pending',
         message.restartAt,
@@ -423,6 +623,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
     if (message.type === 'server_restart_cancelled') {
+      restartScheduled = false;
       setRestartBanner(null);
       return;
     }
@@ -439,6 +640,14 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
 
+    if (message.type === 'hello' || message.type === 'snapshot') {
+      if (!deliveredState) connectedAt = Date.now();
+      deliveredState = true;
+      reportedDroppedMove = false;
+      // The restart the server announced is over once it answers again.
+      restartScheduled = false;
+      recordReconnected();
+    }
     if (message.type === 'hello') {
       correspondence.update(message);
       reconnectAttempt = 0;
@@ -493,11 +702,14 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
 
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('online', onWake);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
 
   return {
     connect,
     close,
     reconnectNow,
+    reclaim,
     send,
     startPing,
     connection: () => connectionState,
@@ -510,9 +722,46 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   };
 }
 
+// Lag compensation (#1411): every move message carries `lagMs`, the median of
+// the last few ping round trips. It is the full round trip on purpose: the
+// player loses one leg seeing the opponent's move and the other sending their
+// own. The server caps what it credits (LAG_COMPENSATION in packages/game), so
+// this is a claim, never a grant.
+const LAG_RTT_SAMPLES = 5;
+
+export function smoothedLagMs(samples: readonly number[]): number | null {
+  const usable = samples.filter((ms) => Number.isFinite(ms) && ms >= 0).sort((a, b) => a - b);
+  if (usable.length === 0) return null;
+  const mid = Math.floor(usable.length / 2);
+  const median = usable.length % 2 === 1 ? usable[mid]! : (usable[mid - 1]! + usable[mid]!) / 2;
+  return Math.round(median);
+}
+
+export function withMoveLag(payload: unknown, lagMs: number | null): unknown {
+  if (lagMs === null || typeof payload !== 'object' || payload === null) return payload;
+  if ((payload as { type?: unknown }).type !== 'move') return payload;
+  return { ...payload, lagMs };
+}
+
 // Exponential backoff capped at 10s: 750ms, 1.5s, 3s, 6s, 10s, 10s, ...
 export function tenantReconnectDelayMs(attempt: number): number {
   return Math.min(10_000, 750 * 2 ** Math.min(attempt - 1, 4));
+}
+
+// Why an established socket closed, as socket_dropped reports it. Only
+// 'network' is a failure; the rest are the page or the server going away on
+// purpose, or the browser's own state.
+export type SocketDropCause =
+  | 'page_unload'
+  | 'server_restart'
+  | 'offline'
+  | 'background'
+  | 'network';
+
+// The server's close reasons are short fixed phrases ('room aborted', 'rate
+// limit'); anything else is cut so an event never carries free text.
+function closeReasonCode(reason: string): string {
+  return /^[\w .:-]{0,64}$/.test(reason) ? reason : 'other';
 }
 
 function hostOf(url: string): string {
@@ -521,6 +770,13 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+// True only when the browser positively reports no network. A true from
+// navigator.onLine can be wrong while offline, so only false is acted on, and
+// only to leave the host choice alone: the client still redials either way.
+function browserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
 function readSessionHost(): string | null {

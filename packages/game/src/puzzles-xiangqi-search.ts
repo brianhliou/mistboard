@@ -110,6 +110,47 @@ export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4 = {
   oracle: { nodes: 1_000_000, movetimeMs: 20_000, multipv: 1, clearHash: true },
 } as const;
 
+/**
+ * v4 with every board proof bounded by nodes alone (#1310). v4's kernel stops
+ * at 3 s (retry 30 s) and its defence leaves at 2 s, before their node caps on
+ * a slow or busy machine, so a `mate-goal-budget-exhausted` verdict depended
+ * on the CPU it ran on. Here the kernel never reads the clock. The node caps
+ * are what the wall-clock caps reached on an M3 Max on 2026-12-03: about
+ * 40k kernel nodes/s on the mate-goal regression fixtures (median of eleven
+ * runs, 31k-52k), so 3 s is 120k nodes and 30 s is 1.2M. The leaf keeps v4's
+ * 50k nodes: 2 s reached about 80k, so its node cap already bound first.
+ * Everything else is v4's.
+ */
+export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED = {
+  ...XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  version: 'cc0-25m-mate-key-100m-defence-proof-goal-rule-v4-node-bounded',
+  kernelProof: {
+    version: XIANGQI_MATE_GOAL_PROFILE.version,
+    maxMateIn: 3,
+    maxNodes: 120_000,
+    maxTimeMs: null,
+    retryMateIn: XIANGQI_MATE_GOAL_PROFILE.retryMateIn,
+    retryMaxNodes: 1_200_000,
+    retryMaxTimeMs: null,
+  },
+  defenceProof: { ...XIANGQI_DEFENCE_MATE_PROFILE, kernelLeafMaxTimeMs: null },
+} as const;
+
+/**
+ * v4 node-bounded without the automatic 100M search on a mating key
+ * (decided 2026-12-04). A key the engine scores as mate is judged at 25M,
+ * lichess-puzzler's limit; the 100M search still runs when the baseline
+ * searches disagree, fall short, or hit their clock. Replayed from stored
+ * searches over the 1,538-game re-mine, the 100M search changed 12 of 4,149
+ * uniqueness verdicts in both directions and no puzzle among the 1,511 games
+ * the replay could judge, while taking 71% of verification time.
+ */
+export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5 = {
+  ...XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  version: 'cc0-25m-defence-proof-goal-rule-v5-node-bounded',
+  mateKeyEscalation: false,
+} as const;
+
 const unknown = new Set([
   'missing-best',
   'missing-alternative',

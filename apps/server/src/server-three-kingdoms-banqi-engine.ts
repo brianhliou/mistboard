@@ -21,6 +21,7 @@ import {
 import { type EngineMoveAttempt, resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { logger } from './obs.js';
 import {
   isThreeKingdomsBanqiEngineClientId,
@@ -173,14 +174,13 @@ export function scheduleThreeKingdomsBanqiEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playThreeKingdomsBanqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        {
-          kind: 'three_kingdoms_banqi_engine_move_failure',
-          room_id: room.id,
-          error: (err as Error).message,
-        },
-        'Three Kingdoms banqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'three_kingdoms_banqi_engine_move_failure',
+        variant: 'three-kingdoms-banqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -314,14 +314,16 @@ export async function playThreeKingdomsBanqiEngineMoveIfReady(
       ? { type: 'seat-resigned', at: Date.now(), roomId: room.id, color: seat }
       : { type: 'move-played', at: Date.now(), roomId: room.id, color: seat, move: chosen };
   if (chosen === null) {
-    logger.warn(
-      {
-        kind: 'three_kingdoms_banqi_engine_failed_closed',
-        room_id: room.id,
-        fen: threeKingdomsBanqiStateToEngineFen(state),
-      },
-      'Three Kingdoms banqi engine gave no legal move; resigning its seat',
-    );
+    reportEngineTrouble({
+      kind: 'three_kingdoms_banqi_engine_failed_closed',
+      variant: 'three-kingdoms-banqi',
+      effect: 'game-ended',
+      roomId: room.id,
+      engineId,
+      ply: state.ply,
+      error: attemptErrorText(attempts),
+      detail: { fen: threeKingdomsBanqiStateToEngineFen(state) },
+    });
   }
   queueEngineDecision(room, {
     ...buildLiveEngineDecisionPayload({

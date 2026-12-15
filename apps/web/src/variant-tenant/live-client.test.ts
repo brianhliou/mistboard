@@ -17,6 +17,7 @@ import type { LiveRefs } from '../live-state.js';
 import {
   brandSeatDisplayNames,
   createTenantLiveClient,
+  OWN_MOVE_TIMEOUT_MS,
   type TenantLiveClient,
   type TenantLiveClientConfig,
   type TenantLiveClientContext,
@@ -58,6 +59,7 @@ const tenant: WebVariantTenant<TColor> = {
 };
 
 let enabledFlag = true;
+let harnessConnection: 'connected' | 'disconnected' = 'connected';
 
 function isTestMoveEvent(event: TenantLiveEvent): event is TenantMovePlayed<TColor, TMove> {
   return event.type === 'move-played';
@@ -79,6 +81,7 @@ type Harness = {
   feedHello(frame: Partial<TenantLiveFrame<TColor, TView>>): void;
   feedSnapshot(frame: Partial<TenantLiveFrame<TColor, TView>>): void;
   feedEvent(frame: Partial<TenantLiveFrame<TColor, TView>>): void;
+  feedMessage(message: { type: string; [key: string]: unknown }): void;
   sent: unknown[];
   boardRenders: Array<TView | null>;
   refs(): LiveRefs;
@@ -101,6 +104,7 @@ function createHarness(
     gameSpecId: 'testline',
     defaultRoomId: 'tst_dev',
     boardClass: 'testline-live-board',
+    ownMove: { mode: 'server-decided', reason: 'test variant' },
     playAgainRequestBody: () => ({ mode: 'pvp', gameSpecId: 'testline' }),
     renderBoard: (refs, v) => {
       liveRefs = refs;
@@ -125,12 +129,13 @@ function createHarness(
         connect: () => {},
         close: () => {},
         reconnectNow: () => {},
+        reclaim: () => {},
         send: (payload: unknown) => {
           sent.push(payload);
           return true;
         },
         startPing: () => {},
-        connection: () => 'connected',
+        connection: () => harnessConnection,
         noticeTier: () => 'none',
         closeReason: () => '',
         clientId: () => 'test-client',
@@ -175,6 +180,10 @@ function createHarness(
       options.applyEvent(base({ type: 'event-appended', ...frame }));
       options.render();
     },
+    feedMessage: (message) => {
+      options.onServerMessage?.(message);
+      options.render();
+    },
   };
 }
 
@@ -184,6 +193,7 @@ function moveEvent(color: TColor, from: string, to: string, ply: number): Tenant
 
 beforeEach(() => {
   enabledFlag = true;
+  harnessConnection = 'connected';
   window.sessionStorage.clear();
   resetGameStartSoundForTests();
   vi.mocked(playSoundWhenUnlocked).mockClear();
@@ -1505,6 +1515,7 @@ describe('tenant live client playing back a recording', () => {
       gameSpecId: 'testline',
       defaultRoomId: 'tst_dev',
       boardClass: 'testline-live-board',
+      ownMove: { mode: 'server-decided', reason: 'test variant' },
       playAgainRequestBody: () => ({}),
       renderBoard: (_refs, v) => boardRenders.push(v),
       setup: () => {},
@@ -1596,5 +1607,270 @@ describe('room seat names', () => {
     expect(names.red).toBe('Misty Three Kingdoms Banqi Level 7');
     // A member who calls themselves Misty keeps the name.
     expect(names.black).toBe('Misty');
+  });
+});
+
+// #1397: the player's own move drawn at the click, reconciled with the echo.
+describe('own move at the click (ownMove instant)', () => {
+  const predict = (v: TView, payload: unknown): TView | null => {
+    const { from, to } = payload as TMove;
+    if (v.squares[from] !== v.perspective) return null;
+    const squares: Record<string, TColor> = { ...v.squares, [to]: v.squares[from] };
+    delete squares[from];
+    return {
+      ...v,
+      squares,
+      moveNumber: v.moveNumber + 1,
+      status: { type: 'playing', turn: 'blue' },
+    };
+  };
+  const start = view({ squares: { a1: 'red', h8: 'blue' } });
+  const after = view({
+    squares: { a2: 'red', h8: 'blue' },
+    moveNumber: 2,
+    status: { type: 'playing', turn: 'blue' },
+  });
+
+  function instant(overrides: Partial<TenantLiveClientConfig<TColor, TView, TMove>> = {}) {
+    let ctx: TenantLiveClientContext<TColor, TView> | null = null;
+    const animations: Array<TenantPendingAnimation<TColor, TView, TMove> | null> = [];
+    const h = createHarness({
+      ownMove: {
+        mode: 'instant',
+        predict,
+        moveOf: (payload) => {
+          const { from, to } = payload as TMove;
+          return { from, to };
+        },
+      },
+      animateBoard: (_refs, _view, take) => {
+        animations.push(take());
+      },
+      setup: (value) => {
+        ctx = value;
+      },
+      ...overrides,
+    });
+    h.feedHello({ state: start, events: [] });
+    animations.length = 0;
+    const play = () => {
+      const ok = ctx!.send({ type: 'move', from: 'a1', to: 'a2' });
+      ctx!.renderAll();
+      return ok;
+    };
+    return { h, ctx: () => ctx!, animations, play };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('draws the move at the click, animates it once, and takes no input until the answer', () => {
+    const { h, ctx, animations, play } = instant();
+    expect(play()).toBe(true);
+    expect(h.sent).toEqual([{ type: 'move', from: 'a1', to: 'a2' }]);
+    expect(h.boardRenders.at(-1)?.squares).toEqual({ a2: 'red', h8: 'blue' });
+    expect(ctx().displayedView()?.squares).toEqual({ a2: 'red', h8: 'blue' });
+    expect(animations.at(-1)).toEqual({
+      kind: 'live',
+      move: { from: 'a1', to: 'a2' },
+      color: 'red',
+    });
+    expect(ctx().canActNow()).toBe(false);
+    // A second move while the first is out is not sent.
+    expect(ctx().send({ type: 'move', from: 'a2', to: 'a3' })).toBe(false);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('confirms on the echo without animating the move again', () => {
+    const { h, animations, play } = instant();
+    play();
+    animations.length = 0;
+    h.feedEvent({ state: after, event: moveEvent('red', 'a1', 'a2', 1) });
+    expect(h.boardRenders.at(-1)).toBe(after);
+    expect(animations).toEqual([null]);
+    // The opponent's reply still glides.
+    const reply = view({ squares: { a2: 'red', h7: 'blue' }, moveNumber: 3 });
+    h.feedEvent({ state: reply, event: moveEvent('blue', 'h8', 'h7', 2) });
+    expect(animations.at(-1)).toEqual({
+      kind: 'live',
+      move: { from: 'h8', to: 'h7' },
+      color: 'blue',
+    });
+  });
+
+  it('does not arm the finishing glide for an own move already shown', () => {
+    const { h, animations, play } = instant();
+    play();
+    animations.length = 0;
+    const finished = {
+      ...after,
+      status: { type: 'finished', winner: 'red', reason: 'checkmate' },
+    } as unknown as TView;
+    h.feedSnapshot({ state: finished, events: [moveEvent('red', 'a1', 'a2', 1)] });
+    expect(h.boardRenders.at(-1)).toBe(finished);
+    expect(animations.every((each) => each === null)).toBe(true);
+  });
+
+  it('puts the server board back on a move-rejected', () => {
+    const { h, ctx, play } = instant();
+    play();
+    h.feedMessage({ type: 'move-rejected', reason: 'illegal' });
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+    expect(ctx().canActNow()).toBe(true);
+  });
+
+  it("puts the server board back on the tenant's own refusal", () => {
+    const { h, play } = instant({
+      ownMove: {
+        mode: 'instant',
+        predict,
+        isRefusal: (message) => message.type === 'test-forbidden',
+      },
+    });
+    play();
+    h.feedMessage({ type: 'something-else' });
+    expect(h.boardRenders.at(-1)?.squares).toEqual(after.squares);
+    h.feedMessage({ type: 'test-forbidden' });
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+  });
+
+  it('puts the server board back after 5 s with no answer', () => {
+    vi.useFakeTimers();
+    const { h, play } = instant();
+    play();
+    vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS - 1);
+    expect(h.boardRenders.at(-1)?.squares).toEqual(after.squares);
+    vi.advanceTimersByTime(1);
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+  });
+
+  it('puts the server board back when the socket drops', () => {
+    const { h, play } = instant();
+    play();
+    harnessConnection = 'disconnected';
+    h.client.renderAll();
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+    harnessConnection = 'connected';
+    h.client.renderAll();
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+  });
+
+  it('puts the server board back when the game stops or the server shows another position', () => {
+    const stopped = instant();
+    stopped.play();
+    const aborted = {
+      ...start,
+      status: { type: 'aborted', reason: 'abandonment' },
+    } as unknown as TView;
+    stopped.h.feedSnapshot({ state: aborted });
+    expect(stopped.h.boardRenders.at(-1)).toBe(aborted);
+
+    const other = instant();
+    other.play();
+    const resync = view({ squares: { a1: 'red', h6: 'blue' } });
+    other.h.feedSnapshot({ state: resync });
+    expect(other.h.boardRenders.at(-1)).toBe(resync);
+  });
+
+  it('keeps the move shown across a frame that leaves the position unchanged', () => {
+    const { h, play } = instant();
+    play();
+    h.feedSnapshot({ state: { ...start } });
+    expect(h.boardRenders.at(-1)?.squares).toEqual(after.squares);
+  });
+
+  it('waits for the server when predict has no answer (a flip, a reveal)', () => {
+    const { h, ctx, animations } = instant({
+      ownMove: { mode: 'instant', predict: () => null },
+    });
+    expect(ctx().send({ type: 'move', from: 'a1', to: 'a1' })).toBe(true);
+    ctx().renderAll();
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+    expect(animations.at(-1)).toBeNull();
+    expect(ctx().canActNow()).toBe(true);
+  });
+
+  it('a server-decided game never draws the move before the answer', () => {
+    const { h, ctx } = instant({
+      ownMove: { mode: 'server-decided', reason: 'the server decides what the move reveals' },
+    });
+    expect(ctx().send({ type: 'move', from: 'a1', to: 'a2' })).toBe(true);
+    ctx().renderAll();
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+    expect(ctx().canActNow()).toBe(true);
+  });
+
+  // Rolled-back moves are reported (#1418) with the variant and a reason
+  // code, never the move itself or the board.
+  describe('reports', () => {
+    const capture = vi.fn();
+    const named = (name: string) =>
+      (capture.mock.calls as Array<[string, Record<string, unknown>]>)
+        .filter(([n]) => n === name)
+        .map(([, props]) => props);
+
+    beforeEach(() => {
+      capture.mockReset();
+      setPostHogInstance({ capture, identify: vi.fn(), reset: vi.fn() });
+    });
+
+    function noMoveOrBoard(): void {
+      const sent = JSON.stringify(capture.mock.calls);
+      expect(sent).not.toContain('a1');
+      expect(sent).not.toContain('a2');
+      expect(sent).not.toContain('squares');
+    }
+
+    it('a move the server rejects, with its reason code', () => {
+      const { h, play } = instant();
+      play();
+      h.feedMessage({ type: 'move-rejected', reason: 'game-over' });
+      expect(named('move_rejected')).toEqual([
+        expect.objectContaining({ gameSpecId: 'testline', reason: 'game-over', rolledBack: true }),
+      ]);
+      noMoveOrBoard();
+    });
+
+    it("the tenant's own refusal, by its message type", () => {
+      const { h, play } = instant({
+        ownMove: { mode: 'instant', predict, isRefusal: (m) => m.type === 'test-forbidden' },
+      });
+      play();
+      h.feedMessage({ type: 'test-forbidden', from: 'a1' });
+      expect(named('move_rejected')).toEqual([
+        expect.objectContaining({ gameSpecId: 'testline', reason: 'test-forbidden' }),
+      ]);
+      noMoveOrBoard();
+    });
+
+    it('a free-text rejection reason as unknown', () => {
+      const { h, play } = instant();
+      play();
+      h.feedMessage({ type: 'move-rejected', reason: 'cannot move a1 to a2 now' });
+      expect(named('move_rejected')).toEqual([expect.objectContaining({ reason: 'unknown' })]);
+      noMoveOrBoard();
+    });
+
+    it('a move rolled back after 5 s with no answer', () => {
+      vi.useFakeTimers();
+      const { play } = instant();
+      play();
+      vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS);
+      expect(named('move_timed_out')).toEqual([
+        expect.objectContaining({ gameSpecId: 'testline', timeoutMs: OWN_MOVE_TIMEOUT_MS }),
+      ]);
+      noMoveOrBoard();
+    });
+
+    it('nothing for a move the server accepts', () => {
+      vi.useFakeTimers();
+      const { h, play } = instant();
+      play();
+      h.feedEvent({ state: after, event: moveEvent('red', 'a1', 'a2', 1) });
+      vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS * 2);
+      expect(named('move_timed_out')).toEqual([]);
+      expect(named('move_rejected')).toEqual([]);
+    });
   });
 });

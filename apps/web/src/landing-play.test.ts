@@ -5,6 +5,7 @@ import {
   type GameSpecId,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as analytics from './analytics.js';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { fetchPlayableEnginesOnce } from './landing.js';
@@ -12,7 +13,10 @@ import {
   buildLandingPlayPanel,
   buildLobbyPanel,
   buildLobbyRequestsWindow,
+  joinLobbyFromPlay,
   type LandingRoomSetup,
+  LOBBY_JOIN_ERROR_MS,
+  LOBBY_JOIN_TIMEOUT_MS,
   landingPlayDeepLinkAccepts,
   maybeOpenPlayDeepLink,
   openLandingSetupDialog,
@@ -20,11 +24,13 @@ import {
   setRoomNavigator,
 } from './landing-play.js';
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
+import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 import type { AuthUser } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
+import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 import { writeStoredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
 
 // The public shelf keeps the xiangqi family together, pairs Fog Xiangqi with
@@ -486,20 +492,20 @@ describe('landing play panel', () => {
       [...options[0]!.querySelectorAll<HTMLImageElement>('.landing-color-piece.jungle img')].map(
         (image) => image.getAttribute('src'),
       ),
-    ).toEqual(['/piece-sets/jungle/dobutsu/red-elephant.png?v=2']);
+    ).toEqual(['/piece-sets/jungle/dobutsu/red-elephant.png?v=3']);
     expect(
       [...options[1]!.querySelectorAll<HTMLImageElement>('.landing-color-piece.jungle img')].map(
         (image) => image.getAttribute('src'),
       ),
     ).toEqual([
-      '/piece-sets/jungle/dobutsu/red-elephant.png?v=2',
-      '/piece-sets/jungle/dobutsu/black-elephant.png?v=2',
+      '/piece-sets/jungle/dobutsu/red-elephant.png?v=3',
+      '/piece-sets/jungle/dobutsu/black-elephant.png?v=3',
     ]);
     expect(
       [...options[2]!.querySelectorAll<HTMLImageElement>('.landing-color-piece.jungle img')].map(
         (image) => image.getAttribute('src'),
       ),
-    ).toEqual(['/piece-sets/jungle/dobutsu/black-elephant.png?v=2']);
+    ).toEqual(['/piece-sets/jungle/dobutsu/black-elephant.png?v=3']);
   });
 
   it('localizes the open lobby requests window', async () => {
@@ -705,6 +711,96 @@ describe('landing play panel', () => {
 
     openPlaySetup(panel, 'Find opponent');
     expect(selectedModalTimeControl()).toBe('1 + 1');
+  });
+
+  describe('bot start status (reported 2026-12-13)', () => {
+    const checking = () => t('setup.checkingEngineSeats', {}, 'en');
+
+    // Starts a bot game with the given /api/rooms answer and records every text
+    // the status line and the start button take, so a one-frame flash counts.
+    async function startBotGame(rooms: () => Promise<Response>) {
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          if (String(input) === '/api/rooms') return rooms();
+          if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online: 0 });
+          return jsonResponse({}, { status: 404 });
+        }),
+      );
+      const navigated: string[] = [];
+      setRoomNavigator((url) => navigated.push(url));
+      const panel = buildLandingPlayPanel([]);
+      document.body.append(panel);
+      openPlaySetup(panel, 'Play a bot');
+      const status = document.querySelector<HTMLElement>('.landing-setup-status')!;
+      const start = document.querySelector<HTMLButtonElement>('.landing-setup-start')!;
+      const statusTexts: string[] = [];
+      const buttonTexts: string[] = [];
+      const record = () => {
+        statusTexts.push(status.textContent ?? '');
+        buttonTexts.push(start.textContent ?? '');
+      };
+      const observer = new MutationObserver(record);
+      observer.observe(status, { childList: true, characterData: true, subtree: true });
+      observer.observe(start, { childList: true, characterData: true, subtree: true });
+      clickModalButton('Start game');
+      record();
+      return { status, start, statusTexts, buttonTexts, navigated, observer };
+    }
+
+    it('a fast start goes to the game without any status text', async () => {
+      const run = await startBotGame(async () => jsonResponse({ url: '/room/fast_bot' }));
+      expect(run.start.disabled).toBe(true);
+      expect(run.start.getAttribute('aria-busy')).toBe('true');
+      await vi.advanceTimersByTimeAsync(2_000);
+      run.observer.disconnect();
+
+      expect(run.navigated).toEqual(['/room/fast_bot']);
+      expect(run.statusTexts).not.toContain(checking());
+      expect(run.statusTexts.every((text) => text === '')).toBe(true);
+      expect(run.buttonTexts.some((text) => text.includes(t('setup.creating', {}, 'en')))).toBe(
+        false,
+      );
+    });
+
+    it('a slow start says it is checking the bot only after the wait passes 600 ms', async () => {
+      let answer: (response: Response) => void = () => {};
+      const run = await startBotGame(() => new Promise<Response>((resolve) => (answer = resolve)));
+      await vi.advanceTimersByTimeAsync(599);
+      expect(run.status.textContent).toBe('');
+      expect(run.start.disabled).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(run.status.textContent).toBe(checking());
+      expect(run.start.textContent).toContain(t('setup.creating', {}, 'en'));
+      expect(run.start.disabled).toBe(true);
+
+      answer(jsonResponse({ url: '/room/slow_bot' }));
+      await vi.advanceTimersByTimeAsync(0);
+      run.observer.disconnect();
+      expect(run.navigated).toEqual(['/room/slow_bot']);
+    });
+
+    it('a failed start still shows the error and frees the button', async () => {
+      const analytics = await import('./analytics.js');
+      const track = vi.spyOn(analytics, 'track');
+      const run = await startBotGame(async () =>
+        jsonResponse({ error: 'engine_unavailable' }, { status: 503 }),
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      run.observer.disconnect();
+
+      expect(run.navigated).toEqual([]);
+      expect(run.status.textContent).toBe(t('home.setupErrorEngineUnavailable', {}, 'en'));
+      expect(run.statusTexts).not.toContain(checking());
+      expect(run.start.disabled).toBe(false);
+      // #1418: the failure is reported with its code and the variant.
+      expect(track).toHaveBeenCalledWith(
+        'room_create_failed',
+        expect.objectContaining({ mode: 'pve', reason: 'engine_unavailable' }),
+      );
+    });
   });
 
   // A rules-page CTA names no side, and landing on second means the board moves
@@ -1303,7 +1399,7 @@ describe('landing play panel', () => {
   // The fog engines' per-move floor outruns a 1s or 2s increment and they lose
   // on time in long games (#283), so bot games there need a 5s increment. The
   // floor is PvE-only: the same variant keeps every pace against a human.
-  it('offers Fog Chess bot games 5+5 and 10+5 and starts them at 10+5', async () => {
+  it('offers Fog Chess bot games 5+5 and slower and starts them at 10+5', async () => {
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online: 0 });
       if (String(input) === '/api/rooms') return jsonResponse({ url: '/room/floored' });
@@ -1316,7 +1412,7 @@ describe('landing play panel', () => {
 
     openPlaySetup(panel, 'Play a bot');
     selectModalVariant('dark-chess');
-    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5', '30 + 20']);
 
     // Starting without touching the picker sends the bot default.
     clickModalButton('Start game');
@@ -1328,7 +1424,7 @@ describe('landing play panel', () => {
     });
   });
 
-  it('offers Fog Xiangqi bot games 5+5 and 10+5 as well', () => {
+  it('offers Fog Xiangqi bot games 5+5 and slower as well', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ playing: 0, online: 0 })),
@@ -1339,7 +1435,7 @@ describe('landing play panel', () => {
     openPlaySetup(panel, 'Play a bot');
     selectModalVariant('dark-xiangqi');
 
-    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('starts every bot game at 10+5 when the player has not picked a pace', async () => {
@@ -1373,10 +1469,10 @@ describe('landing play panel', () => {
 
     openPlaySetup(panel, 'Challenge a friend');
     selectModalVariant('dark-chess');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     selectModalVariant('dark-xiangqi');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('offers 1+1 for Crazyhouse Xiangqi', () => {
@@ -1390,13 +1486,13 @@ describe('landing play panel', () => {
     openPlaySetup(panel, 'Challenge a friend');
     selectModalVariant('crazyhouse-xiangqi');
 
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   describe('Find opponent by correspondence with the site author', () => {
     const HOST_INFO = {
       enabled: true,
-      host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+      host: { handle: 'brianhliou', displayName: 'brianhliou' },
       daysPerMove: 2,
       gameSpecIds: ['xiangqi', 'jieqi'],
       limits: { perPlayer: 2, total: 15 },
@@ -1479,7 +1575,7 @@ describe('landing play panel', () => {
       clickModalButton('Correspondence');
       await flushPromises();
       clickModalButton('7 days');
-      clickModalButton('Brian H. Liou');
+      clickModalButton('brianhliou');
 
       expect(new Set(visibleVariantPickerSpecs())).toEqual(new Set(['xiangqi', 'jieqi']));
       expect(['xiangqi', 'jieqi']).toContain(selectedVariantSpec());
@@ -1490,7 +1586,7 @@ describe('landing play panel', () => {
       expect(document.querySelector<HTMLElement>('[data-setup-section="side"]')?.hidden).toBe(
         false,
       );
-      expect(startButton()?.textContent).toBe('Play Brian H. Liou');
+      expect(startButton()?.textContent).toBe('Play brianhliou');
 
       selectModalVariant('jieqi');
       clickModalColor('Black');
@@ -1517,14 +1613,19 @@ describe('landing play panel', () => {
       openPlaySetup(panel, 'Find opponent');
       clickModalButton('Correspondence');
       await flushPromises();
-      clickModalButton('Brian H. Liou');
+      clickModalButton('brianhliou');
       clickModalButton('Anyone');
       expect(visibleVariantPickerSpecs().length).toBeGreaterThan(2);
       expect(visibleCorrespondenceOptions()).toEqual(['1 day', '2 days', '3 days', '7 days']);
     });
 
-    it('turns his choice off with the reason on it once the player is at the cap', async () => {
-      stubHost({ ...HOST_INFO, canPlay: false, reason: 'player_limit_reached' });
+    it('turns his choice off with the reason on it once every variant is active with the host', async () => {
+      stubHost({
+        ...HOST_INFO,
+        activeSpecsWithYou: ['xiangqi', 'jieqi'],
+        canPlay: false,
+        reason: 'host_spec_active',
+      });
       const panel = buildLandingPlayPanel([]);
       document.body.append(panel);
 
@@ -1534,9 +1635,9 @@ describe('landing play panel', () => {
 
       expect(hostRowShown()).toBe(true);
       expect(hostButton()?.disabled).toBe(true);
-      expect(hostButton()?.textContent).toContain('You have 2 games going');
+      expect(hostButton()?.textContent).toContain('Active game in every variant');
       expect(hostButton()?.title).toBe(
-        t('correspondence.hostPlayerLimit', { name: 'Brian H. Liou', limit: 2 }, 'en'),
+        t('correspondence.hostAllSpecsActive', { name: 'brianhliou' }, 'en'),
       );
       expect(
         document
@@ -1554,12 +1655,12 @@ describe('landing play panel', () => {
       openPlaySetup(panel, 'Find opponent');
       clickModalButton('Correspondence');
       await flushPromises();
-      clickModalButton('Brian H. Liou');
+      clickModalButton('brianhliou');
       startButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await flushPromises();
 
       expect(document.querySelector('.landing-setup-status')?.textContent).toBe(
-        t('correspondence.hostFull', { name: 'Brian H. Liou', limit: 15 }, 'en'),
+        t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
       );
       expect(hostButton()?.disabled).toBe(true);
       expect(hostButton()?.textContent).toContain('Full, try again in a few days');
@@ -1736,25 +1837,29 @@ describe('landing play panel', () => {
     });
   }
 
-  // #1232: the server opens no guest invite room for a hidden variant (its
+  // #1232: the server opens no guest invite room for a restricted variant (its
   // correspondence is for signed-in accounts only, and POST /api/rooms answers
-  // 501 for it). A guest's Chinese checkers friend invite asks for sign-in up
-  // front, with the same notice and sign-in action a guest sees on Find
-  // opponent, instead of posting a room the server refuses. Gomoku, public,
-  // still opens the guest room. Planted failure: before the fix the Chinese
-  // checkers guest got the Create room button, which posted /api/rooms.
-  it('signed out, a hidden variant friend invite asks for sign-in; Gomoku opens a room', async () => {
+  // 501 for it). A guest's FFQ banqi friend invite asks for sign-in up front,
+  // with the same notice and sign-in action a guest sees on Find opponent,
+  // instead of posting a room the server refuses. Gomoku and Chinese checkers,
+  // both launched, still open the guest room. Planted failure: before the fix a
+  // restricted variant's guest got the Create room button, which posted
+  // /api/rooms.
+  it('signed out, a restricted variant friend invite asks for sign-in; launched games open a room', async () => {
     vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
     setResolvedSignedIn(false);
     const navigated: string[] = [];
     setRoomNavigator((url) => {
       navigated.push(url);
     });
-    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === '/api/rooms') {
-        return jsonResponse({ roomId: 'gm_guest', url: '/room/gm_guest' }, { status: 201 });
+        const { gameSpecId } = JSON.parse(String(init?.body)) as { gameSpecId: string };
+        const roomId = gameSpecId === 'gomoku' ? 'gm_guest' : 'cc_guest';
+        return jsonResponse({ roomId, url: `/room/${roomId}` }, { status: 201 });
       }
       return jsonResponse({ playing: 0, online: 0 });
     });
@@ -1768,7 +1873,7 @@ describe('landing play panel', () => {
 
     openLandingSetupDialog({
       mode: 'pvp',
-      initialGameSpecId: 'chinese-checkers',
+      initialGameSpecId: 'ffq-banqi',
       initialRated: false,
       initialTimeMode: 'correspondence',
     });
@@ -1776,27 +1881,33 @@ describe('landing play panel', () => {
     expect(notice()?.textContent).toBe(t('setup.correspondenceAccountExplanation'));
     expect(signIn()?.hidden).toBe(false);
     expect(signIn()?.textContent).toBe(t('correspondence.hostSignIn'));
-    expect(signIn()?.getAttribute('href')).toContain('chinese-checkers');
+    expect(signIn()?.getAttribute('href')).toContain('ffq-banqi');
     expect(start()?.hidden).toBe(true);
     start()?.click();
     await flushPromises();
     expect(roomPosts()).toBe(0);
     expect(navigated).toEqual([]);
 
-    document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
-    openLandingSetupDialog({
-      mode: 'pvp',
-      initialGameSpecId: 'gomoku',
-      initialRated: false,
-      initialTimeMode: 'correspondence',
-    });
-    expect(notice()?.hidden).toBe(true);
-    expect(signIn()?.hidden).toBe(true);
-    expect(start()?.hidden).toBe(false);
-    start()?.click();
-    await flushPromises();
-    expect(roomPosts()).toBe(1);
-    expect(navigated).toEqual(['/room/gm_guest']);
+    for (const [gameSpecId, room] of [
+      ['gomoku', '/room/gm_guest'],
+      ['chinese-checkers', '/room/cc_guest'],
+    ] as const) {
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+      const before = roomPosts();
+      openLandingSetupDialog({
+        mode: 'pvp',
+        initialGameSpecId: gameSpecId,
+        initialRated: false,
+        initialTimeMode: 'correspondence',
+      });
+      expect(notice()?.hidden, gameSpecId).toBe(true);
+      expect(signIn()?.hidden, gameSpecId).toBe(true);
+      expect(start()?.hidden, gameSpecId).toBe(false);
+      start()?.click();
+      await flushPromises();
+      expect(roomPosts(), gameSpecId).toBe(before + 1);
+      expect(navigated.at(-1), gameSpecId).toBe(room);
+    }
   });
 
   // #1055: a stale signed-in hint (the session expired) gets a sign-in link
@@ -1926,18 +2037,18 @@ describe('landing play panel', () => {
     document.body.append(panel);
 
     // The default variant here is xiangqi, which offers all four paces, and
-    // all four rate since 2026-11-06 (10+5 shares the rapid rating with 5+5),
+    // all of them rate since 2026-11-06 (10+5 shares the rapid rating with 5+5),
     // so Casual and Rated show the same set. A variant whose picker omits a
     // pace still omits it rated: allowedTimePresetIds narrows the variant's
     // own set.
     openPlaySetup(panel, 'Find opponent');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalButton('Casual');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalButton('Rated');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('lets signed-out players select Rated before signing in', () => {
@@ -1956,7 +2067,7 @@ describe('landing play panel', () => {
     expect(document.querySelector('a.landing-setup-start')?.textContent).toBe('Sign in to play');
     expect(document.body.textContent).not.toContain('coming soon');
     // Rated keeps the officially supported real-time clocks.
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('offers Rated on a friend game and creates the room rated', async () => {
@@ -1983,7 +2094,7 @@ describe('landing play panel', () => {
     // Like Find opponent (and lichess challenges): a signed-in player starts on Rated,
     // and Rated narrows the clocks to the rated ones.
     expect(rated?.getAttribute('aria-checked')).toBe('true');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalTimeControl('3 + 2');
     [...document.querySelectorAll('button')]
@@ -2081,7 +2192,7 @@ describe('landing play panel', () => {
       ...document.querySelectorAll<HTMLButtonElement>('.landing-start-option'),
     ].find((button) => button.textContent === 'Rated');
     expect(ratedAfter?.getAttribute('aria-checked')).toBe('true');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('a guest picking Rated in a bot dialog sees the lobby setup before sign-in', () => {
@@ -2411,7 +2522,7 @@ function visibleModalTimeControls(): string[] {
       '.landing-time-presets:not(.landing-correspondence-presets) button',
     ),
   ]
-    .filter((button) => !button.hidden)
+    .filter((button) => !button.hidden && !button.hasAttribute('data-time-custom'))
     .map((button) => button.textContent?.trim() ?? '');
 }
 
@@ -2564,6 +2675,66 @@ describe('roomCreationRequestBody — variant fails closed', () => {
   });
 });
 
+// #1398: a Fog seek may carry any custom clock (a people game has no floor),
+// but the 15 s "play the bot instead" offer comes only when the Fog bot can play
+// that clock (5 minutes and 5 s a move); a preset still offers it re-paced.
+describe('the bot offer while a Fog Chess seek waits', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  const waitForOffer = async (initialMs: number, incrementMs: number) => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) =>
+        input === '/api/lobby' && init?.method === 'POST'
+          ? Response.json({ status: 'waiting', ticketId: 'f1', pollAfterMs: 600_000 })
+          : Response.json({ ok: true }),
+      ),
+    );
+    const button = document.createElement('button');
+    const status = document.createElement('p');
+    document.body.append(button, status);
+    const cancel = joinLobbyFromPlay(
+      button,
+      {
+        gameSpecId: DARK_CHESS_SPEC_ID,
+        rated: false,
+        timeControl: { initialMs, incrementMs },
+        preferredColor: 'random',
+      },
+      status,
+      'en',
+      'misty',
+    );
+    await vi.advanceTimersByTimeAsync(ENGINE_OFFER_AFTER_MS + 1);
+    const play = document.querySelector<HTMLButtonElement>(
+      '.landing-engine-offer .landing-setup-start',
+    );
+    const text = play?.textContent ?? null;
+    await cancel();
+    return text;
+  };
+
+  it('offers no bot to a custom clock under the Fog floor', async () => {
+    expect(await waitForOffer(4 * 60_000, 3_000)).toBeNull();
+    expect(await waitForOffer(8 * 60_000, 2_000)).toBeNull();
+  });
+
+  it('offers the bot at the seek clock to a custom clock at or over the floor', async () => {
+    const text = await waitForOffer(8 * 60_000, 8_000);
+    expect(text).not.toBeNull();
+    expect(text).not.toContain('(');
+  });
+
+  it('still offers a preset under the floor the bot at its own pace', async () => {
+    expect(await waitForOffer(3 * 60_000, 2_000)).toMatch(/^Play a bot \(\d+\+\d+\)$/);
+  });
+});
+
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
   return {
@@ -2602,3 +2773,160 @@ function stubSignInForm(
   form.append(button);
   return form;
 }
+
+// #1415: a join from the lobby lists wrote its error to a status element that
+// was never on the page, put the whole row's text back as the label, could hang
+// on "Joining" for good, and sent no analytics event.
+describe('a failed join from the lobby lists', () => {
+  const openSeek = {
+    gameSpecId: 'dark-chess',
+    rated: false,
+    timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+    waitingMs: 5_000,
+  };
+  const COULD_NOT_JOIN = 'Could not join the lobby. Try again.';
+
+  afterEach(async () => {
+    await withdrawLobbySeeks();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  /** The lobby's own GET serves one open seek; the join POST does `join`. */
+  const stubLobby = (join: (init: RequestInit) => Promise<Response>) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/lobby' && init?.method === 'POST') return join(init);
+        if (url === '/api/lobby') return Promise.resolve(jsonResponse({ requests: [openSeek] }));
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+  };
+
+  const failedJoins = (tracked: { mock: { calls: unknown[][] } }) =>
+    tracked.mock.calls.filter(([name]) => name === 'lobby_join_failed').map(([, props]) => props);
+
+  const clickFailingTableRow = async () => {
+    vi.useFakeTimers();
+    stubLobby(async () => jsonResponse({ error: 'boom' }, { status: 503 }));
+    const board = buildLobbyPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const row = board.querySelector<HTMLButtonElement>('.landing-lobby-tbody .landing-lobby-trow');
+    expect(row).not.toBeNull();
+    row!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    return { board, row: row! };
+  };
+
+  it('shows the error beside the table rows, outside the rows the poll rebuilds', async () => {
+    const { board } = await clickFailingTableRow();
+    const notice = board.querySelector<HTMLElement>('.landing-lobby-join-error');
+    expect(notice?.isConnected).toBe(true);
+    expect(notice?.hidden).toBe(false);
+    expect(notice?.textContent).toBe(COULD_NOT_JOIN);
+    // The 3 s poll rebuilds the rows; the notice is not one of them.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(notice?.isConnected).toBe(true);
+    expect(notice?.hidden).toBe(false);
+    await vi.advanceTimersByTimeAsync(LOBBY_JOIN_ERROR_MS);
+    expect(notice?.hidden).toBe(true);
+  });
+
+  it('puts back the mode label of the row after "Try again", not the whole row text', async () => {
+    const { row } = await clickFailingTableRow();
+    const label = row.querySelector('.landing-play-action-label');
+    expect(label?.textContent).toBe('Try again');
+    await vi.advanceTimersByTimeAsync(1_800);
+    expect(label?.textContent).toBe('Casual');
+  });
+
+  it('tracks the failed join with the lobby bucket props and the reason', async () => {
+    const tracked = vi.spyOn(analytics, 'track');
+    await clickFailingTableRow();
+    expect(failedJoins(tracked)).toEqual([
+      expect.objectContaining({
+        reason: 'http',
+        httpStatus: 503,
+        stage: 'join',
+        source: 'lobby-seek',
+        rated: false,
+        initialMs: 180_000,
+        incrementMs: 2_000,
+        time_class: expect.any(String),
+      }),
+    ]);
+    expect(tracked).toHaveBeenCalledWith(
+      'lobby_join_attempted',
+      expect.objectContaining({ source: 'lobby-seek', initialMs: 180_000 }),
+    );
+  });
+
+  it('gives up on a join POST that never answers and says so', async () => {
+    vi.useFakeTimers();
+    const tracked = vi.spyOn(analytics, 'track');
+    stubLobby(
+      (init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+    const board = buildLobbyPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    const label = () =>
+      board.querySelector('.landing-lobby-tbody .landing-play-action-label')?.textContent;
+    board.querySelector<HTMLButtonElement>('.landing-lobby-tbody .landing-lobby-trow')!.click();
+    await vi.advanceTimersByTimeAsync(LOBBY_JOIN_TIMEOUT_MS - 1);
+    expect(failedJoins(tracked)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(board.querySelector('.landing-lobby-join-error')?.textContent).toBe(COULD_NOT_JOIN);
+    expect(failedJoins(tracked)).toEqual([
+      expect.objectContaining({ reason: 'timeout', stage: 'join' }),
+    ]);
+    // The poll has rebuilt the rows meanwhile; the fresh row reads its mode.
+    expect(label()).toBe('Casual');
+  });
+
+  it('shows the error in the open requests window and puts back "Join"', async () => {
+    vi.useFakeTimers();
+    stubLobby(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const tracked = vi.spyOn(analytics, 'track');
+    const shell = buildLobbyRequestsWindow('en');
+    document.body.append(shell);
+    await vi.advanceTimersByTimeAsync(0);
+    const join = shell.querySelector<HTMLButtonElement>('.landing-lobby-request-row button')!;
+    join.click();
+    await vi.advanceTimersByTimeAsync(10);
+    const notice = shell.querySelector<HTMLElement>('.landing-lobby-join-error');
+    expect(notice?.isConnected).toBe(true);
+    expect(notice?.hidden).toBe(false);
+    expect(notice?.textContent).toBe(COULD_NOT_JOIN);
+    expect(failedJoins(tracked)).toEqual([
+      expect.objectContaining({ reason: 'network', stage: 'join' }),
+    ]);
+    await vi.advanceTimersByTimeAsync(1_800);
+    expect(join.textContent).toBe('Join');
+  });
+
+  it('localizes the error line', async () => {
+    await ensureLocaleCatalog('zh-Hans');
+    vi.useFakeTimers();
+    stubLobby(async () => jsonResponse({}, { status: 500 }));
+    const shell = buildLobbyRequestsWindow('zh-Hans');
+    document.body.append(shell);
+    await vi.advanceTimersByTimeAsync(0);
+    shell.querySelector<HTMLButtonElement>('.landing-lobby-request-row button')!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(shell.querySelector('.landing-lobby-join-error')?.textContent).toBe(
+      t('setup.couldNotJoinLobby', {}, 'zh-Hans'),
+    );
+    expect(shell.querySelector('.landing-lobby-join-error')?.textContent).not.toBe(COULD_NOT_JOIN);
+  });
+});

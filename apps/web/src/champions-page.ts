@@ -22,6 +22,7 @@ import { isPublicGameSpec } from '@mistboard/game';
 import GOMOKU_MATCH_RECORD from './articles/content/gomoku-title-match.json' with { type: 'json' };
 import { articleIsLive } from './articles/publish-time.js';
 import {
+  KATAGO_REPO_URL,
   PIKAFISH_REPO_URL,
   RAPFI_BUILD_URL,
   RAPFI_REPO_URL,
@@ -317,12 +318,36 @@ export const TITLES: readonly Title[] = [
     ...MISTY,
     credits: mistyRepo('misty-flip-jungle'),
   },
+  // Our own search at its top offered level (Level 8 is reserved, #1232); its
+  // code is the bot in this repo, so that is the credit.
+  {
+    gameId: 'chinese-checkers',
+    nameKey: 'variant.chineseCheckers.name',
+    holder: 'Misty Level 7',
+    botHref: '/bot/chinese-checkers-level-7',
+    credits: {
+      code: [
+        {
+          name: 'mistboard',
+          href: 'https://github.com/brianhliou/mistboard/blob/main/packages/game/src/chinese-checkers-bot.ts',
+        },
+      ],
+    },
+  },
   // No public repo yet (#725).
   {
     gameId: 'xiangqi-mahjong',
     nameKey: 'variant.xiangqiMahjong.name',
     ...MISTY,
     credits: mistyRepo('misty-xiangqi-mahjong'),
+  },
+  // KataGo at the top served level (go-katago.ts); the net is KataGo's own.
+  {
+    gameId: 'go',
+    nameKey: 'variant.go.name',
+    holder: 'Go Bot Level 8',
+    botHref: '/bot/go-bot-level-8',
+    credits: { code: [{ name: 'KataGo', href: KATAGO_REPO_URL }] },
   },
   ...(isPublicGameSpec('gomoku') ? [GOMOKU_TITLE] : []),
 ];

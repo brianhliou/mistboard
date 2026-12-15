@@ -219,11 +219,9 @@ function checkSqlEnums() {
       constraint: 'user_ratings_time_class_check',
       file: 'apps/server/src/rating-buckets.ts',
       // RatingTimeClass: the live rated classes plus the correspondence pool
-      // (migration 160). Built on RatedTimeClass, NOT TimeClass. TimeClass is the pace classifier's
-      // output and carries 'classical' for arbitrary slow paces; this column
-      // only ever receives a rated preset's class, and RatedTimeClass is
-      // defined as exactly that set. Pointing this back at TimeClass would
-      // demand a migration adding a value nothing is able to write.
+      // (migrations 160, 228). NOT TimeClass, the pace classifier's output: the
+      // two hold the same live classes today, but only this one says what a
+      // rating bucket may write.
       type: 'RatingTimeClass',
     },
   ];

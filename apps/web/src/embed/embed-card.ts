@@ -132,13 +132,14 @@ export type EmbedBoardHandle = Pick<
 };
 
 /** Boards drawn one way up by design: a banqi or Three Kingdoms grid, the
- *  flip jungle board and the gomoku goban have no side to turn toward, so
- *  their cards offer no "Flip board" (#1258). Every other variant flips. */
+ *  flip jungle board and the gomoku and Go gobans have no side to turn toward,
+ *  so their cards offer no "Flip board" (#1258). Every other variant flips. */
 const EMBED_FIXED_BOARD_SPECS: ReadonlySet<string> = new Set([
   'banqi',
   'three-kingdoms-banqi',
   'jungle-flip',
   'gomoku',
+  'go',
 ]);
 
 /** Whether a card for this variant offers "Flip board". */

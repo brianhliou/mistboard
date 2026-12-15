@@ -3,8 +3,16 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { ADMIN_ONLY_STUDY_SPEC_IDS, type GameSpecId } from '@mistboard/game';
 import { ARTICLE_META } from './article-meta.js';
-import { fitStudyTitleLines, positionCardBoard, studyChapterOgPieces } from './og-image.js';
+import {
+  fitStudyTitleLines,
+  positionCardBoard,
+  renderStubSvg,
+  studyChapterOgPieces,
+  studyOgChapter,
+} from './og-image.js';
+import type { GameRecord } from './persistence.js';
 
 // Golden Roc composition 1 ("The horse leaps Tan Creek"), taken from the live
 // study. A 排局 IS its diagram, so the card has to key off the chapter's own
@@ -841,18 +849,18 @@ test('every mid-game rules card is a legal line, replayed by its kernel', async 
 test("a zh page names its script's card; the English page and other boards do not", async () => {
   const { articleOgImageUrl } = await import('./og-image.js');
   const host = 'https://mistboard.com';
-  assert.equal(articleOgImageUrl(host, 'banqi'), `${host}/og/article/banqi.png?v=8`);
+  assert.equal(articleOgImageUrl(host, 'banqi'), `${host}/og/article/banqi.png?v=9`);
   for (const prefix of ['zh-hans', 'zh-hant']) {
     for (const slug of ['banqi', 'pikafish']) {
       assert.equal(
         articleOgImageUrl(host, slug, prefix),
-        `${host}/og/article/${slug}.png?v=8&lang=${prefix}`,
+        `${host}/og/article/${slug}.png?v=9&lang=${prefix}`,
       );
     }
-    assert.equal(articleOgImageUrl(host, 'jungle', prefix), `${host}/og/article/jungle.png?v=8`);
+    assert.equal(articleOgImageUrl(host, 'jungle', prefix), `${host}/og/article/jungle.png?v=9`);
   }
   for (const other of ['vi', 'zh', 'en']) {
-    assert.equal(articleOgImageUrl(host, 'banqi', other), `${host}/og/article/banqi.png?v=8`);
+    assert.equal(articleOgImageUrl(host, 'banqi', other), `${host}/og/article/banqi.png?v=9`);
   }
 });
 
@@ -1001,4 +1009,49 @@ test('the Xiangqi Mahjong rules card renders wide only, at the card size', async
   assert.deepEqual(pngSize(res.body), { width: 2400, height: 1260 });
   const aspect = await getRoute('/og/article/xiangqi-mahjong-32.png?v=8&aspect=1x1');
   assert.equal(aspect.status, 404);
+});
+
+// A four-player mahjong room said "Fog Chess replay" on its share card.
+test('a game card without a board names its own game', () => {
+  const record = (variant: string) =>
+    ({ variant, participants: [], whiteName: 'Alice', blackName: 'Bob' }) as unknown as GameRecord;
+  const mahjong = renderStubSvg(record('mahjong'));
+  assert.match(mahjong, />Mahjong replay</);
+  assert.doesNotMatch(mahjong, /Fog Chess| vs /);
+  for (const variant of ['dark-chess', 'fog']) {
+    const fog = renderStubSvg(record(variant));
+    assert.match(fog, />Fog Chess replay</);
+    assert.match(fog, />Alice vs Bob</);
+  }
+});
+
+/** Puts Go back on the admin-only study list for one test, as before its launch. */
+function regateGoStudies(t: { after(fn: () => void): void }) {
+  const list = ADMIN_ONLY_STUDY_SPEC_IDS as GameSpecId[];
+  list.push('go');
+  t.after(() => {
+    list.splice(list.indexOf('go'), 1);
+  });
+}
+
+// Go studies left the admin-only list at launch (#1231). The gate itself still
+// works for an id put back on it: no share card for its study, nor for any other
+// chapter of a study that holds one.
+test('a study with an admin-only chapter gets no share card', (t) => {
+  const xiangqi = { id: 'x', ordinal: 0, variant: 'xiangqi' };
+  const go = { id: 'g', ordinal: 1, variant: 'go' };
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi] })?.id, 'x');
+  // Only a xiangqi chapter has a card, so the launched study shows that one.
+  assert.equal(
+    studyOgChapter({ visibility: 'public', chapters: [xiangqi, go] })?.id,
+    'x',
+    'launched',
+  );
+
+  regateGoStudies(t);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }), null);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }, 'g'), null);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi, go] }, 'x'), null);
+  assert.equal(studyOgChapter({ visibility: 'unlisted', chapters: [xiangqi] }), null);
+  assert.equal(studyOgChapter(null), null);
 });

@@ -6,6 +6,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { liveObservePolicy } from '../../server/src/server-policy.js';
 import {
+  availableSeekCount,
+  availableSeeksFirst,
   type CorrespondenceGame,
   correspondenceInProgress,
   correspondenceRatedAvailable,
@@ -20,6 +22,7 @@ import {
   seatBoardView,
   seekRequestBody,
   splitInbox,
+  standingSeekGroups,
   startFormPrefillHref,
   URGENT_DEADLINE_MS,
   variantFact,
@@ -155,6 +158,60 @@ describe('othersSeeks', () => {
       { id: '3', isMine: false },
     ];
     expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual(['1', '3']);
+  });
+
+  it('keeps standing host seeks even when isMine is true for the host', () => {
+    const seeks = [
+      { id: 'host-standing:xiangqi', isMine: true, isHostStanding: true },
+      { id: 'user-1', isMine: false },
+      { id: 'user-mine', isMine: true },
+      { id: 'host-standing:jieqi', isMine: true, isHostStanding: true },
+    ];
+    expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual([
+      'user-1',
+      'host-standing:xiangqi',
+      'host-standing:jieqi',
+    ]);
+  });
+});
+
+describe('seek order', () => {
+  // The server pins standing host seeks first; a player's seek still leads.
+  it('lists player seeks, then standing host seeks, then greyed seeks', () => {
+    const seeks = [
+      {
+        id: 'host-standing:xiangqi',
+        isMine: false,
+        isHostStanding: true,
+        unavailableReason: 'host_spec_active' as const,
+      },
+      { id: 'host-standing:jieqi', isMine: false, isHostStanding: true },
+      { id: 'host-standing:banqi', isMine: false, isHostStanding: true },
+      { id: 'user-1', isMine: false },
+      { id: 'user-2', isMine: false },
+    ];
+    expect(othersSeeks(seeks).map((seek) => seek.id)).toEqual([
+      'user-1',
+      'user-2',
+      'host-standing:jieqi',
+      'host-standing:banqi',
+      'host-standing:xiangqi',
+    ]);
+    expect(availableSeeksFirst(seeks).map((seek) => seek.id)).toEqual(
+      othersSeeks(seeks).map((seek) => seek.id),
+    );
+    expect(availableSeekCount(seeks)).toBe(4);
+    expect(availableSeekCount(seeks.slice(0, 1))).toBe(0);
+  });
+
+  it('splits an ordered list into player seeks and the standing group', () => {
+    const ordered = othersSeeks([
+      { id: 'host-standing:xiangqi', isMine: false, isHostStanding: true },
+      { id: 'user-1', isMine: false },
+    ]);
+    const groups = standingSeekGroups(ordered);
+    expect(groups.players.map((seek) => seek.id)).toEqual(['user-1']);
+    expect(groups.standing.map((seek) => seek.id)).toEqual(['host-standing:xiangqi']);
   });
 });
 
@@ -368,12 +425,14 @@ describe('xiangqi mahjong is not offered by correspondence', () => {
 });
 
 describe('restricted banqi correspondence picker', () => {
-  it('offers each hidden variant only through its own room gate and keeps it casual', () => {
+  it('offers each gated variant only through its own room gate', () => {
     for (const specId of ['ffq-banqi']) {
       expect(correspondenceSpecIdsFor()).not.toContain(specId);
       expect(correspondenceSpecIdsFor((id) => id === specId)).toContain(specId);
-      expect(correspondenceRatedAvailable(specId, true)).toBe(false);
     }
+    // Fanfanqi is rated by correspondence in its own pool since 2026-12-13.
+    expect(correspondenceRatedAvailable('ffq-banqi', true)).toBe(true);
+    expect(correspondenceRatedAvailable('ffq-banqi', false)).toBe(false);
     // Three Kingdoms launched: offered to everyone, rated by correspondence since 2026-12-01.
     expect(correspondenceSpecIdsFor()).toContain('three-kingdoms-banqi');
     expect(correspondenceRatedAvailable('three-kingdoms-banqi', true)).toBe(true);

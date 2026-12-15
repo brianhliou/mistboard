@@ -88,7 +88,7 @@ export const pikafishArticle: Article = {
   slug: 'pikafish',
   kind: 'article',
   publisher: 'mistboard',
-  pinned: 3,
+  pinned: 4,
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: 'Pikafish on Mistboard',
@@ -109,7 +109,7 @@ export const pikafishArticle: Article = {
     'Analyze positions or custom endgames locally with browser Pikafish (11 MB net loaded once).',
     'Play eight levels of PikaJieQi without hidden-piece leaks, plus post-game review that separates skill from luck.',
   ],
-  readNext: ['xiangqi-nnue-training', 'pikafish-reveal-bug', 'jieqi-platform'],
+  readNext: ['xiangqi-online', 'xiangqi-nnue-training', 'pikafish-reveal-bug'],
   intro: [
     {
       kind: 'paragraph',

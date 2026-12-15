@@ -143,6 +143,8 @@ describe('web variant launch registry', () => {
       [XIANGQI_SPEC_ID, 'xiangqi'],
       [JIEQI_SPEC_ID, 'jieqi'],
       [BANQI_SPEC_ID, 'banqi'],
+      // Rated in its own pool since 2026-12-12; on the grids while its flag is on.
+      ['ffq-banqi', 'ffq-banqi'],
       ['three-kingdoms-banqi', 'three-kingdoms-banqi'],
       [DUCK_XIANGQI_SPEC_ID, 'duck-xiangqi'],
       [CRAZYHOUSE_XIANGQI_SPEC_ID, 'crazyhouse-xiangqi'],
@@ -150,12 +152,13 @@ describe('web variant launch registry', () => {
       [DARK_CHESS_SPEC_ID, 'fog'],
       [JUNGLE_SPEC_ID, 'jungle'],
       [JUNGLE_FLIP_SPEC_ID, 'jungle-flip'],
-      // XMJ closes the public shelf ahead of the retired tail.
-      [XIANGQI_MAHJONG_SPEC_ID, 'xiangqi-mahjong'],
-      ['gomoku', 'gomoku'],
-      // Rated but hidden (#1232): a row for its rating pool, shown nowhere
-      // until the spec is public and its flag is on.
+      // Launched 2026-12-09 (#1232): on the grids while its flag is on.
       ['chinese-checkers', 'chinese-checkers'],
+      [XIANGQI_MAHJONG_SPEC_ID, 'xiangqi-mahjong'],
+      // Go 9x9 (#1231): on the grids while its flag is on.
+      ['go', 'go'],
+      // Gomoku closes the public shelf ahead of the retired tail.
+      ['gomoku', 'gomoku'],
       // Retired 2026-10-11: off the canonical order, kept at the tail so
       // labels and finished games resolve, and on no rating surface.
       [FORTRESS_XIANGQI_SPEC_ID, 'fortress-xiangqi'],
@@ -246,27 +249,35 @@ describe('web variant launch registry', () => {
     });
   });
 
-  it('shows the Three Kingdoms Banqi rating in the profile rail beside Banqi', async () => {
+  it('shows the Three Kingdoms Banqi rating in the profile rail', async () => {
     vi.resetModules();
     vi.stubEnv('VITE_BANQI_ENABLED', 'true');
     vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
     try {
-      const { buildProfileRatings } = await import('./profile.js');
-      const section = buildProfileRatings([
-        {
-          variant: 'three_kingdoms_banqi',
-          timeClass: 'blitz',
-          eloRating: 1612,
-          ratedGamesPlayed: 3,
-          totalGamesPlayed: 4,
-          provisional: false,
-        },
-      ]);
-      const row = section.querySelector('.profile-rating-row[data-variant="three_kingdoms_banqi"]');
+      const { buildProfileRail } = await import('./profile-rail.js');
+      const { rail } = buildProfileRail({
+        ratings: [
+          {
+            variant: 'three_kingdoms_banqi',
+            timeClass: 'blitz',
+            eloRating: 1612,
+            ratedGamesPlayed: 3,
+            totalGamesPlayed: 4,
+            provisional: false,
+          },
+        ],
+        activity: [],
+        puzzleRatings: [],
+        puzzleModes: null,
+        puzzleStreak: null,
+        locale: 'en',
+        onVariant() {},
+        onPuzzles() {},
+      });
+      const row = rail.querySelector('.pf-row[data-variant="three_kingdoms_banqi"]');
       expect(row?.textContent).toContain('Three Kingdoms Banqi');
       expect(row?.textContent).toContain('1612');
-      expect(row?.classList.contains('profile-rating-row-empty')).toBe(false);
-      expect(row?.previousElementSibling?.getAttribute('data-variant')).toBe('ffq-banqi');
+      expect(row?.classList.contains('pf-row-empty')).toBe(false);
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

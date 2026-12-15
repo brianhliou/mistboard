@@ -1,11 +1,14 @@
 // Hidden FFQ live client. Both build and server flags are explicit opt-ins;
 // the server admits admins only. Fixed red/black seats; finished views stay masked.
 import {
+  applyFFQBanqiKernelMove,
   type BanqiColor,
   type BanqiSquare,
   FFQ_BANQI_SPEC_ID,
   type FFQBanqiMove,
   type FFQBanqiPlayerView,
+  type FFQBanqiReplayState,
+  getFFQBanqiPlayerView,
 } from '@mistboard/game';
 import './live-xiangqi.css';
 import './live-ffq-banqi.css';
@@ -105,11 +108,52 @@ const tenant: WebVariantTenant<BanqiColor> = {
   showPregameTurn: true,
 };
 
+/** The board after this seat's own move of a face-up piece, drawn at the
+ *  click (#1397). A flip, and a cannon's capture of a covered tile, are never
+ *  predicted: what turns up is the server's to tell. Every other move reads
+ *  only public state (the board's faces, both HP totals, the chase and
+ *  progress counters), so the kernel gives the exact view the server will. */
+function viewAfterOwnFFQBanqiMove(
+  view: FFQBanqiWireView,
+  payload: unknown,
+): FFQBanqiWireView | null {
+  const sent = payload as { from?: unknown; to?: unknown } | null;
+  const move = view.legalMoves.find((legal) => legal.from === sent?.from && legal.to === sent?.to);
+  if (!move || move.from === move.to || view.status.type !== 'playing') return null;
+  const moved = view.board[move.from];
+  const target = view.board[move.to];
+  if (!moved || moved.faceDown || target?.faceDown) return null;
+  if (view.perspective === 'observer') return null;
+  const state: FFQBanqiReplayState = {
+    id: view.id,
+    board: view.board,
+    status: view.status,
+    ply: view.ply,
+    moveNumber: view.moveNumber,
+    hp: view.hp,
+    noProgressClock: view.noProgressClock,
+    chaseCounts: view.chaseCounts,
+    captures: view.captured,
+    ...(view.lastMove ? { lastMove: view.lastMove } : {}),
+  };
+  const next = applyFFQBanqiKernelMove(state, move);
+  return next === state ? null : getFFQBanqiPlayerView(next, view.perspective);
+}
+
 const client = createTenantLiveClient<BanqiColor, FFQBanqiWireView, FFQBanqiMove>({
   tenant,
   gameSpecId: FFQ_BANQI_SPEC_ID,
   defaultRoomId: 'ffq_dev',
   boardClass: 'banqi-live-board',
+  // The glide plays at the click; the echo then plays nothing.
+  ownMove: {
+    mode: 'instant',
+    predict: viewAfterOwnFFQBanqiMove,
+    moveOf: (payload) => {
+      const { from, to } = payload as FFQBanqiMove;
+      return { from, to };
+    },
+  },
   chrome: { roomMode: () => roomMode },
   onFrame: (frame) => {
     if (frame.roomMode === 'pve' || frame.roomMode === 'pvp') roomMode = frame.roomMode;
@@ -199,12 +243,16 @@ const client = createTenantLiveClient<BanqiColor, FFQBanqiWireView, FFQBanqiMove
         else if (result.kind === 'clear') selectedSquare = null;
         else if (result.kind === 'move') {
           selectedSquare = null;
-          sendMove(view, {
+          const sent = sendMove(view, {
             from: ffqBanqiIndex(result.move.from),
             to: ffqBanqiIndex(result.move.to),
           });
+          if (sent) {
+            ctx.renderAll();
+            return;
+          }
         }
-        renderBoard(ctx.refs, view);
+        renderBoard(ctx.refs, ctx.displayedView());
       },
       canDragFrom: (square) => {
         const view = core?.state.view;
@@ -227,7 +275,7 @@ const client = createTenantLiveClient<BanqiColor, FFQBanqiWireView, FFQBanqiMove
       onDragStart: (square) => {
         clearChaseNotice();
         selectedSquare = draggingFrom = square as BanqiSquare;
-        renderBoard(ctx.refs, core?.state.view ?? null);
+        renderBoard(ctx.refs, ctx.displayedView());
       },
       onDrop: (from, to) => {
         const view = core?.state.view;
@@ -246,10 +294,14 @@ const client = createTenantLiveClient<BanqiColor, FFQBanqiWireView, FFQBanqiMove
           const move = view.legalMoves.find(
             (m) => m.from === ffqBanqiIndex(from) && m.to === ffqBanqiIndex(to) && m.from !== m.to,
           );
-          if (move) sendMove(view, move);
+          if (move && sendMove(view, move)) {
+            selectedSquare = draggingFrom = null;
+            ctx.renderAll();
+            return;
+          }
         }
         selectedSquare = draggingFrom = null;
-        renderBoard(ctx.refs, view ?? null);
+        renderBoard(ctx.refs, ctx.displayedView());
       },
     });
     window.addEventListener(xiangqiAppearanceChangedEvent, ctx.renderAll);
@@ -290,9 +342,10 @@ export function bootstrapFFQBanqiLiveRoom(): void {
   client.bootstrap();
 }
 
-function sendMove(view: FFQBanqiWireView, move: FFQBanqiMove): void {
-  core?.send({ type: 'move', ...move });
+function sendMove(view: FFQBanqiWireView, move: FFQBanqiMove): boolean {
+  if (!core?.send({ type: 'move', ...move })) return false;
   playSound(soundForOwnFFQBanqiMove(view, move));
+  return true;
 }
 
 function canInteract(): boolean {
@@ -301,7 +354,8 @@ function canInteract(): boolean {
     ffqBanqiEnabled() &&
     !!core &&
     !!view &&
-    core.replay.isLive() &&
+    // False while this seat's own move waits on the server (#1397).
+    core.canActNow() &&
     core.connection() === 'connected' &&
     isSeat(core.state.seat) &&
     view.status.type === 'playing' &&

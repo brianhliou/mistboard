@@ -140,7 +140,7 @@ export function xiangqiScoredLineToVerifyLine(
  * when combined with a node/time cap; callers must inspect completed depth. */
 export type XiangqiSearchLimits = { depth?: number; nodes?: number; movetimeMs?: number };
 
-function goCommand(limits: XiangqiSearchLimits): string {
+export function goCommand(limits: XiangqiSearchLimits): string {
   const parts = ['go'];
   if (limits.depth) parts.push(`depth ${limits.depth}`);
   if (limits.nodes) parts.push(`nodes ${limits.nodes}`);

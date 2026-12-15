@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleGoesLiveAt } from './articles/publish-time.js';
 import {
   buildArticlesIndex,
@@ -57,6 +58,10 @@ function rowsAt(publishedAt: string) {
     deepDives: buildHomeArticleCards(HOME_ARTICLE_ROW_SIZE, 'en', { now, row: 'deep-dives' }),
   };
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('the homepage article row', () => {
   it.each<Locale>(['en', 'zh-Hans', 'zh-Hant'])(

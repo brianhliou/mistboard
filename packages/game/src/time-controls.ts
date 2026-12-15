@@ -17,24 +17,21 @@ import {
   XIANGQI_SPEC_ID,
 } from './game-specs.js';
 
-// The classes a rating bucket may hold, and the exact mirror of
-// user_ratings.time_class CHECK (time_class IN ('bullet','blitz','rapid'))
-// (migration 026). scripts/drift-check.mjs compares THIS union against that
-// constraint, so the two cannot drift — keep it a plain literal union, since
-// the checker reads quoted members and an Exclude<> would hand it the excluded
-// value instead.
-//
-// TimeControlSpec.timeClass uses this rather than TimeClass, which makes a
-// rated classical pace a COMPILE error in bucketForGame rather than a runtime
-// CHECK violation: whoever adds one has to add the migration with it.
-export type RatedTimeClass = 'bullet' | 'blitz' | 'rapid';
+// The classes a rating bucket may hold: with 'correspondence' added, the exact
+// mirror of the user_ratings.time_class CHECK (migrations 026, 160, 228).
+// scripts/drift-check.mjs compares rating-buckets.ts RatingTimeClass, which is
+// pinned to this union, against that constraint, so keep it a plain literal
+// union. A class added here needs its migration in the same change.
+export type RatedTimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical';
 
-// Every class the pace classifier can produce. Wider than the column, because
-// timeClassForPace labels arbitrary paces and nothing stops someone asking it
-// about 30+0; no preset is classical, so nothing classical can reach the DB.
-export type TimeClass = RatedTimeClass | 'classical';
+// Every class the pace classifier can produce. Equal to RatedTimeClass since
+// 30+20 became a rated preset (migration 228). Still named apart, because the
+// two mean different things: timeClassForPace labels any pace, custom ones
+// included; a rating bucket holds a rated preset's class or, for a rated custom
+// lobby game (#1398), the class its estimate falls in.
+export type TimeClass = RatedTimeClass;
 
-export type TimeControlId = '1m1' | '3m2' | '5m5' | '10m5';
+export type TimeControlId = '1m1' | '3m2' | '5m5' | '10m5' | '30m20';
 
 export type TimeControlSpec = {
   id: TimeControlId;
@@ -94,6 +91,17 @@ export const TIME_CONTROLS: readonly TimeControlSpec[] = [
     timeClass: 'rapid',
     rated: true,
   },
+  {
+    // The slow rung (decided 2026-12-10, #1375) and the only classical preset,
+    // so it is the whole Classical ladder. The increment does the work: 30 + 40
+    // x 20s is 43 minutes a side.
+    id: '30m20',
+    label: '30 + 20',
+    initialMs: 1_800_000,
+    incrementMs: 20_000,
+    timeClass: 'classical',
+    rated: true,
+  },
 ];
 
 // Rated eligibility for a live pace. Correspondence never qualifies: at
@@ -108,6 +116,26 @@ export function isRatedTimeControl(tc: RoomTimeControl): boolean {
 export const RATED_TIME_CONTROLS: readonly TimeControlSpec[] = TIME_CONTROLS.filter(
   (tc) => tc.rated,
 );
+
+// The live clock range a room accepts (server parseRoomTimeControl): 10 seconds
+// to an hour to start, up to 30 seconds added a move (cut from three hours and a
+// minute on 2026-12-14). A custom pace (the two
+// sliders) is any pace in this range that is not a preset.
+export const LIVE_PACE_MIN_INITIAL_MS = 10_000;
+export const LIVE_PACE_MAX_INITIAL_MS = 60 * 60 * 1000;
+export const LIVE_PACE_MAX_INCREMENT_MS = 30_000;
+
+/** A live pace inside the room clock range that matches no preset (#1398). */
+export function isCustomLivePace(
+  initialMs: number | null | undefined,
+  incrementMs: number | null | undefined,
+): boolean {
+  if (initialMs == null || incrementMs == null) return false;
+  if (!Number.isInteger(initialMs) || !Number.isInteger(incrementMs)) return false;
+  if (initialMs < LIVE_PACE_MIN_INITIAL_MS || initialMs > LIVE_PACE_MAX_INITIAL_MS) return false;
+  if (incrementMs < 0 || incrementMs > LIVE_PACE_MAX_INCREMENT_MS) return false;
+  return findTimeControl(initialMs, incrementMs) === null;
+}
 
 // The smallest increment an engine can live on, for engines whose per-move
 // cost has a floor the clock does not govern.
@@ -141,6 +169,16 @@ const ENGINE_MIN_INCREMENT_MS: Readonly<Partial<Record<GameSpecId, number>>> = {
   // chess time manager, so its floor is not separately measured; floored on the
   // shared-mechanism argument while #283 is open, not on its own flag evidence.
   [DARK_XIANGQI_SPEC_ID]: 5_000,
+};
+
+// The smallest starting clock an engine game on a floored spec may run at.
+// Every preset whose increment clears the floor above already starts at 5
+// minutes or more, so this binds only a custom pace (#1375): decided
+// 2026-12-12, a Fog bot game takes Custom time but never below 5+5, the pace
+// the floor was first pinned to. Human Fog games keep the full custom range.
+const ENGINE_MIN_INITIAL_MS: Readonly<Partial<Record<GameSpecId, number>>> = {
+  [DARK_CHESS_SPEC_ID]: 300_000,
+  [DARK_XIANGQI_SPEC_ID]: 300_000,
 };
 
 /** Every spec whose engine carries an increment floor. Exported so
@@ -190,7 +228,7 @@ const BOT_TIME_CONTROL_OVERRIDES: Readonly<Partial<Record<GameSpecId, TimeContro
 const VARIANT_DEFAULT_TIME_CONTROLS: Readonly<Partial<Record<GameSpecId, TimeControlId>>> = {
   [XIANGQI_SPEC_ID]: '10m5',
   [JIEQI_SPEC_ID]: '10m5',
-  // Duck offers all four paces (registry.ts). This entry is a PREFERENCE,
+  // Duck offers every preset (registry.ts). This entry is a PREFERENCE,
   // not a guard: a turn is a move plus a duck placement, so 3+2 buys 1.8s per
   // decision at the long end and 5+5 buys 3.8s. Both are playable, so 3+2 is
   // selectable, but the pace a first-time player is dropped into should be the
@@ -249,17 +287,25 @@ export function engineMinIncrementMs(gameSpecId: GameSpecId | string): number {
   return ENGINE_MIN_INCREMENT_MS[gameSpecId as GameSpecId] ?? 0;
 }
 
+/** The smallest starting clock an engine game on this spec may run at (0 = any). */
+export function engineMinInitialMs(gameSpecId: GameSpecId | string): number {
+  return ENGINE_MIN_INITIAL_MS[gameSpecId as GameSpecId] ?? 0;
+}
+
 /**
  * Whether an engine game for this spec may run at this pace. Unfloored specs
  * accept anything (their own variant allowlist still applies); a floored spec
- * accepts any pace whose increment clears the floor. Correspondence is out of
- * scope — no engine plays it.
+ * accepts any pace whose increment and starting clock clear its floors.
+ * Correspondence is out of scope — no engine plays it.
  */
 export function isAllowedEngineTimeControl(
   gameSpecId: GameSpecId | string,
-  tc: Pick<RoomTimeControl, 'incrementMs'>,
+  tc: Pick<RoomTimeControl, 'initialMs' | 'incrementMs'>,
 ): boolean {
-  return tc.incrementMs >= engineMinIncrementMs(gameSpecId);
+  return (
+    tc.incrementMs >= engineMinIncrementMs(gameSpecId) &&
+    tc.initialMs >= engineMinInitialMs(gameSpecId)
+  );
 }
 
 export function findTimeControl(
@@ -272,11 +318,36 @@ export function findTimeControl(
   );
 }
 
+/** A starting clock the way every surface writes it: whole minutes as a bare
+ *  number ("10"), anything else with its seconds ("0:30", "1:30"). Rounding to
+ *  minutes instead called a 30-second start both "0" and "1", and 1:30 "2". */
+export function startClockLabel(initialMs: number): string {
+  const totalSeconds = Math.max(0, Math.round(initialMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? String(minutes) : `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** "10+5", "1:30+0": any minutes-scale pace in one compact word. Not for
+ *  correspondence, whose allowance is days per move. */
+export function compactPaceLabel(initialMs: number, incrementMs: number): string {
+  return `${startClockLabel(initialMs)}+${Math.round(incrementMs / 1000)}`;
+}
+
 /** How long a game at this pace is assumed to last: 40 moves a side, the same
  *  estimate lichess uses (scalachess Clock.scala estimateTotalSeconds). */
 export function estimatedTimeControlSeconds(initialMs: number, incrementMs: number): number {
   return Math.round((initialMs + 40 * incrementMs) / 1000);
 }
+
+/** The estimate each class covers, in seconds: from min up to, not including,
+ *  max. One table for timeClassForPace and the server's SQL filter. */
+export const TIME_CLASS_ESTIMATE_BANDS = {
+  bullet: { minSeconds: 0, maxSeconds: 180 },
+  blitz: { minSeconds: 180, maxSeconds: 480 },
+  rapid: { minSeconds: 480, maxSeconds: 1500 },
+  classical: { minSeconds: 1500, maxSeconds: null },
+} as const satisfies Record<TimeClass, { minSeconds: number; maxSeconds: number | null }>;
 
 /**
  * Speed class for ANY pace, official or not. Bands match lila's Speed.scala
@@ -287,17 +358,17 @@ export function estimatedTimeControlSeconds(initialMs: number, incrementMs: numb
  * blitz, 5+5 -> 500s rapid. No stored game is reclassified by the switch.
  *
  * Total by design, so a pace off the preset table still gets a sensible LABEL.
- * It is deliberately NOT the rated gate: rating buckets resolve through
- * findTimeControl plus the spec's `rated` flag (apps/server/src/rating-buckets
- * .ts bucketForGame), so widening this cannot make an unofficial pace rated.
- * Any caller that means "is this pace one of ours" must keep using
+ * It is NOT the rated gate: whether a game rates is decided when its room is
+ * made (a rated preset, or since #1398 a custom pace on a rated lobby seek), and
+ * apps/server/src/rating-buckets.ts bucketForGame then files a custom pace by
+ * this class. Any caller that means "is this pace one of ours" must keep using
  * findTimeControl, not this.
  */
 export function timeClassForPace(initialMs: number, incrementMs: number): TimeClass {
   const estimated = estimatedTimeControlSeconds(initialMs, incrementMs);
-  if (estimated < 180) return 'bullet';
-  if (estimated < 480) return 'blitz';
-  if (estimated < 1500) return 'rapid';
+  for (const timeClass of ['bullet', 'blitz', 'rapid'] as const) {
+    if (estimated < TIME_CLASS_ESTIMATE_BANDS[timeClass].maxSeconds) return timeClass;
+  }
   return 'classical';
 }
 

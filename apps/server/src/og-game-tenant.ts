@@ -25,6 +25,7 @@ import type { StoredPlyEval } from './persistence-game-analysis.js';
 import { isReplayableGame } from './replayable-games.js';
 import { postgamePlayers } from './routes/lib.js';
 import {
+  type CardLang,
   type TenantManagedRoom,
   type VariantTenantCard,
   type VariantTenantRegistration,
@@ -118,7 +119,10 @@ export async function tenantGameCard(
   if (!registration || !card || !cardEnabled(registration)) return null;
   if (!gameRouteBase && !registration.finishedGameOpensRoom) return null;
   const label =
-    card.layout === 'match' || card.layout === 'gomoku' || card.layout === 'chinese-checkers'
+    card.layout === 'match' ||
+    card.layout === 'gomoku' ||
+    card.layout === 'go' ||
+    card.layout === 'chinese-checkers'
       ? card.label
       : isPositionOgVariant(card.variant)
         ? positionOgVariantLabel(card.variant)
@@ -136,7 +140,7 @@ export async function tenantGameCard(
     scores = events ? card.finalScores(events, roomId) : null;
     if (!scores) return null;
   }
-  if (card.layout === 'gomoku' || card.layout === 'chinese-checkers') {
+  if (card.layout === 'gomoku' || card.layout === 'go' || card.layout === 'chinese-checkers') {
     const events = await store.events(roomId);
     if (!events || !card.finalPosition(events, roomId)) return null;
   }
@@ -245,6 +249,7 @@ async function chosenPly(
   if (
     entry.card.layout === 'match' ||
     entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'go' ||
     entry.card.layout === 'chinese-checkers'
   )
     return plyCount;
@@ -398,7 +403,7 @@ export async function tenantGamePageMeta(
     title: `${entry.players[0]} vs ${entry.players[1]} · ${entry.label} | Mistboard`,
     description: scores
       ? `${entry.outcome}. ${entry.game.participants.map((participant, index) => `${entry.players[index]}: ${scores[participant.color]} tai`).join(', ')}. Replay this ${entry.label} match on Mistboard.`
-      : `${entry.outcome} after ${plural(moveCount(entry.game.plyCount), 'move')}. Replay this ${entry.label} game move by move on Mistboard.`,
+      : `${entry.outcome} after ${plural(entry.card.layout === 'go' ? entry.game.plyCount : moveCount(entry.game.plyCount), 'move')}. Replay this ${entry.label} game move by move on Mistboard.`,
     urlPath: entry.reviewPath,
     imagePath: `/og/game/${encodeURIComponent(roomId)}.png?v=${TENANT_GAME_OG_IMAGE_VERSION}`,
   };
@@ -412,14 +417,26 @@ function moveCount(plyCount: number): number {
 
 /** /og/game/:id.png for any room: a tenant room with a card draws here, every
  *  other id (chess rooms, tenants without a card) keeps the fog chess path.
- *  `staticDir` is the web build the piece art is read from. */
+ *  `staticDir` is the web build the piece art is read from. `lang` is the raw
+ *  `?lang=` value, read only for a card with words of its own (Go's result line
+ *  and name): zh-hans or zh-hant draws that script, absent is English, and any
+ *  other value is a 400 rather than the nearest language. Every other card
+ *  ignores it and stays English. */
 export async function serveAnyGameOgImage(
   roomId: string,
   response: ServerResponse,
   staticDir?: string,
+  lang: string | null = null,
 ): Promise<void> {
-  if (variantTenantForRoomId(roomId)?.card) {
-    await serveTenantGameOgImage(roomId, response, liveStore, staticDir);
+  const card = variantTenantForRoomId(roomId)?.card;
+  if (card) {
+    const asked = lang === 'zh-hans' || lang === 'zh-hant' ? lang : 'en';
+    if (card.layout === 'go' && lang !== null && asked === 'en') {
+      response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end('lang must be zh-hans or zh-hant');
+      return;
+    }
+    await serveTenantGameOgImage(roomId, response, liveStore, staticDir, asked);
     return;
   }
   await serveGameOgImage(roomId, response);
@@ -430,14 +447,17 @@ export async function serveTenantGameOgImage(
   response: ServerResponse,
   store: TenantGameCardStore = liveStore,
   staticDir?: string,
+  cardLang: CardLang = 'en',
 ): Promise<void> {
   const registration = variantTenantForRoomId(roomId);
+  // Only a card with words of its own has a version per language.
+  const lang = registration?.card?.layout === 'go' ? cardLang : 'en';
   // Check BEFORE the PNG cache: a warmed card must disappear with the flag.
   if (!registration || !cardEnabled(registration)) {
     redirectToDefault(response);
     return;
   }
-  const key = `tenant-game:v${TENANT_GAME_OG_IMAGE_VERSION}:${roomId}`;
+  const key = `tenant-game:v${TENANT_GAME_OG_IMAGE_VERSION}:${roomId}:${lang}`;
   const cached = cache.get(key);
   if (cached) {
     writePng(response, cached, 'HIT');
@@ -449,7 +469,7 @@ export async function serveTenantGameOgImage(
     return;
   }
   const art = staticDir ? await loadCardArt(staticDir) : new Map();
-  const svg = await renderTenantGameCard(entry, store, art);
+  const svg = await renderTenantGameCard(entry, store, art, lang);
   const png = await svgToPng(svg);
   cache.set(key, png);
   writePng(response, png, 'MISS');
@@ -464,23 +484,39 @@ export async function renderTenantGameCard(
   entry: TenantGameCard,
   store: TenantGameCardStore = liveStore,
   art: CardArt = new Map(),
+  lang: CardLang = 'en',
 ): Promise<string> {
   if (entry.card.layout === 'match') return matchCard(entry);
   const events = await store.events(entry.game.roomId);
-  if (entry.card.layout === 'gomoku') {
-    const position = events ? entry.card.finalPosition(events, entry.game.roomId) : null;
-    if (!position) return pairingOnlyCard(entry);
-    const player = (color: 'black' | 'white') => {
+  if (entry.card.layout === 'gomoku' || entry.card.layout === 'go') {
+    const { card } = entry;
+    const player = (color: 'black' | 'white', totals?: { black: string; white: string } | null) => {
       const index = entry.game.participants.findIndex((participant) => participant.color === color);
       return {
         name: entry.players[index] ?? 'Player',
         ink: color,
-        score: seatScore(entry.game.result, color),
+        // A scored Go game shows each side's total in the card's language
+        // (points, or 子 in zh), as its result line counts; any other ending
+        // keeps the 1 and 0.
+        score: totals ? totals[color] : seatScore(entry.game.result, color),
       };
     };
-    return renderBoardCard({ kind: 'gomoku', position }, art, {
-      players: { top: player('black'), bottom: player('white'), variant: entry.label },
-    });
+    if (card.layout === 'go') {
+      const position = events ? card.finalPosition(events, entry.game.roomId, lang) : null;
+      if (!position) return pairingOnlyCard(entry);
+      return renderBoardCard({ kind: 'go', position }, art, {
+        players: {
+          top: player('black', position.totalLabels),
+          bottom: player('white', position.totalLabels),
+          variant: lang === 'en' ? entry.label : card.labels[lang],
+          ...(position.result ? { result: position.result } : {}),
+        },
+      });
+    }
+    const players = { top: player('black'), bottom: player('white'), variant: entry.label };
+    const position = events ? card.finalPosition(events, entry.game.roomId) : null;
+    if (!position) return pairingOnlyCard(entry);
+    return renderBoardCard({ kind: 'gomoku', position }, art, { players });
   }
   if (entry.card.layout === 'chinese-checkers') {
     const position = events ? entry.card.finalPosition(events, entry.game.roomId) : null;

@@ -38,8 +38,11 @@ import {
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
+  GO_SPEC_ID,
   isPublicGameSpec,
   RETIRED_GAME_SPEC_IDS,
+  TIME_CLASS_ESTIMATE_BANDS,
+  type TimeClass,
 } from '@mistboard/game';
 import type { GameParticipantColor, GameResult } from './persistence-games.js';
 
@@ -48,6 +51,36 @@ import type { GameParticipantColor, GameResult } from './persistence-games.js';
 export function correspondenceGame(gamesAlias = 'g'): string {
   const allowances = DAYS_PER_MOVE_OPTIONS.map((days) => days * DAY_MS).join(', ');
   return `((${gamesAlias}.increment_ms = 0 AND ${gamesAlias}.initial_ms IN (${allowances})) IS TRUE)`;
+}
+
+// The speed class a game's clock falls in, for the reporting splits (readout,
+// admin /metrics): timeClassForPace on the row's (initial_ms, increment_ms),
+// fastest first. A day or more on the clock is a days-per-move allowance,
+// which no live pace reaches (the same bound as persistence-games.ts
+// timeClassSql), so it is 'correspondence'; a row with no clock is 'untimed'.
+// Bands come from TIME_CLASS_ESTIMATE_BANDS, so a class edit there moves
+// these splits with it. Set 2026-12-13.
+export const GAME_TIME_CLASSES = [
+  'bullet',
+  'blitz',
+  'rapid',
+  'classical',
+  'correspondence',
+  'untimed',
+] as const;
+export type GameTimeClass = (typeof GAME_TIME_CLASSES)[number];
+
+export function gameTimeClass(gamesAlias = 'g'): string {
+  const g = gamesAlias;
+  const estimate = `(${g}.initial_ms::bigint + 40 * ${g}.increment_ms::bigint)`;
+  const live = (['bullet', 'blitz', 'rapid'] as const satisfies readonly TimeClass[]).map(
+    (timeClass) =>
+      `WHEN ${estimate} < ${TIME_CLASS_ESTIMATE_BANDS[timeClass].maxSeconds * 1000} THEN '${timeClass}'`,
+  );
+  return `(CASE WHEN ${g}.initial_ms IS NULL OR ${g}.increment_ms IS NULL THEN 'untimed'
+    WHEN ${g}.initial_ms >= ${DAY_MS} THEN 'correspondence'
+    ${live.join('\n    ')}
+    ELSE 'classical' END)`;
 }
 
 export const STATS_COUNTED_FROM = '2026-06-01';
@@ -174,6 +207,11 @@ export function countedHumanGame(gamesAlias = 'g'): string {
     AND NOT ${excludedFromStats(gamesAlias)}`;
 }
 
+// A counted game between people (mode 'pvp'), live or correspondence.
+export function countedPvpGame(gamesAlias = 'g'): string {
+  return `${countedHumanGame(gamesAlias)} AND ${gamesAlias}.mode = 'pvp'`;
+}
+
 // The public figures (/stats, the homepage counts, the play panel's variant
 // order) also leave out games in retired variants, so every public number
 // adds up to the variants a visitor can still play. The ids come from
@@ -210,13 +248,17 @@ export function offPublicGameSpecIds(
   );
 }
 
-// Exclude hidden playtests before pagination: FFQ banqi and Chinese checkers
-// (#1232). Once public, live and correspondence games follow each listing's
+// Exclude hidden playtests before pagination: FFQ banqi, Go 9x9 (#1231) and
+// Chinese checkers (#1232), on one clause so every listing that hides one hides
+// all. Once public, live and correspondence games follow each listing's
 // existing visibility clauses. `lifted` names the hidden specs an authorized
 // caller may list (FFQ banqi for its insiders, a player's own Chinese checkers
 // games while its flag is on); every other hidden spec stays excluded.
-export function notFFQBanqiGame(gamesAlias = 'games', lifted: readonly string[] = []): string {
-  const hidden = [FFQ_BANQI_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
+export function notHiddenPlaytestGame(
+  gamesAlias = 'games',
+  lifted: readonly string[] = [],
+): string {
+  const hidden = [FFQ_BANQI_SPEC_ID, GO_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
     (id) => !isPublicGameSpec(id) && !lifted.includes(id),
   );
   return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
@@ -250,7 +292,7 @@ export function publicVariant(
   offPublicIds: readonly string[] = offPublicGameSpecIds(),
 ): string {
   return `${notRetiredVariant(gamesAlias, [...DELETED_GAME_SPEC_IDS, ...offPublicIds])}
-    AND ${notFFQBanqiGame(gamesAlias)}`;
+    AND ${notHiddenPlaytestGame(gamesAlias)}`;
 }
 
 // A counted game in a variant that is still live and public: the filter

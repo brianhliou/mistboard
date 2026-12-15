@@ -22,7 +22,7 @@ import {
   xmjSeatMayAct,
   xmjViewFor,
 } from '@mistboard/game';
-import { logger } from './obs.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import type { TenantRuntimeRoom } from './variant-tenant/tenant.js';
 import { xmjBotSearchWorker } from './xiangqi-mahjong-bot-search-worker.js';
@@ -153,12 +153,13 @@ export function scheduleXmjBotMove(
       // A failed search (queue full, deadline, worker crash) must not stall the
       // game: Misty plays the heuristic move it played before search.
       if (result.error) {
-        logger.error({
+        reportEngineTrouble({
           kind: 'xiangqi_mahjong_bot_search_fallback',
-          room_id: room.id,
-          seat: ready,
-          error: result.error.message,
-          at: Date.now(),
+          variant: 'xiangqi-mahjong',
+          effect: 'weaker-answer',
+          roomId: room.id,
+          detail: { seat: ready },
+          error: engineErrorText(result.error),
         });
       }
       const chosen = result.error ? xmjFallbackBotMove(state, ready) : result.move;
@@ -175,12 +176,13 @@ export function scheduleXmjBotMove(
       const event = room.events[seq];
       if (event) ctx.broadcastEventAppended(room, event, seq);
     })().catch((err) => {
-      logger.error({
+      reportEngineTrouble({
         kind: 'xiangqi_mahjong_bot_move_failure',
-        room_id: room.id,
-        seat: ready,
-        error: (err as Error).message,
-        at: Date.now(),
+        variant: 'xiangqi-mahjong',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        detail: { seat: ready },
+        error: engineErrorText(err),
       });
     });
   }, delay);

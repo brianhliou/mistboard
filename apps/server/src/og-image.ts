@@ -22,6 +22,7 @@ import {
   getGomokuPlayerView,
   getPlayerView as getXiangqiPlayerView,
   initialGameProjection,
+  maybeGameSpecForId,
   parseStandardXiangqiFen,
   tileColor,
   tilePiece,
@@ -51,6 +52,7 @@ import {
   writePng,
 } from './og-raster.js';
 import * as persistence from './persistence.js';
+import { studyHasAdminOnlyChapter } from './study-admin-only.js';
 
 export {
   createPngCache,
@@ -67,7 +69,7 @@ export {
 // of the two-fog-view frame.
 // v6 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
 // v7 (2026-10-15): the international pieces with smooth edges, one line width on the straight figures.
-export const GAME_OG_IMAGE_VERSION = 7;
+export const GAME_OG_IMAGE_VERSION = 8;
 
 // Bounded LRU of rendered per-game PNGs. Each card is rendered once on first
 // scraper fetch, then served from here (and from the scraper/CDN cache, via the
@@ -558,7 +560,7 @@ const ARTICLE_POSITION_KEY: Record<string, string> = {
 //  v6 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
 //  v7 (2026-10-15): the international pieces with smooth edges, one line width on the straight figures.
 //  v8: articles without a dedicated card use their thumbnail art, centre-cropped.
-export const ARTICLE_OG_IMAGE_VERSION = 8;
+export const ARTICLE_OG_IMAGE_VERSION = 9;
 
 /** The page's wide card URL (og:image), as the server-rendered article shell
  *  writes it. A zh page (`langPrefix` zh-hans / zh-hant) of a slug with a zh
@@ -807,7 +809,7 @@ async function serveArticleAspectImage(params: {
 //  v4 (2026-09-25): Chinese study and chapter titles render instead of boxes.
 //  v6 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
 //  v7 (2026-10-15): the international pieces with smooth edges, one line width on the straight figures.
-export const STUDY_OG_IMAGE_VERSION = 7;
+export const STUDY_OG_IMAGE_VERSION = 8;
 
 // Per-composition share card: the chapter's own starting diagram plus its name.
 // A 排局 IS its diagram, so a link to one composition should preview that
@@ -816,6 +818,22 @@ export const STUDY_OG_IMAGE_VERSION = 7;
 //
 // Only xiangqi chapters render a board; other variants fall back to the default
 // card rather than guessing a renderer, per the fail-closed dispatch rule.
+/** The chapter a study's share card may draw, or null for the default card.
+ *  Unlisted and private studies get no generated card: an OG image is a public
+ *  artifact served without auth, so rendering one would publish a non-public
+ *  study's position to anyone who guessed the id. A study with an admin-only
+ *  chapter (an unreleased variant) gets none either, whichever chapter is
+ *  asked for: a crawler is never an admin. Only xiangqi chapters have a card. */
+export function studyOgChapter<C extends { id: string; ordinal: number; variant: string }>(
+  study: { visibility: string; chapters: readonly C[] } | null,
+  chapterId?: string,
+): C | null {
+  if (study?.visibility !== 'public' || studyHasAdminOnlyChapter(study)) return null;
+  const chapters = [...study.chapters].sort((a, b) => a.ordinal - b.ordinal);
+  const chapter = chapterId ? chapters.find((c) => c.id === chapterId) : chapters[0];
+  return chapter?.variant === 'xiangqi' ? chapter : null;
+}
+
 export async function serveStudyOgImage(params: {
   studyId: string;
   chapterId?: string;
@@ -832,16 +850,8 @@ export async function serveStudyOgImage(params: {
   }
 
   const study = await persistence.getStudyById(studyId).catch(() => null);
-  // Unlisted and private studies get no generated card. An OG image is a public
-  // artifact served without auth, so rendering one would publish a non-public
-  // study's position to anyone who guessed the id.
-  if (study?.visibility !== 'public') {
-    redirectToDefault(response);
-    return;
-  }
-  const chapters = [...study.chapters].sort((a, b) => a.ordinal - b.ordinal);
-  const chapter = chapterId ? chapters.find((c) => c.id === chapterId) : chapters[0];
-  if (chapter?.variant !== 'xiangqi') {
+  const chapter = studyOgChapter(study, chapterId);
+  if (!chapter) {
     redirectToDefault(response);
     return;
   }
@@ -1475,15 +1485,23 @@ function renderArticleOgSvg(title: string, position: ArticleOgPosition): string 
   return renderBoardCard(articlePositionBoard(position), new Map(), { title: [title] });
 }
 
-function renderStubSvg(game: persistence.GameRecord): string {
-  const white = escapeXml(truncateName(displayNameForColor(game, 'white')));
-  const black = escapeXml(truncateName(displayNameForColor(game, 'black')));
+/** The card for a finished game whose board is not drawn: its name, and the
+ *  pairing for the chess games, whose seats are White and Black. A four-seat
+ *  mahjong room reaches this card too and has no such pair. */
+export function renderStubSvg(game: persistence.GameRecord): string {
+  // Rows from before game ids were stored say 'fog'.
+  const spec = maybeGameSpecForId(game.variant === 'fog' ? 'dark-chess' : game.variant);
+  const label = spec ? `${spec.publicName} replay` : 'Game replay';
+  const pairing =
+    spec?.board === 'chess-8x8'
+      ? `
+  <text x="600" y="316" text-anchor="middle" fill="#e1e6da" font-family="${FONT}" font-size="40" font-weight="800">${escapeXml(truncateName(displayNameForColor(game, 'white')))} vs ${escapeXml(truncateName(displayNameForColor(game, 'black')))}</text>`
+      : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_WIDTH}" height="${OG_HEIGHT}" viewBox="0 0 ${OG_WIDTH} ${OG_HEIGHT}">
   <rect width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="#0f1115"/>
   <rect x="84" y="64" width="1032" height="534" fill="none" stroke="#253023"/>
   <text x="600" y="170" text-anchor="middle" fill="#f4f6ef" font-family="${FONT}" font-size="56" font-weight="900" letter-spacing="8">MISTBOARD</text>
-  <text x="600" y="214" text-anchor="middle" fill="#9ba39a" font-family="${FONT}" font-size="24" font-weight="700">Fog Chess replay</text>
-  <text x="600" y="316" text-anchor="middle" fill="#e1e6da" font-family="${FONT}" font-size="40" font-weight="800">${white} vs ${black}</text>
+  <text x="600" y="214" text-anchor="middle" fill="#9ba39a" font-family="${FONT}" font-size="24" font-weight="700">${escapeXml(label)}</text>${pairing}
 </svg>`;
 }
 
@@ -1511,7 +1529,7 @@ export async function loadLogoMarkHref(staticDir: string): Promise<string> {
 // of its 1.6 curve: 1.25 x 1.28 = 1.6.
 const LOGO_MARK_GAMMA = 1.28;
 
-function logoMarkImage(href: string, x: number, y: number, size: number): string {
+export function logoMarkImage(href: string, x: number, y: number, size: number): string {
   const tone = ['R', 'G', 'B']
     .map((c) => `<feFunc${c} type="gamma" exponent="${LOGO_MARK_GAMMA}"/>`)
     .join('');
@@ -1527,11 +1545,11 @@ function logoMarkImage(href: string, x: number, y: number, size: number): string
 // paper as in the header, with a brand-green bar on the bottom edge. Brian,
 // 2026-10-31, on the dark card with a glow behind the mark: "it does look a
 // bit weird or cheap"; he picked this over a flat dark and a brand-green card.
-const SITE_CARD_PAPER = '#eeeae3';
-const SITE_CARD_INK = '#34322d';
-const SITE_CARD_ACCENT = '#1f6f5b';
+export const SITE_CARD_PAPER = '#eeeae3';
+export const SITE_CARD_INK = '#34322d';
+export const SITE_CARD_ACCENT = '#1f6f5b';
 
-function paperBackground(width: number, height: number): string {
+export function paperBackground(width: number, height: number): string {
   const bar = Math.round(height * 0.022);
   return [
     `<rect width="${width}" height="${height}" fill="${SITE_CARD_PAPER}"/>`,

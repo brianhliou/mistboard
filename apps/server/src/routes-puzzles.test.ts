@@ -17,6 +17,7 @@ import { positionPuzzleFixture } from './fixtures/xiangqi-position-packet.js';
 import { close, getPool, init } from './persistence-db.js';
 import { puzzleServingRating } from './puzzle-rating.js';
 import { getPuzzleStore, resetPuzzleStoreForTests } from './puzzle-store.js';
+import { puzzleStoreRead } from './puzzle-store-test-support.js';
 import { loadPuzzleStorm, startPuzzleStorm } from './puzzle-storm.js';
 import { loadPuzzleStreak, savePuzzleStreak, startPuzzleStreak } from './puzzle-streak.js';
 import type { HttpApiContext } from './routes/lib.js';
@@ -94,8 +95,14 @@ test('storm preloads only the next two solution-hidden details and restores acce
     started.upcoming.map((p: { id: string }) => p.id),
     rest.slice(0, 2).map((p) => p.id),
   );
+  // The same projection as the detail route, less the solution only the detail
+  // route carries (#1401).
   for (const detail of started.upcoming) {
-    assert.deepEqual(detail, JSON.parse((await route(`/api/puzzles/${detail.id}`)).body).puzzle);
+    const { solution, ...hidden } = JSON.parse(
+      (await route(`/api/puzzles/${detail.id}`)).body,
+    ).puzzle;
+    assert.ok(Array.isArray(solution));
+    assert.deepEqual(detail, hidden);
   }
   assert.equal(started.progress, null);
   const moved = JSON.parse(
@@ -685,7 +692,6 @@ test('player puzzle listing matches exact provenance, intersects filters and wit
   const rows = [matching, other, untagged, hidden].map((data) => ({
     data,
     hidden: data.id === hidden.id,
-    position_only: false,
   }));
   resetPuzzleStoreForTests();
   init('postgres://unused@127.0.0.1:9/never');
@@ -693,12 +699,10 @@ test('player puzzle listing matches exact provenance, intersects filters and wit
     await close();
     resetPuzzleStoreForTests();
   });
-  t.mock.method(getPool(), 'query', async (sql: string) => {
+  t.mock.method(getPool(), 'query', async (sql: string, values?: unknown[]) => {
     if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    if (sql.includes('SELECT data, position_only FROM puzzles')) {
-      assert.match(sql, /WHERE hidden_reason IS NULL/);
-      return { rows: rows.filter((row) => !row.hidden) };
-    }
+    const served = puzzleStoreRead(sql, values, () => rows.filter((row) => !row.hidden));
+    if (served) return served;
     assert.match(sql, /FROM puzzle_ratings|FROM puzzle_quality_sessions/);
     return { rows: [] };
   });
@@ -1110,7 +1114,7 @@ test('daily puzzle route rejects unsupported slots', async () => {
   assert.deepEqual(JSON.parse(response.body), { error: 'invalid_slot' });
 });
 
-test('puzzle detail returns the starting position but not the solution', async () => {
+test('puzzle detail returns the starting position and the solution line (#1401)', async () => {
   const puzzle = XIANGQI_PUZZLES[0]!;
   const response = await route(`/api/puzzles/${puzzle.id}`);
   const body = JSON.parse(response.body) as {
@@ -1129,7 +1133,9 @@ test('puzzle detail returns the starting position but not the solution', async (
     puzzle.initial.status.type === 'playing' ? puzzle.initial.status.turn : null,
   );
   assert.deepEqual(body.puzzle.initial.board, puzzle.initial.board);
-  assert.equal(body.puzzle.solution, undefined);
+  // The page grades a move at the click (decided 2026-12-12, Lichess parity);
+  // /attempt stays the record.
+  assert.deepEqual(body.puzzle.solution, puzzle.solution);
   // Persistence off: no stored source game, so no setup move (the client then
   // shows `initial` at once, as before #664).
   assert.equal((body.puzzle as { setupMove?: unknown }).setupMove, undefined);
@@ -1157,12 +1163,12 @@ test('a credit puzzle detail publishes exactly one setup move and no source-game
     setupMove,
   };
   const queries: string[] = [];
-  t.mock.method(getPool(), 'query', async (sql: string) => {
+  t.mock.method(getPool(), 'query', async (sql: string, values?: unknown[]) => {
     queries.push(sql);
     if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    if (sql.includes('SELECT data, position_only FROM puzzles'))
-      return { rows: [{ data: stored, position_only: true }] };
-    return { rows: [] };
+    return (
+      puzzleStoreRead(sql, values, () => [{ data: stored, position_only: true }]) ?? { rows: [] }
+    );
   });
   const response = await route(`/api/puzzles/${puzzle.id}`);
   assert.equal(response.status, 200);
@@ -1170,8 +1176,9 @@ test('a credit puzzle detail publishes exactly one setup move and no source-game
   assert.deepEqual(detail.setupMove, setupMove);
   assert.deepEqual(detail.initial.lastMove, { from: 'g6', to: 'g5' });
   assert.equal(detail.credit.url, puzzle.credit!.url);
-  for (const key of ['sourceGame', 'history', 'moveLog', 'solution'])
+  for (const key of ['sourceGame', 'history', 'moveLog'])
     assert.ok(!response.body.includes(`"${key}"`), key);
+  assert.deepEqual(detail.solution, puzzle.solution);
   assert.doesNotMatch(queries.join('\n'), /historical_xiangqi_games/);
 });
 
@@ -1301,20 +1308,20 @@ test('puzzle routes reject non-GET methods', async () => {
 // invariant plus the new hint/solution payload shapes. Standard xiangqi is the
 // priority variant, so it leads.
 
-test('reveal endpoint returns the full solution line, and it is the only leak path', async () => {
+test('reveal endpoint returns the full solution line, which the detail route also carries', async () => {
   const puzzle = XIANGQI_PUZZLES[0];
   assert.ok(puzzle, 'expected a mined standard-xiangqi puzzle');
 
-  // Detail route stays solution-hidden: count only, no move data.
+  // The detail route carries the line for grading at the click (#1401).
   const detail = await route(`/api/puzzles/${puzzle.id}`);
   const detailBody = JSON.parse(detail.body) as {
     puzzle: { solution?: unknown; solutionPlyCount: number };
   };
   assert.equal(detail.status, 200);
-  assert.equal(detailBody.puzzle.solution, undefined);
+  assert.deepEqual(detailBody.puzzle.solution, puzzle.solution);
   assert.equal(detailBody.puzzle.solutionPlyCount, puzzle.solution.length);
 
-  // Reveal route is the one place the line is exposed.
+  // The reveal route books taking the answer and returns the same line.
   const reveal = await route(`/api/puzzles/${puzzle.id}/reveal`, 'POST', { mode: 'solution' });
   const revealBody = JSON.parse(reveal.body) as { solution: unknown[]; rating?: unknown };
   assert.equal(reveal.status, 200);

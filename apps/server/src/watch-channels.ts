@@ -5,11 +5,13 @@ import {
   FFQ_BANQI_SPEC_ID,
   type GameFamilyId,
   type GameSpecId,
+  GO_SPEC_ID,
   isRetiredGameSpec,
   maybeGameSpecForId,
 } from '@mistboard/game';
 import { isChineseCheckersGame } from './chinese-checkers-access.js';
 import { isFFQBanqiGame } from './ffq-banqi-access.js';
+import { isGoGame } from './go-access.js';
 import type { GameMode } from './persistence-game-lifecycle.js';
 import { registeredVariantTenants } from './variant-tenant/registry.js';
 
@@ -178,6 +180,7 @@ const LISTED_ONLY_WHEN_PUBLIC: ReadonlySet<string> = new Set([
   'gomoku',
   'three-kingdoms-banqi',
   FFQ_BANQI_SPEC_ID,
+  GO_SPEC_ID,
   CHINESE_CHECKERS_SPEC_ID,
 ]);
 
@@ -187,16 +190,15 @@ export function listedOnSurface(gameSpecId: string): boolean {
 }
 
 // Live and correspondence listings share the public launch gate. TV enforces
-// its own all-variant correspondence exclusion independently. Chinese checkers
-// (#1232) is a hidden playtest under the same rule: its games are
-// listed nowhere until its spec goes public.
-export function isUnlistedFFQBanqiGame(
+// its own all-variant correspondence exclusion independently.
+export function isUnlistedPlaytestGame(
   game: Parameters<typeof isFFQBanqiGame>[0] & {
     timeControl?: { daysPerMove?: number } | null;
   },
 ): boolean {
   return (
     (isFFQBanqiGame(game) && !gameSpecIsPublic(FFQ_BANQI_SPEC_ID)) ||
+    (isGoGame(game) && !gameSpecIsPublic(GO_SPEC_ID)) ||
     (isChineseCheckersGame(game) && !gameSpecIsPublic(CHINESE_CHECKERS_SPEC_ID))
   );
 }

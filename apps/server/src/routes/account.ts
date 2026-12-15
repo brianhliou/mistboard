@@ -19,6 +19,7 @@ import { clientIpForRateLimit, createAuthRateLimiter } from './../auth-rate-limi
 import { type FlairKey, parseFlair } from './../flair.js';
 import * as persistence from './../persistence.js';
 import { tryHandle as tryHandleBroadcastPush } from './account-broadcast-push.js';
+import { clearDataListingCache } from './data.js';
 import { readJsonBody, requireMethod, requirePersistence, writeJson } from './lib.js';
 
 const emailChangeRateWindowMs = 10 * 60 * 1000;
@@ -143,6 +144,9 @@ export async function tryHandle(
       writeJson(response, status, { error: closed.error });
       return true;
     }
+    // The closure dropped the stored /data files holding its games (#1354), so
+    // the listing stops linking their old builds now, not a minute from now.
+    clearDataListingCache();
     writeJson(response, 200, { closed: true }, { 'set-cookie': expiredSessionCookies() });
     return true;
   }

@@ -38,7 +38,7 @@ function profile(overrides: Partial<UserCardProfile> = {}): UserCardProfile {
 
 describe('profile summary cards', () => {
   it.each([
-    ['brianhliou-dev', 'admin', true, ['Admin', 'Founder']],
+    ['brianhliou', 'admin', true, ['Admin', 'Founder']],
     ['another-admin', 'admin', false, ['Admin']],
     ['player', 'player', false, []],
   ] as const)(

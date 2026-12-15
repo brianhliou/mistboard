@@ -133,11 +133,15 @@ type ChapterDto = {
   tags?: {
     red?: string;
     black?: string;
+    /** The second seat where Black opens (Gomoku, Go). */
+    white?: string;
     result?: string;
     event?: string;
     date?: string;
     round?: string;
     site?: string;
+    /** A finished Go game's dead stones as scored ("C3 D4"). */
+    dead?: string;
   };
 };
 
@@ -1088,6 +1092,7 @@ function renderStudy(
       onPlyChange: (ply) => scoreChart?.setPly(ply),
       analysisExtra: scoreChart?.el,
       storedAnalysis,
+      ...(variant === 'go' && chapter.tags?.dead ? { goDead: chapter.tags.dead } : {}),
       storedDecisions: chapter.hasDecisions
         ? fetchStudyChapterDecisions(variant, study.id, chapter.id, chapter.root, mountedTree)
         : null,
@@ -1124,6 +1129,9 @@ function renderStudy(
             };
           })()
         : {}),
+      // The captures beside the board do not wait for names: a chapter saved from a
+      // game has none. Lesson and practice chapters are drills and stay plain.
+      captureStrips: !chapter.gamebook && !chapter.practice,
       // A chapter that is a whole game is laid out from its tags (players, date,
       // a result chip), grouped under its event when the games span several.
       actions: reuseShell

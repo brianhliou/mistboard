@@ -38,6 +38,16 @@ test('parseAgeDays reads relative timestamps', () => {
   assert.equal(parseAgeDays('just now'), null);
 });
 
+test('parseAgeDays reads the short forms YouTube switched to', () => {
+  assert.equal(parseAgeDays('5y ago'), 5 * 365);
+  assert.equal(Math.round(parseAgeDays('3mo ago')), 91);
+  assert.equal(parseAgeDays('2w ago'), 14);
+  assert.equal(parseAgeDays('4d ago'), 4);
+  assert.equal(parseAgeDays('6h ago'), 0.25);
+  assert.equal(Math.round(parseAgeDays('30m ago') * 1440), 30);
+  assert.equal(parseAgeDays('Streamed 1y ago'), 365);
+});
+
 // 国际象棋 (Western chess) contains 象棋. Half the English query set contains the
 // word "chess". Both make search hand back things this library is not about, and
 // a chess channel's reach dwarfs the whole xiangqi niche, so ranking promotes
@@ -52,6 +62,10 @@ test('isXiangqi rejects chess and keeps xiangqi', () => {
     false,
   );
   assert.equal(isXiangqi({ title: '国际象棋入门第1集 | 如何走棋', author: 'VIPChess' }), false);
+  assert.equal(
+    isXiangqi({ title: '王者万象棋：S2开服8套必学阵容', author: '鹿东王者万象棋' }),
+    false,
+  );
 
   assert.equal(isXiangqi({ title: 'Chess Player Tries Xianqi', author: 'iwantcheckmate' }), true);
   assert.equal(isXiangqi({ title: 'How to play Chinese Chess', author: 'Triple S Games' }), true);
@@ -323,19 +337,51 @@ test('Bilibili discovery stops on non-JSON, rate limits, API errors and invalid 
       });
     }
   }
-  for (const [stage, data] of [
-    ['search', {}],
-    ['view', { bvid: BVID }],
-  ]) {
-    await t.test(`${stage}: malformed success`, async () => {
-      const h = bilibiliHarness([
-        homepage(),
-        ...(stage === 'view' ? [apiResponse({ result: [searchRow()] })] : []),
-        apiResponse(data),
-      ]);
-      await assert.rejects(miner.mineBilibili(h.options), /malformed/);
-    });
-  }
+  await t.test('search: malformed success', async () => {
+    const h = bilibiliHarness([homepage(), apiResponse({})]);
+    await assert.rejects(miner.mineBilibili(h.options), /malformed/);
+  });
+});
+
+test('Bilibili discovery skips one malformed view record and keeps the sweep going', async () => {
+  const second = 'BV1yy411c7mD';
+  const h = bilibiliHarness([
+    homepage(),
+    apiResponse({ result: [searchRow(), searchRow(second)] }),
+    apiResponse({ bvid: BVID }),
+    apiResponse(viewRow(second)),
+  ]);
+  const result = await miner.mineBilibili({ ...h.options, queries: ['揭棋教学'] });
+  assert.deepEqual(result.skipped, [BVID]);
+  assert.deepEqual(
+    result.candidates.map((row) => row.bvid),
+    [second],
+  );
+});
+
+test('Bilibili discovery flags an undocumented copyright code instead of dropping the video', async () => {
+  const h = bilibiliHarness([
+    homepage(),
+    apiResponse({ result: [searchRow()] }),
+    apiResponse(viewRow(BVID, { copyright: 3 })),
+  ]);
+  const result = await miner.mineBilibili({ ...h.options, queries: ['揭棋教学'] });
+  assert.deepEqual(result.skipped, []);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].copyrightCode, 3);
+});
+
+test('Bilibili discovery stops on a run of malformed view records', async () => {
+  const ids = [BVID, 'BV1yy411c7mD', 'BV1zz411c7mD'];
+  const h = bilibiliHarness([
+    homepage(),
+    apiResponse({ result: ids.map((id) => searchRow(id)) }),
+    ...ids.map((id) => apiResponse({ bvid: id })),
+  ]);
+  await assert.rejects(
+    miner.mineBilibili({ ...h.options, queries: ['揭棋教学'] }),
+    /malformed view metadata for 3 videos/,
+  );
 });
 
 test('Bilibili discovery stops before searches when the homepage fails or sets no cookies', async () => {
@@ -464,3 +510,17 @@ for (const spelling of ['traditional', 'romanized']) {
     }
   });
 }
+
+test('the sanctioned-player filter catches the YouTube titles the sweep once proposed', () => {
+  const namesBanned = miner.bannedPlayerFilter();
+  for (const title of [
+    '老时代的“象棋巅峰”是啥样？王天一VS赵鑫鑫 超级名局',
+    'Hu Ronghua Vs Wang Tianyi - Champion Vs Champion',
+    '【象棋合集】特级大师对决！汪洋VS洪智',
+    '象棋大師謝岿成名作',
+  ]) {
+    assert.equal(namesBanned({ title, author: '板牙象棋' }), true, title);
+  }
+  assert.equal(namesBanned({ title: '象棋名局 许银川VS赵国荣', author: '板牙象棋' }), false);
+  assert.equal(namesBanned({ title: 'How to Play Chinese Chess', author: 'AncientChess' }), false);
+});

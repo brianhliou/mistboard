@@ -65,6 +65,18 @@ describe('connectionNoticeMode — staged reconnect', () => {
   });
 });
 
+describe('a seat taken by another device', () => {
+  it('says the game is open on another device', () => {
+    liveState.seat = 'white';
+    liveState.connectionState = 'displaced';
+    liveState.connectionNoticeTier = 'none';
+    const view = playingView();
+    expect(actionTitle(view)).toBe('Open on another device');
+    expect(actionBody(view)).toBe('This game is open on another device.');
+    expect(actionTone(view)).toBe('danger');
+  });
+});
+
 describe('action notice text follows the tier, not the raw socket state', () => {
   it('reports the game state (not "Reconnecting") during the grace window', () => {
     liveState.seat = 'white';

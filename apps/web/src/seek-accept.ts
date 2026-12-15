@@ -8,7 +8,16 @@
 import './seek-accept.css';
 import { trackCorrespondenceSeekAccepted } from './analytics.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
-import { firstMoverColorName, secondMoverColorName } from './game-display.js';
+import {
+  HOST_MAX_ACTIVE_GAMES_FALLBACK,
+  HOST_MAX_GAMES_PER_PLAYER_FALLBACK,
+} from './correspondence-host.js';
+import {
+  firstMoverColorName,
+  secondMoverColorName,
+  variantDisplayLabel,
+  variantNameKeyForSpecId,
+} from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import type { SeatSide } from './seat-start-view.js';
@@ -87,15 +96,70 @@ export function isRatedPairNotCountedError(code: string | null | undefined): boo
   return code != null && RATED_PAIR_NOT_COUNTED_ERRORS.has(code);
 }
 
+const HOST_STANDING_REFUSAL_ERRORS = new Set([
+  'host_spec_active',
+  'host_full',
+  'player_limit_reached',
+]);
+
+export function isHostStandingRefusalError(code: string | null | undefined): boolean {
+  return code != null && HOST_STANDING_REFUSAL_ERRORS.has(code);
+}
+
+/** A listed seek this player can take. A greyed standing host seek
+ *  (GET /api/correspondence/seeks `unavailableReason`) is shown but never
+ *  counts as one: not in a count, an empty state or a join call. */
+export function isSeekAvailable(seek: { unavailableReason?: string | null }): boolean {
+  return seek.unavailableReason == null;
+}
+
+/** The line a greyed standing host seek shows on its card: the same words
+ *  its accept refusal would say, naming the host by his account name. */
+export function seekUnavailableText(
+  seek: { unavailableReason?: string | null; gameSpecId: string; creatorName?: string | null },
+  locale: Locale = currentLocale(),
+): string | null {
+  if (!seek.unavailableReason || !isHostStandingRefusalError(seek.unavailableReason)) return null;
+  return seekAcceptErrorText(seek.unavailableReason, 'public', locale, {
+    gameSpecId: seek.gameSpecId,
+    hostName: seek.creatorName,
+  });
+}
+
 // The line shown when an accept fails. A public seek reads the same whether it
 // was taken, withdrawn or expired (the accepter cannot tell and does not care);
-// a private challenge keeps its own words.
+// a private challenge keeps its own words. A standing host seek's refusal
+// names the host by his account name, as its card does (hostName).
 export function seekAcceptErrorText(
   code: string | null | undefined,
   visibility: SeekVisibility = 'public',
   locale: Locale = currentLocale(),
+  details?: { gameSpecId?: string; limit?: number; hostName?: string | null },
 ): string {
   if (isRatedPairNotCountedError(code)) return t('live.rejectedRatedCountedAccount', {}, locale);
+  const name = details?.hostName || t('games.anonymous', {}, locale);
+  if (code === 'host_spec_active') {
+    if (details?.gameSpecId) {
+      const key = variantNameKeyForSpecId(details.gameSpecId);
+      const variant = key ? t(key, {}, locale) : variantDisplayLabel(details.gameSpecId);
+      return t('correspondence.hostSpecActive', { name, variant }, locale);
+    }
+    return t('correspondence.hostSpecActiveGeneric', { name }, locale);
+  }
+  if (code === 'player_limit_reached') {
+    return t(
+      'correspondence.hostPlayerLimit',
+      { name, limit: details?.limit ?? HOST_MAX_GAMES_PER_PLAYER_FALLBACK },
+      locale,
+    );
+  }
+  if (code === 'host_full') {
+    return t(
+      'correspondence.hostFull',
+      { name, limit: details?.limit ?? HOST_MAX_ACTIVE_GAMES_FALLBACK },
+      locale,
+    );
+  }
   if (!isSeekGoneError(code)) return t('challenge.couldNotAccept', {}, locale);
   if (visibility === 'public') return t('challenge.seekClosed', {}, locale);
   return code === 'challenge_expired'
@@ -114,7 +178,7 @@ export function seekSignInHref(seekId: string, locale: Locale = currentLocale())
 }
 
 export type SeekAcceptOptions = {
-  seek: { id: string; gameSpecId: string; daysPerMove: number };
+  seek: { id: string; gameSpecId: string; daysPerMove: number; creatorName?: string | null };
   surface: SeekAcceptSurface;
   className: string;
   // Button text; defaults to "Accept".
@@ -161,7 +225,7 @@ export function buildSeekAcceptAction(options: SeekAcceptOptions): HTMLElement {
   button.textContent = label;
   let status = options.status ?? null;
 
-  const showError = (message: string, gone: boolean): void => {
+  const showError = (message: string, gone: boolean, disable = gone): void => {
     if (status) {
       status.textContent = message;
       status.hidden = false;
@@ -169,8 +233,8 @@ export function buildSeekAcceptAction(options: SeekAcceptOptions): HTMLElement {
       button.title = message;
       if (gone) button.textContent = t('challenge.seekClosedShort', {}, locale);
     }
-    // A seek that is gone cannot be accepted again; a transient failure can.
-    button.disabled = gone;
+    // A seek that is gone or refused by a host cap cannot be accepted again; a transient failure can.
+    button.disabled = disable;
   };
 
   button.addEventListener('click', () => {
@@ -184,6 +248,8 @@ export function buildSeekAcceptAction(options: SeekAcceptOptions): HTMLElement {
           | ({
               url?: string;
               error?: string;
+              limit?: number;
+              gameSpecId?: string;
             } & FirstMoveOwedFailure)
           | null;
         if (res.ok && body?.url) {
@@ -211,7 +277,16 @@ export function buildSeekAcceptAction(options: SeekAcceptOptions): HTMLElement {
           return;
         }
         const gone = isSeekGoneError(body?.error);
-        showError(seekAcceptErrorText(body?.error, options.visibility ?? 'public', locale), gone);
+        const hostRefused = isHostStandingRefusalError(body?.error);
+        showError(
+          seekAcceptErrorText(body?.error, options.visibility ?? 'public', locale, {
+            gameSpecId: body?.gameSpecId ?? seek.gameSpecId,
+            limit: body?.limit,
+            hostName: seek.creatorName,
+          }),
+          gone,
+          gone || hostRefused,
+        );
         if (gone) options.onGone?.();
       })
       .catch(() => {

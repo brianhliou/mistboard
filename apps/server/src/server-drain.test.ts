@@ -505,24 +505,51 @@ test('a cancelled drain summary counts the creates it refused, by route', async 
     rooms: new Map(),
   });
 
-  drain.noteRefusedCreate('/api/rooms'); // before any drain: not counted
+  drain.noteRefusedCreate('/api/rooms', '198.51.100.7'); // before any drain: not counted
   await drain.handleRequest(
     request({ body: { windowMs: 1500 } }),
     captureResponse(),
     '/admin/drain',
   );
-  drain.noteRefusedCreate('/api/rooms');
-  drain.noteRefusedCreate('/api/rooms');
-  drain.noteRefusedCreate('/api/xiangqi/rooms/xq_0a1b2c3d-4e5f/join');
+  drain.noteRefusedCreate('/api/rooms', '198.51.100.7');
+  drain.noteRefusedCreate('/api/rooms', '198.51.100.7');
+  drain.noteRefusedCreate('/api/xiangqi/rooms/xq_0a1b2c3d-4e5f/join', '203.0.113.9');
   await drain.handleRequest(request(), captureResponse(), '/admin/drain/cancel');
 
   const summary = loggedKinds(log.mock.calls).find((entry) => entry.kind === 'drain_summary');
   assert.equal(summary?.outcome, 'cancelled');
   assert.equal(summary?.refusedCreates, 3);
+  assert.equal(summary?.refusedClients, 2);
   assert.deepEqual(summary?.refusedByRoute, {
     '/api/rooms': 2,
     '/api/xiangqi/rooms/:id/join': 1,
   });
+});
+
+// A client that retries through the 503 (#478) sends a request every few
+// seconds; the summary counts it once as a client, and keeps every request.
+test('a drain summary counts distinct refused clients beside refused requests', async (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  const drain = createDrainController({
+    drainWindowDefaultMs: 1000,
+    drainWindowMaxMs: 2000,
+    rooms: new Map(),
+  });
+
+  await drain.handleRequest(
+    request({ body: { windowMs: 1500 } }),
+    captureResponse(),
+    '/admin/drain',
+  );
+  for (let i = 0; i < 12; i += 1) drain.noteRefusedCreate('/api/rooms', '198.51.100.7');
+  for (let i = 0; i < 4; i += 1) drain.noteRefusedCreate('/api/rooms', '203.0.113.9');
+  await drain.handleRequest(request(), captureResponse(), '/admin/drain/cancel');
+
+  const summary = loggedKinds(log.mock.calls).find((entry) => entry.kind === 'drain_summary');
+  assert.equal(summary?.refusedCreates, 16);
+  assert.equal(summary?.refusedClients, 2);
+  // Only the count is written, never the client addresses.
+  assert.doesNotMatch(JSON.stringify(summary), /198\.51\.100\.7|203\.0\.113\.9/);
 });
 
 // The release prints "new games held N min, M refused" from the commit reply,
@@ -540,14 +567,15 @@ test('the restart commit reports the hold it ends: wait and refused creates', as
     captureResponse(),
     '/admin/drain',
   );
-  drain.noteRefusedCreate('/api/rooms');
-  drain.noteRefusedCreate('/api/lobby/seeks');
+  drain.noteRefusedCreate('/api/rooms', '198.51.100.7');
+  drain.noteRefusedCreate('/api/lobby/seeks', '198.51.100.7');
   const committed = captureResponse();
   await drain.handleRequest(request({ body: { phase: 'restarting' } }), committed, '/admin/drain');
 
   const body = responseJson(committed);
   assert.equal(body.phase, 'restarting');
   assert.equal(body.refusedCreates, 2);
+  assert.equal(body.refusedClients, 1);
   assert.equal(typeof body.commitWaitMs, 'number');
   assert.ok((body.commitWaitMs as number) >= 0);
 });

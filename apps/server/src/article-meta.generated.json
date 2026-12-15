@@ -167,6 +167,18 @@
       "zh-hant": "Stockfish 評出的西洋棋960開局局面排名"
     }
   },
+  "chinese-checkers": {
+    "title": "How to play Chinese Checkers",
+    "kind": "rules",
+    "description": "The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.",
+    "status": "published",
+    "publishedAt": "2026-12-09",
+    "liveAt": 1796832000000,
+    "zhTitles": {
+      "zh-hans": "中国跳棋规则",
+      "zh-hant": "中國跳棋規則"
+    }
+  },
   "choi-co-tuong-voi-may": {
     "title": "Chơi cờ tướng với máy: Pikafish trên Mistboard",
     "kind": "article",
@@ -365,6 +377,18 @@
       "zh-hant": "你能讓 General Blunder 贏嗎？"
     }
   },
+  "go": {
+    "title": "How to play Go",
+    "kind": "rules",
+    "description": "How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.",
+    "status": "published",
+    "publishedAt": "2026-12-12",
+    "liveAt": 1797091200000,
+    "zhTitles": {
+      "zh-hans": "围棋规则",
+      "zh-hant": "圍棋規則"
+    }
+  },
   "gomoku": {
     "title": "Gomoku Rules",
     "kind": "rules",
@@ -411,6 +435,18 @@
     "zhTitles": {
       "zh-hans": "从真实对局中挖掘象棋题目",
       "zh-hant": "從真實對局中挖掘象棋題目"
+    }
+  },
+  "is-jungle-a-draw": {
+    "title": "Is Jungle a draw?",
+    "kind": "article",
+    "description": "People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.",
+    "status": "published",
+    "publishedAt": "2026-12-15",
+    "liveAt": 1797350400000,
+    "zhTitles": {
+      "zh-hans": "斗兽棋是和棋吗？",
+      "zh-hant": "鬥獸棋是和棋嗎？"
     }
   },
   "jieqi": {
@@ -1007,6 +1043,18 @@
     "zhTitles": {
       "zh-hans": "为皮卡鱼训练我们自己的象棋网络",
       "zh-hant": "為皮卡魚訓練我們自己的象棋網路"
+    }
+  },
+  "xiangqi-online": {
+    "title": "Play Xiangqi Online Free: Analysis, Bots and Puzzles",
+    "kind": "article",
+    "description": "Analyze any xiangqi position with Pikafish in your browser, get your games reviewed, and play people or 10 bots up to full-strength Pikafish. Free, with no ads, and no account needed to play.",
+    "status": "published",
+    "publishedAt": "2026-12-16",
+    "liveAt": 1797436800000,
+    "zhTitles": {
+      "zh-hans": "免费在线下象棋：分析、人机对弈与题目",
+      "zh-hant": "免費線上下象棋：分析、人機對弈與題目"
     }
   },
   "xiangqi-world-championship": {

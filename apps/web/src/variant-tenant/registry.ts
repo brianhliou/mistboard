@@ -13,34 +13,40 @@
  * live-room chunk).
  */
 
+import type { GameSpecId, TimeControlId } from '@mistboard/game';
+import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS } from '@mistboard/game/chinese-checkers-levels';
+import { FFQ_BANQI_DEFAULT_ENGINE_ID } from '@mistboard/game/ffq-banqi-levels';
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
-  CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS,
   CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   DUCK_XIANGQI_SPEC_ID,
-  FFQ_BANQI_DEFAULT_ENGINE_ID,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
-  type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   isPublicGameSpec,
   isRetiredGameSpec,
   JIEQI_SPEC_ID,
-  JUNGLE_CLASSICAL_POLICIES,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   legacyLiveRoomForGameSpec,
   MAHJONG_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  type TimeControlId,
-  variantDefaultTimeControl,
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
+import {
+  GO_BOT_FAMILY_NAME,
+  GO_BOT_LEVELS,
+  goBotDisplayName,
+  goBotEngineId,
+} from '@mistboard/game/go-bot-levels';
+import { JUNGLE_CLASSICAL_POLICIES } from '@mistboard/game/jungle-classical-levels';
+import { variantDefaultTimeControl } from '@mistboard/game/time-controls';
 import {
   atomicXiangqiEnabled,
   chineseCheckersEnabled,
@@ -50,6 +56,7 @@ import {
   duckXiangqiEnabled,
   ffqBanqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   gomokuEnabled,
   jieqiEnabled,
   jqeEnabled,
@@ -60,6 +67,7 @@ import {
   xiangqiMahjongEnabled,
 } from '../feature-flags.js';
 import { ffqBanqiEngineOptions, ffqBanqiOffered } from '../ffq-banqi-access.js';
+import { goOffered } from '../go-access.js';
 import { gomokuOffered } from '../gomoku-access.js';
 import type { I18nKey } from '../i18n/catalog.js';
 import { JIEQI_FIRST_GAME_ENGINE_ID, XIANGQI_FIRST_GAME_ENGINE_ID } from '../landing-bot-policy.js';
@@ -406,10 +414,12 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     landing: {
       capabilities: {
         ...XIANGQI_CAPABILITIES_BASE,
-        supportsRated: false,
+        // Rated in its own pool since 2026-12-12: PvP between signed-in
+        // accounts on the presets below; bot games stay casual.
+        supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: ffqBanqiOffered,
       acceptsDeepLink: ffqBanqiOffered,
       get modes() {
@@ -462,7 +472,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       engineOptions: [
         ...[1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
           id: `rapfi-level-${level}`,
@@ -479,14 +489,72 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Chinese checkers (#1232), unlaunched: casual rooms against the server's
+    // Go 9x9 (#1231): against the bot, or between two people by
+    // invite link, Find opponent (?play=lobby) or a named challenge, casual or
+    // rated (two signed-in people at a rated pace; a bot game never rates). A
+    // finished game reviews at /go/game/:id (go-postgame.ts). VITE_GO_ENABLED
+    // is the kill switch: with it off only admins are offered Go (go-access.ts),
+    // and the server makes the same call on the real account.
+    gameSpecId: GO_SPEC_ID,
+    roomIdPrefix: 'go_',
+    enabled: goOffered,
+    liveRoomServerGated: true,
+    gameRouteBase: '/go/game',
+    reviewRouteBase: '/go/game',
+    mountPostgame: (root, roomId) =>
+      import('../go-postgame.js').then(({ mountGoPostgame }) => mountGoPostgame(root, roomId)),
+    watch: {
+      family: 'go',
+      mountReplay: (root, roomId, options) =>
+        import('../watch-go-replay.js').then(({ mountGoWatchReplay }) =>
+          mountGoWatchReplay(root, roomId, options),
+        ),
+    },
+    pageTitleKey: 'variant.go.name',
+    loadLiveRoomClient: () =>
+      import('../live-go.js').then(({ bootstrapGoLiveRoom }) => bootstrapGoLiveRoom),
+    landing: {
+      capabilities: {
+        firstColor: 'black',
+        firstGlyph: '●',
+        firstLabel: 'Black',
+        glyphClass: 'stone',
+        secondColor: 'white',
+        secondGlyph: '○',
+        secondLabel: 'White',
+        supportsRated: true,
+        supportsTimeControl: true,
+      },
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
+      // Find opponent only with the build flag, never on the admin hint alone:
+      // the server's lobby admits Go only while MISTBOARD_GO_ENABLED is on, so
+      // an admin on a flag-off build is offered the bot and friend games only.
+      get modes(): readonly ('pvp' | 'pve' | 'lobby')[] {
+        return goEnabled() ? ['pvp', 'pve', 'lobby'] : ['pvp', 'pve'];
+      },
+      // The bot runs on the server (a worker thread beside the room).
+      engineOptions: GO_BOT_LEVELS.map((level) => ({
+        id: goBotEngineId(level),
+        name: goBotDisplayName(level),
+        familyName: GO_BOT_FAMILY_NAME,
+        kind: 'container',
+      })),
+      defaultEngineId: goBotEngineId(1),
+      offerInMenu: goOffered,
+      acceptsDeepLink: goOffered,
+    },
+  },
+  {
+    // Chinese checkers (#1232), launched 2026-12-09: rooms against the server's
     // bot, or between two people by invite link (?play=friend), Find opponent
     // (?play=lobby) or a named challenge, behind
     // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
     // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
-    // A finished game opens its review at /chinese-checkers/game/:id (no engine,
-    // no grades). Its watch replay draws /watch, the homepage viewer, the
-    // /games cards, the correspondence inbox and game embeds; the server lists
+    // A finished game opens its review at /chinese-checkers/game/:id: the stored
+    // server analysis grades each move and draws the advantage chart, and the
+    // review saves to a study. Its watch replay draws /watch, the homepage viewer,
+    // the /games cards, the correspondence inbox and game embeds (which carry the
+    // same move marks); the server lists
     // its channel only once the spec is public. The play menus offer it only
     // while the build flag is on.
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
@@ -526,14 +594,14 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Find opponent seeks and friend games (invite link or a named
       // challenge), casual or rated.
       modes: ['pve', 'pvp', 'lobby'],
       // Levels 1 to 7; level 8 is reserved for a future bot and not offered.
       engineOptions: CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map((level) => ({
         id: `chinese-checkers-level-${level}`,
-        name: `Bot Level ${level}`,
+        name: `Misty Level ${level}`,
         familyName: 'Bot',
         kind: 'container',
       })),
@@ -601,7 +669,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // Deliberate ladder: guests flagged 36% of xiangqi games at 3+2 (n=22,
       // measured 2026-09-01) while signed-in players flagged none, so the
       // preselected pace moves up two rungs. 3+2 stays on offer.
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: xiangqiEnabled,
       acceptsDeepLink: xiangqiEnabled,
       // Standard-Xiangqi public profiles, ordered strongest-first. FSF supplies
@@ -725,7 +793,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         },
       ],
       defaultEngineId: 'python-fdx-v1.1',
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: alwaysEnabled,
       acceptsDeepLink: darkXiangqiEnabled,
     },
@@ -775,7 +843,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // jieqi games at 3+2 and abandoned another 24% (n=37, 2026-09-01), for a
       // 44% rate of reaching any real result; signed-in players flagged none.
       // Hidden piece identities make every move a re-read of the board.
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: alwaysEnabled,
       acceptsDeepLink: jieqiEnabled,
       // The jieqi ladder, strongest first: jieqiEngineOptions() above.
@@ -831,7 +899,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: alwaysEnabled,
       acceptsDeepLink: alwaysEnabled,
       // Hand mirror of BANQI_PLAYABLE_ENGINES; strongest first. L7 keeps its stored id.
@@ -888,7 +956,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: jungleEnabled,
       acceptsDeepLink: jungleEnabled,
       // One classical Misty ladder, with KataGo kept as a separate opponent.
@@ -948,7 +1016,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: jungleFlipEnabled,
       acceptsDeepLink: jungleFlipEnabled,
       // Hand mirror of JUNGLE_FLIP_PLAYABLE_ENGINES; L8 requires the runtime roster.
@@ -996,7 +1064,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Retired 2026-10-11: no menu entry and no deep link; the block stays for
       // replays and for games already in progress.
       offerInMenu: hiddenFromMenu,
@@ -1053,11 +1121,10 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      // All four paces, 1+1 included (Brian, 2026-11-06: "part of the
-      // challenge"). A turn here is a move plus a duck placement, so 1+1 is
-      // very fast; 5+5 stays the preselected default
+      // Every preset, 1+1 included (decided 2026-11-06). A turn here is a move
+      // plus a duck placement, so 1+1 is very fast; 5+5 stays the preselected default
       // (VARIANT_DEFAULT_TIME_CONTROLS in @mistboard/game).
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Both gated on the SAME predicate. The conformance test checks exactly
       // this, because gating the menu and the deep link on neighbouring flags
       // has shipped twice.
@@ -1122,7 +1189,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Retired 2026-10-11 after five days unlisted: no deep link either.
       offerInMenu: hiddenFromMenu,
       acceptsDeepLink: retiredDeepLink,
@@ -1176,7 +1243,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Both on the SAME predicate (the conformance test checks the pair).
       offerInMenu: crazyhouseXiangqiEnabled,
       acceptsDeepLink: crazyhouseXiangqiEnabled,
@@ -1311,7 +1378,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // One predicate for both, as for Hong Kong mahjong.
       offerInMenu: xiangqiMahjongOffered,
       acceptsDeepLink: xiangqiMahjongOffered,
@@ -1373,7 +1440,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // One predicate for both (the conformance test checks the pair). It is
       // read per call, never at module load, because the admin answer arrives
       // with /api/auth/me after the registry is built.

@@ -289,6 +289,7 @@ test('the whole final-position card is byte-identical under a covered-deal swap'
     assert.ok(
       card &&
         card.layout !== 'gomoku' &&
+        card.layout !== 'go' &&
         card.layout !== 'match' &&
         card.layout !== 'chinese-checkers',
     );

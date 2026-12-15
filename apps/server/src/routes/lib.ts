@@ -9,7 +9,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   findTimeControl,
   isRatedTimeControl,
+  LIVE_PACE_MAX_INCREMENT_MS,
+  LIVE_PACE_MAX_INITIAL_MS,
+  LIVE_PACE_MIN_INITIAL_MS,
   type RoomTimeControl,
+  TIME_CONTROLS,
   type TimeControlId,
   type VariantId,
 } from '@mistboard/game';
@@ -18,32 +22,26 @@ import type { DeployGateCensus, DrainCreate } from './../deploy-gate.js';
 import * as persistence from './../persistence.js';
 import { isAdminDebugToken, isProductionLikeRuntime } from './../server-policy.js';
 import type { LobbyTicket, Room } from './../server-types.js';
+import type { VariantTenantRegistration } from './../variant-tenant/registry.js';
 import type { BroadcastViewerStats } from './../xiangqi-broadcast-viewers.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
-export const minRoomClockInitialMs = 10_000;
-export const maxRoomClockInitialMs = 180 * 60 * 1000;
-export const maxRoomClockIncrementMs = 60_000;
+export const minRoomClockInitialMs = LIVE_PACE_MIN_INITIAL_MS;
+export const maxRoomClockInitialMs = LIVE_PACE_MAX_INITIAL_MS;
+export const maxRoomClockIncrementMs = LIVE_PACE_MAX_INCREMENT_MS;
 
 // Playable time-control allowlist. A lobby's allowlist must accept everything
 // its variant's picker offers, or a menu-listed control 400s at join time — so
-// this is the union of every tenant's timePresetIds, and narrowing happens in
-// the picker (registry.ts timePresetIds), not here.
+// this is every preset in @mistboard/game, and narrowing happens in the picker
+// (registry.ts timePresetIds), not here. Whether a preset rates is the spec's
+// own `rated` flag, which isRatedTimeControl enforces separately.
 //
-// 10+5 is offered only by the deliberate variants (jieqi, xiangqi) but sits in
-// the shared set for that reason: it is not the lobby's job to re-derive which
-// tenant offers what. Whether it rates is the spec's `rated` flag, which
-// isRatedTimeControl enforces separately (rated since 2026-11-06).
-//
-// (An earlier comment here claimed dark chess was scoped to bullet + blitz with
-// 5+5 dropped. That has not been true since dark-chess PvE was pinned to 5+5;
-// the set has held all three ids throughout.)
-const ALLOWED_FULL_TIME_CONTROL_IDS: ReadonlySet<TimeControlId> = new Set([
-  '1m1',
-  '3m2',
-  '5m5',
-  '10m5',
-]);
+// A custom pace (two sliders) is not a preset, so every caller of this list
+// refuses it: live challenges and both fog rooms. The lobby takes one on its
+// own rule (lobbyTakesCustomPace below, #1398).
+const ALLOWED_FULL_TIME_CONTROL_IDS: ReadonlySet<TimeControlId> = new Set(
+  TIME_CONTROLS.map((tc) => tc.id),
+);
 
 // ── Context ────────────────────────────────────────────────────────────────
 export interface HttpApiContext {
@@ -302,7 +300,7 @@ export function isAllowedTimeControl(tc: RoomTimeControl): boolean {
   return spec !== null && ALLOWED_FULL_TIME_CONTROL_IDS.has(spec.id);
 }
 
-// The full three-control allowlist shared by Fog Chess and live tenant variants.
+// The full preset allowlist shared by Fog Chess and live tenant variants.
 export function isAllowedFullTimeControl(tc: RoomTimeControl): boolean {
   const spec = findTimeControl(tc.initialMs, tc.incrementMs);
   return spec !== null && ALLOWED_FULL_TIME_CONTROL_IDS.has(spec.id);
@@ -315,6 +313,20 @@ export function isAllowedFullTimeControl(tc: RoomTimeControl): boolean {
 // offer all three; an older narrower allowlist is what this used to describe.)
 export function isAllowedRatedTimeControl(tc: RoomTimeControl): boolean {
   return isRatedTimeControl(tc);
+}
+
+/**
+ * Whether this lobby takes a custom pace (#1398): Fog Chess and every tenant
+ * whose lobby offers the full preset list. A tenant with its own pace rule
+ * (Xiangqi Mahjong's table clocks, FFQ banqi's private playtest) keeps it. Read
+ * by the lobby route and by the tenant rematch (rematch-context.ts), so a rated
+ * custom game rematches rated exactly where the lobby would seek it.
+ */
+export function lobbyTakesCustomPace(
+  registration: Pick<VariantTenantRegistration, 'lobby'> | null,
+): boolean {
+  if (!registration) return true;
+  return registration.lobby?.allowsTimeControl === isAllowedFullTimeControl;
 }
 
 export function parseRoomTimeControl(value: unknown): RoomTimeControl | null {

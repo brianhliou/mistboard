@@ -62,7 +62,7 @@ const DATA = resolve(import.meta.dirname, 'data/chinese-checkers-study.json');
  *  the review page grades a finished game on exactly these scores. */
 export const ANALYSIS_NODES = 400_000;
 const analysisEngine = chineseCheckersEngines.forAnalysis();
-export const ANALYSIS_ENGINE_ID = `cc-analysis@2+${analysisEngine.id}@${analysisEngine.version}+n${ANALYSIS_NODES}`;
+export const ANALYSIS_ENGINE_ID = `cc-analysis@3+${analysisEngine.id}@${analysisEngine.version}+n${ANALYSIS_NODES}`;
 const PIECES = CHINESE_CHECKERS_DEFAULT_RULES.piecesPerSide;
 /** A filled target's distance sum (chineseCheckersDistanceToTarget). */
 const FILLED_DISTANCE = chineseCheckersDistanceToTarget(

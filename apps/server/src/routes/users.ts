@@ -3,13 +3,16 @@ import { currentAccountUser } from './../account-session.js';
 import { chineseCheckersEnabled } from '../feature-flags.js';
 import { ffqBanqiInsider } from '../ffq-banqi-access.js';
 import { parseGamePageCursor } from '../game-page-cursor.js';
+import { goAdmits } from '../go-access.js';
 import * as persistence from './../persistence.js';
 import {
   isProfileActivitySpecId,
   type ProfileActivitySpecId,
   profileListedHiddenSpecs,
 } from '../persistence-profiles.js';
+import { resolveTimeZone } from './../play-streak.js';
 import { attachProfileBoards } from './../profile-game-boards.js';
+import { attachProfileOpenings } from './../profile-game-openings.js';
 import {
   PUBLIC_RATING_TIME_CLASS,
   parseRatingVariant,
@@ -24,15 +27,19 @@ const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{1,40}$/;
 const GAMES_PAGE_MAX = 50;
 
 // A profile's game rows as both routes send them: marked when they cannot be
-// opened, and with each final position when the client asks (`boards=1`, the
-// list's board view, #509). Without the flag the payload is unchanged.
+// opened, a xiangqi row with its first moves and opening name, and each with its
+// final position when the client asks (`boards=1`, #509).
 async function profileGameRows<T extends { roomId: string; variant: string }>(
   games: readonly T[],
   parsedUrl: URL,
   listedHidden: readonly string[],
+  goAdmitted: boolean,
 ) {
   const marked = await markUnavailableGames(games, undefined, listedHidden);
-  return parsedUrl.searchParams.get('boards') === '1' ? attachProfileBoards(marked) : marked;
+  const rows = await attachProfileOpenings(marked);
+  return parsedUrl.searchParams.get('boards') === '1'
+    ? attachProfileBoards(rows, undefined, { goAdmitted })
+    : rows;
 }
 
 // Which hidden playtests this viewer's profile reads may list: FFQ banqi for
@@ -51,11 +58,22 @@ export function profileHiddenAccess(
   };
 }
 
-// The profile Games tab's casual activity filter (?variant=ffq-banqi; Chinese
-// checkers filters through its rating pool since #1232). Only narrows the list: which hidden games may be
+// The profile Games tab's casual activity filter, for a casual-only variant (none
+// today: Chinese checkers since #1232 and Fanfanqi since 2026-12-12 filter
+// through their rating pools). Only narrows the list: which hidden games may be
 // listed at all is profileListedHiddenSpecs' decision, never this parameter's.
 export function profileActivityVariantParam(value: string | null): ProfileActivitySpecId | null {
   return isProfileActivitySpecId(value) ? value : null;
+}
+
+// A calendar day (YYYY-MM-DD) for the Games list's date bounds (#1366): null
+// when absent, undefined when present but not a real day (the route's 400).
+export function parseProfileGamesDay(value: string | null): string | null | undefined {
+  if (value === null || value === '') return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  return date.toISOString().startsWith(value) ? value : undefined;
 }
 
 export async function tryHandle(
@@ -105,6 +123,7 @@ export async function tryHandle(
           profile.games,
           parsedUrl,
           profileListedHiddenSpecs(hiddenAccess.filters, isViewer),
+          goAdmits(viewer),
         ),
         isViewer,
         relation: relation ? { following: relation.following, blocked: relation.blocked } : null,
@@ -144,9 +163,34 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_result' });
       return true;
     }
+    // The counts row's other cells (#1383): rated games, and games with people
+    // or with a bot. Same rule as the result: a value that is not one is a 400.
+    const ratedParam = parsedUrl.searchParams.get('rated');
+    if (ratedParam && ratedParam !== '1') {
+      writeJson(response, 400, { error: 'invalid_rated' });
+      return true;
+    }
+    const opponentKindParam = parsedUrl.searchParams.get('with');
+    if (opponentKindParam && !persistence.isProfileGameOpponentKind(opponentKindParam)) {
+      writeJson(response, 400, { error: 'invalid_opponent_kind' });
+      return true;
+    }
     const opponent = parsedUrl.searchParams.get('vs')?.trim() ?? '';
     if (opponent && !HANDLE_PATTERN.test(opponent)) {
       writeJson(response, 400, { error: 'invalid_opponent' });
+      return true;
+    }
+    // Date bounds, inclusive, on the day the game ended in the viewer's time
+    // zone (`tz`, the browser's; UTC when absent or unknown). A malformed day
+    // or a range that ends before it starts is a 400, like the result filter.
+    const from = parseProfileGamesDay(parsedUrl.searchParams.get('from'));
+    const to = parseProfileGamesDay(parsedUrl.searchParams.get('to'));
+    if (from === undefined || to === undefined) {
+      writeJson(response, 400, { error: 'invalid_date' });
+      return true;
+    }
+    if (from && to && from > to) {
+      writeJson(response, 400, { error: 'invalid_date_range' });
       return true;
     }
     const page = await persistence.getUserGamesPage(
@@ -159,7 +203,14 @@ export async function tryHandle(
         ratingVariant,
         activityVariant: profileActivityVariantParam(parsedUrl.searchParams.get('variant')),
         result: persistence.isProfileGameResultFilter(resultParam) ? resultParam : null,
+        ratedOnly: ratedParam === '1',
+        opponentKind: persistence.isProfileGameOpponentKind(opponentKindParam)
+          ? opponentKindParam
+          : null,
         opponent: opponent || null,
+        endedOnOrAfterDay: from,
+        endedOnOrBeforeDay: to,
+        timeZone: from || to ? resolveTimeZone(parsedUrl.searchParams.get('tz')) : null,
       },
       before,
     );
@@ -178,9 +229,44 @@ export async function tryHandle(
           hiddenAccess.filters,
           viewer?.handle.toLowerCase() === handle.toLowerCase(),
         ),
+        goAdmits(viewer),
       ),
       total: page.total,
+      // With the first page: what each cell of the counts row lists, under this
+      // request's variant, opponent and date filters.
+      ...(page.gameCounts ? { gameCounts: page.gameCounts } : {}),
     });
+    return true;
+  }
+
+  // The Activity tab (#1383): what the player did, whole days at a time.
+  const activityMatch = pathname.match(/^\/api\/users\/([^/]+)\/activity$/);
+  if (activityMatch) {
+    if (!requireMethod(request, response, 'GET')) return true;
+    if (!requirePersistence(response)) return true;
+    const handle = decodeURIComponent(activityMatch[1] ?? '').trim();
+    if (!HANDLE_PATTERN.test(handle)) {
+      writeJson(response, 400, { error: 'invalid_handle' });
+      return true;
+    }
+    const before = parseProfileGamesDay(parsedUrl.searchParams.get('before'));
+    if (before === undefined) {
+      writeJson(response, 400, { error: 'invalid_before' });
+      return true;
+    }
+    const viewer = await currentAccountUser(request);
+    const hiddenAccess = profileHiddenAccess(viewer);
+    const activity = await persistence.getUserProfileActivity(handle, viewer?.id ?? null, {
+      timeZone: parsedUrl.searchParams.get('tz'),
+      before,
+      ...hiddenAccess.filters,
+    });
+    if (!activity) {
+      writeJson(response, 404, { error: 'not_found' });
+      return true;
+    }
+    // The owner's own read may hold their private games.
+    writeJson(response, 200, activity, { 'cache-control': 'private, no-store' });
     return true;
   }
 

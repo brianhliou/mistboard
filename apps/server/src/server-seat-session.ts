@@ -138,6 +138,10 @@ export function displaceOlderSeatClients(room: Room, replacement: Client): void 
     if (client.seat !== replacement.seat) continue;
     if (client.seat === 'spectator') continue;
     if (!sameSeatAuthority(client, replacement)) continue;
+    // Another tab of the same browser (same per-room client id) stays live on
+    // the seat; only another device (a different id) takes it over. Server
+    // engine ids are not browsers, so an engine reconnect still replaces.
+    if (client.id === replacement.id && !isServerEngineClient(client.id)) continue;
     client.displaced = true;
     try {
       client.socket.close(4000, 'duplicate session');

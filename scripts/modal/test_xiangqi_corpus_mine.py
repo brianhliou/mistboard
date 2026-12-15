@@ -82,6 +82,48 @@ def test_inputs_carry_only_the_shards_own_scans_and_classifications(tmp_path):
         assert ids == {int(g.split("-")[1]) for g in shard["gameIds"]}
 
 
+def test_inputs_carry_the_shards_own_verify_evidence(tmp_path):
+    # #1310: each shard uploads the verification searches its games asked for,
+    # so a re-run under a new admission rule needs no engine for them.
+    store = tmp_path / "store"
+    folder = store / m.EVIDENCE_DIR
+    folder.mkdir(parents=True)
+    row = {"v": 1, "engineId": m.ENGINE_ID, "hashMb": 64, "threads": 1,
+           "request": {"position": "position fen x", "go": "go nodes 1", "multipv": 2},
+           "result": {"lines": [], "bestmove": None, "nodes": 1, "elapsedMs": 1}}
+    rows = [{**row, "key": "k1", "gameId": "dpxq-1"}, {**row, "key": "k1", "gameId": "dpxq-2"},
+            {**row, "key": "k2", "gameId": "dpxq-2"}, {**row, "key": "k3", "gameId": "dpxq-99"},
+            {**row, "key": "k4", "gameId": "dpxq-3", "hashMb": 16},
+            {**row, "key": "k5", "gameId": "dpxq-3", "engineId": "pikafish-000000000000-c07e94a5c7cb"},
+            {**row, "key": "k6"}]
+    (folder / "part-a.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows) + '{"partial')
+    (folder / "notes.jsonl").write_text(json.dumps({**row, "key": "k7", "gameId": "dpxq-3"}) + "\n")
+    other_hash = store / "evidence" / m.ENGINE_ID / "h16-t1"
+    other_hash.mkdir(parents=True)
+    (other_hash / "part-b.jsonl").write_text(json.dumps({**row, "key": "k8", "gameId": "dpxq-3"}) + "\n")
+    classification = tmp_path / "c.jsonl"
+    classification.write_text("")
+    inputs = m.build_shard_inputs([game_line(1), game_line(2), game_line(3)], classification, store, 2)
+    by_shard = {tuple(s["gameIds"]): [json.loads(line) for line in s["evidence"].splitlines()]
+                for s in inputs["shards"]}
+    # first record per key, only this engine and hash, only the shard's own games
+    keys = sorted((r["gameId"], r["key"]) for rows in by_shard.values() for r in rows)
+    assert keys == [("dpxq-1", "k1"), ("dpxq-2", "k2")]
+    for ids, rows in by_shard.items():
+        assert all(r["gameId"] in ids for r in rows)
+    assert m.collect_evidence(tmp_path / "missing", {"dpxq-1"}) == {}
+
+
+def test_identity_covers_evidence_only_when_there_is_some():
+    # A run launched before #1310 uploads no evidence and keeps its identity.
+    assert "evidence" not in identity()["inputs"]
+    with_evidence = {"total": 2, "shards": [{"games": "a", "classification": "b", "scans": "", "evidence": "e"},
+                                            {"games": "c", "classification": "d", "scans": ""}]}
+    assert identity(inputs=with_evidence)["inputs"]["evidence"] != \
+        identity(inputs={**with_evidence, "shards": [{**with_evidence["shards"][0], "evidence": "f"},
+                                                     with_evidence["shards"][1]]})["inputs"]["evidence"]
+
+
 # ------------------------------------------------------------ manifest/resume
 
 def identity(**changes):
@@ -344,9 +386,14 @@ def test_merge_collects_new_store_parts(tmp_path):
     part = folders[1] / "store/engine-results/dpxq" / m.ENGINE_ID / m.BUDGET / "part-2026-11-29-7-s1of3.jsonl"
     part.parent.mkdir(parents=True)
     part.write_text('{"gameId":"dpxq-12"}\n')
+    evidence = folders[2] / "store" / m.EVIDENCE_DIR / "part-2026-11-29-7-s2of3.jsonl"
+    evidence.parent.mkdir(parents=True)
+    evidence.write_text('{"key":"k","gameId":"dpxq-13"}\n')
     m.merge_shards(folders, tmp_path / "out")
     assert (tmp_path / "out/store/engine-results/dpxq" / m.ENGINE_ID / m.BUDGET / part.name).read_text() == \
         '{"gameId":"dpxq-12"}\n'
+    assert (tmp_path / "out/store" / m.EVIDENCE_DIR / evidence.name).read_text() == \
+        '{"key":"k","gameId":"dpxq-13"}\n'
 
 
 # --------------------------------------------------------- container body
@@ -355,7 +402,7 @@ FAKE_MINER = r'''
 import json, sys, os
 args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
 out = args["--out"]; os.makedirs(out, exist_ok=True)
-assert args["--concurrency"] == "1" and args["--profile"] == "v2", args
+assert args["--concurrency"] == "1" and args["--profile"] == "v3", args
 root = args["--root"]
 store = os.path.join(root, "verify-cache", "x", "p")
 os.makedirs(store, exist_ok=True)
@@ -373,7 +420,8 @@ def test_container_body_retries_into_a_fresh_attempt_and_keeps_the_store(tmp_pat
     miner = tmp_path / "fake_miner.py"
     miner.write_text(FAKE_MINER)
     monkeypatch.setenv("FAKE_FAIL", "1")
-    inputs = {"shard": 3, "games": game_line(1) + "\n", "classification": "", "scans": '{"gameId":"dpxq-1"}\n'}
+    inputs = {"shard": 3, "games": game_line(1) + "\n", "classification": "", "scans": '{"gameId":"dpxq-1"}\n',
+              "evidence": '{"key":"k1","gameId":"dpxq-1"}\n'}
     base = tmp_path / "vol/shard-0003"
     kwargs = dict(base=base, inputs=inputs, total=41, rungs="1-3", budget_seconds=7200,
                   miner_cmd=[sys.executable, str(miner)], binary="pf", net="net", cwd=tmp_path)
@@ -387,6 +435,8 @@ def test_container_body_retries_into_a_fresh_attempt_and_keeps_the_store(tmp_pat
     assert all("uploaded" not in name for name in result["store"])
     uploaded = base / "root/engine-results/dpxq" / m.ENGINE_ID / m.BUDGET / "part-0000-uploaded.jsonl"
     assert uploaded.read_text() == inputs["scans"]
+    evidence = base / "root" / m.EVIDENCE_DIR / "part-0000-uploaded.jsonl"
+    assert evidence.read_text() == inputs["evidence"]
     # a finished shard returns its receipt's outputs without running again
     miner.write_text("raise SystemExit(9)")
     assert m.run_shard_body(**kwargs)["files"] == result["files"]
@@ -399,6 +449,23 @@ def test_container_body_refuses_past_its_attempts(tmp_path):
     with pytest.raises(RuntimeError, match="budget spent"):
         m.run_shard_body(base=base, inputs={"shard": 0}, total=1, rungs="1-3", budget_seconds=7200,
                          miner_cmd=["false"], binary="", net="", cwd=tmp_path)
+
+
+def test_relaunch_with_more_attempts_runs_a_reclaimed_shard(tmp_path):
+    # Shard 30 of the 12-03 re-mine was preempted three times; a relaunch with
+    # a larger --shard-seconds still refused it, because attempts count across
+    # launches. --max-attempts lets the relaunch try again, up to a ceiling.
+    base = tmp_path / "shard"
+    base.mkdir()
+    (base / "usage.json").write_text(json.dumps({"attempts": [{"seconds": 1}] * m.MAX_ATTEMPTS}))
+    kwargs = dict(base=base, inputs={"shard": 0}, total=1, rungs="1-3", budget_seconds=7200,
+                  miner_cmd=["false"], binary="", net="", cwd=tmp_path)
+    # past the attempt check it reads the shard's games, which this bare input lacks
+    with pytest.raises(KeyError, match="games"):
+        m.run_shard_body(**kwargs, max_attempts=m.MAX_ATTEMPTS + 1)
+    (base / "usage.json").write_text(json.dumps({"attempts": [{"seconds": 1}] * m.MAX_ATTEMPTS_CEILING}))
+    with pytest.raises(RuntimeError, match="budget spent"):
+        m.run_shard_body(**kwargs, max_attempts=m.MAX_ATTEMPTS_CEILING + 5)
 
 
 def test_store_is_keyed_on_the_mac_build_and_the_miner_is_told():

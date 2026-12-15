@@ -334,6 +334,35 @@ export async function loadRoomsEvents(
   return byRoom;
 }
 
+/** The first `plies` recorded moves of each room, in order, without reading the
+ *  rest of its log. A room with no moves is absent. The caller decides whether
+ *  a variant's moves may be shown at all. */
+export async function loadRoomsFirstMoves(
+  roomIds: readonly string[],
+  plies: number,
+): Promise<Map<string, unknown[]>> {
+  const byRoom = new Map<string, unknown[]>();
+  if (roomIds.length === 0) return byRoom;
+  const { rows } = await getPool().query<{ room_id: string; move: unknown }>(
+    `SELECT wanted.room_id, first_move.move
+     FROM unnest($1::text[]) AS wanted(room_id)
+     CROSS JOIN LATERAL (
+       SELECT seq, payload->'move' AS move FROM events
+       WHERE events.room_id = wanted.room_id AND payload->>'type' = 'move-played'
+       ORDER BY seq ASC
+       LIMIT $2
+     ) first_move
+     ORDER BY wanted.room_id, first_move.seq`,
+    [[...roomIds], plies],
+  );
+  for (const row of rows) {
+    const moves = byRoom.get(row.room_id);
+    if (moves) moves.push(row.move);
+    else byRoom.set(row.room_id, [row.move]);
+  }
+  return byRoom;
+}
+
 export async function appendEvent(roomId: string, seq: number, event: GameEvent): Promise<void> {
   await appendRoomEvent(roomId, seq, event);
 }

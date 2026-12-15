@@ -42,6 +42,7 @@ import { fetchCachedGameAnalysis, requestGameAnalysis } from './review/game-anal
 import { gameExportShareExtra } from './review/game-export-links.js';
 import { buildReviewMeta, reviewOutcomeLine } from './review/game-review-meta.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { studyFromGameExport } from './review/study-export.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 
@@ -187,6 +188,14 @@ async function renderPostgame(root: HTMLElement, postgame: BanqiPostgameResponse
     // reveals of this game continue there); the editor link carries only the
     // public fen (it edits what is visible).
     ...gameExportShareExtra('banqi', postgame.game.roomId),
+    // "Add to study": the server copies the dealt start and the
+    // moves, so every flip in the study turns up what it did here (#1363).
+    ...studyFromGameExport({
+      variant: BANQI_SPEC_ID,
+      game: postgame.game,
+      players: playerNames,
+      fallbackName: 'Banqi game',
+    }),
     // Server-side MistyBanqi whole-game analysis, DB-cached: an already-analysed game
     // loads straight from cache on open (a GET that never computes). Requesting a fresh
     // compute is account-gated (the server rejects anon POSTs), so a signed-out visitor

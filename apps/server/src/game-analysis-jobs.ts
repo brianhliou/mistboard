@@ -19,8 +19,9 @@
 import { randomUUID } from 'node:crypto';
 import { type AnalysisJobProgress, withAnalysisJobProgress } from './analysis-job-progress.js';
 import { captureServerEvent } from './analytics-server.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { VacuousAnalysisError } from './game-analysis-sweep.js';
-import { inFlightWork, logger } from './obs.js';
+import { inFlightWork } from './obs.js';
 
 export type AnalysisJobKind = 'analysis' | 'decisions';
 export type AnalysisJobStatus = 'pending' | 'done' | 'failed';
@@ -136,6 +137,62 @@ export function setAnalysisJobTelemetryForTests(next: Partial<AnalysisJobTelemet
   };
 }
 
+// ── Durable wait record (migration 237) ──────────────────────────────────────
+//
+// The same timing, also kept as a row in analysis_job_waits so the fair-play
+// summary can compare player waits before and after the scorer was switched
+// on. A sink set at boot when persistence is up (index.ts); none in memory-only
+// dev. Fire and forget: a failed write never touches the job.
+
+export type AnalysisJobRequester = 'player' | 'fair_play' | 'system';
+
+export type AnalysisJobWaitRow = {
+  variant: string;
+  kind: AnalysisJobKind;
+  lane: JobLane;
+  requester: AnalysisJobRequester;
+  outcome: AnalysisJobOutcome;
+  enqueuedAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date;
+  waitMs: number | null;
+  runMs: number | null;
+};
+
+export const FAIR_PLAY_SWEEP_ACCOUNT_ID = 'system:fair-play-sweep';
+
+/** Who asked, never which account: the background sweeps use system ids. */
+export function analysisJobRequester(accountId: string): AnalysisJobRequester {
+  if (accountId === FAIR_PLAY_SWEEP_ACCOUNT_ID) return 'fair_play';
+  return accountId.startsWith('system:') ? 'system' : 'player';
+}
+
+let waitSink: ((row: AnalysisJobWaitRow) => Promise<unknown>) | null = null;
+
+/** Set (or clear, with null) where finished jobs' waits are written. */
+export function setAnalysisJobWaitSink(
+  sink: ((row: AnalysisJobWaitRow) => Promise<unknown>) | null,
+): void {
+  waitSink = sink;
+}
+
+function sinkWait(row: AnalysisJobWaitRow): void {
+  if (!waitSink) return;
+  try {
+    void waitSink(row).catch((error: unknown) => {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          kind: 'analysis_job_wait_write_failed',
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    });
+  } catch {
+    // Recording never fails a job.
+  }
+}
+
 function laneQueueLength(lane: JobLane): number {
   return pendingJobs().filter((job) => laneFor(job.variant) === lane).length;
 }
@@ -233,6 +290,19 @@ export function enqueueAnalysisJob(args: {
         : null;
   if (refusal) {
     telemetry.record(args.accountId, timing('dropped', refusal, null, null));
+    const at = new Date(telemetry.now());
+    sinkWait({
+      variant: args.variant,
+      kind: args.kind,
+      lane,
+      requester: analysisJobRequester(args.accountId),
+      outcome: 'dropped',
+      enqueuedAt: at,
+      startedAt: null,
+      finishedAt: at,
+      waitMs: null,
+      runMs: null,
+    });
     return { ok: false, error: refusal };
   }
 
@@ -272,17 +342,14 @@ export function enqueueAnalysisJob(args: {
       // to 503; every other failure is opaque to the client by design.
       job.error =
         err instanceof VacuousAnalysisError ? 'analysis_engine_unavailable' : 'analysis_failed';
-      logger.error(
-        {
-          kind: 'analysis_job_failed',
-          job_id: job.id,
-          variant: job.variant,
-          room_id: job.roomId,
-          job_kind: job.kind,
-          error: err instanceof Error ? err.message : String(err),
-        },
-        'Whole-game analysis job failed',
-      );
+      reportEngineTrouble({
+        kind: 'analysis_job_failed',
+        variant: job.variant,
+        effect: 'review-failed',
+        roomId: job.roomId,
+        error: engineErrorText(err),
+        detail: { job_id: job.id, job_kind: job.kind },
+      });
     } finally {
       endWork();
       job.finishedAt = telemetry.now();
@@ -300,6 +367,18 @@ export function enqueueAnalysisJob(args: {
       } catch {
         // Recording never fails a job.
       }
+      sinkWait({
+        variant: job.variant,
+        kind: job.kind,
+        lane,
+        requester: analysisJobRequester(job.accountId),
+        outcome: job.status === 'done' ? 'ok' : 'failed',
+        enqueuedAt: new Date(job.createdAt),
+        startedAt: job.startedAt === null ? null : new Date(job.startedAt),
+        finishedAt: new Date(job.finishedAt),
+        waitMs: startedAt - job.createdAt,
+        runMs: job.finishedAt - startedAt,
+      });
       // Retain for polling, then drop. .unref() so a pending GC timer never
       // keeps the process alive (repo hard rule on speculative timers).
       setTimeout(() => jobs.delete(job.id), FINISHED_JOB_TTL_MS).unref();

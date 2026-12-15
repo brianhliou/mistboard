@@ -16,7 +16,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { clockPolicyKindFor } from '@mistboard/game';
+import { clockPolicyKindFor, lagCreditForMove } from '@mistboard/game';
 import type { WebSocket } from 'ws';
 import { currentAccountUser } from '../account-session.js';
 import { logger, wsCounters } from '../obs.js';
@@ -32,8 +32,13 @@ import {
   recordMessageTimestamp,
   seatTokenFromProtocolHeader,
 } from '../server-policy.js';
-import { isKnownClientMessageType, parseClientMessage } from '../server-ws-messages.js';
+import {
+  isKnownClientMessageType,
+  parseClientMessage,
+  socketClosedDuringJoin,
+} from '../server-ws-messages.js';
 import { rememberExcludedDevice } from '../stats-excluded-device.js';
+import { guardClientMessage, WS_INTERNAL_ERROR_FRAME } from '../ws-message-guard.js';
 import {
   appendTenantEvent,
   appendTenantSeatAssigned,
@@ -385,6 +390,14 @@ export function createTenantWsRuntime<
       }
     }
 
+    // The socket can close during the awaits above (a reload mid-join): adding
+    // it now would leave a dead client counted as a live seat until restart.
+    if (socketClosedDuringJoin(socket)) {
+      scheduleLifecycleTimers(room);
+      broadcastSnapshot(room);
+      return;
+    }
+
     const client: LiveClient = {
       debugRequested: false,
       displaced: false,
@@ -434,7 +447,12 @@ export function createTenantWsRuntime<
         socket.close(1008, 'rate limit');
         return;
       }
-      void handleMessage(ctx, room, client, raw.toString());
+      const text = raw.toString();
+      void guardClientMessage(
+        { runtime: tenant.kind, roomId: room.id, clientId: client.id, raw: text },
+        () => handleMessage(ctx, room, client, text),
+        () => sendPayload(client, WS_INTERNAL_ERROR_FRAME),
+      );
     });
 
     socket.on('close', () => {
@@ -501,7 +519,12 @@ export function createTenantWsRuntime<
         socket.close(1008, 'rate limit');
         return;
       }
-      void handleMessage(ctx, room, client, raw.toString());
+      const text = raw.toString();
+      void guardClientMessage(
+        { runtime: tenant.kind, roomId: room.id, clientId: client.id, raw: text },
+        () => handleMessage(ctx, room, client, text),
+        () => sendPayload(client, WS_INTERNAL_ERROR_FRAME),
+      );
     });
 
     socket.on('close', () => {
@@ -652,12 +675,23 @@ export function createTenantWsRuntime<
       if (rejection) sendPayload(client, rejection);
       return;
     }
+    const at = tenant.rules.moveEventAt?.(canonical, Date.now()) ?? Date.now();
+    // Lag compensation (#1411): this path only takes human moves (engine seats
+    // were refused above), so a reported round trip may be credited, capped.
+    const lagCreditMs = lagCreditForMove(
+      room.projection.clock,
+      mover,
+      at,
+      message.lagMs,
+      clockPolicyKindFor(room.projection.timeControl),
+    );
     const event: TenantRoomEvent<C, M, Spec> = {
       type: 'move-played',
-      at: tenant.rules.moveEventAt?.(canonical, Date.now()) ?? Date.now(),
+      at,
       roomId: room.id,
       color: mover,
       move: canonical,
+      ...(lagCreditMs !== undefined ? { lagCreditMs } : {}),
     };
     let seq: number;
     try {

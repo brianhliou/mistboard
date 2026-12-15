@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { connect, createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import test, { after, before } from 'node:test';
@@ -48,6 +49,24 @@ before(async () => {
 
 after(async () => {
   if (serverProcess) await stopServer(serverProcess);
+});
+
+test('a malformed frame drops its own connection and nobody else', async (t) => {
+  const clients: TestClient[] = [];
+  t.after(async () => closeClients(clients));
+  const room = uniqueRoomId('ws-malformed');
+  clients.push(await connectForHello(serverPort, `room=${room}&client=white-client-0001&reset=1`));
+
+  // A close frame with a status code reserved for local use: ws reports it as
+  // an 'error' event on the server's socket.
+  const badClose = Buffer.from([0x88, 0x82, 0, 0, 0, 0, 0x03, 0xee]);
+  await sendRawFrame(serverPort, `room=${room}&client=black-client-0001`, badClose);
+
+  assert.equal(serverProcess?.exitCode, null, 'the server is still up');
+  assert.equal(clients[0]!.socket.readyState, WebSocket.OPEN);
+  clients.push(
+    await connectForHello(serverPort, `room=${uniqueRoomId('ws-after')}&client=next-client-0001`),
+  );
 });
 
 test('delta: live PvP third client is rejected before any frame', async (t) => {
@@ -315,6 +334,92 @@ test('delta: client-chosen engine ids cannot declare an engine seat', async (t) 
 
 // ── Delta-specific assertions ────────────────────────────────────────────
 
+test('delta: a second tab of the same browser shares the seat; both stay open and both move', async (t) => {
+  const port = serverPort;
+  const clients: TestClient[] = [];
+  t.after(async () => closeClients(clients));
+
+  const room = uniqueRoomId('ws-delta-tabs');
+  const white = await connectForHello(port, `room=${room}&client=white-tabs-0001&reset=1`);
+  const token = white.messages[0]?.seatToken;
+  assert.ok(token);
+  clients.push(white);
+  const black = await connectForHello(port, `room=${room}&client=black-tabs-0001`);
+  clients.push(black);
+  await waitForMessage(
+    white.messages,
+    (message) => message.state.status.type === 'playing' && message.state.legalMoves.length > 0,
+    'initial white turn',
+  );
+
+  // Same per-room client id and seat token: another tab of the same browser.
+  let firstTabClosed: { code: number; reason: string } | null = null;
+  white.socket.once('close', (code, reason) => {
+    firstTabClosed = { code, reason: reason.toString('utf8') };
+  });
+  const secondTab = await connectForHello(port, `room=${room}&client=white-tabs-0001`, {
+    seatToken: token,
+  });
+  clients.push(secondTab);
+  assert.equal(secondTab.messages[0]?.seat, 'white');
+
+  // A move from the second tab reaches the first tab with the seat's own view.
+  const baselineFirst = white.messages.length;
+  secondTab.socket.send(JSON.stringify({ type: 'move', ...firstLegalMove(secondTab.messages[0]) }));
+  const seen = await waitForMessageAfter(
+    white,
+    baselineFirst,
+    (m) => m.type === 'event-appended' && m.event?.type === 'move-played',
+    'first tab sees the second tab move',
+  );
+  assert.equal((seen.event as Extract<GameEvent, { type: 'move-played' }>).color, 'white');
+
+  // Black replies; its move stays redacted for both white tabs.
+  const blackTurn = await waitForMessage(
+    black.messages,
+    (m) =>
+      m.state.status.type === 'playing' &&
+      m.state.status.turn === 'black' &&
+      m.state.legalMoves.length > 0,
+    'black turn',
+  );
+  const baselineSecond = secondTab.messages.length;
+  black.socket.send(JSON.stringify({ type: 'move', ...firstLegalMove(blackTurn) }));
+  for (const tab of [white, secondTab]) {
+    const appended = await waitForMessageAfter(
+      tab,
+      tab === white ? baselineFirst : baselineSecond,
+      (m) =>
+        m.type === 'event-appended' &&
+        m.state.status.type === 'playing' &&
+        m.state.status.turn === 'white',
+      'white tabs see the black reply',
+    );
+    assert.equal(appended.event, undefined, 'the opponent move stays redacted on every tab');
+  }
+
+  // The first tab can still move.
+  const whiteTurn = await waitForMessage(
+    white.messages,
+    (m) =>
+      m.state.status.type === 'playing' &&
+      m.state.status.turn === 'white' &&
+      m.state.legalMoves.length > 0,
+    'white turn on the first tab',
+  );
+  const baselineBlack = black.messages.length;
+  white.socket.send(JSON.stringify({ type: 'move', ...firstLegalMove(whiteTurn) }));
+  await waitForMessageAfter(
+    black,
+    baselineBlack,
+    (m) => m.state.status.type === 'playing' && m.state.status.turn === 'black',
+    'first tab move accepted',
+  );
+  assert.equal(firstTabClosed, null, 'the first tab was never closed');
+  assert.equal(white.socket.readyState, WebSocket.OPEN);
+  assert.equal(secondTab.socket.readyState, WebSocket.OPEN);
+});
+
 test('delta: white move yields event-appended to white (own move visible) and to black (event redacted)', async (t) => {
   const port = serverPort;
   const clients: TestClient[] = [];
@@ -566,6 +671,27 @@ test('delta: user abort pre-move-1 ends both clients in the aborted state', asyn
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────
+
+/** Open a raw connection, finish the WebSocket handshake, then send `frame`. */
+async function sendRawFrame(port: number, query: string, frame: Buffer): Promise<void> {
+  const socket = connect(port, '127.0.0.1');
+  const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
+  socket.on('error', () => {});
+  socket.write(
+    [
+      `GET /?${query} HTTP/1.1`,
+      `Host: 127.0.0.1:${port}`,
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`,
+      'Sec-WebSocket-Version: 13',
+      '\r\n',
+    ].join('\r\n'),
+  );
+  await new Promise<void>((resolve) => socket.once('data', () => resolve()));
+  socket.write(frame);
+  await closed;
+}
 
 async function startServer(): Promise<{ port: number; child: ServerProcess }> {
   const port = await openPort();

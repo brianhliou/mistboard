@@ -1,4 +1,5 @@
-import { type GameEvent, type GameSpecId, officialCorrespondenceDays } from '@mistboard/game';
+import type { GameEvent, GameSpecId } from '@mistboard/game';
+import { officialCorrespondenceDays } from '@mistboard/game/time-controls';
 import { terminationLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { tagShareUrl } from './share-link-tags.js';

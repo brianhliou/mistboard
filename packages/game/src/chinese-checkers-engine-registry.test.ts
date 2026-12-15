@@ -168,12 +168,14 @@ describe('Chinese checkers engine registry', () => {
     );
   });
 
-  it('every level runs cc-alphabeta-progress; analysis runs cc-alphabeta', () => {
+  it('every level and the analysis run cc-alphabeta-progress', () => {
     for (const level of LEVELS) {
       assert.equal(chineseCheckersEngines.forLevel(level).id, CC_ALPHABETA_PROGRESS_ENGINE_ID);
       assert.equal(chineseCheckersEngines.versionForLevel(level), 'cc-alphabeta-progress@1');
     }
-    assert.equal(chineseCheckersEngines.forAnalysis().id, CC_ALPHABETA_ENGINE_ID);
+    // The review grades the bots' moves, so it reads them with the engine that
+    // chose them: cc-alphabeta scored 32.3% against it at 200k nodes.
+    assert.equal(chineseCheckersEngines.forAnalysis().id, CC_ALPHABETA_PROGRESS_ENGINE_ID);
   });
 
   it('levels climb by search budget, and level 8 is level 7 until a trained bot takes it', () => {
@@ -334,7 +336,7 @@ describe('Chinese checkers engine registry', () => {
   });
 });
 
-describe('Chinese checkers analysis (cc-alphabeta evaluate)', () => {
+describe('Chinese checkers analysis (cc-alphabeta-progress evaluate)', () => {
   it('is deterministic for a node budget, whatever ran in between', async () => {
     for (const state of Object.values(STATES)) {
       const first = await chineseCheckersEngines.evaluate(state, { maxNodes: 20_000 });
@@ -343,7 +345,7 @@ describe('Chinese checkers analysis (cc-alphabeta evaluate)', () => {
       const second = await chineseCheckersEngines.evaluate(state, { maxNodes: 20_000 });
       assert.ok(first && second);
       assert.deepEqual(second, first);
-      assert.equal(first.engineId, CC_ALPHABETA_ENGINE_ID);
+      assert.equal(first.engineId, CC_ALPHABETA_PROGRESS_ENGINE_ID);
       assert.ok(first.nodes <= 20_000);
     }
   });
@@ -376,12 +378,17 @@ describe('Chinese checkers analysis (cc-alphabeta evaluate)', () => {
   });
 
   it('uses no level noise: its move is the noise-free level-8 search on the same budget', async () => {
-    const result = await chineseCheckersEngines.evaluate(MIDGAME, { maxNodes: 10_000 });
-    const direct = chooseChineseCheckersMove(MIDGAME, {
+    // Before the home-exit guard, a play-only rule, is on (own move 16 with
+    // the move 50 rule): from there play may swap the search's move for one
+    // that leaves the corner, and analysis keeps the search's.
+    const position = playUntil((s) => s.ply >= 20);
+    const result = await chineseCheckersEngines.evaluate(position, { maxNodes: 10_000 });
+    const direct = chooseChineseCheckersMove(position, {
       level: 8,
       seed: 12345,
       maxNodes: 10_000,
       config: { nodes: 10_000, maxDepth: 64, noise: 0, randomShare: 0 },
+      evaluation: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
     });
     assert.ok(result && direct);
     assert.equal(key(result.bestMove), key(direct.move));

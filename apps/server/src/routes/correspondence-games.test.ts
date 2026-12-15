@@ -32,6 +32,7 @@ import {
   correspondenceGamesForUser,
   correspondenceMoveNumber,
   correspondenceSeatBoard,
+  playerWonFinishedGame,
 } from './correspondence-games.js';
 
 process.env.MISTBOARD_CORRESPONDENCE_ENABLED = 'true';
@@ -446,4 +447,12 @@ test('Fog Xiangqi, opponent to move: each seat gets its own redacted view, a non
   } finally {
     darkXiangqiRooms.clear();
   }
+});
+
+// Chinese checkers (#1232): a Blue seat wins on blue-wins; it fell through to
+// the white-wins default, so every Blue win read as a loss.
+test('playerWonFinishedGame: a Chinese checkers Blue seat wins on blue-wins', () => {
+  assert.equal(playerWonFinishedGame({ playerColor: 'blue', result: 'blue-wins' }), true);
+  assert.equal(playerWonFinishedGame({ playerColor: 'blue', result: 'red-wins' }), false);
+  assert.equal(playerWonFinishedGame({ playerColor: 'red', result: 'blue-wins' }), false);
 });

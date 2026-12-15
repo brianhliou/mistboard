@@ -5,7 +5,6 @@ import {
   analyseChineseCheckersPosition,
   applyChineseCheckersMove,
   CC_ALPHABETA_CHAIN_ENGINE_ID,
-  CC_ALPHABETA_ENGINE_ID,
   CC_ALPHABETA_PROGRESS_ENGINE_ID,
   CHINESE_CHECKERS_CHAIN_EVAL,
   CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
@@ -60,7 +59,10 @@ function goldenPositions(): ChineseCheckersState[] {
  * became a parameter of the search (#1232). Any change here changes the bot.
  * Recaptured when the home-exit guard went in: it moves Blue's 16th move (ply
  * 31) of the game the positions come from, so the play rows from ply 31 on and
- * every row of plies 44, 57 and 70 moved; plies 0 to 20 are as first captured. */
+ * every row of plies 44, 57 and 70 moved; plies 0 to 20 are as first captured.
+ * Recaptured again for the last-marble charge (2026-12-09): ply 70 is the one
+ * position with at most two pieces of a side outside its target, so its 31
+ * rows moved (both the old and the new moves win in two) and the rest held. */
 function goldenRows(evaluation?: typeof CHINESE_CHECKERS_CLASSIC_EVAL): string[] {
   const rows: string[] = [];
   const extra = evaluation === undefined ? {} : { evaluation };
@@ -103,12 +105,12 @@ describe('Chinese checkers evaluation parameter (#1232)', () => {
     assert.notDeepEqual(goldenRows({ ...CHINESE_CHECKERS_CLASSIC_EVAL, ladder: 1 }), GOLDEN_ROWS);
   });
 
-  it('every level runs cc-alphabeta-progress, analysis runs cc-alphabeta, none the chain engine', () => {
+  it('every level and the analysis run cc-alphabeta-progress, none the chain engine', () => {
     for (const level of LEVELS) {
       assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.levels[level], CC_ALPHABETA_PROGRESS_ENGINE_ID);
       assert.equal(chineseCheckersEngines.versionForLevel(level), 'cc-alphabeta-progress@1');
     }
-    assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.analysis, CC_ALPHABETA_ENGINE_ID);
+    assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.analysis, CC_ALPHABETA_PROGRESS_ENGINE_ID);
     assert.deepEqual(Object.keys(CHINESE_CHECKERS_ENGINE_TABLE.levels).sort(), LEVELS.map(String));
     // Registered, so matches can name it, and played by no level.
     assert.equal(
@@ -383,35 +385,35 @@ const GOLDEN_ROWS: readonly string[] = [
   '19-8 search d4 n3000 s1',
   '22-23 search d4 n3000 s1',
   'eval 22-23 search d5 n20000 s30 22-23,18-24,23-5,35-40,29-23',
-  '41-45 race d1 n36 s-127',
-  '41-45 race d1 n36 s-127',
-  '38-45 race d1 n36 s-120',
-  '38-45 race d1 n36 s-120',
-  '41-45 race d1 n36 s-163',
-  '41-45 race d1 n36 s-163',
-  '42-40 race d1 n36 s-175',
-  '42-40 race d1 n36 s-175',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  '38-45 race d2 n502 s999998',
-  'eval 38-45 race d2 n502 s999998 38-45,35-40',
+  '39-40 race d1 n34 s-135',
+  '39-40 race d1 n34 s-135',
+  '39-40 race d1 n34 s-153',
+  '39-40 race d1 n34 s-153',
+  '35-40 race d1 n34 s-149',
+  '35-40 race d1 n34 s-149',
+  '37-44 race d1 n34 s-142',
+  '37-44 race d1 n34 s-142',
+  '35-40 race d2 n474 s999998',
+  '35-40 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '35-40 race d2 n474 s999998',
+  '35-40 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '35-40 race d2 n474 s999998',
+  '35-40 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  '37-44 race d2 n474 s999998',
+  'eval 37-44 race d2 n474 s999998 37-44,35-40',
 ];

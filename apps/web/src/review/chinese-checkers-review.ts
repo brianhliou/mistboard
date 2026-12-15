@@ -10,6 +10,7 @@ import {
   chineseCheckersPosition,
   formatChineseCheckersMove,
   isChineseCheckersSide,
+  parseChineseCheckersHole,
   parseChineseCheckersMove,
 } from '@mistboard/game';
 import '../live-chinese-checkers.css';
@@ -21,14 +22,17 @@ import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
 import { t } from '../i18n/catalog.js';
 import type { SvgBoardSquareArrow } from '../svg-board-arrow.js';
 import { seatInkFamily } from '../variant-seat-label.js';
-import { createChineseCheckersReviewBoard } from './chinese-checkers-review-board.js';
+import {
+  type ChineseCheckersBoardMarker,
+  createChineseCheckersReviewBoard,
+} from './chinese-checkers-review-board.js';
 import { makeChineseCheckersTreeAdapter } from './chinese-checkers-tree-adapter.js';
 import type { CevalLine } from './engine/ceval.js';
 import {
   bestMoveArrowWithParser,
   engineArrowsFromLinesWithParser,
 } from './engine/engine-arrows.js';
-import type { NodeShape } from './game-tree.js';
+import { chineseCheckersAdvantageSymbol, formatChineseCheckersEval } from './engine/eval-format.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -162,7 +166,7 @@ export function mountChineseCheckersReview(
     ChineseCheckersPlayerView,
     ChineseCheckersSide,
     SvgBoardSquareArrow,
-    NodeShape
+    ChineseCheckersBoardMarker
   > = {
     adapter: makeChineseCheckersTreeAdapter(rules),
     ...(analysisBoard ? { fen: chineseCheckersReviewPosition } : {}),
@@ -184,6 +188,10 @@ export function mountChineseCheckersReview(
     // move is drawn from the position a graded move was played from.
     ...(analysisBoard ? {} : { storedBest: { bestMoveArrow: chineseCheckersBestMoveArrow } }),
     hideAcpl: true,
+    // Scores in rows ("+6.1"), and glyphs on this game's own win curve: the
+    // chess scale reads nearly every line "=" (#1232).
+    formatEval: formatChineseCheckersEval,
+    advantageSymbol: chineseCheckersAdvantageSymbol,
     boardHostClassName: 'cc-live-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.chineseCheckersBoard'),
@@ -207,7 +215,19 @@ export function mountChineseCheckersReview(
       to: shape.dest ?? shape.orig,
       className: `xq-arrow--draw xq-shape--${shape.brush}`,
     }),
-    shapeToMarker: (shape) => shape,
+    shapeToMarker: (shape) => ({
+      kind: 'circle',
+      hole: parseChineseCheckersHole(shape.orig, rules),
+      className: `xq-shape--${shape.brush}`,
+    }),
+    // The badge rides the hole the marble landed in, the end of a hop chain,
+    // so it reads as a verdict on the move just played.
+    moveGlyphMarker: (move, glyph) => ({
+      kind: 'glyph',
+      hole: move.to,
+      text: glyph.text,
+      className: `xq-marker--${glyph.tone}`,
+    }),
   };
   // The review's two slots are named red and black; the second one plays Blue,
   // so every slot-painted surface (strips, move-time bars and totals) says so.

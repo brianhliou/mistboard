@@ -1,3 +1,4 @@
+import { loadArticleI18n } from '../article-i18n-runtime.js';
 import { luatCoUpArticle } from './content/luat-co-up.js';
 import { jieqiPlatformArticle } from './content/jieqi-platform.js';
 import { deriveTranslation } from './derived-translation.js';
@@ -23,6 +24,10 @@ import { buildArticlePage, renderArticleThumbnail } from '../articles.js';
 import { articles } from '../articles-data.js';
 import { coUpArticle } from './content/co-up.js';
 import { isLanguageNeutralLabel, substituteSvgText, svgTextLabels } from './svg-labels.js';
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('svg diagram labels', () => {
   it('reads and swaps text nodes by their trimmed, decoded text', () => {

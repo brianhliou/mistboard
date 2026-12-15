@@ -58,7 +58,7 @@ function decl(rules: Rule[], selector: string, prop: string, media: string | nul
 
 const px = (value: string): number => Number.parseFloat(value);
 
-const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[] = [
+const SIZED: { file: string; selector: string; prop: string }[] = [
   // Room move tables: tenant rooms, then the chess shell's cells.
   {
     file: 'src/game-shell.css',
@@ -70,7 +70,12 @@ const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[]
   // Home play panel (#573 owns the row design; these are sizes only).
   { file: 'src/landing-play-panel.css', selector: '.pp-act', prop: 'height' },
   { file: 'src/landing-play-panel.css', selector: '.pp-tab', prop: 'min-height' },
-  { file: 'src/landing-chat.css', selector: '.landing-chat-input', prop: 'min-height' },
+  // The composer's input and send button share one height, set on the composer.
+  {
+    file: 'src/landing-chat.css',
+    selector: '.landing-chat-composer',
+    prop: '--landing-chat-composer-h',
+  },
   // Broadcast.
   {
     file: 'src/review/analysis-summary.css',
@@ -105,6 +110,12 @@ const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[]
     selector: '.profile-relation-actions .landing-setup-back',
     prop: 'min-height',
   },
+  // Profile page (#1383).
+  ...['.pf-action', '.pf-range', '.pf-activity-more', '.pf-menu-item'].map((selector) => ({
+    file: 'src/profile-page.css',
+    selector,
+    prop: 'min-height' as const,
+  })),
   // Article game embeds (#620).
   {
     file: 'src/embed/embed.css',
@@ -117,6 +128,13 @@ const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[]
 describe('coarse-pointer touch floor', () => {
   it.each(SIZED)('$selector is at least 40px on touch', ({ file, selector, prop }) => {
     expect(px(decl(parse(file), selector, prop, COARSE))).toBeGreaterThanOrEqual(TAP_MIN);
+  });
+
+  it('sizes the homepage chat input from the composer height', () => {
+    const rules = parse('src/landing-chat.css');
+    expect(decl(rules, '.landing-chat-input', 'height', null)).toBe(
+      'var(--landing-chat-composer-h)',
+    );
   });
 
   it('pads the account fair-play disclosure to a 40px target', () => {
@@ -200,13 +218,6 @@ describe('coarse-pointer touch floor', () => {
   // the audit's measurement, and the transparent border makes up the rest.
   it.each([
     {
-      file: 'src/account-profile.css',
-      selector: '.profile-chart-range',
-      media: COARSE,
-      drawn: { w: 28, h: 23 },
-      marginX: 0,
-    },
-    {
       file: 'src/site-shell.css',
       selector: '.site-nav-quick-button',
       media: `${COARSE} and (max-width: 600px)`,
@@ -234,13 +245,6 @@ describe('coarse-pointer touch floor', () => {
   );
 
   it.each([
-    {
-      file: 'src/account-profile.css',
-      container: '.profile-chart-ranges',
-      selector: '.profile-chart-range',
-      media: COARSE,
-      containerMedia: null,
-    },
     {
       file: 'src/site-shell.css',
       container: '.site-nav-quick',
@@ -309,7 +313,7 @@ describe('coarse-pointer touch floor', () => {
       ),
     ).toBe('0.88rem');
     const profile = parse('src/account-profile.css');
-    expect(decl(profile, '.profile-chart-range', 'padding', null)).toBe('3px 6px');
+    expect(decl(parse('src/profile-page.css'), '.pf-range', 'height', null)).toBe('27px');
     expect(
       decl(profile, '.profile-relation-actions .landing-setup-start', 'min-height', null),
     ).toBe('32px');

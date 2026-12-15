@@ -36,6 +36,7 @@ const ALLOWED: Record<string, Reason> = {
   'engine-profile.ts': 'admin',
   'engines.ts': 'admin',
   'readouts-admin.ts': 'admin',
+  'reports-admin.ts': 'admin',
   'replay-engine-panels.ts': 'admin',
   'sound-lab.ts': 'admin',
   'titles-admin.ts': 'admin',
@@ -50,7 +51,6 @@ const ALLOWED: Record<string, Reason> = {
   'videos-data.ts': 'content', // third-party video titles
   'xiangqi-mahjong-32-rules-diagrams.ts': 'content', // rules-page tile alt text; article-i18n.coverage.test.ts
   'fanfanqi-rules-diagrams.ts': 'content', // FFQ rules-page step notes; zh rules follow the English sign-off (#808)
-  'chinese-checkers-rules-article.ts': 'content', // unlaunched rules page, English only until the English is signed off (#1232)
   // visitor-facing debt
   'variant-mini-boards.ts': '#464',
 };

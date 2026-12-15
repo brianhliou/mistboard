@@ -8,8 +8,8 @@
 // use (CONE_QUEEN_BOARD, DISCOVERY_BOARD) are exported so the
 // web file imports them back instead of keeping its own copies.
 
-import type { Color, Square } from '@mistboard/game';
-import { type Board, darkChessVariant, type GameState } from '@mistboard/game';
+import type { Board, Color, GameState, Square } from '@mistboard/game';
+import { darkChessVariant } from '@mistboard/game/variants';
 import type { PieceOnBoard } from './board-svg.js';
 import { boardToPieces, fogSquaresFromVisible } from './positions.js';
 

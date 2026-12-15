@@ -10,6 +10,7 @@ import {
   chineseCheckersHoleCenter,
   chineseCheckersInputContext,
   chineseCheckersTap,
+  GRID_INTERACTION_COLORS,
   renderChineseCheckersBoardSvg,
 } from '@mistboard/board-render';
 import {
@@ -67,11 +68,35 @@ let pveEngineId: string | null = null;
 let selection: ChineseCheckersSelection = CHINESE_CHECKERS_NO_SELECTION;
 // The position the selection was made on; any other position drops it.
 let selectionKey: string | null = null;
-// The hole a marble is being dragged from: drawn empty while the ghost is up.
+// The hole a marble is being dragged from: its marble stays there, faded, while
+// the ghost is up (Jungle's drag source), and the selection disc under it goes.
 let draggingFrom: number | null = null;
-// The move a drag just sent: its marble already stands where it was dropped,
-// so it lands there without the slide back from its origin.
-let droppedMove: { from: number; to: number } | null = null;
+// The legal destination under a dragged marble, lit like Jungle's hover target.
+let dragOverHole: number | null = null;
+// The player's own move, shown as played from the moment it is released (a
+// tap or a drop), not one network round trip later when the server echoes it
+// (270 ms and more on prod, the board frozen meanwhile). Drawn over the
+// server's view while that view is still the position it was played on, the
+// game is on and the socket is up; the echo (a new ply), a refusal, a clock
+// that fell, a dropped socket or OWN_MOVE_TIMEOUT_MS without an answer puts
+// the server's board back. `play` is what the next render plays, once: a tap
+// hops the marble along its path, a drop only clicks it down where it was
+// dropped (no slide back from its origin).
+let ownMove: {
+  key: string;
+  view: ChineseCheckersPlayerView;
+  play: 'glide' | 'land' | null;
+  timer: ReturnType<typeof setTimeout>;
+} | null = null;
+// The move this client sent, until its echo: that echo neither animates nor
+// sounds again (the release already did both).
+let sentMove: { from: number; to: number } | null = null;
+// A server that never answers a move (an out-of-step client it ignores) gets
+// its own board back after this long.
+export const OWN_MOVE_TIMEOUT_MS = 5000;
+// Follow the pointer for the drag target while a marble is in hand (`setup`).
+let startDragHover = (): void => {};
+let stopDragHover = (): void => {};
 
 const REJECTION_KEYS: Record<ChineseCheckersRejection, I18nKey> = {
   'game-over': 'live.chineseCheckersRefused',
@@ -106,6 +131,39 @@ export function playAgainEngineId(engineId: string): string {
 function viewKernel(view: ChineseCheckersPlayerView): ChineseCheckersState {
   const { perspective: _perspective, legalMoves: _legalMoves, ...room } = view;
   return chineseCheckersKernelState({ ...room, repetitions: {} });
+}
+
+/** The view after the player's own move, as the kernel plays it, for the board
+ *  only (its path and where every marble stands); null for a move it refuses. */
+function viewAfterOwnMove(
+  view: ChineseCheckersPlayerView,
+  move: ChineseCheckersMove,
+): ChineseCheckersPlayerView | null {
+  const { perspective, legalMoves: _legalMoves, ...room } = view;
+  const next = applyChineseCheckersRoomMove({ ...room, repetitions: {} }, move);
+  return next.ok ? getChineseCheckersPlayerView(next.state, perspective) : null;
+}
+
+function dropOwnMove(): void {
+  if (ownMove) clearTimeout(ownMove.timer);
+  ownMove = null;
+}
+
+/** The own move still waiting on the server, or null (dropping it) once the
+ *  server's view moved on, the game stopped or the socket went. */
+function pendingOwnMove(): typeof ownMove {
+  if (!ownMove) return null;
+  const view = core?.state.view;
+  if (
+    !view ||
+    positionKey(view) !== ownMove.key ||
+    view.status.type !== 'playing' ||
+    core?.connection() !== 'connected'
+  ) {
+    dropOwnMove();
+    return null;
+  }
+  return ownMove;
 }
 
 function positionKey(view: ChineseCheckersPlayerView): string {
@@ -334,10 +392,7 @@ function showDestinations(): boolean {
  */
 function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): void {
   if (!showDestinations()) board.querySelector('.cc-hints')?.remove();
-  if (draggingFrom !== null)
-    board
-      .querySelector(`.cc-piece[data-piece-hole="${draggingFrom}"]`)
-      ?.setAttribute('visibility', 'hidden');
+  if (draggingFrom !== null) decorateDrag(board);
   const from = selection.selected;
   if (from === null || selection.destinations.length === 0) return;
   const marble = board.querySelector(`.cc-piece[data-piece-hole="${from}"]`);
@@ -364,6 +419,64 @@ function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): voi
   hits.parentNode.insertBefore(group, hits);
 }
 
+/**
+ * The board under a drag, as Jungle's: the lifted marble stays on its hole,
+ * faded (`.cc-drag-source`, Jungle's `.jungle-drag-source`), with no selection
+ * disc under it, and each legal destination gets a hidden filled disc in the
+ * grid boards' hover-target green, which `showDragTarget` lights under the
+ * pointer. Click-select keeps its disc; only the drag drops it.
+ */
+function decorateDrag(board: HTMLElement): void {
+  const marble = board.querySelector(`.cc-piece[data-piece-hole="${draggingFrom}"]`);
+  marble?.classList.add('cc-drag-source');
+  board.querySelector('.cc-selected')?.remove();
+  const radius = marble?.getAttribute('r');
+  const hits = board.querySelector('.cc-hits');
+  if (!radius || !hits?.parentNode || selection.destinations.length === 0) return;
+  const group = document.createElementNS(SVG_NS, 'g');
+  group.setAttribute('class', 'cc-drag-targets');
+  group.setAttribute('pointer-events', 'none');
+  group.setAttribute('aria-hidden', 'true');
+  for (const hole of selection.destinations) {
+    const centre = hits.querySelector(`.cc-hit[data-hole="${hole}"]`);
+    if (!centre) continue;
+    const target = document.createElementNS(SVG_NS, 'circle');
+    target.setAttribute('class', 'cc-drag-target');
+    target.setAttribute('data-target-hole', String(hole));
+    target.setAttribute('cx', centre.getAttribute('cx') ?? '0');
+    target.setAttribute('cy', centre.getAttribute('cy') ?? '0');
+    // The marble's own size: the lit hole shows where the marble will sit.
+    target.setAttribute('r', radius);
+    target.setAttribute('fill', GRID_INTERACTION_COLORS.targetHover);
+    target.setAttribute('visibility', 'hidden');
+    group.append(target);
+  }
+  // Under the destination dots, as the grid boards draw it; the lit hole's dot
+  // goes while it is lit.
+  hits.parentNode.insertBefore(group, board.querySelector('.cc-hints') ?? hits);
+  showDragTarget(board, dragOverHole);
+}
+
+/** Lights the drag target on `hole` (null or an illegal hole: none) and hides
+ *  that hole's destination dot, as a grid board's hovered target does. */
+function showDragTarget(board: HTMLElement, hole: number | null): void {
+  dragOverHole = hole;
+  let lit: Element | null = null;
+  for (const target of board.querySelectorAll('.cc-drag-target')) {
+    const on = target.getAttribute('data-target-hole') === String(hole);
+    target.setAttribute('visibility', on ? 'visible' : 'hidden');
+    if (on) lit = target;
+  }
+  for (const dot of board.querySelectorAll('.cc-hint')) {
+    const under =
+      lit !== null &&
+      dot.getAttribute('cx') === lit.getAttribute('cx') &&
+      dot.getAttribute('cy') === lit.getAttribute('cy');
+    if (under) dot.setAttribute('visibility', 'hidden');
+    else dot.removeAttribute('visibility');
+  }
+}
+
 /** The marble on `hole` alone in its own SVG, for the drag ghost, with its
  *  size in board units (the marble and its rim). */
 function marbleGhost(board: HTMLElement, hole: number): { html: string; units: number } | null {
@@ -374,6 +487,7 @@ function marbleGhost(board: HTMLElement, hole: number): { html: string; units: n
   const copy = marble.cloneNode(false) as Element;
   copy.removeAttribute('data-piece-hole');
   copy.removeAttribute('visibility');
+  copy.classList.remove('cc-drag-source');
   copy.setAttribute('cx', String(half));
   copy.setAttribute('cy', String(half));
   // A shaded marble's fill names the board's own gradient (url(#cc-marble-…)),
@@ -406,14 +520,27 @@ const client = createTenantLiveClient<
   gameSpecId: CHINESE_CHECKERS_SPEC_ID,
   defaultRoomId: 'ccp_dev',
   boardClass: 'cc-live-board',
+  // Chinese checkers already draws its own move at the click with its own
+  // layer (#1397): a tap glides the hop chain, a drop lands without one, and
+  // the rollback replays its own timing. The shared layer would lose the drop.
+  ownMove: {
+    mode: 'server-decided',
+    reason: 'draws its own move at the click with its own layer',
+  },
   chrome: { roomMode: () => roomMode },
   onFrame: (frame) => {
     if (frame.roomMode === 'pvp' || frame.roomMode === 'pve') roomMode = frame.roomMode;
     if (typeof frame.pveEngineId === 'string') pveEngineId = frame.pveEngineId;
   },
   onServerMessage: (message) => {
-    // The referee refused a move (tenant wire.rejectionFor): say why at the hole.
+    // The referee refused a move (tenant wire.rejectionFor): the marble goes
+    // back to where the server has it, and the bubble says why at the hole.
     if (message.type !== 'move-rejected' || !core?.refs.board.isConnected) return;
+    if (ownMove || sentMove) {
+      dropOwnMove();
+      sentMove = null;
+      core.renderAll();
+    }
     if (!Number.isInteger(message.to)) return;
     showBubble(core.refs.board, message.to as number, chineseCheckersRejectionText(message.reason));
   },
@@ -434,7 +561,10 @@ const client = createTenantLiveClient<
     selection = CHINESE_CHECKERS_NO_SELECTION;
     selectionKey = null;
     draggingFrom = null;
-    droppedMove = null;
+    dragOverHole = null;
+    stopDragHover();
+    dropOwnMove();
+    sentMove = null;
     deadlineNoticeKey = null;
     clearBubble();
   },
@@ -460,13 +590,18 @@ const client = createTenantLiveClient<
   renderBoard: (refs: LiveRefs, view) => {
     refs.board.className = 'board cc-live-board';
     refs.board.setAttribute('aria-label', t('live.chineseCheckersBoard'));
-    refs.board.innerHTML = view
-      ? boardSvg(view, (core?.canActNow() ?? false) && core?.connection() === 'connected')
+    // The player's own move, released and not yet answered, stands played on
+    // the live board, which takes no input until the answer.
+    const own = view && core?.replay.isLive() ? pendingOwnMove() : null;
+    const shown = own?.view ?? view;
+    refs.board.innerHTML = shown
+      ? boardSvg(shown, !own && (core?.canActNow() ?? false) && core?.connection() === 'connected')
       : '';
-    if (view) decorateBoard(refs.board, view);
+    if (shown) decorateBoard(refs.board, shown);
   },
-  // Every move played live slides or hops along its path, the player's own as
-  // it comes back from the server and the opponent's or bot's alike. A single
+  // Every move played live slides or hops along its path, the player's own the
+  // moment it is released (not when the server echoes it) and the opponent's
+  // or bot's as it arrives. A single
   // step through the move list plays that move too (forward along its path,
   // back along it reversed onto its origin), silently, as the review page and
   // the Jungle room do; a jump of more than one move and a reconnect draw the
@@ -475,9 +610,29 @@ const client = createTenantLiveClient<
   // live move sounds, so stepping and reconnects stay silent.
   animateBoard: (liveRefs, view, takePendingAnimation) => {
     const pending = takePendingAnimation();
-    if (!view || !pending) return 0;
     const flipFor = (perspective: ChineseCheckersSide) =>
       chineseCheckersFlipFor(core?.orientation() ?? perspective);
+    // The player's own move, at its release: a tap hops it along its path from
+    // the origin, a drop lands it where it was dropped. The glide's length
+    // holds the server's echo (and a bot reply behind it) until it lands.
+    const own = ownMove?.play && core?.replay.isLive() ? pendingOwnMove() : null;
+    if (own?.play) {
+      const glide = own.play === 'glide';
+      own.play = null;
+      const path = (glide ? own.view.lastMove?.path : null) ?? null;
+      const totalMs = path
+        ? animateChineseCheckersMove(liveRefs.board, path, flipFor(own.view.perspective))
+        : 0;
+      const marble = own.view.lastMove
+        ? liveRefs.board.querySelector(`[data-piece-hole="${own.view.lastMove.to}"]`)
+        : null;
+      playChineseCheckersMoveSounds(
+        chineseCheckersMoveSoundTimesMs(path, totalMs),
+        () => marble?.isConnected ?? false,
+      );
+      return totalMs;
+    }
+    if (!view || !pending) return 0;
     if (pending.kind === 'scrub') {
       // Forward: the displayed view is the one the step's move made. Back: the
       // view stepped away from made the undone move; its marble now stands on
@@ -498,12 +653,10 @@ const client = createTenantLiveClient<
     }
     const { move, color } = pending;
     const seated = isChineseCheckersSide(core?.state.seat);
-    const dropped = droppedMove;
-    droppedMove = null;
-    if (dropped?.from === move.from && dropped.to === move.to && color === view.perspective) {
-      if (seated) playChineseCheckersMoveSounds([0], () => false);
-      return 0;
-    }
+    // The echo of the player's own move: it played and sounded at its release.
+    const sent = sentMove;
+    sentMove = null;
+    if (sent?.from === move.from && sent.to === move.to && color === view.perspective) return 0;
     // Only on the position this move made (not an older ply being viewed); a
     // seated player looking back still hears the move arrive.
     if (view.lastMove?.from !== move.from || view.lastMove.to !== move.to) {
@@ -542,6 +695,7 @@ const client = createTenantLiveClient<
         event.buttons !== 0 ||
         !ctx.canActNow() ||
         ctx.connection() !== 'connected' ||
+        pendingOwnMove() ||
         !(event.target instanceof Element)
       )
         return;
@@ -556,11 +710,42 @@ const client = createTenantLiveClient<
       ctx.refs.board.addEventListener(name, clearHover);
     // The click a finished drag leaves behind is not a tap.
     let dropped = false;
+    // Send the player's own move and show it played at once (`ownMove`): a tap
+    // hops it from its origin, a drop leaves it where it was dropped. A send
+    // the socket refuses shows nothing moved.
+    const playOwnMove = (
+      view: ChineseCheckersPlayerView,
+      move: ChineseCheckersMove,
+      play: 'glide' | 'land',
+    ) => {
+      dropOwnMove();
+      sentMove = null;
+      if (ctx.send({ type: 'move', from: move.from, to: move.to })) {
+        sentMove = { from: move.from, to: move.to };
+        const after = viewAfterOwnMove(view, move);
+        if (after) {
+          const key = positionKey(view);
+          ownMove = {
+            key,
+            view: after,
+            play,
+            timer: setTimeout(() => {
+              if (ownMove?.key !== key) return;
+              dropOwnMove();
+              sentMove = null;
+              ctx.renderAll();
+            }, OWN_MOVE_TIMEOUT_MS),
+          };
+        }
+      }
+      ctx.renderAll();
+    };
     const tap = (event: Event) => {
       if (dropped) return;
       if (!(event.target instanceof Element) || !ctx.refs.board.contains(event.target)) return;
       const view = ctx.state.view;
       if (!view || !ctx.canActNow() || ctx.connection() !== 'connected') return;
+      if (pendingOwnMove()) return;
       const id = event.target.closest('[data-hole]')?.getAttribute('data-hole');
       const hole = id === null || id === undefined ? null : Number(id);
       const kernel = viewKernel(view);
@@ -574,9 +759,7 @@ const client = createTenantLiveClient<
       selection = result.selection;
       selectionKey = positionKey(view);
       if (result.move) {
-        droppedMove = null;
-        ctx.send({ type: 'move', from: result.move.from, to: result.move.to });
-        ctx.renderAll();
+        playOwnMove(view, result.move, 'glide');
         return;
       }
       ctx.renderAll();
@@ -600,6 +783,20 @@ const client = createTenantLiveClient<
     // chooses it; any other drop puts the marble back and drops the selection.
     const playable = (view: ChineseCheckersPlayerView | null): view is ChineseCheckersPlayerView =>
       view !== null && ctx.canActNow() && ctx.connection() === 'connected';
+    // The hole under a dragged marble, read from the point (a touch drag keeps
+    // its events on the hole it started from), on the document so leaving the
+    // board puts the light out.
+    const dragHover = (event: PointerEvent) => {
+      if (draggingFrom === null) return;
+      const under = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest('.cc-hit[data-hole]')
+        ?.getAttribute('data-hole');
+      const hole = under === null || under === undefined ? null : Number(under);
+      if (hole !== dragOverHole) showDragTarget(ctx.refs.board, hole);
+    };
+    startDragHover = () => document.addEventListener('pointermove', dragHover);
+    stopDragHover = () => document.removeEventListener('pointermove', dragHover);
     installBoardDrag({
       board: ctx.refs.board,
       ghostSizePx: () => {
@@ -610,7 +807,9 @@ const client = createTenantLiveClient<
       onSquareClick: () => {},
       canDragFrom: (square) => {
         const view = ctx.state.view;
-        return playable(view) && view.board[Number(square)] === view.perspective;
+        return (
+          playable(view) && !pendingOwnMove() && view.board[Number(square)] === view.perspective
+        );
       },
       ghostHtml: (square) => marbleGhost(ctx.refs.board, Number(square))?.html ?? null,
       onDragStart: (square) => {
@@ -628,10 +827,14 @@ const client = createTenantLiveClient<
         }
         selectionKey = positionKey(view);
         draggingFrom = from;
+        dragOverHole = null;
+        startDragHover();
         ctx.renderAll();
       },
       onDrop: (_from, to) => {
         draggingFrom = null;
+        dragOverHole = null;
+        stopDragHover();
         dropped = true;
         setTimeout(() => {
           dropped = false;
@@ -647,9 +850,8 @@ const client = createTenantLiveClient<
             : undefined;
         selection = CHINESE_CHECKERS_NO_SELECTION;
         selectionKey = null;
-        droppedMove = move ? { from: move.from, to: move.to } : null;
-        if (move) ctx.send({ type: 'move', from: move.from, to: move.to });
-        ctx.renderAll();
+        if (move && view) playOwnMove(view, move, 'land');
+        else ctx.renderAll();
       },
     });
     ctx.refs.board.addEventListener('keydown', (event) => {

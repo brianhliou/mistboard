@@ -24,7 +24,14 @@ import type {
   XiangqiSquare,
 } from '@mistboard/game';
 import { type SvgBoardArrowStyle, svgBoardArrow } from './svg-board-arrow.js';
-import { type SvgBoardMarkerStyle, svgBoardCircleMarker } from './svg-board-marker.js';
+import {
+  GLYPH_OFFSET_RATIO,
+  GLYPH_RADIUS_RATIO,
+  type SvgBoardGlyphStyle,
+  type SvgBoardMarkerStyle,
+  svgBoardCircleMarker,
+  svgBoardGlyphMarker,
+} from './svg-board-marker.js';
 import './live-xiangqi.css';
 import { selectionMarkSvg } from './board-capture-target.js';
 import {
@@ -216,6 +223,8 @@ const client = createTenantLiveClient<XiangqiColor, DarkXiangqiWireView, Xiangqi
   defaultRoomId: 'dxq_dev',
   flippable: true,
   boardClass: 'xiangqi-live-board',
+  // Fog (#1397): the server decides what the move reveals.
+  ownMove: { mode: 'server-decided', reason: 'the server decides what the move reveals' },
   chrome: {
     roomMode: () => roomMode,
   },
@@ -326,6 +335,8 @@ export function renderDarkXiangqiInteractiveBoardSvg(
     selectedSquare: XiangqiSquare | null;
     draggingFrom: XiangqiSquare | null;
     showFog?: boolean;
+    /** Drawn circles and the shown move's judgment badge (review only). */
+    markers?: readonly DarkXiangqiBoardMarker[];
   },
 ): string {
   return boardSvg(view, perspective, {
@@ -333,6 +344,7 @@ export function renderDarkXiangqiInteractiveBoardSvg(
     showFog: state.showFog ?? true,
     selectedSquare: state.selectedSquare,
     draggingFrom: state.draggingFrom,
+    ...(state.markers ? { markers: state.markers } : {}),
   });
 }
 
@@ -852,10 +864,11 @@ export interface DarkXiangqiBoardArrow extends SvgBoardArrowStyle {
   to: XiangqiSquare;
 }
 
-export interface DarkXiangqiBoardMarker extends SvgBoardMarkerStyle {
-  square: XiangqiSquare;
-  kind: 'circle';
-}
+/** A drawn circle, or (on the review board) the judgment badge of the move
+ *  that landed on `square`. */
+export type DarkXiangqiBoardMarker =
+  | (SvgBoardMarkerStyle & { square: XiangqiSquare; kind: 'circle' })
+  | (SvgBoardGlyphStyle & { square: XiangqiSquare; kind: 'glyph' });
 
 function darkXiangqiArrowSvg(arrow: DarkXiangqiBoardArrow, perspective: XiangqiColor): string {
   const from = coordOf(arrow.from);
@@ -870,6 +883,14 @@ function darkXiangqiArrowSvg(arrow: DarkXiangqiBoardArrow, perspective: XiangqiC
 
 function darkXiangqiMarkerSvg(marker: DarkXiangqiBoardMarker, perspective: XiangqiColor): string {
   const { file, rank } = coordOf(marker.square);
+  if (marker.kind === 'glyph')
+    return svgBoardGlyphMarker(
+      marker,
+      intersection(file, rank, perspective),
+      CELL * GLYPH_RADIUS_RATIO,
+      CELL * GLYPH_OFFSET_RATIO,
+      { baseClassName: 'xq-marker' },
+    );
   return svgBoardCircleMarker(marker, intersection(file, rank, perspective), 30, {
     baseClassName: 'xq-marker engine-marker',
   });

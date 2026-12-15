@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { localizeAnnouncement } from './announcement-i18n.js';
 import { type AnnouncementKind, announcementSlug, announcements } from './announcements.js';
 import { localizedArticleHref } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articles } from './articles-data.js';
 import { localizedHref } from './i18n/locale.js';
 import { buildLandingAnnouncements } from './landing-announcements.js';
@@ -13,6 +14,10 @@ import {
   variantPublicSurfaceEnabled,
 } from './variant-public-surfaces.js';
 import { leaderboardVariants } from './variants.js';
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('landing announcements', () => {
   afterEach(() => {

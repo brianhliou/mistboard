@@ -52,7 +52,7 @@ test('a refused move supplies no inferred result, including after a terminal pos
   expect(resultFromFinalPosition({ ...base, iccs: `${BLACK_STALEMATE_ICCS} a0a9` })).toBe('');
 });
 
-test('an illegal article line does not prevent the next widget from mounting', () => {
+test('an illegal article line does not prevent the next widget from mounting', async () => {
   const root = document.createElement('div');
   root.append(
     renderBlock({ kind: 'xq-replay', spec: { ...base, iccs: 'h2e2 a0a9 h0g2' } }),
@@ -61,6 +61,7 @@ test('an illegal article line does not prevent the next widget from mounting', (
   document.body.append(root);
   const controllers = mountPendingWidgets(root);
   expect(controllers).toHaveLength(2);
+  await Promise.all(controllers.map((controller) => controller.ready));
   expect(root.querySelectorAll('.raw-svg-stepper-frame-xq > svg')).toHaveLength(2);
   controllers.forEach((controller) => {
     controller.destroy();

@@ -1,12 +1,13 @@
 // The Chinese checkers share card (#1232): a finished game's final position on
-// the review board's diamond, both names and the Red/Blue result. The variant is a
-// hidden playtest, so the card exists only while the flag is on: flag off, the
-// PNG route redirects without loading the game, and a PNG warmed while the flag
-// was on is not served from the cache.
+// the review board's diamond, both names and the Red/Blue result. The variant is
+// launched, so the card route follows the public spec: a warmed PNG keeps
+// serving from the cache whatever the flag. The flag stays a kill switch on the
+// board data: flag off, no card is built and a cold cache redirects.
 //
-// Planted failures: a live game of the same room has no card, and the same
-// finished game with the flag off has none, so a card route that ignores either
-// gate fails here.
+// Planted failures: a live game of the same room has no card, the same finished
+// game with the flag off builds none, and with the spec hidden as before launch
+// the warmed PNG is refused without loading the game, so a card route that
+// ignores any of those gates fails here.
 import assert from 'node:assert/strict';
 import type { ServerResponse } from 'node:http';
 import { after, before, test } from 'node:test';
@@ -14,6 +15,7 @@ import {
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_SPEC_ID,
   chineseCheckersKernelState,
+  gameSpecForId,
   getChineseCheckersLegalMoves,
 } from '@mistboard/game';
 import './chinese-checkers-registration.js';
@@ -183,34 +185,49 @@ test('chinese checkers card: a live game of the room has none (planted)', async 
   assert.equal(result.status, 302);
 });
 
-test('chinese checkers card: flag off, no card, no board data, no cached PNG', async () => {
+test('chinese checkers card: flag off, no card is built; a warmed PNG still serves', async () => {
   const roomId = 'ccp_card_flag';
   const finished = gameEvents(roomId);
   const { store, loads } = storeFor(roomId, finished);
   const warm = responseProbe();
   await serveTenantGameOgImage(roomId, warm.response, store);
-  assert.equal(warm.result.status, 200, 'planted: the flag on serves a real PNG');
-  const hit = responseProbe();
-  await serveTenantGameOgImage(roomId, hit.response, store);
-  assert.equal(hit.result.headers['x-og-cache'], 'HIT');
+  assert.equal(warm.result.status, 200, 'the flag on serves a real PNG');
+  const spec = gameSpecForId(CHINESE_CHECKERS_SPEC_ID) as { publicSurface: string };
+  const surface = spec.publicSurface;
+  assert.equal(surface, 'casual', 'launched');
   try {
     for (const flag of [undefined, 'false']) {
       if (flag === undefined) delete process.env[FLAG];
       else process.env[FLAG] = flag;
-      const before = loads.events;
-      assert.equal(await tenantGameCard(roomId, store), null);
-      const refused = responseProbe();
-      await serveTenantGameOgImage(roomId, refused.response, store);
-      assert.equal(refused.result.status, 302, 'the cached PNG is not served');
-      assert.equal(refused.result.body.length, 0);
-      assert.equal(loads.events, before, 'the event log is never loaded');
+      assert.equal(await tenantGameCard(roomId, store), null, 'no card is built');
       const registration = await import('./variant-tenant/registry.js');
       const card = registration.variantTenantForRoomId(roomId)?.card;
       assert.equal(card?.layout, 'chinese-checkers');
       if (card?.layout === 'chinese-checkers')
         assert.equal(card.finalPosition(finished, roomId), null, 'no board data');
+      // A cold room redirects.
+      const cold = responseProbe();
+      await serveTenantGameOgImage('ccp_card_cold', cold.response, storeFor('ccp_card_cold').store);
+      assert.equal(cold.result.status, 302, 'a cold card is not built');
+      // Launched: the public card route serves the PNG it already made.
+      const hit = responseProbe();
+      await serveTenantGameOgImage(roomId, hit.response, store);
+      assert.equal(hit.result.status, 200);
+      assert.equal(hit.result.headers['x-og-cache'], 'HIT');
+
+      // Planted: hidden, as before launch, the same warmed PNG is refused
+      // before the cache and the event log is never loaded.
+      spec.publicSurface = 'hidden';
+      const before = loads.events;
+      const refused = responseProbe();
+      await serveTenantGameOgImage(roomId, refused.response, store);
+      assert.equal(refused.result.status, 302, 'planted: hidden refuses the cached PNG');
+      assert.equal(refused.result.body.length, 0);
+      assert.equal(loads.events, before, 'planted: the event log is never loaded');
+      spec.publicSurface = surface;
     }
   } finally {
+    spec.publicSurface = surface;
     process.env[FLAG] = 'true';
   }
 });

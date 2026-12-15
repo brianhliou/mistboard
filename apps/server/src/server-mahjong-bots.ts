@@ -26,7 +26,7 @@ import {
   seatIndex,
   viewFor,
 } from '@mistboard/mahjong';
-import { logger } from './obs.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import type { TenantRuntimeRoom } from './variant-tenant/tenant.js';
 
@@ -127,12 +127,13 @@ export function scheduleMahjongBotMove(
         // writer had already recorded it, which is not true of a synchronous
         // throw on the way in: the first four-seat bug here showed up as a
         // table that simply stopped, with nothing in the log to say why.
-        logger.error({
+        reportEngineTrouble({
           kind: 'mahjong_bot_move_failure',
-          room_id: room.id,
-          seat: ready,
-          error: (err as Error).message,
-          at: Date.now(),
+          variant: 'mahjong',
+          effect: 'bot-stuck',
+          roomId: room.id,
+          detail: { seat: ready },
+          error: engineErrorText(err),
         });
       });
   }, BOT_THINK_MS);

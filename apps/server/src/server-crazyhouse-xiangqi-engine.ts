@@ -41,6 +41,7 @@ import {
 } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { logger } from './obs.js';
 import type { UciEval } from './uci-engine-harness.js';
 import {
@@ -111,14 +112,13 @@ export function scheduleCrazyhouseXiangqiEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playCrazyhouseXiangqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        {
-          kind: 'crazyhouse_xiangqi_engine_move_failure',
-          room_id: room.id,
-          error: (err as Error).message,
-        },
-        'Crazyhouse Xiangqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'crazyhouse_xiangqi_engine_move_failure',
+        variant: 'crazyhouse-xiangqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();

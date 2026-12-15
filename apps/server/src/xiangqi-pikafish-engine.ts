@@ -24,6 +24,7 @@ import {
   UciEnginePool,
   UciEngineSession,
   type UciEval,
+  type UciMultiPvEval,
   UciWarmSessionCache,
 } from './uci-engine-harness.js';
 import { pikafishXiangqiNetPath, pikafishXiangqiPath } from './xiangqi-pikafish-paths.js';
@@ -199,7 +200,12 @@ export function xiangqiEngineVersion(clientId: string | undefined): string | nul
   return isXiangqiEngineClientId(clientId) ? XIANGQI_ENGINE_VERSION : null;
 }
 
-export type XiangqiEngineOptions = { movetimeMs?: number; clock?: EngineClock };
+export type XiangqiEngineOptions = {
+  movetimeMs?: number;
+  clock?: EngineClock;
+  /** Low-clock mode (engine-low-clock.ts): the cheapest search, `go depth 1` under the movetime. */
+  lowClock?: boolean;
+};
 
 /**
  * Ask Pikafish for a move given the Pikafish-UCI move history since the
@@ -222,6 +228,7 @@ export async function xiangqiLiveEngineMove(
       nodes: tier.nodes,
       movetimeMs: opts.movetimeMs ?? tier.movetimeMs,
       ...(opts.clock ? { clock: opts.clock } : {}),
+      ...(opts.lowClock ? { lowClock: true } : {}),
     });
   } finally {
     release();
@@ -230,7 +237,13 @@ export async function xiangqiLiveEngineMove(
 
 export function xiangqiEngineMove(
   moves: string[],
-  opts: { nodes: number; movetimeMs: number; clock?: EngineClock; tierId?: string },
+  opts: {
+    nodes: number;
+    movetimeMs: number;
+    clock?: EngineClock;
+    tierId?: string;
+    lowClock?: boolean;
+  },
 ): Promise<UciEval> {
   const bin = pikafishXiangqiPath();
   const net = pikafishXiangqiNetPath(bin);
@@ -265,10 +278,13 @@ export function xiangqiEngineMove(
         // With a clock (MISTBOARD_BOT_TIME_RULE=native) the engine's own time
         // manager replaces the movetime; `movetimeMs` is then the told clock, so the
         // watchdog below still bounds the process.
-        goCommand: opts.clock
-          ? `go nodes ${nodes} ${uciClockWords(opts.clock)}`
-          : `go nodes ${nodes} movetime ${movetimeMs}`,
-        timeoutMs: opts.clock ? nativeWatchdogMs(opts.clock) : movetimeMs + 4000,
+        // Low-clock mode: depth 1 is the cheapest move the engine makes (~1 ms).
+        goCommand: opts.lowClock
+          ? `go depth 1 movetime ${movetimeMs}`
+          : opts.clock
+            ? `go nodes ${nodes} ${uciClockWords(opts.clock)}`
+            : `go nodes ${nodes} movetime ${movetimeMs}`,
+        timeoutMs: opts.clock && !opts.lowClock ? nativeWatchdogMs(opts.clock) : movetimeMs + 4000,
         timeoutMessage: 'pikafish-xiangqi move timed out',
       });
     },
@@ -348,15 +364,27 @@ const ANALYSIS_PV_MAX_PLIES = 32;
 // to move is already checkmated (a loss for them): 0 cannot carry the POV sign,
 // so encode it as a decisive cp instead — otherwise the winner's mating move
 // looks like it dropped to a loss.
-export function redPovSign(plyCount: number): 1 | -1 {
-  return plyCount % 2 === 0 ? 1 : -1;
+// A set-up position (a study chapter's root FEN) can hand the first move to
+// Black; then Black is to move after an EVEN number of plies, so `blackFirst`
+// shifts the parity by one.
+export function redPovSign(plyCount: number, blackFirst = false): 1 | -1 {
+  return (plyCount + (blackFirst ? 1 : 0)) % 2 === 0 ? 1 : -1;
+}
+
+/** Whether an engine FEN hands the first move to Black (side-to-move 'b'). */
+export function xiangqiFenBlackToMove(fen: string | null | undefined): boolean {
+  return fen?.trim().split(/\s+/)[1] === 'b';
 }
 
 // Preserve the server/broadcast import path; the browser sweep uses the same math.
 export { redPovScore };
 
-function redPovEval(evaluation: UciEval, plyCount: number): XiangqiPositionEval {
-  const sign = redPovSign(plyCount);
+function redPovEval(
+  evaluation: UciEval,
+  plyCount: number,
+  blackFirst = false,
+): XiangqiPositionEval {
+  const sign = redPovSign(plyCount, blackFirst);
   const pv = evaluation.pv?.length ? evaluation.pv.slice(0, ANALYSIS_PV_MAX_PLIES) : undefined;
   const score = redPovScore(evaluation.cp, evaluation.mate, sign);
   return {
@@ -368,8 +396,11 @@ function redPovEval(evaluation: UciEval, plyCount: number): XiangqiPositionEval 
   };
 }
 
-function positionCommand(moves: readonly string[]): string {
-  return moves.length > 0 ? `position startpos moves ${moves.join(' ')}` : 'position startpos';
+/** `position startpos …`, or `position fen <rootFen> …` for a set-up position.
+ *  `rootFen` is an ENGINE FEN (side-to-move 'w'/'b'; standardXiangqiEngineFen). */
+export function xiangqiPositionCommand(moves: readonly string[], rootFen?: string | null): string {
+  const base = rootFen ? `position fen ${rootFen}` : 'position startpos';
+  return moves.length > 0 ? `${base} moves ${moves.join(' ')}` : base;
 }
 
 /**
@@ -391,7 +422,7 @@ export async function evaluateXiangqiPosition(
     `setoption name EvalFile value ${net}`,
     'ucinewgame',
     'isready',
-    positionCommand(moves),
+    xiangqiPositionCommand(moves),
     `go depth ${depth}`,
   ];
   const release = await enginePool.acquire();
@@ -412,18 +443,55 @@ export async function evaluateXiangqiPosition(
  * Run `fn` with a position evaluator backed by ONE persistent Pikafish process
  * (#168): binary spawn, option setup, and the NNUE net load happen once for the
  * whole sweep, then each position is an incremental `position startpos moves …`
- * + `go nodes N` round-trip. The evaluator normalises to RED's POV (same math
+ * (or `position fen <rootFen> moves …` from a set-up position) + `go nodes N`
+ * round-trip. The evaluator normalises to RED's POV (same math
  * as evaluateXiangqiPosition). Holds one DEDICATED analysis-pool slot for the
  * duration, so a sweep never competes with live PvE moves; the session is
  * always killed on the way out.
  */
+/** One analysis search: what `UciEngineSession.multiPvPosition` does. A seam so
+ *  the command and POV logic below is testable without a process. */
+export type XiangqiAnalysisSearch = (args: {
+  positionCommand: string;
+  goCommand: string;
+  timeoutMs: number;
+  timeoutMessage: string;
+}) => Promise<UciMultiPvEval>;
+
+/**
+ * The per-position evaluator a whole-game sweep calls: `moves` (engine UCI) from
+ * the standard start, or from `rootFen` (an engine FEN) when the line starts
+ * from a set-up position. Scores come back side-to-move and are returned in
+ * RED's POV; who is to move after N plies depends on who moved first.
+ */
+export function xiangqiAnalysisEvaluator(
+  search: XiangqiAnalysisSearch,
+  opts: { nodes?: number; rootFen?: string | null } = {},
+): (moves: string[]) => Promise<XiangqiPositionEval> {
+  const nodes = Math.max(1, Math.floor(opts.nodes ?? XIANGQI_ANALYSIS_NODES));
+  const rootFen = opts.rootFen ?? null;
+  const blackFirst = xiangqiFenBlackToMove(rootFen);
+  return async (moves) => {
+    const evaluation = await search({
+      positionCommand: xiangqiPositionCommand(moves, rootFen),
+      goCommand: `go nodes ${nodes}`,
+      timeoutMs: analysisEvalTimeoutMs(nodes),
+      timeoutMessage: 'pikafish-xiangqi analysis eval timed out',
+    });
+    const base = redPovEval(evaluation, moves.length, blackFirst);
+    const runnerUp = evaluation.lines.find((line) => line.index === 2);
+    if (!runnerUp) return base;
+    const score = redPovScore(runnerUp.cp, runnerUp.mate, redPovSign(moves.length, blackFirst));
+    return { ...base, second: { move: runnerUp.move, cp: score.cp, mate: score.mate } };
+  };
+}
+
 export async function withXiangqiAnalysisSession<T>(
   fn: (evaluate: (moves: string[]) => Promise<XiangqiPositionEval>) => Promise<T>,
-  opts: { nodes?: number; multiPv?: number } = {},
+  opts: { nodes?: number; multiPv?: number; rootFen?: string | null } = {},
 ): Promise<T> {
   const bin = pikafishXiangqiPath();
   const net = pikafishXiangqiNetPath(bin);
-  const nodes = Math.max(1, Math.floor(opts.nodes ?? XIANGQI_ANALYSIS_NODES));
   const multiPv = Math.max(1, Math.floor(opts.multiPv ?? XIANGQI_ANALYSIS_MULTI_PV));
   const release = await analysisPool.acquire();
   const session = new UciEngineSession({
@@ -439,19 +507,12 @@ export async function withXiangqiAnalysisSession<T>(
   });
   try {
     await session.ready();
-    return await fn(async (moves) => {
-      const evaluation = await session.multiPvPosition({
-        positionCommand: positionCommand(moves),
-        goCommand: `go nodes ${nodes}`,
-        timeoutMs: analysisEvalTimeoutMs(nodes),
-        timeoutMessage: 'pikafish-xiangqi analysis eval timed out',
-      });
-      const base = redPovEval(evaluation, moves.length);
-      const runnerUp = evaluation.lines.find((line) => line.index === 2);
-      if (!runnerUp) return base;
-      const score = redPovScore(runnerUp.cp, runnerUp.mate, redPovSign(moves.length));
-      return { ...base, second: { move: runnerUp.move, cp: score.cp, mate: score.mate } };
-    });
+    return await fn(
+      xiangqiAnalysisEvaluator((args) => session.multiPvPosition(args), {
+        nodes: opts.nodes,
+        rootFen: opts.rootFen,
+      }),
+    );
   } finally {
     session.close();
     release();

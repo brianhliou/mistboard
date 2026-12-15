@@ -22,6 +22,8 @@ export type CevalVariant =
   | 'gomoku'
   // Chinese checkers' own alpha-beta search in a Web Worker (#1232).
   | 'chinesecheckers'
+  // Go's own Monte Carlo search (the Go bot's) in a Web Worker.
+  | 'go'
   | 'banqi'
   | 'jungleflip'
   | 'jungle'
@@ -89,10 +91,10 @@ export function uciGoCommand(req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'se
   return `go depth ${depthForEffort(req.effort)}`;
 }
 
-/** Rapfi's and Chinese checkers' synchronous worker searches use bounded
- *  node budgets, never infinite. */
+/** Rapfi's, Chinese checkers' and Go's synchronous worker searches use bounded
+ *  node or playout budgets, never infinite. */
 export function cevalSupportsInfinite(variant: CevalVariant): boolean {
-  return variant !== 'gomoku' && variant !== 'chinesecheckers';
+  return variant !== 'gomoku' && variant !== 'chinesecheckers' && variant !== 'go';
 }
 
 export interface CevalLine {
@@ -266,4 +268,31 @@ export interface CevalEngineLabel {
   /** Size of the net the browser loads, in bytes. Absent when the net is
    *  built into the engine binary. */
   readonly netBytes?: number;
+}
+
+/** How long a browser engine may take to answer `isready` (#1418). Past it the
+ *  wait rejects, so the panel shows its error text instead of "loading" for
+ *  good. Generous: the first `readyok` can follow a Hash allocation. */
+export const ENGINE_READY_TIMEOUT_MS = 30_000;
+
+/** The message an engine wait rejects with when it runs out of time. */
+export function engineTimeoutMessage(engine: string, waitingFor: string): string {
+  return `${engine}: timed out waiting for ${waitingFor}`;
+}
+
+/** `promise`, or a rejection with `message` once `ms` passes first. */
+export function withEngineTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }

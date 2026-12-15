@@ -94,6 +94,22 @@ export type GameAnalysisRouteHandler = (
   pathname: string,
 ) => Promise<boolean>;
 
+/** A server-side way to compute one finished game's analysis, for a sweep on
+ *  the idle queue (the fair-play scorer). Null when the route is off, its
+ *  engine is missing, or the game is not analysable or over the ply cap. */
+export type AnalysisSweepRunner = (
+  roomId: string,
+) => Promise<{ plies: number; run: () => Promise<unknown> } | null>;
+
+const sweepRunners = new Map<string, AnalysisSweepRunner>();
+
+/** The runner of the first handler built for a route id. A route built at
+ *  module load registers on import; one built per request must not be used
+ *  (its loader closes over that request), so callers keep an allowlist. */
+export function analysisSweepRunner(routeId: string): AnalysisSweepRunner | null {
+  return sweepRunners.get(routeId) ?? null;
+}
+
 /**
  * Build the analysis(/decisions) section handler for one variant's games route.
  * Returns true when the request was handled (matched the section's paths).
@@ -120,6 +136,24 @@ export function createGameAnalysisRoutes<Inputs, A extends object, D extends obj
   const currentUser = deps.currentUser ?? currentAccountUser;
   const enqueueLimiter = deps.enqueueLimiter ?? sharedEnqueueLimiter;
   const pathPrefix = `/api/${config.routeId}/games/`;
+  if (!sweepRunners.has(config.routeId)) {
+    sweepRunners.set(config.routeId, async (roomId) => {
+      if (!config.enabled()) return null;
+      if (config.engineBinary && !config.engineBinary.available()) return null;
+      const inputs = await config.loadInputs(roomId);
+      if (!inputs) return null;
+      const plies = config.countPlies(inputs);
+      if (plies > ANALYSIS_MAX_PLIES) return null;
+      return {
+        plies,
+        run: async () => {
+          const analysis = await config.resolveAnalysis(roomId, inputs, true);
+          if (!analysis) throw new Error('analysis_unavailable');
+          return analysis;
+        },
+      };
+    });
+  }
 
   const analysisEnvelope = (analysis: A, inputs: Inputs): Record<string, unknown> | A => {
     const extras = config.analysisExtras?.(inputs);

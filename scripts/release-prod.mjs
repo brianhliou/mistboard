@@ -33,6 +33,7 @@ import {
 import { retryHostedCi, waitForExactCi } from './lib/ci-flake-retry.mjs';
 import { ciOutcome, classifyJobs } from './lib/ci-run-verdict.mjs';
 import { describeDrainToken } from './lib/drain-token.mjs';
+import { purgeEdgeCache, resolvePurgeToken } from './lib/edge-cache-purge.mjs';
 import { formatEnginePin, readEngineHead } from './lib/engine-head.mjs';
 import { withGateLock } from './lib/gate-lock.mjs';
 import { captureGateStamp, readGateStamp, writeGateStamp } from './lib/gate-stamp.mjs';
@@ -488,6 +489,7 @@ try {
 
   if (release.deployRequired) {
     runTimed('production revision wait', prodWaitCommand(release.expectedRevision));
+    await purgeHomepageEdgeCache();
   } else {
     console.log(
       `skip: exact revision wait; production is not expected to serve ${shortRevision(
@@ -1814,6 +1816,7 @@ async function runSmoke({ deployRequired, headRevision }) {
       tag: 'three-kingdoms-banqi',
       command: npmCommand('prod:smoke:three-kingdoms-banqi', baseArgs()),
     },
+    { label: 'prod Go smoke', tag: 'go', command: npmCommand('prod:smoke:go', baseArgs()) },
     {
       label: 'prod Fanfanqi smoke',
       tag: 'ffq-banqi',
@@ -2442,6 +2445,15 @@ function submitIndexNow({ deployRequired }) {
   if (result.status !== 0) {
     console.error('warning: indexnow submission failed; re-run `npm run indexnow -- --changed`');
   }
+}
+
+// Cloudflare holds the logged-out homepage HTML at its edge (#1336), and that
+// copy names the previous build's assets until it expires. Purge it once
+// production serves the new revision, before the smokes read the page. A
+// failure is a warning naming the by-hand step; the release is already live.
+async function purgeHomepageEdgeCache() {
+  const { ok, message } = await purgeEdgeCache({ token: resolvePurgeToken() });
+  (ok ? console.log : console.error)(message);
 }
 
 // brianhliou.com's home page lists our newest articles from /feed.xml at its

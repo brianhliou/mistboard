@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 // accumulated by then. `hasOwnKey` / `deepCloneJson` in @mistboard/game are the
 // replacements.
 //
-// packages/game is scanned too: it is a dependency of this client, so its code
-// ships to the same browsers.
+// packages/game and packages/board-render are scanned too: both are dependencies
+// of this client, so their code ships to the same browsers.
 const BANNED = [
   {
     pattern: /\bObject\.hasOwn\s*\(/,
@@ -33,7 +33,11 @@ const BANNED = [
 // import.meta.url is not a file: URL under the vitest transform, so anchor on
 // the repo root instead of the module's own path.
 const REPO_ROOT = repoRoot();
-const ROOTS = [join(REPO_ROOT, 'apps/web/src'), join(REPO_ROOT, 'packages/game/src')];
+const ROOTS = [
+  join(REPO_ROOT, 'apps/web/src'),
+  join(REPO_ROOT, 'packages/game/src'),
+  join(REPO_ROOT, 'packages/board-render/src'),
+];
 
 function repoRoot(): string {
   let dir = process.cwd();

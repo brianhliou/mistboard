@@ -554,7 +554,7 @@ const C_MC2023: XiangqiReplaySpec = {
 export const xiangqiWorldChampionshipArticle: Article = {
   slug: 'xiangqi-world-championship',
   homeRow: 'deep-dives',
-  pinned: 1,
+  pinned: 2,
   kind: 'article',
   publisher: 'mistboard',
   game: 'xiangqi',

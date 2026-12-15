@@ -101,6 +101,8 @@ export type PuzzleSummary = {
     url: string;
     /** The game's board on the site, when its event is a broadcast here. */
     boardId?: string;
+    /** The year the game was played, when the archive dates it. */
+    year?: number;
     eventEn?: string;
     redEn?: string;
     blackEn?: string;
@@ -123,6 +125,10 @@ export type PuzzleDetail = PuzzleSummary & {
   // (standard xiangqi with a stored, listed source game). Never past the
   // puzzle's start: the server cuts it there.
   history?: PuzzleMove[];
+  // The full line, solver moves on even plies (#1401): sent by the detail
+  // route so the page grades a move at the click (puzzles/local-grade.ts).
+  // Absent on Storm and Streak boards, which wait for the server's verdict.
+  solution?: PuzzleMove[];
 };
 
 export type FeedbackKind = 'neutral' | 'good' | 'bad' | 'pending';
@@ -149,7 +155,8 @@ export type PuzzleSession = {
   draggingFrom: string | null;
   feedback: { kind: FeedbackKind; text: string };
   submitting: boolean;
-  // True once the server confirmed the full solution line (attempt.complete).
+  // True once the full solution line is played (attempt.complete, graded at
+  // the click or by the server).
   // Tracked on the session because winning-advantage puzzles complete mid-game:
   // their final state is still 'playing', so board status alone cannot signal
   // "solved" (and the next-puzzle CTA would never appear).
@@ -211,6 +218,12 @@ export type PuzzleSession = {
   // The scripted reply's ply while it waits under the solver's ✓: kept out of
   // the move list until it glides, so the list never shows it before the board.
   pendingReplyPly?: number | null;
+  // The attempt records still going out, chained so the server books them in
+  // the order they were played while the board runs ahead on local verdicts.
+  attemptQueue?: Promise<unknown> | null;
+  // Bumped when a server verdict replaced the local one: records queued after
+  // it were for a line that no longer stands and are not sent.
+  attemptEpoch?: number;
   // When the mated general's slash first showed, so a repaint mid-animation
   // keeps its phase; cleared when the board leaves the mate so a step back
   // onto it replays the slash.

@@ -21,6 +21,21 @@ export const VARIANT_SMOKE_CONFIGS = {
     dealtOpening: true,
     engineSeat: { prefix: 'rapfi-level-' },
   },
+  go: {
+    name: 'go',
+    label: 'Go',
+    usage: 'npm run prod:smoke:go -- [options]',
+    gameSpecId: 'go',
+    // Plays the default level (1, the in-process search on a worker thread).
+    // With MISTBOARD_GO_ENABLED off the create gets 404 go_disabled and this
+    // row reports a clean skip.
+    defaultTimeoutMs: 40_000,
+    // Black moves first in Go, so the human takes white and the bot opens on
+    // black; one stone in, the pregame abort still applies.
+    humanColor: 'white',
+    engineColor: 'black',
+    engineSeat: { prefix: 'go-bot-level-' },
+  },
   crazyhouse: {
     name: 'crazyhouse',
     label: 'Crazyhouse Xiangqi',

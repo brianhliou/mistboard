@@ -35,6 +35,41 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
+  'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
+  'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
+    '实时对局和通信对局都可以，使用单独的等级分。与已登录的棋手开局时选择计分即可。',
+  'Go has an analysis board and a board editor.': '围棋有了分析棋盘和棋盘编辑器。',
+  'Save a finished game as a study from its review, with komi and dead stones kept. Every computer level now plays KataGo, and the easier ones play like people of that strength.':
+    '在对局复盘里可以把下完的对局存为研习，贴目和死子都会保留。现在每个等级的机器人都由 KataGo 下棋，较低的等级会像相应水平的人一样下棋。',
+  'Open the Go board': '打开围棋分析棋盘',
+  'Set your own time when you look for an opponent.': '在线找对手时也可以自己设定用时。',
+  'Custom clocks now work for games against people online, rated by the length of the clock.':
+    '与在线棋手对局现在也能自定义用时，按用时长短计入相应的等级分。',
+  // ── 2026-12-11 ── 研习 / 分析棋盘 / 古典 follow the study, analysis and time-class strings.
+  'Translate the homepage chat.': '翻译首页聊天。',
+  'Signed in, you can read messages in your own language and switch back to the original.':
+    '登录后，可以用自己的语言阅读聊天消息，也可以随时切换回原文。',
+  'Open the chat': '打开聊天',
+  'Turn a finished game into a study in one click.': '一键把下完的对局变成研习。',
+  'Start a new study or add to one of yours, in six games.':
+    '可以新建研习，也可以加入自己已有的研习，支持六种棋。',
+  'Analysis boards for Fanfanqi and Three Kingdoms Banqi.': '翻翻棋和三国暗棋有了分析棋盘。',
+  'Open the Fanfanqi board': '打开翻翻棋分析棋盘',
+  'Profiles have a new look.': '个人主页换了新样子。',
+  'Set your own time.': '自己设定用时。',
+  'Choose 30 seconds to an hour for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
+    '与机器人或通过邀请链接下休闲对局时，基本用时可以从 30 秒到 1 小时任选。另外新增 30+20 用时，有单独的古典等级分。',
+  // ── Go 9x9 launch ── terms follow the rules page and the Chinese Checkers entry.
+  'Go 9x9 is open to everyone.': '9 路围棋向所有人开放。',
+  'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以与八个等级的机器人对弈，也可以和朋友对弈。双方都登录账号时，对局可以选择计分。',
+  'Play Go': '开始下围棋',
+  // ── 2026-12-09 (Chinese Checkers launch) ── 中国跳棋 / 计分 / 机器人 follow the rules page and the Gomoku entry.
+  'Chinese Checkers is open to everyone.': '中国跳棋向所有人开放。',
+  'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以与七个等级的机器人对弈，也可以和朋友对弈。双方都登录账号时，对局可以选择计分。',
+  'Play Chinese Checkers': '开始下中国跳棋',
   'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每周名局 #1：尹昇 对 张学潮。',
   "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
     '选自2026年全国象棋个人赛。第48回合是转折点：按皮卡鱼的评估，张学潮这步棋后胜率从44%降到9%。研习标出了失误，并在每一步旁边给出引擎的变化。',
@@ -226,6 +261,12 @@ const ZH_HANS: Record<string, string> = {
   'The fog bots are staying.': '迷雾机器人会留下来。',
   'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
     '12 月 8 日之后，Misty 会继续下迷雾国际象棋和迷雾象棋。现在没人下棋时它会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
+  'A guide to playing xiangqi free on Mistboard.': '在 Mistboard 免费下象棋的指南。',
+  'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.':
+    '在浏览器里用皮卡鱼分析任意局面，为你的对局复盘，和真人或 10 个机器人对弈。指南逐一介绍，下棋无需注册账号。',
+  'Is Jungle a draw? Help pick the rule.': '斗兽棋是和棋吗？来一起选规则。',
+  'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
+    '人类和我们所知最强的斗兽棋机器人 KataGo 下了 121 局，其中 19 局是和棋。文章讲述这些和棋是怎么来的，并列出四种可以采用的规则。',
   'How Meng Fanrui won the 2026 national title.': '孟繁睿如何夺得 2026 年全国象棋个人赛冠军。',
   "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
     '18 岁的孟繁睿 11 月 29 日夺得全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘不赢就要出局。文章讲述他的五轮比赛，研习收录全部 17 盘淘汰赛对局和引擎给出的变化。',
@@ -634,6 +675,40 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-13 ──
+  'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
+  'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
+    '即時對局和通信對局都可以，使用單獨的等級分。與已登入的棋手開局時選擇計分即可。',
+  'Go has an analysis board and a board editor.': '圍棋有了分析棋盤和棋盤編輯器。',
+  'Save a finished game as a study from its review, with komi and dead stones kept. Every computer level now plays KataGo, and the easier ones play like people of that strength.':
+    '在對局復盤裡可以把下完的對局存為研習，貼目和死子都會保留。現在每個等級的機器人都由 KataGo 下棋，較低的等級會像相應水平的人一樣下棋。',
+  'Open the Go board': '打開圍棋分析棋盤',
+  'Set your own time when you look for an opponent.': '在線找對手時也可以自己設定用時。',
+  'Custom clocks now work for games against people online, rated by the length of the clock.':
+    '與在線棋手對局現在也能自訂用時，按用時長短計入相應的等級分。',
+  // ── 2026-12-11 ── 研习 / 分析棋盘 / 古典 follow the study, analysis and time-class strings.
+  'Translate the homepage chat.': '翻譯首頁聊天。',
+  'Signed in, you can read messages in your own language and switch back to the original.':
+    '登入後，可以用自己的語言閱讀聊天訊息，也可以隨時切換回原文。',
+  'Open the chat': '開啟聊天',
+  'Turn a finished game into a study in one click.': '一鍵把下完的對局變成研習。',
+  'Start a new study or add to one of yours, in six games.':
+    '可以新建研習，也可以加入自己已有的研習，支援六種棋。',
+  'Analysis boards for Fanfanqi and Three Kingdoms Banqi.': '翻翻棋和三國暗棋有了分析棋盤。',
+  'Open the Fanfanqi board': '開啟翻翻棋分析棋盤',
+  'Profiles have a new look.': '個人主頁換了新樣子。',
+  'Set your own time.': '自己設定用時。',
+  'Choose 30 seconds to an hour for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
+    '與機器人或透過邀請連結下休閒對局時，基本用時可以從 30 秒到 1 小時任選。另外新增 30+20 用時，有單獨的古典等級分。',
+  // ── Go 9x9 launch ──
+  'Go 9x9 is open to everyone.': '9 路圍棋向所有人開放。',
+  'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以與八個等級的機器人對弈，也可以和朋友對弈。雙方都登入帳號時，對局可以選擇計分。',
+  'Play Go': '開始下圍棋',
+  'Chinese Checkers is open to everyone.': '中國跳棋向所有人開放。',
+  'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以與七個等級的機器人對弈，也可以和朋友對弈。雙方都登入帳號時，對局可以選擇計分。',
+  'Play Chinese Checkers': '開始下中國跳棋',
   'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每週名局 #1：尹昇 對 張學潮。',
   "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
     '選自2026年全國象棋個人賽。第48回合是轉折點：按皮卡魚的評估，張學潮這步棋後勝率從44%降到9%。研習標出了失誤，並在每一步旁邊給出引擎的變化。',
@@ -824,6 +899,12 @@ const ZH_HANT: Record<string, string> = {
   'The fog bots are staying.': '迷霧機器人會留下來。',
   'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
     '12 月 8 日之後，Misty 會繼續下迷霧西洋棋和迷霧象棋。現在沒人下棋時它會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
+  'A guide to playing xiangqi free on Mistboard.': '在 Mistboard 免費下象棋的指南。',
+  'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.':
+    '在瀏覽器裡用皮卡魚分析任意局面，為你的對局覆盤，和真人或 10 個機器人對弈。指南逐一介紹，下棋無需註冊帳號。',
+  'Is Jungle a draw? Help pick the rule.': '鬥獸棋是和棋嗎？來一起選規則。',
+  'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
+    '人類和我們所知最強的鬥獸棋機器人 KataGo 下了 121 局，其中 19 局是和棋。文章講述這些和棋是怎麼來的，並列出四種可以採用的規則。',
   'How Meng Fanrui won the 2026 national title.': '孟繁睿如何奪得 2026 年全國象棋個人賽冠軍。',
   "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
     '18 歲的孟繁睿 11 月 29 日奪得全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤不贏就要出局。文章講述他的五輪比賽，研習收錄全部 17 盤淘汰賽對局和引擎給出的變化。',

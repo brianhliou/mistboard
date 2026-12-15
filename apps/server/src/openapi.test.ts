@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { routes } from './http-api.js';
 import { buildOpenApiDocument } from './openapi.js';
+import { GAME_VARIANTS_BY_RATING_POOL } from './persistence-profiles.js';
 
 // The document is hand-written, so the one thing that can rot is the list of
 // paths. This walks every documented path, with its parameters filled in,
@@ -217,4 +218,15 @@ test('the added reads document required inputs, filter bounds and rejection code
   ]) {
     assert.ok(search?.responses['400']?.description.includes(`invalid_${code}`), code);
   }
+});
+
+test('the leaderboard variant parameter lists every rating pool the server keeps', () => {
+  const doc = buildOpenApiDocument('https://example.test') as {
+    paths: Record<string, { get?: { parameters?: { name: string; description?: string }[] } }>;
+  };
+  const description =
+    doc.paths['/api/leaderboard']?.get?.parameters?.find((p) => p.name === 'variant')
+      ?.description ?? '';
+  const listed = [...description.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]).sort();
+  assert.deepEqual(listed, Object.keys(GAME_VARIANTS_BY_RATING_POOL).sort());
 });

@@ -26,6 +26,7 @@ import {
   jungleFlipLastMoverInk,
   jungleFlipMoveLabel,
   jungleFlipMoveLabelOnBoard,
+  jungleFlipResolveCapture,
 } from '@mistboard/game';
 import './live-xiangqi.css';
 import { pieceFlipDurationMs } from './board-anim.js';
@@ -146,11 +147,57 @@ const jungleFlipWebTenant: WebVariantTenant<JungleFlipSeat> = {
   showPregameTurn: true,
 };
 
+/** The board after this seat's own move of a face-up animal, drawn at the
+ *  click (#1397). A flip is never predicted: its face is the server's to tell.
+ *  A face-up move only ever lands on an empty square or a face-up enemy, so
+ *  the mover knows the board it leaves. Whether it ends the game can turn on
+ *  the face-down tiles, so the drawn board stays in play and the server's
+ *  answer carries any finish. */
+function viewAfterOwnJungleFlipMove(
+  view: JungleFlipWireView,
+  payload: unknown,
+): JungleFlipWireView | null {
+  const sent = payload as { from?: unknown; to?: unknown } | null;
+  const move = view.legalMoves.find((legal) => legal.from === sent?.from && legal.to === sent?.to);
+  if (!move || move.from === move.to || view.status.type !== 'playing') return null;
+  const moved = view.board[move.from];
+  const target = view.board[move.to];
+  if (!moved || moved.faceDown || target?.faceDown) return null;
+  const board = { ...view.board };
+  let captured = view.captured;
+  delete board[move.from];
+  if (!target) {
+    board[move.to] = moved;
+  } else {
+    const outcome = jungleFlipResolveCapture(moved.role, target.role);
+    if (outcome === 'blocked') return null;
+    captured = [...captured, { owner: target.color, role: target.role }];
+    if (outcome === 'trade') {
+      captured = [...captured, { owner: moved.color, role: moved.role }];
+      delete board[move.to];
+    } else {
+      board[move.to] = moved;
+    }
+  }
+  const ply = view.ply + 1;
+  return {
+    ...view,
+    board,
+    captured,
+    legalMoves: [],
+    ply,
+    moveNumber: Math.floor(ply / 2) + 1,
+    status: { type: 'playing', turn: ply % 2 === 0 ? 'red' : 'black' },
+    lastMove: move,
+  };
+}
+
 const client = createTenantLiveClient<JungleFlipSeat, JungleFlipWireView, JungleFlipMove>({
   tenant: jungleFlipWebTenant,
   gameSpecId: 'jungle-flip',
   defaultRoomId: 'jgf_dev',
   boardClass: 'jungle-flip-live-board',
+  ownMove: { mode: 'instant', predict: viewAfterOwnJungleFlipMove },
   chrome: {
     roomMode: () => roomMode,
   },
@@ -362,7 +409,8 @@ function installJungleFlipBoardInteraction(liveRefs: LiveRefs): void {
     board: liveRefs.board,
     gameId: () => annotationOwner(core?.state.view),
     repaint: () => {
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
   });
   installBoardDrag({
@@ -375,8 +423,8 @@ function installJungleFlipBoardInteraction(liveRefs: LiveRefs): void {
     onSquareClick: (square) => {
       const view = core?.state.view;
       if (!view) return;
-      handleSquareClick(view, square as JungleFlipSquare);
-      renderBoard(liveRefs, view);
+      if (handleSquareClick(view, square as JungleFlipSquare)) core?.renderAll();
+      else renderBoard(liveRefs, core?.displayedView() ?? view);
     },
     canDragFrom: (square) => canDragFlipPiece(square as JungleFlipSquare),
     ghostHtml: (square) => {
@@ -386,7 +434,8 @@ function installJungleFlipBoardInteraction(liveRefs: LiveRefs): void {
     onDragStart: (from) => {
       selectedSquare = from as JungleFlipSquare;
       draggingFrom = from as JungleFlipSquare;
-      if (core?.state.view) renderBoard(liveRefs, core.state.view);
+      const view = core?.displayedView();
+      if (view) renderBoard(liveRefs, view);
     },
     onDrop: (from, to) =>
       dropFlipPiece(liveRefs, from as JungleFlipSquare, to as JungleFlipSquare | null),
@@ -396,7 +445,7 @@ function installJungleFlipBoardInteraction(liveRefs: LiveRefs): void {
 // Only a revealed own animal can be lifted (face-down tiles are clicked to flip, not
 // dragged). It snaps back if dropped somewhere it cannot move.
 function canDragFlipPiece(square: JungleFlipSquare): boolean {
-  if (!core?.replay.isLive() || core.connection() !== 'connected') return false;
+  if (!core?.canActNow() || core.connection() !== 'connected') return false;
   const seat = core.state.seat;
   const view = core.state.view;
   if (!view || !isJungleFlipSeat(seat)) return false;
@@ -417,22 +466,29 @@ function dropFlipPiece(
     to && view
       ? view.legalMoves.find((m) => m.from === from && m.to === to && m.to !== m.from)
       : undefined;
-  if (move && view) {
-    selectedSquare = null;
-    core?.send({ type: 'move', from: move.from, to: move.to });
+  selectedSquare = null;
+  if (
+    move &&
+    view &&
+    core?.canActNow() &&
+    core.send({ type: 'move', from: move.from, to: move.to })
+  ) {
     playSound(soundForOwnJungleFlipMove(view, move));
-  } else {
-    selectedSquare = null;
+    core.renderAll();
+    return;
   }
-  if (core?.state.view) renderBoard(liveRefs, core.state.view);
+  const shown = core?.displayedView();
+  if (shown) renderBoard(liveRefs, shown);
 }
 
-function handleSquareClick(view: JungleFlipWireView, square: JungleFlipSquare): void {
-  if (!core?.replay.isLive() || core.connection() !== 'connected') return;
+/** True when the click sent a board move (which the board then draws played). */
+function handleSquareClick(view: JungleFlipWireView, square: JungleFlipSquare): boolean {
+  // canActNow is false while this seat's own move waits on the server (#1397).
+  if (!core?.canActNow() || core.connection() !== 'connected') return false;
   const seat = core.state.seat;
   if (!isJungleFlipSeat(seat) || view.status.type !== 'playing' || view.status.turn !== seat) {
     selectedSquare = null;
-    return;
+    return false;
   }
   const entry = view.board[square];
   // Flip a face-down tile (the self-move from === to).
@@ -440,13 +496,13 @@ function handleSquareClick(view: JungleFlipWireView, square: JungleFlipSquare): 
     selectedSquare = null;
     core.send({ type: 'move', from: square, to: square });
     playSound('flip');
-    return;
+    return false;
   }
   const ink = jungleFlipSeatInk(seat, view);
   // Select your own revealed animal.
   if (entry && !entry.faceDown && ink && entry.color === ink) {
     selectedSquare = square;
-    return;
+    return false;
   }
   // Move/capture to a legal target of the selected piece.
   if (selectedSquare) {
@@ -455,12 +511,13 @@ function handleSquareClick(view: JungleFlipWireView, square: JungleFlipSquare): 
     );
     if (move) {
       selectedSquare = null;
-      core.send({ type: 'move', from: move.from, to: move.to });
+      if (!core.send({ type: 'move', from: move.from, to: move.to })) return false;
       playSound(soundForOwnJungleFlipMove(view, move));
-      return;
+      return true;
     }
   }
   selectedSquare = null;
+  return false;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

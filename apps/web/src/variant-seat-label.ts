@@ -1,4 +1,5 @@
-import { type GameSpecId, maybeGameSpecForId } from '@mistboard/game';
+import type { GameSpecId } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import { t } from './i18n/catalog.js';
 
 // Display word for a seat color. The Jungle family (Jungle Chess + Flip Jungle)
@@ -12,6 +13,8 @@ export function seatColorWord(variant: string | null | undefined, color: string)
   if (color === 'red') return t('setup.red');
   if (color === 'white') return t('setup.white');
   if (color === 'black') return brandsBlackAsBlue(variant) ? t('setup.blue') : t('setup.black');
+  // Chinese checkers' second seat is 'blue' by name (#1232), not a rebranded black.
+  if (color === 'blue') return t('setup.blue');
   return color.charAt(0).toUpperCase() + color.slice(1);
 }
 
@@ -57,6 +60,7 @@ export function seatInkFamily(variant: string | null | undefined): string | null
 export type SeatNaming = 'seat-word' | 'player';
 export const SEAT_NAMING: Readonly<Record<GameSpecId, SeatNaming>> = {
   gomoku: 'seat-word',
+  go: 'seat-word',
   banqi: 'seat-word',
   // Fixed Red/Black seats; its first flip never binds a player's ink.
   'ffq-banqi': 'seat-word',

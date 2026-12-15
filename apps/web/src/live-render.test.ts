@@ -69,6 +69,7 @@ const initialBoard: Board = {
 };
 
 afterEach(() => {
+  liveState.connectionState = 'connected';
   liveState.seat = 'spectator';
   liveState.state = null;
   liveState.pairing = null;
@@ -130,6 +131,31 @@ describe('chess viewer outcome analytics', () => {
       expect(calls, name).toHaveLength(1);
       expect(calls[0][1], name).toMatchObject({ pairing: 'friend-link' });
     }
+    root.remove();
+  });
+});
+
+describe('a seat another device took (chess stack)', () => {
+  it('says so and Play here takes the seat back', () => {
+    setPostHogInstance({ capture: vi.fn(), identify: vi.fn(), reset: vi.fn() });
+    const root = document.createElement('div');
+    document.body.append(root);
+    const reclaimSeat = vi.fn();
+    liveState.gameSpecId = 'dark-chess';
+    liveState.seat = 'white';
+    liveState.events = [];
+    liveState.state = makeView({ id: 'displaced-room-game' });
+    liveState.connectionState = 'displaced';
+    initRender(root, { sendSocket: () => true, reconnectNow: () => {}, reclaimSeat });
+    render();
+    expect(root.textContent).toContain('This game is open on another device.');
+    const playHere = root.querySelector<HTMLButtonElement>('button[data-play-here]');
+    expect(playHere?.textContent).toBe('Play here');
+    playHere?.click();
+    expect(reclaimSeat).toHaveBeenCalledTimes(1);
+    liveState.connectionState = 'connected';
+    render();
+    expect(root.querySelector('button[data-play-here]')).toBeNull();
     root.remove();
   });
 });

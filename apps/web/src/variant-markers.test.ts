@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, isPublicGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
+import { chineseCheckersEnabled, goEnabled } from './feature-flags.js';
+import { FLAIR_KEYS } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import {
   FINAL_VARIANT_MARKERS,
@@ -12,7 +14,13 @@ import {
   variantMarkerPath,
 } from './variant-markers.js';
 import { VARIANT_MINIS, type VariantMiniId } from './variant-mini-boards.js';
-import { VARIANT_MINI_BY_GAME_SPEC, VARIANTS, variantMiniIdForGameSpec } from './variants.js';
+import {
+  leaderboardVariants,
+  profileRatingVariants,
+  VARIANT_MINI_BY_GAME_SPEC,
+  VARIANTS,
+  variantMiniIdForGameSpec,
+} from './variants.js';
 import { WATCH_CHANNEL_MINI_IDS } from './watch-channel-markers.js';
 
 // Variant markers fail closed: no fallback picture exists, so a variant with no
@@ -32,7 +40,26 @@ const SMALL_MARKER_PX = 128;
 const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
-  it('gives Chinese checkers its own marker; its rated row stays off every public surface', () => {
+  // Go 9x9 (#1231) is launched, so the rating grids list it while
+  // VITE_GO_ENABLED is on; the flag stays the kill switch.
+  it('gives Go its marker; its rated row follows the launch and its flag', () => {
+    const id = 'go';
+    expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
+    expect(isVariantMarkerId(id)).toBe(true);
+    expect(renderVariantMarker(id)).toContain("url('/variant-markers/final/128/go.png')");
+    expect(renderVariantMarker(id, { size: 100 })).toContain(
+      "url('/variant-markers/final/go.png')",
+    );
+    expect(isPublicGameSpec(id)).toBe(true);
+    const open = goEnabled();
+    const row = VARIANTS.find((variant) => variant.gameSpecId === id);
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: open, onProfile: open });
+    expect(leaderboardVariants.some((variant) => variant.gameSpecId === id)).toBe(open);
+    expect(profileRatingVariants.some((variant) => variant.gameSpecId === id)).toBe(open);
+    expect(FLAIR_KEYS).toContain(`variant-${id}`);
+  });
+
+  it('gives Chinese checkers its own marker; its rated row follows the launch and its flag', () => {
     const id = 'chinese-checkers';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(variantMiniIdForGameSpec(id)).toBe(id);
@@ -40,19 +67,21 @@ describe('variant markers', () => {
     expect(renderVariantMarker(id)).toContain(
       "url('/variant-markers/final/128/chinese-checkers.png')",
     );
-    // A rated variant row since #1232, shown nowhere while the spec is hidden.
+    // A rated variant row since #1232. Launched, so the grids list it while
+    // VITE_CHINESE_CHECKERS_ENABLED is on; the flag stays the kill switch.
+    expect(isPublicGameSpec(id)).toBe(true);
     const row = VARIANTS.find((variant) => variant.gameSpecId === id);
-    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
-    expect(isPublicGameSpec(id)).toBe(false);
+    const open = chineseCheckersEnabled();
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: open, onProfile: open });
   });
 
-  it('gives FFQ its own marker without a public variant row', () => {
+  it('gives FFQ its own marker, shared with its rated variant row', () => {
     const id = 'ffq-banqi';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(variantMiniIdForGameSpec(id)).toBe(id);
     expect(isVariantMarkerId(id)).toBe(true);
     expect(renderVariantMarker(id)).toContain("url('/variant-markers/final/128/ffq-banqi.png')");
-    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(VARIANTS.find((variant) => variant.gameSpecId === id)?.miniId).toBe(id);
   });
 
   it('shares the Gomoku marker with TV with its public rating definition', () => {

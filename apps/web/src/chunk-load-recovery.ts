@@ -4,6 +4,10 @@
 // the attempt per entry bundle in sessionStorage so a genuinely missing asset
 // cannot reload-loop, while a later deployment can still recover.
 const CHUNK_RELOAD_FLAG = 'mistboard.chunkReloadAttempted';
+// What the reloading page knew, read back by the page the reload lands on
+// (takeChunkReloadReport): an event sent just before location.reload() is
+// usually lost with the page, and analytics may not even have loaded yet.
+const CHUNK_RELOAD_REPORT = 'mistboard.chunkReloadReport';
 let reloadStorageBlocked = false;
 
 export function isChunkLoadError(err: unknown): boolean {
@@ -157,6 +161,7 @@ export function chunkReloadPending(): boolean {
 export function reloadForChunkLoadError(err: unknown): boolean {
   if (!shouldReloadForChunkLoadError(err)) return false;
   reloadPending = true;
+  noteChunkReload('mount', err);
   location.reload();
   return true;
 }
@@ -183,11 +188,74 @@ export function installGlobalChunkLoadRecovery(
     if (!markChunkReloadAttempt()) return;
     reloadPending = true;
     event.preventDefault();
+    noteChunkReload('preload_error', (event as Event & { payload?: unknown }).payload);
     reload();
   };
   window.addEventListener('vite:preloadError', onPreloadError);
   return () => {
     window.removeEventListener('vite:preloadError', onPreloadError);
     reloadPending = false;
+  };
+}
+
+type ChunkReloadNote = {
+  trigger: 'mount' | 'preload_error';
+  assetPath: string | null;
+  documentAgeMs: number;
+  at: number;
+  entry: string;
+};
+
+function assetPathFromError(err: unknown): string | null {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  const asset = message.match(/https?:\/\/[^\s]+|\/assets\/[^\s]+/)?.[0];
+  if (!asset) return null;
+  try {
+    return new URL(asset, location.href).pathname;
+  } catch {
+    return null;
+  }
+}
+
+function noteChunkReload(trigger: ChunkReloadNote['trigger'], err: unknown): void {
+  const note: ChunkReloadNote = {
+    trigger,
+    assetPath: assetPathFromError(err),
+    documentAgeMs: Math.round(performance.now()),
+    at: Date.now(),
+    entry: entryBundlePath(),
+  };
+  try {
+    sessionStorage.setItem(CHUNK_RELOAD_REPORT, JSON.stringify(note));
+  } catch {
+    // Unreported, as before: the reload itself still happens.
+  }
+}
+
+// The stale-chunk reload that brought this page here, once, as the properties
+// of a stale_chunk_reload event; null when this page was not one. newEntry says
+// whether the reload fetched a different entry bundle (a deploy recovered)
+// rather than the same stale one.
+export function takeChunkReloadReport(): Record<string, string | number | boolean | null> | null {
+  let raw: string | null;
+  try {
+    raw = sessionStorage.getItem(CHUNK_RELOAD_REPORT);
+    sessionStorage.removeItem(CHUNK_RELOAD_REPORT);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  let note: Partial<ChunkReloadNote>;
+  try {
+    note = JSON.parse(raw) as Partial<ChunkReloadNote>;
+  } catch {
+    return null;
+  }
+  return {
+    trigger: note.trigger === 'preload_error' ? 'preload_error' : 'mount',
+    asset_path: typeof note.assetPath === 'string' ? note.assetPath : null,
+    stale_document_age_ms: typeof note.documentAgeMs === 'number' ? note.documentAgeMs : null,
+    reload_ms: typeof note.at === 'number' ? Math.max(0, Date.now() - note.at) : null,
+    new_entry: typeof note.entry === 'string' ? note.entry !== entryBundlePath() : null,
   };
 }

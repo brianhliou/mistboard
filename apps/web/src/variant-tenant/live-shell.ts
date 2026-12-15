@@ -19,7 +19,11 @@ export type LiveShellTenant = {
   isActive(): boolean;
   render(
     refs: LiveRefs,
-    callbacks: { reconnectNow: () => void; sendSocket: (payload: unknown) => boolean },
+    callbacks: {
+      reconnectNow: () => void;
+      reclaimSeat?: () => void;
+      sendSocket: (payload: unknown) => boolean;
+    },
   ): void;
   reconcileInteractionState(): void;
   resetReplayState(): void;

@@ -87,6 +87,9 @@ export type GameEvent =
       capturedRole?: PieceRole;
       clock?: ClockState;
       thinkTimeMs?: number;
+      /** Network lag credited back to a human mover's clock (#1411). Absent on
+       *  engine moves and on every event before lag compensation. */
+      lagCreditMs?: number;
     }
   | {
       type: 'clock-expired';
@@ -242,6 +245,7 @@ export function applyGameEvent(projection: GameProjection, event: GameEvent): Ga
       prevMoveNumber,
       nextState.status,
       clockPolicyKindFor(projection.timeControl),
+      event.lagCreditMs,
     );
 
     return {

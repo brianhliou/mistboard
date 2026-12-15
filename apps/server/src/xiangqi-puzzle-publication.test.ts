@@ -342,6 +342,12 @@ test('publication takes a credited DPXQ position without a game link and refuses
     'http://www.dpxq.com/hldcg/search/view_m_1.html',
   );
 
+  // The year the game was played is optional; when present it is served as is.
+  const dated = credited();
+  creditOf(dated).year = 1998;
+  const datedOk = await plan(dated, 'dpxq');
+  assert.equal(datedOk.candidates[0]?.puzzle.credit?.year, 1998);
+
   const withBoard =
     (mutate: (credit: Record<string, unknown>) => void) => (p: Record<string, unknown>) => {
       creditOf(p).boardId = boardId;
@@ -363,6 +369,9 @@ test('publication takes a credited DPXQ position without a game link and refuses
       (p) => (creditOf(p).url = 'https://www.dpxq.com/hldcg/search/view_m_1.html'),
       /credit/,
     ],
+    ['year as text', (p) => (creditOf(p).year = '1998'), /year/],
+    ['year with two digits', (p) => (creditOf(p).year = 98), /year/],
+    ['year not whole', (p) => (creditOf(p).year = 1998.5), /year/],
     ['no credit at all', (p) => delete p.credit, /lacks source provenance/],
     ['planted move list', (p) => (p.history = [{ from: 'h3', to: 'e3' }]), /fields/],
   ];

@@ -21,11 +21,13 @@ import {
   normalizeStartFen,
   parseFFQBanqiFen,
   parseGomokuFen,
+  parseGoPosition,
   parseThreeKingdomsBanqiFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
 import { seededRng } from './editor/editor-deal.js';
+import { EDITOR_SPECS } from './editor/editor-specs.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import {
   createGomokuImportPanel,
@@ -51,7 +53,8 @@ import {
 //   - ?moves= seeds the tree; an invalid ?fen= shows a fresh board and, on a
 //     dealt variant, an error in the import panel (#1308);
 //   - FEN-capable boards carry the editable FEN + moves import block; the gated
-//     Gomoku tree board deliberately has neither a FEN importer nor an editor.
+//     Gomoku tree board deliberately has no FEN importer (its board editor, #1372,
+//     reads one).
 
 type VariantId = Exclude<AnalysisVariantId, 'xiangqi'>;
 
@@ -165,6 +168,114 @@ describe('Jieqi standalone rule selection', () => {
       expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v1');
       expect(evaluate.mock.lastCall![0].initialFen?.split(' ')[3]).toBe('86');
     }
+  });
+});
+
+// Go 9x9 (#1231): the board behind goOffered(), both sides moved by hand, the
+// line mirrored into ?moves=, a ?fen= position from the editor or "Analyse
+// from here", and the engine fed the kernel position string.
+describe('Go analysis board', () => {
+  const clickPoint = (root: HTMLElement, point: number): void => {
+    const hit = root.querySelector(`[data-go-point="${point}"]`);
+    if (!hit) throw new Error(`point ${point} not found`);
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  };
+  // Points count from the bottom left, row by row: E5 is the centre, 40.
+  const E5 = 40;
+  const stones = (root: HTMLElement) => root.querySelectorAll('.go-stone').length;
+  const movesParam = (): string | null => new URLSearchParams(window.location.search).get('moves');
+
+  it('refuses the direct mount for a non-admin with the flag off', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    setResolvedAdmin(false);
+    const root = await mountAt('go');
+    expect(root.textContent).toMatch(/Go unavailable/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+  });
+
+  it('plays both sides by hand and mirrors the line into ?moves=', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    const root = await mountAt('go');
+    expect(stones(root)).toBe(0);
+    clickPoint(root, E5);
+    expect(stones(root)).toBe(1);
+    clickPoint(root, E5 + 1);
+    expect(stones(root)).toBe(2);
+    expect(movesParam()).toBe('E5 F5');
+    // A ?moves= line opens at its end.
+    const seeded = await mountAt('go', '?moves=E5 F5 E4');
+    expect(stones(seeded)).toBe(3);
+  });
+
+  it('opens a ?fen= position, ready to play on even after two passes', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    const counted = '9/9/9/9/4B4/9/9/9/9 w 2 0,0 7';
+    const parsed = parseGoPosition(counted);
+    expect(parsed.ok && parsed.state.phase).toBe('scoring');
+    const root = await mountAt('go', `?fen=${encodeURIComponent(counted)}`);
+    expect(stones(root)).toBe(1);
+    clickPoint(root, E5 + 1);
+    expect(stones(root)).toBe(2);
+    // A stone with no liberties is no position: the board opens empty.
+    const refused = await mountAt(
+      'go',
+      `?fen=${encodeURIComponent('9/9/9/9/9/9/9/B8/WB7 b 0 0,0 7')}`,
+    );
+    expect(stones(refused)).toBe(0);
+  });
+
+  it('opens the position on the board in the editor, and reads it back', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const editorFen = (root: HTMLElement) => {
+      menuItem(root, 'Board editor')!.click();
+      const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+      expect(href.pathname).toBe('/editor/go');
+      return href.searchParams.get('fen')!;
+    };
+    const root = await mountAt('go', '?moves=E5 F5 E4');
+    const fen = editorFen(root);
+    expect(fen).toBe('9/9/9/9/4BW3/4B4/9/9/9 w 0 0,0 7');
+    expect(normalizeStartFen('go', fen)).toEqual({ ok: true, fen });
+    const spec = EDITOR_SPECS.go;
+    expect([...spec.fromFen(fen)!.board.keys()].sort()).toEqual(['e4', 'e5', 'f5']);
+    const back = await mountAt('go', `?fen=${encodeURIComponent(fen)}`);
+    expect(stones(back)).toBe(3);
+    expect(editorFen(back)).toBe(fen);
+  });
+
+  it('feeds the engine the kernel position string and draws its best point', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (request: ceval.CevalRequest) => {
+      const update = {
+        depth: 1,
+        seldepth: 1,
+        nodes: 2_000,
+        nps: 30_000,
+        lines: [{ multipv: 1, depth: 1, scoreCp: 200, mate: null, pvUci: ['D4'] }],
+      };
+      request.onUpdate?.(update);
+      return update;
+    });
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'go',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const root = await mountAt('go');
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(evaluate.mock.lastCall![0].initialFen).toBe('9/9/9/9/9/9/9/9/9 b 0 0,0 7');
+    // The panel reads the score from the side to move: Black here.
+    await vi.waitFor(() => expect(root.textContent).toContain('B 60%'));
+    clickPoint(root, E5);
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
+    expect(evaluate.mock.lastCall![0].initialFen).toBe('9/9/9/9/4B4/9/9/9/9 w 0 0,0 7');
+    // The same score is White's after Black's move.
+    await vi.waitFor(() => expect(root.textContent).toContain('W 60%'));
   });
 });
 
@@ -304,6 +415,78 @@ describe('Chinese checkers analysis board', () => {
     toggle.click();
     await vi.waitFor(() => expect(arrow()).toBeNull());
   });
+
+  // The board editor hand-off: ?fen= is the kernel position string, and the
+  // position counts its moves from 1, so the starting-corner deadline is a
+  // full 50 moves away for both sides.
+  const ENDGAME = '1/2/3/4/5/6/3R3/2R3/B4/4/3/2/1 b';
+
+  function stubEngine() {
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 1,
+      seldepth: 1,
+      nodes: 1,
+      nps: 1,
+      lines: [],
+    }));
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'chinesecheckers',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    return evaluate;
+  }
+
+  it('roots the board on a ?fen= position at move 1, and keeps it in the link', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const evaluate = stubEngine();
+    const root = await mountAt('chinese-checkers', `?fen=${encodeURIComponent(ENDGAME)}`);
+    expect(urlFen()).toBe(ENDGAME);
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(evaluate.mock.lastCall![0]).toMatchObject({
+      initialFen: `${ENDGAME} 0 50 all-pieces-home`,
+      movesUci: [],
+    });
+  });
+
+  it('an unreadable ?fen= opens the start and drops the position from the link', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const evaluate = stubEngine();
+    // Eleven Red pieces: the kernel refuses it.
+    const eleven = 'B/BB/BBB/BBBB/5/6/3R3/6/5/RRRR/RRR/RR/R r';
+    const root = await mountAt('chinese-checkers', `?fen=${encodeURIComponent(eleven)}`);
+    expect(urlFen()).toBeNull();
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(evaluate.mock.lastCall![0].initialFen).toBe(
+      `${chineseCheckersPosition(start)} 0 50 all-pieces-home`,
+    );
+  });
+
+  it('opens the position on the board in the editor, and the editor reads it back', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const editorFen = (root: HTMLElement) => {
+      menuItem(root, 'Board editor')!.click();
+      const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+      expect(href.pathname).toBe('/editor/chinese-checkers');
+      return href.searchParams.get('fen')!;
+    };
+    const red = getChineseCheckersLegalMoves(start)[0]!;
+    const root = await mountAt('chinese-checkers', `?moves=${formatChineseCheckersMove(red)}`);
+    const fen = editorFen(root);
+    expect(fen.endsWith(' b')).toBe(true);
+    expect(normalizeStartFen('chinese-checkers', fen)).toEqual({ ok: true, fen });
+    const spec = EDITOR_SPECS['chinese-checkers'];
+    expect(spec.toFen(spec.fromFen(fen)!)).toBe(fen);
+    // And back: the editor's position opens as the analysis root.
+    const back = await mountAt('chinese-checkers', `?fen=${encodeURIComponent(fen)}`);
+    expect(editorFen(back)).toBe(fen);
+  });
 });
 
 describe('Gomoku direct analysis mount', () => {
@@ -315,16 +498,52 @@ describe('Gomoku direct analysis mount', () => {
     expect(root.querySelector('.review-shell')).toBeNull();
   });
 
-  it('admits a flagged viewer without adding editor, study or FEN-import capabilities', async () => {
+  it('admits a flagged viewer with a board editor link, without study or FEN-import capabilities', async () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     setResolvedAdmin(false);
     const root = await mountAt('gomoku');
     expect(root.querySelector('.gomoku-live-board')).not.toBeNull();
     expect(root.querySelector('.review-import textarea')).not.toBeNull();
     expect(root.querySelector('.review-import input')).toBeNull();
-    expect(menuItem(root, 'Board editor')).toBeUndefined();
     expect(menuItem(root, 'Study')).toBeUndefined();
     expect(menuItem(root, 'Flip board')).toBeUndefined();
+  });
+
+  it('opens the position on the board in the editor, and reads it back (#1372)', async () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const editorFen = (root: HTMLElement) => {
+      menuItem(root, 'Board editor')!.click();
+      const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+      expect(href.pathname).toBe('/editor/gomoku');
+      return href.searchParams.get('fen')!;
+    };
+    const root = await mountAt('gomoku', '?moves=a1 b1 c3');
+    const fen = editorFen(root);
+    expect(fen.endsWith(' w')).toBe(true);
+    expect(normalizeStartFen('gomoku', fen)).toEqual({ ok: true, fen });
+    const spec = EDITOR_SPECS.gomoku;
+    expect([...spec.fromFen(fen)!.board.keys()].sort()).toEqual(['a1', 'b1', 'c3']);
+    const back = await mountAt(
+      'gomoku',
+      `?fen=${encodeURIComponent(spec.toFen(spec.fromFen(fen)!))}`,
+    );
+    expect(
+      [...back.querySelectorAll('[data-piece-square]')]
+        .map((stone) => stone.getAttribute('data-piece-square'))
+        .sort(),
+    ).toEqual(['a1', 'b1', 'c3']);
+    expect(editorFen(back)).toBe(fen);
+  });
+
+  it('a won Gomoku board still opens in the editor, with the side after the winner to move', async () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const root = await mountAt('gomoku', '?moves=a1 a3 b1 b3 c1 c3 d1 d3 e1');
+    menuItem(root, 'Board editor')!.click();
+    const fen = new URL(String(assign.mock.lastCall![0]), 'http://x').searchParams.get('fen')!;
+    expect(fen.endsWith(' w')).toBe(true);
+    expect(EDITOR_SPECS.gomoku.fromFen(fen)!.board.size).toBe(9);
   });
 
   it('seeds canonical placements into the empty-root tree and truncates an illegal placement', async () => {
@@ -761,7 +980,9 @@ describe('hidden-deal analysis boards', () => {
     expect(root.querySelector('.review-import__error')?.textContent).toMatch(/ranks|FEN/i);
 
     const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves')!;
-    movesBox.value = 'a4-a4, zz-zz';
+    // An unreadable token stops the import (covered under "import block"), so
+    // the line here is all readable.
+    movesBox.value = 'a4-a4,';
     movesBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const importUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
     expect(importUrl.searchParams.get('moves')).toBe('a4-a4');
@@ -957,7 +1178,7 @@ describe('fanfanqi analysis board', () => {
     );
   });
 
-  it('mounts the MistyFFQ engine panel, fed the public FEN only, and no board editor', async () => {
+  it('mounts the MistyFFQ engine panel, fed the public FEN only; only the editor link carries the deal', async () => {
     enable();
     vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
     const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
@@ -984,8 +1205,15 @@ describe('fanfanqi analysis board', () => {
     expect(sent.initialFen).toBe(ffqBanqiStateToFen(deal));
     expect(sent.initialFen?.split(' ')).toHaveLength(11);
     expect(JSON.stringify(evaluate.mock.calls)).not.toContain(DEALT_FEN.split(' ')[11]!);
-    expect(menuItem(root, 'Board editor')).toBeUndefined();
     expect(menuItem(root, 'New deal')).toBeDefined();
+    // The board is the reader's own deal, so the editor opens it whole (#1372).
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    menuItem(root, 'Board editor')!.click();
+    const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+    expect(href.pathname).toBe(`/editor/${id}`);
+    expect(href.searchParams.get('fen')).toBe(DEALT_FEN);
+    const spec = EDITOR_SPECS[id];
+    expect(spec.toFen(spec.fromFen(DEALT_FEN)!)).toBe(DEALT_FEN);
   });
 });
 
@@ -1289,6 +1517,7 @@ describe('import block', () => {
   for (const id of ids) {
     it(`${id} carries an editable FEN box and a moves import`, async () => {
       if (id === 'ffq-banqi') vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+      if (id === 'go') vi.stubEnv('VITE_GO_ENABLED', 'true');
       const root = await mountAt(id);
       expect(root.querySelector('.review-import')).not.toBeNull();
       expect(fenBox(root).readOnly).toBe(false);
@@ -1300,6 +1529,34 @@ describe('import block', () => {
       expect(importButton?.hidden).toBe(true);
     });
   }
+
+  // A paste with a token the board cannot read used to drop it and import the
+  // rest, so a player got a shorter line than the one typed and no word why.
+  it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(
+    'banqi moves import stops at an unreadable token and names it in %s',
+    async (locale: Locale) => {
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => (key === 'mistboard.locale' ? locale : null),
+        setItem: () => {},
+        removeItem: () => {},
+        clear: () => {},
+      });
+      await ensureLocaleCatalog(locale);
+      const root = await mountAt('banqi', `?fen=${encodeURIComponent(PUBLIC_START.banqi)}`);
+      const assign = vi.fn();
+      vi.spyOn(window.location, 'assign').mockImplementation(assign);
+      const box = root.querySelector<HTMLTextAreaElement>('.review-import textarea')!;
+      box.value = 'a1-a1 zz9 b1-b1';
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const error = root.querySelector('.review-import__error')?.textContent ?? '';
+      expect(error).toBe(t('analysis.unreadableMove', { number: 2, token: 'zz9' }, locale));
+      expect(error).toContain('zz9');
+      expect(error).toContain('2');
+      if (locale !== 'en') expect(error).not.toContain('could not');
+      // Nothing was applied: no navigation to a shortened line.
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
 });
 
 function exported(

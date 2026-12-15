@@ -20,6 +20,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  ADMIN_ONLY_STUDY_SPEC_IDS,
   createInitialFFQBanqiState,
   FFQ_BANQI_FACE_UP_SQUARES,
   FFQ_BANQI_PUBLIC_REPLAY,
@@ -46,7 +47,8 @@ import {
   studyHasGatedOffChapter,
   studyVariantGatedOff,
 } from './../study-admin-only.js';
-import { threeKingdomsBanqiAdmits } from './../three-kingdoms-banqi-access.js';
+import { buildStudyFromGame, studyFromGameWriter } from './../study-from-game.js';
+import { variantTenantForRoomId } from './../variant-tenant/registry.js';
 import {
   readJsonBody,
   requireAdminSession,
@@ -68,14 +70,35 @@ const FEATURED_PATH = new RegExp(`^/api/admin/studies/(${ID})/featured$`);
 const SLUG_PATH = new RegExp(`^/api/admin/studies/(${ID})/slug$`);
 
 // ── Admin-only study variants (#628) ──
-// Who may see a study in an ADMIN_ONLY_STUDY_SPEC_IDS variant: the same rule
-// as the Three Kingdoms banqi rooms (three-kingdoms-banqi-access.ts): an admin
-// account, or everyone when the local playtest flag is on (never in Railway).
-async function adminOnlyStudyAdmits(request: IncomingMessage): Promise<boolean> {
-  return threeKingdomsBanqiAdmits(await currentAccountUser(request));
+// Who may see a study in an ADMIN_ONLY_STUDY_SPEC_IDS variant: each variant's
+// own playtest rule, the one its rooms use. An admin-only variant with no entry
+// here admits admins only, so adding an id to the list can never open its
+// studies wider than that. Empty since Go launched (#1231).
+type StudyAdmit = (user: Awaited<ReturnType<typeof currentAccountUser>>) => boolean;
+const ADMIN_ONLY_STUDY_ADMITS: Readonly<Record<string, StudyAdmit>> = {};
+
+export function adminOnlyStudyVariantAdmits(
+  variant: string,
+  user: Awaited<ReturnType<typeof currentAccountUser>>,
+): boolean {
+  const admit = ADMIN_ONLY_STUDY_ADMITS[variant];
+  return admit ? admit(user) : user?.accountRole === 'admin';
 }
 
-type AdminOnlyStudyGate = (request: IncomingMessage) => Promise<boolean>;
+async function adminOnlyStudyAdmits(
+  request: IncomingMessage,
+  variants: readonly string[],
+): Promise<boolean> {
+  const user = await currentAccountUser(request);
+  return variants.every((variant) => adminOnlyStudyVariantAdmits(variant, user));
+}
+
+/** Whether the requester may see studies in every one of `variants` (the
+ *  admin-only ones a study holds, or the whole list for a list read). */
+type AdminOnlyStudyGate = (
+  request: IncomingMessage,
+  variants: readonly string[],
+) => Promise<boolean>;
 let adminOnlyStudyGate: AdminOnlyStudyGate = adminOnlyStudyAdmits;
 
 /** Tests only: replace the gate (a planted open gate must fail the refusal
@@ -99,13 +122,16 @@ async function hiddenFromRequester(request: IncomingMessage, studyId: string): P
   // A flag-gated variant (#1232) whose flag is off: hidden from everyone,
   // admins included, exactly as a missing study.
   if (studyHasGatedOffChapter(study)) return true;
-  if (!studyHasAdminOnlyChapter(study)) return false;
-  return !(await adminOnlyStudyGate(request));
+  if (!variants || !studyHasAdminOnlyChapter(study)) return false;
+  const gated = [...new Set(variants.filter((variant) => isAdminOnlyStudySpecId(variant)))];
+  return !(await adminOnlyStudyGate(request, gated));
 }
 
+// The lists filter every admin-only variant together, so a list includes them
+// only for a requester admitted to all of them.
 async function listAccessFor(request: IncomingMessage): Promise<StudyListAccess> {
   return {
-    includeAdminOnly: await adminOnlyStudyGate(request),
+    includeAdminOnly: await adminOnlyStudyGate(request, ADMIN_ONLY_STUDY_SPEC_IDS),
     includeFlagGated: FLAG_GATED_STUDY_SPEC_IDS.filter((id) => !studyVariantGatedOff(id)),
   };
 }
@@ -176,6 +202,12 @@ function studyView(study: persistence.StudyRecord, isOwner: boolean) {
 function publicStudyView(study: persistence.PublicStudySummary) {
   return {
     ...studyView(study, false),
+    // The card's age and the list's order use the same moment: a study made ahead
+    // of its article is as old as its release (migration 230). Only a passed one,
+    // so no payload announces an unreleased study.
+    ...(study.releaseAt && study.releaseAt.getTime() <= Date.now()
+      ? { createdAt: study.releaseAt.toISOString() }
+      : {}),
     chapterCount: study.chapterCount,
     // `chapterPreview` carries each chapter's i18n overlay so a card can localize
     // its chapter names the way the detail page does; `chapterNames` is the same
@@ -306,8 +338,15 @@ const CHAPTER_TAG_KEYS = [
   'round',
   'site',
   'ply',
+  'dead',
 ] as const;
 const CHAPTER_TAG_MAX = 120;
+// `dead` lists the stones a finished Go game scored as dead, space-separated
+// points ("C3 D4"), so a replay draws the score the result was counted from.
+// Up to 81 points of three characters each on a 9x9 board.
+const CHAPTER_TAG_MAX_BY_KEY: Partial<Record<(typeof CHAPTER_TAG_KEYS)[number], number>> = {
+  dead: 400,
+};
 
 export function parseChapterTags(value: unknown): persistence.StudyChapterTags {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -316,7 +355,7 @@ export function parseChapterTags(value: unknown): persistence.StudyChapterTags {
   for (const key of CHAPTER_TAG_KEYS) {
     const raw = source[key];
     if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim().slice(0, CHAPTER_TAG_MAX);
+    const trimmed = raw.trim().slice(0, CHAPTER_TAG_MAX_BY_KEY[key] ?? CHAPTER_TAG_MAX);
     if (trimmed) tags[key] = trimmed;
   }
   return tags;
@@ -458,6 +497,18 @@ export async function tryHandle(
     return true;
   }
 
+  // ── A finished hidden-deal game as a new study, or as a chapter of one (#1363) ──
+  if (pathname === '/api/studies/from-game') {
+    if (!requireMethod(request, response, 'POST')) return true;
+    if (!requirePersistence(response)) return true;
+    const user = await currentAccountUser(request);
+    if (!user) {
+      writeJson(response, 401, { error: 'not_signed_in' });
+      return true;
+    }
+    return createStudyFromGame(request, response, user.id);
+  }
+
   // ── Collection: create + list-mine ──
   if (pathname === '/api/studies' || pathname === '/api/studies/mine') {
     if (!requirePersistence(response)) return true;
@@ -477,6 +528,9 @@ export async function tryHandle(
       writeJson(response, 200, {
         studies: studies.map((s) => ({
           ...studyView(s, true),
+          // The game this study holds: "Add to study" lists only the ones a
+          // finished game can join.
+          variant: s.variant,
           chapterCount: s.chapterCount,
           chapterPreview: s.chapterPreview,
           chapterNames: s.chapterNames,
@@ -667,7 +721,7 @@ async function createStudy(
   if (
     !isStudyEligibleSpecId(variant) ||
     studyVariantGatedOff(variant) ||
-    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request)))
+    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request, [variant])))
   ) {
     writeJson(response, 400, { error: 'unsupported_variant' });
     return true;
@@ -700,6 +754,96 @@ async function createStudy(
       root: ensureDealtRoot(variant, chapterRoot),
       denorm: chapter.denorm ?? {},
       tags: parseChapterTags(chapter.tags),
+    },
+  });
+  if (!created) {
+    writeJson(response, 503, { error: 'persistence_disabled' });
+    return true;
+  }
+  writeJson(response, 201, {
+    study: studyView(created, true),
+    chapters: created.chapters.map(chapterView),
+  });
+  return true;
+}
+
+const STUDY_FROM_GAME_STATUS = { not_found: 404, no_site_deal: 422, replay_mismatch: 422 } as const;
+
+// A private study whose first chapter is a finished game from its dealt start,
+// or, when the body names a `studyId` the caller owns, that study's next chapter.
+// The deal is read from the stored game, never the request, and only once the
+// stored summary and event log agree the game finished (finalized-tenant-game.ts):
+// a live, unfinished, private or imported game answers with no tree at all.
+async function createStudyFromGame(
+  request: IncomingMessage,
+  response: ServerResponse,
+  ownerId: string,
+): Promise<boolean> {
+  const body = await readJsonBody(request);
+  const gameId = typeof body.gameId === 'string' ? body.gameId : '';
+  const variant = (gameId && variantTenantForRoomId(gameId)?.gameSpecId) || '';
+  // Only a variant with a writer; xiangqi and the other open-board games build
+  // their study in the browser from the public move list.
+  if (
+    !studyFromGameWriter(variant) ||
+    !isStudyEligibleSpecId(variant) ||
+    studyVariantGatedOff(variant) ||
+    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request, [variant])))
+  ) {
+    writeJson(response, 400, { error: 'unsupported_variant' });
+    return true;
+  }
+  const studyId = body.studyId;
+  if (studyId !== undefined) {
+    const study = typeof studyId === 'string' ? await persistence.getStudyById(studyId) : null;
+    // Someone else's study answers like a missing one, so a private id stays unknown.
+    if (!study || study.ownerId !== ownerId) {
+      writeJson(response, 404, { error: 'study_not_found' });
+      return true;
+    }
+    if (study.chapters[0]?.variant !== variant) {
+      writeJson(response, 400, { error: 'variant_mismatch' });
+      return true;
+    }
+  }
+  const built = await buildStudyFromGame(variant, gameId);
+  if (!built.ok) {
+    writeJson(response, STUDY_FROM_GAME_STATUS[built.error], { error: built.error });
+    return true;
+  }
+  if (!isSerializedTree(built.tree, variant)) {
+    writeJson(response, 422, { error: 'replay_mismatch' });
+    return true;
+  }
+  const requested = typeof body.name === 'string' ? body.name.trim().slice(0, 200) : '';
+  if (typeof studyId === 'string') {
+    const added = await persistence.addChapter(studyId, ownerId, {
+      name: requested || built.name,
+      variant,
+      orientation: 'red',
+      root: built.tree,
+      denorm: {},
+      tags: parseChapterTags(built.tags),
+    });
+    if (!added.ok) {
+      writeJson(response, 404, { error: 'study_not_found' });
+      return true;
+    }
+    writeJson(response, 201, { chapter: chapterView(added.chapter) });
+    return true;
+  }
+  const created = await persistence.createStudy({
+    ownerId,
+    name: requested || built.name,
+    description: '',
+    visibility: 'private',
+    chapter: {
+      name: requested || built.name,
+      variant,
+      orientation: 'red',
+      root: built.tree,
+      denorm: {},
+      tags: parseChapterTags(built.tags),
     },
   });
   if (!created) {

@@ -97,7 +97,9 @@ describe('/champions', () => {
       'dark-xiangqi',
       'dark-chess',
       'jungle-flip',
+      'chinese-checkers',
       'xiangqi-mahjong',
+      'go',
     ]);
     const holder = (game: string) =>
       page.querySelector<HTMLAnchorElement>(
@@ -119,6 +121,12 @@ describe('/champions', () => {
       expect(holder(game)?.textContent, game).toBe('Fairy-Stockfish Level 8');
       expect(holder(game)?.getAttribute('href'), game).toBe('/bot/fairy-stockfish-level-8');
     }
+    // Chinese Checkers' top offered level holds its open title (#1232).
+    expect(holder('chinese-checkers')?.textContent).toBe('Misty Level 7');
+    expect(holder('chinese-checkers')?.getAttribute('href')).toBe('/bot/chinese-checkers-level-7');
+    // Go's top level is KataGo (#1231).
+    expect(holder('go')?.textContent).toBe('Go Bot Level 8');
+    expect(holder('go')?.getAttribute('href')).toBe('/bot/go-bot-level-8');
     for (const card of open) {
       expect(card.querySelector('.champions-open-badge')?.textContent).toBe('Title open');
       expect(card.querySelector('a.champions-btn')).toBeNull();
@@ -274,6 +282,10 @@ describe('/champions', () => {
     ]);
     expect(credits(open('xiangqi-mahjong'))).toEqual([
       'Code: misty-xiangqi-mahjong https://github.com/brianhliou/misty-xiangqi-mahjong',
+    ]);
+    // Chinese Checkers' bot is our own search, in this repo.
+    expect(credits(open('chinese-checkers'))).toEqual([
+      'Code: mistboard https://github.com/brianhliou/mistboard/blob/main/packages/game/src/chinese-checkers-bot.ts',
     ]);
     expect(open('dark-xiangqi').querySelector('.champions-credits')).toBeNull();
     // Every credit opens off-site; the profile links stay on Mistboard.

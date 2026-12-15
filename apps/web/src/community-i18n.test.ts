@@ -17,17 +17,17 @@ describe.each([
   {
     locale: 'en',
     search: 'Search or start new conversation',
-    ranges: ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'],
+    ranges: ['1M', '3M', 'ALL'],
   },
   {
     locale: 'zh-Hans',
     search: '搜索或发起新对话',
-    ranges: ['1个月', '3个月', '6个月', '今年', '1年', '全部'],
+    ranges: ['1个月', '3个月', '全部'],
   },
   {
     locale: 'zh-Hant',
     search: '搜尋或開始新對話',
-    ranges: ['1個月', '3個月', '6個月', '今年', '1年', '全部'],
+    ranges: ['1個月', '3個月', '全部'],
   },
 ] as const)('$locale community controls', (copy) => {
   async function setLocale(): Promise<void> {
@@ -72,11 +72,9 @@ describe.each([
     );
   });
 
-  it('translates chart range labels while retaining identifiers and filtering history', async () => {
+  it('translates chart range labels and redraws the line for each range', async () => {
     await setLocale();
-    const recent = new Date().toISOString();
-    const older = new Date();
-    older.setFullYear(older.getFullYear() - 2);
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes('/rating-history'))
@@ -85,8 +83,10 @@ describe.each([
             variant: 'fog',
             timeClass: 'blitz',
             points: [
-              { endedAt: older.toISOString(), ratingBefore: 1500, ratingAfter: 1510 },
-              { endedAt: recent, ratingBefore: 1510, ratingAfter: 1520 },
+              { endedAt: daysAgo(700), ratingBefore: 1500, ratingAfter: 1510 },
+              { endedAt: daysAgo(60), ratingBefore: 1510, ratingAfter: 1540 },
+              { endedAt: daysAgo(10), ratingBefore: 1540, ratingAfter: 1530 },
+              { endedAt: daysAgo(0), ratingBefore: 1530, ratingAfter: 1520 },
             ],
           },
         });
@@ -122,34 +122,18 @@ describe.each([
     const { mountProfile } = await import('./profile.js');
     const root = document.createElement('div');
     await mountProfile(root, 'reader');
-    const section = root.querySelector<HTMLElement>('.profile-rating-spotlight')!;
-    await vi.waitFor(() =>
-      expect(section.querySelector('.profile-rating-chart-line')).not.toBeNull(),
-    );
-    const ranges = [...section.querySelectorAll<HTMLButtonElement>('.profile-chart-range')];
-    expect(ranges.map((button) => button.textContent)).toEqual(copy.ranges);
-    expect(ranges.map((button) => button.dataset.range)).toEqual([
-      '1M',
-      '3M',
-      '6M',
-      'YTD',
-      '1Y',
-      'ALL',
-    ]);
-    const allPath = section.querySelector('.profile-rating-chart-line')?.getAttribute('points');
-    for (const button of ranges) {
-      button.click();
-      expect(section.dataset.chartRange).toBe(button.dataset.range);
-      expect(ranges.filter((range) => range.getAttribute('aria-pressed') === 'true')).toEqual([
-        button,
-      ]);
-      if (button.dataset.range === '1M')
-        expect(
-          section.querySelector('.profile-rating-chart-line')?.getAttribute('points'),
-        ).not.toBe(allPath);
+    const line = () => root.querySelector('.pf-chart-line')?.outerHTML;
+    await vi.waitFor(() => expect(line()).toBeTruthy());
+    const ranges = () => [...root.querySelectorAll<HTMLButtonElement>('.pf-range')];
+    expect(ranges().map((button) => button.textContent)).toEqual(copy.ranges);
+    const all = line();
+    for (const index of [0, 1, 2]) {
+      ranges()[index]?.click();
+      expect(ranges().map((button) => button.getAttribute('aria-pressed') === 'true')).toEqual(
+        [0, 1, 2].map((other) => other === index),
+      );
+      if (index < 2) expect(line()).not.toBe(all);
     }
-    expect(section.querySelector('.profile-rating-chart-line')?.getAttribute('points')).toBe(
-      allPath,
-    );
+    expect(line()).toBe(all);
   });
 });

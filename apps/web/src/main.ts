@@ -15,7 +15,7 @@ import './board-fog.css';
 import './styles.css';
 import { initializeAccountNav } from './account-nav.js';
 import { analysisVariantFromPath, analysisVariantLabel } from './analysis-catalog.js';
-import { captureException, initializeAnalytics, trackLocaleResolved } from './analytics.js';
+import { captureException, initializeAnalytics, track, trackLocaleResolved } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
 import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
 import { initializeAuthSourceTracking } from './auth-redirect.js';
@@ -27,6 +27,7 @@ import {
   mountFailureText,
   reloadForChunkLoadError,
   stylesheetServedDespiteFailure,
+  takeChunkReloadReport,
 } from './chunk-load-recovery.js';
 import { editorVariantFromPath } from './editor/editor-catalog.js';
 import { coordinateTrainerEnabled, correspondenceEnabled } from './feature-flags.js';
@@ -65,6 +66,10 @@ import { pinXiangqiNotation } from './xiangqi-notation.js';
 // post-bootstrap lazy loads on long-lived tabs (/watch) that no per-mount guard
 // wraps — gets the one-shot stale-chunk reload after a deploy.
 installGlobalChunkLoadRecovery();
+// This page is the landing of a stale-chunk reload: report it from here, since
+// the page that reloaded could not (#1418).
+const chunkReloadReport = takeChunkReloadReport();
+if (chunkReloadReport) track('stale_chunk_reload', chunkReloadReport);
 // Resolved before the initializer, which writes a URL-prefixed locale into
 // storage: reading the source after that write would report every /zh-hans
 // visit as 'stored' and hide how the visitor actually arrived.
@@ -174,13 +179,14 @@ const params = new URLSearchParams(window.location.search);
 const path = window.location.pathname.replace(/\/+$/, '') || '/';
 const replaySample = params.get('replay');
 const playDeepLink = params.get('play');
-// The dev live-room shortcut (?room= / ?variant= / ?dev). /games/search and
-// /data own their own ?variant= (the picker), so the shortcut must not claim
+// The dev live-room shortcut (?room= / ?variant= / ?dev). /games/search,
+// /data and profiles own their own ?variant= (the picker), so the shortcut must not claim
 // those pages.
 const wantsLive =
   import.meta.env.DEV &&
   !playDeepLink &&
   path !== '/games/search' &&
+  !path.startsWith('/@/') &&
   path !== '/data' &&
   (params.has('room') || params.has('variant') || params.has('dev'));
 const page = params.get('page');
@@ -347,7 +353,13 @@ const wantsPuzzleDashboard = path === '/puzzles/dashboard';
 const wantsPuzzles = path === '/puzzles' || page === 'puzzles' || puzzleId !== null;
 // Behind the correspondence build flag (soft launch). The nav bell + this
 // dashboard share the gate; the route is invisible until the flag is on.
-const wantsCorrespondence = correspondenceEnabled() && path === '/correspondence';
+// Locale-prefixed too (#1359): localeFromPath() lands /zh-hans/correspondence
+// on the Chinese page.
+const wantsCorrespondence =
+  correspondenceEnabled() &&
+  (path === '/correspondence' ||
+    path === '/zh-hans/correspondence' ||
+    path === '/zh-hant/correspondence');
 // The challenge landing page (/challenge/:id) rides the correspondence flag:
 // challenges are correspondence seeks, so the surface is invisible until it is on.
 const challengeId =
@@ -366,6 +378,8 @@ const wantsOps = path === '/ops' || path === '/metrics' || path === '/readouts';
 // Title verification: player-facing request form. Linked from profile copy,
 // no nav entry.
 const wantsVerifyTitle = path === '/verify-title';
+// Player report form (/report?username=...), reached from a profile's More menu.
+const wantsReportPlayer = path === '/report';
 // Streamers directory: /streamer (public list). Basic empty-state scaffold for
 // now (apps/web/src/streamer.ts), linked from the Watch nav.
 const wantsStreamer = path === '/streamer';
@@ -380,6 +394,9 @@ const coachHandle = coachMatch?.[1] ? decodeURIComponent(coachMatch[1]) : null;
 // Unlisted admin review queue for title requests. No nav entry; admin-gated by
 // /api/admin/titles (open in local dev). Direct-URL only.
 const wantsTitlesAdmin = path === '/titles';
+// Unlisted admin review queue for player reports. No nav entry; admin-gated by
+// /api/admin/reports (open in local dev). Direct-URL only.
+const wantsReportsAdmin = path === '/reports';
 // Unlisted admin engine tracker. No nav entry; admin-gated by /api/admin/engines
 // (open in local dev). Direct-URL only.
 const wantsEngines = path === '/engines';
@@ -516,6 +533,12 @@ if (replaySample) {
 } else if (gameRoomId) {
   appRoot.dataset.favoriteGameId = gameRoomId;
   setTitle('Game');
+  // mountGame loads replay.js and review.js on demand so they stay off the home
+  // page's critical path (#1404); start both beside landing.js so this route
+  // does not wait on landing before fetching them. A failure here is reported
+  // by mountGame's own import.
+  void import('./replay.js').catch(() => undefined);
+  void import('./review.js').catch(() => undefined);
   void mountOrReport(() =>
     import('./landing.js').then(({ mountGame }) => mountGame(appRoot, gameRoomId)),
   );
@@ -633,6 +656,11 @@ if (replaySample) {
   void mountOrReport(() =>
     import('./verify-title.js').then(({ mountVerifyTitle }) => mountVerifyTitle(appRoot)),
   );
+} else if (wantsReportPlayer) {
+  setTitleKey('report.heading');
+  void mountOrReport(() =>
+    import('./report-player.js').then(({ mountReportPlayer }) => mountReportPlayer(appRoot)),
+  );
 } else if (wantsStreamer) {
   setTitleKey('streamer.heading');
   void mountOrReport(() =>
@@ -656,6 +684,11 @@ if (replaySample) {
   setTitle('Title verification');
   void mountOrReport(() =>
     import('./titles-admin.js').then(({ mountTitlesAdmin }) => mountTitlesAdmin(appRoot)),
+  );
+} else if (wantsReportsAdmin) {
+  setTitle('Player reports');
+  void mountOrReport(() =>
+    import('./reports-admin.js').then(({ mountReportsAdmin }) => mountReportsAdmin(appRoot)),
   );
 } else if (wantsAccountsAdmin) {
   setTitle('Accounts');
@@ -729,7 +762,7 @@ if (replaySample) {
     import('./inbox.js').then(({ mountInbox }) => mountInbox(appRoot, inboxHandle)),
   );
 } else if (wantsCorrespondence) {
-  setTitle('Correspondence');
+  setTitleKey('correspondence.heading');
   void mountOrReport(() =>
     import('./correspondence.js').then(({ mountCorrespondence }) => mountCorrespondence(appRoot)),
   );

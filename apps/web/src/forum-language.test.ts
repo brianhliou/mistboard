@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { detectScriptLanguage, translationNeeded } from './forum-language.js';
+import {
+  chatTranslationNeeded,
+  detectScriptLanguage,
+  translationNeeded,
+} from './forum-language.js';
 
 describe('forum-language', () => {
   it('classifies by writing system, ignoring URLs and handles', () => {
@@ -39,5 +43,42 @@ describe('forum-language', () => {
     expect(translationNeeded(quoteReply, 'zh-Hans')).toBe(false);
     expect(translationNeeded(quoteReply, 'zh-Hant')).toBe(false);
     expect(translationNeeded('> alice wrote:\n> Cannon to the centre', 'zh-Hans')).toBe(false);
+  });
+});
+
+// Kept line for line the same in apps/server/src/forum-translation.test.ts: the server
+// decides what it will spend on, the client decides where the link shows.
+const CHAT_LINES: [line: string, english: boolean, chinese: boolean][] = [
+  ['你好', true, false],
+  ['哈哈，再来一局？', true, false],
+  ['大家好 gg', true, false],
+  ['看看 https://mistboard.com/game/abc123 @some_body 这局', true, false],
+  ['好', false, false],
+  ['炮2平5', true, false],
+  ['hello', false, true],
+  ['anyone up for jieqi?', false, true],
+  ['how are you', false, true],
+  ['gg well played', false, true],
+  ['gg', false, false],
+  ['GG WP', false, false],
+  ['gl hf', false, false],
+  ['lol', false, false],
+  ['ok', false, false],
+  ['42', false, false],
+  ['3 - 1', false, false],
+  ['5+5', false, false],
+  ['C2=5 H2+3', false, false],
+  ['👍👍', false, false],
+  ['@chatana', false, false],
+  ['https://mistboard.com/play', false, false],
+  ['mistboard.com/play', false, false],
+  ['', false, false],
+];
+
+describe('chatTranslationNeeded', () => {
+  it.each(CHAT_LINES)('%s', (line, english, chinese) => {
+    expect(chatTranslationNeeded(line, 'en')).toBe(english);
+    expect(chatTranslationNeeded(line, 'zh-Hans')).toBe(chinese);
+    expect(chatTranslationNeeded(line, 'zh-Hant')).toBe(chinese);
   });
 });

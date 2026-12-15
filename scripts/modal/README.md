@@ -131,13 +131,14 @@ their last durable checkpoint. Never delete the run to recover work.
 # Sharded corpus mining on Modal
 
 `xiangqi_corpus_mine.py` runs `scripts/variant-lab/xiangqi-corpus-mine.ts`
-(profile v2) on preemptible one-core workers, one shard per container. It
-replaces this local command:
+(profile v3) on preemptible one-core workers, one shard per container. v3 is
+v2 with every kernel mate proof bounded by nodes, not the clock (#1310), so a
+slow container reaches the same verdict as the Mac. It replaces this local command:
 
 ```sh
 tsx scripts/variant-lab/xiangqi-corpus-mine.ts --games <games.jsonl> \
   --classification ~/projects/xiangqi-corpus/classification-2026-11-27/game-classifications.jsonl \
-  --rungs 1-3 --profile v2 --concurrency 6 --binary <pikafish> --net <xiangqi-c07e94a5c7cb.nnue> --out <dir>
+  --rungs 1-3 --profile v3 --concurrency 6 --binary <pikafish> --net <xiangqi-c07e94a5c7cb.nnue> --out <dir>
 ```
 
 Launch it from a checkout that has the miner. The miner's import closure and
@@ -151,7 +152,9 @@ before it mines.
 - **Shards.** About 10 games per shard (`--games-per-shard`). Each game goes to the
   shard the miner's own `--shard i/n` hash picks, so the container's
   `--shard i/n --concurrency 1` keeps every game it is given. Each shard uploads
-  its games, their classification rows and any stored v2 scans for them. Up to
+  its games, their classification rows, any stored v2 scans for them and the
+  stored verification searches its games first asked for (`evidence/`, #1310),
+  so a re-run under a changed admission rule searches only what is new. Up to
   40 containers run at once, at 1 CPU and 768 MiB, both hard limits.
 - **Volume.** The existing `mistboard-puzzle-evidence-20261109`, under
   `corpus-mine/<runId>/shard-NNNN/`. The miner's store and verdict cache sit
@@ -164,8 +167,10 @@ before it mines.
   local receipt are skipped. Shards that finished in the Volume after the client
   was lost are downloaded, and the rest run again. A shard stops at
   `--shard-seconds` (default 10,800) summed over its attempts, at most three
-  attempts, and keeps its partial store. A relaunch with a larger
-  `--shard-seconds` (up to 21,600) lets it finish.
+  attempts, and keeps its partial store. Attempts count across launches, so a
+  shard preempted three times stays refused until a relaunch passes
+  `--max-attempts` (up to 8); a larger `--shard-seconds` (up to 21,600) raises
+  only the time limit.
 - **Spend ceiling.** `--max-usd` defaults to 5.50. The estimate is container
   seconds times $0.0000131 per core-second plus $0.00000222 per GiB-second, with
   60 seconds of unseen overhead per attempt and a 300-second image-build
@@ -182,9 +187,9 @@ before it mines.
   in shard order. `metrics.json` sums every count (`shard` is `0/1`, `wallMs` is
   total container time). `review.json` and `setup-games.json` list games in id
   order. A puzzle whose position an earlier game already gave is dropped as
-  `duplicate-position`, the same rule the miner applies within a run. New scans
-  and verdicts are under `<out>/store/`, with their original part names, ready
-  to add to the corpus store.
+  `duplicate-position`, the same rule the miner applies within a run. New scans,
+  verification searches and verdicts are under `<out>/store/`, with their
+  original part names, ready to add to the corpus store.
 
 Canary (10 games, two shards), then the full run over the 402 reverify passes.
 Copy the games file out of the scratchpad first if it may be cleared.
@@ -197,7 +202,7 @@ modal run scripts/modal/xiangqi_corpus_mine.py \
   --games /private/tmp/claude-501/-Users-brianliou-projects-mistboard/2e22555d-1cda-4f25-899f-cbdb5a50c2c3/scratchpad/reverify-passes-games.jsonl \
   --out ~/projects/xiangqi-corpus/mining-runs/dpxq-reserve-2026-11-v2/modal-reverify-402
 python3 scripts/modal/xiangqi_corpus_mine.py merge --out <dir>   # re-merge locally, no Modal
-rsync -a <dir>/store/ ~/projects/xiangqi-corpus/                 # add the new scans and verdicts
+rsync -a <dir>/store/ ~/projects/xiangqi-corpus/                 # add the new scans, searches and verdicts
 ```
 
 Scans are keyed by the binary's hash. The Linux build is

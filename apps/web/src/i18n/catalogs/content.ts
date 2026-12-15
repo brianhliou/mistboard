@@ -14,8 +14,7 @@ export const EN_CONTENT = {
   'videos.shortsHeading': 'Puzzle Shorts',
   'videos.subscribe': 'Subscribe on YouTube',
   'videos.searchLabel': 'Search videos',
-  'videos.searchPlaceholder': 'Search by title or author',
-  'videos.filterLabel': 'Filter by topic',
+  'videos.searchPlaceholder': 'Search',
   'videos.allTag': 'All',
   'videos.count': '{count} videos',
   'videos.countOne': '1 video',
@@ -35,13 +34,9 @@ export const EN_CONTENT = {
   'videos.topicLabel': 'Topic',
   'videos.levelLabel': 'Level',
   'videos.variantLabel': 'Game',
-  'videos.sourceLabel': 'Source',
   'videos.source.youtube': 'YouTube',
   'videos.source.bilibili': 'Bilibili',
   'videos.languageLabel': 'Language',
-  'videos.allLanguages': 'All languages',
-  'videos.language.en': 'English',
-  'videos.language.zh': 'Chinese',
   'videos.level.intro': 'Beginner',
   'videos.level.intermediate': 'Intermediate',
   'videos.level.advanced': 'Advanced',
@@ -55,8 +50,14 @@ export const EN_CONTENT = {
   'videos.sort.newest': 'Newest',
   'videos.sort.longest': 'Longest',
   'videos.sort.shortest': 'Shortest',
-  'videos.previousVideos': 'Previous videos',
-  'videos.moreVideos': 'More videos',
+  'videos.startHere': 'Start here',
+  'videos.forBeginners': 'For beginners',
+  'videos.seeAll': 'See all',
+  'videos.browseAll': 'Browse all {count} videos',
+  'videos.filters': 'Filters',
+  'videos.clearFilters': 'Clear filters',
+  'videos.languageName.en': 'English',
+  'videos.languageName.zh': '中文',
   'articles.heading': 'Articles',
   'articles.navigation': 'Blog navigation',
   'articles.byMistboard': 'By Mistboard',
@@ -342,6 +343,9 @@ export const EN_CONTENT = {
   'source.katagomo':
     "KataGomo by hzyhhzy: KataGo for jungle (the AnimalChess2025 branch), the jungle bot, MIT; played here with the author's permission.",
   'source.katago': 'KataGo by lightvector: the engine KataGomo is built on, MIT.',
+  'source.katagoGo': 'KataGo by lightvector: Go bot Levels 4 to 8 and the Go game review, MIT.',
+  'source.katagoNetworks':
+    'KataGo neural networks by the KataGo project, under the KataGo network licence.',
   'source.rapfi':
     'Rapfi by dhbloo and contributors: the Gomoku opponent and eight bot levels, GPL-3.0.',
   'source.rapfiNetworks': 'Rapfi neural networks by the Rapfi project, CC0 1.0.',
@@ -548,6 +552,8 @@ export const EN_CONTENT = {
   'thanks.dandelionAuthor': 'Dandelion 4 network by Kouza',
   'thanks.katagoBody':
     "The Jungle bot: hzyhhzy's Jungle version of KataGo, playing with the Dandelion 4 network, run here with their permission.",
+  'thanks.katagoGoBody':
+    'Plays Go bot Levels 4 to 8 and writes the Go game review, with neural networks from the KataGo project.',
   'thanks.rapfiAuthors': 'dhbloo and the Rapfi contributors',
   'thanks.rapfiBuildAuthor': 'Browser build by Brian H. Liou',
   'thanks.rapfiBotBio':
@@ -644,7 +650,7 @@ export const EN_CONTENT = {
     'Most games can be watched live from Watch. In jieqi and banqi, spectators see the board as it lies, face-down pieces and all. Fog games cannot be watched while they are in progress, so no one can feed a player the full board mid-game. Once any game finishes, anyone can replay it from either side or with the full board revealed.',
   'faq.libraryQuestion': 'Where do the games in the library come from?',
   'faq.libraryAnswer':
-    "Four places: public-domain classical manuals we re-encode ourselves, tournaments we broadcast with the organizer's agreement, single events whose records we take from a public archive and credit on the page, and games played here. We do not republish another site's archive. Large xiangqi databases exist elsewhere, and copying one would be easy. They belong to the operators who built them, so we ask first. That keeps the library smaller than it could be, and keeps every game in it accounted for.",
+    'Public-domain classical manuals, tournament broadcasts, credited public game records, and games played here. Puzzles and opening statistics also draw on credited public records, linking back to the source event and players.',
   'faq.libraryExplorer':
     'The opening explorer also draws on a licensed dataset of anonymous online games, which is why its numbers cover more games than the library lists.',
   'faq.ratedQuestion': 'How does rated play work?',
@@ -703,7 +709,7 @@ export const EN_CONTENT = {
     'This page describes what we collect on the hosted site at mistboard.com. It is always the current version.',
   'privacy.collectHeading': 'What we collect',
   'privacy.collectBody':
-    'Analytics, the games you play, and, if you make an account, your handle and email. We use PostHog for analytics: it keeps a per-browser history of the pages you visit and what you do on them, linked to your account if you sign in. Your browser keeps a random id in its local storage so games you play without an account can be counted as one visitor in our statistics; it is not a cookie, never leaves this site, and is not shown to other players. We collect more around rated play to keep it honest. Direct messages are stored on our servers so we can deliver them and keep them in your inbox. We may review them when a conversation is reported, to enforce the site rules, or when the law requires it.',
+    'Analytics, the games you play, and, if you make an account, your handle and email. We use PostHog for analytics: it keeps a per-browser history of the pages you visit and what you do on them, linked to your account if you sign in. Your browser keeps a random id in its local storage so games you play without an account can be counted as one visitor in our statistics; it is not a cookie, never leaves this site, and is not shown to other players. We collect more around rated play to keep it honest. Direct messages are stored on our servers so we can deliver them and keep them in your inbox. We may review them when a conversation is reported, to enforce the site rules, or when the law requires it. If you report a player, we keep your report and the games you link so we can review it; the player is not told who reported them. The text of a forum post goes to an outside translation provider when it is posted, and the text of a chat line when a reader asks to translate it.',
   'privacy.noDoHeading': "What we don't do",
   'privacy.noDoBody':
     "No ads. We don't sell your data. No recordings of your screen. We respect Do Not Track. Casual play needs no account.",
@@ -963,9 +969,12 @@ export const CRITICAL_CONTENT_I18N_KEYS = [
   'source.jqe',
   'source.katagomo',
   'source.katago',
+  'source.katagoGo',
+  'source.katagoNetworks',
   'source.rapfi',
   'source.rapfiNetworks',
   'source.rapfiBuild',
+  'thanks.katagoGoBody',
   'thanks.rapfiAuthors',
   'thanks.rapfiBuildAuthor',
   'thanks.rapfiBody',

@@ -120,54 +120,6 @@
   color: var(--site-muted);
 }
 
-.xqp-title {
-  color: var(--site-accent-strong);
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-
-.xqp-avatar {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--site-radius-sm);
-  object-fit: cover;
-  background: var(--site-bg-soft);
-}
-
-.xqp-avatar-row {
-  width: 46px;
-  height: 46px;
-}
-
-/* A portrait in a square row slot: keep the face, which sits high. */
-img.xqp-avatar-row {
-  object-position: 50% 20%;
-}
-
-/* The hero portrait and the character tile share one slot: the photos'
-   own 4:5 shape (xiangqiqipu's are 267x331), so both kinds of page line up. */
-.xqp-avatar-page {
-  display: flex;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 4 / 5;
-  border-radius: var(--site-radius);
-  border: 1px solid var(--site-border-soft);
-}
-
-.xqp-avatar-tile {
-  color: var(--site-muted);
-  font-weight: 700;
-  font-size: 18px;
-}
-
-.xqp-avatar-page.xqp-avatar-tile {
-  font-size: 64px;
-  font-weight: 600;
-}
-
 .xqp-empty {
   margin: 12px 0 0;
   color: var(--site-muted);
@@ -203,21 +155,6 @@ img.xqp-avatar-row {
   color: var(--site-muted);
   text-align: center;
   overflow-wrap: anywhere;
-}
-
-/* The site name never splits: on a narrow photo it drops whole to line two. */
-.xqp-photo-credit a {
-  display: inline-block;
-  /* The site name wraps as a whole under a narrow photo, never mid-name. */
-  white-space: nowrap;
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-underline-offset: 2px;
-}
-
-.xqp-photo-credit a:hover {
-  color: var(--site-text);
 }
 
 .xqp-header-copy {
@@ -532,10 +469,6 @@ img.xqp-avatar-row {
 
   .xqp-facts dd {
     font-size: 16px;
-  }
-
-  .xqp-avatar-page.xqp-avatar-tile {
-    font-size: 40px;
   }
 
   .xqp-index th:nth-child(3),

@@ -40,13 +40,17 @@ import {
   BROWN_PALETTE,
   boardCornerRadius,
   CHINESE_CHECKERS_VIEWBOX,
+  goBoardGeometry,
+  intersectionStarPoints,
   PIECE_SVGS,
   renderBoardComposition,
   renderChineseCheckersBoardSvg,
   XIANGQI_GLYPH_PATHS,
 } from '@mistboard/board-render';
 import {
+  formatGoPoint,
   GOMOKU_BOARD_SIZE,
+  type GoBoardSize,
   JUNGLE_DENS,
   JUNGLE_HEIGHT,
   JUNGLE_WIDTH,
@@ -58,11 +62,16 @@ import {
 import type { PositionOgBoard } from './og-position.js';
 import { escapeXml, OG_FONT, OG_HEIGHT, OG_WIDTH } from './og-primitives.js';
 import { halvePng, OG_CARD_ZOOM, pngSize } from './og-raster.js';
-import type { ChineseCheckersCardPosition, GomokuCardPosition } from './variant-tenant/registry.js';
+import type {
+  ChineseCheckersCardPosition,
+  GoCardPosition,
+  GomokuCardPosition,
+} from './variant-tenant/registry.js';
 
 type CardBoard =
   | PositionOgBoard
   | { kind: 'gomoku'; position: GomokuCardPosition }
+  | { kind: 'go'; position: GoCardPosition }
   | { kind: 'chinese-checkers'; position: ChineseCheckersCardPosition };
 
 // ── Card frame ────────────────────────────────────────────────────────────────
@@ -311,6 +320,7 @@ function boardAspect(board: CardBoard): number {
       return JUNGLE_WIDTH / JUNGLE_HEIGHT;
     case 'chess':
     case 'gomoku':
+    case 'go':
       return 1;
     case 'chinese-checkers':
       return CHINESE_CHECKERS_VIEWBOX.width / CHINESE_CHECKERS_VIEWBOX.height;
@@ -769,6 +779,90 @@ function renderGomokuBoard(position: GomokuCardPosition, size: number): string {
   return parts.join('');
 }
 
+// The live Go board's colours (board-render go-board.ts GO_BOARD_CSS), written
+// as attributes: the card rasteriser does not resolve CSS custom properties.
+const GO_CARD = {
+  wood: '#f5dca8',
+  ink: '#5a3a14',
+  black: '#1f1f1f',
+  blackEdge: '#050505',
+  white: '#faf7ee',
+  whiteEdge: '#7d735f',
+  last: '#d65330',
+} as const;
+
+/** Mirrors renderGoBoardSvg's geometry and marks for a finished position:
+ * lattice, heavier outer line, star points, coordinates (A to J without I,
+ * 1 at the bottom), stones, and the last stone ringed inside its disc. */
+function renderGoCardBoard(position: GoCardPosition, size: number): string {
+  const boardSize = position.size as GoBoardSize;
+  const geo = goBoardGeometry(boardSize, true);
+  const { edge, pad } = geo;
+  const far = edge - pad;
+  const stoneR = 15;
+  const font = boardSize === 19 ? 15 : boardSize === 13 ? 13.5 : 9.5;
+  const mid = (pad - stoneR) / 2;
+  const parts = [
+    `<svg width="${size}" height="${size}" viewBox="0 0 ${edge} ${edge}"><rect width="${edge}" height="${edge}" fill="${GO_CARD.wood}"/>`,
+  ];
+  for (let i = 0; i < boardSize; i += 1) {
+    const x = geo.x(i);
+    const y = geo.y(i);
+    parts.push(
+      `<path d="M${pad} ${y}H${far}M${x} ${pad}V${far}" fill="none" stroke="${GO_CARD.ink}" stroke-width="1"/>`,
+      `<text x="${x}" y="${edge - mid + font * 0.35}" fill="${GO_CARD.ink}" font-family="${OG_FONT}" font-size="${font}" font-weight="500" text-anchor="middle">${formatGoPoint(i, boardSize).slice(0, 1)}</text>`,
+      `<text x="${mid}" y="${y + font * 0.35}" fill="${GO_CARD.ink}" font-family="${OG_FONT}" font-size="${font}" font-weight="500" text-anchor="middle">${i + 1}</text>`,
+    );
+  }
+  parts.push(
+    `<rect x="${pad}" y="${pad}" width="${far - pad}" height="${far - pad}" fill="none" stroke="${GO_CARD.ink}" stroke-width="1.6"/>`,
+  );
+  for (const { col, row } of intersectionStarPoints(boardSize))
+    parts.push(`<circle cx="${geo.x(col)}" cy="${geo.y(row)}" r="3.4" fill="${GO_CARD.ink}"/>`);
+  const dead = new Set(position.dead);
+  const crosses: string[] = [];
+  for (const [point, color] of position.board.entries()) {
+    if (!color) continue;
+    const x = geo.x(point % boardSize);
+    const y = geo.y(Math.floor(point / boardSize));
+    const isDead = dead.has(point);
+    parts.push(
+      `<circle data-go-stone="${point}" class="go-stone go-stone--${color}${isDead ? ' go-dead' : ''}" cx="${x}" cy="${y}" r="${stoneR}" fill="${color === 'black' ? GO_CARD.black : GO_CARD.white}" stroke="${color === 'black' ? GO_CARD.blackEdge : GO_CARD.whiteEdge}" stroke-width="1.2"${isDead ? ' opacity="0.42"' : ''}/>`,
+    );
+    // The accepted dead stones, faded and crossed as the live room draws them,
+    // so the picture agrees with the count.
+    if (isDead) {
+      const d = 8.5;
+      crosses.push(
+        `<path class="go-dead-mark" data-go-dead="${point}" d="M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}" fill="none" stroke="${GO_CARD.ink}" stroke-width="2" stroke-linecap="round"/>`,
+      );
+    }
+  }
+  parts.push(...crosses);
+  // A scored game's territory as the review board draws it: a small square of
+  // the owner's colour on each empty or dead point the count gave a side. The
+  // cross reaches past the square, so both read on a dead stone.
+  if (position.ownership) {
+    const half = 5.5;
+    for (const [point, owner] of position.ownership.entries()) {
+      const color = position.board[point];
+      if (!owner || (color && !dead.has(point))) continue;
+      const x = geo.x(point % boardSize);
+      const y = geo.y(Math.floor(point / boardSize));
+      parts.push(
+        `<rect class="go-territory go-territory--${owner}" data-go-territory="${point}" x="${x - half}" y="${y - half}" width="${half * 2}" height="${half * 2}" fill="${owner === 'black' ? GO_CARD.black : GO_CARD.white}" stroke="${GO_CARD.blackEdge}" stroke-width="${owner === 'black' ? 0.8 : 1.2}"/>`,
+      );
+    }
+  }
+  const last = position.lastMove;
+  if (last !== null && position.board[last] && !dead.has(last))
+    parts.push(
+      `<circle class="go-last" data-go-last="${last}" cx="${geo.x(last % boardSize)}" cy="${geo.y(Math.floor(last / boardSize))}" r="7.2" fill="none" stroke="${GO_CARD.last}" stroke-width="2.6"/>`,
+    );
+  parts.push('</svg>');
+  return parts.join('');
+}
+
 /** The review board's own renderer (board-render chinese-checkers-board.ts),
  * one geometry for page and card, with literal colours for resvg. Red's home
  * at the bottom, as the unflipped live board is drawn. */
@@ -801,7 +895,8 @@ export type CardPlayer = {
   /** The seat's ink: red/black on the xiangqi family and jungle, white/black
    *  on the chess board, red/blue on the Chinese checkers diamond. */
   ink: Ink | 'white' | 'blue';
-  /** The seat's score: "1", "0", "½". Absent on a card with no result. */
+  /** The seat's score: "1", "0", "½", or a scored Go game's point total
+   *  ("12.5"). Absent on a card with no result. */
   score?: string;
 };
 
@@ -823,6 +918,9 @@ export type CardCaption = {
     top: CardPlayer;
     bottom: CardPlayer;
     variant: string;
+    /** A muted line under the variant: how the game ended, where the seat
+     *  scores alone do not say it (Go's margin, "Black won by 6.5 points"). */
+    result?: string;
   };
 };
 
@@ -923,6 +1021,7 @@ const SCORE_SIZE = 40;
 const TOKEN_SIZE = 56;
 const VARIANT_SIZE = 38;
 const VARIANT_MIN = 26;
+const RESULT_SIZE = 30;
 
 /** The seat's king piece, drawn the way the board draws it: the general on
  *  the xiangqi family, the lion on the jungle boards, the cburnett king on the
@@ -977,7 +1076,14 @@ function playerRows(
   const gap = 16;
   const nameX = x + TOKEN_SIZE + gap;
   const hasScore = Boolean(players.top.score || players.bottom.score);
-  const scoreW = hasScore ? SCORE_SIZE * 0.7 + 24 : 0;
+  // Room for the widest score: a Go total ("43.5") is wider than a "1".
+  const scoreW = hasScore
+    ? Math.max(
+        SCORE_SIZE * 0.7,
+        textWidth(players.top.score ?? '', SCORE_SIZE),
+        textWidth(players.bottom.score ?? '', SCORE_SIZE),
+      ) + 24
+    : 0;
   const nameW = width - (nameX - x) - scoreW;
   // A long name (an engine's) wraps before it shrinks; only a single word too
   // wide for the column shrinks, and never below NAME_MIN.
@@ -1024,14 +1130,20 @@ function playerRows(
     ...variantLines.map((line) => fit(line, VARIANT_SIZE, VARIANT_MIN, variantWidth)),
   );
   const variantGap = variantSize * 1.15;
-  const variantY = midY - 6 - ((variantLines.length - 1) * variantGap) / 2;
+  const resultSize = players.result ? fit(players.result, RESULT_SIZE, VARIANT_MIN, width) : 0;
+  const resultGap = players.result ? resultSize * 1.35 : 0;
+  const variantY = midY - 6 - ((variantLines.length - 1) * variantGap + resultGap) / 2;
+  const variantFoot = variantY + (variantLines.length - 1) * variantGap;
   return [
     row(players.top, topLines, topY),
     ...variantLines.map(
       (line, index) =>
         `<text x="${x}" y="${variantY + index * variantGap}" fill="#c9cfc3" font-family="${OG_FONT}" font-size="${variantSize}" font-weight="600">${escapeXml(line)}</text>`,
     ),
-    brandLine(x, variantY + (variantLines.length - 1) * variantGap + VARIANT_SIZE * 1.3),
+    players.result
+      ? `<text x="${x}" y="${variantFoot + resultGap}" fill="#b8bfb3" font-family="${OG_FONT}" font-size="${resultSize}" font-weight="600">${escapeXml(players.result)}</text>`
+      : '',
+    brandLine(x, variantFoot + resultGap + VARIANT_SIZE * 1.3),
     row(players.bottom, bottomLines, bottomY),
   ];
 }
@@ -1049,6 +1161,8 @@ function renderBoardInner(
   switch (board.kind) {
     case 'gomoku':
       return renderGomokuBoard(board.position, height);
+    case 'go':
+      return renderGoCardBoard(board.position, height);
     case 'chinese-checkers':
       return renderChineseCheckersCardBoard(board.position, width, height);
     case 'intersection':
@@ -1119,7 +1233,7 @@ export function renderBoardCard(
         height,
         jungleInk,
         board.kind === 'chess',
-        board.kind === 'gomoku',
+        board.kind === 'gomoku' || board.kind === 'go',
         board.kind === 'chinese-checkers',
         pieceSet,
       ),

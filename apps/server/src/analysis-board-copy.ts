@@ -71,9 +71,8 @@ const BOARD_FACTS: Readonly<Record<string, BoardFacts>> = {
     engine: true,
     imports: 'fen',
   },
+  go: { 'zh-hans': '围棋', 'zh-hant': '圍棋', engine: true, imports: 'fen' },
   gomoku: { 'zh-hans': '五子棋', 'zh-hant': '五子棋', engine: true, imports: 'game-record' },
-  // Unreleased (#1232): served only while its flag is on, through
-  // unreleasedAnalysisBoardRouteMeta below, never in the static table.
   'chinese-checkers': {
     'zh-hans': '中国跳棋',
     'zh-hant': '中國跳棋',
@@ -179,28 +178,41 @@ export function unreleasedAnalysisBoardRouteMeta(
   return analysisBoardRouteMeta([match[1]])[pathname];
 }
 
+/** Editors whose men are stones, not pieces. */
+const STONE_EDITORS = new Set(['go', 'gomoku']);
+/** Editors whose position has no FEN: they copy the variant's own position code. */
+const POSITION_CODE_EDITORS = new Set(['chinese-checkers']);
+
 function editorEnglishCopy(slug: string): { title: string; description: string } {
   const label = maybeGameSpecForId(slug)?.publicName;
   if (!label) throw new Error(`board editor ${slug} is not a game spec`);
   return {
     title: `${label} Board Editor | Mistboard`,
-    description: `Set up any ${label} position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free ${label} analysis board.`,
+    description: STONE_EDITORS.has(slug)
+      ? `Set up any ${label} position by hand: place black and white stones, choose the side to move, copy its position, and send it to the free ${label} analysis board.`
+      : `Set up any ${label} position by hand: place the pieces, choose the side to move, copy its ${POSITION_CODE_EDITORS.has(slug) ? 'position' : 'FEN'}, and send it to the free ${label} analysis board.`,
   };
 }
 
-function editorSimplifiedCopy(facts: BoardFacts): { title: string; description: string } {
+function editorSimplifiedCopy(
+  slug: string,
+  facts: BoardFacts,
+): { title: string; description: string } {
   const name = facts['zh-hans'];
   return {
     title: `${name}摆局 · 免费棋盘编辑器 | Mistboard`,
-    description: `在棋盘编辑器里摆出任意${name}局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到${name}分析棋盘${facts.engine ? '让引擎分析' : '继续研究'}。免费，无需注册。`,
+    description: `在棋盘编辑器里摆出任意${name}局面：逐个放置棋子，设定走棋方，实时得到${POSITION_CODE_EDITORS.has(slug) ? '局面代码' : '局面的 FEN'}，再一键送到${name}分析棋盘${facts.engine ? '让引擎分析' : '继续研究'}。免费，无需注册。`,
   };
 }
 
-function editorTraditionalCopy(facts: BoardFacts): { title: string; description: string } {
+function editorTraditionalCopy(
+  slug: string,
+  facts: BoardFacts,
+): { title: string; description: string } {
   const name = facts['zh-hant'];
   return {
     title: `${name}擺局 · 免費棋盤編輯器 | Mistboard`,
-    description: `在棋盤編輯器裡擺出任意${name}局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到${name}分析棋盤${facts.engine ? '讓引擎分析' : '繼續研究'}。免費，無需註冊。`,
+    description: `在棋盤編輯器裡擺出任意${name}局面：逐個放置棋子，設定走棋方，即時得到${POSITION_CODE_EDITORS.has(slug) ? '局面代碼' : '局面的 FEN'}，再一鍵送到${name}分析棋盤${facts.engine ? '讓引擎分析' : '繼續研究'}。免費，無需註冊。`,
   };
 }
 
@@ -218,12 +230,12 @@ export function editorBoardRouteMeta(
     const localeGroup = `/editor/${slug}`;
     entries[localeGroup] = { ...editorEnglishCopy(slug), localeGroup };
     entries[`/zh-hans/editor/${slug}`] = {
-      ...editorSimplifiedCopy(facts),
+      ...editorSimplifiedCopy(slug, facts),
       htmlLang: 'zh-Hans',
       localeGroup,
     };
     entries[`/zh-hant/editor/${slug}`] = {
-      ...editorTraditionalCopy(facts),
+      ...editorTraditionalCopy(slug, facts),
       htmlLang: 'zh-Hant',
       localeGroup,
     };

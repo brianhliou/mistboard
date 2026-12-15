@@ -19,6 +19,62 @@ vi.mock('../replay.js', () => ({
   },
 }));
 
+// The fog xiangqi board runs the real shared compact renderer, on a fixture
+// adapter in place of the network one, and records which pane it draws (#1368).
+// Every other tenant passes straight through.
+const fogDrawn: Array<{ key: string; orientation: string }> = [];
+const fogMountPovs: unknown[] = [];
+vi.mock('../watch-tenant-replay.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../watch-tenant-replay.js')>();
+  type View = { ply: number };
+  type Postgame = import('../watch-tenant-replay.js').WatchPostgameMeta & { history: View[] };
+  const postgame: Postgame = {
+    game: {
+      mode: 'pvp',
+      result: 'red-wins',
+      termination: 'resignation',
+      plyCount: 1,
+      rated: false,
+      initialMs: null,
+      incrementMs: null,
+    },
+    state: {},
+    history: [{ ply: 0 }, { ply: 1 }],
+  };
+  const fogAdapter: import('../watch-tenant-replay.js').TenantWatchAdapter<
+    Postgame,
+    View,
+    'red' | 'truth' | 'black'
+  > = {
+    variant: 'dark-xiangqi',
+    installStyles: () => {},
+    loadPostgame: async () => ({ ok: true, postgame }),
+    maxPly: (game) => game.game.plyCount,
+    viewEntries: () => [
+      { key: 'red', label: 'Red' },
+      { key: 'truth', label: 'Truth' },
+      { key: 'black', label: 'Black' },
+    ],
+    viewAtPly: (game, _key, ply) => game.history[ply] ?? null,
+    paneKind: (key) => (key === 'red' ? 'white' : key),
+    renderBoard: (view, orientation, key) => {
+      fogDrawn.push({ key, orientation });
+      return `<svg data-ply="${view.ply}"></svg>`;
+    },
+    fillCaptures: () => {},
+  };
+  return {
+    ...actual,
+    mountTenantWatchReplay: ((root, roomId, options, adapter) => {
+      if (adapter.variant !== 'dark-xiangqi') {
+        return actual.mountTenantWatchReplay(root, roomId, options, adapter);
+      }
+      fogMountPovs.push(options.pov);
+      return actual.mountTenantWatchReplay(root, roomId, options, fogAdapter);
+    }) as typeof actual.mountTenantWatchReplay,
+  };
+});
+
 function stubFetch(status: number, body: unknown) {
   vi.stubGlobal('fetch', async () => ({
     ok: status >= 200 && status < 300,
@@ -229,6 +285,35 @@ describe('the fog view picker on a game embed', () => {
     await vi.waitFor(() => expect(replayMounts).toHaveLength(3));
     expect(replayMounts[2]?.revealOnFinish).toBe(true);
     expect(replayMounts[2]?.panes).toBeUndefined();
+  });
+
+  // #1368: the picker said "True position" while the board, given no view,
+  // drew a seat's fogged pane. Several rooms, since that pick is per room.
+  it.each(['r1', 'r2', 'r3', 'r4'])(
+    'opens a finished fog xiangqi game on the true position the picker shows (%s)',
+    async (roomId) => {
+      stubFetch(200, { game: { roomId, variant: 'dark-xiangqi', result: 'red-wins' } });
+      fogDrawn.length = 0;
+      fogMountPovs.length = 0;
+      const root = document.createElement('div');
+      await mountEmbedGame(root, { roomId });
+      await vi.waitFor(() => expect(fogDrawn.length).toBeGreaterThan(0));
+      expect(root.querySelector('.embed-pov__button.active')?.getAttribute('data-pov')).toBe(
+        'truth',
+      );
+      expect(fogMountPovs).toEqual(['truth']);
+      expect(fogDrawn.at(-1)).toEqual({ key: 'truth', orientation: 'red' });
+    },
+  );
+
+  it('still opens a fog xiangqi embed on a named side', async () => {
+    stubFetch(200, { game: { roomId: 'r1', variant: 'dark-xiangqi', result: 'red-wins' } });
+    fogDrawn.length = 0;
+    const root = document.createElement('div');
+    await mountEmbedGame(root, { roomId: 'r1' }, { pov: 'black' });
+    await vi.waitFor(() => expect(fogDrawn.length).toBeGreaterThan(0));
+    expect(root.querySelector('.embed-pov__button.active')?.getAttribute('data-pov')).toBe('black');
+    expect(fogDrawn.at(-1)).toEqual({ key: 'black', orientation: 'black' });
   });
 
   it('gives an open game no picker', async () => {

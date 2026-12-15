@@ -1,0 +1,27 @@
+{
+  "label": "part1",
+  "commit": "f10b7efab",
+  "measuredAt": "2026-12-13",
+  "method": "apps/web/scripts/critical-path-bytes.mjs: brotli q11 per file, JS fetched before mount (HTML scripts + modulepreloads + static closure of the mount module); lab bytes, no timing",
+  "pages": {
+    "home": {
+      "jsBrotliBytes": 262689,
+      "englishCatalogBrotliBytes": 63918,
+      "jsFiles": 61,
+      "modulepreloads": 24
+    },
+    "room": {
+      "jsBrotliBytes": 439172,
+      "englishCatalogBrotliBytes": 63918,
+      "jsFiles": 70,
+      "modulepreloads": 24
+    },
+    "article": {
+      "slug": "ab-jchess-vs-jqe",
+      "jsBrotliBytes": 830779,
+      "englishCatalogBrotliBytes": 63918,
+      "jsFiles": 74,
+      "modulepreloads": 73
+    }
+  }
+}

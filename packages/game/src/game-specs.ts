@@ -6,6 +6,7 @@ export type GameFamilyId =
   | 'jungle'
   | 'mahjong'
   | 'gomoku'
+  | 'go'
   | 'chinese-checkers';
 export type BoardGeometryId =
   | 'chess-8x8'
@@ -16,6 +17,8 @@ export type BoardGeometryId =
   | 'jungle-flip-4x4'
   | 'three-kingdoms-banqi-9x5'
   | 'gomoku-15x15'
+  // Go on the 9x9 board, the only size offered (#1231); stones sit on points.
+  | 'go-9x9'
   // Two-player Chinese checkers: the 121-hole six-pointed star.
   | 'chinese-checkers-star-121'
   | 'xiangqi-7x8'
@@ -28,6 +31,9 @@ export type BoardGeometryId =
 export type MovementRulesId =
   // Freestyle: place a stone on an empty intersection; stones never move.
   | 'gomoku-freestyle'
+  // Go: place a stone on an empty point; groups with no liberty are removed;
+  // suicide and positional superko are illegal (variants-go.ts).
+  | 'go'
   // Chinese checkers: one step to an adjacent hole, or a chain of hops over
   // single pieces of either colour.
   | 'chinese-checkers-hops'
@@ -66,6 +72,9 @@ export type MovementRulesId =
 export type ObjectiveRulesId =
   // Five or more consecutive stones in any of the four line directions.
   | 'five-in-a-row'
+  // Go: area scoring (stones plus surrounded points) with komi, after two
+  // passes and agreement on dead stones.
+  | 'area-score'
   // Chinese checkers: move all your pieces into the opposite corner (the
   // kernel's 'all-pieces-home' rule, the default since 2026-12-04; the old
   // filled-target rule stays a kernel parameter only).
@@ -149,6 +158,8 @@ export type RatingPoolBaseId =
   // Migration 188 added Gomoku to the user_ratings CHECK.
   // Allowlisted: rated, off every public rating surface.
   | 'gomoku'
+  // Migration 226 added it to the user_ratings CHECK (#1231).
+  | 'go'
   | 'fog'
   | 'dark_xiangqi'
   | 'jieqi'
@@ -157,7 +168,7 @@ export type RatingPoolBaseId =
   | 'jungle_flip'
   // Migration 195 adds the live Three Kingdoms Banqi pool.
   | 'three_kingdoms_banqi'
-  // Reserved metadata only; excluded from RatingVariant and RATED_POOL_BASES.
+  // Migration 233 added it to the user_ratings CHECK (rated 2026-12-12).
   | 'ffq_banqi'
   | 'fortress_xiangqi'
   | 'mahjong_hk'
@@ -176,11 +187,15 @@ export type RatingPoolBaseId =
 export type GameSpecId =
   // Freestyle Gomoku, with runtime admission controlled by the server flag.
   | 'gomoku'
+  // Go 9x9 (#1231). Public; MISTBOARD_GO_ENABLED (server) and VITE_GO_ENABLED
+  // (web) stay on as kill switches, and the request gate refuses it while off.
+  // Rules: packages/game/src/variants-go.ts; bot: go-bot.ts.
+  | 'go'
   | 'dark-chess'
   | 'dark-xiangqi'
   | 'jieqi'
   | 'banqi'
-  // Fanfanqi: public casual live play with hidden identities and HP scoring.
+  // Fanfanqi: public live play with hidden identities and HP scoring.
   | 'ffq-banqi'
   | 'jungle'
   | 'jungle-flip'
@@ -215,10 +230,10 @@ export type GameSpecId =
   | 'mahjong'
   // Xiangqi mahjong (象棋麻將), the 32-tile two-player Taiwan game.
   | 'xiangqi-mahjong'
-  // Two-player Chinese checkers (#1232). Unlaunched: publicSurface 'hidden',
-  // reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
-  // VITE_CHINESE_CHECKERS_ENABLED (web). Bot, invite, lobby and correspondence;
-  // games between people may be rated. Rules engine: packages/game/src/variants-chinese-checkers.ts.
+  // Two-player Chinese Checkers (#1232). Public; MISTBOARD_CHINESE_CHECKERS_ENABLED
+  // (server) and VITE_CHINESE_CHECKERS_ENABLED (web) stay on as kill switches.
+  // Bot, invite, lobby and correspondence; games between people may be rated.
+  // Rules engine: packages/game/src/variants-chinese-checkers.ts.
   | 'chinese-checkers'
   // Standard chess, STUDY-ONLY (set 2026-09-20). Exists so chess studies can be
   // written, reviewed and embedded (the shallow-labels puzzles on the blog);
@@ -268,6 +283,7 @@ export const ATOMIC_XIANGQI_SPEC_ID = 'atomic-xiangqi' satisfies GameSpecId;
 export const CRAZYHOUSE_XIANGQI_SPEC_ID = 'crazyhouse-xiangqi' satisfies GameSpecId;
 export const CHESS_SPEC_ID = 'chess' satisfies GameSpecId;
 export const GOMOKU_SPEC_ID = 'gomoku' satisfies GameSpecId;
+export const GO_SPEC_ID = 'go' satisfies GameSpecId;
 export const CHINESE_CHECKERS_SPEC_ID = 'chinese-checkers' satisfies GameSpecId;
 
 // Specs that may be played by correspondence (days-per-move), in display order. The
@@ -303,8 +319,12 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  // Chinese checkers (#1232): restricted while its spec is hidden, so only a
-  // server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it; rated allowed.
+  // Go 9x9 (#1231): eligible now its spec is public; the tenant still needs
+  // MISTBOARD_GO_ENABLED to start one (correspondence-access.ts goAdmits).
+  // Rated allowed.
+  GO_SPEC_ID,
+  // Chinese Checkers (#1232): eligible now its spec is public; the tenant
+  // still needs MISTBOARD_CHINESE_CHECKERS_ENABLED to start one. Rated allowed.
   CHINESE_CHECKERS_SPEC_ID,
   // Xiangqi Mahjong is held out at launch (Brian, 2026-10-25: "let's not support
   // correspondence for this variant yet"). Its tenant keeps the correspondence
@@ -356,14 +376,16 @@ export const STUDY_ELIGIBLE_SPEC_IDS: readonly GameSpecId[] = [
   DARK_CHESS_SPEC_ID,
   JUNGLE_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
+  // Chinese Checkers (#1232): a tree-review stack (review/chinese-checkers-
+  // review.ts) and the kernel's position string as its start. Public since
+  // launch; on the shelf, so the picker sorts it in its shelf slot.
+  CHINESE_CHECKERS_SPEC_ID,
+  // Go 9x9 (#1231): a tree-review stack (review/go-review.ts) and a position
+  // string (goPosition) for its start. Public since launch.
+  GO_SPEC_ID,
   // Gomoku: the tree review accepts a canonical position, including a dealt
   // opening and either side to move. Public since launch; no admin-only gate.
   GOMOKU_SPEC_ID,
-  // Chinese checkers (#1232): a tree-review stack (review/chinese-checkers-
-  // review.ts) and the kernel's position string as its start. Unlaunched, so
-  // FLAG_GATED_STUDY_SPEC_IDS below hides every study of it while its flag is
-  // off. Off the shelf, so it sorts after the shelf like the retired ones.
-  CHINESE_CHECKERS_SPEC_ID,
   // Retired 2026-10-11 (Fortress; Atomic, which has a tree-review stack over the
   // standard board and start): off the canonical order, so at the tail. They
   // stay eligible so existing chapters keep loading; the picker no longer
@@ -402,7 +424,7 @@ export function isAdminOnlyStudySpecId(value: string): boolean {
 // id, and whether it is on, is the server's and the web client's to say
 // (their feature-flags.ts); this list only names the ids so every surface
 // checks the same set. Plain [a-z0-9-] slugs, which the list queries rely on.
-export const FLAG_GATED_STUDY_SPEC_IDS: readonly GameSpecId[] = [CHINESE_CHECKERS_SPEC_ID];
+export const FLAG_GATED_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
 
 export function isFlagGatedStudySpecId(value: string): boolean {
   return (FLAG_GATED_STUDY_SPEC_IDS as readonly string[]).includes(value);
@@ -440,9 +462,13 @@ const VARIANT_SHELF_ORDER: readonly GameSpecId[] = [
   DARK_CHESS_SPEC_ID,
   JUNGLE_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
-  // Xiangqi Mahjong precedes Gomoku, the newest family on the public shelf.
+  // Chinese Checkers sits between Flip Jungle and Xiangqi Mahjong (decided
+  // 2026-12-04).
+  CHINESE_CHECKERS_SPEC_ID,
+  // Xiangqi Mahjong precedes the two stone games.
   XIANGQI_MAHJONG_SPEC_ID,
-  // Gomoku closes the public shelf after Xiangqi Mahjong.
+  // Go 9x9 (#1231), then Gomoku, which closes the public shelf.
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   // Study-only chess is deliberately absent: it is on no shelf, and an unlisted
   // spec sorts last, which is where the study picker should offer it.
@@ -603,9 +629,10 @@ export const GAME_SPECS: readonly GameSpec[] = [
     runtimeStatus: 'live',
   },
   {
-    // Public casual live play: fixed inks, four initial reveals, 60 HP,
+    // Public live play: fixed inks, four initial reveals, 60 HP,
     // capture-only cannons, 30-ply draw and four consecutive chases.
-    // Ratings, public correspondence, studies and exports remain closed.
+    // Rated in its own pool since 2026-12-12 (migration 233), live and
+    // correspondence; studies and exports remain closed.
     id: FFQ_BANQI_SPEC_ID,
     publicName: 'Fanfanqi',
     family: 'xiangqi',
@@ -617,6 +644,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'ffq_banqi',
+    rated: true,
     publicSurface: 'casual',
     runtimeStatus: 'live',
   },
@@ -845,11 +873,29 @@ export const GAME_SPECS: readonly GameSpec[] = [
     rated: true,
   },
   {
-    // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
-    // flags admit play. No shelf slot, no playtest list. Studies are flag-gated
-    // (FLAG_GATED_STUDY_SPEC_IDS). Rated live and correspondence play write its
-    // own pool, which stays off every public rating surface while the spec is
-    // hidden. Correspondence is restricted while hidden.
+    // Public Go 9x9 (#1231), on the shelf between Xiangqi Mahjong and Gomoku.
+    // Rated live PvP and rated correspondence write its own pool; bot games
+    // never rate. Area scoring, komi 7, so a tie rates as a draw. Server and
+    // build-time flags remain kill switches.
+    id: GO_SPEC_ID,
+    publicName: 'Go',
+    family: 'go',
+    board: 'go-9x9',
+    movement: 'go',
+    objective: 'area-score',
+    visibility: 'open',
+    setup: 'empty',
+    reserves: 'none',
+    dropPolicy: 'none',
+    ratingPoolBase: 'go',
+    publicSurface: 'casual',
+    runtimeStatus: 'live',
+    rated: true,
+  },
+  {
+    // Public Chinese Checkers (#1232), on the shelf between Flip Jungle and
+    // Xiangqi Mahjong. Rated live PvP and correspondence write its own pool;
+    // bot games never rate. Server and build-time flags remain kill switches.
     id: CHINESE_CHECKERS_SPEC_ID,
     publicName: 'Chinese Checkers',
     family: 'chinese-checkers',
@@ -861,7 +907,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'chinese_checkers',
-    publicSurface: 'hidden',
+    publicSurface: 'casual',
     runtimeStatus: 'live',
     rated: true,
   },
@@ -1040,6 +1086,10 @@ export type RatingVariant = Extract<
   | 'gomoku'
   // Migration 220 (#1232). Private while the spec is hidden.
   | 'chinese_checkers'
+  // Migration 226 (#1231).
+  | 'go'
+  // Migration 233 (rated 2026-12-12).
+  | 'ffq_banqi'
 >;
 
 // The active rated-pool set, derived from the `rated` flag. This is the ONE

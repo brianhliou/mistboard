@@ -26,6 +26,7 @@ import {
   reportObservedFallback,
 } from './engine-move-guard.js';
 import { buildXiangqiEngineTurnRequest } from './engine-protocol/build-xiangqi.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { isDarkXiangqiEngineClientId, loadEngine } from './engines/registry.js';
 import { engineCounters, logger } from './obs.js';
 import type { DarkXiangqiLiveRoom } from './server-dark-xiangqi-types.js';
@@ -81,10 +82,13 @@ export function scheduleDarkXiangqiEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playDarkXiangqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        { kind: 'dxq_engine_move_failure', room_id: room.id, error: (err as Error).message },
-        'dxq engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'dxq_engine_move_failure',
+        variant: 'dark-xiangqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -317,9 +321,12 @@ async function forfeitDarkXiangqiEngine(
       reason: reason ?? undefined,
     }).catch(() => {});
   } catch (err) {
-    logger.error(
-      { kind: 'dxq_engine_forfeit_failed', room_id: room.id, error: (err as Error).message },
-      'dxq engine forfeit failed',
-    );
+    reportEngineTrouble({
+      kind: 'dxq_engine_forfeit_failed',
+      variant: 'dark-xiangqi',
+      effect: 'bot-stuck',
+      roomId: room.id,
+      error: engineErrorText(err),
+    });
   }
 }

@@ -4,13 +4,17 @@ import type { GameEvent } from '@mistboard/game';
 import pg from 'pg';
 import { WebSocketServer } from 'ws';
 import { closeBanqiAnalysisQueries, openBanqiAnalysisQueries } from './banqi-analysis-runner.js';
+import { stopEngineTroubleEmails } from './engine-trouble-alert.js';
 import { isUserIdFairPlayMarked } from './fair-play.js';
 // Populates the VariantTenant registry (one registration module per variant).
 import './variant-tenant/register-tenants.js';
 import { drainAchievementTriggers, installAchievementEvaluator } from './achievement-triggers.js';
 import { type BotVsBotScheduler, startBotVsBotScheduler } from './bot-vs-bot-scheduler.js';
 import { darkXiangqiRooms } from './dark-xiangqi-registration.js';
+import type { DeployGateRoom } from './deploy-gate.js';
+import { type FairPlayScorer, startFairPlayScorer } from './fair-play-scorer.js';
 import { MISTY_DARK_CHESS_ACTIVE_ENGINE_ID } from './first-party-bots.js';
+import { setAnalysisJobWaitSink } from './game-analysis-jobs.js';
 import { prewarmJieqiEngine } from './jieqi-engine.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { closeKatagoJungleSession } from './jungle-katago-engine.js';
@@ -18,6 +22,7 @@ import { runMigrations } from './migrate.js';
 import { logger, observeHttpHandler } from './obs.js';
 import { type PatronExpirySweeper, startPatronExpirySweeper } from './patron-expiry-sweeper.js';
 import * as persistence from './persistence.js';
+import { recordAnalysisJobWait } from './persistence-fair-play-admin.js';
 import { lookupStatsExcluded } from './rated-stats-excluded.js';
 import type { RematchOrchestrator } from './rematch.js';
 import { recordRoomLifecycleAuditSafe } from './room-lifecycle-audit.js';
@@ -42,10 +47,12 @@ import {
   waitForRoomWrites,
 } from './server-lifecycle.js';
 import {
+  type LiveEngineReservationSet,
   releaseLiveEngineReservation,
   releaseLiveEngineSeatsOnShutdown,
   reserveHydratedLiveEngineSeat,
   reserveLiveEngineSeat,
+  startThinkingEngineSeatRenewal,
 } from './server-live-engine-reservations.js';
 import { createRoomLifecycle } from './server-room-lifecycle.js';
 import { hashSeatToken } from './server-seat-session.js';
@@ -230,9 +237,11 @@ const wsConnectionCtx: WebSocketConnectionContext = {
 let server: ReturnType<typeof createServer> | null = null;
 let wss: WebSocketServer | null = null;
 let deadlineSweeper: TenantDeadlineSweeper | null = null;
+let stopSeatRenewal: (() => void) | null = null;
 let patronExpirySweeper: PatronExpirySweeper | null = null;
 let studyCurator: StudyCurator | null = null;
 let broadcastAnalysisSweep: BroadcastAnalysisSweep | null = null;
+let fairPlayScorer: FairPlayScorer | null = null;
 let broadcastScheduler: XiangqiBroadcastScheduler | null = null;
 let botVsBotScheduler: BotVsBotScheduler | null = null;
 let shuttingDown = false;
@@ -256,6 +265,7 @@ export type StartedServer = {
 export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
   if (server) throw new Error('startServer: already running');
   shuttingDown = false;
+  stopEngineTroubleEmails(false);
   openBanqiAnalysisQueries();
   if (typeof options.seatVacateGraceMs === 'number') {
     seatVacateGraceMsOverride = options.seatVacateGraceMs;
@@ -266,12 +276,18 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   roomLifecycle.startAbortPolicySweep();
   roomLifecycle.startStalePausedSweep();
   deadlineSweeper = startTenantDeadlineSweeper();
+  stopSeatRenewal = startThinkingEngineSeatRenewal(engineSeatRooms);
   if (persistence.isInitialized()) {
     patronExpirySweeper = startPatronExpirySweeper();
     // Always started; the tick no-ops unless MISTBOARD_STUDY_CURATOR_ENABLED=true.
     studyCurator = startStudyCurator();
     broadcastScheduler = startXiangqiBroadcastScheduler();
     broadcastAnalysisSweep = startBroadcastAnalysisSweep();
+    // Always started; each tick reads the admin switch (off by default).
+    // MISTBOARD_FAIR_PLAY_SCORER=off is the hard kill (admin-only scores).
+    fairPlayScorer = startFairPlayScorer();
+    // Each finished analysis job's wait, for the Flagged tab's before/after read.
+    setAnalysisJobWaitSink((row) => recordAnalysisJobWait(row));
     // Always started; the tick no-ops unless MISTBOARD_BOT_VS_BOT_ENABLED=true,
     // so ops can flip generation on/off without a restart.
     botVsBotScheduler = startBotVsBotScheduler();
@@ -306,6 +322,19 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   wss = wsServer;
 
   wsServer.on('connection', (socket, request) => {
+    // First, before any return: a socket 'error' nobody listens for ends the
+    // process, and a client's malformed frame raises one. ws closes the
+    // connection itself, so the close handler still frees the seat.
+    socket.on('error', (err) => {
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          kind: 'websocket_error',
+          error: err.message,
+          at: Date.now(),
+        }),
+      );
+    });
     if (!isAllowedWebSocketRequest(request)) {
       socket.close(1008, 'origin not allowed');
       return;
@@ -395,6 +424,16 @@ async function pauseTenantRoomsForShutdown(at: number): Promise<void> {
   }
 }
 
+// Every live room that may hold an engine-worker seat, chess and tenant alike.
+function* engineSeatRooms(): Generator<LiveEngineReservationSet & DeployGateRoom> {
+  yield* rooms.values();
+  for (const registration of registeredVariantTenants()) {
+    for (const room of registration.rooms.values()) {
+      if (room.projection) yield room as LiveEngineReservationSet & DeployGateRoom;
+    }
+  }
+}
+
 // Every room is paused and its timers cleared, so no engine turn starts after
 // this; hand the engine-worker seats back so the next server can reserve its
 // own (#567). Never throws: a failed release is logged and the TTL frees it.
@@ -436,11 +475,16 @@ export async function stopServer(): Promise<void> {
   roomLifecycle.stopSweeps();
   deadlineSweeper?.stop();
   deadlineSweeper = null;
+  stopSeatRenewal?.();
+  stopSeatRenewal = null;
   patronExpirySweeper?.stop();
   studyCurator?.stop();
   studyCurator = null;
   broadcastAnalysisSweep?.stop();
   broadcastAnalysisSweep = null;
+  fairPlayScorer?.stop();
+  fairPlayScorer = null;
+  setAnalysisJobWaitSink(null);
   patronExpirySweeper = null;
   broadcastScheduler?.stop();
   broadcastScheduler = null;
@@ -633,6 +677,7 @@ function send(client: Client, payload: unknown): void {
 async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopEngineTroubleEmails();
   const shutdownAt = Date.now();
   console.log(
     JSON.stringify({ level: 'info', kind: 'server_shutdown_requested', signal, at: shutdownAt }),
@@ -673,11 +718,16 @@ async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   roomLifecycle.stopSweeps();
   deadlineSweeper?.stop();
   deadlineSweeper = null;
+  stopSeatRenewal?.();
+  stopSeatRenewal = null;
   patronExpirySweeper?.stop();
   studyCurator?.stop();
   studyCurator = null;
   broadcastAnalysisSweep?.stop();
   broadcastAnalysisSweep = null;
+  fairPlayScorer?.stop();
+  fairPlayScorer = null;
+  setAnalysisJobWaitSink(null);
   patronExpirySweeper = null;
   broadcastScheduler?.stop();
   broadcastScheduler = null;

@@ -4,7 +4,13 @@ import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { type JunglePuzzle, puzzleShortCode, type XiangqiPuzzle } from '@mistboard/game';
+import {
+  ADMIN_ONLY_STUDY_SPEC_IDS,
+  type GameSpecId,
+  type JunglePuzzle,
+  puzzleShortCode,
+  type XiangqiPuzzle,
+} from '@mistboard/game';
 import { loadSeedPuzzleRegistry } from '@mistboard/game/puzzle-seed';
 import { parseArticleSchedule, resetArticleScheduleCache } from './article-schedule.js';
 import {
@@ -12,8 +18,13 @@ import {
   broadcastSourceFixture,
 } from './broadcast-discovery-test-support.js';
 import { broadcastPageFor } from './broadcast-pages.js';
+import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import type { TenantGameCardStore } from './og-game-tenant.js';
-import { POSITION_OG_IMAGE_VERSION, POSITION_OG_VARIANTS } from './og-position.js';
+import {
+  PAGELESS_POSITION_VARIANTS,
+  POSITION_OG_IMAGE_VERSION,
+  POSITION_OG_VARIANTS,
+} from './og-position.js';
 import type {
   ForumCategory,
   ForumTopicDetail,
@@ -1324,10 +1335,79 @@ test('/correspondence previews the house game in its title, description and shar
     'name="twitter:description"',
   ]) {
     const content = response.body.match(new RegExp(`<meta\\s+${tag}\\s+content="([^"]*)"`))?.[1];
-    assert.match(content ?? '', /Brian H\. Liou at 2 days per move/, tag);
+    assert.match(content ?? '', /Brian H\. Liou at 3 days per move/, tag);
   }
+  // Its own card (#1357), not the site card the shell carries.
+  for (const tag of ['property="og:image"', 'name="twitter:image"']) {
+    assert.ok(
+      response.body.includes(
+        `<meta ${tag} content="https://mistboard.com${CORRESPONDENCE_OG_IMAGE_PATH}"`,
+      ),
+      tag,
+    );
+  }
+  assert.match(CORRESPONDENCE_OG_IMAGE_PATH, /^\/og\/correspondence\.png\?v=\d+$/);
   // Still a play surface, not a search landing page.
   assert.match(response.body, /<meta name="robots" content="noindex/);
+});
+
+test('the correspondence page serves all three locales, each distinct and cross-linked (#1359)', async () => {
+  // Until #1359 only /correspondence was routable: the page's copy was in the
+  // zh catalogs, but /zh-hans/correspondence and /zh-hant/correspondence 404'd.
+  const staticDir = await staticDirWithPreloadManifest();
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const route of ['/correspondence', '/zh-hans/correspondence', '/zh-hant/correspondence']) {
+    assert.ok(isClientRoute(route), `${route} would 404 on a direct hit in production`);
+    const response = captureResponse();
+    const served = await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname: route,
+      publicHost: 'https://mistboard.com',
+    });
+    assert.equal(served, true, `${route} fell through to the plain shell`);
+    const title = response.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    assert.ok(title && title !== 'Mistboard', `${route} serves the default title`);
+    titles.add(title);
+    descriptions.add(
+      response.body.match(/<meta\s+name="description"\s+content="([^"]*)"/)?.[1] ?? '',
+    );
+    assert.ok(
+      response.body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+      `${route} is missing its self canonical`,
+    );
+    for (const [lang, href] of [
+      ['en', 'https://mistboard.com/correspondence'],
+      ['zh-Hans', 'https://mistboard.com/zh-hans/correspondence'],
+      ['zh-Hant', 'https://mistboard.com/zh-hant/correspondence'],
+      ['x-default', 'https://mistboard.com/correspondence'],
+    ]) {
+      assert.ok(
+        response.body.includes(`<link rel="alternate" hreflang="${lang}" href="${href}">`),
+        `${route} is missing the ${lang} alternate`,
+      );
+    }
+    const lang = route.startsWith('/zh-hans')
+      ? 'zh-Hans'
+      : route.startsWith('/zh-hant')
+        ? 'zh-Hant'
+        : 'en';
+    assert.match(response.body, new RegExp(`<html lang="${lang}">`));
+    // Each language previews the house game with its own card, and stays out
+    // of search like the English page.
+    assert.ok(
+      response.body.includes(
+        `<meta property="og:image" content="https://mistboard.com${CORRESPONDENCE_OG_IMAGE_PATH}"`,
+      ),
+      `${route} lost its share card`,
+    );
+    assert.match(response.body, /<meta name="robots" content="noindex/);
+    assert.ok(!SITEMAP_STATIC_ROUTES.includes(route), `${route} is noindex but in the sitemap`);
+  }
+  assert.equal(titles.size, 3, 'titles must not fall back to English');
+  assert.equal(descriptions.size, 3, 'descriptions must not fall back to English');
+  assert.ok(!isClientRoute('/zh-hans/correspondence/anything'));
 });
 
 for (const [pathname, title, description] of [
@@ -1392,6 +1472,7 @@ for (const [pathname, title, description] of [
 
 for (const pathname of [
   '/titles',
+  '/reports',
   '/engines',
   '/engine/PRIVATE_ENGINE_SENTINEL',
   '/accounts',
@@ -1799,7 +1880,9 @@ test('every launched analysis board serves all three locales with its Chinese na
     'dark-chess': ['迷雾国际象棋', '迷霧西洋棋'],
     jungle: ['斗兽棋', '鬥獸棋'],
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
+    go: ['围棋', '圍棋'],
     gomoku: ['五子棋', '五子棋'],
+    'chinese-checkers': ['中国跳棋', '中國跳棋'],
   };
   const others = LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
@@ -1868,16 +1951,10 @@ test('every launched analysis board serves all three locales with its Chinese na
   }
 });
 
-// Chinese Checkers is unreleased (#1232): its three board URLs carry its head
-// copy only while its flag is on, noindex even then, and never in a sitemap.
-// Flag off is the planted case: the same reads must find no trace of the board.
-test('the unreleased Chinese Checkers board has zh head copy only behind its flag', async (t) => {
-  const FLAG = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
-  const original = process.env[FLAG];
-  t.after(() => {
-    if (original === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = original;
-  });
+// Chinese Checkers launched (#1232): its three board URLs carry their head copy
+// from the launch switch, like every launched board, indexable and in the
+// sitemap; the server flag stays a kill switch for play, not for these pages.
+test('the launched Chinese Checkers board serves its head copy in all three languages', async () => {
   const staticDir = await staticDirWithPreloadManifest();
   const group = '/analysis/chinese-checkers';
   const routes = [
@@ -1885,53 +1962,39 @@ test('the unreleased Chinese Checkers board has zh head copy only behind its fla
     [`/zh-hans${group}`, 'zh-Hans', '中国跳棋在线分析'],
     [`/zh-hant${group}`, 'zh-Hant', '中國跳棋線上分析'],
   ] as const;
-  const serve = async (pathname: string) => {
+  assert.ok(LOCALIZED_ANALYSIS_SLUGS.includes('chinese-checkers'));
+  for (const [route, lang, zhTitle] of routes) {
+    assert.ok(SITEMAP_STATIC_ROUTES.includes(route), route);
+    assert.equal(isClientRoute(route), true, route);
     const response = captureResponse();
     await serveSpaShellWithRoutePreloads({
       response,
       staticDir,
-      pathname,
+      pathname: route,
       publicHost: 'https://mistboard.com',
     });
-    return response.body;
-  };
-  for (const flag of [false, true]) {
-    if (flag) process.env[FLAG] = 'true';
-    else delete process.env[FLAG];
-    for (const [route, lang, zhTitle] of routes) {
-      const label = `${route} flag ${flag ? 'on' : 'off'}`;
-      assert.ok(!SITEMAP_STATIC_ROUTES.includes(route), label);
-      assert.ok(!LOCALIZED_ANALYSIS_SLUGS.includes('chinese-checkers'), label);
-      // The English board answers by URL either way; a zh one only with the flag.
-      assert.equal(isClientRoute(route), lang === 'en' || flag, label);
-      const body = await serve(route);
-      assert.match(body, /<meta name="robots" content="noindex/, label);
-      const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
-      if (!flag) {
-        assert.doesNotMatch(body, /中国跳棋|中國跳棋|Chinese Checkers/, label);
-        assert.doesNotMatch(body, /<html lang="zh-Han[st]">/, label);
-        continue;
-      }
-      if (zhTitle) {
-        assert.match(body, new RegExp(`<html lang="${lang}">`), label);
-        assert.ok(title.startsWith(zhTitle), `${label}: ${title}`);
-        assert.match(title, /引擎/, label);
-        assert.doesNotMatch(body, /FEN/, `${label}: the board has no import panel`);
-      } else {
-        assert.equal(title, 'Chinese Checkers Analysis Board | Mistboard', label);
-      }
-      assert.doesNotMatch(title, /—/, label);
-      for (const [alt, href] of [
-        ['zh-Hans', `/zh-hans${group}`],
-        ['zh-Hant', `/zh-hant${group}`],
-      ]) {
-        assert.ok(
-          body.includes(
-            `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
-          ),
-          `${label} is missing the ${alt} alternate`,
-        );
-      }
+    const body = response.body;
+    assert.doesNotMatch(body, /<meta name="robots" content="noindex/, route);
+    const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    if (zhTitle) {
+      assert.match(body, new RegExp(`<html lang="${lang}">`), route);
+      assert.ok(title.startsWith(zhTitle), `${route}: ${title}`);
+      assert.match(title, /引擎/, route);
+      assert.doesNotMatch(body, /FEN/, `${route}: the board has no import panel`);
+    } else {
+      assert.equal(title, 'Chinese Checkers Analysis Board | Mistboard', route);
+    }
+    assert.doesNotMatch(title, /—/, route);
+    for (const [alt, href] of [
+      ['zh-Hans', `/zh-hans${group}`],
+      ['zh-Hant', `/zh-hant${group}`],
+    ]) {
+      assert.ok(
+        body.includes(
+          `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+        ),
+        `${route} is missing the ${alt} alternate`,
+      );
     }
   }
 });
@@ -1950,6 +2013,10 @@ test('every launched board editor serves all three locales with its Chinese name
     jungle: ['斗兽棋', '鬥獸棋'],
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
     'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
+    'ffq-banqi': ['翻翻棋', '翻翻棋'],
+    go: ['围棋', '圍棋'],
+    gomoku: ['五子棋', '五子棋'],
+    'chinese-checkers': ['中国跳棋', '中國跳棋'],
   };
   const others = LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
@@ -2032,7 +2099,7 @@ test('a zh xiangqi board keeps its FEN card, and only launched boards have zh bo
     '/zh-hant/analysis/atomic-xiangqi',
     '/zh-hans/analysis/chess960',
     '/zh-hant/editor/fortress-xiangqi',
-    '/zh-hans/editor/gomoku',
+    '/zh-hans/editor/xiangqi-mahjong',
     '/zh-hans/analysis',
     '/zh-hans/editor',
   ]) {
@@ -2883,7 +2950,10 @@ test('a position route without a FEN, or with a bad one, keeps the default card'
 
 test('every catalog variant gets a distinct analysis and editor title', () => {
   const titles = new Set<string>();
-  for (const variant of POSITION_OG_VARIANTS) {
+  const catalog = POSITION_OG_VARIANTS.filter(
+    (variant) => !PAGELESS_POSITION_VARIANTS.has(variant),
+  );
+  for (const variant of catalog) {
     for (const surface of ['analysis', 'editor']) {
       const meta = positionRouteMeta(`/${surface}/${variant}`, '');
       assert.ok(meta, `${surface}/${variant}`);
@@ -2892,7 +2962,12 @@ test('every catalog variant gets a distinct analysis and editor title', () => {
       titles.add(meta.title);
     }
   }
-  assert.equal(titles.size, POSITION_OG_VARIANTS.length * 2);
+  assert.equal(titles.size, catalog.length * 2);
+  // A variant drawn only on profiles has no analysis page.
+  for (const variant of PAGELESS_POSITION_VARIANTS) {
+    assert.equal(positionRouteMeta(`/analysis/${variant}`, ''), null);
+    assert.equal(positionRouteMeta(`/editor/${variant}`, ''), null);
+  }
 });
 
 test('an unknown variant slug gets no position meta', () => {
@@ -3096,6 +3171,64 @@ test('a chapter page canonicalises to its study root in the same locale, and is 
       assert.ok(
         root.body.includes(`<link rel="alternate" hreflang="${alt}" href="${href}">`),
         `${localeSlug} root is missing the ${alt} alternate`,
+      );
+    }
+  }
+});
+
+/** Puts Go back on the admin-only study list for one test, as before its launch. */
+function regateGoStudies(t: { after(fn: () => void): void }) {
+  const list = ADMIN_ONLY_STUDY_SPEC_IDS as GameSpecId[];
+  list.push('go');
+  t.after(() => {
+    list.splice(list.indexOf('go'), 1);
+  });
+}
+
+// An admin-only variant's study page is the bare shell, public or unlisted: its
+// meta, canonical and card would publish it to crawlers. Go left that list at
+// launch (#1231), so it is put back here; off the list, the same study has its title.
+test('an admin-only study page serves the bare shell: no title, card or canonical', async (t) => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  for (const visibility of ['public', 'unlisted'] as const) {
+    const study = studyFixture() as unknown as {
+      visibility: string;
+      chapters: { variant: string; name: string }[];
+    };
+    study.visibility = visibility;
+    study.chapters[0]!.variant = 'go';
+    study.chapters[0]!.name = 'Level 7 vs level 8';
+    if (visibility === 'public') {
+      const launched = captureResponse();
+      await serveStudyPage({
+        studyId: 'S1',
+        chapterId: undefined,
+        response: launched,
+        staticDir,
+        publicHost: 'https://mistboard.com',
+        getStudy: async () => study as unknown as StudyWithChapters,
+      });
+      assert.match(launched.body, /Compositions/, 'launched');
+      assert.match(launched.body, /rel="canonical"/, 'launched');
+      regateGoStudies(t);
+    }
+    for (const chapterId of [undefined, 'cAA']) {
+      const response = captureResponse();
+      await serveStudyPage({
+        studyId: 'S1',
+        chapterId,
+        response,
+        staticDir,
+        publicHost: 'https://mistboard.com',
+        getStudy: async () => study as unknown as StudyWithChapters,
+      });
+      assert.doesNotMatch(response.body, /Compositions|Level 7 vs level 8/, visibility);
+      assert.doesNotMatch(response.body, /rel="canonical"|\/study\/S1|og-image/, visibility);
+      assert.match(
+        response.body,
+        /<meta property="og:url" content="old">/,
+        'the shell is untouched',
       );
     }
   }
@@ -3676,9 +3809,20 @@ function profilePreviewFixture(): UserProfile {
     puzzleRatings: [],
     puzzleStreak: { current: 0, best: 0 },
     puzzleModes: { storm: { best: 0, runs: 0 }, streak: { best: 0, runs: 0 } },
+    studiesCount: 0,
+    forumPostsCount: 0,
     achievements: [],
     games: [],
     gamesTotal: 18,
+    gameCounts: {
+      all: 18,
+      wins: 9,
+      losses: 6,
+      draws: 3,
+      rated: 4,
+      withPlayers: 10,
+      withBots: 8,
+    },
   };
 }
 
@@ -4275,6 +4419,36 @@ test('a sitemap section serves its last copy while the rebuild is pending', asyn
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await read(), second, 'a failed rebuild keeps the last copy');
   assert.equal(loads, 4, 'and the next read retries it');
+});
+
+// #1379: after a boot every section falls stale in the same half hour, and on
+// prod four rebuilt at once. Yielding rebuilds that run together resume in the
+// same loop turn, so they take turns instead; a failed one does not stop the next.
+test('sitemap section rebuilds run one at a time across sections', async () => {
+  const started: string[] = [];
+  const release = new Map<string, () => void>();
+  const cache = (section: 'players' | 'puzzles' | 'historical', fail = false) =>
+    sitemapSectionCache(section, '/static-serial', {
+      load: () => {
+        started.push(section);
+        return new Promise((resolve, reject) => {
+          release.set(section, () => (fail ? reject(new Error('db down')) : resolve([])));
+        });
+      },
+    });
+  const reads = [cache('players', true)(), cache('puzzles')(), cache('historical')()];
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  assert.deepEqual(started, ['players'], 'the second section waits for the first');
+  release.get('players')!();
+  await assert.rejects(reads[0]!, /db down/);
+  await settle();
+  assert.deepEqual(started, ['players', 'puzzles'], 'a failed rebuild still hands over');
+  release.get('puzzles')!();
+  await settle();
+  assert.deepEqual(started, ['players', 'puzzles', 'historical']);
+  release.get('historical')!();
+  assert.deepEqual(await Promise.all(reads.slice(1)), [[], []]);
 });
 
 test('warmSitemaps builds every dynamic section once, one at a time', async () => {

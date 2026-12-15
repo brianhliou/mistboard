@@ -68,7 +68,17 @@ const surfaces = {
     // Fog Chess's registration is correspondence-only, lobby:null. Its live
     // lobby is the legacy route in routes/lobby.ts, not a tenant capability.
     const expected = spec.rated === true && spec.id !== 'dark-chess';
-    const actual = tenants.some((t) => t.gameSpecId === spec.id && t.lobby?.supportsRated);
+    // Fanfanqi's lobby is a getter that is null while its kill switch is off;
+    // the capability is read with the switch on, as in production.
+    const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+    process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
+    let actual: boolean;
+    try {
+      actual = tenants.some((t) => t.gameSpecId === spec.id && t.lobby?.supportsRated === true);
+    } finally {
+      if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+      else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
+    }
     assert.equal(actual, expected, `${spec.id}: lobby supportsRated`);
   },
   GAME_VARIANTS_BY_RATING_POOL: (spec: Declaration) => {
@@ -291,25 +301,27 @@ function mockParityDb(t: test.TestContext): void {
   });
 }
 
+// FFQ banqi and Go close their rooms while their flags are off, as in production.
+function withEnv(t: test.TestContext, name: string, value: string): void {
+  const previous = process.env[name];
+  process.env[name] = value;
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+}
+
 test('variant parity: shared room HTTP surfaces (chat, favorite, crosstable) stay open for every public playable variant', async (t) => {
   mockParityDb(t);
-  const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-  process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
-  t.after(() => {
-    if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
-  });
+  withEnv(t, 'MISTBOARD_FFQ_BANQI_ENABLED', 'true');
+  withEnv(t, 'MISTBOARD_GO_ENABLED', 'true');
   await assertSharedRoomSurfaces(declarations);
 });
 
 test('variant parity rejects a public variant whose HTTP guard closes room chat', async (t) => {
   mockParityDb(t);
-  const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-  process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'false';
-  t.after(() => {
-    if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
-    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
-  });
+  withEnv(t, 'MISTBOARD_FFQ_BANQI_ENABLED', 'false');
+  withEnv(t, 'MISTBOARD_GO_ENABLED', 'true');
   await assert.rejects(() => assertSharedRoomSurfaces(declarations), {
     code: 'ERR_ASSERTION',
     message: /ffq-banqi.*player chat/,

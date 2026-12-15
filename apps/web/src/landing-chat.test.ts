@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Locale } from './i18n/locale.js';
 import {
   appendChatText,
   buildLandingChat,
@@ -163,6 +164,119 @@ describe('createLandingChatFeed', () => {
   });
 });
 
+describe('translate a line', () => {
+  const ZH = '你好，有人下棋吗 @bob';
+
+  function open(locale: Locale = 'en') {
+    const feed = createLandingChatFeed({
+      state: { canReport: false, isAdmin: false, viewerHandle: 'me' },
+      locale,
+      mode: 'live',
+      now: () => T0,
+    });
+    document.body.replaceChildren(feed.element);
+    return feed;
+  }
+  const zhLine = (id: string, text = ZH): ChatLine => ({
+    ...line(id, 1000),
+    text,
+    canTranslate: true,
+  });
+  const button = () => document.querySelector<HTMLButtonElement>('.landing-chat-translate-action');
+  const badge = () => document.querySelector<HTMLElement>('.landing-chat-translated-badge');
+  const shown = () => document.querySelector('.landing-chat-text')?.textContent;
+  const reply = (status: number, body: unknown) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('shows no link when the server did not offer the line (guest, blocked author)', () => {
+    open().ingest([{ ...zhLine('a'), canTranslate: undefined }]);
+    expect(shown()).toBe(ZH);
+    expect(button()).toBeNull();
+  });
+
+  it('shows no link on the reader own language, "gg" or a number', () => {
+    open().ingest([zhLine('a', 'hello there'), zhLine('b', 'gg'), zhLine('c', '42')]);
+    expect(button()).toBeNull();
+    open('zh-Hant').ingest([zhLine('a'), zhLine('b', 'gg')]);
+    expect(button()).toBeNull();
+  });
+
+  it('swaps the line in place, labels it, and goes back without asking again', async () => {
+    const fetchMock = reply(200, { text: 'Hi, anyone playing? @bob', cached: false });
+    vi.stubGlobal('fetch', fetchMock);
+    open().ingest([zhLine('a')]);
+    expect(button()?.textContent).toBe('Translate');
+    expect(badge()?.hidden).toBe(true);
+
+    button()?.click();
+    expect(button()?.textContent).toBe('Translating...');
+    expect(button()?.disabled).toBe(true);
+    await vi.waitFor(() => expect(shown()).toBe('Hi, anyone playing? @bob'));
+    expect(badge()?.hidden).toBe(false);
+    expect(badge()?.textContent).toBe('Machine translation');
+    expect(button()?.textContent).toBe('Show original');
+    // A mention in the translation is still a link.
+    expect(document.querySelector('.landing-chat-text a')?.getAttribute('href')).toBe('/@/bob');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/lobby/translate',
+      expect.objectContaining({ body: JSON.stringify({ lineId: 'a', locale: 'en' }) }),
+    );
+
+    button()?.click();
+    expect(shown()).toBe(ZH);
+    expect(badge()?.hidden).toBe(true);
+    button()?.click();
+    expect(shown()).toBe('Hi, anyone playing? @bob');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the translation when a new line re-renders the feed, even mid-request', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    );
+    const feed = open();
+    feed.ingest([zhLine('a')]);
+    button()?.click();
+    feed.ingest([line('b', 0)]);
+    expect(button()?.textContent).toBe('Translating...');
+    answer(new Response(JSON.stringify({ text: 'Hi' })));
+    await vi.waitFor(() => expect(shown()).toBe('Hi'));
+    feed.ingest([line('c', 0)]);
+    expect(shown()).toBe('Hi');
+    expect(badge()?.hidden).toBe(false);
+  });
+
+  it('offers the link once a later read marks the line', () => {
+    const feed = open();
+    feed.ingest([{ ...zhLine('a'), canTranslate: undefined }]);
+    expect(button()).toBeNull();
+    feed.ingest([zhLine('a')]);
+    expect(button()).not.toBeNull();
+  });
+
+  it.each([
+    [429, 'Too many translations for now, try again later'],
+    [502, 'Translation failed, tap to retry'],
+  ])('a %i keeps the original and says why; the next tap retries', async (status, label) => {
+    vi.stubGlobal('fetch', reply(status, { error: 'nope' }));
+    open().ingest([zhLine('a')]);
+    button()?.click();
+    await vi.waitFor(() => expect(button()?.textContent).toBe(label));
+    expect(shown()).toBe(ZH);
+    expect(badge()?.hidden).toBe(true);
+    vi.stubGlobal('fetch', reply(200, { text: 'Hi' }));
+    button()?.click();
+    await vi.waitFor(() => expect(shown()).toBe('Hi'));
+  });
+});
+
 describe('chat text linkify', () => {
   it('renders a mistboard URL as a same-tab path-relative anchor', () => {
     const el = chatTokenElement('https://mistboard.com/jieqi/game/jq_abc?x=1#m4');
@@ -322,6 +436,121 @@ describe('buildLandingChat (live, stubbed fetch)', () => {
     });
     const texts = [...mount.querySelectorAll('.landing-chat-text')].map((el) => el.textContent);
     expect(texts).toEqual(['hello there']);
+  });
+
+  it('keeps focus in the composer when the first message swaps the quiet state to the room', async () => {
+    // The swap rebuilds the box; a phone whose input vanishes closes its
+    // keyboard, so the new composer has to take focus.
+    const posted: ChatLine = {
+      id: 'posted',
+      handle: 'you',
+      text: 'hello there',
+      createdAt: new Date().toISOString(),
+    };
+    let sent = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: { method?: string }) => {
+        if (init?.method === 'POST') {
+          sent = true;
+          return jsonResponse({ line: posted });
+        }
+        return jsonResponse({
+          lines: sent ? [posted] : [],
+          canPost: true,
+          canReport: false,
+          viewerHandle: 'you',
+          isAdmin: false,
+        });
+      }),
+    );
+
+    const mount = buildLandingChat();
+    document.body.append(mount);
+    const input = await vi.waitFor(() => {
+      const found = mount.querySelector<HTMLInputElement>('.landing-chat-quiet ~ form input');
+      expect(found).toBeTruthy();
+      return found as HTMLInputElement;
+    });
+    input.focus();
+    input.value = 'hello there';
+    input.form?.requestSubmit();
+
+    await vi.waitFor(() => {
+      expect(mount.querySelectorAll('.landing-chat-line')).toHaveLength(1);
+    });
+    const roomInput = mount.querySelector('.landing-chat-input');
+    expect(roomInput).not.toBe(input);
+    expect(document.activeElement).toBe(roomInput);
+  });
+
+  it('keeps the input enabled and focused while a line is in flight, and sends it once', async () => {
+    // Disabling a focused input blurs it: on a phone the keyboard closed for
+    // the round trip and reopened after, scrolling the page away and back.
+    const posted: ChatLine = {
+      id: 'posted',
+      handle: 'you',
+      text: 'second line',
+      createdAt: new Date().toISOString(),
+    };
+    let releasePost: (() => void) | undefined;
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: { method?: string }) => {
+        if (init?.method === 'POST') {
+          posts += 1;
+          await new Promise<void>((resolve) => {
+            releasePost = resolve;
+          });
+          return jsonResponse({ line: posted });
+        }
+        return jsonResponse({
+          lines: [line('a', 1000, Date.now())],
+          canPost: true,
+          canReport: false,
+          viewerHandle: 'you',
+          isAdmin: false,
+        });
+      }),
+    );
+
+    const mount = buildLandingChat();
+    document.body.append(mount);
+    const input = await vi.waitFor(() => {
+      const found = mount.querySelector<HTMLInputElement>('.landing-chat-input');
+      expect(found).toBeTruthy();
+      return found as HTMLInputElement;
+    });
+    const send = mount.querySelector<HTMLButtonElement>('.landing-chat-send');
+    expect(send?.type).toBe('submit');
+    expect(send?.getAttribute('aria-label')).toBe('Send');
+    expect(input.enterKeyHint).toBe('send');
+    if (!send) return;
+
+    input.focus();
+    input.value = 'second line';
+    send.click();
+    await vi.waitFor(() => expect(releasePost).toBeTypeOf('function'));
+
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+    // Never disabled (that would drop a keyboard user's focus): dimmed and busy.
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.classList.contains('is-sending')).toBe(true);
+    input.form?.requestSubmit();
+    expect(posts).toBe(1);
+
+    releasePost?.();
+    await vi.waitFor(() => {
+      expect(mount.querySelectorAll('.landing-chat-line')).toHaveLength(2);
+    });
+    expect(input.value).toBe('');
+    expect(send.classList.contains('is-sending')).toBe(false);
+    // Empty again, so dimmed again.
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(input);
   });
 
   it('opens scrolled to the newest line once the page lays it out', async () => {

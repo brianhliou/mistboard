@@ -7,7 +7,7 @@
 // start button finds the service awake or waking. The call carries nothing
 // about the player or the game and never blocks or reports a failure: if it is
 // lost, the seat request wakes the service itself, as before.
-import { DARK_CHESS_SPEC_ID, DARK_XIANGQI_SPEC_ID } from '@mistboard/game';
+import { DARK_CHESS_SPEC_ID, DARK_XIANGQI_SPEC_ID } from '@mistboard/game/game-specs';
 
 export const FOG_ENGINE_PREWAKE_URL = '/api/engines/fog/prewake';
 /** The server skips a service that answered within 4 min; ask at most this often. */

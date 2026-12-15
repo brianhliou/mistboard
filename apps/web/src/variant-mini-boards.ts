@@ -10,6 +10,7 @@
 
 export type VariantMiniId =
   | 'gomoku'
+  | 'go'
   | 'chinese-checkers'
   | 'dark-chess'
   | 'xiangqi'
@@ -32,6 +33,7 @@ export type VariantMiniFamily =
   | 'jungle'
   | 'mahjong'
   | 'gomoku'
+  | 'go'
   | 'chinese-checkers';
 
 export interface VariantMiniDef {
@@ -52,6 +54,14 @@ export const VARIANT_MINIS: readonly VariantMiniDef[] = [
     accent: '#8b5a24',
     blurb: 'Five stones in a row on the intersections of a 15x15 board.',
     family: 'gomoku',
+  },
+  {
+    id: 'go',
+    label: 'Go',
+    shortLabel: 'GO',
+    accent: '#8b5a24',
+    blurb: 'Surround territory with stones on the points of a 9x9 board.',
+    family: 'go',
   },
   {
     id: 'chinese-checkers',

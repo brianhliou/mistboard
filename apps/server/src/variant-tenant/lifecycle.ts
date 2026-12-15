@@ -823,7 +823,9 @@ function scheduleTenantClockTimeout<
   const activeColor = clock?.activeColor ?? null;
   if (room.projection.state.status.type !== 'playing' || !clock || activeColor === null) return;
   const now = ctx.now?.() ?? Date.now();
-  const delay = Math.max(0, tenantClockRemainingMs(clock, activeColor, now));
+  // A clock that starts later (clockRunsFrom) adds its wait before the start.
+  const startsIn = clock.runningSince === null ? 0 : Math.max(0, clock.runningSince - now);
+  const delay = Math.max(0, tenantClockRemainingMs(clock, activeColor, now)) + startsIn;
   room.clockTimer = setTimeout(() => {
     const currentClock = room.projection.clock;
     const currentActive = currentClock?.activeColor ?? null;

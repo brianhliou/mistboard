@@ -162,18 +162,28 @@ export async function listCorrespondenceGamesForUser(
   }));
 }
 
-// How many correspondence games the host has in play: all of them, and those
-// against one player. Same join as listCorrespondenceGamesForUser (an active
-// room has a room_deadlines row; a finished one has none), so a game counts
-// from the moment it is seated until it ends. The caps on the "play the host"
-// card read this (routes/correspondence-host.ts).
+// How many correspondence games the host has in play: all of them, those
+// against one player, and which distinct variants that player already has
+// going against the host. Same join as listCorrespondenceGamesForUser (an
+// active room has a room_deadlines row; a finished one has none), so a game
+// counts from the moment it is seated until it ends. The caps on the host
+// card and standing host seeks read this (routes/correspondence-host-core.ts).
 export async function countHostCorrespondenceGames(
   hostUserId: string,
-  playerUserId: string,
-): Promise<{ total: number; withPlayer: number }> {
-  const { rows } = await getPool().query<{ total: number; with_player: number }>(
+  playerUserId: string | null = null,
+): Promise<{ total: number; withPlayer: number; activeSpecsWithPlayer: string[] }> {
+  const { rows } = await getPool().query<{
+    total: number;
+    with_player: number;
+    active_specs_with_player: string[] | null;
+  }>(
     `SELECT count(DISTINCT host.room_id)::int AS total,
-            (count(DISTINCT host.room_id) FILTER (WHERE player.room_id IS NOT NULL))::int AS with_player
+            (count(DISTINCT host.room_id) FILTER (WHERE player.room_id IS NOT NULL))::int AS with_player,
+            COALESCE(
+              array_agg(DISTINCT rd.game_spec_id ORDER BY rd.game_spec_id)
+                FILTER (WHERE player.room_id IS NOT NULL),
+              ARRAY[]::text[]
+            ) AS active_specs_with_player
      FROM room_seat_tokens host
      JOIN room_deadlines rd ON rd.room_id = host.room_id
      LEFT JOIN room_seat_tokens player
@@ -182,7 +192,11 @@ export async function countHostCorrespondenceGames(
      WHERE host.user_id = $1 AND host.revoked_at IS NULL`,
     [hostUserId, playerUserId],
   );
-  return { total: rows[0]?.total ?? 0, withPlayer: rows[0]?.with_player ?? 0 };
+  return {
+    total: rows[0]?.total ?? 0,
+    withPlayer: rows[0]?.with_player ?? 0,
+    activeSpecsWithPlayer: rows[0]?.active_specs_with_player ?? [],
+  };
 }
 
 // Room ids of every active correspondence game. room_deadlines holds exactly one

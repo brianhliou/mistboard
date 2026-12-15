@@ -89,7 +89,12 @@ export async function handleDarkXiangqiCreate(
     return;
   }
   const { rated } = ratedGate;
-  // An engine that cannot honor a pace must not be handed one (#283). Checked
+  // A custom pace (#1375) is open to casual Fog Xiangqi games, bot and friend
+  // alike (decided 2026-12-12), inside the room clock range parseRoomTimeControl
+  // already enforced, as in routes/rooms.ts for Fog Chess. Rated stays on the
+  // rated presets (the gate above); a bot game also clears the engine floor below.
+  // An engine that cannot honor a pace must not be handed one (#283): a 5s
+  // increment or more, and a custom pace a 5 minute start or more. Checked
   // before the seat reservation below, so a rejected request never holds one.
   // Human games are untouched: the floor belongs to the engine, not the variant.
   // An omitted pace resolves to the bot default (10+5) rather than the room

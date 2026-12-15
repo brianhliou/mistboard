@@ -92,7 +92,9 @@ export function isXiangqi(row) {
   // reads a Chinese-language course on the Sicilian as a xiangqi video, which
   // the first Chinese sweep duly ranked tenth. Strip the compound first, then
   // ask -- so "中國象棋VS國際象棋" still qualifies on its 中國象棋 half.
-  const text = `${row.title} ${row.author}`.replace(/[国國]际象棋|[国國]際象棋/g, ' ');
+  // 万象棋 (王者万象棋) is a mobile auto-battler that took three of the top five
+  // Bilibili slots in the 2026-12 sweep; it goes the same way.
+  const text = `${row.title} ${row.author}`.replace(/[国國]际象棋|[国國]際象棋|[万萬]象棋/g, ' ');
   return /xiangqi|xianqi|chinese chess|象棋|象戏|c[ờo]\s*t[ưu][ớo]ng/i.test(text);
 }
 
@@ -115,18 +117,17 @@ export function parseViews(text) {
 /** "5 years ago" -> days. Coarse on purpose: it only feeds a reach rate, and
  *  YouTube gives search results nothing finer. */
 export function parseAgeDays(text) {
-  const match = text?.match(/(\d+)\s*(second|minute|hour|day|week|month|year)/i);
+  // YouTube writes the age long ("5 years ago") or, since late 2026, short
+  // ("5y ago", "3mo ago", "2w ago"). "m" alone is minutes and "mo" months.
+  const match = text?.match(
+    /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m(?!o)|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mo|years?|yrs?|y)\b/i,
+  );
   if (!match) return null;
-  const scale = {
-    second: 1 / 86400,
-    minute: 1 / 1440,
-    hour: 1 / 24,
-    day: 1,
-    week: 7,
-    month: 30.4,
-    year: 365,
-  };
-  return Number(match[1]) * scale[match[2].toLowerCase()];
+  const unit = match[2].toLowerCase();
+  const days = unit.startsWith('mo')
+    ? 30.4
+    : { s: 1 / 86400, m: 1 / 1440, h: 1 / 24, d: 1, w: 7, y: 365 }[unit[0]];
+  return Number(match[1]) * days;
 }
 
 /** Pull the video rows out of a search results page. */
@@ -224,6 +225,20 @@ function bannedPlayerNames() {
   };
 }
 
+/** A test of whether a row's title or author names a sanctioned player, in any
+ *  spelling the register covers. Both sweeps use it: the shelf is an
+ *  endorsement surface, and the YouTube sweep once proposed eleven games of
+ *  banned players because only the Bilibili sweep checked. */
+export function bannedPlayerFilter() {
+  const { names, traditionalToSimplified } = bannedPlayerNames();
+  const normalize = (text) => normalizePlayerText(text, traditionalToSimplified);
+  const banned = names.map(normalize);
+  return (row) => {
+    const text = normalize(`${row.title ?? ''} ${row.author ?? ''}`);
+    return banned.some((name) => text.includes(name));
+  };
+}
+
 // Whitespace, case and punctuation must not let "Wang Tianyi" or "王 天 一"
 // evade the same filter. Character conversion comes from the full register.
 function normalizePlayerText(text, traditionalToSimplified) {
@@ -255,6 +270,9 @@ function isEngineGuide(row) {
 
 /** Proposal-only Bilibili sweep. All I/O and time are injectable for offline
  *  planted-filter tests. No retries or concurrent requests after an API error. */
+/** Bad view records tolerated in one sweep before it stops as an API change. */
+const MALFORMED_VIEW_LIMIT = 3;
+
 export async function mineBilibili({
   catalogueSource = readFileSync(DATA_PATH, 'utf8'),
   declined = readBilibiliDeclined(),
@@ -272,18 +290,16 @@ export async function mineBilibili({
       ? parseEntries(catalogueSource, ['BILIBILI_VIDEOS']).map((entry) => entry.bvid)
       : [],
   );
-  const { names, traditionalToSimplified } = bannedPlayerNames();
-  const normalize = (text) => normalizePlayerText(text, traditionalToSimplified);
-  const banned = names.map(normalize);
+  const namesBanned = bannedPlayerFilter();
   const eligible = (row) => {
-    const text = normalize(`${row.title} ${row.author}`);
     return (
-      !banned.some((name) => text.includes(name)) &&
+      !namesBanned(row) &&
       !isEngineGuide(row) &&
       (keepOffTopic || isXiangqi(row) || /揭棋|揭象棋/.test(`${row.title} ${row.author}`)) &&
       row.views >= minViews
     );
   };
+  const malformed = [];
   const cookies = new Map();
   const request = async (url, api = true) => {
     if (api) await sleep(PAUSE_MS + Math.floor(Math.random() * 600));
@@ -369,7 +385,7 @@ export async function mineBilibili({
       const view = await request(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`);
       if (
         view.bvid !== bvid ||
-        ![1, 2].includes(view.copyright) ||
+        !Number.isInteger(view.copyright) ||
         typeof view.title !== 'string' ||
         !view.title ||
         typeof view.owner?.name !== 'string' ||
@@ -380,7 +396,15 @@ export async function mineBilibili({
         view.pubdate <= 0 ||
         typeof view.pic !== 'string'
       ) {
-        throw new Error(`Bilibili stopped: malformed view metadata for ${bvid}`);
+        // One odd record (a paid or region-locked upload) skips that video; a run
+        // of them means the API's shape changed, so the sweep still stops.
+        malformed.push(bvid);
+        if (malformed.length >= MALFORMED_VIEW_LIMIT) {
+          throw new Error(
+            `Bilibili stopped: malformed view metadata for ${malformed.length} videos (${malformed.join(', ')})`,
+          );
+        }
+        continue;
       }
       if (view.copyright === 2) continue;
       const row = {
@@ -394,11 +418,18 @@ export async function mineBilibili({
         thumbnailUrl: view.pic.replace(/^\/\//, 'https://'),
         url: `https://www.bilibili.com/video/${bvid}`,
         queries: [query],
+        // 1 is original and 2 a repost (skipped above). Bilibili added 3 in late
+        // 2026 without a documented meaning, so any other code is proposed with
+        // a flag for the person who picks rather than guessed at.
+        ...(view.copyright === 1 ? {} : { copyrightCode: view.copyright }),
       };
       if (eligible(row)) candidates.set(bvid, { ...row, score: score(row) });
     }
   }
-  return { candidates: [...candidates.values()].sort((a, b) => b.score - a.score) };
+  return {
+    candidates: [...candidates.values()].sort((a, b) => b.score - a.score),
+    skipped: malformed,
+  };
 }
 
 async function search(query, index) {
@@ -485,9 +516,11 @@ async function main() {
       throw new Error('Bilibili discovery supports --language zh only');
     const result = await mineBilibili({ minViews, keepOffTopic });
     console.log(`BILIBILI — ${result.candidates.length} proposals (catalogue unchanged)`);
+    if (result.skipped.length > 0)
+      console.log(`  skipped, malformed view metadata: ${result.skipped.join(', ')}`);
     for (const row of result.candidates.slice(0, 30)) {
       console.log(
-        `  ${row.score.toFixed(1)}  ${formatViews(row.views)}  ${row.durationMinutes}m  ${row.author}  ${row.title}\n    ${row.url}`,
+        `  ${row.score.toFixed(1)}  ${formatViews(row.views)}  ${row.durationMinutes}m  ${row.author}  ${row.title}${row.copyrightCode ? `  [copyright ${row.copyrightCode}: check]` : ''}\n    ${row.url}`,
       );
     }
     if (jsonPath)
@@ -506,6 +539,7 @@ async function main() {
     parseEntries(readFileSync(DATA_PATH, 'utf8')).map((entry) => entry.id),
   );
   const declined = readDeclined().declined;
+  const namesBanned = bannedPlayerFilter();
   const knownAuthors = new Set(
     parseEntries(readFileSync(DATA_PATH, 'utf8')).map((entry) => entry.author),
   );
@@ -536,6 +570,7 @@ async function main() {
     const candidates = [...seen.values()]
       .filter((row) => !catalogued.has(row.id))
       .filter((row) => !(row.id in declined))
+      .filter((row) => !namesBanned(row))
       .filter((row) => keepOffTopic || isXiangqi(row))
       .filter((row) => (row.views ?? 0) >= minViews)
       .map((row) => ({ ...row, score: score(row), newChannel: !knownAuthors.has(row.author) }))
@@ -546,6 +581,7 @@ async function main() {
       `  ${seen.size} distinct results, ` +
         `${rows.filter((row) => catalogued.has(row.id)).length} already catalogued, ` +
         `${rows.filter((row) => row.id in declined).length} previously declined, ` +
+        `${rows.filter((row) => namesBanned(row)).length} naming a sanctioned player, ` +
         `${rows.filter((row) => !isXiangqi(row)).length} not about xiangqi, ` +
         `${candidates.length} candidates over ${minViews} views\n`,
     );

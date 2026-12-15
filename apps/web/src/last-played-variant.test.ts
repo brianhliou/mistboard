@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   lastPlayedVariant,
+  RECENT_PLAYED_LIMIT,
+  recentlyPlayedVariants,
   rememberLastPlayedVariant,
   withLastPlayedFirst,
 } from './last-played-variant.js';
@@ -19,6 +21,30 @@ describe('last played variant', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('keeps the games played most recent first, once each, up to the limit', () => {
+    expect(recentlyPlayedVariants()).toEqual([]);
+    for (const id of ['xiangqi', 'jieqi', 'banqi', 'xiangqi']) rememberLastPlayedVariant(id);
+    expect(recentlyPlayedVariants()).toEqual(['xiangqi', 'banqi', 'jieqi']);
+    for (const id of ['gomoku', 'jungle', 'go', 'duck-xiangqi', 'jungle-flip', 'chinese-checkers'])
+      rememberLastPlayedVariant(id);
+    expect(recentlyPlayedVariants()).toHaveLength(RECENT_PLAYED_LIMIT);
+    expect(recentlyPlayedVariants()[0]).toBe('chinese-checkers');
+  });
+
+  it('reads an older single record as one recent game and drops unknown ids', () => {
+    window.localStorage.setItem(KEY, 'jungle');
+    expect(recentlyPlayedVariants()).toEqual(['jungle']);
+    rememberLastPlayedVariant('banqi');
+    expect(recentlyPlayedVariants()).toEqual(['banqi', 'jungle']);
+    window.localStorage.setItem(
+      'mistboard:recent-played-variants',
+      JSON.stringify(['nope', 'banqi', 'banqi', 7]),
+    );
+    expect(recentlyPlayedVariants()).toEqual(['banqi']);
+    window.localStorage.setItem('mistboard:recent-played-variants', '{broken');
+    expect(recentlyPlayedVariants()).toEqual([lastPlayedVariant()]);
   });
 
   it('remembers a known variant across reads', () => {

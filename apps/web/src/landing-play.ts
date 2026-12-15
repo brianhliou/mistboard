@@ -1,3 +1,4 @@
+import type { GameSpecId, TimeClass, TimeControlId } from '@mistboard/game';
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
@@ -7,28 +8,31 @@ import {
   canonicalVariantOrderIndex,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
-  DAYS_PER_MOVE_OPTIONS,
-  DEFAULT_DAYS_PER_MOVE,
   DUCK_XIANGQI_SPEC_ID,
-  defaultEngineTimeControl,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
-  type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
-  isAllowedEngineTimeControl,
   JIEQI_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   MAHJONG_SPEC_ID,
-  RATED_TIME_CONTROLS,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  TIME_CONTROLS,
-  type TimeClass,
-  type TimeControlId,
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
-} from '@mistboard/game';
+} from '@mistboard/game/game-specs';
+import {
+  compactPaceLabel,
+  DAYS_PER_MOVE_OPTIONS,
+  DEFAULT_DAYS_PER_MOVE,
+  defaultEngineTimeControl,
+  isAllowedEngineTimeControl,
+  isCustomLivePace,
+  RATED_TIME_CONTROLS,
+  startClockLabel,
+  TIME_CONTROLS,
+} from '@mistboard/game/time-controls';
 import {
   classifyTimeControl,
   gameSpecAnalyticsPropsForId,
@@ -41,18 +45,20 @@ import { targetedChallengeRequestBody } from './challenge-model.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import {
   fetchHostInfo,
-  HOST_NAME,
   type HostInfo,
+  hostAvailableSpecIds,
+  hostDisplayName,
   hostOfferedSpecIds,
   startHostGame,
 } from './correspondence-host.js';
 import {
+  availableSeeksFirst,
   correspondenceRatedAvailable,
   isCorrespondenceSpecFor,
   type SeekPreferredColor,
   seekRequestBody,
 } from './correspondence-model.js';
-import { correspondenceEnabled } from './feature-flags.js';
+import { correspondenceEnabled, goEnabled } from './feature-flags.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
@@ -76,6 +82,13 @@ import {
   landingHostRowVisible,
 } from './landing-host-opponent.js';
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
+import {
+  buildPaceSliders,
+  type CustomPace,
+  customPaceFloor,
+  normalizeStoredCustomPace,
+  variantTakesCustomPace,
+} from './landing-pace-sliders.js';
 import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
@@ -83,7 +96,12 @@ import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
 import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
 import { postThroughRestart, postWithBrowserIdentity } from './room-create-retry.js';
 import { onRuntimeEngineRostersChanged } from './runtime-engine-rosters.js';
-import { buildCorrespondenceListDeadlineNotice, buildSeekAcceptAction } from './seek-accept.js';
+import {
+  buildCorrespondenceListDeadlineNotice,
+  buildSeekAcceptAction,
+  isSeekAvailable,
+  seekUnavailableText,
+} from './seek-accept.js';
 import {
   buildSetupRowSection,
   colorOptionButton,
@@ -119,8 +137,15 @@ export type PlayableEngine = WebTenantEngineOption;
 
 // Which door opened the dialog, for the setup_dialog_opened event: the hero
 // button, a deep link (?play=...), the correspondence tab's create button, or
-// the dialog's own mode switcher. Absent means an internal reopen.
-type LandingSetupSource = 'hero' | 'deep-link' | 'nav' | 'correspondence' | 'mode-switch';
+// the dialog's own mode switcher, or the play panel's All games row. Absent
+// means an internal reopen.
+type LandingSetupSource =
+  | 'hero'
+  | 'deep-link'
+  | 'nav'
+  | 'correspondence'
+  | 'mode-switch'
+  | 'panel-all-games';
 
 export type LandingPlayChoice = {
   engineId?: string;
@@ -164,6 +189,7 @@ export type LandingPlayChoice = {
 export type LandingPlayMode = 'lobby' | 'pvp' | 'pve';
 export type LandingGameSpecId =
   | typeof GOMOKU_SPEC_ID
+  | typeof GO_SPEC_ID
   | typeof DARK_CHESS_SPEC_ID
   | typeof DARK_XIANGQI_SPEC_ID
   | typeof JIEQI_SPEC_ID
@@ -179,7 +205,7 @@ export type LandingGameSpecId =
   | typeof XIANGQI_MAHJONG_SPEC_ID
   | typeof FFQ_BANQI_SPEC_ID
   | typeof THREE_KINGDOMS_BANQI_SPEC_ID
-  // Unlaunched (#1232): reached only by its flag-gated ?play=computer deep link.
+  // Chinese Checkers (#1232): offered while its build flag is on.
   | typeof CHINESE_CHECKERS_SPEC_ID;
 type LandingTimePresetId = TimeControlId;
 type LandingTimePreset = {
@@ -211,6 +237,8 @@ type LandingSetupPreference = {
   preferredColor?: LandingColorPreference;
   rated?: boolean;
   timePresetId?: LandingTimePresetId;
+  // The slider pace of the last game, when it was not one of the presets.
+  customTime?: CustomPace;
 };
 type LobbyTicketResponse = {
   pollAfterMs?: number;
@@ -234,6 +262,16 @@ type RoomCreationFailure = FirstMoveOwedFailure & {
 };
 
 const ENGINE_SEAT_RETRY_MS = 3_000;
+// A room POST that answers inside this window starts the game with no status
+// text at all; only a slower start says "Creating" and, for a bot game,
+// "Checking bot availability." (a text that flashed for one frame read as noise).
+const SLOW_START_NOTICE_MS = 600;
+// A lobby join POST unanswered this long ends in the error path instead of
+// leaving its control busy (#1415). A waiting ticket the server made anyway is
+// never polled, so the server drops it from the list after its stale window.
+export const LOBBY_JOIN_TIMEOUT_MS = 10_000;
+// How long a failed join's message stays up (the repo's 6 s notice floor).
+export const LOBBY_JOIN_ERROR_MS = 6_000;
 export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) => ({
   id: tc.id,
   label: tc.label,
@@ -268,8 +306,8 @@ function defaultPresetForMode(
 // Lichess pairs every quick-pairing pool with its speed category (Bullet / Blitz /
 // Rapid) under the clock. English-for-now, matching the rest of the lobby board.
 // Which time-control presets the picker offers, per variant and mode. Tenant
-// variants declare their own choices in the web registry; Fog Chess uses all
-// three official live controls. Both the engine pin above and `rated` NARROW
+// variants declare their own choices in the web registry; Fog Chess uses every
+// official live control. Both the engine pin above and `rated` NARROW
 // that set rather than replacing it, so a variant that does not offer a pace
 // casually never offers it rated or against a bot either.
 export function allowedTimePresetIds(
@@ -279,10 +317,10 @@ export function allowedTimePresetIds(
 ): ReadonlySet<LandingTimePresetId> {
   const tenantLanding = webVariantTenantForSpecId(gameSpecId)?.landing;
   // The no-tenant-config fallback is fog chess. Its PvE needs a 5s increment
-  // (#283), which narrows this set below to 5+5 and 10+5 for bot games.
+  // (#283), which narrows this set below to 5+5 and slower for bot games.
   const offered = tenantLanding
     ? new Set<LandingTimePresetId>(tenantLanding.timePresetIds)
-    : new Set<LandingTimePresetId>(['1m1', '3m2', '5m5', '10m5']);
+    : new Set<LandingTimePresetId>(LANDING_TIME_PRESETS.map((preset) => preset.id));
   const paced =
     mode === 'pve'
       ? new Set<LandingTimePresetId>(
@@ -294,6 +332,18 @@ export function allowedTimePresetIds(
   // time-control spec (@mistboard/game), so the two cannot drift.
   const ratedIds = new Set<string>(RATED_TIME_CONTROLS.map((tc) => tc.id));
   return new Set<LandingTimePresetId>([...paced].filter((id) => ratedIds.has(id)));
+}
+// Whether an online seek in this variant may carry a custom clock (#1398), as
+// the server's lobbyTakesCustomPace asks: its lobby offers every preset. Xiangqi
+// Mahjong's lobby and FFQ banqi's keep to their own clocks. A people game has no
+// bot floor, so Fog Chess and Fog Xiangqi take any clock here (decided
+// 2026-12-12); the bot offer while a seek waits keeps the floor (joinLobbyFromPlay).
+export function lobbyTakesCustomPace(gameSpecId: LandingGameSpecId): boolean {
+  return (
+    gameSpecId !== FFQ_BANQI_SPEC_ID &&
+    gameSpecId !== XIANGQI_MAHJONG_SPEC_ID &&
+    variantTakesCustomPace(allowedTimePresetIds(gameSpecId, false, 'lobby'))
+  );
 }
 // Dark chess is always offered. Integrated tenant variants join the normal play
 // entry points through their registry landing config.
@@ -549,7 +599,8 @@ export function buildLobbyRequestsWindow(
   placeholder.textContent = ' ';
   list.append(placeholder);
 
-  shell.append(header, list);
+  const joinError = lobbyJoinErrorNotice();
+  shell.append(header, joinError.el, list);
 
   const render = (requests: OpenLobbyRequest[]) => {
     count.textContent = t('play.waitingCount', { count: requests.length }, locale);
@@ -562,7 +613,7 @@ export function buildLobbyRequestsWindow(
       return;
     }
     for (const request of requests) {
-      list.append(lobbyRequestRow(request, locale));
+      list.append(lobbyRequestRow(request, locale, joinError.show));
     }
   };
 
@@ -1185,11 +1236,17 @@ export function buildLobbyPanel(
   seedsBlock.className = 'landing-lobby-seeds';
   for (const seed of seeds) seedsBlock.append(engineSeedRow(seed, locale));
 
-  lobbyPanelEl.append(lobbyHead, lobbyRows, seedsBlock);
+  // Sits outside the rows the 3 s poll rebuilds, so a failed join's message
+  // outlives the redraw of the row it came from.
+  const joinError = lobbyJoinErrorNotice();
+
+  lobbyPanelEl.append(lobbyHead, lobbyRows, joinError.el, seedsBlock);
   // No human seeks simply means no human rows: the bot rows below carry the
   // list, so an empty-state line would only add noise above them.
   const renderLobby = (requests: OpenLobbyRequest[]): void => {
-    lobbyRows.replaceChildren(...requests.map((request) => lobbyTableRow(request, locale)));
+    lobbyRows.replaceChildren(
+      ...requests.map((request) => lobbyTableRow(request, locale, joinError.show)),
+    );
     // One poll feeds both tabs: the same open seeks that fill this table are
     // what make a Quick pairing chip an instant match rather than a queue.
     quickPairPools.applyOpenSeeks(requests);
@@ -1359,8 +1416,11 @@ export function buildCorrespondenceSeekBoard(
       return;
     }
     corrHead.hidden = false;
-    for (const seek of feed.seeks) corrRows.append(corrSeekRow(seek, locale, options));
-    if (feed.seeks.some((seek) => !seek.isMine)) {
+    // Greyed standing host seeks follow the ones this player can take.
+    for (const seek of availableSeeksFirst(feed.seeks)) {
+      corrRows.append(corrSeekRow(seek, locale, options));
+    }
+    if (feed.seeks.some((seek) => !seek.isMine && isSeekAvailable(seek))) {
       corrRows.append(buildCorrespondenceListDeadlineNotice(locale));
     }
     corrRows.append(correspondenceListFooter(locale));
@@ -1383,9 +1443,9 @@ function defaultCorrespondenceGameSpecId(locale: Locale): LandingGameSpecId {
 }
 
 /** Whether the server opens a guest's direct correspondence room for this
- *  variant (POST /api/rooms, #1059): public variants only. A hidden one
- *  (Chinese checkers, FFQ banqi before launch) is for signed-in accounts and
- *  answers 501 there, so a guest is asked to sign in instead (#1232). */
+ *  variant (POST /api/rooms, #1059): public variants only. A restricted one
+ *  (FFQ banqi) is for signed-in accounts and answers 501 there, so a guest is
+ *  asked to sign in instead (#1232). */
 function guestCorrespondenceRoomOpen(gameSpecId: LandingGameSpecId): boolean {
   return (CORRESPONDENCE_ELIGIBLE_SPEC_IDS as readonly string[]).includes(gameSpecId);
 }
@@ -1455,7 +1515,33 @@ function correspondenceListFooter(locale: Locale): HTMLElement {
   return footer;
 }
 
-function lobbyTableRow(request: OpenLobbyRequest, locale: Locale): HTMLElement {
+// A lobby row's join has no status line on the page (the row is the control),
+// so its error used to be written to a detached element and never seen (#1415).
+// The list keeps this one line beside its rows instead, up for a reading time.
+function lobbyJoinErrorNotice(): { el: HTMLElement; show: (message: string) => void } {
+  const el = document.createElement('p');
+  el.className = 'landing-lobby-join-error';
+  el.setAttribute('role', 'alert');
+  el.hidden = true;
+  let timer: number | null = null;
+  const show = (message: string): void => {
+    el.textContent = message;
+    el.hidden = false;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      el.hidden = true;
+      el.textContent = '';
+    }, LOBBY_JOIN_ERROR_MS);
+  };
+  return { el, show };
+}
+
+function lobbyTableRow(
+  request: OpenLobbyRequest,
+  locale: Locale,
+  onJoinError: (message: string) => void,
+): HTMLElement {
   // The whole row is the join control (lichess hooks have no per-row button):
   // clicking anywhere on it enters the pairing pool. The mode cell carries a
   // `landing-play-action-label` span so setButtonLabel writes the waiting /
@@ -1500,8 +1586,9 @@ function lobbyTableRow(request: OpenLobbyRequest, locale: Locale): HTMLElement {
   mode.className = 'landing-lobby-td landing-lobby-td-mode';
   const modeLabel = document.createElement('span');
   modeLabel.className = 'landing-play-action-label';
-  modeLabel.textContent =
+  const modeText =
     request.rated === false ? t('play.casual', {}, locale) : t('play.rated', {}, locale);
+  modeLabel.textContent = modeText;
   mode.append(buildSpeedIcon(timeClass), modeLabel);
   row.setAttribute(
     'aria-label',
@@ -1523,14 +1610,15 @@ function lobbyTableRow(request: OpenLobbyRequest, locale: Locale): HTMLElement {
     // queueing invisibly.
     joinLobbyFromPlay(join, setup, status, locale, undefined, {
       startSource: 'lobby-seek',
+      idleLabel: modeText,
       onNoInstantMatch: () => {
         modeLabel.textContent = t('play.offerTaken', {}, locale);
         window.setTimeout(() => {
           join.disabled = false;
-          modeLabel.textContent =
-            request.rated === false ? t('play.casual', {}, locale) : t('play.rated', {}, locale);
+          modeLabel.textContent = modeText;
         }, 2000);
       },
+      onError: onJoinError,
     });
   });
   row.append(thumb, game, rating, time, mode);
@@ -1547,6 +1635,9 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  isHostStanding?: boolean;
+  // A standing host seek this player cannot take: listed, greyed, never counted.
+  unavailableReason?: 'player_limit_reached' | 'host_full' | 'host_spec_active';
   // The poster's side; the play panel's seek cards turn the board to it.
   preferredColor?: 'first' | 'second' | 'random';
 };
@@ -1594,11 +1685,35 @@ export function corrSeekRow(
   const pace = daysPerMoveLabel(seek.daysPerMove, locale);
   // Rated reads on the pace cell, the way the live rows pair pace and mode.
   time.textContent = seek.rated === true ? `${pace} · ${t('play.rated', {}, locale)}` : pace;
+  const unavailable = seekUnavailableText(seek, locale);
   if (seek.isMine) {
     const mine = document.createElement('span');
     mine.className = 'landing-lobby-join is-mine';
     mine.textContent = t('lobby.yours', {}, locale);
     row.append(who, game, time, mine);
+  } else if (unavailable) {
+    // A standing host seek this player cannot take: Join disabled, the row
+    // inert, and the reason written under it.
+    row.classList.add('is-unavailable');
+    row.setAttribute('aria-disabled', 'true');
+    row.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+    const join = document.createElement('button');
+    join.type = 'button';
+    join.className = 'landing-lobby-join is-unavailable';
+    join.disabled = true;
+    join.setAttribute('aria-disabled', 'true');
+    join.textContent = t('play.join', {}, locale);
+    const reason = document.createElement('span');
+    reason.className = 'landing-lobby-td landing-lobby-unavailable';
+    reason.textContent = unavailable;
+    row.append(who, game, time, join, reason);
   } else {
     // Join accepts in place and lands in the room (seek-accept.ts); signed out
     // it signs in and comes back to the seek's /challenge page.
@@ -1615,7 +1730,11 @@ export function corrSeekRow(
   return row;
 }
 
-function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLocale()): HTMLElement {
+function lobbyRequestRow(
+  request: OpenLobbyRequest,
+  locale: Locale,
+  onJoinError: (message: string) => void,
+): HTMLElement {
   const row = document.createElement('div');
   row.className = 'landing-lobby-request-row';
 
@@ -1658,6 +1777,7 @@ function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLoca
     // no waiting UI (`status` is never attached), so a non-instant match means
     // the offer was already taken: fail fast rather than queue invisibly.
     joinLobbyFromPlay(join, setup, status, locale, undefined, {
+      idleLabel: t('play.join', {}, locale),
       onNoInstantMatch: () => {
         join.textContent = t('play.offerTaken', {}, locale);
         window.setTimeout(() => {
@@ -1665,6 +1785,7 @@ function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLoca
           join.textContent = t('play.join', {}, locale);
         }, 2000);
       },
+      onError: onJoinError,
     });
   });
 
@@ -1680,10 +1801,7 @@ export async function fetchOpenLobbyRequests(): Promise<OpenLobbyRequest[]> {
 }
 
 function formatTimeControl(timeControl: OpenLobbyRequest['timeControl']): string {
-  const minutes = timeControl.initialMs / 60_000;
-  const increment = timeControl.incrementMs / 1000;
-  const minuteLabel = Number.isInteger(minutes) ? String(minutes) : minutes.toFixed(1);
-  return `${minuteLabel} + ${increment}`;
+  return `${startClockLabel(timeControl.initialMs)} + ${timeControl.incrementMs / 1000}`;
 }
 
 // The variants whose bot setup shows an open casual seek (#1194). The server
@@ -1878,6 +1996,20 @@ function lobbySetupChoice(
   };
 }
 
+/** The play panel's All games row: the Play a game dialog against the
+ *  computer, every game in its tile grid. */
+export function openAllGamesSetupDialog(engines: PlayableEngine[], locale: Locale): void {
+  const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
+  openLandingSetupDialog({
+    engineId: availableEngines[0]?.id,
+    engines: availableEngines,
+    locale,
+    mode: 'pve',
+    modeSwitcher: true,
+    source: 'panel-all-games',
+  });
+}
+
 /** The nav's Create a game, handled on the homepage without a reload. */
 export function openCreateGameDialog(engines: PlayableEngine[]): void {
   openLandingSetupDialog(lobbySetupChoice(engines, currentLocale(), 'nav'));
@@ -2007,6 +2139,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // stored preference counts as a past explicit choice.
   let presetIsExplicit =
     choice.initialTimePresetId !== undefined || storedPreference.timePresetId !== undefined;
+  // Custom time (#1375). What the player asked for, kept apart from whether the
+  // sliders may show: a rated pick or a Fog variant brings the presets back, and
+  // undoing it brings the sliders back. An explicit return link names a preset.
+  let customTime: CustomPace | undefined =
+    choice.initialTimePresetId === undefined ? storedPreference.customTime : undefined;
+  let customOpen = customTime !== undefined;
   // Non-null when correspondence takes over from the real-time preset above.
   // Challenge a friend and Find opponent share the eligible variants and paces.
   let selectedCorrespondenceDays: number | null = wantsCorrespondence
@@ -2047,6 +2185,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let syncVariantControls = () => {};
   let syncColorPreferenceControls = () => {};
   let syncSetupAccordion = () => {};
+  let syncCustomTime = () => {};
   let syncAccountRequirement = () => {};
   let accountRequiredByServer = false;
   const isGuest = () => accountRequiredByServer || !isLikelySignedIn();
@@ -2108,9 +2247,18 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let variantPickerOpen = false;
   let playerPickerOpen = false;
   let setPlayerPickerOpen = (_open: boolean) => {};
+  // Naming a player sends a live friend challenge, which needs the variant's
+  // lobby. Go's lobby opens only with its build flag (#1231); with the
+  // switch off an admin shares the room between people by link.
+  const challengeOffered = (): boolean =>
+    choice.mode === 'pvp' && !isGuest() && (selectedGameSpecId !== GO_SPEC_ID || goEnabled());
   const challengePlayer = buildLandingChallengePlayer({
     locale,
-    onChange: () => syncSetupAccordion(),
+    onChange: () => {
+      // A challenge to a named player takes presets only.
+      syncCustomTime();
+      syncSetupAccordion();
+    },
     onOpen: () => setPlayerPickerOpen(true),
     onClose: () => setPlayerPickerOpen(false),
   });
@@ -2138,6 +2286,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         )
       : [];
   };
+  const hostPlayableSpecs = (): LandingGameSpecId[] => {
+    const info = hostOpponent.info();
+    return info
+      ? hostAvailableSpecIds(
+          info,
+          variantOptions.map((option) => option.gameSpecId),
+        )
+      : [];
+  };
   const hostRowVisible = () =>
     landingHostRowVisible({
       mode: choice.mode,
@@ -2146,6 +2303,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       offeredSpecIds: hostOfferedSpecs(),
     });
   const hostActive = () => hostRowVisible() && hostOpponent.hostPicked();
+  // The opponent picked, by his account name like any player's.
+  const hostOpponentName = (): string => {
+    const info = hostOpponent.info();
+    return info ? hostDisplayName(info) : '';
+  };
 
   // Opponent leads the setup. Each mode renders a
   // different section set, so switching closes this dialog and reopens it in
@@ -2432,6 +2594,50 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     presetGroup.append(button);
     return { button, preset };
   });
+  const presetPace = (): CustomPace => {
+    const { initialMs, incrementMs } =
+      LANDING_TIME_PRESETS.find((preset) => preset.id === selectedPreset) ??
+      LANDING_TIME_PRESETS[1]!;
+    return { initialMs, incrementMs };
+  };
+  const customButton = startOptionButton(t('setup.custom', {}, locale), false);
+  customButton.dataset.timeCustom = 'true';
+  customButton.addEventListener('click', () => {
+    paceSliders.setPace(customTime ?? presetPace());
+    customOpen = true;
+    syncTimeControls();
+    paceSliders.focus();
+  });
+  presetGroup.append(customButton);
+  const paceSliders = buildPaceSliders({
+    locale,
+    initial: customTime ?? presetPace(),
+    onChange: () => {
+      customTime = paceSliders.pace();
+      syncCustomTime();
+      syncSetupAccordion();
+    },
+    onBack: () => {
+      customOpen = false;
+      syncTimeControls();
+      customButton.focus();
+    },
+  });
+  // Casual games against a bot or by invite link, and online seeks casual or
+  // rated (#1398: a rated one rates by its estimated length). Other rated
+  // games and challenges to a named player take presets only, and the server
+  // refuses anything else there. The variant's casual human offer decides, not
+  // the bot one: a bot with a pace floor (Fog) still takes Custom, with sliders
+  // that start at the floor (syncCustomTime).
+  const customAvailable = () =>
+    (choice.mode === 'pve' ||
+      (choice.mode === 'lobby' && lobbyTakesCustomPace(selectedGameSpecId)) ||
+      (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
+    (!rated || choice.mode === 'lobby') &&
+    selectedTimeMode === 'realtime' &&
+    variantTakesCustomPace(allowedTimePresetIds(selectedGameSpecId, false, 'pvp'));
+  const activeCustomPace = (): CustomPace | null =>
+    customOpen && customAvailable() ? paceSliders.pace() : null;
 
   const correspondenceGroup = document.createElement('div');
   correspondenceGroup.className = 'landing-time-presets landing-correspondence-presets';
@@ -2479,6 +2685,37 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // toggle (and forces real time) when correspondence isn't offered; shows exactly
   // one chip group for the active segment; keeps the allowed real-time presets in
   // sync (rated keeps only rated-eligible paces, and a pick that is no longer offered falls back to 3+2).
+  // Presets or sliders, and the line under Time that goes with them.
+  syncCustomTime = () => {
+    paceSliders.setFloor(customPaceFloor(selectedGameSpecId, choice.mode));
+    const corrActive = selectedTimeMode === 'correspondence';
+    const custom = activeCustomPace() !== null;
+    presetGroup.hidden = corrActive || custom;
+    paceSliders.element.hidden = !custom;
+    customButton.hidden = !customAvailable();
+    const timeHint = timeSection
+      .closest('[data-setup-section="time"]')
+      ?.querySelector<HTMLSpanElement>('.landing-setup-row-hint');
+    if (!timeHint) return;
+    // The chips name the days, so in correspondence the hint says what a miss costs. It
+    // sits under Time rather than above Start so the dialog keeps one height in both paces.
+    // A casual game with the host says the reminder instead (still true: a miss still loses).
+    // The phone has no room beside the sliders for the speed, and the sliders name
+    // their own units, so there the speed takes this line.
+    timeHint.textContent =
+      custom && phone
+        ? paceSliders.speedLabel()
+        : t(
+            corrActive
+              ? hostActive()
+                ? 'correspondence.hostDeadlineShort'
+                : 'correspondence.moveDeadlineShort'
+              : 'setup.timeUnits',
+            {},
+            locale,
+          );
+  };
+
   const syncTimeControls = () => {
     const corrAvailable = correspondenceAvailable();
     if (!corrAvailable) {
@@ -2497,14 +2734,14 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     hostOpponent.section.hidden = !showHostRow;
     hostOpponent.section.style.display = showHostRow ? '' : 'none';
     const withHost = hostActive();
-    const hostSpecs = hostOfferedSpecs();
+    const hostSpecs = hostPlayableSpecs();
     for (const tile of variantTiles) {
       const offTheOffer = withHost && !hostSpecs.includes(tile.gameSpecId);
       tile.el.hidden = offTheOffer;
       // The cards are grids too, so `[hidden]` alone leaves them showing.
       tile.el.style.display = offTheOffer ? 'none' : '';
     }
-    if (withHost && !hostSpecs.includes(selectedGameSpecId)) {
+    if (withHost && hostSpecs.length > 0 && !hostSpecs.includes(selectedGameSpecId)) {
       selectedGameSpecId = hostSpecs[0]!;
       // Re-runs this sync on a variant his offer allows.
       syncGameSpecificSections();
@@ -2531,27 +2768,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     correspondenceModeButton.classList.toggle('selected', corrActive);
     correspondenceModeButton.setAttribute('aria-checked', corrActive ? 'true' : 'false');
 
-    presetGroup.hidden = corrActive;
     correspondenceGroup.hidden = !corrActive;
-    const timeHint = timeSection
-      .closest('[data-setup-section="time"]')
-      ?.querySelector<HTMLSpanElement>('.landing-setup-row-hint');
-    if (timeHint) {
-      // The chips name the days, so in correspondence the hint says what a miss costs. It
-      // sits under Time rather than above Start so the dialog keeps one height in both paces.
-      // A casual game with the host says the reminder instead (still true: a miss still loses).
-      timeHint.textContent = t(
-        corrActive
-          ? withHost
-            ? 'correspondence.hostDeadlineShort'
-            : 'correspondence.moveDeadlineShort'
-          : 'setup.timeUnits',
-        {},
-        locale,
-      );
-    }
-    challengePlayer.section.hidden = choice.mode !== 'pvp' || isGuest();
+    challengePlayer.section.hidden = !challengeOffered();
     challengePlayer.setRealtime(!corrActive);
+    syncCustomTime();
 
     const allowed = allowedTimePresetIds(selectedGameSpecId, rated, choice.mode);
     // An untouched preset follows the selected variant; a chosen one sticks.
@@ -2590,7 +2810,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     'landing-setup-account-notice landing-setup-correspondence-notice';
   correspondenceAccountNotice.setAttribute('role', 'status');
   correspondenceAccountNotice.textContent = t('setup.correspondenceAccountExplanation', {}, locale);
-  timeSection.append(presetGroup, correspondenceGroup);
+  timeSection.append(presetGroup, paceSliders.element, correspondenceGroup);
 
   const actions = document.createElement('div');
   actions.className = 'landing-setup-actions';
@@ -2809,7 +3029,20 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         break;
       case 'refused':
         status.textContent = outcome.message;
-        if (outcome.capped) {
+        if (outcome.error === 'host_spec_active') {
+          const activeSpec = outcome.gameSpecId ?? selectedGameSpecId;
+          const nextActive = Array.from(new Set([...(info.activeSpecsWithYou ?? []), activeSpec]));
+          const remaining = hostAvailableSpecIds(
+            { ...info, activeSpecsWithYou: nextActive },
+            variantOptions.map((option) => option.gameSpecId),
+          );
+          hostOpponent.setInfo({
+            ...info,
+            activeSpecsWithYou: nextActive,
+            canPlay: remaining.length > 0,
+            reason: remaining.length > 0 ? null : 'host_spec_active',
+          });
+        } else if (outcome.capped) {
           hostOpponent.setInfo({
             ...info,
             canPlay: false,
@@ -2862,7 +3095,23 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       return;
     }
     const setup = selectedRoomSetup(selectedGameSpecId, rated, selectedPreset, preferredColor);
-    storeSetupPreference(choice.mode, setup, selectedPreset, selectedEngineId, colorIsExplicit);
+    const custom = activeCustomPace();
+    if (custom) setup.timeControl = custom;
+    // Sliders left on a preset's numbers are that preset, next time too.
+    const customPreset =
+      custom &&
+      LANDING_TIME_PRESETS.find(
+        (preset) =>
+          preset.initialMs === custom.initialMs && preset.incrementMs === custom.incrementMs,
+      );
+    storeSetupPreference(
+      choice.mode,
+      setup,
+      customPreset ? customPreset.id : selectedPreset,
+      selectedEngineId,
+      colorIsExplicit,
+      customPreset ? undefined : (custom ?? undefined),
+    );
     if (choice.mode === 'pvp' && challengePlayer.choosingPlayer()) {
       void liveChallenge.send({
         targetHandle: challengePlayer.selectedHandle()!,
@@ -3021,10 +3270,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   ratingSection.section.append(ratedAccountNotice);
   syncAccountRequirement = () => {
     correspondenceAccountNotice.hidden = !correspondenceNeedsAccount();
-    challengePlayer.section.hidden = choice.mode !== 'pvp' || isGuest();
+    challengePlayer.section.hidden = !challengeOffered();
     if (!startButton.hasAttribute('aria-busy')) {
       startButton.textContent = hostActive()
-        ? t('correspondence.hostPlay', { name: HOST_NAME }, locale)
+        ? t('correspondence.hostPlay', { name: hostOpponentName() }, locale)
         : challengePlayer.choosingPlayer() && challengePlayer.selectedHandle()
           ? t('setup.sendChallengeTo', { handle: challengePlayer.selectedHandle()! }, locale)
           : playLabel;
@@ -3154,6 +3403,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     if (selectedCorrespondenceDays !== null) {
       return dayOptionLabel(selectedCorrespondenceDays, locale);
     }
+    const custom = activeCustomPace();
+    if (custom) return compactPaceLabel(custom.initialMs, custom.incrementMs);
     return (
       LANDING_TIME_PRESETS.find((candidate) => candidate.id === selectedPreset)?.label ?? '3 + 2'
     );
@@ -3421,11 +3672,31 @@ function assembleSetupSheet(parts: {
   // iOS Safari ignores overflow:hidden on the page for touch scrolling, so a
   // swipe that starts outside a scroller, or on one with nothing left to
   // scroll, would drag the page behind the sheet. Cancel those moves; a
-  // scroller with room keeps its native momentum scroll.
+  // scroller with room keeps its native momentum scroll. A sideways drag on a
+  // time slider is left alone: cancelling its moves stops the slider too. The
+  // first move decides for the whole touch, so a drag may drift up or down.
+  let touchFrom: { x: number; y: number } | null = null;
+  let sliding: boolean | null = null;
+  overlay.addEventListener(
+    'touchstart',
+    (event) => {
+      const touch = event.touches[0];
+      touchFrom = touch ? { x: touch.clientX, y: touch.clientY } : null;
+      sliding = null;
+    },
+    { passive: true },
+  );
   overlay.addEventListener(
     'touchmove',
     (event) => {
       const target = event.target instanceof Element ? event.target : null;
+      if (target?.matches('input[type="range"]')) {
+        const touch = event.touches[0];
+        if (sliding === null && touch && touchFrom) {
+          sliding = Math.abs(touch.clientX - touchFrom.x) >= Math.abs(touch.clientY - touchFrom.y);
+        }
+        if (sliding) return;
+      }
       const scroller = target?.closest<HTMLElement>(
         '.landing-setup-scroll, .landing-variant-picker, .landing-challenge-player-picker',
       );
@@ -3877,7 +4148,7 @@ function buildEngineSetupSection(
     const select = document.createElement('select');
     select.className = 'landing-engine-select';
     select.setAttribute('aria-label', t('setup.engine', {}, locale));
-    for (const engine of availableEngines) {
+    for (const engine of botPickerOrder(availableEngines)) {
       const option = document.createElement('option');
       option.value = engine.id;
       option.textContent = engine.levelLabelKey
@@ -3892,6 +4163,16 @@ function buildEngineSetupSection(
 
   sync(DARK_CHESS_SPEC_ID, selectedEngineId);
   return { hasMultipleChoices: () => choiceCount > 1, section, sync };
+}
+
+// Strongest first in every game, as on /bots. Sorted here rather than in each
+// roster: the runtime rosters arrive weakest first from the server, and a missing
+// default falls back to a roster's first entry. Only numbered levels move; a named
+// bot (Pikafish and KataGo above the levels, General Blunder below) keeps its place.
+function botPickerOrder(engines: readonly PlayableEngine[]): readonly PlayableEngine[] {
+  const levelOf = (engine: PlayableEngine) => Number(/ Level (\d+)$/.exec(engine.name)?.[1] ?? 0);
+  const levels = engines.filter(levelOf).sort((a, b) => levelOf(b) - levelOf(a));
+  return engines.map((engine) => (levelOf(engine) ? levels.shift()! : engine));
 }
 
 function defaultEngineIdForGameSpec(
@@ -4028,6 +4309,7 @@ function loadSetupPreference(mode: LandingPlayMode): LandingSetupPreference {
       preferredColor: normalizeStoredColorPreference(parsed.preferredColor),
       rated: typeof parsed.rated === 'boolean' ? parsed.rated : undefined,
       timePresetId: normalizeStoredTimePresetId(parsed.timePresetId),
+      customTime: normalizeStoredCustomPace(parsed.customTime),
     };
   } catch {
     return {};
@@ -4040,6 +4322,7 @@ function storeSetupPreference(
   timePresetId: LandingTimePresetId,
   engineId: string | undefined,
   colorIsExplicit: boolean,
+  customTime?: CustomPace,
 ): void {
   // Merge into the existing per-variant engine map so persisting one variant's
   // pick never drops another variant's remembered engine.
@@ -4050,6 +4333,7 @@ function storeSetupPreference(
     rated: setup.rated,
     timePresetId,
   };
+  if (customTime) preference.customTime = customTime;
   if (Object.keys(engineIdByGameSpec).length > 0) {
     preference.engineIdByGameSpec = engineIdByGameSpec;
   }
@@ -4286,11 +4570,24 @@ async function createRoomFromPlay(
   const originalText = label?.textContent ?? button.textContent ?? '';
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
-  setButtonLabel(button, t('setup.creating', {}, locale));
   if (status) {
     status.hidden = false;
-    status.textContent = mode === 'pve' ? t('setup.checkingEngineSeats', {}, locale) : '';
+    status.textContent = '';
   }
+  // The button is disabled at once (no double start); its label and the status
+  // line change only if the start is still pending after SLOW_START_NOTICE_MS.
+  let slowNotice: number | undefined = window.setTimeout(() => {
+    slowNotice = undefined;
+    setButtonLabel(button, t('setup.creating', {}, locale));
+    if (status?.isConnected && mode === 'pve') {
+      status.textContent = t('setup.checkingEngineSeats', {}, locale);
+    }
+  }, SLOW_START_NOTICE_MS);
+  const cancelSlowNotice = () => {
+    if (slowNotice === undefined) return;
+    window.clearTimeout(slowNotice);
+    slowNotice = undefined;
+  };
   try {
     // Any game this page starts ends the seeks it has open (lobby-seek-registry).
     const withdrawing = withdrawLobbySeeks();
@@ -4306,6 +4603,7 @@ async function createRoomFromPlay(
         },
         {
           onRestarting: () => {
+            cancelSlowNotice();
             if (status?.isConnected) status.textContent = t('setup.serverRestarting', {}, locale);
             setButtonLabel(button, t('setup.waitingForRestart', {}, locale));
           },
@@ -4314,6 +4612,7 @@ async function createRoomFromPlay(
       );
       if (status && !status.isConnected) return;
       if (response.ok) {
+        cancelSlowNotice();
         const data = (await response.json()) as { url?: string };
         if (!data.url) throw new Error('room creation did not return a URL');
         rememberBotRoomRequest(requestBody);
@@ -4323,6 +4622,7 @@ async function createRoomFromPlay(
       }
       const failure = await readRoomCreationFailure(response);
       if (mode === 'pve' && failure.error === 'engine_busy' && status?.isConnected) {
+        cancelSlowNotice();
         status.textContent = t('setup.engineSeatsActive', {}, locale);
         setButtonLabel(button, t('setup.waitingForSeat', {}, locale));
         await sleep(ENGINE_SEAT_RETRY_MS);
@@ -4332,7 +4632,13 @@ async function createRoomFromPlay(
       throw roomCreationError(response.status, failure);
     }
   } catch (err) {
+    cancelSlowNotice();
     console.warn(err);
+    track('room_create_failed', {
+      mode,
+      gameSpecId: setup.gameSpecId,
+      reason: err instanceof Error ? err.name : 'unknown',
+    });
     if (status?.isConnected) {
       status.textContent = roomCreationStatusText(err, mode);
     }
@@ -4343,6 +4649,8 @@ async function createRoomFromPlay(
       if (button.disabled) return;
       setButtonLabel(button, originalText);
     }, 1800);
+  } finally {
+    cancelSlowNotice();
   }
 }
 
@@ -4560,6 +4868,7 @@ export function roomCreationGameSpecId(
   setup: LandingRoomSetup,
 ):
   | typeof GOMOKU_SPEC_ID
+  | typeof GO_SPEC_ID
   | typeof DARK_CHESS_SPEC_ID
   | typeof DARK_XIANGQI_SPEC_ID
   | typeof JIEQI_SPEC_ID
@@ -4577,7 +4886,8 @@ export function roomCreationGameSpecId(
   | typeof CHINESE_CHECKERS_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
-  // Unlaunched bot-only game (#1232); the server refuses it unless flagged on.
+  if (setup.gameSpecId === GO_SPEC_ID) return GO_SPEC_ID;
+  // Chinese Checkers (#1232); the server refuses it while its kill switch is off.
   if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) return CHINESE_CHECKERS_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) return XIANGQI_MAHJONG_SPEC_ID;
@@ -4646,7 +4956,13 @@ export function joinLobbyFromPlay(
      *  freshly-created ticket and hand control back to the caller. */
     onNoInstantMatch?: () => void;
     onMatched?: () => void;
-    onError?: () => void;
+    /** The join failed; `message` is the localized error also written to
+     *  `status`, for a caller whose status line is not on the page. */
+    onError?: (message: string) => void;
+    /** The label the control goes back to after an error. Give it when the
+     *  caller has already changed the label (a "Joining" swap) before this
+     *  call; otherwise the control's own label is read here. */
+    idleLabel?: string;
     /** Labels the game this wait ends in (game_started.entry_source). */
     startSource?: GameStartSource;
     /** The bot the 15 s "nobody came" offer starts when no engine id is given:
@@ -4659,7 +4975,9 @@ export function joinLobbyFromPlay(
 ): () => Promise<void> {
   setup = { ...setup, rated: setup.rated && landingVariantSupportsRated(setup.gameSpecId) };
   const controller = new AbortController();
-  const originalText = button.textContent ?? '';
+  // The control's own label, never the whole row's text: a lobby row is one
+  // button whose label is a single cell (#1415).
+  const originalText = opts?.idleLabel ?? buttonLabel(button);
   const queueJoinedAt = Date.now();
   const bucketProps = {
     variant: 'standard',
@@ -4745,8 +5063,13 @@ export function joinLobbyFromPlay(
     : setup;
   const engineRepaced = engineSetup !== setup;
 
+  // A custom clock (#1398) is the seeker's own pick, so the offer never swaps it
+  // for the bot default: where the bot cannot play it (the Fog floor, 5+5), no
+  // bot is offered at all.
+  const customBelowEngineFloor =
+    engineRepaced && isCustomLivePace(setup.timeControl.initialMs, setup.timeControl.incrementMs);
   const botFallback = opts?.botFallback;
-  const hasFallback = Boolean(engineId || botFallback);
+  const hasFallback = !customBelowEngineFloor && Boolean(engineId || botFallback);
   const acceptEngineOffer = (playButton: HTMLButtonElement) => {
     if (!hasFallback) return;
     track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
@@ -4846,16 +5169,24 @@ export function joinLobbyFromPlay(
     return true;
   };
 
-  const handleLobbyError = (err: unknown) => {
+  const handleLobbyError = (err: unknown, stage: 'join' | 'poll') => {
     if (!active) return;
     console.warn(err);
+    track('lobby_join_failed', {
+      ...bucketProps,
+      ...lobbyFailureReason(err),
+      stage,
+      source: opts?.startSource,
+      waitMs: Date.now() - queueJoinedAt,
+    });
     clearOfferTimer();
     removeOffer();
     button.disabled = false;
     button.removeAttribute('aria-busy');
     setButtonLabel(button, t('setup.tryAgain', {}, locale));
-    status.textContent = t('setup.couldNotJoinLobby', {}, locale);
-    opts?.onError?.();
+    const message = t('setup.couldNotJoinLobby', {}, locale);
+    status.textContent = message;
+    opts?.onError?.(message);
     window.setTimeout(() => {
       if (button.disabled) return;
       setButtonLabel(button, originalText);
@@ -4867,11 +5198,11 @@ export function joinLobbyFromPlay(
     const response = await fetch(`/api/lobby/${encodeURIComponent(ticketId)}`, {
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error(`lobby poll failed: ${response.status}`);
+    if (!response.ok) throw new LobbyHttpError('lobby poll', response.status);
     const ticket = (await response.json()) as LobbyTicketResponse;
     if (!active || redirectIfMatched(ticket)) return;
     pollTimer = window.setTimeout(() => {
-      void poll().catch(handleLobbyError);
+      void poll().catch((err: unknown) => handleLobbyError(err, 'poll'));
     }, ticket.pollAfterMs ?? 1_000);
   };
 
@@ -4882,18 +5213,24 @@ export function joinLobbyFromPlay(
     status.textContent = t('setup.waitingForOpponent', {}, locale);
     if (withdrawingPrior) await withdrawingPrior;
     if (!active) return;
+    track('lobby_join_attempted', { ...bucketProps, source: opts?.startSource });
     // Not aborted on cancel: the server makes the ticket whether or not this
-    // tab reads the answer, so the answer is needed to withdraw it.
-    const response = await postWithBrowserIdentity('/api/lobby', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        gameSpecId: setup.gameSpecId,
-        timeControl: setup.timeControl,
-        rated: setup.rated,
-      }),
-    });
-    if (!response.ok) throw new Error(`lobby join failed: ${response.status}`);
+    // tab reads the answer, so the answer is needed to withdraw it. Only a
+    // request that never answers is given up (LOBBY_JOIN_TIMEOUT_MS).
+    const response = await postWithBrowserIdentity(
+      '/api/lobby',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          gameSpecId: setup.gameSpecId,
+          timeControl: setup.timeControl,
+          rated: setup.rated,
+        }),
+      },
+      { timeoutMs: LOBBY_JOIN_TIMEOUT_MS },
+    );
+    if (!response.ok) throw new LobbyHttpError('lobby join', response.status);
     const ticket = (await response.json()) as LobbyTicketResponse;
     track('lobby_queue_joined', bucketProps);
     if (!active) {
@@ -4915,7 +5252,7 @@ export function joinLobbyFromPlay(
     ticketId = ticket.ticketId;
     window.addEventListener('pagehide', onPageHide);
     pollTimer = window.setTimeout(() => {
-      void poll().catch(handleLobbyError);
+      void poll().catch((err: unknown) => handleLobbyError(err, 'poll'));
     }, ticket.pollAfterMs ?? 1_000);
     scheduleEngineOffer();
   };
@@ -4927,8 +5264,35 @@ export function joinLobbyFromPlay(
     opts?.onWithdrawn?.();
     return cancel();
   });
-  starting = start().catch(handleLobbyError);
+  starting = start().catch((err: unknown) => handleLobbyError(err, 'join'));
   return () => cancel();
+}
+
+class LobbyHttpError extends Error {
+  constructor(
+    what: string,
+    readonly status: number,
+  ) {
+    super(`${what} failed: ${status}`);
+    this.name = 'LobbyHttpError';
+  }
+}
+
+/** Why a lobby join or poll failed, for lobby_join_failed. */
+export function lobbyFailureReason(err: unknown): { reason: string; httpStatus?: number } {
+  if (err instanceof LobbyHttpError) return { reason: 'http', httpStatus: err.status };
+  const name = (err as { name?: unknown } | null)?.name;
+  if (name === 'TimeoutError') return { reason: 'timeout' };
+  // fetch rejects with a TypeError when the network fails; a body that is not
+  // JSON throws a SyntaxError.
+  if (err instanceof TypeError) return { reason: 'network' };
+  if (err instanceof SyntaxError) return { reason: 'bad_response' };
+  return { reason: 'other' };
+}
+
+function buttonLabel(button: HTMLButtonElement): string {
+  const label = button.querySelector<HTMLElement>('.landing-play-action-label');
+  return (label ?? button).textContent ?? '';
 }
 
 function setButtonLabel(button: HTMLButtonElement, text: string): void {

@@ -197,6 +197,9 @@ export type ReviewScaffoldConfig = SizingInput & {
   /** Show captured material / reserves around the board or in the right rail.
    *  Off by default so the primary board determines all three column heights. */
   showBoardMaterial?: boolean;
+  /** A short line read together with the board (what is still face-down in a
+   *  study), right under it at every width. The board shrinks to keep it on screen. */
+  boardNote?: HTMLElement;
   /** Lichess analyse behavior: the underboard (advantage chart) lives below the
    *  fold instead of shrinking the board to keep everything above it. The board
    *  fills the viewport; the page scrolls to the chart. */
@@ -389,12 +392,16 @@ export function createReviewScaffold(
       config.railFooter,
     ].filter((el): el is HTMLElement => el != null),
   );
-  const center = config.underboard ? centerColumn(stage.el, config.underboard) : stage.el;
+  const center =
+    config.underboard || config.boardNote
+      ? centerColumn(stage.el, config.boardNote, config.underboard)
+      : stage.el;
   // Phone stack (col1): the center column and the right rail dissolve and each
   // piece takes its own row, so the arrows sit right under the board instead of
   // after the underboard and the whole move list (review-shell.css "col1 stack").
   markCol1Areas({
     board: stage.el,
+    note: config.boardNote,
     nav: config.navigation,
     moves: boardTrackingBox,
     extra: config.railFooter,
@@ -712,10 +719,17 @@ function fitPrimaryToViewport(
     // On the phone stack the underboard sits below the arrows and the moves,
     // so it never shares the board's screen and must not shrink it either.
     const stacked = col1Stacked(stageEl);
+    // A board note is read with the board, so it shares the board's screen (the
+    // phone stack measures it in oneScreenBoardWidth).
+    const boardNotePx =
+      (!stacked &&
+        centerCol?.querySelector<HTMLElement>(':scope > .review-board-note')?.offsetHeight) ||
+      0;
     const underboardPx =
-      underboard && !opts?.underboardOverflows && !stacked
+      boardNotePx +
+      (underboard && !opts?.underboardOverflows && !stacked
         ? underboard.getBoundingClientRect().height + STACK_GAP_PX
-        : 0;
+        : 0);
     const cluster = stageEl.closest<HTMLElement>('.review-shell__cluster');
     const seatRowsTopPx = cluster
       ? Number.parseFloat(getComputedStyle(cluster).paddingTop) || 0
@@ -1012,6 +1026,7 @@ export const COL1_STACK_CLASS = 'review-shell__cluster--col1-stack';
  *  one an `order`; the left rail's groups follow as `side` and `aside`. */
 export const COL1_AREAS = [
   'board',
+  'note',
   'nav',
   'moves',
   'extra',
@@ -1038,11 +1053,16 @@ function col1Stacked(stageEl: HTMLElement): boolean {
   return Boolean(center && getComputedStyle(center).display === 'contents');
 }
 
-function centerColumn(stageEl: HTMLElement, underboard: HTMLElement): HTMLElement {
+function centerColumn(
+  stageEl: HTMLElement,
+  boardNote?: HTMLElement,
+  underboard?: HTMLElement,
+): HTMLElement {
   const col = document.createElement('div');
   col.className = 'review-center-column';
-  underboard.classList.add('review-underboard');
-  col.append(stageEl, underboard);
+  underboard?.classList.add('review-underboard');
+  boardNote?.classList.add('review-board-note');
+  col.append(...[stageEl, boardNote, underboard].filter((el): el is HTMLElement => el != null));
   return col;
 }
 

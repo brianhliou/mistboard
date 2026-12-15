@@ -128,6 +128,8 @@ export type XiangqiPuzzleCredit = {
   black: string;
   /** The archive's own page for the game: the credit the source requires. */
   url: string;
+  /** The year the game was played, when the archive dates it. */
+  year?: number;
   /**
    * The game's board on Mistboard when its event was imported as a broadcast
    * (`/broadcast/xiangqi/board/<id>`); absent when only the archive has it.

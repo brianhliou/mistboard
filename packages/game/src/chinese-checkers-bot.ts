@@ -58,6 +58,26 @@
 // its own move when that already does so, else takes the move its own root
 // ordering ranks highest among them, so a weak level still plays a weak move,
 // only an earlier one. It changes no rule and is off with the deadline off.
+//
+// Last marble (2026-12-09). Once every piece but one stands in the target, the
+// apex distance no longer says which way to go: every hole of a row scores the
+// same, so a shallow, noisy search walked its last marble away from the one
+// open hole while the opponent held it, and shuffled pieces in and out of the
+// target (prod game ccp_1c58bad6, level 4, lost the race by one move). Two
+// fixes. The evaluation: when a side has at most two pieces outside its target
+// at the root, each outside piece is charged its steps to the nearest target
+// hole it can still fill plus that hole's own distance to the apex, so the
+// charge is the piece's distance to finish through a hole that is open; the
+// switch is made once per search, from the root, so the leaves of one search
+// are scored alike. The guard (play only, every level): with exactly one piece
+// outside, a winning move is taken; otherwise no piece leaves the target, and
+// the move brings the last piece nearer the nearest hole it can fill when such
+// a move exists, else keeps it no farther, each time the level's own
+// highest-ranked such move. A win the search has proven is kept. One piece,
+// not two: with two outside, the faster finish often uses one as a stepping
+// stone for the other, a move that walks it away from its nearest hole, which
+// a no-farther rule would forbid; with one outside there is no such partner,
+// and the target's own pieces are stepping stones that never leave.
 
 import {
   applyChineseCheckersMove,
@@ -280,6 +300,20 @@ const exitSteps = (corner: Uint8Array) => {
   }
   return steps;
 };
+/** Each side's target holes, as lists. */
+const targetList = (s: number, pieces: 10 | 15) =>
+  Int16Array.from(chineseCheckersTargetHoles(sideName(s), pieces));
+const TARGET_LISTS = {
+  10: [targetList(0, 10), targetList(1, 10)],
+  15: [targetList(0, 15), targetList(1, 15)],
+} as const;
+/** Steps between two holes on an empty board, at `a * N + b`. */
+const HEX = new Int8Array(N * N);
+for (const a of CHINESE_CHECKERS_HOLES) {
+  for (const b of CHINESE_CHECKERS_HOLES) {
+    HEX[a.id * N + b.id] = Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.s - b.s));
+  }
+}
 // Side s starts in the other side's target.
 const EXITS = {
   10: [exitSteps(TARGETS[10][1]), exitSteps(TARGETS[10][0])],
@@ -324,6 +358,12 @@ let hashHi = 0;
 let stm = 0;
 let masks: readonly [Uint8Array, Uint8Array] = TARGETS[10];
 let exits: readonly [Int8Array, Int8Array] = EXITS[10];
+let targetHoles: readonly [Int16Array, Int16Array] = TARGET_LISTS[10];
+/** Per side: whether this search charges its outside pieces by the nearest
+ * hole they can fill (at most ENDGAME_OUTSIDE of them outside at the root). */
+const endgameCharge = new Uint8Array(2);
+/** Pieces outside the target, at most, for the endgame charge. */
+const ENDGAME_OUTSIDE = 2;
 let targetSize = 10;
 let rules: ChineseCheckersRules;
 let allowNeutral = false;
@@ -370,6 +410,8 @@ function loadState(state: ChineseCheckersState): void {
   deadlineMove = rules.homeDeadlineMove ?? 0;
   masks = TARGETS[rules.piecesPerSide];
   exits = EXITS[rules.piecesPerSide];
+  targetHoles = TARGET_LISTS[rules.piecesPerSide];
+  endgameCharge.fill(0);
   targetSize = rules.piecesPerSide;
   basePly = state.ply;
   pieceCount[0] = 0;
@@ -575,11 +617,38 @@ function setEvaluation(weights: ChineseCheckersEvalWeights): void {
   wLadder = weights.ladder;
 }
 
+/** Whether side s's target hole h is one its pieces still have to fill: under
+ * all-pieces-home any hole without its own piece (an opponent's must leave),
+ * under filled-target an empty one. */
+function holeOpen(s: number, h: number): boolean {
+  return rules.winRule === 'all-pieces-home' ? board[h] !== s + 1 : board[h] === 0;
+}
+
+/** The endgame charge of side s's piece on `id`: inside the target, its apex
+ * distance; outside, its steps to the nearest hole it can still fill plus that
+ * hole's apex distance (the apex distance when no hole is open). */
+function finishDistance(s: number, id: number): number {
+  const dist = DIST[s];
+  if (masks[s]![id]) return dist[id]!;
+  const holes = targetHoles[s]!;
+  const row = id * N;
+  let best = 127;
+  for (let i = 0; i < holes.length; i += 1) {
+    const h = holes[i]!;
+    if (!holeOpen(s, h)) continue;
+    const d = HEX[row + h]! + dist[h]!;
+    if (d < best) best = d;
+  }
+  return best === 127 ? dist[id]! : best;
+}
+
 /** Side s's static score; `nextAbsPly` is the absolute ply of its next move. */
 function sideScore(s: number, nextAbsPly: number): number {
   const list = pieces[s];
   const dist = DIST[s];
   const count = pieceCount[s]!;
+  const endgame = endgameCharge[s] === 1;
+  let total = endgame ? 0 : dsum[s]!;
   let maxd = 0;
   let width = 0;
   let centre = 0;
@@ -587,7 +656,9 @@ function sideScore(s: number, nextAbsPly: number): number {
   for (let i = 0; i < count; i += 1) {
     const id = list[i]!;
     const d = dist[id]!;
-    if (d > maxd) maxd = d;
+    const charged = endgame ? finishDistance(s, id) : d;
+    if (endgame) total += charged;
+    if (charged > maxd) maxd = charged;
     const w = WIDTH[id]! - 6;
     if (w > 0) width += w;
     centre += WIDTH[id]!;
@@ -601,9 +672,9 @@ function sideScore(s: number, nextAbsPly: number): number {
       }
     }
   }
-  const behind = maxd - Math.floor(dsum[s]! / count) - 3;
+  const behind = maxd - Math.floor(total / count) - 3;
   return (
-    -wDist * dsum[s]! -
+    -wDist * total -
     (behind > 0 ? wStraggler * behind * behind : 0) -
     wWidth * width +
     wIn * ownIn[s]! -
@@ -1172,6 +1243,67 @@ function homeExitTiers(state: ChineseCheckersState): ((move: ChineseCheckersMove
   return [(move) => exit[move.from] === deepest && nearer(move), nearer];
 }
 
+/** For play, once every piece of the side to move but one stands in its target:
+ * the moves it prefers, best tier first. A winning move; then, among moves that
+ * take no piece out of the target, one that brings the last piece nearer the
+ * nearest target hole it can still fill (a hole the opponent holds counts under
+ * all-pieces-home, whose holder must leave), one that keeps it no farther, and
+ * failing both the ones that leave it nearest. Empty with any other count. */
+function lastPieceTiers(
+  state: ChineseCheckersState,
+  legal: readonly ChineseCheckersMove[],
+): ((move: ChineseCheckersMove) => boolean)[] {
+  const side = state.turn;
+  const s = side === 'red' ? 0 : 1;
+  const target = TARGETS[state.rules.piecesPerSide][s];
+  const holes = TARGET_LISTS[state.rules.piecesPerSide][s];
+  let last = -1;
+  for (let id = 0; id < state.board.length; id += 1) {
+    if (state.board[id] !== side || target[id]) continue;
+    if (last >= 0) return [];
+    last = id;
+  }
+  if (last < 0) return [];
+  const allHome = state.rules.winRule === 'all-pieces-home';
+  const gapOn = (cells: readonly (ChineseCheckersSide | null)[], piece: number) => {
+    let best = 127;
+    for (const h of holes) {
+      if (allHome ? cells[h] === side : cells[h] !== null) continue;
+      best = Math.min(best, HEX[piece * N + h]!);
+    }
+    return best;
+  };
+  const before = gapOn(state.board, last);
+  const gaps = new Map<string, number>();
+  const gapAfter = (move: ChineseCheckersMove) => {
+    const k = `${move.from}-${move.to}`;
+    let gap = gaps.get(k);
+    if (gap === undefined) {
+      const cells = state.board.slice();
+      cells[move.to] = side;
+      cells[move.from] = null;
+      gap = gapOn(cells, move.from === last ? move.to : last);
+      gaps.set(k, gap);
+    }
+    return gap;
+  };
+  const stays = (move: ChineseCheckersMove) => !(target[move.from] && !target[move.to]);
+  let nearest = 127;
+  for (const move of legal) if (stays(move)) nearest = Math.min(nearest, gapAfter(move));
+  const wins = (move: ChineseCheckersMove) => {
+    const result = applyChineseCheckersMove(state, move);
+    return (
+      result.ok && result.state.status.type === 'finished' && result.state.status.winner === side
+    );
+  };
+  return [
+    wins,
+    (move) => stays(move) && gapAfter(move) < before,
+    (move) => stays(move) && gapAfter(move) <= before,
+    (move) => stays(move) && gapAfter(move) === nearest,
+  ];
+}
+
 function pickMove(
   state: ChineseCheckersState,
   options: ChineseCheckersBotOptions,
@@ -1206,7 +1338,14 @@ function pickMove(
     // brings no starting-corner piece nearer out gives way to the level's own
     // highest-ranked one that does, so a weak level's noise picks among them
     // and the corner is clear before the opponent's arrivals wall it in.
-    for (const tier of play ? homeExitTiers(state) : []) {
+    // Last-piece guard (play only), when that one is off: with one piece left
+    // outside the target, the same rule over lastPieceTiers; a win the search
+    // has proven stands against all but a win in one.
+    const homeExit = play ? homeExitTiers(state) : [];
+    const lastPiece = play && homeExit.length === 0 ? lastPieceTiers(state, legal) : [];
+    const tiers =
+      homeExit.length > 0 ? homeExit : score > WIN_BOUND ? lastPiece.slice(0, 1) : lastPiece;
+    for (const tier of tiers) {
       const out = tier(chosen)
         ? chosen
         : preference.find((m) => tier(m) && !losesByDeadline(state, m));
@@ -1229,6 +1368,9 @@ function pickMove(
 
   loadState(state);
   loadHistoryDraws(state);
+  for (let t = 0; t < 2; t += 1) {
+    endgameCharge[t] = pieceCount[t]! - ownIn[t]! <= ENDGAME_OUTSIDE ? 1 : 0;
+  }
   rootSide = stm;
   noiseAmp = config.noise;
   noiseSeed = mix32((options.seed ^ 0x5bd1e995) >>> 0);

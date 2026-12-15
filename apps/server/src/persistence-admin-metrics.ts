@@ -7,7 +7,11 @@ import {
   countedHumanGame,
   countedPlayerSeat,
   countedPuzzlePlayerRow,
+  countedPvpGame,
   excludedFromStats,
+  GAME_TIME_CLASSES,
+  type GameTimeClass,
+  gameTimeClass,
   internalHumanGame,
   MIN_COUNTED_PLIES,
   preLaunchHumanGame,
@@ -65,6 +69,14 @@ export interface AdminMetricsWeek {
   humanGames: number;
   pvpGames: number;
   pveGames: number;
+  // pvpGames by the clock's speed class (gameTimeClass, 2026-12-13). Flat
+  // fields so the weekly chart can pick them like every other series.
+  pvpBullet: number;
+  pvpBlitz: number;
+  pvpRapid: number;
+  pvpClassical: number;
+  pvpCorrespondence: number;
+  pvpUntimed: number;
   // Distinct counted players (accounts + guest browsers) that finished a game
   // this week; `signedInPlayers` is the account share.
   players: number;
@@ -226,6 +238,7 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
     gamePace,
     guestSignInConversion,
     signedInPlayers,
+    pvpByTimeClass,
   ] = await Promise.all([
     weekAxis(pool, now, weeks),
     collectHeadline(pool, now),
@@ -240,6 +253,7 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
     collectGamePace(pool, now),
     getWeeklyGuestSignIns({ now, weeks }),
     getWeeklySignedInPlayers({ now, weeks }),
+    collectPvpTimeClassByWeek(pool, now, weeks),
   ]);
 
   const weekly = axis.map((weekStart): AdminMetricsWeek => {
@@ -247,11 +261,18 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
     const players = playersByWeek.get(weekStart);
     const act = activity.get(weekStart);
     const puzzlePlayers = puzzlePlayersByWeek.get(weekStart);
+    const pvpClass = (timeClass: GameTimeClass) => pvpByTimeClass.get(weekStart)?.[timeClass] ?? 0;
     return {
       weekStart,
       humanGames: (games?.pvp ?? 0) + (games?.pve ?? 0),
       pvpGames: games?.pvp ?? 0,
       pveGames: games?.pve ?? 0,
+      pvpBullet: pvpClass('bullet'),
+      pvpBlitz: pvpClass('blitz'),
+      pvpRapid: pvpClass('rapid'),
+      pvpClassical: pvpClass('classical'),
+      pvpCorrespondence: pvpClass('correspondence'),
+      pvpUntimed: pvpClass('untimed'),
       players: players?.players ?? 0,
       signedInPlayers: players?.signedIn ?? 0,
       newPlayers: players?.newPlayers ?? 0,
@@ -668,6 +689,37 @@ async function collectGamesByWeek(
       entry.guest += row.guest;
       entry.internal += row.internal;
     }
+    out.set(key, entry);
+  }
+  return out;
+}
+
+// Counted PvP games per week by the clock's speed class (gameTimeClass).
+// Same week keys as collectGamesByWeek.
+export async function collectPvpTimeClassByWeek(
+  db: Queryable,
+  now: Date,
+  weeks: number,
+): Promise<Map<string, Record<GameTimeClass, number>>> {
+  const result = await db.query<{ week: Date | string; time_class: GameTimeClass; n: number }>(
+    `SELECT date_trunc('week', g.ended_at)::date::text AS week,
+            ${gameTimeClass('g')} AS time_class, count(*)::int AS n
+     FROM games g
+     WHERE ${countedPvpGame('g')}
+       AND g.ended_at >= ${WINDOW_START} AND g.ended_at < $1::timestamptz
+     GROUP BY 1, 2`,
+    [now, weeks],
+  );
+  const out = new Map<string, Record<GameTimeClass, number>>();
+  for (const row of result.rows) {
+    const key = isoDate(row.week);
+    const entry =
+      out.get(key) ??
+      (Object.fromEntries(GAME_TIME_CLASSES.map((timeClass) => [timeClass, 0])) as Record<
+        GameTimeClass,
+        number
+      >);
+    entry[row.time_class] = row.n;
     out.set(key, entry);
   }
   return out;

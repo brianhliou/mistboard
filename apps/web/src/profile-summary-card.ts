@@ -5,7 +5,6 @@
 import './profile-summary-card.css';
 import type { RatingVariant } from '@mistboard/game';
 import { type BotPlayTarget, bindBotPlayControl } from './bot-play.js';
-import { openChallengeDialog } from './challenge-dialog.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { buildFlairIconIfSet } from './flair.js';
 import { localizedBotName, variantDisplayLabel } from './game-display.js';
@@ -21,7 +20,7 @@ import {
 
 type ProfileBucketRating = {
   variant: RatingVariant;
-  timeClass: 'bullet' | 'blitz' | 'rapid' | 'correspondence';
+  timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
   eloRating: number | null;
   ratedGamesPlayed: number;
   totalGamesPlayed: number;
@@ -402,10 +401,14 @@ function buildBotSingleRating(profile: BotSummaryProfile, gameSpecId: string): H
   return line;
 }
 
-const TIME_CLASS_LABELS: Record<'bullet' | 'blitz' | 'rapid' | 'correspondence', I18nKey> = {
+const TIME_CLASS_LABELS: Record<
+  'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence',
+  I18nKey
+> = {
   bullet: 'live.timeClassBullet',
   blitz: 'live.timeClassBlitz',
   rapid: 'live.timeClassRapid',
+  classical: 'live.timeClassClassical',
   correspondence: 'setup.correspondence',
 };
 
@@ -570,7 +573,10 @@ function renderActions(
     challenge.type = 'button';
     challenge.className = 'profile-summary-card-action';
     challenge.textContent = t('challenge.button', {}, locale);
-    challenge.addEventListener('click', () => openChallengeDialog({ handle, locale }));
+    // Loaded on the click, so the hover card does not carry the setup sheet.
+    challenge.addEventListener('click', () => {
+      void import('./challenge-dialog.js').then((m) => m.openChallengeDialog({ handle, locale }));
+    });
     row.append(challenge);
   }
 

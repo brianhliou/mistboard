@@ -96,6 +96,11 @@ describe('Flip Jungle postgame page', () => {
     const analyseButton = root.querySelector<HTMLButtonElement>('.xiangqi-review__analyse');
     expect(analyseButton).not.toBeNull();
     expect(analyseButton?.textContent).toContain('Sign in to request analysis');
+    // #1363: the server copies this game's dealt start into a new study.
+    const menu = [...root.querySelectorAll('.move-nav-menu__item')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(menu).toContain('Add to study');
   });
 
   it('displays first-mover analysis in the black ink revealed by the opening flip', async () => {

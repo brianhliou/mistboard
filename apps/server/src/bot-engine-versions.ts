@@ -9,7 +9,7 @@
 // recorded version (the in-process xiangqi mahjong bot) returns null and the page
 // shows nothing; a version is never guessed.
 
-import { isRapfiEngineId } from '@mistboard/game';
+import { GO_KATAGO_LEVELS, goBotLevelForEngineId, isRapfiEngineId } from '@mistboard/game';
 import { ATOMIC_XIANGQI_FSF_ENGINE_REF } from './atomic-xiangqi-fsf-engine.js';
 import { BANQI_ENGINE_VERSION } from './banqi-engine.js';
 import { DUCK_XIANGQI_FSF_ENGINE_REF } from './duck-xiangqi-fsf-engine.js';
@@ -37,6 +37,19 @@ export const FAIRY_STOCKFISH_RELEASE_VERSION = '14';
 
 // Native Rapfi's rapfi.ref source commit; the pin test catches build drift.
 const RAPFI_ENGINE_REF = '1387d113';
+
+// The release tag of katago-go.ref, which the pin test reads back.
+const KATAGO_GO_VERSION = 'v1.18.2';
+
+// "v1.18.2 · b10c128": KataGo's release and the net the Go level plays with;
+// null for the levels our own search serves.
+function goKatagoVersion(engineId: string): string | null {
+  const level = goBotLevelForEngineId(engineId);
+  const net = level === null ? undefined : GO_KATAGO_LEVELS[level]?.net;
+  if (!net) return null;
+  const name = { small: 'b6c96', large: 'b10c128', human: 'b18c384nbt-humanv0' }[net];
+  return `${KATAGO_GO_VERSION} · ${name}`;
+}
 
 // "abj-20261031-net-20261030" -> "AB-JChess-20261031 (net 20261030)": the release
 // as its author tags it, and the net, since either one changes its play.
@@ -89,6 +102,7 @@ export function botEngineVersion(engineId: string): string | null {
   ) {
     return FAIRY_STOCKFISH_RELEASE_VERSION;
   }
+  if (engineId.startsWith('go-bot-level-')) return goKatagoVersion(engineId);
   if (engineId === JIEQI_ABJCHESS_ENGINE_ID) return abJchessVersion();
   if (engineId === JIEQI_JQE_ENGINE_ID) return jqeVersion();
   if (engineId === KATAGO_JUNGLE_ENGINE_ID) return katagoVersion();

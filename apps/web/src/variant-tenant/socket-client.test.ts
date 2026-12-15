@@ -12,10 +12,13 @@ import { clearRestartingBanner, setRestartBanner } from '../restart-banner.js';
 import {
   createTenantSocketClient,
   SOCKET_FALLBACK_AFTER_FAILED_OPENS,
+  SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK,
   SOCKET_OPEN_TIMEOUT_MS,
+  smoothedLagMs,
   type TenantSocketClient,
   type TenantSocketClientOptions,
   tenantReconnectDelayMs,
+  withMoveLag,
 } from './socket-client.js';
 
 vi.mock('../restart-banner.js', () => ({
@@ -512,7 +515,7 @@ describe('tenant socket client', () => {
     expect(lastSocket().sent).toEqual([JSON.stringify({ type: 'ping', at: 1 })]);
   });
 
-  it('maps duplicate-session and policy closes to terminal states without reconnecting', () => {
+  it('maps duplicate-session and policy closes to held states without reconnecting on their own', () => {
     const { client } = makeClient();
     client.connect();
     lastSocket().closeWith(4000, 'duplicate session');
@@ -796,13 +799,41 @@ describe('tenant socket client', () => {
   it('clears a send-armed reconnect once the socket opens', () => {
     const { client } = makeClient();
     client.connect();
-    // Send while still CONNECTING arms a reconnect; opening must disarm it so
-    // the timer cannot tear down the healthy socket later.
+    // A send while still CONNECTING must leave no timer that could tear down
+    // the socket once it is healthy.
     expect(client.send({ type: 'ping' })).toBe(false);
     lastSocket().open();
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
     expect(client.connection()).toBe('connected');
+  });
+
+  it('two tabs of one browser dial the seat with the same client id', () => {
+    // The server keeps every connection with this id live on the seat
+    // (seat-session.ts displaceOlder*), so a second tab is never displaced.
+    makeClient().client.connect();
+    const first = new URL(lastSocket().url).searchParams.get('client');
+    makeClient().client.connect();
+    const second = new URL(lastSocket().url).searchParams.get('client');
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+  });
+
+  it('Play here reconnects a seat another device took and leaves the displaced state', () => {
+    const { client } = makeClient();
+    client.connect();
+    lastSocket().open();
+    lastSocket().closeWith(4000, 'duplicate session');
+    expect(client.connection()).toBe('displaced');
+    client.reclaim();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(client.connection()).not.toBe('displaced');
+    lastSocket().open();
+    expect(client.connection()).toBe('connected');
+    expect(client.send({ type: 'ping', at: 1 })).toBe(true);
+    // Reclaim is only for a displaced screen.
+    client.reclaim();
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
   it('reconnectNow retries immediately but never from terminal states', () => {
@@ -850,21 +881,22 @@ describe('tenant socket client', () => {
     client.connect();
     expect(hostsDialed()).toEqual(['socket.example.test']);
 
-    // First open black-holes: the open timeout counts it and redials the primary.
-    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS);
+    // First open is refused: counted, and the primary is dialed again.
+    lastSocket().closeWith(1006, '');
     expect(client.connection()).toBe('reconnecting');
     expect(track).toHaveBeenCalledWith(
       'socket_connect_failed',
-      expect.objectContaining({ host: 'socket.example.test', failedOpens: 1, timedOut: true }),
+      expect.objectContaining({ host: 'socket.example.test', failedOpens: 1, code: 1006 }),
     );
     drainBackoff();
     expect(hostsDialed()).toEqual(['socket.example.test', 'socket.example.test']);
 
-    // Second one closes without opening: that is the threshold.
-    lastSocket().closeWith(1006, '');
+    // Second one black-holes: the open timeout counts it, and that is the
+    // threshold.
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS);
     expect(track).toHaveBeenCalledWith(
       'socket_connect_failed',
-      expect.objectContaining({ host: 'socket.example.test', failedOpens: 2, code: 1006 }),
+      expect.objectContaining({ host: 'socket.example.test', failedOpens: 2, timedOut: true }),
     );
     expect(track).toHaveBeenCalledWith('socket_host_fallback', {
       from: 'socket.example.test',
@@ -890,7 +922,11 @@ describe('tenant socket client', () => {
     drainBackoff();
     lastSocket().open();
     expect(new Set(hostsDialed())).toEqual(new Set(['socket.example.test']));
-    expect(track).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
+    // Only the first open of the three is reported.
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === 'socket_opened')).toHaveLength(
+      1,
+    );
   });
 
   it('a single failed open redials the primary, not the fallback', () => {
@@ -900,7 +936,10 @@ describe('tenant socket client', () => {
     drainBackoff();
     lastSocket().open();
     expect(hostsDialed()).toEqual(['socket.example.test', 'socket.example.test']);
-    expect(track).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(track).mock.calls.map(([name]) => name)).toEqual([
+      'socket_connect_failed',
+      'socket_opened',
+    ]);
   });
 
   it('a later room in the same tab starts on the fallback host', () => {
@@ -921,6 +960,171 @@ describe('tenant socket client', () => {
     expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
   });
 
+  // #1407: a tab moved to the fallback by an outage on its own side (asleep,
+  // offline) stayed there for two weeks, logging every failed open, because
+  // the last host was terminal.
+  it('a tab pinned to the fallback returns to the primary when the fallback fails too', () => {
+    window.sessionStorage.setItem('mistboard.socket.host', 'fallback');
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    lastSocket().closeWith(1006, '');
+    drainBackoff();
+    lastSocket().closeWith(1006, '');
+    expect(track).toHaveBeenCalledWith('socket_host_fallback', {
+      from: 'www.example.test',
+      to: 'socket.example.test',
+    });
+    drainBackoff();
+    expect(hostsDialed()).toEqual(['www.example.test', 'www.example.test', 'socket.example.test']);
+    expect(window.sessionStorage.getItem('mistboard.socket.host')).toBeNull();
+    lastSocket().open();
+    expect(client.connection()).toBe('connected');
+  });
+
+  it('failed opens while the browser is offline are reported but never move the host', () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      lastSocket().closeWith(1006, '');
+      vi.advanceTimersByTime(tenantReconnectDelayMs(attempt));
+    }
+    expect(new Set(hostsDialed())).toEqual(new Set(['socket.example.test']));
+    expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({ host: 'socket.example.test', failedOpens: 0, online: false }),
+    );
+
+    // Back online, the count starts from zero: two real failures move it.
+    onLine.mockReturnValue(true);
+    lastSocket().closeWith(1006, '');
+    vi.advanceTimersByTime(tenantReconnectDelayMs(5));
+    lastSocket().closeWith(1006, '');
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({ failedOpens: 2, online: true }),
+    );
+    drainBackoff();
+    expect(hostsDialed().at(-1)).toBe('www.example.test');
+  });
+
+  // #1410: the ping loop starts with the first dial. A ping on a CONNECTING
+  // socket used to arm a reconnect that closed the dial unreported at 5.75 s
+  // and again at 11.5 s, so a slow primary first timed out at 17.5 s and the
+  // fallback came at about 26 s.
+  it('a ping leaves a slow first dial alone and its one timeout moves to the fallback', () => {
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    client.startPing();
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS - 1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(client.connection()).toBe('connecting');
+    expect(track).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(track).toHaveBeenCalledTimes(2);
+    expect(track).toHaveBeenNthCalledWith(
+      1,
+      'socket_connect_failed',
+      expect.objectContaining({
+        host: 'socket.example.test',
+        failedOpens: 1,
+        timedOut: true,
+        firstDial: true,
+        elapsedMs: SOCKET_OPEN_TIMEOUT_MS,
+      }),
+    );
+    expect(track).toHaveBeenNthCalledWith(2, 'socket_host_fallback', {
+      from: 'socket.example.test',
+      to: 'www.example.test',
+    });
+    expect(SOCKET_FIRST_DIAL_TIMEOUTS_TO_FALLBACK).toBe(1);
+    drainBackoff();
+    expect(hostsDialed()).toEqual(['socket.example.test', 'www.example.test']);
+
+    // The fallback dial is slow too: the next ping still leaves it alone.
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS - tenantReconnectDelayMs(1) - 1);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    lastSocket().open();
+    expect(client.connection()).toBe('connected');
+    expect(window.sessionStorage.getItem('mistboard.socket.host')).toBe('fallback');
+  });
+
+  it('a move sent while the first dial is connecting is refused without a redial', () => {
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    expect(client.send({ type: 'move', move: 'h2e2' })).toBe(false);
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS - 1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    lastSocket().open();
+    expect(lastSocket().sent).toEqual([]);
+    expect(client.send({ type: 'move', move: 'h2e2' })).toBe(true);
+  });
+
+  it('a timeout after this client has opened once still needs two to move hosts', () => {
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    lastSocket().open();
+    lastSocket().closeWith(1006, '');
+    drainBackoff();
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS);
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({ failedOpens: 1, timedOut: true, firstDial: false }),
+    );
+    expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
+    vi.advanceTimersByTime(tenantReconnectDelayMs(2));
+    expect(hostsDialed()).toEqual(Array(3).fill('socket.example.test'));
+  });
+
+  it('a first dial that times out on the fallback still needs two to wrap to the primary', () => {
+    window.sessionStorage.setItem('mistboard.socket.host', 'fallback');
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS);
+    expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
+    drainBackoff();
+    expect(hostsDialed()).toEqual(['www.example.test', 'www.example.test']);
+  });
+
+  it('a first-dial timeout while offline is reported and moves nothing', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS);
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({ timedOut: true, failedOpens: 0, online: false }),
+    );
+    drainBackoff();
+    expect(hostsDialed()).toEqual(['socket.example.test', 'socket.example.test']);
+  });
+
+  it('a dial replaced by a retry before it opened is reported and moves nothing', () => {
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    vi.advanceTimersByTime(2_000);
+    client.reconnectNow();
+    expect(track).toHaveBeenCalledWith(
+      'socket_connect_failed',
+      expect.objectContaining({
+        host: 'socket.example.test',
+        abandoned: true,
+        failedOpens: 0,
+        elapsedMs: 2_000,
+      }),
+    );
+    client.reconnectNow();
+    expect(track).not.toHaveBeenCalledWith('socket_host_fallback', expect.anything());
+    expect(hostsDialed()).toEqual(Array(3).fill('socket.example.test'));
+    // An open socket replaced by a retry is not a failed dial.
+    vi.mocked(track).mockClear();
+    lastSocket().open();
+    client.reconnectNow();
+    expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
+  });
+
   it('the open timeout is disarmed by a successful open', () => {
     const { client } = makeClient({ socketUrls: HOSTS });
     client.connect();
@@ -928,6 +1132,186 @@ describe('tenant socket client', () => {
     vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS * 2);
     expect(client.connection()).toBe('connected');
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(track).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith('socket_connect_failed', expect.anything());
+  });
+
+  // Disconnect telemetry (#1418): one event per drop, one per recovery, and
+  // the terminal states; never the board, a move or a seat token.
+  function liveClient(overrides: Partial<TenantSocketClientOptions> = {}) {
+    const made = makeClient({ socketUrls: HOSTS, gameSpecId: () => 'jieqi', ...overrides });
+    made.client.connect();
+    lastSocket().open();
+    lastSocket().message({
+      type: 'hello',
+      mode: 'live',
+      seat: 'red',
+      state: { id: 'secret-deal', board: { a1: { color: 'red', role: 'chariot' } } },
+    });
+    return made;
+  }
+
+  function tracked(name: string): Record<string, unknown>[] {
+    return vi
+      .mocked(track)
+      .mock.calls.filter(([event]) => event === name)
+      .map(([, props]) => props as Record<string, unknown>);
+  }
+
+  it('reports a mid-game drop once, then the reconnect with the outage length', () => {
+    liveClient();
+    vi.advanceTimersByTime(42_000);
+    lastSocket().closeWith(1006, '');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({
+        gameSpecId: 'jieqi',
+        cause: 'network',
+        code: 1006,
+        connectedMs: 42_000,
+        host: 'socket.example.test',
+      }),
+    ]);
+    // The redials during the outage are not new drops.
+    drainBackoff();
+    lastSocket().closeWith(1006, '');
+    vi.advanceTimersByTime(tenantReconnectDelayMs(2));
+    expect(tracked('socket_dropped')).toHaveLength(1);
+    expect(tracked('socket_reconnected')).toEqual([]);
+
+    lastSocket().open();
+    lastSocket().message({
+      type: 'hello',
+      mode: 'live',
+      seat: 'red',
+      state: { id: 'secret-deal' },
+    });
+    const [reconnected] = tracked('socket_reconnected');
+    expect(reconnected).toMatchObject({ gameSpecId: 'jieqi', cause: 'network', attempts: 2 });
+    expect(reconnected?.outageMs).toBe(tenantReconnectDelayMs(1) + tenantReconnectDelayMs(2));
+    // A later hello on the same socket is not another reconnect.
+    lastSocket().message({
+      type: 'hello',
+      mode: 'live',
+      seat: 'red',
+      state: { id: 'secret-deal' },
+    });
+    expect(tracked('socket_reconnected')).toHaveLength(1);
+    const sent = JSON.stringify(vi.mocked(track).mock.calls);
+    expect(sent).not.toContain('secret-deal');
+    expect(sent).not.toContain('chariot');
+  });
+
+  it('tells a page being left and a server restart apart from a network drop', () => {
+    liveClient();
+    window.dispatchEvent(new Event('pagehide'));
+    lastSocket().closeWith(1001, 'going away');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({ cause: 'page_unload', code: 1001, reason: 'going away' }),
+    ]);
+
+    vi.mocked(track).mockClear();
+    window.dispatchEvent(new Event('pageshow'));
+    liveClient();
+    lastSocket().message({ type: 'server_restart_scheduled', phase: 'pending', restartAt: 1_234 });
+    lastSocket().closeWith(1006, '');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({ cause: 'server_restart' }),
+    ]);
+
+    vi.mocked(track).mockClear();
+    liveClient();
+    lastSocket().closeWith(1001, 'server shutting down');
+    expect(tracked('socket_dropped')).toEqual([
+      expect.objectContaining({ cause: 'server_restart', reason: 'server shutting down' }),
+    ]);
+  });
+
+  it('does not report a drop for a socket that never delivered the room', () => {
+    const { client } = makeClient({ gameSpecId: () => 'jieqi' });
+    client.connect();
+    lastSocket().open();
+    lastSocket().closeWith(1006, '');
+    expect(tracked('socket_dropped')).toEqual([]);
+  });
+
+  it('reports a displaced seat and a rejected socket as terminal states', () => {
+    liveClient();
+    lastSocket().closeWith(4000, 'duplicate session');
+    expect(tracked('socket_displaced')).toEqual([
+      expect.objectContaining({ gameSpecId: 'jieqi', code: 4000, reason: 'duplicate session' }),
+    ]);
+    expect(tracked('socket_dropped')).toEqual([]);
+
+    liveClient();
+    lastSocket().closeWith(1008, 'seat token mismatch for <script>?');
+    expect(tracked('socket_rejected')).toEqual([
+      expect.objectContaining({ gameSpecId: 'jieqi', code: 1008, reason: 'other' }),
+    ]);
+  });
+
+  it('reports a move dropped on a closed socket once per outage, and never a ping', () => {
+    const { client } = liveClient();
+    lastSocket().closeWith(1006, '');
+    expect(client.send({ type: 'move', from: 'a1', to: 'a2' })).toBe(false);
+    expect(client.send({ type: 'move', from: 'a1', to: 'a3' })).toBe(false);
+    expect(client.send({ type: 'ping', at: 1 })).toBe(false);
+    const dropped = tracked('move_send_dropped');
+    expect(dropped).toEqual([
+      expect.objectContaining({
+        gameSpecId: 'jieqi',
+        why: 'socket_not_open',
+        connection: 'reconnecting',
+      }),
+    ]);
+    expect(JSON.stringify(dropped)).not.toContain('a2');
+  });
+
+  it('reports the first open with its dial time and whether the page carried a dns-prefetch', () => {
+    const hint = document.createElement('link');
+    hint.rel = 'dns-prefetch';
+    hint.href = 'https://socket.example.test';
+    document.head.append(hint);
+    try {
+      const { client } = makeClient({ socketUrls: HOSTS });
+      client.connect();
+      vi.advanceTimersByTime(120);
+      lastSocket().open();
+      expect(track).toHaveBeenCalledWith(
+        'socket_opened',
+        expect.objectContaining({
+          host: 'socket.example.test',
+          hostIndex: 0,
+          dialMs: 120,
+          dnsHint: true,
+        }),
+      );
+    } finally {
+      hint.remove();
+    }
+    vi.mocked(track).mockClear();
+    const { client } = makeClient({ socketUrls: HOSTS });
+    client.connect();
+    lastSocket().open();
+    expect(track).toHaveBeenCalledWith(
+      'socket_opened',
+      expect.objectContaining({ dnsHint: false }),
+    );
+  });
+});
+
+describe('move lag report (#1411)', () => {
+  it('smooths recent round trips to their median', () => {
+    expect(smoothedLagMs([])).toBeNull();
+    expect(smoothedLagMs([120])).toBe(120);
+    expect(smoothedLagMs([80, 2_000, 100, 90, 110])).toBe(100);
+    expect(smoothedLagMs([100, 201])).toBe(151);
+  });
+
+  it('adds lagMs to move messages only, and only once a round trip is known', () => {
+    const move = { type: 'move', from: 'a1', to: 'a2' };
+    expect(withMoveLag(move, 140)).toEqual({ ...move, lagMs: 140 });
+    expect(withMoveLag(move, null)).toBe(move);
+    const resign = { type: 'resign' };
+    expect(withMoveLag(resign, 140)).toBe(resign);
+    expect(withMoveLag('ping', 140)).toBe('ping');
   });
 });

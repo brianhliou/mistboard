@@ -7,8 +7,10 @@ import type { StudyWithChapters } from './persistence-studies.js';
 import {
   checkCreate,
   checkPlan,
+  describeStudy,
   editableOwners,
   mainlinePlies,
+  parseReleaseAt,
   readPlan,
   renamedI18n,
   type StudyCreateSpec,
@@ -457,5 +459,85 @@ test('a create can carry its first chapter score series', () => {
   assert.throws(
     () => checkCreate({ ...spec, chapter: { ...spec.chapter, tree: line(4) } }),
     /create: series\[0\] "jqe": 3 values for a 4-ply mainline/,
+  );
+});
+
+test('releaseAt must be a real moment with a zone', () => {
+  assert.equal(
+    parseReleaseAt('2026-12-16T16:00:00Z', 'x').toISOString(),
+    '2026-12-16T16:00:00.000Z',
+  );
+  assert.equal(
+    parseReleaseAt('2026-12-17T00:00+08:00', 'x').toISOString(),
+    '2026-12-16T16:00:00.000Z',
+  );
+  for (const bad of ['2026-12-16T16:00:00', '2026-12-16', 'soon', '', 1_797_000_000_000]) {
+    assert.throws(() => parseReleaseAt(bad, 'x'), /ISO timestamp with a zone/);
+  }
+  for (const bad of ['2026-02-30T16:00:00Z', '2026-13-01T16:00:00Z', '2026-12-16T25:00:00Z']) {
+    assert.throws(() => parseReleaseAt(bad, 'x'), /not a real date and time/);
+  }
+});
+
+test('a create with releaseAt is unlisted, and refuses any other visibility', () => {
+  const releaseAt = '2099-01-05T16:00:00Z';
+  const { study: planned, lines } = checkCreate(createSpec({ visibility: undefined, releaseAt }));
+  assert.equal(planned.visibility, 'unlisted');
+  assert.match(lines[0], /\(unlisted, turns public 2099-01-05T16:00:00\.000Z\)/);
+  assert.match(describeStudy(planned), /unlisted, turns public 2099-01-05T16:00:00/);
+  for (const visibility of ['public', 'private'] as const) {
+    assert.throws(
+      () => checkCreate(createSpec({ visibility, releaseAt })),
+      /releaseAt needs visibility "unlisted"/,
+    );
+  }
+  assert.throws(
+    () => checkCreate(createSpec({ visibility: 'unlisted', releaseAt: '2099-01-05T16:00:00' })),
+    /create: releaseAt .* ISO timestamp with a zone/,
+  );
+  // Without one, the default stays private.
+  assert.equal(checkCreate(createSpec({ visibility: undefined })).study.visibility, 'private');
+});
+
+test('a study op schedules, moves and clears a release, and the dry run says so', () => {
+  const unlisted = { ...study(), visibility: 'unlisted' as const };
+  const releaseAt = '2099-01-05T16:00:00Z';
+  assert.deepEqual(checkPlan(unlisted, plan([{ op: 'study', releaseAt }])), [
+    'study release: 2099-01-05T16:00:00.000Z',
+  ]);
+  assert.throws(
+    () => checkPlan(study(), plan([{ op: 'study', releaseAt }])),
+    /op 1: releaseAt needs an unlisted study and this one is public/,
+  );
+  assert.throws(
+    () => checkPlan(unlisted, plan([{ op: 'study', visibility: 'private', releaseAt }])),
+    /this one is private/,
+  );
+  // Later ops see what earlier ones left; a visibility alone clears the release.
+  assert.deepEqual(
+    checkPlan(
+      study(),
+      plan([
+        { op: 'study', visibility: 'unlisted', releaseAt },
+        { op: 'study', releaseAt: '2099-01-07T16:00:00Z' },
+        { op: 'study', visibility: 'public' },
+      ]),
+    ),
+    [
+      'study visibility: public -> unlisted',
+      'study release: 2099-01-05T16:00:00.000Z',
+      'study release: 2099-01-07T16:00:00.000Z (was 2099-01-05T16:00:00.000Z)',
+      'study visibility: unlisted -> public',
+      'study release cleared (was 2099-01-07T16:00:00.000Z): now public',
+    ],
+  );
+  // Clearing a release that has passed hides the study again.
+  const released = { ...study(), releaseAt: new Date('2026-01-05T16:00:00Z') };
+  assert.deepEqual(checkPlan(released, plan([{ op: 'study', releaseAt: null }])), [
+    'study release cleared (was 2026-01-05T16:00:00.000Z): now unlisted',
+  ]);
+  assert.match(
+    checkPlan(unlisted, plan([{ op: 'study', releaseAt: '2026-01-05T16:00:00Z' }]))[0]!,
+    /already past: public at once/,
   );
 });

@@ -4,8 +4,9 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { GAME_SPECS, gameSpecForId, RETIRED_GAME_SPEC_IDS } from '@mistboard/game';
 import { chineseCheckersRooms } from './chinese-checkers-registration.js';
-import { chineseCheckersEnabled, gomokuEnabled } from './feature-flags.js';
+import { chineseCheckersEnabled, goEnabled, gomokuEnabled } from './feature-flags.js';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
+import { goRooms } from './go-registration.js';
 import { gomokuRooms } from './gomoku-registration.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/rooms.js';
@@ -124,6 +125,164 @@ test('POST /api/rooms admits only flag-enabled Gomoku PvP and PvE; legacy select
     gomokuRooms.clear();
     if (before === undefined) delete process.env[name];
     else process.env[name] = before;
+  }
+});
+
+test('the chess-stack gate rejects Go 9x9 whatever the flag; only its tenant serves it', () => {
+  for (const enabled of [false, true]) {
+    withFlag('MISTBOARD_GO_ENABLED', enabled, () => {
+      assert.equal(goEnabled(), enabled);
+      assert.equal(
+        registeredVariantTenants().some((tenant) => tenant.gameSpecId === 'go'),
+        true,
+      );
+      for (const input of [{ gameSpecId: 'go' }, { variant: 'go' }]) {
+        assert.deepEqual(gateGameSpecRequest(input), {
+          type: 'reject',
+          error: enabled ? 'go_not_integrated' : 'go_disabled',
+          httpStatus: enabled ? 501 : 404,
+          wsCloseReason: enabled ? 'game spec not integrated' : 'game spec disabled',
+        });
+      }
+    });
+  }
+});
+
+test('POST /api/rooms opens Go 9x9 by its gameSpecId only with the flag on, against the bot or between people (admins: go-access.test.ts)', async () => {
+  const name = 'MISTBOARD_GO_ENABLED';
+  const before = process.env[name];
+  try {
+    for (const value of [undefined, 'false', '1', 'true']) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+      const enabled = value === 'true';
+      assert.equal(goEnabled(), enabled);
+      for (const mode of ['pvp', 'pve']) {
+        for (const selector of [{ gameSpecId: 'go' }, { variant: 'go' }]) {
+          const request = Readable.from([
+            Buffer.from(JSON.stringify({ ...selector, mode, engineId: 'go-bot-level-3' })),
+          ]) as unknown as IncomingMessage;
+          request.method = 'POST';
+          request.headers = {};
+          let status = 0;
+          let payload = '';
+          const response = {
+            writeHead(code: number) {
+              status = code;
+            },
+            end(body: string) {
+              payload = body;
+            },
+          } as unknown as ServerResponse;
+          assert.equal(
+            await tryHandle(
+              {
+                databaseRequired: false,
+                refusesCreate: () => false,
+                drainDeadlineMs: () => null,
+              } as unknown as HttpApiContext,
+              request,
+              response,
+              '/api/rooms',
+            ),
+            true,
+          );
+          // A casual room between people opens too, since the invite-link
+          // play of 190c12c09; only the legacy selector stays closed.
+          if (enabled && 'gameSpecId' in selector) {
+            assert.equal(status, 201);
+            const data = JSON.parse(payload);
+            assert.match(data.roomId, /^go_/);
+            assert.equal(data.mode, mode);
+            assert.equal(data.gameSpecId, 'go');
+            assert.equal(data.rated, false);
+          } else {
+            assert.equal(status, enabled ? 501 : 404);
+            assert.deepEqual(JSON.parse(payload), {
+              error: enabled ? 'go_not_integrated' : 'go_disabled',
+            });
+          }
+        }
+      }
+    }
+  } finally {
+    goRooms.clear();
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+  }
+});
+
+// Rated Go (#1231) goes through the generic rated gate, as Chinese checkers
+// does: refused with rated play off, and for a guest with it on; a rated bot
+// game is refused at any setting; hidden behind the flag either way (an admin
+// with the flag off: go-access.test.ts).
+test('POST /api/rooms: rated Go needs the flag, a pvp room and an account', async () => {
+  const name = 'MISTBOARD_GO_ENABLED';
+  const before = process.env[name];
+  const ratedBefore = process.env.MISTBOARD_RATED_ENABLED;
+  const post = async (body: Record<string, unknown>) => {
+    const request = Readable.from([
+      Buffer.from(JSON.stringify(body)),
+    ]) as unknown as IncomingMessage;
+    request.method = 'POST';
+    request.headers = {};
+    let status = 0;
+    let payload = '';
+    const response = {
+      writeHead(code: number) {
+        status = code;
+      },
+      end(text: string) {
+        payload = text;
+      },
+    } as unknown as ServerResponse;
+    await tryHandle(
+      {
+        databaseRequired: false,
+        refusesCreate: () => false,
+        drainDeadlineMs: () => null,
+      } as unknown as HttpApiContext,
+      request,
+      response,
+      '/api/rooms',
+    );
+    return { status, data: JSON.parse(payload) as Record<string, unknown> };
+  };
+  const timeControl = { initialMs: 180_000, incrementMs: 2_000 };
+  try {
+    for (const enabled of [false, true]) {
+      if (enabled) process.env[name] = 'true';
+      else delete process.env[name];
+      const disabled = { status: 404, data: { error: 'go_disabled' } };
+      for (const [rated, expected] of [
+        ['false', { status: 403, data: { error: 'rated_disabled' } }],
+        ['true', { status: 401, data: { error: 'rated_requires_account' } }],
+      ] as const) {
+        process.env.MISTBOARD_RATED_ENABLED = rated;
+        assert.deepEqual(
+          await post({ gameSpecId: 'go', mode: 'pvp', rated: true, timeControl }),
+          enabled ? expected : disabled,
+          `rated pvp with rated play ${rated}`,
+        );
+        assert.deepEqual(
+          await post({
+            gameSpecId: 'go',
+            mode: 'pve',
+            engineId: 'go-bot-level-3',
+            rated: true,
+            timeControl,
+          }),
+          enabled ? { status: 501, data: { error: 'go_unsupported_surface' } } : disabled,
+          `rated pve with rated play ${rated}`,
+        );
+      }
+    }
+  } finally {
+    goRooms.clear();
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+    if (ratedBefore === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+    else process.env.MISTBOARD_RATED_ENABLED = ratedBefore;
   }
 });
 

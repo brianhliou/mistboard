@@ -35,7 +35,7 @@ describe('postgame bot-ladder congratulations and next-level nudge', () => {
       { mode: 'pvp' },
       { mode: 'eve' },
       { engineId: 'fairy-stockfish-xiangqi-worst' },
-      { variant: 'chinese-checkers', engineId: 'chinese-checkers-level-1' },
+      { variant: 'atomic-xiangqi', engineId: 'fairy-stockfish-atomic-level-1' },
     ]) {
       const result = controller.build({ ...base, ...overrides });
       expect(result).toEqual({ banner: null, nextBotButton: null, guestSignInNote: null });

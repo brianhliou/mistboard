@@ -614,6 +614,8 @@ describe('account page auth flow', () => {
       }),
     );
 
+    const analytics = await import('./analytics.js');
+    const track = vi.spyOn(analytics, 'track');
     const { initializeAccountNav } = await import('./account-nav.js');
     const { mountAccount } = await import('./account.js');
 
@@ -629,8 +631,52 @@ describe('account page auth flow', () => {
     expect(document.querySelector('.account-status')?.textContent).toContain(
       'Auth server unavailable',
     );
+    // #1418: the failure is reported with a reason code, not the address.
+    const failed = track.mock.calls.filter(([event]) => event === 'auth_failed');
+    expect(failed).toEqual([
+      ['auth_failed', expect.objectContaining({ stage: 'start', reason: 'auth_request_failed' })],
+    ]);
+    expect(JSON.stringify(failed)).not.toContain('misty');
     expect(email?.getAttribute('aria-invalid')).toBe('true');
     expect(document.querySelector('.account-status')?.getAttribute('data-state')).toBe('error');
+  });
+
+  it('reports a refused login code with its reason code, never the code or address (#1418)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: null });
+        if (url === '/api/auth/email/start')
+          return jsonResponse(authStartData('login-9', '13572468'), 202);
+        if (url === '/api/auth/email/confirm')
+          return jsonResponse({ error: 'invalid_login_code' }, 400);
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+    const analytics = await import('./analytics.js');
+    const track = vi.spyOn(analytics, 'track');
+    const { mountAccount } = await import('./account.js');
+    await mountAccount(document.querySelector<HTMLElement>('#app') as HTMLElement);
+    document.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'secret@example.com';
+    submitAccountForm();
+    await flushDom();
+    submitAccountForm();
+    await flushDom();
+
+    const failed = track.mock.calls.filter(([event]) => event === 'auth_failed');
+    expect(failed).toEqual([
+      ['auth_failed', expect.objectContaining({ stage: 'confirm', reason: 'invalid_login_code' })],
+    ]);
+    expect(JSON.stringify(failed)).not.toMatch(/secret|13572468|login-9/);
+  });
+
+  it('turns an auth error into a reason code and nothing else', async () => {
+    const { authFailureReason } = await import('./account.js');
+    expect(authFailureReason(new Error('rate_limited'))).toBe('rate_limited');
+    expect(authFailureReason(new Error('confirm failed: 502'))).toBe('auth_http_502');
+    expect(authFailureReason(new Error('Bad address misty@example.com'))).toBe('other');
+    expect(authFailureReason('nope')).toBe('other');
   });
 
   it('localizes the Traditional Chinese register flow', async () => {

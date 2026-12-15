@@ -249,10 +249,11 @@ test('live-stats keeps signed-in and anonymous id spaces separate', async () => 
   assert.equal(stats.online, 2);
 });
 
-// playingBySpec feeds the homepage's per-variant "N playing": a room counts
-// only when it is genuinely in play AND a person holds a seat, so an EvE
-// bakeoff room (spectated or not) never makes a variant look busy.
-test('live-stats playingBySpec counts in-play rooms with a seated human, per spec', async () => {
+// playingBySpec feeds the homepage's per-variant "N playing": it counts the
+// people seated in rooms genuinely in play, one per occupied seat, so a game
+// between two guests reads 2, a bot game 1, and an EvE bakeoff room
+// (spectated or not) never makes a variant look busy.
+test('live-stats playingBySpec counts seated people in in-play rooms, per spec', async () => {
   const rooms = new Map<string, Room>([
     ['pvp', room('playing', [client('a', 'u1', 'white'), client('b', 'u2', 'black')], 'pvp')],
     ['guest-pve', room('playing', [client('g1', null, 'white')], 'pve')],
@@ -269,9 +270,28 @@ test('live-stats playingBySpec counts in-play rooms with a seated human, per spe
   );
   fakeTenantRooms.set('ttest_3', tenantRoom('ttest_3', [], 'playing'));
   const stats = await liveStats(rooms);
-  assert.deepEqual(stats.playingBySpec, { 'dark-chess': 2, 'test-tenant-spec': 1 });
+  // pvp 2 + guest-pve 1; the tenant room has one seated player.
+  assert.deepEqual(stats.playingBySpec, { 'dark-chess': 3, 'test-tenant-spec': 1 });
   // The headline count is unchanged: every in-play room, EvE included.
   assert.equal(stats.playing, 6);
+});
+
+test('live-stats playingBySpec counts two guests in one game as 2 and two tabs on one seat once', async () => {
+  fakeTenantRooms.set(
+    'ttest_guests',
+    tenantRoom(
+      'ttest_guests',
+      [
+        { id: 'g-red', userId: null, seat: 'red' },
+        { id: 'g-black', userId: null, seat: 'black' },
+        { id: 'g-black', userId: null, seat: 'black' },
+        { id: 'watcher', userId: null, seat: 'spectator' },
+      ],
+      'playing',
+    ),
+  );
+  const stats = await liveStats(new Map<string, Room>());
+  assert.deepEqual(stats.playingBySpec, { 'test-tenant-spec': 2 });
 });
 
 test('live-stats playingBySpec leaves out paused rooms and omits zero entries', async () => {

@@ -20,7 +20,7 @@
 // Everything else (time control, casual/rated, time-ago, players, marker, spectator
 // room) is plain envelope data and lives here so it can't drift between variants.
 
-import type { GameSpecId } from '@mistboard/game';
+import { compactPaceLabel, type GameSpecId } from '@mistboard/game';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
 import {
@@ -99,6 +99,10 @@ export type ReviewMetaConfig = {
   /** Outcome line under the divider, e.g. 'Red wins by Checkmate'. Caller-computed
    *  so variant-specific result phrasing (seat→ink) stays with the variant. */
   status: string;
+  /** Hover text for the outcome line (Go's point breakdown). */
+  statusTitle?: string | null;
+  /** Muted text after the outcome, behind a middle dot (Go's totals). */
+  statusDetail?: string | null;
   /** Optional seat→ink binding for flip variants. Player order remains seat
    *  order, but each row's disc uses the color established by the opening flip. */
   seatColors?: ReviewSeatColors;
@@ -129,6 +133,8 @@ export function buildReviewMeta(config: ReviewMetaConfig): ReviewMeta {
       (player) => (variantSeatsHaveInk(config.gameSpecId) ? player : { ...player, noDisc: true }),
     ),
     status: config.status,
+    statusTitle: config.statusTitle ?? null,
+    statusDetail: config.statusDetail ?? null,
   });
   if (game.origin) card.el.append(reviewOriginBlock(game.origin));
   return {
@@ -259,7 +265,7 @@ export function reviewTimeControlLabel(game: {
   }
   const correspondence = correspondenceLabelFromMs(initialMs, incrementMs);
   if (correspondence) return correspondence;
-  return `${clockLabel(initialMs ?? 0)}+${Math.round((incrementMs ?? 0) / 1000)}`;
+  return compactPaceLabel(initialMs ?? 0, incrementMs ?? 0);
 }
 
 /** 4000 → "4", 1500 → "1.5", in the page locale's digits. */
@@ -310,14 +316,4 @@ export function labelize(value: string): string {
     .filter(Boolean)
     .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
     .join(' ');
-}
-
-// Whole minutes read as the room and the time-control picker write them ("10+5",
-// not "10:00+5"); only an odd start time keeps its seconds ("0:30+0").
-function clockLabel(ms: number): string {
-  const totalSeconds = Math.max(0, Math.round(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (seconds === 0) return String(minutes);
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }

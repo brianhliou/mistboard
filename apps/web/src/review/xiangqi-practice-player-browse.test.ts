@@ -3,6 +3,7 @@
 // and a move glides onto the board rather than snapping (2026-11-11 review).
 
 import {
+  applyStandardXiangqiMove,
   endgameEntryState,
   getStandardXiangqiLegalMoves,
   XIANGQI_ENDGAME_CORPUS,
@@ -120,4 +121,59 @@ test("the engine's reply glides, and so does a step back or forward", async () =
   steps(host)[1]!.click();
   expect(animate).toHaveBeenCalledTimes(3);
   expect(animate.mock.calls[2]![3]).toBeUndefined();
+});
+
+// #1365: Restart on an exercise the defender opens threw "reading 'status'".
+// The defender's opening reply repaints with a glide, and the glide compared
+// the new line against the index painted on the OLD line: a failed first move
+// left that index at 2, the fresh line [start, reply] read it as one step back,
+// and `line[2]` (past the end) was projected.
+test('restart after a failed first move, on an exercise the defender opens, replays cleanly', async () => {
+  const opening = endgameEntryState(row);
+  const initialTruth = applyStandardXiangqiMove(opening, getStandardXiangqiLegalMoves(opening)[0]!);
+  expect(initialTruth.status.type === 'playing' && initialTruth.status.turn).not.toBe(row.turn);
+  const afterReply = applyStandardXiangqiMove(
+    initialTruth,
+    getStandardXiangqiLegalMoves(initialTruth)[0]!,
+  );
+  // Level once the learner has moved, so that move leaves the mate class and fails.
+  let collapse = false;
+  const evaluate = async (truth: XiangqiGameState): Promise<PracticeEval> =>
+    collapse ? { ...(await steady(truth)), cp: 0 } : steady(truth);
+
+  const host = document.createElement('div');
+  document.body.append(host);
+  const handle = mountXiangqiPractice(host, {
+    initialTruth,
+    goal: { kind: 'mate' },
+    orientation: row.turn,
+    evaluate,
+    replyDelayMs: 0,
+    title: 'Basic endgames',
+  });
+  await handle.ready();
+  expect(handle.view().phase).toBe('play');
+  expect(moveButtons(host).length, 'the defender opened').toBe(1);
+
+  collapse = true;
+  await handle.play(getStandardXiangqiLegalMoves(afterReply)[0]!);
+  collapse = false;
+  expect(handle.view().phase).toBe('failed');
+  expect(moveButtons(host).length).toBe(2);
+
+  const errors: unknown[] = [];
+  const onError = (event: PromiseRejectionEvent | ErrorEvent): void => {
+    errors.push('reason' in event ? event.reason : event.error);
+  };
+  window.addEventListener('unhandledrejection', onError);
+  window.addEventListener('error', onError);
+  const restart = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Restart')!;
+  restart.click();
+  await vi.waitFor(() => expect(handle.view().phase).toBe('play'), { timeout: 2000 });
+  window.removeEventListener('unhandledrejection', onError);
+  window.removeEventListener('error', onError);
+
+  expect(errors).toEqual([]);
+  expect(handle.view().movesPlayed).toBe(0);
+  expect(moveButtons(host).length, 'the defender opened again').toBe(1);
 });

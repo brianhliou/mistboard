@@ -11,6 +11,7 @@ import * as attempts from './persistence-puzzle-ratings.js';
 import { definePersistenceTests } from './persistence-test-support.js';
 import * as ratings from './puzzle-rating.js';
 import { getPuzzleStore, resetPuzzleStoreForTests } from './puzzle-store.js';
+import { puzzleStoreRead } from './puzzle-store-test-support.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/puzzles.js';
 
@@ -56,16 +57,12 @@ function database(t: TestContext) {
       return { rows: ['alice', 'bob'].includes(String(values[0])) ? [{ id: values[0] }] : [] };
     }
     if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    if (sql.includes('SELECT data, position_only FROM puzzles')) {
-      assert.match(sql, /WHERE hidden_reason IS NULL/);
-      return {
-        rows: [
-          ...xiangqi,
-          jungle,
-          { ...xiangqi[0], id: 'retired', variant: 'fortress-xiangqi' },
-        ].map((data) => ({ data, position_only: false })),
-      };
-    }
+    const stored = puzzleStoreRead(sql, values, () =>
+      [...xiangqi, jungle, { ...xiangqi[0], id: 'retired', variant: 'fortress-xiangqi' }].map(
+        (data) => ({ data }),
+      ),
+    );
+    if (stored) return stored;
     assert.match(sql, /FROM puzzle_attempts/);
     assert.match(sql, /user_id = \$1/);
     assert.match(sql, /created_at >=/);

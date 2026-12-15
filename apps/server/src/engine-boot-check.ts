@@ -19,11 +19,13 @@ import {
   crazyhouseXiangqiEnabled,
   duckXiangqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   jieqiEnabled,
   jungleEnabled,
   jungleFlipEnabled,
   xiangqiEnabled,
 } from './feature-flags.js';
+import { goKatagoFiles, goKatagoPath } from './go-katago-engine.js';
 import {
   abJchessNetPath,
   abJchessPath,
@@ -48,6 +50,8 @@ type EngineProbe = {
   enabled: () => boolean;
   /** Resolves the binary's path; THROWS when it is not on the box. */
   resolvePath: () => string;
+  /** For an engine of several files: each file found, logged when all are. */
+  files?: () => Record<string, string>;
 };
 
 // One probe per variant whose engine is an external binary. Perfect-info variants
@@ -142,6 +146,17 @@ const ENGINE_PROBES: readonly EngineProbe[] = [
     enabled: jungleFlipEnabled,
     resolvePath: jungleFlipEnginePath,
   },
+  {
+    // KataGo and its four nets (fetched from KataGo's own site by railpack.json,
+    // which soft-fails). Missing a net, the levels that play on it fail closed
+    // (their games abort or forfeit, decided 2026-12-13) and game review is off,
+    // so this is the only signal. Present, the log names each file.
+    variant: 'go',
+    binary: 'katago-go',
+    enabled: goEnabled,
+    resolvePath: goKatagoPath,
+    files: goKatagoFiles,
+  },
 ];
 
 export type EngineBootCheckResult = {
@@ -200,6 +215,12 @@ export function verifyEngineBinariesAtBoot(
     try {
       probe.resolvePath();
       present.push(probe.variant);
+      if (probe.files) {
+        log.info(
+          { kind: 'engine_files_present', variant: probe.variant, files: probe.files() },
+          `Engine files present for '${probe.variant}': ${probe.binary} and its nets`,
+        );
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       missing.push({ variant: probe.variant, binary: probe.binary, error: message });

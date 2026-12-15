@@ -16,6 +16,7 @@ import {
 } from '@mistboard/game';
 
 import { rectangularGridAspect } from '../board-metrics.js';
+import { t } from '../i18n/catalog.js';
 import { createJungleInteractiveBoard } from '../jungle-board.js';
 import {
   animateJungleBoardMove,
@@ -92,6 +93,8 @@ const junglePresentation: TreePresentation<
     className: `xq-arrow--draw xq-shape--${s.brush}`,
   }),
   shapeToMarker: (s: NodeShape) => s,
+  // The Jungle family brands its navy ink "Blue" (internal ink id stays 'black').
+  seatInkLabel: (ink) => (ink === 'black' ? t('setup.blue') : null),
   seatCaptures: (host, view, rootView, owner) => {
     if (owner !== 'red' && owner !== 'black') return;
     fillCapturedPoolWith(

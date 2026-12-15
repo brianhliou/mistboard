@@ -15,6 +15,11 @@ describe('showcaseResultMarks', () => {
     expect(showcaseResultMarks('black-wins')).toEqual({ first: '0', second: '1' });
   });
 
+  // Chinese checkers' second seat is Blue (#1232); its win read ½–½.
+  it('marks the second seat as the winner for blue-wins', () => {
+    expect(showcaseResultMarks('blue-wins')).toEqual({ first: '0', second: '1' });
+  });
+
   it('marks a draw (or any unknown result) as half points both sides', () => {
     expect(showcaseResultMarks('draw')).toEqual({ first: '½', second: '½' });
     expect(showcaseResultMarks('some-future-result')).toEqual({ first: '½', second: '½' });

@@ -12,9 +12,12 @@ import type {
 import {
   applyResourceOptions,
   type CevalEngineSettings,
+  ENGINE_READY_TIMEOUT_MS,
   type EngineResourceState,
+  engineTimeoutMessage,
   hashOptions,
   uciGoCommand,
+  withEngineTimeout,
 } from './ceval-types.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { parseInfo } from './uci-info.js';
@@ -118,7 +121,11 @@ export class PikaJieQiCeval implements CevalHandle {
     // ChanceMix defaults on. This build has no UCI_AnalyseMode option.
     const ready = this.waitFor((line) => line === 'readyok');
     this.send('isready');
-    await ready;
+    await withEngineTimeout(
+      ready,
+      ENGINE_READY_TIMEOUT_MS,
+      engineTimeoutMessage('pikajieqi-ceval', 'readyok'),
+    );
   }
 
   private send(command: string): void {

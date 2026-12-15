@@ -394,10 +394,10 @@ describe('bot pages', () => {
       maybeOpenPlayDeepLink([]);
       const select = document.querySelector<HTMLSelectElement>('.landing-engine-select')!;
       expect([...select.options].map((o) => o.value)).toEqual([
-        ...Array.from({ length: 8 }, (_, i) => `rapfi-level-${i + 1}`),
+        ...Array.from({ length: 8 }, (_, i) => `rapfi-level-${8 - i}`),
       ]);
       expect(select.value).toBe(remembered ? 'rapfi-level-8' : 'rapfi-level-1');
-      expect(select.options[7]?.textContent).toContain('8');
+      expect(select.options[0]?.textContent).toContain('8');
       expect(select.textContent).not.toContain(t('bots.levelName', { level: 0 }));
       select.value = 'rapfi-level-8';
       select.dispatchEvent(new Event('change'));

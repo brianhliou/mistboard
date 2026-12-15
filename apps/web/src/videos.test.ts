@@ -12,6 +12,7 @@ import {
   buildVideosPage,
   filterVideos,
   mountVideos,
+  pickFeatured,
   sortVideos,
   type VideoFilters,
   videoLanguageForLocale,
@@ -24,6 +25,7 @@ import {
   FIRST_PARTY_VIDEOS,
   isShort,
   isVideoLive,
+  OUR_CHANNEL_SHELF_ON,
   VIDEO_LANGUAGES,
   VIDEO_LEVELS,
   VIDEO_TAGS,
@@ -38,8 +40,8 @@ import {
 } from './videos-data.js';
 
 // jsdom reports an English navigator locale, so a bare mount lands on the
-// English-language default. Tests that assert against the whole catalog widen it
-// back out through the facet's own All chip rather than reaching into state.
+// English shelf. The page opens on a featured pick and topic rows; tests that
+// assert against a whole shelf reach the grid through its own "Browse all".
 function mount(): HTMLElement {
   const root = document.createElement('div');
   document.body.replaceChildren(root);
@@ -47,32 +49,69 @@ function mount(): HTMLElement {
   return root;
 }
 
-function mountAllLanguages(): HTMLElement {
-  const root = mount();
-  chip(root, 'Language', 'all').click();
-  return root;
+function el<T extends HTMLElement>(root: HTMLElement, selector: string): T {
+  const found = root.querySelector<T>(selector);
+  if (!found) throw new Error(`missing ${selector}`);
+  return found;
+}
+
+function browseAll(root: HTMLElement): void {
+  el<HTMLButtonElement>(root, '.videos-browse-all').click();
+}
+
+function topicTab(root: HTMLElement, value: string): HTMLButtonElement {
+  return el<HTMLButtonElement>(root, `.videos-topic[data-value="${value}"]`);
+}
+
+function filterInput(root: HTMLElement, value: string): HTMLInputElement {
+  return el<HTMLInputElement>(root, `.videos-filter-option input[value="${value}"]`);
+}
+
+function languageOption(root: HTMLElement, value: VideoLanguage): HTMLButtonElement {
+  return el<HTMLButtonElement>(root, `.videos-language-option[data-value="${value}"]`);
+}
+
+function pressedLanguages(root: HTMLElement): (string | undefined)[] {
+  return [...root.querySelectorAll<HTMLButtonElement>('.videos-language-option')]
+    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+    .map((button) => button.dataset.value);
 }
 
 function visibleTitles(root: HTMLElement): string[] {
   return [...root.querySelectorAll('.videos-catalog-grid .videos-card-title')].map(
-    (el) => el.textContent ?? '',
+    (node) => node.textContent ?? '',
   );
 }
 
-function facetRow(root: HTMLElement, label: string): HTMLElement {
-  const row = [...root.querySelectorAll<HTMLElement>('.videos-facet')].find(
-    (el) => el.querySelector('.videos-facet-label')?.textContent === label,
-  );
-  if (!row) throw new Error(`missing facet row: ${label}`);
-  return row;
+function gridCount(root: HTMLElement): number {
+  return root.querySelectorAll('.videos-catalog-grid .videos-card-link').length;
 }
 
-function chip(root: HTMLElement, facetLabel: string, value: string): HTMLButtonElement {
-  const el = facetRow(root, facetLabel).querySelector<HTMLButtonElement>(
-    `.videos-tag-chip[data-value="${value}"]`,
+function visibleLegends(root: HTMLElement): string[] {
+  return [...root.querySelectorAll<HTMLElement>('.videos-filter-group')]
+    .filter((group) => !group.hidden)
+    .map((group) => group.querySelector('.videos-filter-legend')?.textContent ?? '');
+}
+
+function homeHrefs(root: HTMLElement): string[] {
+  return [...root.querySelectorAll<HTMLAnchorElement>('.videos-home a[href]')].map(
+    (link) => link.getAttribute('href') ?? '',
   );
-  if (!el) throw new Error(`missing chip ${facetLabel}/${value}`);
-  return el;
+}
+
+const ENGLISH = VIDEOS.filter((video) => video.language === 'en');
+const CHINESE = VIDEOS.filter((video) => video.language === 'zh');
+const BILIBILI = VIDEOS.filter((video) => video.source === 'bilibili');
+
+/** The "Start here" rule, spelled out independently of pickFeatured: the first
+ *  xiangqi rules lesson for a beginner in editorial order. */
+function expectedFeatured(shelf: readonly VideoEntry[]): VideoEntry {
+  const pick = shelf.find(
+    (video) =>
+      video.variant === 'xiangqi' && video.tags.includes('basics') && video.level === 'intro',
+  );
+  if (!pick) throw new Error('expected a basics intro video on the shelf');
+  return pick;
 }
 
 function noFilter(query = ''): VideoFilters {
@@ -137,14 +176,23 @@ function declinedCatalogueProblems(
 
 const YOUTUBE_ONLY = VIDEOS.filter((video) => video.source === 'youtube');
 
+/** The shelf never headlines a sanctioned player, on either host. Names in
+ *  Chinese only: the finder (`scripts/videos-mine.mjs`) also matches the
+ *  romanised aliases when it proposes a video. */
+function sanctionedNameProblems(video: VideoEntry): string[] {
+  if (video.source === 'mistboard') return [];
+  const text = `${video.title} ${video.author}`;
+  const id = video.source === 'youtube' ? video.id : video.bvid;
+  return Object.keys(SANCTIONS)
+    .filter((name) => isBanned(sanctionFor(name)) && text.includes(name))
+    .map((name) => `banned player ${name}: ${id}`);
+}
+
 /** What #895 keeps out of the Bilibili shelf. Repost status is not in the entry,
  *  so that one is checked on each video's own page when it is curated. */
 function bilibiliProblems(video: BilibiliVideo | VideoEntry): string[] {
   if (video.source !== 'bilibili') return [];
-  const text = `${video.title} ${video.author}`;
-  const problems = Object.keys(SANCTIONS)
-    .filter((name) => isBanned(sanctionFor(name)) && text.includes(name))
-    .map((name) => `banned player ${name}: ${video.bvid}`);
+  const problems = sanctionedNameProblems(video);
   if (/引擎|安装|下载|软件/.test(video.title)) problems.push(`engine guide: ${video.bvid}`);
   if (!/^BV[0-9A-Za-z]{10}$/.test(video.bvid)) problems.push(`bad id: ${video.bvid}`);
   if (!/^https:\/\/i\d\.hdslb\.com\/bfs\/archive\//.test(video.thumbnailUrl)) {
@@ -162,6 +210,9 @@ async function pageWithCatalogue(
     ...(await importOriginal<typeof import('./videos-data.js')>()),
     VIDEOS: videos,
     FIRST_PARTY_VIDEOS: [...FIRST_PARTY_VIDEOS, MISTBOARD_FIXTURE],
+    // The shelf is off in production (2026-12-13); these fixtures test how it
+    // behaves when it is switched back on.
+    OUR_CHANNEL_SHELF_ON: true,
   }));
   const { buildVideosPage: build } = await import('./videos.js');
   await ensureLocaleCatalog(locale);
@@ -185,7 +236,15 @@ describe('country routing', () => {
       const imageSource = vi.spyOn(HTMLImageElement.prototype, 'src', 'set');
       const page = buildVideosPage(locale);
       const bilibili = VIDEOS.filter((video) => video.source === 'bilibili');
-      expect(page.querySelectorAll('.videos-card')).toHaveLength(bilibili.length);
+      // The opening view (featured pick and rows) and the full grid behind it.
+      expect(page.querySelector('.videos-featured')).not.toBeNull();
+      expect(homeHrefs(page).every((href) => href.startsWith('https://www.bilibili.com/'))).toBe(
+        true,
+      );
+      browseAll(page);
+      expect(page.querySelectorAll('.videos-catalog-grid .videos-card')).toHaveLength(
+        bilibili.length,
+      );
       expect(page.querySelector('.videos-ours')).toBeNull();
       expect(page.querySelector('.videos-subscribe')).toBeNull();
       expect(page.innerHTML).not.toMatch(/youtube\.com|youtu\.be/i);
@@ -199,18 +258,23 @@ describe('country routing', () => {
     (country) => {
       if (country) document.cookie = `mb_cc=${country}; Path=/`;
       const page = buildVideosPage('zh-Hant');
+      expect(pressedLanguages(page)).toEqual(['zh']);
+      browseAll(page);
       expect(page.querySelectorAll('.videos-catalog-grid .videos-card')).toHaveLength(
-        VIDEOS.filter((video) => video.language === 'zh').length,
+        CHINESE.length,
       );
-      expect(page.querySelector('.videos-ours-grid .videos-card')).not.toBeNull();
-      expect(page.querySelector('.videos-shorts-grid .videos-card')).not.toBeNull();
-      expect(page.querySelector('.videos-subscribe')).not.toBeNull();
+      expect(page.querySelector('.videos-catalog-grid a[href*="youtube.com"]')).not.toBeNull();
+      // Our channel shelf is off, so no locale or country shows it.
+      expect(page.querySelector('.videos-ours')).toBeNull();
+      expect(page.querySelector('.videos-subscribe')).toBeNull();
     },
   );
 
   it('derives CN facets and counts from reachable videos and keeps local first-party cards', async () => {
     document.cookie = 'mb_cc=CN; Path=/';
     const page = await pageWithCatalogue([...YOUTUBE_ONLY, BILIBILI_FIXTURE]);
+    // One reachable video is too few for rows, so the page opens on the grid.
+    expect(page.querySelector('.videos-featured')).toBeNull();
     expect(visibleTitles(page)).toEqual([BILIBILI_FIXTURE.title]);
     expect(page.querySelector('.videos-count')?.textContent).toBe('1 video');
     expect(page.querySelectorAll('.videos-ours-grid .videos-card')).toHaveLength(1);
@@ -219,10 +283,14 @@ describe('country routing', () => {
     );
     expect(page.querySelector('.videos-shorts-grid')).toBeNull();
     expect(page.querySelector('.videos-subscribe')).toBeNull();
-    const labels = [...page.querySelectorAll('.videos-facet-label')].map((el) => el.textContent);
-    expect(labels).not.toContain('Language');
-    expect(labels).not.toContain('Source');
-    expect(labels).not.toContain('Game');
+    // Every control is derived from what the viewer can reach: no language
+    // switch, no Level or Game group with one option, only the topics present.
+    expect(page.querySelector('.videos-language')).toBeNull();
+    expect(visibleLegends(page)).toEqual(['Sort']);
+    const tabs = [...page.querySelectorAll<HTMLButtonElement>('.videos-topic')]
+      .filter((tab) => !tab.hidden)
+      .map((tab) => tab.dataset.value);
+    expect(tabs).toEqual(['all', 'basics']);
     expect(page.querySelector('.videos-note')?.textContent).toContain('Bilibili');
     expect(page.innerHTML).not.toMatch(/youtube\.com|youtu\.be/i);
     const search = page.querySelector<HTMLInputElement>('.videos-search')!;
@@ -234,14 +302,19 @@ describe('country routing', () => {
     expect(visibleTitles(page)).toEqual([BILIBILI_FIXTURE.title]);
   });
 
-  it('allows a mixed source catalogue to filter Bilibili and Jieqi independently', async () => {
-    const page = await pageWithCatalogue([...YOUTUBE_ONLY, BILIBILI_FIXTURE, MISTBOARD_FIXTURE]);
-    chip(page, 'Language', 'all').click();
-    chip(page, 'Source', 'bilibili').click();
-    expect(visibleTitles(page)).toEqual([BILIBILI_FIXTURE.title]);
-    chip(page, 'Source', 'all').click();
-    chip(page, 'Game', 'jieqi').click();
-    expect(visibleTitles(page)).toEqual([BILIBILI_FIXTURE.title]);
+  it('lets a mixed source catalogue switch to Chinese and narrow to Jieqi', async () => {
+    const pool = [...YOUTUBE_ONLY, BILIBILI_FIXTURE, MISTBOARD_FIXTURE];
+    const page = await pageWithCatalogue(pool);
+    // A checkbox fires no change event while it is out of the document.
+    document.body.replaceChildren(page);
+    expect(pressedLanguages(page)).toEqual(['en']);
+    languageOption(page, 'zh').click();
+    expect(pressedLanguages(page)).toEqual(['zh']);
+    filterInput(page, 'jieqi').click();
+    const expected = pool.filter((video) => video.language === 'zh' && video.variant === 'jieqi');
+    expect(visibleTitles(page)).toEqual(expected.map((video) => video.title));
+    expect(visibleTitles(page)).toContain(BILIBILI_FIXTURE.title);
+    expect(page.querySelector('.videos-filters-count')?.textContent).toBe('1');
   });
 
   it('never flashes a blocked card when the CN SPA route mounts', () => {
@@ -252,17 +325,50 @@ describe('country routing', () => {
     expect(root.innerHTML).not.toMatch(/youtube\.com|youtu\.be/i);
   });
 
-  it('offers a mainland viewer no filter chip that leads to an empty page', () => {
+  it('shows a mainland viewer no language switch, only the Bilibili shelf', () => {
     document.cookie = 'mb_cc=CN; Path=/';
     const root = mount();
-    const chips = [...root.querySelectorAll<HTMLButtonElement>('.videos-facet button')];
-    expect(chips.length).toBeGreaterThan(4);
-    for (const chip of chips) {
-      chip.click();
-      expect(root.querySelectorAll('.videos-card').length, chip.textContent ?? '').toBeGreaterThan(
+    expect(root.querySelector('.videos-language')).toBeNull();
+    expect(root.querySelector('.videos-language-option')).toBeNull();
+    expect(root.querySelector('.videos-featured-link')?.getAttribute('href')).toBe(
+      videoWatchUrl(expectedFeatured(BILIBILI)),
+    );
+  });
+
+  it('starts a mainland viewer on a rules lesson, not the top-ranked opening', () => {
+    document.cookie = 'mb_cc=CN; Path=/';
+    const root = mount();
+    const pick = expectedFeatured(BILIBILI);
+    expect(pick.source).toBe('bilibili');
+    expect(root.querySelector('.videos-featured-title')?.textContent).toBe(pick.title);
+    // The Bilibili ranking opens on openings; the pick is the first basics
+    // lesson below it, and it is not repeated in the rows.
+    expect(BILIBILI[0]?.tags).not.toContain('basics');
+    expect(homeHrefs(root).filter((href) => href === videoWatchUrl(pick))).toHaveLength(1);
+  });
+
+  it('offers a mainland viewer no topic tab or filter that leads to an empty page', () => {
+    document.cookie = 'mb_cc=CN; Path=/';
+    const root = mount();
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('.videos-topic')].filter(
+      (tab) => !tab.hidden,
+    );
+    expect(tabs.length).toBeGreaterThan(4);
+    for (const tab of tabs) {
+      tab.click();
+      expect(root.querySelectorAll('.videos-card').length, tab.textContent ?? '').toBeGreaterThan(
         0,
       );
-      chip.click();
+    }
+    topicTab(root, 'all').click();
+    const inputs = [...root.querySelectorAll<HTMLElement>('.videos-filter-group')]
+      .filter((group) => !group.hidden)
+      .flatMap((group) => [...group.querySelectorAll<HTMLInputElement>('input')]);
+    expect(inputs.length).toBeGreaterThan(4);
+    for (const input of inputs) {
+      input.click();
+      expect(root.querySelectorAll('.videos-card').length, input.value).toBeGreaterThan(0);
+      el<HTMLButtonElement>(root, '.videos-filters-clear').click();
     }
     expect(root.querySelector('.videos-intro')?.textContent).toBe(
       'Curated Chinese-language xiangqi and jieqi videos: rules, openings, tactics, and strategy.',
@@ -349,6 +455,13 @@ describe('videos data', () => {
     expect(new Set(bilibili.map((video) => video.bvid)).size).toBe(bilibili.length);
   });
 
+  it('names no sanctioned player on a YouTube card either', () => {
+    expect(YOUTUBE_ONLY.flatMap(sanctionedNameProblems)).toEqual([]);
+    expect(
+      sanctionedNameProblems({ ...YOUTUBE_ONLY[0], title: '象棋名局复盘：王天一vs许银川' }),
+    ).not.toEqual([]);
+  });
+
   it.each([
     ['a banned player in the title', { title: '王天一讲棋' }],
     ['a banned player as uploader', { author: '赵鑫鑫' }],
@@ -385,8 +498,14 @@ describe('videos data', () => {
   // the type would have dropped the guarantee silently, so it is restated here as
   // what it always meant: English is the largest shelf, not merely a present one.
   it('keeps English the deepest shelf and ships no token language', () => {
+    // Counted over what a visitor outside mainland China browses. Bilibili is
+    // the mainland shelf, where YouTube is blocked, so it widens Chinese for
+    // those visitors without competing with the English shelf anywhere.
     const counts = new Map<VideoLanguage, number>();
-    for (const video of VIDEOS) counts.set(video.language, (counts.get(video.language) ?? 0) + 1);
+    for (const video of VIDEOS) {
+      if (video.source === 'bilibili') continue;
+      counts.set(video.language, (counts.get(video.language) ?? 0) + 1);
+    }
 
     const english = counts.get('en') ?? 0;
     for (const [language, count] of counts) {
@@ -520,7 +639,9 @@ describe('video card', () => {
       expect(link.getAttribute('href')).toBe(videoWatchUrl(BILIBILI_FIXTURE));
       expect(link.target).toBe('_blank');
       expect(link.rel).toBe('noopener noreferrer');
-      expect(card.querySelector('.videos-source-badge')?.textContent).toBe(label);
+      // The host is named quietly in the meta line, not badged on the art.
+      expect(card.querySelector('.videos-source-badge')).toBeNull();
+      expect(card.querySelector('.videos-card-source')?.textContent).toBe(label);
       link.addEventListener('click', (event) => event.preventDefault());
       link.dispatchEvent(new MouseEvent('click', { cancelable: true }));
       expect(track).toHaveBeenCalledWith('video_clicked', {
@@ -556,20 +677,26 @@ describe('video card', () => {
       );
     },
   );
-  it('shelves our own episodes above the catalogue, never inside it', () => {
-    // The library's job is to turn a visitor into a subscriber, so ours lead and
-    // the curated list stays external. A first-party entry appearing in the
-    // catalogue would double-render it and shift every count and facet the page
-    // derives from that list.
-    const root = mountAllLanguages();
-    const ours = root.querySelectorAll('.videos-ours-grid .videos-card');
-    expect(ours.length).toBe(
-      FIRST_PARTY_VIDEOS.filter((v) => !isShort(v) && isVideoLive(v)).length,
-    );
-    expect(ours.length).toBeGreaterThan(0);
-    expect(root.querySelector('.videos-ours-grid .videos-source-badge')).not.toBeNull();
+  it('hides our channel shelf and its Subscribe link while the shelf is off', () => {
+    // Off since 2026-12-13: the page no longer promotes our own channel.
+    expect(OUR_CHANNEL_SHELF_ON).toBe(false);
+    const root = mount();
+    expect(root.querySelector('.videos-ours')).toBeNull();
+    expect(root.querySelector('.videos-subscribe')).toBeNull();
+    expect(root.innerHTML).not.toContain('youtube.com/@Mistboard');
     for (const video of VIDEOS) expect(video.firstParty).not.toBe(true);
-    const subscribe = root.querySelector<HTMLAnchorElement>('.videos-subscribe');
+  });
+
+  it('shelves our own episodes above the catalogue, never inside it, when the shelf is on', async () => {
+    // A first-party entry appearing in the catalogue would double-render it and
+    // shift every count and facet the page derives from that list.
+    const page = await pageWithCatalogue(VIDEOS);
+    const ours = page.querySelectorAll('.videos-ours-grid .videos-card');
+    expect(ours.length).toBe(
+      FIRST_PARTY_VIDEOS.filter((v) => !isShort(v) && isVideoLive(v)).length + 1,
+    );
+    expect(page.querySelector('.videos-ours-grid .videos-source-badge')).not.toBeNull();
+    const subscribe = page.querySelector<HTMLAnchorElement>('.videos-subscribe');
     expect(subscribe?.href).toContain('youtube.com/@Mistboard');
   });
 
@@ -594,96 +721,160 @@ describe('video card', () => {
     expect(card.querySelector('img')?.getAttribute('src')).toBe('/img/videos/first-fog-game.jpg');
   });
 
-  it('leads the badge row with the difficulty level', () => {
+  it('keeps a card to its art, a duration, the title and an author · host line', () => {
     const yt = VIDEOS.find((v) => v.source === 'youtube' && v.firstParty !== true);
     if (!yt) throw new Error('expected a video');
     const card = buildVideoCard(yt, 'en');
-    expect(card.querySelector('.videos-card-tags .videos-card-tag')?.classList).toContain(
-      'videos-card-level',
+    expect(card.querySelector('.videos-thumb .videos-duration')?.textContent).toBe(
+      `${yt.durationMinutes} min`,
     );
+    expect(card.querySelector('.videos-card-title')?.textContent).toBe(yt.title);
+    expect(card.querySelector('.videos-card-meta')?.textContent).toBe(`${yt.author} · YouTube`);
+    // No level, topic or language badges on the card any more.
+    expect(card.querySelector('.videos-card-tags, .videos-card-tag')).toBeNull();
   });
 });
 
 describe('videos page', () => {
-  it('renders every curated entry in editorial order once language is widened', () => {
-    const root = mountAllLanguages();
-    const cards = root.querySelectorAll<HTMLAnchorElement>(
-      '.videos-catalog-grid .videos-card-link',
-    );
-    expect(cards.length).toBe(VIDEOS.length);
-    expect(root.querySelector('.videos-count')?.textContent).toBe(`${VIDEOS.length} videos`);
-    // The page opens on the curated ranking, which is the array as written.
-    expect(visibleTitles(root)).toEqual(VIDEOS.map((v) => v.title));
-    expect(root.querySelector('.videos-empty')?.hasAttribute('hidden')).toBe(true);
-  });
-
-  it('renders a level facet and the variant and source facets the catalogue earns', () => {
+  it('opens on a featured pick and topic rows, each video shown once', () => {
     const root = mount();
-    expect(() => facetRow(root, 'Level')).not.toThrow();
-    const labels = [...root.querySelectorAll('.videos-facet-label')].map((el) => el.textContent);
-    expect(labels).toContain('Topic');
-    expect(labels).toContain('Level');
-    // Language discriminates now that the catalog is mixed, and leads the stack
-    // because it is the one facet that starts with a selection.
-    expect(labels[0]).toBe('Language');
-    // Bilibili brought jieqi and a second source, so both facets now discriminate.
-    expect(labels).toContain('Game');
-    expect(labels).toContain('Source');
-    // Level facet exposes All + the three ordered levels.
-    const levelChips = facetRow(root, 'Level').querySelectorAll('.videos-tag-chip');
-    expect(levelChips.length).toBe(VIDEO_LEVELS.length + 1);
+    const first = expectedFeatured(ENGLISH);
+    expect(root.querySelector('.videos-featured-title')?.textContent).toBe(first.title);
+    expect(root.querySelector('.videos-featured-eyebrow')?.textContent).toBe('Start here');
+    expect(root.querySelector('.videos-featured-link')?.getAttribute('href')).toBe(
+      videoWatchUrl(first),
+    );
+
+    const rows = [...root.querySelectorAll<HTMLElement>('.videos-shelf')];
+    expect(rows[0]?.dataset.row).toBe('intro');
+    expect(rows[0]?.querySelector('.videos-shelf-heading')?.textContent).toBe('For beginners');
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    for (const row of rows) {
+      const cards = row.querySelectorAll('.videos-row .videos-card').length;
+      expect(cards, row.dataset.row).toBeGreaterThanOrEqual(3);
+      // Four, what the widest layout shows and what a phone lists: a row claims
+      // its videos, so one no width shows would be kept out of later rows.
+      expect(cards, row.dataset.row).toBeLessThanOrEqual(4);
+      expect(row.querySelector('.videos-shelf-more')?.textContent).toBe('See all');
+    }
+    // Topic rows follow the beginners row; basics is left to it.
+    const topics = rows.slice(1).map((row) => row.dataset.row);
+    expect(topics).not.toContain('basics');
+    for (const topic of topics) {
+      expect(VIDEO_TAGS as readonly (string | undefined)[]).toContain(topic);
+    }
+
+    const hrefs = homeHrefs(root);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(root.querySelector('.videos-catalog-grid')?.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelector('.videos-count')?.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelector('.videos-browse-all')?.textContent).toBe(
+      `Browse all ${ENGLISH.length} videos`,
+    );
   });
 
-  it('narrows by a toggled topic tag and restores on untoggle', () => {
-    const root = mountAllLanguages();
-    const openings = chip(root, 'Topic', 'openings');
+  it('tracks a click on the featured pick like a card click', () => {
+    const track = vi.spyOn(analytics, 'track').mockImplementation(() => {});
+    const root = mount();
+    const first = expectedFeatured(ENGLISH);
+    const link = el<HTMLAnchorElement>(root, '.videos-featured-link');
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener noreferrer');
+    link.addEventListener('click', (event) => event.preventDefault());
+    link.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    expect(track).toHaveBeenCalledWith('video_clicked', {
+      kind: 'card',
+      source: first.source,
+      video_key: videoKey(first),
+      first_party: false,
+      level: first.level,
+      language: first.language,
+    });
+  });
+
+  it('shows a grid of just that topic when a topic tab is picked, and All goes home', () => {
+    const root = mount();
+    const openings = topicTab(root, 'openings');
     openings.click();
-    const expected = VIDEOS.filter((v) => v.tags.includes('openings'));
-    expect(root.querySelectorAll('.videos-catalog-grid .videos-card-link').length).toBe(
-      expected.length,
-    );
     expect(openings.getAttribute('aria-pressed')).toBe('true');
-    openings.click();
-    expect(root.querySelectorAll('.videos-catalog-grid .videos-card-link').length).toBe(
-      VIDEOS.length,
+    expect(root.querySelector('.videos-featured')).toBeNull();
+    expect(visibleTitles(root)).toEqual(
+      ENGLISH.filter((v) => v.tags.includes('openings')).map((v) => v.title),
     );
+    topicTab(root, 'all').click();
     expect(openings.getAttribute('aria-pressed')).toBe('false');
+    expect(root.querySelector('.videos-featured')).not.toBeNull();
+    expect(gridCount(root)).toBe(0);
   });
 
-  it('intersects across axes (topic AND level)', () => {
-    const root = mountAllLanguages();
-    chip(root, 'Topic', 'games').click();
-    chip(root, 'Level', 'advanced').click();
-    const expected = VIDEOS.filter((v) => v.tags.includes('games') && v.level === 'advanced');
+  it("opens a row's topic from its See all", () => {
+    const root = mount();
+    const row = el<HTMLElement>(root, '.videos-shelf[data-row="tactics"]');
+    el<HTMLButtonElement>(row, '.videos-shelf-more').click();
+    expect(topicTab(root, 'tactics').getAttribute('aria-pressed')).toBe('true');
+    expect(gridCount(root)).toBe(ENGLISH.filter((v) => v.tags.includes('tactics')).length);
+  });
+
+  it('opens every beginner video from the beginners row', () => {
+    const root = mount();
+    const row = el<HTMLElement>(root, '.videos-shelf[data-row="intro"]');
+    el<HTMLButtonElement>(row, '.videos-shelf-more').click();
+    expect(filterInput(root, 'intro').checked).toBe(true);
+    expect(root.querySelector('.videos-filters-count')?.textContent).toBe('1');
+    expect(gridCount(root)).toBe(ENGLISH.filter((v) => v.level === 'intro').length);
+  });
+
+  it('renders the whole shelf in editorial order behind Browse all', () => {
+    const root = mount();
+    browseAll(root);
+    expect(visibleTitles(root)).toEqual(ENGLISH.map((v) => v.title));
+    expect(root.querySelector('.videos-count')?.textContent).toBe(`${ENGLISH.length} videos`);
+    expect(root.querySelector('.videos-empty')?.hasAttribute('hidden')).toBe(true);
+    languageOption(root, 'zh').click();
+    browseAll(root);
+    expect(visibleTitles(root)).toEqual(CHINESE.map((v) => v.title));
+  });
+
+  it('keeps level, game and sort in one Filters menu with an active count', () => {
+    const root = mount();
+    expect(root.querySelector('.videos-tag-chip, .videos-facet')).toBeNull();
+    const menu = el<HTMLDetailsElement>(root, 'details.videos-filters');
+    expect(menu.open).toBe(false);
+    // English is all xiangqi, so no Game group; Chinese adds jieqi.
+    expect(visibleLegends(root)).toEqual(['Level', 'Sort']);
+    languageOption(root, 'zh').click();
+    expect(visibleLegends(root)).toEqual(['Level', 'Game', 'Sort']);
+    const badge = el<HTMLElement>(root, '.videos-filters-count');
+    expect(badge.hidden).toBe(true);
+    filterInput(root, 'intro').click();
+    filterInput(root, 'jieqi').click();
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe('2');
+    expect(menu.classList).toContain('is-active');
+    el<HTMLButtonElement>(root, '.videos-filters-clear').click();
+    expect(badge.hidden).toBe(true);
+    expect(root.querySelector('.videos-featured')).not.toBeNull();
+  });
+
+  it('intersects topic and level', () => {
+    const root = mount();
+    topicTab(root, 'games').click();
+    filterInput(root, 'advanced').click();
+    const expected = ENGLISH.filter((v) => v.tags.includes('games') && v.level === 'advanced');
     expect(expected.length).toBeGreaterThan(0);
-    expect(root.querySelectorAll('.videos-catalog-grid .videos-card-link').length).toBe(
-      expected.length,
-    );
-  });
-
-  it('resets a facet via its All chip', () => {
-    const root = mountAllLanguages();
-    chip(root, 'Level', 'intro').click();
-    expect(root.querySelectorAll('.videos-catalog-grid .videos-card-link').length).toBeLessThan(
-      VIDEOS.length,
-    );
-    chip(root, 'Level', 'all').click();
-    expect(root.querySelectorAll('.videos-catalog-grid .videos-card-link').length).toBe(
-      VIDEOS.length,
-    );
+    expect(visibleTitles(root)).toEqual(expected.map((v) => v.title));
   });
 
   it('narrows by text across title and author, case-insensitively', () => {
-    const root = mountAllLanguages();
-    const search = root.querySelector<HTMLInputElement>('.videos-search');
-    if (!search) throw new Error('missing search input');
+    const root = mount();
+    const search = el<HTMLInputElement>(root, '.videos-search');
     search.value = 'CHECKMATE';
     search.dispatchEvent(new Event('input'));
     // Author too, which is what this test is named for and did not check: the
     // expectation filtered titles only, and passed until a channel called
     // `iwantcheckmate` joined the catalogue and the page correctly returned one
     // more card than the test predicted.
-    const expected = VIDEOS.filter((v) =>
+    const expected = ENGLISH.filter((v) =>
       `${v.title} ${v.author}`.toLowerCase().includes('checkmate'),
     );
     expect(expected.length).toBeGreaterThan(0);
@@ -691,22 +882,19 @@ describe('videos page', () => {
     expect(new Set(visibleTitles(root))).toEqual(new Set(expected.map((v) => v.title)));
   });
 
-  it('reorders by the sort control', () => {
-    const root = mountAllLanguages();
-    const select = root.querySelector<HTMLSelectElement>('.videos-sort-select');
-    if (!select) throw new Error('missing sort select');
-    select.value = 'shortest';
-    select.dispatchEvent(new Event('change'));
-    expect(visibleTitles(root)).toEqual(sortVideos(VIDEOS, 'shortest').map((v) => v.title));
+  it('reorders by the sort option', () => {
+    const root = mount();
+    filterInput(root, 'shortest').click();
+    expect(visibleTitles(root)).toEqual(sortVideos(ENGLISH, 'shortest').map((v) => v.title));
+    expect(root.querySelector('.videos-filters-count')?.textContent).toBe('1');
   });
 
   it('shows the empty state when no entry matches', () => {
     const root = mount();
-    const search = root.querySelector<HTMLInputElement>('.videos-search');
-    if (!search) throw new Error('missing search input');
+    const search = el<HTMLInputElement>(root, '.videos-search');
     search.value = 'zzzz-no-match';
     search.dispatchEvent(new Event('input'));
-    expect(root.querySelectorAll('.videos-catalog-grid .videos-card-link').length).toBe(0);
+    expect(gridCount(root)).toBe(0);
     expect(root.querySelector('.videos-count')?.textContent).toBe('0 videos');
     expect(root.querySelector('.videos-empty')?.hasAttribute('hidden')).toBe(false);
     expect(root.querySelector('.videos-empty')?.textContent).toBe('No videos match your filters.');
@@ -716,71 +904,128 @@ describe('videos page', () => {
     const page = buildVideosPage('zh-Hant');
     expect(page.querySelector('.site-section-heading')?.textContent).toBe('影片庫');
     expect(page.querySelector('.videos-empty')?.textContent).toBe('沒有符合篩選條件的影片。');
-    const levelRow = [...page.querySelectorAll<HTMLElement>('.videos-facet')].find(
-      (el) => el.querySelector('.videos-facet-label')?.textContent === '難度',
-    );
-    expect(levelRow).toBeDefined();
+    expect(page.querySelector('.videos-featured-eyebrow')?.textContent).toBe('從這裡開始');
+    expect(visibleLegends(page)).toContain('難度');
     // First option is the default sort, which is the editorial ranking.
-    expect(page.querySelector('.videos-sort-select option')?.textContent).toBe('推薦');
+    expect(page.querySelector('input[value="featured"]')?.nextElementSibling?.textContent).toBe(
+      '推薦',
+    );
   });
 });
 
-describe('language facet', () => {
-  // Language leads the facet stack, so the first row is it. The ordering itself
-  // is asserted in the facet-presence test above.
-  function languageRow(root: HTMLElement): HTMLElement {
-    const row = root.querySelector<HTMLElement>('.videos-facet');
-    if (!row) throw new Error('missing language facet');
-    return row;
-  }
-
-  function pressedChips(root: HTMLElement): (string | undefined)[] {
-    return [...languageRow(root).querySelectorAll<HTMLButtonElement>('.videos-tag-chip')]
-      .filter((el) => el.getAttribute('aria-pressed') === 'true')
-      .map((el) => el.dataset.value);
-  }
-
-  function cardCount(root: HTMLElement): number {
-    return root.querySelectorAll('.videos-catalog-grid .videos-card-link').length;
-  }
-
+describe('language switch', () => {
   it("opens on the visitor's language instead of a mixed list", () => {
     const root = mount();
-    expect(pressedChips(root)).toEqual(['en']);
-    expect(cardCount(root)).toBe(VIDEOS.filter((v) => v.language === 'en').length);
-    expect(cardCount(root)).toBeLessThan(VIDEOS.length);
+    expect(pressedLanguages(root)).toEqual(['en']);
+    browseAll(root);
+    expect(gridCount(root)).toBe(ENGLISH.length);
+    expect(gridCount(root)).toBeLessThan(VIDEOS.length);
   });
 
-  it('is one click from the whole catalog', () => {
+  it('is one click from the other shelf, and has no mixed option', () => {
     const root = mount();
-    chip(root, 'Language', 'all').click();
-    expect(pressedChips(root)).toEqual(['all']);
-    expect(cardCount(root)).toBe(VIDEOS.length);
+    const options = [...root.querySelectorAll<HTMLButtonElement>('.videos-language-option')];
+    expect(options.map((button) => button.dataset.value)).toEqual(['en', 'zh']);
+    // Each language is named in its own script, whatever the page locale.
+    expect(options.map((button) => button.textContent)).toEqual(['English', '中文']);
+    languageOption(root, 'zh').click();
+    expect(pressedLanguages(root)).toEqual(['zh']);
+    expect(root.querySelector('.videos-featured-title')?.textContent).toBe(
+      expectedFeatured(CHINESE).title,
+    );
   });
 
   it('opens a Chinese-locale visitor on Chinese-language video', () => {
     const page = buildVideosPage('zh-Hant');
-    expect(pressedChips(page)).toEqual(['zh']);
-    const chinese = VIDEOS.filter((v) => v.language === 'zh');
-    expect(chinese.length).toBeGreaterThan(0);
-    expect(cardCount(page)).toBe(chinese.length);
+    expect(pressedLanguages(page)).toEqual(['zh']);
+    expect(CHINESE.length).toBeGreaterThan(0);
+    browseAll(page);
+    expect(gridCount(page)).toBe(CHINESE.length);
   });
 
   // The guard that makes a default-on filter safe: no locale may land on the
   // empty state, which would read as a broken library rather than as a filter.
-  it('never opens on an empty grid for any supported locale', () => {
+  it('never opens on an empty page for any supported locale', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const page = buildVideosPage(locale);
-      expect(cardCount(page)).toBeGreaterThan(0);
+      expect(page.querySelectorAll('.videos-card').length, locale).toBeGreaterThan(0);
       expect(page.querySelector('.videos-empty')?.hasAttribute('hidden')).toBe(true);
     }
   });
+});
 
-  it('badges each card with its spoken language now that the catalog is mixed', () => {
-    const chinese = VIDEOS.find((v) => v.language === 'zh');
-    if (!chinese) throw new Error('expected a Chinese entry');
-    const card = buildVideoCard(chinese, 'en');
-    expect(card.querySelector('.videos-card-language')?.textContent).toBe('Chinese');
+describe('pickFeatured', () => {
+  const base: VideoEntry = { ...MISTBOARD_FIXTURE, variant: 'xiangqi' };
+  const opening: VideoEntry = { ...base, slug: 'opening', tags: ['openings'], level: 'intro' };
+  const advancedBasics: VideoEntry = {
+    ...base,
+    slug: 'advanced-basics',
+    tags: ['basics'],
+    level: 'advanced',
+  };
+  const lesson: VideoEntry = {
+    ...base,
+    slug: 'lesson',
+    tags: ['tactics', 'basics'],
+    level: 'intro',
+  };
+  const laterLesson: VideoEntry = { ...base, slug: 'later', tags: ['basics'], level: 'intro' };
+  const jieqiLesson: VideoEntry = {
+    ...base,
+    slug: 'jieqi-lesson',
+    tags: ['basics'],
+    level: 'intro',
+    variant: 'jieqi',
+  };
+
+  it('skips a beginner lesson for another variant', () => {
+    expect(pickFeatured([jieqiLesson, lesson])).toBe(lesson);
+  });
+
+  it('takes the first basics video at intro level in editorial order', () => {
+    expect(pickFeatured([opening, advancedBasics, lesson, laterLesson])).toBe(lesson);
+  });
+
+  it('falls back to the first video when no beginner lesson exists', () => {
+    expect(pickFeatured([opening, advancedBasics])).toBe(opening);
+    expect(pickFeatured([])).toBeUndefined();
+  });
+
+  it('finds a lesson on every real shelf, mainland included', () => {
+    for (const shelf of [ENGLISH, CHINESE, BILIBILI]) {
+      expect(pickFeatured(shelf)).toBe(expectedFeatured(shelf));
+    }
+  });
+});
+
+describe('sticky topic tabs', () => {
+  it("publishes the site nav's height for the tabs to stick under", () => {
+    // Other parts of the shell observe sizes too; keep the callback per target.
+    const callbacks = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          callbacks.set(target, this.callback);
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const root = mount();
+      const nav = el<HTMLElement>(root, '.site-nav');
+      const notify = callbacks.get(nav);
+      expect(notify).toBeDefined();
+      Object.defineProperty(nav, 'offsetHeight', { configurable: true, value: 69 });
+      notify?.();
+      expect(root.style.getPropertyValue('--videos-nav-h')).toBe('69px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -860,15 +1105,16 @@ describe('filterVideos', () => {
 });
 
 it('shows page-script names in video cards while preserving the verbatim catalog', () => {
-  const video = VIDEOS.find((v) => v.author === '趙奕帆象棋教學')!;
-  expect(video).toBeDefined();
+  const catalogEntry = VIDEOS.find((v) => v.source === 'youtube' && v.language === 'zh')!;
+  expect(catalogEntry).toBeDefined();
+  const video: VideoEntry = { ...catalogEntry, title: '楊官璘名局', author: '楊官璘' };
   const before = JSON.stringify(VIDEOS);
   const hans = buildVideoCard(video, 'zh-Hans');
   const hant = buildVideoCard(video, 'zh-Hant');
-  expect(hans.querySelector('.videos-card-title')?.textContent).toContain('赵奕帆');
-  expect(hans.querySelector('.videos-card-meta')?.textContent).toContain('赵奕帆');
-  expect(hant.querySelector('.videos-card-title')?.textContent).toContain('趙奕帆');
-  expect(hant.querySelector('.videos-card-meta')?.textContent).toContain('趙奕帆');
+  expect(hans.querySelector('.videos-card-title')?.textContent).toContain('杨官璘');
+  expect(hans.querySelector('.videos-card-meta')?.textContent).toContain('杨官璘');
+  expect(hant.querySelector('.videos-card-title')?.textContent).toContain('楊官璘');
+  expect(hant.querySelector('.videos-card-meta')?.textContent).toContain('楊官璘');
   expect(videoDisplayCopy(video, 'en')).toEqual({ title: video.title, author: video.author });
   const fixture = { title: '党斐对于幼华、孙勇征', author: '杨官璘' };
   expect(videoDisplayCopy(fixture, 'zh-Hant')).toEqual({
@@ -877,13 +1123,13 @@ it('shows page-script names in video cards while preserving the verbatim catalog
   });
   expect(JSON.stringify(VIDEOS)).toBe(before);
   const filters: VideoFilters = {
-    query: '赵奕帆',
+    query: '杨官璘',
     tags: new Set(),
     levels: new Set(),
     variants: new Set(),
     sources: new Set(),
     languages: new Set(),
   };
-  expect(filterVideos(VIDEOS, filters)).toContain(video);
+  expect(filterVideos([...VIDEOS, video], filters)).toContain(video);
   expect(hans.querySelector('a')?.getAttribute('href')).toBe(videoWatchUrl(video));
 });

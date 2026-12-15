@@ -132,7 +132,7 @@ export async function puzzleDetailSourceFields(
   load: SourceGameLoader | null,
 ): Promise<PuzzleDetailSourceFields> {
   if (puzzle.credit) {
-    const { name, event, red, black, url, boardId } = puzzle.credit;
+    const { name, event, red, black, url, boardId, year } = puzzle.credit;
     // Credit puzzles publish one stored move, never a source-game lookup or
     // earlier history. Replaying it must reproduce the puzzle position.
     const setup = puzzle.setupMove;
@@ -154,6 +154,7 @@ export async function puzzleDetailSourceFields(
         black,
         url,
         ...(boardId ? { boardId } : {}),
+        ...(year !== undefined ? { year } : {}),
         eventEn: translateXiangqiEventName(event),
         redEn: englishSourcePlayerName(red),
         blackEn: englishSourcePlayerName(black),

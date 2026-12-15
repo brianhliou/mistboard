@@ -88,7 +88,7 @@ function reads(id: string): Array<[string, string]> {
     `/og/game/${id}.png`,
     `/embed/game/${id}`,
     `/embed/tv?room=${id}`,
-    `/api/watch/live?room=${id}`,
+    `/api/watch?room=${id}`,
     `/watch?room=${id}`,
     `/api/oembed?url=${encodeURIComponent(`https://mistboard.com/game/${id}`)}`,
     `/api/oembed?url=${encodeURIComponent(`https://mistboard.com/banqi/game/${id}`)}`,

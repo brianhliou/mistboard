@@ -1,7 +1,7 @@
 import {
   buildHostPhoto,
-  HOST_NAME,
   type HostInfo,
+  hostDisplayName,
   hostRefusalText,
 } from './correspondence-host.js';
 import { t } from './i18n/catalog.js';
@@ -48,7 +48,7 @@ export function buildLandingHostOpponent(options: {
   toggle.setAttribute('aria-label', t('setup.playWith', {}, locale));
   const anyone = startOptionButton(t('setup.playAnyone', {}, locale), true);
   anyone.dataset.playWith = 'anyone';
-  const host = startOptionButton(HOST_NAME, false);
+  const host = startOptionButton('', false);
   host.dataset.playWith = 'host';
   toggle.append(anyone, host);
   section.append(toggle);
@@ -63,16 +63,18 @@ export function buildLandingHostOpponent(options: {
     text.className = 'landing-host-opponent-text';
     const name = document.createElement('span');
     name.className = 'landing-start-option-text';
-    name.textContent = HOST_NAME;
+    name.textContent = info ? hostDisplayName(info) : '';
     text.append(name);
     const reason = refusal();
     if (reason && info) {
       const hint = document.createElement('small');
       hint.className = 'landing-setup-option-hint';
       hint.textContent =
-        reason === 'player_limit_reached'
-          ? t('setup.hostPlayerLimitShort', { limit: info.limits.perPlayer }, locale)
-          : t('setup.hostFullShort', {}, locale);
+        reason === 'host_spec_active'
+          ? t('setup.hostAllSpecsActiveShort', {}, locale)
+          : reason === 'player_limit_reached'
+            ? t('setup.hostPlayerLimitShort', { limit: info.limits.perPlayer ?? 1 }, locale)
+            : t('setup.hostFullShort', {}, locale);
       text.append(hint);
       host.title = hostRefusalText(reason, info, undefined, locale);
     } else {
@@ -117,6 +119,7 @@ export function buildLandingHostOpponent(options: {
     info: () => info,
     /** The author is picked and the offer can start a game. */
     hostPicked: () => pick === 'host' && info !== null && refusal() === null,
-    summary: () => (pick === 'host' ? HOST_NAME : t('setup.playAnyone', {}, locale)),
+    summary: () =>
+      pick === 'host' && info ? hostDisplayName(info) : t('setup.playAnyone', {}, locale),
   };
 }

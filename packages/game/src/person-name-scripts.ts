@@ -436,6 +436,7 @@ export const PERSON_NAME_SCRIPTS: Readonly<Record<string, string>> = {
   郭瑞霞: '郭瑞霞',
   郭莉萍: '郭莉萍',
   酒井清隆: '酒井清隆',
+  金松: '金松',
   金波: '金波',
   金海英: '金海英',
   阎文清: '閻文清',

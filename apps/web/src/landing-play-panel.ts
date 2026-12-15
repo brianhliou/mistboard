@@ -1,19 +1,28 @@
+import type { GameSpecId, TimeControlId } from '@mistboard/game';
+import { FFQ_BANQI_LADDER } from '@mistboard/game/ffq-banqi-levels';
 import {
+  BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   canonicalVariantOrderIndex,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
+  FFQ_BANQI_SPEC_ID,
+  GO_SPEC_ID,
+  GOMOKU_SPEC_ID,
+  isPublicGameSpec,
+  JIEQI_SPEC_ID,
+  JUNGLE_SPEC_ID,
+  THREE_KINGDOMS_BANQI_SPEC_ID,
+  XIANGQI_SPEC_ID,
+} from '@mistboard/game/game-specs';
+import {
+  compactPaceLabel,
   DAYS_PER_MOVE_OPTIONS,
   DEFAULT_DAYS_PER_MOVE,
   defaultEngineTimeControl,
-  FFQ_BANQI_LADDER,
-  FFQ_BANQI_SPEC_ID,
-  type GameSpecId,
-  isPublicGameSpec,
   RATED_TIME_CONTROLS,
-  THREE_KINGDOMS_BANQI_SPEC_ID,
   TIME_CONTROLS,
-  type TimeControlId,
-} from '@mistboard/game';
+} from '@mistboard/game/time-controls';
 import { track } from './analytics.js';
 import { articleIsLive } from './articles/publish-time.js';
 import type { Article } from './articles/types.js';
@@ -49,6 +58,12 @@ import {
 } from './landing-bot-policy.js';
 import { type YourMoveFeed, yourMoveGamesInOrder } from './landing-correspondence-moves.js';
 import {
+  buildPaceSliders,
+  type CustomPace,
+  normalizeStoredCustomPace,
+  type PaceSliders,
+} from './landing-pace-sliders.js';
+import {
   allowedTimePresetIds,
   daysPerMoveLabel,
   enabledLandingVariantGameSpecs,
@@ -58,19 +73,28 @@ import {
   joinLobbyFromPlay,
   LANDING_TIME_PRESETS,
   type LandingGameSpecId,
+  LOBBY_JOIN_ERROR_MS,
+  LOBBY_JOIN_TIMEOUT_MS,
   type LobbyCorrespondenceFeed,
   type LobbyCorrespondenceSeek,
   landingVariantSupportsPve,
   landingVariantSupportsRated,
+  lobbyTakesCustomPace,
   navigateFromLanding,
   type OpenLobbyRequest,
+  openAllGamesSetupDialog,
+  type PlayableEngine,
   postCorrespondenceSeekFromPlay,
   variantLabelForGameSpec,
 } from './landing-play.js';
 import { type ProfileTarget, playerNameEl, profileTargetFor } from './profile-link.js';
 import { setJungleEngineOptions } from './variant-tenant/registry.js';
 import './landing-play-panel.css';
-import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
+import {
+  lastPlayedVariant,
+  recentlyPlayedVariants,
+  withLastPlayedFirst,
+} from './last-played-variant.js';
 import { fetchLiveStats } from './live-stats-client.js';
 import { type LastBotGame, lastBotGame, rememberedPveEngine } from './pve-memory.js';
 import {
@@ -105,7 +129,11 @@ import { variantMiniIdForGameSpec } from './variants.js';
 
 type PanelTab = 'computer' | 'person' | 'correspondence';
 type PersonMode = 'casual' | 'rated';
-type PersonPace = { kind: 'live'; id: TimeControlId } | { kind: 'days'; days: number };
+/** The live pace step that opens the two sliders (#1398). */
+const CUSTOM_PACE_ID = 'custom';
+type PersonPace =
+  | { kind: 'live'; id: TimeControlId | typeof CUSTOM_PACE_ID }
+  | { kind: 'days'; days: number };
 type PaceFamily = PersonPace['kind'];
 
 type StoredPanel = {
@@ -116,6 +144,8 @@ type StoredPanel = {
   personFamily?: PaceFamily;
   /** The shared pace bar's pick (a `paceKey`), used while it is in the family. */
   personPace?: string;
+  /** The sliders' clock, while the pick is Custom. */
+  personCustom?: CustomPace;
   /** Earlier per-row picks (`people` before 2026-11-11, `personPicks` until
    *  the shared pace bar). Ignored, and dropped on the next write. */
   personPicks?: Record<string, string>;
@@ -139,6 +169,11 @@ export const HOMEPAGE_HERO_EXCLUDED_GAME_SPEC_IDS: readonly GameSpecId[] = [
 
 const STORAGE_KEY = 'mistboard.playPanel.v1';
 const LOBBY_POLL_MS = 3_000;
+// How long a Join that lost its seek reads "Offer just taken", and the most a
+// join may hold the lobby rows still: a join that times out, plus its error
+// notice, with room to spare.
+const OFFER_TAKEN_NOTICE_MS = 2_000;
+const LOBBY_REDRAW_HOLD_CAP_MS = LOBBY_JOIN_TIMEOUT_MS + LOBBY_JOIN_ERROR_MS + 4_000;
 
 /** How many cards a grid row holds: the browser's own column tracks, or at a
  *  measured width the tab's 140px minimum and 12px gap (landing-play-panel.css).
@@ -320,6 +355,42 @@ export function orderPanelSpecs(specs: readonly string[]): string[] {
   );
 }
 
+/** How many game rows the Play the computer tab shows (decided 2026-12-11).
+ *  A Play again or "A player is waiting" row takes one of them, so the card
+ *  keeps one height; every other game is one click away under All games. */
+export const HOME_GAME_ROWS = 8;
+
+/** The computer tab's default rows, in order (decided 2026-12-13, from new
+ *  players per game over the four weeks before; Go and Chinese checkers as the
+ *  newest launches). An id the build does not offer (unlaunched, gated, no bot)
+ *  is skipped and the next offered game fills its row. */
+export const HOME_DEFAULT_ROW_SPECS: readonly GameSpecId[] = [
+  JIEQI_SPEC_ID,
+  XIANGQI_SPEC_ID,
+  GOMOKU_SPEC_ID,
+  GO_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
+  JUNGLE_SPEC_ID,
+  BANQI_SPEC_ID,
+  FFQ_BANQI_SPEC_ID,
+];
+
+/** The games the computer tab lists, top first: the ones this browser played
+ *  most recently, then the defaults, then any other offered game in the
+ *  canonical order. Only ids in `offered` (already in canonical order) appear. */
+export function homeComputerRows(
+  offered: readonly string[],
+  recent: readonly string[],
+  slots: number = HOME_GAME_ROWS,
+): string[] {
+  const out: string[] = [];
+  for (const id of [...recent, ...HOME_DEFAULT_ROW_SPECS, ...offered]) {
+    if (out.length >= slots) break;
+    if (offered.includes(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
 /** Bot paces a variant can start, slowest last, plus its default. */
 export function panelBotPaces(gameSpecId: LandingGameSpecId): {
   ids: TimeControlId[];
@@ -349,6 +420,9 @@ export function panelPersonPaces(
     kind: 'live',
     id: tc.id,
   }));
+  // Custom comes last, after the slowest clock; rated takes it too, rated in
+  // the class its estimated length falls in.
+  if (lobbyTakesCustomPace(gameSpecId)) live.push({ kind: 'live', id: CUSTOM_PACE_ID });
   const days: PersonPace[] =
     signedIn &&
     (mode === 'casual' ||
@@ -373,7 +447,11 @@ export function personFamilyPaces(
     for (const pace of panelPersonPaces(gameSpecId, mode, signedIn))
       if (pace.kind === family && !seen.has(paceKey(pace))) seen.set(paceKey(pace), pace);
   const order = (pace: PersonPace): number =>
-    pace.kind === 'live' ? TIME_CONTROLS.findIndex((tc) => tc.id === pace.id) : pace.days;
+    pace.kind === 'days'
+      ? pace.days
+      : pace.id === CUSTOM_PACE_ID
+        ? TIME_CONTROLS.length
+        : TIME_CONTROLS.findIndex((tc) => tc.id === pace.id);
   return [...seen.values()].sort((a, b) => order(a) - order(b));
 }
 
@@ -433,6 +511,9 @@ export function buildPlayPanel(
     /** The tab to open on, when it is not the stored one: a rebuild after an
      *  in-place sign-in keeps the player where they were. */
     initialTab?: PanelTab;
+    /** The playable engines the All games row hands the setup window (the
+     *  homepage's live roster once it lands; the built-in fallback until then). */
+    engines?: () => PlayableEngine[];
   } = {},
 ): HTMLElement {
   const stored = readStored();
@@ -503,6 +584,7 @@ export function buildPlayPanel(
   // A returning player's last game leads both lists (#1215; the computer list
   // from 2026-11-17); every pace lookup keeps the canonical order.
   const lastPlayed = lastPlayedVariant();
+  const recentlyPlayed = recentlyPlayedVariants();
   const orderedLastFirst = (): LandingGameSpecId[] =>
     withLastPlayedFirst(
       ordered().map((gameSpecId) => ({ gameSpecId })),
@@ -642,7 +724,10 @@ export function buildPlayPanel(
     // Your move cards come first, so a hidden seek is any past the row. One
     // seek left out keeps the your-games link ("See all 1 seeks" reads wrong,
     // and the page lists it too).
-    const seekCount = cards.filter((el) => el.classList.contains('is-seek')).length;
+    // Greyed standing host seeks are shown but not counted.
+    const seekCount = cards.filter(
+      (el) => el.classList.contains('is-seek') && !el.classList.contains('is-unavailable'),
+    ).length;
     const seeksLeftOut = perRow !== null && cards.length > perRow && seekCount > 1;
     corrLink.textContent = seeksLeftOut
       ? t('lobby.corrSeeAllSeeks', { count: seekCount }, locale)
@@ -771,7 +856,14 @@ export function buildPlayPanel(
   featureSlot.className = 'pp-features';
   const botRows = document.createElement('div');
   botRows.className = 'pp-scroll';
-  computerView.append(featureSlot, botRows);
+  // Every game, as tiles, in the Play a game window (decided 2026-12-11): the
+  // list above holds eight, so this row is how the rest are reached.
+  const allGames = button('pp-all-games', t('lobby.panelAllGames', {}, locale));
+  // The window's setup_dialog_opened event names this row as its source.
+  allGames.addEventListener('click', () => {
+    openAllGamesSetupDialog(options.engines?.() ?? [], locale);
+  });
+  computerView.append(featureSlot, botRows, allGames);
 
   const botState = new Map<
     string,
@@ -828,21 +920,34 @@ export function buildPlayPanel(
       preferredColor: 'random',
     };
   };
+  // A game earns a row when it can seat a bot at a pace the panel offers.
+  const botRowOffered = (gameSpecId: LandingGameSpecId): boolean => {
+    const rosterPending = gameSpecId === FFQ_BANQI_SPEC_ID && ffqRowPending();
+    if (
+      !rosterPending &&
+      gameSpecId !== THREE_KINGDOMS_BANQI_SPEC_ID &&
+      !landingVariantSupportsPve(gameSpecId)
+    )
+      return false;
+    return ladderFor(gameSpecId).length > 0 && panelBotPaces(gameSpecId).ids.length > 0;
+  };
+  // Eight rows, recent games first (decided 2026-12-11). A feature row above
+  // takes the last one's place, so the list never pushes the card taller.
+  const fitBotRows = (): void => {
+    const room = Math.max(0, HOME_GAME_ROWS - featureSlot.childElementCount);
+    Array.from(botRows.children).forEach((row, i) => {
+      (row as HTMLElement).hidden = i >= room;
+    });
+  };
   const renderBotRows = (): void => {
     botRows.replaceChildren();
     playingEls.clear();
-    for (const gameSpecId of orderedLastFirst()) {
+    const offered = ordered().filter(botRowOffered);
+    for (const id of homeComputerRows(offered, recentlyPlayed)) {
+      const gameSpecId = id as LandingGameSpecId;
       const rosterPending = gameSpecId === FFQ_BANQI_SPEC_ID && ffqRowPending();
-      if (
-        !rosterPending &&
-        gameSpecId !== THREE_KINGDOMS_BANQI_SPEC_ID &&
-        !landingVariantSupportsPve(gameSpecId)
-      )
-        continue;
       const ladder = ladderFor(gameSpecId);
-      if (ladder.length === 0) continue;
       const paces = panelBotPaces(gameSpecId);
-      if (paces.ids.length === 0) continue;
       const label = labelFor(gameSpecId);
       let state = botState.get(gameSpecId);
       // A ladder that grew when the roster arrived re-resolves the pick from
@@ -955,6 +1060,7 @@ export function buildPlayPanel(
       row.append(marker(gameSpecId, label), name, levelStep, clockStep, play);
       botRows.append(row);
     }
+    fitBotRows();
     paintPlaying();
   };
 
@@ -1045,6 +1151,7 @@ export function buildPlayPanel(
       noteSeekPromptShown(waiting);
     }
     featureSlot.replaceChildren(...rows);
+    fitBotRows();
   };
 
   // The "A player is waiting" row is the play panel's seek prompt (#1194): for
@@ -1066,12 +1173,37 @@ export function buildPlayPanel(
     track('lobby_seek_prompt_shown', props);
   };
 
+  // Joins in flight or showing their notice; while any is, the lobby refresh
+  // keeps its data but leaves the waiting row and offer chips as drawn.
+  let lobbyRedrawHolds = 0;
+  const holdLobbyRedraw = (): (() => void) => {
+    lobbyRedrawHolds += 1;
+    let held = true;
+    const release = (): void => {
+      if (!held) return;
+      held = false;
+      window.clearTimeout(cap);
+      lobbyRedrawHolds -= 1;
+      if (lobbyRedrawHolds > 0 || !board.isConnected) return;
+      renderFeatures();
+      renderOffers();
+    };
+    // A join that never answers must not freeze the list.
+    const cap = window.setTimeout(release, LOBBY_REDRAW_HOLD_CAP_MS);
+    return release;
+  };
+
   const joinRequest = (
     request: OpenLobbyRequest,
     join: HTMLButtonElement,
     source: 'panel-waiting' | 'panel-offer',
   ): void => {
     const status = document.createElement('span');
+    // The 3 s lobby refresh rebuilds this row from the server's list. A join
+    // that lost the race to a cancel finds the seek gone, so the refresh would
+    // delete the row and its "taken" notice with it: hold the redraw until the
+    // notice has been read (or the join failed), then redraw from fresh data.
+    const release = holdLobbyRedraw();
     joinLobbyFromPlay(
       join,
       {
@@ -1094,7 +1226,21 @@ export function buildPlayPanel(
           window.setTimeout(() => {
             join.disabled = false;
             join.textContent = t('play.join', {}, locale);
-          }, 2_000);
+            release();
+          }, OFFER_TAKEN_NOTICE_MS);
+        },
+        // The status line is detached, so the error goes on a line of its own
+        // in the row's text, which the held redraw keeps until it is read.
+        onError: (message) => {
+          const notice = document.createElement('span');
+          notice.className = 'pp-join-error';
+          notice.setAttribute('role', 'alert');
+          notice.textContent = message;
+          join.parentElement?.querySelector('.pp-feature-text, .pp-tile-text')?.append(notice);
+          window.setTimeout(() => {
+            notice.remove();
+            release();
+          }, LOBBY_JOIN_ERROR_MS);
         },
       },
     );
@@ -1151,6 +1297,10 @@ export function buildPlayPanel(
   personScroll.className = 'pp-scroll';
   const paceSlot = document.createElement('div');
   paceSlot.className = 'pp-pace';
+  // Custom's two sliders, under the pace bar while Custom is the pick (#1398).
+  const customSlot = document.createElement('div');
+  customSlot.className = 'pp-custom';
+  customSlot.hidden = true;
   const offersSlot = document.createElement('div');
   const startHead = document.createElement('div');
   startHead.className = 'pp-section pp-section-start';
@@ -1160,7 +1310,7 @@ export function buildPlayPanel(
   startHead.append(startLabel, note, signIn);
   const personRows = document.createElement('div');
   personRows.className = 'pp-person-rows';
-  personScroll.append(paceSlot, offersSlot, startHead, personRows);
+  personScroll.append(paceSlot, customSlot, offersSlot, startHead, personRows);
 
   const searchBar = document.createElement('div');
   searchBar.className = 'pp-search';
@@ -1196,14 +1346,55 @@ export function buildPlayPanel(
         : 'live';
   let personPick: string | undefined =
     typeof stored.personPace === 'string' ? stored.personPace : undefined;
+  // Custom's clock opens on the slowest preset, the step it sits beside.
+  const slowest = TIME_CONTROLS.at(-1)!;
+  let personCustom: CustomPace = normalizeStoredCustomPace(stored.personCustom) ?? {
+    initialMs: slowest.initialMs,
+    incrementMs: slowest.incrementMs,
+  };
+  // The live preset Back to presets returns to.
+  let lastPresetPick: string | undefined;
   const savePace = (): void =>
     writeStored((s) => {
       s.personFamily = personFamily;
       if (personPick) s.personPace = personPick;
       else delete s.personPace;
+      s.personCustom = personCustom;
       delete s.personPicks;
       delete s.people;
     });
+  const isCustom = (pace: PersonPace | undefined): boolean =>
+    pace?.kind === 'live' && pace.id === CUSTOM_PACE_ID;
+  /** The clock a live pace seeks at: its preset's, or the sliders'. */
+  const liveClock = (pace: PersonPace): CustomPace | null => {
+    if (pace.kind !== 'live') return null;
+    if (pace.id === CUSTOM_PACE_ID) return personCustom;
+    const preset = LANDING_TIME_PRESETS.find((p) => p.id === pace.id);
+    return preset ? { initialMs: preset.initialMs, incrementMs: preset.incrementMs } : null;
+  };
+  const sliders: PaceSliders = buildPaceSliders({
+    locale,
+    initial: personCustom,
+    onChange: () => {
+      personCustom = sliders.pace();
+      savePace();
+      stopSearchForPace();
+      renderMode();
+      renderPersonRows();
+    },
+    onBack: () => {
+      personPick = lastPresetPick;
+      savePace();
+      stopSearchForPace();
+      renderMode();
+      renderPace();
+      renderPersonRows();
+      paceSlot.querySelector<HTMLButtonElement>('.pp-step-clock .pp-step-btn')?.focus({
+        preventScroll: true,
+      });
+    },
+  });
+  customSlot.append(sliders.element);
 
   const renderMode = (): void => {
     casualBtn.classList.toggle('is-active', mode === 'casual');
@@ -1216,20 +1407,22 @@ export function buildPlayPanel(
       ? ''
       : !signedIn
         ? ''
-        : mode === 'rated'
-          ? [
-              t(
-                'lobby.panelRatedNote',
-                { clocks: RATED_TIME_CONTROLS.map((tc) => compactLabel(tc.id)).join(', ') },
-                locale,
-              ),
-              // Days per move leave the tiles in Rated while rated
-              // correspondence is held; say why instead of dropping them silently.
-              ...(isCorrespondenceRatedModeEnabled()
-                ? []
-                : [t('lobby.panelRatedCorrespondenceCasual', {}, locale)]),
-            ].join(locale === 'en' ? ' ' : '')
-          : '';
+        : mode === 'rated' && isCustom(shared().pace)
+          ? t('lobby.panelRatedCustom', { speed: sliders.speedLabel() }, locale)
+          : mode === 'rated'
+            ? [
+                t(
+                  'lobby.panelRatedNote',
+                  { clocks: RATED_TIME_CONTROLS.map((tc) => compactLabel(tc.id)).join(', ') },
+                  locale,
+                ),
+                // Days per move leave the tiles in Rated while rated
+                // correspondence is held; say why instead of dropping them silently.
+                ...(isCorrespondenceRatedModeEnabled()
+                  ? []
+                  : [t('lobby.panelRatedCorrespondenceCasual', {}, locale)]),
+              ].join(locale === 'en' ? ' ' : '')
+            : '';
   };
   casualBtn.addEventListener('click', () => {
     if (mode === 'casual') return;
@@ -1256,19 +1449,19 @@ export function buildPlayPanel(
     renderPerson();
   });
 
-  const waitingIn = (gameSpecId: string, pace: PersonPace): number =>
-    othersRequests().filter(
+  // A seek at exactly this tile's clock, the only one a Find pairs with; a
+  // custom clock counts only a seek at the same two numbers.
+  const waitingIn = (gameSpecId: string, pace: PersonPace): number => {
+    const clock = liveClock(pace);
+    if (!clock) return 0;
+    return othersRequests().filter(
       (r) =>
         (r.gameSpecId ?? 'dark-chess') === gameSpecId &&
         (mode === 'rated' ? r.rated !== false : r.rated === false) &&
-        pace.kind === 'live' &&
-        LANDING_TIME_PRESETS.some(
-          (p) =>
-            p.id === pace.id &&
-            p.initialMs === r.timeControl.initialMs &&
-            p.incrementMs === r.timeControl.incrementMs,
-        ),
+        clock.initialMs === r.timeControl.initialMs &&
+        clock.incrementMs === r.timeControl.incrementMs,
     ).length;
+  };
 
   // ── The shared pace ──
   const shared = (): { family: PaceFamily; list: PersonPace[]; pace: PersonPace | undefined } => {
@@ -1305,6 +1498,7 @@ export function buildPlayPanel(
         personPick = undefined;
         savePace();
         stopSearchForPace();
+        renderMode();
         renderPace();
         renderPersonRows();
         paceSlot.querySelector<HTMLButtonElement>(`[data-family="${kind}"]`)?.focus({
@@ -1317,17 +1511,23 @@ export function buildPlayPanel(
       className: 'pp-step-clock',
       count: list.length,
       index: pace ? list.indexOf(pace) : 0,
-      render: (i) => ({ text: paceLabel(list[i]!), named: list[i]!.kind === 'days' }),
+      render: (i) => ({
+        text: isCustom(list[i]) ? t('setup.custom', {}, locale) : paceLabel(list[i]!),
+        named: list[i]!.kind === 'days',
+      }),
       onChange: (i) => {
         personPick = paceKey(list[i]!);
         savePace();
         stopSearchForPace();
+        syncCustomSlot();
+        renderMode();
         renderPersonRows();
       },
       prevLabel: t('lobby.panelFaster', {}, locale),
       nextLabel: t('lobby.panelSlower', {}, locale),
     });
     paceSlot.replaceChildren(modeSlot, toggle, step);
+    syncCustomSlot();
     // A guest gets one way in for both: rated games and days per move.
     signIn.hidden = signedIn;
     if (!signedIn) {
@@ -1340,6 +1540,14 @@ export function buildPlayPanel(
     }
   };
 
+  // The sliders show while Custom is the pick; a preset pick is where Back
+  // to presets returns.
+  const syncCustomSlot = (): void => {
+    const { pace } = shared();
+    customSlot.hidden = !isCustom(pace);
+    if (pace?.kind === 'live' && !isCustom(pace)) lastPresetPick = paceKey(pace);
+  };
+
   // A new pace withdraws a live search or clears a failed post, so every tile
   // offers the pace now shown.
   const stopSearchForPace = (): void => {
@@ -1347,11 +1555,13 @@ export function buildPlayPanel(
   };
 
   const paceLabel = (pace: PersonPace): string =>
-    pace.kind === 'live' ? compactLabel(pace.id) : daysPerMoveLabel(pace.days, locale);
+    pace.kind === 'live' ? liveLabel(pace) : daysPerMoveLabel(pace.days, locale);
   const paceShort = (pace: PersonPace): string =>
-    pace.kind === 'live'
-      ? compactLabel(pace.id)
-      : t('lobby.panelDaysShort', { days: pace.days }, locale);
+    pace.kind === 'live' ? liveLabel(pace) : t('lobby.panelDaysShort', { days: pace.days }, locale);
+  const liveLabel = (pace: Extract<PersonPace, { kind: 'live' }>): string =>
+    pace.id === CUSTOM_PACE_ID
+      ? compactPaceLabel(personCustom.initialMs, personCustom.incrementMs)
+      : compactLabel(pace.id);
 
   // ── Open games ──
   const OFFER_CAP = 4;
@@ -1375,7 +1585,11 @@ export function buildPlayPanel(
       );
     }
     // Each mode lists the correspondence seeks of its own kind, like the live offers.
-    for (const seek of corrSeeks.filter((s) => (s.rated === true) === (mode === 'rated'))) {
+    // Standing host seeks belong on the Correspondence tab and /correspondence, not
+    // the live Play a person offers strip.
+    for (const seek of corrSeeks.filter(
+      (s) => !s.isHostStanding && (s.rated === true) === (mode === 'rated'),
+    )) {
       let action: HTMLElement;
       if (seek.isMine) {
         action = document.createElement('span');
@@ -1502,19 +1716,20 @@ export function buildPlayPanel(
       });
       return;
     }
-    const preset = LANDING_TIME_PRESETS.find((p) => p.id === pace.id);
-    if (!preset) return;
+    const clock = liveClock(pace);
+    if (!clock) return;
     searching?.();
     searchBar.querySelector('.landing-engine-offer')?.remove();
     searchBar.hidden = false;
     ownSeek = {
       gameSpecId,
-      initialMs: preset.initialMs,
-      incrementMs: preset.incrementMs,
+      initialMs: clock.initialMs,
+      incrementMs: clock.incrementMs,
       rated: mode === 'rated',
     };
     // Casual seekers get the 15 s "play a bot instead" offer; a rated seeker
-    // asked for a rated game, so it is not offered there.
+    // asked for a rated game, so it is not offered there. A custom clock is
+    // offered a bot only where the bot can play it (joinLobbyFromPlay).
     const fallbackBot = mode === 'casual' ? ladderFor(gameSpecId) : [];
     const policyBot = landingBotOffer(gameSpecId)?.botId;
     const botId = fallbackBot.find((r) => r.botId === policyBot)?.botId ?? fallbackBot[0]?.botId;
@@ -1523,7 +1738,7 @@ export function buildPlayPanel(
       {
         gameSpecId,
         rated: mode === 'rated',
-        timeControl: { initialMs: preset.initialMs, incrementMs: preset.incrementMs },
+        timeControl: { initialMs: clock.initialMs, incrementMs: clock.incrementMs },
         preferredColor: 'random',
       },
       searchStatus,
@@ -1583,7 +1798,8 @@ export function buildPlayPanel(
   };
 
   const renderBadge = (): void => {
-    const count = visibleRequests().length + corrSeeks.filter((s) => !s.isMine).length;
+    const count =
+      visibleRequests().length + corrSeeks.filter((s) => !s.isMine && !s.isHostStanding).length;
     badge.hidden = count === 0;
     badge.textContent = count > 0 ? String(count) : '';
   };
@@ -1619,8 +1835,10 @@ export function buildPlayPanel(
     const refreshLobby = async (): Promise<void> => {
       try {
         openRequests = await fetchOpenLobbyRequests();
-        renderFeatures();
-        renderOffers();
+        if (lobbyRedrawHolds === 0) {
+          renderFeatures();
+          renderOffers();
+        }
         if (!searching) renderPersonRows();
         renderBadge();
       } catch (err) {
@@ -1637,8 +1855,9 @@ export function buildPlayPanel(
               : [];
           renderOffers();
           renderBadge();
-          // One feed fills both: the Open games chips and the Correspondence tab.
-          corrFeed = feed.status === 'ok' ? { status: 'ok', seeks: corrSeeks } : feed;
+          // Play a person's live offers stay within the panel's live variant set;
+          // the Correspondence tab mirrors /correspondence's full Open seeks feed.
+          corrFeed = feed;
           paintCorrespondence();
         })
         .catch(() => {});
@@ -1750,12 +1969,7 @@ export function buildPlayPanel(
 }
 
 function formatClock(timeControl: { initialMs: number; incrementMs: number }): string {
-  const preset = LANDING_TIME_PRESETS.find(
-    (p) => p.initialMs === timeControl.initialMs && p.incrementMs === timeControl.incrementMs,
-  );
-  if (preset) return preset.label.replace(/\s+/g, '');
-  const minutes = timeControl.initialMs / 60_000;
-  return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)}+${timeControl.incrementMs / 1000}`;
+  return compactPaceLabel(timeControl.initialMs, timeControl.incrementMs);
 }
 
 /** Whether this visit shows the play panel. It is the default (promoted

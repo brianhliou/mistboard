@@ -1,7 +1,7 @@
 import {
   type ChineseCheckersSide,
   type Color,
-  TIME_CONTROLS,
+  TIME_CLASS_ESTIMATE_BANDS,
   type TimeClass,
   type XiangqiColor,
 } from '@mistboard/game';
@@ -15,7 +15,7 @@ import {
   persistedSeatDisplayName,
 } from './first-party-bots.js';
 import type { FlairKey } from './flair.js';
-import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import { scheduledEngineGame } from './persistence-game-data.js';
 import type {
@@ -407,16 +407,20 @@ function engineSeatsParams(): [string[], string[], string[]] {
 
 // The engine's own result, from its seat colour. Shared by every aggregate below
 // so the roster and the profile can never disagree about what a win is.
-const ENGINE_SEAT_WON = `(
+// Exported for persistence-engine-seat-result.test.ts.
+export const ENGINE_SEAT_WON = `(
   (engine_seats.color = 'white' AND games.result = 'white-wins')
   OR (engine_seats.color = 'red' AND games.result = 'red-wins')
   OR (engine_seats.color = 'black' AND games.result = 'black-wins')
+  OR (engine_seats.color = 'blue' AND games.result = 'blue-wins')
 )`;
-const ENGINE_SEAT_LOST = `(
+export const ENGINE_SEAT_LOST = `(
   (engine_seats.color = 'white' AND games.result = 'black-wins')
   OR (engine_seats.color = 'red' AND games.result = 'black-wins')
   OR (engine_seats.color = 'black' AND games.result = 'red-wins')
   OR (engine_seats.color = 'black' AND games.result = 'white-wins')
+  OR (engine_seats.color = 'red' AND games.result = 'blue-wins')
+  OR (engine_seats.color = 'blue' AND games.result = 'red-wins')
 )`;
 
 // Per-engine record across all completed games, split by mode. Names come from
@@ -639,7 +643,7 @@ export async function listRecentEveGames(limit = 12): Promise<RecentEveGameRecor
      WHERE games.mode = 'eve'
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND NOT (games.termination = 'timeout' AND games.ply_count < $1)
      ORDER BY games.ended_at DESC, games.room_id DESC
     LIMIT $2`,
@@ -660,7 +664,7 @@ export async function listRecentPublicGames(limit = 10): Promise<RecentEveGameRe
        -- played elsewhere, and a 400-game match import would fill this list.
        AND games.mode <> 'imported'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND NOT (games.termination = 'timeout' AND games.ply_count < $1)
        AND NOT (games.mode = 'pvp' AND games.ply_count < $3)
        AND NOT (games.mode = 'pve' AND games.ply_count < 2)
@@ -798,11 +802,12 @@ export function interleaveByVariant(
 // The homepage airs a finished fog game at its recorded pace, so a
 // days-per-move game would sit on one ply for hours with frozen clocks. The
 // room-created event (seq 0) is the durable home of the time control.
-const NOT_CORRESPONDENCE_SQL = `NOT EXISTS (
+const CORRESPONDENCE_SQL = `EXISTS (
          SELECT 1 FROM events rc
          WHERE rc.room_id = games.room_id AND rc.seq = 0
            AND rc.payload->'timeControl' ? 'daysPerMove'
        )`;
+const NOT_CORRESPONDENCE_SQL = `NOT ${CORRESPONDENCE_SQL}`;
 
 // Recent substantial PvP, watch-style: any finish past the ply floor.
 async function queryShowcasePvp(
@@ -816,7 +821,7 @@ async function queryShowcasePvp(
      WHERE games.status = 'completed'
        AND games.visibility = 'public'
        AND games.variant = ANY($3::text[])
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pvp'
        AND games.ply_count >= $1
        AND EXISTS (
@@ -844,7 +849,7 @@ async function queryShowcasePve(
      WHERE games.status = 'completed'
        AND games.visibility <> 'private'
        AND games.variant = ANY($3::text[])
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pve'
        AND games.ply_count >= $1
        AND EXISTS (
@@ -913,7 +918,7 @@ export async function listWatchUnlockedGames(
        -- A ply cap completes the worker task, not the game's replay.
        AND games.termination IS DISTINCT FROM 'truncated'
        ${variantClause}
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        ${modeClause}
        ${curatedClause}
        -- Watch is a live TV surface where days-per-move games replay with frozen
@@ -969,7 +974,7 @@ export async function countWatchSealedGames(options: WatchSealedGameOptions = {}
      ) last_events ON true
      WHERE games.status = 'running'
        ${variantClause}
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        ${modeClause}
        AND games.visibility <> 'private'
        AND ${NOT_CORRESPONDENCE_SQL}
@@ -1092,7 +1097,7 @@ const headToHeadFromSql = () => `FROM games
      WHERE games.variant = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.visibility <> 'private'
        AND a.visibility <> 'private'
        AND b.visibility <> 'private'`;
@@ -1156,9 +1161,13 @@ export async function tallyHeadToHeadGames(
 // any signed-in account; private games are saveable only by an account recorded
 // as a participant. Keeping this predicate beside every favorite query prevents
 // a later visibility flip from leaking a stale bookmark through the saved list.
-const favoriteAccessSql = () => `games.status = 'completed'
+// A hidden playtest's games stay out unless the caller names its spec in
+// `liftedHiddenSpecs`: the specs this viewer is admitted to (routes/games.ts
+// favoriteLiftedHiddenSpecs), so an admitted viewer's review page can read and
+// save its Save state (#1231) while everyone else still gets not-found.
+const favoriteAccessSql = (liftedHiddenSpecs: readonly string[]) => `games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame('games', liftedHiddenSpecs)}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1173,12 +1182,13 @@ const favoriteAccessSql = () => `games.status = 'completed'
 export async function getGameFavoriteState(
   roomId: string,
   userId: string,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<GameFavoriteState> {
   const { rows } = await getPool().query<{ accessible: boolean; favorited: boolean }>(
     `SELECT
        EXISTS (
          SELECT 1 FROM games
-         WHERE games.room_id = $1 AND ${favoriteAccessSql()}
+         WHERE games.room_id = $1 AND ${favoriteAccessSql(liftedHiddenSpecs)}
        ) AS accessible,
        EXISTS (
          SELECT 1 FROM game_favorites
@@ -1193,6 +1203,7 @@ export async function setGameFavorite(
   roomId: string,
   userId: string,
   favorited: boolean,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<GameFavoriteState> {
   if (favorited) {
     // INSERT ... SELECT makes the access check and write one statement, so a
@@ -1201,7 +1212,7 @@ export async function setGameFavorite(
       `INSERT INTO game_favorites (game_id, user_id)
        SELECT games.room_id, $2
        FROM games
-       WHERE games.room_id = $1 AND ${favoriteAccessSql()}
+       WHERE games.room_id = $1 AND ${favoriteAccessSql(liftedHiddenSpecs)}
        ON CONFLICT (user_id, game_id) DO NOTHING`,
       [roomId, userId],
     );
@@ -1211,13 +1222,14 @@ export async function setGameFavorite(
       userId,
     ]);
   }
-  return getGameFavoriteState(roomId, userId);
+  return getGameFavoriteState(roomId, userId, liftedHiddenSpecs);
 }
 
 export async function listFavoriteGames(
   userId: string,
   offset = 0,
   limit = 15,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<FavoriteGamePage> {
   const boundedOffset = Math.max(0, offset);
   const boundedLimit = Math.max(1, Math.min(limit, 50));
@@ -1229,7 +1241,7 @@ export async function listFavoriteGames(
      WHERE favorite.user_id = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame('games', liftedHiddenSpecs)}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1290,6 +1302,9 @@ export type GameQueryFilters = {
   termination?: GameTermination;
   rated?: boolean;
   timeClass?: TimeClass;
+  // Only correspondence (days-per-move) games, read from the room-created event
+  // like NOT_CORRESPONDENCE_SQL: the games search's speed filter.
+  correspondence?: boolean;
   plyMin?: number;
   plyMax?: number;
   endedFrom?: Date;
@@ -1317,6 +1332,18 @@ export type GameFacets = {
   results: string[];
 };
 
+// timeClassForPace in SQL, so a custom pace (#1375) is found under the speed its
+// game page names, not only the presets. A correspondence allowance is a day or
+// more a move, which no live clock reaches, and has no speed here. Built from
+// code constants only, never from input.
+function timeClassSql(timeClass: TimeClass): string {
+  const { minSeconds, maxSeconds } = TIME_CLASS_ESTIMATE_BANDS[timeClass];
+  const estimate = '(games.initial_ms + 40 * games.increment_ms)';
+  const bounds = [`${estimate} >= ${minSeconds * 1000}`, 'games.initial_ms < 86400000'];
+  if (maxSeconds !== null) bounds.push(`${estimate} < ${maxSeconds * 1000}`);
+  return `(${bounds.join(' AND ')})`;
+}
+
 // Translate filters into a parameterized WHERE clause. Every value is bound as a
 // query parameter ($n) — nothing is string-interpolated — so the filter set is
 // injection-safe even though it is assembled dynamically. Exported for unit
@@ -1331,7 +1358,7 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
     values.push(value);
     return `$${values.length}`;
   };
-  if (filters.excludeFFQ) conditions.push(notFFQBanqiGame());
+  if (filters.excludeFFQ) conditions.push(notHiddenPlaytestGame());
   if (filters.variant) conditions.push(`games.variant = ${bind(filters.variant)}`);
   if (filters.variants) {
     conditions.push(
@@ -1352,6 +1379,14 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
         OR EXISTS (
           SELECT 1 FROM game_participants gp
           WHERE gp.game_id = games.room_id AND gp.display_name ILIKE ${bind(like)}
+        )
+        -- A handle names one account exactly, whatever its display name reads
+        -- ("riverhorse" may read "River Horse"), so a profile's history link finds it.
+        OR EXISTS (
+          SELECT 1 FROM game_participants gp
+          JOIN users u ON u.id = gp.subject_id
+          WHERE gp.game_id = games.room_id AND gp.subject_type = 'user'
+            AND lower(u.handle) = lower(${bind(filters.player)})
         ))`,
     );
   }
@@ -1390,13 +1425,9 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
   if (filters.termination) conditions.push(`games.termination = ${bind(filters.termination)}`);
   if (typeof filters.rated === 'boolean') conditions.push(`games.rated = ${bind(filters.rated)}`);
   if (filters.timeClass) {
-    const matches = TIME_CONTROLS.filter((tc) => tc.timeClass === filters.timeClass);
-    const ors = matches.map(
-      (tc) =>
-        `(games.initial_ms = ${bind(tc.initialMs)} AND games.increment_ms = ${bind(tc.incrementMs)})`,
-    );
-    conditions.push(ors.length > 0 ? `(${ors.join(' OR ')})` : 'FALSE');
+    conditions.push(timeClassSql(filters.timeClass));
   }
+  if (filters.correspondence === true) conditions.push(CORRESPONDENCE_SQL);
   if (typeof filters.plyMin === 'number') {
     conditions.push(`games.ply_count >= ${bind(filters.plyMin)}`);
   }
@@ -1480,7 +1511,8 @@ export async function gameAggregates(filters: GameQueryFilters): Promise<GameAgg
   }>(
     `SELECT count(*)::int AS total,
             count(*) FILTER (WHERE games.result = 'white-wins')::int AS white_wins,
-            count(*) FILTER (WHERE games.result = 'black-wins')::int AS black_wins,
+            -- The second seat's wins: black, or blue in Chinese checkers (#1232).
+            count(*) FILTER (WHERE games.result IN ('black-wins', 'blue-wins'))::int AS black_wins,
             count(*) FILTER (WHERE games.result = 'red-wins')::int AS red_wins,
             count(*) FILTER (WHERE games.result = 'draw')::int AS draws,
             avg(games.ply_count) AS avg_ply,
@@ -1530,7 +1562,7 @@ export async function gameFacets(excludeFFQ = false): Promise<GameFacets> {
             array_agg(DISTINCT termination) AS terminations,
             array_agg(DISTINCT result) AS results
      FROM games
-     WHERE status = 'completed' ${excludeFFQ ? `AND ${notFFQBanqiGame()}` : ''}`,
+     WHERE status = 'completed' ${excludeFFQ ? `AND ${notHiddenPlaytestGame()}` : ''}`,
   );
   const row = rows[0];
   const clean = (xs: string[] | null | undefined): string[] =>

@@ -11,7 +11,6 @@ import {
   type VisibilityRulesId,
   xiangqiEndgamePracticeRouteFromPath,
 } from '@mistboard/game';
-import { chineseCheckersEnabled } from './feature-flags.js';
 
 // Visibility rule: a finished game is public via replay endpoints; a LIVE game
 // is observable only when its spec hides nothing (liveObservePolicy === 'open').
@@ -324,6 +323,11 @@ export function legacyPageRedirect(pathname: string): string | null {
   // Taiwan was two team pages, by whichever federation name a source printed
   // (#605); the players merged into /players/teams/taiwan.
   if (normalized === '/players/teams/chinese-taipei') return '/players/teams/taiwan';
+  // The site owner's account was @brianhliou-dev until migration 225
+  // (2026-12-08). Handles have no general redirect; this one is linked from
+  // forum posts, chat and earlier mentions, so its profile pages follow.
+  const ownerOldHandle = /^\/@\/brianhliou-dev(\/.*)?$/i.exec(normalized);
+  if (ownerOldHandle) return `/@/brianhliou${ownerOldHandle[1] ?? ''}`;
   return null;
 }
 
@@ -428,11 +432,10 @@ export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
-  'xiangqi-mahjong',
-  'gomoku',
-  // Chinese checkers (#1232): hidden, so never in LOCALIZED_ANALYSIS_SLUGS; its
-  // zh URLs answer only behind its flag (UNRELEASED_LOCALIZED_ANALYSIS below).
   'chinese-checkers',
+  'xiangqi-mahjong',
+  'go',
+  'gomoku',
   'fortress-xiangqi',
   'atomic-xiangqi',
 ];
@@ -455,9 +458,9 @@ export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.
  *  LOCALIZED_ANALYSIS_SLUGS, so no sitemap or crawler row names them; with the
  *  flag off a zh prefix on one is an unknown path, and with it on every
  *  language of the board is noindex. The web mirrors it in analysis-catalog.ts. */
-const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Record<string, () => boolean>> = {
-  'chinese-checkers': chineseCheckersEnabled,
-};
+// Empty since Chinese Checkers launched (#1232); its zh URLs come from its
+// launch switch through LOCALIZED_ANALYSIS_SLUGS like every launched board.
+const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Record<string, () => boolean>> = {};
 
 /** The unreleased boards whose zh URLs answer right now (their flag is on). */
 export function unreleasedLocalizedAnalysisSlugs(): string[] {
@@ -477,6 +480,7 @@ export const EDITOR_BOARD_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',
@@ -484,6 +488,9 @@ export const EDITOR_BOARD_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
+  'go',
+  'gomoku',
   'fortress-xiangqi',
   'atomic-xiangqi',
 ];
@@ -593,6 +600,9 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/following'),
   exact('/notifications'),
   exact('/correspondence'),
+  // #1359: the page's copy is in the zh catalogs, so it answers in both scripts.
+  exact('/zh-hans/correspondence'),
+  exact('/zh-hant/correspondence'),
   prefix('/challenge/'),
   exact('/player'),
   exact('/player/rating-stats'),
@@ -609,6 +619,8 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/metrics'),
   exact('/verify-title'),
   exact('/titles'),
+  exact('/report'),
+  exact('/reports'),
   // Coach directory: /coach (list), /coach/edit (own editor), /coach/:handle
   // (public detail). All three are SPA client routes (apps/web/src/coach.ts).
   exact('/coach'),
@@ -685,6 +697,7 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   prefix('/crazyhouse-xiangqi/game/'),
   prefix('/xiangqi-mahjong/game/'),
   prefix('/gomoku/game/'),
+  prefix('/go/game/'),
   prefix('/chinese-checkers/game/'),
   prefix('/game/'),
   // Study browse index (/study) + persisted study chapters. The study pages
@@ -800,12 +813,16 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/following' ||
     normalized === '/notifications' ||
     normalized === '/correspondence' ||
+    normalized === '/zh-hans/correspondence' ||
+    normalized === '/zh-hant/correspondence' ||
     normalized.startsWith('/challenge/') ||
     // Utility pages with nothing to find in search: the connection-lag
     // diagnostic and the title-verification form. They served the homepage
     // title until 2026-10-24, and Bing filed them as duplicates of it.
     normalized === '/lag' ||
     normalized === '/verify-title' ||
+    // The player report form: signed-in only, and empty without a player.
+    normalized === '/report' ||
     // Unlisted since 2026-11-25: the rating distribution stays reachable by
     // URL, but nothing links it and search should drop it.
     normalized === '/player/rating-stats' ||
@@ -815,8 +832,8 @@ export function isNoindexRoute(pathname: string): boolean {
     // previews keep their own og: meta; only search drops them.
     /^\/room\/[^/]+$/.test(normalized) ||
     isSitePlayedGamePage(normalized) ||
-    // An unreleased analysis board (#1232), in any language: reachable by URL
-    // for testers, never a search landing page.
+    // An unreleased analysis board, in any language: reachable by URL for
+    // testers, never a search landing page.
     isUnreleasedAnalysisPath(normalized)
   );
 }
@@ -827,6 +844,7 @@ export function isNoFollowRoute(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   return (
     normalized === '/titles' ||
+    normalized === '/reports' ||
     normalized === '/engines' ||
     /^\/engine\/[^/]+$/.test(normalized) ||
     normalized === '/accounts' ||

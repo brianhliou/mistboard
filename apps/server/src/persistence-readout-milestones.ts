@@ -97,7 +97,8 @@ export async function collectReadoutMilestones(
       };
     },
     studies: () =>
-      count(`SELECT s.created_at AS at FROM studies s
+      // A study counts from the day it went public, not the day it was prepared.
+      count(`SELECT COALESCE(s.release_at, s.created_at) AS at FROM studies s
       JOIN users u ON u.id = s.owner_id WHERE ${publicStudyFilter()}`),
   } satisfies Record<MilestoneMetric, () => Promise<MilestoneObservation>>;
   const entries = await Promise.all(

@@ -4,8 +4,10 @@ import {
   getStandardXiangqiPlayerView,
   pikafishUciToXiangqiSquares,
   type StandardXiangqiPlayerView,
+  standardXiangqiEngineFen,
   XIANGQI_SPEC_ID,
   type XiangqiColor,
+  type XiangqiGameState,
   type XiangqiMove,
   xiangqiMoveToPikafishUci,
   xiangqiRuleMate,
@@ -179,7 +181,10 @@ export async function analyzeXiangqiPostgame(
   ) =>
     analyzeXiangqiGame(movesUci, {
       moves,
-      initialState: createStandardXiangqiStateFromSetup('analysis', payload.view),
+      initialState: xiangqiAnalysisStart(payload),
+      // A set-up start goes to the engine as `position fen`; the standard start
+      // stays `position startpos`, exactly as before.
+      rootFen: payload.start ? standardXiangqiEngineFen(payload.start) : null,
     }),
 ): Promise<XiangqiGameAnalysis> {
   const moves = payload.timeline
@@ -189,7 +194,7 @@ export async function analyzeXiangqiPostgame(
     .map((entry) => entry.move);
   const movesUci = moves.map((move) => xiangqiMoveToPikafishUci(move));
   const plies = await analyze(movesUci, moves);
-  const initialState = createStandardXiangqiStateFromSetup('analysis', payload.view);
+  const initialState = xiangqiAnalysisStart(payload);
   return {
     engineId: XIANGQI_ANALYSIS_ENGINE_ID,
     depth: XIANGQI_ANALYSIS_REQUEST_DEPTH,
@@ -251,7 +256,14 @@ function pikafishLineToOurUci(line: readonly string[] | undefined): string[] | u
 type XiangqiAnalysisPayload = {
   timeline: ReadonlyArray<{ type: string; move?: XiangqiMove }>;
   view?: StandardXiangqiPlayerView;
+  /** A set-up start (a study chapter's root FEN, parsed). Absent: the standard
+   *  start, or the setup `view` carries. */
+  start?: XiangqiGameState;
 };
+
+function xiangqiAnalysisStart(payload: XiangqiAnalysisPayload): XiangqiGameState {
+  return payload.start ?? createStandardXiangqiStateFromSetup('analysis', payload.view);
+}
 
 // Cache read/write, injectable for tests. Live impl reads/writes the
 // game_analysis table (no-ops when persistence is disabled).

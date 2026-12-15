@@ -19,7 +19,7 @@ import {
   positiveMsFromEnv,
   waitForEngineAwake,
 } from './fog-engine-wake.js';
-import { logger } from './obs.js';
+import { logger, observeBackgroundJob } from './obs.js';
 
 const ENGINE_TURN_PATH = '/internal/engine/turn';
 const ENGINE_OBSERVE_PATH = '/internal/engine/observe';
@@ -285,6 +285,23 @@ export async function releaseInternalEngineReservation(
   await releaseEngineReservationAt(engineEndpointFromEnv(), reservationId, reason);
 }
 
+/**
+ * Restart the TTL of a seat whose game is waiting on a human's long think.
+ * Throws an http_error 409 when the service no longer has the seat, and 404
+ * from a service deployed before the route existed; either way the seat is as
+ * it was, and the next turn renews it on its own 409.
+ */
+export async function renewInternalEngineReservation(reservationId: string): Promise<void> {
+  await engineControlJsonAt(
+    engineEndpointFromEnv(),
+    `${ENGINE_RESERVATIONS_PATH}/${encodeURIComponent(reservationId)}/renew`,
+    { method: 'POST' },
+  );
+  // Counted by the keepalive for as long as it is renewed, unless the game
+  // ended and released it while this request was out.
+  if (heldFogSeats.has(reservationId)) holdFogEngineSeat(reservationId);
+}
+
 /** Which engine service the server-environment calls go to. */
 export type ResolvedEngineEndpoint = EngineEndpoint & { target: 'fog' | 'internal' };
 
@@ -475,7 +492,7 @@ function holdFogEngineSeat(reservationId: string, at: number = Date.now()): void
   if (fogKeepaliveTimer === null) {
     fogKeepaliveTimer = setInterval(
       () => {
-        void runFogEngineKeepaliveTick();
+        void observeBackgroundJob('fog_engine_keepalive', () => runFogEngineKeepaliveTick());
       },
       positiveMsFromEnv(process.env.MISTBOARD_FOG_ENGINE_KEEPALIVE_MS, FOG_KEEPALIVE_INTERVAL_MS),
     );

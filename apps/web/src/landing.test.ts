@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { FFQ_BANQI_SPEC_ID, gameSpecForId } from '@mistboard/game';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPageRenderer } from '../scripts/prerender-page.mjs';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { ffqBanqiEngineOptions, setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import { localizedHref, SUPPORTED_LOCALES } from './i18n/locale.js';
@@ -31,6 +32,10 @@ const ROSTER = [
 // /api/live-stats reads are shared through a module cache; start each test cold.
 beforeAll(() => loadLandingContent());
 beforeEach(() => resetLiveStatsCacheForTests());
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('playable engines loading', () => {
   it('offers FFQ computer levels only from the runtime roster and withdraws them on failure', async () => {
@@ -246,7 +251,7 @@ describe('landing shell', () => {
   });
 
   it.each(['true', 'false'])(
-    'prerenders first-paint TK rows without a roster (%s), Gomoku last and Fog absent on both tabs',
+    'prerenders first-paint TK rows without a roster (%s), Gomoku in place and Fog absent on both tabs',
     (flag) => {
       vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
       vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', flag);
@@ -261,10 +266,17 @@ describe('landing shell', () => {
         const specs = [...shell.querySelectorAll<HTMLElement>(selector)].map(
           (el) => el.dataset.gameSpec,
         );
-        expect(specs.at(-1)).toBe('gomoku');
         expect(specs.includes('three-kingdoms-banqi')).toBe(flag === 'true');
-        if (flag === 'true') {
-          expect(specs.indexOf('three-kingdoms-banqi')).toBe(specs.indexOf('banqi') + 1);
+        if (selector === '.pp-row-bot') {
+          // The computer tab lists eight games in the default order
+          // (decided 2026-12-13); Gomoku is the third.
+          expect(specs).toHaveLength(8);
+          expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'gomoku']);
+        } else {
+          expect(specs.at(-1)).toBe('gomoku');
+          if (flag === 'true') {
+            expect(specs.indexOf('three-kingdoms-banqi')).toBe(specs.indexOf('banqi') + 1);
+          }
         }
         for (const spec of ['dark-xiangqi', 'dark-chess', 'ffq-banqi']) {
           expect(specs).not.toContain(spec);

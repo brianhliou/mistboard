@@ -4,6 +4,7 @@ import type { AccountRole } from './persistence-accounts.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import { ensureForumTopicWatch, isWatchingForumTopic } from './persistence-forum-watches.js';
 import type { PlayerTitle } from './persistence-titles.js';
+import { splitUserSearch } from './user-search.js';
 
 export type ForumTopicWritePolicy = 'account' | 'admin';
 
@@ -304,11 +305,11 @@ export async function searchForumPosts(options: {
   limit?: number;
   offset?: number;
 }): Promise<ForumPostSearchPage> {
-  const query = options.query.trim();
-  if (query.length < 2) return { posts: [], total: 0 };
+  const { handle, text } = splitUserSearch(options.query);
+  if (!handle && text.length < 2) return { posts: [], total: 0 };
   const limit = clampInt(options.limit ?? 20, 1, 50);
   const offset = clampInt(options.offset ?? 0, 0, 10_000);
-  const pattern = `%${escapeLike(query)}%`;
+  const pattern = `%${escapeLike(text)}%`;
   const [matches, count] = await Promise.all([
     getPool().query<ForumPostSearchRow>(
       `SELECT p.id AS post_id,
@@ -347,26 +348,29 @@ export async function searchForumPosts(options: {
            p.body_text ILIKE $1 ESCAPE '\\'
            OR t.title ILIKE $1 ESCAPE '\\'
          )
+         AND ($4::text IS NULL OR lower(u.handle) = lower($4))
        ORDER BY p.created_at DESC, p.id DESC
        LIMIT $2 OFFSET $3`,
-      [pattern, limit, offset],
+      [pattern, limit, offset, handle],
     ),
     getPool().query<{ total_count: number }>(
       `SELECT COUNT(*)::int AS total_count
        FROM forum_posts p
        JOIN forum_topics t ON t.id = p.topic_id
+       LEFT JOIN users u ON u.id = p.author_account_id
        WHERE p.hidden_at IS NULL
          AND t.hidden_at IS NULL
          AND (
            p.body_text ILIKE $1 ESCAPE '\\'
            OR t.title ILIKE $1 ESCAPE '\\'
-         )`,
-      [pattern],
+         )
+         AND ($2::text IS NULL OR lower(u.handle) = lower($2))`,
+      [pattern, handle],
     ),
   ]);
   const rows = matches.rows;
   return {
-    posts: rows.map((row) => postSearchResultFromRow(row, query)),
+    posts: rows.map((row) => postSearchResultFromRow(row, text)),
     total: count.rows[0]?.total_count ?? 0,
   };
 }

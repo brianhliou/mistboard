@@ -527,7 +527,7 @@ describe('piece-set first-paint script', () => {
 
     it('preloads every animal a Jungle board draws, at the URLs it draws', () => {
       expect(JUNGLE).toHaveLength(16);
-      expect(JUNGLE).toContain('/piece-sets/jungle/dobutsu/black-elephant.png?v=2');
+      expect(JUNGLE).toContain('/piece-sets/jungle/dobutsu/black-elephant.png?v=3');
       const drawn = JUNGLE_COLORS.flatMap((ink) =>
         (Object.keys(JUNGLE_RANK) as JunglePieceRole[]).map(
           (role) =>

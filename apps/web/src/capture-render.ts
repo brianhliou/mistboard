@@ -28,7 +28,7 @@ function appendCaptureGroups(
   capturedColor: Color,
 ): void {
   for (const group of groupedCaptureRoles(capturedRoles)) {
-    row.append(capturePieceEl(group.role, capturedColor, group.count));
+    row.append(captureStackEl(group.role, capturedColor, group.count));
   }
 }
 
@@ -47,23 +47,31 @@ function groupedCaptureRoles(
   return groups;
 }
 
+// Every captured piece is drawn bare (no disc, no count badge), and repeats of
+// a role overlap as a stack, lichess style. The stack carries the label; its
+// pieces are decoration.
+function captureStackEl(role: PieceRole, color: Color, count: number): HTMLSpanElement {
+  const stack = document.createElement('span');
+  stack.className = 'captures-stack';
+  stack.dataset.count = String(count);
+  stack.setAttribute('role', 'img');
+  stack.setAttribute('aria-label', count > 1 ? `${color} ${role} x${count}` : `${color} ${role}`);
+  for (let i = 0; i < count; i += 1) {
+    stack.append(capturePieceEl(role, color));
+  }
+  return stack;
+}
+
 // Builds a chessground-styled piece sprite for capture rows. The outer span
 // carries the cg-wrap class so chessground.cburnett.css applies its
 // background-image rules; the inner <piece> element matches chessground's
 // .role.color selector.
-function capturePieceEl(role: PieceRole, color: Color, count: number): HTMLSpanElement {
+function capturePieceEl(role: PieceRole, color: Color): HTMLSpanElement {
   const wrap = document.createElement('span');
-  wrap.className = `captures-piece cg-wrap${count > 1 ? ' has-count' : ''}`;
-  wrap.setAttribute('aria-label', count > 1 ? `${color} ${role} x${count}` : `${color} ${role}`);
+  wrap.className = 'captures-piece cg-wrap';
+  wrap.setAttribute('aria-hidden', 'true');
   const piece = document.createElement('piece');
   piece.className = `${color} ${role}`;
   wrap.append(piece);
-  if (count > 1) {
-    const badge = document.createElement('span');
-    badge.className = 'captures-count-badge';
-    badge.textContent = String(count);
-    badge.setAttribute('aria-hidden', 'true');
-    wrap.append(badge);
-  }
   return wrap;
 }

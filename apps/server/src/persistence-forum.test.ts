@@ -170,6 +170,14 @@ definePersistenceTests('forum', () => {
     const emptyPostPage = await searchForumPosts({ query: 'knights', limit: 5, offset: 5 });
     assert.equal(emptyPostPage.total, 1);
     assert.equal(emptyPostPage.posts.length, 0);
+    const byBob = await searchForumPosts({ query: 'user:Bob', limit: 5 });
+    assert.equal(byBob.total, 1);
+    assert.deepEqual(
+      byBob.posts.map((entry) => entry.post.id),
+      ['post_strategy_reply'],
+    );
+    assert.equal((await searchForumPosts({ query: 'user:alice knights' })).total, 0);
+    assert.equal((await searchForumPosts({ query: 'user:nobody' })).total, 0);
     const latestPosts = await listLatestForumPosts({ limit: 5 });
     assert.equal(latestPosts[0]?.post.id, 'post_strategy_reply');
     assert.equal(latestPosts[0]?.post.page, 1);
@@ -264,7 +272,7 @@ definePersistenceTests('forum', () => {
     assert.equal(redirectResponse.status, 200);
     assert.equal(
       JSON.parse(redirectResponse.body).href,
-      '/forum/t/topic_strategy/how-should-we-scout-the-center#post_post_strategy_reply',
+      '/forum/t/topic_strategy/how-should-we-scout-the-center#post_strategy_reply',
     );
 
     const latestResponse = captureResponse();

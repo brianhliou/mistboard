@@ -18,8 +18,9 @@
 //            a bare URL draws a dealt opening (the live games' pool) and pins
 //            its two-field fen the same way.
 //   ?moves=  coordinate moves from that position, `from-to` tokens separated by
-//            whitespace or commas (a flip is `a1-a1`). Unparsable tokens are
-//            dropped; the tree truncates at the first illegal move itself.
+//            whitespace or commas (a flip is `a1-a1`). Unparsable tokens in a
+//            link are dropped; the moves box instead stops at the first one and
+//            names it. The tree truncates at the first illegal move itself.
 //
 // Two spellings of one position, deliberately: the FEN box under the board
 // shows the PUBLIC engine fen (spoiler-free, what a player would type from a
@@ -43,6 +44,7 @@ import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
+import { goOffered } from './go-access.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -91,19 +93,40 @@ function seedRoot<Truth>(
 /** `?moves=` tokens to moves. The dash and a check mark are cosmetic (`a1-b1+`
  *  is the UCI `a1b1`), so they are stripped before the adapter's own parser
  *  runs: the import box is filled from the move labels, which carry + and #.
- *  Exported for tests. */
+ *  A shared link is read leniently (an unreadable token is dropped); the
+ *  import box reads strictly through `readMoveTokens`. Exported for tests. */
 export function movesFromParam<Move, Truth>(
   raw: string | null,
   codec: MoveCodec<Move, Truth>,
   rootTruth: Truth,
 ): Move[] {
-  if (!raw) return [];
+  return readMoveTokens(raw, codec, rootTruth, false).moves;
+}
+
+/** The first token the adapter could not read: its 1-based number in the
+ *  paste and its text as typed. */
+type UnreadableToken = { number: number; token: string };
+
+/** Read `from-to` tokens in context. With `strict`, stop at the first token the
+ *  adapter cannot read and name it, so a paste never imports a shorter line
+ *  than the one typed without saying so. */
+function readMoveTokens<Move, Truth>(
+  raw: string | null,
+  codec: MoveCodec<Move, Truth>,
+  rootTruth: Truth,
+  strict: boolean,
+): { moves: Move[]; unreadable?: UnreadableToken } {
+  if (!raw) return { moves: [] };
   const moves: Move[] = [];
   let truth = rootTruth;
   let legalSoFar = true;
-  for (const token of raw.split(/[\s,]+/).filter(Boolean)) {
+  const tokens = raw.split(/[\s,]+/).filter(Boolean);
+  for (const [index, token] of tokens.entries()) {
     const move = codec.fromUci(token.replace(/[-+#]/g, ''), truth);
-    if (!move) continue;
+    if (!move) {
+      if (strict) return { moves, unreadable: { number: index + 1, token } };
+      continue;
+    }
     moves.push(move);
     // Keep parsing in context while the line is legal; after the first illegal
     // move the tree truncates anyway, so the stale context only affects tokens
@@ -111,7 +134,7 @@ export function movesFromParam<Move, Truth>(
     if (legalSoFar && codec.isLegal(truth, move)) truth = codec.applyMove(truth, move);
     else legalSoFar = false;
   }
-  return moves;
+  return { moves };
 }
 
 /** `from-to` token for the URL: the adapter's UCI with a dash after the from
@@ -151,8 +174,9 @@ function makeImportPanel<Move, Truth>(
     onImport: (text) => {
       const trimmed = text.trim();
       if (!trimmed) return t('analysis.pasteGameToImport');
-      const moves = movesFromParam(trimmed, codec, rootTruth);
-      if (moves.length === 0) return 'No moves recognized.';
+      const { moves, unreadable } = readMoveTokens(trimmed, codec, rootTruth, true);
+      if (unreadable) return t('analysis.unreadableMove', unreadable);
+      if (moves.length === 0) return t('analysis.pasteGameToImport');
       const url = new URL(window.location.href);
       url.searchParams.set('moves', moves.map((move) => moveToken(move, codec)).join(' '));
       window.location.assign(url.toString());
@@ -300,12 +324,14 @@ export async function mountVariantAnalysisPage(
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
   // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
-  // hand. Chinese Checkers's board is behind chineseCheckersEnabled().
+  // hand. Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
+  // behind goOffered(), its kill switch.
   if (
     (id === 'gomoku' && !gomokuOffered()) ||
     (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
     (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) ||
-    (id === 'chinese-checkers' && !chineseCheckersEnabled())
+    (id === 'chinese-checkers' && !chineseCheckersEnabled()) ||
+    (id === 'go' && !goOffered())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
@@ -427,6 +453,17 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(parsed?.ok === true),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
+        // A won position has no side to move and no FEN of its own; the editor
+        // still opens it, with the side whose turn it would have been.
+        boardEditorHref: ({ board, status }) => {
+          const turn =
+            status.type === 'playing'
+              ? status.turn
+              : 'winner' in status && status.winner === 'black'
+                ? 'white'
+                : 'black';
+          return editorHref(id, gomokuFen({ board, status: { type: 'playing', turn } }));
+        },
         onLineChange: movesParam
           ? undefined
           : (line) => {
@@ -438,19 +475,37 @@ export async function mountVariantAnalysisPage(
       return;
     }
     case 'chinese-checkers': {
-      // The analysis board (#1232): the start position (the one setup; no
-      // ?fen= yet), both sides moved by hand, the search in a worker.
+      // The analysis board (#1232): the start position, or a ?fen= position
+      // (the kernel position string the board editor writes), both sides
+      // moved by hand, the search in a worker.
       const [
-        { mountChineseCheckersReview },
+        { chineseCheckersReviewPosition, mountChineseCheckersReview },
         { makeChineseCheckersTreeAdapter },
-        { CHINESE_CHECKERS_DEFAULT_RULES },
+        { CHINESE_CHECKERS_DEFAULT_RULES, chineseCheckersRoomStateFromPosition },
       ] = await Promise.all([
         import('./review/chinese-checkers-review.js'),
         import('./review/chinese-checkers-tree-adapter.js'),
         import('@mistboard/game'),
       ]);
-      // Today's rules, the starting-corner deadline included.
+      // Today's rules, the starting-corner deadline included. A set-up
+      // position is move 1 for both sides (the string carries no ply), so
+      // the deadline counts from it, as in a study chapter.
       const codec = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
+      const custom = fenParam
+        ? chineseCheckersRoomStateFromPosition(
+            ANALYSIS_GAME_ID,
+            fenParam,
+            CHINESE_CHECKERS_DEFAULT_RULES,
+          )
+        : null;
+      const customFen = custom ? chineseCheckersReviewPosition(custom) : null;
+      if (customFen) pinFenInUrl(fenParam, customFen);
+      else if (fenParam) {
+        // An unreadable position opens the start, so the link stops naming it.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('fen');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
       mountChineseCheckersReview(root, {
         ...base,
@@ -459,9 +514,47 @@ export async function mountVariantAnalysisPage(
         title,
         ariaLabel: title,
         boardAriaLabel: t('live.chineseCheckersBoard'),
-        summary: t('analysis.playAMove'),
-        moves: movesFromParam(movesParam, codec, codec.initialTruth()),
+        summary: custom ? summaryFor(true) : t('analysis.playAMove'),
+        root: custom && customFen ? { truth: custom, fen: customFen } : undefined,
+        moves: movesFromParam(movesParam, codec, custom ?? codec.initialTruth()),
         onLineChange: syncLineToUrl(codec),
+        // A won position keeps its board and side to move; the editor opens
+        // it and says why it cannot be analysed.
+        boardEditorHref: (node) => editorHref(id, chineseCheckersReviewPosition(node)),
+      });
+      return;
+    }
+    case 'go': {
+      // The analysis board (#1231): an empty 9x9 or a ?fen= position (the
+      // kernel's position string, as the editor and "Analyse from here" write
+      // it), both sides moved by hand, the Go bot's own search in a worker.
+      const [
+        { goPlayablePosition, mountGoReview },
+        { makeGoTreeAdapter },
+        { goPosition, parseGoPosition },
+      ] = await Promise.all([
+        import('./review/go-review.js'),
+        import('./review/go-tree-adapter.js'),
+        import('@mistboard/game'),
+      ]);
+      const parsed = fenParam ? parseGoPosition(fenParam) : null;
+      // A position both players passed in opens ready to play on.
+      const start = parsed?.ok ? goPlayablePosition(parsed.state) : undefined;
+      const codec = makeGoTreeAdapter(start);
+      const rootTruth = codec.initialTruth();
+      const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
+      mountGoReview(root, {
+        ...base,
+        analysisBoard: true,
+        title,
+        ariaLabel: title,
+        boardAriaLabel: t('live.goBoard'),
+        summary: summaryFor(start !== undefined),
+        root: start ? { truth: start, fen: goPosition(start) } : undefined,
+        moves: movesFromParam(movesParam, codec, rootTruth),
+        importPanel: makeImportPanel(id, codec, rootTruth),
+        onLineChange: syncLineToUrl(codec),
+        boardEditorHref: (truth) => editorHref(id, goPosition(goPlayablePosition(truth))),
       });
       return;
     }
@@ -570,7 +663,7 @@ export async function mountVariantAnalysisPage(
     }
     case 'ffq-banqi': {
       // Three Kingdoms' contract (styles installer, dealt fen pinned, Shuffle,
-      // New deal) with no engine and no board editor yet. The tree is rooted at
+      // New deal). The tree is rooted at
       // a deal minted here or a fen from the URL; nothing is read from any game.
       // The URL carries the twelve-field dealt fen; the FEN box shows the
       // eleven public fields.
@@ -648,6 +741,7 @@ export async function mountVariantAnalysisPage(
             },
             onLineChange: syncLineToUrl(codec),
             newDeal,
+            boardEditorHref: (node) => editorHref(id, ffqBanqiStateToDealtFen(node)),
           }),
       });
       return;

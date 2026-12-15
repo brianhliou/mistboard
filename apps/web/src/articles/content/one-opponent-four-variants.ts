@@ -70,7 +70,7 @@ export const oneOpponentFourVariantsArticle: Article = {
           kind: 'paragraph',
           text: 'In [Fog Xiangqi](/rules/fog-xiangqi) each side sees only the points its own pieces can reach, and the game ends when a general is taken. I was Black.',
         },
-        gameEmbed('fog', 11, 'Fog Xiangqi, @rebirthfox333 vs @brianhliou-dev, annotated'),
+        gameEmbed('fog', 11, 'Fog Xiangqi, @rebirthfox333 vs @brianhliou, annotated'),
         {
           kind: 'paragraph',
           text: "Red's sixth move decided it: the chariot went to a point my horse guarded from under the fog, and the horse took it. The engine sees the whole board, so its marks show what a move cost, not what either of us could see. Not all of mine have that excuse: on my first two moves my cannon could have taken a horse in plain view.",
@@ -84,7 +84,7 @@ export const oneOpponentFourVariantsArticle: Article = {
           kind: 'paragraph',
           text: 'In [banqi](/rules/banqi) all 32 pieces start face down on half a board. A turn is a flip or a move, and the first flip decides the colours. Mine turned up a black elephant.',
         },
-        gameEmbed('banqi', 15, 'Banqi, @brianhliou-dev vs @rebirthfox333, annotated'),
+        gameEmbed('banqi', 15, 'Banqi, @brianhliou vs @rebirthfox333, annotated'),
         {
           kind: 'paragraph',
           text: "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.",
@@ -98,7 +98,7 @@ export const oneOpponentFourVariantsArticle: Article = {
           kind: 'paragraph',
           text: 'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.',
         },
-        gameEmbed('jieqi', 44, 'Jieqi, @rebirthfox333 vs @brianhliou-dev, annotated'),
+        gameEmbed('jieqi', 44, 'Jieqi, @rebirthfox333 vs @brianhliou, annotated'),
         {
           kind: 'paragraph',
           text: "It was level until move 22, when my chariot went to f3 and the engine had me losing; f2 would have held. Red took back with a face-down piece, which turned out to be an elephant, and went on to mate me.",
@@ -112,7 +112,7 @@ export const oneOpponentFourVariantsArticle: Article = {
           kind: 'paragraph',
           text: "In [Duck Xiangqi](/rules/duck-xiangqi) every turn is a move and then a duck placement on an empty point, which blocks it for both sides. The game is won by taking the general.",
         },
-        gameEmbed('duck', 96, 'Duck Xiangqi, @rebirthfox333 vs @brianhliou-dev, annotated'),
+        gameEmbed('duck', 96, 'Duck Xiangqi, @rebirthfox333 vs @brianhliou, annotated'),
         {
           kind: 'paragraph',
           text: "I was ahead until move 20, when I left my horse where Red's chariot could take it. In the endgame I shuffled my general back and forth while Red's soldiers crossed the river, and Red went on to win.",

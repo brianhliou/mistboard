@@ -62,6 +62,7 @@ import {
   getPuzzleStore,
   listPuzzleReports,
   loadPuzzlesOutsideServingSet,
+  PUZZLE_REPORT_NOTE_MAX,
   PUZZLE_REPORT_REASONS,
   type PuzzleReportReason,
   type PuzzleStoreSnapshot,
@@ -187,6 +188,7 @@ export async function tryHandle(
         .map(
           (r) => `<article><h2>${escapeHtml(r.puzzleId)}</h2>
         <p>${escapeHtml(r.reason)} · ${r.withheld ? 'Withheld' : 'Serving'} · ${escapeHtml(r.createdAt)}</p>
+        ${r.evidence.note ? `<blockquote>${escapeHtml(r.evidence.note)}</blockquote>` : ''}
         <p>Account: ${escapeHtml(r.userId ?? 'Guest')} · Browser: ${escapeHtml(r.deviceId ?? 'None')}</p>
         <details><summary>Position and move evidence</summary><pre>${escapeHtml(JSON.stringify(r.evidence, null, 2))}</pre></details>
         <button data-puzzle="${escapeHtml(r.puzzleId)}" data-decision="dismiss">Dismiss reports and restore</button>
@@ -233,6 +235,7 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_report_moves' });
       return true;
     }
+    const note = parsePuzzleReportNote(body.note);
     await recordPuzzleReport({
       puzzleId: puzzle.id,
       userId: user?.id ?? null,
@@ -244,6 +247,7 @@ export async function tryHandle(
         moves,
         movePlayed: moves.at(-1) ?? null,
         solution: puzzle.solution,
+        ...(note ? { note } : {}),
       },
     });
     // Evidence and reporter identities are admin-only, including on writes.
@@ -878,10 +882,11 @@ export async function tryHandle(
     return true;
   }
 
-  // Solution-exposure endpoint (lichess "view solution" / "get a hint"). This is
-  // the only route that returns solution move data on request; the detail +
-  // attempt routes stay solution-hidden. (The streak route sends one puzzle's
-  // line only with the miss that has already locked its run.) `mode:'solution'` returns the full line; `mode:'hint'`
+  // Solution-exposure endpoint (lichess "view solution" / "get a hint"). The
+  // detail route also carries the line since #1401 (the client grades a move at
+  // the click, Lichess parity); this route is what BOOKS taking help. Storm and
+  // Streak payloads stay solution-hidden (the streak route sends one puzzle's
+  // line only with the miss that has already locked its run). `mode:'solution'` returns the full line; `mode:'hint'`
   // returns just the next correct move for the given played-ply count. Either
   // action books a FAILED rated attempt for the user (idempotent per user+puzzle
   // via ON CONFLICT DO NOTHING, so a prior wrong-move fail or a later solve is a
@@ -941,7 +946,14 @@ export async function tryHandle(
     writeJson(response, 404, { error: 'not_found' });
     return true;
   }
-  writeJson(response, 200, { puzzle: await puzzleDetail(puzzle) });
+  // The one payload that carries the solution (#1401, decided 2026-12-12):
+  // the page that grades on /attempt (session, practice chips, failed-puzzle
+  // replay) shows the verdict at the click and the attempt route stays the
+  // record. Storm, Streak and the daily slot keep the solution-hidden detail.
+  // Both puzzle variants (Jungle, standard xiangqi) are open-board.
+  writeJson(response, 200, {
+    puzzle: { ...(await puzzleDetail(puzzle)), solution: puzzle.solution },
+  });
   return true;
 }
 
@@ -1284,6 +1296,15 @@ function parseOptionalQualitySessionId(value: unknown): string | null | 'invalid
 function parsePuzzleQualityVote(value: unknown): PuzzleQualityVote | 'invalid' {
   if (value === 'up' || value === 'down' || value === null) return value;
   return 'invalid';
+}
+
+// The report's optional note: plain text, control characters other than line
+// breaks dropped, trimmed and capped. Anything that is not a string is no note.
+function parsePuzzleReportNote(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+  const note = value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();
+  return note ? note.slice(0, PUZZLE_REPORT_NOTE_MAX) : null;
 }
 
 function parsePuzzleMoves(value: unknown): PublicPuzzleMove[] | null {

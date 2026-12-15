@@ -1,5 +1,5 @@
 import './variant-markers.css';
-import { hasOwnKey } from '@mistboard/game';
+import { hasOwnKey } from '@mistboard/game/js-compat';
 import { type VariantMiniId, variantMiniForId } from './variant-mini-boards.js';
 
 // Final one-colour variant markers: white-on-transparent PNG masks painted with
@@ -17,6 +17,10 @@ export const FINAL_VARIANT_MARKERS = {
   // Five stones on a diagonal, with the grid cleared around each stone.
   gomoku: {
     path: '/variant-markers/final/gomoku.png',
+  },
+  // A corner position: three solid stones and two ring stones on a 5x5 grid.
+  go: {
+    path: '/variant-markers/final/go.png',
   },
   // The diamond board as a solid shape, 7 wide to 9 tall with sharp corners (#1232), drawn to
   // the board's proportions rather than generated. Unlaunched: drawn only on the

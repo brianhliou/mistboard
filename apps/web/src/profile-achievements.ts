@@ -124,56 +124,38 @@ function label(key: string, locale: Locale): string {
   return t(key as I18nKey, {}, locale);
 }
 
-// The profile's line under the counts: badge-tier achievements (at most three,
-// newest first) and a link to the page. Null when the account holds none.
-export function buildProfileAchievementsSummary(
+// How many of the page's cards the account holds: singles plus families.
+export function earnedAchievementCount(earned: readonly ProfileAchievement[] | undefined): number {
+  return knownEarned(earned).length + earnedFamilyCount(knownLevels(earned));
+}
+
+// Badge-tier achievements for the profile header, newest first.
+export function buildProfileBadges(
   handle: string,
   earned: readonly ProfileAchievement[] | undefined,
   locale: Locale = currentLocale(),
-): HTMLElement | null {
-  const held = knownEarned(earned);
-  const count = held.length + earnedFamilyCount(knownLevels(earned));
-  if (count === 0) return null;
-  const line = document.createElement('div');
-  line.className = 'profile-achievements';
-
-  const badges = held
+): HTMLAnchorElement[] {
+  return knownEarned(earned)
     .filter((award) => award.definition.tier === 'badge')
     .sort((a, b) => Date.parse(b.awardedAt) - Date.parse(a.awardedAt))
-    .slice(0, PROFILE_BADGE_LIMIT);
-  if (badges.length > 0) {
-    const list = document.createElement('ul');
-    list.className = 'profile-achievement-badges';
-    for (const { definition, awardedAt } of badges) {
-      const item = document.createElement('li');
-      item.className = 'profile-achievement-badge';
-      item.dataset.achievementId = definition.id;
+    .slice(0, PROFILE_BADGE_LIMIT)
+    .map(({ definition, awardedAt }) => {
+      const badge = document.createElement('a');
+      badge.className = 'pf-badge';
+      badge.href = localizedHref(profileAchievementsHref(handle), locale);
+      badge.dataset.achievementId = definition.id;
+      const name = label(definition.titleKey, locale);
       const date = formatAchievementDate(awardedAt, locale);
-      item.title = [
-        label(definition.descriptionKey, locale),
+      badge.setAttribute('aria-label', name);
+      badge.title = [
+        `${name}: ${label(definition.descriptionKey, locale)}`,
         date ? t('profile.achievementEarned', { date }, locale) : '',
       ]
         .filter(Boolean)
         .join(' ');
-      item.append(
-        buildUiIcon(`achievement-${definition.icon}`, 'profile-achievement-icon'),
-        document.createTextNode(label(definition.titleKey, locale)),
-      );
-      list.append(item);
-    }
-    line.append(list);
-  }
-
-  const link = document.createElement('a');
-  link.className = 'profile-achievements-link';
-  link.href = profileAchievementsHref(handle);
-  link.textContent = t(
-    count === 1 ? 'profile.achievementsCountOne' : 'profile.achievementsCountMany',
-    { count },
-    locale,
-  );
-  line.append(link);
-  return line;
+      badge.append(buildUiIcon(`achievement-${definition.icon}`));
+      return badge;
+    });
 }
 
 type CardDefinition = {

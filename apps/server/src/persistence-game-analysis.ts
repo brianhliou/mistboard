@@ -27,6 +27,8 @@ export type StoredPlyEval = {
   /** Parent/child consistency could not be reconciled at this ply — see SweepPlyEval.unstable.
    *  Absent on rows cached before the jieqi reconciliation pass. */
   unstable?: boolean;
+  /** Go only: the first seat's score lead in points (KataGo), same POV as `cp`. */
+  scoreLead?: number;
 };
 
 export async function getGameAnalysis(

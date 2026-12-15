@@ -32,6 +32,18 @@ async function xmjListedOnWeb(): Promise<Record<string, boolean>> {
   };
 }
 
+// The launch lists live in game-specs. Web modules import them from the
+// barrel or, on the home page's critical path, from the deep
+// '@mistboard/game/game-specs' module (#1404), so a test mocks both.
+function mockGameSpecs(overrides: Partial<typeof Game>): void {
+  for (const path of ['@mistboard/game', '@mistboard/game/game-specs']) {
+    vi.doMock(path, async (importOriginal) => ({
+      ...(await importOriginal<Record<string, unknown>>()),
+      ...overrides,
+    }));
+  }
+}
+
 function everyValue(record: Record<string, boolean>, value: boolean): Record<string, boolean> {
   return Object.fromEntries(Object.keys(record).map((key) => [key, value]));
 }
@@ -64,16 +76,12 @@ describe('launch switch on the web', () => {
       CANONICAL_VARIANT_ORDER.filter((id) => id !== XMJ),
     );
     vi.resetModules();
-    vi.doMock('@mistboard/game', async (importOriginal) => {
-      const actual = await importOriginal<typeof Game>();
-      return {
-        ...actual,
-        isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
-        CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
-        CORRESPONDENCE_ELIGIBLE_SPEC_IDS: lists.correspondenceEligible,
-        CORRESPONDENCE_ALLOWLISTED_SPEC_IDS: lists.correspondenceAllowlisted,
-        ALLOWLISTED_PLAYTEST_SPEC_IDS: lists.allowlisted,
-      };
+    mockGameSpecs({
+      isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
+      CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
+      CORRESPONDENCE_ELIGIBLE_SPEC_IDS: lists.correspondenceEligible,
+      CORRESPONDENCE_ALLOWLISTED_SPEC_IDS: lists.correspondenceAllowlisted,
+      ALLOWLISTED_PLAYTEST_SPEC_IDS: lists.allowlisted,
     });
     const listed = await xmjListedOnWeb();
     expect(listed).toEqual(everyValue(listed, true));
@@ -86,16 +94,12 @@ async function mockGomokuSurface(surface: 'hidden' | 'casual') {
   );
   const lists = deriveLaunchLists(isPublic);
   vi.resetModules();
-  vi.doMock('@mistboard/game', async (importOriginal) => {
-    const actual = await importOriginal<typeof Game>();
-    return {
-      ...actual,
-      isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
-      CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
-      CORRESPONDENCE_ELIGIBLE_SPEC_IDS: lists.correspondenceEligible,
-      CORRESPONDENCE_ALLOWLISTED_SPEC_IDS: lists.correspondenceAllowlisted,
-      ALLOWLISTED_PLAYTEST_SPEC_IDS: lists.allowlisted,
-    };
+  mockGameSpecs({
+    isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
+    CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
+    CORRESPONDENCE_ELIGIBLE_SPEC_IDS: lists.correspondenceEligible,
+    CORRESPONDENCE_ALLOWLISTED_SPEC_IDS: lists.correspondenceAllowlisted,
+    ALLOWLISTED_PLAYTEST_SPEC_IDS: lists.allowlisted,
   });
 }
 
@@ -136,16 +140,103 @@ it.each(['hidden', 'casual'] as const)(
   },
 );
 
-it('Chinese Checkers flair stays off the allowlist while its spec is hidden', async () => {
-  // A hidden live spec owes no flair key (apps/server/src/variant-parity.test.ts);
-  // the key joins on both sides when the launch switch makes the spec public.
+async function chineseCheckersListedOnWeb() {
+  const surfaces = await import('./variant-public-surfaces.js');
+  const variants = await import('./variants.js');
+  const game = await import('@mistboard/game');
+  return {
+    public: surfaces.variantPublicSurfaceEnabled('chinese-checkers'),
+    rules: surfaces.rulesSlugPublicSurfaceEnabled('chinese-checkers'),
+    indexable: !surfaces.articleIsNoindex({ kind: 'rules', slug: 'chinese-checkers' }),
+    leaderboard: variants.leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
+    profile: variants.profileRatingVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
+    shelf: game.CANONICAL_VARIANT_ORDER.includes('chinese-checkers'),
+  };
+}
+
+it('Chinese Checkers is launched: public, rated, on the shelf and correspondence-eligible (#1232)', async () => {
+  vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
   const game = await import('@mistboard/game');
   expect(game.gameSpecForId('chinese-checkers')).toMatchObject({
-    publicSurface: 'hidden',
+    publicSurface: 'casual',
     runtimeStatus: 'live',
+    rated: true,
   });
+  expect(game.isCorrespondenceRatedSpec('chinese-checkers')).toBe(true);
+  expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('chinese-checkers');
+  expect(game.FLAG_GATED_STUDY_SPEC_IDS).not.toContain('chinese-checkers');
+  const listed = await chineseCheckersListedOnWeb();
+  expect(listed).toEqual(everyValue(listed, true));
+  // The flair key joins the picker with the switch.
   const flair = await import('./flair.js');
-  expect(flair.isFlairKey('variant-chinese-checkers')).toBe(false);
+  expect(flair.isFlairKey('variant-chinese-checkers')).toBe(true);
+  expect(flair.flairOfferedInPicker('variant-chinese-checkers')).toBe(true);
+  vi.unstubAllEnvs();
+});
+
+it('hiding Chinese Checkers removes every public web listing again', async () => {
+  const isPublic = publicSpecPredicate(
+    GAME_SPECS.map((spec) =>
+      spec.id === 'chinese-checkers' ? { ...spec, publicSurface: 'hidden' as const } : spec,
+    ),
+  );
+  const lists = deriveLaunchLists(isPublic);
+  vi.resetModules();
+  mockGameSpecs({
+    isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
+    CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
+  });
+  const listed = await chineseCheckersListedOnWeb();
+  expect(listed).toEqual(everyValue(listed, false));
+});
+
+async function goListedOnWeb() {
+  const surfaces = await import('./variant-public-surfaces.js');
+  const variants = await import('./variants.js');
+  const game = await import('@mistboard/game');
+  return {
+    public: surfaces.variantPublicSurfaceEnabled('go'),
+    rules: surfaces.rulesSlugPublicSurfaceEnabled('go'),
+    indexable: !surfaces.articleIsNoindex({ kind: 'rules', slug: 'go' }),
+    leaderboard: variants.leaderboardVariants.some((v) => v.gameSpecId === 'go'),
+    profile: variants.profileRatingVariants.some((v) => v.gameSpecId === 'go'),
+    shelf: game.CANONICAL_VARIANT_ORDER.includes('go'),
+  };
+}
+
+it('Go is launched: public, rated, on the shelf and correspondence-eligible (#1231)', async () => {
+  vi.stubEnv('VITE_GO_ENABLED', 'true');
+  const game = await import('@mistboard/game');
+  expect(game.gameSpecForId('go')).toMatchObject({
+    publicSurface: 'casual',
+    runtimeStatus: 'live',
+    rated: true,
+  });
+  expect(game.isCorrespondenceRatedSpec('go')).toBe(true);
+  expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('go');
+  expect(game.ADMIN_ONLY_STUDY_SPEC_IDS).not.toContain('go');
+  const listed = await goListedOnWeb();
+  expect(listed).toEqual(everyValue(listed, true));
+  const flair = await import('./flair.js');
+  expect(flair.isFlairKey('variant-go')).toBe(true);
+  expect(flair.flairOfferedInPicker('variant-go')).toBe(true);
+  vi.unstubAllEnvs();
+});
+
+it('hiding Go removes every public web listing again', async () => {
+  const isPublic = publicSpecPredicate(
+    GAME_SPECS.map((spec) =>
+      spec.id === 'go' ? { ...spec, publicSurface: 'hidden' as const } : spec,
+    ),
+  );
+  const lists = deriveLaunchLists(isPublic);
+  vi.resetModules();
+  mockGameSpecs({
+    isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
+    CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
+  });
+  const listed = await goListedOnWeb();
+  expect(listed).toEqual(everyValue(listed, false));
 });
 
 async function gomokuListedOnWeb() {
@@ -208,11 +299,10 @@ it('hiding Three Kingdoms Banqi removes every public web listing again', async (
   );
   const lists = deriveLaunchLists(isPublic);
   vi.resetModules();
-  vi.doMock('@mistboard/game', async (importOriginal) => ({
-    ...(await importOriginal<typeof Game>()),
+  mockGameSpecs({
     isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
     CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
-  }));
+  });
   const listed = await threeKingdomsListedOnWeb();
   expect(listed).toEqual(everyValue(listed, false));
   vi.unstubAllEnvs();

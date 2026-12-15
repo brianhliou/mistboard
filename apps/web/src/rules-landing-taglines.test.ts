@@ -3,6 +3,7 @@ import { crawlerCharCount, crawlerContentText } from '../../../scripts/lib/crawl
 import { CRAWLER_CONTENT_MANIFEST } from '../../server/src/crawler-content-manifest.js';
 import { crawlerCopyProblems } from '../scripts/prerender-copy-check.mjs';
 import { hasTranslation, isArticleTranslationPublished, translateArticle } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { buildRulesIndex } from './articles.js';
 import { articles } from './articles-data.js';
 import { ensureLocaleCatalog } from './i18n/catalog.js';
@@ -31,6 +32,10 @@ function taglineProblems(page: ParentNode, locale: Locale): string[] {
     return [];
   });
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 it.each(SUPPORTED_LOCALES)('every %s tile uses its article tagline', async (locale) => {
   await ensureLocaleCatalog(locale);

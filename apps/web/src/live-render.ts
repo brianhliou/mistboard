@@ -1,5 +1,12 @@
 import { boardFen, mountBoard } from '@mistboard/board-render/interactive';
-import type { Color, GameEvent, Move, PlayerView, Square } from '@mistboard/game';
+import {
+  type Color,
+  compactPaceLabel,
+  type GameEvent,
+  type Move,
+  type PlayerView,
+  type Square,
+} from '@mistboard/game';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
@@ -45,8 +52,8 @@ import {
   currentReplayIndex,
   initReplay,
   isLive,
+  replayPlyAt,
   resetReplayState,
-  snapshotToPly,
 } from './live-replay.js';
 import {
   renderRoomActions as renderRoomActionRows,
@@ -94,6 +101,7 @@ const promotionRoles: PromotionRole[] = ['queen', 'rook', 'bishop', 'knight'];
 let refs!: LiveRefs;
 let sendSocket: (payload: unknown) => boolean = () => false;
 let reconnectNow: () => void = () => {};
+let reclaimSeat: () => void = () => {};
 let ground: Api | null = null;
 // Which game the board's current right-click annotations belong to.
 let drawShapeGameId: string | null = null;
@@ -107,10 +115,15 @@ const lifecycleTracker = createGameLifecycleTracker();
 
 export function initRender(
   target: HTMLDivElement,
-  callbacks: { sendSocket: (payload: unknown) => boolean; reconnectNow: () => void },
+  callbacks: {
+    sendSocket: (payload: unknown) => boolean;
+    reconnectNow: () => void;
+    reclaimSeat?: () => void;
+  },
 ): void {
   sendSocket = callbacks.sendSocket;
   reconnectNow = callbacks.reconnectNow;
+  reclaimSeat = callbacks.reclaimSeat ?? (() => {});
   resetReplayState();
   for (const tenant of liveShellTenants()) tenant.resetReplayState();
   initReplay({
@@ -148,7 +161,7 @@ export function render(): void {
   if (shellTenant) {
     destroyChessBoardForAlternateRenderer();
     captureFogView();
-    shellTenant.render(refs, { sendSocket, reconnectNow });
+    shellTenant.render(refs, { sendSocket, reconnectNow, reclaimSeat });
     return;
   }
   captureFogView();
@@ -310,6 +323,16 @@ function renderActionStatus(view: PlayerView | null): void {
     notice.append(reconnect);
   }
 
+  // Another device took the seat; tabs of this browser never land here.
+  if (showBanner && liveState.connectionState === 'displaced') {
+    const playHere = document.createElement('button');
+    playHere.type = 'button';
+    playHere.dataset.playHere = '';
+    playHere.textContent = t('live.playHere');
+    playHere.addEventListener('click', () => reclaimSeat());
+    notice.append(playHere);
+  }
+
   if (showBanner && liveState.connectionState === 'rejected') {
     const signInHref = rejectedSignInHref();
     if (signInHref) {
@@ -343,7 +366,7 @@ function renderAnalysisLink(view: PlayerView | null): void {
     return;
   }
   const index = currentReplayIndex();
-  const ply = liveState.state?.variant === 'dark-chess' ? snapshotToPly(index) : index;
+  const ply = liveState.state?.variant === 'dark-chess' ? replayPlyAt(index) : index;
   const base = `/game/${encodeURIComponent(liveState.room)}`;
   setReplayAnalysisHref(refs.actionSection, isLive() ? base : `${base}?ply=${ply}`);
 }
@@ -463,9 +486,7 @@ function timeControlLabel(view: PlayerView | null): string | null {
     }
   }
   if (initialMs === null || incrementMs === null) return null;
-  const minutes = Math.round(initialMs / 60_000);
-  const incSec = Math.round(incrementMs / 1000);
-  const compact = incSec > 0 ? `${minutes}+${incSec}` : `${minutes}+0`;
+  const compact = compactPaceLabel(initialMs, incrementMs);
   const klass = classifyTimeControl(initialMs, incrementMs);
   return klass
     ? t('live.timeControlWithClass', { control: compact, timeClass: t(TIME_CLASS_KEYS[klass]) })
@@ -505,7 +526,7 @@ function connectionDetailLabel(): string | null {
     case 'disconnected':
       return t('live.connDisconnected');
     case 'displaced':
-      return t('live.statusSessionMoved');
+      return t('live.statusOpenElsewhere');
     case 'rejected':
       return t('live.connRejected');
     default:

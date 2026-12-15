@@ -1,4 +1,9 @@
 import {
+  createIntersectionGeometry,
+  intersectionGridLineSvg,
+  intersectionStarPoints,
+} from '@mistboard/board-render';
+import {
   applyGomokuRoomMove,
   GOMOKU_BOARD_SIZE,
   type GomokuMove,
@@ -13,7 +18,9 @@ import { svgBoardGlyphMarker } from './svg-board-marker.js';
 
 const CELL = 32;
 const PAD = CELL;
-const EDGE = PAD * 2 + CELL * (GOMOKU_BOARD_SIZE - 1);
+// Shared with the Go board (packages/board-render/src/intersection-board.ts).
+const GEOMETRY = createIntersectionGeometry({ size: GOMOKU_BOARD_SIZE, cell: CELL, pad: PAD });
+const EDGE = GEOMETRY.edge;
 const FILES = 'abcdefghijklmno';
 
 export type GomokuBoardMarker =
@@ -31,25 +38,21 @@ export function gomokuBoardSvg(
   const legal = new Set(interactive ? view.legalMoves.map((move) => move.to) : []);
   const coordinates = boardCoordinatesEnabled();
   // Gomoku coordinates never rotate with the seat: a1 is always bottom left.
-  const filePoint = (index: number) => PAD + CELL * index;
-  const rankPoint = (index: number) => filePoint(GOMOKU_BOARD_SIZE - 1 - index);
+  const filePoint = GEOMETRY.x;
+  const rankPoint = GEOMETRY.y;
   const nodes: string[] = [
     `<svg class="gomoku-svg" viewBox="0 0 ${EDGE} ${EDGE}" xmlns="http://www.w3.org/2000/svg"><rect width="${EDGE}" height="${EDGE}" class="gomoku-wood"/>`,
   ];
   for (let i = 0; i < GOMOKU_BOARD_SIZE; i += 1) {
-    const p = PAD + i * CELL;
-    nodes.push(
-      `<path class="gomoku-grid" d="M${PAD} ${p}H${EDGE - PAD}M${p} ${PAD}V${EDGE - PAD}"/>`,
-    );
+    nodes.push(intersectionGridLineSvg(GEOMETRY, i, 'gomoku-grid'));
     if (coordinates)
       nodes.push(
-        `<text class="gomoku-coordinate" x="${p}" y="${EDGE - 6}">${FILES[i]}</text><text class="gomoku-coordinate" x="12" y="${rankPoint(i) + 4}">${i + 1}</text>`,
+        `<text class="gomoku-coordinate" x="${filePoint(i)}" y="${EDGE - 6}">${FILES[i]}</text><text class="gomoku-coordinate" x="12" y="${rankPoint(i) + 4}">${i + 1}</text>`,
       );
   }
-  for (const x of [3, 7, 11])
-    for (const y of [3, 7, 11]) {
-      nodes.push(`<circle class="gomoku-star" cx="${filePoint(x)}" cy="${rankPoint(y)}" r="3"/>`);
-    }
+  for (const { col, row } of intersectionStarPoints(GOMOKU_BOARD_SIZE)) {
+    nodes.push(`<circle class="gomoku-star" cx="${filePoint(col)}" cy="${rankPoint(row)}" r="3"/>`);
+  }
   for (let index = 0; index < view.board.length; index += 1) {
     const x = filePoint(index % 15);
     const y = rankPoint(Math.floor(index / 15));

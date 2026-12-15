@@ -12,11 +12,17 @@ import { isUserIdFairPlayMarked } from '../fair-play.js';
  * opponent and no Rematch.
  */
 
-import { clockPolicyKindFor, isRatedTimeControl, type RoomTimeControl } from '@mistboard/game';
+import {
+  clockPolicyKindFor,
+  isCustomLivePace,
+  isRatedTimeControl,
+  type RoomTimeControl,
+} from '@mistboard/game';
 import { ratedEnabled } from '../feature-flags.js';
 import { logger } from '../obs.js';
 import * as persistence from '../persistence.js';
 import { lookupStatsExcluded } from '../rated-stats-excluded.js';
+import { lobbyTakesCustomPace } from '../routes/lib.js';
 import { persistenceRecordForTenantSeatToken } from './events.js';
 import { variantTenantForRoomId } from './registry.js';
 import type { TenantRematchClient, TenantRematchContext } from './rematch.js';
@@ -26,19 +32,25 @@ import type { TenantGameStateLike, TenantRuntimeRoom, TenantSeatTokenState } fro
 /**
  * Whether a rated game may rematch rated: the room was rated and both seats are
  * accounts (rematch.ts checks those), and a new rated room would be granted
- * today: the rated switch, a lobby that offers rated, and a rated pace.
+ * today: the rated switch, a lobby that offers rated, and a rated pace. A rated
+ * pace is a rated preset or, where the lobby takes one (#1398), a custom live
+ * pace, rated in the class its estimated length falls in (bucketForGame).
  */
 export function rematchStaysRated(
   rated: boolean,
   lobbySupportsRated: boolean,
   timeControl: RoomTimeControl | undefined,
+  lobbyTakesCustom = false,
 ): boolean {
   return (
     rated &&
     lobbySupportsRated &&
     ratedEnabled() &&
     timeControl !== undefined &&
-    isRatedTimeControl(timeControl)
+    (isRatedTimeControl(timeControl) ||
+      (lobbyTakesCustom &&
+        timeControl.daysPerMove === undefined &&
+        isCustomLivePace(timeControl.initialMs, timeControl.incrementMs)))
   );
 }
 
@@ -59,7 +71,15 @@ export function registeredTenantRematchContext<
   // The lobby factory, else the invite-only tenant's own (always casual).
   const roomFactory = lobby
     ? (timeControl: RoomTimeControl | undefined, rated: boolean) =>
-        lobby.createRoom(timeControl, rematchStaysRated(rated, lobby.supportsRated, timeControl))
+        lobby.createRoom(
+          timeControl,
+          rematchStaysRated(
+            rated,
+            lobby.supportsRated,
+            timeControl,
+            lobbyTakesCustomPace(registration),
+          ),
+        )
     : registration.rematchRoom
       ? (timeControl: RoomTimeControl | undefined) =>
           registration.rematchRoom!.createRoom(timeControl)

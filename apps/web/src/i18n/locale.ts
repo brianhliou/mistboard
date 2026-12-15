@@ -1,6 +1,5 @@
 // feature-flags has no imports, so this module still loads without
 // @mistboard/game built.
-import { chineseCheckersEnabled } from '../feature-flags.js';
 
 export type Locale = 'en' | 'zh-Hans' | 'zh-Hant';
 
@@ -247,7 +246,7 @@ export type LocaleSwitchNavigation = { kind: 'navigate'; href: string } | { kind
 // stored. Only the routes isContentPath lists (home, /rules, /blog,
 // /learn/xiangqi, /practice, /bots, /champions, /videos, the About pages with
 // zh copies, the study list and its permalinks, the launched analysis boards,
-// editors, players and broadcasts) carry a locale prefix, so on every
+// editors, players, broadcasts and the correspondence page) carry a locale prefix, so on every
 // other route localizedHref hands back the current URL unchanged. Assigning an identical
 // URL to location.href normally reloads, but when the URL carries a fragment
 // (/feed#id, /learn#/stage, /api-docs#tag) the browser treats it as a
@@ -302,28 +301,26 @@ export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
+  'go',
   'gomoku',
 ];
 
 function isLocalizedAnalysisPathname(pathname: string): boolean {
   const match = /^\/analysis\/([a-z0-9-]+)$/.exec(pathname);
   if (match === null) return false;
-  // Chinese Checkers (#1232) is unreleased: its zh boards answer only behind
-  // its flag, as in analysis-catalog.ts.
-  return (
-    LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]) ||
-    (match[1] === 'chinese-checkers' && chineseCheckersEnabled())
-  );
+  return LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]);
 }
 
 /** The board editors that also answer under /zh-hans and /zh-hant: every
- *  launched board with an editor (Gomoku has none). Spelled out for the same
+ *  launched board with an editor. Spelled out for the same
  *  reason as the analysis list; editor-catalog.test.ts pins it to the catalog's
  *  LOCALIZED_EDITOR_VARIANT_IDS. */
 export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',
@@ -331,6 +328,9 @@ export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
+  'go',
+  'gomoku',
 ];
 
 function isLocalizedEditorPathname(pathname: string): boolean {
@@ -365,6 +365,8 @@ function isContentPath(pathname: string): boolean {
     pathname === '/data/about' ||
     pathname === '/washington-xiangqi' ||
     pathname === '/videos' ||
+    // 通信对局: the correspondence page (#1359); a challenge invite stays bare.
+    pathname === '/correspondence' ||
     // The study list and its permalinks (/zh-hans/study, /zh-hans/study/:id).
     pathname === '/study' ||
     pathname.startsWith('/study/') ||

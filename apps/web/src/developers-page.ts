@@ -26,7 +26,7 @@ import {
   isPublicGameSpec,
   OEMBED_ENDPOINT,
 } from '@mistboard/game';
-import { chineseCheckersEnabled, gomokuEnabled } from './feature-flags.js';
+import { chineseCheckersEnabled, goEnabled, gomokuEnabled } from './feature-flags.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import { buildNav } from './site-shell.js';
@@ -62,6 +62,7 @@ const TV_CHANNELS = [
   'jungle-flip',
   'gomoku',
   'chinese-checkers',
+  'go',
   'engines',
 ] as const;
 
@@ -70,6 +71,7 @@ const TV_CHANNELS = [
 const GATED_TV_CHANNELS: Readonly<Partial<Record<(typeof TV_CHANNELS)[number], () => boolean>>> = {
   gomoku: gomokuEnabled,
   'chinese-checkers': chineseCheckersEnabled,
+  go: goEnabled,
 };
 
 export function siteOrigin(): string {

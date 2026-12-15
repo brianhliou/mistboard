@@ -427,7 +427,7 @@ async function call(method: string, path: string, routeDeps: Parameters<typeof t
 }
 
 const STORED = {
-  engineId: 'cc-analysis@2+cc-alphabeta@1+n400000',
+  engineId: 'cc-analysis@3+cc-alphabeta-progress@1+n400000',
   depth: 0,
   plies: [0, 1, 2, 3, 4].map((ply) => ({ ply, cp: ply * 10, mate: null, best: null })),
 };

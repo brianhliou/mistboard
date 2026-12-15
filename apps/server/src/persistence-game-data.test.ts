@@ -15,6 +15,7 @@ import { resolveGameExport } from './game-export-tenant.js';
 import { jungleTenant } from './jungle-tenant.js';
 import {
   appendRoomEvent,
+  closeUserAccount,
   getGameSummaries,
   getGameSummary,
   loadRoom,
@@ -60,6 +61,8 @@ type SeedOptions = {
   visibility?: 'public' | 'private' | 'link' | 'unlisted';
   endedAt: string;
   userId?: string;
+  /** The user seat's stored name (with userId); 'Operator' when absent. */
+  displayName?: string;
   corpusId?: string | null;
   origin?: Record<string, unknown>;
   variant?: SeedVariant;
@@ -101,7 +104,7 @@ async function seedXiangqiGame(roomId: string, options: SeedOptions): Promise<vo
       options.userId
         ? {
             color: first,
-            displayName: 'Operator',
+            displayName: options.displayName ?? 'Operator',
             subjectType: 'user',
             subjectId: options.userId,
             visibility: 'public',
@@ -729,5 +732,111 @@ definePersistenceTests('game data files', () => {
     const hashed = await request(`${first.location}?cachebust=1`);
     assert.equal(hashed.status, 400);
     assert.equal(hashed.headers['cache-control'], 'no-store');
+  });
+
+  test('closing an account drops the stored files holding its games, and the rebuild names the closed handle (#1354)', async () => {
+    resetDataDownloadLimiterForTests();
+    clearDataListingCache();
+    await sqlQuery(
+      `INSERT INTO users (id, email, handle, display_name)
+       VALUES ('data-closer', 'closer@example.com', 'closerhandle', 'Closer Name')`,
+    );
+    await seedXiangqiGame('xq_data_closer', {
+      endedAt: '2026-08-10T12:00:00Z',
+      userId: 'data-closer',
+      displayName: 'Closer Name',
+    });
+    // The room's own name columns, the fallback a seat without a participant row reads.
+    await sqlQuery(
+      `UPDATE games SET white_name = 'closerhandle', black_name = 'Guest'
+       WHERE room_id = 'xq_data_closer'`,
+    );
+    await seedXiangqiGame('jgl_data_other', { endedAt: '2026-08-15T12:00:00Z', variant: 'jungle' });
+    const files = [
+      '/api/data/monthly/2026-08/xiangqi.jsonl.gz',
+      '/api/data/monthly/2026-08/xiangqi.pgn.gz',
+      '/api/data/monthly/2026-08/all.jsonl.gz',
+    ];
+    const before = await Promise.all(files.map((path) => download(path)));
+    for (const file of before) {
+      assert.equal(file.status, 200);
+      assert.match(gunzipSync(file.body).toString('utf8'), /Closer Name/);
+    }
+    const jungle = await download('/api/data/monthly/2026-08/jungle.jsonl.gz');
+    assert.equal(jungle.status, 200);
+    // A bot's or opponent's file of that month and variant can hold the game
+    // too (a person against the bot), so it goes; a file this game cannot be
+    // in (engine games, another month, a variant whose key only starts alike)
+    // stays stored.
+    const sha = 'f'.repeat(64);
+    for (const key of [
+      'bots/data-bot/monthly/2026-08/xiangqi.jsonl.gz',
+      'opponents/data-opp/monthly/2026-08/all.jsonl.gz',
+      'engine-monthly/2026-08/xiangqi.jsonl.gz',
+      'monthly/2026-07/xiangqi.jsonl.gz',
+      'monthly/2026-08/xiangqi-mahjong.jsonl.gz',
+    ]) {
+      await insertDataFileIfAbsent({
+        key,
+        kind: key.startsWith('engine-') ? 'engine-monthly' : 'monthly',
+        format: 'jsonl',
+        gameCount: 1,
+        byteSize: 1,
+        sha256: sha,
+        content: Buffer.from('x'),
+      });
+    }
+
+    assert.deepEqual(
+      await closeUserAccount(
+        'data-closer',
+        {
+          closedEmailHash: 'closed-email-hash',
+          closedHandle: 'closed-0123456789abcdef',
+          placeholderEmail: 'closed-0123456789abcdef@closed.mistboard.invalid',
+        },
+        new Date(),
+      ),
+      { ok: true },
+    );
+
+    assert.deepEqual((await listStoredDataFiles()).map((file) => file.key).sort(), [
+      'engine-monthly/2026-08/xiangqi.jsonl.gz',
+      'monthly/2026-07/xiangqi.jsonl.gz',
+      'monthly/2026-08/jungle.jsonl.gz',
+      'monthly/2026-08/xiangqi-mahjong.jsonl.gz',
+    ]);
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const { rows } = await client.query(
+        `SELECT white_name, black_name FROM games WHERE room_id = 'xq_data_closer'`,
+      );
+      assert.deepEqual(rows, [{ white_name: 'closed-0123456789abcdef', black_name: 'Guest' }]);
+    } finally {
+      await client.end();
+    }
+    // The old build's URL no longer serves its bytes.
+    assert.equal((await request(before[0]!.location)).status, 404);
+
+    clearDataListingCache();
+    for (const [index, path] of files.entries()) {
+      const after = await download(path);
+      assert.equal(after.status, 200, path);
+      assert.notEqual(after.location, before[index]!.location, path);
+      const text = gunzipSync(after.body).toString('utf8');
+      assert.doesNotMatch(text, /Closer Name|closerhandle/, path);
+      assert.match(text, /closed-0123456789abcdef/, path);
+    }
+    // The single-game export agrees with the file.
+    const single = resolveGameExport({
+      roomId: 'xq_data_closer',
+      format: 'json',
+      summary: await getGameSummary('xq_data_closer'),
+      events: await loadRoom('xq_data_closer'),
+    });
+    assert.equal(single.status, 200);
+    assert.doesNotMatch(String(single.body), /Closer Name|closerhandle/);
+    assert.match(String(single.body), /closed-0123456789abcdef/);
   });
 });

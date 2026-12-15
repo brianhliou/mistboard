@@ -32,7 +32,7 @@ set -eu
 
 # Bump when the make flags, the packaged file set or the layout change; the
 # pins and patches are hashed on their own.
-RECIPE_VERSION=6
+RECIPE_VERSION=7
 # The ISA every server engine targets. Do not swap in avx2 without confirming
 # the container's CPU flags (stockfish.ref).
 ARCH=x86-64-sse41-popcnt
@@ -40,9 +40,9 @@ ARCH=x86-64-sse41-popcnt
 # times slower on sse41. Prod web's EPYC has avx2/bmi2/avx512 (checked
 # 2026-09-30); the Build engines runner has avx2 too, so verify runs it there.
 ABJ_ARCH=x86-64-avx2
-# KataGo-AnimalChess is CMake, not a Stockfish makefile: the Eigen CPU backend
+# KataGo-AnimalChess and KataGo (Go) are CMake, not a Stockfish makefile: the Eigen CPU backend
 # with AVX2/FMA (its net is its strength, like AB-JChess), linked static, and
-# without libzip, which only selfplay uses (katago-jungle.ref).
+# without libzip, which only selfplay uses (katago-jungle.ref, katago-go.ref).
 KATA_CMAKE_FLAGS="-DUSE_BACKEND=EIGEN -DUSE_AVX2=1 -DCMAKE_BUILD_TYPE=Release -DNO_GIT_REVISION=1 -DZLIB_USE_STATIC_LIBS=ON -DLIBZIP_LIBRARY=OFF -DCMAKE_EXE_LINKER_FLAGS=-static"
 # jqe is CMake too: -march=haswell (the build its 100-game match ran; prod web's
 # EPYC has avx2/bmi2) instead of -march=native, linked static (jqe.ref).
@@ -66,8 +66,8 @@ PIKAFISH_NET_SHA256=c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d5
 # Every file whose content decides the binaries. The workflow's push paths and
 # the Railway watch patterns list the same files; scripts/engine-assets.test.mjs
 # fails if they drift apart.
-RECIPE_INPUTS="fairy-stockfish-xiangqi.ref fairy-stockfish-duck-xiangqi.ref fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.ref fairy-stockfish-atomic-xiangqi.patch stockfish.ref pikafish-jieqi.ref pikafish.ref pikafish-cc0-net.patch ab-jchess.ref katago-jungle.ref jqe.ref rapfi.ref scripts/rapfi-assets.mjs"
-BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-atomic-xiangqi stockfish pikafish-jieqi pikafish ab-jchess katago-jungle jqe rapfi"
+RECIPE_INPUTS="fairy-stockfish-xiangqi.ref fairy-stockfish-duck-xiangqi.ref fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.ref fairy-stockfish-atomic-xiangqi.patch stockfish.ref pikafish-jieqi.ref pikafish.ref pikafish-cc0-net.patch ab-jchess.ref katago-jungle.ref katago-go.ref jqe.ref rapfi.ref scripts/rapfi-assets.mjs"
+BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-atomic-xiangqi stockfish pikafish-jieqi pikafish ab-jchess katago-jungle katago-go jqe rapfi"
 # The release is public, so it is distribution: every archive carries the
 # licence texts (GPL-3.0 sections 4 to 6, the MIT notice clause), our patches,
 # and SOURCE.md naming each binary's exact upstream commit (source_notice).
@@ -76,7 +76,8 @@ BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-a
 # katago-jungle-<lib> notices are the libraries KataGomo compiles in from
 # cpp/external (and its core/sha2.cpp); nlohmann_json and sha2 ship no licence
 # file, so theirs is the licence header of the source file (licence_header).
-NOTICES="COPYING jieqi-net-LICENSE jqe-LICENSE katago-jungle-LICENSE katago-jungle-half-LICENSE.txt katago-jungle-filesystem-LICENSE katago-jungle-nlohmann-json-LICENSE katago-jungle-tclap-COPYING katago-jungle-httplib-LICENSE katago-jungle-sha2-LICENSE ab-jchess-LICENSE-jqe-MIT.txt ab-jchess-THIRD_PARTY_NOTICES.md"
+# katago-go-<lib> are the same six libraries at the versions KataGo 1.18.2 uses.
+NOTICES="COPYING jieqi-net-LICENSE jqe-LICENSE katago-jungle-LICENSE katago-jungle-half-LICENSE.txt katago-jungle-filesystem-LICENSE katago-jungle-nlohmann-json-LICENSE katago-jungle-tclap-COPYING katago-jungle-httplib-LICENSE katago-jungle-sha2-LICENSE katago-go-LICENSE katago-go-half-LICENSE.txt katago-go-filesystem-LICENSE katago-go-nlohmann-json-LICENSE katago-go-tclap-COPYING katago-go-httplib-LICENSE katago-go-sha2-LICENSE ab-jchess-LICENSE-jqe-MIT.txt ab-jchess-THIRD_PARTY_NOTICES.md"
 PATCHES="pikafish-cc0-net.patch fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.patch"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -152,6 +153,7 @@ $repo/scripts/engine-assets.sh
 Licence texts in this archive: \`COPYING\` (GNU GPL version 3, for every GPL
 program below), \`jieqi-net-LICENSE\`, \`jqe-LICENSE\`, \`katago-jungle-LICENSE\`
 and the \`katago-jungle-<library>\` notices listed under it,
+\`katago-go-LICENSE\` and its \`katago-go-<library>\` notices,
 \`ab-jchess-LICENSE-jqe-MIT.txt\`, \`ab-jchess-THIRD_PARTY_NOTICES.md\`,
 \`rapfi-GPL-3.0.txt\` and
 \`rapfi-NETWORKS-CC0.txt\`. Our patches are in this archive too, and at the
@@ -204,6 +206,16 @@ https://github.com/$RELEASE_REPO/tree/$t
   (\`katago-jungle-sha2-LICENSE\`, the licence header of \`cpp/core/sha2.cpp\`,
   which has no licence file).
   Its network is not in this archive.
+- \`katago-go\`: KataGo, MIT (\`katago-go-LICENSE\`).
+  Source: https://github.com/lightvector/KataGo/tree/$(pin katago-go.ref) (unmodified).
+  It compiles in these libraries, each under its own notice, from that commit:
+  half 2.2.0, MIT (\`katago-go-half-LICENSE.txt\`); filesystem 1.5.8, MIT
+  (\`katago-go-filesystem-LICENSE\`); nlohmann json 3.8.0, MIT
+  (\`katago-go-nlohmann-json-LICENSE\`); TCLAP 1.2.5, MIT
+  (\`katago-go-tclap-COPYING\`); cpp-httplib, MIT (\`katago-go-httplib-LICENSE\`;
+  linked only in distributed-training builds, not this one); and Aaron D.
+  Gifford's SHA-2, BSD-3-Clause (\`katago-go-sha2-LICENSE\`).
+  Its networks are not in this archive.
 - \`jqe\` and \`$JQE_NET\`: jqe, MIT (\`jqe-LICENSE\`).
   Source: https://github.com/devinokeefe/jieqi/tree/$(pin jqe.ref) (unmodified;
   the network is \`engine/nets/$JQE_NET\` at that commit).
@@ -352,6 +364,24 @@ build() {
   cp "$kx/tclap-1.2.2/COPYING" "$bin/katago-jungle-tclap-COPYING"
   cp "$kx/httplib/LICENSE" "$bin/katago-jungle-httplib-LICENSE"
   licence_header "$work/katago-jungle/cpp/core/sha2.cpp" "$bin/katago-jungle-sha2-LICENSE"
+
+  # lightvector's KataGo, for Go 9x9: the same build as katago-jungle. Its nets
+  # are fetched by railpack.json and never packaged here (katago-go.ref).
+  ref=$(pin katago-go.ref)
+  log "katago-go @ $ref (lightvector/KataGo, Eigen, avx2)"
+  fetch_source "$work/katago-go" https://github.com/lightvector/KataGo.git "$ref"
+  # shellcheck disable=SC2086
+  cmake -S "$work/katago-go/cpp" -B "$work/katago-go/build" $KATA_CMAKE_FLAGS >/dev/null
+  cmake --build "$work/katago-go/build" -j"$JOBS" >/dev/null
+  strip -o "$bin/katago-go" "$work/katago-go/build/katago"
+  cp "$work/katago-go/LICENSE" "$bin/katago-go-LICENSE"
+  gx="$work/katago-go/cpp/external"
+  cp "$gx/half-2.2.0/LICENSE.txt" "$bin/katago-go-half-LICENSE.txt"
+  cp "$gx/filesystem-1.5.8/LICENSE" "$bin/katago-go-filesystem-LICENSE"
+  licence_header "$gx/nlohmann_json/json.hpp" "$bin/katago-go-nlohmann-json-LICENSE"
+  cp "$gx/tclap-1.2.5/COPYING" "$bin/katago-go-tclap-COPYING"
+  cp "$gx/httplib/LICENSE" "$bin/katago-go-httplib-LICENSE"
+  licence_header "$work/katago-go/cpp/core/sha2.cpp" "$bin/katago-go-sha2-LICENSE"
 
   # The binary and its net (MIT, packaged; jqe.ref). x86-64 only.
   ref=$(pin jqe.ref)
@@ -519,6 +549,10 @@ verify() {
   "$bin/katago-jungle" version | grep -q 'Using Eigen(CPU) backend' &&
     "$bin/katago-jungle" version | grep -q 'Compiled with AVX2' &&
     log "katago-jungle ok" || die "katago-jungle: not an Eigen AVX2 build of KataGo"
+  "$bin/katago-go" version | grep -q 'KataGo v1.18.2' &&
+    "$bin/katago-go" version | grep -q 'Using Eigen(CPU) backend' &&
+    "$bin/katago-go" version | grep -q 'Compiled with AVX2' &&
+    log "katago-go ok" || die "katago-go: not an Eigen AVX2 build of KataGo v1.18.2"
   uci_ok "$bin/jqe" jqe 'id name jqe'
   test -s "$bin/$JQE_NET" || die "$JQE_NET is missing or empty"
   jqe_net_pinned "$bin/$JQE_NET"

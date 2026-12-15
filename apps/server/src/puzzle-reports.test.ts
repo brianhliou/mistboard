@@ -78,6 +78,35 @@ test('puzzle report stores the position and move with the guest identity', async
   assert.equal(queue.headers['cache-control'], 'private, no-store');
 });
 
+test('puzzle report keeps a trimmed, capped note as evidence and drops a non-string one', async () => {
+  const path = `/api/puzzles/${puzzle.id}/report`;
+  const moves = [puzzle.solution[0]!];
+  const long = `  Rook\u0007 takes too.${'x'.repeat(600)}  `;
+  assert.equal(
+    (await route(path, 'POST', { reason: 'other', deviceId: 'guest-note', moves, note: long }))
+      .status,
+    201,
+  );
+  for (const [deviceId, note] of [
+    ['guest-blank-note', '   '],
+    ['guest-object-note', { text: 'nope' }],
+  ] as const)
+    assert.equal(
+      (await route(path, 'POST', { reason: 'other', deviceId, moves, note })).status,
+      201,
+    );
+  const { reports } = JSON.parse((await route('/api/puzzles/reports')).payload);
+  const byDevice = (id: string) =>
+    reports.find((item: { deviceId: string }) => item.deviceId === id);
+  const note = byDevice('guest-note').evidence.note as string;
+  assert.equal(note.length, 500);
+  assert.ok(note.startsWith('Rook takes too.x'));
+  assert.equal('note' in byDevice('guest-blank-note').evidence, false);
+  assert.equal('note' in byDevice('guest-object-note').evidence, false);
+  const page = await route('/api/puzzles/reports?format=html');
+  assert.match(page.payload, /<blockquote>Rook takes too\.x+<\/blockquote>/);
+});
+
 test('distinct account reports withhold list, detail, short codes, daily and ramps until review', async () => {
   assert.equal(PUZZLE_REPORT_WITHHOLD_THRESHOLD, 3);
   const puzzle = JSON.parse((await route('/api/puzzles/daily')).payload).puzzle as { id: string };

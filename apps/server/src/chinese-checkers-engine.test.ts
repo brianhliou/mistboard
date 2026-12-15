@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
   applyChineseCheckersRoomMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
@@ -17,6 +18,7 @@ import {
   type ChineseCheckersReplyPaceInput,
   chineseCheckersReplyWaitMs,
   playChineseCheckersEngineMoveIfReady,
+  scheduleChineseCheckersEngineMove,
   workerMoveProvider,
 } from './chinese-checkers-engine.js';
 import {
@@ -25,6 +27,7 @@ import {
   chineseCheckersTenant,
 } from './chinese-checkers-tenant.js';
 import { ENGINE_FAILURE_ABORTED_REASON } from './engine-failure-abort.js';
+import { lowClockEmergencyMs } from './engine-low-clock.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 import { clearTenantRuntimeTimers } from './variant-tenant/ws.js';
@@ -114,8 +117,15 @@ test('with shared pacing on, the reply follows the shared formula', () => {
   // One legal move keeps only the short beat (about 0.45 to 0.95 s).
   const single = chineseCheckersReplyWaitMs({ ...on, legalCount: 1 });
   assert.ok(single >= 450 && single <= 950, String(single));
-  // A short bot clock, correspondence and engine-vs-engine never wait.
-  assert.equal(chineseCheckersReplyWaitMs({ ...on, remainingMs: 9_000, initialMs: 60_000 }), 0);
+  // A bot clock in the emergency band, correspondence and engine-vs-engine never wait.
+  const emergencyMs = lowClockEmergencyMs('chinese-checkers');
+  assert.equal(
+    chineseCheckersReplyWaitMs({ ...on, remainingMs: emergencyMs - 1, initialMs: 60_000 }),
+    0,
+  );
+  // Above it, a short clock still waits, inside the turn's small allowance.
+  const short = chineseCheckersReplyWaitMs({ ...on, remainingMs: 9_000, initialMs: 60_000 });
+  assert.ok(short > 0 && short < 500, String(short));
   assert.equal(chineseCheckersReplyWaitMs({ ...on, correspondence: true }), 0);
   assert.equal(chineseCheckersReplyWaitMs({ ...on, engineVsEngine: true }), 0);
 });
@@ -202,6 +212,35 @@ test('a human turn, a finished game or an empty seat never asks the bot', async 
     });
     assert.equal(calls, 0, change);
   }
+});
+
+test('a bot whose move write keeps failing backs off instead of retrying at once (#1396)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { room, ctx } = fixture('red');
+  const legal = getChineseCheckersLegalMoves(chineseCheckersKernelState(room.projection.state))[0]!;
+  let searches = 0;
+  const failing: ChineseCheckersEngineContext = {
+    ...ctx,
+    appendEvent: async () => {
+      throw new Error('planted: the event writer is down');
+    },
+  };
+  scheduleChineseCheckersEngineMove(
+    failing,
+    room,
+    async () => {
+      searches++;
+      return legal;
+    },
+    () => 0,
+  );
+  for (let elapsed = 0; elapsed < 180_000; elapsed += 100) {
+    t.mock.timers.tick(100);
+    await nextTurn();
+  }
+  // Turns at 0, 1, 3, 7, 15, 31, 63 and 123 seconds; at once would be every tick.
+  assert.equal(searches, 8);
+  assert.equal(room.projection.state.ply, 0);
 });
 
 test('the worker thread searches off the event loop and returns a legal move', async () => {

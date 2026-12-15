@@ -69,8 +69,8 @@ function parseArgs(values: string[]): CliArgs {
         break;
       case 'time-class': {
         const timeClass = parseRatingTimeClass(value);
-        // Bots have no correspondence ladder (bot_rating_snapshots is live-only).
-        if (!timeClass || timeClass === 'correspondence') {
+        // Bots have no correspondence or classical ladder (bot_rating_snapshots, 052).
+        if (!timeClass || timeClass === 'correspondence' || timeClass === 'classical') {
           throw new Error('--time-class must be bullet, blitz, or rapid');
         }
         parsed.timeClass = timeClass;

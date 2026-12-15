@@ -162,7 +162,7 @@ describe('forum pages', () => {
     ).toBe('/forum/general-discussion');
     expect(
       root.querySelector<HTMLAnchorElement>('a.forum-category-latest-title')?.getAttribute('href'),
-    ).toBe('/forum/t/topic_strategy/scouting-the-center#post_post_strategy_reply');
+    ).toBe('/forum/t/topic_strategy/scouting-the-center#post_strategy_reply');
     expect(
       root.querySelector<HTMLAnchorElement>('.forum-category-latest-author')?.getAttribute('href'),
     ).toBe('/@/bob');
@@ -461,7 +461,7 @@ describe('forum pages', () => {
     expect(root.querySelector('.forum-topic-list-header')).toBeNull();
     expect(root.querySelectorAll('.forum-search-row')).toHaveLength(25);
     expect(root.querySelector<HTMLAnchorElement>('.forum-search-title')?.getAttribute('href')).toBe(
-      '/forum/t/topic_search_0/search-result-0?page=2#post_post_search_0',
+      '/forum/t/topic_search_0/search-result-0?page=2#post_search_0',
     );
     const pagers = Array.from(root.querySelectorAll<HTMLElement>('.forum-pager'));
     expect(pagers).toHaveLength(2);
@@ -507,7 +507,7 @@ describe('forum pages', () => {
 
     expect(
       root.querySelector<HTMLAnchorElement>('.forum-topic-latest-link')?.getAttribute('href'),
-    ).toBe('/forum/t/topic_strategy/scouting-the-center?page=2#post_post_strategy_reply');
+    ).toBe('/forum/t/topic_strategy/scouting-the-center?page=2#post_strategy_reply');
     const pageLinks = Array.from(
       root.querySelectorAll<HTMLAnchorElement>('.forum-topic-page-link'),
     );
@@ -822,7 +822,7 @@ describe('forum pages', () => {
     expect(root.textContent).toContain('bad post');
     expect(root.textContent).toContain('Opening post.');
     expect(root.querySelector<HTMLAnchorElement>('.forum-report-title')?.getAttribute('href')).toBe(
-      '/forum/t/topic_strategy/scouting-the-center#post_post_1',
+      '/forum/t/topic_strategy/scouting-the-center#post_1',
     );
     expect(
       Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
@@ -1384,7 +1384,7 @@ describe('forum pages', () => {
       quotedPostIds: [],
     });
     expect(window.location.pathname).toBe('/forum/t/topic_strategy/scouting-the-center');
-    expect(window.location.hash).toBe('#post_post_created');
+    expect(window.location.hash).toBe('#post_created');
   });
 
   it('links the quoted post on submit, unless the writer deleted the quote again', async () => {
@@ -1482,10 +1482,10 @@ describe('forum pages', () => {
 
     expect(fetchedUrls).toContain('/api/forum/topics/topic_strategy?limit=26&offset=25&locale=en');
     expect(root.querySelectorAll('.forum-post')).toHaveLength(25);
-    expect(root.querySelector<HTMLElement>('.forum-post')?.id).toBe('post_post_page_0');
+    expect(root.querySelector<HTMLElement>('.forum-post')?.id).toBe('post_page_0');
     expect(
       root.querySelector<HTMLAnchorElement>('.forum-post-permalink')?.getAttribute('href'),
-    ).toBe('/forum/t/topic_strategy/scouting-the-center?page=2#post_post_page_0');
+    ).toBe('/forum/t/topic_strategy/scouting-the-center?page=2#post_page_0');
     expect(root.querySelector('.forum-post-permalink')?.textContent).toBe('#26');
     expect(
       root.querySelector<HTMLAnchorElement>('.forum-post-author-name')?.getAttribute('href'),
@@ -1686,6 +1686,43 @@ describe('forum pages', () => {
     });
   });
 
+  it('rewrites a doubled #post_post_ link from before 2026-12-13 to the post id', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/forum/topics/topic_strategy')) {
+        return json({
+          topic: {
+            ...topic,
+            posts: [
+              {
+                id: 'post_1',
+                author: { handle: 'alice', displayName: 'Alice' },
+                bodyText: 'Opening post.',
+                createdAt: '2026-06-01T00:00:00.000Z',
+                updatedAt: '2026-06-01T00:00:00.000Z',
+              },
+            ],
+          },
+        });
+      }
+      if (url.startsWith('/api/auth/me')) return json({ user: null });
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    window.history.replaceState(
+      null,
+      '',
+      '/forum/t/topic_strategy/scouting-the-center#post_post_1',
+    );
+    const root = document.createElement('div');
+    const { mountForumTopic } = await import('./forum.js');
+
+    await mountForumTopic(root, 'topic_strategy');
+
+    expect(window.location.pathname).toBe('/forum/t/topic_strategy/scouting-the-center');
+    expect(window.location.hash).toBe('#post_1');
+    expect(root.querySelector<HTMLElement>('#post_1')).not.toBeNull();
+  });
+
   it('renders topic posts as escaped plaintext', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -1714,10 +1751,10 @@ describe('forum pages', () => {
     await mountForumTopic(root, 'topic_strategy');
 
     expect(root.querySelector('script')).toBeNull();
-    expect(root.querySelector<HTMLElement>('.forum-post')?.id).toBe('post_post_1');
+    expect(root.querySelector<HTMLElement>('.forum-post')?.id).toBe('post_1');
     expect(
       root.querySelector<HTMLAnchorElement>('.forum-post-permalink')?.getAttribute('href'),
-    ).toBe('/forum/t/topic_strategy/scouting-the-center#post_post_1');
+    ).toBe('/forum/t/topic_strategy/scouting-the-center');
     expect(root.querySelector('.forum-post-body')?.textContent).toContain(
       'Hello <script>alert(1)</script>',
     );
@@ -1802,7 +1839,7 @@ describe('forum pages', () => {
 
     expect(root.querySelectorAll('.forum-post')).toHaveLength(2);
     const tombstone = root.querySelector<HTMLElement>('.forum-post-erased');
-    expect(tombstone?.id).toBe('post_post_hidden');
+    expect(tombstone?.id).toBe('post_hidden');
     expect(tombstone?.textContent).toContain('Comment deleted by moderator.');
     expect(tombstone?.querySelector('.forum-post-permalink')?.textContent).toBe('#2');
     expect(tombstone?.querySelector('.forum-post-quote')).toBeNull();
@@ -1950,11 +1987,9 @@ describe('forum pages', () => {
     );
     // Do/don't example lines render with a marker.
     expect(root.querySelectorAll('.forum-etiquette-example').length).toBeGreaterThan(0);
-    // The cheating-reports section points at the private contact page.
-    const contact = Array.from(
-      root.querySelectorAll<HTMLAnchorElement>('.forum-etiquette-para a'),
-    ).find((link) => link.getAttribute('href') === '/contact');
-    expect(contact).toBeTruthy();
+    // Cheating reports go through the report form on the player's profile.
+    expect(panel?.textContent).toContain('choose Report player in the More menu');
+    expect(root.querySelector('.forum-etiquette-para a[href="/contact"]')).toBeNull();
   });
 });
 

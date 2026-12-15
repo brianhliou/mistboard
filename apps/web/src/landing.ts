@@ -71,9 +71,8 @@ import { homepageShowcaseGames, pickHeroPovForGame } from './landing-showcase.js
 import { homepageTvAdmits, type LandingTvMode, mountLandingTv } from './landing-tv.js';
 import { fetchLiveStats } from './live-stats-client.js';
 import { participantNameDecoration } from './profile-link.js';
-import { type GameMeta, mountReplay } from './replay.js';
+import type { GameMeta } from './replay.js';
 import { renderWatchReplaySkeleton } from './replay-skeleton.js';
-import { enginePanelsForReview, loadGameForReview } from './review.js';
 import { roomIdFromPath } from './room-url.js';
 import { type ShowcaseEntry, showcaseAirFields } from './showcase-cycler.js';
 import { specIdForShowcaseVariant } from './showcase-dispatch.js';
@@ -142,6 +141,11 @@ export function loadLandingContent(): Promise<LandingContent> {
     import('./articles.js'),
     import('./articles-data.js'),
     import('./landing-announcements.js'),
+    // The article rows render in the page's locale; only zh needs the
+    // dictionaries (#1352).
+    import('./article-i18n-runtime.js').then(({ loadArticleI18n }) =>
+      loadArticleI18n(currentLocale()),
+    ),
   ]).then(([articles, data, news]) => {
     landingContent = {
       buildHomeArticleCards: articles.buildHomeArticleCards,
@@ -579,8 +583,15 @@ function reloadOnPopState(): void {
   window.location.reload();
 }
 
+// A showcase fetch that has not answered by now is abandoned (the first paint
+// keeps the bundled pool, a refresh keeps the current one), so a request
+// stalled on a weak link cannot hold the pool for good.
+const SHOWCASE_FETCH_TIMEOUT_MS = 10_000;
+
 async function fetchShowcaseGames(): Promise<FeaturedGame[]> {
-  const resp = await fetch('/api/games/showcase');
+  const resp = await fetch('/api/games/showcase', {
+    signal: AbortSignal.timeout(SHOWCASE_FETCH_TIMEOUT_MS),
+  });
   if (!resp.ok) throw new Error(`failed to load showcase games: ${resp.status}`);
   const data = (await resp.json()) as { games: FeaturedGame[] };
   return data.games;
@@ -601,6 +612,13 @@ export async function mountGame(root: HTMLElement, roomId: string): Promise<void
   shell.append(replayRoot);
   root.append(buildNav(), shell);
 
+  // The replay and review modules carry the rules engines and the board
+  // renderer, which the home page never needs; /game/:id loads them here so
+  // they stay out of the home page's critical path (#1404).
+  const [{ mountReplay }, { enginePanelsForReview, loadGameForReview }] = await Promise.all([
+    import('./replay.js'),
+    import('./review.js'),
+  ]);
   const loaded = await loadGameForReview(roomId);
   if (!loaded) {
     replayRoot.append(
@@ -877,10 +895,17 @@ export function buildLandingStage(
   // The bot-first play panel (#491) is the default; `?hero=lobby` brings the
   // lichess-shaped tabs back on a device (playPanelEnabled).
   const panelListsYourMove = !phone && playPanelEnabled();
+  // The panel's All games row opens the setup window on the roster that is
+  // current when it is clicked (applyEngines below swaps it in).
+  let panelEngines = engines;
   if (!phone) {
     lobbyPanel.append(
       panelListsYourMove
-        ? buildPlayPanel(locale, { hydrate: !opts.skipLiveWidgets, yourMove })
+        ? buildPlayPanel(locale, {
+            hydrate: !opts.skipLiveWidgets,
+            yourMove,
+            engines: () => panelEngines,
+          })
         : buildLobbyPanel(locale, { hydrate: !opts.skipLiveWidgets }),
     );
   }
@@ -1076,6 +1101,7 @@ export function buildLandingStage(
   // Swap the play panel in place once the real playable engines arrive (the shell
   // renders first with a built-in fallback).
   const applyEngines = (next: PlayableEngine[]): void => {
+    panelEngines = next;
     const replacement = buildLandingPlayPanel(next, { locale, showLobbyRequests: false });
     playPanel.replaceWith(replacement);
     playPanel = replacement;

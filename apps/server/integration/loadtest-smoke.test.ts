@@ -195,10 +195,10 @@ function isActionable(msg: StateMessage, actedOnMove: number): boolean {
 }
 
 test('POST /api/rooms enforces the PvE official-time-control allowlist', async () => {
-  // PvE now allows all three official TCs (1+1 / 3+2 / 5+5) — the served v2
-  // engine's solvent time budget holds the clock at bullet. The allowlist is
-  // server-side defense-in-depth: a NON-official TC must still be rejected so a
-  // hand-crafted POST can't run the engine at an unvetted pace.
+  // A custom pace is open to casual Fog Chess (#1375, decided 2026-12-12), but a
+  // bot game still has to clear the engine floor (a 5 minute start or more), so
+  // a hand-crafted POST can't run the engine at an unvetted pace. 2+1 is a
+  // legal custom pace below that floor.
   const nonOfficial = await fetch(`${httpBase}/api/rooms`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -208,9 +208,9 @@ test('POST /api/rooms enforces the PvE official-time-control allowlist', async (
       timeControl: { initialMs: 120_000, incrementMs: 1_000 }, // 2+1, not official
     }),
   });
-  assert.equal(nonOfficial.status, 400, 'PvE non-official TC should be rejected');
+  assert.equal(nonOfficial.status, 400, 'PvE custom TC below the engine floor should be rejected');
   const body = (await nonOfficial.json()) as { error?: string };
-  assert.equal(body.error, 'time_control_unsupported');
+  assert.equal(body.error, 'engine_time_control_unsupported');
 
   // 1+1 clears the official allowlist but not the engine pin: the fog engine's
   // per-move floor outruns a 1s increment, so it would lose on time in any long

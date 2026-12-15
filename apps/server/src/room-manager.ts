@@ -1,12 +1,14 @@
 import {
   type Color,
   capturedRoleFor,
+  clockPolicyKindFor,
   clockRemainingMs,
   createClock,
   expireClock,
   freezeClock,
   type GameEvent,
   isGameEndReason,
+  lagCreditForMove,
   type Move,
   nextClockForMove,
   type PieceRole,
@@ -18,6 +20,7 @@ import {
 import { sendEngineAlertNotification } from './engine-alert-email.js';
 import { engineFailureAbort } from './engine-failure-abort.js';
 import { engineVersionDisplayName, loadEngine } from './engine-registry.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   botSeatName,
   firstPartyBotForEngine,
@@ -1136,6 +1139,8 @@ type ClientMoveMessage = {
   from: string;
   to: string;
   promotion?: string;
+  /** The client's smoothed round trip (#1411); unvalidated, see lagCreditForMove. */
+  lagMs?: unknown;
 };
 
 export async function playMove(
@@ -1175,12 +1180,24 @@ export async function playMove(
     requestedMove,
   );
   if (nextState === room.projection.state) return;
+  // Lag compensation (#1411): a human move on a running live clock is credited
+  // its reported round trip, capped. Engine moves are appended elsewhere and
+  // never carry one.
+  const lagCreditMs = lagCreditForMove(
+    room.projection.state.clock,
+    moveColor,
+    now,
+    move.lagMs,
+    clockPolicyKindFor(room.projection.timeControl),
+  );
   const nextClock = nextClockForMove(
     room.projection.state.clock,
     now,
     moveColor,
     room.projection.state.moveNumber,
     nextState.status,
+    undefined,
+    lagCreditMs,
   );
   const captured = capturedRoleFor(room.projection.state, nextState.lastMove ?? requestedMove);
 
@@ -1193,6 +1210,7 @@ export async function playMove(
     color: moveColor,
     move: nextState.lastMove ?? requestedMove,
     ...(captured ? { capturedRole: captured } : {}),
+    ...(lagCreditMs !== undefined ? { lagCreditMs } : {}),
   });
   broadcastEventAppended(ctx, room, fromSeq);
   scheduleRandomEngineMove(ctx, room);
@@ -1419,20 +1437,23 @@ export async function playRandomEngineMoveIfReady(
       timeoutMs: ctx.liveEngineTimeoutMs,
       onFallback(event) {
         fallbackEvent = event;
-        logger.error(
-          {
-            kind: 'live_engine_fallback',
+        reportEngineTrouble({
+          kind: 'live_engine_fallback',
+          variant: 'dark-chess',
+          effect: 'weaker-answer',
+          roomId: room.id,
+          engineId: event.engineId,
+          ply: event.ply,
+          error: event.reason,
+          detail: {
             game_id: room.id,
-            engine_id: event.engineId,
             fallback_engine_id: event.fallbackEngineId,
-            ply: event.ply,
             reason: event.reason,
             timeout_ms: event.timeoutMs,
             duration_ms: event.durationMs,
             diagnostics: event.diagnostics,
           },
-          'live engine fallback',
-        );
+        });
       },
     });
     const computeMs = Date.now() - startedAt;
@@ -1530,6 +1551,7 @@ export function scheduleRandomEngineMove(ctx: RoomManagerContext, room: Room): v
         if (!(err instanceof PersistenceFailure)) {
           const failedAt = Date.now();
           engineCounters.recordMoveFailure();
+          // Not reportEngineTrouble: the forfeit below sends its own email.
           logger.error(
             {
               kind: 'engine_move_failure',
@@ -1550,15 +1572,13 @@ export function scheduleRandomEngineMove(ctx: RoomManagerContext, room: Room): v
             .then(() => broadcastEventAppended(ctx, room, failureSeq))
             .catch((forfeitErr) => {
               if (forfeitErr instanceof PersistenceFailure) return;
-              logger.error(
-                {
-                  kind: 'engine_failure_forfeit_failed',
-                  room_id: room.id,
-                  error: (forfeitErr as Error).message,
-                  at: Date.now(),
-                },
-                'engine failure forfeit failed',
-              );
+              reportEngineTrouble({
+                kind: 'engine_failure_forfeit_failed',
+                variant: 'dark-chess',
+                effect: 'bot-stuck',
+                roomId: room.id,
+                error: engineErrorText(forfeitErr),
+              });
             });
         }
       });

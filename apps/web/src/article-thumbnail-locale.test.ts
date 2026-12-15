@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { abJchessArticle } from './articles/content/ab-jchess.js';
 import { katagoJungleArticle } from './articles/content/katago-jungle.js';
 import { pikafishArticle } from './articles/content/pikafish.js';
@@ -31,6 +32,10 @@ const cardWords = (markup: string) =>
 // A thumbnail thunk is handed the locale of the page the card sits on, and a
 // text card is set wholly in that language (2026-10-03): an English reader saw
 // a hanzi eyebrow on every text card and read it as a bug.
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
+
 describe('text cards are in the page language', () => {
   // The river inscription (楚河 漢界) is board art, drawn on every xiangqi
   // board, one character to a <text>.

@@ -1,5 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ensureLocaleCatalog } from './i18n/catalog.js';
+import * as localeModule from './i18n/locale.js';
 import { brandsBlackAsBlue, seatColorWord, seatInkFamily } from './variant-seat-label.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('seatColorWord for a Blue seat', () => {
+  // Chinese checkers' second seat is 'blue' by name (#1232); the word went
+  // through the title-case fallback, so zh pages read "Blue wins" in English.
+  it('names the blue seat with the localized setup word', async () => {
+    expect(seatColorWord('chinese-checkers', 'blue')).toBe('Blue');
+    await ensureLocaleCatalog('zh-Hans');
+    vi.spyOn(localeModule, 'currentLocale').mockReturnValue('zh-Hans');
+    expect(seatColorWord('chinese-checkers', 'blue')).toBe('蓝方');
+  });
+});
 
 describe('seatColorWord', () => {
   it('brands the Jungle family dark seat "Blue", keeps every other variant literal', () => {

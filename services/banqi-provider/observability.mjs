@@ -4,3 +4,4 @@ export const logger = { warn: () => console.warn('{"kind":"banqi_host_pool_busy"
 export const dispatchAlertEmail = () => {};
 export const logEnginePoolWait = () => {};
 export const recordEnginePoolWait = () => {};
+export const observeBackgroundJobSync = (_name, run) => run();

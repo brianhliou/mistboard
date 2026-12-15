@@ -14,7 +14,9 @@
     "dark-xiangqi",
     "dark-chess",
     "xiangqi-mahjong",
-    "gomoku"
+    "gomoku",
+    "chinese-checkers",
+    "go"
   ],
   "serverFlagByGameSpecId": {
     "xiangqi": "MISTBOARD_XIANGQI_ENABLED",
@@ -30,7 +32,9 @@
     "atomic-xiangqi": "MISTBOARD_ATOMIC_XIANGQI_ENABLED",
     "crazyhouse-xiangqi": "MISTBOARD_CRAZYHOUSE_XIANGQI_ENABLED",
     "xiangqi-mahjong": "MISTBOARD_XIANGQI_MAHJONG_ENABLED",
-    "gomoku": "MISTBOARD_GOMOKU_ENABLED"
+    "gomoku": "MISTBOARD_GOMOKU_ENABLED",
+    "chinese-checkers": "MISTBOARD_CHINESE_CHECKERS_ENABLED",
+    "go": "MISTBOARD_GO_ENABLED"
   },
   "productAdditionalServerFlags": ["MISTBOARD_CORRESPONDENCE_ENABLED"]
 }

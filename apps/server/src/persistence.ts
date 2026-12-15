@@ -17,6 +17,7 @@ export {
   DM_POLICIES,
   findUserByEmail,
   findUserByHandle,
+  findUserByHandleOrReservation,
   isAccountLocale,
   isClockTenthsPreference,
   isDmPolicy,
@@ -128,6 +129,7 @@ export {
   hideChatLine,
   listChatLines,
   listChatReports,
+  listTranslatableChatLineIds,
   pruneChatLines,
   resolveChatReport,
 } from './persistence-chat.js';
@@ -318,6 +320,7 @@ export {
   loadRoom,
   loadRoomEvents,
   loadRoomsEvents,
+  loadRoomsFirstMoves,
   persistAccountRoom,
   recordGameDebugArtifact,
   recordGameStart,
@@ -471,6 +474,8 @@ export {
   solvedChapterIds,
   solvedCountsByStudy,
 } from './persistence-practice.js';
+export type { ProfileActivity } from './persistence-profile-activity.js';
+export { getUserProfileActivity } from './persistence-profile-activity.js';
 export type {
   ProfileBucketRating,
   ProfileGameFilters,
@@ -488,6 +493,7 @@ export {
   getUserProfileByHandle,
   getUserPuzzleRatingHistory,
   getUserRatingHistory,
+  isProfileGameOpponentKind,
   isProfileGameResultFilter,
   listRecentFinishedCorrespondenceGames,
   listRecentOpponents,

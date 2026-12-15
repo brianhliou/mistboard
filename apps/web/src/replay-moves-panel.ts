@@ -1,10 +1,9 @@
 import './game-shell.css';
+import type { Color, GameEvent } from '@mistboard/game';
 import {
   algebraicMoveLabels as buildAlgebraicMoveLabels,
-  type Color,
   coordinateMoveLabel,
-  type GameEvent,
-} from '@mistboard/game';
+} from '@mistboard/game/notation';
 import { t } from './i18n/catalog.js';
 import {
   REPLAY_ICON_FIRST,

@@ -19,6 +19,7 @@
 
 import '../seat-disc-ink.css';
 import './seat-labels.css';
+import { openAddToStudyDialog } from './add-to-study-dialog.js';
 import type { AnalysisJobPollOptions, AnalysisJobStatus } from './analysis-job-poll.js';
 import { analysisJobFailure, analysisJobLabel } from './analysis-job-status.js';
 import './analysis-job-status.css';
@@ -28,6 +29,7 @@ import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
 import { pieceAnimationDurationMs } from '../board-anim.js';
 import { glideChangedPieces, snapshotPieceSlots } from '../board-diff-glide.js';
 import { t } from '../i18n/catalog.js';
+import { localizedHref } from '../i18n/locale.js';
 import { isPlainLinkClick, openInlineSignIn } from '../inline-sign-in.js';
 import { type ProfileTarget, playerNameEl } from '../profile-link.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
@@ -80,8 +82,9 @@ import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engi
 import {
   createEnginePanel,
   type EnginePanelEval,
-  type EnginePanelOptions,
+  type EnginePvLine,
   type EnginePvPlayable,
+  type EnginePvPosition,
   type EngineThreat,
   formatScore,
 } from './engine/engine-panel.js';
@@ -92,6 +95,7 @@ import {
   localEvalKey,
   sharedLocalEvalStore,
 } from './engine/local-eval-store.js';
+import { pvMoveListLabels } from './engine/pv-move-list-labels.js';
 import {
   formatRuleEvalShort,
   formatRuleEvalTitle,
@@ -139,13 +143,22 @@ import {
   installReviewKeyboard,
   type ReviewSurface,
 } from './review-layout.js';
-import { type ReviewSeatColors, reviewColorForSeat } from './review-seat-colors.js';
+import {
+  type ReviewSeat,
+  type ReviewSeatColors,
+  reviewColorForSeat,
+} from './review-seat-colors.js';
 import type { ReviewSettingsSection } from './review-settings-dialog.js';
 import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-strip-ink.js';
-import { createStudyFromTree, studyExportMessage } from './study-export.js';
+import {
+  addGameToStudy,
+  addTreeToStudy,
+  createStudyFromGame,
+  createStudyFromTree,
+} from './study-export.js';
 import { createStudyMoveNote } from './study-move-note.js';
 import { deserializeTree, type SerializedTree, serializeTree } from './tree-serialize.js';
-import { underboardPanel } from './underboard-tabs.js';
+import { actionRow, underboardPanel } from './underboard-tabs.js';
 
 /** Widths where a study's move list is the one-row phone strip (study.css). */
 const STUDY_PHONE_QUERY = '(max-width: 600px)';
@@ -243,11 +256,14 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   /** Public Jieqi rule for this position. Legacy games must select `legacy`
    *  explicitly; omitting the hook uses the engine's standalone-analysis default. */
   jieqiRule?(truth: Truth): CevalRequest['jieqiRule'];
-  /** Prettify a PV move (engine UCI) for the engine panel. */
+  /** Spell a PV move (engine UCI) for the engine panel where the move list's
+   *  own labels cannot: past a move the rules cannot replay, and on every move
+   *  of a hidden-piece variant (one with `pvStopsAfter`), whose lines are
+   *  guesses at pieces the board has not turned up. Every other line is
+   *  spelled by the tree adapter's moveLabel, so it reads in the move list's
+   *  notation (pvMoveListLabels); there is deliberately no per-variant
+   *  override for it. */
   formatPvMove(uci: string): string;
-  /** Format a whole PV from the analysed position in the reader's notation,
-   *  numbered from that position's ply (#1278). Omit to format per move. */
-  formatPvLine?: EnginePanelOptions['formatPvLine'];
   /** Decode the engine's UCI dialect into the board/tree move dialect. Omit when
    *  the tree adapter's fromUci already consumes the same coordinates. Hidden
    *  variants use this for their 0-indexed engine ranks. */
@@ -367,6 +383,9 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   /** How this variant writes a whole-game eval (move list, chart readout, phone
    *  readout). Omitted = the signed shared format, "+1.2" / "#5". */
   formatEval?(cp: number | null, mate: number | null): string;
+  /** The assessment glyph (=, ⩲, ±, +−) closing a grafted engine line, from
+   *  the whole-game eval before the move. Omitted = the chess bands. */
+  advantageSymbol?(cp: number | null, mate: number | null): string;
   /** Format a whole-game-analysis best move (server `evals[].best`, in the ANALYSIS
    *  engine's UCI dialect) for the "… was best" advice line. Omit to use the default
    *  xiangqi/FSF formatter (correct for xiangqi/fortress/jungle, whose display coords
@@ -461,6 +480,18 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  is the ink of that player's opponent (the pieces the player took). The
    *  root view is the baseline for open variants without a capture ledger. */
   seatCaptures?(host: HTMLElement, view: View, rootView: View, owner: string): void;
+  /** Fill the "still face-down" panel under the board, for the variants dealt
+   *  face-down (`TreeReviewConfig.hiddenPoolPanel`). Both views are the masked
+   *  ones the board draws, so the panel cannot say more than the board does. */
+  hiddenPool?(host: HTMLElement, view: View, rootView: View): void;
+  /** Flip variants only: the ink the first-mover seat plays in this view, null
+   *  before the opening flip. Read when a surface sets `seatInkBindsOnFlip` with no
+   *  `seatColors`: a study's lines can open with different flips, so the ink belongs
+   *  to the position on the board and not to the page. */
+  firstSeatInk?(view: View): ReviewSeat | null;
+  /** The word for a seat's ink where the variant brands it (Jungle's second ink is
+   *  Blue). Null or absent takes the ink's own word. */
+  seatInkLabel?(ink: string): string | null;
   /** Optional right-rail material rows (lichess mat-top / mat-bot). The factory
    *  receives the two host rows and returns a per-render updater called with the
    *  displayed node's truth, the tree root's truth (the diff baseline — a
@@ -523,6 +554,15 @@ export type DecisionSource = {
    *  viewers set false and get the base (reveals-ungraded) summary instead of a doomed 401. */
   canRun: boolean;
   run(options?: AnalysisJobPollOptions): Promise<DecisionOverlay>;
+};
+
+/** One player's bar on a broadcast board. The elements are moved into the bar
+ *  on every paint rather than rebuilt, so the photo never reloads. */
+export type SeatCard = {
+  name: string;
+  portrait: HTMLElement;
+  title: HTMLElement | null;
+  rating: HTMLElement | null;
 };
 
 export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
@@ -669,13 +709,21 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
    * the seats -- a study chapter -- asks for these.
    */
   seatLabels?: boolean;
+  /** Broadcast boards only (#1374): the bars carry the player's photo, title
+   *  and rating, keyed like `players`, and stand taller to fit them.
+   *  Unset, the bars are the plain strips every other surface has. */
+  seatCards?: { red: SeatCard; black: SeatCard };
   /** Visual ink bound to the first/second analysis seats. Flip variants set this
    *  after the opening reveal; analysis ownership remains keyed by seat. */
   seatColors?: ReviewSeatColors;
   /** True for variants whose seats are move-order slots until an opening flip binds
    *  their ink (Banqi, Flip Jungle). With no `seatColors` yet, the seat strips render
-   *  a neutral disc rather than naming a colour nobody owns. */
+   *  a neutral disc rather than naming a colour nobody owns, until the view itself
+   *  names the first seat's ink (`TreePresentation.firstSeatInk`). */
   seatInkBindsOnFlip?: boolean;
+  /** Show which pieces are still face-down, right under the board. Study chapters
+   *  only; drawn by the variants that define `TreePresentation.hiddenPool`. */
+  hiddenPoolPanel?: boolean;
   /** Show the "Crosstable" underboard tab. */
   showCrosstable?: boolean;
   /** Lazy head-to-head body for the Crosstable tab (review/crosstable.ts). */
@@ -749,11 +797,19 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
      *  absent, not disabled. `onShuffle` re-mounts the board on a new deal. */
     shuffleDeal?: { offered(rootTruth: Truth): boolean; onShuffle(): void; hint?: string };
   };
-  /** Enable the control-bar menu's "Study" action: create a study seeded with the
-   *  current tree. Absent = the item is omitted (the study page itself omits it —
-   *  you are already in a study). `label` names the row where "Study" alone
-   *  would not say what it does (a game review: "New study from this game"). */
-  studyExport?: { variant: StudyVariantId; name: string; label?: string };
+  /** Enable "Add to study" in the control-bar menu and the Share & export tab:
+   *  the current tree as a new study, or as a chapter of one the reader has. Absent = the item is omitted (the study page itself omits it —
+   *  you are already in a study).
+   *  `fromGame` names a finished hidden-deal game: the server builds the
+   *  chapter from the stored deal and moves (#1363), since this board holds
+   *  only what the players saw. */
+  studyExport?: {
+    variant: StudyVariantId;
+    name: string;
+    fromGame?: { gameId: string };
+    /** Chapter tags saved with a tree (StudyExportRequest.tags). */
+    tags?: Record<string, string>;
+  };
   /** Persist the board's CURRENT facing as the chapter's default, for an owner.
    *  Sits under Flip board in the same menu because that is where an author
    *  looks when they think about orientation, and the pair reads as what it is:
@@ -986,8 +1042,25 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // The strips are laid out by ORIENTATION, so flipping the board moves the
   // names with it: the side at the bottom is always the one facing the reader.
   const seatNames = config.seatLabels ? (config.players ?? {}) : undefined;
+  // The caller's binding wins (a finished game has one opening flip). Otherwise
+  // the displayed position says which ink its first seat plays.
+  const seatColorsIn = (view: View | null): ReviewSeatColors | undefined => {
+    if (config.seatColors || !config.seatInkBindsOnFlip || !view) return config.seatColors;
+    const first = presentation.firstSeatInk?.(view);
+    if (!first) return undefined;
+    return { red: first, black: first === 'red' ? 'black' : 'red' };
+  };
   const topSeat = seatNames ? document.createElement('div') : null;
   const bottomSeat = seatNames ? document.createElement('div') : null;
+  const hiddenPoolEl =
+    config.hiddenPoolPanel && presentation.hiddenPool ? document.createElement('div') : null;
+  if (hiddenPoolEl) hiddenPoolEl.className = 'hidden-pool review-hidden-pool';
+  function paintHiddenPool(view: View | null): void {
+    if (!hiddenPoolEl) return;
+    const rootView = adapter.project(tree.root.truth).find((pv) => pv.key === currentPov)?.view;
+    if (view && rootView) presentation.hiddenPool?.(hiddenPoolEl, view, rootView);
+    else hiddenPoolEl.replaceChildren();
+  }
   function paintSeats(view: View | null = viewForKey(currentPov)): void {
     if (!topSeat || !bottomSeat || !seatNames) return;
     const rootView = presentation.seatCaptures
@@ -1010,16 +1083,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // advantage chart and the move-time bars all use, so the strips can no longer
     // contradict them.
     const { top: topSeat_, bottom: bottomSeat_ } = seatStripInks(presentation.perspective, flipped);
+    const seatColors = seatColorsIn(view);
     const toInk = (seat: Color): string =>
       seatStripDisplayInk(
         // seatColors names analysis slots, whereas perspective gives the board
         // side. On a Black-first board, physical Black is the FIRST slot.
-        config.seatColors
-          ? seat === presentation.perspective(false)
-            ? 'red'
-            : 'black'
-          : String(seat),
-        config.seatColors,
+        seatColors ? (seat === presentation.perspective(false) ? 'red' : 'black') : String(seat),
+        seatColors,
         config.seatInkBindsOnFlip ?? false,
       );
     const topInk = toInk(topSeat_);
@@ -1030,10 +1100,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const details = config.seatDetails;
     const nearDetail = bottomIsRed ? details?.red : details?.black;
     const farDetail = bottomIsRed ? details?.black : details?.red;
+    const cards = config.seatCards;
+    const nearCard = bottomIsRed ? cards?.red : cards?.black;
+    const farCard = bottomIsRed ? cards?.black : cards?.red;
     // A nameless seat falls back to a word. Before the flip binds, no colour word
     // is true, so it falls back to the move order instead of picking a side.
     const inkWord = (ink: string, isFirstMover: boolean): string => {
       if (ink === UNBOUND_SEAT_INK) return isFirstMover ? t('setup.first') : t('setup.second');
+      const branded = presentation.seatInkLabel?.(ink);
+      if (branded) return branded;
       if (ink === 'red') return t('setup.red');
       if (ink === 'black') return t('setup.black');
       if (ink === 'white') return t('setup.white');
@@ -1052,23 +1127,41 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       isFirstMover: boolean,
       slot: 'top' | 'bottom',
       detail: string | undefined,
+      card: SeatCard | undefined,
     ): void => {
       el.className = `review-seat review-seat--${slot} review-seat--${ink}`;
       el.replaceChildren();
       const disc = seatDiscEl(ink === UNBOUND_SEAT_INK ? null : ink, 'review-seat__disc');
       // A seat with no name falls back to its ink word, which names nobody, so
       // the link is bound to the resolved name rather than the slot.
-      const shown = displayName(name);
+      const shown = card?.name ?? displayName(name);
       const label = shown
         ? playerNameEl(shown, profile ?? null, 'review-seat__name')
         : playerNameEl(inkWord(ink, isFirstMover), null, 'review-seat__name');
-      el.append(disc, label);
-      // The team sits with the name it qualifies; the captures follow it.
-      if (shown && detail) {
-        const muted = document.createElement('span');
+      const muted = shown && detail ? document.createElement('span') : null;
+      if (muted) {
         muted.className = 'review-seat__detail';
-        muted.textContent = detail;
-        el.append(muted);
+        muted.textContent = detail ?? '';
+      }
+      if (card) {
+        // Two lines: the name has the first to itself, so a long team or a full
+        // row of captures never pushes it out.
+        const lines = document.createElement('div');
+        lines.className = 'review-seat__lines';
+        const first = document.createElement('div');
+        first.className = 'review-seat__line';
+        first.append(disc, ...(card.title ? [card.title] : []), label);
+        lines.append(first);
+        if (card.rating || muted) {
+          const second = document.createElement('div');
+          second.className = 'review-seat__line review-seat__line--sub';
+          second.append(...[card.rating, muted].filter((part) => part !== null));
+          lines.append(second);
+        }
+        el.append(card.portrait, lines);
+      } else {
+        // The team sits with the name it qualifies; the captures follow it.
+        el.append(disc, label, ...(muted ? [muted] : []));
       }
       if (presentation.seatCaptures) {
         const material = document.createElement('div');
@@ -1086,14 +1179,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     };
     // The first-mover SEAT is the one `perspective(false)` names, whatever ink it
     // ended up with; it is the bottom strip exactly when the board is unflipped.
-    paint(topSeat, far, farProfile, topInk, !bottomIsRed, 'top', farDetail);
-    paint(bottomSeat, near, nearProfile, bottomInk, bottomIsRed, 'bottom', nearDetail);
+    paint(topSeat, far, farProfile, topInk, !bottomIsRed, 'top', farDetail, farCard);
+    paint(bottomSeat, near, nearProfile, bottomInk, bottomIsRed, 'bottom', nearDetail, nearCard);
   }
   if (topSeat && bottomSeat) {
     // Absolute rows keep the board's measured geometry independent of material;
     // reserved margins keep names, clocks and captures clear of adjacent UI.
     wrap.classList.add('review-board-wrap--seated');
     if (presentation.seatCaptures) wrap.classList.add('review-board-wrap--captures');
+    if (config.seatCards) wrap.classList.add('review-board-wrap--cards');
     paintSeats();
     wrap.append(boardEl, topSeat, bottomSeat);
   } else {
@@ -1460,7 +1554,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? createEnginePanel({
           variant: presentation.engine.panelVariant,
           formatPvMove: presentation.engine.formatPvMove,
-          formatPvLine: presentation.engine.formatPvLine,
+          formatPvLine: presentation.engine.pvStopsAfter ? undefined : formatPvLineAsMoveList,
           relabelEvent: presentation.labelsEvent,
           evalBar,
           onLines: (lines, meta) => {
@@ -1526,6 +1620,30 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? engine.moveFromEngineUci(uci, truth)
       : adapter.fromUci(uci, truth);
   };
+  // The panel's lines in the move list's notation: each move spelled by the
+  // adapter's moveLabel from the position on screen, so a notation change
+  // (labelsEvent) reaches the lines exactly as it reaches the move list.
+  // Null, so the panel spells per move, when the lines are not the position
+  // on screen's (a seat's view, or a stale ply).
+  function formatPvLineAsMoveList(
+    pvUci: readonly string[],
+    position: EnginePvPosition,
+  ): EnginePvLine | null {
+    if (currentPov !== truthKey) return null;
+    const node = currentNode();
+    const startPly = shownPly(node);
+    if (position.ply !== undefined && position.ply !== startPly) return null;
+    return {
+      startPly,
+      moves: pvMoveListLabels(pvUci, node.truth, {
+        decode: decodeEngineMove,
+        isLegal: (truth, move) => adapter.isLegal(truth, move),
+        applyMove: (truth, move) => adapter.applyMove(truth, move),
+        moveLabel: (move, parent) => adapter.moveLabel(move, parent),
+        fallback: (uci) => presentation.engine?.formatPvMove(uci) ?? uci,
+      }),
+    };
+  }
   const playablePv = (pvUci: readonly string[]): { playable: EnginePvPlayable; moves: Move[] } => {
     const moves: Move[] = [];
     const none = { playable: { length: 0, stopsAtReveal: false }, moves };
@@ -1813,7 +1931,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       }
       // The verdict rides the last move of the line, book-style.
       if (grafted) {
-        compAssessmentByKey.set(pathKey(path), advantageSymbol(before.cp, before.mate));
+        compAssessmentByKey.set(
+          pathKey(path),
+          (presentation.advantageSymbol ?? advantageSymbol)(before.cp, before.mate),
+        );
       }
     }
     if (injected) moveTree.rebuild();
@@ -1887,9 +2008,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   const analysisItemsFrom = menuItems.length;
   if (config.studyExport) {
     menuItems.push({
-      label: config.studyExport.label ?? t('review.menuStudy'),
+      label: t('review.addToStudy'),
       icon: REVIEW_MENU_ICONS.study,
-      onClick: () => saveAsStudy(),
+      onClick: addToStudy,
     });
   }
   if (config.allowClearMoves) {
@@ -2144,30 +2265,30 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     notifyChange();
   }
 
-  // One-click "save this line as a study". The study is created private and we
-  // navigate to it; naming/visibility live on the study page.
-  let studyPending = false;
-  function saveAsStudy(): void {
+  // "Add to study": a new private study, or the next chapter of one the reader
+  // has. Naming and visibility live on the study page.
+  function addToStudy(): void {
     const target = config.studyExport;
-    if (!target || studyPending) return;
-    studyPending = true;
-    void createStudyFromTree({
+    if (!target) return;
+    openAddToStudyDialog({
       variant: target.variant,
-      name: target.name,
-      tree: serializeCurrentTree(),
-    })
-      .then((result) => {
-        if (result.ok) {
-          window.location.href = `/study/${result.id}`;
-          return;
+      save: (studyId) => {
+        if (target.fromGame) {
+          const request = { gameId: target.fromGame.gameId, name: target.name };
+          return studyId ? addGameToStudy(studyId, request) : createStudyFromGame(request);
         }
-        studyPending = false;
-        window.alert(studyExportMessage(result.reason));
-      })
-      .catch(() => {
-        studyPending = false;
-        window.alert(studyExportMessage('failed'));
-      });
+        const request = {
+          variant: target.variant,
+          name: target.name,
+          tree: serializeCurrentTree(),
+          ...(target.tags ? { tags: target.tags } : {}),
+        };
+        return studyId ? addTreeToStudy(studyId, request) : createStudyFromTree(request);
+      },
+      open: ({ id, chapterId }) => {
+        window.location.href = localizedHref(`/study/${id}${chapterId ? `/${chapterId}` : ''}`);
+      },
+    });
   }
 
   // ── Whole-game analysis (mainline) → underboard chart + summary + glyphs ──
@@ -2468,6 +2589,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           },
         })
       : null;
+  // Readers look for the study action beside the other ways to take the game away, not only in the menu.
+  const shareExtra = config.studyExport
+    ? [
+        actionRow(t('review.menuStudy'), t('review.addToStudy'), addToStudy),
+        ...(config.shareExtra ?? []),
+      ]
+    : config.shareExtra;
   // The panel reports the tab it opens on too; only later switches are the
   // reader's choice.
   let underboardMounted = false;
@@ -2490,7 +2618,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     shareMovesInput,
     gameUrl: typeof window !== 'undefined' ? window.location.href : '',
     ...(config.urlPly ? { shareUrlInput } : {}),
-    shareExtra: config.shareExtra,
+    shareExtra,
   });
   underboardMounted = true;
 
@@ -2545,6 +2673,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     boardAspect: resolveBoardAspect(presentation.boardAspect),
     boardCols: presentation.boardCols,
     boardMaxPx: presentation.boardMaxPx,
+    boardNote: hiddenPoolEl ?? undefined,
     underboard: composeUnderboard(
       studyNote ? undefined : commentPanelEl,
       // A played game always has Share & export (and usually Move times), so the
@@ -2685,7 +2814,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         })
       : null;
   if (forkPicker) {
-    scaffold.stage.el.after(forkPicker.el);
+    // Below the face-down panel, so a fork never pushes the panel off the board.
+    (hiddenPoolEl ?? scaffold.stage.el).after(forkPicker.el);
     mountAbort.signal.addEventListener('abort', () => forkPicker.el.remove(), { once: true });
   }
 
@@ -2884,6 +3014,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     evalBar?.setFlipped(flipped);
     materialUpdate?.(node.truth, tree.root.truth, flipped);
     paintSeats(view);
+    paintHiddenPool(view);
 
     // Order matters: setPosition fires onLines(null) synchronously when the
     // engine is on (stale-arrow clear); the explicit paintOverlays below then
@@ -2930,7 +3061,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             : inkWord(
                 seatStripDisplayInk(
                   String(seat),
-                  config.seatInkBindsOnFlip ? config.seatColors : undefined,
+                  config.seatInkBindsOnFlip ? seatColorsIn(view) : undefined,
                   config.seatInkBindsOnFlip ?? false,
                 ),
               ),

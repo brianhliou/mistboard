@@ -2,18 +2,28 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   applyStandardXiangqiMove,
   createInitialXiangqiState,
+  standardXiangqiPositionKey,
   type XiangqiMove,
+  type XiangqiSquare,
 } from '@mistboard/game';
 import {
   positionPacketFixture,
   positionReceiptFixture,
 } from './fixtures/xiangqi-position-packet.js';
-import { getPool } from './persistence-db.js';
+import { getPool, withTransaction } from './persistence-db.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 import { getPuzzleStore, resetPuzzleStoreForTests } from './puzzle-store.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/puzzles.js';
-import { xiangqiPositionPuzzleHash } from './xiangqi-puzzle-position-packet.js';
+import {
+  XIANGQI_POSITION_PACKET_V2_ENGINE,
+  XIANGQI_POSITION_PACKET_V2_PROFILE,
+  XIANGQI_POSITION_PACKET_V2_VERSION,
+  type XiangqiPositionPacketV1,
+  type XiangqiPositionPacketV2,
+  type XiangqiPositionPublicationItem,
+  xiangqiPositionPuzzleHash,
+} from './xiangqi-puzzle-position-packet.js';
 import {
   planXiangqiPositionPublication,
   publishXiangqiPositionPacket,
@@ -44,6 +54,78 @@ async function detail(id: string) {
     url,
   );
   return { status, body };
+}
+
+/** The advantage fixture repeated with one extra black soldier, so each item is a distinct position. */
+function multiPositionPacket(points: XiangqiSquare[]): XiangqiPositionPacketV1 {
+  const packet = positionPacketFixture(true);
+  const base = packet.items[0]!;
+  packet.items = points.map((point, i) => {
+    const p = structuredClone(base.puzzle);
+    p.id = `position-advantage-fixture-${i + 1}`;
+    p.initial.id = p.id;
+    p.initial.board[point] = { color: 'black', role: 'soldier' };
+    return {
+      puzzle: p,
+      verify: positionReceiptFixture(p),
+      audit: positionReceiptFixture(p),
+      review: { puzzleHash: xiangqiPositionPuzzleHash(p), note: 'Reviewed fixture' },
+    };
+  });
+  return packet;
+}
+
+/** The pre-#1400 publication path, kept verbatim: two single-row INSERTs per item. */
+async function publishPerRowReference(packet: XiangqiPositionPacketV1, operatorNote: string) {
+  return withTransaction(async (db) => {
+    const plan = await planXiangqiPositionPublication(db, packet);
+    let seq = plan.nextSequence;
+    for (const item of plan.items) {
+      const p = item.puzzle;
+      await db.query(
+        `INSERT INTO puzzles (id, variant, title, seq, goal_type, themes, solution_plies, data, source_kind, mined_at, position_only)
+         VALUES ($1, 'xiangqi', $2, $3, $4, $5, $6, $7::json, 'mined', now(), true)`,
+        [p.id, p.title, seq++, p.goal.type, p.themes, p.solution.length, JSON.stringify(p)],
+      );
+      const receipt = {
+        version: packet.version,
+        source: packet.source,
+        engine: packet.engine,
+        admissionProfile: packet.admissionProfile,
+        verificationProfile: packet.verificationProfile,
+        verify: (item as XiangqiPositionPublicationItem).verify,
+        audit: (item as XiangqiPositionPublicationItem).audit,
+        review: item.review,
+      };
+      await db.query(
+        `INSERT INTO xiangqi_position_publications
+         (puzzle_id, packet_sha256, puzzle_sha256, position_key, receipt, operator_note)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+        [
+          p.id,
+          plan.packetSha256,
+          xiangqiPositionPuzzleHash(p),
+          standardXiangqiPositionKey(p.initial),
+          JSON.stringify(receipt),
+          operatorNote.trim(),
+        ],
+      );
+    }
+  });
+}
+
+/** Every column of the published rows except the insertion timestamps. */
+async function publishedRows() {
+  const db = getPool();
+  const puzzles = await db.query(
+    `SELECT to_jsonb(p) - ARRAY['mined_at', 'created_at'] AS row, data::text AS data_text
+     FROM puzzles p WHERE source_kind = 'mined' ORDER BY seq, id`,
+  );
+  const receipts = await db.query(
+    `SELECT to_jsonb(r) - 'published_at' AS row, receipt::text AS receipt_text
+     FROM xiangqi_position_publications r ORDER BY puzzle_id`,
+  );
+  return { puzzles: puzzles.rows, receipts: receipts.rows };
 }
 
 definePersistenceTests('position-only puzzle publication', () => {
@@ -151,7 +233,9 @@ definePersistenceTests('position-only puzzle publication', () => {
     const response = await detail(p.id);
     assert.equal(response.status, 200);
     assert.deepEqual(JSON.parse(response.body).puzzle.setupMove, plan.entries[0]!.after.setupMove);
-    assert.doesNotMatch(response.body, /"(?:sourceGame|history|moveLog|solution)":/);
+    assert.doesNotMatch(response.body, /"(?:sourceGame|history|moveLog)":/);
+    // The detail route carries the solution line for grading at the click (#1401).
+    assert.deepEqual(JSON.parse(response.body).puzzle.solution, moves.slice(2));
     assert.equal(response.body.includes(JSON.stringify(moves[0])), false);
     for (const changed of [
       p,
@@ -205,7 +289,8 @@ definePersistenceTests('position-only puzzle publication', () => {
     const puzzle = JSON.parse(response.body).puzzle;
     assert.equal(puzzle.credit.red, 'Red Player');
     assert.equal(puzzle.credit.url, packet.items[0]!.puzzle.credit!.url);
-    assert.equal(puzzle.solution, undefined);
+    // The detail route carries the solution line for grading at the click (#1401).
+    assert.deepEqual(puzzle.solution, packet.items[0]!.puzzle.solution);
   });
 
   test('wrong hash or count rolls back without inserting a puzzle or receipt', async () => {
@@ -353,6 +438,117 @@ definePersistenceTests('position-only puzzle publication', () => {
     assert.deepEqual(
       (await db.query('SELECT data FROM puzzles WHERE id=$1', [p.id])).rows[0].data,
       p,
+    );
+  });
+
+  test('v2 position packet publishes with credit year, setupMove, v2 receipt and zero leaked history', async (t) => {
+    resetPuzzleStoreForTests();
+    t.after(resetPuzzleStoreForTests);
+    await getPuzzleStore();
+    const base = positionPacketFixture(true).items[0]!.puzzle;
+    const p = structuredClone(base);
+    p.id = 'xq-mined-dpxq-v2-persistence-1';
+    p.initial.id = p.id;
+    p.initial.lastMove = { from: 'g6', to: 'g5' };
+    p.setupMove = { from: 'g6', to: 'g5', captured: null };
+    p.credit = { ...p.credit!, year: 2024 };
+    const puzzleHash = xiangqiPositionPuzzleHash(p);
+    const packet: XiangqiPositionPacketV2 = {
+      version: XIANGQI_POSITION_PACKET_V2_VERSION,
+      source: 'dpxq',
+      profile: { ...XIANGQI_POSITION_PACKET_V2_PROFILE },
+      engine: { ...XIANGQI_POSITION_PACKET_V2_ENGINE },
+      items: [
+        {
+          puzzle: p,
+          verdict: {
+            puzzleHash,
+            runId: 'full-v5-r1-3-1206',
+            evals: 8,
+            verifyBestCp: 520,
+            verifySecondCp: -40,
+            solutionPlies: p.solution.length,
+            proofs: [],
+          },
+          review: { puzzleHash, note: 'Stratified v5 sample reviewed 2026-12-06' },
+        },
+      ],
+    };
+    const db = getPool();
+    const plan = await planXiangqiPositionPublication(db, packet);
+    assert.equal(plan.total, 1);
+    assert.equal(plan.items.length, 1);
+    const applied = await publishXiangqiPositionPacket({
+      packet,
+      expectedTotal: 1,
+      expectedPacketSha256: plan.packetSha256,
+      operatorNote: 'Publish v2 fixture',
+    });
+    assert.equal(applied.publishedNow, 1);
+    assert.equal(applied.alreadyPublished, 0);
+    const rePlan = await planXiangqiPositionPublication(db, packet);
+    assert.equal(rePlan.alreadyPublished, 1);
+    assert.equal(rePlan.items.length, 0);
+    const receiptRow = await db.query<{ receipt: { version: string; verdict: { runId: string } } }>(
+      'SELECT receipt FROM xiangqi_position_publications WHERE puzzle_id=$1',
+      [p.id],
+    );
+    assert.equal(receiptRow.rows[0]?.receipt.version, XIANGQI_POSITION_PACKET_V2_VERSION);
+    assert.equal(receiptRow.rows[0]?.receipt.verdict.runId, 'full-v5-r1-3-1206');
+    resetPuzzleStoreForTests();
+    const res = await detail(p.id);
+    assert.equal(res.status, 200);
+    assert.ok(res.body.includes('"year":2024'));
+    for (const forbidden of ['sourceGame', 'moveLog', 'showcaseSourceGameId']) {
+      assert.ok(!res.body.includes(forbidden), `response leaked ${forbidden}`);
+    }
+  });
+
+  test('batched inserts write the per-row rows across a batch boundary, and a re-run inserts nothing', async () => {
+    resetPuzzleStoreForTests();
+    await getPuzzleStore();
+    const db = getPool();
+    // Batch size 2 with 3 items: one full batch and one batch of one (batch size + 1).
+    const packet = multiPositionPacket(['a7', 'c7', 'i7']);
+    const plan = await planXiangqiPositionPublication(db, packet);
+    assert.equal(plan.items.length, 3);
+    await publishPerRowReference(packet, ' Reviewed fixture ');
+    const reference = await publishedRows();
+    assert.equal(reference.puzzles.length, 3);
+    assert.equal(reference.receipts.length, 3);
+    await db.query('DELETE FROM xiangqi_position_publications');
+    await db.query(`DELETE FROM puzzles WHERE source_kind = 'mined'`);
+
+    const input = {
+      packet,
+      expectedTotal: 3,
+      expectedPacketSha256: plan.packetSha256,
+      operatorNote: ' Reviewed fixture ',
+      batchSize: 2,
+    };
+    assert.deepEqual(await publishXiangqiPositionPacket(input), {
+      packetSha256: plan.packetSha256,
+      total: 3,
+      publishedNow: 3,
+      alreadyPublished: 0,
+    });
+    const batched = await publishedRows();
+    assert.deepEqual(batched, reference);
+    assert.deepEqual(
+      batched.puzzles.map((r) => [r.row.id, r.row.seq]),
+      packet.items.map((item, i) => [item.puzzle.id, plan.nextSequence + i]),
+    );
+
+    assert.deepEqual(await publishXiangqiPositionPacket(input), {
+      packetSha256: plan.packetSha256,
+      total: 3,
+      publishedNow: 0,
+      alreadyPublished: 3,
+    });
+    assert.deepEqual(await publishedRows(), reference);
+    await assert.rejects(
+      publishXiangqiPositionPacket({ ...input, batchSize: 0 }),
+      /batch size must be a positive integer/,
     );
   });
 });

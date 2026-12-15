@@ -108,6 +108,9 @@ export type MarkGrade = {
   judgment: Exclude<MoveJudgment, null>;
   /** Win-chance points lost, rounded; absent when the analysis cannot say. */
   loss?: number;
+  /** Go: points of score lead lost, to the tenth below, so the shown number never
+   *  reaches a grade the move did not earn. Replaces `loss`. */
+  scoreLoss?: number;
   /** The better move, board notation; absent when none may be quoted. */
   best?: string;
 };
@@ -174,7 +177,11 @@ export function analysisMarks(input: AnalysisMarksInput): Map<number, AnalysisMa
         ? {
             grade: {
               judgment: move.judgment,
-              ...(move.winLoss === undefined ? {} : { loss: Math.round(move.winLoss) }),
+              ...(move.pointsLost !== undefined
+                ? { scoreLoss: Math.floor(move.pointsLost * 10) / 10 }
+                : move.winLoss === undefined
+                  ? {}
+                  : { loss: Math.round(move.winLoss) }),
               ...(bestText ? { best: bestText } : {}),
             },
           }
