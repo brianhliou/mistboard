@@ -3,6 +3,8 @@ import type { ServerResponse } from 'node:http';
 import test from 'node:test';
 import { DARK_XIANGQI_SPEC_ID, type RoomTimeControl } from '@mistboard/game';
 import type { DarkXiangqiRuntimeRoom } from './dark-xiangqi-runtime.js';
+import { InternalEngineClientError } from './internal-engine-client.js';
+import { logger } from './obs.js';
 import {
   type DarkXiangqiCreateContext,
   darkXiangqiPveHumanColor,
@@ -212,7 +214,7 @@ test('Dark Xiangqi PvE route returns 503 when no engine seat is available', asyn
 
 // 2026-10-01 21:11 PT: a draining server answered four Fog Xiangqi bot starts
 // with 503 after each had reserved a seat, so the worker's four seats sat
-// leaked for 30 minutes and the next Fog Chess bot game got engine_busy.
+// leaked until the seat TTL and the next Fog Chess bot game got engine_busy.
 test('Dark Xiangqi PvE route takes no engine seat while the server drains', async () => {
   const before = process.env[darkXiangqiFlag];
   process.env[darkXiangqiFlag] = 'true';
@@ -381,10 +383,11 @@ test('Dark Xiangqi room route accepts valid PvP time controls', async () => {
   }
 });
 
-// Custom time (#1375), decided 2026-12-12: a casual Fog Xiangqi game takes any
-// pace in the room clock range, and a bot game any custom pace at or above the
-// engine floor of 5 minutes and 5 s a move (#283).
-test('Dark Xiangqi room route takes a custom pace, a bot game only at or above 5+5 (#1375)', async () => {
+// Custom time (#1375): a casual Fog Xiangqi friend game takes any pace in the
+// room clock range. A bot game takes only 5+5 and 10+5 (#1431, decided
+// 2026-12-14): the bot holds an engine seat for the whole game, so a custom
+// pace, 15+10 or Classical is refused before a seat is reserved.
+test('Dark Xiangqi room route takes a custom pace for friends, a bot game only 5+5 or 10+5 (#1431)', async () => {
   const before = process.env[darkXiangqiFlag];
   process.env[darkXiangqiFlag] = 'true';
   try {
@@ -420,11 +423,13 @@ test('Dark Xiangqi room route takes a custom pace, a bot game only at or above 5
     }
     assert.equal(reservations, 0, 'a friend game takes no engine seat');
 
-    // A bot game under 5 minutes or under 5 s a move is refused before an
-    // engine seat is reserved.
+    // A bot game at a custom pace (above the old 5+5 floor too) or at 30+20 is
+    // refused before an engine seat is reserved.
     for (const timeControl of [
+      { initialMs: 900_000, incrementMs: 10_000 },
+      { initialMs: 2_700_000, incrementMs: 15_000 },
+      { initialMs: 1_800_000, incrementMs: 20_000 },
       { initialMs: 240_000, incrementMs: 10_000 },
-      { initialMs: 1_200_000, incrementMs: 3_000 },
       { initialMs: 30_000, incrementMs: 0 },
     ]) {
       const response = await create('pve', timeControl);
@@ -433,21 +438,77 @@ test('Dark Xiangqi room route takes a custom pace, a bot game only at or above 5
     }
     assert.equal(reservations, 0, 'a refused bot game holds no engine seat');
 
-    // At or above the floor it starts, at exactly the pace asked for.
+    // 5+5 and 10+5 start, at exactly the pace asked for.
     for (const timeControl of [
-      { initialMs: 300_000, incrementMs: 8_000 },
-      { initialMs: 2_700_000, incrementMs: 15_000 },
+      { initialMs: 300_000, incrementMs: 5_000 },
+      { initialMs: 600_000, incrementMs: 5_000 },
     ]) {
       const response = await create('pve', timeControl);
       assert.equal(response.status, 201, JSON.stringify(timeControl));
     }
+    assert.equal(reservations, 2);
 
     assert.deepEqual(startedPaces, [
       { initialMs: 30_000, incrementMs: 0 },
       { initialMs: 2_700_000, incrementMs: 15_000 },
-      { initialMs: 300_000, incrementMs: 8_000 },
-      { initialMs: 2_700_000, incrementMs: 15_000 },
+      { initialMs: 300_000, incrementMs: 5_000 },
+      { initialMs: 600_000, incrementMs: 5_000 },
     ]);
+  } finally {
+    restoreFlag(before);
+  }
+});
+
+// #1431: a full worker (429 engine_capacity_full) answers 503 engine_busy, which
+// the web setup retries, and logs one `live_engine_busy` line; any other
+// reservation failure stays engine_unavailable under its own kind.
+test('Dark Xiangqi bot create on a full worker answers engine_busy and logs live_engine_busy', async (t) => {
+  const before = process.env[darkXiangqiFlag];
+  process.env[darkXiangqiFlag] = 'true';
+  try {
+    const warnings: Array<Record<string, unknown>> = [];
+    t.mock.method(logger, 'warn', (fields: Record<string, unknown>) => warnings.push(fields));
+    let created = 0;
+    const createWith = async (reserve: DarkXiangqiCreateContext['reserveLiveEngineSeat']) => {
+      const response = captureResponse();
+      await handleDarkXiangqiCreate(
+        testContext({
+          reserveLiveEngineSeat: reserve,
+          createDarkXiangqiRoom: async () => {
+            created += 1;
+            return { ok: true, room: darkXiangqiRoom('dxq_unreachable') };
+          },
+        }),
+        response,
+        {
+          gameSpecId: DARK_XIANGQI_SPEC_ID,
+          mode: 'pve',
+          timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+        },
+      );
+      return response;
+    };
+
+    const full = await createWith(async () => {
+      throw new InternalEngineClientError('http_error', 'engine_capacity_full', { status: 429 });
+    });
+    assert.equal(full.status, 503);
+    assert.deepEqual(responseJson(full), { error: 'engine_busy' });
+
+    const down = await createWith(async () => {
+      throw new InternalEngineClientError('network_error', 'connect ECONNREFUSED');
+    });
+    assert.equal(down.status, 503);
+    assert.deepEqual(responseJson(down), { error: 'engine_unavailable' });
+
+    assert.equal(created, 0);
+    assert.deepEqual(
+      warnings.map((fields) => [fields.kind, fields.game_spec_id, fields.status]),
+      [
+        ['live_engine_busy', DARK_XIANGQI_SPEC_ID, 429],
+        ['live_engine_reservation_failed', DARK_XIANGQI_SPEC_ID, null],
+      ],
+    );
   } finally {
     restoreFlag(before);
   }

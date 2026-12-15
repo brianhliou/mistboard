@@ -10,6 +10,7 @@ import {
   defaultEngineTimeControl,
   ENGINE_FLOORED_GAME_SPEC_IDS,
   engineMinIncrementMs,
+  engineTimeControlIds,
   findTimeControl,
   isAllowedEngineTimeControl,
   isOfficialCorrespondenceTimeControl,
@@ -232,17 +233,28 @@ test('the live allowlist rejects correspondence time controls', () => {
 // Fog Chess Misty cannot honor a 1s or 2s increment: its per-move cost has a
 // floor the increment does not cover, so it drains its bank and loses on time
 // in long games (#283). Both the picker and the create route derive from this.
-test('the engine floor keeps fog bot games at a 5s increment or more', () => {
+// #1431: a Fog bot holds an engine seat for the whole game, so its games are
+// held to 5+5 and 10+5 as well, with no custom pace and no Classical.
+test('fog bot games take exactly 5+5 and 10+5', () => {
   // Fog xiangqi runs its own belief stack, floored on the shared-mechanism
   // argument rather than its own measured flag.
   for (const gameSpecId of ['dark-chess', 'dark-xiangqi']) {
     assert.equal(engineMinIncrementMs(gameSpecId), 5_000);
+    assert.deepEqual(engineTimeControlIds(gameSpecId), ['5m5', '10m5']);
     const allowed = TIME_CONTROLS.filter((tc) => isAllowedEngineTimeControl(gameSpecId, tc));
     assert.deepEqual(
       allowed.map((tc) => tc.id),
-      ['5m5', '10m5', '30m20'],
+      ['5m5', '10m5'],
       `${gameSpecId} bot games`,
     );
+    // Custom paces, even ones above the old floor or between the presets.
+    for (const custom of [
+      { initialMs: 900_000, incrementMs: 10_000 },
+      { initialMs: 600_000, incrementMs: 10_000 },
+      { initialMs: 3_600_000, incrementMs: 30_000 },
+    ]) {
+      assert.equal(isAllowedEngineTimeControl(gameSpecId, custom), false, JSON.stringify(custom));
+    }
   }
 });
 
@@ -251,6 +263,11 @@ test('unfloored specs accept every pace their own allowlist offers', () => {
   // variant's own time-control allowlist stays the only constraint on them.
   assert.equal(engineMinIncrementMs('xiangqi'), 0);
   assert.equal(engineMinIncrementMs('banqi'), 0);
+  assert.equal(engineTimeControlIds('xiangqi'), null);
+  assert.equal(
+    isAllowedEngineTimeControl('xiangqi', { initialMs: 900_000, incrementMs: 10_000 }),
+    true,
+  );
   for (const tc of TIME_CONTROLS) {
     assert.equal(isAllowedEngineTimeControl('xiangqi', tc), true);
   }

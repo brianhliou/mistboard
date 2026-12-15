@@ -18,7 +18,9 @@ import type { HttpApiContext } from './routes/lib.js';
 // does. isBotSpecPlayable resolves a non-chess spec through that registry, so
 // without this every tenant-variant bot create rejects as unplayable.
 import './variant-tenant/register-tenants.js';
+import { InternalEngineClientError } from './internal-engine-client.js';
 import { JIEQI_DEFAULT_ENGINE_ID } from './jieqi-engine.js';
+import { logger } from './obs.js';
 import { currentRoomPairing } from './room-pairing.js';
 import { resolveBotRoomRequest, tryHandle } from './routes/rooms.js';
 // The multi-variant resolve tests exercise Misty's banqi entry, which needs
@@ -487,18 +489,27 @@ test('a fog PvE create that names no side seats the human as White', async () =>
   assert.deepEqual(engineSeats, ['black', 'white']);
 });
 
-// Custom time (#1375), decided 2026-12-12: a casual Fog Chess game takes any
-// pace in the room clock range, and a bot game any custom pace at or above the
-// engine floor of 5 minutes and 5 s a move (#283).
-test('fog chess rooms take a custom pace, a bot game only at or above 5+5 (#1375)', async () => {
+// Custom time (#1375): a casual Fog Chess friend game takes any pace in the room
+// clock range. A bot game takes only 5+5 and 10+5 (#1431, decided 2026-12-14):
+// the bot holds an engine seat for the whole game, so a custom pace, 15+10 or
+// Classical is refused before a seat is reserved.
+test('fog chess rooms take a custom pace for friends, a bot game only 5+5 or 10+5 (#1431)', async () => {
   const startedPaces: (RoomTimeControl | undefined)[] = [];
+  let reservations = 0;
   const base = createContext({
     createRoom: async (mode, _variant, _engineId, timeControl) => {
       startedPaces.push(timeControl);
       return roomFixture({ id: 'custom-room', mode, timeControl });
     },
   });
-  const ctx: HttpApiContext = { ...base, databaseRequired: false };
+  const ctx: HttpApiContext = {
+    ...base,
+    databaseRequired: false,
+    reserveLiveEngineSeat: async (...args) => {
+      reservations += 1;
+      return base.reserveLiveEngineSeat(...args);
+    },
+  };
   const create = async (mode: 'pve' | 'pvp', timeControl: RoomTimeControl) => {
     const response = captureResponse();
     const handled = await tryHandle(
@@ -520,21 +531,25 @@ test('fog chess rooms take a custom pace, a bot game only at or above 5+5 (#1375
     assert.equal(response.status, 201, JSON.stringify(timeControl));
   }
 
-  // A bot game under 5 minutes or under 5 s a move is refused before a room exists.
+  // A bot game at a custom pace (above the old 5+5 floor too) or at 30+20 is
+  // refused before a room or a seat exists.
   for (const timeControl of [
+    { initialMs: 900_000, incrementMs: 10_000 },
+    { initialMs: 2_700_000, incrementMs: 15_000 },
+    { initialMs: 1_800_000, incrementMs: 20_000 },
     { initialMs: 240_000, incrementMs: 10_000 },
-    { initialMs: 1_200_000, incrementMs: 3_000 },
     { initialMs: 30_000, incrementMs: 0 },
   ]) {
     const response = await create('pve', timeControl);
     assert.equal(response.status, 400, JSON.stringify(timeControl));
     assert.deepEqual(JSON.parse(response.body), { error: 'engine_time_control_unsupported' });
   }
+  assert.equal(reservations, 0);
 
-  // At or above the floor it starts, at exactly the pace asked for.
+  // 5+5 and 10+5 start, at exactly the pace asked for.
   for (const timeControl of [
-    { initialMs: 300_000, incrementMs: 8_000 },
-    { initialMs: 2_700_000, incrementMs: 15_000 },
+    { initialMs: 300_000, incrementMs: 5_000 },
+    { initialMs: 600_000, incrementMs: 5_000 },
   ]) {
     const response = await create('pve', timeControl);
     assert.equal(response.status, 201, JSON.stringify(timeControl));
@@ -543,9 +558,53 @@ test('fog chess rooms take a custom pace, a bot game only at or above 5+5 (#1375
   assert.deepEqual(startedPaces, [
     { initialMs: 30_000, incrementMs: 0 },
     { initialMs: 2_700_000, incrementMs: 15_000 },
-    { initialMs: 300_000, incrementMs: 8_000 },
-    { initialMs: 2_700_000, incrementMs: 15_000 },
+    { initialMs: 300_000, incrementMs: 5_000 },
+    { initialMs: 600_000, incrementMs: 5_000 },
   ]);
+});
+
+// #1431: a full worker answers 503 engine_busy and logs one `live_engine_busy`
+// line, apart from an unreachable worker's `live_engine_reservation_failed`.
+test('a fog chess bot create on a full worker answers engine_busy and logs live_engine_busy', async (t) => {
+  const warnings: Array<Record<string, unknown>> = [];
+  t.mock.method(logger, 'warn', (fields: Record<string, unknown>) => warnings.push(fields));
+  const createWith = async (error: InternalEngineClientError) => {
+    const base = createContext({
+      reserveLiveEngineSeat: async () => {
+        throw error;
+      },
+    });
+    const response = captureResponse();
+    await tryHandle(
+      { ...base, databaseRequired: false },
+      jsonPost({
+        mode: 'pve',
+        variant: 'dark-chess',
+        timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+      }),
+      response,
+      '/api/rooms',
+    );
+    return response;
+  };
+
+  const full = await createWith(
+    new InternalEngineClientError('http_error', 'engine_capacity_full', { status: 429 }),
+  );
+  assert.equal(full.status, 503);
+  assert.deepEqual(JSON.parse(full.body), { error: 'engine_busy' });
+
+  const down = await createWith(new InternalEngineClientError('timeout', 'timed out'));
+  assert.equal(down.status, 503);
+  assert.deepEqual(JSON.parse(down.body), { error: 'engine_unavailable' });
+
+  assert.deepEqual(
+    warnings.map((fields) => [fields.kind, fields.game_spec_id, fields.status]),
+    [
+      ['live_engine_busy', 'dark-chess', 429],
+      ['live_engine_reservation_failed', 'dark-chess', null],
+    ],
+  );
 });
 
 test('room creation rejects a fog chess bot game at a pace the engine cannot honor', async () => {

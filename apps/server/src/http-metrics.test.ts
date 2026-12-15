@@ -130,6 +130,23 @@ test('every finished response is counted by group and status class, an abort as 
   assert.equal(counters.snapshot(10_000 + 5 * 60_000).window.serverErrors, 0);
 });
 
+// #1431: a Fog bot create refused with 503 engine_busy is a server error the
+// http_5xx_rate alert counts, in the api group, not a 4xx it would miss.
+test('a 503 engine_busy from POST /api/rooms counts as an api 5xx', (t) => {
+  const counters = new HttpCounters({ apiSlowMs: 3_000 });
+  t.mock.method(performance, 'now', () => 1_000);
+  const response = fakeResponse(503);
+  trackHttpRequest(
+    { method: 'POST', url: '/api/rooms' } as IncomingMessage,
+    response as unknown as ServerResponse,
+    counters,
+  );
+  response.emit('finish');
+  const { groups, window } = counters.snapshot(10_000);
+  assert.equal(groups.api.byClass['5xx'], 1);
+  assert.equal(window.serverErrors, 1);
+});
+
 test('a flood keeps a bounded latency sample', () => {
   const counters = new HttpCounters({ apiSlowMs: 3_000, random: () => 0.999 });
   for (let i = 0; i < 50_000; i += 1) counters.record('static', '2xx', i % 7);

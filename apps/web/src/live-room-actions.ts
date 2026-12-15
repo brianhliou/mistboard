@@ -1,4 +1,5 @@
 import type { Color, PlayerView } from '@mistboard/game';
+import { isAllowedEngineTimeControl } from '@mistboard/game/time-controls';
 import { t } from './i18n/catalog.js';
 import type { LiveRefs } from './live-state.js';
 import { liveState } from './live-state.js';
@@ -187,13 +188,22 @@ export function buildPlayAgainRoomRequestBody(): PlayAgainRoomRequestBody | null
     liveState.roomMode === 'pve' && isColor(liveState.seat)
       ? oppositeColor(liveState.seat)
       : undefined;
+  const variant =
+    currentView()?.variant ??
+    liveState.state?.variant ??
+    liveState.variantRequested ??
+    'dark-chess';
+  // A bot rematch carries the pace only when the bot still plays it: a Fog bot
+  // game from before #1431 (a custom or 30+20 clock) would be refused, so it
+  // falls back to the server's bot default (10+5).
+  const timeControl =
+    liveState.timeControl &&
+    (liveState.roomMode !== 'pve' || isAllowedEngineTimeControl(variant, liveState.timeControl))
+      ? liveState.timeControl
+      : null;
   return {
     mode: liveState.roomMode,
-    variant:
-      currentView()?.variant ??
-      liveState.state?.variant ??
-      liveState.variantRequested ??
-      'dark-chess',
+    variant,
     ...(liveState.roomMode === 'pve' && liveState.pveEngineId
       ? { engineId: liveState.pveEngineId }
       : {}),
@@ -201,7 +211,7 @@ export function buildPlayAgainRoomRequestBody(): PlayAgainRoomRequestBody | null
     // Carry the current game's time control into the rematch. Without this the
     // server falls back to its default clock (3+2), so "play again" on a 1+1
     // game silently started a 3+2 game (room 7bf718fa → b52b5221).
-    ...(liveState.timeControl ? { timeControl: liveState.timeControl } : {}),
+    ...(timeControl ? { timeControl } : {}),
   };
 }
 

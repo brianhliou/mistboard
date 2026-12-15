@@ -292,9 +292,9 @@ describe('custom time in the Play a game window', () => {
     expect(custom().hidden).toBe(true);
   });
 
-  // Decided 2026-12-12: Fog takes Custom too. A friend game has the full range;
-  // a bot game never goes below the Fog bots' floor of 5+5 (#283), which the
-  // server also refuses.
+  // Custom time (#1375): a Fog friend game has the full range. A Fog bot game
+  // takes 5+5 and 10+5 only (#1431, decided 2026-12-14), which the server also
+  // enforces: no Custom, and only those two chips.
   it.each(['dark-chess', 'dark-xiangqi'])(
     'is offered for a Fog friend game with the full range (%s)',
     async (gameSpecId) => {
@@ -314,28 +314,19 @@ describe('custom time in the Play a game window', () => {
   );
 
   it.each(['dark-chess', 'dark-xiangqi'])(
-    'is offered for a Fog bot game, held at 5 minutes and 5 s a move (%s)',
+    'is not offered for a Fog bot game, which shows only 5+5 and 10+5 (%s)',
     async (gameSpecId) => {
       vi.stubEnv('VITE_DARK_XIANGQI_ENABLED', 'true');
       open('pve', { initialGameSpecId: gameSpecId as 'dark-chess' });
-      expect(custom().hidden).toBe(false);
-      custom().click();
-      expect(sliders().hidden).toBe(false);
-      const [minutes, seconds] = inputs();
-      expect(minutes.min).toBe(String(CUSTOM_INITIAL_STEPS_MS.indexOf(300_000)));
-      expect(seconds.min).toBe(String(CUSTOM_INCREMENT_STEPS_MS.indexOf(5_000)));
-      // A pace under the floor, set from outside the thumb's travel, reads as the floor.
-      minutes.value = '0';
-      minutes.dispatchEvent(new Event('input', { bubbles: true }));
-      seconds.value = '0';
-      seconds.dispatchEvent(new Event('input', { bubbles: true }));
-      expect(minutes.getAttribute('aria-valuetext')).toMatch(/^5, /);
-      expect(seconds.getAttribute('aria-valuetext')).toMatch(/^5, /);
-      slide(45, 15);
+      expect(custom().hidden).toBe(true);
+      expect(sliders().hidden).toBe(true);
+      const chips = [...presets().querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .filter((chip) => !chip.hidden)
+        .map((chip) => chip.textContent?.replace(/\s+/g, ''));
+      expect(chips.map((label) => label?.match(/^\d+\+\d+/)?.[0])).toEqual(['5+5', '10+5']);
       expect(await start()).toMatchObject({
         mode: 'pve',
-        rated: false,
-        timeControl: { initialMs: 2_700_000, incrementMs: 15_000 },
+        timeControl: { initialMs: 600_000, incrementMs: 5_000 },
       });
     },
   );
