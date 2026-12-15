@@ -119,6 +119,19 @@ definePersistenceTests('rivalry', () => {
       rivalry: RivalryResponse;
     };
     assert.deepEqual(swapped.rivalry.score, { a: 1, b: 2, draws: 1, total: 4 });
+
+    // The score-only view says the same and carries nothing else.
+    const scoreOnly = JSON.parse((await get('/api/users/rvca/vs/rvcb?view=score')).body) as {
+      rivalry: Record<string, unknown>;
+    };
+    assert.deepEqual(Object.keys(scoreOnly.rivalry).sort(), [
+      'firstGameAt',
+      'lastGameAt',
+      'players',
+      'score',
+      'viewerSide',
+    ]);
+    assert.deepEqual(scoreOnly.rivalry.score, { a: 2, b: 1, draws: 1, total: 4 });
   });
 
   test('rivalry: a private game shows only to the two who played it', async () => {
@@ -333,6 +346,7 @@ async function get(path: string, cookie = ''): Promise<{ status: number | null; 
     { method: 'GET', headers: { cookie } } as unknown as IncomingMessage,
     capture as unknown as ServerResponse,
     url.pathname,
+    url,
   );
   assert.equal(handled, true);
   return capture;

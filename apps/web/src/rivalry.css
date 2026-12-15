@@ -1,0 +1,559 @@
+/* Two players against each other, /@/<handle>/vs/<other> (#1428). Phone
+   first: one column at 390px, cards and moments in a grid from 720px. Each
+   player keeps one colour on every surface of the page (score, chart, bars,
+   streaks), neither of them a seat colour or a win/loss colour. */
+
+.rivalry-page {
+  --rv-a: hsl(206, 62%, 44%);
+  --rv-b: hsl(28, 78%, 46%);
+  --rv-a-soft: hsla(206, 62%, 44%, 0.16);
+  --rv-b-soft: hsla(28, 78%, 46%, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--site-text);
+}
+
+:root[data-effective-theme="dark"] .rivalry-page {
+  --rv-a: hsl(206, 70%, 64%);
+  --rv-b: hsl(30, 80%, 60%);
+  --rv-a-soft: hsla(206, 70%, 64%, 0.18);
+  --rv-b-soft: hsla(30, 80%, 60%, 0.18);
+}
+
+.rivalry-a {
+  color: var(--rv-a);
+}
+
+.rivalry-b {
+  color: var(--rv-b);
+}
+
+.rivalry-shell {
+  width: min(960px, calc(100% - 24px));
+}
+
+/* ---------------------------------------------------------------- header */
+
+.rivalry-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  text-align: center;
+}
+
+.rivalry-faceoff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+}
+
+.rivalry-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rivalry-player-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: var(--site-heading);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rivalry-player-name:hover,
+.rivalry-player-name:focus-visible {
+  text-decoration: underline;
+}
+
+.rivalry-player-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rivalry-player-handle {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--site-muted);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rivalry-player-a .player-avatar {
+  box-shadow: 0 0 0 3px var(--rv-a);
+}
+
+.rivalry-player-b .player-avatar {
+  box-shadow: 0 0 0 3px var(--rv-b);
+}
+
+.rivalry-you {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--site-bg-soft);
+  color: var(--site-muted);
+  font-size: 0.75rem;
+}
+
+.rivalry-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 8px;
+}
+
+.rivalry-score-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 2.4rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.rivalry-score-sep {
+  color: var(--site-muted);
+  font-weight: 400;
+}
+
+.rivalry-score-draws {
+  color: var(--site-muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.rivalry-headline {
+  margin: 4px 0 0;
+  color: var(--site-heading);
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+
+.rivalry-since {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 0.88rem;
+}
+
+.rivalry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.rivalry-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel-soft, var(--site-panel));
+  color: var(--site-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rivalry-btn:hover,
+.rivalry-btn:focus-visible {
+  border-color: var(--site-accent);
+}
+
+.rivalry-btn-primary {
+  border-color: var(--site-accent);
+  background: var(--site-accent);
+  color: var(--site-on-accent);
+}
+
+/* ---------------------------------------------------------------- shared */
+
+.rivalry-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rivalry-h2 {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 1.05rem;
+}
+
+.rivalry-note {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 0.84rem;
+}
+
+.rivalry-small {
+  text-align: center;
+}
+
+.rivalry-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px 12px;
+  border: 1px dashed var(--site-border);
+  border-radius: var(--site-radius);
+  text-align: center;
+}
+
+.rivalry-empty-title {
+  margin: 0;
+  color: var(--site-heading);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- chart */
+
+.rivalry-chart-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rivalry-chart-svg {
+  display: block;
+  width: 100%;
+  height: 140px;
+}
+
+.rivalry-chart-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rivalry-zero {
+  stroke: var(--site-border);
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.rivalry-line {
+  fill: none;
+  stroke: var(--site-text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.rivalry-area-a {
+  fill: var(--rv-a-soft);
+}
+
+.rivalry-area-b {
+  fill: var(--rv-b-soft);
+}
+
+.rivalry-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--site-muted);
+  font-size: 0.78rem;
+}
+
+/* ---------------------------------------------------------------- cards */
+
+.rivalry-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.rivalry-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+}
+
+.rivalry-card-title {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 0.95rem;
+}
+
+.rivalry-slice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rivalry-slice-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.rivalry-slice-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rivalry-slice-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rivalry-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--site-bg-soft);
+}
+
+.rivalry-bar-a {
+  background: var(--rv-a);
+}
+
+.rivalry-bar-draw {
+  background: var(--site-border);
+}
+
+.rivalry-bar-b {
+  background: var(--rv-b);
+}
+
+.rivalry-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  font-size: 0.9rem;
+}
+
+.rivalry-stat-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rivalry-stat-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rivalry-stat-sub {
+  grid-column: 1 / -1;
+  color: var(--site-muted);
+  font-size: 0.8rem;
+}
+
+/* ---------------------------------------------------------------- moments */
+
+.rivalry-moments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.rivalry-moment {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.rivalry-moment:hover,
+a.rivalry-moment:focus-visible {
+  border-color: var(--site-accent);
+}
+
+.rivalry-moment-board {
+  width: 112px;
+}
+
+.rivalry-moment-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rivalry-moment-title {
+  color: var(--site-heading);
+  font-weight: 700;
+}
+
+.rivalry-moment-body {
+  font-size: 0.9rem;
+}
+
+.rivalry-moment-meta {
+  color: var(--site-muted);
+  font-size: 0.8rem;
+}
+
+/* ---------------------------------------------------------------- lists */
+
+.rivalry-top-games,
+.rivalry-games,
+.rivalry-marks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rivalry-top-game-link,
+.rivalry-game-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--site-border-soft, var(--site-border));
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  color: inherit;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+a.rivalry-top-game-link:hover,
+a.rivalry-game-link:hover,
+a.rivalry-top-game-link:focus-visible,
+a.rivalry-game-link:focus-visible {
+  border-color: var(--site-accent);
+}
+
+.rivalry-top-game-meta,
+.rivalry-game-meta {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.rivalry-top-game-outcome,
+.rivalry-game-outcome {
+  font-weight: 600;
+}
+
+.rivalry-top-game-acc,
+.rivalry-game-acc,
+.rivalry-game-date {
+  color: var(--site-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rivalry-top-game-acc {
+  font-weight: 600;
+}
+
+.rivalry-game-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--site-border);
+}
+
+.rivalry-game-a .rivalry-game-dot {
+  background: var(--rv-a);
+}
+
+.rivalry-game-b .rivalry-game-dot {
+  background: var(--rv-b);
+}
+
+.rivalry-more {
+  align-self: center;
+}
+
+.rivalry-milestones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.rivalry-fact {
+  padding: 10px 12px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+}
+
+.rivalry-fact dt {
+  color: var(--site-muted);
+  font-size: 0.8rem;
+}
+
+.rivalry-fact dd {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.rivalry-marks li {
+  color: var(--site-muted);
+  font-size: 0.86rem;
+}
+
+@media (min-width: 720px) {
+  .rivalry-faceoff {
+    gap: 24px;
+  }
+
+  .rivalry-score-line {
+    font-size: 3.2rem;
+  }
+
+  .rivalry-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rivalry-moments {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rivalry-moment {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .rivalry-moment-board {
+    width: 100%;
+  }
+
+  .rivalry-milestones {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .rivalry-chart-svg {
+    height: 180px;
+  }
+}

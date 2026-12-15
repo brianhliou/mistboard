@@ -988,6 +988,11 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         parameters: [
           pathParam('handle', 'The first player’s handle: `a` in every score.'),
           pathParam('other', 'The second player’s handle: `b`.'),
+          query(
+            'view',
+            { type: 'string', enum: ['score'] },
+            '`score` answers only players, viewerSide, score, firstGameAt and lastGameAt.',
+          ),
         ],
         responses: {
           '200': OK({

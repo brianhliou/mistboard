@@ -4,6 +4,8 @@
 // otherwise 404, and the same account twice is a 404 too. A visitor who is
 // one of the two also sees their private games together; anyone else sees
 // only games both players listed publicly. The page is built by rivalry.ts.
+// `?view=score` answers the score alone (the profile line and the game-end
+// subtitle), without reading analysis or drawing boards.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentAccountUser } from '../account-session.js';
@@ -36,6 +38,7 @@ export async function tryHandle(
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
+  parsedUrl?: URL,
 ): Promise<boolean> {
   const match = pathname.match(/^\/api\/users\/([^/]+)\/vs\/([^/]+)$/);
   if (!match) return false;
@@ -60,10 +63,38 @@ export async function tryHandle(
   const viewer = await currentAccountUser(request);
   const viewerSide = viewer?.id === a.id ? 'a' : viewer?.id === b.id ? 'b' : null;
   if (viewer) response.setHeader('Cache-Control', 'no-store');
+  if (parsedUrl?.searchParams.get('view') === 'score') {
+    writeJson(response, 200, { rivalry: await loadRivalryScore(a, b, viewerSide) });
+    return true;
+  }
   writeJson(response, 200, {
     rivalry: await loadRivalry(a, b, viewerSide, goAdmits(viewer)),
   });
   return true;
+}
+
+export type RivalryScoreResponse = Pick<
+  RivalryResponse,
+  'players' | 'viewerSide' | 'score' | 'firstGameAt' | 'lastGameAt'
+>;
+
+export async function loadRivalryScore(
+  a: persistence.RivalryAccount,
+  b: persistence.RivalryAccount,
+  viewerSide: 'a' | 'b' | null,
+): Promise<RivalryScoreResponse> {
+  const games = await persistence.queryRivalryGames(a.id, b.id, {
+    includePrivate: viewerSide !== null,
+  });
+  const { players, score, firstGameAt, lastGameAt } = buildRivalry({
+    players: [playerOf(a), playerOf(b)],
+    viewerSide,
+    games,
+    analyses: new Map(),
+    openings: new Map(),
+    reviewUrl: () => null,
+  });
+  return { players, viewerSide, score, firstGameAt, lastGameAt };
 }
 
 export async function loadRivalry(

@@ -98,6 +98,7 @@ const APP_I18N_DOMAIN_DEFS: readonly AppI18nDomainDef[] = [
       'challenge',
       'forum',
       'bots',
+      'rivalry',
     ],
     english: EN_COMMUNITY,
     critical: CRITICAL_COMMUNITY_I18N_KEYS,

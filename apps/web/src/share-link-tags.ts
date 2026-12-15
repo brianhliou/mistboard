@@ -15,6 +15,7 @@ export const SHARE_CAMPAIGNS = {
   review: 'review',
   broadcast: 'broadcast',
   invite: 'invite',
+  rivalry: 'rivalry',
 } as const;
 
 export type ShareCampaign = keyof typeof SHARE_CAMPAIGNS;
