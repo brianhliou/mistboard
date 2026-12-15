@@ -197,6 +197,14 @@ beforeEach(() => {
   window.sessionStorage.clear();
   resetGameStartSoundForTests();
   vi.mocked(playSoundWhenUnlocked).mockClear();
+  // The friend-link Join gate (#1436) asks the server before dialing; these
+  // rooms are no open invitation, so answer that here instead of the network.
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith('/invite')
+      ? Promise.resolve(new Response('{"error":"invite_not_found"}', { status: 404 }))
+      : realFetch(input, init),
+  );
 });
 
 describe('tenant live-client core', () => {
@@ -361,9 +369,9 @@ describe('tenant live-client core', () => {
       const h = createHarness();
       h.feedHello(correspondenceFrame());
       const text = panelText(h);
-      expect(text.status).not.toContain('Invite opponent');
+      expect(text.status).not.toMatch(/Invite opponent|Send this link/);
       expect(text.status).not.toContain('Copy the invite link');
-      expect(text.actions).not.toContain('Copy invite');
+      expect(text.actions).not.toMatch(/Copy (invite|link)/);
     });
 
     it('counts the correspondence first-move window as a duration, not seconds', () => {
@@ -384,8 +392,8 @@ describe('tenant live-client core', () => {
         timeControl: { initialMs: 300_000, incrementMs: 5_000 },
         state: view({ moveNumber: 1 }),
       });
-      expect(panelText(h).status).toContain('Invite opponent');
-      expect(panelText(h).actions).toContain('Copy invite');
+      expect(panelText(h).status).toContain('Send this link to your friend.');
+      expect(panelText(h).actions).toContain('Copy link');
 
       // The friend sits down, then their tab drops: the seat is held.
       h.feedSnapshot({
@@ -394,8 +402,8 @@ describe('tenant live-client core', () => {
         connectedSeats: { red: true, blue: false },
         state: view({ moveNumber: 1 }),
       });
-      expect(panelText(h).status).not.toContain('Invite opponent');
-      expect(panelText(h).actions).not.toContain('Copy invite');
+      expect(panelText(h).status).not.toMatch(/Invite opponent|Send this link/);
+      expect(panelText(h).actions).not.toMatch(/Copy (invite|link)/);
     });
 
     it('shows no invite in a rated lobby pairing', () => {
@@ -409,8 +417,8 @@ describe('tenant live-client core', () => {
         timeControl: { initialMs: 300_000, incrementMs: 5_000 },
         state: view({ moveNumber: 1 }),
       });
-      expect(panelText(h).status).not.toContain('Invite opponent');
-      expect(panelText(h).actions).not.toContain('Copy invite');
+      expect(panelText(h).status).not.toMatch(/Invite opponent|Send this link/);
+      expect(panelText(h).actions).not.toMatch(/Copy (invite|link)/);
     });
   });
 

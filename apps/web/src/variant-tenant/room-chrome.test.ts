@@ -338,8 +338,9 @@ describe('tenant room chrome action status', () => {
     });
     chrome.renderActionStatus();
     expect(refs.actionSection.hidden).toBe(false);
-    expect(refs.actionStatus.textContent).toContain('Invite opponent');
-    expect(refs.actionStatus.textContent).toContain('Copy the invite link');
+    // A live friend room (#1436): the friend-link instruction, not the older copy.
+    expect(refs.actionStatus.textContent).toContain('Waiting for opponent');
+    expect(refs.actionStatus.textContent).toContain('Send this link to your friend.');
   });
 
   it('does not read a connected engine seat as a missing opponent', () => {
@@ -947,29 +948,45 @@ describe('tenant room chrome meta and invite emphasis', () => {
     expect(refs.gameInfo.textContent).not.toContain('White');
   });
 
-  it('offers copy-invite only while the opponent seat is unclaimed', () => {
+  it('offers the friend link only while the opponent seat is unclaimed', () => {
     const waiting = chromeHarness({
       connectedSeats: { white: true, red: false },
       seats: { white: 'c-white' },
     });
     waiting.chrome.renderRoomActions();
+    waiting.chrome.renderActionStatus();
+    // #1436: a live friend room shows the instruction, the link as text and
+    // Copy link, never the older "Invite opponent" and Copy invite.
     const waitingCopy = waiting.refs.roomActions.querySelector('button');
-    expect(waitingCopy?.textContent).toBe('Copy invite');
+    expect(waitingCopy?.textContent).toBe('Copy link');
     expect(waitingCopy?.className).toBe('primary');
+    const link = waiting.refs.roomActions.querySelector<HTMLInputElement>('.friend-link-url');
+    expect(link?.value).toContain(window.location.pathname);
+    expect(link?.value).toContain('utm_');
+    expect(waiting.refs.actionStatus.textContent).toContain(
+      'Send this link to your friend. The game starts when they join.',
+    );
+    expect(waiting.refs.actionStatus.textContent).not.toContain('Invite opponent');
+    expect(waiting.refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(waiting.refs.actionStatus.textContent).not.toMatch(/\u2014/);
+    // The same block survives a re-render (a pong, a presence frame).
+    waiting.chrome.renderRoomActions();
+    expect(waiting.refs.roomActions.querySelector('.friend-link-block')).toBe(link?.parentElement);
 
     // Both players in: the invite has nothing left to do (Brian's playtest,
     // 2026-10-02: it sat in the column for the whole game).
     const playing = chromeHarness();
     playing.chrome.renderRoomActions();
-    expect(playing.refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(playing.refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
+    expect(playing.refs.roomActions.querySelector('.friend-link-block')).toBeNull();
 
     // The friend took the seat and their tab dropped: the seat is theirs, so
     // there is nobody to invite (keyed on the seat, not the connection).
     const dropped = chromeHarness({ connectedSeats: { white: true, red: false } });
     dropped.chrome.renderActionStatus();
     dropped.chrome.renderRoomActions();
-    expect(dropped.refs.actionStatus.textContent).not.toContain('Invite opponent');
-    expect(dropped.refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(dropped.refs.actionStatus.textContent).not.toMatch(/Invite opponent|Send this link/);
+    expect(dropped.refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
   });
 
   // #1059: a guest who opened a correspondence invite is asked to sign in once
@@ -1026,7 +1043,7 @@ describe('tenant room chrome meta and invite emphasis', () => {
     // The engine seat reports connected, so a PvE room is never waiting.
     const bot = chromeHarness({ roomMode: 'pve', seats: { white: 'c-white', red: 'engine' } });
     bot.chrome.renderRoomActions();
-    expect(bot.refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(bot.refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
   });
 
   it('offers New game, and nothing else, after a bot game aborted before its first move', () => {
@@ -1246,7 +1263,7 @@ describe('tenant room chrome lobby rooms', () => {
   it('offers no invite link in a lobby room', () => {
     const { chrome, refs } = chromeHarness({ ...absentOpponent, lobbyMatch: true });
     chrome.renderRoomActions();
-    expect(refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
   });
 
   it('counts the no-show abort down in its own words, not as a first-move warning', () => {
@@ -1264,8 +1281,8 @@ describe('tenant room chrome lobby rooms', () => {
     const { chrome, refs } = chromeHarness({ ...openSeat, lobbyMatch: false });
     chrome.renderActionStatus();
     chrome.renderRoomActions();
-    expect(refs.actionStatus.textContent).toContain('Copy the invite link');
-    expect(refs.roomActions.textContent).toContain('Copy invite');
+    expect(refs.actionStatus.textContent).toContain('Send this link to your friend.');
+    expect(refs.roomActions.textContent).toContain('Copy link');
   });
 
   // A correspondence opponent is offline between moves; a seated one is not
@@ -1282,7 +1299,7 @@ describe('tenant room chrome lobby rooms', () => {
     chrome.renderRoomActions();
     expect(refs.gameInfo.textContent).not.toContain('Waiting for opponent');
     expect(refs.actionStatus.textContent).not.toContain('Copy the invite link');
-    expect(refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
   });
 
   it('still offers the invite while a correspondence seat is empty', () => {
@@ -1353,7 +1370,7 @@ describe('tenant room chrome lobby rooms', () => {
   it('keeps the invite for a rated friend room with an open seat', () => {
     const { chrome, refs } = chromeHarness({ ...openSeat, rated: true });
     chrome.renderRoomActions();
-    expect(refs.roomActions.textContent).toContain('Copy invite');
+    expect(refs.roomActions.textContent).toContain('Copy link');
   });
 
   it('offers no invite in a rated lobby room or a rated room with both seats taken', () => {
@@ -1364,8 +1381,8 @@ describe('tenant room chrome lobby rooms', () => {
       const { chrome, refs } = chromeHarness(overrides);
       chrome.renderActionStatus();
       chrome.renderRoomActions();
-      expect(refs.actionStatus.textContent).not.toContain('Invite opponent');
-      expect(refs.roomActions.textContent).not.toContain('Copy invite');
+      expect(refs.actionStatus.textContent).not.toMatch(/Invite opponent|Send this link/);
+      expect(refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
     }
   });
 
@@ -1373,8 +1390,8 @@ describe('tenant room chrome lobby rooms', () => {
     const { chrome, refs } = chromeHarness({ ...openSeat, seat: 'spectator' });
     chrome.renderActionStatus();
     chrome.renderRoomActions();
-    expect(refs.actionStatus.textContent).not.toContain('Invite opponent');
-    expect(refs.roomActions.textContent).not.toContain('Copy invite');
+    expect(refs.actionStatus.textContent).not.toMatch(/Invite opponent|Send this link/);
+    expect(refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
   });
 });
 

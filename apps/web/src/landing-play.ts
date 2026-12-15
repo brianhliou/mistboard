@@ -145,7 +145,8 @@ type LandingSetupSource =
   | 'nav'
   | 'correspondence'
   | 'mode-switch'
-  | 'panel-all-games';
+  | 'panel-all-games'
+  | 'panel-invite-friend';
 
 export type LandingPlayChoice = {
   engineId?: string;
@@ -2007,6 +2008,22 @@ export function openAllGamesSetupDialog(engines: PlayableEngine[], locale: Local
     mode: 'pve',
     modeSwitcher: true,
     source: 'panel-all-games',
+  });
+}
+
+/** The play panel's Invite a friend row (#1436): the friend setup that
+ *  /?play=friend opens, so the game it makes is a friend link. */
+export function openFriendSetupDialog(engines: PlayableEngine[], locale: Locale): void {
+  const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
+  openLandingSetupDialog({
+    engineId: availableEngines[0]?.id,
+    engines: availableEngines,
+    locale,
+    mode: 'pvp',
+    modeSwitcher: true,
+    // Friend games rate like Find opponent, as on the deep link.
+    ratedDisabled: !isRatedModeEnabled(),
+    source: 'panel-invite-friend',
   });
 }
 

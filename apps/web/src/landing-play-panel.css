@@ -533,6 +533,12 @@
   cursor: pointer;
 }
 
+/* Play a person's last row (#1436): Invite a friend, the same row shape as
+   All games, ruled off from the tiles above it. */
+.pp-invite-friend {
+  border-top: 1px solid var(--site-border-soft);
+}
+
 .pp-all-games::after {
   margin-left: 6px;
   content: "›";

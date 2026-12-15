@@ -40,6 +40,7 @@ import * as feedbackRoute from './routes/feedback.js';
 import * as ffqBanqiGamesRoute from './routes/ffq-banqi-games.js';
 import * as fortressXiangqiGamesRoute from './routes/fortress-xiangqi-games.js';
 import * as forumRoute from './routes/forum.js';
+import * as friendInviteRoute from './routes/friend-invite.js';
 import * as gamesRoute from './routes/games.js';
 import * as goGamesRoute from './routes/go-games.js';
 import * as gomokuGamesRoute from './routes/gomoku-games.js';
@@ -124,6 +125,7 @@ export const routes: RouteModule[] = [
   puzzlesRoute,
   readoutsRoute,
   roomsRoute,
+  friendInviteRoute,
   // Ahead of every games route: /api/admin/games/:id/artifacts is variant-agnostic
   // and no other module claims that prefix.
   adminGameArtifactsRoute,

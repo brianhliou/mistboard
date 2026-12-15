@@ -12,6 +12,7 @@ import {
 import { type DarkChessTenantEvent, darkChessTenant } from '../dark-chess-tenant.js';
 import {
   ABORT_WINDOW_MS,
+  FRIEND_FIRST_MOVE_SILENT_WINDOW_MS,
   JOIN_WINDOW_MS,
   LOBBY_NO_SHOW_ABORT_MS,
   PVE_ABORT_WINDOW_MS,
@@ -353,6 +354,96 @@ test('a lobby room with both seats filled uses the ordinary first-move window', 
     scheduleTenantLifecycleTimers(darkChessTenant, room, lifecycleContext());
     assert.equal(room.abortPhase, 'white-1');
     assert.equal(room.abortDeadline, 1_000_000 + ABORT_WINDOW_MS);
+  } finally {
+    clearTenantRuntimeTimers(room);
+  }
+});
+
+// ── Friend-link rooms: no first-move countdown (#1436) ─────────────────────
+//
+// Two friends who just sat down are not a no-show. A friend-link room's first
+// moves get a long window with no visible deadline; running out still aborts.
+
+function pairedRoomEvents(roomId: string, pairing: 'friend-link' | 'lobby') {
+  const [created, ...rest] = roomEvents(roomId, LIVE_TC);
+  return [
+    {
+      ...created!,
+      pairing,
+      ...(pairing === 'lobby' ? { lobbyMatch: true } : {}),
+    } as DarkChessTenantEvent,
+    ...rest,
+  ];
+}
+
+test('a seated friend-link room shows no countdown and is not aborted at 30 s', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const room = hydrate(pairedRoomEvents('dchx_friend_seated', 'friend-link'));
+  const { appended, ctx } = abortRecorder(1_000_000);
+  try {
+    scheduleTenantLifecycleTimers(darkChessTenant, room, ctx);
+    assert.equal(room.abortPhase, 'white-1');
+    assert.equal(room.abortDeadline, null, 'no deadline reaches the client');
+    assert.equal(room.silentAbortDeadline, 1_000_000 + FRIEND_FIRST_MOVE_SILENT_WINDOW_MS);
+    // A reconnect re-runs the scheduler: it must not extend the window.
+    scheduleTenantLifecycleTimers(darkChessTenant, room, abortRecorder(1_060_000).ctx);
+    assert.equal(room.silentAbortDeadline, 1_000_000 + FRIEND_FIRST_MOVE_SILENT_WINDOW_MS);
+    t.mock.timers.tick(ABORT_WINDOW_MS * 4);
+    assert.equal(appended.length, 0, 'the 30 s first-move abort does not run');
+  } finally {
+    clearTenantRuntimeTimers(room);
+  }
+});
+
+test('a seated friend-link room where nobody moves is aborted silently, never forfeited', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const room = hydrate(pairedRoomEvents('dchx_friend_never_moves', 'friend-link'));
+  const appended: { type: string; reason?: string }[] = [];
+  try {
+    scheduleTenantLifecycleTimers(darkChessTenant, room, {
+      appendEvent: async (_room, event) => {
+        appended.push(event);
+        return 0;
+      },
+      broadcastEventAppended: () => {},
+      now: () => 0,
+    });
+    assert.equal(FRIEND_FIRST_MOVE_SILENT_WINDOW_MS, 15 * 60_000);
+    t.mock.timers.tick(FRIEND_FIRST_MOVE_SILENT_WINDOW_MS - 1_000);
+    assert.equal(appended.length, 0);
+    t.mock.timers.tick(1_100);
+    assert.equal(appended.length, 1);
+    assert.equal(appended[0]?.type, 'game-aborted');
+    assert.equal(appended[0]?.reason, 'pregame-timeout');
+  } finally {
+    clearTenantRuntimeTimers(room);
+  }
+});
+
+test('a lobby-paired room with both seats keeps the visible 30 s first-move abort', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const room = hydrate(pairedRoomEvents('dchx_lobby_paired_seated', 'lobby'));
+  const { appended, ctx } = abortRecorder(1_000_000);
+  try {
+    scheduleTenantLifecycleTimers(darkChessTenant, room, ctx);
+    assert.equal(room.abortDeadline, 1_000_000 + ABORT_WINDOW_MS);
+    assert.equal(room.silentAbortDeadline ?? null, null);
+    t.mock.timers.tick(ABORT_WINDOW_MS + 100);
+    assert.equal(appended.length, 1);
+    assert.equal(appended[0]?.type, 'game-aborted');
+  } finally {
+    clearTenantRuntimeTimers(room);
+  }
+});
+
+test('a friend-link room still waiting for the friend keeps the 15 minute join window', () => {
+  const [created, clockStarted, white] = pairedRoomEvents('dchx_friend_unjoined', 'friend-link');
+  const room = hydrate([created!, clockStarted!, white!]);
+  try {
+    scheduleTenantLifecycleTimers(darkChessTenant, room, lifecycleContext());
+    assert.equal(room.abortPhase, 'unjoined');
+    assert.equal(room.abortDeadline, 1_000_000 + JOIN_WINDOW_MS);
+    assert.equal(room.silentAbortDeadline ?? null, null);
   } finally {
     clearTenantRuntimeTimers(room);
   }

@@ -868,6 +868,15 @@ export const EN_PLAY = {
   'live.roomOpeningSocket': 'Opening the room socket.',
   'live.roomReturnToLatest': 'Return to latest before making a move.',
   'live.roomInviteBody': 'Copy the invite link and send it to your opponent.',
+  // A live friend link (#1436): the creator's waiting block and the friend's
+  // Join step.
+  'live.friendLinkInstruction': 'Send this link to your friend. The game starts when they join.',
+  'live.copyLink': 'Copy link',
+  'live.shareLink': 'Share',
+  'live.friendInvitedYou': '{name} invited you to {variant}, {pace}',
+  'live.friendInvitedYouUntimed': '{name} invited you to {variant}',
+  'live.friendInviteGuest': 'A guest',
+  'live.friendInviteJoin': 'Join',
   'live.roomAbortedBody': 'This game ended before both sides completed their first move.',
   'live.roomWaitingOpponent': 'Waiting for the opponent.',
   'live.roomWaitingOpponentConnect': 'Waiting for your opponent to connect.',
@@ -1088,6 +1097,7 @@ export const EN_PLAY = {
   'lobby.panelTabPerson': 'Play a person',
   'lobby.panelPlayAgain': 'Play again',
   'lobby.panelAllGames': 'All games',
+  'lobby.panelInviteFriend': 'Invite a friend',
   'lobby.panelPlayerWaiting': 'A player is waiting',
   'lobby.panelPlay': 'Play',
   'lobby.panelFind': 'Find',

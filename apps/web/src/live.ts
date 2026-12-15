@@ -8,6 +8,7 @@ import './styles.css';
 import './game-shell.css';
 import './site-shell.css';
 import type { GameEvent, PlayerView } from '@mistboard/game';
+import { awaitFriendInviteJoin } from './friend-invite-gate.js';
 import { isFlipShortcut, setReplayFlipHandler } from './game-table.js';
 import { toggleBoardFlip } from './live-board-flip.js';
 import {
@@ -150,7 +151,9 @@ export function bootstrapLiveRoom(): void {
 
   // ── Start ───────────────────────────────────────────────────────────────────
 
-  if (!connOverride) connectSocket();
+  // A friend opening a live friend link presses Join before the socket claims
+  // the open seat (#1436); every other visit dials at once.
+  if (!connOverride) void awaitFriendInviteJoin(liveState.room).then(connectSocket);
   window.addEventListener('keydown', handleLiveReplayKeyboard);
   // Flip: the toolbar button and `f`, as on the review pages.
   const flipBoard = () => {

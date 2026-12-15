@@ -1,6 +1,6 @@
 import type { PlayerView } from '@mistboard/game';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildPlayAgainRoomRequestBody } from './live-room-actions.js';
+import { buildPlayAgainRoomRequestBody, liveFriendInviteOpen } from './live-room-actions.js';
 import { liveState } from './live-state.js';
 
 afterEach(() => {
@@ -11,6 +11,9 @@ afterEach(() => {
   liveState.variantRequested = null;
   liveState.events = [];
   liveState.timeControl = null;
+  liveState.pairing = null;
+  liveState.seatDisplayNames = {};
+  liveState.connectedSeats = { white: false, black: false };
 });
 
 describe('buildPlayAgainRoomRequestBody', () => {
@@ -65,6 +68,51 @@ describe('buildPlayAgainRoomRequestBody', () => {
       preferredColor: 'black',
       timeControl: { initialMs: 60_000, incrementMs: 1_000 },
     });
+  });
+});
+
+// #1436: the Fog Chess shell shows the friend-link block to the creator of a
+// live friend-link room until the friend arrives, and nowhere else.
+describe('liveFriendInviteOpen', () => {
+  function waitingCreator(): PlayerView {
+    liveState.roomMode = 'pvp';
+    liveState.pairing = 'friend-link';
+    liveState.seat = 'white';
+    liveState.connectedSeats = { white: true, black: false };
+    return makeView({ status: { type: 'playing', turn: 'white' } } as Partial<PlayerView>);
+  }
+
+  it('opens for the seated creator while the other seat is empty', () => {
+    expect(liveFriendInviteOpen(waitingCreator())).toBe(true);
+  });
+
+  it('closes once the friend is connected or named, or a move is made', () => {
+    const view = waitingCreator();
+    liveState.connectedSeats = { white: true, black: true };
+    expect(liveFriendInviteOpen(view)).toBe(false);
+    liveState.connectedSeats = { white: true, black: false };
+    liveState.seatDisplayNames = { black: 'Bob' };
+    expect(liveFriendInviteOpen(view)).toBe(false);
+    liveState.seatDisplayNames = {};
+    expect(
+      liveFriendInviteOpen({ ...view, lastMove: { from: 'e2', to: 'e4' } } as PlayerView),
+    ).toBe(false);
+  });
+
+  it('stays shut in lobby, rematch, bot and correspondence rooms, and for a spectator', () => {
+    const view = waitingCreator();
+    for (const pairing of ['lobby', 'rematch', 'live-challenge', null] as const) {
+      liveState.pairing = pairing;
+      expect(liveFriendInviteOpen(view)).toBe(false);
+    }
+    liveState.pairing = 'friend-link';
+    liveState.roomMode = 'pve';
+    expect(liveFriendInviteOpen(view)).toBe(false);
+    liveState.roomMode = 'correspondence';
+    expect(liveFriendInviteOpen(view)).toBe(false);
+    liveState.roomMode = 'pvp';
+    liveState.seat = 'spectator';
+    expect(liveFriendInviteOpen(view)).toBe(false);
   });
 });
 

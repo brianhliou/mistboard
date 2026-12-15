@@ -31,6 +31,8 @@ import {
 import {
   ABORT_WINDOW_MS,
   FORFEIT_WINDOW_MS,
+  FRIEND_FIRST_MOVE_SILENT_WINDOW_MS,
+  friendLinkSilentFirstMove,
   JOIN_WINDOW_MS,
   LOBBY_NO_SHOW_ABORT_MS,
   PVE_ABORT_WINDOW_MS,
@@ -763,14 +765,25 @@ export function scheduleAbortTimeout(ctx: RoomManagerContext, room: Room): void 
   ) {
     room.abortDeadline = null;
     room.abortPhase = null;
+    room.silentAbortDeadline = null;
     return;
   }
+  // A friend-link room's first moves get the long silent window (#1436): the
+  // deadline is kept off abortDeadline, so the snapshot carries no countdown.
+  const silent = friendLinkSilentFirstMove(room.pairing, phase, room.projection.state.clock);
+  if (!silent) room.silentAbortDeadline = null;
   // Only (re)start the deadline when the phase changes. Re-broadcasts and
   // reconnects re-run this, but must not extend a window already counting down;
   // white completing move 1 flips the phase and starts black a fresh window,
   // and a seat filling flips 'unjoined' so the long join window collapses to
   // the short pregame one instead of continuing to run.
-  if (lobbyNoShow) {
+  if (silent) {
+    room.abortDeadline = null;
+    if (room.abortPhase !== phase || room.silentAbortDeadline == null) {
+      room.abortPhase = phase;
+      room.silentAbortDeadline = Date.now() + FRIEND_FIRST_MOVE_SILENT_WINDOW_MS;
+    }
+  } else if (lobbyNoShow) {
     room.abortPhase = phase;
     room.abortDeadline = (room.events[0]?.at ?? Date.now()) + LOBBY_NO_SHOW_ABORT_MS;
   } else if (room.abortPhase !== phase || room.abortDeadline === null) {
@@ -778,7 +791,9 @@ export function scheduleAbortTimeout(ctx: RoomManagerContext, room: Room): void 
     room.abortDeadline =
       Date.now() + (phase === 'unjoined' ? JOIN_WINDOW_MS : firstMoveWindowMsFor(room));
   }
-  const delay = Math.max(0, room.abortDeadline - Date.now());
+  const deadline = silent ? room.silentAbortDeadline : room.abortDeadline;
+  if (deadline == null) return;
+  const delay = Math.max(0, deadline - Date.now());
   room.abortTimer = setTimeout(() => {
     const currentPhase = abortPhaseFor(room);
     if (currentPhase === null) return;

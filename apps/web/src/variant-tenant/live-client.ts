@@ -31,6 +31,7 @@ import {
 } from '../analytics.js';
 import { holdBoardSettle } from '../board-anim.js';
 import { correspondencePreview, renderCorrespondenceRoom } from '../correspondence-room.js';
+import { awaitFriendInviteJoin } from '../friend-invite-gate.js';
 import { seatNameForGame } from '../game-display.js';
 import { isFlipShortcut, setReplayAnalysisHref, setReplayFlipHandler } from '../game-table.js';
 import { t } from '../i18n/catalog.js';
@@ -971,8 +972,16 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       },
       render: renderFromSocket,
     });
-    socket.connect();
-    socket.startPing();
+    // A friend opening a live friend link presses Join before the socket claims
+    // the open seat (#1436); every other visit dials once the server says the
+    // room is no open invitation. A recording has no seat to claim.
+    const dialing = socket;
+    const dial = (): void => {
+      dialing.connect();
+      dialing.startPing();
+    };
+    if (playback) dial();
+    else void awaitFriendInviteJoin(room).then(dial);
     const initialPly = playback?.initialPly;
     if (typeof initialPly === 'number' && initialPly < replay.latestPly()) {
       replay.jumpToPly(Math.max(0, initialPly));

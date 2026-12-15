@@ -1,0 +1,27 @@
+/* The creator's waiting state in a live friend room (#1436): the instruction,
+   the link as text, then Copy link and (where the browser has one) Share. */
+.friend-link-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.friend-link-instruction {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.friend-link-url {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
+  border-radius: 6px;
+  background: var(--site-panel-soft, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
