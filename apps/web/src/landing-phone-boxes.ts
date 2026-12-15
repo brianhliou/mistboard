@@ -40,6 +40,7 @@ import {
   HOMEPAGE_HERO_EXCLUDED_GAME_SPEC_IDS,
   panelBotPaces,
   playAgainPick,
+  playPanelMarker,
 } from './landing-play-panel.js';
 import { loadSolvedPuzzleIds } from './puzzles/storage.js';
 import { lastBotGame } from './pve-memory.js';
@@ -98,6 +99,11 @@ export function buildLandingPhonePlayAgain(
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'landing-phone-play-again';
+  // The variant's marker at the left, as on the desktop panel's Play again row.
+  const icon = playPanelMarker(last.gameSpecId, variant.label);
+  icon.classList.add('landing-phone-play-again-marker');
+  const text = document.createElement('span');
+  text.className = 'landing-phone-play-again-text';
   const title = document.createElement('span');
   title.className = 'landing-phone-play-again-title';
   const titleText = t('lobby.panelPlayAgain', {}, locale);
@@ -105,7 +111,8 @@ export function buildLandingPhonePlayAgain(
   const detail = document.createElement('span');
   detail.className = 'landing-phone-play-again-detail';
   detail.textContent = `${variant.label} · ${rung.name} · ${compactPace(last.tc)}`;
-  button.append(title, detail);
+  text.append(title, detail);
+  button.append(icon, text);
   bindBotPlayControl(
     button,
     () => ({
@@ -277,6 +284,53 @@ export function phoneForumTopics(
   const newest = dated[0];
   if (!newest || now - newest.at > PHONE_FORUM_FRESH_MS) return [];
   return dated.slice(0, PHONE_FORUM_ROWS).map(({ topic }) => topic);
+}
+
+// The last rows the box showed, so a return visit paints the box at once at
+// its height (or knows there is none) instead of pushing News down when the
+// fetch lands. Per locale: the titles and excerpts may be translations.
+const PHONE_FORUM_CACHE_KEY = 'mistboard:home-phone-forum';
+
+function isCachedTopic(value: unknown): value is ForumTopicSummary {
+  if (!value || typeof value !== 'object') return false;
+  const topic = value as Partial<ForumTopicSummary>;
+  return (
+    typeof topic.id === 'string' &&
+    typeof topic.slug === 'string' &&
+    typeof topic.title === 'string' &&
+    typeof topic.lastPostAt === 'string' &&
+    typeof topic.postCount === 'number' &&
+    typeof topic.category?.name === 'string'
+  );
+}
+
+/** Keep the rows this fetch gives the box (none, when nothing is recent). */
+export function rememberPhoneForumTopics(
+  topics: readonly ForumTopicSummary[],
+  locale: Locale,
+  now: number = Date.now(),
+): void {
+  try {
+    window.localStorage.setItem(
+      PHONE_FORUM_CACHE_KEY,
+      JSON.stringify({ locale, topics: phoneForumTopics(topics, now) }),
+    );
+  } catch {
+    // storage full or unavailable: the box then waits for its fetch
+  }
+}
+
+/** The rows last kept for this locale, or null when there are none to trust. */
+export function cachedPhoneForumTopics(locale: Locale): ForumTopicSummary[] | null {
+  try {
+    const raw = window.localStorage.getItem(PHONE_FORUM_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { locale?: unknown; topics?: unknown };
+    if (parsed.locale !== locale || !Array.isArray(parsed.topics)) return null;
+    return parsed.topics.every(isCachedTopic) ? parsed.topics : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The forum box, or null when there is nothing recent to show. */

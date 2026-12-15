@@ -56,6 +56,8 @@ import {
   buildLandingPhoneForum,
   buildLandingPhonePlayAgain,
   buildLandingPhonePuzzle,
+  cachedPhoneForumTopics,
+  rememberPhoneForumTopics,
 } from './landing-phone-boxes.js';
 import {
   buildLandingPlayPanel,
@@ -853,6 +855,9 @@ export function buildLandingStage(
 
   const section = document.createElement('section');
   section.className = 'landing-demo';
+  // iOS Safari paints :active (the phone home's pressed states, #1437) only
+  // under an element with a touch listener.
+  if (phone) section.addEventListener('touchstart', () => {}, { passive: true });
 
   // ── Left column (grid-area: left, band 1): the cycling showcase board. The
   // event-banner spotlight moved to the play column 2026-09-20; the News feed
@@ -1147,26 +1152,41 @@ export function buildLandingStage(
   phonePuzzleSlot.className = 'landing-phone-puzzle-slot';
   const phoneForumSlot = document.createElement('div');
   phoneForumSlot.className = 'landing-phone-forum-slot';
+  // No layout jump when they land: with no cached puzzle the slot holds the
+  // box's height until the day's puzzle arrives (is-pending, landing.css; the
+  // prerendered shell holds it too), and the forum paints the rows it showed
+  // last time, or knows it had none, before its fetch.
   if (phone && !opts.skipLiveWidgets) {
     const cachedPuzzle = cachedHomeDailyPuzzle();
     if (cachedPuzzle) phonePuzzleSlot.append(buildLandingPhonePuzzle(cachedPuzzle, locale));
+    else phonePuzzleSlot.classList.add('is-pending');
     void new Promise<void>((resolve) => afterFirstPaint(resolve))
       .then(() => loadHomeDailyPuzzle())
       .then((daily) => {
+        phonePuzzleSlot.classList.remove('is-pending');
         if (!daily) return; // API failed: keep the cached render
         if (cachedPuzzle && daily.puzzle.id === cachedPuzzle.puzzle.id) return; // same day
         phonePuzzleSlot.replaceChildren(buildLandingPhonePuzzle(daily, locale));
       });
+    const cachedTopics = cachedPhoneForumTopics(locale);
+    const cachedForum = cachedTopics ? buildLandingPhoneForum(cachedTopics, locale) : null;
+    if (cachedForum) phoneForumSlot.append(cachedForum);
     // Watch News, which sits right under it: the slot itself is display:none
     // until it holds the box, and a hidden element never intersects.
     whenNearViewport(newsColumn, () => {
       void fetchActiveTopics()
         .then((topics) => {
+          rememberPhoneForumTopics(topics, locale);
           const box = buildLandingPhoneForum(topics, locale);
           phoneForumSlot.replaceChildren(...(box ? [box] : []));
         })
-        .catch(() => phoneForumSlot.replaceChildren());
+        .catch(() => {
+          if (!cachedForum) phoneForumSlot.replaceChildren();
+        });
     });
+  } else if (opts.skipLiveWidgets) {
+    // The prerendered shell holds the puzzle box's place for a phone.
+    phonePuzzleSlot.classList.add('is-pending');
   }
 
   // Grid placement (see landing.css): band 1 = [banners+viewer · lobby panel ·
@@ -1194,6 +1214,8 @@ export function buildLandingStage(
           ...(missionBlock ? [missionBlock] : []),
           newsColumn,
           studiesColumn,
+          // display:none above 600px: a phone's first paint keeps the puzzle's place.
+          ...(opts.skipLiveWidgets ? [phonePuzzleSlot] : []),
         ]),
   );
   if (articleCards) section.append(articleCards);

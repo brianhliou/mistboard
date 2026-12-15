@@ -482,10 +482,23 @@ a.landing-chat-token:focus-visible {
   outline: none;
 }
 
-/* Phone home: about eight lines of chat over the composer (was five at 208px;
-   2026-11-08, it read as cramped); older messages scroll inside it. */
+/* Phone home: the box fits its messages (#1437), at least three lines of chat
+   over the composer, at most about eight (320px, 2026-11-08); older messages
+   scroll inside it, and the feed still follows the newest one. */
 @media (max-width: 600px) {
   .landing-chat {
     --landing-chat-height: 320px;
+    height: auto;
+    max-height: var(--landing-chat-height);
+  }
+
+  .landing-chat .site-box-body,
+  .landing-chat-feed {
+    flex: 0 1 auto;
+  }
+
+  /* Three 12px lines at 1.3, two 4px gaps, 16px of padding. */
+  .landing-chat-feed {
+    min-height: calc(3 * 12px * 1.3 + 2 * 4px + 16px);
   }
 }

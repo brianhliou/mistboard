@@ -9,7 +9,9 @@ import {
   buildLandingPhoneForum,
   buildLandingPhonePlayAgain,
   buildLandingPhonePuzzle,
+  cachedPhoneForumTopics,
   PHONE_FORUM_FRESH_MS,
+  rememberPhoneForumTopics,
 } from './landing-phone-boxes.js';
 import { fallbackPlayableEngines } from './landing-play.js';
 
@@ -95,6 +97,11 @@ describe('phone Play again', () => {
     expect(detail).toContain('Pikafish Level 5');
     expect(detail).toContain('5+5');
     expect(detail).not.toContain('—');
+    // The variant's marker leads the button, as on the desktop panel's row.
+    const icon = row?.firstElementChild;
+    expect(icon?.classList).toContain('landing-phone-play-again-marker');
+    expect(icon?.querySelector('.variant-marker')).not.toBeNull();
+    expect(row?.querySelector('.landing-phone-play-again-text')?.children).toHaveLength(2);
 
     document.body.append(row!);
     row!.click();
@@ -392,5 +399,36 @@ describe('phone forum box', () => {
     expect(row?.querySelector('.landing-phone-forum-meta')?.textContent).toMatch(
       /^General · 0 replies · /,
     );
+  });
+
+  // A return visit paints the box from the last fetch, so News does not move
+  // when the fetch lands (#1437).
+  describe('kept rows', () => {
+    it('gives back the rows the box showed, for the same locale only', () => {
+      expect(cachedPhoneForumTopics('en')).toBeNull();
+      rememberPhoneForumTopics([topic('old', 50), topic('new', 1), topic('mid', 20)], 'en', now);
+      expect(cachedPhoneForumTopics('en')?.map((row) => row.id)).toEqual(['new', 'mid']);
+      expect(cachedPhoneForumTopics('zh-Hans')).toBeNull();
+      // The kept rows build the same box as the fetch.
+      const box = buildLandingPhoneForum(cachedPhoneForumTopics('en')!, 'en', now);
+      expect(box?.querySelectorAll('.landing-phone-forum-topic')).toHaveLength(2);
+    });
+
+    it('keeps an empty list when nothing is recent, so no box is painted', () => {
+      const staleHours = PHONE_FORUM_FRESH_MS / 3_600_000 + 1;
+      rememberPhoneForumTopics([topic('a', staleHours)], 'en', now);
+      expect(cachedPhoneForumTopics('en')).toEqual([]);
+    });
+
+    it('distrusts a kept value it cannot read', () => {
+      for (const raw of [
+        '{',
+        JSON.stringify({ locale: 'en', topics: 'x' }),
+        JSON.stringify({ locale: 'en', topics: [{ id: 'a' }] }),
+      ]) {
+        window.localStorage.setItem('mistboard:home-phone-forum', raw);
+        expect(cachedPhoneForumTopics('en')).toBeNull();
+      }
+    });
   });
 });

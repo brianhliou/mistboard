@@ -175,6 +175,26 @@ describe('phone home widget set', () => {
     expect(fetchedUrls()).not.toContain('/api/live-stats');
   });
 
+  it('holds the puzzle box its place until the first puzzle lands, in the shell too (#1437)', async () => {
+    stubViewport(true);
+    const stage = buildLandingStage(fallbackPlayableEngines());
+    const slot = stage.el.querySelector('.landing-demo > .landing-phone-puzzle-slot');
+    expect(slot?.classList.contains('is-pending')).toBe(true);
+    expect(slot?.childElementCount).toBe(0);
+    // The prerendered shell is a desktop build; it carries the slot for a phone.
+    stubViewport(false);
+    const shell = buildLandingStage(fallbackPlayableEngines(), {
+      skipLiveWidgets: true,
+      phone: false,
+    });
+    expect(
+      shell.el
+        .querySelector('.landing-demo > .landing-phone-puzzle-slot')
+        ?.classList.contains('is-pending'),
+    ).toBe(true);
+    await flush();
+  });
+
   it('on desktop, still mounts every widget and fetches its data', async () => {
     stubViewport(false);
     // Forum and studies fetch when they near the viewport (2026-12-04);

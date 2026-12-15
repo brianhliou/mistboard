@@ -3191,7 +3191,7 @@
     justify-content: center;
     min-height: 54px;
     padding: 0 16px;
-    border-radius: 10px;
+    border-radius: var(--site-radius);
     font-size: 18px;
     font-weight: 700;
     text-align: center;
@@ -3204,14 +3204,13 @@
   /* Shortcut tiles: three by two, each a sticker drawing over its label
      (home-tile-art.ts). Brian, 2026-10-27: less empty space in each tile,
      with a larger drawing and label, so the tile is 84px (was 92px) around a
-     52px drawing (was 44px) and a 15px label (was 14px). They sit one 6px
-     gutter under Play a game, so the
-     buttons and tiles read as one block (2026-11-08; the page gap is 10px). */
+     52px drawing (was 44px) and a 15px label (was 14px). Every block of the
+     phone stack sits one 10px page gap under the last, at one corner radius,
+     the boxes' --site-radius (#1437). */
   .landing-phone-tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
-    margin-top: -4px;
   }
 
   .landing-phone-tile {
@@ -3224,7 +3223,7 @@
     height: 84px;
     padding: 0 6px;
     border: 1px solid var(--site-border-soft);
-    border-radius: 12px;
+    border-radius: var(--site-radius);
     background: var(--site-panel);
     color: var(--site-text);
     font-size: 15px;
@@ -3370,24 +3369,90 @@
     display: block;
   }
 
-  /* Play again: a quiet second button under the solid Play a game, two lines
-     (what it does, then the variant, level and pace it repeats). */
+  /* No jump when the day's puzzle lands (#1437): with none cached, the slot
+     holds the box's height (the board plus padding and border) until it
+     arrives, and lets go if the fetch fails. */
+  .landing-demo .landing-phone-puzzle-slot {
+    --phone-puzzle-board-w: min(220px, 56vw);
+  }
+
+  .landing-demo .landing-phone-puzzle-slot.is-pending:empty {
+    display: block;
+    min-height: calc(var(--phone-puzzle-board-w) * 612 / 552 + 14px);
+  }
+
+  /* Pressed: a tap dims and settles the control a little (#1437). Only on
+     press; nothing here moves on its own. */
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more,
+  .landing-demo .landing-play-panel .landing-play-action,
+  .landing-demo .landing-phone-play-again,
+  .landing-phone-tile,
+  .landing-demo .landing-phone-puzzle:not(.landing-phone-puzzle-solved) {
+    transition:
+      transform 100ms ease-out,
+      opacity 100ms ease-out;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .landing-demo .landing-play-panel .landing-play-action:active,
+  .landing-demo .landing-phone-play-again:active,
+  .landing-phone-tile:active,
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more:active {
+    opacity: 0.8;
+    transform: scale(0.98);
+  }
+
+  /* Solve's ::after covers the box, so a tap anywhere on it presses the whole
+     box; Solve itself only dims (a transform on it would shrink its ::after). */
+  .landing-demo .landing-phone-puzzle:has(.landing-phone-puzzle-solve:active) {
+    transform: scale(0.98);
+  }
+
+  .landing-demo .landing-phone-puzzle-solve:active {
+    opacity: 0.8;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .landing-demo .landing-play-panel .landing-play-action:active,
+    .landing-demo .landing-phone-play-again:active,
+    .landing-phone-tile:active,
+    .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more:active,
+    .landing-demo .landing-phone-puzzle:has(.landing-phone-puzzle-solve:active) {
+      transform: none;
+    }
+  }
+
+  /* Play again: a quiet second button under the solid Play a game, the
+     variant's marker at its left and two lines centred beside it (what it
+     does, then the variant, level and pace it repeats). The empty third
+     column balances the marker so the lines stay centred on the button. */
   .landing-demo .landing-phone-play-again {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
     align-items: center;
-    justify-content: center;
-    gap: 2px;
+    column-gap: 8px;
     width: 100%;
     min-height: 54px;
-    margin-top: -4px;
-    padding: 6px 16px;
+    padding: 6px 12px;
     border: 1px solid var(--site-border);
-    border-radius: 10px;
+    border-radius: var(--site-radius);
     background: var(--site-panel);
     color: var(--site-text);
     font: inherit;
     cursor: pointer;
+  }
+
+  .landing-demo .landing-phone-play-again .landing-phone-play-again-marker {
+    width: 28px;
+    height: 28px;
+  }
+
+  .landing-demo .landing-phone-play-again-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
   }
 
   .landing-demo .landing-phone-play-again-title {
@@ -3413,14 +3478,13 @@
      6px padding, about 254px tall at 390px. Solve is the box's link; its
      ::after covers the box, and More puzzles sits above that. */
   .landing-demo .landing-phone-puzzle {
-    --phone-puzzle-board-w: min(220px, 56vw);
     position: relative;
     display: flex;
     align-items: stretch;
-    gap: 12px;
+    gap: 10px;
     padding: 6px;
     border: 1px solid var(--site-border-soft);
-    border-radius: 12px;
+    border-radius: var(--site-radius);
     background: var(--site-panel);
     color: var(--site-text);
   }
@@ -3447,15 +3511,19 @@
     align-items: flex-start;
     gap: 6px;
     min-width: 0;
-    padding: 10px 4px 4px 0;
+    padding: 10px 2px 4px 0;
     overflow-wrap: anywhere;
   }
 
+  /* One line at every phone width (#1437): 14px at 360px, 15px at 390px,
+     16px from 410px; the column is about 100px wide at 360px. */
   .landing-demo .landing-phone-puzzle-title {
     margin-bottom: 2px;
-    font-size: 17px;
+    font-size: clamp(14px, 3.9vw, 16px);
     font-weight: 700;
+    letter-spacing: -0.01em;
     line-height: 1.2;
+    white-space: nowrap;
   }
 
   .landing-demo .landing-phone-puzzle-goal {
@@ -3485,7 +3553,7 @@
     min-height: 44px;
     padding: 4px 6px;
     border: 1px solid var(--site-accent);
-    border-radius: 10px;
+    border-radius: var(--site-radius);
     line-height: 1.15;
     text-align: center;
     text-decoration: none;
@@ -3504,7 +3572,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: 12px;
+    border-radius: var(--site-radius);
   }
 
   .landing-demo .landing-phone-puzzle-solve:focus-visible {
