@@ -35,6 +35,10 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 follow Game of the Week #1; 王天一 / 郑惟桐 the players pages.
+  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每周名局 #2：王天一 对 郑惟桐。',
+  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
+    '选自2016年全国象棋个人赛决赛。两年前，郑惟桐战胜王天一，夺得2014年的冠军。第16和第19回合是转折点：郑惟桐把马跳到棋盘边上，又直接跳回，按皮卡鱼的评估，胜率从44%降到17%。',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -675,6 +679,10 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-18 ──
+  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每週名局 #2：王天一 對 鄭惟桐。',
+  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
+    '選自2016年全國象棋個人賽決賽。兩年前，鄭惟桐戰勝王天一，奪得2014年的冠軍。第16和第19回合是轉折點：鄭惟桐把馬跳到棋盤邊上，又直接跳回，按皮卡魚的評估，勝率從44%降到17%。',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
