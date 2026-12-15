@@ -672,7 +672,7 @@ export const STUDY_PAGE_MAX = 50;
 /** The public browse eligibility, shared with aggregate reporting (aliases s/u). */
 export function publicStudyFilter(access?: StudyListAccess): string {
   return `${effectivelyPublicStudySql()}
-        AND u.profile_visibility IN ('public', 'unlisted')${adminOnlyStudyFilter(access)}`;
+        AND u.closed_at IS NULL${adminOnlyStudyFilter(access)}`;
 }
 
 // The original archival transcriptions do not all have the seeded manuals'
@@ -849,7 +849,7 @@ export async function listFeaturedStudies(
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE ${effectivelyPublicStudySql()}
         AND s.featured_at IS NOT NULL
-        AND u.profile_visibility IN ('public', 'unlisted')${filter.clause}${adminOnlyStudyFilter(access)}
+        AND u.closed_at IS NULL${filter.clause}${adminOnlyStudyFilter(access)}
       GROUP BY s.id, u.handle, u.display_name
       ORDER BY s.featured_at DESC, s.updated_at DESC, s.id
       LIMIT $1 OFFSET ${offsetParam}`,
@@ -949,7 +949,7 @@ export async function listFavoriteStudies(
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE fav.user_id = $1
         AND ${effectivelyPublicStudySql()}
-        AND u.profile_visibility IN ('public', 'unlisted')${filter.clause}${adminOnlyStudyFilter(access)}
+        AND u.closed_at IS NULL${filter.clause}${adminOnlyStudyFilter(access)}
       GROUP BY s.id, u.handle, u.display_name
       ORDER BY s.updated_at DESC, s.id
       LIMIT $2`,

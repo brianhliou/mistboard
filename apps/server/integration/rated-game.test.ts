@@ -47,7 +47,6 @@ if (!testDbUrl) {
       emailVerifiedAt: now,
       handle,
       displayName: handle,
-      profileVisibility: 'public',
       now,
     });
     const sessionId = `sess_${randomUUID()}`;

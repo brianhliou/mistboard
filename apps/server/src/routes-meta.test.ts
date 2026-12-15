@@ -364,12 +364,8 @@ async function onlinePlayers(rooms: Map<string, Room> = new Map()): Promise<Onli
   return JSON.parse(response.body) as OnlinePlayers;
 }
 
-function presenceUser(
-  id: string,
-  handle: string,
-  profileVisibility: 'public' | 'unlisted' | 'private' = 'public',
-) {
-  return { id, handle, displayName: handle, profileVisibility };
+function presenceUser(id: string, handle: string) {
+  return { id, handle, displayName: handle };
 }
 
 test('players/online lists recently seen users sorted by handle', async () => {
@@ -397,18 +393,6 @@ test('players/online drops users past the presence TTL', async () => {
     result.players.map((p) => p.handle),
     ['fresh'],
   );
-});
-
-test('players/online hides private profiles but counts them nowhere', async () => {
-  clearPresence();
-  touchPresence(presenceUser('u1', 'hidden', 'private'));
-  touchPresence(presenceUser('u2', 'listed', 'unlisted'));
-  const result = await onlinePlayers();
-  assert.deepEqual(
-    result.players.map((p) => p.handle),
-    ['listed'],
-  );
-  assert.equal(result.count, 1);
 });
 
 test('players/online keeps a silent open-socket player listed past the TTL', async () => {
@@ -483,13 +467,13 @@ test('players/online reports playing seats and the anonymous count', async () =>
 });
 
 test('live-stats playersOnline matches what /player lists plus its anonymous line', async () => {
-  // The homepage line links to /player, so the two must agree: public and
-  // unlisted accounts in presence (one browsing with no socket, one mid-game
-  // past the TTL), never a private profile, plus anonymous room connections.
+  // The homepage line links to /player, so the two must agree: accounts in
+  // presence (browsing with no socket, or mid-game past the TTL), plus
+  // anonymous room connections. A socket whose account never resolved a
+  // session (u3) is not in presence and is counted nowhere.
   clearPresence();
   touchPresence(presenceUser('u1', 'browsing'));
-  touchPresence(presenceUser('u2', 'quiet', 'unlisted'));
-  touchPresence(presenceUser('u3', 'hidden', 'private'));
+  touchPresence(presenceUser('u2', 'quiet'));
   touchPresence(presenceUser('u4', 'marathoner'), Date.now() - PRESENCE_TTL_MS - 1_000);
   touchPresence(presenceUser('u5', 'gone'), Date.now() - PRESENCE_TTL_MS - 1_000);
   const rooms = new Map<string, Room>([

@@ -349,7 +349,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
               playersOnline: {
                 type: 'integer',
                 description:
-                  'People online as /player shows them: public and unlisted accounts seen in the last 5 minutes plus anonymous room connections. Private profiles are not counted.',
+                  'People online as /player shows them: accounts seen in the last 5 minutes plus anonymous room connections.',
               },
               playingBySpec: {
                 type: 'object',
@@ -393,8 +393,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
       get: {
         tags: ['Site'],
         summary: 'Players online now',
-        description:
-          'At most 50 named players; `count` is the untruncated total. Private profiles are excluded.',
+        description: 'At most 50 named players; `count` is the untruncated total.',
         responses: {
           '200': OK({
             type: 'object',
@@ -866,7 +865,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         tags: ['Players'],
         summary: 'A player’s public profile',
         description:
-          'Private profiles are 404. Signed-in viewers also get a `relation` field; anonymous callers get null.',
+          'Closed accounts are 404. Signed-in viewers also get a `relation` field; anonymous callers get null.',
         parameters: [
           pathParam('handle', 'The player’s handle.'),
           query(
@@ -983,7 +982,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         tags: ['Players'],
         summary: 'What a player did, day by day',
         description:
-          'The newest days with any public activity, newest first: finished games per variant, rated puzzles, public studies and forum posts. Private profiles are 404.',
+          'The newest days with any public activity, newest first: finished games per variant, rated puzzles, public studies and forum posts. Closed accounts are 404.',
         parameters: [
           pathParam('handle', 'The player’s handle.'),
           query('tz', { type: 'string' }, 'IANA time zone the days are read in; UTC if absent.'),

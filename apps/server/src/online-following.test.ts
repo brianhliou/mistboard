@@ -3,7 +3,7 @@ import test from 'node:test';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { onlineFollowingEntries, onlineFollowingRows } from './online-following.js';
 import type { BestRatingEntry } from './persistence.js';
-import type { PresenceEntry, PresenceVisibility } from './presence.js';
+import type { PresenceEntry } from './presence.js';
 import type { HttpApiContext } from './routes/lib.js';
 import {
   registerVariantTenant,
@@ -100,42 +100,32 @@ test('a tenant room is linked only while its tenant is enabled', () => {
   disabledRooms.clear();
 });
 
-function presence(
-  userId: string,
-  handle: string,
-  profileVisibility: PresenceVisibility,
-): PresenceEntry {
+function presence(userId: string, handle: string): PresenceEntry {
   return {
     userId,
     handle,
     displayName: handle.toUpperCase(),
     title: null,
-    profileVisibility,
     lastSeenMs: 0,
   };
 }
 
-test('online-following rows: followed, non-private only, sorted by handle', () => {
+test('online-following rows: followed only, sorted by handle', () => {
   const listed = onlineFollowingEntries(
-    [
-      presence('u_zed', 'zed', 'public'),
-      presence('u_priv', 'priv', 'private'),
-      presence('u_amy', 'amy', 'unlisted'),
-      presence('u_stranger', 'stranger', 'public'),
-    ],
-    new Set(['u_zed', 'u_priv', 'u_amy']),
+    [presence('u_zed', 'zed'), presence('u_amy', 'amy'), presence('u_stranger', 'stranger')],
+    new Set(['u_zed', 'u_amy']),
   );
   assert.deepEqual(
     listed.map((entry) => entry.handle),
     ['amy', 'zed'],
-    'a private followed profile never appears; an unfollowed one never leaks in',
+    'an unfollowed account never leaks in',
   );
 });
 
 test('online-following rows carry only the listed fields, and a room only when playing', () => {
   const rating: BestRatingEntry = { variant: 'xiangqi', eloRating: 1800, provisional: false };
   const rows = onlineFollowingRows(
-    [presence('u_amy', 'amy', 'public'), presence('u_zed', 'zed', 'public')],
+    [presence('u_amy', 'amy'), presence('u_zed', 'zed')],
     {
       playingUserIds: new Set(['u_amy']),
       // zed has a stale map entry but is not playing: no link.

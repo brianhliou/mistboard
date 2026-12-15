@@ -15,12 +15,12 @@ async function seedRoster(client: pg.Client, now: Date): Promise<void> {
   const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * DAY_MS);
   await client.query(
     `INSERT INTO users
-       (id, email, email_verified_at, handle, display_name, profile_visibility,
+       (id, email, email_verified_at, handle, display_name,
         created_at, last_seen_at, closed_at)
      VALUES
-       ('adm_alice', 'adm-alice@example.com', $1, 'adm_alice', 'Alice Admin', 'public', $2, $3, NULL),
-       ('adm_bob', 'adm-bob@example.com', $1, 'adm_bob', 'Bob Closed', 'private', $4, NULL, $5),
-       ('adm_carol', 'adm-carol@example.com', NULL, 'adm_carol', 'Carol Quiet', 'public', $6, NULL, NULL)`,
+       ('adm_alice', 'adm-alice@example.com', $1, 'adm_alice', 'Alice Admin', $2, $3, NULL),
+       ('adm_bob', 'adm-bob@example.com', $1, 'adm_bob', 'Bob Closed', $4, NULL, $5),
+       ('adm_carol', 'adm-carol@example.com', NULL, 'adm_carol', 'Carol Quiet', $6, NULL, NULL)`,
     [at(1), at(1), at(0), at(2), at(0), at(40)],
   );
   const games: Array<{
@@ -96,7 +96,6 @@ definePersistenceTests('admin-accounts', () => {
       assert.equal(byId.get('adm_bob')?.gamesPlayed, 0);
       // The admin-only facts the public surfaces hide are all present.
       assert.ok(byId.get('adm_bob')?.closedAt);
-      assert.equal(byId.get('adm_bob')?.profileVisibility, 'private');
       assert.equal(byId.get('adm_carol')?.emailVerifiedAt, null);
       assert.equal(byId.get('adm_alice')?.email, 'adm-alice@example.com');
       assert.ok(byId.get('adm_alice')?.lastSeenAt);

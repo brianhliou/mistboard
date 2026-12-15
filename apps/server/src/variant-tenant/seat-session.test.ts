@@ -120,31 +120,26 @@ test('assignTenantSeat: a seat pre-issued without a name learns it from the recl
 });
 
 // Title and flair (#1085) ride with the seat under the linkable-handle gate: a
-// public account's seat carries them, a private or closed account's and a
-// guest's never do, and every path that copies a seat keeps them.
+// open account's seat carries them, a closed account's and a guest's never do, and every path that copies a seat keeps them.
 
 const decorated = { title: 'xgm', flair: 'variant-xiangqi' } as const;
 
-test('assignTenantSeat: a new seat carries a public account title and flair', () => {
+test('assignTenantSeat: a new seat carries an open account title and flair', () => {
   const room = emptyRoom();
   const assignment = assignTenantSeat(
     tenant,
     room,
     'c1',
     undefined,
-    account({ ...decorated, profileVisibility: 'public', closedAt: null }),
+    account({ ...decorated, closedAt: null }),
   );
   assert.ok(assignment.ok);
   assert.equal(assignment.tokenState.userTitle, 'xgm');
   assert.equal(assignment.tokenState.userFlair, 'variant-xiangqi');
 });
 
-test('assignTenantSeat: private and closed accounts and guests carry no title or flair', () => {
-  for (const user of [
-    account({ ...decorated, profileVisibility: 'private', closedAt: null }),
-    account({ ...decorated, profileVisibility: 'public', closedAt: new Date(0) }),
-    null,
-  ]) {
+test('assignTenantSeat: closed accounts and guests carry no title or flair', () => {
+  for (const user of [account({ ...decorated, closedAt: new Date(0) }), null]) {
     const assignment = assignTenantSeat(tenant, emptyRoom(), 'c1', undefined, user);
     assert.ok(assignment.ok);
     const wire = JSON.stringify(assignment.tokenState);
@@ -155,23 +150,11 @@ test('assignTenantSeat: private and closed accounts and guests carry no title or
 test('assignTenantSeat: an account reclaiming its seat refreshes its gated decorations', () => {
   const room = emptyRoom();
   room.seatTokens.white = { ...seatToken('user-1'), userHandle: null, userDisplayName: null };
-  assignTenantSeat(
-    tenant,
-    room,
-    'c1',
-    undefined,
-    account({ ...decorated, profileVisibility: 'unlisted' }),
-  );
+  assignTenantSeat(tenant, room, 'c1', undefined, account({ ...decorated }));
   assert.equal(room.seatTokens.white?.userTitle, 'xgm');
   assert.equal(room.seatTokens.white?.userFlair, 'variant-xiangqi');
-  // The same account gone private loses them on its next reconnect.
-  assignTenantSeat(
-    tenant,
-    room,
-    'c2',
-    undefined,
-    account({ ...decorated, profileVisibility: 'private' }),
-  );
+  // The same account, closed, loses them on its next reconnect.
+  assignTenantSeat(tenant, room, 'c2', undefined, account({ ...decorated, closedAt: new Date(0) }));
   assert.equal(room.seatTokens.white?.userTitle, undefined);
   assert.equal(room.seatTokens.white?.userFlair, undefined);
   assert.equal('userTitle' in (room.seatTokens.white ?? {}), false);

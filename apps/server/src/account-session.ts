@@ -151,7 +151,6 @@ export function publicUser(user: persistence.UserAccount): Record<string, unknow
     profileLinks: user.profileLinks,
     displayPreferences: user.displayPreferences,
     accountPreferences: user.accountPreferences,
-    profileVisibility: user.profileVisibility,
     accountRole: user.accountRole,
     // Play lock (126). Exposed so the client can explain a refusal it would
     // otherwise render as a generic error; the server never trusts it back.

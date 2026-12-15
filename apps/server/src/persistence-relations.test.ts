@@ -24,7 +24,7 @@ import {
   TEST_DATABASE_URL,
   test,
 } from './persistence-test-support.js';
-import { clearPresence, type PresenceVisibility, touchPresence } from './presence.js';
+import { clearPresence, touchPresence } from './presence.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle as tryHandleRelationsRoute } from './routes/relations.js';
 
@@ -222,8 +222,8 @@ definePersistenceTests('relations', () => {
     await makeUser('rel_user_bob', 'bob', now);
     await makeUser('rel_user_carol', 'carol', now);
 
-    // The viewer follows alice (public, playing) and bob (private). carol is
-    // online and public but unfollowed, so she must not leak in.
+    // The viewer follows alice (playing) and bob (idle). carol is online but
+    // unfollowed, so she must not leak in.
     assert.equal(
       (await followUser({ actorId: 'rel_user_viewer', targetHandle: 'alice', now })).ok,
       true,
@@ -235,9 +235,9 @@ definePersistenceTests('relations', () => {
 
     const cookie = await makeSessionCookie('rel_user_viewer');
     clearPresence();
-    presence('rel_user_alice', 'alice', 'public');
-    presence('rel_user_bob', 'bob', 'private');
-    presence('rel_user_carol', 'carol', 'public');
+    presence('rel_user_alice', 'alice');
+    presence('rel_user_bob', 'bob');
+    presence('rel_user_carol', 'carol');
 
     // alice holds a color seat in a playing legacy room, so `playing` is true.
     const ctx = playingRoomContext('rel_user_alice');
@@ -255,14 +255,15 @@ definePersistenceTests('relations', () => {
       players: Array<{ handle: string; displayName: string; rating: unknown; playing: boolean }>;
       count: number;
     };
-    // Only alice: bob is private, carol is unfollowed, the viewer never self-lists.
+    // alice and bob: carol is unfollowed, the viewer never self-lists.
     assert.deepEqual(
       body.players.map((p) => p.handle),
-      ['alice'],
+      ['alice', 'bob'],
     );
-    assert.equal(body.count, 1);
+    assert.equal(body.count, 2);
     const alice = body.players[0]!;
     assert.equal(alice.playing, true, 'seated in a playing room');
+    assert.equal(body.players[1]!.playing, false, 'bob is online, not seated');
     // The header Friends menu's Watch link: the room's page, and nothing else
     // about the game rides on the row.
     assert.equal((alice as { roomUrl?: unknown }).roomUrl, '/room/room-1');
@@ -378,7 +379,6 @@ definePersistenceTests('relations', () => {
     await follow('rel_fl_owner', 'flother', at(0));
     await follow('rel_fl_old', 'flother', at(5));
 
-    await runSql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'rel_fl_priv'`);
     // blockUser severs the reverse follow, so a blocked follower cannot arise
     // through the API today. Write the legacy shape (both edges present)
     // directly: the list must still hide them.
@@ -396,8 +396,7 @@ definePersistenceTests('relations', () => {
       page.entries.map((entry) => [entry.handle, entry.displayName]),
       [
         ['flnew', 'flnew'],
-        // Private profile: named, but the handle is withheld so it never links.
-        [null, 'flpriv'],
+        ['flpriv', 'flpriv'],
         ['flold', 'flold'],
       ],
     );
@@ -433,7 +432,7 @@ definePersistenceTests('relations', () => {
     assert.equal(ownerBody.total, 3);
     assert.deepEqual(
       ownerBody.entries.map((entry) => entry.handle),
-      ['flnew', null, 'flold'],
+      ['flnew', 'flpriv', 'flold'],
     );
     assert.equal(ownerBody.entries[0]?.createdAt, at(2).toISOString());
     assert.ok(!owner.body.includes('rel_fl_'), 'user ids never reach the client');
@@ -507,8 +506,8 @@ async function makeSessionCookie(userId: string): Promise<string> {
   return `mistboard_session=${sessionId}.${token}`;
 }
 
-function presence(id: string, handle: string, profileVisibility: PresenceVisibility): void {
-  touchPresence({ id, handle, displayName: handle, profileVisibility });
+function presence(id: string, handle: string): void {
+  touchPresence({ id, handle, displayName: handle });
 }
 
 // Minimal HttpApiContext with one playing legacy room seating `seatUserId`, so

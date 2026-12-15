@@ -57,7 +57,6 @@ test('Fanfanqi profile games go through its rating pool, never an activity row o
             id: 'alice-id',
             handle: 'alice',
             display_name: 'Alice',
-            profile_visibility: 'public',
             created_at: new Date(0),
           },
         ],

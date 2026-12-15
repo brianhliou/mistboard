@@ -230,7 +230,7 @@ export type FollowerListEntry = {
   // Server-internal, like RelationListEntry.targetId; never serialized.
   actorId: string;
   // Null unless the follower's profile may be linked (linkableHandleSql): a
-  // private profile shows its name with no link, as on every other surface.
+  // closed account shows its name with no link, as on every other surface.
   handle: string | null;
   displayName: string;
   title: PlayerTitle | null;

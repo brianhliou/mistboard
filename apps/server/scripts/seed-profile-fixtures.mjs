@@ -155,7 +155,6 @@ const users = [
     email: 'seed-rich@example.local',
     handle: 'seed-rich',
     displayName: 'Seed Rich',
-    profileVisibility: 'public',
     accountRole: 'player',
     createdAt: '2026-05-01T12:00:00.000Z',
   },
@@ -164,7 +163,6 @@ const users = [
     email: 'seed-empty@example.local',
     handle: 'seed-empty',
     displayName: 'Seed Empty',
-    profileVisibility: 'public',
     accountRole: 'player',
     createdAt: '2026-05-02T12:00:00.000Z',
   },
@@ -173,7 +171,6 @@ const users = [
     email: 'seed-long-names@example.local',
     handle: 'seed-long-names',
     displayName: 'Seed Long Names',
-    profileVisibility: 'public',
     accountRole: 'player',
     createdAt: '2026-05-03T12:00:00.000Z',
   },
@@ -182,7 +179,6 @@ const users = [
     email: 'seed-rival@example.local',
     handle: 'seed-rival',
     displayName: 'Seed Rival',
-    profileVisibility: 'public',
     accountRole: 'player',
     createdAt: '2026-05-04T12:00:00.000Z',
   },
@@ -291,16 +287,15 @@ async function insertUsers(client) {
   for (const user of users) {
     await client.query(
       `INSERT INTO users
-         (id, email, email_verified_at, handle, display_name, profile_visibility,
+         (id, email, email_verified_at, handle, display_name,
           account_role, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
       [
         user.id,
         user.email,
         user.createdAt,
         user.handle,
         user.displayName,
-        user.profileVisibility,
         user.accountRole,
         user.createdAt,
       ],

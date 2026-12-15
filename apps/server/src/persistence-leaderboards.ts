@@ -20,7 +20,7 @@ import {
 function activeLadderEligibilitySql(): string {
   return `
   ${publicRatingPoolSql('r.variant')}
-  AND u.profile_visibility IN ('public', 'unlisted')
+  AND u.closed_at IS NULL
   AND r.games_played > 0
   AND r.last_rated_at >= CURRENT_TIMESTAMP - INTERVAL '90 days'
   AND u.${COUNTED_USER}
@@ -302,7 +302,7 @@ export async function getMostActivePlayers(limit = 10): Promise<ActivePlayerEntr
      WHERE ${countedAccountSeat('p')}
        AND g.status = 'completed'
        AND ${fairPlayEligible('u')}
-       AND u.profile_visibility IN ('public', 'unlisted')
+       AND u.closed_at IS NULL
      GROUP BY u.id, u.handle, u.display_name, u.title
      ORDER BY COUNT(*) DESC, u.handle
      LIMIT $1`,

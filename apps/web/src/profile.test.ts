@@ -24,7 +24,6 @@ async function profilePage(
         handle: 'alice',
         displayName: 'Alice',
         accountRole: 'player',
-        profileVisibility: 'public',
         createdAt: '2026-01-01T00:00:00Z',
       },
       ratings: [],
@@ -69,7 +68,6 @@ describe('profile page', () => {
                     handle: 'alice',
                     displayName: 'Alice',
                     accountRole: 'player',
-                    profileVisibility: 'public',
                     createdAt: '2026-01-01T00:00:00Z',
                   },
                   ratings: [
@@ -226,7 +224,6 @@ describe('profile page', () => {
         handle: 'alice',
         displayName: 'Alice',
         accountRole: 'player',
-        profileVisibility: 'public',
         createdAt: '2026-01-01T00:00:00Z',
         champions: [
           { variant: 'xiangqi', timeClass: 'blitz' },
@@ -428,7 +425,6 @@ describe('profile page', () => {
       user: {
         handle: 'player',
         displayName: 'Player',
-        profileVisibility: 'public',
         accountRole: 'player',
         createdAt: '2026-05-01T00:00:00.000Z',
       },
@@ -541,7 +537,6 @@ describe('profile page', () => {
               handle: 'pager',
               displayName: 'pager',
               bio: '',
-              profileVisibility: 'public',
               accountRole: 'player',
               createdAt: '2026-05-01T00:00:00.000Z',
             },
@@ -678,7 +673,6 @@ describe('profile page', () => {
               bio: 'Learning hidden-information xiangqi.',
               location: 'Taipei',
               profileLinks: ['https://example.com/xiangqi'],
-              profileVisibility: 'public',
               accountRole: 'player',
               patronSince: '2026-06-15T00:00:00.000Z',
               createdAt: '2026-05-01T00:00:00.000Z',
@@ -882,7 +876,7 @@ describe('profile page', () => {
     expect(root.textContent).not.toContain('Profile not found');
   });
 
-  it('keeps the not-found state for private or missing profiles', async () => {
+  it('keeps the not-found state for missing profiles', async () => {
     vi.stubEnv('DEV', false);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ error: 'not_found' }), { status: 404 }),
@@ -893,7 +887,7 @@ describe('profile page', () => {
     await mountProfile(root, 'missing');
 
     expect(root.textContent).toContain('Profile not found');
-    expect(root.textContent).toContain('This profile is private or does not exist.');
+    expect(root.textContent).toContain('This profile does not exist.');
   });
 
   // Summary + online-players fetch stub for the leaderboard page. Ladders are
@@ -1778,7 +1772,6 @@ describe('profile page', () => {
             handle: 'railfilter',
             displayName: 'railfilter',
             bio: '',
-            profileVisibility: 'public',
             accountRole: 'player',
             createdAt: '2026-05-01T00:00:00.000Z',
           },
@@ -1905,7 +1898,6 @@ describe('profile page', () => {
             handle: 'urlfilter',
             displayName: 'urlfilter',
             bio: '',
-            profileVisibility: 'public',
             accountRole: 'player',
             createdAt: '2026-05-01T00:00:00.000Z',
           },

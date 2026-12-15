@@ -90,8 +90,7 @@ export async function tryHandle(
   }
 
   // Online-friends (#94): the viewer's follow set intersected with the
-  // in-memory presence map. Same visibility gate as /api/players/online:
-  // private profiles never appear, even to their followers. Rows carry the
+  // in-memory presence map, the same set as /api/players/online. Rows carry the
   // same decoration as /api/players/online (best rating + playing flag), plus
   // the room a playing friend sits in, for the header menu's Watch link
   // (online-following.ts owns the row shape).

@@ -20,7 +20,7 @@ const row = (before: number | null, after: number | null, variant = 'xiangqi') =
   solve_time_ms: 12345,
 });
 
-function database(t: TestContext, visibility = 'public', attempts = [row(1500, 1520)]) {
+function database(t: TestContext, closedAt: Date | null = null, attempts = [row(1500, 1520)]) {
   init('postgres://mistboard@127.0.0.1:9/never');
   t.after(close);
   return t.mock.method(getPool(), 'query', async (sql: string, values: unknown[] = []) => {
@@ -44,7 +44,7 @@ function database(t: TestContext, visibility = 'public', attempts = [row(1500, 1
                   id: handle.toLowerCase(),
                   handle,
                   display_name: handle,
-                  profile_visibility: visibility,
+                  closed_at: closedAt,
                   account_role: handle === 'player' ? 'player' : 'admin',
                   bio: '',
                   location: '',
@@ -126,7 +126,7 @@ test('public puzzle chart serializes only rating points, for visitors and the ow
 });
 
 test('public puzzle chart preserves missing snapshots and per-variant segment boundaries', async (t) => {
-  database(t, 'public', [
+  database(t, null, [
     row(1500, 1520),
     row(1300, 1310, 'jungle'),
     row(1520, 1530),
@@ -148,8 +148,8 @@ test('public puzzle chart preserves missing snapshots and per-variant segment bo
   });
 });
 
-test('public puzzle chart enforces profile privacy and missing-profile gates', async (t) => {
-  const query = database(t, 'private');
+test('public puzzle chart 404s a closed account and a missing profile', async (t) => {
+  const query = database(t, new Date('2026-01-01T00:00:00.000Z'));
   for (const viewer of [undefined, 'other-admin']) {
     const response = await read('/api/users/solver/puzzle-rating-history', viewer);
     assert.equal(response.status, 404);
@@ -159,12 +159,11 @@ test('public puzzle chart enforces profile privacy and missing-profile gates', a
     query.mock.calls.some(({ arguments: [sql] }) => String(sql).includes('FROM puzzle_attempts')),
     false,
   );
-  assert.equal((await read('/api/users/solver/puzzle-rating-history', 'solver')).status, 200);
   assert.equal((await read('/api/users/missing/puzzle-rating-history')).status, 404);
 });
 
-test('unlisted profiles retain public chart access and empty histories stay empty', async (t) => {
-  database(t, 'unlisted', []);
+test('empty histories stay empty', async (t) => {
+  database(t, null, []);
   const response = await read('/api/users/solver/puzzle-rating-history');
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, { points: [] });

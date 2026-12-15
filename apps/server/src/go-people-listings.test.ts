@@ -149,7 +149,6 @@ test('live Go games between people list once launched, and stay off TV, current 
         handle: 'black-admin',
         displayName: 'Black admin',
         title: null,
-        profileVisibility: 'public',
         lastSeenMs: now,
       },
     ],

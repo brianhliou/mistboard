@@ -19,7 +19,6 @@ type AccountRow = {
   accountRole: 'player' | 'admin';
   title: string | null;
   patron: boolean;
-  profileVisibility: 'private' | 'unlisted' | 'public';
   createdAt: string;
   lastSeenAt: string | null;
   closedAt: string | null;
@@ -425,9 +424,6 @@ function notesCell(account: AccountRow): HTMLTableCellElement {
   if (account.patron) badges.push({ label: 'Patron' });
   if (account.statsExcluded) badges.push({ label: 'Not counted in stats' });
   if (!account.emailVerified) badges.push({ label: 'Unverified', tone: 'warn' });
-  if (account.profileVisibility !== 'public') {
-    badges.push({ label: account.profileVisibility === 'private' ? 'Private' : 'Unlisted' });
-  }
   if (account.closedAt)
     badges.push({ label: `Closed ${formatDate(account.closedAt)}`, tone: 'warn' });
   for (const badge of badges) {

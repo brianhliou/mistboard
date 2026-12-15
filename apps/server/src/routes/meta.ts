@@ -159,7 +159,7 @@ export async function tryHandle(
       // The homepage "N players online" line, which links to /player: the
       // same people that page lists (publicOnlinePresence) plus its
       // "+N anonymous online" line. `online` above is the admin room-socket
-      // census and counts private profiles and spectating accounts only while
+      // census and counts spectating accounts only while
       // a room is open, so it is not this number.
       playersOnline: publicOnlinePresence(stats, now).length + stats.anonymousOnline,
       playingBySpec: stats.playingBySpec,
@@ -306,11 +306,7 @@ function publicOnlinePresence(stats: LiveRoomStats, now: number): PresenceEntry[
   for (const identity of stats.onlineIdentities) {
     if (identity.startsWith('u:')) refreshPresence(identity.slice(2), now);
   }
-  // Same visibility gate as the leaderboard query: private profiles never
-  // appear on public surfaces, and are counted nowhere.
-  return onlinePresence(now)
-    .filter((entry) => entry.profileVisibility !== 'private')
-    .sort((a, b) => a.handle.localeCompare(b.handle));
+  return onlinePresence(now).sort((a, b) => a.handle.localeCompare(b.handle));
 }
 
 function parseLimit(value: string | null): number {

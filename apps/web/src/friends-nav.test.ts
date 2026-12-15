@@ -81,7 +81,6 @@ function testUser(handle: string) {
     handleChangedAt: null,
     displayName: handle,
     displayNameChangedAt: null,
-    profileVisibility: 'public' as const,
     accountRole: 'player' as const,
     locale: null,
   };

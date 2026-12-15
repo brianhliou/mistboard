@@ -24,8 +24,8 @@ export async function seedQaVolume(
     await client.query("SELECT pg_advisory_xact_lock(hashtext('mistboard:qa-volume-v1'))");
     for (const player of QA_PLAYERS) {
       await client.query(
-        `INSERT INTO users (id, email, handle, display_name, profile_visibility, email_verified_at)
-         VALUES ($1, $2, $3, $4, 'public', now()) ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO users (id, email, handle, display_name, email_verified_at)
+         VALUES ($1, $2, $3, $4, now()) ON CONFLICT (id) DO NOTHING`,
         [player.id, `${player.handle}@example.invalid`, player.handle, player.name],
       );
     }

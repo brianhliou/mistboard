@@ -270,7 +270,7 @@ export function createLiveInviteHandler(
           if (
             target &&
             target.id !== user.id &&
-            target.profileVisibility !== 'private' &&
+            !target.closedAt &&
             !senderBusy &&
             (await policyEligible(user, target))
           ) {

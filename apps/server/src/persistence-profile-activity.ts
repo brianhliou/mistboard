@@ -5,8 +5,7 @@
 // (completed, and for anyone but the player not private on the game or on the
 // seat); studies count only once public, forum posts only while visible, and
 // follows are not in it at all because who follows whom is not public. A
-// private profile answers null to everyone but its owner, like every other
-// profile read. No times: a day is the finest thing the payload says.
+// closed account answers null, like every other profile read. No times: a day is the finest thing the payload says.
 
 import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
@@ -98,8 +97,8 @@ export async function getUserProfileActivity(
 ): Promise<ProfileActivity | null> {
   const user = await loadProfileUser(handle);
   if (!user) return null;
+  if (user.closedAt) return null;
   const isViewer = viewerUserId === user.id;
-  if (user.profileVisibility === 'private' && !isViewer) return null;
 
   const timeZone = resolveTimeZone(options.timeZone);
   const gamesSql = `FROM game_participants

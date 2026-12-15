@@ -38,8 +38,8 @@ type FollowingPage = {
   total: number;
 };
 
-// handle is null when the follower's profile may not be linked (private or
-// closed): the row shows the name without a link.
+// handle is null when the follower's profile may not be linked (a closed
+// account): the row shows the name without a link.
 type FollowerEntry = {
   handle: string | null;
   displayName: string;

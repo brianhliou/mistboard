@@ -85,12 +85,11 @@ definePersistenceTests('notifications', () => {
       );
     }
     // The newest follower is blocked (legacy shape: blockUser would have
-    // severed the follow), the next newest has a private profile.
+    // severed the follow).
     await runSql(
       `INSERT INTO user_relations (actor_id, target_id, relation) VALUES ($1, $2, 'block')`,
       ['notif_fowner', 'notif_ffan6'],
     );
-    await runSql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'notif_ffan5'`);
 
     const cookie = await makeSessionCookie('notif_fowner');
     const payload = await fetchNotifications(cookie);
@@ -100,7 +99,7 @@ definePersistenceTests('notifications', () => {
     assert.deepEqual(
       payload.followedBy.map((row) => [row.handle, row.displayName]),
       [
-        [null, 'notifffan5'],
+        ['notifffan5', 'notifffan5'],
         ['notifffan4', 'notifffan4'],
         ['notifffan3', 'notifffan3'],
         ['notifffan2', 'notifffan2'],

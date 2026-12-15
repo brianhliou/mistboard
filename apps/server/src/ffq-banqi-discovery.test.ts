@@ -145,7 +145,6 @@ test('FFQ stays off current games, TV and presence Watch links with an enabled t
         handle: 'red-admin',
         displayName: 'Red admin',
         title: null,
-        profileVisibility: 'public',
         lastSeenMs: now,
       },
     ],

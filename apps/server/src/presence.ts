@@ -12,8 +12,6 @@
 
 import type { PlayerTitle } from './persistence-titles.js';
 
-export type PresenceVisibility = 'public' | 'unlisted' | 'private';
-
 export type PresenceEntry = {
   userId: string;
   handle: string;
@@ -21,7 +19,6 @@ export type PresenceEntry = {
   // Verified player title (088), null for everyone else. Carried so the online
   // rails can badge a titled player without a second lookup per row.
   title: PlayerTitle | null;
-  profileVisibility: PresenceVisibility;
   lastSeenMs: number;
 };
 
@@ -67,7 +64,6 @@ export function touchPresence(
     handle: string;
     displayName: string;
     title?: PlayerTitle | null;
-    profileVisibility: PresenceVisibility;
   },
   nowMs: number = Date.now(),
 ): void {
@@ -76,7 +72,6 @@ export function touchPresence(
     handle: user.handle,
     displayName: user.displayName,
     title: user.title ?? null,
-    profileVisibility: user.profileVisibility,
     lastSeenMs: nowMs,
   });
   if (entries.size > PRUNE_SIZE_THRESHOLD) pruneExpired(nowMs);

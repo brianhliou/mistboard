@@ -208,7 +208,6 @@ definePersistenceTests('correspondence recently finished', () => {
       ['u_old', 'oldfriend'],
       ['u_new', 'newfriend'],
       ['u_closed', 'closedfriend'],
-      ['u_private', 'privatefriend'],
     ]) {
       await createUser({
         id,
@@ -220,7 +219,6 @@ definePersistenceTests('correspondence recently finished', () => {
       });
     }
     await sql(`UPDATE users SET closed_at = now() WHERE id = 'u_closed'`);
-    await sql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'u_private'`);
     async function seat(
       roomId: string,
       color: string,
@@ -252,16 +250,13 @@ definePersistenceTests('correspondence recently finished', () => {
     await game('g_old_2', '2026-09-10T00:00:00Z');
     await seat('g_old_2', 'red', 'user', 'u_old');
     await seat('g_old_2', 'black', 'user', 'u_me');
-    // A guest, a bot, a closed account, a private account: none listed.
+    // A guest, a bot, a closed account: none listed.
     await game('g_guest', '2026-09-25T00:00:00Z');
     await seat('g_guest', 'red', 'user', 'u_me');
     await seat('g_guest', 'black', 'guest', null);
     await game('g_closed', '2026-09-26T00:00:00Z');
     await seat('g_closed', 'red', 'user', 'u_me');
     await seat('g_closed', 'black', 'user', 'u_closed');
-    await game('g_private', '2026-09-27T00:00:00Z');
-    await seat('g_private', 'red', 'user', 'u_me');
-    await seat('g_private', 'black', 'user', 'u_private');
     // A game still in progress is not finished.
     await sql(
       `INSERT INTO games (room_id, variant, ply_count, started_at, mode, status, visibility,

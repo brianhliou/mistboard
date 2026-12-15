@@ -1,5 +1,4 @@
 import type { FlairKey } from './flair.js';
-import type { ProfileVisibility } from './persistence-accounts.js';
 import type { PlayerTitle } from './persistence-titles.js';
 
 /**
@@ -7,8 +6,8 @@ import type { PlayerTitle } from './persistence-titles.js';
  * (#1083): the verified title and the cosmetic flair. Both are omitted when
  * unset, so an undecorated seat keeps the token shape it always had.
  *
- * They follow the linkable-handle gate of `linkableIdentitySql`: a closed or
- * private account yields neither. Guests and engine seats have no account, so
+ * They follow the linkable-handle gate of `linkableIdentitySql`: a closed
+ * account yields neither. Guests and engine seats have no account, so
  * they never carry them. The seat learns them when it is minted or loaded; a
  * flair changed mid-game shows from the next game.
  */
@@ -27,7 +26,6 @@ export type SeatIdentity = {
 type DecoratedAccount = {
   title?: PlayerTitle | null;
   flair?: FlairKey | null;
-  profileVisibility?: ProfileVisibility | null;
   closedAt?: Date | null;
 };
 
@@ -35,7 +33,7 @@ type DecoratedAccount = {
 export function seatDecorationsForAccount(
   account: DecoratedAccount | null | undefined,
 ): SeatDecorations {
-  if (!account || account.closedAt != null || account.profileVisibility === 'private') return {};
+  if (!account || account.closedAt != null) return {};
   return {
     ...(account.title ? { userTitle: account.title } : {}),
     ...(account.flair ? { userFlair: account.flair } : {}),

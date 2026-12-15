@@ -1042,7 +1042,7 @@ async function profileRoutePage(
   } catch {
     return { noindex: true };
   }
-  if (profile?.user.profileVisibility !== 'public') return { noindex: true };
+  if (!profile) return { noindex: true };
   const visibleClasses = visibleRatingTimeClasses();
   const facts = GAME_SPECS.flatMap((spec) => {
     if (!spec.rated || spec.publicSurface === 'hidden' || !isPublicRatingPool(spec.ratingPoolBase))
