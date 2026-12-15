@@ -73,6 +73,8 @@
   color: var(--site-text);
   font-weight: 500;
   text-decoration: none;
+  /* A long handle with no break point wraps instead of widening the table. */
+  overflow-wrap: anywhere;
 }
 
 /* A follower with an unlinkable profile renders as a span: no hover cue. */
@@ -342,5 +344,19 @@ a.following-player-link:hover {
   .following-table .following-col-last-game,
   .following-table .following-col-last-seen {
     display: none;
+  }
+
+  /* Four columns at full padding were 12px wider than a 390px phone,
+     which cut off the row's menu. */
+  .following-table th,
+  .following-table td {
+    padding-inline: 0.35rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .following-more-toggle {
+    min-width: 40px;
+    min-height: 40px;
   }
 }
