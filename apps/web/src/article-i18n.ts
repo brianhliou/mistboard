@@ -8020,20 +8020,20 @@ const ZH_HANS: Record<string, string> = {
   "AB-JChess is open source under the GPL-3.0 licence at [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess). The network is downloaded from the authors' own release each time we build the site, never re-hosted. Thank you, Huorongrong and Laoxu (Kouza). Laoxu trains AB-JChess's networks and, for this release, tested four ways of searching a reveal and kept the best; he and Huorongrong worked out together the small, fast network it plays with. And thank you, Devin O'Keefe, for the code the new release stands on.":
     "AB-JChess 以 GPL-3.0 许可证开源，地址是 [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess)。每次构建网站时，神经网络都从作者自己的发布版本下载，我们不另行托管。感谢 Huorongrong 和 Laoxu（Kouza）。Laoxu 负责训练 AB-JChess 的神经网络，这次测试了四种翻子搜索方法，保留了最好的一种；他与 Huorongrong 共同设计了这个小而快的网络。也感谢 Devin O'Keefe，新版本基于他提供的代码开发。",
   'TOP BOT AGAIN': '重回最强电脑',
-  // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
+  // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day; the December 18 update strings machine-drafted 2026-12-15 from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷雾变体的未来',
   'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.':
     '迷雾国际象棋和迷雾象棋的机器人原定于 2026 年 12 月 8 日下线，现在会留下来。为什么它们的运行成本这么高，以及它们如何继续对局。',
-  'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
-    '迷雾国际象棋和迷雾象棋的机器人原定于 2026 年 12 月 8 日下线，现在会留下来。现在没人下棋时 Misty 会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
+  "The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Since December 13, three fixes have cut Misty's memory in the heaviest test game from 7 GB to under 1 GB.":
+    '迷雾国际象棋和迷雾象棋的机器人原定于 2026 年 12 月 8 日下线，现在会留下来。自 12 月 13 日起，三项修复已把 Misty 在最吃内存的一盘测试对局中的内存从 7 GB 降到 1 GB 以下。',
   'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.':
     '迷雾机器人必须记住迷雾背后所有可能的局面。在复杂的深局中，这会达到数亿个局面，所需内存远远超出这些对局值得的投入。',
   "Beat Misty while signed in before December 8 and that game's legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.":
     '在 12 月 8 日前登录并战胜 Misty，该棋种的留名徽章就会一直留在你的个人主页上：迷雾国际象棋一枚，迷雾象棋一枚。',
   'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **Both fog bots were due to go offline on December 8, 2026. They are staying.**':
     '从 5 月起，Mistboard 一直在运行 Misty，一个会下[迷雾国际象棋](/rules/fog-chess)和[迷雾象棋](/rules/fog-xiangqi)的机器人。在这两种棋里，你只能看到自己的棋子走得到的地方。**两个迷雾机器人原定于 2026 年 12 月 8 日下线，现在会留下来。**',
-  'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
-    '为了在看不见全盘的情况下下好棋，Misty 会追踪迷雾背后所有可能的局面。在漫长而复杂的对局里，这需要的内存远远超过服务器能为这少数玩家承担的，这笔成本正是机器人原定下线的原因。现在没人下棋时 Misty 会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
+  "To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Since December 13, three fixes by Fan Wang have cut that memory in the heaviest test game from 7 GB to under 1 GB. [How Misty's memory came down](/blog/misty-memory) explains them.":
+    '为了在看不见全盘的情况下下好棋，Misty 会追踪迷雾背后所有可能的局面。在漫长而复杂的对局里，这需要的内存远远超过服务器能为这少数玩家承担的，这笔成本正是机器人原定下线的原因。自 12 月 13 日起，Fan Wang 的三项修复已把最吃内存的一盘测试对局所需的内存从 7 GB 降到 1 GB 以下。[Misty 的内存是怎么降下来的](/blog/misty-memory)一文介绍了这些修复。',
   Timeline: '时间线',
   'This announcement': '本公告',
   'The Fog Chess and Fog Xiangqi legacy badges go live.':
@@ -8054,8 +8054,8 @@ const ZH_HANS: Record<string, string> = {
     '**每个局面都占内存。** 为了能在服务器上运行，Misty 在迷雾国际象棋中最多保存 1,600 万个局面，在迷雾象棋中最多 2,000 万个，超出部分只取样本来下棋。即使有上限，机器人的服务器峰值仍达到 7.3 GB。那盘 3.46 亿个局面的对局，若不设上限，需要超过 150 GB。',
   '**A long list is slow.** With a short list Misty moves in about five seconds; near the cap one move can take close to a minute. Seventeen games since June ended because she ran out of time or dropped out.':
     '**清单越长越慢。** 清单短时，Misty 大约五秒走一步；接近上限时，一步可能要将近一分钟。从 6 月至今，有 17 盘棋因为它超时或掉线而结束。',
-  '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started. She now sleeps instead and wakes when a game starts.':
-    '**过去闲置时也占内存。** 即使没有对局在进行，这项服务也占着约 1.26 GB，这样对局一开始 Misty 就能马上应战。现在它改为休眠，有对局开始时才醒来。',
+  '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started.':
+    '**闲置时也要占内存。** 即使没有对局在进行，这项服务也占着约 1.26 GB，这样对局一开始 Misty 就能马上应战。',
   "Running Misty in your browser instead doesn't work: a deep game needs more memory than a browser tab gets, and her view of the board would sit on your machine. [How Misty plays](/blog/misty) explains the search in full.":
     '改在你的浏览器里运行 Misty 也行不通：深局需要的内存超过一个浏览器标签页能分到的，而且它掌握的棋盘信息会放在你自己的电脑上。[Misty 如何下棋](/blog/misty)一文完整介绍了它的搜索。',
   'What memory costs': '内存要花多少钱',
@@ -8101,8 +8101,8 @@ const ZH_HANS: Record<string, string> = {
   'Wins against Misty': '战胜 Misty 的局数',
   'Counts run to November 8 and include finished games where a person moved. Most were played without an account. Every win that ended with a capture, 42 in all, is collected in two studies you can replay move by move: [Beating Misty at Fog Chess](/study/ObtCiQip) and [Beating Misty at Fog Xiangqi](/study/wpQhOVHS).':
     '统计截至 11 月 8 日，只计有真人走过棋的已完成对局。大多数对局是在未登录的情况下下的。所有以吃子告终的胜局（共 42 盘）都收录在两个可以逐步回放的研究里：[在迷雾国际象棋中战胜 Misty](/study/ObtCiQip) 和 [在迷雾象棋中战胜 Misty](/study/wpQhOVHS)。',
-  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until letting Misty sleep between games made it unnecessary.":
-    'Mistboard 的使命是通过中国象棋和世界经典策略棋类，让不同文化的人相聚在一起。这里的每个棋种都需要用心维护才值得一下：下得好的机器人、写得清楚的规则、好用的复盘。把这份心力放在大家下得最多的地方，就意味着要做艰难的取舍。让迷雾机器人退役原本是其中之一，后来让 Misty 在对局之间休眠，就不必再走这一步了。',
+  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until we found ways to run Misty for far less.":
+    'Mistboard 的使命是通过中国象棋和世界经典策略棋类，让不同文化的人相聚在一起。这里的每个棋种都需要用心维护才值得一下：下得好的机器人、写得清楚的规则、好用的复盘。把这份心力放在大家下得最多的地方，就意味着要做艰难的取舍。让迷雾机器人退役原本是其中之一，直到我们找到了以低得多的成本运行 Misty 的办法。',
   '**To everyone who sat down across from Misty in the fog: thank you.** She is staying, so there are more games to play.':
     '**感谢每一位在迷雾中坐到 Misty 对面的你。** 它会留下来，还有更多棋可以下。',
   'Play Fog Chess against Misty': '与 Misty 下迷雾国际象棋',
@@ -8112,10 +8112,11 @@ const ZH_HANS: Record<string, string> = {
     '迷雾国际象棋和迷雾象棋留名徽章并排展示。',
   'Prices as of November 7, 2026': '价格截至 2026 年 11 月 7 日',
   'The fog bots stay': '迷雾机器人留下来',
-  'Misty keeps playing Fog Chess and Fog Xiangqi. She now sleeps when nobody is playing.':
-    'Misty 继续下迷雾国际象棋和迷雾象棋。现在没人下棋时它会休眠。',
-  'The fog bots are staying: Misty keeps playing after December 8, and the legacy badges still close that day.':
-    '迷雾机器人会留下来：12 月 8 日之后 Misty 会继续对局，留名徽章仍在那天截止。',
+  'Misty keeps playing Fog Chess and Fog Xiangqi.': 'Misty 继续下迷雾国际象棋和迷雾象棋。',
+  'Updated December 18: Misty does not sleep between games, as this page said on December 3. Since December 13 she has run with three fixes that cut her memory in the heaviest test game from 7 GB to under 1 GB.':
+    '12 月 18 日更新：Misty 并不会像本页 12 月 3 日所说的那样在对局之间休眠。自 12 月 13 日起，它已用上三项修复，在最吃内存的一盘测试对局中，内存从 7 GB 降到了 1 GB 以下。',
+  "Misty's memory comes down": 'Misty 的内存降下来了',
+  'Three memory fixes go live in real games.': '三项内存修复在真实对局中上线。',
   '/article-thumbs/fog-future.jpg': '/article-thumbs/fog-future.zh-hans.jpg',
   '/article-thumbs/fog-chess-legacy-badge.png':
     '/article-thumbs/fog-chess-legacy-badge.zh-hans.png',
@@ -15949,20 +15950,20 @@ const ZH_HANT: Record<string, string> = {
   'Zheng Weitong': '鄭惟桐',
   'Tang Dan. Card photo: Liu Cheng / Yangcheng Evening News, at the 2026 Five Rams Cup.':
     '唐丹。卡片照片：劉程／《羊城晚報》，攝於 2026 年五羊杯。',
-  // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
+  // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day; the December 18 update strings machine-drafted 2026-12-15 from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷霧變體的未來',
   'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.':
     '迷霧西洋棋和迷霧象棋的機器人原定於 2026 年 12 月 8 日下線，現在會留下來。為什麼它們的運行成本這麼高，以及它們如何繼續對局。',
-  'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
-    '迷霧西洋棋和迷霧象棋的機器人原定於 2026 年 12 月 8 日下線，現在會留下來。現在沒人下棋時 Misty 會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
+  "The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Since December 13, three fixes have cut Misty's memory in the heaviest test game from 7 GB to under 1 GB.":
+    '迷霧西洋棋和迷霧象棋的機器人原定於 2026 年 12 月 8 日下線，現在會留下來。自 12 月 13 日起，三項修復已把 Misty 在最吃記憶體的一盤測試對局中的記憶體從 7 GB 降到 1 GB 以下。',
   'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.':
     '迷霧機器人必須記住迷霧背後所有可能的局面。在複雜的深局中，這會達到數億個局面，所需記憶體遠遠超出這些對局值得的投入。',
   "Beat Misty while signed in before December 8 and that game's legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.":
     '在 12 月 8 日前登入並戰勝 Misty，該棋種的留名徽章就會一直留在你的個人頁面上：迷霧西洋棋一枚，迷霧象棋一枚。',
   'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **Both fog bots were due to go offline on December 8, 2026. They are staying.**':
     '從 5 月起，Mistboard 一直在運行 Misty，一個會下[迷霧西洋棋](/rules/fog-chess)和[迷霧象棋](/rules/fog-xiangqi)的機器人。在這兩種棋裡，你只能看到自己的棋子走得到的地方。**兩個迷霧機器人原定於 2026 年 12 月 8 日下線，現在會留下來。**',
-  'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
-    '為了在看不見全盤的情況下下好棋，Misty 會追蹤迷霧背後所有可能的局面。在漫長而複雜的對局裡，這需要的記憶體遠遠超過伺服器能為這少數玩家承擔的，這筆成本正是機器人原定下線的原因。現在沒人下棋時 Misty 會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
+  "To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Since December 13, three fixes by Fan Wang have cut that memory in the heaviest test game from 7 GB to under 1 GB. [How Misty's memory came down](/blog/misty-memory) explains them.":
+    '為了在看不見全盤的情況下下好棋，Misty 會追蹤迷霧背後所有可能的局面。在漫長而複雜的對局裡，這需要的記憶體遠遠超過伺服器能為這少數玩家承擔的，這筆成本正是機器人原定下線的原因。自 12 月 13 日起，Fan Wang 的三項修復已把最吃記憶體的一盤測試對局所需的記憶體從 7 GB 降到 1 GB 以下。[Misty 的記憶體是怎麼降下來的](/blog/misty-memory)一文介紹了這些修復。',
   Timeline: '時間軸',
   'This announcement': '本公告',
   'The Fog Chess and Fog Xiangqi legacy badges go live.': '迷霧西洋棋留名和迷霧象棋留名徽章上線。',
@@ -15982,8 +15983,8 @@ const ZH_HANT: Record<string, string> = {
     '**每個局面都佔記憶體。** 為了能在伺服器上運行，Misty 在迷霧西洋棋中最多保存 1,600 萬個局面，在迷霧象棋中最多 2,000 萬個，超出部分只取樣本來下棋。即使有上限，機器人的伺服器峰值仍達到 7.3 GB。那盤 3.46 億個局面的對局，若不設上限，需要超過 150 GB。',
   '**A long list is slow.** With a short list Misty moves in about five seconds; near the cap one move can take close to a minute. Seventeen games since June ended because she ran out of time or dropped out.':
     '**清單越長越慢。** 清單短時，Misty 大約五秒走一步；接近上限時，一步可能要將近一分鐘。從 6 月至今，有 17 盤棋因為它超時或斷線而結束。',
-  '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started. She now sleeps instead and wakes when a game starts.':
-    '**過去閒置時也佔記憶體。** 即使沒有對局在進行，這項服務也佔著約 1.26 GB，這樣對局一開始 Misty 就能馬上應戰。現在它改為休眠，有對局開始時才醒來。',
+  '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started.':
+    '**閒置時也要佔記憶體。** 即使沒有對局在進行，這項服務也佔著約 1.26 GB，這樣對局一開始 Misty 就能馬上應戰。',
   "Running Misty in your browser instead doesn't work: a deep game needs more memory than a browser tab gets, and her view of the board would sit on your machine. [How Misty plays](/blog/misty) explains the search in full.":
     '改在你的瀏覽器裡運行 Misty 也行不通：深局需要的記憶體超過一個瀏覽器分頁能分到的，而且它掌握的棋盤資訊會放在你自己的電腦上。[Misty 如何下棋](/blog/misty)一文完整介紹了它的搜尋。',
   'What memory costs': '記憶體要花多少錢',
@@ -16029,8 +16030,8 @@ const ZH_HANT: Record<string, string> = {
   'Wins against Misty': '戰勝 Misty 的局數',
   'Counts run to November 8 and include finished games where a person moved. Most were played without an account. Every win that ended with a capture, 42 in all, is collected in two studies you can replay move by move: [Beating Misty at Fog Chess](/study/ObtCiQip) and [Beating Misty at Fog Xiangqi](/study/wpQhOVHS).':
     '統計截至 11 月 8 日，只計有真人走過棋的已完成對局。大多數對局是在未登入的情況下下的。所有以吃子告終的勝局（共 42 盤）都收錄在兩個可以逐步回放的研究裡：[在迷霧西洋棋中戰勝 Misty](/study/ObtCiQip) 和 [在迷霧象棋中戰勝 Misty](/study/wpQhOVHS)。',
-  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until letting Misty sleep between games made it unnecessary.":
-    'Mistboard 的使命是透過象棋和世界經典策略棋類，讓不同文化的人相聚在一起。這裡的每個棋種都需要用心維護才值得一下：下得好的機器人、寫得清楚的規則、好用的復盤。把這份心力放在大家下得最多的地方，就意味著要做艱難的取捨。讓迷霧機器人退役原本是其中之一，後來讓 Misty 在對局之間休眠，就不必再走這一步了。',
+  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until we found ways to run Misty for far less.":
+    'Mistboard 的使命是透過象棋和世界經典策略棋類，讓不同文化的人相聚在一起。這裡的每個棋種都需要用心維護才值得一下：下得好的機器人、寫得清楚的規則、好用的復盤。把這份心力放在大家下得最多的地方，就意味著要做艱難的取捨。讓迷霧機器人退役原本是其中之一，直到我們找到了以低得多的成本運行 Misty 的辦法。',
   '**To everyone who sat down across from Misty in the fog: thank you.** She is staying, so there are more games to play.':
     '**感謝每一位在迷霧中坐到 Misty 對面的你。** 它會留下來，還有更多棋可以下。',
   'Play Fog Chess against Misty': '與 Misty 下迷霧西洋棋',
@@ -16040,10 +16041,11 @@ const ZH_HANT: Record<string, string> = {
     '迷霧西洋棋和迷霧象棋留名徽章並排展示。',
   'Prices as of November 7, 2026': '價格截至 2026 年 11 月 7 日',
   'The fog bots stay': '迷霧機器人留下來',
-  'Misty keeps playing Fog Chess and Fog Xiangqi. She now sleeps when nobody is playing.':
-    'Misty 繼續下迷霧西洋棋和迷霧象棋。現在沒人下棋時它會休眠。',
-  'The fog bots are staying: Misty keeps playing after December 8, and the legacy badges still close that day.':
-    '迷霧機器人會留下來：12 月 8 日之後 Misty 會繼續對局，留名徽章仍在那天截止。',
+  'Misty keeps playing Fog Chess and Fog Xiangqi.': 'Misty 繼續下迷霧西洋棋和迷霧象棋。',
+  'Updated December 18: Misty does not sleep between games, as this page said on December 3. Since December 13 she has run with three fixes that cut her memory in the heaviest test game from 7 GB to under 1 GB.':
+    '12 月 18 日更新：Misty 並不會像本頁 12 月 3 日所說的那樣在對局之間休眠。自 12 月 13 日起，它已用上三項修復，在最吃記憶體的一盤測試對局中，記憶體從 7 GB 降到了 1 GB 以下。',
+  "Misty's memory comes down": 'Misty 的記憶體降下來了',
+  'Three memory fixes go live in real games.': '三項記憶體修復在真實對局中上線。',
   '/article-thumbs/fog-future.jpg': '/article-thumbs/fog-future.zh-hant.jpg',
   '/article-thumbs/fog-chess-legacy-badge.png':
     '/article-thumbs/fog-chess-legacy-badge.zh-hant.png',

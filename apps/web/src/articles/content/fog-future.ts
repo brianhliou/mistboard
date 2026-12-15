@@ -14,9 +14,9 @@ export const fogFutureArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-17',
-  updatedAt: '2026-12-03',
+  updatedAt: '2026-12-18',
   updateNote:
-    'The fog bots are staying: Misty keeps playing after December 8, and the legacy badges still close that day.',
+    'Updated December 18: Misty does not sleep between games, as this page said on December 3. Since December 13 she has run with three fixes that cut her memory in the heaviest test game from 7 GB to under 1 GB.',
   audience: 'Fog Chess and Fog Xiangqi players.',
   thumbnail: {
     kind: 'image',
@@ -24,7 +24,7 @@ export const fogFutureArticle: Article = {
     alt: 'The Fog Chess and Fog Xiangqi legacy badges side by side.',
   },
   tldr: [
-    'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.',
+    "The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Since December 13, three fixes have cut Misty's memory in the heaviest test game from 7 GB to under 1 GB.",
     'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.',
     'Beat Misty while signed in before December 8 and that game\'s legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.',
   ],
@@ -35,7 +35,7 @@ export const fogFutureArticle: Article = {
     },
     {
       kind: 'paragraph',
-      text: 'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.',
+      text: "To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Since December 13, three fixes by Fan Wang have cut that memory in the heaviest test game from 7 GB to under 1 GB. [How Misty's memory came down](/blog/misty-memory) explains them.",
     },
   ],
   sections: [
@@ -53,12 +53,17 @@ export const fogFutureArticle: Article = {
             {
               date: '2026-12-03',
               title: 'The fog bots stay',
-              text: 'Misty keeps playing Fog Chess and Fog Xiangqi. She now sleeps when nobody is playing.',
+              text: 'Misty keeps playing Fog Chess and Fog Xiangqi.',
             },
             {
               date: '2026-12-08',
               title: 'The legacy badges close',
               text: "Last day to earn a Fog Chess or Fog Xiangqi legacy badge. This was to be the fog bots' last day; they keep playing.",
+            },
+            {
+              date: '2026-12-13',
+              title: "Misty's memory comes down",
+              text: 'Three memory fixes go live in real games.',
             },
             {
               date: 'Later',
@@ -82,7 +87,7 @@ export const fogFutureArticle: Article = {
             '**The list can explode.** Usually it holds a few dozen boards. But each move she can\'t see multiplies it, and in a tangled game it can jump from thousands to millions in a few moves. One game against a person reached 82 million positions; one self-play game reached 346 million.',
             '**Every position takes memory.** To fit on a server, Misty stops at 16 million positions in Fog Chess and 20 million in Fog Xiangqi, and plays from a sample past that. Even capped, the bot\'s server peaked at 7.3 GB. The 346-million game would have needed more than 150 GB.',
             '**A long list is slow.** With a short list Misty moves in about five seconds; near the cap one move can take close to a minute. Seventeen games since June ended because she ran out of time or dropped out.',
-            '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started. She now sleeps instead and wakes when a game starts.',
+            '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started.',
           ],
         } as ArticleBlock,
         {
@@ -203,7 +208,7 @@ export const fogFutureArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until letting Misty sleep between games made it unnecessary.",
+          text: "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until we found ways to run Misty for far less.",
         },
         {
           kind: 'paragraph',
