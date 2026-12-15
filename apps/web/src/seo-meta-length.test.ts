@@ -106,6 +106,7 @@ describe('prerendered page meta is long enough to describe the page', () => {
   for (const lang of [null, 'zh-Hans', 'zh-Hant'] as const) {
     for (const head of [
       articlesIndexPrerenderHead('https://mistboard.com', lang),
+      articlesIndexPrerenderHead('https://mistboard.com', lang, 'community'),
       rulesIndexPrerenderHead('https://mistboard.com', lang),
       clubWashingtonPrerenderHead('https://mistboard.com', lang ?? 'en'),
     ]) {
@@ -148,7 +149,9 @@ describe('prerendered page meta is long enough to describe the page', () => {
     const server = readFileSync(resolve(appsDir, 'server/src/server-static-pages.ts'), 'utf-8');
     expect(languageIndexPaths).toEqual(new Set(['/blog/co-tuong', '/blog/xadrez-chines']));
     for (const p of pages.filter(
-      (p) => /\/(blog|rules|washington-xiangqi)$/.test(p.page) || languageIndexPaths.has(p.page),
+      (p) =>
+        /\/(blog|blog\/community|rules|washington-xiangqi)$/.test(p.page) ||
+        languageIndexPaths.has(p.page),
     )) {
       expect(server, `${p.page} title`).toContain(`title: '${p.title}'`);
       expect(server, `${p.page} description`).toContain(`'${p.description}'`);

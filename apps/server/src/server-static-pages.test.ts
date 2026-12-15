@@ -38,11 +38,13 @@ import { EMPTY_PLAYER_REFERENCE } from './player-reference.js';
 import { recordPuzzleReport, resetPuzzleStoreForTests } from './puzzle-store.js';
 import {
   isClientRoute,
+  isNoindexRoute,
   LOCALIZED_ANALYSIS_SLUGS,
   LOCALIZED_EDITOR_SLUGS,
 } from './server-policy.js';
 import {
   articleIndexUpdates,
+  COMMUNITY_INDEX_META,
   CONTENT_LANGUAGE_INDEX_META,
   DYNAMIC_SITEMAP_SECTIONS,
   injectPageMeta,
@@ -1009,6 +1011,57 @@ test('serveArticlesIndexPage keeps the community-posts view canonical', async ()
     response.body,
     /<meta property="og:url" content="https:\/\/mistboard\.test\/blog\/community">/,
   );
+});
+
+// Bing filed /blog and /blog/community as duplicates (#1440): the community
+// view had the post index's title and description in every language.
+test('the community-posts view has its own title and description', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  for (const langPrefix of [undefined, 'zh-hans', 'zh-hant'] as const) {
+    const heads = [];
+    for (const view of ['mistboard', 'community'] as const) {
+      const response = captureResponse();
+      await serveArticlesIndexPage({
+        response,
+        publicHost: 'https://mistboard.test',
+        staticDir,
+        langPrefix,
+        view,
+      });
+      heads.push({
+        title: /<title>([^<]+)<\/title>/.exec(response.body)?.[1],
+        description: /<meta name="description" content="([^"]+)">/.exec(response.body)?.[1],
+      });
+    }
+    const [index, community] = heads;
+    const lang = langPrefix ?? 'en';
+    assert.ok(community?.title && community.description, lang);
+    assert.notEqual(community.title, index?.title, `${lang} title`);
+    assert.notEqual(community.description, index?.description, `${lang} description`);
+    assert.equal(community.title, COMMUNITY_INDEX_META[lang].title);
+  }
+});
+
+// /puzzles/dashboard served the homepage's title and description until #1440.
+test('the puzzle dashboard has its own head and stays out of search', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const response = captureResponse();
+  await serveSpaShellWithRoutePreloads({
+    response,
+    staticDir,
+    pathname: '/puzzles/dashboard',
+    publicHost: 'https://mistboard.com',
+    puzzle: async () => null,
+  });
+  assert.match(
+    response.body,
+    /<title>Puzzle Dashboard: Your Xiangqi Puzzle Results \| Mistboard<\/title>/,
+  );
+  assert.match(response.body, /<meta name="description" content="Your Mistboard puzzle results/);
+  assert.match(response.body, /<meta name="robots" content="noindex/);
+  assert.ok(isNoindexRoute('/puzzles/dashboard'), 'noindex by route, not by a failed lookup');
 });
 
 test('serveArticlesIndexPage serves the prerendered post list when the build baked one', async () => {
@@ -2487,7 +2540,10 @@ test('a puzzle lookup that throws keeps the generic shell with noindex', async (
   assert.match(response.body, /<meta name="robots" content="noindex, follow">/);
 });
 
-test('public puzzle previews name the variant, side and goal without solution hints', async () => {
+// Each puzzle names itself by its short code and says where it comes from
+// (#1440); 4,421 pages had shared about a dozen titles. puzzle-page-meta.test.ts
+// covers the wording; this covers the head the shell serves.
+test('public puzzle previews name the puzzle, side and goal without solution hints', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
   const xiangqi = (loadSeedPuzzleRegistry('xiangqi') as readonly XiangqiPuzzle[])[0]!;
@@ -2497,27 +2553,28 @@ test('public puzzle previews name the variant, side and goal without solution hi
       puzzle: { ...xiangqi, goal: { type: 'checkmate' } },
       variant: 'Xiangqi',
       goal: 'mates in 2',
-      prompt: 'Find mate in 2',
+      task: 'mate in 2',
     },
     {
       puzzle: { ...xiangqi, goal: { type: 'winning-advantage' } },
       variant: 'Xiangqi',
-      goal: 'to move for a winning advantage',
-      prompt: 'Find a winning advantage',
+      goal: 'finds a winning advantage',
+      task: 'find a winning advantage',
     },
     {
       puzzle: { ...jungle, goal: { type: 'win' } },
       variant: 'Jungle',
       goal: 'wins in 2',
-      prompt: 'Find a win in 2',
+      task: 'win in 2',
     },
     {
       puzzle: { ...jungle, goal: { type: 'winning-advantage' } },
       variant: 'Jungle',
-      goal: 'to move for a winning advantage',
-      prompt: 'Find a winning advantage',
+      goal: 'finds a winning advantage',
+      task: 'find a winning advantage',
     },
   ] as const;
+  const titles = new Set<string>();
   for (const [entry, turn] of cases.flatMap((entry) =>
     (['red', 'black'] as const).map((turn) => [entry, turn] as const),
   )) {
@@ -2532,10 +2589,9 @@ test('public puzzle previews name the variant, side and goal without solution hi
         { from: 'a2', to: 'a3' },
       ],
     } as XiangqiPuzzle | JunglePuzzle;
-    const title = `${entry.variant} puzzle: ${side} ${entry.goal} | Mistboard`;
-    const description = `${side} to move. ${entry.prompt} in this ${entry.variant} puzzle on Mistboard. Play your moves on the board and check your solution.`;
+    const code = puzzleShortCode(puzzle.id);
     let expectedBody: string | undefined;
-    for (const pathname of [`/puzzles/${puzzle.id}`, `/puzzles/${puzzleShortCode(puzzle.id)}/`]) {
+    for (const pathname of [`/puzzles/${puzzle.id}`, `/puzzles/${code}/`]) {
       const response = captureResponse();
       let reads = 0;
       await serveSpaShellWithRoutePreloads({
@@ -2550,23 +2606,27 @@ test('public puzzle previews name the variant, side and goal without solution hi
           return puzzle;
         },
       });
-      assert.ok(response.body.includes(`<title>${title}</title>`));
+      const head = response.body.split('</head>')[0]!;
+      const title = /<title>([^<]+)<\/title>/.exec(head)?.[1] ?? '';
+      assert.match(
+        title,
+        new RegExp(
+          `^${entry.variant} puzzle #${code}: ${side} ${entry.goal}( at move \\d+)? \\| Mistboard$`,
+        ),
+      );
+      if (pathname.endsWith('/')) titles.add(title);
+      const description = /<meta name="description" content="([^"]+)">/.exec(head)?.[1] ?? '';
+      assert.ok(description.startsWith(`${side} to move and ${entry.task}`), description);
+      assert.ok(description.includes(`#${code}`), description);
       assert.equal(reads, 1, 'one public lookup supplies both meta and canonical');
       for (const tag of ['<meta property="og:title"', '<meta name="twitter:title"']) {
         assert.ok(response.body.includes(`${tag} content="${title}">`));
       }
-      for (const tag of [
-        '<meta name="description"',
-        '<meta property="og:description"',
-        '<meta name="twitter:description"',
-      ]) {
+      for (const tag of ['<meta property="og:description"', '<meta name="twitter:description"']) {
         assert.ok(response.body.includes(`${tag} content="${description}">`));
       }
       assert.match(response.body, /<meta name="robots" content="max-image-preview:large"/);
-      assert.doesNotMatch(
-        response.body.split('</head>')[0]!,
-        /noindex|SOLUTION_HINT|cannon|a1|a2|a3|a9|a8|utm_source/,
-      );
+      assert.doesNotMatch(head, /noindex|SOLUTION_HINT|cannon|a1|a2|a3|a9|a8|utm_source/);
       assert.match(response.body, /class="crawler-copy"/);
       assert.match(response.body, /<details><summary>Solution<\/summary>/);
       assert.ok(
@@ -2583,7 +2643,7 @@ test('public puzzle previews name the variant, side and goal without solution hi
       if (expectedBody) assert.equal(response.body, expectedBody);
       expectedBody = response.body;
     }
-    // Neither solution moves, editorial hints nor source/board data may influence
+    // Neither solution moves, editorial hints nor the board may influence a
     // byte of the preview head. The body carries a closed solution (#959).
     const altered = captureResponse();
     await serveSpaShellWithRoutePreloads({
@@ -2595,8 +2655,6 @@ test('public puzzle previews name the variant, side and goal without solution hi
         ({
           ...puzzle,
           title: 'OTHER_HINT',
-          themes: [],
-          sourceGame: { gameId: 'PRIVATE_SOURCE', ply: 99 },
           initial: { ...puzzle.initial, board: {} },
           solution: puzzle.solution.map(() => ({ from: 'i1', to: 'i2' })),
         }) as XiangqiPuzzle | JunglePuzzle,
@@ -2607,6 +2665,7 @@ test('public puzzle previews name the variant, side and goal without solution hi
       'solution data must not affect the preview head',
     );
   }
+  assert.equal(titles.size, cases.length * 2, 'each goal and side reads differently');
 });
 
 test('withheld puzzle previews are generic and noindex by full id and short code', async () => {

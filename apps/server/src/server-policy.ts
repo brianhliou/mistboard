@@ -823,6 +823,9 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/verify-title' ||
     // The player report form: signed-in only, and empty without a player.
     normalized === '/report' ||
+    // A signed-in player's own puzzle results: nothing for search. It was
+    // noindex only because no puzzle answers to "dashboard" until #1440.
+    normalized === '/puzzles/dashboard' ||
     // Unlisted since 2026-11-25: the rating distribution stays reachable by
     // URL, but nothing links it and search should drop it.
     normalized === '/player/rating-stats' ||

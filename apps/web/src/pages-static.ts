@@ -214,8 +214,8 @@ export async function renderArticlesIndexShellForPrerender(
 // Meta and head links for each baked index (blog, rules). The three indexes of
 // a section are one page in three languages, so every one names the same
 // alternate set (hreflang is a property of the group, not the page) and a
-// self-referencing canonical. Title and description match ARTICLES_INDEX_META
-// and RULES_INDEX_META in apps/server/src/server-static-pages.ts, which cover
+// self-referencing canonical. Title and description match ARTICLES_INDEX_META,
+// COMMUNITY_INDEX_META and RULES_INDEX_META in apps/server/src/server-static-pages.ts, which cover
 // the shell fallback.
 type IndexPrerenderMeta = Record<Locale, { title: string; description: string }>;
 
@@ -240,6 +240,26 @@ const ARTICLES_INDEX_PRERENDER_META: IndexPrerenderMeta = {
     title: '象棋與變體文章 | Mistboard',
     description:
       '關於象棋（中國象棋）及其變體的長文：規則詳解、歷屆冠軍與棋手、引擎研究、殘局題目，以及 Mistboard 是怎樣做出來的。',
+  },
+};
+
+// /blog/community had the post index's title and description until #1440;
+// Bing reported the pair as duplicates.
+const COMMUNITY_INDEX_PRERENDER_META: IndexPrerenderMeta = {
+  en: {
+    title: 'Community Xiangqi Articles and Contributors | Mistboard',
+    description:
+      'Posts by players who write for Mistboard, and how to join them: a game you learned from, opening notes, a player or a tournament, the case for a variant. Each post runs in English and both Chinese scripts, with boards readers can play through.',
+  },
+  'zh-Hans': {
+    title: '象棋社区文章与撰稿人招募 | Mistboard',
+    description:
+      '由棋手为 Mistboard 撰写的社区文章，以及成为撰稿人的方法：讲一盘让你学到东西的对局、整理你研究过的布局、介绍一位棋手或一场比赛，或者为一种变体说几句话。每篇文章都会以英文、简体中文和繁体中文发布，文中的着法会做成读者可以逐步走的互动棋盘，并在发布前用引擎核对。欢迎发来一篇你写过的样稿。',
+  },
+  'zh-Hant': {
+    title: '象棋社群文章與撰稿人招募 | Mistboard',
+    description:
+      '由棋手為 Mistboard 撰寫的社群文章，以及成為撰稿人的方法：講一盤讓你學到東西的對局、整理你研究過的佈局、介紹一位棋手或一場比賽，或者為一種變體說幾句話。每篇文章都會以英文、簡體中文和繁體中文發布，文中的著法會做成讀者可以逐步走的互動棋盤，並在發布前用引擎核對。歡迎寄來一篇你寫過的樣稿。',
   },
 };
 
@@ -299,7 +319,7 @@ export function articlesIndexPrerenderHead(
   return indexPrerenderHead(
     host,
     view === 'community' ? 'blog/community' : 'blog',
-    ARTICLES_INDEX_PRERENDER_META,
+    view === 'community' ? COMMUNITY_INDEX_PRERENDER_META : ARTICLES_INDEX_PRERENDER_META,
     lang,
   );
 }

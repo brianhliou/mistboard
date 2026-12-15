@@ -4,6 +4,7 @@ import test from 'node:test';
 import { seoMetaLengthProblems, seoTextLength } from './seo-meta-length.js';
 import {
   ARTICLES_INDEX_META,
+  COMMUNITY_INDEX_META,
   CONTENT_LANGUAGE_INDEX_META,
   RULES_INDEX_META,
   SPA_ROUTE_META,
@@ -22,6 +23,10 @@ test('server route meta is long enough to describe the page', () => {
   const pages = [
     ...Object.entries(SPA_ROUTE_META).map(([page, meta]) => ({ page, meta })),
     ...Object.entries(ARTICLES_INDEX_META).map(([lang, meta]) => ({ page: `${lang} /blog`, meta })),
+    ...Object.entries(COMMUNITY_INDEX_META).map(([lang, meta]) => ({
+      page: `${lang} /blog/community`,
+      meta,
+    })),
     ...Object.entries(RULES_INDEX_META).map(([lang, meta]) => ({ page: `${lang} /rules`, meta })),
     ...Object.entries(CONTENT_LANGUAGE_INDEX_META).map(([slug, meta]) => ({
       page: `/blog/${slug}`,

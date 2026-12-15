@@ -111,16 +111,37 @@ export function broadcastOutcome(board: {
   return `In play, ${count} so far`;
 }
 
-/** A board page's share description: the outcome, then what the page holds. */
+/** A board page's share description: the game, where it was played, the
+ *  outcome, then what the page holds. The players, round and event lead
+ *  because an outcome alone ("Drawn", "Not played yet") read the same on
+ *  every board of an event, and Bing filed them as duplicates (#1440). */
 export function broadcastBoardDescription(
   board: Parameters<typeof broadcastOutcome>[0] & { recordWithheld?: string },
+  round?: Named | null,
+  tour?: Named | null,
 ): string {
+  const where = [round, tour].flatMap((part) => (part ? [english(part)] : [])).join(', ');
+  const game = `${english(board.red)} vs ${english(board.black)}${where ? `, ${where}` : ''}.`;
+  const outcome = `${game} ${broadcastOutcome(board)}.`;
   if (board.recordWithheld) {
-    return `${broadcastOutcome(board)}. The source record of this game can be read two ways, so it isn't replayed. Every round in English, on Mistboard.`;
+    return `${outcome} The source record of this game can be read two ways, so it isn't replayed. Every round in English, on Mistboard.`;
   }
   return board.moves.length > 0
-    ? `${broadcastOutcome(board)}. Replay it move by move with an engine eval, in English, on Mistboard.`
-    : `${broadcastOutcome(board)}. The result is in; the moves are not published. Every round in English, on Mistboard.`;
+    ? `${outcome} Replay it move by move with an engine eval, in English, on Mistboard.`
+    : `${outcome} The result is in; the moves are not published. Every round in English, on Mistboard.`;
+}
+
+/** A round page's share description: the round, its event and day, then what
+ *  the page holds. Without the event, "Round 3" of every event read alike. */
+export function broadcastRoundDescription(
+  round: Named & { startsAt?: string },
+  tour: Named,
+  games: number,
+): string {
+  const day = eventDateRange(round.startsAt);
+  return `${english(round)} of ${english(tour)}${day ? `, ${day}` : ''}: ${games} ${
+    games === 1 ? 'game' : 'games'
+  } in English, with an engine eval on every board and the standings, on Mistboard.`;
 }
 
 /** "2-8 Oct 2026", "30 Sep - 2 Oct 2026", or one day; null without a start. */
@@ -163,9 +184,11 @@ export function broadcastEventFallbackMeta(
     .filter(Boolean)
     .join(', ');
   const title = round ? broadcastRoundTitle(round, tour) : broadcastTourTitle(tour);
+  // A round names itself first, so the rounds of one event stay apart.
+  const name = round ? `${english(round)} of ${english(tour)}` : english(tour);
   return {
     title,
-    description: `${english(tour)}${when ? `, ${when}` : ''}. Follow every round in English with results, standings and engine evals, on Mistboard.`,
+    description: `${name}${when ? `, ${when}` : ''}. Follow every round in English with results, standings and engine evals, on Mistboard.`,
     urlPath: pathname,
     imagePath: BROADCAST_FALLBACK_IMAGE_PATH,
   };
@@ -204,7 +227,7 @@ export async function broadcastPageMeta(pathname: string): Promise<TenantGamePag
     const round = rounds.find((entry) => entry.id === board.roundId);
     return {
       title: broadcastBoardTitle(board, round, tour),
-      description: broadcastBoardDescription(board),
+      description: broadcastBoardDescription(board, round, tour),
       urlPath: pathname,
       imagePath: imagePath(board.id, board.moves.length),
     };
@@ -226,11 +249,10 @@ export async function broadcastPageMeta(pathname: string): Promise<TenantGamePag
     const shown = boards.find((board) => board.moves.length > 0);
     if (!shown && roundId) break;
     if (!shown) continue;
-    const games = `${boards.length} ${boards.length === 1 ? 'game' : 'games'}`;
     return {
       title: roundId ? broadcastRoundTitle(round, tour) : broadcastTourTitle(tour),
       description: roundId
-        ? `${games} of ${english(round)}, in English, with an engine eval on every board and the standings, on Mistboard.`
+        ? broadcastRoundDescription(round, tour, boards.length)
         : `Every game of ${english(tour)} in English, with engine evals, results and standings, on Mistboard.`,
       urlPath: pathname,
       imagePath: imagePath(shown.id, shown.moves.length),

@@ -21,6 +21,7 @@ import {
   profileBoardBody,
   puzzleBoardBody,
   puzzleHeading,
+  puzzlePageSource,
 } from './board-pages.js';
 import { type BoardLocale, boardCopy, boardTimeClass } from './board-text-copy.js';
 import { botPageMeta } from './bot-page-meta.js';
@@ -60,6 +61,7 @@ import {
 } from './player-pages.js';
 import { practiceChapterPath } from './practice-chapter-redirect.js';
 import { practiceRouteBody } from './practice-page-body.js';
+import { puzzlePageMeta } from './puzzle-page-meta.js';
 import { isPublicRatingPool, visibleRatingTimeClasses } from './rating-buckets.js';
 import { type PublicPuzzle, puzzleById } from './routes/puzzles.js';
 import { isNoFollowRoute, isNoindexRoute, withRequestQuery } from './server-policy.js';
@@ -502,6 +504,13 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     description:
       'Free xiangqi (Chinese chess) puzzles drawn from real games, with puzzles for Mistboard variants alongside.',
   },
+  // A signed-in player's own results, noindex (isNoindexRoute). It served the
+  // homepage's title and description until #1440.
+  '/puzzles/dashboard': {
+    title: 'Puzzle Dashboard: Your Xiangqi Puzzle Results | Mistboard',
+    description:
+      'Your Mistboard puzzle results over the last 1 to 90 days: how many puzzles you played, the share you solved, your performance rating, and the misses waiting to be replayed.',
+  },
   '/practice': {
     title: 'Xiangqi Practice | Mistboard',
     description:
@@ -772,6 +781,29 @@ export const ARTICLES_INDEX_META: Record<
     description:
       '關於象棋（中國象棋）及其變體的長文：規則詳解、歷屆冠軍與棋手、引擎研究、殘局題目，以及 Mistboard 是怎樣做出來的。',
     htmlLang: 'zh-Hant',
+  },
+};
+
+// /blog/community, apart from the post index since #1440. Matches
+// COMMUNITY_INDEX_PRERENDER_META in apps/web/src/pages-static.ts.
+export const COMMUNITY_INDEX_META: Record<
+  'en' | 'zh-hans' | 'zh-hant',
+  { title: string; description: string }
+> = {
+  en: {
+    title: 'Community Xiangqi Articles and Contributors | Mistboard',
+    description:
+      'Posts by players who write for Mistboard, and how to join them: a game you learned from, opening notes, a player or a tournament, the case for a variant. Each post runs in English and both Chinese scripts, with boards readers can play through.',
+  },
+  'zh-hans': {
+    title: '象棋社区文章与撰稿人招募 | Mistboard',
+    description:
+      '由棋手为 Mistboard 撰写的社区文章，以及成为撰稿人的方法：讲一盘让你学到东西的对局、整理你研究过的布局、介绍一位棋手或一场比赛，或者为一种变体说几句话。每篇文章都会以英文、简体中文和繁体中文发布，文中的着法会做成读者可以逐步走的互动棋盘，并在发布前用引擎核对。欢迎发来一篇你写过的样稿。',
+  },
+  'zh-hant': {
+    title: '象棋社群文章與撰稿人招募 | Mistboard',
+    description:
+      '由棋手為 Mistboard 撰寫的社群文章，以及成為撰稿人的方法：講一盤讓你學到東西的對局、整理你研究過的佈局、介紹一位棋手或一場比賽，或者為一種變體說幾句話。每篇文章都會以英文、簡體中文和繁體中文發布，文中的著法會做成讀者可以逐步走的互動棋盤，並在發布前用引擎核對。歡迎寄來一篇你寫過的樣稿。',
   },
 };
 
@@ -1086,8 +1118,10 @@ async function profileRoutePage(
 
 // Resolve through the public API's serving set: withheld/retired puzzles never
 // get meta or a canonical. One read supplies both the preview and the full-id
-// canonical shared by short-code links. No editorial title, motifs, board,
-// source game or solution moves enter the preview head; the body gates the solution in details.
+// canonical shared by short-code links. The head names the puzzle by its short
+// code and says where its position comes from (puzzle-page-meta.ts, #1440); no
+// editorial title, motifs, rating, board or solution moves enter it. The body
+// gates the solution in details.
 async function puzzleRoutePage(
   pathname: string,
   lookupPuzzle: (idOrShortCode: string) => Promise<PublicPuzzle | null>,
@@ -1104,52 +1138,13 @@ async function puzzleRoutePage(
   if (!puzzle) return { noindex: true };
   // Explicit allowlist: a future hidden-information variant must not silently
   // acquire public previews merely by joining the puzzle store.
-  let variant: string;
-  switch (puzzle.variant) {
-    case 'xiangqi':
-      variant = 'Xiangqi';
-      break;
-    case 'jungle':
-      variant = 'Jungle';
-      break;
-    default:
-      return { noindex: true };
-  }
-  if (puzzle.initial.status.type !== 'playing') return { noindex: true };
-  const side = puzzle.initial.status.turn === 'red' ? 'Red' : 'Black';
-  // The solver already shows this count in its goal, before any moves are made.
-  const moves = Math.ceil(puzzle.solution.length / 2);
-  let goal: string;
-  let prompt: string;
-  switch (puzzle.goal.type) {
-    case 'checkmate':
-      goal = `${side} mates in ${moves}`;
-      prompt = `Find mate in ${moves}`;
-      break;
-    case 'win':
-      goal = `${side} wins in ${moves}`;
-      prompt = `Find a win in ${moves}`;
-      break;
-    case 'winning-advantage':
-      goal = `${side} to move for a winning advantage`;
-      prompt = 'Find a winning advantage';
-      break;
-    default:
-      return { noindex: true };
-  }
+  if (puzzle.variant !== 'xiangqi' && puzzle.variant !== 'jungle') return { noindex: true };
+  const source = await puzzlePageSource(puzzle);
+  const meta = puzzlePageMeta(puzzle, source, locale);
+  if (!meta) return { noindex: true };
   return {
     noindex: false,
-    meta: {
-      title:
-        locale === 'en'
-          ? `${variant} puzzle: ${goal} | Mistboard`
-          : `${puzzleHeading(puzzle, locale)} | Mistboard`,
-      description:
-        locale === 'en'
-          ? `${side} to move. ${prompt} in this ${variant} puzzle on Mistboard. Play your moves on the board and check your solution.`
-          : `${boardCopy(locale, 'puzzle.toMove').replace('{color}', boardCopy(locale, puzzle.initial.status.turn === 'red' ? 'replay.red' : 'replay.black'))}。${boardCopy(locale, 'puzzle.findBestMove')}`,
-      urlPath: `/puzzles/${encodeURIComponent(puzzle.id)}`,
-    },
+    meta: { ...meta, urlPath: `/puzzles/${encodeURIComponent(puzzle.id)}` },
     body: await puzzleBoardBody(puzzle, puzzleHeading(puzzle, locale), locale),
   };
 }
@@ -2254,12 +2249,13 @@ export async function serveArticlesIndexPage(params: {
   const indexPath = resolve(params.staticDir, 'index.html');
   let html = await fs.readFile(indexPath, 'utf-8');
   const meta = ARTICLES_INDEX_META[langKey];
+  const copy = params.view === 'community' ? COMMUNITY_INDEX_META[langKey] : meta;
   if (langKey !== 'en') {
     html = html.replace('<html lang="en">', `<html lang="${meta.htmlLang}">`);
   }
   html = injectPageMeta(html, {
-    title: meta.title,
-    description: meta.description,
+    title: copy.title,
+    description: copy.description,
     url: `${params.publicHost}${langKey === 'en' ? '' : `/${langKey}`}/blog${
       params.view === 'community' ? '/community' : ''
     }`,
