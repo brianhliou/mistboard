@@ -35,6 +35,11 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-18 (the Misty memory post) ── 迷雾机器人 / 内存 / 测试对局 follow the misty-memory article strings.
+  'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
+    'Fan Wang 如何把我们迷雾机器人的内存从 7 GB 降到 1 GB 以下。',
+  'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
+    '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -675,6 +680,11 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-18 ──
+  'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
+    'Fan Wang 如何把我們迷霧機器人的記憶體從 7 GB 降到 1 GB 以下。',
+  'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
+    '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':

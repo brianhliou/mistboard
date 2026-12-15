@@ -221,12 +221,11 @@ export const mistyMemoryArticle: Article = {
           kind: 'paragraph',
           text: 'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. All three fixes are on a separate fog server that we’re testing, and real games still run on the old one.',
         },
-        // ON THE SITE: real fog games still run on engine-worker, which does not
-        // have the fixes (checked 2026-12-11). The test server is fog-engine:
-        // Railway deploy c4cc9d50, commit 6b92447fd, 2026-12-09 19:33 PST, all
-        // three flags set. Do not publish until real games run with the fixes; then
-        // change the last two sentences above to say since when, and after a week add
-        // the measured peak memory, its dates and where it was read.
+        // Published 2026-12-18 saying the fixes run on the test server only. When
+        // real fog games run with the fixes, update the last two sentences above to
+        // say since when, and after a week add the measured peak memory. Check
+        // first: docs-private/releases/2026-12-13-1700.md records the three flags
+        // set on engine-worker, which serves real games, at 2026-12-13 20:48 PST.
       ],
     },
     {
