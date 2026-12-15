@@ -8,6 +8,7 @@ import { t } from './i18n/catalog.js';
 import { seatTokenForRoom } from './live-state.js';
 import { takeInAppRoomEntry } from './room-entry.js';
 import { buildRoomInviteBoard } from './room-invite-preview.js';
+import type { SeatSide } from './seat-start-view.js';
 import { renderVariantMarker } from './variant-markers.js';
 import { seatsNamePlayers } from './variant-seat-label.js';
 import { variantMiniIdForGameSpec } from './variants.js';
@@ -82,26 +83,46 @@ function seatPair(gameSpecId: string): readonly [string, string] {
 }
 
 /**
- * The side the friend will play, named as the room names it ("Black"), or null
- * when the seat does not fix one: a flip variant binds ink on the first flip,
- * Xiangqi Mahjong's seats only alternate the deal, and an unknown seat names
- * nothing.
+ * The seat the friend will take, in move order ('second' when the creator holds
+ * the first mover's seat), or null when the seat does not fix a side: a flip
+ * variant binds ink on the first flip, Xiangqi Mahjong's seats only alternate
+ * the deal, and an unknown seat names nothing.
  */
-export function friendInviteJoinerSide(invite: FriendInvite): string | null {
+export function friendInviteJoinerSeat(invite: FriendInvite): SeatSide | null {
   const id = invite.gameSpecId;
   if (!invite.creatorColor || !maybeGameSpecForId(id)) return null;
   if (isFlipSeatVariant(id) || seatsNamePlayers(id)) return null;
   const [first, second] = seatPair(id);
-  if (invite.creatorColor === first) return secondMoverColorName(id);
-  if (invite.creatorColor === second) return firstMoverColorName(id);
+  if (invite.creatorColor === first) return 'second';
+  if (invite.creatorColor === second) return 'first';
   return null;
 }
 
+/** The side the friend will play, named as the room names it ("Black"), or null. */
+export function friendInviteJoinerSide(invite: FriendInvite): string | null {
+  const seat = friendInviteJoinerSeat(invite);
+  if (!seat) return null;
+  const id = invite.gameSpecId;
+  return seat === 'second' ? secondMoverColorName(id) : firstMoverColorName(id);
+}
+
+/**
+ * The seat the panel's start board is drawn for: the friend's own, so their
+ * pieces sit at the bottom. Unknown, an open variant keeps its default board
+ * and a fog variant draws the first mover's start view (White's in Fog Chess):
+ * at move 0 either seat's view is public, and a fog board with no seat draws
+ * nothing.
+ */
+export function friendInviteBoardSide(invite: FriendInvite): SeatSide | undefined {
+  const seat = friendInviteJoinerSeat(invite);
+  if (seat) return seat;
+  return maybeGameSpecForId(invite.gameSpecId)?.visibility === 'dark' ? 'first' : undefined;
+}
+
 /** "Alice (1650)", "Alice (1500?)" while provisional, or the bare name. */
-function creatorLabel(invite: FriendInvite): string {
-  const name = invite.creatorName ?? t('live.friendInviteGuest');
+function creatorLabel(name: string, invite: FriendInvite): string {
   const r = invite.creatorRating;
-  if (!invite.creatorName || !r) return name;
+  if (!r) return name;
   return `${name} (${r.rating}${r.provisional ? '?' : ''})`;
 }
 
@@ -113,17 +134,40 @@ export function friendInviteFacts(invite: FriendInvite): string {
   return parts.join(' \u00b7 ');
 }
 
-/** "Alice invited you to Xiangqi, 3 + 2"; "A guest invited you to ..." for a guest. */
+/**
+ * "Alice invited you to Xiangqi, 3 + 2"; "A guest invited you to ..." for a
+ * guest. The guest line is its own string: Chinese sets a space only beside a
+ * latin account name ("Alice 邀请你下象棋"), never after "一位访客".
+ */
 export function friendInviteHeading(invite: FriendInvite): string {
-  const name = creatorLabel(invite);
   const variant = variantDisplayLabel(invite.gameSpecId);
   const tc = invite.timeControl;
-  if (!tc) return t('live.friendInvitedYouUntimed', { name, variant });
-  const pace =
+  const name = invite.creatorName ? creatorLabel(invite.creatorName, invite) : null;
+  if (!tc) {
+    return name
+      ? t('live.friendInvitedYouUntimed', { name, variant })
+      : t('live.friendGuestInvitedYouUntimed', { variant });
+  }
+  const label =
     findTimeControl(tc.initialMs, tc.incrementMs)?.label ??
     compactPaceLabel(tc.initialMs, tc.incrementMs);
   // Non-breaking spaces keep "3 + 2" on one line when the heading wraps.
-  return t('live.friendInvitedYou', { name, variant, pace: pace.replace(/ /g, '\u00a0') });
+  const pace = label.replace(/ /g, '\u00a0');
+  return name
+    ? t('live.friendInvitedYou', { name, variant, pace })
+    : t('live.friendGuestInvitedYou', { variant, pace });
+}
+
+/**
+ * Keyboard focus lands on Join so Enter takes the seat, but the ring shows only
+ * once the visitor uses the keyboard: `focusVisible: false` where the browser
+ * takes it, and the stylesheet drops the ring for :focus:not(:focus-visible)
+ * (friend-invite-gate.css).
+ */
+export function focusWithoutRing(el: HTMLElement): void {
+  // Not in TypeScript's DOM types yet.
+  const options: FocusOptions & { focusVisible?: boolean } = { focusVisible: false };
+  el.focus(options);
 }
 
 async function fetchFriendInvite(roomId: string): Promise<FriendInvite | null> {
@@ -178,10 +222,12 @@ export function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
   notNow.setAttribute('data-friend-invite-not-now', '');
   notNow.href = '/';
   notNow.textContent = t('live.friendInviteNotNow');
-  panel.append(heading, facts, buildRoomInviteBoard(invite.gameSpecId), join, notNow);
+  const board = buildRoomInviteBoard(invite.gameSpecId, friendInviteBoardSide(invite));
+  board.setAttribute('data-friend-invite-board', '');
+  panel.append(heading, facts, board, join, notNow);
   overlay.append(panel);
   document.body.append(overlay);
-  join.focus();
+  focusWithoutRing(join);
 }
 
 /**

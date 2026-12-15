@@ -1,6 +1,8 @@
 // #1436: a visitor opening a live friend link is not seated until they press
 // Join; the creator coming back with their seat token dials at once.
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   awaitFriendInviteJoin,
@@ -168,6 +170,26 @@ describe('friendInviteHeading', () => {
     expect(provisional && friendInviteHeading(provisional)).toContain('Alice (1500?)');
   });
 
+  it('sets no space after a guest in Chinese, and keeps it beside a latin name', () => {
+    const guest = parseFriendInvite({ ...invite, creatorName: null });
+    const named = parseFriendInvite(invite);
+    try {
+      window.history.replaceState(null, '', `/zh-hant${ROOM_PATH}`);
+      expect(guest && friendInviteHeading(guest)).toMatch(/^一位訪客邀請你下/);
+      expect(named && friendInviteHeading(named)).toMatch(/^Alice 邀請你下/);
+      const untimed = parseFriendInvite({ ...invite, creatorName: null, timeControl: null });
+      expect(untimed && friendInviteHeading(untimed)).toMatch(/^一位訪客邀請你下\S+$/);
+      window.history.replaceState(null, '', `/zh-hans${ROOM_PATH}`);
+      expect(guest && friendInviteHeading(guest)).toMatch(/^一位访客邀请你下/);
+      expect(named && friendInviteHeading(named)).toMatch(/^Alice 邀请你下/);
+    } finally {
+      window.history.replaceState(null, '', ROOM_PATH);
+    }
+    expect(guest && friendInviteHeading(guest)).toBe(
+      'A guest invited you to Xiangqi, 3\u00a0+\u00a02',
+    );
+  });
+
   it('shows no rating for a guest, even if one were sent', () => {
     const parsed = parseFriendInvite({
       ...invite,
@@ -219,6 +241,34 @@ describe('the Join panel', () => {
     // Following it leaves the page; the gate never resolves, so no socket dials.
     expect(await settled(gate)).toBe(false);
     expect(panel?.textContent).not.toMatch(/\u2014/);
+  });
+
+  it('focuses Join for the keyboard without asking for a ring', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      mockFetch(200, { invite });
+      void awaitFriendInviteJoin(ROOM);
+      await vi.waitFor(() => expect(document.querySelector('[data-friend-invite]')).not.toBeNull());
+      const join = document.querySelector<HTMLButtonElement>('[data-friend-invite-join]');
+      expect(document.activeElement).toBe(join);
+      expect(focus).toHaveBeenCalledWith({ focusVisible: false });
+      // No class or attribute paints a ring of its own: the ring is the
+      // stylesheet's :focus-visible alone.
+      expect(join?.className).toBe('friend-invite-join');
+      expect(join?.getAttributeNames().sort()).toEqual([
+        'class',
+        'data-friend-invite-join',
+        'type',
+      ]);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('keeps the ring off pointer focus in the stylesheet, and on for the keyboard', () => {
+    const css = readFileSync(resolve(__dirname, 'friend-invite-gate.css'), 'utf8');
+    expect(css).toMatch(/\.friend-invite-join:focus:not\(:focus-visible\)\s*\{\s*outline: none;/);
+    expect(css).toMatch(/\.friend-invite-join:focus-visible\s*\{\s*outline: 3px solid/);
   });
 });
 

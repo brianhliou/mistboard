@@ -89,6 +89,12 @@ body:has(.friend-invite-overlay) .board-status {
   outline-offset: 2px;
 }
 
+/* Join takes focus when the panel opens (focusWithoutRing), so Enter joins;
+   the ring waits for keyboard use, as :focus-visible decides. */
+.friend-invite-join:focus:not(:focus-visible) {
+  outline: none;
+}
+
 /* Quiet: a text link, but still a 44px target. */
 .friend-invite-not-now {
   display: inline-flex;

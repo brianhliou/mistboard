@@ -45,14 +45,16 @@
 
 /* Quiet: the page's main action is sending the link, not this. The attribute
    lifts it over the room-action button rules (.round-table__box .room-actions
-   button), which would make it a 30px bordered box. */
+   button), which would make it a 30px bordered box. A text button centred
+   under the Copy link / Share row, still a 44px target. */
 .friend-link-block .friend-link-notify[data-friend-link-notify] {
   display: inline-block;
-  align-self: flex-start;
+  align-self: center;
   width: auto;
   min-width: 0;
   min-height: 44px;
-  padding: 0 4px;
+  margin: 0 auto;
+  padding: 0 12px;
   border: 0;
   background: none;
   color: var(--site-muted, inherit);
