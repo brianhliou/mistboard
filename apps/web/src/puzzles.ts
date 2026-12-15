@@ -566,10 +566,13 @@ export async function mountPuzzles(
     renderControls();
     holdPuzzleDetail(detail);
     const token = ++loadToken;
-    // The puzzle a link named was asked for beside the list; use that answer once.
+    // The puzzle a link named, or the next one in the queue, may already be on
+    // its way. Use that answer once; if the early fetch failed, ask again.
     const prefetched = prefetchedDetail?.id === id ? prefetchedDetail.promise : null;
     prefetchedDetail = null;
-    const puzzle = await (prefetched ?? fetchPuzzleDetail(id));
+    const puzzle = await (prefetched
+      ? prefetched.catch(() => fetchPuzzleDetail(id))
+      : fetchPuzzleDetail(id));
     if (token !== loadToken) return;
     if (!puzzle) {
       session = null;
@@ -607,6 +610,28 @@ export async function mountPuzzles(
     renderSession();
     renderControls();
     playSetupIntro(opened, renderSession, () => session === opened);
+    prefetchNextPuzzle();
+  };
+
+  // Ask for the queue's next puzzle while this one is played, so Next paints
+  // it without a round trip. Reading a puzzle books nothing (attempts, views
+  // and the clock start when it is shown), so an unused answer costs one
+  // request. Not while practising a past chip (Next returns to the frontier)
+  // or when the browser asks to save data.
+  const prefetchNextPuzzle = (): void => {
+    if (frontier || session?.practice) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
+      .connection;
+    if (connection?.saveData) return;
+    const queue = queueSummaries();
+    if (queue.length < 2) return;
+    const index = queue.findIndex((puzzle) => puzzle.id === selectedId);
+    if (index < 0) return;
+    const nextId = queue[(index + 1) % queue.length]!.id;
+    if (prefetchedDetail?.id === nextId) return;
+    const promise = fetchPuzzleDetail(nextId);
+    promise.catch(() => {});
+    prefetchedDetail = { id: nextId, promise };
   };
 
   // Arrow-key replay scrubbing (lichess-style): up/down jump to the first/last
