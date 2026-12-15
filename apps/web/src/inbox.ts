@@ -7,14 +7,19 @@
 import './inbox.css';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { openConfirmDialog } from './confirm-dialog.js';
+import { buildFriendAvatar, onlineDot } from './friends-nav.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
 import { refreshNotifications } from './notification-nav.js';
 import { buildSendButton, setSendButtonState } from './send-icon.js';
 import { buildLoadingState, buildNav, buildNotice, fetchCurrentUser } from './site-shell.js';
 
+// The other participant. flair is their avatar (#1429); the server sends it
+// gated like every flair read, null for none or a private profile.
+type InboxPerson = { handle: string; displayName: string; flair?: string | null };
+
 type ThreadSummary = {
-  other: { handle: string; displayName: string };
+  other: InboxPerson;
   lastText: string;
   lastFromMe: boolean;
   lastAt: string;
@@ -22,14 +27,27 @@ type ThreadSummary = {
 };
 
 type DmMessage = { id: string; fromMe: boolean; bodyText: string; createdAt: string };
-type OnlinePlayer = { handle: string; displayName: string; playing?: boolean };
+type OnlinePlayer = {
+  handle: string;
+  displayName: string;
+  flair?: string | null;
+  playing?: boolean;
+};
 type InboxRenderState = {
   threads: ThreadSummary[];
   threadsLoadFailed: boolean;
   query: string;
   onlineHandles: Set<string>;
+  // The online list by lowercased handle, so the start-a-conversation row can
+  // show a player's flair when they are online (the rail has it per thread).
+  onlinePlayers: Map<string, OnlinePlayer>;
   presenceSeq: number;
 };
+
+// Avatar sizes: the list size every people list uses, and a larger disc in
+// the open conversation's header.
+const RAIL_AVATAR_PX = 30;
+const HEADER_AVATAR_PX = 36;
 
 const CONVO_POLL_MS = 4000;
 const ONLINE_POLL_MS = 30_000;
@@ -69,6 +87,7 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
     threadsLoadFailed: false,
     query: '',
     onlineHandles: new Set(),
+    onlinePlayers: new Map(),
     presenceSeq: 0,
   };
 
@@ -89,7 +108,7 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
 
   const syncOnlinePresence = async (): Promise<void> => {
     const updated = await refreshOnlinePresence(state);
-    if (updated) syncPresenceAvatars(shell, state.onlineHandles);
+    if (updated) syncPresenceAvatars(shell, state.onlineHandles, locale);
   };
 
   await Promise.all([loadThreads(state), refreshOnlinePresence(state)]);
@@ -163,6 +182,9 @@ async function refreshOnlinePresence(state: InboxRenderState): Promise<boolean> 
   const data = (await resp.json()) as { players: OnlinePlayer[] };
   if (seq !== state.presenceSeq) return false;
   state.onlineHandles = new Set(data.players.map((player) => player.handle.toLowerCase()));
+  state.onlinePlayers = new Map(
+    data.players.map((player) => [player.handle.toLowerCase(), player]),
+  );
   return true;
 }
 
@@ -214,7 +236,7 @@ function renderThreadContent(
     return;
   }
 
-  if (canStart) container.append(buildStartConversationRow(query, state.onlineHandles));
+  if (canStart) container.append(buildStartConversationRow(query, state, locale));
   if (visibleThreads.length === 0) {
     if (query.length > 0 && !canStart) {
       const empty = document.createElement('p');
@@ -237,7 +259,7 @@ function renderThreadContent(
       link.classList.add('inbox-thread-active');
     }
 
-    const avatar = buildPresenceAvatar(thread.other.handle, state.onlineHandles);
+    const avatar = buildPresenceAvatar(thread.other, state.onlineHandles, locale);
 
     const body = document.createElement('span');
     body.className = 'inbox-thread-body';
@@ -267,12 +289,20 @@ function renderThreadContent(
 
 function buildStartConversationRow(
   handle: string,
-  onlineHandles: ReadonlySet<string>,
+  state: InboxRenderState,
+  locale: Locale,
 ): HTMLElement {
   const link = document.createElement('a');
   link.className = 'inbox-thread inbox-thread-new';
   link.href = `/inbox/${encodeURIComponent(handle)}`;
-  const avatar = buildPresenceAvatar(handle, onlineHandles);
+  // A typed handle has no thread to carry a flair; the online list does when
+  // the player is online. Otherwise the avatar is the handle's first letter.
+  const online = state.onlinePlayers.get(handle.toLowerCase());
+  const avatar = buildPresenceAvatar(
+    { handle, displayName: online?.displayName ?? handle, flair: online?.flair ?? null },
+    state.onlineHandles,
+    locale,
+  );
   const body = document.createElement('span');
   body.className = 'inbox-thread-body';
   const title = document.createElement('span');
@@ -286,33 +316,57 @@ function buildStartConversationRow(
   return link;
 }
 
+// Presence is the same green dot on the avatar's corner as the Friends menu
+// and page (friends-nav.ts onlineDot), added and removed in place as the
+// online list changes; the avatar itself is the player's flair (#1429).
 function syncPresenceAvatar(
   avatar: HTMLElement,
   handle: string,
   onlineHandles: ReadonlySet<string>,
+  locale: Locale,
 ): void {
   const normalized = handle.toLowerCase();
   avatar.dataset.presenceHandle = normalized;
   const online = onlineHandles.has(normalized);
   avatar.classList.toggle('inbox-presence-online', online);
+  const dot = avatar.querySelector(':scope > .friends-nav-dot');
+  if (online && !dot) avatar.append(onlineDot(locale));
+  if (!online) dot?.remove();
   const label = online ? 'Online' : 'Offline';
   avatar.title = label;
   avatar.setAttribute('aria-label', label);
 }
 
-function syncPresenceAvatars(container: ParentNode, onlineHandles: ReadonlySet<string>): void {
+function syncPresenceAvatars(
+  container: ParentNode,
+  onlineHandles: ReadonlySet<string>,
+  locale: Locale,
+): void {
   for (const avatar of container.querySelectorAll<HTMLElement>(
     '.inbox-presence-avatar[data-presence-handle]',
   )) {
     const handle = avatar.dataset.presenceHandle;
-    if (handle) syncPresenceAvatar(avatar, handle, onlineHandles);
+    if (handle) syncPresenceAvatar(avatar, handle, onlineHandles, locale);
   }
 }
 
-function buildPresenceAvatar(handle: string, onlineHandles: ReadonlySet<string>): HTMLElement {
-  const avatar = document.createElement('span');
-  avatar.className = 'inbox-presence-avatar';
-  syncPresenceAvatar(avatar, handle, onlineHandles);
+function buildPresenceAvatar(
+  person: InboxPerson,
+  onlineHandles: ReadonlySet<string>,
+  locale: Locale,
+  size = RAIL_AVATAR_PX,
+): HTMLElement {
+  const avatar = buildFriendAvatar(
+    {
+      handle: person.handle,
+      displayName: person.displayName || person.handle,
+      flair: person.flair,
+    },
+    locale,
+    size,
+  );
+  avatar.classList.add('inbox-presence-avatar');
+  syncPresenceAvatar(avatar, person.handle, onlineHandles, locale);
   return avatar;
 }
 
@@ -348,7 +402,7 @@ async function openConversation(
     return;
   }
   const data = (await resp.json()) as {
-    other: { handle: string; displayName: string };
+    other: InboxPerson;
     messages: DmMessage[];
   };
   void refreshNotifications();
@@ -376,7 +430,7 @@ async function openConversation(
 
   const headerLeft = document.createElement('div');
   headerLeft.className = 'inbox-convo-head-left';
-  const avatar = buildPresenceAvatar(data.other.handle, state.onlineHandles);
+  const avatar = buildPresenceAvatar(data.other, state.onlineHandles, locale, HEADER_AVATAR_PX);
   avatar.classList.add('inbox-convo-avatar');
 
   const who = document.createElement('a');
@@ -422,7 +476,7 @@ async function openConversation(
     void refreshNotifications();
     void Promise.all([loadThreads(state), syncOnlinePresence()]).then(() => {
       renderThreadContent(threadContent, handle, locale, state);
-      syncPresenceAvatars(convo, state.onlineHandles);
+      syncPresenceAvatars(convo, state.onlineHandles, locale);
     });
   }, CONVO_POLL_MS);
 }

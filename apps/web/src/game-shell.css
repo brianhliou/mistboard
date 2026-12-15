@@ -1268,6 +1268,19 @@ a.clock-name.player-name-link {
   font-size: 13px;
 }
 
+/* "You lead Ana 13 : 9" after a game between two accounts (#1428). */
+.game-result__rivalry {
+  color: var(--site-link);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.game-result__rivalry:hover,
+.game-result__rivalry:focus-visible {
+  text-decoration: underline;
+}
+
 .round-table__row:has(> .room-actions > .postgame-actions) {
   padding: 8px 8px 6px;
   border-top: 1px solid var(--site-border-soft);

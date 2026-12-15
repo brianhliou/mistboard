@@ -598,6 +598,8 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/inbox'),
   prefix('/inbox/'),
   exact('/following'),
+  // #1427: the Friends page answers at /friends too (same page as /following).
+  exact('/friends'),
   exact('/notifications'),
   exact('/correspondence'),
   // #1359: the page's copy is in the zh catalogs, so it answers in both scripts.
@@ -811,6 +813,7 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/inbox' ||
     normalized.startsWith('/inbox/') ||
     normalized === '/following' ||
+    normalized === '/friends' ||
     normalized === '/notifications' ||
     normalized === '/correspondence' ||
     normalized === '/zh-hans/correspondence' ||

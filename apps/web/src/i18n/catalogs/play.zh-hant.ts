@@ -130,7 +130,6 @@ export const ZH_HANT_PLAY = {
   'setup.soon': '即將推出',
   'setup.noComputerOpponentYet': '{variant} 暫時沒有機器人對手',
   'setup.ratedComingSoon': '計分（即將推出）',
-  'setup.ratedSwitchedToLobby': '計分對局只與真人對弈，已為你切換到尋找對手。',
   'setup.ratedSignIn': '計分（需登入）',
   'setup.ratedUnavailable': '計分（此變體不支援）',
   'setup.createRoom': '建立房間',

@@ -64,6 +64,7 @@ import * as puzzlesRoute from './routes/puzzles.js';
 import * as readoutsRoute from './routes/readouts.js';
 import * as relationsRoute from './routes/relations.js';
 import * as resendRoute from './routes/resend.js';
+import * as rivalryRoute from './routes/rivalry.js';
 import * as roomsRoute from './routes/rooms.js';
 import * as studiesRoute from './routes/studies.js';
 import * as threeKingdomsBanqiGamesRoute from './routes/three-kingdoms-banqi-games.js';
@@ -165,6 +166,7 @@ export const routes: RouteModule[] = [
   fairPlayAdminRoute,
   adminAccountsRoute,
   coachesRoute,
+  rivalryRoute,
   usersRoute,
   leaderboardRoute,
   studiesRoute,

@@ -4481,3 +4481,56 @@ test('warmSitemaps builds every dynamic section once, one at a time', async () =
   assert.deepEqual(started, [...DYNAMIC_SITEMAP_SECTIONS]);
   assert.equal(overlapped, false);
 });
+
+// #1428: the rivalry page stays out of the index, but a shared link previews
+// with both names, the public score and a card whose URL moves with the score.
+test('rivalry link previews carry both names, the public score and the card, and stay noindex', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-rivalry-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml());
+  const reads: string[] = [];
+  const rivalryScore = async (a: string, b: string) => {
+    reads.push(`${a}/${b}`);
+    if (a !== 'Conan') return null;
+    return {
+      players: [
+        { handle: 'Conan', displayName: 'Conan', title: null, flair: null },
+        { handle: 'bo', displayName: '', title: null, flair: null },
+      ] as [
+        { handle: string; displayName: string; title: null; flair: null },
+        { handle: string; displayName: string; title: null; flair: null },
+      ],
+      viewerSide: null,
+      score: { a: 13, b: 9, draws: 2, total: 24 },
+      firstGameAt: null,
+      lastGameAt: null,
+    };
+  };
+  const response = captureResponse();
+  await serveSpaShellWithRoutePreloads({
+    response,
+    staticDir,
+    pathname: '/@/Conan/vs/bo',
+    publicHost: 'https://mistboard.com',
+    rivalryScore,
+  });
+  assert.match(response.body, /<title>Conan vs bo · Mistboard<\/title>/);
+  assert.ok(response.body.includes('Conan and bo on Mistboard: 13 : 9 in 24 games.'));
+  assert.ok(
+    response.body.includes('https://mistboard.com/og/rivalry/Conan/bo.png?v=1&amp;s=13-9-2') ||
+      response.body.includes('https://mistboard.com/og/rivalry/Conan/bo.png?v=1&s=13-9-2'),
+  );
+  assert.match(response.body, /<meta name="robots" content="noindex, follow">/);
+
+  const missing = captureResponse();
+  await serveSpaShellWithRoutePreloads({
+    response: missing,
+    staticDir,
+    pathname: '/@/ghost/vs/bo',
+    publicHost: 'https://mistboard.com',
+    rivalryScore,
+  });
+  assert.match(missing.body, /<title>Mistboard<\/title>/);
+  assert.match(missing.body, /<meta name="robots" content="noindex, follow">/);
+  assert.doesNotMatch(missing.body, /og\/rivalry/);
+  assert.deepEqual(reads, ['Conan/bo', 'ghost/bo']);
+});

@@ -1317,7 +1317,8 @@
   }
 
   /* The move strip is one short band; the count shows in the post-game sheet. */
-  .live-review__cluster .game-table-moves > .game-result > .game-result__detail {
+  .live-review__cluster .game-table-moves > .game-result > .game-result__detail,
+  .live-review__cluster .game-table-moves > .game-result > .game-result__rivalry {
     display: none;
   }
 

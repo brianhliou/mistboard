@@ -1,11 +1,14 @@
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
+import { buildPlayerAvatar } from './player-avatar.js';
 import { startOptionButton } from './setup-panel-parts.js';
 
 type Availability = 'available' | 'busy' | 'offline' | 'unavailable';
 type ChallengePlayer = {
   handle: string;
   displayName: string;
+  // Gated by the server like every flair read (null for a private profile).
+  flair: string | null;
   following: boolean;
   follower: boolean;
   online: boolean;
@@ -21,7 +24,7 @@ async function relationEntries(kind: 'following' | 'followers'): Promise<Challen
     const response = await fetch(`/api/relations/${kind}?limit=50&offset=${offset}`);
     if (!response.ok) throw new Error('relations unavailable');
     const page = (await response.json()) as {
-      entries?: { handle?: string | null; displayName?: string }[];
+      entries?: { handle?: string | null; displayName?: string; flair?: string | null }[];
       total?: number;
     };
     if (!Array.isArray(page.entries)) throw new Error('invalid relations');
@@ -31,6 +34,7 @@ async function relationEntries(kind: 'following' | 'followers'): Promise<Challen
       players.push({
         handle: entry.handle,
         displayName: typeof entry.displayName === 'string' ? entry.displayName : entry.handle,
+        flair: typeof entry.flair === 'string' ? entry.flair : null,
         following: kind === 'following',
         follower: kind === 'followers',
         online: false,
@@ -64,6 +68,7 @@ async function challengePlayers(): Promise<ChallengePlayer[]> {
     const previous = unique.get(key);
     unique.set(key, {
       ...player,
+      flair: player.flair ?? previous?.flair ?? null,
       following: player.following || previous?.following === true,
       follower: player.follower || previous?.follower === true,
       online: onlineHandles.has(key),
@@ -75,10 +80,14 @@ async function challengePlayers(): Promise<ChallengePlayer[]> {
 }
 
 function playerContents(player: ChallengePlayer, locale: Locale, realtime = false): HTMLElement[] {
-  const avatar = document.createElement('span');
-  avatar.className = 'landing-player-avatar';
-  avatar.setAttribute('aria-hidden', 'true');
-  avatar.textContent = Array.from(player.displayName.trim() || player.handle)[0]!.toUpperCase();
+  const avatar = buildPlayerAvatar({
+    flair: player.flair,
+    displayName: player.displayName,
+    handle: player.handle,
+    size: 40,
+    locale,
+  });
+  avatar.classList.add('landing-player-avatar');
   if (realtime ? player.availability === 'available' : player.online) {
     const dot = document.createElement('span');
     dot.className = 'landing-player-online-dot';

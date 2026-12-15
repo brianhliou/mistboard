@@ -3212,9 +3212,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('popstate', onPageHide);
 
-  // Keep game type visible in the bot flow too. Bot games are always casual,
-  // but Rated stays clickable there: it switches the player to Find opponent
-  // with Rated on, since rated games are against people. Friend games rate like Find opponent (lichess-style challenges).
+  // Casual or Rated, for a game against a person. Bot games never rate, so the
+  // bot flow has no game type row at all (#1334, decided 2026-12-15); the
+  // player's rated pick for people is stored per mode and untouched by it.
+  // Friend games rate like Find opponent (lichess-style challenges).
   // Each unavailable case names its own reason.
   const ratingSection = buildRatedToggleSection(
     () => rated,
@@ -3222,12 +3223,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       rated = v;
     },
     () => {
-      if (choice.mode === 'pve') {
-        if (!isRatedModeEnabled()) return t('setup.ratedComingSoon', {}, locale);
-        return landingGameSpecCapabilities(selectedGameSpecId).supportsRated
-          ? null
-          : t('setup.ratedUnavailable', {}, locale);
-      }
       if (choice.ratedDisabled) {
         return isRatedModeEnabled()
           ? t('setup.ratedSignIn', {}, locale)
@@ -3250,17 +3245,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       openNextSetupSection('gameType');
     },
     locale,
-    // Bot games never rate: Rated means a person, so take the player there.
-    choice.mode === 'pve'
-      ? () => {
-          reopenSetupDialogInMode(choice, 'lobby', selectedGameSpecId, {
-            initialRated: true,
-            initialTimePresetId: selectedPreset,
-            initialColor: preferredColor,
-            notice: t('setup.ratedSwitchedToLobby', {}, locale),
-          });
-        }
-      : undefined,
   );
   const ratedAccountNotice = document.createElement('p');
   ratedAccountNotice.className = 'landing-setup-account-notice';
@@ -3305,8 +3289,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     // A correspondence game shows no Casual/Rated choice at all while rated
     // correspondence is held (server flag off). Inline display: the section's own
     // `display: grid` would defeat the hidden attribute.
-    // A game with the author is always casual, so the row goes with it.
+    // A game with the author is always casual, so the row goes with it, and a
+    // bot game never rates, so the bot flow never shows it (#1334).
     const hide =
+      choice.mode === 'pve' ||
       (selectedTimeMode === 'correspondence' && !isCorrespondenceRatedModeEnabled()) ||
       hostActive();
     ratingSection.section.style.display = hide ? 'none' : '';
@@ -3380,8 +3366,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       colorSection.style.display = hideColorPicker ? 'none' : '';
     }
     ratingSection.sync();
-    // Bot games never rate, so the open layout drops the Rating row for them.
-    if (openLayout && choice.mode === 'pve') ratingSection.section.hidden = true;
     if (engineSection) {
       engineSection.sync(
         selectedGameSpecId,
@@ -4190,9 +4174,6 @@ function buildRatedToggleSection(
   ratedUnavailableLabel: () => string | null = () => null,
   onChange: () => void = () => undefined,
   locale: Locale = currentLocale(),
-  // Takes over a Rated click instead of selecting it (the bot dialog sends the
-  // player to Find opponent).
-  onRatedRedirect?: () => void,
 ): { section: HTMLElement; sync(): void } {
   const section = document.createElement('div');
   section.className = 'landing-setup-section';
@@ -4220,10 +4201,6 @@ function buildRatedToggleSection(
   };
   ratedButton.addEventListener('click', () => {
     if (ratedUnavailableLabel() !== null) return;
-    if (onRatedRedirect) {
-      onRatedRedirect();
-      return;
-    }
     set(true);
     sync();
     onChange();

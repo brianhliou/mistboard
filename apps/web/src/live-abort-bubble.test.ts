@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { attachAbortCountdownBubble, placeBoardCenterBubble } from './live-abort-bubble.js';
+import { attachAbortCountdownBubble, placeBoardTopBubble } from './live-abort-bubble.js';
 
 // The phone room shows the abort countdown over the board instead of as a line
 // under the viewer's seat: that line pushed the action bar 14px off a 320x568
@@ -84,7 +84,7 @@ describe('abort countdown bubble', () => {
   });
 });
 
-describe('placeBoardCenterBubble', () => {
+describe('placeBoardTopBubble', () => {
   const board = { left: 0, top: 10, width: 300, height: 330 };
 
   it('sizes to the board, not to a drawing inside one of its tiles', () => {
@@ -107,15 +107,30 @@ describe('placeBoardCenterBubble', () => {
     expect(bubble?.style.getPropertyValue('--abort-bubble-board-max')).toBe('372px');
   });
 
-  it('centres the bubble on the board', () => {
-    expect(placeBoardCenterBubble(board, { width: 200, height: 30 })).toEqual({
-      left: 50,
-      top: 10 + 150,
-    });
+  it('puts the bubble at the top edge of the board, centred across it (#1334)', () => {
+    // On the middle it hid the centre point of a Gomoku or Go board, where the
+    // first stone goes, while it asked for that first move.
+    const placed = placeBoardTopBubble(board, { width: 200, height: 30 });
+    expect(placed).toEqual({ left: 50, top: 10 + 6 });
+    const middle = board.top + board.height / 2;
+    expect(placed.top + 30).toBeLessThan(middle - 30);
+  });
+
+  it('keeps the bubble inside a board shorter than it', () => {
+    const short = { left: 0, top: 10, width: 300, height: 20 };
+    expect(placeBoardTopBubble(short, { width: 200, height: 30 }).top).toBe(16);
+  });
+
+  it('starts at the top edge in the stylesheet too, before it is measured', () => {
+    // Relative to the web workspace, where vitest runs (as css-descender-clip.test.ts).
+    const css = readFileSync('src/live-abort-bubble.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const block = css.match(/\.abort-bubble\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(block).not.toMatch(/top:\s*50%/);
+    expect(block).toMatch(/translate:\s*-50%\s+0/);
   });
 
   it('clamps a bubble as wide as the board inside its edges', () => {
-    const placed = placeBoardCenterBubble(board, { width: 320, height: 30 });
+    const placed = placeBoardTopBubble(board, { width: 320, height: 30 });
     expect(placed.left).toBe(6);
   });
 });

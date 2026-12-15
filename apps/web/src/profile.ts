@@ -9,6 +9,7 @@ import {
 } from '@mistboard/game';
 import './account-profile.css';
 import './profile-page.css';
+import { loadCachedCurrentUser } from './account-nav.js';
 import { browserTimeZone } from './browser-time-zone.js';
 import {
   buildChampionCrowns,
@@ -41,6 +42,7 @@ import {
   buildProfileSide,
   buildProfileStrip,
   hydrateProfilePresence,
+  hydrateProfileRivalry,
 } from './profile-header.js';
 import {
   activityVariantMiniId,
@@ -248,6 +250,11 @@ export function buildProfilePage(
 
   const header = buildProfileHeader(profile, locale);
   void hydrateProfilePresence(header, handle, fetchOnlinePlayers(), locale);
+  const strip = buildProfileStrip(profile, { onSavedGames: tabs.openSaved }, locale);
+  // Only a signed-in visitor has a relation; the owner and guests get no line.
+  if (profile.relation) {
+    void hydrateProfileRivalry(strip, handle, loadCachedCurrentUser(), locale);
+  }
   return el(
     'main',
     'pf-page',
@@ -256,7 +263,7 @@ export function buildProfilePage(
       'div',
       'pf-box',
       header,
-      buildProfileStrip(profile, { onSavedGames: tabs.openSaved }, locale),
+      strip,
       rail.chips,
       el('div', 'pf-prof', chart.el, buildProfileSide(profile, locale)),
       tabs.el,

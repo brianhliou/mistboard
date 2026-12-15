@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setResolvedSignedIn } from '../signed-in-state.js';
 import { announceLiveRoomSeat, buildLiveRoomChat, buildSpectatorChat } from './spectator-chat.js';
@@ -222,6 +223,61 @@ describe('live room chat', () => {
       vi.useRealTimers();
     }
   });
+  it('badges a titled handle before it and flairs it after; a bare handle keeps its DOM (#1238)', async () => {
+    const values = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return values.size;
+        },
+        clear: () => values.clear(),
+        getItem: (key: string) => values.get(key) ?? null,
+        key: (index: number) => Array.from(values.keys())[index] ?? null,
+        removeItem: (key: string) => values.delete(key),
+        setItem: (key: string, value: string) => values.set(key, value),
+      } satisfies Storage,
+    });
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          jsonResponse({
+            lines: [
+              { ...line('chln_1', 'master', 'hello'), title: 'xgm', flair: 'zodiac-tiger' },
+              { ...line('chln_2', 'plain', 'hi'), title: null, flair: null },
+            ],
+            canPost: false,
+            canReport: false,
+            viewerHandle: null,
+          }),
+        ),
+      );
+      const panel = buildSpectatorChat('room_identity');
+      document.body.append(panel);
+      await flushPromises();
+      const handles = Array.from(
+        panel.querySelectorAll<HTMLAnchorElement>('.review-spectator-chat__handle'),
+      );
+      expect(handles[0]?.firstElementChild?.classList.contains('title-badge')).toBe(true);
+      expect(handles[0]?.querySelector('.player-name-text')?.textContent).toBe('master');
+      expect(handles[0]?.lastElementChild?.classList.contains('flair')).toBe(true);
+      expect(handles[1]?.innerHTML).toBe('plain');
+      expect(handles[1]?.className).toBe('review-spectator-chat__handle');
+
+      // The viewer's flair setting off: the title stays, the flair goes.
+      const { writeDisplayPreference } = await import('../display-preferences.js');
+      writeDisplayPreference('playerFlairs', false);
+      const quiet = buildSpectatorChat('room_identity_quiet');
+      document.body.append(quiet);
+      await flushPromises();
+      const quietHandle = quiet.querySelector('.review-spectator-chat__handle');
+      expect(quietHandle?.querySelector('.title-badge')?.textContent).toBe('XGM');
+      expect(quietHandle?.querySelector('.flair')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, 'localStorage');
+    }
+  });
 });
 
 function line(id: string, handle: string, text: string) {
@@ -384,5 +440,16 @@ describe('player chat polling authentication', () => {
     expect(panel.textContent).not.toContain('private message');
     expect(panel.querySelector('form')).toBeNull();
     expect(playerRequests(fetchSpy)).toHaveLength(1);
+  });
+});
+
+describe('spectator chat decorated handle layout (#1238)', () => {
+  it('lays a decorated handle out in a row so the flair survives the ellipsis', () => {
+    // The handle is capped at 42% and ellipsizes; as plain inline text a long
+    // titled name cut the flair off ("XGM chat-poster-6...").
+    const css = readFileSync('src/review/spectator-chat.css', 'utf8');
+    const at = css.indexOf('.review-spectator-chat__handle.player-name--decorated {');
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(at, css.indexOf('}', at))).toContain('display: inline-flex;');
   });
 });

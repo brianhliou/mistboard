@@ -32,6 +32,12 @@ import { localizedHref } from './i18n/locale.js';
 import { landingPlayDeepLinkAccepts } from './landing-play.js';
 import { PHONE_ROOM_QUERY } from './live-room-sheet.js';
 import { postGameInviteButton } from './postgame-invite.js';
+import {
+  fetchRivalryScore,
+  type RivalryScoreOnly,
+  rivalryHref,
+  rivalryViewerLine,
+} from './rivalry-link.js';
 
 export type GameResultLines = {
   /** '1-0' / '0-1' / '½-½' for two-seat games; null where a score means nothing. */
@@ -42,7 +48,66 @@ export type GameResultLines = {
   /** A second, quieter line under the summary (Go's point count). The phone
    *  move strip has no room for it; the post-game sheet shows it. */
   detail?: string | null;
+  /** A seated player's account and the opponent's, after a PvP game between
+   *  two accounts: the subtitle then reads "You lead Ana 13 : 9" and links to
+   *  the rivalry page (#1428). Null or absent anywhere else. */
+  rivalry?: { handle: string; other: string } | null;
 };
+
+// The score read once per pair and room, so the room's frequent re-renders and
+// its rematch offers never refetch it. The wait lets the server write the game
+// that just ended before the count is read.
+const RIVALRY_READ_DELAY_MS = 1500;
+const rivalryReads = new Map<string, Promise<RivalryScoreOnly | null>>();
+let rivalryLoader: (handle: string, other: string) => Promise<RivalryScoreOnly | null> =
+  fetchRivalryScore;
+let rivalryDelayMs = RIVALRY_READ_DELAY_MS;
+
+/** Tests only: swap the score read and its wait. */
+export function setRivalryScoreLoaderForTest(
+  loader: ((handle: string, other: string) => Promise<RivalryScoreOnly | null>) | null,
+  delayMs = 0,
+): void {
+  rivalryReads.clear();
+  rivalryLoader = loader ?? fetchRivalryScore;
+  rivalryDelayMs = loader ? delayMs : RIVALRY_READ_DELAY_MS;
+}
+
+function readRivalry(handle: string, other: string, key: string): Promise<RivalryScoreOnly | null> {
+  let read = rivalryReads.get(key);
+  if (!read) {
+    read = new Promise<void>((resolve) => setTimeout(resolve, rivalryDelayMs)).then(() =>
+      rivalryLoader(handle, other),
+    );
+    rivalryReads.set(key, read);
+  }
+  return read;
+}
+
+// Adds the rivalry subtitle once its score lands, if the result on screen is
+// still the one it was read for.
+async function appendRivalryLine(
+  anchor: HTMLElement,
+  el: HTMLElement,
+  key: string,
+  pair: { handle: string; other: string },
+): Promise<void> {
+  const room = window.location.pathname;
+  const rivalry = await readRivalry(
+    pair.handle,
+    pair.other,
+    `${room}|${pair.handle}|${pair.other}`,
+  );
+  if (!rivalry || el.hidden || el.dataset.result !== key) return;
+  const text = rivalryViewerLine(rivalry);
+  if (!text || el.querySelector('.game-result__rivalry')) return;
+  const link = document.createElement('a');
+  link.className = 'game-result__rivalry';
+  link.href = localizedHref(rivalryHref(pair.handle, pair.other));
+  link.textContent = text;
+  el.append(link);
+  syncSheetResult(anchor);
+}
 
 /** Two-seat score, first seat first (white or red), the way both games write it. */
 export function resultScore(winnerSeatIndex: number | null): string {
@@ -66,7 +131,8 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
     }
     return;
   }
-  const key = `${result.score ?? ''}|${result.summary}|${result.title ?? ''}|${result.detail ?? ''}`;
+  const pair = result.rivalry ?? null;
+  const key = `${result.score ?? ''}|${result.summary}|${result.title ?? ''}|${result.detail ?? ''}|${pair ? `${pair.handle}/${pair.other}` : ''}`;
   if (!el.hidden && el.dataset.result === key) return;
   const wasHidden = el.hidden;
   el.dataset.result = key;
@@ -91,6 +157,7 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
   el.replaceChildren(...parts);
   el.hidden = false;
   syncSheetResult(anchor);
+  if (pair) void appendRivalryLine(anchor, el, key, pair);
   const scroller = el.parentElement;
   if (wasHidden && scroller && typeof window.requestAnimationFrame === 'function') {
     window.requestAnimationFrame(() => {

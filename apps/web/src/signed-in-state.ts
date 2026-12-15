@@ -39,6 +39,19 @@ export function setResolvedSignedIn(value: boolean | undefined): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(signedInResolvedEvent));
 }
 
+// The signed-in account's handle once auth settles (null signed out, undefined
+// unresolved), for a surface that reads something from the viewer's side (the
+// hover card's rivalry line) without importing account-nav.
+let resolvedViewer: string | null | undefined;
+
+export function setResolvedViewerHandle(handle: string | null | undefined): void {
+  resolvedViewer = handle;
+}
+
+export function resolvedViewerHandle(): string | null {
+  return resolvedViewer ?? null;
+}
+
 /** Confirmed auth only: persisted first-paint hints do not authorize requests. */
 export function isSignedIn(): boolean {
   return resolvedSignedIn === true;

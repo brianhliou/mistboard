@@ -36,6 +36,7 @@ import { buildFlairIcon, flairLabel, flairOfferedInPicker, flairPickerGroups } f
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import { refreshNotifications } from './notification-nav.js';
+import { buildPlayerAvatar, renderPlayerAvatar } from './player-avatar.js';
 import { postWithBrowserIdentity } from './room-create-retry.js';
 import { type AuthUser, buildLoadingState, buildNav, fetchCurrentUser } from './site-shell.js';
 import { setBoardCoordinatesPreference } from './theme.js';
@@ -113,6 +114,11 @@ export async function mountAccountSettings(root: HTMLElement): Promise<void> {
     return null;
   });
   renderAccountSettingsShell(shell, current, section, locale);
+  // The page is drawn after load, so the browser's own jump to a fragment has
+  // already missed; a link to #flair lands on the flair picker.
+  if (current && window.location.hash === '#flair') {
+    document.getElementById('flair')?.scrollIntoView?.({ block: 'start' });
+  }
 }
 
 // ── Shell renderers ──────────────────────────────────────────────────────────
@@ -439,7 +445,7 @@ function buildPublicProfileSettings(user: AuthUser, locale: Locale = currentLoca
   links.input.maxLength = 1504;
   links.help.textContent = t('account.publicLinksHelp', {}, locale);
 
-  const flair = buildFlairPicker(user.flair ?? null, locale);
+  const flair = buildFlairPicker(user.flair ?? null, locale, user);
 
   const status = document.createElement('p');
   status.className = 'account-status';
@@ -508,21 +514,61 @@ function buildPublicProfileSettings(user: AuthUser, locale: Locale = currentLoca
 
 // A radio grid rather than a <select>: flair is chosen by how it looks, and a
 // dropdown of 150 names shows the reader none of them. "No flair" is the first
-// option so clearing is as easy as picking. Every option is on screen at once,
-// one labelled grid per family or piece set; all the radios share one name, so
-// they stay a single choice.
+// option so clearing is as easy as picking. The families sit behind three tabs
+// (Zodiac, Variants, Pieces), one panel at a time, and the Pieces panel shows
+// one set at a time behind a set selector, so the picker stays about three
+// rows of icons tall on a phone. Hidden panels and sets keep their radios in
+// the form (the `hidden` attribute, never removal), and every radio shares one
+// name, so a choice made in another tab is still the value. The picker opens
+// on the tab and set holding the current flair. A preview of your avatar
+// (player-avatar.ts) at the top follows the choice as you make it.
+type FlairTabId = 'zodiac' | 'variants' | 'pieces';
+
+function flairTabOf(sectionId: string): FlairTabId {
+  if (sectionId === 'zodiac' || sectionId === 'variants') return sectionId;
+  return 'pieces';
+}
+
 function buildFlairPicker(
   current: string | null,
   locale: Locale,
+  identity: { displayName: string; handle: string },
 ): { wrap: HTMLElement; value: () => string | null; setValue: (next: string | null) => void } {
   const wrap = document.createElement('div');
   wrap.className = 'account-field account-flair-field';
+  // A deep link to the picker: /account/settings#flair.
+  wrap.id = 'flair';
 
   const group = document.createElement('fieldset');
   group.className = 'account-flair-group';
   const legend = document.createElement('legend');
   legend.textContent = t('account.flair', {}, locale);
   group.append(legend);
+
+  // The preview always shows the flair, whatever the viewer's own
+  // playerFlairs preference: you have to see what you are choosing.
+  const preview = document.createElement('div');
+  preview.className = 'account-flair-preview';
+  const avatarOptions = {
+    displayName: identity.displayName,
+    handle: identity.handle,
+    size: 64,
+    locale,
+    alwaysShowFlair: true,
+  };
+  const previewAvatar = buildPlayerAvatar({ ...avatarOptions, flair: current });
+  previewAvatar.classList.add('account-flair-preview-avatar');
+  const previewIdentity = document.createElement('span');
+  previewIdentity.className = 'account-flair-preview-identity';
+  const previewName = document.createElement('span');
+  previewName.className = 'account-flair-preview-name';
+  previewName.textContent = identity.displayName;
+  const previewHandle = document.createElement('span');
+  previewHandle.className = 'account-flair-preview-handle';
+  previewHandle.textContent = `@${identity.handle}`;
+  previewIdentity.append(previewName, previewHandle);
+  preview.append(previewAvatar, previewIdentity);
+  group.append(preview);
 
   const newOptionsGrid = (): HTMLElement => {
     const grid = document.createElement('div');
@@ -531,6 +577,9 @@ function buildFlairPicker(
   };
 
   const inputs: HTMLInputElement[] = [];
+  const selected = (): string | null => inputs.find((input) => input.checked)?.value || null;
+  const updatePreview = () =>
+    renderPlayerAvatar(previewAvatar, { ...avatarOptions, flair: selected() });
   const addOption = (
     options: HTMLElement,
     key: string | null,
@@ -546,12 +595,13 @@ function buildFlairPicker(
     input.name = 'flair';
     input.value = key ?? '';
     input.checked = key === current;
+    input.addEventListener('change', updatePreview);
     inputs.push(input);
 
     const face = document.createElement('span');
     face.className = 'account-flair-face';
     if (icon) face.append(icon);
-    else face.textContent = '\u2014';
+    else face.textContent = '—';
 
     // The visible label is the icon; the accessible name is the flair's name,
     // so the radio group reads as a list of flair names rather than of blanks.
@@ -567,20 +617,25 @@ function buildFlairPicker(
   addOption(noneOptions, null, t('account.flairNone', {}, locale), null);
   group.append(noneOptions);
 
+  // Each section's grid, built before the tabs so a tab with nothing to offer
+  // is left out.
+  const sets: { id: string; tab: FlairTabId; label: string; grid: HTMLElement }[] = [];
+  let currentSetId: string | null = null;
   for (const section of flairPickerGroups(locale)) {
     const keys = section.keys.filter((key) => key === current || flairOfferedInPicker(key));
     if (keys.length === 0) continue;
-    const heading = document.createElement('p');
-    heading.className = 'account-flair-set-label';
-    heading.id = `account-flair-group-${section.id}`;
-    heading.textContent = section.label;
+    if (current !== null && keys.includes(current)) currentSetId = section.id;
     const options = newOptionsGrid();
     options.dataset.flairGroup = section.id;
     options.setAttribute('role', 'group');
-    options.setAttribute('aria-labelledby', heading.id);
+    options.setAttribute('aria-label', section.label);
     if (section.perRow) {
       options.classList.add('account-flair-options-rows');
       options.style.setProperty('--flair-per-row', String(section.perRow));
+      // Past 7 a row cannot keep 40px cells on a phone; it folds in half there.
+      if (section.perRow > 7) {
+        options.style.setProperty('--flair-per-row-narrow', String(Math.ceil(section.perRow / 2)));
+      }
     }
     for (const key of keys) {
       addOption(
@@ -590,8 +645,111 @@ function buildFlairPicker(
         buildFlairIcon(key, { labelled: false, locale }),
       );
     }
-    group.append(heading, options);
+    sets.push({ id: section.id, tab: flairTabOf(section.id), label: section.label, grid: options });
   }
+
+  const currentSet = sets.find((set) => set.id === currentSetId);
+
+  const tabLabels: Record<FlairTabId, string> = {
+    zodiac: t('account.flairGroupZodiac', {}, locale),
+    variants: t('bots.variants', {}, locale),
+    pieces: t('prefs.pieces', {}, locale),
+  };
+  const tabIds = (['zodiac', 'variants', 'pieces'] as const).filter((id) =>
+    sets.some((set) => set.tab === id),
+  );
+
+  const tablist = document.createElement('div');
+  tablist.className = 'account-flair-tabs';
+  tablist.setAttribute('role', 'tablist');
+  tablist.setAttribute('aria-label', t('account.flair', {}, locale));
+
+  const tabs = new Map<FlairTabId, HTMLButtonElement>();
+  const panels = new Map<FlairTabId, HTMLElement>();
+  for (const id of tabIds) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'account-flair-tab';
+    tab.id = `account-flair-tab-${id}`;
+    tab.dataset.flairTab = id;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', `account-flair-panel-${id}`);
+    tab.textContent = tabLabels[id];
+    tabs.set(id, tab);
+    tablist.append(tab);
+
+    const panel = document.createElement('div');
+    panel.className = 'account-flair-panel';
+    panel.id = `account-flair-panel-${id}`;
+    panel.dataset.flairPanel = id;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    panels.set(id, panel);
+  }
+
+  // The Pieces panel: a selector of sets over one set's grid. A <select>, not
+  // a segmented control: twelve set names do not fit a phone's width.
+  const pieceSets = sets.filter((set) => set.tab === 'pieces');
+  const piecesPanel = panels.get('pieces');
+  let setSelect: HTMLSelectElement | null = null;
+  const showSet = (id: string) => {
+    for (const set of pieceSets) set.grid.hidden = set.id !== id;
+    if (setSelect) setSelect.value = id;
+  };
+  if (piecesPanel && pieceSets.length > 0) {
+    const selectWrap = document.createElement('label');
+    selectWrap.className = 'account-flair-set-picker';
+    const selectLabel = document.createElement('span');
+    selectLabel.className = 'account-flair-set-picker-label';
+    selectLabel.textContent = t('prefs.pieceSet', {}, locale);
+    const select = document.createElement('select');
+    select.className = 'account-flair-set-select';
+    for (const set of pieceSets) {
+      const option = document.createElement('option');
+      option.value = set.id;
+      option.textContent = set.label;
+      select.append(option);
+    }
+    select.addEventListener('change', () => showSet(select.value));
+    setSelect = select;
+    selectWrap.append(selectLabel, select);
+    piecesPanel.append(selectWrap);
+  }
+  for (const set of sets) panels.get(set.tab)?.append(set.grid);
+
+  const selectTab = (id: FlairTabId, focus = false) => {
+    for (const [tabId, tab] of tabs) {
+      const active = tabId === id;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const panel = panels.get(tabId);
+      if (panel) panel.hidden = !active;
+    }
+    if (focus) tabs.get(id)?.focus();
+  };
+
+  for (const [id, tab] of tabs) {
+    tab.addEventListener('click', () => selectTab(id));
+    tab.addEventListener('keydown', (event) => {
+      const index = tabIds.indexOf(id);
+      let next: number | null = null;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabIds.length;
+      else if (event.key === 'ArrowLeft') next = (index - 1 + tabIds.length) % tabIds.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabIds.length - 1;
+      if (next === null) return;
+      event.preventDefault();
+      const nextId = tabIds[next];
+      if (nextId) selectTab(nextId, true);
+    });
+  }
+
+  const startTab: FlairTabId = currentSet?.tab ?? 'zodiac';
+  selectTab(tabIds.includes(startTab) ? startTab : (tabIds[0] ?? 'zodiac'));
+  const startSet = currentSet?.tab === 'pieces' ? currentSet.id : pieceSets[0]?.id;
+  if (startSet) showSet(startSet);
+
+  group.append(tablist, ...panels.values());
 
   const help = document.createElement('p');
   help.className = 'account-field-help';
@@ -601,9 +759,10 @@ function buildFlairPicker(
 
   return {
     wrap,
-    value: () => inputs.find((input) => input.checked)?.value || null,
+    value: selected,
     setValue: (next) => {
       for (const input of inputs) input.checked = (input.value || null) === next;
+      updatePreview();
     },
   };
 }

@@ -48,6 +48,7 @@ import {
   positionOgVariantLabel,
   publicPositionFen,
 } from './og-position.js';
+import { rivalryOgImagePath } from './og-rivalry.js';
 import * as persistence from './persistence.js';
 import type { BotProfilePage } from './persistence-bots.js';
 import type { HistoricalXiangqiGameInput } from './persistence-historical-xiangqi.js';
@@ -62,6 +63,7 @@ import { practiceChapterPath } from './practice-chapter-redirect.js';
 import { practiceRouteBody } from './practice-page-body.js';
 import { isPublicRatingPool, visibleRatingTimeClasses } from './rating-buckets.js';
 import { type PublicPuzzle, puzzleById } from './routes/puzzles.js';
+import { loadPublicRivalryScore } from './routes/rivalry.js';
 import { isNoFollowRoute, isNoindexRoute, withRequestQuery } from './server-policy.js';
 import { broadcastSitemapEntries, listBroadcastRoundDates } from './sitemap-broadcasts.js';
 import {
@@ -1030,8 +1032,11 @@ async function profileRoutePage(
   pathname: string,
   lookupProfile: typeof persistence.getUserProfileByHandle,
   locale: BoardLocale,
+  lookupRivalry: typeof loadPublicRivalryScore = loadPublicRivalryScore,
 ): Promise<{ meta?: RoutePageMeta; body?: string; noindex: boolean } | null> {
   if (!pathname.startsWith('/@/')) return null;
+  const rivalry = /^\/@\/([^/]+)\/vs\/([^/]+)$/.exec(pathname.replace(/\/+$/, ''));
+  if (rivalry) return rivalryRoutePage(rivalry[1]!, rivalry[2]!, locale, lookupRivalry);
   const match = /^\/@\/([^/]+)$/.exec(pathname.replace(/\/+$/, ''));
   if (!match) return { noindex: true };
   let profile: persistence.UserProfile | null;
@@ -1082,6 +1087,50 @@ async function profileRoutePage(
     },
     body: profileBoardBody(profile, facts, locale),
   };
+}
+
+// The rivalry page (#1428) stays out of the index, but a shared link previews
+// with both names, the public score and its card. Read as an anonymous
+// visitor, like a profile, so private games never reach the preview.
+async function rivalryRoutePage(
+  rawA: string,
+  rawB: string,
+  locale: BoardLocale,
+  lookupRivalry: typeof loadPublicRivalryScore,
+): Promise<{ meta?: RoutePageMeta; noindex: boolean }> {
+  let rivalry: Awaited<ReturnType<typeof loadPublicRivalryScore>>;
+  try {
+    rivalry = await lookupRivalry(decodeURIComponent(rawA), decodeURIComponent(rawB));
+  } catch {
+    return { noindex: true };
+  }
+  if (!rivalry) return { noindex: true };
+  const [a, b] = rivalry.players;
+  const { score } = rivalry;
+  const nameA = a.displayName || a.handle;
+  const nameB = b.displayName || b.handle;
+  const result = `${score.a} : ${score.b}`;
+  const description =
+    locale === 'zh-Hans'
+      ? `${nameA} 对 ${nameB}：${result}，共 ${score.total} 局`
+      : locale === 'zh-Hant'
+        ? `${nameA} 對 ${nameB}：${result}，共 ${score.total} 局`
+        : score.total === 0
+          ? `${nameA} and ${nameB} have not played each other on Mistboard yet.`
+          : `${nameA} and ${nameB} on Mistboard: ${result} in ${score.total} ${score.total === 1 ? 'game' : 'games'}.`;
+  return {
+    noindex: true,
+    meta: {
+      title: `${nameA} vs ${nameB} · Mistboard`,
+      description,
+      urlPath: rivalryUrlPath(a.handle, b.handle),
+      imagePath: rivalryOgImagePath(a.handle, b.handle, score),
+    },
+  };
+}
+
+function rivalryUrlPath(handleA: string, handleB: string): string {
+  return `/@/${encodeURIComponent(handleA)}/vs/${encodeURIComponent(handleB)}`;
 }
 
 // Resolve through the public API's serving set: withheld/retired puzzles never
@@ -1229,6 +1278,8 @@ export async function serveSpaShellWithRoutePreloads(params: {
   puzzle?: (idOrShortCode: string) => Promise<PublicPuzzle | null>;
   /** Override the profile API's anonymous, visibility-gated read (tests). */
   profile?: typeof persistence.getUserProfileByHandle;
+  /** Override the rivalry page's anonymous score read (tests). */
+  rivalryScore?: typeof loadPublicRivalryScore;
   historicalGame?: (id: string) => Promise<HistoricalXiangqiGameInput | null>;
   bot?: (id: string) => Promise<BotProfilePage | null>;
   /** Override the public forum reads (tests); previews always read anonymously. */
@@ -1301,6 +1352,7 @@ export async function serveSpaShellWithRoutePreloads(params: {
     params.pathname,
     params.profile ?? persistence.getUserProfileByHandle,
     locale,
+    params.rivalryScore,
   );
   const forum = await forumRoutePage(
     params.pathname,

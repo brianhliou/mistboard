@@ -79,6 +79,14 @@
   text-decoration: none;
 }
 
+/* A titled or flaired name (#1238): the handle lays out its badge, name and
+   flair in a row, and only the name text ellipsizes (app-base.css), so a long
+   handle keeps its badge and its flair instead of cutting the flair off. */
+.review-spectator-chat__handle.player-name--decorated {
+  display: inline-flex;
+  align-items: center;
+}
+
 .review-spectator-chat__handle:hover,
 .review-spectator-chat__handle:focus-visible {
   color: var(--site-accent-strong, var(--site-text));

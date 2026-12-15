@@ -24,11 +24,16 @@ export const PHONE_ROOM_QUERY = '(max-width: 600px)';
 const EDGE_PAD = 6;
 
 /**
- * Centre the bubble on the board (the river on a xiangqi-family board, empty at
- * game start), clamped so it never crosses any board edge. Pure geometry in the
- * stage's coordinate space; exported for tests.
+ * Put the bubble at the top edge of the board, centred across it, clamped so it
+ * never crosses any board edge. It used to sit on the middle of the board: the
+ * river on a xiangqi board, but the centre point of a Gomoku or Go board, where
+ * the first stone usually goes, and a block of face-down pieces in Banqi, all
+ * hidden while the bubble asked for that first move (#1334). The top edge is
+ * the far side from the player's own pieces, and what stands there (the
+ * opponent's setup, or nothing) does not change before the first move. Pure
+ * geometry in the stage's coordinate space; exported for tests.
  */
-export function placeBoardCenterBubble(
+export function placeBoardTopBubble(
   board: Box,
   bubble: { width: number; height: number },
 ): { left: number; top: number } {
@@ -40,7 +45,7 @@ export function placeBoardCenterBubble(
     board.left + board.width - EDGE_PAD - bubble.width,
   );
   const top = clamp(
-    board.top + (board.height - bubble.height) / 2,
+    board.top + EDGE_PAD,
     board.top + EDGE_PAD,
     board.top + board.height - EDGE_PAD - bubble.height,
   );
@@ -83,7 +88,7 @@ export function attachAbortCountdownBubble(
     // Not laid out (jsdom, a hidden tab): leave it where CSS puts it.
     if (boardRect.width === 0) return;
     el.style.setProperty('--abort-bubble-board-max', `${Math.max(0, boardRect.width - 12)}px`);
-    const placed = placeBoardCenterBubble(
+    const placed = placeBoardTopBubble(
       {
         left: boardRect.left - stageRect.left,
         top: boardRect.top - stageRect.top,

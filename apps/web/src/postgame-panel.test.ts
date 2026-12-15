@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadAppI18nDomains } from './i18n/catalog.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
@@ -6,7 +7,9 @@ import {
   renderGameResult,
   renderPostGameActions,
   resultScore,
+  setRivalryScoreLoaderForTest,
 } from './postgame-panel.js';
+import type { RivalryScoreOnly } from './rivalry-link.js';
 
 vi.mock('./analytics.js', () => ({
   track: vi.fn(),
@@ -182,6 +185,106 @@ describe('renderGameResult', () => {
     renderGameResult(anchor, null);
     expect(result.hidden).toBe(true);
     expect(result.textContent).toBe('');
+  });
+
+  describe('rivalry subtitle (#1428)', () => {
+    beforeAll(async () => {
+      await loadAppI18nDomains();
+    });
+    afterEach(() => setRivalryScoreLoaderForTest(null));
+
+    const player = (handle: string, displayName: string) => ({
+      handle,
+      displayName,
+      title: null,
+      flair: null,
+    });
+    const score = (a: number, b: number, viewerSide: 'a' | 'b' | null): RivalryScoreOnly => ({
+      players: [player('ana', 'Ana'), player('bo', 'Bo')],
+      viewerSide,
+      score: { a, b, draws: 0, total: a + b },
+      firstGameAt: null,
+      lastGameAt: null,
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('reads "You lead Bo 13 : 9" as a link to the rivalry page', async () => {
+      const calls: string[] = [];
+      setRivalryScoreLoaderForTest(async (handle, other) => {
+        calls.push(`${handle}/${other}`);
+        return score(13, 9, 'a');
+      });
+      const { anchor, result } = tableFixture();
+      const lines = {
+        score: resultScore(0),
+        summary: 'Checkmate • Red is victorious',
+        rivalry: { handle: 'ana', other: 'bo' },
+      };
+      renderGameResult(anchor, lines);
+      await settle();
+      const link = result.querySelector<HTMLAnchorElement>('.game-result__rivalry');
+      expect(link?.textContent).toBe('You lead Bo 13 : 9');
+      expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo');
+      // A re-render of the same result keeps the line and reads the score once.
+      renderGameResult(anchor, lines);
+      await settle();
+      expect(result.querySelectorAll('.game-result__rivalry')).toHaveLength(1);
+      expect(calls).toEqual(['ana/bo']);
+    });
+
+    it('trails and levels from the viewer side', async () => {
+      setRivalryScoreLoaderForTest(async () => score(4, 6, 'a'));
+      const trail = tableFixture();
+      renderGameResult(trail.anchor, {
+        score: null,
+        summary: 'x',
+        rivalry: { handle: 'ana', other: 'bo' },
+      });
+      await settle();
+      expect(trail.result.querySelector('.game-result__rivalry')?.textContent).toBe(
+        'You trail Bo 4 : 6',
+      );
+    });
+
+    it('adds nothing without a pair, for a non-player, on a failed read or a cleared result', async () => {
+      setRivalryScoreLoaderForTest(async () => score(1, 0, null));
+      const outsider = tableFixture();
+      renderGameResult(outsider.anchor, {
+        score: null,
+        summary: 'x',
+        rivalry: { handle: 'ana', other: 'bo' },
+      });
+      await settle();
+      expect(outsider.result.querySelector('.game-result__rivalry')).toBeNull();
+
+      setRivalryScoreLoaderForTest(async () => null);
+      const failed = tableFixture();
+      renderGameResult(failed.anchor, {
+        score: null,
+        summary: 'x',
+        rivalry: { handle: 'ana', other: 'bo' },
+      });
+      await settle();
+      expect(failed.result.querySelector('.game-result__rivalry')).toBeNull();
+
+      setRivalryScoreLoaderForTest(async () => score(2, 1, 'a'));
+      const cleared = tableFixture();
+      renderGameResult(cleared.anchor, {
+        score: null,
+        summary: 'x',
+        rivalry: { handle: 'ana', other: 'bo' },
+      });
+      renderGameResult(cleared.anchor, null);
+      await settle();
+      expect(cleared.result.querySelector('.game-result__rivalry')).toBeNull();
+
+      const loader = vi.fn(async () => score(2, 1, 'a'));
+      setRivalryScoreLoaderForTest(loader);
+      const none = tableFixture();
+      renderGameResult(none.anchor, { score: null, summary: 'x' });
+      await settle();
+      expect(loader).not.toHaveBeenCalled();
+    });
   });
 
   it('scores draws and first-seat wins', () => {

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getBuildInfo } from '../build-info.js';
 import { buildDeployHistory, DEPLOY_HISTORY_KINDS } from '../deploy-history.js';
 import { correspondenceRatedEnabled, darkXiangqiEnabled, ratedEnabled } from '../feature-flags.js';
+import type { FlairKey } from '../flair.js';
 import { collectLiveRoomStats, type LiveRoomStats } from '../live-room-stats.js';
 import * as persistence from '../persistence.js';
 import { onlinePresence, type PresenceEntry, refreshPresence } from '../presence.js';
@@ -194,19 +195,23 @@ export async function tryHandle(
     const stats = collectLiveRoomStats(ctx);
     const visible = publicOnlinePresence(stats, now);
     const listed = visible.slice(0, ONLINE_PLAYERS_LIMIT);
-    // One representative rating per player (their best blitz pool). Ratings
-    // are decoration here, so the endpoint stays available without a database.
-    const ratings = persistence.isInitialized()
-      ? await persistence.getBestRatings(
-          listed.map((entry) => entry.userId),
-          PUBLIC_RATING_TIME_CLASS,
-        )
-      : new Map<string, persistence.BestRatingEntry>();
+    // One representative rating per player (their best blitz pool) and their
+    // flair, the avatar the inbox draws (#1429). Both are decoration here, so
+    // the endpoint stays available without a database. Flair is read through
+    // linkableFlairs, the gate every flair read uses.
+    const listedIds = listed.map((entry) => entry.userId);
+    const [ratings, flairs] = persistence.isInitialized()
+      ? await Promise.all([
+          persistence.getBestRatings(listedIds, PUBLIC_RATING_TIME_CLASS),
+          persistence.linkableFlairs(listedIds),
+        ])
+      : [new Map<string, persistence.BestRatingEntry>(), new Map<string, FlairKey>()];
     const champions = persistence.isInitialized() ? await persistence.getChampions() : [];
     const players = listed.map((entry) => ({
       handle: entry.handle,
       displayName: entry.displayName,
       title: entry.title,
+      flair: flairs.get(entry.userId) ?? null,
       rating: ratings.get(entry.userId) ?? null,
       playing: stats.playingUserIds.has(entry.userId),
       champions: persistence.championsForUser(champions, entry.userId, entry.handle),

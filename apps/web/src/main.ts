@@ -269,7 +269,7 @@ const inboxHandle = inboxMatch?.[1] ? decodeURIComponent(inboxMatch[1]) : null;
 // The Friends page (/following): the signed-in viewer's followed players.
 // Signed-in-only; the page itself renders a sign-in prompt for anonymous
 // visitors. Deliberately not in the sitemap (a private, self-only surface).
-const wantsFollowing = path === '/following' || page === 'following';
+const wantsFollowing = path === '/following' || path === '/friends' || page === 'following';
 // The bell's full history (/notifications): self-only like /following, with a
 // sign-in notice for anonymous visitors and never in the sitemap.
 const wantsNotifications = path === '/notifications';
@@ -418,6 +418,7 @@ const botProfileId = path.startsWith('/bot/')
   : null;
 const profileHandle = profileHandleFromPath(path);
 const profileAchievementsHandle = profileAchievementsHandleFromPath(path);
+const rivalryHandles = rivalryHandlesFromPath(path);
 // Standalone analysis boards (lichess.org/analysis): /analysis opens the
 // flagship (xiangqi); /analysis/<variant> opens any catalog variant. Unknown
 // slugs return null and fall through to 404 (fail-closed — see analysis-catalog).
@@ -718,6 +719,13 @@ if (replaySample) {
   setTitle('Bot');
   void mountOrReport(() =>
     import('./bots.js').then(({ mountBotProfile }) => mountBotProfile(appRoot, botProfileId)),
+  );
+} else if (rivalryHandles) {
+  setTitle(`@${rivalryHandles[0]} vs @${rivalryHandles[1]}`);
+  void mountOrReport(() =>
+    import('./rivalry.js').then(({ mountRivalry }) =>
+      mountRivalry(appRoot, rivalryHandles[0], rivalryHandles[1]),
+    ),
   );
 } else if (profileAchievementsHandle) {
   setTitle(`@${profileAchievementsHandle}`);
@@ -1315,6 +1323,19 @@ function profileHandleFromPath(value: string): string | null {
 function profileAchievementsHandleFromPath(value: string): string | null {
   const match = value.match(/^\/@\/([^/]+)\/achievements$/);
   return match ? decodeURIComponent(match[1]!) : null;
+}
+
+// /@/<handle>/vs/<other>: two accounts' games against each other (#1428).
+// Kept beside the other parsers rather than imported from rivalry.ts, so the
+// page's module and styles stay out of the entry chunk.
+function rivalryHandlesFromPath(value: string): [string, string] | null {
+  const match = value.match(/^\/@\/([^/]+)\/vs\/([^/]+)$/);
+  if (!match) return null;
+  try {
+    return [decodeURIComponent(match[1]!), decodeURIComponent(match[2]!)];
+  } catch {
+    return null;
+  }
 }
 
 function forumCategorySlugFromPath(value: string): string | null {

@@ -113,6 +113,11 @@ const CENSUS: Record<string, { calls: number; tagged: number; why: string }> = {
     tagged: 1,
     why: 'Share row tagged; FEN, Moves and Embed rows are text',
   },
+  'rivalry.ts': {
+    calls: 2,
+    tagged: 1,
+    why: 'rivalry page Share (share sheet, else the clipboard), tagged once',
+  },
   'variant-tenant/room-chrome.ts': { calls: 1, tagged: 1, why: 'variant room invite link' },
   'xiangqi-broadcast.ts': {
     calls: 2,

@@ -27,7 +27,7 @@ import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
-import type { AuthUser } from './site-shell.js';
+import { type AuthUser, navPhoneMediaQuery } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
 import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
@@ -435,25 +435,14 @@ describe('landing play panel', () => {
     openPlaySetup(panel, 'Play a bot');
     expect(document.querySelector('.landing-setup-title')?.textContent).toBe('Play a game');
     selectModalVariant('dark-chess');
-    expect(setupSectionOrder()).toEqual(['opponent', 'variant', 'time', 'side', 'gameType']);
+    // Bot games never rate, so the bot flow has no game type row (#1334).
+    expect(setupSectionOrder()).toEqual(['opponent', 'variant', 'time', 'side']);
     selectModalVariant('dark-xiangqi');
     expect(document.querySelector<HTMLElement>('[data-setup-section="gameType"]')?.hidden).toBe(
-      false,
+      true,
     );
-    expect(
-      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')].find(
-        (button) => button.textContent === 'Ratedcoming soon',
-      )?.disabled,
-    ).toBe(true);
     selectModalVariant('xiangqi');
-    expect(setupSectionOrder()).toEqual([
-      'opponent',
-      'engine',
-      'variant',
-      'time',
-      'side',
-      'gameType',
-    ]);
+    expect(setupSectionOrder()).toEqual(['opponent', 'engine', 'variant', 'time', 'side']);
 
     openPlaySetup(panel, 'Challenge a friend');
     expect(setupSectionOrder()).toEqual([
@@ -2159,64 +2148,57 @@ describe('landing play panel', () => {
     expect(document.querySelector('a.landing-setup-start')?.textContent).toBe('Sign in to play');
   });
 
-  it("a bot dialog's Rated switches the player to Find opponent, rated, with a note", () => {
-    setRatedModeEnabled(true);
-    setResolvedSignedIn(true);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => jsonResponse({ playing: 0, online: 0, requests: [] })),
-    );
-    const panel = buildLandingPlayPanel([]);
-    document.body.append(panel);
+  // #1334 (decided 2026-12-15): bot games never rate, so the bot dialog shows no
+  // Casual/Rated row on any layout, and switching to a person brings it back on
+  // the player's own stored pick.
+  it.each([
+    ['phone', true, false],
+    ['open', false, false],
+    ['accordion', false, true],
+  ] as const)(
+    'the bot dialog has no Casual/Rated row, and Find opponent keeps the sticky pick (%s)',
+    (_layout, phone, accordion) => {
+      setRatedModeEnabled(true);
+      setResolvedSignedIn(true);
+      if (accordion) useAccordionSetup();
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          matches: phone && query === navPhoneMediaQuery,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        })),
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({ playing: 0, online: 0, requests: [] })),
+      );
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+      const panel = buildLandingPlayPanel([]);
+      document.body.append(panel);
+      const gameType = () => document.querySelector<HTMLElement>('[data-setup-section="gameType"]');
+      const ratedOption = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')].find((button) =>
+          button.textContent?.startsWith('Rated'),
+        );
 
-    openPlaySetup(panel, 'Play a bot');
-    selectModalVariant('jieqi');
-    expect(document.querySelector('.landing-setup-notice')).toBeNull();
-    const rated = [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')].find(
-      (button) => button.textContent?.startsWith('Rated'),
-    );
-    // Shown plainly and clickable; the bot game itself stays casual.
-    expect(rated?.textContent).toBe('Rated');
-    expect(rated?.disabled).toBe(false);
-    expect(rated?.getAttribute('aria-checked')).toBe('false');
+      openPlaySetup(panel, 'Play a bot');
+      expect(gameType()?.hidden).toBe(true);
+      expect(ratedOption()?.closest<HTMLElement>('[hidden]')).not.toBeNull();
 
-    rated?.click();
+      openPlaySetup(panel, 'Find opponent');
+      expect(document.querySelector('.landing-setup-start')?.textContent).toBe('Find opponent');
+      expect(gameType()?.hidden).toBe(false);
+      expect(ratedOption()?.getAttribute('aria-checked')).toBe('true');
 
-    expect(document.querySelectorAll('.landing-setup-overlay')).toHaveLength(1);
-    expect(document.querySelector('.landing-setup-start')?.textContent).toBe('Find opponent');
-    expect(selectedVariantSpec()).toBe('jieqi');
-    expect(document.querySelector('.landing-setup-notice')?.textContent).toBe(
-      'Rated games are against people, so we switched to Find opponent.',
-    );
-    const ratedAfter = [
-      ...document.querySelectorAll<HTMLButtonElement>('.landing-start-option'),
-    ].find((button) => button.textContent === 'Rated');
-    expect(ratedAfter?.getAttribute('aria-checked')).toBe('true');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
-  });
-
-  it('a guest picking Rated in a bot dialog sees the lobby setup before sign-in', () => {
-    setRatedModeEnabled(true);
-    setResolvedSignedIn(false);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => jsonResponse({ playing: 0, online: 0 })),
-    );
-    const panel = buildLandingPlayPanel([]);
-    document.body.append(panel);
-
-    openPlaySetup(panel, 'Play a bot');
-    [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
-      .find((button) => button.textContent === 'Rated')
-      ?.click();
-
-    expect(document.querySelector<HTMLButtonElement>('button.landing-setup-start')?.hidden).toBe(
-      true,
-    );
-    const link = document.querySelector<HTMLAnchorElement>('a.landing-setup-start');
-    expect(link?.hidden).toBe(false);
-    expect(new URL(link!.href).searchParams.get('referrer')).toContain('play=lobby');
-  });
+      openPlaySetup(panel, 'Play a bot');
+      expect(gameType()?.hidden).toBe(true);
+      expect(JSON.parse(window.localStorage.getItem('mistboard:setup:lobby') ?? '{}').rated).toBe(
+        true,
+      );
+    },
+  );
 
   it('keeps "coming soon" only while the rated switch is off', () => {
     setRatedModeEnabled(false);

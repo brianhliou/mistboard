@@ -553,6 +553,7 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/inbox',
   '/inbox/abc123',
   '/following',
+  '/friends',
   '/notifications',
   '/correspondence',
   '/zh-hans/correspondence',
@@ -659,6 +660,7 @@ test('every room page is noindexed; the room-adjacent public pages are not', () 
 test('isNoindexRoute ignores a trailing slash', () => {
   assert.equal(isNoindexRoute('/account/'), true);
   assert.equal(isNoindexRoute('/following/'), true);
+  assert.equal(isNoindexRoute('/friends'), true);
   assert.equal(isNoindexRoute('/forum/reports/'), true);
 });
 
@@ -827,6 +829,7 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/account/settings/privacy'), true);
   assert.equal(isClientRoute('/@/brianhliou'), true);
   assert.equal(isClientRoute('/@/brianhliou/achievements'), true);
+  assert.equal(isClientRoute('/@/brianhliou/vs/ana'), true);
   assert.equal(isClientRoute('/blog/dark-chess-concepts'), true);
   assert.equal(isClientRoute('/blog/community'), true);
   assert.equal(isClientRoute('/zh-hans/blog'), true);
