@@ -210,6 +210,9 @@ type MetaCopy = {
   offer: string;
   /** The same offer, shorter, for when the long one would pass the cap. */
   offerShort: string;
+  /** A last sentence true of every public study, used only when the
+   *  description is still under the floor (the zh floor is 100 characters). */
+  closing: string;
   /** Joins two sentences: a space in English, nothing in Chinese. */
   join: string;
   period: string;
@@ -249,6 +252,7 @@ const META_COPY: Record<StudyPageLocale, MetaCopy> = {
       `${variantStudy(variant)}${plies > 0 ? `, ${LABELS.en.moves(plies)} long` : ''}.`,
     offer: 'Open it on an interactive board and step forward and back through every move.',
     offerShort: 'Step through every move on an interactive board.',
+    closing: 'Free to read on Mistboard, no account needed.',
     join: ' ',
     period: '.',
   },
@@ -261,6 +265,7 @@ const META_COPY: Record<StudyPageLocale, MetaCopy> = {
       `本章是${variant ?? ''}研习《${studyName}》的第 ${ordinal} 章（共 ${chapters} 章）${plies > 0 ? `，共 ${plies} 手` : ''}。`,
     offer: '可在互动棋盘上打开研习，逐手前进或后退，查看每一步之后的局面。',
     offerShort: '可在互动棋盘上逐手查看。',
+    closing: '本站研习免费公开，无需注册即可浏览；也可以在本站与真人或电脑对弈中国象棋及其变体。',
     join: '',
     period: '。',
   },
@@ -273,6 +278,7 @@ const META_COPY: Record<StudyPageLocale, MetaCopy> = {
       `本章是${variant ?? ''}研習《${studyName}》的第 ${ordinal} 章（共 ${chapters} 章）${plies > 0 ? `，共 ${plies} 手` : ''}。`,
     offer: '可在互動棋盤上打開研習，逐手前進或後退，查看每一步之後的局面。',
     offerShort: '可在互動棋盤上逐手查看。',
+    closing: '本站研習免費公開，無需註冊即可瀏覽；也可以在本站與真人或電腦對弈中國象棋及其變體。',
     join: '',
     period: '。',
   },
@@ -423,7 +429,7 @@ export function studyPageMeta(params: { study: StudyWithChapters; locale: StudyP
   );
   const description = extendDescription(
     head,
-    [[copy.offer, copy.offerShort], ...(names ? [names] : [])],
+    [[copy.offer, copy.offerShort], ...(names ? [names] : []), copy.closing],
     copy,
   );
   return { title, description };
@@ -481,7 +487,11 @@ export function chapterPageMeta(params: {
   });
   return {
     title,
-    description: extendDescription(comment ?? '', [facts, [copy.offer, copy.offerShort]], copy),
+    description: extendDescription(
+      comment ?? '',
+      [facts, [copy.offer, copy.offerShort], copy.closing],
+      copy,
+    ),
   };
 }
 
