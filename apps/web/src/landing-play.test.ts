@@ -1388,7 +1388,7 @@ describe('landing play panel', () => {
   // The fog engines' per-move floor outruns a 1s or 2s increment and they lose
   // on time in long games (#283), so bot games there need a 5s increment. The
   // floor is PvE-only: the same variant keeps every pace against a human.
-  it('offers Fog Chess bot games 5+5 and slower and starts them at 10+5', async () => {
+  it('offers Fog Chess bot games at 5+5 and 10+5 only and starts them at 10+5', async () => {
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online: 0 });
       if (String(input) === '/api/rooms') return jsonResponse({ url: '/room/floored' });
@@ -1401,7 +1401,7 @@ describe('landing play panel', () => {
 
     openPlaySetup(panel, 'Play a bot');
     selectModalVariant('dark-chess');
-    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5', '30 + 20']);
+    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5']);
 
     // Starting without touching the picker sends the bot default.
     clickModalButton('Start game');
@@ -1413,7 +1413,7 @@ describe('landing play panel', () => {
     });
   });
 
-  it('offers Fog Xiangqi bot games 5+5 and slower as well', () => {
+  it('offers Fog Xiangqi bot games at 5+5 and 10+5 only as well', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ playing: 0, online: 0 })),
@@ -1424,7 +1424,7 @@ describe('landing play panel', () => {
     openPlaySetup(panel, 'Play a bot');
     selectModalVariant('dark-xiangqi');
 
-    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5', '30 + 20']);
+    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5']);
   });
 
   it('starts every bot game at 10+5 when the player has not picked a pace', async () => {
@@ -2706,10 +2706,8 @@ describe('the bot offer while a Fog Chess seek waits', () => {
     expect(await waitForOffer(8 * 60_000, 2_000)).toBeNull();
   });
 
-  it('offers the bot at the seek clock to a custom clock at or over the floor', async () => {
-    const text = await waitForOffer(8 * 60_000, 8_000);
-    expect(text).not.toBeNull();
-    expect(text).not.toContain('(');
+  it('offers no bot to a custom clock over the floor either: the Fog bots play 5+5 and 10+5 only (#1431)', async () => {
+    expect(await waitForOffer(8 * 60_000, 8_000)).toBeNull();
   });
 
   it('still offers a preset under the floor the bot at its own pace', async () => {
