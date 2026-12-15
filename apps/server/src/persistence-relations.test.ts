@@ -387,6 +387,7 @@ definePersistenceTests('relations', () => {
     await follow('rel_fl_old', 'flother', at(5));
 
     await runSql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'rel_fl_priv'`);
+    await runSql(`UPDATE users SET title = 'xgm' WHERE id IN ('rel_fl_priv', 'rel_fl_new')`);
     // blockUser severs the reverse follow, so a blocked follower cannot arise
     // through the API today. Write the legacy shape (both edges present)
     // directly: the list must still hide them.
@@ -408,6 +409,11 @@ definePersistenceTests('relations', () => {
         [null, 'flpriv'],
         ['flold', 'flold'],
       ],
+    );
+    // A private follower's title is withheld with the handle (#1238).
+    assert.deepEqual(
+      page.entries.map((entry) => entry.title),
+      ['xgm', null, null],
     );
     const second = await listFollowers('rel_fl_owner', 1, 1);
     assert.equal(second.total, 3);

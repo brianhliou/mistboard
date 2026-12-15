@@ -274,7 +274,8 @@ export async function listFollowers(
     total_count: string;
   }>(
     `SELECT f.id AS actor_id, ${linkableHandleSql('f')} AS handle,
-            COALESCE(NULLIF(f.display_name, ''), f.handle) AS display_name, f.title,
+            COALESCE(NULLIF(f.display_name, ''), f.handle) AS display_name,
+            ${linkableIdentitySql('f', 'title')} AS title,
             ${linkableIdentitySql('f', 'flair')} AS flair, r.created_at, COUNT(*) OVER() AS total_count
      FROM user_relations r
      JOIN users f ON f.id = r.actor_id
