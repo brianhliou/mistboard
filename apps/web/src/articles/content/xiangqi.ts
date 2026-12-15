@@ -32,8 +32,8 @@ export const xiangqiArticle: Article = {
     showSummaryOnPage: false,
     status: 'published',
     publishedAt: '2026-05-26',
-    updatedAt: '2026-11-27',
-    updateNote: 'The rules are shorter, set out as lists beside the diagrams, with new boards showing a horse move and a cannon capture from the start.',
+    updatedAt: '2026-12-15',
+    updateNote: 'Repetition now follows the WXF rules: a player who chases one piece on every move of a repetition loses, as perpetual check already did. A new Repetition section sets it out.',
     tldr: [
       'Red moves first on a board of 9 files and 10 ranks. Generals and advisors stay in their palaces; elephants cannot cross the river.',
       'Cannons capture by jumping exactly one screen. Horses and elephants can be blocked; soldiers gain sideways movement after crossing the river.',
@@ -181,15 +181,38 @@ export const xiangqiArticle: Article = {
               ['You have no legal move and are not in check', 'Stalemate: you lose too.'],
               [
                 'The same position, with the same side to move, comes a third time',
-                'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.',
+                'The game ends, as a loss or a draw: see Repetition below.',
               ],
               ['120 plies (60 moves each) pass without a capture', 'Draw.'],
             ],
           },
+        ],
+      },
+      {
+        heading: 'Repetition',
+        blocks: [
+          {
+            kind: 'paragraph',
+            text: '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.',
+          },
+          {
+            kind: 'list',
+            items: [
+              '**A player who gave check on every one of those moves loses.** This is perpetual check.',
+              '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.',
+              '**Only an unprotected piece can be chased**, with exceptions: a horse or cannon chases a chariot even when the chariot is protected, and so does an advisor or elephant that threatens a chariot, horse or cannon.',
+              '**Generals and soldiers never chase.** A soldier that has not crossed the river cannot be chased, and two pieces of the same kind that attack each other do not chase.',
+              '**Check counts before chase.** A move that gives check, or that answers one, is never a chase. A player who checked on every move loses even if the other chased. If both checked, or both chased, or neither did, it is a draw.',
+            ],
+          },
+          {
+            kind: 'paragraph',
+            text: '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.',
+          },
           {
             kind: 'note',
-            label: 'Chases and older games',
-            text: 'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.',
+            label: 'Older games',
+            text: 'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.',
           },
         ],
       },
@@ -200,7 +223,7 @@ export const xiangqiArticle: Article = {
             kind: 'list',
             items: [
               '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.',
-              '**Perpetual check loses** for the side giving it, where chess would call it a draw.',
+              '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.',
               '**The generals may not face each other**, so a piece standing between them may be pinned there.',
               '**A piece between an enemy cannon and your general** is a screen: the cannon then gives check.',
               '**Horses and elephants can be blocked.** Check the leg and the eye before you plan a move.',
@@ -295,7 +318,7 @@ export const xiangqiArticle: Article = {
               {
                 question: 'Is perpetual check allowed in xiangqi?',
                 answer:
-                  'No. If the position repeats three times and one side checked on every move of the cycle, that side loses. If both did, or neither did, it is a draw.',
+                  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.',
               },
               {
                 question: 'When was xiangqi invented?',

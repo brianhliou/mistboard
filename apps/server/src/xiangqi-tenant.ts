@@ -6,27 +6,28 @@
  * receive the complete truth board on every update, so there is no per-seat
  * event redaction, no shrouded wire board, and no spectator empty view.
  *
- * Rules run through the standard (check-aware) module: applyStandardXiangqiMove
- * does terminal detection (checkmate → mover wins, stalemate → mover wins,
- * threefold / progress-clock → draw). No engine is wired yet (Pikafish arrives
+ * Rules run through the standard (check-aware) module:
+ * applyStandardXiangqiRuledMove does terminal detection (checkmate → mover
+ * wins, stalemate → mover wins, progress-clock → draw, threefold → draw unless
+ * one side perpetually checked or, under 'wxf-v1', perpetually chased). No engine is wired yet (Pikafish arrives
  * in a later increment), so the engine block is a stub that recognizes no
  * engine client ids and every game is PvP.
  */
 
 import {
   type AbortReason,
-  applyStandardXiangqiMove,
+  applyStandardXiangqiRuledMove,
   createStandardXiangqiStateFromSetup,
   DEFAULT_STANDARD_PROGRESS_CLOCK_LIMIT,
   getStandardXiangqiPlayerView,
   isStandardXiangqiLegalMove,
+  STANDARD_XIANGQI_WXF_RULE,
   type StandardXiangqiPlayerView,
   XIANGQI_SPEC_ID,
   type XiangqiColor,
   type XiangqiGameState,
   type XiangqiMove,
   type XiangqiSquare,
-  xiangqiPerpetualCheckLoser,
 } from '@mistboard/game';
 import { xiangqiEnabled } from './feature-flags.js';
 import type * as persistence from './persistence.js';
@@ -111,35 +112,20 @@ export const xiangqiTenant: XiangqiTenant = {
   enabled: xiangqiEnabled,
   oppositeColor: (color) => (color === 'red' ? 'black' : 'red'),
   rules: {
-    createSetup: () => ({ progressClockLimit: DEFAULT_STANDARD_PROGRESS_CLOCK_LIMIT }),
+    // Every room created from 2026-12-15 is stamped 'wxf-v1' (perpetual chase
+    // loses too); a room created earlier has no stamp in its stored setup and
+    // replays under the rule it was played under.
+    createSetup: () => ({
+      progressClockLimit: DEFAULT_STANDARD_PROGRESS_CLOCK_LIMIT,
+      adjudicationRule: STANDARD_XIANGQI_WXF_RULE,
+    }),
     createInitialState: createStandardXiangqiStateFromSetup,
-    // Apply the move, then enforce the chasing rule: a three-fold repetition
-    // reached by one side's perpetual check is a LOSS for that side, not a draw.
-    // Real xiangqi (AXF/WXF/CXA) has never scored it as a draw, and without this
-    // a losing side can perpetual-check its way to half a point. The move
-    // history rides along on state.moveLog, so this needs no shared runtime
-    // change and reruns identically on event replay. Mirrors the Fortress
-    // tenant; perpetual material *chase* is still out of scope on both.
-    applyMove: (state, move) => {
-      const next = applyStandardXiangqiMove(state, move);
-      if (next.status.type === 'finished' && next.status.reason === 'repetition') {
-        const loser = xiangqiPerpetualCheckLoser(
-          next.moveLog ?? [],
-          createStandardXiangqiStateFromSetup(state.id, state),
-        );
-        if (loser) {
-          return {
-            ...next,
-            status: {
-              type: 'finished',
-              winner: loser === 'red' ? 'black' : 'red',
-              reason: 'chasing',
-            },
-          };
-        }
-      }
-      return next;
-    },
+    // The move plus the repetition ruling: a three-fold repetition one side
+    // forced by perpetual check (every room) or perpetual chase (rooms stamped
+    // 'wxf-v1') is a loss for that side, not a draw. The move history rides
+    // along on state.moveLog, so this reruns identically on event replay. The
+    // bots' immediate-loss guard calls the same function.
+    applyMove: (state, move) => applyStandardXiangqiRuledMove(state, move),
     isLegalMove: isStandardXiangqiLegalMove,
     finish: (state, winner, reason) => ({
       ...state,

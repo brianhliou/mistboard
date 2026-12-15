@@ -98,21 +98,41 @@ export const REGRAS_DO_XADREZ_CHINES_PT: Record<string, string> = {
   'Stalemate: you lose too.': 'Afogamento: você também perde.',
   'The same position, with the same side to move, comes a third time':
     'A mesma posição, com o mesmo lado a jogar, aparece pela terceira vez',
-  'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.':
-    'Quem deu xeque em todos os lances do ciclo perde. Se os dois lados deram, ou nenhum deu, é empate.',
   '120 plies (60 moves each) pass without a capture':
     '120 meios-lances (60 lances de cada lado) passam sem nenhuma captura',
   'Draw.': 'Empate.',
-  'Chases and older games': 'Perseguições e partidas antigas',
-  'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    'As regras de torneio também proíbem perseguir para sempre uma peça desprotegida. O Mistboard não julga perseguições, então uma perseguição repetida é empate. Partidas começadas antes do limite de 120 meios-lances mantêm o antigo limite de 60.',
+  // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
+  'The game ends, as a loss or a draw: see Repetition below.':
+    'A partida termina, em derrota ou empate: veja Repetição abaixo.',
+  'Repetition':
+    'Repetição',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
+    '**A partida termina quando a mesma posição, com o mesmo lado a jogar, aparece pela terceira vez.** Se alguém perde depende do que cada lado fez nos seus lances entre a primeira vez e a terceira.',
+  '**A player who gave check on every one of those moves loses.** This is perpetual check.':
+    '**Quem deu xeque em todos esses lances perde.** Isso é o xeque perpétuo.',
+  '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
+    '**Quem perseguiu a mesma peça em todos esses lances perde.** Perseguir uma peça é ameaçar capturá-la no lance seguinte. Isso é a perseguição perpétua.',
+  '**Only an unprotected piece can be chased**, with exceptions: a horse or cannon chases a chariot even when the chariot is protected, and so does an advisor or elephant that threatens a chariot, horse or cannon.':
+    '**Só uma peça desprotegida pode ser perseguida**, com exceções: um cavalo ou canhão persegue um carro mesmo quando o carro está protegido, e o mesmo vale para um conselheiro ou elefante que ameaça um carro, cavalo ou canhão.',
+  '**Generals and soldiers never chase.** A soldier that has not crossed the river cannot be chased, and two pieces of the same kind that attack each other do not chase.':
+    '**Generais e soldados nunca perseguem.** Um soldado que não atravessou o rio não pode ser perseguido, e duas peças do mesmo tipo que se atacam não perseguem.',
+  '**Check counts before chase.** A move that gives check, or that answers one, is never a chase. A player who checked on every move loses even if the other chased. If both checked, or both chased, or neither did, it is a draw.':
+    '**O xeque conta antes da perseguição.** Um lance que dá xeque, ou que responde a um, nunca é perseguição. Quem deu xeque em todos os lances perde mesmo que o outro tenha perseguido. Se os dois deram xeque, ou os dois perseguiram, ou nenhum, é empate.',
+  '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
+    '**O Mistboard pergunta antes de você jogar um lance que perderia assim.** A pergunta segue a sua configuração de confirmar ações que encerram a partida.',
+  'Older games':
+    'Partidas antigas',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
+    'Partidas começadas antes de 15 de dezembro de 2026 julgam só o xeque perpétuo, então nelas uma perseguição repetida é empate. Partidas começadas antes do limite de 120 meios-lances mantêm o antigo limite de 60.',
+  '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
+    '**O xeque perpétuo perde** para quem o dá, onde no xadrez seria empate. Perseguir uma peça para sempre também.',
+  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    'Não. Se a posição se repete três vezes e um lado deu xeque em todos os lances da repetição, esse lado perde. Quem perseguiu a mesma peça em todos os lances perde da mesma forma. Nos outros casos é empate.',
 
   // For chess players
   'For chess players': 'Para quem joga xadrez',
   '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.':
     '**O afogamento perde** para quem não pode jogar. Não é uma saída para uma partida perdida.',
-  '**Perpetual check loses** for the side giving it, where chess would call it a draw.':
-    '**O xeque perpétuo perde** para quem o dá, onde no xadrez seria empate.',
   '**The generals may not face each other**, so a piece standing between them may be pinned there.':
     '**Os generais não podem ficar frente a frente**, então uma peça entre eles pode ficar cravada ali.',
   '**A piece between an enemy cannon and your general** is a screen: the cannon then gives check.':
@@ -166,8 +186,6 @@ export const REGRAS_DO_XADREZ_CHINES_PT: Record<string, string> = {
   'Checkmate the general, or leave your opponent with no legal move: stalemate is a loss for the player who cannot move.':
     'Dando xeque-mate no general, ou deixando o adversário sem lance legal: o afogamento é derrota para quem não pode jogar.',
   'Is perpetual check allowed in xiangqi?': 'O xeque perpétuo é permitido no xadrez chinês?',
-  'No. If the position repeats three times and one side checked on every move of the cycle, that side loses. If both did, or neither did, it is a draw.':
-    'Não. Se a posição se repete três vezes e um lado deu xeque em todos os lances do ciclo, esse lado perde. Se os dois deram, ou nenhum deu, é empate.',
   'When was xiangqi invented?': 'Quando o xadrez chinês foi inventado?',
   'The modern game, with the cannon on the board, took shape in China during the Song dynasty (960 to 1279). Its ancestors run several centuries earlier. Its siblings are janggi in Korea and shogi in Japan, and it shares a more distant root with chess.':
     'O jogo moderno, com o canhão no tabuleiro, tomou forma na China durante a dinastia Song (960 a 1279). Seus antepassados são de vários séculos antes. Seus parentes próximos são o janggi, na Coreia, e o shogi, no Japão, e ele tem uma raiz mais distante em comum com o xadrez.',
@@ -215,8 +233,10 @@ export const regrasDoXadrezChinesArticle = deriveTranslation(xiangqiArticle, {
     publisher: 'mistboard',
     game: 'xiangqi',
     publishedAt: '2026-12-05',
-    // A new page: the source's rewrite note describes an edit this page never had.
-    updatedAt: undefined,
-    updateNote: undefined,
+    // The source's 11-27 rewrite note describes an edit this page never had;
+    // the 12-15 repetition rule is one it shares.
+    updatedAt: '2026-12-15',
+    updateNote:
+      'A repetição agora segue as regras da WXF: quem persegue a mesma peça em todos os lances de uma repetição perde, como já acontecia com o xeque perpétuo. Uma nova seção, Repetição, explica a regra.',
   },
 });

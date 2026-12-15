@@ -5,6 +5,7 @@ import {
   createInitialXiangqiState,
   createStandardXiangqiStateFromSetup,
   getStandardXiangqiPlayerView,
+  standardXiangqiAdjudicationRule,
   standardXiangqiProgressClockLimit,
   XIANGQI_SPEC_ID,
   type XiangqiMove,
@@ -55,7 +56,7 @@ function eventLog(count: number, setup?: unknown): XiangqiEvent[] {
   ];
 }
 
-test('new rooms persist the 120-ply setup; absent and unknown stamps fail closed to 60', () => {
+test('new rooms persist the 120-ply setup and the wxf-v1 stamp; absent and unknown stamps fail closed to 60', () => {
   const created = createTenantRuntimeRoom(xiangqiTenant, 'xq_new_clock');
   assert.ok(created.ok);
   assert.deepEqual(created.room.events[0], {
@@ -63,9 +64,21 @@ test('new rooms persist the 120-ply setup; absent and unknown stamps fail closed
     roomId: 'xq_new_clock',
     gameSpecId: XIANGQI_SPEC_ID,
     at: created.room.events[0]!.at,
-    setup: { progressClockLimit: 120 },
+    setup: { progressClockLimit: 120, adjudicationRule: 'wxf-v1' },
   });
   assert.equal(standardXiangqiProgressClockLimit(created.room.projection.state), 120);
+  assert.equal(standardXiangqiAdjudicationRule(created.room.projection.state), 'wxf-v1');
+  assert.equal(
+    getStandardXiangqiPlayerView(created.room.projection.state, 'red').adjudicationRule,
+    'wxf-v1',
+  );
+  // An old room's stored setup has no stamp and replays under the older rule.
+  for (const setup of [undefined, { progressClockLimit: 120 }, { adjudicationRule: 'wxf-v2' }]) {
+    assert.equal(
+      standardXiangqiAdjudicationRule(createStandardXiangqiStateFromSetup('old', setup)),
+      null,
+    );
+  }
   assert.equal(standardXiangqiProgressClockLimit(createInitialStandardXiangqiState('new')), 120);
   for (const setup of [undefined, {}, { progressClockLimit: 99 }, { progressClockLimit: '120' }]) {
     const state = createStandardXiangqiStateFromSetup('old', setup);

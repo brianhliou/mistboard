@@ -3905,6 +3905,30 @@ const ZH_HANS: Record<string, string> = {
     '更正了与普通象棋 120 个半回合无吃子规则的比较。实验对局仍采用记录时的上限。',
   'Reading xiangqi moves': '怎么读象棋棋谱',
   'Is perpetual check allowed in xiangqi?': '象棋允许长将吗？',
+  // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
+  'The game ends, as a loss or a draw: see Repetition below.':
+    '对局结束，判负或判和：见下文「重复局面」。',
+  Repetition: '重复局面',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
+    '**同一局面在同一方走棋时第三次出现，对局结束。**是否有人判负，取决于从第一次到第三次之间双方各自每步棋走的是什么。',
+  '**A player who gave check on every one of those moves loses.** This is perpetual check.':
+    '**在这些着法中每步都将军的一方判负。**这就是长将。',
+  '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
+    '**在这些着法中每步都捉同一个子的一方判负。**捉，就是下一步威胁吃掉这个子。这就是长捉。',
+  '**Only an unprotected piece can be chased**, with exceptions: a horse or cannon chases a chariot even when the chariot is protected, and so does an advisor or elephant that threatens a chariot, horse or cannon.':
+    '**只有无根的子才算被捉**，但有例外：马或炮捉车，即使车有根也算捉；士或象威胁车、马、炮，同样算捉。',
+  '**Generals and soldiers never chase.** A soldier that has not crossed the river cannot be chased, and two pieces of the same kind that attack each other do not chase.':
+    '**将帅和兵卒永远不算捉。**未过河的兵卒不算被捉，两个同类棋子互相攻击也不算捉。',
+  '**Check counts before chase.** A move that gives check, or that answers one, is never a chase. A player who checked on every move loses even if the other chased. If both checked, or both chased, or neither did, it is a draw.':
+    '**先看将，再看捉。**将军的一步棋或应将的一步棋都不算捉。每步都将军的一方判负，即使对方在长捉。双方都长将、都长捉，或都没有，判和。',
+  '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
+    '**你要走出这样会判负的一步时，Mistboard 会先询问你。**是否询问取决于你「确认结束对局的操作」的设置。',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
+    '2026 年 12 月 15 日之前开始的对局只判长将，所以在这些对局里反复捉子算和棋。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
+  '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
+    '**长将判负**，而在国际象棋里这算和棋。无休止地捉同一个子也判负。',
+  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    '不允许。同一局面出现三次时，如果一方在这一循环里每步都将军，这一方判负。每步都捉同一个子的一方同样判负。其他情况判和。',
   // seoTitle: drives the localized <title>. Without an entry the zh pages would
   // regress to the English seoTitle, since seoTitle is outside articleProse.
   'Xiangqi Rules: How to Play Chinese Chess': '象棋规则：中国象棋怎么下',
@@ -3945,17 +3969,11 @@ const ZH_HANS: Record<string, string> = {
     '**兵每着只能向前走一步，不能后退**，吃子也是这样。过河以后还可以横走一步；到了对方底线，就只能横走。兵不升变。',
   '**Answer every check.** A move that leaves your own general attacked is illegal. A general can help mate from the far end of an open file, because the enemy general may not step onto that file.':
     '**被将军必须应将。**让自己的将帅被攻击的走法不合法。将帅还能借照面助攻：同一条直线上中间无子时，对方将帅不能走上这条线，所以己方将帅能从线的另一端协助将死。',
-  'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.':
-    '在这个循环里每步都将军的一方判负。如果双方都这样，或双方都没有，判和。',
   '120 plies (60 moves each) pass without a capture': '连续 120 个半回合（每方 60 步）没有吃子',
   'Draw.': '和棋。',
-  'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    '比赛规则还禁止无休止地捉一个无根的子（长捉）。Mistboard 不判定捉子，所以反复捉子算和棋。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
   'For chess players': '写给国际象棋棋手',
   '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.':
     '**困毙判负**：无棋可走的一方输，不能像国际象棋那样靠逼和保和。',
-  '**Perpetual check loses** for the side giving it, where chess would call it a draw.':
-    '**长将判负**，输的是长将的一方；国际象棋里这算和棋。',
   '**The generals may not face each other**, so a piece standing between them may be pinned there.':
     '**双方将帅不能照面**，所以站在两者之间的棋子可能被牵制住。',
   '**A piece between an enemy cannon and your general** is a screen: the cannon then gives check.':
@@ -3989,8 +4007,6 @@ const ZH_HANS: Record<string, string> = {
     '一个常用的估算：车 9、炮 4.5、马 4、士 2、象 2，兵过河前 1、过河后 2。',
   'Checkmate the general, or leave your opponent with no legal move: stalemate is a loss for the player who cannot move.':
     '将死对方，或让对方无棋可走：困毙算无棋可走的一方输。',
-  'No. If the position repeats three times and one side checked on every move of the cycle, that side loses. If both did, or neither did, it is a draw.':
-    '不允许。同一局面出现三次时，如果一方在这个循环里每步都将军，这一方判负。双方都这样或都没有，判和。',
   'Pieces stand on the points of a 9 by 10 grid. A river splits the board and a palace confines the general and advisors. The cannon captures by jumping, the horse and elephant can be blocked, soldiers never promote, and stalemate loses.':
     '棋子放在 9×10 网格的交叉点上。河界把棋盘分成两半，九宫限制将帅和士。炮跳着吃子，马和象会被挡住，兵不升变，困毙判负。',
   'Play it here in English with no account: find an opponent, invite a friend, or take on eight bot levels, and every finished game gets a move-by-move review. Rated games need an account.':
@@ -3999,9 +4015,8 @@ const ZH_HANS: Record<string, string> = {
   'THE HORSE ON C3': 'c3 上的马',
   'CAPTURES BY JUMPING': '跳着吃子',
   'THE CANNON TAKES A HORSE': '炮吃马',
-  'The rules are shorter, set out as lists beside the diagrams, with new boards showing a horse move and a cannon capture from the start.':
-    '规则改短了，改成配图的要点，并新增从开局局面出发的两张图，展示马的走法和炮吃子。',
-  'Chases and older games': '长捉与旧对局',
+  'Repetition now follows the WXF rules: a player who chases one piece on every move of a repetition loses, as perpetual check already did. A new Repetition section sets it out.':
+    '重复局面现在按 WXF 规则判定：在一次重复中每步都捉同一个子的一方判负，与长将相同。新的「重复局面」一节有详细说明。',
 
   // -- Chess primer --
   'Chess Rules': '国际象棋规则',
@@ -12154,6 +12169,30 @@ const ZH_HANT: Record<string, string> = {
     '更正了與普通象棋 120 個半回合無吃子規則的比較。實驗對局仍採用記錄時的上限。',
   'Reading xiangqi moves': '怎麼讀象棋棋譜',
   'Is perpetual check allowed in xiangqi?': '象棋允許長將嗎？',
+  // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
+  'The game ends, as a loss or a draw: see Repetition below.':
+    '對局結束，判負或判和：見下文「重複局面」。',
+  Repetition: '重複局面',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
+    '**同一局面在同一方走棋時第三次出現，對局結束。**是否有人判負，取決於從第一次到第三次之間雙方各自每步棋走的是什麼。',
+  '**A player who gave check on every one of those moves loses.** This is perpetual check.':
+    '**在這些著法中每步都將軍的一方判負。**這就是長將。',
+  '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
+    '**在這些著法中每步都捉同一個子的一方判負。**捉，就是下一步威脅吃掉這個子。這就是長捉。',
+  '**Only an unprotected piece can be chased**, with exceptions: a horse or cannon chases a chariot even when the chariot is protected, and so does an advisor or elephant that threatens a chariot, horse or cannon.':
+    '**只有無根的子才算被捉**，但有例外：馬或炮捉車，即使車有根也算捉；士或象威脅車、馬、炮，同樣算捉。',
+  '**Generals and soldiers never chase.** A soldier that has not crossed the river cannot be chased, and two pieces of the same kind that attack each other do not chase.':
+    '**將帥和兵卒永遠不算捉。**未過河的兵卒不算被捉，兩個同類棋子互相攻擊也不算捉。',
+  '**Check counts before chase.** A move that gives check, or that answers one, is never a chase. A player who checked on every move loses even if the other chased. If both checked, or both chased, or neither did, it is a draw.':
+    '**先看將，再看捉。**將軍的一步棋或應將的一步棋都不算捉。每步都將軍的一方判負，即使對方在長捉。雙方都長將、都長捉，或都沒有，判和。',
+  '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
+    '**你要走出這樣會判負的一步時，Mistboard 會先詢問你。**是否詢問取決於你「確認結束對局的操作」的設定。',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
+    '2026 年 12 月 15 日之前開始的對局只判長將，所以在這些對局裡反覆捉子算和棋。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
+  '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
+    '**長將判負**，而在西洋棋裡這算和棋。無休止地捉同一個子也判負。',
+  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    '不允許。同一局面出現三次時，如果一方在這一循環裡每步都將軍，這一方判負。每步都捉同一個子的一方同樣判負。其他情況判和。',
   'Xiangqi Rules: How to Play Chinese Chess': '象棋規則：象棋怎麼下',
   // xiangqi rules page, re-cut 2026-11-27: short bolded lists beside the diagrams.
   // Machine-drafted in plain short Chinese, not native-reviewed.
@@ -12192,17 +12231,11 @@ const ZH_HANT: Record<string, string> = {
     '**兵每著只能向前走一步，不能後退**，吃子也是這樣。過河以後還可以橫走一步；到了對方底線，就只能橫走。兵不升變。',
   '**Answer every check.** A move that leaves your own general attacked is illegal. A general can help mate from the far end of an open file, because the enemy general may not step onto that file.':
     '**被將軍必須應將。**讓自己的將帥被攻擊的走法不合法。將帥還能借照面助攻：同一條直線上中間無子時，對方將帥不能走上這條線，所以己方將帥能從線的另一端協助將死。',
-  'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.':
-    '在這個循環裡每步都將軍的一方判負。如果雙方都這樣，或雙方都沒有，判和。',
   '120 plies (60 moves each) pass without a capture': '連續 120 個半回合（每方 60 步）沒有吃子',
   'Draw.': '和棋。',
-  'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    '比賽規則還禁止無休止地捉一個無根的子（長捉）。Mistboard 不判定捉子，所以反覆捉子算和棋。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
   'For chess players': '寫給西洋棋棋手',
   '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.':
     '**困斃判負**：無棋可走的一方輸，不能像西洋棋那樣靠逼和保和。',
-  '**Perpetual check loses** for the side giving it, where chess would call it a draw.':
-    '**長將判負**，輸的是長將的一方；西洋棋裡這算和棋。',
   '**The generals may not face each other**, so a piece standing between them may be pinned there.':
     '**雙方將帥不能照面**，所以站在兩者之間的棋子可能被牽制住。',
   '**A piece between an enemy cannon and your general** is a screen: the cannon then gives check.':
@@ -12236,8 +12269,6 @@ const ZH_HANT: Record<string, string> = {
     '一個常用的估算：車 9、砲 4.5、馬 4、士 2、象 2，兵過河前 1、過河後 2。',
   'Checkmate the general, or leave your opponent with no legal move: stalemate is a loss for the player who cannot move.':
     '將死對方，或讓對方無棋可走：困斃算無棋可走的一方輸。',
-  'No. If the position repeats three times and one side checked on every move of the cycle, that side loses. If both did, or neither did, it is a draw.':
-    '不允許。同一局面出現三次時，如果一方在這個循環裡每步都將軍，這一方判負。雙方都這樣或都沒有，判和。',
   'Pieces stand on the points of a 9 by 10 grid. A river splits the board and a palace confines the general and advisors. The cannon captures by jumping, the horse and elephant can be blocked, soldiers never promote, and stalemate loses.':
     '棋子放在 9×10 網格的交叉點上。河界把棋盤分成兩半，九宮限制將帥和士。砲跳著吃子，馬和象會被擋住，兵不升變，困斃判負。',
   'Play it here in English with no account: find an opponent, invite a friend, or take on eight bot levels, and every finished game gets a move-by-move review. Rated games need an account.':
@@ -12246,9 +12277,8 @@ const ZH_HANT: Record<string, string> = {
   'THE HORSE ON C3': 'c3 上的馬',
   'CAPTURES BY JUMPING': '跳著吃子',
   'THE CANNON TAKES A HORSE': '砲吃馬',
-  'The rules are shorter, set out as lists beside the diagrams, with new boards showing a horse move and a cannon capture from the start.':
-    '規則改短了，改成配圖的要點，並新增從開局局面出發的兩張圖，展示馬的走法和砲吃子。',
-  'Chases and older games': '長捉與舊對局',
+  'Repetition now follows the WXF rules: a player who chases one piece on every move of a repetition loses, as perpetual check already did. A new Repetition section sets it out.':
+    '重複局面現在按 WXF 規則判定：在一次重複中每步都捉同一個子的一方判負，與長將相同。新的「重複局面」一節有詳細說明。',
 
   // -- Chess primer --
   'Chess Rules': '西洋棋規則',
