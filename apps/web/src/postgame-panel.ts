@@ -26,9 +26,18 @@
 // place is a PostHog read rather than a guess. "Play again by correspondence"
 // (#606) sat between Review game and New opponent until it was removed on
 // 2026-11-25.
+//
+// Ladder step split (#1432, ladder-step-split.ts): after a seated win with a
+// stronger ladder rung above, the control arm shows "Challenge <next bot>"
+// under the rematch on the phone sheet only (desktop shows none, decided
+// 2026-12-07). The test arm puts it first, filled, on the phone sheet, with
+// the rematch right under it as an outline; desktop stays as on main in both
+// arms (decided 2026-12-14, #1433). Without a
+// next-bot button (loss, draw, PvP, top rung) both arms are identical.
 import { track } from './analytics.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
+import { ladderStepArm } from './ladder-step-split.js';
 import { landingPlayDeepLinkAccepts } from './landing-play.js';
 import { PHONE_ROOM_QUERY } from './live-room-sheet.js';
 import { postGameInviteButton } from './postgame-invite.js';
@@ -196,7 +205,8 @@ const sheets = new WeakMap<HTMLElement, PostGameSheet>();
 /** Move the same controls into a phone dialog. Keep its dismissal across the
  * room's snapshots, rematch offers, and retry renders. Desktop keeps the
  * original direct-child action grid untouched (no bot-ladder extras, preserving
- * the 400px right-column height floor); mobile half-sheet carries the optional
+ * the 400px right-column height floor) except the ladder step test arm's
+ * leading next-bot challenge (#1432); mobile half-sheet carries the optional
  * bot-ladder congratulations, next-bot challenge, and guest sign-in note. */
 export function renderPostGameActions(host: HTMLElement, input: PostGameActionsInput): void {
   const actions = postGameActions({
@@ -276,6 +286,10 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
     extras.botLadderBanner?.remove();
     extras.nextBotChallenge?.remove();
     extras.guestSignInNote?.remove();
+    // The rematch is an outline only while the challenge sits above it.
+    actions
+      ?.querySelector('.postgame-actions__rematch--secondary')
+      ?.classList.remove('postgame-actions__rematch--secondary');
   }
 
   function attachExtras(target: HTMLElement): void {
@@ -284,7 +298,9 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
     }
     if (extras.nextBotChallenge) {
       const rematch = target.querySelector(':scope > .postgame-actions__rematch');
-      if (rematch) rematch.after(extras.nextBotChallenge);
+      if (ladderStepFirst()) {
+        placeLadderStepFirst(target, extras.nextBotChallenge, rematch, extras.botLadderBanner);
+      } else if (rematch) rematch.after(extras.nextBotChallenge);
       else if (extras.botLadderBanner) extras.botLadderBanner.after(extras.nextBotChallenge);
       else target.prepend(extras.nextBotChallenge);
     }
@@ -391,14 +407,20 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
     box.append(input.botLadderBanner);
   }
 
+  const nextBot = input.seated ? (input.nextBotChallenge ?? null) : null;
+  const stepFirst = nextBot !== null && ladderStepFirst();
+
   if (input.seated && input.rematch) {
     input.rematch.classList.add('postgame-actions__rematch');
     input.rematch.addEventListener('click', report('rematch'));
     box.append(input.rematch);
   }
 
-  if (input.seated && input.nextBotChallenge) {
-    box.append(input.nextBotChallenge);
+  // nextBot is set only for a seated player.
+  if (nextBot && stepFirst) {
+    placeLadderStepFirst(box, nextBot, input.rematch, input.botLadderBanner ?? null);
+  } else if (nextBot) {
+    box.append(nextBot);
   }
 
   // Review game rides second, right under the rematch, as an accent outline:
@@ -436,6 +458,33 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
   const only = box.childElementCount === 1 ? box.firstElementChild : null;
   if (only?.matches('a, button')) box.classList.add('postgame-actions--solo');
   return box;
+}
+
+/** #1432: whether this browser's post-game panel leads with the next-bot
+ *  challenge. Asked only when a next-bot button exists, so the arm is drawn by
+ *  the first panel that could differ (or earlier, when analytics loads). */
+function ladderStepFirst(): boolean {
+  return ladderStepArm() === 'test';
+}
+
+/** The test arm's order: the next-bot challenge first and filled, the rematch
+ *  right under it as an outline. With no rematch the challenge leads, after
+ *  the unlock banner when there is one. */
+function placeLadderStepFirst(
+  box: HTMLElement,
+  next: HTMLElement,
+  rematch: Element | null,
+  banner: Element | null,
+): void {
+  next.classList.add('postgame-actions__next-bot--primary');
+  if (rematch && rematch.parentElement === box) {
+    rematch.classList.add('postgame-actions__rematch--secondary');
+    rematch.before(next);
+  } else if (banner && banner.parentElement === box) {
+    banner.after(next);
+  } else {
+    box.prepend(next);
+  }
 }
 
 /**

@@ -1517,6 +1517,55 @@ a.clock-name.player-name-link {
   box-shadow: inset 0 0 0 1px var(--clock-emerg-border);
 }
 
+/* Ladder step split, test arm (#1432): the next-bot challenge takes the
+   rematch's filled slab and the rematch drops to Review game's outline.
+   Specificity is deliberate. The primary slab ties the next-bot rule above and
+   wins by coming later in this file, so the next-bot .danger rule (one class
+   more) still shows a failed launch, and the compact desktop and phone sheet
+   sizes in live-review.css (one class more) still apply. Neither restyles a
+   .danger button. :not(.danger) comes after :hover and :focus-visible because
+   happy-dom (the cascade tests) matches `:not(x):hover:not(y)` without hover. */
+.round-table__box .room-actions .postgame-actions > button.postgame-actions__next-bot--primary {
+  min-height: 52px;
+  background: var(--site-accent);
+  color: var(--site-on-accent, #fff);
+  font-size: 16px;
+  box-shadow: none;
+}
+
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__next-bot--primary:hover:not(:disabled):not(.danger),
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__next-bot--primary:focus-visible:not(.danger) {
+  background: var(--site-accent-strong);
+  color: var(--site-on-accent, #fff);
+}
+
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__rematch--secondary:not(.danger) {
+  background: transparent;
+  color: var(--site-accent);
+  box-shadow: inset 0 0 0 1.5px var(--site-accent);
+}
+
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__rematch--secondary:hover:not(:disabled):not(.danger),
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__rematch--secondary:focus-visible:not(.danger) {
+  background: color-mix(in srgb, var(--site-accent) 10%, transparent);
+  color: var(--site-accent-strong);
+}
+
 /* Subtle one-line sign-in prompt for signed-out guests after beating a ladder bot. */
 .postgame-actions__guest-note {
   padding: 4px 4px 2px;
