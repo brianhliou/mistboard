@@ -212,6 +212,20 @@ export function seatNameEl(
   return decoration ? decoratePlayerName(span, name, decoration) : span;
 }
 
+/**
+ * Decorate a name element a surface already built (a chat line's handle link):
+ * the title badge before the name and the flair after it, as playerNameEl
+ * draws them. Pass nameDecorationTarget(identity); null, or a member with
+ * neither, returns the element untouched, so an undecorated name keeps its DOM.
+ */
+export function decorateNameEl(
+  host: HTMLElement,
+  name: string,
+  decoration: ProfileTarget | null | undefined,
+): HTMLElement {
+  return decoration ? decoratePlayerName(host, name, decoration) : host;
+}
+
 // The badge, the name in its own span, the flair and the crowns, in that order;
 // an element with none of them is returned untouched.
 function decoratePlayerName(host: HTMLElement, name: string, target: ProfileTarget): HTMLElement {

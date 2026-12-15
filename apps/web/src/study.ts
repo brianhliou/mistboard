@@ -9,9 +9,12 @@
 
 import './game-shell.css';
 import { track } from './analytics.js';
+import type { FlairKey } from './flair.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
 import { appendLinkedText, splitLinkedText } from './link-text.js';
+import type { PlayerTitle } from './player-titles.js';
+import { decorateNameEl, nameDecorationTarget } from './profile-link.js';
 import {
   displayComment,
   localizedChapterTags,
@@ -100,7 +103,13 @@ type StudyDto = {
   canFeature: boolean;
   likeCount: number;
   likedByViewer: boolean;
-  owner?: { handle: string; displayName: string };
+  // title and flair (#1238) arrive only for an open, non-private owner.
+  owner?: {
+    handle: string;
+    displayName: string;
+    title?: PlayerTitle | null;
+    flair?: FlairKey | null;
+  };
 };
 
 type ChapterDto = {
@@ -1531,6 +1540,7 @@ export function studyOwnerByline(study: Pick<StudyDto, 'owner'>): HTMLElement | 
   const link = document.createElement('a');
   link.href = localizedHref(`/@/${encodeURIComponent(owner.handle)}`);
   link.textContent = owner.displayName || `@${owner.handle}`;
+  decorateNameEl(link, link.textContent, nameDecorationTarget(owner));
   line.append(`${t('study.ownedBy')} `, link);
   return line;
 }

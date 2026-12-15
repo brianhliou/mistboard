@@ -21,9 +21,12 @@ import { localizedStudyName } from './study-i18n.js';
 import './study.css';
 import './study-index.css';
 import { initialStartFen, normalizeStartFen } from '@mistboard/game';
+import type { FlairKey } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, localizedHref } from './i18n/locale.js';
+import type { PlayerTitle } from './player-titles.js';
+import { decorateNameEl, nameDecorationTarget } from './profile-link.js';
 import { buildNav } from './site-shell.js';
 import {
   buildStudyVariantSelect,
@@ -39,7 +42,13 @@ const EMPTY_TREE = { version: 1, root: { children: [] } };
 
 type StudyVisibility = 'private' | 'unlisted' | 'public';
 
-type StudyOwner = { handle: string; displayName: string };
+// title and flair (#1238) arrive only for an open, non-private owner.
+type StudyOwner = {
+  handle: string;
+  displayName: string;
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
+};
 
 type StudySummary = {
   id: string;
@@ -702,7 +711,18 @@ function cardHead(study: StudySummary): HTMLElement {
 
   const meta = document.createElement('span');
   meta.className = 'study-index__meta';
-  meta.textContent = metaLine(study);
+  const ownerDecoration = study.owner ? nameDecorationTarget(study.owner) : null;
+  if (study.owner && ownerDecoration) {
+    // The owner's title badge and flair ride beside their name. A span, not a
+    // link: the whole card is already one.
+    const [before = '', after = ''] = metaLine(study, OWNER_SLOT).split(OWNER_SLOT);
+    const owner = document.createElement('span');
+    owner.className = 'study-index__owner';
+    owner.textContent = study.owner.displayName;
+    meta.append(before, decorateNameEl(owner, study.owner.displayName, ownerDecoration), after);
+  } else {
+    meta.textContent = metaLine(study);
+  }
 
   heading.append(name, meta);
   head.append(...(thumbnail ? [thumbnail] : []), heading);
@@ -716,14 +736,17 @@ function cardHead(study: StudySummary): HTMLElement {
 // it is a word in the line, not a chip on its own line, because a third line
 // per card head was the whole grid's height. It rides on the preview board
 // (chapter 1's), so a study with no chapter yet has none to show.
-function metaLine(study: StudySummary): string {
+// Where metaLine puts the owner's name when the card draws it as an element.
+const OWNER_SLOT = '\u0000';
+
+function metaLine(study: StudySummary, ownerText?: string): string {
   // A public card (it has an owner) shows when the study was created, the
   // order the list is in; your own list sorts by and shows the last edit.
   const when = timeAgo(study.owner ? (study.createdAt ?? study.updatedAt) : study.updatedAt);
   const variant = study.previewBoard?.variant;
   const lead = variant ? `${variantDisplayLabel(variant)} · ` : '';
   if (study.owner) {
-    return `${lead}♥ ${study.likeCount ?? 0} · ${study.owner.displayName} · ${when}`;
+    return `${lead}♥ ${study.likeCount ?? 0} · ${ownerText ?? study.owner.displayName} · ${when}`;
   }
   const chapters =
     study.chapterCount === 1
