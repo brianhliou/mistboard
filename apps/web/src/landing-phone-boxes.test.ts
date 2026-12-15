@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { XIANGQI_PUZZLES } from '@mistboard/game';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeDailyPuzzle } from './home-puzzle-widget.js';
@@ -12,8 +13,28 @@ import {
 } from './landing-phone-boxes.js';
 import { fallbackPlayableEngines } from './landing-play.js';
 
+const trackMock = vi.hoisted(() => vi.fn());
+vi.mock('./analytics.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./analytics.js')>()),
+  track: trackMock,
+}));
+
 // Phone home boxes (#1437): Play again, the day's puzzle, the forum's latest.
 beforeAll(() => loadLandingContent());
+
+/** Click a link without navigating jsdom away. */
+function press(link: Element | null | undefined): void {
+  link?.addEventListener('click', (event) => event.preventDefault());
+  (link as HTMLElement | null | undefined)?.click();
+}
+
+/** The declarations of one landing.css rule, by its exact selector. */
+function landingCssRule(selector: string): string {
+  const css = readFileSync('src/landing.css', 'utf8');
+  const start = css.indexOf(`${selector} {`);
+  expect(start).toBeGreaterThan(-1);
+  return css.slice(start, css.indexOf('}', start));
+}
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -38,6 +59,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
   fetchSpy = vi.fn(async () => new Response('', { status: 503 }));
   vi.stubGlobal('fetch', fetchSpy);
+  trackMock.mockClear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -133,17 +155,31 @@ describe('phone puzzle box', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('fills the right half with the task, the source year and More puzzles', () => {
+  it('fills the right column with the task, Solve and More puzzles, and no source year', () => {
     const mate = daily();
     mate.puzzle.goal = { type: 'checkmate', winner: 'black' };
     mate.puzzle.solutionPlyCount = 7;
-    mate.puzzle.sourceGame = { playedOn: '1996-10-28' };
-    // A field the API sends that stays off the box: the page hides it until solved.
-    Object.assign(mate.puzzle, { rating: 2052 });
+    // Fields the API sends that stay off the box: the page hides the rating
+    // until solved, and the source game's year is not the box's to show.
+    Object.assign(mate.puzzle, {
+      rating: 2052,
+      sourceGame: { playedOn: '1996-10-28' },
+      credit: { year: 1987 },
+    });
     const box = buildLandingPhonePuzzle(mate, 'en');
     expect(box.querySelector('.landing-phone-puzzle-goal')?.textContent).toBe('Mate in 4');
-    expect(box.querySelector('.landing-phone-puzzle-source')?.textContent).toBe('From a 1996 game');
+    expect(
+      [...box.querySelector('.landing-phone-puzzle-text')!.children].map((el) => el.className),
+    ).toEqual([
+      'landing-phone-puzzle-title',
+      'landing-phone-puzzle-goal',
+      'landing-phone-puzzle-turn',
+      'landing-phone-puzzle-solve',
+      'landing-phone-puzzle-more',
+    ]);
     expect(box.textContent).not.toContain('2052');
+    expect(box.textContent).not.toContain('1996');
+    expect(box.textContent).not.toContain('1987');
     // Two separate links, never one inside the other.
     const links = [...box.querySelectorAll('a')];
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -155,28 +191,34 @@ describe('phone puzzle box', () => {
     expect(box.textContent).not.toContain('—');
 
     const zh = buildLandingPhonePuzzle(mate, 'zh-Hans');
-    expect(zh.querySelector('.landing-phone-puzzle-source')?.textContent).toContain('1996');
+    expect(zh.textContent).not.toContain('1996');
     expect(zh.querySelector('.landing-phone-puzzle-more')?.getAttribute('href')).toBe(
       localizedHref('/puzzles', 'zh-Hans'),
     );
   });
 
-  it("takes a credited game's year, and leaves out what the payload does not carry", () => {
-    const credited = daily();
-    credited.puzzle.credit = { year: 1987 };
-    expect(
-      buildLandingPhonePuzzle(credited, 'en').querySelector('.landing-phone-puzzle-source')
-        ?.textContent,
-    ).toBe('From a 1987 game');
-
+  it('leaves the goal line out for a best-move puzzle', () => {
     const plain = daily();
     plain.puzzle.goal = { type: 'winning-advantage', winner: 'red' };
-    delete plain.puzzle.sourceGame;
-    delete plain.puzzle.credit;
     const box = buildLandingPhonePuzzle(plain, 'en');
     expect(box.querySelector('.landing-phone-puzzle-goal')).toBeNull();
-    expect(box.querySelector('.landing-phone-puzzle-source')).toBeNull();
     expect(box.querySelector('.landing-phone-puzzle-more')).not.toBeNull();
+  });
+
+  it('reports a tap on the box and on More puzzles as separate events', () => {
+    const box = buildLandingPhonePuzzle(daily(), 'en');
+    press(box.querySelector('a.landing-phone-puzzle-solve'));
+    expect(trackMock).toHaveBeenLastCalledWith('landing_row_item_clicked', {
+      row: 'phone-puzzle',
+      position: 1,
+      href: `/puzzles/${encodeURIComponent(puzzle.id)}`,
+    });
+    press(box.querySelector('a.landing-phone-puzzle-more'));
+    expect(trackMock).toHaveBeenLastCalledWith('landing_row_more_clicked', {
+      row: 'phone-puzzle',
+      href: '/puzzles',
+    });
+    expect(trackMock).toHaveBeenCalledTimes(2);
   });
 
   it('turns into one Solved today line once this browser has solved it', () => {
@@ -191,6 +233,11 @@ describe('phone puzzle box', () => {
     expect(more?.getAttribute('href')).toBe('/puzzles');
     expect(more?.textContent).toBe('More puzzles');
     expect(fetchSpy).not.toHaveBeenCalled();
+    press(more);
+    expect(trackMock).toHaveBeenCalledWith('landing_row_more_clicked', {
+      row: 'phone-puzzle',
+      href: '/puzzles',
+    });
   });
 });
 
@@ -231,7 +278,7 @@ describe('phone forum box', () => {
     ).toBeNull();
   });
 
-  it('lists the three latest threads, newest first, each with its latest post and meta', () => {
+  it('lists the two latest threads, newest first, each with its latest post and meta', () => {
     const box = buildLandingPhoneForum(
       [topic('old', 50), topic('new', 1, 2), topic('mid', 20), topic('older', 90)],
       'en',
@@ -242,13 +289,13 @@ describe('phone forum box', () => {
     const rows = [
       ...(box?.querySelectorAll<HTMLAnchorElement>('.landing-phone-forum-topic') ?? []),
     ];
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.querySelector('.landing-phone-forum-title')?.textContent)).toEqual(
-      ['new', 'mid', 'old'].map(
+      ['new', 'mid'].map(
         (id) => `Topic ${id} with a long title that wraps to a second line on a phone`,
       ),
     );
-    // Title, then one line of the latest post naming its writer, then the meta.
+    // Title, then the latest post naming its writer, then the meta.
     expect([...rows[0]!.children].map((el) => el.className)).toEqual([
       'landing-phone-forum-title hover-title',
       'landing-phone-forum-excerpt',
@@ -263,6 +310,45 @@ describe('phone forum box', () => {
     expect(rows[1]?.querySelector('.landing-phone-forum-replies')?.textContent).toBe('2 replies');
     expect(rows[0]?.querySelector('.landing-phone-forum-age')?.textContent).not.toBe('');
     expect(rows[0]?.getAttribute('href')).toContain('/forum/t/new/');
+  });
+
+  it('clamps the title and the latest post to two lines each, and the meta to one', () => {
+    for (const selector of [
+      '.landing-demo .landing-phone-forum-title',
+      '.landing-demo .landing-phone-forum-excerpt',
+    ]) {
+      const rule = landingCssRule(selector);
+      expect(rule).toContain('-webkit-line-clamp: 2;');
+      expect(rule).not.toContain('nowrap');
+    }
+    expect(landingCssRule('.landing-demo .landing-phone-forum-meta')).toContain(
+      'white-space: nowrap;',
+    );
+  });
+
+  it('reports a tap on each thread by its position, and on the box header', () => {
+    const box = buildLandingPhoneForum([topic('a', 1), topic('b', 2, 1)], 'en', now);
+    const rows = [
+      ...(box?.querySelectorAll<HTMLAnchorElement>('a.landing-phone-forum-topic') ?? []),
+    ];
+    press(rows[1]);
+    expect(trackMock).toHaveBeenLastCalledWith('landing_row_item_clicked', {
+      row: 'phone-forum',
+      position: 2,
+      href: rows[1]?.getAttribute('href'),
+    });
+    press(rows[0]);
+    expect(trackMock).toHaveBeenLastCalledWith('landing_row_item_clicked', {
+      row: 'phone-forum',
+      position: 1,
+      href: rows[0]?.getAttribute('href'),
+    });
+    press(box?.querySelector('a.site-box-top'));
+    expect(trackMock).toHaveBeenLastCalledWith('landing_row_more_clicked', {
+      row: 'phone-forum',
+      href: '/forum',
+    });
+    expect(trackMock).toHaveBeenCalledTimes(3);
   });
 
   it('uses the translated title and excerpt and the localized category', () => {

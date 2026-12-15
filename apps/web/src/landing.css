@@ -3386,17 +3386,18 @@
     white-space: nowrap;
   }
 
-  /* The day's puzzle: the board up to 190px wide (half a 360px screen) at the
-     xiangqi board's own 552:612 shape (no coordinate gutter), inert, beside
-     the task, the side to move, the source year, Solve and More puzzles. The
-     box is the board plus 6px padding, about 225px tall. Solve is the box's
-     link; its ::after covers the box, and More puzzles sits above that. */
+  /* The day's puzzle: the board up to 220px wide (218px on a 390px screen,
+     202px on 360px) at the xiangqi board's own 552:612 shape (no coordinate
+     gutter), inert, beside a narrow column: the task and the side to move at
+     its top, Solve and More puzzles at its foot. The box is the board plus
+     6px padding, about 254px tall at 390px. Solve is the box's link; its
+     ::after covers the box, and More puzzles sits above that. */
   .landing-demo .landing-phone-puzzle {
-    --phone-puzzle-board-w: min(190px, 50vw);
+    --phone-puzzle-board-w: min(220px, 56vw);
     position: relative;
     display: flex;
-    align-items: center;
-    gap: 14px;
+    align-items: stretch;
+    gap: 12px;
     padding: 6px;
     border: 1px solid var(--site-border-soft);
     border-radius: 12px;
@@ -3421,10 +3422,13 @@
 
   .landing-demo .landing-phone-puzzle-text {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
+    padding: 10px 4px 4px 0;
+    overflow-wrap: anywhere;
   }
 
   .landing-demo .landing-phone-puzzle-title {
@@ -3442,18 +3446,14 @@
 
   .landing-demo .landing-phone-puzzle-turn {
     color: var(--site-muted);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1.3;
   }
 
-  .landing-demo .landing-phone-puzzle-source {
-    color: var(--site-muted);
-    font-size: 13px;
-    line-height: 1.3;
-  }
-
+  /* Solve and More puzzles sit at the foot of the column, level with the
+     board's lower half, so the column reads top (what) and bottom (go). */
   .landing-demo .landing-phone-puzzle-solve {
-    margin-top: 8px;
+    margin-top: auto;
     padding: 9px 20px;
     border-radius: 10px;
     background: var(--site-accent);
@@ -3483,7 +3483,6 @@
   .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more {
     position: relative;
     z-index: 1;
-    margin-top: 2px;
     padding: 4px 0;
     font-size: 14px;
   }
@@ -3509,8 +3508,8 @@
     text-decoration: none;
   }
 
-  /* Forum: three threads, each the title on up to two lines, one muted line
-     of the latest post, then category, replies and age. */
+  /* Forum: two threads, each the title on up to two lines, the latest post
+     in muted text on up to two, then category, replies and age. */
   .landing-demo .site-box-row.landing-phone-forum-topic {
     display: flex;
     flex-direction: column;
@@ -3532,20 +3531,24 @@
     line-clamp: 2;
   }
 
-  .landing-demo .landing-phone-forum-excerpt,
+  .landing-demo .landing-phone-forum-excerpt {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--site-muted);
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
   .landing-demo .landing-phone-forum-meta {
     overflow: hidden;
     color: var(--site-muted);
     line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .landing-demo .landing-phone-forum-excerpt {
-    font-size: 13px;
-  }
-
-  .landing-demo .landing-phone-forum-meta {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }

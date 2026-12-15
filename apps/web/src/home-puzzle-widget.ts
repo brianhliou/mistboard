@@ -32,10 +32,6 @@ export type HomeDailyPuzzle = {
     themes: string[];
     title: string;
     variant: string;
-    /** Where a mined position came from (the phone box reads its date). */
-    sourceGame?: { playedOn?: string };
-    /** A credited game's attribution (the phone box reads its year). */
-    credit?: { year?: number };
   };
 };
 
