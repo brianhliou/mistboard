@@ -19,13 +19,19 @@ export type XiangqiRepetitionRecord = {
   drawsHidingPerpetualCheck: number;
   /** Rated games that ended by repetition or perpetual check. */
   ratedRepetitionEndings: number;
-  /** Repetition draws whose final cycle was a one-sided perpetual chase. */
+  /** Repetition draws whose final cycle was a one-sided perpetual chase under
+   *  the WXF rules, so the chaser would have lost. */
   chaseWouldLose: number;
-  /** Of those, the games where the chaser was a person playing a bot. */
+  /** Repetition draws still waiting on a ruling, counted neither way. The prose
+   *  says "N, possibly N+u" while this is above zero. */
+  chaseUndecided: number;
+  /** Of chaseWouldLose, the games where a person playing a bot, and behind, chased. */
   chaseByPersonAgainstBot: number;
-  /** Of those, the games where the chaser chased a chariot or cannon with a horse. */
+  /** Of chaseWouldLose, the games where the bot chased the person. */
+  chaseByBot: number;
+  /** Of the person's chases, those that chased a chariot or cannon with a horse. */
   chaseByHorse: number;
-  /** How far behind the chasers were, in centipawns by Pikafish, best and worst. */
+  /** How far behind the chasing people were, in centipawns by Pikafish, least and most. */
   chaserBehindCentipawns: readonly [number, number];
 };
 
@@ -38,8 +44,13 @@ export const XIANGQI_REPETITION_RECORD: XiangqiRepetitionRecord = {
   perpetualCheckLosses: 24,
   drawsHidingPerpetualCheck: 0,
   ratedRepetitionEndings: 0,
-  chaseWouldLose: 4,
+  chaseWouldLose: 5,
+  // TODO: one more draw waits on a ruling (a chariot that blocks a check and
+  // attacks the checking piece). When it is decided, move it into
+  // chaseWouldLose or drop it, and set this to 0; the prose follows.
+  chaseUndecided: 1,
   chaseByPersonAgainstBot: 4,
+  chaseByBot: 1,
   chaseByHorse: 4,
   chaserBehindCentipawns: [263, 552],
 };
@@ -55,6 +66,13 @@ export function repetitionRecordAsOf(r: XiangqiRepetitionRecord): string {
 
 /** A count as the article prints it: 4,872. */
 export const count = (n: number): string => n.toLocaleString('en-US');
+
+/** The chase count as the prose prints it, with any undecided games as an upper
+ *  bound: "5" or "5, possibly 6,". The trailing comma closes the aside. */
+export function chaseFlipCount(r: XiangqiRepetitionRecord): string {
+  if (r.chaseUndecided === 0) return count(r.chaseWouldLose);
+  return `${count(r.chaseWouldLose)}, possibly ${count(r.chaseWouldLose + r.chaseUndecided)},`;
+}
 
 /** Centipawns as pawns to one decimal: 263 -> "2.6". */
 export const pawns = (cp: number): string => (cp / 100).toFixed(1);

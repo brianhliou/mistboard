@@ -10,6 +10,7 @@ import {
 } from '../xiangqi-chase-rule-diagrams.js';
 import type { Article, ArticleBlock } from '../types.js';
 import {
+  chaseFlipCount,
   count,
   pawns,
   repetitionRecordAsOf,
@@ -178,7 +179,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         } as ArticleBlock,
         {
           kind: 'paragraph',
-          text: `A chase rule would have turned only ${count(R.chaseWouldLose)} of the ${count(R.repetitionDraws)} draws into losses, fewer than perpetual check already decides. In each, a person playing a bot was losing, ${pawns(R.chaserBehindCentipawns[0])} to ${pawns(R.chaserBehindCentipawns[1])} pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse. Here Black has a horse against a chariot and a crossed soldier. The horse attacks the chariot from a4, and when the chariot steps to b5, attacks it again from c3. The elephant on a3 guards c5. A horse may not chase a chariot forever even when it is protected (20.6), so under the WXF rules Black would have had to vary or lose.`,
+          text: `A chase rule would have turned ${chaseFlipCount(R)} of the ${count(R.repetitionDraws)} draws into losses, fewer than perpetual check already decides. In ${count(R.chaseByPersonAgainstBot)} of them, a person playing a bot was losing, ${pawns(R.chaserBehindCentipawns[0])} to ${pawns(R.chaserBehindCentipawns[1])} pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse. In the other, the bot chased a person's unprotected cannon with its chariot. Here Black has a horse against a chariot and a crossed soldier. The horse attacks the chariot from a4, and when the chariot steps to b5, attacks it again from c3. The elephant on a3 guards c5. A horse may not chase a chariot forever even when it is protected (20.6), so under the WXF rules Black would have had to vary or lose.`,
         },
       ],
     },

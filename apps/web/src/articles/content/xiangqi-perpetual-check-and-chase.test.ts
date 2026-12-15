@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { xiangqiPerpetualCheckAndChaseArticle as article } from './xiangqi-perpetual-check-and-chase.js';
 import {
+  chaseFlipCount,
   XIANGQI_REPETITION_RECORD as R,
   type XiangqiRepetitionRecord,
 } from './xiangqi-perpetual-check-and-chase-data.js';
@@ -31,6 +32,8 @@ function expectedNumbers(r: XiangqiRepetitionRecord): string[] {
     n(r.repetitionDraws),
     n(r.perpetualCheckLosses),
     n(r.chaseWouldLose),
+    ...(r.chaseUndecided > 0 ? [n(r.chaseWouldLose + r.chaseUndecided)] : []),
+    n(r.chaseByPersonAgainstBot),
     (r.chaserBehindCentipawns[0] / 100).toFixed(1),
     (r.chaserBehindCentipawns[1] / 100).toFixed(1),
   ];
@@ -60,7 +63,9 @@ function numberMismatches(text: string, r: XiangqiRepetitionRecord) {
 describe('xiangqi perpetual check and chase: Mistboard numbers', () => {
   it('the record adds up', () => {
     expect(R.humanVsBot + R.humanVsHuman).toBe(R.finishedGames);
-    expect(R.chaseWouldLose).toBeLessThanOrEqual(R.repetitionDraws);
+    expect(R.chaseWouldLose + R.chaseUndecided).toBeLessThanOrEqual(R.repetitionDraws);
+    expect(R.chaseByPersonAgainstBot + R.chaseByBot).toBe(R.chaseWouldLose);
+    expect(R.chaseByHorse).toBeLessThanOrEqual(R.chaseByPersonAgainstBot);
     expect(R.drawsHidingPerpetualCheck).toBeLessThanOrEqual(R.repetitionDraws);
     expect(R.chaserBehindCentipawns[0]).toBeLessThanOrEqual(R.chaserBehindCentipawns[1]);
   });
@@ -84,13 +89,18 @@ describe('xiangqi perpetual check and chase: Mistboard numbers', () => {
     // "no rated game has ever ended by repetition"
     expect(text).toMatch(/no rated game has ever ended by repetition/);
     expect(R.ratedRepetitionEndings).toBe(0);
-    // "fewer than perpetual check already decides"
+    // "fewer than perpetual check already decides", true even if the
+    // undecided games all turn out to be losses.
     expect(text).toMatch(/fewer than perpetual check already decides/);
-    expect(R.chaseWouldLose).toBeLessThan(R.perpetualCheckLosses);
-    // "In each, a person playing a bot ... by chasing a chariot or cannon with a horse"
-    expect(text).toMatch(/In each, a person playing a bot/);
-    expect(R.chaseByPersonAgainstBot).toBe(R.chaseWouldLose);
-    expect(R.chaseByHorse).toBe(R.chaseWouldLose);
+    expect(R.chaseWouldLose + R.chaseUndecided).toBeLessThan(R.perpetualCheckLosses);
+    // "N, possibly M," appears exactly while a game waits on a ruling.
+    expect(/possibly/.test(text)).toBe(R.chaseUndecided > 0);
+    // "In 4 of them, a person playing a bot ... chasing a chariot or cannon with a horse"
+    expect(text).toMatch(/of them, a person playing a bot was losing/);
+    expect(R.chaseByHorse).toBe(R.chaseByPersonAgainstBot);
+    // "In the other, the bot chased a person's unprotected cannon"
+    expect(text).toMatch(/In the other, the bot chased/);
+    expect(R.chaseByBot).toBe(1);
     // The as-of line names the month the numbers were read.
     expect(text).toMatch(/^As of December 2026,/);
     expect(R.readOn.slice(0, 7)).toBe('2026-12');
@@ -111,5 +121,17 @@ describe('xiangqi perpetual check and chase: Mistboard numbers', () => {
     expect(numberMismatches(text.replace('Only 47', 'Only forty-seven'), R).spelled).toEqual(['forty', 'seven']);
     expect(numberMismatches(`${text} Four more.`, R).spelled).toEqual(['Four']);
     expect(numberMismatches(`${text} One more.`, R).spelled).toEqual([]);
+    // The undecided game is ruled on, but the prose still says "possibly 6".
+    expect(numberMismatches(text, { ...R, chaseUndecided: 0 }).unexpected).toEqual(['6']);
   });
+
+  it('prints the chase count with the undecided games as an upper bound', () => {
+    expect(chaseFlipCount({ ...R, chaseWouldLose: 5, chaseUndecided: 1 })).toBe('5, possibly 6,');
+    expect(chaseFlipCount({ ...R, chaseWouldLose: 5, chaseUndecided: 0 })).toBe('5');
+  });
+
+  // Visible in every run, never failing: the count still waits on a ruling.
+  if (R.chaseUndecided > 0) {
+    it.todo(`${R.chaseUndecided} chase draw(s) wait on a ruling; settle chaseUndecided in the data module`);
+  }
 });
