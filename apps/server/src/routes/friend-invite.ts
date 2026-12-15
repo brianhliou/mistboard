@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentAccountUser } from './../account-session.js';
 import { logger } from './../obs.js';
+import { getPublicPoolRating } from './../persistence-leaderboards.js';
+import { bucketForGame, isPublicRatingPool } from './../rating-buckets.js';
 import { registeredVariantTenants } from './../variant-tenant/registry.js';
 import { tenantRoomPairing } from './../variant-tenant/runtime.js';
 import { type HttpApiContext, requireMethod, writeJson } from './lib.js';
@@ -17,10 +19,13 @@ import { type HttpApiContext, requireMethod, writeJson } from './lib.js';
 // does not need. The path sits under /api/rooms/<id> so the FFQ banqi HTTP guard
 // (ffq-banqi-http.ts) screens it like every room-addressed read.
 //
-// What it answers, and nothing more: the game, the pace and the creator's
-// display name (null for a guest), which every client in the room already
-// receives on the seat map. Never a board, a seat token, a handle, an email, a
-// device id or an account id.
+// What it answers, and nothing more: the game, the pace, Rated or Casual, the
+// creator's display name (null for a guest) and the color of the seat the
+// creator holds, which every client in the room, a spectator included, already
+// receives on the room snapshot; and the creator's rating in this game's pool,
+// the figure the creator's profile already shows (null for a guest, a private
+// profile, a private pool or an unplayed pool). Never a board, a deal, a seat
+// token, a handle, an email, a device id or an account id.
 //
 // When it answers: a live friend-link room (pairing 'friend-link', no days per
 // move) still in play, with at least one seat taken and at least one open, whose
@@ -31,10 +36,18 @@ import { type HttpApiContext, requireMethod, writeJson } from './lib.js';
 
 const FRIEND_INVITE_PATH = /^\/api\/rooms\/([^/]+)\/invite$/;
 
+export type FriendInviteRating = { rating: number; provisional: boolean };
+
 export type FriendInvitePreview = {
   gameSpecId: string;
   timeControl: { initialMs: number; incrementMs: number } | null;
+  rated: boolean;
   creatorName: string | null;
+  // The seat id the creator holds ('red', 'white', 'east'), on a two-seat table
+  // only; the page names the other side as the joiner's.
+  creatorColor: string | null;
+  // Not on the wire: the account whose rating the route looks up.
+  creatorAccountId: string | null;
 };
 
 /** The parts of a room the preview reads, from either room runtime. */
@@ -44,7 +57,10 @@ export type FriendInviteRoomSummary = {
   daysPerMove: number | undefined;
   timeControl: { initialMs: number; incrementMs: number } | null;
   statusType: string;
+  rated: boolean;
   seats: readonly {
+    // The seat id, or null for an open seat a tenant room did not name.
+    color: string | null;
     filled: boolean;
     userId: string | null | undefined;
     userHandle: string | null | undefined;
@@ -70,13 +86,22 @@ export function friendInvitePreviewFor(
   return {
     gameSpecId: room.gameSpecId,
     timeControl: room.timeControl,
+    rated: room.rated === true,
     creatorName,
+    creatorColor: room.seats.length === 2 ? creator.color : null,
+    creatorAccountId: creator.userId || null,
   };
 }
 
 export type FriendInviteDeps = {
   loadRoom: (roomId: string) => Promise<FriendInviteRoomSummary | null>;
   viewerUserId: () => Promise<string | null>;
+  // The account's public rating for this game at this pace, or null.
+  creatorRating: (
+    userId: string,
+    gameSpecId: string,
+    timeControl: { initialMs: number; incrementMs: number } | null,
+  ) => Promise<FriendInviteRating | null>;
 };
 
 export async function friendInvitePreviewResult(
@@ -88,6 +113,18 @@ export async function friendInvitePreviewResult(
   if (!room) return noInvite;
   const preview = friendInvitePreviewFor(room, await deps.viewerUserId());
   if (!preview) return noInvite;
+  let rating: FriendInviteRating | null = null;
+  if (preview.creatorAccountId) {
+    try {
+      rating = await deps.creatorRating(
+        preview.creatorAccountId,
+        preview.gameSpecId,
+        preview.timeControl,
+      );
+    } catch (err) {
+      logger.warn({ err, roomId }, 'friend invite: rating unavailable');
+    }
+  }
   // Spelled out so nothing else on the summary reaches the wire.
   return {
     status: 200,
@@ -100,7 +137,12 @@ export async function friendInvitePreviewResult(
               incrementMs: preview.timeControl.incrementMs,
             }
           : null,
+        rated: preview.rated,
         creatorName: preview.creatorName,
+        creatorRating: rating
+          ? { rating: Math.round(rating.rating), provisional: rating.provisional }
+          : null,
+        creatorColor: preview.creatorColor,
       },
     },
   };
@@ -128,12 +170,19 @@ export function tenantSeatSummaries(
   const taken = Object.keys(seats ?? {})
     .filter((color) => Boolean(seats?.[color]))
     .map((color) => ({
+      color,
       filled: true,
       userId: tokens?.[color]?.userId,
       userHandle: tokens?.[color]?.userHandle,
       userDisplayName: tokens?.[color]?.userDisplayName,
     }));
-  const open = { filled: false, userId: null, userHandle: null, userDisplayName: null };
+  const open = {
+    color: null,
+    filled: false,
+    userId: null,
+    userHandle: null,
+    userDisplayName: null,
+  };
   return taken.length >= 2 ? taken : [...taken, ...Array(2 - taken.length).fill(open)];
 }
 
@@ -170,6 +219,7 @@ function defaultFriendInviteDeps(ctx: HttpApiContext, request: IncomingMessage):
             daysPerMove: projection.timeControl?.daysPerMove,
             timeControl: liveTimeControl(projection.timeControl),
             statusType: projection.state.status.type,
+            rated: projection.rated === true,
             seats: tenantSeatSummaries(
               projection.seats,
               room.seatTokens as Partial<Record<string, SeatTokenNames | undefined>> | undefined,
@@ -190,10 +240,12 @@ function defaultFriendInviteDeps(ctx: HttpApiContext, request: IncomingMessage):
         daysPerMove: room.projection.timeControl?.daysPerMove,
         timeControl: liveTimeControl(room.projection.timeControl),
         statusType: room.projection.state.status.type,
+        rated: room.rated === true,
         seats: (['white', 'black'] as const).map((color) => {
           const token = room.seatTokens[color];
           const live = token && !token.revokedAt ? token : null;
           return {
+            color,
             filled: Boolean(seats[color]),
             userId: live?.userId,
             userHandle: live?.userHandle,
@@ -201,6 +253,13 @@ function defaultFriendInviteDeps(ctx: HttpApiContext, request: IncomingMessage):
           };
         }),
       };
+    },
+    creatorRating: async (userId, gameSpecId, timeControl) => {
+      if (!timeControl) return null;
+      const bucket = bucketForGame({ variant: gameSpecId, ...timeControl });
+      if (!bucket || !isPublicRatingPool(bucket.variant)) return null;
+      const found = await getPublicPoolRating(userId, bucket.variant, bucket.timeClass);
+      return found ? { rating: found.eloRating, provisional: found.provisional } : null;
     },
     viewerUserId: async () => {
       try {

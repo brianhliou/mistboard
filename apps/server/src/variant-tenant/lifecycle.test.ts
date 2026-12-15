@@ -408,7 +408,8 @@ test('a seated friend-link room where nobody moves is aborted silently, never fo
       broadcastEventAppended: () => {},
       now: () => 0,
     });
-    assert.equal(FRIEND_FIRST_MOVE_SILENT_WINDOW_MS, 15 * 60_000);
+    assert.equal(FRIEND_FIRST_MOVE_SILENT_WINDOW_MS, 5 * 60_000);
+    assert.equal(JOIN_WINDOW_MS, 15 * 60_000, 'an unjoined link keeps its own 15 minutes');
     t.mock.timers.tick(FRIEND_FIRST_MOVE_SILENT_WINDOW_MS - 1_000);
     assert.equal(appended.length, 0);
     t.mock.timers.tick(1_100);

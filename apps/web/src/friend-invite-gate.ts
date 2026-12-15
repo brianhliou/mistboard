@@ -1,10 +1,16 @@
 import './friend-invite-gate.css';
+import type { GameSpecId } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import { compactPaceLabel, findTimeControl } from '@mistboard/game/time-controls';
-import { variantDisplayLabel } from './game-display.js';
+import { isFlipSeatVariant } from './flip-seat-ink.js';
+import { firstMoverColorName, secondMoverColorName, variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { seatTokenForRoom } from './live-state.js';
 import { takeInAppRoomEntry } from './room-entry.js';
 import { buildRoomInviteBoard } from './room-invite-preview.js';
+import { renderVariantMarker } from './variant-markers.js';
+import { seatsNamePlayers } from './variant-seat-label.js';
+import { variantMiniIdForGameSpec } from './variants.js';
 
 // The Join step on a live friend link (#1436). Dialing a room's socket claims an
 // open seat, so a friend who only opened the link to look was already seated,
@@ -18,11 +24,20 @@ import { buildRoomInviteBoard } from './room-invite-preview.js';
 // before. The request is skipped where the answer is already known: a browser
 // holding the room's seat token, and a room this tab just opened by its own
 // action (room-entry.ts). Shared by the Fog Chess shell and the tenant rooms.
+//
+// The panel covers the page with the site background rather than dimming it:
+// nothing has dialed yet, so the room behind is an empty frame, and the panel
+// carries the start board itself. Under it: the variant marker, the creator's
+// rating when their profile shows one, Casual or Rated, and the side the friend
+// will play when the seat fixes it; "Not now" goes home without taking the seat.
 
 export type FriendInvite = {
   gameSpecId: string;
   timeControl: { initialMs: number; incrementMs: number } | null;
+  rated: boolean;
   creatorName: string | null;
+  creatorRating: { rating: number; provisional: boolean } | null;
+  creatorColor: string | null;
 };
 
 export function parseFriendInvite(value: unknown): FriendInvite | null {
@@ -38,12 +53,69 @@ export function parseFriendInvite(value: unknown): FriendInvite | null {
     };
   }
   const name = typeof body.creatorName === 'string' ? body.creatorName.trim() : '';
-  return { gameSpecId: body.gameSpecId, timeControl, creatorName: name === '' ? null : name };
+  const creatorName = name === '' ? null : name;
+  const r = body.creatorRating as Record<string, unknown> | null | undefined;
+  // A rating belongs to a named account; a guest never shows one.
+  const creatorRating =
+    creatorName && r && typeof r === 'object' && Number.isFinite(r.rating)
+      ? { rating: Math.round(r.rating as number), provisional: r.provisional === true }
+      : null;
+  const color = typeof body.creatorColor === 'string' ? body.creatorColor : '';
+  return {
+    gameSpecId: body.gameSpecId,
+    timeControl,
+    rated: body.rated === true,
+    creatorName,
+    creatorRating,
+    creatorColor: color === '' ? null : color,
+  };
+}
+
+// A two-seat variant's seat ids in move order, as the server names them.
+function seatPair(gameSpecId: string): readonly [string, string] {
+  const family = maybeGameSpecForId(gameSpecId)?.family;
+  if (family === 'go' || family === 'gomoku') return ['black', 'white'];
+  if (family === 'mahjong') return ['east', 'west'];
+  if (family === 'chinese-checkers') return ['red', 'blue'];
+  if (gameSpecId === 'chess' || gameSpecId === 'dark-chess') return ['white', 'black'];
+  return ['red', 'black'];
+}
+
+/**
+ * The side the friend will play, named as the room names it ("Black"), or null
+ * when the seat does not fix one: a flip variant binds ink on the first flip,
+ * Xiangqi Mahjong's seats only alternate the deal, and an unknown seat names
+ * nothing.
+ */
+export function friendInviteJoinerSide(invite: FriendInvite): string | null {
+  const id = invite.gameSpecId;
+  if (!invite.creatorColor || !maybeGameSpecForId(id)) return null;
+  if (isFlipSeatVariant(id) || seatsNamePlayers(id)) return null;
+  const [first, second] = seatPair(id);
+  if (invite.creatorColor === first) return secondMoverColorName(id);
+  if (invite.creatorColor === second) return firstMoverColorName(id);
+  return null;
+}
+
+/** "Alice (1650)", "Alice (1500?)" while provisional, or the bare name. */
+function creatorLabel(invite: FriendInvite): string {
+  const name = invite.creatorName ?? t('live.friendInviteGuest');
+  const r = invite.creatorRating;
+  if (!invite.creatorName || !r) return name;
+  return `${name} (${r.rating}${r.provisional ? '?' : ''})`;
+}
+
+/** "Casual · You play Black": the line under the heading. */
+export function friendInviteFacts(invite: FriendInvite): string {
+  const parts = [invite.rated ? t('live.modeRated') : t('live.modeCasual')];
+  const side = friendInviteJoinerSide(invite);
+  if (side) parts.push(t('live.friendInviteYouPlay', { side }));
+  return parts.join(' \u00b7 ');
 }
 
 /** "Alice invited you to Xiangqi, 3 + 2"; "A guest invited you to ..." for a guest. */
 export function friendInviteHeading(invite: FriendInvite): string {
-  const name = invite.creatorName ?? t('live.friendInviteGuest');
+  const name = creatorLabel(invite);
   const variant = variantDisplayLabel(invite.gameSpecId);
   const tc = invite.timeControl;
   if (!tc) return t('live.friendInvitedYouUntimed', { name, variant });
@@ -65,7 +137,7 @@ async function fetchFriendInvite(roomId: string): Promise<FriendInvite | null> {
   }
 }
 
-function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
+export function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
   const overlay = document.createElement('div');
   overlay.className = 'friend-invite-overlay';
   overlay.setAttribute('data-friend-invite', '');
@@ -78,6 +150,18 @@ function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
   heading.id = 'friend-invite-heading';
   heading.textContent = friendInviteHeading(invite);
   panel.setAttribute('aria-labelledby', heading.id);
+  const miniId = variantMiniIdForGameSpec(invite.gameSpecId as GameSpecId);
+  if (miniId) {
+    const marker = document.createElement('span');
+    marker.className = 'friend-invite-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.innerHTML = renderVariantMarker(miniId, { size: 48, label: '' });
+    panel.append(marker);
+  }
+  const facts = document.createElement('p');
+  facts.className = 'friend-invite-facts';
+  facts.setAttribute('data-friend-invite-facts', '');
+  facts.textContent = friendInviteFacts(invite);
   const join = document.createElement('button');
   join.type = 'button';
   join.className = 'friend-invite-join';
@@ -87,7 +171,14 @@ function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
     overlay.remove();
     onJoin();
   });
-  panel.append(heading, buildRoomInviteBoard(invite.gameSpecId), join);
+  // A plain link: leaving dials nothing, so the seat stays open for the friend
+  // the creator meant it for.
+  const notNow = document.createElement('a');
+  notNow.className = 'friend-invite-not-now';
+  notNow.setAttribute('data-friend-invite-not-now', '');
+  notNow.href = '/';
+  notNow.textContent = t('live.friendInviteNotNow');
+  panel.append(heading, facts, buildRoomInviteBoard(invite.gameSpecId), join, notNow);
   overlay.append(panel);
   document.body.append(overlay);
   join.focus();

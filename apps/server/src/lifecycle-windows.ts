@@ -37,12 +37,15 @@ export const LOBBY_NO_SHOW_ABORT_MS = 30_000;
 
 // The first-move window in a friend-link room (#1436): two friends who just
 // sat down are not a no-show, and a 30 second countdown read as the game
-// ending under them. Both first moves get this long window instead, and it is
+// ending under them. Both first moves get this longer window instead, and it is
 // silent: the room carries no visible abortDeadline, so neither player sees an
-// "aborting in" line. Running out still aborts (`pregame-timeout`), never a
-// loss, so a seated friend game where nobody ever moves is still cleaned up.
+// "aborting in" line. Five minutes, the same as a bot game's first move
+// (PVE_ABORT_WINDOW_MS): long enough for two friends to settle in, short enough
+// that a seated game nobody plays does not hold both players for a quarter
+// hour. It is its own value, not JOIN_WINDOW_MS, which still gives an unjoined
+// link 15 minutes. Running out still aborts (`pregame-timeout`), never a loss.
 // Only while the game clock is not running, like PVE_ABORT_WINDOW_MS.
-export const FRIEND_FIRST_MOVE_SILENT_WINDOW_MS = JOIN_WINDOW_MS;
+export const FRIEND_FIRST_MOVE_SILENT_WINDOW_MS = 5 * 60_000;
 
 /** Does this first-move phase of a room get the silent friend-link window? */
 export function friendLinkSilentFirstMove(

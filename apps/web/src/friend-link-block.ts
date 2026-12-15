@@ -1,12 +1,15 @@
 import './friend-link-block.css';
 import { t } from './i18n/catalog.js';
+import { pageNotificationsSupported } from './live-tab-alerts.js';
 import { tagShareUrl } from './share-link-tags.js';
 
 // The creator's waiting state in a live friend room (#1436), on phone and
 // desktop, in the tenant rooms and the Fog Chess shell: one instruction line,
 // the link itself as text (selectable, so a browser with no clipboard still
 // gets it), Copy link, and Share only where the browser has a share sheet
-// (as on the challenge card, challenge-accept.ts).
+// (as on the challenge card, challenge-accept.ts). Under them, "Notify me when
+// they join" while the browser has not been asked yet: pressing it is the only
+// thing that asks for notification permission (live-tab-alerts.ts sends them).
 
 export function friendInviteLink(href: string = window.location.href): string {
   return tagShareUrl(href, 'invite');
@@ -21,6 +24,38 @@ function copyText(url: string, done: (copied: boolean) => void): Promise<void> {
     () => done(true),
     () => done(false),
   );
+}
+
+/**
+ * The notification-permission button, or null when there is nothing to ask:
+ * no page notifications here, or permission already granted (notifications
+ * just come) or denied (asking again does nothing).
+ */
+export function buildFriendNotifyButton(win: Window = window): HTMLButtonElement | null {
+  if (!pageNotificationsSupported(win)) return null;
+  const api = (win as Window & { Notification: typeof Notification }).Notification;
+  if (api.permission !== 'default') return null;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'friend-link-notify';
+  button.setAttribute('data-friend-link-notify', '');
+  button.textContent = t('live.friendNotifyButton');
+  button.addEventListener('click', () => {
+    button.disabled = true;
+    const done = () => {
+      // Granted, denied or dismissed: the question has been asked.
+      if (api.permission !== 'default') button.hidden = true;
+      else button.disabled = false;
+    };
+    try {
+      // Older Safari takes a callback and returns undefined.
+      const asked = api.requestPermission(done) as Promise<NotificationPermission> | undefined;
+      void asked?.then(done, done);
+    } catch {
+      done();
+    }
+  });
+  return button;
 }
 
 /**
@@ -87,5 +122,7 @@ export function buildFriendLinkBlock(
 
   if (options.instruction !== false) block.append(instruction);
   block.append(link, buttons);
+  const notify = buildFriendNotifyButton();
+  if (notify) block.append(notify);
   return block;
 }

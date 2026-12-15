@@ -1,6 +1,7 @@
-/* The Join step on a live friend link (#1436): a panel over the room page
-   naming who invited the visitor, the game and the pace, with the start board
-   and a Join button. The room dials its socket only once Join is pressed. */
+/* The Join step on a live friend link (#1436): a panel naming who invited the
+   visitor, the game and the pace, with the start board and a Join button. The
+   room dials its socket only once Join is pressed, so the room behind is an
+   empty frame: the cover is the site background, opaque, not a dim over it. */
 .friend-invite-overlay {
   position: fixed;
   inset: 0;
@@ -9,7 +10,9 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(0 0 0 / 45%);
+  overflow-y: auto;
+  background-color: var(--site-bg, #fff);
+  background-image: var(--site-page-gradient, none);
 }
 
 /* Nothing dials until Join, so the board's "Connecting" cover is not true yet;
@@ -25,12 +28,20 @@ body:has(.friend-invite-overlay) .board-status {
   align-items: center;
   gap: 12px;
   width: min(360px, 100%);
-  padding: 20px;
-  border-radius: 10px;
-  background: var(--site-bg, #fff);
+  margin: auto;
+  padding: 24px 20px 16px;
+  border: 1px solid var(--site-border-soft, rgb(0 0 0 / 10%));
+  border-radius: var(--site-radius, 10px);
+  background: var(--site-panel, var(--site-bg, #fff));
   color: var(--site-text, inherit);
-  box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
   text-align: center;
+}
+
+.friend-invite-marker {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
 }
 
 .friend-invite-heading {
@@ -40,8 +51,14 @@ body:has(.friend-invite-overlay) .board-status {
   text-wrap: balance;
 }
 
+.friend-invite-facts {
+  margin: -4px 0 0;
+  color: var(--site-muted, inherit);
+  font-size: 14px;
+}
+
 .friend-invite-join {
-  min-width: 140px;
+  min-width: 160px;
   min-height: 44px;
   padding: 10px 24px;
   border: 1px solid var(--site-accent);
@@ -52,6 +69,9 @@ body:has(.friend-invite-overlay) .board-status {
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    opacity 100ms ease,
+    transform 100ms ease;
 }
 
 .friend-invite-join:hover,
@@ -59,7 +79,38 @@ body:has(.friend-invite-overlay) .board-status {
   background: var(--site-accent-strong, var(--site-accent));
 }
 
+.friend-invite-join:active {
+  opacity: 0.8;
+  transform: scale(0.98);
+}
+
 .friend-invite-join:focus-visible {
   outline: 3px solid var(--site-focus);
   outline-offset: 2px;
+}
+
+/* Quiet: a text link, but still a 44px target. */
+.friend-invite-not-now {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--site-muted, inherit);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.friend-invite-not-now:hover {
+  color: var(--site-text, inherit);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-invite-join {
+    transition: opacity 100ms ease;
+  }
+
+  .friend-invite-join:active {
+    transform: none;
+  }
 }

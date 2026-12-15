@@ -4,10 +4,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   awaitFriendInviteJoin,
+  friendInviteFacts,
   friendInviteHeading,
+  friendInviteJoinerSide,
   parseFriendInvite,
 } from './friend-invite-gate.js';
-import { buildFriendLinkBlock } from './friend-link-block.js';
+import { buildFriendLinkBlock, buildFriendNotifyButton } from './friend-link-block.js';
 import { noteInAppRoomEntry } from './room-entry.js';
 
 vi.mock('./start-position-board.js', () => ({
@@ -19,8 +21,26 @@ const ROOM_PATH = `/xiangqi/room/${ROOM}`;
 const invite = {
   gameSpecId: 'xiangqi',
   timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+  rated: false,
   creatorName: 'Alice',
+  creatorRating: null,
+  creatorColor: 'red',
 };
+
+// A stand-in for the browser's Notification, installed on window for one test.
+function installNotification(permission: NotificationPermission, answer?: NotificationPermission) {
+  const requestPermission = vi.fn(async () => {
+    if (answer) fake.permission = answer;
+    return fake.permission;
+  });
+  const fake = { permission, requestPermission };
+  Object.defineProperty(window, 'Notification', { configurable: true, value: fake });
+  return fake;
+}
+
+function removeNotification() {
+  Reflect.deleteProperty(window, 'Notification');
+}
 
 function mockFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
@@ -61,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  removeNotification();
 });
 
 describe('awaitFriendInviteJoin', () => {
@@ -131,10 +152,79 @@ describe('friendInviteHeading', () => {
     const parsed = parseFriendInvite({ ...invite, creatorName: null, timeControl: null });
     expect(parsed && friendInviteHeading(parsed)).toBe('A guest invited you to Xiangqi');
   });
+
+  it('gives a rated inviter their rating, with a ? while provisional', () => {
+    const settled = parseFriendInvite({
+      ...invite,
+      creatorRating: { rating: 1650, provisional: false },
+    });
+    expect(settled && friendInviteHeading(settled)).toBe(
+      'Alice (1650) invited you to Xiangqi, 3\u00a0+\u00a02',
+    );
+    const provisional = parseFriendInvite({
+      ...invite,
+      creatorRating: { rating: 1500, provisional: true },
+    });
+    expect(provisional && friendInviteHeading(provisional)).toContain('Alice (1500?)');
+  });
+
+  it('shows no rating for a guest, even if one were sent', () => {
+    const parsed = parseFriendInvite({
+      ...invite,
+      creatorName: null,
+      creatorRating: { rating: 1650, provisional: false },
+    });
+    expect(parsed?.creatorRating).toBeNull();
+    expect(parsed && friendInviteHeading(parsed)).not.toMatch(/\d{4}/);
+  });
+});
+
+describe('friendInviteFacts', () => {
+  it('says Casual or Rated and the side the joiner plays when the seat is fixed', () => {
+    const casual = parseFriendInvite(invite);
+    expect(casual && friendInviteFacts(casual)).toBe('Casual \u00b7 You play Black');
+    const rated = parseFriendInvite({ ...invite, rated: true, creatorColor: 'black' });
+    expect(rated && friendInviteFacts(rated)).toBe('Rated \u00b7 You play Red');
+    const chess = parseFriendInvite({ ...invite, gameSpecId: 'dark-chess', creatorColor: 'white' });
+    expect(chess && friendInviteJoinerSide(chess)).toBe('Black');
+  });
+
+  it('leaves the side out when it is unknown or decided in play', () => {
+    const unknown = parseFriendInvite({ ...invite, creatorColor: null });
+    expect(unknown && friendInviteFacts(unknown)).toBe('Casual');
+    // Banqi binds colours on the first flip.
+    const banqi = parseFriendInvite({ ...invite, gameSpecId: 'banqi', creatorColor: 'red' });
+    expect(banqi && friendInviteJoinerSide(banqi)).toBeNull();
+    const nonsense = parseFriendInvite({ ...invite, creatorColor: 'green' });
+    expect(nonsense && friendInviteJoinerSide(nonsense)).toBeNull();
+  });
+});
+
+describe('the Join panel', () => {
+  it('shows marker, facts, Join and a Not now link home that takes no seat', async () => {
+    mockFetch(200, {
+      invite: { ...invite, rated: true, creatorRating: { rating: 1712, provisional: false } },
+    });
+    const gate = awaitFriendInviteJoin(ROOM);
+    expect(await settled(gate)).toBe(false);
+    const panel = document.querySelector('[data-friend-invite]');
+    expect(panel?.querySelector('.friend-invite-marker')).not.toBeNull();
+    expect(panel?.textContent).toContain('Alice (1712) invited you');
+    expect(panel?.querySelector('[data-friend-invite-facts]')?.textContent).toBe(
+      'Rated \u00b7 You play Black',
+    );
+    const notNow = panel?.querySelector<HTMLAnchorElement>('[data-friend-invite-not-now]');
+    expect(notNow?.textContent).toBe('Not now');
+    expect(notNow?.getAttribute('href')).toBe('/');
+    // Following it leaves the page; the gate never resolves, so no socket dials.
+    expect(await settled(gate)).toBe(false);
+    expect(panel?.textContent).not.toMatch(/\u2014/);
+  });
 });
 
 describe('buildFriendLinkBlock', () => {
   it('shows the instruction, the link and Copy link, and Share only with a share sheet', () => {
+    removeNotification();
     const url = 'https://mistboard.com/room/xq_1?utm_source=share';
     const plain = buildFriendLinkBlock(url);
     expect(plain.textContent).toContain(
@@ -154,5 +244,52 @@ describe('buildFriendLinkBlock', () => {
       'Copy link',
       'Share',
     ]);
+  });
+});
+
+describe('Notify me when they join', () => {
+  it('is offered only while the browser has not been asked', () => {
+    removeNotification();
+    expect(buildFriendNotifyButton()).toBeNull();
+    installNotification('granted');
+    expect(buildFriendNotifyButton()).toBeNull();
+    installNotification('denied');
+    expect(buildFriendNotifyButton()).toBeNull();
+    installNotification('default');
+    const block = buildFriendLinkBlock('https://mistboard.com/room/xq_1');
+    expect(block.querySelector('[data-friend-link-notify]')?.textContent).toBe(
+      'Notify me when they join',
+    );
+  });
+
+  it('is not offered on Android, where a page notification needs a service worker', () => {
+    installNotification('default');
+    const ua = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Linux; Android 14)');
+    expect(buildFriendNotifyButton()).toBeNull();
+    ua.mockRestore();
+  });
+
+  it('asks for permission on the press and never before, then goes away', async () => {
+    const fake = installNotification('default', 'granted');
+    const block = buildFriendLinkBlock('https://mistboard.com/room/xq_1');
+    document.body.append(block);
+    expect(fake.requestPermission).not.toHaveBeenCalled();
+    const button = block.querySelector<HTMLButtonElement>('[data-friend-link-notify]');
+    button?.click();
+    expect(fake.requestPermission).toHaveBeenCalledTimes(1);
+    await settled(Promise.resolve());
+    expect(button?.hidden).toBe(true);
+  });
+
+  it('stays for another try when the prompt is dismissed', async () => {
+    const fake = installNotification('default');
+    const button = buildFriendNotifyButton();
+    button?.click();
+    await settled(Promise.resolve());
+    expect(fake.requestPermission).toHaveBeenCalledTimes(1);
+    expect(button?.hidden).toBe(false);
+    expect(button?.disabled).toBe(false);
   });
 });

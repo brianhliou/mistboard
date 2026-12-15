@@ -48,6 +48,7 @@ import {
 } from '../live-lifecycle-effects.js';
 import { initLiveSound, resetLiveSoundState } from '../live-sound.js';
 import { clearSeatTokenForRoom, type LiveRefs } from '../live-state.js';
+import { roomTabAlerts } from '../live-tab-alerts.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { announceLiveRoomSeat } from '../review/spectator-chat.js';
 import { roomIdFromPath } from '../room-url.js';
@@ -1063,6 +1064,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     // pulse, so a new variant on this client sounds its start with no wiring.
     maybePlayGameStartSound(lifecycleEffect, view?.id);
     trackGameLifecycle(view);
+    updateTabAlerts(view);
     // Drain the animation channel on EVERY render (even disabled/hook-less
     // paths) so nothing stale carries into a later, unrelated render.
     const pendingAnimation = consumePendingAnimation(lastDisplayedView);
@@ -1203,6 +1205,27 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
             : null,
       ownMoveCount,
       moveNumber: view.moveNumber,
+    });
+  }
+
+  // A hidden tab's title and notifications (#1436), from the live view (never
+  // a replay scrub): a live two-player game only, not correspondence or PvE.
+  function updateTabAlerts(view: V | null): void {
+    if (!view || !state.room) return;
+    const seat = state.seat;
+    const roomMode = config.chrome?.roomMode?.() ?? 'pvp';
+    const seated =
+      tenant.isColor(seat) && roomMode === 'pvp' && state.timeControl?.daysPerMove === undefined;
+    roomTabAlerts().update({
+      roomId: state.room,
+      gameSpecId: config.gameSpecId,
+      friendLink: state.pairing === 'friend-link',
+      seated,
+      opponentPresent: Object.entries(state.connectedSeats).some(
+        ([color, connected]) => color !== seat && connected === true,
+      ),
+      myTurn: view.status.type === 'playing' && view.status.turn === seat,
+      finished: view.status.type !== 'playing',
     });
   }
 
