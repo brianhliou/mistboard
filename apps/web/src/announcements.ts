@@ -47,6 +47,16 @@ export type Announcement = {
 };
 
 const baseAnnouncements: Announcement[] = [
+  // Game of the Week #2: date and study id are placeholders until the study is
+  // created on prod and the English is signed off (then zh goes in announcement-i18n.ts).
+  {
+    date: '2099-01-01',
+    kind: 'update',
+    headline: 'Game of the Week #2: Wang Tianyi vs Zheng Weitong.',
+    body: "From the playoff that decided the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.",
+    href: '/study/GOTW2-STUDY-ID',
+    cta: 'Open the study',
+  },
   {
     date: '2026-12-16',
     kind: 'article',
