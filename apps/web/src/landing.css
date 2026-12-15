@@ -3386,25 +3386,28 @@
     white-space: nowrap;
   }
 
-  /* The day's puzzle: the board 170px wide at the xiangqi board's own
-     552:612 shape (no coordinate gutter), inert, beside its caption. The box
-     is the board plus 6px padding, about 200px tall. */
+  /* The day's puzzle: the board up to 190px wide (half a 360px screen) at the
+     xiangqi board's own 552:612 shape (no coordinate gutter), inert, beside
+     the task, the side to move, the source year, Solve and More puzzles. The
+     box is the board plus 6px padding, about 225px tall. Solve is the box's
+     link; its ::after covers the box, and More puzzles sits above that. */
   .landing-demo .landing-phone-puzzle {
+    --phone-puzzle-board-w: min(190px, 50vw);
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
     padding: 6px;
     border: 1px solid var(--site-border-soft);
     border-radius: 12px;
     background: var(--site-panel);
     color: var(--site-text);
-    text-decoration: none;
   }
 
   .landing-demo .landing-phone-puzzle-board {
     flex: none;
-    width: 170px;
-    height: calc(170px * 612 / 552);
+    width: var(--phone-puzzle-board-w);
+    height: calc(var(--phone-puzzle-board-w) * 612 / 552);
     overflow: hidden;
     border-radius: var(--board-corner-radius);
     pointer-events: none;
@@ -3412,7 +3415,7 @@
 
   .landing-demo .landing-phone-puzzle-board svg {
     display: block;
-    width: 170px;
+    width: 100%;
     height: 100%;
   }
 
@@ -3420,14 +3423,21 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
   }
 
   .landing-demo .landing-phone-puzzle-title {
+    margin-bottom: 2px;
     font-size: 17px;
     font-weight: 700;
     line-height: 1.2;
+  }
+
+  .landing-demo .landing-phone-puzzle-goal {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
   }
 
   .landing-demo .landing-phone-puzzle-turn {
@@ -3436,8 +3446,14 @@
     line-height: 1.3;
   }
 
+  .landing-demo .landing-phone-puzzle-source {
+    color: var(--site-muted);
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
   .landing-demo .landing-phone-puzzle-solve {
-    margin-top: 6px;
+    margin-top: 8px;
     padding: 9px 20px;
     border-radius: 10px;
     background: var(--site-accent);
@@ -3445,11 +3461,31 @@
     font-size: 16px;
     font-weight: 700;
     line-height: 1.2;
+    text-decoration: none;
   }
 
-  .landing-demo .landing-phone-puzzle:focus-visible {
+  .landing-demo .landing-phone-puzzle-solve::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+  }
+
+  .landing-demo .landing-phone-puzzle-solve:focus-visible {
+    outline: none;
+  }
+
+  .landing-demo .landing-phone-puzzle-solve:focus-visible::after {
     outline: 2px solid var(--site-accent);
     outline-offset: 2px;
+  }
+
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more {
+    position: relative;
+    z-index: 1;
+    margin-top: 2px;
+    padding: 4px 0;
+    font-size: 14px;
   }
 
   /* Solved today: one line in place of the box. */
@@ -3473,25 +3509,43 @@
     text-decoration: none;
   }
 
-  /* Forum: three threads, one line each (title, replies, age). */
+  /* Forum: three threads, each the title on up to two lines, one muted line
+     of the latest post, then category, replies and age. */
   .landing-demo .site-box-row.landing-phone-forum-topic {
-    align-items: baseline;
-    padding: 9px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 10px 14px;
     font-size: 14px;
   }
 
   .landing-demo .landing-phone-forum-title {
-    flex: 1 1 auto;
-    min-width: 0;
+    display: -webkit-box;
     overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .landing-demo .landing-phone-forum-excerpt,
+  .landing-demo .landing-phone-forum-meta {
+    overflow: hidden;
+    color: var(--site-muted);
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .landing-demo .landing-phone-forum-replies,
-  .landing-demo .landing-phone-forum-age {
-    flex: none;
-    color: var(--site-muted);
+  .landing-demo .landing-phone-forum-excerpt {
+    font-size: 13px;
+  }
+
+  .landing-demo .landing-phone-forum-meta {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }

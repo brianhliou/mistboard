@@ -95,6 +95,7 @@ export const ZH_HANT_SHELL = {
   'home.phonePuzzleSolve': '解題',
   'home.phonePuzzleSolved': '今日已解',
   'home.phonePuzzleMore': '更多題目',
+  'home.phoneForumPostBy': '{name}：{text}',
   'home.supportTitle': 'Mistboard 贊助會員',
   'home.supportSubtitle': '成為贊助者',
   'home.storeTitle': '商店',

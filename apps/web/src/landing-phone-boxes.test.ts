@@ -1,6 +1,7 @@
 import { XIANGQI_PUZZLES } from '@mistboard/game';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeDailyPuzzle } from './home-puzzle-widget.js';
+import { localizedHref } from './i18n/locale.js';
 import { loadLandingContent } from './landing.js';
 import type { ForumTopicSummary } from './landing-forum-preview.js';
 import {
@@ -122,14 +123,60 @@ describe('phone puzzle box', () => {
 
   it('shows the board, the side to move and Solve, linking the puzzle, and books nothing', () => {
     const box = buildLandingPhonePuzzle(daily(), 'en');
-    expect(box.tagName).toBe('A');
-    expect(box.getAttribute('href')).toBe(`/puzzles/${encodeURIComponent(puzzle.id)}`);
     expect(box.querySelector('.landing-phone-puzzle-board svg')).not.toBeNull();
     expect(box.querySelector('.landing-phone-puzzle-title')?.textContent).toBe("Today's puzzle");
     const turn = daily().puzzle.sideToMove === 'black' ? 'Black' : 'Red';
     expect(box.querySelector('.landing-phone-puzzle-turn')?.textContent).toBe(`${turn} to move`);
-    expect(box.querySelector('.landing-phone-puzzle-solve')?.textContent).toBe('Solve');
+    const solve = box.querySelector<HTMLAnchorElement>('a.landing-phone-puzzle-solve');
+    expect(solve?.textContent).toBe('Solve');
+    expect(solve?.getAttribute('href')).toBe(`/puzzles/${encodeURIComponent(puzzle.id)}`);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('fills the right half with the task, the source year and More puzzles', () => {
+    const mate = daily();
+    mate.puzzle.goal = { type: 'checkmate', winner: 'black' };
+    mate.puzzle.solutionPlyCount = 7;
+    mate.puzzle.sourceGame = { playedOn: '1996-10-28' };
+    // A field the API sends that stays off the box: the page hides it until solved.
+    Object.assign(mate.puzzle, { rating: 2052 });
+    const box = buildLandingPhonePuzzle(mate, 'en');
+    expect(box.querySelector('.landing-phone-puzzle-goal')?.textContent).toBe('Mate in 4');
+    expect(box.querySelector('.landing-phone-puzzle-source')?.textContent).toBe('From a 1996 game');
+    expect(box.textContent).not.toContain('2052');
+    // Two separate links, never one inside the other.
+    const links = [...box.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      `/puzzles/${encodeURIComponent(puzzle.id)}`,
+      '/puzzles',
+    ]);
+    expect(links[1]?.textContent).toBe('More puzzles');
+    expect(links.some((a) => a.querySelector('a'))).toBe(false);
+    expect(box.textContent).not.toContain('—');
+
+    const zh = buildLandingPhonePuzzle(mate, 'zh-Hans');
+    expect(zh.querySelector('.landing-phone-puzzle-source')?.textContent).toContain('1996');
+    expect(zh.querySelector('.landing-phone-puzzle-more')?.getAttribute('href')).toBe(
+      localizedHref('/puzzles', 'zh-Hans'),
+    );
+  });
+
+  it("takes a credited game's year, and leaves out what the payload does not carry", () => {
+    const credited = daily();
+    credited.puzzle.credit = { year: 1987 };
+    expect(
+      buildLandingPhonePuzzle(credited, 'en').querySelector('.landing-phone-puzzle-source')
+        ?.textContent,
+    ).toBe('From a 1987 game');
+
+    const plain = daily();
+    plain.puzzle.goal = { type: 'winning-advantage', winner: 'red' };
+    delete plain.puzzle.sourceGame;
+    delete plain.puzzle.credit;
+    const box = buildLandingPhonePuzzle(plain, 'en');
+    expect(box.querySelector('.landing-phone-puzzle-goal')).toBeNull();
+    expect(box.querySelector('.landing-phone-puzzle-source')).toBeNull();
+    expect(box.querySelector('.landing-phone-puzzle-more')).not.toBeNull();
   });
 
   it('turns into one Solved today line once this browser has solved it', () => {
@@ -154,12 +201,17 @@ describe('phone forum box', () => {
     return {
       id,
       slug: `topic-${id}`,
-      title: `Topic ${id} with a long title that a phone row cuts with an ellipsis`,
-      category: { slug: 'general', name: 'General' },
+      title: `Topic ${id} with a long title that wraps to a second line on a phone`,
+      category: {
+        slug: 'general',
+        name: 'General',
+        i18n: { 'zh-Hans': { name: '综合讨论' } },
+      },
       latestPost: {
         post: { id: `p-${id}` },
-        author: { handle: 'someone' } as never,
+        author: { handle: 'ana', displayName: 'Ana' },
         createdAt: at,
+        excerpt: `The latest post in ${id}, cut by the server`,
       },
       postCount,
       pinned: false,
@@ -179,26 +231,59 @@ describe('phone forum box', () => {
     ).toBeNull();
   });
 
-  it('lists the three latest threads, newest first, with replies and age', () => {
+  it('lists the three latest threads, newest first, each with its latest post and meta', () => {
     const box = buildLandingPhoneForum(
       [topic('old', 50), topic('new', 1, 2), topic('mid', 20), topic('older', 90)],
       'en',
       now,
     );
     expect(box).not.toBeNull();
-    expect(box?.querySelector('.site-box-title, h2, h3')?.textContent).toContain('Forum');
+    expect(box?.querySelector('.site-box-title, h2, h3')?.textContent).toBe('Active forum topics');
     const rows = [
       ...(box?.querySelectorAll<HTMLAnchorElement>('.landing-phone-forum-topic') ?? []),
     ];
     expect(rows).toHaveLength(3);
     expect(rows.map((row) => row.querySelector('.landing-phone-forum-title')?.textContent)).toEqual(
       ['new', 'mid', 'old'].map(
-        (id) => `Topic ${id} with a long title that a phone row cuts with an ellipsis`,
+        (id) => `Topic ${id} with a long title that wraps to a second line on a phone`,
       ),
     );
-    expect(rows[0]?.querySelector('.landing-phone-forum-replies')?.textContent).toBe('1 reply');
+    // Title, then one line of the latest post naming its writer, then the meta.
+    expect([...rows[0]!.children].map((el) => el.className)).toEqual([
+      'landing-phone-forum-title hover-title',
+      'landing-phone-forum-excerpt',
+      'landing-phone-forum-meta',
+    ]);
+    expect(rows[0]?.querySelector('.landing-phone-forum-excerpt')?.textContent).toBe(
+      'Ana: The latest post in new, cut by the server',
+    );
+    const meta = rows[0]?.querySelector('.landing-phone-forum-meta')?.textContent ?? '';
+    expect(meta).toMatch(/^General · 1 reply · \S/);
+    expect(meta).not.toContain('—');
     expect(rows[1]?.querySelector('.landing-phone-forum-replies')?.textContent).toBe('2 replies');
     expect(rows[0]?.querySelector('.landing-phone-forum-age')?.textContent).not.toBe('');
     expect(rows[0]?.getAttribute('href')).toContain('/forum/t/new/');
+  });
+
+  it('uses the translated title and excerpt and the localized category', () => {
+    const translated = topic('zh', 2);
+    translated.translated = { title: '炮的开局', excerpt: '最新的帖子' };
+    const box = buildLandingPhoneForum([translated], 'zh-Hans', now);
+    const row = box?.querySelector('.landing-phone-forum-topic');
+    expect(row?.querySelector('.landing-phone-forum-title')?.textContent).toBe('炮的开局');
+    expect(row?.querySelector('.landing-phone-forum-excerpt')?.textContent).toBe('Ana：最新的帖子');
+    expect(row?.querySelector('.landing-phone-forum-category')?.textContent).toBe('综合讨论');
+  });
+
+  it('drops the post line when the thread has no excerpt, keeping title and meta', () => {
+    const bare = topic('bare', 3, 1);
+    bare.latestPost = { ...bare.latestPost!, excerpt: undefined, author: null };
+    const row = buildLandingPhoneForum([bare], 'en', now)?.querySelector(
+      '.landing-phone-forum-topic',
+    );
+    expect(row?.querySelector('.landing-phone-forum-excerpt')).toBeNull();
+    expect(row?.querySelector('.landing-phone-forum-meta')?.textContent).toMatch(
+      /^General · 0 replies · /,
+    );
   });
 });

@@ -95,6 +95,7 @@ export const ZH_HANS_SHELL = {
   'home.phonePuzzleSolve': '解题',
   'home.phonePuzzleSolved': '今日已解',
   'home.phonePuzzleMore': '更多题目',
+  'home.phoneForumPostBy': '{name}：{text}',
   'home.supportTitle': 'Mistboard 赞助会员',
   'home.supportSubtitle': '成为赞助者',
   'home.storeTitle': '商店',

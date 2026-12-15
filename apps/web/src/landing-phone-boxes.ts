@@ -5,11 +5,13 @@
 // - Play again: one row under Play a game, for a browser that has played the
 //   computer. Same game as the desktop panel's Play again row: the last bot,
 //   variant and pace (pve-memory.ts), started in one tap.
-// - The day's puzzle: the real board, drawn small and inert, beside the side to
-//   move and a Solve button; the whole box opens the puzzle the desktop widget
-//   opens. A browser that solved it today gets one line instead.
-// - The forum: the three latest threads, one line each, from the desktop box's
-//   own fetch. Left out when the newest is over a week old, or there is none.
+// - The day's puzzle: the real board, drawn small and inert, beside the task
+//   (Mate in N), the side to move, the year of the game it came from, Solve and
+//   More puzzles; the box opens the puzzle the desktop widget opens. A browser
+//   that solved it today gets one line instead.
+// - The forum: the three latest threads, from the desktop box's own fetch:
+//   the title on up to two lines, one line of the latest post, then category,
+//   replies and age. Left out when the newest is over a week old, or none.
 import type { TimeControlId } from '@mistboard/game';
 import { isPublicGameSpec } from '@mistboard/game/game-specs';
 import { TIME_CONTROLS } from '@mistboard/game/time-controls';
@@ -39,6 +41,7 @@ import {
 import { loadSolvedPuzzleIds } from './puzzles/storage.js';
 import { lastBotGame } from './pve-memory.js';
 import { buildSiteBox } from './site-box.js';
+import { localizedStudyName } from './study-i18n.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { threeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { jungleEngineOptions, jungleFlipEngineOptions } from './variant-tenant/registry.js';
@@ -134,8 +137,34 @@ export function phonePuzzleSolved(puzzleId: string): boolean {
 }
 
 /**
+ * The puzzle's task as the puzzle page states it before a move: "Mate in N"
+ * for a mate (the page's own solve prompt), nothing for a best-move puzzle.
+ * Its rating and themes stay off: the page hides both until it is solved.
+ */
+export function phonePuzzleGoal(puzzle: HomeDailyPuzzle['puzzle'], locale: Locale): string | null {
+  if (puzzle.goal?.type !== 'checkmate') return null;
+  return t('puzzle.mateIn', { count: Math.ceil(puzzle.solutionPlyCount / 2) }, locale);
+}
+
+/**
+ * "From a 1996 game" when the payload dates the game the position came from
+ * (a mined game's playedOn, or a credited game's year), else null. The puzzle
+ * page shows the same source before a move, unlinked; so does this line.
+ */
+export function phonePuzzleSource(
+  puzzle: HomeDailyPuzzle['puzzle'],
+  locale: Locale,
+): string | null {
+  const year = puzzle.credit?.year ?? Number(puzzle.sourceGame?.playedOn?.slice(0, 4));
+  if (!Number.isInteger(year) || year < 1000) return null;
+  return t('puzzle.fromGameYear', { year }, locale);
+}
+
+/**
  * The puzzle box. Reads only the daily payload and the browser's solved set:
- * opening the puzzle page is what books an attempt, never this box.
+ * opening the puzzle page is what books an attempt, never this box. Solve is
+ * the box's link and covers the whole box; More puzzles sits above it as its
+ * own link.
  */
 export function buildLandingPhonePuzzle(daily: HomeDailyPuzzle, locale: Locale): HTMLElement {
   const { puzzle } = daily;
@@ -153,10 +182,8 @@ export function buildLandingPhonePuzzle(daily: HomeDailyPuzzle, locale: Locale):
     return line;
   }
 
-  const link = document.createElement('a');
-  link.className = 'landing-phone-puzzle';
-  link.href = `/puzzles/${encodeURIComponent(puzzle.id)}`;
-  link.setAttribute('aria-label', t('homePuzzle.ariaLabel', { title: puzzle.title }, locale));
+  const box = document.createElement('div');
+  box.className = 'landing-phone-puzzle';
   const turn = puzzle.sideToMove ?? 'red';
 
   const board = document.createElement('div');
@@ -187,6 +214,14 @@ export function buildLandingPhonePuzzle(daily: HomeDailyPuzzle, locale: Locale):
   const title = document.createElement('span');
   title.className = 'landing-phone-puzzle-title';
   title.textContent = t('home.phonePuzzleTitle', {}, locale);
+  text.append(title);
+  const goal = phonePuzzleGoal(puzzle, locale);
+  if (goal) {
+    const goalLine = document.createElement('span');
+    goalLine.className = 'landing-phone-puzzle-goal';
+    goalLine.textContent = goal;
+    text.append(goalLine);
+  }
   const side = document.createElement('span');
   side.className = 'landing-phone-puzzle-turn';
   side.textContent = t(
@@ -194,14 +229,28 @@ export function buildLandingPhonePuzzle(daily: HomeDailyPuzzle, locale: Locale):
     { color: turn === 'black' ? t('setup.black', {}, locale) : t('setup.red', {}, locale) },
     locale,
   );
-  // Looks like a button; the whole box is the one link.
-  const solve = document.createElement('span');
+  text.append(side);
+  const sourceText = phonePuzzleSource(puzzle, locale);
+  if (sourceText) {
+    const source = document.createElement('span');
+    source.className = 'landing-phone-puzzle-source';
+    source.textContent = sourceText;
+    text.append(source);
+  }
+  // Solve looks like a button and is the box's link: its ::after covers the
+  // whole box (landing.css), so a tap anywhere but More puzzles opens it.
+  const solve = document.createElement('a');
   solve.className = 'landing-phone-puzzle-solve';
+  solve.href = `/puzzles/${encodeURIComponent(puzzle.id)}`;
   solve.textContent = t('home.phonePuzzleSolve', {}, locale);
-  text.append(title, side, solve);
+  const more = document.createElement('a');
+  more.className = 'landing-phone-puzzle-more';
+  more.href = localizedHref('/puzzles', locale);
+  more.textContent = t('home.phonePuzzleMore', {}, locale);
+  text.append(solve, more);
 
-  link.append(board, text);
-  return link;
+  box.append(board, text);
+  return box;
 }
 
 // ── Forum ──
@@ -236,29 +285,68 @@ export function buildLandingPhoneForum(
   const rows = phoneForumTopics(topics, now);
   if (rows.length === 0) return null;
   const { box, body } = buildSiteBox({
-    title: t('nav.forum', {}, locale),
+    title: t('homeForum.heading', {}, locale),
     href: '/forum',
     className: 'landing-phone-forum',
   });
-  for (const topic of rows) {
-    const row = document.createElement('a');
-    row.className = 'site-box-row landing-phone-forum-topic hover-row';
-    row.href = topicActivityHref(topic);
-    const title = document.createElement('span');
-    title.className = 'landing-phone-forum-title hover-title';
-    title.textContent = topic.translated?.title ?? topic.title;
-    const replies = Math.max(0, topic.postCount - 1);
-    const count = document.createElement('span');
-    count.className = 'landing-phone-forum-replies';
-    count.textContent =
+  for (const topic of rows) body.append(phoneForumRow(topic, locale));
+  return box;
+}
+
+function textSpan(className: string, text: string): HTMLSpanElement {
+  const el = document.createElement('span');
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+/**
+ * One thread: its title in bold, up to two lines; then one muted line of the
+ * latest post, led by who wrote it ("Ana: I think the cannon…"); then the
+ * category, reply count and age of the latest post.
+ */
+function phoneForumRow(topic: ForumTopicSummary, locale: Locale): HTMLElement {
+  const row = document.createElement('a');
+  row.className = 'site-box-row landing-phone-forum-topic hover-row';
+  row.href = topicActivityHref(topic);
+  row.append(
+    textSpan('landing-phone-forum-title hover-title', topic.translated?.title ?? topic.title),
+  );
+
+  const excerpt = (topic.translated?.excerpt ?? topic.latestPost?.excerpt)?.trim() ?? '';
+  if (excerpt) {
+    const name = topic.latestPost?.author?.displayName;
+    row.append(
+      textSpan(
+        'landing-phone-forum-excerpt',
+        name ? t('home.phoneForumPostBy', { name, text: excerpt }, locale) : excerpt,
+      ),
+    );
+  }
+
+  const replies = Math.max(0, topic.postCount - 1);
+  const meta = document.createElement('span');
+  meta.className = 'landing-phone-forum-meta';
+  const parts = [
+    textSpan(
+      'landing-phone-forum-category',
+      localizedStudyName(topic.category.name, topic.category.i18n, locale),
+    ),
+    textSpan(
+      'landing-phone-forum-replies',
       replies === 1
         ? t('homeForum.repliesOne', {}, locale)
-        : t('homeForum.replies', { count: replies }, locale);
-    const age = document.createElement('span');
-    age.className = 'landing-phone-forum-age';
-    age.textContent = formatTimeAgo(topic.latestPost?.createdAt ?? topic.lastPostAt);
-    row.append(title, count, age);
-    body.append(row);
-  }
-  return box;
+        : t('homeForum.replies', { count: replies }, locale),
+    ),
+    textSpan(
+      'landing-phone-forum-age',
+      formatTimeAgo(topic.latestPost?.createdAt ?? topic.lastPostAt),
+    ),
+  ];
+  parts.forEach((part, index) => {
+    if (index > 0) meta.append(' · ');
+    meta.append(part);
+  });
+  row.append(meta);
+  return row;
 }
