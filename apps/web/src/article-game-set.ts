@@ -44,6 +44,8 @@ export type StepGameSetRecord = {
   san?: string;
   /** Veteran soldiers: the crossed soldier art (horde). */
   veteran?: boolean;
+  /** The horde has a royal general (horde, the 2026-12 pilot). */
+  general?: boolean;
   /** A start placement, when the set's games start from different arrays. */
   start?: string;
   /** The no-capture clock the game was played under. */

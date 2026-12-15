@@ -296,6 +296,32 @@ test('progress clock and repetition draw the game', () => {
   assert.deepEqual(state.status, { type: 'finished', winner: null, reason: 'repetition' });
 });
 
+test('horde with a general: extinction counts soldiers only, and the general can be mated', () => {
+  const horde = createXiangqiRuleKernel({
+    royal: { red: true, black: true },
+    extinction: { red: 'loses', black: 'none' },
+    extinctionCounts: 'soldiers',
+  });
+  // Black takes the last soldier: red still has its general and an advisor, and loses.
+  const last = horde.parseFen('4k4/9/9/9/9/9/9/9/r8/P2AK4 b - - 0 1', 'l')!;
+  assert.deepEqual(horde.apply(last, { from: 'a2', to: 'a1' }).status, {
+    type: 'finished',
+    winner: 'black',
+    reason: 'extinction',
+  });
+  // Under the default count the same capture leaves a game in progress.
+  const all = createXiangqiRuleKernel({ extinction: { red: 'loses', black: 'none' } });
+  const same = all.parseFen('4k4/9/9/9/9/9/9/9/r8/P2AK4 b - - 0 1', 's')!;
+  assert.equal(all.apply(same, { from: 'a2', to: 'a1' }).status.type, 'playing');
+  // The horde's general is royal: two chariots mate it with a soldier still on the board.
+  const before = horde.parseFen('3k5/9/9/9/9/8r/9/P8/r8/4K4 b - - 0 1', 'b')!;
+  assert.deepEqual(horde.apply(before, { from: 'i5', to: 'i1' }).status, {
+    type: 'finished',
+    winner: 'black',
+    reason: 'checkmate',
+  });
+});
+
 test('veteran soldiers step sideways before the river, per side, and never backward', () => {
   const fen = '4k4/9/9/4p4/9/9/9/9/4P4/4K4 w - - 0 1';
   const soldier = (kernel: XiangqiRuleKernel, state: XiangqiRuleState, from: string) =>

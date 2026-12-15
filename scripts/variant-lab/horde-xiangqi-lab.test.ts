@@ -102,6 +102,62 @@ test('horde: the horde is never in check and a soldier may step beside the gener
   );
 });
 
+test('horde general: e1 general, optional advisors, facing on, soldier extinction in the kernel only', () => {
+  assert.throws(() => at({ general: 'alone' }), /cannot be/);
+  const rules = { formation: 'forward36', soldiers: 'veteran', facing: 'file' } as const;
+  const alone = at({ ...rules, general: 'alone' });
+  const guarded = at({ ...rules, general: 'advisors' });
+  assert.ok(alone.engine.ini?.includes('VVVVVVVVV/4K4 w - - 0 1'));
+  assert.ok(guarded.engine.ini?.includes('VVVVVVVVV/3AKA3 w - - 0 1'));
+  for (const { engine } of [alone, guarded]) {
+    assert.ok(engine.ini?.includes('flyingGeneral = true'));
+    assert.ok(!engine.ini?.includes('extinction'));
+  }
+  const start = alone.kernel.initial('s');
+  const red = Object.values(start.board).filter((p) => p.color === 'red');
+  assert.equal(red.filter((p) => p.role === 'soldier').length, 36);
+  assert.equal(red.filter((p) => p.role === 'general').length, 1);
+  // The last soldier still ends it, general and advisors standing.
+  const last = guarded.kernel.parseFen('3k5/9/9/9/9/9/9/9/r8/P2AKA3 b - - 0 1', 'l')!;
+  assert.deepEqual(guarded.kernel.apply(last, { from: 'a2', to: 'a1' }).status, {
+    type: 'finished',
+    winner: 'black',
+    reason: 'extinction',
+  });
+  // And the army has a second way to win: mate.
+  const mate = alone.kernel.parseFen('3k5/9/9/9/9/8r/9/P8/r8/4K4 b - - 0 1', 'm')!;
+  assert.deepEqual(alone.kernel.apply(mate, { from: 'i5', to: 'i1' }).status, {
+    type: 'finished',
+    winner: 'black',
+    reason: 'checkmate',
+  });
+});
+
+for (const general of ['alone', 'advisors'] as const) {
+  test(`horde general: veteran forward36 with general=${general} passes the fidelity gate`, {
+    skip: stockBinary === null ? 'no Fairy-Stockfish binary (set MISTBOARD_FSF_PATH)' : false,
+  }, async () => {
+    const out = mkdtempSync(join(tmpdir(), 'lab-horde-general-'));
+    try {
+      const ctx = contextForVariant(hordeXiangqiVariant, {
+        out,
+        seed: 7,
+        rules: ['formation=forward36', 'soldiers=veteran', 'facing=file', `general=${general}`],
+      });
+      const result = await perftGate(ctx, { depth: 2, positions: 60, games: 15 });
+      assert.equal(result.disagreements.length, 0, JSON.stringify(result.disagreements[0]));
+      assert.deepEqual(result.unparseable, []);
+      assert.ok(
+        result.perft.every((r) => r.kernel === r.engine),
+        'perft counts agree',
+      );
+      assert.ok(result.ok);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+}
+
 for (const formation of Object.keys(HORDE_FORMATIONS) as HordeFormation[]) {
   test(`horde: ${formation} passes the fidelity gate against stock FSF`, {
     skip: stockBinary === null ? 'no Fairy-Stockfish binary (set MISTBOARD_FSF_PATH)' : false,

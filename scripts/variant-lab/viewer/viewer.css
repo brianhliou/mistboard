@@ -1,0 +1,22 @@
+.lab-view {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+.lab-view-title {
+  font-size: 1.4rem;
+  margin: 0 0 16px;
+}
+.lab-view-picker {
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+}
+.lab-view-summary,
+.lab-view-note {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.lab-view-card {
+  margin: 16px 0;
+}

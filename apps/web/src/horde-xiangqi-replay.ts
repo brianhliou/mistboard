@@ -42,6 +42,11 @@ export type HordeXiangqiReplaySpec = {
   veteran: boolean;
   /** The no-capture clock in plies the game was recorded under. */
   progressClock: number;
+  /**
+   * The horde has a royal general (the 2026-12 pilot): it can be mated, the
+   * facing rule is xiangqi's, and the army also wins when no soldier is left.
+   */
+  general?: boolean;
   red: string;
   black: string;
   event: string;
@@ -74,12 +79,13 @@ export function replayHordeXiangqiRecord(spec: HordeXiangqiReplaySpec): {
   if (!startBoard) throw new Error('horde xiangqi replay: the start placement does not parse');
   const kernel = createXiangqiRuleKernel({
     startBoard,
-    facing: 'off',
+    facing: spec.general ? 'file' : 'off',
     stalemate: 'loss',
     progressClock: spec.progressClock,
     repetition: 'draw',
-    royal: { red: false, black: true },
+    royal: { red: spec.general === true, black: true },
     extinction: { red: 'loses', black: 'none' },
+    extinctionCounts: spec.general ? 'soldiers' : 'all',
     veteranSoldiers: { red: spec.veteran, black: false },
   });
   let state = kernel.initial('article-replay');

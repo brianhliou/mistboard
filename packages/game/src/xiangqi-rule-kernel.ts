@@ -120,6 +120,13 @@ export type XiangqiRuleConfig = {
   /** What happens to a side with no pieces left. */
   extinction?: { red: ExtinctionValue; black: ExtinctionValue };
   /**
+   * Which pieces extinction counts. `all`: the side has nothing left.
+   * `soldiers`: the side has no soldier left, whatever else it holds (a
+   * horde with a royal general, which can never be captured, would otherwise
+   * never be extinct).
+   */
+  extinctionCounts?: 'all' | 'soldiers';
+  /**
    * A veteran soldier has the crossed soldier's move everywhere: one step
    * forward or sideways, never backward, from its first move. Per side, so a
    * horde can be veterans while the army keeps xiangqi's soldier.
@@ -199,6 +206,7 @@ export const STANDARD_XIANGQI_RULES: Required<
   mustCapture: false,
   cannonUnloaded: false,
   extinction: { red: 'none', black: 'none' },
+  extinctionCounts: 'all',
   veteranSoldiers: { red: false, black: false },
   stalemate: 'loss',
   progressClock: 60,
@@ -847,7 +855,10 @@ export function createXiangqiRuleKernel(config: XiangqiRuleConfig = {}): Xiangqi
     for (const color of ['red', 'black'] as const) {
       const value = rules.extinction[color];
       if (value === 'none') continue;
-      if (ALL_SQUARES.some((s) => board[s]?.color === color)) continue;
+      const counted = (s: XiangqiSquare) =>
+        board[s]?.color === color &&
+        (rules.extinctionCounts === 'all' || board[s]?.role === 'soldier');
+      if (ALL_SQUARES.some(counted)) continue;
       return finish(state, value === 'wins' ? color : otherColor(color), 'extinction');
     }
     if (rules.flag) {

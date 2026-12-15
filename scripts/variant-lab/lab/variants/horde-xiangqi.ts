@@ -27,7 +27,7 @@ import {
   sharedStanzaLines,
   xiangqiStanza,
 } from '../stanza.js';
-import type { LabVariant } from '../types.js';
+import type { LabVariant, RulesRecord } from '../types.js';
 import { STOCK_FSF } from './xiangqi.js';
 
 /** D1: the horde's count and start array. Red soldiers only; the army is standard. */
@@ -60,6 +60,31 @@ export function hordeStartFen(formation: HordeFormation): string {
   return `${HORDE_FORMATIONS[formation]} w - - 0 1`;
 }
 
+/** The horde's optional general: none (the parent), alone on e1, or with two advisors. */
+export type HordeGeneral = 'none' | 'alone' | 'advisors';
+
+/**
+ * Put a red general on e1 (and advisors on d1 and f1), replacing whatever
+ * the formation had there. forward36 keeps all 36 soldiers: its back rank
+ * is empty.
+ */
+export function hordePlacement(formation: HordeFormation, general: HordeGeneral): string {
+  const placement = HORDE_FORMATIONS[formation];
+  if (general === 'none') return placement;
+  const rows = placement.split('/');
+  const back = rows[9]!.replace(/\d/g, (d) => '.'.repeat(Number(d))).split('');
+  back[4] = 'K';
+  if (general === 'advisors') {
+    back[3] = 'A';
+    back[5] = 'A';
+  }
+  rows[9] = back.join('').replace(/\.+/g, (run) => String(run.length));
+  return rows.join('/');
+}
+
+const withGeneral = (rules: RulesRecord): boolean => rules.general !== 'none';
+const noGeneral = (rules: RulesRecord): boolean => rules.general === 'none';
+
 export const hordeXiangqiVariant: LabVariant<XiangqiRuleState, XiangqiMove> = {
   id: 'horde-xiangqi',
   title: 'Horde Xiangqi (a horde of soldiers, no general, vs the army)',
@@ -69,10 +94,16 @@ export const hordeXiangqiVariant: LabVariant<XiangqiRuleState, XiangqiMove> = {
     // key stays for report comparability but has one value; the engine's
     // flyingGeneral would be a no-op here whatever it was set to.
     facing: {
-      options: ['off'],
+      options: ['off', 'file'],
       default: 'off',
       blast: 'movegen',
-      note: 'Void: the horde has no general, so there is nothing for the army’s general to face. Pinned to off on both sides so the stanza says what the engine does.',
+      note: 'off with no horde general (nothing for the army’s general to face; the engine’s flyingGeneral is a no-op on a kingless side). file, xiangqi’s rule, with one. The adapter refuses the other pairings.',
+    },
+    general: {
+      options: ['none', 'alone', 'advisors'],
+      default: 'none',
+      blast: 'movegen',
+      note: 'Added 2026-12-15. none: the parent, a horde with no general. alone: a royal red general on e1; the army also wins by checkmate. advisors: the same with advisors on d1 and f1. The army still wins by taking every soldier (the kernel counts soldiers only; stock FSF cannot express that beside a king, so the engine plays for material and mate and the kernel ends the game at the last soldier).',
     },
     // D8: xiangqi’s loss or the parent’s draw; `win` has no reading here.
     stalemate: {
@@ -106,7 +137,15 @@ export const hordeXiangqiVariant: LabVariant<XiangqiRuleState, XiangqiMove> = {
     }
     const formation = rules.formation as HordeFormation;
     const veteran = rules.soldiers === 'veteran';
-    const startBoard = parsePlacement(HORDE_FORMATIONS[formation]);
+    const general = rules.general as HordeGeneral;
+    const hasGeneral = general !== 'none';
+    if (hasGeneral !== (rules.facing === 'file')) {
+      throw new Error(
+        `facing=${String(rules.facing)} cannot be paired with general=${general}: facing is off without a horde general and file with one`,
+      );
+    }
+    const placement = hordePlacement(formation, general);
+    const startBoard = parsePlacement(placement);
     if (!startBoard) throw new Error(`formation ${formation} does not parse`);
     const config: XiangqiRuleConfig = {
       ...sharedKernelConfig(rules),
@@ -114,8 +153,11 @@ export const hordeXiangqiVariant: LabVariant<XiangqiRuleState, XiangqiMove> = {
       // D5: the horde is not royal (no general, no check against it); D7: it
       // loses when its last soldier is taken. The army stays royal and can
       // never be extinct, so its extinction value is moot.
-      royal: { red: false, black: true },
+      // With a general the horde is royal and can be mated; extinction then
+      // counts its soldiers only, since the general can never be captured.
+      royal: { red: hasGeneral, black: true },
       extinction: { red: 'loses', black: 'none' },
+      extinctionCounts: hasGeneral ? 'soldiers' : 'all',
       veteranSoldiers: { red: veteran, black: false },
     };
     const inner = createXiangqiRuleKernel(config);
@@ -129,12 +171,13 @@ export const hordeXiangqiVariant: LabVariant<XiangqiRuleState, XiangqiMove> = {
     };
     const kernel = { ...inner, fen: (state: XiangqiRuleState) => engineFen(inner.fen(state)) };
     const lines = [
-      `startFen = ${engineFen(hordeStartFen(formation))}`,
+      `startFen = ${engineFen(`${placement} w - - 0 1`)}`,
       ...(veteran ? ['customPiece1 = v:fsW'] : []),
       // D7. `*` is every piece type; the army’s general is uncapturable so
-      // only the horde can reach zero, as in FSF’s own `horde`.
-      'extinctionValue = loss',
-      'extinctionPieceTypes = *',
+      // only the horde can reach zero, as in FSF’s own `horde`. With a horde
+      // general neither side can reach zero and a per-type extinction would
+      // fire on the army (it has no V), so the engine gets no extinction rule.
+      ...(hasGeneral ? [] : ['extinctionValue = loss', 'extinctionPieceTypes = *']),
       // facing=off → flyingGeneral = false; chasingRule = none (mandatory on
       // a kingless side); stalemateValue, nMoveRule, perpetualCheckIllegal =
       // false, nFoldValue = draw.
@@ -153,47 +196,98 @@ export const hordeXiangqiVariant: LabVariant<XiangqiRuleState, XiangqiMove> = {
     {
       name: 'soldier on the back rank',
       why: 'The start arrays have soldiers on rank 1 but a back-rank soldier only moves once the ranks ahead have emptied.',
+      when: noGeneral,
       fen: '4k4/9/9/9/9/9/9/9/9/4P4 w - - 0 1',
     },
     {
       name: 'crossed soldier: sideways, and sideways only on the last rank',
       why: 'No horde soldier crosses the river within perft depth; the river is the horde’s only promotion.',
+      when: noGeneral,
       fen: 'P3k4/9/9/9/4P4/9/9/9/9/9 w - - 0 1',
     },
     {
       name: 'no facing rule (D5)',
       why: 'The army’s general may stand on an open file above a soldier: there is no second general to face.',
+      when: noGeneral,
       fen: '3k5/9/9/9/9/9/9/9/9/P8 b - - 0 1',
     },
     {
       name: 'last soldier (D7)',
       why: 'The army takes the last soldier; the move exists on both sides and the kernel ends the game on it.',
+      when: noGeneral,
       fen: '4k4/9/9/9/9/9/9/9/9/r7P b - - 0 1',
     },
     {
       name: 'smothered general (D8)',
       why: 'The army to move with no legal move and not in check: both sides must generate nothing.',
+      when: noGeneral,
       fen: '4k4/3P1P3/9/9/9/9/9/9/9/9 b - - 0 1',
     },
     {
       name: 'soldier perpetual (D9)',
       why: 'In check from a covered soldier with one reply; the position the sheet’s perpetual runs through.',
+      when: noGeneral,
       fen: 'r3kc3/r1P1P4/4P4/9/9/9/9/9/9/9 b - - 0 1',
     },
     {
       name: 'covered soldier check',
       why: 'A checking soldier covered sideways by a crossed neighbour: the general may neither take it nor step beside it.',
+      when: noGeneral,
       fen: '4k4/3PP4/9/9/9/9/9/9/9/9 b - - 0 1',
     },
     {
       name: 'army cannon screened by a soldier',
       why: 'A cannon with exactly one soldier screen and a soldier behind it; the start arrays put two soldiers in every file.',
+      when: noGeneral,
       fen: '4k4/9/4c4/9/4P4/9/4P4/9/9/9 b - - 0 1',
     },
     {
       name: 'army horse leg blocked by a soldier',
       why: 'A horse whose leg point is a soldier that also attacks it.',
+      when: noGeneral,
       fen: '4k4/9/9/9/9/9/9/4n4/4P4/9 b - - 0 1',
+    },
+    {
+      name: 'general: soldier on the back rank beside it',
+      why: 'The general rows put a royal piece behind the block; the back rank is not reached within perft depth.',
+      when: withGeneral,
+      fen: '3k5/9/9/9/9/9/9/9/9/P3K4 w - - 0 1',
+    },
+    {
+      name: 'general: the facing rule is back',
+      why: 'With two generals the army’s general may not step onto the open file the horde’s general holds.',
+      when: withGeneral,
+      fen: '3k5/9/9/9/9/9/9/9/9/P3K4 b - - 0 1',
+    },
+    {
+      name: 'general: a soldier pinned on the file between the generals',
+      why: 'A crossed soldier may not step sideways off the file it screens.',
+      when: withGeneral,
+      fen: '4k4/9/9/9/4P4/9/9/9/9/4K4 w - - 0 1',
+    },
+    {
+      name: 'general: in check from a chariot',
+      why: 'The horde must answer a check; no soldier can step backward to help.',
+      when: withGeneral,
+      fen: '3k5/9/9/9/9/9/9/9/P8/r3K4 w - - 0 1',
+    },
+    {
+      name: 'general: mated by two chariots with a soldier left',
+      why: 'The army’s second way to win; both sides must generate nothing.',
+      when: withGeneral,
+      fen: '3k5/9/9/9/9/9/9/P8/r8/4K3r w - - 0 1',
+    },
+    {
+      name: 'general: advisors in the palace',
+      why: 'Red advisors exist only in the advisors row and do not move within perft depth of the start.',
+      when: withGeneral,
+      fen: '3k5/9/9/9/9/9/9/9/9/P2AKA3 w - - 0 1',
+    },
+    {
+      name: 'general: smothered army general',
+      why: 'D8 with a horde general on the board, off the army general’s file.',
+      when: withGeneral,
+      fen: '4k4/3P1P3/9/9/9/9/9/9/9/3K5 b - - 0 1',
     },
   ],
 };

@@ -92,6 +92,8 @@ export type DiscriminatingPosition = {
   /** Why perft from the start array cannot see what this position tests. */
   readonly why: string;
   readonly fen: string;
+  /** Rules under which the position applies; omitted means every rules record. */
+  readonly when?: (rules: RulesRecord) => boolean;
 };
 
 export interface LabVariant<S, M> {

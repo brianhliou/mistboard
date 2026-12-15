@@ -98,6 +98,7 @@ export async function perftGate(ctx: LabContext, args: PerftGateArgs): Promise<P
     if (startDisagreement) disagreements.push(startDisagreement);
 
     for (const position of ctx.variant.discriminatingPositions) {
+      if (position.when && !position.when(ctx.rules)) continue;
       const state = ctx.kernel.parseFen(position.fen, `gate-${position.name}`);
       if (!state) {
         unparseable.push(`${position.name}: ${position.fen}`);
