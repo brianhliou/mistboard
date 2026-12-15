@@ -43,7 +43,7 @@ import {
   buildLandingEventBanners,
   loadBroadcastBanners,
 } from './landing-event-banners.js';
-import { buildLandingForumPreview } from './landing-forum-preview.js';
+import { buildLandingForumPreview, fetchActiveTopics } from './landing-forum-preview.js';
 import {
   buildLandingPhoneMission,
   buildLandingPhoneTiles,
@@ -51,6 +51,14 @@ import {
   isPhoneHome,
   type LandingTvStrip,
 } from './landing-phone.js';
+import { mergePrebuiltArticleRows } from './landing-phone-articles.js';
+import {
+  buildLandingPhoneForum,
+  buildLandingPhonePlayAgain,
+  buildLandingPhonePuzzle,
+  cachedPhoneForumTopics,
+  rememberPhoneForumTopics,
+} from './landing-phone-boxes.js';
 import {
   buildLandingPlayPanel,
   buildLobbyPanel,
@@ -126,6 +134,7 @@ function showcaseCaptionText(variant: string | undefined, endedAt: string | unde
 type LandingContent = Pick<
   typeof ArticlesModule,
   | 'buildHomeArticleCards'
+  | 'buildHomePhoneArticleCards'
   | 'HOME_ARTICLE_ROW_SIZE'
   | 'initLandingCarousel'
   | 'mountArticleThumbnails'
@@ -150,6 +159,7 @@ export function loadLandingContent(): Promise<LandingContent> {
   ]).then(([articles, data, news]) => {
     landingContent = {
       buildHomeArticleCards: articles.buildHomeArticleCards,
+      buildHomePhoneArticleCards: articles.buildHomePhoneArticleCards,
       HOME_ARTICLE_ROW_SIZE: articles.HOME_ARTICLE_ROW_SIZE,
       initLandingCarousel: articles.initLandingCarousel,
       mountArticleThumbnails: articles.mountArticleThumbnails,
@@ -809,15 +819,18 @@ export function watchHrefForTvGame(mode: LandingTvMode, roomId: string): string 
   return `/watch?channel=top&game=${encodeURIComponent(roomId)}`;
 }
 
-// `phone` builds the phone home (mobile pass #576): the TV board, Play with its
-// two opponent buttons, the live-games line, the shortcut tiles, the mission
-// with games-played totals, the blog strip and the chat room, then the footer. The
-// lobby panel, correspondence card, event banners (until the broadcast pages
-// work on a phone, Brian 2026-10-23), daily puzzle, forum topics, top studies
-// are not built at all there, so none of them fetches, polls or opens
-// a socket on a phone. The tagline and the three newest News entries came back
-// to the phone home 2026-11-08. The prerender always bakes the full desktop shell,
-// plus the phone mission, and landing.css gives a phone the phone mount's boxes.
+// `phone` builds the phone home (mobile pass #576, #1437): the TV board, Play
+// a game, Play again (after a bot game), the shortcut tiles, the day's puzzle,
+// the forum's latest threads, News, one article strip (blog posts and deep
+// dives, newest first), the chat room, then
+// the mission with games-played totals and the footer. The lobby panel, event
+// banners (until the broadcast pages work on a phone, Brian 2026-10-23) and top
+// studies are not built at all there, so none of them fetches, polls or opens
+// a socket on a phone; the puzzle and forum boxes are the phone's own
+// (landing-phone-boxes.ts), not the desktop widgets. The tagline and the three
+// newest News entries came back to the phone home 2026-11-08. The prerender
+// always bakes the full desktop shell, plus the phone mission, and landing.css
+// gives a phone the phone mount's boxes.
 export const PHONE_NEWS_ROWS = 3;
 
 export function buildLandingStage(
@@ -857,6 +870,9 @@ export function buildLandingStage(
 
   const section = document.createElement('section');
   section.className = 'landing-demo';
+  // iOS Safari paints :active (the phone home's pressed states, #1437) only
+  // under an element with a touch listener.
+  if (phone) section.addEventListener('touchstart', () => {}, { passive: true });
 
   // ── Left column (grid-area: left, band 1): the cycling showcase board. The
   // event-banner spotlight moved to the play column 2026-09-20; the News feed
@@ -941,8 +957,18 @@ export function buildLandingStage(
   // A signed-in player's correspondence games on their move sit under the Play
   // button (#1058); the row stays hidden for everyone else. Where the Play
   // panel lists them (its Your move tab), the card shows only at phone width.
+  // Phone only: Play again under Play a game (#1437), re-resolved once the
+  // engine roster answers (applyEngines), since some rungs are gated on it.
+  const phonePlayAgainSlot = document.createElement('div');
+  phonePlayAgainSlot.className = 'landing-phone-play-again-slot';
+  const paintPhonePlayAgain = (next: PlayableEngine[], rostersKnown: boolean): void => {
+    const row = buildLandingPhonePlayAgain(locale, next, { rostersKnown });
+    phonePlayAgainSlot.replaceChildren(...(row ? [row] : []));
+  };
+  if (phone && !opts.skipLiveWidgets) paintPhonePlayAgain(engines, false);
   playStack.append(
     playPanel,
+    ...(phone ? [phonePlayAgainSlot] : []),
     buildLandingIncomingChallenges({ hydrate: !opts.skipLiveWidgets }),
     buildLandingCorrespondenceMoves({
       hydrate: !opts.skipLiveWidgets,
@@ -1064,11 +1090,16 @@ export function buildLandingStage(
   const buildContent = (
     content: LandingContent,
   ): { articleCards: HTMLElement | null; deepDives: HTMLElement | null; news: HTMLElement } => {
-    const articleCards = content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale);
+    // The phone home has one article row, both kinds newest first (#1437).
+    const articleCards = phone
+      ? content.buildHomePhoneArticleCards(locale)
+      : content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale);
     articleCards?.classList.add('landing-articles-row');
-    const deepDives = content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale, {
-      row: 'deep-dives',
-    });
+    const deepDives = phone
+      ? null
+      : content.buildHomeArticleCards(content.HOME_ARTICLE_ROW_SIZE, locale, {
+          row: 'deep-dives',
+        });
     deepDives?.classList.add('landing-articles-row', 'landing-dives-row');
     // The phone home shows the three newest entries; the rest stay at /feed.
     const news = content.buildLandingAnnouncements(
@@ -1078,8 +1109,13 @@ export function buildLandingStage(
     return { articleCards, deepDives, news };
   };
   const built = landingContent ? buildContent(landingContent) : null;
-  const articleCards = built ? built.articleCards : (opts.prebuilt?.articles ?? null);
-  const deepDives = built ? built.deepDives : (opts.prebuilt?.dives ?? null);
+  // A phone holds the two prerendered desktop rows' cards in its one row.
+  const articleCards = built
+    ? built.articleCards
+    : phone
+      ? mergePrebuiltArticleRows(opts.prebuilt?.articles, opts.prebuilt?.dives, locale)
+      : (opts.prebuilt?.articles ?? null);
+  const deepDives = built ? built.deepDives : phone ? null : (opts.prebuilt?.dives ?? null);
   const news = built ? built.news : opts.prebuilt?.news;
   if (news) newsColumn.append(news);
   const chatColumn = document.createElement('div');
@@ -1123,7 +1159,53 @@ export function buildLandingStage(
     const replacement = buildLandingPlayPanel(next, { locale, showLobbyRequests: false });
     playPanel.replaceWith(replacement);
     playPanel = replacement;
+    if (phone && !opts.skipLiveWidgets) paintPhonePlayAgain(next, true);
   };
+
+  // ── Phone only (#1437): the day's puzzle and the forum's latest threads,
+  // under the shortcut tiles. The puzzle paints at once from the cached copy
+  // and swaps in place if the day rolled over; the forum box appears only
+  // when it has a thread from the last week. Neither books anything. ──
+  const phonePuzzleSlot = document.createElement('div');
+  phonePuzzleSlot.className = 'landing-phone-puzzle-slot';
+  const phoneForumSlot = document.createElement('div');
+  phoneForumSlot.className = 'landing-phone-forum-slot';
+  // No layout jump when they land: with no cached puzzle the slot holds the
+  // box's height until the day's puzzle arrives (is-pending, landing.css; the
+  // prerendered shell holds it too), and the forum paints the rows it showed
+  // last time, or knows it had none, before its fetch.
+  if (phone && !opts.skipLiveWidgets) {
+    const cachedPuzzle = cachedHomeDailyPuzzle();
+    if (cachedPuzzle) phonePuzzleSlot.append(buildLandingPhonePuzzle(cachedPuzzle, locale));
+    else phonePuzzleSlot.classList.add('is-pending');
+    void new Promise<void>((resolve) => afterFirstPaint(resolve))
+      .then(() => loadHomeDailyPuzzle())
+      .then((daily) => {
+        phonePuzzleSlot.classList.remove('is-pending');
+        if (!daily) return; // API failed: keep the cached render
+        if (cachedPuzzle && daily.puzzle.id === cachedPuzzle.puzzle.id) return; // same day
+        phonePuzzleSlot.replaceChildren(buildLandingPhonePuzzle(daily, locale));
+      });
+    const cachedTopics = cachedPhoneForumTopics(locale);
+    const cachedForum = cachedTopics ? buildLandingPhoneForum(cachedTopics, locale) : null;
+    if (cachedForum) phoneForumSlot.append(cachedForum);
+    // Watch News, which sits right under it: the slot itself is display:none
+    // until it holds the box, and a hidden element never intersects.
+    whenNearViewport(newsColumn, () => {
+      void fetchActiveTopics()
+        .then((topics) => {
+          rememberPhoneForumTopics(topics, locale);
+          const box = buildLandingPhoneForum(topics, locale);
+          phoneForumSlot.replaceChildren(...(box ? [box] : []));
+        })
+        .catch(() => {
+          if (!cachedForum) phoneForumSlot.replaceChildren();
+        });
+    });
+  } else if (opts.skipLiveWidgets) {
+    // The prerendered shell holds the puzzle box's place for a phone.
+    phonePuzzleSlot.classList.add('is-pending');
+  }
 
   // Grid placement (see landing.css): band 1 = [banners+viewer · lobby panel ·
   // play button+activity], band 2 = [puzzle · deep-dives row then blog row ·
@@ -1131,7 +1213,15 @@ export function buildLandingStage(
   // forum · chat]. Append order is irrelevant (grid-area governs).
   section.append(
     ...(phone
-      ? [leftColumn, playColumn, ...(missionBlock ? [missionBlock] : []), newsColumn, chatColumn]
+      ? [
+          leftColumn,
+          playColumn,
+          phonePuzzleSlot,
+          phoneForumSlot,
+          newsColumn,
+          chatColumn,
+          ...(missionBlock ? [missionBlock] : []),
+        ]
       : [
           leftColumn,
           lobbyPanel,
@@ -1142,6 +1232,8 @@ export function buildLandingStage(
           ...(missionBlock ? [missionBlock] : []),
           newsColumn,
           studiesColumn,
+          // display:none above 600px: a phone's first paint keeps the puzzle's place.
+          ...(opts.skipLiveWidgets ? [phonePuzzleSlot] : []),
         ]),
   );
   if (articleCards) section.append(articleCards);

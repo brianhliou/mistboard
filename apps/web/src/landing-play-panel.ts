@@ -262,6 +262,12 @@ function compactLabel(id: TimeControlId): string {
   return TIME_CONTROLS.find((tc) => tc.id === id)?.label.replace(/\s+/g, '') ?? id;
 }
 
+/** A variant's marker thumbnail, as the panel's rows draw it (the phone home's
+ *  Play again button reuses it). */
+export function playPanelMarker(gameSpecId: string, label: string): HTMLElement {
+  return marker(gameSpecId, label);
+}
+
 function marker(gameSpecId: string, label: string): HTMLElement {
   const thumb = document.createElement('span');
   thumb.className = 'landing-lobby-seed-thumb pp-thumb';

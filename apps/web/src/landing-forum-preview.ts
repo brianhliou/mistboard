@@ -18,7 +18,7 @@ type ForumAuthor = {
   flair?: FlairKey | null;
 } | null;
 
-type ForumTopicSummary = {
+export type ForumTopicSummary = {
   id: string;
   slug: string;
   title: string;
@@ -135,7 +135,7 @@ function plainRow(text: string): HTMLElement {
   return row;
 }
 
-function topicActivityHref(topic: ForumTopicSummary): string {
+export function topicActivityHref(topic: ForumTopicSummary): string {
   const topicHref = `/forum/t/${encodeURIComponent(topic.id)}/${encodeURIComponent(topic.slug)}`;
   // A topic with no replies links to itself: its latest post is the opening post.
   if (!topic.latestPost || topic.postCount <= 1) return topicHref;
@@ -173,7 +173,7 @@ function topicMeta(topic: ForumTopicSummary): HTMLElement {
   return meta;
 }
 
-function formatTimeAgo(iso: string): string {
+export function formatTimeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   if (!Number.isFinite(ms)) return '';
   const minutes = Math.max(0, Math.round(ms / 60_000));
@@ -195,7 +195,7 @@ function formatDateTime(iso: string): string {
   });
 }
 
-async function fetchActiveTopics(): Promise<ForumTopicSummary[]> {
+export async function fetchActiveTopics(): Promise<ForumTopicSummary[]> {
   const params = new URLSearchParams({ limit: String(landingForumFetchLimit) });
   appendForumLocale(params);
   const resp = await fetch(`/api/forum/topics?${params}`, {

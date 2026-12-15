@@ -98,6 +98,7 @@ export const ZH_HANT_CONTENT = {
   'articles.communityPosts': '社群文章',
   'articles.latest': '網誌',
   'articles.deepDives': '象棋深度文章',
+  'articles.kindDeepDive': '深度文章',
   'articles.topicAll': '全部',
   'articles.topicEngineering': '技術',
   'articles.featured': '精選',

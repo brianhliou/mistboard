@@ -6,9 +6,11 @@
 //   ("Live · Mistboard TV · Xiangqi"), since the phone board has no rail around
 //   it to say so. No link of its own: the board under it opens the TV
 //   (2026-11-08, one path fewer into the watch page, not yet phone-shaped).
-// - The shortcut tiles: the six places a phone visitor goes after playing,
+// - The shortcut tiles: one row of places a phone visitor goes after playing,
 //   under the Play buttons, so they need not open the menu. Each carries a
-//   sticker drawing in the broadcast TV's style (home-tile-art.ts).
+//   sticker drawing in the broadcast TV's style (home-tile-art.ts). Puzzles,
+//   Forum and Watch left the row for the puzzle and forum boxes under it and
+//   the TV board above it (#1437).
 import { buildHomeTileArt, type HomeTileArt } from './home-tile-art.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { type Locale, localizedHref } from './i18n/locale.js';
@@ -71,8 +73,9 @@ export function buildLandingTvStrip(locale: Locale): LandingTvStrip {
 }
 
 /**
- * The mission under the shortcut tiles and above News, with totals and a link
- * to /about. The top of the phone keeps the TV board and the Play buttons.
+ * The mission at the foot of the phone home, just above the footer (#1437),
+ * with totals and a link to /about. The top of the phone keeps the TV board
+ * and the Play buttons.
  */
 export function buildLandingPhoneMission(locale: Locale): HTMLElement {
   const el = document.createElement('section');
@@ -98,12 +101,9 @@ export const LANDING_PHONE_TILES: readonly {
   labelKey: I18nKey;
   art: HomeTileArt;
 }[] = [
-  { href: '/puzzles', labelKey: 'nav.puzzles', art: 'puzzles' },
   { href: '/rules', labelKey: 'nav.rules', art: 'rules' },
   { href: '/study', labelKey: 'nav.studies', art: 'study' },
   { href: '/analysis/xiangqi', labelKey: 'home.tileAnalysis', art: 'analysis' },
-  { href: '/forum', labelKey: 'nav.forum', art: 'forum' },
-  { href: '/watch', labelKey: 'nav.watch', art: 'watch' },
 ];
 
 export function buildLandingPhoneTiles(locale: Locale): HTMLElement {
