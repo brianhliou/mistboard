@@ -704,8 +704,8 @@ const ZH_HANS: Record<string, string> = {
   'Same moves, an eighth of the memory': '着法相同，内存只用八分之一',
   'Before changing anything, Fan wrote a test that plays the same games on any version of Misty, with the same opponent and the same amount of search. It ran 28 games, then tried the fixes on the four that used the most memory. With all three fixes on, Misty chose the same move every time.':
     '在动手修改之前，Fan 先写了一个测试，能在任何版本的 Misty 上重下同样的对局，对手相同，搜索量也相同。它跑了 28 盘，再在其中最吃内存的四盘上试验这些修复。三项修复全部打开后，Misty 每一步选的着法都相同。',
-  'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. All three fixes are on a separate fog server that we’re testing, and real games still run on the old one.':
-    '11 月时，我们算过一盘长对局所需内存的价格是[每月约 80 美元](/blog/fog-future)。按同样的价格，Misty 在最吃内存的测试对局中所需的内存现在约为 10 美元。迷雾机器人会继续运行。三项修复都已部署在一台我们正在测试的独立迷雾服务器上，真实对局仍在旧服务器上运行。',
+  'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.':
+    '11 月时，我们算过一盘长对局所需内存的价格是[每月约 80 美元](/blog/fog-future)。按同样的价格，Misty 在最吃内存的测试对局中所需的内存现在约为 10 美元。迷雾机器人会继续运行。自 12 月 13 日起，真实对局也已用上全部三项修复。',
   'What this opens up': '这带来了什么',
   'Misty will always need a limit, because a list of billions won’t fit on any server we would run. But the limit can now go up, and that matters for how well it plays.':
     'Misty 永远需要一个上限，因为数十亿个局面的清单放不进我们会运行的任何服务器。但现在上限可以调高了，而这关系到它下得有多好。',
@@ -8753,8 +8753,8 @@ const ZH_HANT: Record<string, string> = {
   'Same moves, an eighth of the memory': '走法相同，記憶體只用八分之一',
   'Before changing anything, Fan wrote a test that plays the same games on any version of Misty, with the same opponent and the same amount of search. It ran 28 games, then tried the fixes on the four that used the most memory. With all three fixes on, Misty chose the same move every time.':
     '在動手修改之前，Fan 先寫了一個測試，能在任何版本的 Misty 上重下同樣的對局，對手相同，搜尋量也相同。它跑了 28 盤，再在其中最吃記憶體的四盤上試驗這些修復。三項修復全部開啟後，Misty 每一步選的走法都相同。',
-  'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. All three fixes are on a separate fog server that we’re testing, and real games still run on the old one.':
-    '11 月時，我們算過一盤長對局所需記憶體的價格是[每月約 80 美元](/blog/fog-future)。按同樣的價格，Misty 在最吃記憶體的測試對局中所需的記憶體現在約為 10 美元。迷霧機器人會繼續運行。三項修復都已部署在一台我們正在測試的獨立迷霧伺服器上，真實對局仍在舊伺服器上執行。',
+  'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.':
+    '11 月時，我們算過一盤長對局所需記憶體的價格是[每月約 80 美元](/blog/fog-future)。按同樣的價格，Misty 在最吃記憶體的測試對局中所需的記憶體現在約為 10 美元。迷霧機器人會繼續運行。自 12 月 13 日起，真實對局也已用上全部三項修復。',
   'What this opens up': '這帶來了什麼',
   'Misty will always need a limit, because a list of billions won’t fit on any server we would run. But the limit can now go up, and that matters for how well it plays.':
     'Misty 永遠需要一個上限，因為數十億個局面的清單放不進我們會運行的任何伺服器。但現在上限可以調高了，而這關係到它下得有多好。',

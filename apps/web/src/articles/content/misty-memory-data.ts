@@ -294,3 +294,8 @@ export const EXAMPLE_OLD_RECORD = {
   enPassantAndTurn: '0001',
 } as const;
 export const EXAMPLE_NEW_RECORD = ['00000000', '0502432a', 'fb6d9332', '9999c020'] as const;
+
+/** Real fog games run on engine-worker. The three flags were set there on
+ *  2026-12-13 at 20:45 PST and it redeployed at 20:48 (the private release note
+ *  releases/2026-12-13-1700.md). The post gives the day: "Since December 13". */
+export const REAL_GAMES_FLAGS_ON = { date: '2026-12-13', day: 13 } as const;
