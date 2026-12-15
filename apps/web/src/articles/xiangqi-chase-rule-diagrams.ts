@@ -134,6 +134,25 @@ export const HORSE_CHASE_GAME_CASE: ChaseRuleCase = {
   printed: ['H3-1', 'R7=8', 'H1+3', 'R8=7'],
 };
 
+// From a game on Mistboard that ended in a repetition draw: Red's cannon checks
+// from a10 through the d10 advisor, Black's chariot blocks on b10 and so attacks
+// the unprotected cannon, the cannon drops back to a7, and the chariot returns
+// to b7 to attack it there. Red checks on every other move, and Black's chariot
+// attacks the cannon on every move, half of them answers to a check. The WXF
+// text does not settle whether those answers are chases; Fairy-Stockfish's
+// chased() counts them (Black loses), Pikafish's detect_chases() returns a draw
+// for any cycle with a check in it, and Mistboard scores it a draw. The FEN is
+// the position after Black's 26th move (ply 52), the first of the final three.
+export const CHECK_BLOCK_CHASE_GAME_CASE: ChaseRuleCase = {
+  id: 'mistboard-check-block-chase',
+  wxfDiagram: null,
+  wxfPage: null,
+  label: 'A GAME ON MISTBOARD',
+  fen: '3akab2/9/4b3n/Cr2p1p2/p7p/6P2/P3P2cP/2R1B1N2/9/3AKAB2 w',
+  cycle: ['a7a10', 'b7b10', 'a10a7', 'b10b7'],
+  printed: ['C9+3', 'R2-3', 'C9-3', 'R2+3'],
+};
+
 export const CHASE_RULE_CASES: readonly ChaseRuleCase[] = [
   PERPETUAL_CHECK_CASE,
   UNPROTECTED_CHASE_CASE,
@@ -176,7 +195,7 @@ export function playChaseCase(c: ChaseRuleCase, cycles = 1): XiangqiGameState[] 
 }
 
 // Replay once at load so a bad transcription fails the build, not a reader.
-for (const c of [...CHASE_RULE_CASES, HORSE_CHASE_GAME_CASE]) playChaseCase(c);
+for (const c of [...CHASE_RULE_CASES, HORSE_CHASE_GAME_CASE, CHECK_BLOCK_CHASE_GAME_CASE]) playChaseCase(c);
 
 const BOARD_BLOCK_H = XQ_BOARD_H + 52;
 
@@ -184,7 +203,21 @@ function arrowsFor(c: ChaseRuleCase, plies: number) {
   return chaseCaseTokens(c).slice(0, plies).map(chaseCaseMove);
 }
 
-function caseBoard(c: ChaseRuleCase, plies = 2, dots: XiangqiSquare[] = []) {
+/** Arrows whose move is a one-point step, straight or diagonal. Such an arrow
+ *  runs from the piece's centre to just short of the next point, so most of it
+ *  sits under the piece and its head alone shows. */
+export function oneStepArrows(c: ChaseRuleCase, plies = 2): { from: XiangqiSquare; to: XiangqiSquare }[] {
+  return arrowsFor(c, plies).filter(({ from, to }) => {
+    const df = Math.abs(from.charCodeAt(0) - to.charCodeAt(0));
+    const dr = Math.abs(Number(from.slice(1)) - Number(to.slice(1)));
+    return Math.max(df, dr) === 1;
+  });
+}
+
+/** A board of the case: the first `plies` moves as arrows, a capture ring on
+ *  each of `rings`, and a move dot on the landing point of every one-point
+ *  step, so a step whose arrow is mostly hidden under its piece still reads. */
+function caseBoard(c: ChaseRuleCase, plies = 2, rings: XiangqiSquare[] = []) {
   return () =>
     xqSvg(
       XQ_BOARD_W,
@@ -196,7 +229,10 @@ function caseBoard(c: ChaseRuleCase, plies = 2, dots: XiangqiSquare[] = []) {
         label: c.label ?? (c.wxfDiagram === null ? 'EXAMPLE POSITION' : `WXF DIAGRAM ${c.wxfDiagram}`),
         perspective: 'red',
         arrows: arrowsFor(c, plies),
-        dots: dots.map((square) => ({ square, capture: true })),
+        dots: [
+          ...rings.map((square) => ({ square, capture: true })),
+          ...oneStepArrows(c, plies).map(({ to }) => ({ square: to })),
+        ],
       }),
     );
 }
@@ -208,6 +244,7 @@ export const CHASE_IDLE_BOARD = caseBoard(IDLE_CASE);
 export const CHASE_PROTECTED_BOARD = caseBoard(PROTECTED_CHASE_CASE, 2, ['h2' as XiangqiSquare]);
 export const CHASE_MUTUAL_BOARD = caseBoard(MUTUAL_CHASE_CASE, 2);
 export const CHASE_HORSE_GAME_BOARD = caseBoard(HORSE_CHASE_GAME_CASE, 2, ['c5' as XiangqiSquare]);
+export const CHASE_CHECK_BLOCK_GAME_BOARD = caseBoard(CHECK_BLOCK_CHASE_GAME_CASE, 2);
 
 // Card art: Red's half of Diagram 29, the chariot's first attack and the
 // protected cannon it attacks. (Diagram 18's half put the c5 soldier under the

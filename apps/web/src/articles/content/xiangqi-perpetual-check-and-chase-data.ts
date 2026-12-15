@@ -45,10 +45,10 @@ export const XIANGQI_REPETITION_RECORD: XiangqiRepetitionRecord = {
   drawsHidingPerpetualCheck: 0,
   ratedRepetitionEndings: 0,
   chaseWouldLose: 5,
-  // TODO: one more draw waits on a ruling (a chariot that blocks a check and
-  // attacks the checking piece). When it is decided, move it into
-  // chaseWouldLose or drop it, and set this to 0; the prose follows.
-  chaseUndecided: 1,
+  // The one open draw (xq_3ac18e2c: a chariot that blocks a cannon's check and
+  // attacks the cannon) was ruled a draw on Mistboard on 2026-12-15: a move
+  // that answers a check is never a chase. It stays out of chaseWouldLose.
+  chaseUndecided: 0,
   chaseByPersonAgainstBot: 4,
   chaseByBot: 1,
   chaseByHorse: 4,

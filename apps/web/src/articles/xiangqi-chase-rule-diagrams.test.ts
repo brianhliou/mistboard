@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHASE_RULE_CASES,
   CHECK_AND_CHASE_CASE,
+  CHECK_BLOCK_CHASE_GAME_CASE,
   type ChaseRuleCase,
   chaseCaseMove,
   chaseCaseStart,
@@ -21,6 +22,7 @@ import {
   HORSE_CHASE_GAME_CASE,
   IDLE_CASE,
   MUTUAL_CHASE_CASE,
+  oneStepArrows,
   PERPETUAL_CHECK_CASE,
   PROTECTED_CHASE_CASE,
   playChaseCase,
@@ -64,7 +66,7 @@ function cyclePlies(c: ChaseRuleCase): { mover: XiangqiColor; state: XiangqiGame
   }));
 }
 
-const ALL_CASES = [...CHASE_RULE_CASES, HORSE_CHASE_GAME_CASE];
+const ALL_CASES = [...CHASE_RULE_CASES, HORSE_CHASE_GAME_CASE, CHECK_BLOCK_CHASE_GAME_CASE];
 
 describe('chase-rule diagrams', () => {
   it.each(ALL_CASES.map((c) => [c.id, c] as const))('%s: one printed cycle is legal and repeats', (_id, c) => {
@@ -192,6 +194,55 @@ describe('chase-rule diagrams', () => {
     expect(first.board['c5' as XiangqiSquare]).toMatchObject({ color: 'red', role: 'chariot' });
   });
 
+  // The open case: Red's cannon checks from a10 on every other move, and
+  // Black's chariot attacks it on every move, once by blocking the check on
+  // b10 and once by following it back to b7. The cannon is never protected,
+  // and Red never attacks the chariot.
+  it('Mistboard game, the open case: Red checks every other move, and every black move attacks the lone cannon', () => {
+    const plies = cyclePlies(CHECK_BLOCK_CHASE_GAME_CASE);
+    expect(plies.map(({ state }) => isStandardXiangqiGeneralInCheck(state, 'black'))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    for (const { state } of plies) expect(isStandardXiangqiGeneralInCheck(state, 'red')).toBe(false);
+    const blackTargets: XiangqiSquare[] = [];
+    for (const { mover, state } of plies) {
+      const cannon = (['a7', 'a10'] as XiangqiSquare[]).find((sq) => state.board[sq]?.role === 'cannon')!;
+      const chariot = (['b7', 'b10'] as XiangqiSquare[]).find((sq) => state.board[sq]?.role === 'chariot')!;
+      expect(state.board[cannon]).toMatchObject({ color: 'red', role: 'cannon' });
+      expect(state.board[chariot]).toMatchObject({ color: 'black', role: 'chariot' });
+      if (mover === 'black') {
+        expect(attackedBy(state, 'black')).toContain(cannon);
+        expect(isProtected(state, cannon)).toBe(false);
+        blackTargets.push(cannon);
+      } else if (!isStandardXiangqiGeneralInCheck(state, 'black')) {
+        // After the check Black must answer it, so there is no Red-to-move
+        // position to ask; after the retreat, Red does not attack the chariot.
+        expect(attackedBy(state, 'red')).not.toContain(chariot);
+      }
+    }
+    // The block on b10 is the attack on a10; the return to b7 is the attack on a7.
+    expect(blackTargets).toEqual(['a10', 'a7']);
+    // The check really goes through the d10 advisor to the e10 general.
+    const start = chaseCaseStart(CHECK_BLOCK_CHASE_GAME_CASE);
+    expect(start.board['d10' as XiangqiSquare]).toMatchObject({ color: 'black', role: 'advisor' });
+    expect(start.board['e10' as XiangqiSquare]).toMatchObject({ color: 'black', role: 'general' });
+  });
+
+  it('a move dot marks the landing point of every one-point step the arrows show, and only empty points', () => {
+    const steps = (c: ChaseRuleCase) => oneStepArrows(c).map(({ to }) => to);
+    expect(steps(UNPROTECTED_CHASE_CASE)).toEqual(['i7', 'h1']);
+    expect(steps(HORSE_CHASE_GAME_CASE)).toEqual(['b5']);
+    expect(steps(IDLE_CASE)).toEqual(['e2', 'e9']);
+    expect(steps(CHECK_BLOCK_CHASE_GAME_CASE)).toEqual([]);
+    for (const c of ALL_CASES) {
+      const start = chaseCaseStart(c);
+      for (const square of steps(c)) expect(start.board[square], `${c.id} ${square}`).toBeUndefined();
+    }
+  });
+
   it('idle example: no piece is ever attacked by either side', () => {
     for (const s of playChaseCase(IDLE_CASE)) {
       expect(attackedBy(s, 'red')).toEqual([]);
@@ -199,11 +250,12 @@ describe('chase-rule diagrams', () => {
     }
   });
 
-  // What the article says Mistboard's own referee does with each cycle: the
-  // game ends on the third occurrence, a lone perpetual check loses, and every
-  // chase is still a repetition draw.
-  it('Mistboard ends each cycle on the third occurrence: Diagram 1 a loss for Red, the rest draws', () => {
-    for (const c of CHASE_RULE_CASES) {
+  // The kernel without the wxf-v1 room stamp (branch agent/xiangqi-chase-rule
+  // adds the chase rule behind it): the game ends on the third occurrence, a
+  // lone perpetual check loses, and every chase is a repetition draw. The open
+  // case is a draw here too, as the article says Mistboard rules it.
+  it('the unstamped kernel ends each cycle on the third occurrence: Diagram 1 a loss for Red, the rest draws', () => {
+    for (const c of [...CHASE_RULE_CASES, CHECK_BLOCK_CHASE_GAME_CASE]) {
       const once = playChaseCase(c, 1).at(-1)!;
       expect(once.status.type, `${c.id} after two occurrences`).toBe('playing');
       const twice = playChaseCase(c, 2).at(-1)!;

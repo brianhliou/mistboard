@@ -1,5 +1,6 @@
 import {
   CHASE_CHECK_AND_CHASE_BOARD,
+  CHASE_CHECK_BLOCK_GAME_BOARD,
   CHASE_HORSE_GAME_BOARD,
   CHASE_IDLE_BOARD,
   CHASE_MUTUAL_BOARD,
@@ -74,7 +75,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_PERPETUAL_CHECK_BOARD,
-          caption: "Arrows: Red's first check and Black's reply.",
+          caption: "Arrows: Red's first check and Black's reply. Dots: where each piece lands.",
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -88,7 +89,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_UNPROTECTED_BOARD,
-          caption: "Arrows: Red's first attack and the cannon's escape. Dot: the cannon under attack.",
+          caption: "Arrows: Red's first attack and the cannon's escape. Dots: where each piece lands. Ring: the cannon under attack.",
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -102,7 +103,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_CHECK_AND_CHASE_BOARD,
-          caption: "Arrows: Red's first move and Black's reply. Dot: the cannon Red threatens.",
+          caption: "Arrows: Red's first move and Black's reply. Dots: where each piece lands. Ring: the cannon Red threatens.",
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -116,7 +117,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_IDLE_BOARD,
-          caption: 'An example position, not from the rulebook. Arrows: the first two moves.',
+          caption: 'An example position, not from the rulebook. Arrows: the first two moves. Dots: where each advisor lands.',
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -130,7 +131,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_PROTECTED_BOARD,
-          caption: "Arrows: the chariot's first attack and the cannon's escape. Dot: the cannon under attack.",
+          caption: "Arrows: the chariot's first attack and the cannon's escape. Dots: where each piece lands. Ring: the cannon under attack.",
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -148,7 +149,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_MUTUAL_BOARD,
-          caption: 'Arrows: the first two moves.',
+          caption: 'Arrows: the first two moves. Dot: where the chariot lands.',
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -166,6 +167,28 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
       ],
     },
     {
+      heading: 'A case the rulebook leaves open',
+      blocks: [
+        {
+          kind: 'raw-svg',
+          svg: CHASE_CHECK_BLOCK_GAME_BOARD,
+          caption: "A game on Mistboard. Arrows: Red's check and Black's block.",
+        } as ArticleBlock,
+        {
+          kind: 'paragraph',
+          text: "Red's cannon goes from a7 to a10 and checks the general on e10, jumping the advisor on d10. Black blocks with the chariot on b10, which also attacks the cannon, and nothing protects the cannon. It drops back to a7, the chariot follows to b7 and attacks it again, and the cycle starts over. Red checks on every other move. Black's chariot attacks the cannon on every move, and half of those moves answer a check.",
+        },
+        {
+          kind: 'paragraph',
+          text: "Two open-source engines that apply the chase rules disagree about this game. Fairy-Stockfish counts every attack by Black's chariot as a chase, so Black loses. Pikafish stops looking for chases once it finds a check in the cycle, so the game is a draw. The WXF rules do not say whether a move that answers a check can also be a chase, which leaves it to the arbiter.",
+        },
+        {
+          kind: 'paragraph',
+          text: 'On Mistboard it is a draw. A player in check has to answer it, so a move that answers a check never counts as a chase, and Black then chases only on every other move.',
+        },
+      ],
+    },
+    {
       heading: 'How often it happens here',
       blocks: [
         {
@@ -175,7 +198,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'raw-svg',
           svg: CHASE_HORSE_GAME_BOARD,
-          caption: "A game on Mistboard. Arrows: the horse's first attack and the chariot's escape. Dot: the chariot under attack.",
+          caption: "A game on Mistboard. Arrows: the horse's first attack and the chariot's escape. Dot: where the chariot lands. Ring: the chariot under attack.",
         } as ArticleBlock,
         {
           kind: 'paragraph',
@@ -207,13 +230,14 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
           kind: 'paragraph',
           text: `In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](${FIDE_LAWS}), 9.2 and 9.6). Perpetual check is a standard way for a player who is losing to save the game. Xiangqi asks who is forcing the repetition. A side that can only keep the game going by checking, or by hounding one piece, has to find something else to do. If it cannot, it loses.`,
         },
-        // DECISION for Brian (2026-12-15): Mistboard's referee differs from
-        // the WXF on chases (they all draw here) and on timing (no warning
-        // cycle). Keep this one-line note, drop it, or change the referee.
+        // Do not date this article before branch agent/xiangqi-chase-rule has
+        // shipped: this note and the open-case section describe that branch's
+        // referee (WXF chase rule, the warning prompt, a check answer never a
+        // chase). Until then Mistboard scores every perpetual chase a draw.
         {
           kind: 'note',
           label: 'On Mistboard',
-          text: 'Mistboard ends a game at the third repetition, with no warning. A side that checked on every move loses, but every perpetual chase is scored as a draw. The chase of the cannon on i1 and h1 would be a draw here.',
+          text: 'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, and before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.',
         },
         {
           kind: 'cta',

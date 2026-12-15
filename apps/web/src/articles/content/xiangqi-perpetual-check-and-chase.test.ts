@@ -121,8 +121,11 @@ describe('xiangqi perpetual check and chase: Mistboard numbers', () => {
     expect(numberMismatches(text.replace('Only 47', 'Only forty-seven'), R).spelled).toEqual(['forty', 'seven']);
     expect(numberMismatches(`${text} Four more.`, R).spelled).toEqual(['Four']);
     expect(numberMismatches(`${text} One more.`, R).spelled).toEqual([]);
-    // The undecided game is ruled on, but the prose still says "possibly 6".
-    expect(numberMismatches(text, { ...R, chaseUndecided: 0 }).unexpected).toEqual(['6']);
+    // The undecided game is ruled on, but stale prose still says "possibly 6".
+    expect(R.chaseUndecided).toBe(0);
+    const stale = text.replace('turned 5 of', 'turned 5, possibly 6, of');
+    expect(stale).not.toBe(text);
+    expect(numberMismatches(stale, R).unexpected).toEqual(['6']);
   });
 
   it('prints the chase count with the undecided games as an upper bound', () => {
