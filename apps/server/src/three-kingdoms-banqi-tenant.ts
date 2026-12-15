@@ -24,6 +24,7 @@ import {
   isThreeKingdomsBanqiLegalMove,
   oppositeBanqiSeat,
   THREE_KINGDOMS_BANQI_SPEC_ID,
+  type ThreeKingdomsBanqiEndReason,
   type ThreeKingdomsBanqiMove,
   type ThreeKingdomsBanqiPlayerView,
   type ThreeKingdomsBanqiSquare,
@@ -149,15 +150,18 @@ export function getThreeKingdomsBanqiTruthView(
   return { ...base, board, legalMoves: [] };
 }
 
-const TERMINATION: Record<string, persistence.GameTermination> = {
+// Total by construction: a ThreeKingdomsBanqiEndReason without a termination
+// is a compile error here.
+const TERMINATION = {
   score: 'points',
   'no-progress': 'progress-clock',
   'no-legal-move': 'no-legal-moves',
   agreement: 'draw',
+  'tournament-cap': 'truncated',
   timeout: 'timeout',
   resignation: 'resignation',
   abandonment: 'abandonment',
-};
+} as const satisfies Record<ThreeKingdomsBanqiEndReason, persistence.GameTermination>;
 
 export const threeKingdomsBanqiTenant: ThreeKingdomsBanqiTenant = {
   kind: 'three-kingdoms-banqi',
@@ -181,6 +185,10 @@ export const threeKingdomsBanqiTenant: ThreeKingdomsBanqiTenant = {
     finishDraw: (state) => ({
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },
+    }),
+    finishTournamentCap: (state) => ({
+      ...state,
+      status: { type: 'finished', winner: null, reason: 'tournament-cap' },
     }),
     abort: (state, reason: AbortReason) => ({
       ...state,
@@ -226,9 +234,10 @@ export const threeKingdomsBanqiTenant: ThreeKingdomsBanqiTenant = {
       return 'draw';
     },
     termination: (reason: string): persistence.GameTermination => {
-      const mapped = TERMINATION[reason];
-      if (!mapped) throw new Error(`three kingdoms banqi: unmapped termination ${reason}`);
-      return mapped;
+      if (!Object.hasOwn(TERMINATION, reason)) {
+        throw new Error(`three kingdoms banqi: unmapped termination ${reason}`);
+      }
+      return TERMINATION[reason as ThreeKingdomsBanqiEndReason];
     },
     logKindPrefix: 'three_kingdoms_banqi',
     logLabel: 'Three Kingdoms Banqi',

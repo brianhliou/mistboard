@@ -94,7 +94,9 @@ export type ThreeKingdomsBanqiEndReason =
   | 'timeout'
   | 'resignation'
   | 'abandonment'
-  | 'agreement';
+  | 'agreement'
+  // A server-authored tournament limit, not a rules adjudication.
+  | 'tournament-cap';
 export type ThreeKingdomsBanqiState = {
   id: string;
   board: ThreeKingdomsBanqiBoard;

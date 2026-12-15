@@ -4,19 +4,27 @@ import {
   type DuckXiangqiTurn,
   getBanqiLegalMoves,
   getCrazyhouseXiangqiLegalMoves,
+  getFFQBanqiLegalMoves,
   getFortressXiangqiLegalMoves,
+  getGomokuLegalMoves,
   getJieqiLegalMoves,
+  getJungleFlipLegalMoves,
   getJungleLegalMoves,
   getStandardXiangqiLegalMoves,
+  getThreeKingdomsBanqiLegalMoves,
 } from '@mistboard/game';
 import { banqiTenant } from '../banqi-tenant.js';
 import { crazyhouseXiangqiTenant } from '../crazyhouse-xiangqi-tenant.js';
 import { darkChessTenant } from '../dark-chess-tenant.js';
 import { duckXiangqiTenant } from '../duck-xiangqi-tenant.js';
+import { ffqBanqiTenant } from '../ffq-banqi-tenant.js';
 import { fortressXiangqiTenant } from '../fortress-xiangqi-tenant.js';
+import { gomokuTenant } from '../gomoku-tenant.js';
 import { jieqiTenant } from '../jieqi-tenant.js';
+import { jungleFlipTenant } from '../jungle-flip-tenant.js';
 import { jungleTenant } from '../jungle-tenant.js';
 import { isKnownClientMessageType } from '../server-ws-messages.js';
+import { threeKingdomsBanqiTenant } from '../three-kingdoms-banqi-tenant.js';
 import { xiangqiTenant } from '../xiangqi-tenant.js';
 import { buildTenantGameSummary } from './events.js';
 import {
@@ -37,20 +45,23 @@ import type {
   VariantTenant,
 } from './tenant.js';
 
-type Color = 'red' | 'black';
-
+// Two seats, returned in the order the opening moved them: whoever the dealt
+// setup puts on move first (a Gomoku opening may hand the first move to white).
 function capOpening<
   Kind extends string,
+  C extends string,
   Move,
-  State extends TenantGameStateLike<Color>,
+  State extends TenantGameStateLike<C>,
   View,
   Spec extends string,
 >(
-  tenant: VariantTenant<Kind, Color, Move, State, View, Spec>,
+  tenant: VariantTenant<Kind, C, Move, State, View, Spec>,
   firstLegalMove: (state: State) => Move,
   roomId: string,
-): TenantRoomEvent<Color, Move, Spec>[] {
-  const events: TenantRoomEvent<Color, Move, Spec>[] = [
+): { events: TenantRoomEvent<C, Move, Spec>[]; movers: [C, C] } {
+  const [seatA, seatB] = tenant.colors;
+  assert.ok(seatA && seatB && tenant.colors.length === 2);
+  const events: TenantRoomEvent<C, Move, Spec>[] = [
     {
       type: 'room-created',
       at: 1_000,
@@ -58,8 +69,8 @@ function capOpening<
       gameSpecId: tenant.gameSpecId,
       setup: tenant.rules.createSetup?.(),
     },
-    { type: 'seat-assigned', at: 1_100, roomId, seat: 'red', clientId: 'red-client' },
-    { type: 'seat-assigned', at: 1_200, roomId, seat: 'black', clientId: 'black-client' },
+    { type: 'seat-assigned', at: 1_100, roomId, seat: seatA, clientId: `${seatA}-client` },
+    { type: 'seat-assigned', at: 1_200, roomId, seat: seatB, clientId: `${seatB}-client` },
     {
       type: 'clock-started',
       at: 1_300,
@@ -67,31 +78,39 @@ function capOpening<
       clock: createTenantClock(tenant, 60_000, 1_000),
     },
   ];
-  for (const [index, color] of (['red', 'black'] as const).entries()) {
+  const movers: C[] = [];
+  for (const index of [0, 1]) {
     const state = replayTenantEvents(tenant, events).state;
+    assert.equal(state.status.type, 'playing');
+    const color = state.status.type === 'playing' ? state.status.turn : seatA;
+    movers.push(color);
     const move = firstLegalMove(state);
     assert.ok(tenant.rules.isLegalMove(state, move));
     events.push({ type: 'move-played', at: 2_000 + index * 1_000, roomId, color, move });
   }
+  const [first, second] = movers;
+  assert.ok(first && second && first !== second);
   assert.equal(replayTenantEvents(tenant, events).state.status.type, 'playing');
-  return events;
+  return { events, movers: [first, second] };
 }
 
 function capTests<
   Kind extends string,
+  C extends string,
   Move,
-  State extends TenantGameStateLike<Color>,
+  State extends TenantGameStateLike<C>,
   View,
   Spec extends string,
 >(
-  tenant: VariantTenant<Kind, Color, Move, State, View, Spec>,
+  tenant: VariantTenant<Kind, C, Move, State, View, Spec>,
   firstLegalMove: (state: State) => Move,
 ): void {
-  type Event = TenantRoomEvent<Color, Move, Spec>;
+  type Event = TenantRoomEvent<C, Move, Spec>;
   const roomId = `${tenant.roomIdPrefix}tournament_cap`;
   const cap: Event = { type: 'game-tournament-capped', at: 5_000, roomId };
 
-  const opening = (): Event[] => capOpening(tenant, firstLegalMove, roomId);
+  const opened = () => capOpening(tenant, firstLegalMove, roomId);
+  const opening = (): Event[] => opened().events;
 
   test(`${tenant.kind}: validates a server-authored cap event and its stored log`, () => {
     assert.ok(isTenantEvent(tenant, cap, roomId));
@@ -111,9 +130,12 @@ function capTests<
   });
 
   test(`${tenant.kind}: cap append, JSON replay and hydration agree on a truncated draw`, () => {
-    const events = opening();
+    const {
+      events,
+      movers: [first, second],
+    } = opened();
     const before = replayTenantEvents(tenant, events);
-    assert.equal(before.clock?.activeColor, 'red');
+    assert.equal(before.clock?.activeColor, first);
     const hydrated = createTenantRuntimeRoomFromEvents(tenant, events);
     assert.ok(hydrated.ok);
     assert.equal(appendTenantRuntimeEvent(tenant, hydrated.room, cap), events.length);
@@ -126,7 +148,7 @@ function capTests<
       ...before.clock,
       activeColor: null,
       runningSince: null,
-      remainingMs: { red: 59_000, black: 61_000 },
+      remainingMs: { [first]: 59_000, [second]: 61_000 },
     });
     const stored: unknown[] = JSON.parse(JSON.stringify(hydrated.room.events));
     assert.ok(isTenantEventLog(tenant, stored, roomId));
@@ -164,12 +186,15 @@ function capTests<
   });
 
   test(`${tenant.kind}: a late cap preserves finished wins, draws and aborts`, () => {
-    const events = opening();
+    const {
+      events,
+      movers: [first, second],
+    } = opened();
     const endings: Event[][] = [
-      [{ type: 'seat-resigned', at: 4_000, roomId, color: 'red' }],
+      [{ type: 'seat-resigned', at: 4_000, roomId, color: first }],
       [
-        { type: 'draw-offered', at: 3_500, roomId, color: 'red' },
-        { type: 'draw-agreed', at: 4_000, roomId, color: 'black' },
+        { type: 'draw-offered', at: 3_500, roomId, color: first },
+        { type: 'draw-agreed', at: 4_000, roomId, color: second },
       ],
     ];
     for (const ending of endings) {
@@ -193,21 +218,25 @@ function capTests<
   });
 
   test(`${tenant.kind}: cap ends a paused game and clears outstanding draw bookkeeping`, () => {
-    const before = replayTenantEvents(tenant, opening());
+    const {
+      events,
+      movers: [first, second],
+    } = opened();
+    const before = replayTenantEvents(tenant, events);
     const paused = applyTenantEvent(tenant, before, {
       type: 'clock-paused',
       at: 4_000,
       roomId,
       reason: 'shutdown',
-      activeColor: 'red',
+      activeColor: first,
       clock: freezeTenantClock(before.clock, 4_000)!,
     });
     const final = applyTenantEvent(
       tenant,
       {
         ...paused,
-        drawOffer: { from: 'red' },
-        drawCooldown: { black: 2 },
+        drawOffer: { from: first },
+        drawCooldown: { [second]: 2 } as Partial<Record<C, number>>,
       },
       cap,
     );
@@ -236,6 +265,10 @@ capTests(crazyhouseXiangqiTenant, (state) => getCrazyhouseXiangqiLegalMoves(stat
 capTests(jieqiTenant, (state) => getJieqiLegalMoves(state)[0]!);
 capTests(banqiTenant, (state) => getBanqiLegalMoves(state)[0]!);
 capTests(jungleTenant, (state) => getJungleLegalMoves(state)[0]!);
+capTests(jungleFlipTenant, (state) => getJungleFlipLegalMoves(state)[0]!);
+capTests(threeKingdomsBanqiTenant, (state) => getThreeKingdomsBanqiLegalMoves(state)[0]!);
+capTests(ffqBanqiTenant, (state) => getFFQBanqiLegalMoves(state as never)[0]!);
+capTests(gomokuTenant, (state) => getGomokuLegalMoves(state as never)[0]!);
 
 // Hidden-information tenants: a capped game must serve every recipient exactly
 // what an agreed draw at the same position serves (the vetted finished-draw
@@ -243,18 +276,22 @@ capTests(jungleTenant, (state) => getJungleLegalMoves(state)[0]!);
 // live payload would hide.
 function capPrivacyTest<
   Kind extends string,
+  C extends string,
   Move,
-  State extends TenantGameStateLike<Color>,
+  State extends TenantGameStateLike<C>,
   View,
   Spec extends string,
 >(
-  tenant: VariantTenant<Kind, Color, Move, State, View, Spec>,
+  tenant: VariantTenant<Kind, C, Move, State, View, Spec>,
   firstLegalMove: (state: State) => Move,
 ): void {
   test(`${tenant.kind}: a capped game's serialized payload reveals nothing an agreed draw hides`, () => {
-    type Event = TenantRoomEvent<Color, Move, Spec>;
+    type Event = TenantRoomEvent<C, Move, Spec>;
     const roomId = `${tenant.roomIdPrefix}tournament_cap_privacy`;
-    const events = capOpening(tenant, firstLegalMove, roomId);
+    const {
+      events,
+      movers: [first, second],
+    } = capOpening(tenant, firstLegalMove, roomId);
     const setup = events[0]!.type === 'room-created' ? events[0]!.setup : undefined;
     assert.ok(setup, 'a hidden-information tenant deals a secret setup');
     const cappedResult = createTenantRuntimeRoomFromEvents(tenant, events);
@@ -271,7 +308,7 @@ function capPrivacyTest<
         type: 'draw-offered',
         at: 4_500,
         roomId,
-        color: 'red',
+        color: first,
       }),
       -1,
     );
@@ -280,15 +317,15 @@ function capPrivacyTest<
         type: 'draw-agreed',
         at: 5_000,
         roomId,
-        color: 'black',
+        color: second,
       }),
       -1,
     );
     assert.equal(capped.projection.state.status.type, 'finished');
     assert.equal(drawn.projection.state.status.type, 'finished');
     const secret = JSON.stringify(setup);
-    for (const seat of ['red', 'black', 'spectator'] as const) {
-      const client: TenantSnapshotClient<Color> = { id: `${seat}-client`, seat, solo: false };
+    for (const seat of [...tenant.colors, 'spectator' as const]) {
+      const client: TenantSnapshotClient<C> = { id: `${seat}-client`, seat, solo: false };
       const payload = tenantSnapshotPayload(tenant, capped, client);
       const serialized = JSON.stringify(payload);
       assert.equal(serialized.includes('"setup"'), false, `${seat}: setup on the wire`);
@@ -307,6 +344,9 @@ function capPrivacyTest<
 
 capPrivacyTest(jieqiTenant, (state) => getJieqiLegalMoves(state)[0]!);
 capPrivacyTest(banqiTenant, (state) => getBanqiLegalMoves(state)[0]!);
+capPrivacyTest(jungleFlipTenant, (state) => getJungleFlipLegalMoves(state)[0]!);
+capPrivacyTest(threeKingdomsBanqiTenant, (state) => getThreeKingdomsBanqiLegalMoves(state)[0]!);
+capPrivacyTest(ffqBanqiTenant, (state) => getFFQBanqiLegalMoves(state as never)[0]!);
 
 test('other registered tenants do not acquire tournament-cap support', () => {
   assert.equal(
