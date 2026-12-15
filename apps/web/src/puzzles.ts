@@ -564,7 +564,7 @@ export async function mountPuzzles(
     }
     selectedId = id;
     renderControls();
-    renderPendingBoard(detail, t('puzzle.loading'));
+    holdPuzzleDetail(detail);
     const token = ++loadToken;
     // The puzzle a link named was asked for beside the list; use that answer once.
     const prefetched = prefetchedDetail?.id === id ? prefetchedDetail.promise : null;
@@ -861,6 +861,7 @@ function renderPuzzleDetail(
   ) {
     session.focusNext = true;
   }
+  releasePuzzleDetail(host);
   host.replaceChildren();
 
   const adapter = puzzleBoardAdapter(session.puzzle.variant);
@@ -2116,7 +2117,31 @@ function renderStatus(host: HTMLElement, message: string): void {
   const status = document.createElement('p');
   status.className = 'puzzles-status';
   status.textContent = message;
+  releasePuzzleDetail(host);
   host.replaceChildren(status);
+}
+
+// Moving to another puzzle keeps the board on screen until the next one
+// arrives, held inert and marked busy, then paints over it. Swapping in the
+// empty pending frame instead blanked the board and the trainer to "Loading"
+// on every Next: the same frame a cold page load paints, so on a phone, where
+// the board and trainer are the whole screen, Next read as a page reload.
+// With no painted board yet (first load, a failed fetch) the pending frame
+// still holds the space. Every paint of the detail lifts the hold.
+function holdPuzzleDetail(host: HTMLElement): void {
+  if (!host.querySelector(':scope > .puzzle-board-panel:not(.puzzle-board-panel--pending)')) {
+    renderPendingBoard(host, t('puzzle.loading'));
+    return;
+  }
+  resetPhoneMenu();
+  forgetPaintedPuzzle();
+  host.setAttribute('aria-busy', 'true');
+  host.toggleAttribute('inert', true);
+}
+
+function releasePuzzleDetail(host: HTMLElement): void {
+  host.removeAttribute('aria-busy');
+  host.removeAttribute('inert');
 }
 
 function filterPuzzlesByVariant(
@@ -2283,6 +2308,7 @@ function renderPendingBoard(host: HTMLElement, message: string | null): void {
     side.append(status);
   }
   panel.append(board, side);
+  releasePuzzleDetail(host);
   host.replaceChildren(panel);
 }
 
@@ -2620,7 +2646,7 @@ async function mountFailedPuzzleReplay(frame: ReturnType<typeof buildPuzzlesFram
   const showPuzzle = async (): Promise<void> => {
     busy = true;
     stopSolver();
-    renderPendingBoard(detail, t('puzzle.loading'));
+    holdPuzzleDetail(detail);
     try {
       let puzzle: PuzzleDetail | null = null;
       // A puzzle removed since the queue loaded can no longer be replayed.
