@@ -56,6 +56,14 @@ const baseAnnouncements: Announcement[] = [
     cta: 'Read the article',
   },
   {
+    date: '2026-12-18',
+    kind: 'update',
+    headline: 'Game of the Week #2: Wang Tianyi vs Zheng Weitong.',
+    body: "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.",
+    href: '/study/CxglUvqn',
+    cta: 'Open the study',
+  },
+  {
     date: '2026-12-16',
     kind: 'article',
     headline: 'A guide to playing xiangqi free on Mistboard.',

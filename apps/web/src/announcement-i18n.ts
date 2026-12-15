@@ -40,6 +40,10 @@ const ZH_HANS: Record<string, string> = {
     'Fan Wang 如何把我们迷雾机器人的内存从 7 GB 降到 1 GB 以下。',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
+  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 follow Game of the Week #1; 王天一 / 郑惟桐 the players pages.
+  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每周名局 #2：王天一 对 郑惟桐。',
+  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
+    '选自2016年全国象棋个人赛决赛。两年前，郑惟桐战胜王天一，夺得2014年的冠军。第16和第19回合是转折点：郑惟桐把马跳到棋盘边上，又直接跳回，按皮卡鱼的评估，胜率从44%降到17%。',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -685,6 +689,9 @@ const ZH_HANT: Record<string, string> = {
     'Fan Wang 如何把我們迷霧機器人的記憶體從 7 GB 降到 1 GB 以下。',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
+  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每週名局 #2：王天一 對 鄭惟桐。',
+  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
+    '選自2016年全國象棋個人賽決賽。兩年前，鄭惟桐戰勝王天一，奪得2014年的冠軍。第16和第19回合是轉折點：鄭惟桐把馬跳到棋盤邊上，又直接跳回，按皮卡魚的評估，勝率從44%降到17%。',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
