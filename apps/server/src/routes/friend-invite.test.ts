@@ -1,6 +1,7 @@
 // The live friend-link invite preview (#1436): the room page asks it before
-// dialing the socket, and a 200 holds the dial behind a Join button. Only a live
-// friend-link room with one seat taken and one open answers; the payload carries
+// dialing the socket, and an invite in the answer holds the dial behind a Join
+// button. Only a live friend-link room with one seat taken and one open carries
+// one; every other answer is a quiet `{ invite: null }`, and the payload carries
 // no board and no identifier.
 
 import assert from 'node:assert/strict';
@@ -92,19 +93,18 @@ test("friend invite: the creator's own account is never invited to its room", ()
   assert.notEqual(friendInvitePreviewFor(waiting, 'u_bob'), null);
 });
 
-test('friend invite route: 404 for a missing room or one that is not an invitation', async () => {
-  assert.deepEqual(await friendInvitePreviewResult('r1', deps(null)), {
-    status: 404,
-    body: { error: 'invite_not_found' },
-  });
-  assert.equal(
-    (await friendInvitePreviewResult('r1', deps({ ...waiting, pairing: 'lobby' }))).status,
-    404,
+test('friend invite route: a quiet 200 with no invite for a missing room or one that is not an invitation', async () => {
+  // Every room page asks; a 404 here logged a console error on each open.
+  const none = { status: 200, body: { invite: null } };
+  assert.deepEqual(await friendInvitePreviewResult('r1', deps(null)), none);
+  assert.deepEqual(
+    await friendInvitePreviewResult('r1', deps({ ...waiting, pairing: 'lobby' })),
+    none,
   );
-  assert.equal((await friendInvitePreviewResult('r1', deps(waiting, 'u_alice'))).status, 404);
+  assert.deepEqual(await friendInvitePreviewResult('r1', deps(waiting, 'u_alice')), none);
 });
 
-test('friend invite route: the whole payload is three fields, no board and no identifier', async () => {
+test("friend invite route: the whole payload is the invite's three fields, no board and no identifier", async () => {
   const room = {
     ...waiting,
     // Extra fields a loader might carry must not reach the wire.
@@ -116,9 +116,11 @@ test('friend invite route: the whole payload is three fields, no board and no id
   assert.equal(
     JSON.stringify(result.body),
     JSON.stringify({
-      gameSpecId: 'xiangqi',
-      timeControl: { initialMs: 180_000, incrementMs: 2_000 },
-      creatorName: 'Alice',
+      invite: {
+        gameSpecId: 'xiangqi',
+        timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+        creatorName: 'Alice',
+      },
     }),
   );
   const wire = JSON.stringify(result.body);

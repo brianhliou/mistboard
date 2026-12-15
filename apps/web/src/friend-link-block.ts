@@ -48,7 +48,10 @@ export function buildFriendLinkBlock(
   link.addEventListener('focus', () => link.select());
 
   const buttons = document.createElement('div');
-  buttons.className = 'room-actions-row friend-link-buttons';
+  // Not a .room-actions-row: the phone room reads a row of buttons there as
+  // its one-button waiting band (title, button beside it, body hidden), which
+  // left the link 165px wide and hid the instruction.
+  buttons.className = 'friend-link-buttons';
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'primary';

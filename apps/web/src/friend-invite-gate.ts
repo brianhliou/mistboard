@@ -3,18 +3,21 @@ import { compactPaceLabel, findTimeControl } from '@mistboard/game/time-controls
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { seatTokenForRoom } from './live-state.js';
+import { takeInAppRoomEntry } from './room-entry.js';
 import { buildRoomInviteBoard } from './room-invite-preview.js';
 
 // The Join step on a live friend link (#1436). Dialing a room's socket claims an
 // open seat, so a friend who only opened the link to look was already seated,
 // and the game was waiting on them. Before the room dials, this asks the server
-// whether this visit is an invitation (GET /api/rooms/:id/invite, answered only
-// for a live friend-link room with one seat taken and one open, to a reader who
-// holds none of its seats). If it is, a panel over the page says "Alice invited
-// you to Xiangqi, 3 + 2" with the start board and a Join button, and the room
-// dials only when Join is pressed. Anything else (a stored seat token, a 404, a
-// network error) dials at once, as before. Shared by the Fog Chess shell and
-// the tenant rooms.
+// whether this visit is an invitation (GET /api/rooms/:id/invite: `invite` is
+// set only for a live friend-link room with one seat taken and one open, to a
+// reader who holds none of its seats, and null for every other room). If it is,
+// a panel over the page says "Alice invited you to Xiangqi, 3 + 2" with the
+// start board and a Join button, and the room dials only when Join is pressed.
+// Anything else (`invite: null`, an error, a network failure) dials at once, as
+// before. The request is skipped where the answer is already known: a browser
+// holding the room's seat token, and a room this tab just opened by its own
+// action (room-entry.ts). Shared by the Fog Chess shell and the tenant rooms.
 
 export type FriendInvite = {
   gameSpecId: string;
@@ -47,14 +50,16 @@ export function friendInviteHeading(invite: FriendInvite): string {
   const pace =
     findTimeControl(tc.initialMs, tc.incrementMs)?.label ??
     compactPaceLabel(tc.initialMs, tc.incrementMs);
-  return t('live.friendInvitedYou', { name, variant, pace });
+  // Non-breaking spaces keep "3 + 2" on one line when the heading wraps.
+  return t('live.friendInvitedYou', { name, variant, pace: pace.replace(/ /g, '\u00a0') });
 }
 
 async function fetchFriendInvite(roomId: string): Promise<FriendInvite | null> {
   try {
     const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/invite`);
     if (!res.ok) return null;
-    return parseFriendInvite(await res.json());
+    const body = (await res.json()) as { invite?: unknown } | null;
+    return parseFriendInvite(body?.invite);
   } catch {
     return null;
   }
@@ -75,7 +80,7 @@ function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
   panel.setAttribute('aria-labelledby', heading.id);
   const join = document.createElement('button');
   join.type = 'button';
-  join.className = 'button button-primary friend-invite-join';
+  join.className = 'friend-invite-join';
   join.setAttribute('data-friend-invite-join', '');
   join.textContent = t('live.friendInviteJoin');
   join.addEventListener('click', () => {
@@ -97,6 +102,9 @@ export async function awaitFriendInviteJoin(roomId: string): Promise<void> {
   // A browser holding this room's seat token is a player coming back (the
   // creator reopening the link): never invited to its own game.
   if (seatTokenForRoom(roomId)) return;
+  // A room this tab just made, matched into or set up against a bot: the
+  // player is no invited friend, so there is nothing to ask.
+  if (takeInAppRoomEntry()) return;
   const invite = await fetchFriendInvite(roomId);
   if (!invite) return;
   // The creator's token can land while the request is out (another tab).

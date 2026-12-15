@@ -10,6 +10,7 @@ import { clearPostGameSheet, renderPostGameActions } from './postgame-panel.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
 import { rematchControls } from './rematch-controls.js';
 import { postThroughRestart } from './room-create-retry.js';
+import { noteInAppRoomEntry } from './room-entry.js';
 import { tagShareUrl } from './share-link-tags.js';
 import { isColor, oppositeColor } from './web-utils.js';
 
@@ -181,6 +182,7 @@ function playAgainButton(refs: RoomActionRefs, deps: RoomActionDeps): HTMLButton
 async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): Promise<void> {
   if (playAgainStatus === 'creating') return;
   if (playAgainUrl?.room === liveState.room) {
+    noteInAppRoomEntry(playAgainUrl.url);
     window.location.assign(playAgainUrl.url);
     return;
   }
@@ -201,6 +203,7 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
     playAgainUrl = { room: liveState.room, url: data.url };
     playAgainStatus = 'idle';
     renderRoomActions(refs, deps);
+    noteInAppRoomEntry(data.url);
     window.location.assign(data.url);
   } catch (err) {
     console.warn(err);

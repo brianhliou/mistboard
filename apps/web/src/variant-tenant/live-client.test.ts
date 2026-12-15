@@ -202,7 +202,7 @@ beforeEach(() => {
   const realFetch = globalThis.fetch;
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     String(input).endsWith('/invite')
-      ? Promise.resolve(new Response('{"error":"invite_not_found"}', { status: 404 }))
+      ? Promise.resolve(new Response('{"invite":null}', { status: 200 }))
       : realFetch(input, init),
   );
 });

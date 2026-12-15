@@ -95,6 +95,7 @@ import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
 import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
 import { postThroughRestart, postWithBrowserIdentity } from './room-create-retry.js';
+import { noteInAppRoomEntry } from './room-entry.js';
 import { onRuntimeEngineRostersChanged } from './runtime-engine-rosters.js';
 import {
   buildCorrespondenceListDeadlineNotice,
@@ -484,6 +485,7 @@ export function navigateFromLanding(url: string): void {
 function navigateFromSetup(url: string): void {
   // Mark and close before either a full reload or the SPA teardown can run.
   closeActiveLandingDialog('started');
+  noteInAppRoomEntry(url);
   roomNavigator(url);
 }
 
@@ -5105,6 +5107,7 @@ export function joinLobbyFromPlay(
       .then(
         (url) => {
           closeActiveLandingDialog('started');
+          noteInAppRoomEntry(url);
           window.location.href = url;
         },
         () => {
@@ -5182,6 +5185,7 @@ export function joinLobbyFromPlay(
     if (opts?.startSource) rememberGameStartSource(opts.startSource);
     closeActiveLandingDialog('started');
     opts?.onMatched?.();
+    noteInAppRoomEntry(ticket.url);
     roomNavigator(ticket.url);
     return true;
   };

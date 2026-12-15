@@ -7,11 +7,15 @@ import { type HttpApiContext, requireMethod, writeJson } from './lib.js';
 
 // GET /api/rooms/:roomId/invite: what a visitor opening a live friend link may
 // read before taking the open seat (#1436). The room page asks this before it
-// dials the room's socket, because a connection claims an open seat. A 200 means
-// "this is an invitation for you": the page shows "Alice invited you to
-// Xiangqi, 3 + 2" with a Join button, and dials only when it is pressed. A 404
-// means connect as before. The path sits under /api/rooms/<id> so the FFQ banqi
-// HTTP guard (ffq-banqi-http.ts) screens it like every room-addressed read.
+// dials the room's socket, because a connection claims an open seat. The answer
+// is always a 200: `{ invite: {...} }` means "this is an invitation for you" (the
+// page shows "Alice invited you to Xiangqi, 3 + 2" with a Join button, and dials
+// only when it is pressed); `{ invite: null }` means connect as before. Every
+// room page asks, so a 404 for the common "no" logged a console error on each
+// open. A room not live in memory (a finished game the page replays, an unknown
+// id) is also `null`: telling those apart would take a database read the page
+// does not need. The path sits under /api/rooms/<id> so the FFQ banqi HTTP guard
+// (ffq-banqi-http.ts) screens it like every room-addressed read.
 //
 // What it answers, and nothing more: the game, the pace and the creator's
 // display name (null for a guest), which every client in the room already
@@ -22,7 +26,8 @@ import { type HttpApiContext, requireMethod, writeJson } from './lib.js';
 // move) still in play, with at least one seat taken and at least one open, whose
 // tenant admits a stranger's connection, and the reader's account holds none of
 // its seats (an account creator on a second browser is reseated by the socket,
-// not invited). Lobby, rematch, challenge, bot and correspondence rooms 404.
+// not invited). Lobby, rematch, challenge, bot and correspondence rooms answer
+// null.
 
 const FRIEND_INVITE_PATH = /^\/api\/rooms\/([^/]+)\/invite$/;
 
@@ -47,7 +52,7 @@ export type FriendInviteRoomSummary = {
   }[];
 };
 
-/** Pure: the preview for this room and reader, or null when it must stay a 404. */
+/** Pure: the preview for this room and reader, or null when it is no invitation. */
 export function friendInvitePreviewFor(
   room: FriendInviteRoomSummary,
   viewerUserId: string | null,
@@ -78,23 +83,25 @@ export async function friendInvitePreviewResult(
   roomId: string,
   deps: FriendInviteDeps,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const notFound = { status: 404, body: { error: 'invite_not_found' } };
+  const noInvite = { status: 200, body: { invite: null } };
   const room = await deps.loadRoom(roomId);
-  if (!room) return notFound;
+  if (!room) return noInvite;
   const preview = friendInvitePreviewFor(room, await deps.viewerUserId());
-  if (!preview) return notFound;
+  if (!preview) return noInvite;
   // Spelled out so nothing else on the summary reaches the wire.
   return {
     status: 200,
     body: {
-      gameSpecId: preview.gameSpecId,
-      timeControl: preview.timeControl
-        ? {
-            initialMs: preview.timeControl.initialMs,
-            incrementMs: preview.timeControl.incrementMs,
-          }
-        : null,
-      creatorName: preview.creatorName,
+      invite: {
+        gameSpecId: preview.gameSpecId,
+        timeControl: preview.timeControl
+          ? {
+              initialMs: preview.timeControl.initialMs,
+              incrementMs: preview.timeControl.incrementMs,
+            }
+          : null,
+        creatorName: preview.creatorName,
+      },
     },
   };
 }

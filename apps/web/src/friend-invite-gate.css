@@ -12,6 +12,13 @@
   background: rgb(0 0 0 / 45%);
 }
 
+/* Nothing dials until Join, so the board's "Connecting" cover is not true yet;
+   it is also 4px wider than the board (styles.css), which at 390px widened
+   the Fog Chess phone page by a pixel while the panel was up. */
+body:has(.friend-invite-overlay) .board-status {
+  display: none;
+}
+
 .friend-invite-panel {
   display: flex;
   flex-direction: column;
@@ -30,10 +37,29 @@
   margin: 0;
   font-size: 18px;
   line-height: 1.35;
+  text-wrap: balance;
 }
 
 .friend-invite-join {
   min-width: 140px;
   min-height: 44px;
+  padding: 10px 24px;
+  border: 1px solid var(--site-accent);
+  border-radius: var(--site-radius-sm, 6px);
+  background: var(--site-accent);
+  color: var(--site-on-accent);
+  font: inherit;
   font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.friend-invite-join:hover,
+.friend-invite-join:focus-visible {
+  background: var(--site-accent-strong, var(--site-accent));
+}
+
+.friend-invite-join:focus-visible {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 2px;
 }
