@@ -674,7 +674,9 @@ const userProfileCache = new Map<string, Promise<UserCardProfile | null>>();
 const botProfileCache = new Map<string, Promise<BotSummaryProfile | null>>();
 
 const SHOW_DELAY_MS = 220;
-const HIDE_DELAY_MS = 160;
+// Long enough to carry the pointer across the 8px gap from the name onto the
+// card and reach a link on it without the card closing under it.
+export const HIDE_DELAY_MS = 300;
 
 async function fetchProfile(handle: string): Promise<UserCardProfile | null> {
   const key = handle.toLowerCase();

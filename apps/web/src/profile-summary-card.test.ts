@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  attachUserCard,
   type BotSummaryProfile,
   buildBotSummaryCard,
   buildUserCard,
+  HIDE_DELAY_MS,
   type UserCardProfile,
 } from './profile-summary-card.js';
 import { profileRatingVariants } from './variants.js';
@@ -229,5 +231,71 @@ describe('profile summary cards', () => {
     const version = card.querySelector<HTMLElement>('.profile-summary-card-version');
     expect(version?.textContent).toBe('Version 6a59ee2f');
     expect(version?.title).toContain('cc0-790609318c02');
+  });
+});
+
+describe('the hover card', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    // The popover is one node for the page, so it stays; the anchors go.
+    for (const node of [...document.body.children]) {
+      if (!node.classList.contains('profile-summary-card-popover')) node.remove();
+    }
+  });
+
+  // Each test hovers its own handle: the card and its caches are per page.
+  function stubProfile(handle: string): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          profile: profile({
+            user: {
+              handle,
+              displayName: handle,
+              accountRole: 'player',
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+          }),
+        }),
+      ),
+    );
+  }
+
+  async function hoverOpen(handle: string): Promise<{ anchor: HTMLElement; card: HTMLElement }> {
+    const anchor = document.createElement('a');
+    document.body.append(anchor);
+    attachUserCard(anchor, handle);
+    anchor.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(220);
+    const card = document.querySelector<HTMLElement>('.profile-summary-card-popover');
+    if (!card || card.hidden) throw new Error('the card did not open');
+    return { anchor, card };
+  }
+
+  it('stays up for 300ms after the pointer leaves the name', async () => {
+    vi.useFakeTimers();
+    stubProfile('hover-delay');
+    const { anchor, card } = await hoverOpen('hover-delay');
+
+    anchor.dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.advanceTimersByTimeAsync(HIDE_DELAY_MS - 1);
+    expect(card.hidden).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(card.hidden).toBe(true);
+    expect(HIDE_DELAY_MS).toBe(300);
+  });
+
+  it('stays up when the pointer reaches the card inside the delay', async () => {
+    vi.useFakeTimers();
+    stubProfile('hover-cross');
+    const { anchor, card } = await hoverOpen('hover-cross');
+
+    anchor.dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.advanceTimersByTimeAsync(250);
+    card.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(card.hidden).toBe(false);
   });
 });
