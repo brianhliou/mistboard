@@ -265,7 +265,10 @@ describe('standing host seeks on open seeks surfaces', () => {
     expect(selfCard.querySelector('a.current-game-open')).toBeNull();
     const selfBtn = selfCard.querySelector<HTMLButtonElement>('button.is-host-standing-mine');
     expect(selfBtn?.disabled).toBe(true);
-    expect(selfBtn?.textContent).toBe('Your standing seek');
+    // Short enough for an Accept-sized slot; the full phrase is its name.
+    expect(selfBtn?.textContent).toBe('Yours');
+    expect(selfBtn?.getAttribute('aria-label')).toBe('Your standing seek');
+    expect(selfBtn?.title).toBe('Your standing seek');
     // Other player sees Accept button on standing host seek.
     const otherBtn = cards[2]!.querySelector<HTMLButtonElement>('button.is-accept');
     expect(otherBtn?.disabled).toBe(false);
@@ -283,8 +286,11 @@ describe('standing host seeks on open seeks surfaces', () => {
     });
     expect(gamesSelfCard.classList.contains('is-host-standing')).toBe(true);
     expect(gamesSelfCard.querySelector('a.current-game-open')).toBeNull();
-    expect(
-      gamesSelfCard.querySelector<HTMLButtonElement>('button.is-host-standing-mine')?.disabled,
-    ).toBe(true);
+    const gamesSelfBtn = gamesSelfCard.querySelector<HTMLButtonElement>(
+      'button.is-host-standing-mine',
+    );
+    expect(gamesSelfBtn?.disabled).toBe(true);
+    expect(gamesSelfBtn?.textContent).toBe('Yours');
+    expect(gamesSelfBtn?.getAttribute('aria-label')).toBe('Your standing seek');
   });
 });
