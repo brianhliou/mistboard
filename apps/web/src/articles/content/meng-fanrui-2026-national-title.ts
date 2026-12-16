@@ -318,7 +318,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         {
           kind: 'note',
           label: 'Where the games come from',
-          text: 'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.',
+          text: 'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).',
         },
         {
           kind: 'cta',

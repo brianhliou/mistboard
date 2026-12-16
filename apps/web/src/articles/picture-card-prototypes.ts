@@ -38,19 +38,31 @@ export const PICTURE_CARD_PROTOTYPES: readonly PictureCardPrototype[] = [
     slug: 'meng-fanrui-2026-national-title',
     type: 'player-or-game',
     template: 'photo + position',
-    // Final, game 2, before Black's 23rd move (the post's replay at ply 45):
-    // Wang sends his chariot to g1, the move the engine says lost the game.
+    // Semifinal, game 2 (study chapter XrZ5msr8), Meng has Red against Cheng
+    // Yudong; the moment the post's replay opens on (startPly 73). Cheng's
+    // 37th move, his chariot one step sideways h7-g7 (01xq h6g6), lost the
+    // game: Pikafish (pikafish.ref, CC0 net, 20M nodes, MultiPV 3, game
+    // history on) gives Black's best, the horse e9-f10 (e8f9), -0.21 for
+    // Black (WDL 2/980/18, a draw) and h7-g7 -3.38 (0/0/1000). The card is the
+    // position after it, Red to move. Meng's 38th, the chariot takes the
+    // advisor with check e10-e9 (e9e8), the horse on g8 guarding it: +3.30
+    // for Red (WDL 1000/0/0). The second-best move, the cannon f10-f9 (f9f8),
+    // is -0.78 (0/753/247): a margin of 4.08 and the only winning move.
+    // The 5M-node pass behind the study agrees (exp_red 0.505, 1.000, 1.000
+    // at plies 73 to 75). Cheng's chariot step is left off the card: a
+    // one-point arrow beside the ring reads as clutter.
     thumbnail: svg((locale) =>
       photoBoardCardSvg(
         {
-          id: 'meng-2026-final-2',
-          photo: { src: '/player-photos/meng-fanrui.jpg', width: 283, height: 350 },
-          fen: '3k2bn1/4C4/2C1bR3/p5c1p/2p6/6r2/P1P1P3P/Nc7/4A4/2BA1K3 b - - 0 23',
+          id: 'meng-2026-semi-2',
+          photo: { src: '/player-photos/meng-fanrui-2026-champion.jpg', width: 350, height: 500 },
+          fen: '4RC3/3ka1c2/4n1N2/6r1p/4p4/9/4P2cP/4B4/9/3AKAB2 w - - 0 38',
           perspective: 'red',
-          played: { from: 'g5', to: 'g1' },
-          glyph: '??',
+          played: { from: 'e10', to: 'e9' },
+          glyph: '!',
           palette: 'crimson',
-          ariaLabel: "Meng Fanrui beside the final's second game, where Wang Yubo's chariot goes deep into the red half",
+          ariaLabel:
+            "Meng Fanrui with the national trophy beside the semifinal's second game, where his chariot takes Cheng Yudong's advisor with check",
         },
         locale,
       ),
@@ -208,20 +220,23 @@ export const PICTURE_CARD_PROTOTYPES: readonly PictureCardPrototype[] = [
       screenshotCollageCardSvg({
         id: 'xiangqi-online-collage',
         palette: PICTURE_PALETTES.tomato,
-        // One screenshot, zoomed into the review board's lower half (the red
-        // side, the cannon just moved): 676x400 source pixels in a 284x168
-        // frame, so a 400 px card still shows it below its own size.
+        // One screenshot: the whole review board with both player bars and
+        // the engine column beside it, so no piece is cut at the frame's
+        // edge. 1142x866 source pixels in a 232x176 frame (scale 0.203: a source
+        // pixel is drawn at 0.25 CSS px on a 400 px card). The board's full
+        // height is what sets the scale; a wider frame would only add the
+        // page's empty margin.
         shots: [
           {
             src: '/article-thumbs/xiangqi-online-review.png',
             width: 1153,
             height: 1123,
-            w: 284,
-            h: 168,
-            x: 18,
-            y: 16,
+            w: 232,
+            h: 176,
+            x: 44,
+            y: 11,
             rotate: -3,
-            zoom: { scale: 0.42, origin: [35, 420] },
+            zoom: { scale: 0.2032, origin: [6, 8] },
           },
         ],
         ariaLabel: 'A game review board on Mistboard',

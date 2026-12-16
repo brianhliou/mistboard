@@ -3523,8 +3523,8 @@ const ZH_HANS: Record<string, string> = {
     '孟繁睿拿下这个冠军，靠的不是一整周都领先。五轮里有两轮他输掉了首盘。他做到的是，每一盘必须赢的棋都赢了：两轮的第二盘，以及那一盘超快棋。',
   'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
     '棋下得越快，他的成绩越好。七盘快棋和超快棋，他四胜三和，一盘未输。',
-  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
-    '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).':
+    '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。卡片照片（孟繁睿）：[国家体育总局](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html)。',
   'NATIONAL TITLE': '全国冠军',
   'MENG FANRUI, 18': '孟繁睿，18 岁',
   'CHANGCHUN 2026': '2026 长春',
@@ -11780,8 +11780,8 @@ const ZH_HANT: Record<string, string> = {
     '孟繁睿拿下這個冠軍，靠的不是一整週都領先。五輪裡有兩輪他輸掉了首盤。他做到的是，每一盤必須贏的棋都贏了：兩輪的第二盤，以及那一盤超快棋。',
   'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
     '棋下得越快，他的成績越好。七盤快棋和超快棋，他四勝三和，一盤未輸。',
-  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
-    '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).':
+    '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。卡片照片（孟繁睿）：[國家體育總局](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html)。',
   'NATIONAL TITLE': '全國冠軍',
   'MENG FANRUI, 18': '孟繁睿，18 歲',
   'CHANGCHUN 2026': '2026 長春',
