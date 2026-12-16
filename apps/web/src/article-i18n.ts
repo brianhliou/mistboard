@@ -931,7 +931,7 @@ const ZH_HANS: Record<string, string> = {
     '我们只测试过步数上限，所以说不准哪条规则能下出更好的棋。告诉我们你想按哪条规则下，它又会怎样改变你的下法。',
   'Vote in the forum': '到论坛投票',
   'A DRAW?': '和棋？',
-  '100 MOVES, NO CAPTURES': '各走 100 步，没有吃子',
+  'THE SAME POSITION, THREE TIMES': '同一局面，出现三次',
   'Is Jungle Chess (Dou Shou Qi) a Draw?': '斗兽棋是和棋吗？',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 战胜 KataGomo，夺得五子棋头衔',
@@ -9001,7 +9001,7 @@ const ZH_HANT: Record<string, string> = {
     '我們只測試過步數上限，所以說不準哪條規則能下出更好的棋。告訴我們你想按哪條規則下，它又會怎樣改變你的下法。',
   'Vote in the forum': '到論壇投票',
   'A DRAW?': '和棋？',
-  '100 MOVES, NO CAPTURES': '各走 100 步，沒有吃子',
+  'THE SAME POSITION, THREE TIMES': '同一局面，出現三次',
   'Is Jungle Chess (Dou Shou Qi) a Draw?': '鬥獸棋是和棋嗎？',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 戰勝 KataGomo，奪得五子棋頭銜',

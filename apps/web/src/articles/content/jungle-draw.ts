@@ -125,7 +125,7 @@ const THUMBNAIL = (locale: Locale): string =>
       palette: 'jungle',
       eyebrow: 'JUNGLE CHESS',
       lead: 'A DRAW?',
-      tagline: '100 MOVES, NO CAPTURES',
+      tagline: 'THE SAME POSITION, THREE TIMES',
       ariaLabel: 'A card asking whether Jungle Chess is a draw',
     },
     locale,
