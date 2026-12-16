@@ -145,11 +145,14 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
   // box never reports more than the floor it is trying to raise.
   const naturalHeight = (el: HTMLElement): number =>
     Math.max(el.getBoundingClientRect().height, el.scrollHeight);
+  // Capped, like lichess's fixed 240px panel: a taller body (Share & export)
+  // scrolls inside the panel rather than push the underboard so far down that
+  // board and charts no longer fit one screen. Not where a tab is for reading
+  // or writing (a study's About text, its annotation tools): clipping those
+  // mid-line costs more than the height saves.
+  const cap = opts.about || opts.tools?.length ? Number.POSITIVE_INFINITY : UNDERBOARD_PANEL_CAP;
   const raiseFloor = (measured: number): void => {
-    // Capped, like lichess's fixed 240px panel: a taller body (Share & export)
-    // scrolls inside the panel rather than push the underboard so far down
-    // that board and charts no longer fit one screen.
-    const height = Math.min(measured, UNDERBOARD_PANEL_CAP);
+    const height = Math.min(measured, cap);
     if (height <= heightFloor) return;
     heightFloor = height;
     bodies.style.minHeight = `${Math.round(heightFloor)}px`;

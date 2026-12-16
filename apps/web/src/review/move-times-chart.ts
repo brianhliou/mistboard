@@ -213,12 +213,11 @@ function phaseDividers(phases: GamePhases, plies: number): HTMLElement | null {
   const fitted: { label: HTMLElement; span: number }[] = [];
   for (const [i, mark] of marks.entries()) {
     const left = `${((mark.ply / plies) * 100).toFixed(3)}%`;
-    if (mark.ply > 0) {
-      const line = document.createElement('div');
-      line.className = 'review-move-times__phase';
-      line.style.left = left;
-      layer.append(line);
-    }
+    // Opening's line too, at the left edge, as the advantage chart draws it.
+    const line = document.createElement('div');
+    line.className = 'review-move-times__phase';
+    line.style.left = left;
+    layer.append(line);
     const label = document.createElement('span');
     // Read downward like the advantage chart's labels; Chinese on one line,
     // since upright Han in vertical-rl stacks one character per line.

@@ -274,7 +274,9 @@ describe('move times phases', () => {
       ['Middlegame', '25.000%'],
       ['Endgame', '75.000%'],
     ]);
-    expect(chart.el.querySelectorAll('.review-move-times__phase')).toHaveLength(2);
+    // Opening's divider is drawn too, at the left edge, as on the advantage chart.
+    const lines = [...chart.el.querySelectorAll<HTMLElement>('.review-move-times__phase')];
+    expect(lines.map((line) => line.style.left)).toEqual(['0.000%', '25.000%', '75.000%']);
   });
 
   it('draws no dividers when the game never left the opening', () => {

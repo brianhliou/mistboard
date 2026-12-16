@@ -667,6 +667,11 @@
   /* The same neutral hairline as the advantage chart's dividers. */
   background: color-mix(in srgb, var(--site-text) 38%, transparent);
 }
+/* Opening's line sits on the left edge: keep it inside the chart, not half
+   clipped outside it. */
+.review-move-times__phase:first-child {
+  margin-left: 0;
+}
 .review-move-times__phase-label {
   position: absolute;
   top: 4px;

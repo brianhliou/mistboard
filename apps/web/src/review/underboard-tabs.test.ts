@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { actionRow, downloadRow, embedRow, shareRow, underboardPanel } from './underboard-tabs.js';
+import {
+  actionRow,
+  downloadRow,
+  embedRow,
+  shareRow,
+  UNDERBOARD_PANEL_CAP,
+  underboardPanel,
+} from './underboard-tabs.js';
 
 // The Share row hands out the review link with the share campaign tags (#1223).
 const reviewTagged = (url: string): string =>
@@ -374,5 +381,50 @@ describe('actionRow', () => {
     expect(button.textContent).toBe('Add to study');
     button.click();
     expect(onClick).toHaveBeenCalledOnce();
+  });
+});
+
+// Decided 2026-12-16: a game review holds the panel to UNDERBOARD_PANEL_CAP and
+// lets a taller tab scroll; a page with a tab for reading (a study's About) is
+// not clipped.
+describe('underboard panel height cap', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const floorAfterMount = (opts: Parameters<typeof underboardPanel>[1]): string => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const panel = underboardPanel(document.createElement('div'), opts);
+    for (const cb of frames.splice(0)) cb(0);
+    const bodies = panel.querySelector<HTMLElement>('.review-underboard-bodies');
+    return bodies?.style.getPropertyValue('--underboard-floor') ?? '';
+  };
+
+  it('caps a game review panel', () => {
+    const { moves } = shareInputs();
+    expect(
+      floorAfterMount({
+        hasAnalysis: true,
+        shareMovesInput: moves,
+        gameUrl: 'https://mistboard.com/g',
+      }),
+    ).toBe(`${UNDERBOARD_PANEL_CAP}px`);
+  });
+
+  it('does not cap a panel with an About tab', () => {
+    const { moves } = shareInputs();
+    expect(
+      floorAfterMount({
+        hasAnalysis: true,
+        about: { label: 'About', body: document.createElement('div') },
+        shareMovesInput: moves,
+        gameUrl: 'https://mistboard.com/g',
+      }),
+    ).toBe('300px');
   });
 });
