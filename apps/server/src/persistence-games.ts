@@ -1809,15 +1809,25 @@ async function loadGameParticipants(roomIds: string[]): Promise<Map<string, Game
       row.visibility !== 'private' && row.subject_type === 'user' && !!row.handle;
     const participant: GameParticipant = {
       color: row.color,
+      // A live account's seat shows its current username, not the one saved when
+      // the game was played, so a rename reaches every past game, its exports and
+      // its cards (the single-username model: the public name is the handle). The
+      // saved name stays for every seat the join does not resolve: guests, bots,
+      // engines, private profiles, and closed accounts, whose seats the closure
+      // rewrite already renamed. A private seat keeps its saved name too; every
+      // public reader shows it as 'Anonymous'.
       // A bot seat stored with its bare profile name before the writers named the
       // rung gets the live seat name back from its engine id. The engine id itself
       // stays server-side: it is not added to the participant shape.
-      displayName: persistedSeatDisplayName({
-        displayName: row.display_name,
-        subjectType: row.subject_type,
-        subjectId: row.subject_id,
-        engineId: row.engine_id,
-      }),
+      displayName:
+        linkableUser && row.handle
+          ? row.handle
+          : persistedSeatDisplayName({
+              displayName: row.display_name,
+              subjectType: row.subject_type,
+              subjectId: row.subject_id,
+              engineId: row.engine_id,
+            }),
       subjectType: row.subject_type,
       // A guest's subject id is the browser's device id (migration 137): an
       // aggregate key, never something to hand back to a browser, where it
