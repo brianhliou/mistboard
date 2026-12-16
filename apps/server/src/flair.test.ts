@@ -40,13 +40,14 @@ test('variant flair follows the shelf order, with retired wearers kept after it'
 
 test('every piece from every set is a flair, and the Traditional keys keep their names', () => {
   const families = {
+    zodiac: FLAIR_KEYS.filter((key) => key.startsWith('zodiac-')).length,
     variant: FLAIR_KEYS.filter((key) => key.startsWith('variant-')).length,
     xiangqi: FLAIR_KEYS.filter((key) => key.startsWith('piece-')).length,
     jungle: FLAIR_KEYS.filter((key) => key.startsWith('jungle-')).length,
     chess: FLAIR_KEYS.filter((key) => key.startsWith('chess-')).length,
   };
   // 10 xiangqi sets x 14, 8 animals x 2 sides, 6 chess roles x 2 sides.
-  assert.deepEqual(families, { variant: 17, xiangqi: 140, jungle: 16, chess: 12 });
+  assert.deepEqual(families, { zodiac: 12, variant: 17, xiangqi: 140, jungle: 16, chess: 12 });
   assert.equal(new Set(FLAIR_KEYS).size, FLAIR_KEYS.length);
   // Stored on existing accounts before the other sets joined; renaming them
   // would orphan every wearer.
@@ -63,6 +64,25 @@ test('every piece from every set is a flair, and the Traditional keys keep their
   ]) {
     assert.equal(parseFlair(key), key);
   }
+});
+
+test('the zodiac leads the list, in the traditional order', () => {
+  assert.deepEqual(FLAIR_KEYS.slice(0, 12), [
+    'zodiac-rat',
+    'zodiac-ox',
+    'zodiac-tiger',
+    'zodiac-rabbit',
+    'zodiac-dragon',
+    'zodiac-snake',
+    'zodiac-horse',
+    'zodiac-goat',
+    'zodiac-monkey',
+    'zodiac-rooster',
+    'zodiac-dog',
+    'zodiac-pig',
+  ]);
+  assert.equal(parseFlair('zodiac-dragon'), 'zodiac-dragon');
+  assert.equal(parseFlair('zodiac-cat'), undefined);
 });
 
 // The column's CHECK (122_user_flair.sql) is a shape guard. A key the

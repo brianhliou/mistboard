@@ -171,14 +171,15 @@ const ENGINE_MIN_INCREMENT_MS: Readonly<Partial<Record<GameSpecId, number>>> = {
   [DARK_XIANGQI_SPEC_ID]: 5_000,
 };
 
-// The smallest starting clock an engine game on a floored spec may run at.
-// Every preset whose increment clears the floor above already starts at 5
-// minutes or more, so this binds only a custom pace (#1375): decided
-// 2026-12-12, a Fog bot game takes Custom time but never below 5+5, the pace
-// the floor was first pinned to. Human Fog games keep the full custom range.
-const ENGINE_MIN_INITIAL_MS: Readonly<Partial<Record<GameSpecId, number>>> = {
-  [DARK_CHESS_SPEC_ID]: 300_000,
-  [DARK_XIANGQI_SPEC_ID]: 300_000,
+// The only paces a Fog bot game may run at (#1431, decided 2026-12-14): 5+5 and
+// 10+5, no custom pace and no Classical. A Fog bot holds a live engine seat for
+// the whole game, the human's turns included, and production has four seats,
+// so four long games (a 60+30 custom, a 30+20) would refuse every new Fog bot
+// game with engine_busy. The non-Fog engines take a slot per move and are
+// unaffected. Human Fog games keep every pace and the full custom range.
+const ENGINE_TIME_CONTROL_IDS: Readonly<Partial<Record<GameSpecId, readonly TimeControlId[]>>> = {
+  [DARK_CHESS_SPEC_ID]: ['5m5', '10m5'],
+  [DARK_XIANGQI_SPEC_ID]: ['5m5', '10m5'],
 };
 
 /** Every spec whose engine carries an increment floor. Exported so
@@ -287,25 +288,29 @@ export function engineMinIncrementMs(gameSpecId: GameSpecId | string): number {
   return ENGINE_MIN_INCREMENT_MS[gameSpecId as GameSpecId] ?? 0;
 }
 
-/** The smallest starting clock an engine game on this spec may run at (0 = any). */
-export function engineMinInitialMs(gameSpecId: GameSpecId | string): number {
-  return ENGINE_MIN_INITIAL_MS[gameSpecId as GameSpecId] ?? 0;
+/** The presets an engine game on this spec is limited to, or null for any pace. */
+export function engineTimeControlIds(
+  gameSpecId: GameSpecId | string,
+): readonly TimeControlId[] | null {
+  return ENGINE_TIME_CONTROL_IDS[gameSpecId as GameSpecId] ?? null;
 }
 
 /**
  * Whether an engine game for this spec may run at this pace. Unfloored specs
  * accept anything (their own variant allowlist still applies); a floored spec
- * accepts any pace whose increment and starting clock clear its floors.
+ * accepts a pace whose increment clears its floor and, where the spec names
+ * its presets (the Fog bots), only one of those presets, never a custom pace.
  * Correspondence is out of scope — no engine plays it.
  */
 export function isAllowedEngineTimeControl(
   gameSpecId: GameSpecId | string,
   tc: Pick<RoomTimeControl, 'initialMs' | 'incrementMs'>,
 ): boolean {
-  return (
-    tc.incrementMs >= engineMinIncrementMs(gameSpecId) &&
-    tc.initialMs >= engineMinInitialMs(gameSpecId)
-  );
+  if (tc.incrementMs < engineMinIncrementMs(gameSpecId)) return false;
+  const presets = engineTimeControlIds(gameSpecId);
+  if (presets === null) return true;
+  const preset = findTimeControl(tc.initialMs, tc.incrementMs);
+  return preset !== null && presets.includes(preset.id);
 }
 
 export function findTimeControl(

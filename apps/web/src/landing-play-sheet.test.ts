@@ -106,7 +106,9 @@ describe('setup dialog on a phone', () => {
     const rows = [...document.querySelectorAll<HTMLElement>('.landing-setup-row')]
       .filter((el) => !el.hidden)
       .map((el) => el.dataset.setupSection);
-    expect(rows).toEqual(expect.arrayContaining(['variant', 'time', 'gameType', 'opponent']));
+    expect(rows).toEqual(expect.arrayContaining(['variant', 'time', 'opponent']));
+    // Bot games never rate, so no Casual/Rated row (#1334).
+    expect(rows).not.toContain('gameType');
     // The close button lives inside the sheet's header.
     expect(document.querySelector('.landing-setup-header .landing-setup-close')).not.toBeNull();
   });

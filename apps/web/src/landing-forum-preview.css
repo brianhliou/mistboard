@@ -83,8 +83,23 @@
 }
 
 .landing-forum-topic-meta {
+  display: flex;
+  /* pre, not nowrap: the spaces around "by" are their own flex items and
+     would collapse away. */
+  white-space: pre;
   color: var(--site-muted);
   font-size: 12px;
+}
+
+.landing-forum-topic-category,
+.landing-forum-topic-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.landing-forum-topic-category {
+  flex-shrink: 4;
 }
 
 .landing-forum-topic-activity {

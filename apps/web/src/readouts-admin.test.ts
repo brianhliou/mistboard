@@ -135,6 +135,27 @@ describe('admin readouts', () => {
     expect(root.querySelector('article a')?.getAttribute('href')).not.toContain('javascript:');
     expect(root.querySelector('details')).toBeNull();
     expect(root.querySelectorAll('select')).toHaveLength(1);
+    expect(root.querySelector('.readouts-admin-reach')).toBeNull();
+  });
+  it('lists the reach lines under the numbers when the summary has them', async () => {
+    const lines = [
+      'New players: 343 (was 296)',
+      'Games without the five busiest players: 9 (was 8)',
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/history')
+          ? json({ readouts: [] })
+          : json({ ...report, summary: { ...report.summary, reach: lines } }),
+      ),
+    );
+    const root = document.createElement('div');
+    await mountReadoutsAdmin(root);
+    const items = [...root.querySelectorAll('.readouts-admin-reach li')].map(
+      (item) => item.textContent,
+    );
+    expect(items).toEqual(lines);
   });
   it('opens a historical snapshot without generating or sending a readout', async () => {
     fixture();

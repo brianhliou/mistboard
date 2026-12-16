@@ -37,14 +37,19 @@ function moveFromMessage(message: Record<string, unknown>): GomokuMove | null {
   return typeof message.to === 'string' ? parseGomokuMove(message.to) : null;
 }
 
-const TERMINATIONS: Record<string, GameTermination> = {
+type GomokuEndReason = Extract<GomokuRoomState['status'], { type: 'finished' }>['reason'];
+
+// Total by construction: a room end reason without a termination is a compile
+// error here.
+const TERMINATIONS = {
   five: 'race',
   'board-full': 'draw',
   agreement: 'draw',
+  'tournament-cap': 'truncated',
   timeout: 'timeout',
   resignation: 'resignation',
   abandonment: 'abandonment',
-};
+} as const satisfies Record<GomokuEndReason, GameTermination>;
 
 export const gomokuTenant: VariantTenant<
   'gomoku',
@@ -100,6 +105,10 @@ export const gomokuTenant: VariantTenant<
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },
     }),
+    finishTournamentCap: (state) => ({
+      ...state,
+      status: { type: 'finished', winner: null, reason: 'tournament-cap' },
+    }),
     abort: (state, reason) => ({ ...state, status: { type: 'aborted', reason } }),
   },
   visibility: {
@@ -138,9 +147,10 @@ export const gomokuTenant: VariantTenant<
     resultForWinner: (winner) =>
       winner === 'black' ? 'black-wins' : winner === 'white' ? 'white-wins' : 'draw',
     termination: (reason) => {
-      const termination = TERMINATIONS[reason];
-      if (!termination) throw new Error(`gomoku: unmapped termination ${reason}`);
-      return termination;
+      if (!Object.hasOwn(TERMINATIONS, reason)) {
+        throw new Error(`gomoku: unmapped termination ${reason}`);
+      }
+      return TERMINATIONS[reason as GomokuEndReason];
     },
     logKindPrefix: 'gomoku',
     logLabel: 'Gomoku',

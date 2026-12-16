@@ -2353,6 +2353,23 @@
   white-space: nowrap;
 }
 
+/* Flair before an online name (#1429). A player without flair gets an empty
+   slot of the same width in the column when anyone in it has one, so the
+   names line up; the one-line online list has nothing to line up. */
+.leaderboard-online-list .player-avatar {
+  flex: none;
+}
+
+.leaderboard-avatar-slot {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.leaderboard-online-list .leaderboard-avatar-slot {
+  display: none;
+}
+
 /* The provisional "?" hangs in the cell's right padding, out of flow, so
    "1662?" never outgrows the column (the panel's overflow would clip it) and
    every rating right-aligns on its last digit, flagged or not. The padding is
@@ -2541,8 +2558,9 @@
 }
 
 /* Five ladders leave a table as little as 183px wide: slimmer rank and rating
-   cells give the name the room. Past 1720px the cells can be roomy. */
-@media (min-width: 1140px) and (max-width: 1720px) {
+   cells give the name the room. Wider windows keep them slim too: the ladders
+   stop growing at 230px a table (below), which is all the longest names need. */
+@media (min-width: 1140px) {
   .leaderboard-table td {
     padding: 4px 1px 4px 3px;
   }
@@ -2608,8 +2626,26 @@
     padding: 4px 0;
   }
 
+  .leaderboard-online-list .leaderboard-avatar-slot {
+    display: block;
+  }
+
+  .leaderboard-online-measuring .leaderboard-online-list .leaderboard-avatar-slot {
+    display: none;
+  }
+
   .leaderboard-ladders {
     grid-column: 2;
+  }
+}
+
+/* A wide window: the online column grows to 260px, room for a 24-character
+   handle with flair, and the ladders stop at 230px a table, room for the
+   longest names on them (17 characters, December 2026). What is left stays
+   on the right. */
+@media (min-width: 1520px) {
+  .leaderboard-body {
+    grid-template-columns: fit-content(260px) minmax(0, 1150px);
   }
 }
 
@@ -2777,7 +2813,7 @@
 /* ── Flair picker ─────────────────────────────────────────────────────────────
    A radio grid, not a <select>: flair is chosen by how it looks, and a dropdown
    of 150 names shows the reader none of them. One grid per family or piece set,
-   each under a small label. The radio itself is
+   behind tabs and a set selector. The radio itself is
    visually hidden and the swatch carries the selected state, so the control
    stays a real radio group for keyboard and screen-reader users. */
 .account-flair-group {
@@ -2801,21 +2837,131 @@
 }
 
 /* A piece set lays out one side per row (red over black), so the row length is
-   the set's role count. Cells shrink below 44px rather than wrap, which keeps
-   the 8 Jungle animals in a row at 390px with no horizontal scroll. */
+   the set's role count. Cells shrink toward 40px, never below: a phone's tap
+   target. Seven fit a 390px phone; the 8 Jungle animals do not, so a row that
+   long folds in half (each side over two rows) when the panel is narrower
+   than 8 cells and their gaps. */
 .account-flair-options-rows {
-  grid-template-columns: repeat(var(--flair-per-row), minmax(0, 48px));
+  grid-template-columns: repeat(var(--flair-per-row), minmax(40px, 48px));
+  gap: 4px;
 }
 
-.account-flair-set-label {
-  margin: 14px 0 0;
+@container (max-width: 347px) {
+  .account-flair-options-rows {
+    grid-template-columns: repeat(
+        var(--flair-per-row-narrow, var(--flair-per-row)),
+        minmax(40px, 48px)
+      );
+  }
+}
+
+/* Your avatar as others will see it, redrawn as the choice changes. */
+.account-flair-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.account-flair-preview-identity {
+  display: grid;
+  min-width: 0;
+}
+
+.account-flair-preview-name {
+  font-weight: 600;
+  color: var(--site-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-flair-preview-handle {
+  font-size: 0.8125rem;
+  color: var(--site-muted);
+}
+
+/* Three tabs (Zodiac, Variants, Pieces) over one panel at a time. The marker
+   sits on the strip's own rule, as in the study chapter dialog. */
+.account-flair-tabs {
+  display: flex;
+  /* About the width of the widest grid, so the tabs sit over the icons rather than spanning a wide desktop form. */
+  max-width: 26rem;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--site-border-soft, var(--site-border));
+}
+
+.account-flair-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--site-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-flair-tab:hover {
+  color: var(--site-text);
+  border-bottom-color: var(--site-border);
+}
+
+.account-flair-tab[aria-selected="true"] {
+  color: var(--site-link, var(--site-accent));
+  border-bottom-color: var(--site-link, var(--site-accent));
+}
+
+.account-flair-tab:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: -2px;
+  border-radius: var(--site-radius-sm);
+}
+
+/* The panel is the container the piece rows measure against. */
+.account-flair-panel {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.account-flair-panel[hidden],
+.account-flair-options[hidden] {
+  display: none;
+}
+
+/* The Pieces panel's set selector, beside its label on one line. */
+.account-flair-set-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--site-muted);
 }
 
+.account-flair-set-picker-label {
+  flex: 0 0 auto;
+}
+
+.account-field .account-flair-set-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 18rem;
+  padding: 0 8px;
+}
+
 .account-flair-option {
   position: relative;
+  min-width: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2869,7 +3015,7 @@
 
 .account-flair-option:has(input:checked) {
   border-color: var(--site-accent);
-  box-shadow: inset 0 0 0 1px var(--site-accent);
+  box-shadow: 0 0 0 2px var(--site-accent);
   background: var(--site-brand-accent-soft);
 }
 

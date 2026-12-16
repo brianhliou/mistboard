@@ -2438,8 +2438,22 @@
    so the dev variant sheet (bare .showcase-widget) keeps its in-flow
    seats-inside layout. Covers both renderers: the chessground single pane and
    the tenant .replay-layout-solo. */
+  /* Width-flush when it fits, height-flush when it would not: the board is as
+     wide as the rail unless that would stand it taller than the xiangqi board at
+     the rail's width (the band's intended height, the same box the daily puzzle
+     beside it uses), and then it takes that height and the width its own shape
+     gives (Jungle, Chinese checkers). --showcase-board-aspect is the mounted
+     board's width over height, read from its viewBox by
+     landing-tv-board-aspect.ts; unset (chess, the skeleton) reads as square.
+     One rule for every board, so a tall board never grows the band and opens
+     blank space in the hero beside it. */
   .landing-board-column #landing-replay {
-    --showcase-widget-size: 100cqw;
+    --showcase-board-max-height: calc(100cqw * 612 / 552);
+    --showcase-widget-size: min(
+      100cqw,
+      var(--showcase-board-max-height) *
+      var(--showcase-board-aspect, 1)
+    );
   }
 
   /* Desktop only: reserve the out-of-flow seat rows: exactly one caption line
@@ -2452,11 +2466,10 @@
     margin-block: calc(var(--landing-board-caption-line) + var(--landing-board-caption-gap));
   }
 
-  /* Hug the box to the inner (center-facing = right) edge of the left rail, so the
-   gutter to the center column is uniform and any pillarbox slack falls to the
-   outer edge (mirror of the puzzle box hugging left on the right rail). */
+  /* A height-flush (narrower) board centres in the rail; a width-flush one fills
+     it, so this only places the tall boards. */
   .landing-page .landing-board-column {
-    align-items: flex-end;
+    align-items: center;
   }
 
   /* Chess (chessground single visible pane) */
@@ -2514,7 +2527,7 @@
   .landing-page .landing-board-column #landing-replay .replay-layout-solo {
     position: relative;
     width: var(--showcase-widget-size);
-    margin-left: auto;
+    margin-inline: auto;
     gap: 0;
     align-items: flex-end;
   }
@@ -2557,19 +2570,6 @@
      beyond the shared width var below — the base rules already lay it out. */
   .landing-page .landing-board-column #landing-replay .replay-layout-solo .showcase-board-row {
     width: var(--showcase-widget-size);
-  }
-
-  /* Jungle's 7x9 board is taller for its width than xiangqi's: at the rail
-     width it stood 437px and grew the first band whenever the viewer reached
-     it. Its board takes the xiangqi board's height instead (rail x 612/552),
-     its width follows the 336:432 board, and it centres in the rail (Brian,
-     2026-10-31). */
-  .landing-page .landing-board-column #landing-replay:has(.jungle-live-svg) {
-    --showcase-widget-size: calc(100cqw * 612 / 552 * 336 / 432);
-  }
-
-  .landing-page .landing-board-column:has(.jungle-live-svg) {
-    align-items: center;
   }
 } /* end @media (min-width: 1241px) — homepage viewer flush box model */
 
@@ -2993,6 +2993,14 @@
   display: none;
 }
 
+/* The phone mount's own boxes (#1437): only a phone mount builds them, and a
+   page widened past 600px after it keeps them out of the desktop grid. */
+.landing-demo .landing-phone-play-again-slot,
+.landing-demo .landing-phone-puzzle-slot,
+.landing-demo .landing-phone-forum-slot {
+  display: none;
+}
+
 /* TV strip: one line over the TV board naming what it shows ("Live · Mistboard
    TV · Xiangqi", or "Mistboard TV · Xiangqi" for the last finished game), at
    every width; the board under it is the link. */
@@ -3092,27 +3100,40 @@
     order: 2;
   }
 
+  /* Play again sits right under Play a game (#1437): same order, later in
+     the DOM. */
+  .landing-demo .landing-phone-play-again-slot {
+    order: 2;
+  }
+
   .landing-demo .landing-phone-tiles {
     order: 3;
   }
 
-  /* The three newest News entries, the freshest thing on the page, above the
-     evergreen article strips (2026-11-08). */
-  .landing-demo .landing-phone-mission {
+  /* The day's puzzle and the forum's latest threads under the tiles (#1437). */
+  .landing-demo .landing-phone-puzzle-slot {
     order: 4;
   }
 
-  .landing-demo .landing-news-column {
+  .landing-demo .landing-phone-forum-slot {
     order: 5;
   }
 
-  /* Deep dives above the blog row here too, as at every width (2026-10-26). */
-  .landing-demo .landing-dives-row {
+  /* The three newest News entries, the freshest thing on the page, above the
+     evergreen article strip (2026-11-08). */
+  .landing-demo .landing-news-column {
     order: 6;
   }
 
-  .landing-demo .landing-articles-row:not(.landing-dives-row) {
+  /* A phone mount builds one article row, blog posts and deep dives newest
+     first (#1437). The two orders below place the prerendered desktop rows,
+     deep dives first, until the mount takes their cards into it. */
+  .landing-demo .landing-dives-row {
     order: 7;
+  }
+
+  .landing-demo .landing-articles-row:not(.landing-dives-row) {
+    order: 8;
   }
 
   .landing-demo .landing-news-column .landing-announcements {
@@ -3125,7 +3146,12 @@
   }
 
   .landing-demo .landing-chat-column {
-    order: 8;
+    order: 9;
+  }
+
+  /* The mission closes the page, just above the footer (#1437). */
+  .landing-demo .landing-phone-mission {
+    order: 10;
   }
 
   /* The prerendered shell is the desktop one plus the phone mission; these
@@ -3165,7 +3191,7 @@
     justify-content: center;
     min-height: 54px;
     padding: 0 16px;
-    border-radius: 10px;
+    border-radius: var(--site-radius);
     font-size: 18px;
     font-weight: 700;
     text-align: center;
@@ -3178,14 +3204,13 @@
   /* Shortcut tiles: three by two, each a sticker drawing over its label
      (home-tile-art.ts). Brian, 2026-10-27: less empty space in each tile,
      with a larger drawing and label, so the tile is 84px (was 92px) around a
-     52px drawing (was 44px) and a 15px label (was 14px). They sit one 6px
-     gutter under Play a game, so the
-     buttons and tiles read as one block (2026-11-08; the page gap is 10px). */
+     52px drawing (was 44px) and a 15px label (was 14px). Every block of the
+     phone stack sits one 10px page gap under the last, at one corner radius,
+     the boxes' --site-radius (#1437). */
   .landing-phone-tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
-    margin-top: -4px;
   }
 
   .landing-phone-tile {
@@ -3198,7 +3223,7 @@
     height: 84px;
     padding: 0 6px;
     border: 1px solid var(--site-border-soft);
-    border-radius: 12px;
+    border-radius: var(--site-radius);
     background: var(--site-panel);
     color: var(--site-text);
     font-size: 15px;
@@ -3282,11 +3307,29 @@
     padding: 0;
   }
 
+  /* The one article row (#1437) holds blog posts and deep dives; each card
+     names its kind above the title, small, like the News box's dates. */
+  .landing-demo .landing-articles-row .landing-article-card-kind {
+    display: block;
+    margin: 7px 0 0;
+    padding: 0 10px;
+    color: var(--site-accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  .landing-demo .landing-articles-row .landing-article-card-kind + .landing-article-card-title {
+    margin-top: 3px;
+  }
+
   .landing-demo .landing-articles-row .landing-carousel-nav {
     display: none;
   }
 
-  /* The mission sits under the shortcut tiles and above News (order: 4). */
+  /* The mission closes the phone home, above the footer (order: 10). */
   .landing-phone-mission {
     display: block;
     padding: 4px 2px;
@@ -3317,5 +3360,313 @@
     font-size: 15px;
     font-weight: 600;
     text-decoration: none;
+  }
+  /* Phone boxes (#1437). Shown only when they hold something, so an empty
+     slot takes no gap. */
+  .landing-demo .landing-phone-play-again-slot:not(:empty),
+  .landing-demo .landing-phone-puzzle-slot:not(:empty),
+  .landing-demo .landing-phone-forum-slot:not(:empty) {
+    display: block;
+  }
+
+  /* No jump when the day's puzzle lands (#1437): with none cached, the slot
+     holds the box's height (the board plus padding and border) until it
+     arrives, and lets go if the fetch fails. */
+  .landing-demo .landing-phone-puzzle-slot {
+    --phone-puzzle-board-w: min(220px, 56vw);
+  }
+
+  .landing-demo .landing-phone-puzzle-slot.is-pending:empty {
+    display: block;
+    min-height: calc(var(--phone-puzzle-board-w) * 612 / 552 + 14px);
+  }
+
+  /* Pressed: a tap dims and settles the control a little (#1437). Only on
+     press; nothing here moves on its own. */
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more,
+  .landing-demo .landing-play-panel .landing-play-action,
+  .landing-demo .landing-phone-play-again,
+  .landing-phone-tile,
+  .landing-demo .landing-phone-puzzle:not(.landing-phone-puzzle-solved) {
+    transition:
+      transform 100ms ease-out,
+      opacity 100ms ease-out;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .landing-demo .landing-play-panel .landing-play-action:active,
+  .landing-demo .landing-phone-play-again:active,
+  .landing-phone-tile:active,
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more:active {
+    opacity: 0.8;
+    transform: scale(0.98);
+  }
+
+  /* Solve's ::after covers the box, so a tap anywhere on it presses the whole
+     box; Solve itself only dims (a transform on it would shrink its ::after). */
+  .landing-demo .landing-phone-puzzle:has(.landing-phone-puzzle-solve:active) {
+    transform: scale(0.98);
+  }
+
+  .landing-demo .landing-phone-puzzle-solve:active {
+    opacity: 0.8;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .landing-demo .landing-play-panel .landing-play-action:active,
+    .landing-demo .landing-phone-play-again:active,
+    .landing-phone-tile:active,
+    .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more:active,
+    .landing-demo .landing-phone-puzzle:has(.landing-phone-puzzle-solve:active) {
+      transform: none;
+    }
+  }
+
+  /* Play again: a quiet second button under the solid Play a game, the
+     variant's marker at its left and two lines centred beside it (what it
+     does, then the variant, level and pace it repeats). The empty third
+     column balances the marker so the lines stay centred on the button. */
+  .landing-demo .landing-phone-play-again {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
+    align-items: center;
+    column-gap: 8px;
+    width: 100%;
+    min-height: 54px;
+    padding: 6px 12px;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius);
+    background: var(--site-panel);
+    color: var(--site-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .landing-demo .landing-phone-play-again .landing-phone-play-again-marker {
+    width: 28px;
+    height: 28px;
+  }
+
+  .landing-demo .landing-phone-play-again-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .landing-demo .landing-phone-play-again-title {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .landing-demo .landing-phone-play-again-detail {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--site-muted);
+    font-size: 13px;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The day's puzzle: the board up to 220px wide (218px on a 390px screen,
+     202px on 360px) at the xiangqi board's own 552:612 shape (no coordinate
+     gutter), inert, beside a narrow column: the task and the side to move at
+     its top, Solve and More puzzles at its foot. The box is the board plus
+     6px padding, about 254px tall at 390px. Solve is the box's link; its
+     ::after covers the box, and More puzzles sits above that. */
+  .landing-demo .landing-phone-puzzle {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    padding: 6px;
+    border: 1px solid var(--site-border-soft);
+    border-radius: var(--site-radius);
+    background: var(--site-panel);
+    color: var(--site-text);
+  }
+
+  .landing-demo .landing-phone-puzzle-board {
+    flex: none;
+    width: var(--phone-puzzle-board-w);
+    height: calc(var(--phone-puzzle-board-w) * 612 / 552);
+    overflow: hidden;
+    border-radius: var(--board-corner-radius);
+    pointer-events: none;
+  }
+
+  .landing-demo .landing-phone-puzzle-board svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .landing-demo .landing-phone-puzzle-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 2px 4px 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* One line at every phone width (#1437): 14px at 360px, 15px at 390px,
+     16px from 410px; the column is about 100px wide at 360px. */
+  .landing-demo .landing-phone-puzzle-title {
+    margin-bottom: 2px;
+    font-size: clamp(14px, 3.9vw, 16px);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .landing-demo .landing-phone-puzzle-goal {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .landing-demo .landing-phone-puzzle-turn {
+    color: var(--site-muted);
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  /* Solve and More puzzles sit at the foot of the column, level with the
+     board's lower half, so the column reads top (what) and bottom (go): two
+     buttons of one size, Solve filled and More puzzles outlined (the
+     correspondence page's secondary button), each at least 44px tall. */
+  .landing-demo
+    .landing-phone-puzzle-text
+    :is(.landing-phone-puzzle-solve, .landing-phone-puzzle-more) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 4px 6px;
+    border: 1px solid var(--site-accent);
+    border-radius: var(--site-radius);
+    line-height: 1.15;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: normal;
+  }
+
+  .landing-demo .landing-phone-puzzle-solve {
+    margin-top: auto;
+    background: var(--site-accent);
+    color: var(--site-on-accent);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .landing-demo .landing-phone-puzzle-solve::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--site-radius);
+  }
+
+  .landing-demo .landing-phone-puzzle-solve:focus-visible {
+    outline: none;
+  }
+
+  .landing-demo .landing-phone-puzzle-solve:focus-visible::after {
+    outline: 2px solid var(--site-accent);
+    outline-offset: 2px;
+  }
+
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more {
+    position: relative;
+    z-index: 1;
+    background: transparent;
+    color: var(--site-accent-strong);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more:hover {
+    background: color-mix(in srgb, var(--site-accent) 12%, transparent);
+  }
+
+  /* Solved today: one line in place of the box. Its More puzzles link takes
+     the line's full height so the tap target stays 44px. */
+  .landing-demo .landing-phone-puzzle.landing-phone-puzzle-solved {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 1px 14px;
+    font-size: 15px;
+  }
+
+  .landing-demo .landing-phone-puzzle-solved .landing-phone-puzzle-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .landing-demo .landing-phone-puzzle-solved-label {
+    font-weight: 700;
+  }
+
+  .landing-demo .landing-phone-puzzle-more {
+    color: var(--site-link);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  /* Forum: two threads, each the title on up to two lines, the latest post
+     in muted text on up to two, then category, replies and age. */
+  .landing-demo .site-box-row.landing-phone-forum-topic {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+
+  .landing-demo .landing-phone-forum-title {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .landing-demo .landing-phone-forum-excerpt {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--site-muted);
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .landing-demo .landing-phone-forum-meta {
+    overflow: hidden;
+    color: var(--site-muted);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 }

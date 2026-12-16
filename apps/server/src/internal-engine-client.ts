@@ -482,7 +482,7 @@ export function prewakeFogEngine(source: string): void {
 
 const FOG_KEEPALIVE_INTERVAL_MS = 2 * 60 * 1_000;
 /** Mirrors the engine service's seat TTL (DEFAULT_ENGINE_RESERVATION_TTL_MS). */
-const FOG_SEAT_IDLE_LIMIT_MS = 30 * 60 * 1_000;
+const FOG_SEAT_IDLE_LIMIT_MS = 10 * 60 * 1_000;
 const heldFogSeats = new Map<string, number>();
 let fogKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
 

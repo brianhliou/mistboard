@@ -90,9 +90,9 @@
   border-bottom: 1px solid color-mix(in srgb, var(--site-border) 70%, transparent);
 }
 
-/* Unread cue: left edge accent bar + subtle tint + bolder typography. Green
-   circles belong strictly to online presence avatars so an unread row never
-   reads as a second presence dot beside the handle. */
+/* Unread cue: left edge accent bar + subtle tint + bolder typography. The
+   green dot belongs strictly to online presence on the avatar's corner, so an
+   unread row never reads as a second presence dot beside the handle. */
 .inbox-thread-unread {
   background: color-mix(in srgb, var(--site-accent-soft) 45%, var(--site-panel));
   box-shadow: inset 3px 0 0 var(--site-accent);
@@ -166,20 +166,11 @@
   font-weight: 600;
 }
 
+/* The avatar disc is player-avatar.css (the player's flair, #1429) and the
+   online dot on its corner is friends-nav.css, the same dot as the Friends
+   menu and page. Nothing here restyles either. */
 .inbox-presence-avatar {
-  width: 26px;
-  height: 26px;
   flex: 0 0 auto;
-  border: 4px solid color-mix(in srgb, var(--site-muted) 46%, transparent);
-  border-radius: 50%;
-  background: transparent;
-  box-sizing: border-box;
-}
-
-.inbox-presence-online {
-  border: 0;
-  background: #75a942;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #4f8427 35%, transparent);
 }
 
 .inbox-convo {
@@ -206,11 +197,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.inbox-convo-avatar {
-  width: 26px;
-  height: 26px;
 }
 
 .inbox-back {

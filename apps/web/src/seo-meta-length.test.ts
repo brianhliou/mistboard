@@ -15,6 +15,7 @@ import {
   SEO_DESCRIPTION_MIN,
   SEO_TITLE_MAX,
   SEO_TITLE_MIN,
+  SEO_ZH_DESCRIPTION_MIN_CHARS,
   seoMetaLengthProblems,
   seoTextLength,
 } from './seo-meta-length.js';
@@ -58,6 +59,22 @@ describe('seoTextLength', () => {
     // Thirty CJK characters are sixty wide: a zh title is held to the same width.
     const zh = `${'暗'.repeat(30)} | Mistboard`;
     expect(seoMetaLengthProblems('/zh', { title: zh, description })).toHaveLength(1);
+  });
+
+  // Planted failure: /zh-hans/blog/pikafish's description before #1441, 86
+  // characters (172 wide), one of the zh pages Bing's 2026-12-15 scan flagged.
+  it('flags a zh description under the character floor though it is wide enough', () => {
+    const title = '皮卡鱼象棋在线免费对弈 | Mistboard';
+    const thin =
+      '皮卡鱼象棋在线免费对弈，不用注册、不用安装。摆好局面或导入棋谱，皮卡鱼就在浏览器里分析，给出评分和最佳着法；另有八个较容易的电脑级别。想下载引擎，页面附皮卡鱼官方项目链接。';
+    expect(seoTextLength(thin)).toBeGreaterThanOrEqual(SEO_DESCRIPTION_MIN);
+    expect(seoMetaLengthProblems('/zh-hans/blog/pikafish', { title, description: thin })).toEqual([
+      `/zh-hans/blog/pikafish: zh description ${[...thin].length} chars < ${SEO_ZH_DESCRIPTION_MIN_CHARS}: ${thin}`,
+    ]);
+    const full = `${thin}${'棋'.repeat(SEO_ZH_DESCRIPTION_MIN_CHARS - [...thin].length)}`;
+    expect(seoMetaLengthProblems('/zh-hans/blog/pikafish', { title, description: full })).toEqual(
+      [],
+    );
   });
 
   it('counts a CJK character as two and everything else as one', () => {
@@ -106,6 +123,7 @@ describe('prerendered page meta is long enough to describe the page', () => {
   for (const lang of [null, 'zh-Hans', 'zh-Hant'] as const) {
     for (const head of [
       articlesIndexPrerenderHead('https://mistboard.com', lang),
+      articlesIndexPrerenderHead('https://mistboard.com', lang, 'community'),
       rulesIndexPrerenderHead('https://mistboard.com', lang),
       clubWashingtonPrerenderHead('https://mistboard.com', lang ?? 'en'),
     ]) {
@@ -148,7 +166,9 @@ describe('prerendered page meta is long enough to describe the page', () => {
     const server = readFileSync(resolve(appsDir, 'server/src/server-static-pages.ts'), 'utf-8');
     expect(languageIndexPaths).toEqual(new Set(['/blog/co-tuong', '/blog/xadrez-chines']));
     for (const p of pages.filter(
-      (p) => /\/(blog|rules|washington-xiangqi)$/.test(p.page) || languageIndexPaths.has(p.page),
+      (p) =>
+        /\/(blog|blog\/community|rules|washington-xiangqi)$/.test(p.page) ||
+        languageIndexPaths.has(p.page),
     )) {
       expect(server, `${p.page} title`).toContain(`title: '${p.title}'`);
       expect(server, `${p.page} description`).toContain(`'${p.description}'`);

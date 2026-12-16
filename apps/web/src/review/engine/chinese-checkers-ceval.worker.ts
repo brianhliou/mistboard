@@ -2,6 +2,7 @@
 // one position at a rising ladder of node budgets and posts an update after
 // each. The search is synchronous, so the page cancels by terminating the
 // worker; the request id keeps a late message from a replaced search out.
+import '../../legacy-polyfills.js';
 import {
   analyseChineseCheckersForCeval,
   chineseCheckersCevalState,

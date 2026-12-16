@@ -26,6 +26,7 @@ import {
   setResolvedAdmin,
   setResolvedSignedIn,
   setResolvedVariantGrants,
+  setResolvedViewerHandle,
   writeAdminHint,
   writeSignedInHint,
   writeVariantGrantsHint,
@@ -125,6 +126,7 @@ export function setAccountNavUser(user: AuthUser | null): void {
   setLiveInviteUser(user?.id ?? null);
   userPromise = Promise.resolve(user);
   setResolvedSignedIn(user !== null);
+  setResolvedViewerHandle(user?.handle ?? null);
   setResolvedAdmin(user?.accountRole === 'admin');
   setResolvedVariantGrants(user?.variantGrants ?? []);
   writeSignedInHint(user !== null);
@@ -507,6 +509,7 @@ async function loadCurrentUser(): Promise<AuthUser | null> {
       cachedUser = user;
       setLiveInviteUser(user?.id ?? null);
       setResolvedSignedIn(user !== null);
+      setResolvedViewerHandle(user?.handle ?? null);
       setResolvedAdmin(user?.accountRole === 'admin');
       setResolvedVariantGrants(user?.variantGrants ?? []);
       // Canonical per-load auth resolution: identify so PostHog persons map to
@@ -525,6 +528,7 @@ async function loadCurrentUser(): Promise<AuthUser | null> {
       cachedUser = null;
       setLiveInviteUser(null);
       setResolvedSignedIn(false);
+      setResolvedViewerHandle(null);
       setResolvedAdmin(false);
       setResolvedVariantGrants([]);
       return null;
@@ -549,6 +553,7 @@ function invalidateAccountCache(): void {
   setLiveInviteUser(null);
   cachedUser = undefined;
   setResolvedSignedIn(undefined);
+  setResolvedViewerHandle(undefined);
   setResolvedAdmin(undefined);
   setResolvedVariantGrants(undefined);
   userPromise = null;

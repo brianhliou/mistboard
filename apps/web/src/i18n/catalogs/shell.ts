@@ -97,6 +97,12 @@ export const EN_SHELL = {
   'home.tvLive': 'Live',
   'home.phoneTilesAria': 'More on Mistboard',
   'home.tileAnalysis': 'Analysis',
+  'home.phonePuzzleTitle': "Today's puzzle",
+  'home.phonePuzzleToMove': '{color} to move',
+  'home.phonePuzzleSolve': 'Solve',
+  'home.phonePuzzleSolved': 'Solved today',
+  'home.phonePuzzleMore': 'More puzzles',
+  'home.phoneForumPostBy': '{name}: {text}',
   'site.more': 'More »',
   'footer.about': 'About',
   'footer.stats': 'Statistics',
@@ -237,6 +243,7 @@ export const EN_SHELL = {
   'home.setupErrorEngineUnavailable': 'The engine service is unavailable. Try again soon.',
   'home.setupErrorEngineGame': 'Could not start an engine game. Try again.',
   'home.setupErrorRoom': 'Could not create the room. Try again.',
+  'nav.displaySoundSettings': 'Display and sound settings',
 } as const;
 
 export type ShellI18nKey = keyof typeof EN_SHELL;
@@ -292,6 +299,12 @@ export const CRITICAL_SHELL_I18N_KEYS = [
   'home.tvLive',
   'home.phoneTilesAria',
   'home.tileAnalysis',
+  'home.phonePuzzleTitle',
+  'home.phonePuzzleToMove',
+  'home.phonePuzzleSolve',
+  'home.phonePuzzleSolved',
+  'home.phonePuzzleMore',
+  'home.phoneForumPostBy',
   'site.more',
   'footer.about',
   'footer.stats',

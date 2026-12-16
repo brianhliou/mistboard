@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const categories = [
@@ -984,6 +985,85 @@ describe('forum pages', () => {
     );
     expect(JSON.parse(String(moveCall?.[1]?.body))).toEqual({ categorySlug: 'feedback' });
     expect(window.location.pathname).toBe('/forum/t/topic_strategy/scouting-the-center');
+  });
+
+  async function mountTitledFlairedTopic(): Promise<Element[]> {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/forum/categories')) return json({ categories });
+      if (url.startsWith('/api/forum/topics/topic_strategy')) {
+        return json({
+          topic: {
+            ...topic,
+            posts: [
+              {
+                id: 'post_1',
+                author: {
+                  handle: 'alice',
+                  displayName: 'Alice',
+                  title: 'xim',
+                  flair: 'zodiac-tiger',
+                },
+                bodyText: 'Opening post.',
+                createdAt: '2026-06-01T00:00:00.000Z',
+                updatedAt: '2026-06-01T00:00:00.000Z',
+              },
+              {
+                id: 'post_2',
+                author: { handle: 'bob', displayName: 'Bob', title: null, flair: null },
+                bodyText: 'Reply.',
+                createdAt: '2026-06-01T00:01:00.000Z',
+                updatedAt: '2026-06-01T00:01:00.000Z',
+              },
+            ],
+          },
+        });
+      }
+      if (url.startsWith('/api/auth/me')) return json({ user: null });
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const root = document.createElement('div');
+    const { mountForumTopic } = await import('./forum.js');
+    await mountForumTopic(root, 'topic_strategy');
+    return [...root.querySelectorAll('.forum-post-author-name')];
+  }
+
+  it("puts a flaired author's flair after the name, and none for an author without one (#1238)", async () => {
+    const links = await mountTitledFlairedTopic();
+    const alice = links[0];
+    expect(alice?.firstElementChild?.classList.contains('title-badge')).toBe(true);
+    expect(alice?.lastElementChild?.classList.contains('flair')).toBe(true);
+    expect(alice?.querySelector('.forum-author-name')?.nextElementSibling).toBe(
+      alice?.lastElementChild,
+    );
+    // No title and no flair: the same DOM as before.
+    expect(links[1]?.innerHTML).toBe('<span class="forum-author-name">Bob</span>');
+  });
+
+  it('drops flair, never the title, when the viewer turns player flair off (#1238)', async () => {
+    const values = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return values.size;
+        },
+        clear: () => values.clear(),
+        getItem: (key: string) => values.get(key) ?? null,
+        key: (index: number) => Array.from(values.keys())[index] ?? null,
+        removeItem: (key: string) => values.delete(key),
+        setItem: (key: string, value: string) => values.set(key, value),
+      } satisfies Storage,
+    });
+    try {
+      const { writeDisplayPreference } = await import('./display-preferences.js');
+      writeDisplayPreference('playerFlairs', false);
+      const links = await mountTitledFlairedTopic();
+      expect(links[0]?.querySelector('.title-badge')?.textContent).toBe('XIM');
+      expect(links[0]?.querySelector('.flair')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, 'localStorage');
+    }
   });
 
   it('badges a titled post author before the name', async () => {
@@ -2015,3 +2095,22 @@ async function flushPromises(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
+
+describe('forum author title badge spacing (#1238)', () => {
+  it('gives the badge its gap on every author link class forum.ts builds', () => {
+    // A badge with no rule ran into the name ("XGMembed-tester").
+    const source = readFileSync('src/forum.ts', 'utf8');
+    const classes = new Set([
+      ...[...source.matchAll(/authorProfileLink\([^,]+,\s*'([a-z-]+)'\)/g)].map((m) => m[1]),
+      ...[...source.matchAll(/authorClassName:\s*'([a-z-]+)'/g)].map((m) => m[1]),
+    ]);
+    expect(classes.size).toBeGreaterThanOrEqual(5);
+    const css = readFileSync('src/forum.css', 'utf8');
+    const at = css.indexOf('> .title-badge {');
+    expect(at).toBeGreaterThan(-1);
+    const selector = css.slice(css.lastIndexOf('}', at) + 1, at);
+    const block = css.slice(at, css.indexOf('}', at));
+    for (const name of classes) expect(selector).toContain(`.${name}`);
+    expect(block).toContain('margin-right: 5px;');
+  });
+});

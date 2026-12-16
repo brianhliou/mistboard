@@ -19,7 +19,7 @@ import {
   type XiangqiPuzzleSetupMove,
   xiangqiPuzzlePreSetupState,
 } from '@mistboard/game';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { accountPreferencesStorageKey } from './account-preferences.js';
 import { setPostHogInstance } from './analytics.js';
 import { displayPreferenceStorageKey } from './display-preferences.js';
@@ -1874,6 +1874,166 @@ describe('puzzles route', () => {
     expect(fetchSpy).toHaveBeenCalledWith(`/api/puzzles/${blackDrop.id}`);
   });
 
+  it('keeps the solved board up, inert, while Next loads, and swaps in place', async () => {
+    stubWindowLocalStorage(
+      memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [BLACK_MATE.id]: 1 }) }),
+    );
+    let releaseNext: (() => void) | null = null;
+    const nextHeld = new Promise<void>((resolve) => {
+      releaseNext = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/puzzles')
+          return json({ puzzles: [publicSummary(RED_MATE), publicSummary(BLACK_MATE)] });
+        if (url === `/api/puzzles/${RED_MATE.id}`) return json({ puzzle: publicDetail(RED_MATE) });
+        if (url === `/api/puzzles/${BLACK_MATE.id}`) {
+          await nextHeld;
+          return json({ puzzle: publicDetail(BLACK_MATE) });
+        }
+        if (url === `/api/puzzles/${RED_MATE.id}/attempt`)
+          return json({ attempt: attemptStandardXiangqiPuzzleLine(RED_MATE, movesOf(init)) });
+        return json({ error: 'not_found' }, 404);
+      }),
+    );
+    window.history.replaceState(null, '', `/puzzles/${RED_MATE.id}`);
+    const push = vi.spyOn(window.history, 'pushState');
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountPuzzles(root, RED_MATE.id);
+    await solveLine(root, RED_MATE);
+    await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+    const detail = root.querySelector<HTMLElement>('.puzzle-detail')!;
+    const solvedBoard = root.querySelector('.puzzle-board');
+
+    root.querySelector<HTMLButtonElement>('[data-puzzle-next]')!.click();
+
+    // While the next puzzle is on its way the solved board stays painted, not
+    // the empty "Loading" frame a cold page load shows, and it takes no input.
+    expect(root.querySelector('.puzzle-board-panel--pending')).toBeNull();
+    expect(root.querySelector('.puzzle-board')).toBe(solvedBoard);
+    expect(detail.getAttribute('aria-busy')).toBe('true');
+    expect(detail.hasAttribute('inert')).toBe(true);
+
+    releaseNext!();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(
+        BLACK_MATE.id,
+      ),
+    );
+    expect(root.querySelector('.puzzle-detail')).toBe(detail);
+    expect(detail.hasAttribute('aria-busy')).toBe(false);
+    expect(detail.hasAttribute('inert')).toBe(false);
+    expect(push).toHaveBeenCalledWith(null, '', `/puzzles/${BLACK_MATE.id}`);
+    expect(window.location.pathname).toBe(`/puzzles/${BLACK_MATE.id}`);
+  });
+
+  it('asks for the next puzzle while this one is played, and Next uses that answer', async () => {
+    stubWindowLocalStorage(
+      memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [BLACK_MATE.id]: 1 }) }),
+    );
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/puzzles')
+        return json({ puzzles: [publicSummary(RED_MATE), publicSummary(BLACK_MATE)] });
+      if (url === `/api/puzzles/${RED_MATE.id}`) return json({ puzzle: publicDetail(RED_MATE) });
+      if (url === `/api/puzzles/${BLACK_MATE.id}`)
+        return json({ puzzle: publicDetail(BLACK_MATE) });
+      if (url === `/api/puzzles/${RED_MATE.id}/attempt`)
+        return json({ attempt: attemptStandardXiangqiPuzzleLine(RED_MATE, movesOf(init)) });
+      return json({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    window.history.replaceState(null, '', `/puzzles/${RED_MATE.id}`);
+    const root = document.createElement('div');
+    document.body.append(root);
+    const detailCalls = () =>
+      fetchSpy.mock.calls.filter(([input]) => String(input) === `/api/puzzles/${BLACK_MATE.id}`)
+        .length;
+
+    await mountPuzzles(root, RED_MATE.id);
+    // Asked for before the player finishes this one.
+    expect(detailCalls()).toBe(1);
+    await solveLine(root, RED_MATE);
+    await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+
+    root.querySelector<HTMLButtonElement>('[data-puzzle-next]')!.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(
+        BLACK_MATE.id,
+      ),
+    );
+    expect(detailCalls()).toBe(1);
+  });
+
+  it('asks again on Next when the early fetch of the next puzzle failed', async () => {
+    stubWindowLocalStorage(
+      memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [BLACK_MATE.id]: 1 }) }),
+    );
+    let nextAsks = 0;
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/puzzles')
+        return json({ puzzles: [publicSummary(RED_MATE), publicSummary(BLACK_MATE)] });
+      if (url === `/api/puzzles/${RED_MATE.id}`) return json({ puzzle: publicDetail(RED_MATE) });
+      if (url === `/api/puzzles/${BLACK_MATE.id}`) {
+        nextAsks += 1;
+        if (nextAsks === 1) throw new TypeError('network down');
+        return json({ puzzle: publicDetail(BLACK_MATE) });
+      }
+      if (url === `/api/puzzles/${RED_MATE.id}/attempt`)
+        return json({ attempt: attemptStandardXiangqiPuzzleLine(RED_MATE, movesOf(init)) });
+      return json({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    window.history.replaceState(null, '', `/puzzles/${RED_MATE.id}`);
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountPuzzles(root, RED_MATE.id);
+    await solveLine(root, RED_MATE);
+    await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+    expect(nextAsks).toBe(1);
+
+    root.querySelector<HTMLButtonElement>('[data-puzzle-next]')!.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(
+        BLACK_MATE.id,
+      ),
+    );
+    expect(nextAsks).toBe(2);
+  });
+
+  it('does not ask for the next puzzle early when the browser asks to save data', async () => {
+    stubWindowLocalStorage(
+      memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [BLACK_MATE.id]: 1 }) }),
+    );
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: true },
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(navigator, 'connection');
+    });
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/puzzles')
+        return json({ puzzles: [publicSummary(RED_MATE), publicSummary(BLACK_MATE)] });
+      if (url === `/api/puzzles/${RED_MATE.id}`) return json({ puzzle: publicDetail(RED_MATE) });
+      return json({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    window.history.replaceState(null, '', `/puzzles/${RED_MATE.id}`);
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountPuzzles(root, RED_MATE.id);
+    expect(fetchSpy).not.toHaveBeenCalledWith(`/api/puzzles/${BLACK_MATE.id}`);
+  });
+
   it('shows a focused next-puzzle button when a winning-advantage line completes mid-game', async () => {
     const redDrop = RED_MATE;
     const blackDrop = BLACK_MATE;
@@ -2744,7 +2904,10 @@ describe('standard xiangqi puzzles', () => {
 
     expect(root.querySelector('.puzzle-board')?.getAttribute('data-puzzle-id')).toBe(unfinished.id);
     expect(fetchSpy).toHaveBeenCalledWith(`/api/puzzles/${unfinished.id}`);
-    expect(fetchSpy).not.toHaveBeenCalledWith(`/api/puzzles/${other.id}`);
+    // The other puzzle may be asked for early as the queue's next, never first.
+    expect(firstCallIndex(fetchSpy, `/api/puzzles/${other.id}`)).toBeGreaterThan(
+      firstCallIndex(fetchSpy, `/api/puzzles/${unfinished.id}`),
+    );
     expect(window.location.pathname).toBe(`/puzzles/${unfinished.id}`);
     expect(replace).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
@@ -2794,7 +2957,10 @@ describe('standard xiangqi puzzles', () => {
 
     const reloaded = await mountAt('reload');
     expect(reloaded).toHaveBeenCalledWith(`/api/puzzles/${fresh.id}`);
-    expect(reloaded).not.toHaveBeenCalledWith(`/api/puzzles/${done.id}`);
+    // The finished puzzle may be asked for early as the queue's next, never first.
+    expect(firstCallIndex(reloaded, `/api/puzzles/${done.id}`)).toBeGreaterThan(
+      firstCallIndex(reloaded, `/api/puzzles/${fresh.id}`),
+    );
     expect(window.location.pathname).toBe(`/puzzles/${fresh.id}`);
 
     // A shared or bookmarked link is not a reload: it opens what it names.
@@ -3912,6 +4078,12 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
     removeItem: (key) => values.delete(key),
     setItem: (key, value) => values.set(key, value),
   };
+}
+
+// Index of the first fetch of this URL, or Infinity when it was never asked for.
+function firstCallIndex(spy: { mock: { calls: unknown[][] } }, url: string): number {
+  const index = spy.mock.calls.findIndex(([input]) => String(input) === url);
+  return index < 0 ? Number.POSITIVE_INFINITY : index;
 }
 
 function stubWindowLocalStorage(storage: Storage): void {

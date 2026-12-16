@@ -27,6 +27,7 @@ import {
   DAYS_PER_MOVE_OPTIONS,
   DEFAULT_DAYS_PER_MOVE,
   defaultEngineTimeControl,
+  engineTimeControlIds,
   isAllowedEngineTimeControl,
   isCustomLivePace,
   RATED_TIME_CONTROLS,
@@ -85,7 +86,6 @@ import { createLandingLiveChallenge } from './landing-live-challenge.js';
 import {
   buildPaceSliders,
   type CustomPace,
-  customPaceFloor,
   normalizeStoredCustomPace,
   variantTakesCustomPace,
 } from './landing-pace-sliders.js';
@@ -282,9 +282,9 @@ export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) 
 
 // Whether this variant's bot can play at this pace, from the shared policy in
 // @mistboard/game (isAllowedEngineTimeControl) that the create route also
-// rejects against. The fog bots need a 5s increment or more because their
-// per-move floor outruns a 2s increment and they lose on time in long games
-// (#283); see that policy for the detail.
+// rejects against. The fog bots play 5+5 and 10+5 only: their per-move floor
+// outruns a 2s increment (#283), and a Fog bot holds an engine seat for the
+// whole game, so long games are out too (#1431); see that policy for the detail.
 function engineCanPlayPreset(gameSpecId: LandingGameSpecId, id: LandingTimePresetId): boolean {
   const preset = LANDING_TIME_PRESETS.find((candidate) => candidate.id === id);
   return preset !== undefined && isAllowedEngineTimeControl(gameSpecId, preset);
@@ -316,8 +316,8 @@ export function allowedTimePresetIds(
   mode: LandingPlayMode,
 ): ReadonlySet<LandingTimePresetId> {
   const tenantLanding = webVariantTenantForSpecId(gameSpecId)?.landing;
-  // The no-tenant-config fallback is fog chess. Its PvE needs a 5s increment
-  // (#283), which narrows this set below to 5+5 and slower for bot games.
+  // The no-tenant-config fallback is fog chess. Its PvE takes 5+5 and 10+5 only
+  // (#283, #1431), which narrows this set below for bot games.
   const offered = tenantLanding
     ? new Set<LandingTimePresetId>(tenantLanding.timePresetIds)
     : new Set<LandingTimePresetId>(LANDING_TIME_PRESETS.map((preset) => preset.id));
@@ -2626,11 +2626,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // Casual games against a bot or by invite link, and online seeks casual or
   // rated (#1398: a rated one rates by its estimated length). Other rated
   // games and challenges to a named player take presets only, and the server
-  // refuses anything else there. The variant's casual human offer decides, not
-  // the bot one: a bot with a pace floor (Fog) still takes Custom, with sliders
-  // that start at the floor (syncCustomTime).
+  // refuses anything else there. The variant's casual human offer decides,
+  // except that a bot limited to named presets takes no Custom: the Fog bots
+  // play 5+5 and 10+5 only (#1431), and the server refuses any other pace.
   const customAvailable = () =>
-    (choice.mode === 'pve' ||
+    ((choice.mode === 'pve' && engineTimeControlIds(selectedGameSpecId) === null) ||
       (choice.mode === 'lobby' && lobbyTakesCustomPace(selectedGameSpecId)) ||
       (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
     (!rated || choice.mode === 'lobby') &&
@@ -2687,7 +2687,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // sync (rated keeps only rated-eligible paces, and a pick that is no longer offered falls back to 3+2).
   // Presets or sliders, and the line under Time that goes with them.
   syncCustomTime = () => {
-    paceSliders.setFloor(customPaceFloor(selectedGameSpecId, choice.mode));
     const corrActive = selectedTimeMode === 'correspondence';
     const custom = activeCustomPace() !== null;
     presetGroup.hidden = corrActive || custom;
@@ -3213,9 +3212,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('popstate', onPageHide);
 
-  // Keep game type visible in the bot flow too. Bot games are always casual,
-  // but Rated stays clickable there: it switches the player to Find opponent
-  // with Rated on, since rated games are against people. Friend games rate like Find opponent (lichess-style challenges).
+  // Casual or Rated, for a game against a person. Bot games never rate, so the
+  // bot flow has no game type row at all (#1334, decided 2026-12-15); the
+  // player's rated pick for people is stored per mode and untouched by it.
+  // Friend games rate like Find opponent (lichess-style challenges).
   // Each unavailable case names its own reason.
   const ratingSection = buildRatedToggleSection(
     () => rated,
@@ -3223,12 +3223,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       rated = v;
     },
     () => {
-      if (choice.mode === 'pve') {
-        if (!isRatedModeEnabled()) return t('setup.ratedComingSoon', {}, locale);
-        return landingGameSpecCapabilities(selectedGameSpecId).supportsRated
-          ? null
-          : t('setup.ratedUnavailable', {}, locale);
-      }
       if (choice.ratedDisabled) {
         return isRatedModeEnabled()
           ? t('setup.ratedSignIn', {}, locale)
@@ -3251,17 +3245,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       openNextSetupSection('gameType');
     },
     locale,
-    // Bot games never rate: Rated means a person, so take the player there.
-    choice.mode === 'pve'
-      ? () => {
-          reopenSetupDialogInMode(choice, 'lobby', selectedGameSpecId, {
-            initialRated: true,
-            initialTimePresetId: selectedPreset,
-            initialColor: preferredColor,
-            notice: t('setup.ratedSwitchedToLobby', {}, locale),
-          });
-        }
-      : undefined,
   );
   const ratedAccountNotice = document.createElement('p');
   ratedAccountNotice.className = 'landing-setup-account-notice';
@@ -3306,8 +3289,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     // A correspondence game shows no Casual/Rated choice at all while rated
     // correspondence is held (server flag off). Inline display: the section's own
     // `display: grid` would defeat the hidden attribute.
-    // A game with the author is always casual, so the row goes with it.
+    // A game with the author is always casual, so the row goes with it, and a
+    // bot game never rates, so the bot flow never shows it (#1334).
     const hide =
+      choice.mode === 'pve' ||
       (selectedTimeMode === 'correspondence' && !isCorrespondenceRatedModeEnabled()) ||
       hostActive();
     ratingSection.section.style.display = hide ? 'none' : '';
@@ -3381,8 +3366,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       colorSection.style.display = hideColorPicker ? 'none' : '';
     }
     ratingSection.sync();
-    // Bot games never rate, so the open layout drops the Rating row for them.
-    if (openLayout && choice.mode === 'pve') ratingSection.section.hidden = true;
     if (engineSection) {
       engineSection.sync(
         selectedGameSpecId,
@@ -4191,9 +4174,6 @@ function buildRatedToggleSection(
   ratedUnavailableLabel: () => string | null = () => null,
   onChange: () => void = () => undefined,
   locale: Locale = currentLocale(),
-  // Takes over a Rated click instead of selecting it (the bot dialog sends the
-  // player to Find opponent).
-  onRatedRedirect?: () => void,
 ): { section: HTMLElement; sync(): void } {
   const section = document.createElement('div');
   section.className = 'landing-setup-section';
@@ -4221,10 +4201,6 @@ function buildRatedToggleSection(
   };
   ratedButton.addEventListener('click', () => {
     if (ratedUnavailableLabel() !== null) return;
-    if (onRatedRedirect) {
-      onRatedRedirect();
-      return;
-    }
     set(true);
     sync();
     onChange();
@@ -5064,8 +5040,8 @@ export function joinLobbyFromPlay(
   const engineRepaced = engineSetup !== setup;
 
   // A custom clock (#1398) is the seeker's own pick, so the offer never swaps it
-  // for the bot default: where the bot cannot play it (the Fog floor, 5+5), no
-  // bot is offered at all.
+  // for the bot default: where the bot cannot play it (the Fog bots take 5+5
+  // and 10+5 only, #1431), no bot is offered at all.
   const customBelowEngineFloor =
     engineRepaced && isCustomLivePace(setup.timeControl.initialMs, setup.timeControl.incrementMs);
   const botFallback = opts?.botFallback;

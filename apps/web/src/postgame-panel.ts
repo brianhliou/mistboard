@@ -26,12 +26,27 @@
 // place is a PostHog read rather than a guess. "Play again by correspondence"
 // (#606) sat between Review game and New opponent until it was removed on
 // 2026-11-25.
+//
+// Ladder step split (#1432, ladder-step-split.ts): after a seated win with a
+// stronger ladder rung above, the control arm shows "Challenge <next bot>"
+// under the rematch on the phone sheet only (desktop shows none, decided
+// 2026-12-07). The test arm puts it first, filled, on the phone sheet, with
+// the rematch right under it as an outline; desktop stays as on main in both
+// arms (decided 2026-12-14, #1433). Without a
+// next-bot button (loss, draw, PvP, top rung) both arms are identical.
 import { track } from './analytics.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
+import { ladderStepArm } from './ladder-step-split.js';
 import { landingPlayDeepLinkAccepts } from './landing-play.js';
 import { PHONE_ROOM_QUERY } from './live-room-sheet.js';
 import { postGameInviteButton } from './postgame-invite.js';
+import {
+  fetchRivalryScore,
+  type RivalryScoreOnly,
+  rivalryHref,
+  rivalryViewerLine,
+} from './rivalry-link.js';
 
 export type GameResultLines = {
   /** '1-0' / '0-1' / '½-½' for two-seat games; null where a score means nothing. */
@@ -42,7 +57,66 @@ export type GameResultLines = {
   /** A second, quieter line under the summary (Go's point count). The phone
    *  move strip has no room for it; the post-game sheet shows it. */
   detail?: string | null;
+  /** A seated player's account and the opponent's, after a PvP game between
+   *  two accounts: the subtitle then reads "You lead Ana 13 : 9" and links to
+   *  the rivalry page (#1428). Null or absent anywhere else. */
+  rivalry?: { handle: string; other: string } | null;
 };
+
+// The score read once per pair and room, so the room's frequent re-renders and
+// its rematch offers never refetch it. The wait lets the server write the game
+// that just ended before the count is read.
+const RIVALRY_READ_DELAY_MS = 1500;
+const rivalryReads = new Map<string, Promise<RivalryScoreOnly | null>>();
+let rivalryLoader: (handle: string, other: string) => Promise<RivalryScoreOnly | null> =
+  fetchRivalryScore;
+let rivalryDelayMs = RIVALRY_READ_DELAY_MS;
+
+/** Tests only: swap the score read and its wait. */
+export function setRivalryScoreLoaderForTest(
+  loader: ((handle: string, other: string) => Promise<RivalryScoreOnly | null>) | null,
+  delayMs = 0,
+): void {
+  rivalryReads.clear();
+  rivalryLoader = loader ?? fetchRivalryScore;
+  rivalryDelayMs = loader ? delayMs : RIVALRY_READ_DELAY_MS;
+}
+
+function readRivalry(handle: string, other: string, key: string): Promise<RivalryScoreOnly | null> {
+  let read = rivalryReads.get(key);
+  if (!read) {
+    read = new Promise<void>((resolve) => setTimeout(resolve, rivalryDelayMs)).then(() =>
+      rivalryLoader(handle, other),
+    );
+    rivalryReads.set(key, read);
+  }
+  return read;
+}
+
+// Adds the rivalry subtitle once its score lands, if the result on screen is
+// still the one it was read for.
+async function appendRivalryLine(
+  anchor: HTMLElement,
+  el: HTMLElement,
+  key: string,
+  pair: { handle: string; other: string },
+): Promise<void> {
+  const room = window.location.pathname;
+  const rivalry = await readRivalry(
+    pair.handle,
+    pair.other,
+    `${room}|${pair.handle}|${pair.other}`,
+  );
+  if (!rivalry || el.hidden || el.dataset.result !== key) return;
+  const text = rivalryViewerLine(rivalry);
+  if (!text || el.querySelector('.game-result__rivalry')) return;
+  const link = document.createElement('a');
+  link.className = 'game-result__rivalry';
+  link.href = localizedHref(rivalryHref(pair.handle, pair.other));
+  link.textContent = text;
+  el.append(link);
+  syncSheetResult(anchor);
+}
 
 /** Two-seat score, first seat first (white or red), the way both games write it. */
 export function resultScore(winnerSeatIndex: number | null): string {
@@ -66,7 +140,8 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
     }
     return;
   }
-  const key = `${result.score ?? ''}|${result.summary}|${result.title ?? ''}|${result.detail ?? ''}`;
+  const pair = result.rivalry ?? null;
+  const key = `${result.score ?? ''}|${result.summary}|${result.title ?? ''}|${result.detail ?? ''}|${pair ? `${pair.handle}/${pair.other}` : ''}`;
   if (!el.hidden && el.dataset.result === key) return;
   const wasHidden = el.hidden;
   el.dataset.result = key;
@@ -91,6 +166,7 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
   el.replaceChildren(...parts);
   el.hidden = false;
   syncSheetResult(anchor);
+  if (pair) void appendRivalryLine(anchor, el, key, pair);
   const scroller = el.parentElement;
   if (wasHidden && scroller && typeof window.requestAnimationFrame === 'function') {
     window.requestAnimationFrame(() => {
@@ -129,7 +205,8 @@ const sheets = new WeakMap<HTMLElement, PostGameSheet>();
 /** Move the same controls into a phone dialog. Keep its dismissal across the
  * room's snapshots, rematch offers, and retry renders. Desktop keeps the
  * original direct-child action grid untouched (no bot-ladder extras, preserving
- * the 400px right-column height floor); mobile half-sheet carries the optional
+ * the 400px right-column height floor) except the ladder step test arm's
+ * leading next-bot challenge (#1432); mobile half-sheet carries the optional
  * bot-ladder congratulations, next-bot challenge, and guest sign-in note. */
 export function renderPostGameActions(host: HTMLElement, input: PostGameActionsInput): void {
   const actions = postGameActions({
@@ -209,6 +286,10 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
     extras.botLadderBanner?.remove();
     extras.nextBotChallenge?.remove();
     extras.guestSignInNote?.remove();
+    // The rematch is an outline only while the challenge sits above it.
+    actions
+      ?.querySelector('.postgame-actions__rematch--secondary')
+      ?.classList.remove('postgame-actions__rematch--secondary');
   }
 
   function attachExtras(target: HTMLElement): void {
@@ -217,7 +298,9 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
     }
     if (extras.nextBotChallenge) {
       const rematch = target.querySelector(':scope > .postgame-actions__rematch');
-      if (rematch) rematch.after(extras.nextBotChallenge);
+      if (ladderStepFirst()) {
+        placeLadderStepFirst(target, extras.nextBotChallenge, rematch, extras.botLadderBanner);
+      } else if (rematch) rematch.after(extras.nextBotChallenge);
       else if (extras.botLadderBanner) extras.botLadderBanner.after(extras.nextBotChallenge);
       else target.prepend(extras.nextBotChallenge);
     }
@@ -228,12 +311,16 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
 
   function open(): void {
     if (disposed || !media.matches || !host.isConnected || dialog.open) return;
-    dialog.showModal();
+    // Safari before 15.4 has no <dialog> methods; legacy-polyfills.ts adds
+    // them, and these guards keep a finished game from throwing without it.
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
     presented = true;
     trigger.setAttribute('aria-expanded', 'true');
   }
   function close(): void {
-    dialog.close();
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
     trigger.setAttribute('aria-expanded', 'false');
   }
   function sync(): void {
@@ -320,14 +407,20 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
     box.append(input.botLadderBanner);
   }
 
+  const nextBot = input.seated ? (input.nextBotChallenge ?? null) : null;
+  const stepFirst = nextBot !== null && ladderStepFirst();
+
   if (input.seated && input.rematch) {
     input.rematch.classList.add('postgame-actions__rematch');
     input.rematch.addEventListener('click', report('rematch'));
     box.append(input.rematch);
   }
 
-  if (input.seated && input.nextBotChallenge) {
-    box.append(input.nextBotChallenge);
+  // nextBot is set only for a seated player.
+  if (nextBot && stepFirst) {
+    placeLadderStepFirst(box, nextBot, input.rematch, input.botLadderBanner ?? null);
+  } else if (nextBot) {
+    box.append(nextBot);
   }
 
   // Review game rides second, right under the rematch, as an accent outline:
@@ -365,6 +458,33 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
   const only = box.childElementCount === 1 ? box.firstElementChild : null;
   if (only?.matches('a, button')) box.classList.add('postgame-actions--solo');
   return box;
+}
+
+/** #1432: whether this browser's post-game panel leads with the next-bot
+ *  challenge. Asked only when a next-bot button exists, so the arm is drawn by
+ *  the first panel that could differ (or earlier, when analytics loads). */
+function ladderStepFirst(): boolean {
+  return ladderStepArm() === 'test';
+}
+
+/** The test arm's order: the next-bot challenge first and filled, the rematch
+ *  right under it as an outline. With no rematch the challenge leads, after
+ *  the unlock banner when there is one. */
+function placeLadderStepFirst(
+  box: HTMLElement,
+  next: HTMLElement,
+  rematch: Element | null,
+  banner: Element | null,
+): void {
+  next.classList.add('postgame-actions__next-bot--primary');
+  if (rematch && rematch.parentElement === box) {
+    rematch.classList.add('postgame-actions__rematch--secondary');
+    rematch.before(next);
+  } else if (banner && banner.parentElement === box) {
+    banner.after(next);
+  } else {
+    box.prepend(next);
+  }
 }
 
 /**

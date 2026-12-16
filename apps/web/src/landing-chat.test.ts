@@ -86,6 +86,48 @@ describe('createLandingChatFeed', () => {
     expect(feed.visibleIds()).toEqual(['a', 'b']);
   });
 
+  it('badges a titled handle before it and flairs it after; a bare handle keeps its DOM (#1238)', () => {
+    const { feed } = feedWithClock();
+    feed.ingest([
+      { ...line('master', 2000), title: 'xgm', flair: 'zodiac-tiger' },
+      { ...line('plain', 1000), title: null, flair: null },
+    ]);
+    const handles = [...feed.element.querySelectorAll<HTMLAnchorElement>('.landing-chat-handle')];
+    expect(handles[0]?.firstElementChild?.classList.contains('title-badge')).toBe(true);
+    expect(handles[0]?.querySelector('.player-name-text')?.textContent).toBe('user_master');
+    expect(handles[0]?.lastElementChild?.classList.contains('flair')).toBe(true);
+    expect(handles[1]?.innerHTML).toBe('user_plain');
+    expect(handles[1]?.className).toBe('landing-chat-handle');
+  });
+
+  it('keeps the title and drops the flair when the viewer turns player flair off (#1238)', async () => {
+    const values = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return values.size;
+        },
+        clear: () => values.clear(),
+        getItem: (key: string) => values.get(key) ?? null,
+        key: (index: number) => Array.from(values.keys())[index] ?? null,
+        removeItem: (key: string) => values.delete(key),
+        setItem: (key: string, value: string) => values.set(key, value),
+      } satisfies Storage,
+    });
+    try {
+      const { writeDisplayPreference } = await import('./display-preferences.js');
+      writeDisplayPreference('playerFlairs', false);
+      const { feed } = feedWithClock();
+      feed.ingest([{ ...line('master', 1000), title: 'xgm', flair: 'zodiac-tiger' }]);
+      const handle = feed.element.querySelector('.landing-chat-handle');
+      expect(handle?.querySelector('.title-badge')?.textContent).toBe('XGM');
+      expect(handle?.querySelector('.flair')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, 'localStorage');
+    }
+  });
+
   it('renders a time-only timestamp for same-day lines, weekday for older ones', () => {
     const { feed } = feedWithClock();
     const today = line('today', 60_000);

@@ -1191,4 +1191,5 @@ export const ZH_HANT_REVIEW = {
   'replay.winChanceFor': '{side}勝率',
   'review.gradeCard.loss': '勝率損失 {points} 個百分點',
   'review.gradeCard.mistake': '錯著',
+  'analysis.variantMarker': '{variant}圖示',
 } satisfies Partial<Record<ReviewI18nKey, string>>;

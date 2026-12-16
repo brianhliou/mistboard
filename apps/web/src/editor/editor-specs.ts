@@ -251,6 +251,11 @@ export interface EditorSpec {
    *  start from and normalizeStartFen therefore does not know (Fanfanqi). */
   normalize?(fen: string): { ok: true; fen: string } | { ok: false; error: string };
   toFen(model: EditorModel): string;
+  /** The FEN ends in the half-move clock and the full-move number, so the
+   *  editor can carry the counters of the position it opened with (toFen
+   *  writes the fresh-game "0 1"). Absent where the tail is something else
+   *  (a deal, a ply count, the duck's point) or there are no counters. */
+  moveCounters?: true;
   /** Placement + side to move (+ the pool, for the dealt variants); the other
    *  fields are ignored. Null when the text is not this variant's shape. */
   fromFen(fen: string): EditorModel | null;
@@ -544,6 +549,7 @@ function xiangqiSpec(id: 'xiangqi' | 'dark-xiangqi' | 'atomic-xiangqi'): EditorS
     palette: (color) => rolePalette(color, XIANGQI_ROLES),
     tileEntry: null,
     duckEntry: null,
+    moveCounters: true,
     start: () => ({ ...emptyModel('red'), board: boardFromRecord(createInitialXiangqiBoard()) }),
     // standardXiangqiFen: "<placement> <r|b> - - <progressClock> <moveNumber>".
     toFen: (model) =>
@@ -1017,6 +1023,7 @@ const JUNGLE_SPEC: EditorSpec = {
   palette: (color) => rolePalette(color, JUNGLE_ROLES),
   tileEntry: null,
   duckEntry: null,
+  moveCounters: true,
   start: () => ({ ...emptyModel('red'), board: boardFromRecord(createInitialJungleBoard()) }),
   // jungleStateToEngineFen: "<board> <r|b> <progressClock> <moveNumber>".
   toFen: (model) =>
@@ -1172,6 +1179,7 @@ const FORTRESS_SPEC: EditorSpec = {
   palette: (color) => rolePalette(color, FORTRESS_ROLES),
   tileEntry: null,
   duckEntry: null,
+  moveCounters: true,
   start: () => ({
     ...emptyModel('red'),
     board: boardFromRecord(createInitialFortressXiangqiBoard()),
@@ -1261,6 +1269,7 @@ const DARK_CHESS_SPEC: EditorSpec = {
   palette: (color) => rolePalette(color, CHESS_ROLES),
   tileEntry: null,
   duckEntry: null,
+  moveCounters: true,
   start: () =>
     DARK_CHESS_SPEC.fromFen(CHESS_START_FEN) ?? {
       ...emptyModel('white'),

@@ -3,6 +3,7 @@ import {
   type DarkXiangqiWireView,
   darkXiangqiClickResult,
   fogLayer,
+  rematchTimeControl,
   renderDarkXiangqiBoardSvg,
 } from './live-dark-xiangqi.js';
 
@@ -14,6 +15,21 @@ const NON_SELECTABLE_RIVER_GROUP =
 // pins what stays Dark-Xiangqi-owned — the intersection-board SVG with its
 // fog mask, and the pure click-to-move decision over a fog view (the
 // web-side half of the hidden-info guarantee).
+
+describe('Dark Xiangqi rematch pace (#1431)', () => {
+  it('keeps 5+5 and 10+5 for a bot rematch and drops any other bot pace', () => {
+    expect(rematchTimeControl('pve', { initialMs: 300_000, incrementMs: 5_000 })).toBe(true);
+    expect(rematchTimeControl('pve', { initialMs: 600_000, incrementMs: 5_000 })).toBe(true);
+    expect(rematchTimeControl('pve', { initialMs: 1_800_000, incrementMs: 20_000 })).toBe(false);
+    expect(rematchTimeControl('pve', { initialMs: 900_000, incrementMs: 10_000 })).toBe(false);
+    expect(rematchTimeControl('pve', null)).toBe(false);
+  });
+
+  it('keeps any pace for a friend rematch', () => {
+    expect(rematchTimeControl('pvp', { initialMs: 1_800_000, incrementMs: 20_000 })).toBe(true);
+    expect(rematchTimeControl('pvp', { initialMs: 30_000, incrementMs: 0 })).toBe(true);
+  });
+});
 
 describe('Dark Xiangqi board svg', () => {
   it('renders the article-style intersection board instead of a cell grid', () => {

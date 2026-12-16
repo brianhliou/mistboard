@@ -266,6 +266,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // The Misty memory engineering post, a draft with a placeholder date of 2026-12-31.
+      '/blog/misty-memory',
       // The guide to playing xiangqi online, scheduled for Wednesday 2026-12-16.
       '/blog/xiangqi-online',
       // Is Jungle a draw?, scheduled for Tuesday 2026-12-15.
@@ -643,6 +645,8 @@ describe('article public listing gates', () => {
     // curated list. Deep dives have their own row (next test); engineering
     // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      // The Misty memory draft, placeholder date 2026-12-31.
+      '/blog/misty-memory',
       // The guide to playing xiangqi online, scheduled for 2026-12-16.
       '/blog/xiangqi-online',
       '/blog/is-jungle-a-draw',

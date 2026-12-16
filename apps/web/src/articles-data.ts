@@ -47,6 +47,7 @@ import { oneOpponentFourVariantsArticle } from './articles/content/one-opponent-
 import { oneThousandGamesArticle } from './articles/content/one-thousand-games.js';
 import { tenThousandGamesArticle } from './articles/content/ten-thousand-games.js';
 import { unstyledFirstPaintArticle } from './articles/content/unstyled-first-paint.js';
+import { mistyMemoryArticle } from './articles/content/misty-memory.js';
 import { darkChessArticle } from './articles/content/dark-chess.js';
 import { darkChessConceptsArticle } from './articles/content/fog-chess-concepts.js';
 import { fogOpeningsArticle } from './articles/content/fog-openings.js';
@@ -140,6 +141,7 @@ export const articles: Article[] = [
   oneThousandGamesArticle,
   tenThousandGamesArticle,
   unstyledFirstPaintArticle,
+  mistyMemoryArticle,
   xiangqiOnlineArticle,
   pikafishArticle,
   choiCoTuongVoiMayArticle,

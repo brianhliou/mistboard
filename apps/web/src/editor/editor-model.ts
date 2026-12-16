@@ -218,3 +218,45 @@ export function readPlacement(text: string, grammar: PlacementGrammar): EditorBo
   }
   return board;
 }
+
+/** The two move counters at the end of a FEN whose grammar ends in them
+ *  ("... <half-move clock> <full-move number>"). */
+export interface FenCounters {
+  halfmove: number;
+  fullmove: number;
+}
+
+/** The counters a FEN carries in its last two fields, or null when either is
+ *  not a whole number (a fresh-game FEN is still read: "0 1"). */
+export function readFenCounters(fen: string): FenCounters | null {
+  const fields = fen.trim().split(/\s+/);
+  if (fields.length < 3) return null;
+  const half = fields[fields.length - 2] ?? '';
+  const full = fields[fields.length - 1] ?? '';
+  if (!/^\d+$/.test(half) || !/^\d+$/.test(full)) return null;
+  const fullmove = Number(full);
+  if (fullmove < 1) return null;
+  return { halfmove: Number(half), fullmove };
+}
+
+/** The counters the editor hands on, from the position it opened with. With no
+ *  piece moved, added or removed (the same placement field) both counters
+ *  stay; after any piece change the full-move number stays and the half-move
+ *  (no-capture) clock restarts at 0, because the editor cannot know which
+ *  moves since the last capture still count. */
+export function carriedCounters(
+  seed: { placement: string; counters: FenCounters } | null,
+  placement: string,
+): FenCounters | null {
+  if (!seed) return null;
+  if (seed.placement === placement) return seed.counters;
+  return { halfmove: 0, fullmove: seed.counters.fullmove };
+}
+
+/** `fen` with its last two fields replaced by `counters`. */
+export function withFenCounters(fen: string, counters: FenCounters): string {
+  const fields = fen.trim().split(/\s+/);
+  if (fields.length < 3) return fen;
+  fields.splice(fields.length - 2, 2, String(counters.halfmove), String(counters.fullmove));
+  return fields.join(' ');
+}

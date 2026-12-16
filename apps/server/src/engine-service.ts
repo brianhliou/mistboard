@@ -21,7 +21,12 @@ const MAX_BODY_BYTES = 1_000_000;
 const DEFAULT_ENGINE_SERVICE_POOL_SIZE = 4;
 const DEFAULT_ENGINE_SERVICE_TIMEOUT_MS = 15_000;
 const MAX_ENGINE_SERVICE_TIMEOUT_MS = 60_000;
-const DEFAULT_ENGINE_RESERVATION_TTL_MS = 30 * 60 * 1000;
+// A seat no turn or renewal has touched for this long is freed (#1431: 10
+// minutes, was 30). A live room renews its seat every few minutes while the
+// player to move is at the board (server-live-engine-reservations.ts), so only
+// a leaked seat or an abandoned game's seat lapses. MISTBOARD_ENGINE_RESERVATION_TTL_MS
+// overrides it.
+export const DEFAULT_ENGINE_RESERVATION_TTL_MS = 10 * 60 * 1000;
 
 export type EngineTurnHandler = (
   request: EngineTurnRequest,
@@ -708,10 +713,26 @@ class EngineReservationStore {
     return this.reservations.size;
   }
 
+  /** Free seats whose TTL ran out. Pruning is lazy, so the log line comes at the
+   * next reserve, renew or count after the lapse; `idle_ms` says how long the
+   * seat went untouched (#1431: an abandoned game's seat shows up here). */
   pruneExpired(): void {
     const now = Date.now();
     for (const [id, reservation] of this.reservations) {
-      if (reservation.expiresAt <= now) this.reservations.delete(id);
+      if (reservation.expiresAt > now) continue;
+      this.reservations.delete(id);
+      logger.info(
+        {
+          kind: 'live_engine_reservation_expired',
+          engine_id: reservation.engineId,
+          color: reservation.color,
+          reservation_id: id,
+          idle_ms: now - reservation.lastSeenAt,
+          active_seats: this.reservations.size,
+          max_seats: this.maxSeats,
+        },
+        'live engine reservation expired',
+      );
     }
   }
 }

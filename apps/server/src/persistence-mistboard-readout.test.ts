@@ -5,6 +5,7 @@ import {
   collectDeploys,
   collectMistboardReadoutFacts,
   collectPlay,
+  collectReach,
   collectWeeklyTrend,
   generateMistboardReadout,
   latestMistboardReadout,
@@ -160,6 +161,97 @@ definePersistenceTests('Mistboard readout', () => {
       // players. Only c-bullet (g8 vs g9) has none of them.
       pvpTop5Games: 8,
     });
+  });
+
+  test('reach drops the top five seats per week, counts first games ever, and returns a week-1 cohort', async () => {
+    const guest = (color: 'white' | 'black', subjectId: string): ParticipantFixture => ({
+      color,
+      subjectType: 'guest',
+      subjectId,
+    });
+    const bot: ParticipantFixture = { color: 'black', subjectType: 'bot', subjectId: 'bot' };
+    // [roomId, day, white, black or 'bot']
+    const games: Array<[string, string, string, string]> = [
+      // Old history: h1, t3, t4, t5 and r1 played before the three weeks.
+      ['old-h1', '2026-11-01', 'h1', 'bot'],
+      ['old-t3', '2026-11-01', 't3', 'bot'],
+      ['old-t4', '2026-11-01', 't4', 'bot'],
+      ['old-t5', '2026-11-01', 't5', 'bot'],
+      ['old-r1', '2026-11-10', 'r1', 'bot'],
+      // Earlier week (11-23 to 11-30): e1 and e2 are new; e1 comes back.
+      ['e-e1', '2026-11-25', 'e1', 'bot'],
+      ['e-e2', '2026-11-26', 'e2', 'bot'],
+      // Previous week (11-30 to 12-07): t2 and p1 are new; t2 comes back.
+      ['p-h1-1', '2026-12-01', 'h1', 'bot'],
+      ['p-h1-2', '2026-12-01', 'h1', 'bot'],
+      ['p-h1-3', '2026-12-02', 'h1', 'bot'],
+      ['p-e1', '2026-12-02', 'e1', 'bot'],
+      ['p-p1', '2026-12-03', 'p1', 'bot'],
+      ['p-t2', '2026-12-03', 't2', 'bot'],
+      ['p-t3', '2026-12-04', 't3', 'bot'],
+      ['p-t4', '2026-12-04', 't4', 'bot'],
+      ['p-t5', '2026-12-05', 't5', 'bot'],
+      // This week (12-07 to 12-14): h1 is the heavy seat.
+      ...[1, 2, 3, 4, 5, 6].map((n): [string, string, string, string] => [
+        `c-h1-${n}`,
+        '2026-12-08',
+        'h1',
+        'bot',
+      ]),
+      ['c-h1-n3', '2026-12-09', 'h1', 'n3'],
+      ...['t2', 't3', 't4', 't5'].flatMap(
+        (id): Array<[string, string, string, string]> => [
+          [`c-${id}-1`, '2026-12-09', id, 'bot'],
+          [`c-${id}-2`, '2026-12-10', id, 'bot'],
+        ],
+      ),
+      ['c-n1-n2', '2026-12-11', 'n1', 'n2'],
+      ['c-r1', '2026-12-12', 'r1', 'bot'],
+      // After the period: never counted.
+      ['late-n4', '2026-12-14', 'n4', 'bot'],
+    ];
+    for (const [roomId, day, white, black] of games) {
+      await insertGame({
+        roomId,
+        mode: black === 'bot' ? 'pve' : 'pvp',
+        variant: 'xiangqi',
+        endedAt: `${day}T12:00:00Z`,
+        participants: [guest('white', white), black === 'bot' ? bot : guest('black', black)],
+      });
+    }
+    // Bot against bot is never a counted game.
+    await insertGame({
+      roomId: 'c-eve',
+      mode: 'eve',
+      variant: 'xiangqi',
+      endedAt: '2026-12-10T12:00:00Z',
+      participants: [{ ...bot, color: 'white' }, bot],
+    });
+    const reach = await collectReach(getPool(), {
+      periodStart: new Date('2026-12-07T00:00:00Z'),
+      periodEnd: new Date('2026-12-14T00:00:00Z'),
+      previousPeriodStart: new Date('2026-11-30T00:00:00Z'),
+    });
+    assert.deepEqual(reach, {
+      // Top five this week: h1 7, then t2..t5 2 each. h1's PvP game against n3
+      // drops out with its bot games; n1 vs n2 and r1's game remain.
+      gamesWithoutTopFive: 2,
+      // Top five last week: h1 3, then the one-game seats by id (e1, p1, t2,
+      // t3). t4's and t5's games remain.
+      previousGamesWithoutTopFive: 2,
+      // n1, n2, n3. r1 and h1 played this week but are not new.
+      newPlayers: 3,
+      // p1 and t2; e1's first game was the week before.
+      previousNewPlayers: 2,
+      // t2 came back this week; p1 did not.
+      newPlayersReturned: 1,
+      earlierNewPlayers: 2,
+      earlierNewPlayersReturned: 1,
+    });
+
+    // Through the collected product, so the stored report carries it.
+    const facts = await collectMistboardReadoutFacts(getPool(), new Date('2026-12-14T00:00:00Z'));
+    assert.deepEqual(facts.product?.reach, reach);
   });
 
   test('milestone counts reuse counted seats and games, and rated games exclude every bot seat', async () => {
@@ -717,7 +809,7 @@ definePersistenceTests('Mistboard readout', () => {
     const first = await botReport();
     assert.deepEqual(
       first.report.actions.filter((a) => a.code === 'bot-time-losses').map((a) => a.dedupeKey),
-      ['bot-time-losses:jieqi:bt-flag-noevent', 'bot-time-losses:xiangqi:bt-flag'],
+      ['bot-time-losses:jieqi:bt-flag-noevent,xiangqi:bt-flag'],
     );
     assert.match(
       renderMistboardReadoutMarkdown(first.report),
@@ -757,7 +849,10 @@ definePersistenceTests('Mistboard readout', () => {
     const old = await latestMistboardReadout();
     assert.equal(old?.botTiming, undefined);
     const afterOld = await botReport();
-    assert.equal(afterOld.report.actions.filter((a) => a.code === 'bot-time-losses').length, 2);
+    assert.deepEqual(
+      afterOld.report.actions.filter((a) => a.code === 'bot-time-losses').map((a) => a.dedupeKey),
+      ['bot-time-losses:jieqi:bt-flag-noevent,xiangqi:bt-flag'],
+    );
   });
 
   test('weekly generation is durable and idempotent', async () => {

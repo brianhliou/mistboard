@@ -10,14 +10,21 @@
 // thread for both. Policy (block gate, rate limits, link rules) lives in
 // routes/inbox.ts — this module is mechanics.
 
+import type { FlairKey } from './flair.js';
+import { linkableIdentitySql } from './persistence-correspondence-seeks.js';
 import { getPool, withTransaction } from './persistence-db.js';
 
 export const DM_BODY_MAX = 5000;
 const DM_PREVIEW_MAX = 100;
 
+// The other participant as the inbox draws them: name, handle and their flair,
+// which is their avatar (#1429). Flair goes through linkableIdentitySql like
+// every other flair read, so a private or closed account is a letter.
+export type DmParticipant = { handle: string; displayName: string; flair: FlairKey | null };
+
 export type DmThreadSummary = {
   threadId: string;
-  other: { handle: string; displayName: string };
+  other: DmParticipant;
   lastText: string;
   lastFromMe: boolean;
   lastAt: Date;
@@ -34,7 +41,7 @@ export type DmMessageRecord = {
 
 export type DmConversation = {
   threadId: string;
-  other: { handle: string; displayName: string };
+  other: DmParticipant;
   messages: DmMessageRecord[];
 };
 
@@ -136,12 +143,14 @@ export async function listDmThreads(
     id: string;
     handle: string;
     display_name: string;
+    flair: FlairKey | null;
     last_text: string;
     last_sender_id: string;
     last_at: Date;
     last_read: boolean;
   }>(
     `SELECT dm_threads.id, users.handle, users.display_name,
+            ${linkableIdentitySql('users', 'flair')} AS flair,
             dm_threads.last_text, dm_threads.last_sender_id,
             dm_threads.last_at, dm_threads.last_read
      FROM dm_threads
@@ -157,7 +166,7 @@ export async function listDmThreads(
   );
   return rows.map((row) => ({
     threadId: row.id,
-    other: { handle: row.handle, displayName: row.display_name },
+    other: { handle: row.handle, displayName: row.display_name, flair: row.flair ?? null },
     lastText: row.last_text,
     lastFromMe: row.last_sender_id === userId,
     lastAt: row.last_at,
@@ -206,7 +215,7 @@ export async function getDmConversation(
 
   return {
     threadId,
-    other: { handle: other.handle, displayName: other.displayName },
+    other: { handle: other.handle, displayName: other.displayName, flair: other.flair },
     messages: rows
       .map((row) => ({
         id: row.id,
@@ -427,12 +436,20 @@ export async function findUserIdByHandle(handle: string): Promise<string | null>
 
 async function findUserByHandle(
   handle: string,
-): Promise<{ id: string; handle: string; displayName: string } | null> {
-  const { rows } = await getPool().query<{ id: string; handle: string; display_name: string }>(
-    `SELECT id, handle, display_name FROM users WHERE lower(handle) = lower($1) LIMIT 1`,
+): Promise<{ id: string; handle: string; displayName: string; flair: FlairKey | null } | null> {
+  const { rows } = await getPool().query<{
+    id: string;
+    handle: string;
+    display_name: string;
+    flair: FlairKey | null;
+  }>(
+    `SELECT users.id, users.handle, users.display_name,
+            ${linkableIdentitySql('users', 'flair')} AS flair
+     FROM users WHERE lower(users.handle) = lower($1) LIMIT 1`,
     [handle],
   );
-  return rows[0]
-    ? { id: rows[0].id, handle: rows[0].handle, displayName: rows[0].display_name }
+  const row = rows[0];
+  return row
+    ? { id: row.id, handle: row.handle, displayName: row.display_name, flair: row.flair ?? null }
     : null;
 }

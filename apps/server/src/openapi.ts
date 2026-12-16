@@ -263,7 +263,12 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
       updatedAt: { type: 'string', format: 'date-time' },
       owner: {
         type: 'object',
-        properties: { handle: { type: 'string' }, displayName: { type: 'string' } },
+        properties: {
+          handle: { type: 'string' },
+          displayName: { type: 'string' },
+          title: { type: ['string', 'null'] },
+          flair: { type: ['string', 'null'] },
+        },
       },
       chapterCount: { type: 'integer' },
       chapterNames: { type: 'array', items: { type: 'string' } },
@@ -407,6 +412,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                     handle: { type: 'string' },
                     displayName: { type: 'string' },
                     title: { type: ['string', 'null'] },
+                    flair: { type: ['string', 'null'] },
                     rating: { type: ['object', 'null'] },
                     playing: { type: 'boolean' },
                     champions: CHAMPIONS,
@@ -973,6 +979,61 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           '400': ERROR_RESPONSE(
             '`invalid_handle`, `invalid_result`, `invalid_rated`, `invalid_opponent_kind`, `invalid_opponent`, `invalid_before`',
           ),
+          '404': NOT_FOUND,
+          '503': PERSISTENCE,
+        },
+      },
+    },
+    '/api/users/{handle}/vs/{other}': {
+      get: {
+        tags: ['Players'],
+        summary: 'Two players against each other',
+        description:
+          'Every counted game between two accounts (finished, both sides moved, both seats held by the two accounts): the score from the first handle’s side, a running score, scores by variant and by time control, xiangqi opening pairings, first-mistake averages and top games from stored analysis, up to three moments with a board, and milestones. A slice under five games is left out. A visitor who is not one of the two sees only games both listed publicly. Private or closed accounts, and the same account twice, are 404.',
+        parameters: [
+          pathParam('handle', 'The first player’s handle: `a` in every score.'),
+          pathParam('other', 'The second player’s handle: `b`.'),
+          query(
+            'view',
+            { type: 'string', enum: ['score'] },
+            '`score` answers only players, viewerSide, score, firstGameAt and lastGameAt.',
+          ),
+        ],
+        responses: {
+          '200': OK({
+            type: 'object',
+            properties: {
+              rivalry: {
+                type: 'object',
+                properties: {
+                  players: { type: 'array', items: { type: 'object' }, minItems: 2, maxItems: 2 },
+                  viewerSide: { type: ['string', 'null'], enum: ['a', 'b', null] },
+                  score: {
+                    type: 'object',
+                    properties: {
+                      a: { type: 'integer' },
+                      b: { type: 'integer' },
+                      draws: { type: 'integer' },
+                      total: { type: 'integer' },
+                    },
+                  },
+                  firstGameAt: { type: ['string', 'null'], format: 'date-time' },
+                  lastGameAt: { type: ['string', 'null'], format: 'date-time' },
+                  games: { type: 'array', items: { type: 'object' } },
+                  series: { type: 'array', items: { type: 'object' } },
+                  byVariant: { type: 'array', items: { type: 'object' } },
+                  byClock: { type: 'array', items: { type: 'object' } },
+                  openings: { type: 'array', items: { type: 'object' } },
+                  firstMistake: { type: ['object', 'null'] },
+                  moments: { type: 'array', items: { type: 'object' } },
+                  topGames: { type: 'array', items: { type: 'object' } },
+                  milestones: { type: 'object' },
+                  headline: { type: ['object', 'null'] },
+                },
+              },
+            },
+          }),
+          '400': ERROR_RESPONSE('`invalid_handle`'),
           '404': NOT_FOUND,
           '503': PERSISTENCE,
         },

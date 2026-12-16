@@ -524,8 +524,8 @@ test('while a fog seat is held the service is kept awake, so a long think costs 
     assert.equal(fog.health, healthBefore + 1, 'the turn did not probe');
     assert.equal(fog.turns.at(-1)!.timeoutHeader, '5000');
 
-    // A seat idle past the service's own seat lifetime stops counting.
-    assert.equal(await runFogEngineKeepaliveTick({ now: Date.now() + 31 * 60 * 1_000 }), 'idle');
+    // A seat idle past the service's own seat lifetime (10 minutes, #1431) stops counting.
+    assert.equal(await runFogEngineKeepaliveTick({ now: Date.now() + 11 * 60 * 1_000 }), 'idle');
     assert.deepEqual(fogEngineKeepaliveStateForTests(), { seats: [], armed: false });
 
     // And a released seat ends the keepalive at once.

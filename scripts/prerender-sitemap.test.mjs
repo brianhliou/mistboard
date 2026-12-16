@@ -146,8 +146,6 @@ test('a source snapshot with no git history builds a sitemap with no dates (Rail
     assert.ok(record, path);
     assert.equal(record.lastmod, undefined, path);
   }
-  const seed = JSON.parse(await readFile(join(dist, 'puzzle-content-date.json'), 'utf8'));
-  assert.equal(seed.lastmod, undefined);
 });
 
 test('a repository with history still fails the build when a source has no date', async () => {

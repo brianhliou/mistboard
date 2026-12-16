@@ -10,7 +10,11 @@ import type { ProfileGameRecord } from './persistence-games.js';
 import type { HistoricalXiangqiGameInput } from './persistence-historical-xiangqi.js';
 import { getHistoricalXiangqiPuzzleSourceGame } from './persistence-historical-xiangqi.js';
 import { variantName } from './player-email.js';
-import { puzzleDetailSourceFields, type SourceGameLoader } from './puzzle-setup-move.js';
+import {
+  type PuzzleDetailSourceFields,
+  puzzleDetailSourceFields,
+  type SourceGameLoader,
+} from './puzzle-setup-move.js';
 import { botPlayOptions } from './routes/bots.js';
 import type { PublicPuzzle } from './routes/puzzles.js';
 import { fitTitle } from './seo-title-fit.js';
@@ -86,13 +90,24 @@ export function puzzleHeading(puzzle: PublicPuzzle, locale: BoardLocale): string
   return `${variantName(puzzle.variant, locale)} · ${boardCopy(locale, 'puzzle.label').trim()} · ${goal}`;
 }
 
+function defaultSourceLookup(): SourceGameLoader | null {
+  return persistence.isInitialized() ? getHistoricalXiangqiPuzzleSourceGame : null;
+}
+
+/** The source game or credit a xiangqi puzzle's page shows (the same read as
+ *  the puzzle detail API; cached per puzzle id). Empty for other variants. */
+export async function puzzlePageSource(
+  puzzle: PublicPuzzle,
+  sourceLookup: SourceGameLoader | null = defaultSourceLookup(),
+): Promise<PuzzleDetailSourceFields> {
+  return puzzle.variant === 'xiangqi' ? puzzleDetailSourceFields(puzzle, sourceLookup) : {};
+}
+
 export async function puzzleBoardBody(
   puzzle: PublicPuzzle,
   heading: string,
   locale: BoardLocale,
-  sourceLookup: SourceGameLoader | null = persistence.isInitialized()
-    ? getHistoricalXiangqiPuzzleSourceGame
-    : null,
+  sourceLookup: SourceGameLoader | null = defaultSourceLookup(),
 ): Promise<string> {
   const fen =
     puzzle.variant === 'xiangqi'
@@ -106,10 +121,7 @@ export async function puzzleBoardBody(
     const key = `puzzle.tagName.${theme}`;
     return key in BOARD_COPY[locale] ? [BOARD_COPY[locale][key as keyof typeof BOARD_COPY.en]] : [];
   });
-  const source =
-    puzzle.variant === 'xiangqi'
-      ? (await puzzleDetailSourceFields(puzzle, sourceLookup)).sourceGame
-      : undefined;
+  const source = (await puzzlePageSource(puzzle, sourceLookup)).sourceGame;
   let sourceHtml = '';
   if (source && !source.online) {
     const red = locale === 'en' ? (source.redNameEn ?? source.redName) : source.redName;

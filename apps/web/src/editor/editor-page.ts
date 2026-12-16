@@ -69,6 +69,7 @@ import {
   swapPieces,
 } from './editor-deal.js';
 import {
+  carriedCounters,
   cloneModel,
   DUCK_SUBJECT,
   type EditorColor,
@@ -76,7 +77,10 @@ import {
   type EditorPiece,
   type EditorPlacementSubject,
   type EditorTurn,
+  type FenCounters,
+  readFenCounters,
   samePiece,
+  withFenCounters,
 } from './editor-model.js';
 import {
   COLOR_LABEL_KEY,
@@ -101,6 +105,12 @@ type Brush =
 export interface EditorPageOptions {
   /** Seed position; an unreadable one falls back to the start position. */
   fen?: string | null;
+}
+
+// The page heading and the tab title share one string, built after the locale
+// chunk loads so the title is in the same language as the editor around it.
+export function editorPageTitle(variant: EditorVariantId): string {
+  return t('editor.pageTitle', { variant: variantDisplayLabel(variant) });
 }
 
 export function mountEditorPage(
@@ -135,7 +145,7 @@ export function mountEditorPage(
   root.classList.add('editor-route');
   const heading = document.createElement('h1');
   heading.className = 'visually-hidden';
-  heading.textContent = t('editor.pageTitle', { variant: variantDisplayLabel(variant) });
+  heading.textContent = editorPageTitle(variant);
   root.append(heading);
 
   const seed = options.fen ?? new URLSearchParams(window.location.search).get('fen');
@@ -147,6 +157,10 @@ export function mountEditorPage(
   const seedOverFull = read ? setProblem(read) : null;
   const seeded = read && !seedOverFull ? settleDeal(read, spec, Math.random) : null;
   let model = seeded ?? freshStart();
+  // The move counters of the position the editor opened with (or last read
+  // from the FEN box), and its placement: handed back unchanged when no piece
+  // has moved, with the half-move clock reset when one has.
+  let counterSeed = seeded && seed ? counterSeedOf(seed, seeded) : null;
   const startFen = spec.toFen(spec.start());
   let brush: Brush = { kind: 'pointer' };
   let selected: string | null = null;
@@ -594,6 +608,26 @@ export function mountEditorPage(
     model.board.delete(from);
   }
 
+  function counterSeedOf(
+    fen: string,
+    position: EditorModel,
+  ): { placement: string; counters: FenCounters } | null {
+    if (!spec.moveCounters) return null;
+    const counters = readFenCounters(fen);
+    return counters ? { placement: placementField(spec.toFen(position)), counters } : null;
+  }
+
+  function placementField(fen: string): string {
+    return fen.trim().split(/\s+/)[0] ?? '';
+  }
+
+  /** The editor's FEN for the current position, with the carried counters. */
+  function currentFen(): string {
+    const fen = spec.toFen(model);
+    const counters = carriedCounters(counterSeed, placementField(fen));
+    return counters ? withFenCounters(fen, counters) : fen;
+  }
+
   function loadFen(text: string): void {
     const parsed = spec.fromFen(text);
     if (!parsed) {
@@ -608,7 +642,9 @@ export function mountEditorPage(
       return;
     }
     fenError.hidden = true;
-    replaceModel(settleDeal(parsed, spec, Math.random));
+    const next = settleDeal(parsed, spec, Math.random);
+    counterSeed = counterSeedOf(text, next);
+    replaceModel(next);
   }
 
   function freshStart(): EditorModel {
@@ -1097,7 +1133,7 @@ export function mountEditorPage(
   }
 
   function renderFenAndLink(): string {
-    const fen = spec.toFen(model);
+    const fen = currentFen();
     fenInput.value = fen;
     const result = canonicalStart(fen);
     const error = result.ok ? null : result.error;
@@ -1275,7 +1311,7 @@ export function renderEditorShellForPrerender(
   return prerenderMount(locale, (root) => {
     const spec = editorSpec(variant);
     const heading = document.createElement('h1');
-    heading.textContent = t('editor.pageTitle', { variant: variantDisplayLabel(variant) });
+    heading.textContent = editorPageTitle(variant);
     root.append(heading, buildVariantPicker(variant, '/editor'));
     const line = (...parts: string[]): void => {
       const label = document.createElement('p');

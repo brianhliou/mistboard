@@ -21,7 +21,7 @@
  */
 
 import {
-  applyStandardXiangqiMove,
+  applyStandardXiangqiRuledMove,
   getStandardXiangqiLegalMoves,
   type XIANGQI_SPEC_ID,
   type XiangqiColor,
@@ -460,8 +460,11 @@ export function legalMoveForUci(
 }
 
 /**
- * Replace a move that lets the opponent win on the immediate reply with any legal
- * move that does not — a cheap king-safety backstop matching the Fortress loop.
+ * Replace a move that loses at once, or lets the opponent win on the immediate
+ * reply, with any legal move that does not — a cheap king-safety backstop
+ * matching the Fortress loop. Both plies go through the room's own ruled move,
+ * so a repetition the bot would lose by perpetual check or perpetual chase
+ * counts as a loss, as it does in the room.
  */
 // The worst-move bot is meant to walk into the losses the guard prevents.
 export function guardXiangqiEngineMoveFor(
@@ -486,11 +489,17 @@ export function guardXiangqiEngineMove(
 
 function allowsImmediateOpponentWin(state: XiangqiGameState, move: XiangqiMove): boolean {
   if (state.status.type !== 'playing') return false;
-  const after = applyStandardXiangqiMove(state, move);
+  const mover = state.status.turn;
+  const after = applyStandardXiangqiRuledMove(state, move);
+  if (after.status.type === 'finished') return after.status.winner === oppositeColor(mover);
   if (after.status.type !== 'playing') return false;
   const opponent = after.status.turn;
   return getStandardXiangqiLegalMoves(after).some((reply) => {
-    const afterReply = applyStandardXiangqiMove(after, reply);
+    const afterReply = applyStandardXiangqiRuledMove(after, reply);
     return afterReply.status.type === 'finished' && afterReply.status.winner === opponent;
   });
+}
+
+function oppositeColor(color: XiangqiColor): XiangqiColor {
+  return color === 'red' ? 'black' : 'red';
 }

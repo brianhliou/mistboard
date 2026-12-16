@@ -912,6 +912,7 @@ describe('profile page', () => {
       handle: string;
       displayName: string;
       title?: string | null;
+      flair?: string | null;
       playing?: boolean;
     }[];
     anonymousOnline?: number;
@@ -1105,6 +1106,93 @@ describe('profile page', () => {
     const onlineBadge = root.querySelector('.leaderboard-online-list .title-badge');
     expect(onlineBadge?.textContent).toBe('GM');
     expect(onlineBadge?.getAttribute('title')).toBe('Grandmaster');
+  });
+
+  it('puts flair before names in the online list and keeps the ladder rows plain (#1429)', async () => {
+    vi.stubEnv('DEV', false);
+    const row = (rank: number, handle: string, flair: string | null) => ({
+      rank,
+      handle,
+      displayName: handle,
+      title: rank === 1 ? 'gm' : null,
+      flair,
+      eloRating: 1800 - rank,
+      provisional: false,
+    });
+    stubLeaderboardFetch({
+      ladders: [
+        {
+          variant: 'fog',
+          leaderboard: [row(1, 'tiger', 'zodiac-tiger'), row(2, 'plain', null)],
+        },
+        { variant: 'jungle', leaderboard: [row(1, 'nobody', null)] },
+      ],
+      players: [
+        { handle: 'tiger', displayName: 'tiger', flair: 'zodiac-tiger' },
+        { handle: 'chariot', displayName: 'chariot', flair: 'piece-red-chariot' },
+        { handle: 'plain', displayName: 'plain', flair: null },
+      ],
+    });
+    const root = document.createElement('div');
+    const { mountLeaderboard } = await import('./profile.js');
+
+    await mountLeaderboard(root);
+
+    // Decided 2026-12-14: flair on every ladder row cut most names on a
+    // 1280px window, so the ladders stay plain.
+    expect(root.querySelector('.leaderboard-player .player-avatar')).toBeNull();
+    expect(root.querySelector('.leaderboard-player .leaderboard-avatar-slot')).toBeNull();
+
+    const online = [...root.querySelectorAll('.leaderboard-online-list li a')];
+    expect(
+      online.map(
+        (link) => link.querySelector('.player-avatar')?.getAttribute('data-avatar-kind') ?? null,
+      ),
+    ).toEqual(['zodiac', 'piece', null]);
+    expect(online[2]?.querySelector('.leaderboard-avatar-slot')).not.toBeNull();
+  });
+
+  it('leaves the online list plain for a viewer who turned flairs off (#1429)', async () => {
+    vi.stubEnv('DEV', false);
+    // The display preference lives in localStorage, which this environment
+    // leaves undefined; a map stands in for it.
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    const { writeDisplayPreference } = await import('./display-preferences.js');
+    writeDisplayPreference('playerFlairs', false);
+    stubLeaderboardFetch({
+      ladders: [
+        {
+          variant: 'fog',
+          leaderboard: [
+            {
+              rank: 1,
+              handle: 'tiger',
+              displayName: 'tiger',
+              flair: 'zodiac-tiger',
+              eloRating: 1700,
+              provisional: false,
+            },
+          ],
+        },
+      ],
+      players: [{ handle: 'tiger', displayName: 'tiger', flair: 'zodiac-tiger' }],
+    });
+    const root = document.createElement('div');
+    const { mountLeaderboard } = await import('./profile.js');
+
+    try {
+      await mountLeaderboard(root);
+
+      expect(root.querySelector('.player-avatar, .leaderboard-avatar-slot')).toBeNull();
+      expect(root.querySelector('.leaderboard-player-name')?.textContent).toBe('tiger');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows the empty online state when nobody is online', async () => {

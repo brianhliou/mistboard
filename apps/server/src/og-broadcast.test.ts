@@ -7,8 +7,10 @@ import {
   broadcastEventFallbackMeta,
   broadcastFinalFen,
   broadcastOutcome,
+  broadcastRoundDescription,
   eventDateRange,
 } from './og-broadcast.js';
+import { SEO_DESCRIPTION_MIN, seoTextLength } from './seo-meta-length.js';
 
 const OPENING = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r';
 
@@ -60,7 +62,10 @@ test('a withheld record shares as a result with the reason, never as a replay', 
     recordWithheld: 'ambiguous',
   };
   const text = broadcastBoardDescription(board);
-  assert.match(text, /^Quách Trung Cơ beat Phan Nguyễn Công Minh with Red\./);
+  assert.match(
+    text,
+    /^Quách Trung Cơ vs Phan Nguyễn Công Minh\. Quách Trung Cơ beat Phan Nguyễn Công Minh with Red\./,
+  );
   assert.match(text, /can be read two ways, so it isn't replayed/);
   assert.doesNotMatch(text, /move by move|not published/);
   // The start position is a valid card board, so the image route still draws.
@@ -105,5 +110,60 @@ test('an event with no game yet previews as itself, not as the homepage', () => 
     { name: '第01轮', nameEn: 'Round 1' },
   );
   assert.equal(round.title, 'Round 1 · 亚洲个人赛 | Mistboard');
-  assert.match(round.description, /^亚洲个人赛\. Follow every round/);
+  assert.match(round.description, /^Round 1 of 亚洲个人赛\. Follow every round/);
+});
+
+// Bing filed broadcast boards and rounds as duplicate descriptions (#1440):
+// "Drawn." or "Not played yet." alone, and "N games of Round 3" with no event,
+// read the same across an event's boards and across events.
+test('board and round descriptions name their game, round and event', () => {
+  const tour = { name: '2026年全国象棋甲级联赛', nameEn: '2026 National Xiangqi League' };
+  const rounds = [
+    { name: '第01轮', nameEn: 'Round 1', startsAt: '2026-04-02T09:00:00+08:00' },
+    { name: '第02轮', nameEn: 'Round 2', startsAt: '2026-04-03T09:00:00+08:00' },
+  ];
+  const players = [
+    [
+      { name: '王天一', nameEn: 'Wang Tianyi' },
+      { name: '郑惟桐', nameEn: 'Zheng Weitong' },
+    ],
+    [
+      { name: '许银川', nameEn: 'Xu Yinchuan' },
+      { name: '赵鑫鑫', nameEn: 'Zhao Xinxin' },
+    ],
+  ] as const;
+  const descriptions = new Set<string>();
+  for (const round of rounds) {
+    for (const [red, black] of players) {
+      for (const [result, plies] of [
+        ['1/2-1/2', 0],
+        ['*', 0],
+        ['1/2-1/2', 81],
+      ] as const) {
+        const text = broadcastBoardDescription(
+          { red, black, result, moves: Array.from({ length: plies }) },
+          round,
+          tour,
+        );
+        assert.ok(
+          text.startsWith(`${red.nameEn} vs ${black.nameEn}, ${round.nameEn}, ${tour.nameEn}. `),
+          text,
+        );
+        assert.ok(seoTextLength(text) >= SEO_DESCRIPTION_MIN, text);
+        descriptions.add(text);
+      }
+    }
+  }
+  assert.equal(descriptions.size, rounds.length * players.length * 3);
+
+  const round = broadcastRoundDescription(rounds[1]!, tour, 8);
+  assert.equal(
+    round,
+    'Round 2 of 2026 National Xiangqi League, 3 Apr 2026: 8 games in English, with an engine eval on every board and the standings, on Mistboard.',
+  );
+  assert.notEqual(broadcastRoundDescription(rounds[1]!, { name: 'Other Open' }, 8), round);
+  assert.match(
+    broadcastRoundDescription({ name: 'Final' }, tour, 1),
+    /^Final of 2026 National Xiangqi League: 1 game in English/,
+  );
 });

@@ -146,6 +146,94 @@ describe('inbox page', () => {
     expect(newRowAvatar?.getAttribute('aria-label')).toBe('Offline');
   });
 
+  it("draws each player's flair as their avatar, with the online dot on its corner (#1429)", async () => {
+    let onlinePlayers: { handle: string; displayName: string; flair?: string | null }[] = [
+      { handle: 'ana', displayName: 'Ana', flair: 'zodiac-tiger' },
+      { handle: 'New_Player', displayName: 'New Player', flair: 'zodiac-rat' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: testUser('dev-testing') });
+        if (url === '/api/players/online') return jsonResponse({ players: onlinePlayers });
+        if (url === '/api/inbox') {
+          return jsonResponse({
+            threads: [
+              thread('ana', 'Ana', 'gg', false, 'zodiac-tiger'),
+              thread('dana', 'Dana', 'hi', false, null),
+            ],
+          });
+        }
+        if (url === '/api/inbox/ana') {
+          return jsonResponse({
+            other: { handle: 'ana', displayName: 'Ana', flair: 'zodiac-tiger' },
+            messages: [],
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+    await mountInbox(root, 'ana');
+
+    const rowAvatar = (handle: string) =>
+      root.querySelector<HTMLElement>(`.inbox-thread[href="/inbox/${handle}"] .player-avatar`);
+    const ana = rowAvatar('ana');
+    const dana = rowAvatar('dana');
+    const header = root.querySelector<HTMLElement>('.inbox-convo-avatar');
+
+    // Zodiac flair is the animal on its own disc; no flair is the letter.
+    expect(ana?.dataset.avatarKind).toBe('zodiac');
+    expect(ana?.classList.contains('inbox-presence-avatar')).toBe(true);
+    expect(ana?.style.getPropertyValue('--player-avatar-size')).toBe('30px');
+    expect(dana?.dataset.avatarKind).toBe('letter');
+    expect(dana?.textContent).toBe('D');
+    expect(header?.dataset.avatarKind).toBe('zodiac');
+    expect(header?.style.getPropertyValue('--player-avatar-size')).toBe('36px');
+
+    // Presence is the shared online dot on the avatar, not a recoloured disc.
+    expect(ana?.querySelectorAll(':scope > .friends-nav-dot')).toHaveLength(1);
+    expect(header?.querySelectorAll(':scope > .friends-nav-dot')).toHaveLength(1);
+    expect(dana?.querySelector('.friends-nav-dot')).toBeNull();
+    expect(dana?.getAttribute('aria-label')).toBe('Offline');
+
+    // Ana goes offline: the dot leaves both avatars and the flair stays.
+    onlinePlayers = [];
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(ana?.querySelector('.friends-nav-dot')).toBeNull();
+    expect(header?.querySelector('.friends-nav-dot')).toBeNull();
+    expect(ana?.classList.contains('inbox-presence-online')).toBe(false);
+    expect(ana?.dataset.avatarKind).toBe('zodiac');
+
+    // And comes back: one dot again, never a second.
+    onlinePlayers = [{ handle: 'ana', displayName: 'Ana', flair: 'zodiac-tiger' }];
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(ana?.querySelectorAll(':scope > .friends-nav-dot')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(ana?.querySelectorAll(':scope > .friends-nav-dot')).toHaveLength(1);
+
+    // The start-a-conversation row takes the flair from the online list.
+    onlinePlayers = [{ handle: 'New_Player', displayName: 'New Player', flair: 'zodiac-rat' }];
+    await vi.advanceTimersByTimeAsync(30_000);
+    const search = root.querySelector<HTMLInputElement>('.inbox-search-input');
+    search!.value = 'new_player';
+    search!.dispatchEvent(new Event('input', { bubbles: true }));
+    const newRow = root.querySelector<HTMLElement>('.inbox-thread-new .player-avatar');
+    expect(newRow?.dataset.avatarKind).toBe('zodiac');
+    expect(newRow?.querySelector('.friends-nav-dot')).not.toBeNull();
+
+    // An offline handle with no thread is its first letter.
+    search!.value = 'zed';
+    search!.dispatchEvent(new Event('input', { bubbles: true }));
+    const offlineRow = root.querySelector<HTMLElement>('.inbox-thread-new .player-avatar');
+    expect(offlineRow?.dataset.avatarKind).toBe('letter');
+    expect(offlineRow?.textContent).toBe('Z');
+  });
+
   it('syncs both the rail and open conversation header on poll, visibilitychange, and incoming messages', async () => {
     let onlinePlayers: { handle: string; displayName: string }[] = [
       { handle: 'Ana', displayName: 'Ana' },
@@ -199,6 +287,8 @@ describe('inbox page', () => {
     expect(railAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
     expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
     expect(headerAvatar()?.getAttribute('aria-label')).toBe('Online');
+    expect(railAvatar()?.querySelector('.friends-nav-dot')).not.toBeNull();
+    expect(headerAvatar()?.querySelector('.friends-nav-dot')).not.toBeNull();
 
     // 1. Presence poll: Ana goes offline -> both rail and header update together.
     onlinePlayers = [];
@@ -207,6 +297,8 @@ describe('inbox page', () => {
     expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(false);
     expect(railAvatar()?.getAttribute('aria-label')).toBe('Offline');
     expect(headerAvatar()?.getAttribute('aria-label')).toBe('Offline');
+    expect(railAvatar()?.querySelector('.friends-nav-dot')).toBeNull();
+    expect(headerAvatar()?.querySelector('.friends-nav-dot')).toBeNull();
 
     // 2. Returning to a visible tab immediately refreshes both avatars.
     onlinePlayers = [{ handle: 'ana', displayName: 'Ana' }];
@@ -327,9 +419,15 @@ describe('inbox page', () => {
   });
 });
 
-function thread(handle: string, displayName: string, lastText: string, unread: boolean) {
+function thread(
+  handle: string,
+  displayName: string,
+  lastText: string,
+  unread: boolean,
+  flair: string | null = null,
+) {
   return {
-    other: { handle, displayName },
+    other: { handle, displayName, flair },
     lastText,
     lastFromMe: false,
     lastAt: '2026-07-05T20:00:00Z',

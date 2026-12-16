@@ -152,6 +152,7 @@ const JUNGLE_FLIP_TERMINATIONS: Record<JungleFlipGameEndReason, persistence.Game
   resignation: 'resignation',
   abandonment: 'abandonment',
   agreement: 'draw',
+  'tournament-cap': 'truncated',
 };
 
 export const jungleFlipTenant: JungleFlipTenant = {
@@ -174,6 +175,10 @@ export const jungleFlipTenant: JungleFlipTenant = {
     finishDraw: (state) => ({
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },
+    }),
+    finishTournamentCap: (state) => ({
+      ...state,
+      status: { type: 'finished', winner: null, reason: 'tournament-cap' },
     }),
     abort: (state, reason: AbortReason) => ({
       ...state,

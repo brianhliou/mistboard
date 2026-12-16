@@ -304,3 +304,28 @@ export function cellsOf(board: OgBoard): FinalBoardCell[] {
     }
   }
 }
+
+/** The public board after `ply` plies of a finished game, for the rivalry
+ *  page's moments (#1428). Only for variants the caller has checked hide
+ *  nothing mid-game (xiangqi, chess): the card's FEN is public either way, but
+ *  a mid-game board of a hidden variant would still show where every face-down
+ *  piece stood at a moment its owner chose to keep. Null when the room has no
+ *  board card or the log will not replay to that ply. */
+export function boardAtPly(
+  roomId: string,
+  events: readonly unknown[],
+  ply: number,
+  deps: Pick<ProfileBoardDeps, 'cardForRoomId'> = liveDeps,
+): FinalBoard | null {
+  try {
+    const card = deps.cardForRoomId(roomId);
+    if (!card || !('fenAtPly' in card)) return null;
+    const { variant } = card;
+    if (!isFinalBoardPlacementVariant(variant)) return null;
+    const fen = card.fenAtPly(events, roomId, ply);
+    const resolved = fen ? resolvePositionOg(card.variant, fen) : null;
+    return resolved ? placement(variant, cellsOf(resolved.board)) : null;
+  } catch {
+    return null;
+  }
+}

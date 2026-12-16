@@ -14,6 +14,7 @@
 
 import {
   applyStandardXiangqiMove,
+  applyStandardXiangqiRuledMove,
   coordOf,
   createStandardXiangqiStateFromSetup,
   formatXiangqiMoves,
@@ -32,6 +33,10 @@ import { xiangqiEnabled } from './feature-flags.js';
 import { finishBadgesForResult, generalSquareOn } from './live-finish-badges.js';
 import { playSound } from './live-sound.js';
 import type { LiveRefs } from './live-state.js';
+import {
+  createXiangqiRepetitionPrompt,
+  xiangqiRepetitionLossForMove,
+} from './live-xiangqi-repetition-warning.js';
 import {
   maybePlayXiangqiSnapshotSound,
   resetXiangqiSoundState,
@@ -90,6 +95,8 @@ let selectedSquare: XiangqiSquare | null = null;
 let draggingFrom: XiangqiSquare | null = null;
 // Right-click arrows/circles the player drew on this board.
 let annotations: BoardAnnotations | null = null;
+// The confirm prompt before a move that loses by perpetual check or chase.
+let repetitionPrompt: ReturnType<typeof createXiangqiRepetitionPrompt> | null = null;
 
 // ── Shared tenant room chrome config ─────────────────────────────────────────
 
@@ -125,6 +132,8 @@ export function xiangqiReasonPhrase(reason: string): TenantReasonKey {
       return 'result.threefoldRepetition';
     case 'chasing':
       return 'result.perpetualCheck';
+    case 'perpetual-chase':
+      return 'result.perpetualChase';
     case 'progress-clock':
       return 'result.noCaptureLimit';
     default:
@@ -233,6 +242,7 @@ const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, X
   },
   setup: (ctx) => {
     core = ctx;
+    repetitionPrompt = createXiangqiRepetitionPrompt(() => ctx.renderAll());
     installXiangqiBoardInteraction(ctx.refs);
     installSelectionClickAway({
       roots: () => [core?.refs.board],
@@ -281,7 +291,9 @@ const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, X
       const snapshots = [{ ply: 0, view: getStandardXiangqiPlayerView(gameState, perspective) }];
       for (const event of events) {
         if (!isXiangqiMoveEvent(event)) continue;
-        const next = applyStandardXiangqiMove(gameState, event.move);
+        // The room's own ruling, so a scrub to the last ply of a perpetual
+        // check or chase shows the loss the server gave, not a draw.
+        const next = applyStandardXiangqiRuledMove(gameState, event.move);
         if (next === gameState) return null; // kernel rejected: keep captured history
         gameState = next;
         snapshots.push({
@@ -326,6 +338,7 @@ function renderBoard(liveRefs: LiveRefs, view: StandardXiangqiPlayerView | null)
     return;
   }
 
+  repetitionPrompt?.update(promptableView());
   const perspective = core?.orientation() ?? view.perspective;
   const drawn = drawnBoardOverlays<XiangqiSquare>(annotations?.shapes() ?? []);
   liveRefs.board.innerHTML = xiangqiBoardSvg(view, perspective, {
@@ -357,9 +370,51 @@ function handleSquareClick(view: StandardXiangqiPlayerView, square: XiangqiSquar
     return false;
   }
   selectedSquare = null;
-  if (!core.send({ type: 'move', from: result.move.from, to: result.move.to })) return false;
-  playSound(soundForOwnXiangqiMove(view, result.move));
-  return true;
+  return requestXiangqiMove(view, result.move);
+}
+
+/** Sends an own move, first through the repetition prompt. True when it was
+ *  sent now; a prompted move is sent on confirm. */
+function requestXiangqiMove(view: StandardXiangqiPlayerView, move: XiangqiMove): boolean {
+  const play = (): boolean => {
+    if (!core?.canActNow() || core.connection() !== 'connected') return false;
+    if (!core.send({ type: 'move', from: move.from, to: move.to })) return false;
+    playSound(soundForOwnXiangqiMove(view, move));
+    return true;
+  };
+  if (!repetitionPrompt) return play();
+  let sent = false;
+  let prompted = false;
+  const now = repetitionPrompt.request(repetitionLoss(view, move), () => {
+    sent = play();
+    // A confirmed move is drawn played like any other own move.
+    if (sent && prompted) core?.renderAll();
+  });
+  prompted = !now;
+  return now && sent;
+}
+
+/** The live view the prompt may act on: the seat's own turn in a live,
+ *  connected, unpaused room, at the latest ply. */
+function promptableView(): StandardXiangqiPlayerView | null {
+  const view = core?.state.view;
+  if (!core || !view || view.status.type !== 'playing') return null;
+  if (!core.replay.isLive() || core.connection() !== 'connected' || core.state.paused) return null;
+  return view;
+}
+
+function repetitionLoss(view: StandardXiangqiPlayerView, move: XiangqiMove) {
+  if (!core || promptableView() !== view) return null;
+  // The live room starts from the opening, so the move list is each ply's
+  // last move. A missing snapshot fails closed (no prompt).
+  const moves: XiangqiMove[] = [];
+  const latest = core.replay.latestPly();
+  for (let ply = 1; ply <= latest; ply++) {
+    const played = core.replay.viewAtPly(ply)?.lastMove;
+    if (!played) return null;
+    moves.push({ from: played.from, to: played.to });
+  }
+  return xiangqiRepetitionLossForMove(view, moves, move);
 }
 
 // Click + drag, delegated to the persistent board container once at mount so they
@@ -422,13 +477,7 @@ function dropXiangqiPiece(liveRefs: LiveRefs, from: XiangqiSquare, to: XiangqiSq
   const view = core?.state.view;
   const move = to && view ? view.legalMoves.find((m) => m.from === from && m.to === to) : undefined;
   selectedSquare = null;
-  if (
-    move &&
-    view &&
-    core?.canActNow() &&
-    core.send({ type: 'move', from: move.from, to: move.to })
-  ) {
-    playSound(soundForOwnXiangqiMove(view, move));
+  if (move && view && core?.canActNow() && requestXiangqiMove(view, move)) {
     core.renderAll();
     return;
   }

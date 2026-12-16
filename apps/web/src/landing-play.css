@@ -2056,18 +2056,7 @@ html.landing-setup-open body {
   outline: 2px solid var(--site-focus);
   outline-offset: -2px;
 }
-.landing-player-avatar {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--site-accent-soft);
-  color: var(--site-accent-strong);
-  font-weight: 800;
-}
+/* The avatar disc is player-avatar.css; the dot sits on its corner. */
 .landing-player-online-dot {
   position: absolute;
   right: -1px;

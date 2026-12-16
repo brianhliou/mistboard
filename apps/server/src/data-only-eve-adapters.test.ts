@@ -15,6 +15,11 @@ import { jungleEveAdapter, jungleEveStates } from './jungle-eve-adapter.js';
 import { type AnyVariantEveAdapter, playVariantEngineGame } from './variant-eve.js';
 import { variantTenantForRoomId } from './variant-tenant/registry.js';
 
+// The setup a zero-ply run deals, without the cap event that closes it (#1109).
+function setupEvents<E extends { type: string }>(events: readonly E[]): E[] {
+  return events.filter((event) => event.type !== 'game-tournament-capped');
+}
+
 // A random legal move from a seeded stream, through the adapter's UCI round trip.
 function stubEngine(adapter: AnyVariantEveAdapter, seed: bigint) {
   const rng = seededUnitRng(seed);
@@ -114,14 +119,14 @@ test('banqi: the real MistyBanqi binary answers a legal move', {
     [],
     { movetimeMs: 300 },
     {
-      events: start.events,
+      events: setupEvents(start.events),
       color: 'red',
     },
   );
   assert.ok(best);
   const state = (await import('./variant-tenant/runtime.js')).replayTenantEvents(
     banqiEveAdapter.tenant,
-    start.events,
+    setupEvents(start.events),
   ).state;
   assert.ok(banqiEveAdapter.legalMoveForUci(banqiEveAdapter.legalMoves(state), best), best);
 });
@@ -140,14 +145,14 @@ test('jungle: the real MistyJungle binary answers a legal move', {
     [],
     { movetimeMs: 300 },
     {
-      events: start.events,
+      events: setupEvents(start.events),
       color: 'red',
     },
   );
   assert.ok(best);
   const state = (await import('./variant-tenant/runtime.js')).replayTenantEvents(
     jungleEveAdapter.tenant,
-    start.events,
+    setupEvents(start.events),
   ).state;
   assert.ok(jungleEveAdapter.legalMoveForUci(jungleEveAdapter.legalMoves(state), best), best);
 });
