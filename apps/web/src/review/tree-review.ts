@@ -2069,7 +2069,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   if (practiceFromHere) {
     menuItems.push({
       label: t('review.practiceFromHere'),
-      icon: REVIEW_MENU_ICONS.engine,
+      icon: REVIEW_MENU_ICONS.practice,
       dataset: { reviewPractice: '' },
       onClick: () => {
         const href = practiceFromHere(currentNode().truth);

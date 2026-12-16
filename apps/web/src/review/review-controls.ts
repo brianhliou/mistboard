@@ -211,6 +211,11 @@ export const REVIEW_MENU_ICONS = {
   get engine(): string {
     return menuGlyphMarkup('gauge');
   },
+  // A bullseye: play this position out against the computer, as against
+  // the gauge, which reads the engine's verdict on it.
+  get practice(): string {
+    return menuGlyphMarkup('practice');
+  },
   // A pin: this facing stays put, as against the arrows of a one-off flip.
   get pinView(): string {
     return menuGlyphMarkup('pin');
