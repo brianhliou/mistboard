@@ -200,8 +200,9 @@ process.stdin.on('data', (data) => {
     buffer = buffer.slice(nl + 1);
     if (!line) continue;
     if (line.startsWith('setfen')) stage = 0;
-    if (line.startsWith('genmove')) stage += 1;
-    const text = !line.startsWith('genmove') ? '' : stage === 1 ? 'G1' : 'G2';
+    const search = line.startsWith('genmove') || line.startsWith('kata-genmove_analyze');
+    if (search) stage += 1;
+    const text = !search ? '' : stage === 1 ? 'G1' : 'G2';
     process.stdout.write('= ' + text + '\\n\\n');
   }
 });

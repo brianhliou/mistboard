@@ -49,7 +49,8 @@ function answer(line) {
   if (line === 'name') return '= fake';
   if (line.startsWith('echo ')) return '= ' + line.slice(5);
   if (line.startsWith('setfen')) stage = 0;
-  if (line.startsWith('genmove')) {
+  // The seat sends kata-genmove_analyze; a bare "= G1" is a reply it reads too.
+  if (line.startsWith('genmove') || line.startsWith('kata-genmove_analyze')) {
     stage += 1;
     return new Promise((done) =>
       setTimeout(() => done(stage === 1 ? '= G1' : '= G2'), delay),
@@ -378,7 +379,10 @@ test('two interleaved games share the process and never see each other', async (
     assert.equal(lines.filter((line) => line.startsWith('setfen')).length, 1);
     assert.equal(lines.filter((line) => line.startsWith('play')).length, 0, 'no move history');
     const colour = mover === 'red' ? 'b' : 'w';
-    assert.deepEqual(lines.slice(-2), [`genmove ${colour}`, `genmove ${colour}`]);
+    assert.deepEqual(lines.slice(-2), [
+      `kata-genmove_analyze ${colour}`,
+      `kata-genmove_analyze ${colour}`,
+    ]);
   }
   assert.equal(
     sent[0]!.find((line) => line.startsWith('setfen')),

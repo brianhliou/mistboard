@@ -26,6 +26,17 @@
 // has the measurements), so it exits after 10 idle minutes and is parked with
 // the total engine-process cap meanwhile. Nothing is carried between moves:
 // every move clears the board and the search cache and sets the full position.
+//
+// Repetition is ours to watch, not the engine's. KataGomo knows no "third
+// occurrence is a draw" rule: its loop rules (game/rules.h LOOPRULE_*) are
+// square-count violations the repeating side LOSES, and the seat runs
+// loopRule NONE so the kernel governs. Under NONE the engine reads no history
+// (nninputs.cpp feeds 0 planes of it, gamelogic.cpp checks nothing), so sending
+// the game's moves would change no search. Instead each stage runs
+// kata-genmove_analyze (the same search as genmove, plus its candidate list and
+// win estimate), and when the move it picks lets the game be drawn by
+// repetition while it thinks it is winning, katagoJungleMove plays its best
+// alternative that does not (see katagoJungleMove).
 // Decided 2026-11-25: no weaker engine stands in when the clock is short; the
 // shared process is the fix, and 1+1 stays on offer.
 //
@@ -45,10 +56,17 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  applyJungleMove,
+  engineUciToJungleMove,
   fromKatagoVertex,
+  getJungleLegalMoves,
+  isJungleLegalMove,
   type JungleColor,
+  type JungleGameState,
+  type JungleSquare,
   katagoGenmoveColor,
   toKatagoFen,
+  toKatagoVertex,
 } from '@mistboard/game';
 import {
   gtpProcessSpawner,
@@ -225,11 +243,25 @@ export function katagoMoveDeadlineMs(movetimeCapMs: number): number {
 export function katagoMoveCommands(
   fen: string,
   mover: JungleColor,
-  opts: { visits: number; movetimeCapMs: number; waitedMs?: number },
+  opts: {
+    visits: number;
+    movetimeCapMs: number;
+    waitedMs?: number;
+    /** Pieces (our squares) the first stage may not pick: the repetition re-search. */
+    avoidFrom?: readonly JungleSquare[];
+  },
 ): string[] {
   const { board, side } = toKatagoFen(fen);
   const colour = katagoGenmoveColor(mover);
   const stage = katagoStageSecondsForMove(opts.movetimeCapMs, opts.waitedMs ?? 0);
+  // kata-genmove_analyze is genmove (same search, same choice, the move is played)
+  // that also prints the root's candidates with their visits and win estimates,
+  // which the repetition guard reads. `avoid <colour> <vertices> 1` bars those
+  // vertices at the root only.
+  const avoid =
+    opts.avoidFrom && opts.avoidFrom.length > 0
+      ? ` avoid ${colour} ${opts.avoidFrom.map(toKatagoVertex).join(',')} 1`
+      : '';
   // maxVisits is the strength dial; maxTime is the ceiling, per genmove. Both are
   // set per call rather than baked into the config, so a tier is one place.
   return [
@@ -238,9 +270,127 @@ export function katagoMoveCommands(
     `kata-set-param maxVisits ${opts.visits}`,
     `kata-set-param maxTime ${stage.toFixed(3)}`,
     `setfen ${board} ${side}`,
-    `genmove ${colour}`,
-    `genmove ${colour}`,
+    `kata-genmove_analyze ${colour}${avoid}`,
+    `kata-genmove_analyze ${colour}`,
   ];
+}
+
+/** One root candidate from a kata-genmove_analyze reply, as the engine printed it. */
+export type KatagoCandidate = {
+  /** KataGo vertex ("G5") or "pass". */
+  vertex: string;
+  visits: number;
+  /** Side-to-move win estimate, draws counted half (the seat's config leaves
+   *  reportAnalysisWinratesAs unset, so the engine reports for the mover). */
+  winrate: number;
+  /** Share of draws in that estimate, 0..1 (this fork prints the draw rate, in
+   *  percent, where Go KataGo prints scoreMean). */
+  drawrate: number;
+  /** The engine's own ranking, 0 best. */
+  order: number;
+};
+
+/** Chance of winning outright: the win estimate less its half-counted draws. */
+export function katagoWinChance(candidate: KatagoCandidate): number {
+  return candidate.winrate - candidate.drawrate / 2;
+}
+
+export type KatagoStageAnalysis = {
+  /** The vertex the stage played, or null on an error or an unreadable reply. */
+  play: string | null;
+  candidates: KatagoCandidate[];
+};
+
+/** Read one kata-genmove_analyze reply: "=\ninfo move .. info move ..\nplay G5". */
+export function parseKatagoGenmoveAnalyze(reply: string | undefined): KatagoStageAnalysis {
+  if (!reply || reply.startsWith('?')) return { play: null, candidates: [] };
+  const lines = reply.split('\n').map((line) => line.trim());
+  const play = /^play\s+(\S+)$/.exec(lines[lines.length - 1] ?? '')?.[1] ?? null;
+  const info = [...lines].reverse().find((line) => line.startsWith('info '));
+  const candidates: KatagoCandidate[] = [];
+  for (const chunk of info ? info.split(/(?:^|\s)info\s+/).filter(Boolean) : []) {
+    const field = (key: string) => new RegExp(`(?:^|\\s)${key}\\s+(\\S+)`).exec(chunk)?.[1];
+    const vertex = field('move');
+    const visits = Number(field('visits'));
+    const winrate = Number(field('winrate'));
+    const order = Number(field('order'));
+    const drawPercent = Number(field('scoreMean'));
+    if (!vertex || !Number.isFinite(visits) || !Number.isFinite(winrate)) continue;
+    candidates.push({
+      vertex,
+      visits,
+      winrate,
+      drawrate: Number.isFinite(drawPercent) ? Math.min(1, Math.max(0, drawPercent / 100)) : 0,
+      order: Number.isFinite(order) ? order : 1e9,
+    });
+  }
+  return { play, candidates };
+}
+
+/** Our move for a stage-one candidate, when it is a square. */
+function candidateMove(from: JungleSquare, candidate: KatagoCandidate): string | null {
+  const to = fromKatagoVertex(candidate.vertex);
+  return to ? `${from}${to}` : null;
+}
+
+/**
+ * Whether playing `uci` in `state` lets the game end drawn by repetition: the
+ * move itself makes a third occurrence, or it leaves the opponent a reply that
+ * does. Counted by the kernel's own applyJungleMove and positionCounts, so the
+ * guard and the game agree on what a repetition is.
+ */
+export function jungleMoveAllowsRepetitionDraw(state: JungleGameState, uci: string): boolean {
+  const move = engineUciToJungleMove(uci);
+  if (!move || !isJungleLegalMove(state, move)) return false;
+  const after = applyJungleMove(state, move);
+  if (after.status.type === 'finished') return after.status.reason === 'repetition';
+  return getJungleLegalMoves(after).some((reply) => {
+    const next = applyJungleMove(after, reply);
+    return next.status.type === 'finished' && next.status.reason === 'repetition';
+  });
+}
+
+/** The guard acts only when the engine's chance of winning outright is above
+ *  this; a draw-heavy position scored 0.50 is level, and a draw there is fine. */
+export const KATAGO_REPETITION_WIN_CHANCE = 0.5;
+/** An alternative must score above a draw (draws count half). */
+export const KATAGO_REPETITION_DRAW_VALUE = 0.5;
+
+/**
+ * The best stage-two alternative for the piece already picked: the engine's own
+ * candidates in its order, searched (visits > 0), legal, not themselves a
+ * repetition draw, and scored above a draw. Null when there is none.
+ */
+export function katagoRepetitionAlternative(
+  state: JungleGameState,
+  from: JungleSquare,
+  stageTwo: KatagoStageAnalysis,
+  exclude: string,
+): { move: string; winrate: number } | null {
+  const ranked = [...stageTwo.candidates].sort((a, b) => a.order - b.order);
+  for (const candidate of ranked) {
+    if (candidate.visits <= 0 || candidate.winrate <= KATAGO_REPETITION_DRAW_VALUE) continue;
+    const move = candidateMove(from, candidate);
+    if (!move || move === exclude) continue;
+    const parsed = engineUciToJungleMove(move);
+    if (!parsed || !isJungleLegalMove(state, parsed)) continue;
+    if (jungleMoveAllowsRepetitionDraw(state, move)) continue;
+    return { move, winrate: candidate.winrate };
+  }
+  return null;
+}
+
+/** The engine's estimate of the move a stage pair played: stage two's entry for
+ *  the square it picked, else stage one's for the piece. */
+export function katagoPlayedCandidate(
+  stageOne: KatagoStageAnalysis,
+  stageTwo: KatagoStageAnalysis,
+): KatagoCandidate | null {
+  const pick = (stage: KatagoStageAnalysis) =>
+    stage.play === null
+      ? undefined
+      : stage.candidates.find((c) => c.vertex.toUpperCase() === stage.play?.toUpperCase());
+  return pick(stageTwo) ?? pick(stageOne) ?? null;
 }
 
 /** The setup commands before the two genmoves; a refusal of any is no move. */
@@ -259,7 +409,25 @@ export type KatagoJungleResult = {
   waitedMs: number;
   /** The raw GTP replies, kept for the artifact when something goes wrong. */
   replies: string[];
+  /** The engine's win estimate for the move it played (mover's view, draws half). */
+  winrate: number | null;
+  /** The engine's chance of winning outright with its first choice (draws excluded). */
+  winChance: number | null;
+  /** Set when the engine's first choice let the game be drawn by repetition
+   *  while it gave itself more than an even chance of winning outright: what it
+   *  wanted and what happened. */
+  repetition: KatagoRepetitionGuard | null;
 } & KatagoMoveTiming;
+
+export type KatagoRepetitionGuard = {
+  /** The engine's first choice, which allowed the draw. */
+  avoided: string;
+  avoidedWinrate: number;
+  /** 'square': another square for the same piece, from the search already run;
+   *  'piece': a second search barring that piece; 'kept': no alternative scored
+   *  above a draw, so the first choice stands. */
+  outcome: 'square' | 'piece' | 'kept';
+};
 
 /** Where one move's wall time went, as the decision record stores it. */
 export type KatagoMoveTiming = {
@@ -323,6 +491,34 @@ export function prewarmKatagoJungle(session: KatagoJungleSession = katagoJungleS
   });
 }
 
+// The repetition re-search (a second request barring the piece) runs only when
+// the move's budget has this much room: under clock pressure the first choice
+// stands, since a second search there costs time the clock may not have.
+export const KATAGO_REPETITION_RESEARCH_MIN_BUDGET_MS = 3_000;
+
+type KatagoRequestOutcome = Awaited<ReturnType<KatagoJungleSession['request']>>;
+
+/** Stage one and two of a move's request, when its setup was accepted. */
+function stagesOf(result: KatagoRequestOutcome): {
+  best: string | null;
+  one: KatagoStageAnalysis;
+  two: KatagoStageAnalysis;
+} {
+  const refused = result.replies.slice(0, SETUP_COMMANDS).some((reply) => reply.startsWith('?'));
+  if (refused)
+    return {
+      best: null,
+      one: parseKatagoGenmoveAnalyze(undefined),
+      two: parseKatagoGenmoveAnalyze(undefined),
+    };
+  const n = result.replies.length;
+  return {
+    best: katagoMoveFromReplies(result.replies),
+    one: parseKatagoGenmoveAnalyze(result.replies[n - 2]),
+    two: parseKatagoGenmoveAnalyze(result.replies[n - 1]),
+  };
+}
+
 /**
  * One move from a full-board FEN. The FEN is server-built and trusted; the
  * engine's reply is not, so a vertex it does not recognise comes back as null
@@ -330,34 +526,124 @@ export function prewarmKatagoJungle(session: KatagoJungleSession = katagoJungleS
  * engine move against the kernel before it is appended, as it does for every
  * other engine). A timeout or a dead process rejects; the session has already
  * killed it, and the next move starts a fresh one.
+ *
+ * Given the game `state` (its positionCounts are the kernel's repetition
+ * record), the move also passes the repetition guard: when the engine's choice
+ * lets the game be drawn by repetition (a third occurrence by this move or by
+ * any reply) and it gives itself more than an even chance of winning outright
+ * (draws excluded), it plays instead its best
+ * alternative that does not and still scores above a draw. First another square
+ * for the same piece from the search it already ran, then, budget allowing, a
+ * second search with that piece barred. Losing or level, it keeps its choice: a
+ * draw is then welcome.
  */
 export async function katagoJungleMove(
   fen: string,
   mover: JungleColor,
-  opts: { visits?: number; movetimeCapMs?: number; session?: KatagoJungleSession } = {},
+  opts: {
+    visits?: number;
+    movetimeCapMs?: number;
+    session?: KatagoJungleSession;
+    state?: JungleGameState;
+  } = {},
 ): Promise<KatagoJungleResult> {
   const visits = opts.visits ?? 150;
   const movetimeCapMs = opts.movetimeCapMs ?? 6_000;
   const session = opts.session ?? katagoJungleSession();
   // The stage time is set when the move reaches the process, from what is left
   // of its budget: the seat's clock is charged the wall time, wait included.
-  const result = await session.request(({ waitedMs }) => ({
-    commands: katagoMoveCommands(fen, mover, { visits, movetimeCapMs, waitedMs }),
-    deadlineMs:
-      Math.round(katagoStageSecondsForMove(movetimeCapMs, waitedMs) * 1000) * 2 + REPLY_SLACK_MS,
-  }));
-  const refused = result.replies.slice(0, SETUP_COMMANDS).some((reply) => reply.startsWith('?'));
+  const ask = (spentMs: number, avoidFrom?: readonly JungleSquare[]) =>
+    session.request(({ waitedMs }) => ({
+      commands: katagoMoveCommands(fen, mover, {
+        visits,
+        movetimeCapMs,
+        waitedMs: spentMs + waitedMs,
+        avoidFrom,
+      }),
+      deadlineMs:
+        Math.round(katagoStageSecondsForMove(movetimeCapMs, spentMs + waitedMs) * 1000) * 2 +
+        REPLY_SLACK_MS,
+    }));
+  const first = await ask(0);
+  const firstStages = stagesOf(first);
+  let best = firstStages.best;
+  const played = katagoPlayedCandidate(firstStages.one, firstStages.two);
+  let winrate = played?.winrate ?? null;
+  let repetition: KatagoRepetitionGuard | null = null;
+  const requests = [first];
+
+  const state = opts.state;
+  if (
+    state &&
+    best &&
+    played &&
+    katagoWinChance(played) > KATAGO_REPETITION_WIN_CHANCE &&
+    jungleMoveAllowsRepetitionDraw(state, best)
+  ) {
+    const avoided = best;
+    const avoidedWinrate = played.winrate;
+    const piece = avoided.slice(0, 2) as JungleSquare;
+    let pick = katagoRepetitionAlternative(state, piece, firstStages.two, avoided);
+    let outcome: KatagoRepetitionGuard['outcome'] = 'square';
+    if (!pick && movetimeCapMs >= KATAGO_REPETITION_RESEARCH_MIN_BUDGET_MS) {
+      const second = await ask(first.totalMs, [piece]);
+      requests.push(second);
+      const stages = stagesOf(second);
+      const secondWinrate = katagoPlayedCandidate(stages.one, stages.two)?.winrate ?? null;
+      if (
+        stages.best &&
+        stages.best.slice(0, 2) !== piece &&
+        secondWinrate !== null &&
+        secondWinrate > KATAGO_REPETITION_DRAW_VALUE &&
+        !jungleMoveAllowsRepetitionDraw(state, stages.best)
+      ) {
+        pick = { move: stages.best, winrate: secondWinrate };
+      } else if (stages.best && stages.best.slice(0, 2) !== piece) {
+        pick = katagoRepetitionAlternative(
+          state,
+          stages.best.slice(0, 2) as JungleSquare,
+          stages.two,
+          stages.best,
+        );
+      }
+      outcome = 'piece';
+    }
+    if (pick) {
+      best = pick.move;
+      winrate = pick.winrate;
+    } else {
+      outcome = 'kept';
+    }
+    repetition = { avoided, avoidedWinrate, outcome };
+    logger.info({
+      kind: 'katago_jungle_repetition_guard',
+      avoided,
+      avoided_winrate: avoidedWinrate,
+      win_chance: katagoWinChance(played),
+      outcome,
+      played: best,
+      winrate,
+    });
+  }
+
+  const sum = (key: 'totalMs' | 'waitedMs' | 'queuedMs' | 'startMs') =>
+    requests.reduce((total, r) => total + r[key], 0);
+  const elapsedMs = sum('totalMs');
+  const waitedMs = sum('waitedMs');
   return {
-    best: refused ? null : katagoMoveFromReplies(result.replies),
+    best,
     visits,
-    elapsedMs: result.totalMs,
-    process: result.warm ? 'warm' : 'cold',
-    waitedMs: result.waitedMs,
-    replies: result.replies,
-    queuedMs: result.queuedMs,
-    startMs: result.startMs,
-    searchMs: Math.max(0, result.totalMs - result.waitedMs),
-    restart: result.restart,
+    elapsedMs,
+    process: first.warm ? 'warm' : 'cold',
+    waitedMs,
+    replies: requests.flatMap((r) => r.replies),
+    winrate,
+    winChance: played ? katagoWinChance(played) : null,
+    repetition,
+    queuedMs: sum('queuedMs'),
+    startMs: sum('startMs'),
+    searchMs: Math.max(0, elapsedMs - waitedMs),
+    restart: requests.some((r) => r.restart),
   };
 }
 
@@ -365,6 +651,10 @@ export async function katagoJungleMove(
 export type KatagoJungleEval = UciEval & {
   process?: 'warm' | 'cold';
   katago?: KatagoMoveTiming;
+  /** The engine's win estimate for the move played, and the repetition guard's
+   *  record when it acted. */
+  winrate?: number | null;
+  repetition?: KatagoRepetitionGuard | null;
 };
 
 /**
@@ -375,13 +665,19 @@ export type KatagoJungleEval = UciEval & {
 export async function katagoJungleLiveEngineMove(
   fen: string,
   mover: JungleColor,
-  opts: { visits?: number; movetimeCapMs?: number; session?: KatagoJungleSession } = {},
+  opts: {
+    visits?: number;
+    movetimeCapMs?: number;
+    session?: KatagoJungleSession;
+    state?: JungleGameState;
+  } = {},
 ): Promise<KatagoJungleEval> {
   const result = await katagoJungleMove(fen, mover, opts);
   if (result.best === null) {
     logger.warn({
       kind: 'katago_jungle_no_move',
-      replies: result.replies.slice(-4),
+      // An analyze reply carries every candidate's PV; the head says enough.
+      replies: result.replies.slice(-4).map((reply) => reply.slice(0, 200)),
       elapsed_ms: result.elapsedMs,
     });
   }
@@ -398,6 +694,8 @@ export async function katagoJungleLiveEngineMove(
       searchMs: result.searchMs,
       restart: result.restart,
     },
+    winrate: result.winrate,
+    repetition: result.repetition,
   };
 }
 
@@ -413,11 +711,18 @@ export async function katagoJungleLiveEngineMove(
  */
 export function katagoMoveFromReplies(replies: readonly string[]): string | null {
   // Both halves must be the last two replies that carry anything: "= G1" then
-  // "= pass" is a forfeited move, not G1 paired with an earlier vertex.
+  // "= pass" is a forfeited move, not G1 paired with an earlier vertex. A
+  // kata-genmove_analyze reply ("=\ninfo ...\nplay G1") carries its vertex on
+  // the last line.
   const tail = replies
     .filter((reply) => reply.replace(/^[=?]\s*/, '').trim() !== '')
     .slice(-2)
-    .map((reply) => /^=\s*([A-Ga-g][1-9])\s*$/.exec(reply)?.[1] ?? null);
+    .map((reply) => {
+      if (reply.startsWith('?')) return null;
+      const lines = reply.split('\n');
+      const text = lines.length > 1 ? (lines[lines.length - 1] ?? '') : reply;
+      return /^(?:=|play)\s*([A-Ga-g][1-9])\s*$/.exec(text.trim())?.[1] ?? null;
+    });
   if (tail.length < 2 || !tail[0] || !tail[1]) return null;
   const from = fromKatagoVertex(tail[0]);
   const to = fromKatagoVertex(tail[1]);

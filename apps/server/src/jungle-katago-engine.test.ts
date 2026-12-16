@@ -2,14 +2,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
+  applyJungleMove,
+  createInitialJungleState,
+  engineUciToJungleMove,
+  type JungleGameState,
+  jungleStateToEngineFen,
+} from '@mistboard/game';
+import {
+  jungleMoveAllowsRepetitionDraw,
   KATAGO_JUNGLE_ENGINE_ID,
   KATAGO_JUNGLE_TIER_LIST,
   katagoJungleConfigPath,
+  katagoJungleMove,
   katagoJungleTierFor,
   katagoMoveCommands,
   katagoMoveFromReplies,
   katagoStageSeconds,
+  katagoWinChance,
+  parseKatagoGenmoveAnalyze,
 } from './jungle-katago-engine.js';
+import type { KatagoJungleSession } from './jungle-katago-session.js';
 
 test('the move is the last two vertex replies, mirrored back into our coordinates', () => {
   // A real transcript: two parameter acknowledgements and a setfen, all empty,
@@ -69,7 +81,7 @@ test('the move budget is split across the two stages after the startup reserve',
   assert.equal(katagoStageSeconds(1_200), 0.3);
 });
 
-test('one move wipes the last, then budget, position and two genmoves, in KataGo terms', () => {
+test('one move wipes the last, then budget, position and two analysed genmoves, in KataGo terms', () => {
   // Our start position, red to move: the mirrored board, side 'w' for setfen and
   // 'b' for genmove (jungle-katago-gtp.ts explains the asymmetry). The process is
   // shared, so every move first clears the board, its history and the search
@@ -81,15 +93,21 @@ test('one move wipes the last, then budget, position and two genmoves, in KataGo
     'kata-set-param maxVisits 150',
     'kata-set-param maxTime 2.500',
     'setfen l5t/1d3c1/r1j1w1e/7/7/7/E1W1J1R/1C3D1/T5L w',
-    'genmove b',
-    'genmove b',
+    'kata-genmove_analyze b',
+    'kata-genmove_analyze b',
   ]);
   assert.equal(
     katagoMoveCommands(start.replace(' r ', ' b '), 'black', {
       visits: 150,
       movetimeCapMs: 6_000,
     })[5],
-    'genmove w',
+    'kata-genmove_analyze w',
+  );
+  // The repetition re-search bars a piece at the root of stage one only, in
+  // KataGo's mirrored vertices (our a1 is its G1).
+  assert.equal(
+    katagoMoveCommands(start, 'red', { visits: 150, movetimeCapMs: 6_000, avoidFrom: ['a1'] })[5],
+    'kata-genmove_analyze b avoid b G1 1',
   );
   // A move that waited for the process (here a cold start) gets stages fitted
   // to what is left, never more than the ceiling split nor less than 300 ms.
@@ -123,4 +141,200 @@ test('the seat config keeps the rules and search the challenge was played under'
   // No log directory: the shared process would grow one file without bound.
   assert.equal(value('logDir'), undefined);
   assert.equal(value('logFile'), undefined);
+});
+
+// A kata-genmove_analyze reply as the engine prints it: every root candidate on
+// one info line, then the move it played.
+// This fork prints the draw rate in percent where Go KataGo prints scoreMean.
+function analyzeReply(
+  play: string,
+  candidates: ([string, number, number] | [string, number, number, number])[],
+): string {
+  const info = candidates
+    .map(
+      ([vertex, visits, winrate, draw = 0], order) =>
+        `info move ${vertex} visits ${visits} edgeVisits ${visits} utility 0.1 winrate ${winrate} scoreMean ${draw} scoreStdev 0 scoreLead ${draw} scoreSelfplay 50 prior 0.2 lcb ${winrate} utilityLcb 0.1 weight ${visits} order ${order} pv ${vertex}`,
+    )
+    .join(' ');
+  return `=\n${info}\nplay ${play}`;
+}
+
+test('an analysed genmove yields its move and its candidates with their win estimates', () => {
+  const reply = analyzeReply('D5', [
+    ['D5', 120, 0.81, 40],
+    ['F5', 20, 0.6],
+    ['pass', 0, 0.1],
+  ]);
+  const parsed = parseKatagoGenmoveAnalyze(reply);
+  assert.equal(parsed.play, 'D5');
+  assert.deepEqual(
+    parsed.candidates.map((c) => [c.vertex, c.visits, c.winrate, c.drawrate, c.order]),
+    [
+      ['D5', 120, 0.81, 0.4, 0],
+      ['F5', 20, 0.6, 0, 1],
+      ['pass', 0, 0.1, 0, 2],
+    ],
+  );
+  // 81% with 40% draws is a 61% chance of winning outright.
+  assert.ok(Math.abs(katagoWinChance(parsed.candidates[0]!) - 0.61) < 1e-9);
+  assert.equal(katagoMoveFromReplies(['= ', analyzeReply('G5', [['G5', 1, 0.5]]), reply]), 'a5d5');
+  assert.equal(
+    katagoMoveFromReplies(['= ', analyzeReply('G5', [['G5', 1, 0.5]]), '=\n\nplay pass']),
+    null,
+  );
+  assert.deepEqual(parseKatagoGenmoveAnalyze('? unknown command'), { play: null, candidates: [] });
+});
+
+// Our start position after red's rat steps a3a4, then black's lion and
+// red's dog shuffle g9g8 b2c2 g8g9 c2b2 ...: the position after a3a4 recurs
+// every four plies, so red's dog stepping back to b2 is its third occurrence.
+const SHUFFLE = ['a3a4', 'g9g8', 'b2c2', 'g8g9', 'c2b2', 'g9g8', 'b2c2', 'g8g9'];
+
+function replay(moves: readonly string[]): JungleGameState {
+  let state = createInitialJungleState('katago-repetition');
+  for (const uci of moves) {
+    const move = engineUciToJungleMove(uci);
+    assert.ok(move, uci);
+    const next = applyJungleMove(state, move);
+    assert.notEqual(next, state, `illegal ${uci}`);
+    state = next;
+  }
+  return state;
+}
+
+test('a repetition draw is counted by the kernel, one ply or two ahead', () => {
+  // Red to move with the dog on c2: c2b2 is the third occurrence.
+  const third = replay(SHUFFLE);
+  assert.equal(third.status.type, 'playing');
+  assert.equal(jungleMoveAllowsRepetitionDraw(third, 'c2b2'), true);
+  assert.equal(jungleMoveAllowsRepetitionDraw(third, 'c2d2'), false);
+  // Black to move one ply earlier: g8g9 is only the second occurrence, but it
+  // hands red c2b2, the third. A guard that looked one ply ahead misses this,
+  // and most of the bot's repetition draws were completed by its opponent.
+  const second = replay(SHUFFLE.slice(0, -1));
+  assert.equal(jungleMoveAllowsRepetitionDraw(second, 'g8g9'), true);
+  // Earlier in the shuffle nothing is drawable yet.
+  assert.equal(jungleMoveAllowsRepetitionDraw(replay(SHUFFLE.slice(0, 3)), 'g8g9'), false);
+});
+
+// A stand-in for the shared process: answers each request with the next
+// scripted pair of analysed stages and records what it was asked.
+function scriptedSession(stages: [string, string][]): {
+  session: KatagoJungleSession;
+  sent: string[][];
+} {
+  const sent: string[][] = [];
+  const session = {
+    request: async (plan: (ctx: { warm: boolean; waitedMs: number }) => { commands: string[] }) => {
+      const { commands } = plan({ warm: true, waitedMs: 0 });
+      sent.push(commands);
+      const pair = stages.shift();
+      assert.ok(pair, 'more requests than scripted');
+      return {
+        replies: [...commands.slice(0, 5).map(() => '='), ...pair],
+        warm: true,
+        waitedMs: 0,
+        totalMs: 100,
+        queuedMs: 0,
+        startMs: 0,
+        restart: false,
+      };
+    },
+  } as unknown as KatagoJungleSession;
+  return { session, sent };
+}
+
+// KataGo's mirror of our files: our a..g are its G..A.
+const k = (square: string) => `${'GFEDCBA'['abcdefg'.indexOf(square[0]!)]}${square.slice(1)}`;
+
+test('ahead, the bot steps around a third repetition with the same piece', async () => {
+  const state = replay(SHUFFLE);
+  const { session, sent } = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.8]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 100, 0.81],
+        [k('d2'), 30, 0.74],
+        [k('c1'), 10, 0.7],
+      ]),
+    ],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+  });
+  assert.equal(result.best, 'c2d2');
+  assert.equal(result.winrate, 0.74);
+  assert.deepEqual(result.repetition, { avoided: 'c2b2', avoidedWinrate: 0.81, outcome: 'square' });
+  assert.equal(sent.length, 1);
+});
+
+test('ahead with no other square for the piece, the bot searches again without it', async () => {
+  const state = replay(SHUFFLE);
+  const { session, sent } = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.8]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.81],
+        [k('d2'), 0, 0.9],
+      ]),
+    ],
+    [analyzeReply(k('a1'), [[k('a1'), 140, 0.7]]), analyzeReply(k('a2'), [[k('a2'), 140, 0.7]])],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+  });
+  assert.equal(result.best, 'a1a2');
+  assert.equal(result.repetition?.outcome, 'piece');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1]?.[5], `kata-genmove_analyze b avoid b ${k('c2')} 1`);
+  assert.equal(result.elapsedMs, 200);
+});
+
+test('level or behind, the bot takes the repetition draw', async () => {
+  const state = replay(SHUFFLE);
+  for (const [winrate, draw] of [
+    [0.3, 0],
+    // Level: 52% only because 99% of the games are draws, half-counted. Its
+    // chance of winning outright is 2.5%, so a draw is no loss.
+    [0.52, 99],
+  ] as const) {
+    const { session, sent } = scriptedSession([
+      [
+        analyzeReply(k('c2'), [[k('c2'), 140, winrate, draw]]),
+        analyzeReply(k('b2'), [
+          [k('b2'), 140, winrate, draw],
+          [k('d2'), 10, 0.51, 99],
+        ]),
+      ],
+    ]);
+    const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+      session,
+      state,
+    });
+    assert.equal(result.best, 'c2b2');
+    assert.equal(result.repetition, null);
+    assert.equal(sent.length, 1);
+  }
+});
+
+test('ahead, the bot keeps a repeat only when every alternative scores no better than a draw', async () => {
+  const state = replay(SHUFFLE);
+  const { session } = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.8]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.81],
+        [k('d2'), 10, 0.4],
+      ]),
+    ],
+    [analyzeReply(k('a1'), [[k('a1'), 140, 0.45]]), analyzeReply(k('a2'), [[k('a2'), 140, 0.45]])],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+  });
+  assert.equal(result.best, 'c2b2');
+  assert.equal(result.repetition?.outcome, 'kept');
 });
