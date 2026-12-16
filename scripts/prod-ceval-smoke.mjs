@@ -251,6 +251,7 @@ async function checkMisty(browser) {
   await assertMistyAssetHeaders('misty-jungle', 'jungle_wasm');
   await assertMistyAssetHeaders('misty-jungle-flip', 'jungle_flip_wasm');
   await assertMistyAssetHeaders('misty-ffq-banqi', 'ffq_banqi_wasm');
+  await assertMistyAssetHeaders('misty-three-kingdoms-banqi', 'three_kingdoms_banqi_wasm');
 
   const jungle = await checkMistyJungle(browser);
   const jungleFlip = await checkMistyJungleFlip(browser);
