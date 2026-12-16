@@ -6,11 +6,17 @@
  * which reads well beside a square or tall board. Banqi's 8x4 board is about
  * 300px tall, so that pin left a move list with comments scrolling in a box a
  * third of the screen high, with empty page below it. Here the table starts at
- * the board's height and grows with its content down to the viewport (less the
- * rail's offset from the top and the playback row under the table), then
- * scrolls inside. The board column and its gauge stick under the site nav, so
- * the board stays in view if the page scrolls past it. The underboard panel and
- * its 160px cap are untouched. Phones keep their own layout (below 800px).
+ * the board's height. Beside a left column (study chapters and chat, or the
+ * game card and spectator room) it ends with its playback row on that column's
+ * bottom line: banqi-rail-align.ts measures the column and sets
+ * --banqi-rail-align on the cluster, never below the board height. With no left
+ * column beside the board (the 800-1259px layouts stack it under the board) it
+ * grows with its content down to the viewport (less the rail's offset from the
+ * top and the playback row under the table). Either way the list scrolls inside
+ * once full. The accuracy cards sit below. The board column and its gauge stick
+ * under the site nav, so the board stays in view if the page scrolls past it.
+ * The underboard panel and its 160px cap are untouched. Phones keep their own
+ * layout (below 800px).
  */
 @media (min-width: 800px) {
   /* On the cluster, where --uni-board-width is defined. */
@@ -23,9 +29,12 @@
   }
 
   .banqi-review .review-shell__right .review-rail-main {
-    height: auto;
+    height: var(--banqi-rail-align, auto);
     min-height: var(--banqi-board-height);
-    max-height: max(var(--banqi-board-height), calc(100dvh - var(--banqi-rail-reserve)));
+    max-height: var(
+      --banqi-rail-align,
+      max(var(--banqi-board-height), calc(100dvh - var(--banqi-rail-reserve)))
+    );
   }
 
   /* The shared rule gives the list a zero basis so it fills a fixed table;

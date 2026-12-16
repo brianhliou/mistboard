@@ -1,0 +1,137 @@
+/**
+ * Banqi review, study and finished-game pages on desktop: the right column's
+ * move table plus its playback row ends on the left column's bottom line (the
+ * study's chapters and chat, or the game card and spectator room), and never
+ * gets shorter than the board (#1446). CSS cannot read another column's height,
+ * so this measures the left column and hands banqi-review.css the table height
+ * as `--banqi-rail-align` on the cluster. With no left column beside the board
+ * (stacked layouts, a page without one) the variable is removed and the CSS
+ * falls back to growing with the moves down to the viewport.
+ */
+
+export const BANQI_RAIL_ALIGN_VAR = '--banqi-rail-align';
+
+export interface BanqiRailAlignInput {
+  /** Bottom of the left column's content, in px from the same origin as tableTop. */
+  leftBottom: number;
+  /** Top of the right column's move table. */
+  tableTop: number;
+  /** Everything between the table's bottom and the playback row's bottom
+   *  (the gap plus the row itself); it does not change with the table height. */
+  tail: number;
+  /** The board's height: the table is never shorter than this. */
+  boardHeight: number;
+}
+
+/** The move table height that puts the playback row's bottom on the left
+ *  column's bottom, floored at the board height. */
+export function banqiAlignedTableHeight(input: BanqiRailAlignInput): number {
+  const aligned = input.leftBottom - input.tableTop - input.tail;
+  return Math.round(Math.max(input.boardHeight, aligned));
+}
+
+/** The left column's own content height. The grid stretches the column to its
+ *  row, and that row grows with the right column, so its stretched box would
+ *  feed the table's height back into itself. Lay it out at its content height
+ *  for the read, then restore the inline value. */
+function leftContentBottom(left: HTMLElement): number {
+  const previous = left.style.alignSelf;
+  left.style.alignSelf = 'start';
+  const rect = left.getBoundingClientRect();
+  left.style.alignSelf = previous;
+  return rect.height > 0 ? rect.bottom : Number.NaN;
+}
+
+/** Start keeping the table aligned under `root`; returns the teardown. */
+export function attachBanqiRailAlign(root: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined' || typeof window === 'undefined') return () => {};
+  const shell =
+    root.closest<HTMLElement>('.review-shell') ?? root.querySelector<HTMLElement>('.review-shell');
+  const cluster = shell?.querySelector<HTMLElement>('.review-shell__cluster');
+  const left = cluster?.querySelector<HTMLElement>(':scope > .review-shell__left');
+  const right = cluster?.querySelector<HTMLElement>(':scope > .review-shell__right');
+  const table = right?.querySelector<HTMLElement>('.review-rail-main');
+  if (!cluster || !left || !right || !table) return () => {};
+  const desktop = window.matchMedia('(min-width: 800px)');
+
+  const clear = () => cluster.style.removeProperty(BANQI_RAIL_ALIGN_VAR);
+  const update = () => {
+    // A study chapter swap replaces the right column under a kept shell; a
+    // stale observer must not touch the next mount's value.
+    if (!table.isConnected) return;
+    const controls = right.querySelector<HTMLElement>('.review-controls');
+    const tableRect = table.getBoundingClientRect();
+    const leftRect = left.getBoundingClientRect();
+    // Beside the board only: on the stacked layouts the left column sits under
+    // the board (or is hidden), and the fallback rule applies.
+    const beside =
+      desktop.matches &&
+      leftRect.width > 0 &&
+      leftRect.right <= tableRect.left &&
+      leftRect.top < tableRect.bottom;
+    const leftBottom = beside ? leftContentBottom(left) : Number.NaN;
+    if (!Number.isFinite(leftBottom)) {
+      clear();
+      return;
+    }
+    const tail = controls ? controls.getBoundingClientRect().bottom - tableRect.bottom : 0;
+    const boardHeight = Number.parseFloat(getComputedStyle(table).minHeight) || 0;
+    const height = banqiAlignedTableHeight({
+      leftBottom,
+      tableTop: tableRect.top,
+      tail: Math.max(0, tail),
+      boardHeight,
+    });
+    const next = `${height}px`;
+    if (cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR) !== next) {
+      cluster.style.setProperty(BANQI_RAIL_ALIGN_VAR, next);
+    }
+  };
+
+  let frame = 0;
+  const schedule = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      update();
+    });
+  };
+
+  // The column itself (window width, breakpoints), its groups and what they
+  // hold (a chapter list loading, the chat resized by hand), and the playback
+  // row (a wrap changes the tail).
+  const resize = new ResizeObserver(schedule);
+  const observed = new WeakSet<Element>();
+  const observe = (el: Element) => {
+    if (observed.has(el)) return;
+    observed.add(el);
+    resize.observe(el);
+  };
+  const observeLeft = () => {
+    observe(left);
+    for (const group of left.children) {
+      observe(group);
+      for (const child of group.children) observe(child);
+    }
+  };
+  observeLeft();
+  const controls = right.querySelector('.review-controls');
+  if (controls) observe(controls);
+  // Groups mounted later (the deferred chat) join the observation.
+  const mutations = new MutationObserver(() => {
+    observeLeft();
+    schedule();
+  });
+  mutations.observe(left, { childList: true, subtree: true });
+  desktop.addEventListener('change', schedule);
+  update();
+
+  return () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    resize.disconnect();
+    mutations.disconnect();
+    desktop.removeEventListener('change', schedule);
+    clear();
+  };
+}
