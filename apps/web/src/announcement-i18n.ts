@@ -44,6 +44,15 @@ const ZH_HANS: Record<string, string> = {
   'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每周名局 #2：王天一 对 郑惟桐。',
   "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
     '选自2016年全国象棋个人赛决赛。两年前，郑惟桐战胜王天一，夺得2014年的冠军。第16和第19回合是转折点：郑惟桐把马跳到棋盘边上，又直接跳回，按皮卡鱼的评估，胜率从44%降到17%。',
+  // ── 2026-12-16 (Friends records; flair avatars) ── 好友 follows nav.friends; 个性图标 account.flair; 排行榜 nav.leaderboard.
+  'See your record against every friend.': '查看你和每位好友的对战成绩。',
+  'The Friends page shows who you follow, who is online, and your score against each. Open any pairing for its own page: the running score, who wins the long games and the fast ones, and a card to share.':
+    '好友页面显示你关注的人、谁在线，以及你和每个人的比分。点开任意一对，就能看到专属页面：历来比分、长时间对局和快棋各是谁赢得多，还有一张可以分享的卡片。',
+  'Open Friends': '打开好友',
+  'Pick a flair as your avatar.': '选一个个性图标当头像。',
+  'Choose from the flair set, including the twelve zodiac animals, and it shows beside your name across Friends, messages, challenges and the leaderboard.':
+    '从个性图标中挑选，包括十二生肖，它会显示在好友、消息、挑战和排行榜中你的名字旁边。',
+  'Pick a flair': '选择个性图标',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -692,6 +701,15 @@ const ZH_HANT: Record<string, string> = {
   'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每週名局 #2：王天一 對 鄭惟桐。',
   "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
     '選自2016年全國象棋個人賽決賽。兩年前，鄭惟桐戰勝王天一，奪得2014年的冠軍。第16和第19回合是轉折點：鄭惟桐把馬跳到棋盤邊上，又直接跳回，按皮卡魚的評估，勝率從44%降到17%。',
+  // ── 2026-12-16 ──
+  'See your record against every friend.': '查看你和每位好友的對戰成績。',
+  'The Friends page shows who you follow, who is online, and your score against each. Open any pairing for its own page: the running score, who wins the long games and the fast ones, and a card to share.':
+    '好友頁面顯示你關注的人、誰在線上，以及你和每個人的比分。點開任意一對，就能看到專屬頁面：歷來比分、長時間對局和快棋各是誰贏得多，還有一張可以分享的卡片。',
+  'Open Friends': '開啟好友',
+  'Pick a flair as your avatar.': '選一個個性圖示當頭像。',
+  'Choose from the flair set, including the twelve zodiac animals, and it shows beside your name across Friends, messages, challenges and the leaderboard.':
+    '從個性圖示中挑選，包括十二生肖，它會顯示在好友、訊息、挑戰和排行榜中你的名字旁邊。',
+  'Pick a flair': '選擇個性圖示',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
