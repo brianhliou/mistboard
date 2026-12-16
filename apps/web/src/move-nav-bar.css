@@ -62,7 +62,7 @@
 
 .move-nav-bar > .move-nav-bar__menu-button[aria-expanded="true"],
 .move-nav-bar > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
-  background: var(--site-accent, #237960);
+  background: var(--site-accent);
   color: var(--site-on-accent, #fff);
 }
 
@@ -122,7 +122,7 @@
   font-weight: 800;
   letter-spacing: 0.02em;
   color: var(--site-on-accent, #fff);
-  background: var(--site-accent, #237960);
+  background: var(--site-accent);
 }
 
 /* A control at the header's right end (the review's settings gear, #1290):

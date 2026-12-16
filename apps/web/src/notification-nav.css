@@ -35,7 +35,8 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--site-accent);
+  /* Same fill as the Friends count (friends-nav.css). */
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
   font-size: 10px;
   font-weight: 700;

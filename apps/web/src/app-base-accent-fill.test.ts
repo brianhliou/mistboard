@@ -48,3 +48,52 @@ describe('dark-mode primary button fill', () => {
     expect(rule).toMatch(/background:\s*var\(--site-accent-fill,/);
   });
 });
+
+// The top bar's Friends count and the bell's count were two greens side by side
+// (a hard-coded presence green against the accent, 2026-12-16). Every count
+// badge with white text takes the one fill, so they match and pass on both themes.
+describe('count badges share one fill', () => {
+  const BADGES: [string, string][] = [
+    ['friends-nav.css', '.friends-nav-count {'],
+    ['notification-nav.css', '.notif-nav-badge {'],
+    ['landing-play-panel.css', '.pp-badge {'],
+    ['landing-correspondence-moves.css', '.landing-corr-moves-count {'],
+    ['videos.css', '.videos-filters-count {'],
+  ];
+  const ONE_FILL = /background:\s*var\(--site-accent-fill,\s*var\(--site-accent\)\);/;
+
+  function ruleOf(file: string, selector: string): string {
+    const source = css(file);
+    const start = source.indexOf(`\n${selector}`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return source.slice(start, source.indexOf('}', start));
+  }
+
+  it('the old hard-coded Friends green fails the rule (planted)', () => {
+    expect('.friends-nav-count {\n  background: hsl(128, 52%, 38%);\n').not.toMatch(ONE_FILL);
+  });
+
+  it.each(BADGES)('%s %s fills with the accent fill', (file, selector) => {
+    expect(ruleOf(file, selector)).toMatch(ONE_FILL);
+  });
+
+  it('online dots use the presence token, not a literal', () => {
+    expect(ruleOf('friends-nav.css', '.friends-nav-dot {')).toMatch(
+      /background:\s*var\(--site-online\);/,
+    );
+    expect(ruleOf('forum.css', '.forum-online-dot {')).toMatch(
+      /background:\s*var\(--site-online\);/,
+    );
+    const base = css('app-base.css');
+    const light = base.split(':root[data-effective-theme="dark"]')[0]!;
+    expect(light).toMatch(/--site-online:\s*hsl\(128, 52%, 45%\);/);
+    expect(darkTokenAny('site-online')).toBe('hsl(128, 52%, 45%)');
+  });
+});
+
+function darkTokenAny(name: string): string | undefined {
+  const block = css('app-base.css').match(
+    /:root\[data-effective-theme="dark"\]\s*\{([\s\S]*?)\n\}/,
+  );
+  return block?.[1]?.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1];
+}

@@ -49,7 +49,7 @@
   transition: background 0.15s ease;
 }
 .engine-panel__switch--on {
-  background: var(--site-accent, #237960);
+  background: var(--site-accent);
 }
 .engine-panel__switch:disabled {
   opacity: 0.5;
@@ -84,7 +84,7 @@
 }
 .engine-panel__switch--on .engine-panel__switch-knob {
   transform: translateX(18px);
-  color: var(--site-accent, #237960);
+  color: var(--site-accent);
 }
 .engine-panel__switch-knob svg {
   width: 11px;
@@ -194,7 +194,7 @@
   background: var(--site-surface);
 }
 .engine-panel__gear[aria-expanded="true"] {
-  background: var(--site-accent, #237960);
+  background: var(--site-accent);
   color: #fff;
 }
 
@@ -310,7 +310,7 @@
   display: block;
   height: 100%;
   width: 0;
-  background: var(--site-accent, #237960);
+  background: var(--site-accent);
 }
 .engine-panel:not(.engine-panel--on) .engine-panel__progress {
   display: none;
@@ -353,7 +353,7 @@
 .engine-panel__setting input[type="range"] {
   width: 100%;
   margin: 0;
-  accent-color: var(--site-accent, #237960);
+  accent-color: var(--site-accent);
   cursor: pointer;
 }
 .engine-panel__setting-value {

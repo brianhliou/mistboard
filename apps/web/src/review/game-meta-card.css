@@ -65,7 +65,7 @@
 }
 
 .game-meta-card > .game-favorite-action--compact:focus-visible {
-  box-shadow: 0 0 0 2px var(--site-accent, #237960);
+  box-shadow: 0 0 0 2px var(--site-accent);
 }
 
 .game-meta-card > .game-favorite-action--compact.game-favorite-action--saved {
@@ -146,7 +146,7 @@
 }
 
 .game-meta-card__variant {
-  color: var(--site-accent, #237960);
+  color: var(--site-accent);
   text-transform: none;
 }
 

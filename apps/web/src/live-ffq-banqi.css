@@ -19,7 +19,7 @@
 .ffq-banqi-hp-meter progress {
   width: 100%;
   min-width: 0;
-  accent-color: var(--accent, #1f6f5b);
+  accent-color: var(--site-accent);
 }
 
 /* A seat's HP: the bar, then "58/60 HP". In the room's seat panel it stands

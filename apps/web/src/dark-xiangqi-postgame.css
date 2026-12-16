@@ -19,8 +19,8 @@
 }
 
 .dark-xiangqi-postgame-route .dxq-postgame__link--primary {
-  border-color: #237960;
-  background: #237960;
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: #ffffff;
 }
 
@@ -225,8 +225,8 @@ button.dxq-postgame__link {
 }
 
 .dxq-postgame__link--primary {
-  border-color: #237960;
-  background: #237960;
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: #ffffff;
 }
 
@@ -464,8 +464,8 @@ button.dxq-postgame__link {
 }
 
 .postgame-review-shell .dxq-postgame__link--primary {
-  border-color: #237960;
-  background: #237960;
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: #ffffff;
 }
 
