@@ -891,5 +891,679 @@
     "date": "2026-08-30",
     "games": 100,
     "draws": 50
+  },
+  "guardedMatch": {
+    "source": "KataGo v MistyJungle 0.0.6 rerun through the served KataGo seat with its repetition guard (first version: acts when the outright win chance passes 0.5) and the no-capture count fix (engine tag guard2), on Modal. Games missing from the planned 100 were lost to an operator mistake while running the match. Moves are kept for the draws. score: KataGo's score for its position (a draw counted half) and drawRate, from the diagnosis behind the follow-up fix 32e6717b0 (game 43 has no draw rate recorded).",
+    "date": "2026-12-16",
+    "visits": 1000,
+    "mistyNodes": 5000000,
+    "maxPlies": 600,
+    "planned": 100,
+    "games": [
+      {
+        "game": 0,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 67,
+        "guardFired": 0
+      },
+      {
+        "game": 1,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 226,
+        "guardFired": 1
+      },
+      {
+        "game": 2,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 101,
+        "guardFired": 0
+      },
+      {
+        "game": 4,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 73,
+        "guardFired": 0
+      },
+      {
+        "game": 5,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 98,
+        "guardFired": 0
+      },
+      {
+        "game": 7,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 108,
+        "guardFired": 0
+      },
+      {
+        "game": 10,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 83,
+        "guardFired": 0
+      },
+      {
+        "game": 11,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 308,
+        "guardFired": 0
+      },
+      {
+        "game": 12,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 101,
+        "guardFired": 0
+      },
+      {
+        "game": 13,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 210,
+        "guardFired": 0
+      },
+      {
+        "game": 14,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 337,
+        "guardFired": 2
+      },
+      {
+        "game": 15,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 108,
+        "guardFired": 0
+      },
+      {
+        "game": 16,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 101,
+        "guardFired": 0
+      },
+      {
+        "game": 17,
+        "katago": "black",
+        "result": "draw",
+        "end": "repetition",
+        "plies": 83,
+        "guardFired": 0,
+        "moves": "a1b1 g9f9 b1c1 a9b9 f2e2 b9a9 c1c2 f9g9 g1f1 g9f9 c2d2 a9b9 b2c2 b9c9 f1f2 c9c8 f2f3 g7g6 f3f7 e7e8 d2d3 f8g8 f7g7 g6f6 g7g8 f9g9 g8f8 c8d8 f8f7 g9g8 a3b3 e8e9 e3f3 g8g7 f7f8 a7b7 d3e3 g7f7 f8f9 e9e8 f9g9 c7c8 b3b4 d8d7 e2d2 b7c7 d2d3 b8b9 b4c4 b9a9 c2d2 e8e9 c4c5 a9b9 d3d4 f6f5 g3g2 c8c9 g2f2 f5e5 c5c6 c9c8 f3g3 d7d6 g3f3 c8d8 e3d3 e9e8 f3g3 e5e6 f2f3 d6d5 f3e3 e6e5 g3f3 f7g7 g9f9 g7f7 f9g9 f7g7 g9f9 g7f7 f9g9",
+        "score": 0.607,
+        "drawRate": 0.75
+      },
+      {
+        "game": 18,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 215,
+        "guardFired": 1
+      },
+      {
+        "game": 20,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 93,
+        "guardFired": 0
+      },
+      {
+        "game": 21,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 98,
+        "guardFired": 0
+      },
+      {
+        "game": 22,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 133,
+        "guardFired": 0
+      },
+      {
+        "game": 24,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 123,
+        "guardFired": 0
+      },
+      {
+        "game": 25,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 200,
+        "guardFired": 0
+      },
+      {
+        "game": 27,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 106,
+        "guardFired": 0
+      },
+      {
+        "game": 29,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 92,
+        "guardFired": 0
+      },
+      {
+        "game": 30,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 129,
+        "guardFired": 0
+      },
+      {
+        "game": 31,
+        "katago": "black",
+        "result": "draw",
+        "end": "repetition",
+        "plies": 115,
+        "guardFired": 0,
+        "moves": "a1b1 g9f9 b1c1 f9e9 g1f1 e9e8 f1e1 e8d8 b2b3 a9b9 e1e2 b9c9 a3a4 c9b9 a4a5 a7b7 e3d3 b9a9 e2e3 d8d7 e3f3 e7e8 f3f7 g7g6 f7f8 e8e9 a5a6 c7c8 f8e8 e9f9 c1c2 d7e7 e8f8 f9e9 g3f3 b7c7 c2d2 a9a8 a6b6 a8a7 f2e2 a7a6 f8f9 e9e8 f9g9 c8c9 e2e3 c9b9 d3d4 a6a5 b6c6 b9a9 d2d3 a5d5 b3b2 e7f7 b2c2 a9b9 g9g8 b8c8 c2d2 e8d8 g8g9 c7b7 c6b6 d5d6 e3e2 d6d5 g9f9 d8e8 f9g9 g6g7 d2c2 g7g6 c2d2 c8d8 b6c6 b7c7 f3f2 g6g5 e2e3 f7e7 g9f9 e7f7 f9g9 g5g6 f2f3 f7e7 g9f9 e7f7 f9g9 g6g5 c6b6 g5g4 f3f2 g4g3 b6b7 c7d7 e3e2 g3f3 f2f1 f3f4 d2c2 d7e7 e2d2 f7f8 b7c7 f8g8 g9f9 g8f8 f9g9 f8g8 g9f9 g8f8 f9g9",
+        "score": 0.642,
+        "drawRate": 0.68
+      },
+      {
+        "game": 33,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 152,
+        "guardFired": 1
+      },
+      {
+        "game": 34,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 121,
+        "guardFired": 0
+      },
+      {
+        "game": 35,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 184,
+        "guardFired": 1
+      },
+      {
+        "game": 36,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 195,
+        "guardFired": 0
+      },
+      {
+        "game": 37,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 114,
+        "guardFired": 0
+      },
+      {
+        "game": 38,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 129,
+        "guardFired": 0
+      },
+      {
+        "game": 39,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 88,
+        "guardFired": 0
+      },
+      {
+        "game": 42,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 253,
+        "guardFired": 1
+      },
+      {
+        "game": 43,
+        "katago": "black",
+        "result": "draw",
+        "end": "repetition",
+        "plies": 73,
+        "guardFired": 0,
+        "moves": "a1b1 g9f9 b1c1 a9b9 f2e2 b9a9 c1c2 f9e9 b2b3 e9f9 g1g2 f9e9 g3f3 e9f9 g2g3 f9e9 g3g4 a9b9 g4d4 b9a9 c2d2 e9e8 d2d3 e7f7 e2d2 f7e7 a3a4 e7f7 a4b4 f8g8 b4c4 g7g6 d4d5 g8f8 d3d4 a9b9 d2d3 b9c9 d5d6 g6f6 c4c5 c9c8 d4d5 e8e7 d3d4 e7d7 c3c2 b8b9 c2d2 a7b7 b3c3 f8f9 c5c6 b7a7 e3e2 f7e7 f3g3 c8b8 g3f3 a7a6 f3e3 b8b7 c6b6 b9c9 d2c2 b7a7 e2d2 a7b7 d2e2 a6a5 c3d3 a5a6 d3c3",
+        "score": 0.531
+      },
+      {
+        "game": 44,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 97,
+        "guardFired": 0
+      },
+      {
+        "game": 45,
+        "katago": "black",
+        "result": "draw",
+        "end": "repetition",
+        "plies": 83,
+        "guardFired": 0,
+        "moves": "a1b1 g9f9 b1c1 a9b9 f2e2 f9e9 g1f1 b9a9 a3a4 e9e8 b2b3 a9b9 c1c2 b9a9 f1f2 e7f7 c2d2 f7e7 f2f3 e7d7 a4a5 a7b7 f3f7 g7g6 d2d3 g6g5 d3d4 e8e7 f7f8 c7c8 f8f9 e7e8 e2d2 b7c7 c3d3 a9a8 a5b5 a8a7 b3c3 b8b9 g3f3 d7d8 b5b6 a7b7 d4d5 g5g4 f3f2 g4f4 f2e2 c8b8 d2c2 d8d7 d3d4 f4f5 e2d2 f5e5 d2d3 b8c8 d5d6 c8c9 c2d2 b7b8 d4d5 d7d8 d6g6 b8c8 b6c6 c7d7 c6d6 d7e7 f9g9 c8c7 d6c6 e8f8 d5d6 f8f9 g9g8 f9f8 g8g9 e5e6 g6g5 e6e5 g5g6",
+        "score": 0.679,
+        "drawRate": 0.6
+      },
+      {
+        "game": 47,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 82,
+        "guardFired": 0
+      },
+      {
+        "game": 48,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 219,
+        "guardFired": 0
+      },
+      {
+        "game": 49,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 210,
+        "guardFired": 0
+      },
+      {
+        "game": 50,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 171,
+        "guardFired": 0
+      },
+      {
+        "game": 51,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 120,
+        "guardFired": 0
+      },
+      {
+        "game": 52,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 215,
+        "guardFired": 0
+      },
+      {
+        "game": 53,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 210,
+        "guardFired": 0
+      },
+      {
+        "game": 54,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 109,
+        "guardFired": 0
+      },
+      {
+        "game": 55,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 80,
+        "guardFired": 0
+      },
+      {
+        "game": 56,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 181,
+        "guardFired": 0
+      },
+      {
+        "game": 57,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 112,
+        "guardFired": 0
+      },
+      {
+        "game": 58,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 267,
+        "guardFired": 1
+      },
+      {
+        "game": 59,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 106,
+        "guardFired": 0
+      },
+      {
+        "game": 60,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 213,
+        "guardFired": 1
+      },
+      {
+        "game": 62,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 103,
+        "guardFired": 0
+      },
+      {
+        "game": 63,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 158,
+        "guardFired": 0
+      },
+      {
+        "game": 64,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 229,
+        "guardFired": 0
+      },
+      {
+        "game": 65,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 156,
+        "guardFired": 0
+      },
+      {
+        "game": 66,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 103,
+        "guardFired": 0
+      },
+      {
+        "game": 67,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 218,
+        "guardFired": 0
+      },
+      {
+        "game": 69,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 178,
+        "guardFired": 0
+      },
+      {
+        "game": 70,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 175,
+        "guardFired": 0
+      },
+      {
+        "game": 72,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 239,
+        "guardFired": 0
+      },
+      {
+        "game": 75,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 286,
+        "guardFired": 4
+      },
+      {
+        "game": 77,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 98,
+        "guardFired": 0
+      },
+      {
+        "game": 79,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 214,
+        "guardFired": 2
+      },
+      {
+        "game": 80,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 129,
+        "guardFired": 0
+      },
+      {
+        "game": 81,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 204,
+        "guardFired": 0
+      },
+      {
+        "game": 82,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 225,
+        "guardFired": 0
+      },
+      {
+        "game": 83,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 88,
+        "guardFired": 0
+      },
+      {
+        "game": 87,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 172,
+        "guardFired": 0
+      },
+      {
+        "game": 88,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 109,
+        "guardFired": 0
+      },
+      {
+        "game": 90,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 79,
+        "guardFired": 0
+      },
+      {
+        "game": 92,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 197,
+        "guardFired": 0
+      },
+      {
+        "game": 95,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 212,
+        "guardFired": 3
+      },
+      {
+        "game": 96,
+        "katago": "red",
+        "result": "win",
+        "end": "den",
+        "plies": 187,
+        "guardFired": 0
+      },
+      {
+        "game": 97,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 114,
+        "guardFired": 0
+      },
+      {
+        "game": 99,
+        "katago": "black",
+        "result": "win",
+        "end": "den",
+        "plies": 128,
+        "guardFired": 0
+      }
+    ]
+  },
+  "katagoReads": {
+    "source": "Local KataGo-AnimalChess b10c384 through katagoJungleMove with the December fixes (branch agent/jungle-katago-history), 2026-12-16. ply = plies played before the read; score counts a draw as half.",
+    "games": {
+      "jgl_6fcae124-af84-4fc8-84fd-246951b2041c": [
+        {
+          "ply": 60,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 100,
+          "visits": 1000,
+          "score": 0.5,
+          "winChance": 0.001
+        },
+        {
+          "ply": 120,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 160,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 180,
+          "visits": 1000,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 190,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 198,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        }
+      ],
+      "jgl_6618c20d-d11d-44c0-bfa8-1f7017e27146": [
+        {
+          "ply": 4,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 8,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        },
+        {
+          "ply": 10,
+          "visits": 400,
+          "score": 0.5,
+          "winChance": 0.0
+        }
+      ]
+    }
   }
 }

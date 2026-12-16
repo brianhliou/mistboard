@@ -10,8 +10,9 @@ import type { Article, ArticleBlock } from '../types.js';
 import drawsJson from './jungle-draws.json' with { type: 'json' };
 
 // Every number in the prose is recomputed in jungle-draw.test.ts from
-// jungle-draws.json (KataGo's public record, read 2026-12-11) and from the 200
-// published KataGo v Misty games (public/jungle-games/).
+// jungle-draws.json: KataGo's public record (read 2026-12-11), the December
+// rerun against Misty (katago-jungle.ts quotes it) and KataGo's own read of two
+// of the games.
 export type JungleDrawsGame = {
   id: string;
   date: string;
@@ -28,13 +29,41 @@ export const JUNGLE_DRAWS = drawsJson as {
   winningByOwnEvaluation: { winChance: Record<string, number> };
   /** Misty with its draw avoidance on (contempt 80), 5M nodes a move. */
   mistySelfPlay: { date: string; games: number; draws: number };
+  /** KataGo v Misty again on 2026-12-16, with the repetition guard and the
+   *  no-capture count fixed; games lost to the operator are absent. */
+  guardedMatch: {
+    source: string;
+    date: string;
+    visits: number;
+    mistyNodes: number;
+    maxPlies: number;
+    planned: number;
+    games: {
+      game: number;
+      katago: 'red' | 'black';
+      result: 'win' | 'loss' | 'draw';
+      end: string;
+      plies: number;
+      guardFired: number;
+      moves?: string;
+      /** KataGo's score for itself (a draw counted half), from the diagnosis
+       *  behind the follow-up fix; draws only. */
+      score?: number;
+      drawRate?: number;
+    }[];
+  };
+  /** KataGo's score (a draw counted half) and outright win chance, read again
+   *  locally after the fix, at plies of games the articles show. */
+  katagoReads: {
+    source: string;
+    games: Record<string, { ply: number; visits: number; score: number; winChance: number }[]>;
+  };
 };
 
 export const NO_CAPTURE_GAME = 'jgl_6fcae124-af84-4fc8-84fd-246951b2041c';
 export const CHASE_GAME = 'jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff';
 export const WAITING_GAME = 'jgl_6618c20d-d11d-44c0-bfa8-1f7017e27146';
 
-const MISTY_MATCH = '/study/0t8xpyv6';
 // Opens the play dialog over the page with Jungle and KataGo picked.
 export const PLAY_KATAGO = '/?play=computer&gameSpecId=jungle&engineId=katago-jungle';
 
@@ -51,7 +80,7 @@ export const DRAW_STUDY = {
   chase: 'HhuTi2zZ',
 };
 
-function gameEmbed(
+export function drawGameEmbed(
   chapter: 'noCapture' | 'loss' | 'waiting' | 'chase',
   ply: number,
   title: string,
@@ -66,7 +95,7 @@ function gameEmbed(
   };
 }
 
-function gameLink(id: string): string {
+export function drawGameLink(id: string): string {
   return `/jungle/game/${id}`;
 }
 
@@ -111,43 +140,38 @@ export const jungleDrawArticle: Article = {
   cardTitle: 'Is Jungle a draw?',
   seoTitle: 'Is Jungle Chess (Dou Shou Qi) a Draw?',
   summary:
-    'People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.',
+    'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-15',
   updatedAt: '2026-12-16',
-  updateNote: 'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.',
+  updateNote:
+    'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.',
   thumbnail: { kind: 'svg', svg: THUMBNAIL },
   audience: 'Jungle Chess players, and anyone with an opinion on how repetition should be scored.',
   readNext: ['katago-jungle', 'dou-shou-qi-engine'],
   tldr: [
-    'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.',
-    'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.',
-    'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.',
-    'We want players to help pick the rule.',
+    'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock, and nobody has beaten it on the board.',
+    'The easy way to draw it is to wait: step an animal back and forth until the same position comes up a third time.',
+    'Of the 19 draws, 9 came from waiting, 4 from KataGo chasing an animal and 6 from 100 moves each without a capture.',
+    'We want players to help pick the rule for repetition.',
   ],
   intro: [
     {
       kind: 'note',
       label: 'Corrected December 16',
-      text: 'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.',
+      text: 'The first version of this article leaned on KataGo’s 118 draws against Misty. Many of them came from a bug in how we ran KataGo, which we fixed on December 16, so they are gone from this version. [KataGo, a stronger Jungle Chess bot](/blog/katago-jungle) explains the bug.',
     },
     p(
-      `[This game](${gameLink(NO_CAPTURE_GAME)}) was a draw after 100 moves each, without a single capture. Red is KataGo, the strongest [Jungle Chess](/rules/jungle) bot we know of. Blue is a person playing as a guest.`,
-    ),
-    gameEmbed(
-      'noCapture',
-      200,
-      'KataGo v a guest, drawn after 100 moves each',
-      'The final position, with all 16 animals on the board. Step back to see the game.',
+      'KataGo is the strongest [Jungle Chess](/rules/jungle) bot we know of. People have played it 121 times on Mistboard, and it has lost once, on time.',
     ),
     p(
-      'We suspect Jungle is a draw when both sides play well. If it is, the rules for draws decide a lot of games, and we want players to help choose them.',
+      'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.',
     ),
   ],
   sections: [
     {
-      heading: 'People have drawn KataGo 19 times in 121 games',
+      heading: 'KataGo’s only loss was on time',
       blocks: [
         p(
           'As of December 11, 2026, KataGo’s [public record](/bot/katago) at Jungle is 101 wins, 19 draws and 1 loss. Of the wins, 58 came on the clock, 30 by resignation and 13 by reaching the den.',
@@ -155,62 +179,47 @@ export const jungleDrawArticle: Article = {
         p(
           'The loss came on the clock too, in a bullet game on November 12: one minute each, plus a second a move. KataGo was a tiger up when its time ran out. Even its quickest move took about 2.25 seconds, so it lost time on every move.',
         ),
-        gameEmbed(
+        drawGameEmbed(
           'loss',
           63,
           'The bullet game KataGo lost on time',
           'The position when KataGo, playing Blue, ran out of time.',
         ),
         p(
-          'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again. On the board, nobody has beaten it in these 121 games.',
+          'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.',
         ),
+        p('On the board, nobody has beaten it in these 121 games.'),
       ],
     },
     {
-      heading: 'Repeating a position is easy',
+      heading: 'Waiting is still the easy way to draw it',
       blocks: [
         p(
-          'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture. Getting to three is easy in Jungle. A chess pawn can only go forward, but a Jungle animal can almost always step straight back to where it came from.',
+          'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.',
         ),
         p(
-          `The simplest way is to wait. [The shortest draw](${gameLink(WAITING_GAME)}) took six moves each. Both sides stepped a tiger back and forth, and the game was over before the armies met.`,
+          'Getting to three is easy in Jungle. A chess pawn can only go forward, but a Jungle animal can almost always step straight back to where it came from.',
         ),
-        gameEmbed(
+        p(
+          `The simplest way is to wait. [The shortest draw](${drawGameLink(WAITING_GAME)}) took six moves each. Both sides stepped a tiger back and forth, and the game was over before the armies met.`,
+        ),
+        drawGameEmbed(
           'waiting',
           4,
           'A draw in six moves each',
           'Move 3, Red to play. The tigers start stepping back and forth from here.',
         ),
         p(
-          `The other way is to chase. In [this game](${gameLink(CHASE_GAME)}) KataGo’s lion attacks the wolf. The wolf has to step away or be taken, so it moves over one square, and the lion follows. Then they both go back, and it starts again.`,
-        ),
-        gameEmbed(
-          'chase',
-          38,
-          'KataGo’s lion chases a wolf to a draw',
-          'Move 20, Red to play. The arrow is the lion’s first step of the chase; the repetition plays out from here.',
+          'KataGo read this position as level, with no chance of winning outright for either side. So a draw was a fair result. Of the 19 draws against people, 9 came from waiting like this.',
         ),
         p(
-          `We replayed every drawn game to see what was happening when the position repeated. The last column is the [200 games](${MISTY_MATCH}) KataGo played against Misty, our own Jungle bot, before it joined the site. KataGo won 82, lost none and drew 118.`,
-        ),
-        {
-          kind: 'table',
-          wrap: true,
-          headers: ['How the game was drawn', 'People v KataGo', 'KataGo v Misty'],
-          rows: [
-            ['Repetition, nothing under attack', '9', '77'],
-            ['Repetition, one animal chased', '4', '21'],
-            ['Repetition, other attacks', '0', '20'],
-            ['100 moves each, no capture', '6', '0'],
-            ['All draws', '19', '118'],
-          ],
-        },
-        p('In all four chases against people, KataGo was the one chasing.'),
-        p(
-          'Some of these draws are the bot’s fault. KataGo sees only the current board and has no memory of earlier ones, so it can repeat a position while it is winning. By its own estimate, it was winning in 3 of the 13 repetition draws against people.',
+          'Another 4 came from KataGo chasing an animal back and forth. In 3 of those KataGo was winning by its own reading. Those draws came from a bug in how we ran it, which we have fixed. [KataGo, a stronger Jungle Chess bot](/blog/katago-jungle) tells that story.',
         ),
         p(
-          'That should be fixable, but we doubt it would end the draws. Misty does remember, and we tuned it to avoid repeating. In 100 test games against itself, 50 were still drawn.',
+          'The fix only steps in when KataGo is ahead. In a waiting game like this one it is not, so these draws will go on.',
+        ),
+        p(
+          'A bot that remembers earlier positions still draws often. Misty, our other Jungle bot, keeps track of them, and we tuned it to avoid repeating. In 100 test games against itself, 50 were still drawn.',
         ),
       ],
     },
@@ -221,10 +230,16 @@ export const jungleDrawArticle: Article = {
           '**Keep the draw.** The third repetition is a draw, whoever caused it. It is simple, and either side can get out of a game that is going nowhere.',
         ),
         p(
-          '**A longer limit.** A game is also drawn after 100 moves each without a capture, and we could raise that number. We did once, from 50. To test it, we had an earlier Misty play itself 100 times at each limit. At 50 moves, 25 games had a winner. At 100 it was 33, and at 200 it was still 33. A longer limit could change 6 of the 19 draws against people, and none of the 118 against Misty.',
+          '**A longer limit.** A game is also drawn after 100 moves each without a capture, and we could raise that number. We did once, from 50. To test it, we had an earlier Misty play itself 100 times at each limit. At 50 moves, 25 games had a winner. At 100 it was 33, and at 200 it was still 33.',
         ),
         p(
-          '**The chaser has to change moves.** [Banqi on Mistboard](/blog/banqi-perpetual-chase) already works this way: a chasing move may not bring up the same position a third time. Tournament xiangqi is stricter, and a side that keeps chasing the same unprotected piece loses. In Jungle this would reach 4 of the 19 draws against people and 21 of the 118 against Misty. The waiting games would still be drawn.',
+          `Against people, 6 of the 19 draws ended at the 100-move limit, and a longer one could change those. In [one of them](${drawGameLink(NO_CAPTURE_GAME)}), nobody took anything in 100 moves each, and KataGo read the game as level from move 30 to the end.`,
+        ),
+        p(
+          '**The chaser has to change moves.** [Banqi on Mistboard](/blog/banqi-perpetual-chase) already works this way: a chasing move may not bring up the same position a third time. Tournament xiangqi is stricter, and a side that keeps chasing the same unprotected piece loses.',
+        ),
+        p(
+          'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.',
         ),
         p(
           '**Whoever repeats a third time loses.** This reaches every repetition, waiting included, because somebody has to find a new move. Players could still wait out the 100 moves for a draw, which is how 6 of the 19 draws ended. So it would work best with a longer limit.',
