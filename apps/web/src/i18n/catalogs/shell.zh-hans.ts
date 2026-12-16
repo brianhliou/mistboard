@@ -90,6 +90,12 @@ export const ZH_HANS_SHELL = {
   'home.tvLive': '直播',
   'home.phoneTilesAria': '更多 Mistboard 内容',
   'home.tileAnalysis': '分析',
+  'home.phonePuzzleTitle': '今日题目',
+  'home.phonePuzzleToMove': '轮到{color}走',
+  'home.phonePuzzleSolve': '解题',
+  'home.phonePuzzleSolved': '今日已解',
+  'home.phonePuzzleMore': '更多题目',
+  'home.phoneForumPostBy': '{name}：{text}',
   'home.supportTitle': 'Mistboard 赞助会员',
   'home.supportSubtitle': '成为赞助者',
   'home.storeTitle': '商店',
@@ -233,4 +239,5 @@ export const ZH_HANS_SHELL = {
   'home.setupErrorEngineGame': '无法开始人机对局，请重试。',
   'home.setupErrorRoom': '无法创建房间，请重试。',
   'home.gamesPlayedMonthTitle': '过去 30 天内完成的对局',
+  'nav.displaySoundSettings': '显示与音效设置',
 } satisfies Partial<Record<ShellI18nKey, string>>;

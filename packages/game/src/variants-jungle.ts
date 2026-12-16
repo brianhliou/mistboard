@@ -85,7 +85,9 @@ export type JungleGameEndReason =
   | 'resignation'
   | 'abandonment'
   // Both players agreed a draw (an accepted draw offer).
-  | 'agreement';
+  | 'agreement'
+  // A server-authored tournament limit, not a rules adjudication.
+  | 'tournament-cap';
 
 export type JungleGameStatus =
   | { type: 'playing'; turn: JungleColor }

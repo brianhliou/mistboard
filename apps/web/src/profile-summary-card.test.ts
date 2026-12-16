@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  attachUserCard,
   type BotSummaryProfile,
   buildBotSummaryCard,
   buildUserCard,
+  HIDE_DELAY_MS,
   type UserCardProfile,
 } from './profile-summary-card.js';
+import { setResolvedViewerHandle } from './signed-in-state.js';
 import { profileRatingVariants } from './variants.js';
 
 // A variant guaranteed to be on the profile surface (dark chess leads the list),
@@ -132,6 +135,36 @@ describe('profile summary cards', () => {
     ).toBeNull();
   });
 
+  it('leads with the player avatar, the presence dot on it and the flair inside it', () => {
+    const base = profile().user;
+    const card = buildUserCard(profile({ user: { ...base, flair: 'zodiac-ox' } }), {
+      online: true,
+    });
+    const avatar = card.querySelector<HTMLElement>('.profile-summary-card-header > .player-avatar');
+    expect(avatar?.dataset.avatarKind).toBe('zodiac');
+    expect(avatar?.style.getPropertyValue('--player-avatar-size')).toBe('40px');
+    expect(avatar?.querySelector('.profile-summary-card-dot')).not.toBeNull();
+    // Not repeated beside the name.
+    expect(card.querySelectorAll('.flair')).toHaveLength(1);
+  });
+
+  it("carries no link to the flair picker, on your own card or anyone else's", () => {
+    const base = profile().user;
+    const cards = [
+      buildUserCard(profile({ isViewer: true, relation: null }), {}, 'en'),
+      buildUserCard(profile()),
+      buildUserCard(
+        profile({ isViewer: true, relation: null, user: { ...base, flair: 'zodiac-ox' } }),
+      ),
+    ];
+    // Your own card with no flair shows your initial in the disc, and nothing else.
+    expect(cards[0]?.querySelector<HTMLElement>('.player-avatar')?.textContent).toBe('C');
+    for (const card of cards) {
+      expect(card.querySelector('a[href*="#flair"]')).toBeNull();
+      expect(card.textContent).not.toContain('Pick your flair');
+    }
+  });
+
   it('shows the game count in the footer', () => {
     const card = buildUserCard(profile());
     expect(card.querySelector('.profile-summary-card-footer')?.textContent).toContain('587');
@@ -199,5 +232,219 @@ describe('profile summary cards', () => {
     const version = card.querySelector<HTMLElement>('.profile-summary-card-version');
     expect(version?.textContent).toBe('Version 6a59ee2f');
     expect(version?.title).toContain('cc0-790609318c02');
+  });
+});
+
+describe('the hover card', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    // The popover is one node for the page, so it stays; the anchors go.
+    for (const node of [...document.body.children]) {
+      if (!node.classList.contains('profile-summary-card-popover')) node.remove();
+    }
+  });
+
+  // Each test hovers its own handle: the card and its caches are per page.
+  function stubProfile(handle: string): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          profile: profile({
+            user: {
+              handle,
+              displayName: handle,
+              accountRole: 'player',
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+          }),
+        }),
+      ),
+    );
+  }
+
+  async function hoverOpen(handle: string): Promise<{ anchor: HTMLElement; card: HTMLElement }> {
+    const anchor = document.createElement('a');
+    document.body.append(anchor);
+    attachUserCard(anchor, handle);
+    anchor.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(220);
+    const card = document.querySelector<HTMLElement>('.profile-summary-card-popover');
+    if (!card || card.hidden) throw new Error('the card did not open');
+    return { anchor, card };
+  }
+
+  it('stays up for 300ms after the pointer leaves the name', async () => {
+    vi.useFakeTimers();
+    stubProfile('hover-delay');
+    const { anchor, card } = await hoverOpen('hover-delay');
+
+    anchor.dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.advanceTimersByTimeAsync(HIDE_DELAY_MS - 1);
+    expect(card.hidden).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(card.hidden).toBe(true);
+    expect(HIDE_DELAY_MS).toBe(300);
+  });
+
+  it('stays up when the pointer reaches the card inside the delay', async () => {
+    vi.useFakeTimers();
+    stubProfile('hover-cross');
+    const { anchor, card } = await hoverOpen('hover-cross');
+
+    anchor.dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.advanceTimersByTimeAsync(250);
+    card.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(card.hidden).toBe(false);
+  });
+});
+
+describe("the hover card's rivalry line (#1428)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    setResolvedViewerHandle(undefined);
+    for (const node of [...document.body.children]) {
+      if (!node.classList.contains('profile-summary-card-popover')) node.remove();
+    }
+  });
+
+  function rivalry(handle: string, score: { a: number; b: number; draws: number }) {
+    return {
+      players: [
+        { handle: 'ana', displayName: 'Ana', title: null, flair: null },
+        { handle, displayName: 'Bo', title: null, flair: null },
+      ],
+      viewerSide: 'a',
+      score: { ...score, total: score.a + score.b + score.draws },
+      firstGameAt: null,
+      lastGameAt: null,
+    };
+  }
+
+  // The profile read answers at once; the score read answers when `score`
+  // resolves, so a test can land it before or after the card draws.
+  function stubReads(handle: string, score: Promise<unknown>) {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/vs/')) return Response.json({ rivalry: await score });
+      return Response.json({
+        profile: profile({
+          user: { handle, displayName: 'Bo', accountRole: 'player', createdAt: '2026-01-01' },
+        }),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return {
+      scoreReads: () => fetchMock.mock.calls.filter(([url]) => url.includes('/vs/')).length,
+      fetchMock,
+    };
+  }
+
+  async function hover(handle: string): Promise<{ anchor: HTMLElement; card: HTMLElement }> {
+    const anchor = document.createElement('a');
+    document.body.append(anchor);
+    attachUserCard(anchor, handle);
+    anchor.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(220);
+    const card = document.querySelector<HTMLElement>('.profile-summary-card-popover');
+    if (!card || card.hidden) throw new Error('the card did not open');
+    return { anchor, card };
+  }
+
+  async function leave(anchor: HTMLElement, card: HTMLElement): Promise<void> {
+    anchor.dispatchEvent(new MouseEvent('mouseleave'));
+    card.dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.advanceTimersByTimeAsync(HIDE_DELAY_MS);
+  }
+
+  it('draws the line between the actions and the footer, linking to the page', () => {
+    const card = buildUserCard(profile(), {}, 'en', {
+      text: 'You lead Bo 13 : 9',
+      href: '/@/ana/vs/bo',
+    });
+    const parts = [...card.children].map((child) => child.className);
+    expect(parts.slice(-3)).toEqual([
+      'profile-summary-card-actions',
+      'profile-summary-card-rivalry',
+      'profile-summary-card-footer',
+    ]);
+    const link = card.querySelector<HTMLAnchorElement>('.profile-summary-card-rivalry a');
+    expect(link?.textContent).toBe('You lead Bo 13 : 9');
+    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo');
+  });
+
+  it('shows a signed-in viewer their record and reads it once per player', async () => {
+    vi.useFakeTimers();
+    setResolvedViewerHandle('ana');
+    const { scoreReads, fetchMock } = stubReads(
+      'bo-once',
+      Promise.resolve(rivalry('bo-once', { a: 13, b: 9, draws: 0 })),
+    );
+    const first = await hover('bo-once');
+    const link = first.card.querySelector<HTMLAnchorElement>('.profile-summary-card-rivalry a');
+    expect(link?.textContent).toBe('You lead Bo 13 : 9');
+    expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo-once');
+    expect(fetchMock.mock.calls.find(([url]) => url.includes('/vs/'))?.[0]).toBe(
+      '/api/users/ana/vs/bo-once?view=score',
+    );
+
+    await leave(first.anchor, first.card);
+    const again = await hover('bo-once');
+    expect(again.card.querySelector('.profile-summary-card-rivalry')?.textContent).toBe(
+      'You lead Bo 13 : 9',
+    );
+    expect(scoreReads()).toBe(1);
+    await leave(again.anchor, again.card);
+  });
+
+  it('adds a late line under the actions, leaving them where they were', async () => {
+    vi.useFakeTimers();
+    setResolvedViewerHandle('ana');
+    let land: (value: unknown) => void = () => {};
+    stubReads('bo-late', new Promise((resolve) => (land = resolve)));
+    const { anchor, card } = await hover('bo-late');
+    const actions = card.querySelector('.profile-summary-card-actions');
+    expect(actions).not.toBeNull();
+    expect(card.querySelector('.profile-summary-card-rivalry')).toBeNull();
+
+    land(rivalry('bo-late', { a: 2, b: 5, draws: 1 }));
+    await vi.advanceTimersByTimeAsync(0);
+    const line = card.querySelector('.profile-summary-card-rivalry');
+    expect(line?.textContent).toBe('You trail Bo 2 : 5');
+    expect(line?.previousElementSibling).toBe(actions);
+    expect(card.hidden).toBe(false);
+    await leave(anchor, card);
+  });
+
+  it('shows no line with no games between them', async () => {
+    vi.useFakeTimers();
+    setResolvedViewerHandle('ana');
+    stubReads('bo-none', Promise.resolve(rivalry('bo-none', { a: 0, b: 0, draws: 0 })));
+    const { anchor, card } = await hover('bo-none');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(card.querySelector('.profile-summary-card-rivalry')).toBeNull();
+    await leave(anchor, card);
+  });
+
+  it('reads no score signed out or on your own card', async () => {
+    vi.useFakeTimers();
+    const signedOut = stubReads(
+      'bo-out',
+      Promise.resolve(rivalry('bo-out', { a: 1, b: 0, draws: 0 })),
+    );
+    setResolvedViewerHandle(null);
+    const first = await hover('bo-out');
+    expect(first.card.querySelector('.profile-summary-card-rivalry')).toBeNull();
+    expect(signedOut.scoreReads()).toBe(0);
+    await leave(first.anchor, first.card);
+
+    const own = stubReads('ana', Promise.resolve(rivalry('ana', { a: 1, b: 0, draws: 0 })));
+    setResolvedViewerHandle('Ana');
+    const self = await hover('ana');
+    expect(self.card.querySelector('.profile-summary-card-rivalry')).toBeNull();
+    expect(own.scoreReads()).toBe(0);
+    await leave(self.anchor, self.card);
   });
 });

@@ -1,10 +1,22 @@
 import './spectator-chat.css';
+import type { FlairKey } from '../flair.js';
 import { t } from '../i18n/catalog.js';
+import type { PlayerTitle } from '../player-titles.js';
+import { decorateNameEl, nameDecorationTarget } from '../profile-link.js';
 import { isSignedIn, signedInResolvedEvent } from '../signed-in-state.js';
 import { CHAT_PRESETS, chatPresetLabel, displayChatText } from './chat-presets.js';
 import { attachChatResize } from './chat-resize.js';
 
-type ChatLine = { id: string; handle: string | null; text: string; createdAt: string };
+type ChatLine = {
+  id: string;
+  handle: string | null;
+  // The author's title and flair (#1238), sent only for an open, non-private
+  // account; the badge goes before the handle and the flair after it.
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
+  text: string;
+  createdAt: string;
+};
 type ChatState = {
   lines: ChatLine[];
   canPost: boolean;
@@ -508,6 +520,7 @@ function appendLines(
     who.className = 'review-spectator-chat__handle';
     who.href = line.handle ? `/@/${encodeURIComponent(line.handle)}` : '#';
     who.textContent = line.handle ?? 'deleted';
+    decorateNameEl(who, who.textContent, nameDecorationTarget(line));
     const text = document.createElement('span');
     text.className = 'review-spectator-chat__text';
     appendChatText(text, displayChatText(line.text));

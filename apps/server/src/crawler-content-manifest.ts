@@ -131,6 +131,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/following',
   },
   {
+    routeId: '/friends',
+    path: '/friends',
+  },
+  {
     routeId: '/notifications',
     path: '/notifications',
   },
@@ -322,7 +326,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     path: '/zh-hans/creators',
     minChars: 373,
     phrase:
-      'Mistboard 将对弈和研究与赛事直播、原创游戏和引擎挑战赛连接起来。我们跨越语言，在线上和线下与棋手、教师、创作者及主办方合作。网站免费、开源、无广告。',
+      '与 Mistboard 合作：我们把象棋对弈和研究与赛事直播、原创游戏和引擎挑战赛连接起来，跨越语言，在线上和线下与棋手、教师、创作者及赛事主办方合作。网站免费、开源、无广告。页面说明合作方式和联系渠道。',
     phraseKey: 'creators.intro',
     locale: 'zh-hans',
     h1: true,
@@ -429,7 +433,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     path: '/zh-hant/creators',
     minChars: 375,
     phrase:
-      'Mistboard 將對弈和研究與賽事直播、原創遊戲和引擎挑戰賽連結起來。我們跨越語言，在線上和線下與棋手、教師、創作者及主辦方合作。網站免費、開源、無廣告。',
+      '與 Mistboard 合作：我們把象棋對弈和研究與賽事轉播、原創遊戲和引擎挑戰賽連結起來，跨越語言，在線上和線下與棋手、教師、創作者及賽事主辦單位合作。網站免費、開源、無廣告。頁面說明合作方式和聯絡管道。',
     phraseKey: 'creators.intro',
     locale: 'zh-hant',
     h1: true,
@@ -554,7 +558,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 572,
+    baselineChars: 561,
   },
   {
     routeId: '/zh-hant/rules',
@@ -567,7 +571,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 580,
+    baselineChars: 559,
   },
   {
     routeId: '/watch',
@@ -1406,6 +1410,8 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     source: 'prerender',
     baselineChars: 8328,
   },
+  // Noindex and out of the sitemap since 2026-12-15 (isNoindexRoute). The
+  // contract stays: the body still serves share previews and a no-JS reader.
   {
     routeId: '/puzzles/*',
     path: '/puzzles/crawler-puzzle',

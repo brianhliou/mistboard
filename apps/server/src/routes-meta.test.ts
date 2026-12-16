@@ -342,6 +342,7 @@ type OnlinePlayers = {
   players: Array<{
     handle: string;
     displayName: string;
+    flair: string | null;
     rating: { variant: string; eloRating: number; provisional: boolean } | null;
     playing: boolean;
     champions: Array<{ variant: string; timeClass: string }>;
@@ -382,6 +383,8 @@ test('players/online lists recently seen users sorted by handle', async () => {
   assert.equal(result.players[0]!.rating, null);
   // Nor a champion lookup: the crown field is present and empty, never missing.
   assert.deepEqual(result.players[0]!.champions, []);
+  // Nor a flair lookup (the inbox's avatar, #1429): present and null.
+  assert.equal(result.players[0]!.flair, null);
 });
 
 test('players/online drops users past the presence TTL', async () => {

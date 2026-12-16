@@ -110,7 +110,7 @@ export const MOVED_POSTS_ZH_HANS: Readonly<Record<string, string>> = {
   // chess960-starting-positions: carried over from the brianhliou.com zh-hans and zh-hant posts (2026-10-15), word for word; links repointed like the English. Strings whose two zh versions were translated separately (ASCII differs) are left out, so the parity check below holds.
   'Chess960 Starting Positions Ranked By Stockfish': 'Stockfish 对国际象棋960全部开局局面的排名',
   'Stockfish 18 rankings for all 960 Chess960/Fischer Random starting positions. Most balanced: SP-418 and SP-563; standard chess is near median.':
-    'Stockfish 18 对全部960个国际象棋960（菲舍尔任意制）开局局面的排名。最均衡的是 SP-418 与 SP-563；标准国际象棋接近中位数。',
+    'Stockfish 18 对国际象棋960（菲舍尔任意制）全部 960 个开局局面的排名，从最均衡排到最不均衡。最均衡的是 SP-418 与 SP-563，标准国际象棋的初始局面接近中位数。全部 960 个局面的名次都列在文中。',
   'I evaluated all 960 Chess960 starting positions with Stockfish 18 at depth 36. Every one favors White.':
     '我用 Stockfish 18 在搜索深度 36 下评估了全部 960 个国际象棋960开局局面。每一个都对白方有利。',
   'The most balanced are SP-418 and SP-563, at +0.07. The most lopsided is SP-783 (QRKNRNBB) at +1.08, the only one over a pawn.':
@@ -492,7 +492,7 @@ export const MOVED_POSTS_ZH_HANS: Readonly<Record<string, string>> = {
     '改写为一个缺陷故事，并更正了生产环境实际运行的代码路径。',
   // most-played-move: restored 2026-10-24, not native-reviewed; the rest of the 10-15 carry-over above: 19 strings reused from the brianhliou.com zh-hans and zh-hant posts (where their two versions differed in ASCII, harmonised to the current English), 13 machine-drafted for text the move changed or added.
   'In 144 of 4,121 common opening positions, the move club players choose most often loses winning chances against the engine at twenty million nodes. Ten of them, with what the masters played in each era, and a study holding all 144.':
-    '在4,121个常见开局局面中，有144个局面里俱乐部棋手最常选择的一手，在两千万节点的引擎面前会丢掉获胜机会。本文挑出十个，附上各个年代大师的下法，并把全部144个局面收进一份研究。',
+    '在 4,121 个常见开局局面中，有 144 个局面里俱乐部棋手最常走的一手，在两千万节点的引擎面前会丢掉获胜机会。本文挑出十个，附上各个年代大师的下法，并把全部 144 个局面收进一份可以在线浏览的研究。',
   'In 144 of 4,121 common opening positions, the move 1600 to 2200 Lichess players choose most often loses winning chances against Stockfish at twenty million nodes. One in 29.':
     '在4,121个常见开局局面中，有144个局面里1600到2200分Lichess棋手最常选择的一手，在两千万节点的Stockfish面前会丢掉获胜机会。29个里有1个。',
   'Positions from the Lichess opening explorer at 1600 to 2200, blitz, rapid and classical: every position to 14 plies with at least 500,000 games.':
@@ -579,7 +579,7 @@ export const MOVED_POSTS_ZH_HANS: Readonly<Record<string, string>> = {
   // lichess-analysis-accuracy: restored 2026-10-24, not native-reviewed; 50 strings reused from the brianhliou.com zh-hans and zh-hant posts where they still say what the moved English says, 15 machine-drafted for text the move changed or added.
   'Lichess Analysis: What a Million Nodes a Move Buys': 'Lichess 分析：每着一百万节点换来了什么',
   'Lichess analyses each move at a million nodes, about a second of one core. I re-ran 300 games at twenty times that to see what the budget trades away: the blunders hold, the inaccuracies move.':
-    'Lichess 对每着分析一百万节点，大约是单核一秒。我把 300 局按二十倍的预算重跑了一遍，看看这个预算放弃了什么：严重失误站得住，不精确会变。',
+    'Lichess 分析每着用一百万节点，大约是单核一秒。我把 300 局按二十倍的预算重跑了一遍，看看这个预算放弃了什么：严重失误的判定站得住，不精确的判定会变。本文用数据说明 Lichess 的分析在哪些地方可以信任。',
   'Lichess analyses each position at a million nodes, about a second of one Stockfish core. I re-ran 300 random games at twenty times that budget and compared every label.':
     'Lichess 对每个局面分析一百万节点，大约是一个 Stockfish 核心一秒。我把 300 局随机对局按二十倍的预算重跑了一遍，并逐个比对了标记。',
   'The budget holds where it matters most: blunders keep their label 84% of the time, and the totals in the game summary barely move.':
@@ -795,7 +795,7 @@ export const MOVED_POSTS_ZH_HANS: Readonly<Record<string, string>> = {
   'Teaching our Jungle Chess engine the den race bought nothing':
     '教斗兽棋引擎冲兽穴竞速，毫无收获',
   'Misty, our Jungle Chess engine, has no idea of a den race. Three ways to teach it one came back null or negative: races decide 4.7% of games at full strength, and a 12 times deeper search sees the loss a median of one ply sooner.':
-    'Misty 是我们的斗兽棋引擎，它完全不懂冲兽穴竞速。三种教它的办法，结果都是无效或负收益：在全力对弈中，竞速只决定 4.7% 的对局，而搜索加深 12 倍，看到败势的时间中位数只提前一着。',
+    '教斗兽棋引擎冲兽穴竞速，毫无收获：我们的斗兽棋引擎 Misty 完全不懂冲兽穴竞速，三种教它的办法结果都是无效或负收益。全力对弈中竞速只决定 4.7% 的对局，搜索加深 12 倍，看到败势的时间中位数也只提前一着。',
   'Misty, Mistboard’s Jungle Chess engine, has no idea of a den race, so we tried three ways to teach it one. All three came back null or negative.':
     'Misty 是 Mistboard 的斗兽棋引擎，它完全不懂冲兽穴竞速，于是我们试了三种办法教它。三种结果都是无效或负收益。',
   'Den races decide only 4.7% of games at full strength (a weak-search test said 22%), and searching 12 times deeper sees the loss a median of one ply sooner.':
@@ -1023,7 +1023,7 @@ export const MOVED_POSTS_ZH_HANT: Readonly<Record<string, string>> = {
   // chess960-starting-positions: carried over from the brianhliou.com zh-hans and zh-hant posts (2026-10-15), word for word; links repointed like the English. Strings whose two zh versions were translated separately (ASCII differs) are left out, so the parity check below holds.
   'Chess960 Starting Positions Ranked By Stockfish': 'Stockfish 評出的西洋棋960開局局面排名',
   'Stockfish 18 rankings for all 960 Chess960/Fischer Random starting positions. Most balanced: SP-418 and SP-563; standard chess is near median.':
-    'Stockfish 18 對全部 960 個西洋棋960（費舍爾任意制）開局局面的排名。最均衡的是 SP-418 與 SP-563；標準西洋棋接近中位數。',
+    'Stockfish 18 對西洋棋960（費雪任意制）全部 960 個開局局面的排名，從最均衡排到最不均衡。最均衡的是 SP-418 與 SP-563，標準西洋棋的初始局面接近中位數。全部 960 個局面的名次都列在文中。',
   'I evaluated all 960 Chess960 starting positions with Stockfish 18 at depth 36. Every one favors White.':
     '我用 Stockfish 18 以深度 36 評估了全部 960 個西洋棋960開局局面。每一個都對白方有利。',
   'The most balanced are SP-418 and SP-563, at +0.07. The most lopsided is SP-783 (QRKNRNBB) at +1.08, the only one over a pawn.':
@@ -1405,7 +1405,7 @@ export const MOVED_POSTS_ZH_HANT: Readonly<Record<string, string>> = {
     '改寫為一則關於程式錯誤的故事，並更正了正式環境實際執行的程式碼路徑。',
   // most-played-move: restored 2026-10-24, not native-reviewed; the rest of the 10-15 carry-over above: 19 strings reused from the brianhliou.com zh-hans and zh-hant posts (where their two versions differed in ASCII, harmonised to the current English), 13 machine-drafted for text the move changed or added.
   'In 144 of 4,121 common opening positions, the move club players choose most often loses winning chances against the engine at twenty million nodes. Ten of them, with what the masters played in each era, and a study holding all 144.':
-    '在 4,121 個常見開局局面中，有 144 個局面裡俱樂部棋手最常選的著法，在兩千萬節點的引擎面前會失去取勝機會。本文挑出十個，附上各年代大師的選擇，並以一份研究收錄全部 144 個。',
+    '在 4,121 個常見開局局面中，有 144 個局面裡俱樂部棋手最常選的著法，在兩千萬節點的引擎面前會失去取勝機會。本文挑出十個，附上各年代大師的選擇，並把全部 144 個局面收進一份可以線上瀏覽的研究。',
   'In 144 of 4,121 common opening positions, the move 1600 to 2200 Lichess players choose most often loses winning chances against Stockfish at twenty million nodes. One in 29.':
     '在 4,121 個常見開局局面中，有 144 個局面裡 1600 到 2200 分的 Lichess 棋手最常選的著法，在兩千萬節點的 Stockfish 面前會失去取勝機會。比例是 29 個裡有 1 個。',
   'Positions from the Lichess opening explorer at 1600 to 2200, blitz, rapid and classical: every position to 14 plies with at least 500,000 games.':
@@ -1492,7 +1492,7 @@ export const MOVED_POSTS_ZH_HANT: Readonly<Record<string, string>> = {
   // lichess-analysis-accuracy: restored 2026-10-24, not native-reviewed; 50 strings reused from the brianhliou.com zh-hans and zh-hant posts where they still say what the moved English says, 15 machine-drafted for text the move changed or added.
   'Lichess Analysis: What a Million Nodes a Move Buys': 'Lichess 分析：每著一百萬節點換來了什麼',
   'Lichess analyses each move at a million nodes, about a second of one core. I re-ran 300 games at twenty times that to see what the budget trades away: the blunders hold, the inaccuracies move.':
-    'Lichess 對每著分析一百萬節點，大約是單核一秒。我把 300 局以二十倍的預算重跑了一遍，看看這個預算放棄了什麼：嚴重失誤站得住，不精確會變。',
+    'Lichess 分析每著用一百萬節點，大約是單核一秒。我把 300 局以二十倍的預算重跑了一遍，看看這個預算放棄了什麼：嚴重失誤的判定站得住，不精確的判定會變。本文用數據說明 Lichess 的分析在哪些地方可以信任。',
   'Lichess analyses each position at a million nodes, about a second of one Stockfish core. I re-ran 300 random games at twenty times that budget and compared every label.':
     'Lichess 對每個局面分析一百萬節點，大約是一個 Stockfish 核心一秒。我以二十倍的預算重新分析了 300 局隨機對局，並比對每一個標記。',
   'The budget holds where it matters most: blunders keep their label 84% of the time, and the totals in the game summary barely move.':
@@ -1708,7 +1708,7 @@ export const MOVED_POSTS_ZH_HANT: Readonly<Record<string, string>> = {
   'Teaching our Jungle Chess engine the den race bought nothing':
     '教鬥獸棋引擎衝獸穴競速，毫無收穫',
   'Misty, our Jungle Chess engine, has no idea of a den race. Three ways to teach it one came back null or negative: races decide 4.7% of games at full strength, and a 12 times deeper search sees the loss a median of one ply sooner.':
-    'Misty 是我們的鬥獸棋引擎，它完全沒有衝獸穴競速的概念。三種教它的方式，結果都是無效或負向：在全力對弈中，競速只決定 4.7% 的對局，而搜尋深度提高 12 倍，看出敗勢的時間中位數只提早一著。',
+    '教鬥獸棋引擎衝獸穴競速，毫無收穫：我們的鬥獸棋引擎 Misty 完全沒有衝獸穴競速的概念，三種教它的方式結果都是無效或負向。全力對弈中競速只決定 4.7% 的對局，搜尋加深 12 倍，看出敗勢的時間中位數也只提早一著。',
   'Misty, Mistboard’s Jungle Chess engine, has no idea of a den race, so we tried three ways to teach it one. All three came back null or negative.':
     'Misty 是 Mistboard 的鬥獸棋引擎，它完全沒有衝獸穴競速的概念，於是我們試了三種方式教它。三種結果都是無效或負向。',
   'Den races decide only 4.7% of games at full strength (a weak-search test said 22%), and searching 12 times deeper sees the loss a median of one ply sooner.':

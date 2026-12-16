@@ -49,11 +49,14 @@
 }
 
 .profile-summary-card-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 0.6rem;
+  height: 0.6rem;
   border-radius: 50%;
   background: #6aa84f;
-  flex: 0 0 auto;
+  box-shadow: 0 0 0 2px var(--site-panel);
 }
 
 .profile-summary-card-name {
@@ -313,4 +316,23 @@
 .profile-summary-card-rating-label {
   color: var(--site-muted, var(--site-text));
   font-size: 0.78rem;
+}
+
+.profile-summary-card-rivalry {
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+  border-top: 1px solid var(--site-border-soft, var(--site-border));
+  font-size: 0.82rem;
+}
+
+.profile-summary-card-rivalry-link {
+  color: var(--site-link);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.profile-summary-card-rivalry-link:hover,
+.profile-summary-card-rivalry-link:focus-visible {
+  text-decoration: underline;
 }

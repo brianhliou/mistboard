@@ -1572,10 +1572,11 @@ describe('account page auth flow', () => {
     expect(requests.map((request) => request.flair)).toEqual(['piece-red-cannon', null]);
   });
 
-  it('shows every flair at once in labelled groups that stay one radio choice', async () => {
-    window.history.replaceState(null, '', '/account/settings');
-    const user = { ...testUser('misty'), flair: 'piece-lacquer-red-chariot' };
-    const requests: { flair?: unknown }[] = [];
+  async function mountFlairPicker(
+    flair: string | null,
+    requests: { flair?: unknown }[] = [],
+  ): Promise<void> {
+    const user = { ...testUser('misty'), flair };
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1589,42 +1590,271 @@ describe('account page auth flow', () => {
         throw new Error(`unexpected fetch: ${url}`);
       }),
     );
-
     const { mountAccountSettings } = await import('./account.js');
     await mountAccountSettings(document.querySelector<HTMLElement>('#app') as HTMLElement);
     await flushDom();
+  }
 
-    const labels = Array.from(
-      document.querySelectorAll('.account-flair-field .account-flair-set-label'),
-    ).map((label) => label.textContent);
-    expect(labels.slice(0, 3)).toEqual([
-      'Variants',
-      'Xiangqi: International',
-      'Xiangqi: Traditional',
-    ]);
-    expect(labels.slice(-2)).toEqual(['Jungle Chess', 'Chess']);
-    const lacquer = document.querySelector('[data-flair-group="xiangqi-lacquer"]');
-    expect(lacquer?.getAttribute('aria-labelledby')).toBe('account-flair-group-xiangqi-lacquer');
-    expect(lacquer?.querySelectorAll('input[name="flair"]')).toHaveLength(14);
+  const flairTab = (id: string) =>
+    document.querySelector<HTMLButtonElement>(`.account-flair-tab[data-flair-tab="${id}"]`);
+  const flairPanel = (id: string) =>
+    document.querySelector<HTMLElement>(`.account-flair-panel[data-flair-panel="${id}"]`);
+  const flairSet = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-flair-group="${id}"]`);
+  const selectedFlairTab = () =>
+    document.querySelector<HTMLElement>('.account-flair-tab[aria-selected="true"]')?.dataset
+      .flairTab;
+  const visibleFlairPanels = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('.account-flair-panel'))
+      .filter((panel) => !panel.hidden)
+      .map((panel) => panel.dataset.flairPanel);
+
+  it('puts the families behind Zodiac, Variants and Pieces tabs, one panel at a time', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    await mountFlairPicker('piece-lacquer-red-chariot');
+
+    const tablist = document.querySelector('.account-flair-field [role="tablist"]');
+    const tabs = Array.from(tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Zodiac', 'Variants', 'Pieces']);
+    for (const tab of tabs) {
+      expect(tab.type).toBe('button');
+      const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '');
+      expect(panel?.getAttribute('role')).toBe('tabpanel');
+      expect(panel?.getAttribute('aria-labelledby')).toBe(tab.id);
+    }
+    // "No flair" stays ahead of the tabs, outside every panel.
+    const none = document.querySelector<HTMLInputElement>('input[name="flair"][value=""]');
+    expect(none?.closest('.account-flair-panel')).toBeNull();
+    expect(
+      none && tablist && none.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Opens on the tab and set holding the current flair.
+    expect(selectedFlairTab()).toBe('pieces');
+    expect(flairTab('pieces')?.tabIndex).toBe(0);
+    expect(flairTab('zodiac')?.tabIndex).toBe(-1);
+    expect(visibleFlairPanels()).toEqual(['pieces']);
+    const select = document.querySelector<HTMLSelectElement>('.account-flair-set-select');
+    expect(select?.value).toBe('xiangqi-lacquer');
+    const setNames = Array.from(select?.options ?? []).map((option) => option.textContent);
+    expect(setNames.slice(0, 2)).toEqual(['Xiangqi: International', 'Xiangqi: Traditional']);
+    expect(setNames.slice(-2)).toEqual(['Jungle Chess', 'Chess']);
+    expect(flairSet('xiangqi-lacquer')?.hidden).toBe(false);
+    expect(flairSet('xiangqi-international')?.hidden).toBe(true);
     expect(
       document.querySelector<HTMLInputElement>(
         'input[name="flair"][value="piece-lacquer-red-chariot"]',
       )?.checked,
     ).toBe(true);
 
-    const knight = document.querySelector<HTMLInputElement>(
-      'input[name="flair"][value="chess-white-knight"]',
+    const lacquer = flairSet('xiangqi-lacquer');
+    expect(lacquer?.getAttribute('aria-label')).toBe('Xiangqi: Lacquer');
+    expect(lacquer?.querySelectorAll('input[name="flair"]')).toHaveLength(14);
+    // 7 cells fit a phone; the 8-wide Jungle rows fold in half there.
+    expect(lacquer?.style.getPropertyValue('--flair-per-row-narrow')).toBe('');
+    const jungle = flairSet('jungle');
+    expect(jungle?.style.getPropertyValue('--flair-per-row')).toBe('8');
+    expect(jungle?.style.getPropertyValue('--flair-per-row-narrow')).toBe('4');
+
+    // The set selector shows one set's pieces at a time.
+    if (!select) throw new Error('missing set selector');
+    select.value = 'chess';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(flairSet('chess')?.hidden).toBe(false);
+    expect(flairSet('xiangqi-lacquer')?.hidden).toBe(true);
+    const visibleSets = Array.from(
+      flairPanel('pieces')?.querySelectorAll<HTMLElement>('[data-flair-group]') ?? [],
+    ).filter((grid) => !grid.hidden);
+    expect(visibleSets.map((grid) => grid.dataset.flairGroup)).toEqual(['chess']);
+
+    // A tab click shows its panel and hides the rest.
+    flairTab('variants')?.click();
+    expect(selectedFlairTab()).toBe('variants');
+    expect(visibleFlairPanels()).toEqual(['variants']);
+  });
+
+  it.each([
+    [null, 'zodiac', 'xiangqi-international'],
+    ['zodiac-dragon', 'zodiac', 'xiangqi-international'],
+    ['variant-ffq-banqi', 'variants', 'xiangqi-international'],
+    ['jungle-red-elephant', 'pieces', 'jungle'],
+    ['chess-white-knight', 'pieces', 'chess'],
+  ])('with flair %s, opens on the %s tab (piece set %s)', async (flair, tab, set) => {
+    window.history.replaceState(null, '', '/account/settings');
+    await mountFlairPicker(flair);
+    expect(selectedFlairTab()).toBe(tab);
+    expect(visibleFlairPanels()).toEqual([tab]);
+    expect(document.querySelector<HTMLSelectElement>('.account-flair-set-select')?.value).toBe(set);
+    if (flair) {
+      expect(
+        document.querySelector<HTMLInputElement>(`input[name="flair"][value="${flair}"]`)?.checked,
+      ).toBe(true);
+    }
+  });
+
+  it('offers the launched variants in shelf order and no retired one (#1334)', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    await mountFlairPicker(null);
+    const offered = Array.from(
+      flairPanel('variants')?.querySelectorAll<HTMLInputElement>('input[name="flair"]') ?? [],
+    ).map((input) => input.value);
+    const { flairPickerGroups, flairOfferedInPicker } = await import('./flair.js');
+    const variantKeys = flairPickerGroups('en')
+      .filter((group) => offered.some((key) => group.keys.includes(key as never)))
+      .flatMap((group) => group.keys);
+    // The offered row is the allowlist's own order (canonicalVariantOrderIndex)
+    // minus what the picker withholds.
+    expect(offered).toEqual(variantKeys.filter((key) => flairOfferedInPicker(key)));
+    for (const key of [
+      'variant-ffq-banqi',
+      'variant-three-kingdoms-banqi',
+      'variant-xiangqi-mahjong',
+    ]) {
+      expect(offered, key).toContain(key);
+    }
+    expect(offered.indexOf('variant-xiangqi')).toBeLessThan(offered.indexOf('variant-ffq-banqi'));
+    for (const key of ['variant-atomic-xiangqi', 'variant-fortress-xiangqi']) {
+      expect(offered, key).not.toContain(key);
+    }
+  });
+
+  it('keeps a stored retired variant flair selected, and submits it unchanged (#1334)', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    const requests: { flair?: unknown }[] = [];
+    await mountFlairPicker('variant-atomic-xiangqi', requests);
+    expect(selectedFlairTab()).toBe('variants');
+    const atomic = document.querySelector<HTMLInputElement>(
+      'input[name="flair"][value="variant-atomic-xiangqi"]',
     );
-    if (!knight) throw new Error('missing chess flair option');
-    knight.checked = true;
+    expect(atomic?.checked).toBe(true);
+    // The other retired variant is still withheld.
+    expect(
+      document.querySelector('input[name="flair"][value="variant-fortress-xiangqi"]'),
+    ).toBeNull();
     document
       .querySelector<HTMLFormElement>('.account-public-profile-form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await flushDom();
+    expect(requests.map((request) => request.flair)).toEqual(['variant-atomic-xiangqi']);
+  });
+
+  it('moves between tabs with the arrow, Home and End keys', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    await mountFlairPicker(null);
+    const press = (target: HTMLElement | null, key: string) =>
+      target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+    press(flairTab('zodiac'), 'ArrowRight');
+    expect(selectedFlairTab()).toBe('variants');
+    expect(document.activeElement).toBe(flairTab('variants'));
+    press(flairTab('variants'), 'ArrowRight');
+    press(flairTab('pieces'), 'ArrowRight');
+    expect(selectedFlairTab()).toBe('zodiac');
+    press(flairTab('zodiac'), 'ArrowLeft');
+    expect(selectedFlairTab()).toBe('pieces');
+    expect(visibleFlairPanels()).toEqual(['pieces']);
+    press(flairTab('pieces'), 'Home');
+    expect(selectedFlairTab()).toBe('zodiac');
+    press(flairTab('zodiac'), 'End');
+    expect(selectedFlairTab()).toBe('pieces');
+    expect(document.activeElement).toBe(flairTab('pieces'));
+  });
+
+  it('keeps hidden panels in the form, so a choice in another tab still submits', async () => {
+    window.history.replaceState(null, '', '/account/settings');
+    const requests: { flair?: unknown }[] = [];
+    await mountFlairPicker('piece-lacquer-red-chariot', requests);
+    const form = document.querySelector<HTMLFormElement>('.account-public-profile-form');
+    if (!form) throw new Error('missing public profile form');
+
+    // Every flair is a radio in the form, whatever is on show.
+    const radios = form.querySelectorAll<HTMLInputElement>('input[type="radio"][name="flair"]');
+    expect(radios.length).toBe(document.querySelectorAll('input[name="flair"]').length);
+    expect(radios.length).toBeGreaterThan(100);
+
+    // Pick in the (hidden) chess set, then move to another tab before saving.
+    const knight = form.querySelector<HTMLInputElement>(
+      'input[name="flair"][value="chess-white-knight"]',
+    );
+    if (!knight) throw new Error('missing chess flair option');
+    expect(knight.closest<HTMLElement>('[data-flair-group]')?.hidden).toBe(true);
+    knight.checked = true;
+    knight.dispatchEvent(new Event('change', { bubbles: true }));
+    flairTab('zodiac')?.click();
+    expect(knight.closest<HTMLElement>('.account-flair-panel')?.hidden).toBe(true);
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushDom();
 
     expect(requests.map((request) => request.flair)).toEqual(['chess-white-knight']);
-    // One radio name across every group, so picking in one grid clears the others.
+    // One radio name across every tab and set, so picking in one clears the others.
     expect(document.querySelectorAll('input[name="flair"]:checked')).toHaveLength(1);
+    // The preview followed the pick into the hidden set (a square chess piece).
+    expect(
+      document.querySelector<HTMLElement>('.account-flair-preview-avatar')?.dataset.avatarKind,
+    ).toBe('flair');
+  });
+
+  it('scrolls to #flair, leads with the zodiac, and previews your avatar', async () => {
+    window.history.replaceState(null, '', '/account/settings#flair');
+    const user = { ...testUser('misty'), flair: 'piece-lacquer-red-chariot' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user });
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+    const scrolled: Element[] = [];
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+
+    const { mountAccountSettings } = await import('./account.js');
+    try {
+      await mountAccountSettings(document.querySelector<HTMLElement>('#app') as HTMLElement);
+      await flushDom();
+    } finally {
+      Element.prototype.scrollIntoView = originalScroll;
+    }
+
+    const field = document.getElementById('flair');
+    expect(field?.classList.contains('account-flair-field')).toBe(true);
+    // A link to #flair lands on the picker; the page draws late, so it scrolls itself.
+    expect(scrolled).toContain(field);
+
+    // The zodiac radios come straight after "No flair", in the traditional order.
+    const values = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="flair"]'),
+    ).map((input) => input.value);
+    expect(values.slice(0, 4)).toEqual(['', 'zodiac-rat', 'zodiac-ox', 'zodiac-tiger']);
+    expect(
+      document.querySelector('input[name="flair"][value="zodiac-dragon"]')?.closest('label')
+        ?.textContent,
+    ).toBe('Dragon');
+
+    const preview = document.querySelector<HTMLElement>('.account-flair-preview-avatar');
+    expect(preview?.style.getPropertyValue('--player-avatar-size')).toBe('64px');
+    expect(preview?.dataset.avatarKind).toBe('piece');
+    expect(document.querySelector('.account-flair-preview-handle')?.textContent).toBe('@misty');
+
+    const dragon = document.querySelector<HTMLInputElement>(
+      'input[name="flair"][value="zodiac-dragon"]',
+    );
+    if (!dragon) throw new Error('missing zodiac option');
+    dragon.checked = true;
+    dragon.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(preview?.dataset.avatarKind).toBe('zodiac');
+    expect(preview?.querySelector('img')?.getAttribute('src')).toBe(
+      '/flair/zodiac/zodiac-dragon.webp?v=1',
+    );
+
+    const none = document.querySelector<HTMLInputElement>('input[name="flair"][value=""]');
+    if (!none) throw new Error('missing no-flair option');
+    none.checked = true;
+    none.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(preview?.dataset.avatarKind).toBe('letter');
   });
 });
 

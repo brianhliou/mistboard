@@ -49,6 +49,7 @@ import {
   select3dSelectedSvg,
 } from './board-select-3d.js';
 import { readDisplayPreferences } from './display-preferences.js';
+import { t } from './i18n/catalog.js';
 import {
   piece3dEnabled,
   xiangqiPiece3dApplies,
@@ -590,6 +591,7 @@ function pieceLayer(
       continue;
     }
     const pieceSvg = renderXiangqiPiece(piece, {
+      ariaLabel: xiangqiPieceAriaLabel(piece),
       x: center.x - PIECE_SIZE / 2,
       y: center.y - PIECE_SIZE / 2,
       size: PIECE_SIZE,
@@ -695,13 +697,22 @@ export const XIANGQI_PIECE_SIZE = PIECE_SIZE;
 // in a sized <div>).
 // `crossed` is the drag origin's river state: without it a promoted soldier
 // reverts to recruit art the moment it is picked up.
+// A piece's screen-reader name in the interface language ("red chariot",
+// "紅車"). The shared renderer's English default stays for server renders.
+export function xiangqiPieceAriaLabel(piece: XiangqiPiece): string {
+  return t('game.pieceLabel', {
+    color: t(`game.pieceColor.${piece.color}`),
+    role: t(`game.pieceRole.${piece.role}`),
+  });
+}
+
 export function xiangqiPieceGhostSvg(
   piece: XiangqiPiece,
   crossed = false,
   layout: XiangqiBoardLayout = readStoredXiangqiBoardLayout(),
 ): string {
   return renderXiangqiPiece(piece, {
-    ariaLabel: `${piece.color} ${piece.role}`,
+    ariaLabel: xiangqiPieceAriaLabel(piece),
     className: 'xq-piece',
     size: PIECE_SIZE,
     crossed,

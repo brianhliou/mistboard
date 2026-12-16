@@ -53,10 +53,13 @@ const CREATE = args.includes('--create');
 const UPDATE = argOf('update');
 const PLAN = argOf('plan');
 const STUDY_NAME = argOf('name');
-const STUDY_DESCRIPTION = argOf(
-  'description',
-  'Every game of the run, through the same engine analysis Mistboard runs on your games. Judged moves carry the engine line as a variation you can step into.',
-);
+// The default names the study and its game count: one shared sentence made
+// every player's study a duplicate description in Bing's report (#1440).
+const studyDescription = (games) =>
+  argOf(
+    'description',
+    `${STUDY_NAME}: all ${games} ${games === 1 ? 'game' : 'games'}, through the same engine analysis Mistboard runs on your games. Judged moves carry the engine line as a variation you can step into.`,
+  );
 /**
  * Reviewed positive glyphs, `{ "<key>": { "<ply>": "!!" | "!" } }`. The
  * analyser marks negatives only; the positives come from
@@ -389,7 +392,7 @@ async function main() {
       create: {
         owner: 'mistboard',
         name: STUDY_NAME,
-        description: STUDY_DESCRIPTION,
+        description: studyDescription(games.length),
         visibility: args.includes('--public') ? 'public' : 'unlisted',
         chapter: chapter(first),
       },
@@ -420,7 +423,7 @@ async function main() {
     '/api/studies',
     {
       name: STUDY_NAME,
-      description: STUDY_DESCRIPTION,
+      description: studyDescription(games.length),
       visibility: args.includes('--public') ? 'public' : 'unlisted',
       chapter: chapterFor(first),
     },

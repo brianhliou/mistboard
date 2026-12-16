@@ -4,6 +4,8 @@
 //   GET /api/relations/following
 //   GET /api/relations/followers
 //   GET /api/relations/blocks
+//   GET /api/relations/online-following (header Friends menu)
+//   GET /api/relations/friends (the Friends page, #1427)
 // All signed-in-only. Lists are self-only: there is no public followers or
 // following surface, matching the lichess privacy posture. The followers list
 // (2026-10-08) takes no handle at all, so it can only ever answer "who follows
@@ -23,6 +25,8 @@ import { type HttpApiContext, requireMethod, requirePersistence, writeJson } fro
 
 const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{1,40}$/;
 const LIST_PAGE_MAX = 50;
+const MENU_RECENT_OPPONENTS = 3;
+const PAGE_RECENT_OPPONENTS = 20;
 
 // Defense-in-depth on relation writes: enough for any human clicking buttons,
 // low enough to stop scripted follow-spam. Per account id, in-memory.
@@ -94,6 +98,14 @@ export async function tryHandle(
   // same decoration as /api/players/online (best rating + playing flag), plus
   // the room a playing friend sits in, for the header menu's Watch link
   // (online-following.ts owns the row shape).
+  //
+  // ?summary=1 answers only {count}: the header badge reads it on every page
+  // load, so it skips the rating, record and correspondence reads the open
+  // menu needs. The full answer (#1427) adds the viewer's record against each
+  // online friend, the friend's flair and live game, yourMoveCount (friend
+  // correspondence games waiting on the viewer) and, when nobody is online,
+  // the most recently seen friend and up to three recent opponents the viewer
+  // does not follow.
   if (pathname === '/api/relations/online-following') {
     if (!requireMethod(request, response, 'GET')) return true;
     if (!requirePersistence(response)) return true;
@@ -112,16 +124,98 @@ export async function tryHandle(
     }
     const following = new Set(await persistence.listFollowingIds(user.id));
     const listed = onlineFollowingEntries(onlinePresence(now), following);
+    if (parsedUrl.searchParams.get('summary') === '1') {
+      writeJson(response, 200, { count: listed.length });
+      return true;
+    }
+    if (!persistence.isInitialized()) {
+      const players = onlineFollowingRows(listed, stats, new Map());
+      writeJson(response, 200, { players, count: players.length, yourMoveCount: 0 });
+      return true;
+    }
+    const listedIds = listed.map((entry) => entry.userId);
     // One representative rating per player (their best blitz pool); decoration
-    // only, so an empty map (no DB) leaves the field null rather than failing.
-    const ratings = persistence.isInitialized()
-      ? await persistence.getBestRatings(
-          listed.map((entry) => entry.userId),
-          PUBLIC_RATING_TIME_CLASS,
-        )
-      : new Map<string, persistence.BestRatingEntry>();
-    const players = onlineFollowingRows(listed, stats, ratings);
-    writeJson(response, 200, { players, count: players.length });
+    // only.
+    const [ratings, records, flairs, yourMove] = await Promise.all([
+      persistence.getBestRatings(listedIds, PUBLIC_RATING_TIME_CLASS),
+      persistence.headToHeadRecords(user.id, listedIds),
+      persistence.linkableFlairs(listedIds),
+      persistence.listFriendCorrespondenceYourMove(user.id),
+    ]);
+    const players = onlineFollowingRows(listed, stats, ratings, { records, flairs });
+    const payload: Record<string, unknown> = {
+      players,
+      count: players.length,
+      yourMoveCount: yourMove.length,
+    };
+    if (players.length === 0) {
+      const [followed, recent] = await Promise.all([
+        persistence.listRelations(user.id, 'follow', 0, persistence.FOLLOW_CAP),
+        persistence.listRecentUnfollowedOpponents(user.id, {
+          now: new Date(now),
+          limit: MENU_RECENT_OPPONENTS,
+        }),
+      ]);
+      payload.lastSeen = lastSeenFriend(followed.entries);
+      payload.recentOpponents = recent.map(recentOpponentJson);
+    }
+    writeJson(response, 200, payload);
+    return true;
+  }
+
+  // The Friends page (#1427): everyone the viewer follows (up to FOLLOW_CAP, so
+  // the client sorts by last active and searches without paging), each with
+  // the viewer's record against them and their last game together; the friend
+  // correspondence games waiting on the viewer; and recent opponents the
+  // viewer does not follow. Self-only like every list here. Who is online and
+  // playing comes from /api/relations/online-following.
+  if (pathname === '/api/relations/friends') {
+    if (!requireMethod(request, response, 'GET')) return true;
+    if (!requirePersistence(response)) return true;
+    const user = await currentAccountUser(request);
+    if (!user) {
+      writeJson(response, 401, { error: 'not_signed_in' });
+      return true;
+    }
+    const page = await persistence.listRelations(user.id, 'follow', 0, persistence.FOLLOW_CAP);
+    const targetIds = page.entries.map((entry) => entry.targetId);
+    const [ratings, totals, records, yourMove, recent] = await Promise.all([
+      persistence.getBestRatingsAnyTimeClass(targetIds),
+      persistence.getGamesTotals(targetIds),
+      persistence.headToHeadRecords(user.id, targetIds),
+      persistence.listFriendCorrespondenceYourMove(user.id),
+      persistence.listRecentUnfollowedOpponents(user.id, {
+        now: new Date(),
+        limit: PAGE_RECENT_OPPONENTS,
+      }),
+    ]);
+    writeJson(response, 200, {
+      following: page.entries.map((entry) => {
+        const record = records.get(entry.targetId);
+        return {
+          handle: entry.handle,
+          displayName: entry.displayName,
+          title: entry.title,
+          flair: entry.flair,
+          createdAt: entry.createdAt.toISOString(),
+          bestRating: ratings.get(entry.targetId) ?? null,
+          gamesTotal: totals.get(entry.targetId) ?? 0,
+          lastSeenAt: entry.lastSeenAt ? entry.lastSeenAt.toISOString() : null,
+          record: record ? { wins: record.wins, draws: record.draws, losses: record.losses } : null,
+          lastGameAt: record ? record.lastGameAt.toISOString() : null,
+        };
+      }),
+      total: page.total,
+      yourMove: yourMove.map((game) => ({
+        roomUrl: `/room/${encodeURIComponent(game.roomId)}`,
+        gameSpecId: game.gameSpecId,
+        opponentName: game.opponentName,
+        opponentHandle: game.opponentHandle,
+        opponentFlair: game.opponentFlair,
+        dueAt: game.dueAt.toISOString(),
+      })),
+      recentOpponents: recent.map(recentOpponentJson),
+    });
     return true;
   }
 
@@ -146,6 +240,7 @@ export async function tryHandle(
         handle: entry.handle,
         displayName: entry.displayName,
         title: entry.title,
+        flair: entry.flair,
         createdAt: entry.createdAt.toISOString(),
       })),
       total: page.total,
@@ -183,6 +278,7 @@ export async function tryHandle(
           handle: entry.handle,
           displayName: entry.displayName,
           title: entry.title,
+          flair: entry.flair,
           createdAt: entry.createdAt.toISOString(),
           bestRating: ratings.get(entry.targetId) ?? null,
           gamesTotal: totals.get(entry.targetId) ?? 0,
@@ -205,6 +301,35 @@ export async function tryHandle(
   }
 
   return false;
+}
+
+// The followed account seen most recently, for the empty menu's "last on"
+// line.
+function lastSeenFriend(
+  entries: readonly persistence.RelationListEntry[],
+): { handle: string; displayName: string; lastSeenAt: string } | null {
+  let best: persistence.RelationListEntry | null = null;
+  for (const entry of entries) {
+    if (!entry.lastSeenAt) continue;
+    if (!best?.lastSeenAt || entry.lastSeenAt > best.lastSeenAt) best = entry;
+  }
+  if (!best?.lastSeenAt) return null;
+  return {
+    handle: best.handle,
+    displayName: best.displayName,
+    lastSeenAt: best.lastSeenAt.toISOString(),
+  };
+}
+
+function recentOpponentJson(opponent: persistence.RecentUnfollowedOpponent) {
+  return {
+    handle: opponent.handle,
+    displayName: opponent.displayName,
+    title: opponent.title,
+    flair: opponent.flair,
+    games: opponent.games,
+    lastGameAt: opponent.lastGameAt.toISOString(),
+  };
 }
 
 function clampInt(raw: string | null, fallback: number, min: number, max: number): number {

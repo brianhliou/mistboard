@@ -30,6 +30,7 @@ import { runRandomLegalEngineGame } from './engine-runner.js';
 import { loadEngine } from './engines/registry.js';
 import { JIEQI_RANDOM_ENGINE_ID } from './jieqi-engine.js';
 import { seededUnitRng } from './jieqi-eve-adapter.js';
+import { loadRoomEvents } from './persistence.js';
 import { getPool } from './persistence-db.js';
 import { generateMistboardReadout } from './persistence-mistboard-readout.js';
 import { getPublicSiteStats } from './persistence-site-stats.js';
@@ -42,9 +43,11 @@ import {
 } from './routes/data.js';
 import { tryHandle as searchRoute } from './routes/historical-xiangqi-games.js';
 import type { HttpApiContext } from './routes/lib.js';
+import { tryHandle as xiangqiGamesRoute } from './routes/xiangqi-games.js';
 import type { AnyVariantEveAdapter } from './variant-eve.js';
 import { eveAdapterFor } from './variant-eve-registry.js';
 import { replayTenantEvents } from './variant-tenant/runtime.js';
+import { XIANGQI_RANDOM_ENGINE_ID } from './xiangqi-random-engine.js';
 
 // Played in August so the month is closed on any clock after it.
 const ENDED_AT = '2026-08-20T12:00:00Z';
@@ -461,6 +464,82 @@ definePersistenceTests('scheduled engine games as public data', () => {
       // Nor is it an imported engine match.
       assert.equal((await read('?variant=jieqi&source=engine-match')).total, 0);
     });
+  });
+
+  test('a capped xiangqi engine game ends in the log and loads from the game API (#1109)', async () => {
+    await upsertBuiltinEngineVersions(getPool(), [XIANGQI_RANDOM_ENGINE_ID]);
+    const job = await createExperimentJob(getPool(), {
+      purpose: 'calibration',
+      targetGames: 1,
+      config: { variant: 'xiangqi', tournament_id: 'test-cap-tournament' },
+    });
+    await createEngineGameTask(getPool(), {
+      jobId: job.id,
+      gameIndex: 0,
+      whiteEngineId: XIANGQI_RANDOM_ENGINE_ID,
+      blackEngineId: XIANGQI_RANDOM_ENGINE_ID,
+      seed: 11,
+      timeControl: { kind: 'none' },
+      openingPolicy: { kind: 'random_first_n_plies', n: 2, seed: '11' },
+      config: {
+        variant: 'xiangqi',
+        max_plies: 4,
+        white_engine_id: XIANGQI_RANDOM_ENGINE_ID,
+        black_engine_id: XIANGQI_RANDOM_ENGINE_ID,
+      },
+    });
+    const gameId = await playNextTask();
+
+    // The row keeps the truncated classification every earlier capped game has.
+    const { rows } = await getPool().query<{
+      status: string;
+      result: string;
+      termination: string;
+      ply_count: number;
+    }>(`SELECT status, result, termination, ply_count FROM games WHERE room_id = $1`, [gameId]);
+    assert.deepEqual(rows, [
+      { status: 'completed', result: 'draw', termination: 'truncated', ply_count: 4 },
+    ]);
+
+    // The stored log ends in the cap event the runner awaited.
+    const events = (await loadRoomEvents(gameId)) ?? [];
+    assert.deepEqual(
+      events.map((event) => event.type),
+      [
+        'room-created',
+        'seat-assigned',
+        'seat-assigned',
+        'move-played',
+        'move-played',
+        'move-played',
+        'move-played',
+        'game-tournament-capped',
+      ],
+    );
+
+    const previous = process.env.MISTBOARD_XIANGQI_ENABLED;
+    process.env.MISTBOARD_XIANGQI_ENABLED = 'true';
+    try {
+      const response = await request(xiangqiGamesRoute, `/api/xiangqi/games/${gameId}`);
+      assert.equal(response.status, 200, response.body.toString('utf8'));
+      const body = JSON.parse(response.body.toString('utf8')) as {
+        game: { termination: string; result: string; plyCount: number };
+        state: { status: unknown };
+        timeline: { type: string }[];
+      };
+      assert.deepEqual(body.state.status, {
+        type: 'finished',
+        winner: null,
+        reason: 'tournament-cap',
+      });
+      assert.equal(body.game.termination, 'truncated');
+      assert.equal(body.game.result, 'draw');
+      assert.equal(body.game.plyCount, 4);
+      assert.equal(body.timeline.filter((entry) => entry.type === 'move-played').length, 4);
+    } finally {
+      if (previous === undefined) delete process.env.MISTBOARD_XIANGQI_ENABLED;
+      else process.env.MISTBOARD_XIANGQI_ENABLED = previous;
+    }
   });
 
   test('banqi and jungle: queued for a worker with the binary, played, public, in files and search', async () => {

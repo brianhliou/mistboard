@@ -17,6 +17,8 @@ type ReadoutSummary = {
   period: string;
   summary: string;
   metrics: Metric[];
+  // Plain-text reach lines; absent on summaries from before 2026-12-14.
+  reach?: string[];
   actions: { state: string; title: string; detail: string; url: string; urgent: boolean }[];
   extraActions: number;
   breakdown: Metric[];
@@ -172,8 +174,13 @@ function buildReport(readout: Readout): HTMLElement {
       ),
     );
   }
+  wrap.append(table);
+  if (summary.reach?.length) {
+    const reach = element('ul', '', 'readouts-admin-reach');
+    for (const text of summary.reach) reach.append(element('li', text));
+    wrap.append(reach);
+  }
   wrap.append(
-    table,
     element(
       'p',
       'Players are accounts and guest browsers who finished a game. Returning players had played before this week. New accounts are sign-ups.',

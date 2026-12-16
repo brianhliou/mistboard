@@ -169,6 +169,10 @@ export const banqiTenant: BanqiTenant = {
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },
     }),
+    finishTournamentCap: (state) => ({
+      ...state,
+      status: { type: 'finished', winner: null, reason: 'tournament-cap' },
+    }),
     abort: (state, reason: AbortReason) => ({
       ...state,
       status: { type: 'aborted', reason },
@@ -229,9 +233,11 @@ export const banqiTenant: BanqiTenant = {
     termination: (reason: string): persistence.GameTermination =>
       reason === 'no-progress'
         ? 'progress-clock'
-        : reason === 'agreement'
-          ? 'draw'
-          : (reason as persistence.GameTermination),
+        : reason === 'tournament-cap'
+          ? 'truncated'
+          : reason === 'agreement'
+            ? 'draw'
+            : (reason as persistence.GameTermination),
     logKindPrefix: 'banqi',
     logLabel: 'Banqi',
   },

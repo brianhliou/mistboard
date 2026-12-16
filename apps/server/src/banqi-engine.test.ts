@@ -495,15 +495,17 @@ test('the v0.3.0 binary and NNUE net serve all eight levels through the Banqi ad
     maxPlies: 0,
     openingPolicy: { seed: '930' },
   });
+  // The dealt setup, without the cap event that closes a zero-ply run (#1109).
+  const setup = start.events.filter((event) => event.type !== 'game-tournament-capped');
   const { replayTenantEvents } = await import('./variant-tenant/runtime.js');
-  const state = replayTenantEvents(banqiEveAdapter.tenant, start.events).state;
+  const state = replayTenantEvents(banqiEveAdapter.tenant, setup).state;
   for (const tier of BANQI_PLAYABLE_ENGINES) {
     const result = await banqiEveAdapter.search(
       tier.id,
       [],
       { movetimeMs: 8000 },
       {
-        events: start.events,
+        events: setup,
         color: 'red',
       },
     );

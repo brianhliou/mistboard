@@ -200,6 +200,48 @@ definePersistenceTests('studies', () => {
     assert.deepEqual(second!.chapterNames, ['Chapter 1']);
   });
 
+  test("an owner's title and flair ride the study reads only for an open account (#1238)", async () => {
+    const titled = await makeUser('owner-titled');
+    const closed = await makeUser('owner-closed');
+    const pool = getPool();
+    await pool.query(`UPDATE users SET title = 'xgm', flair = 'zodiac-tiger' WHERE id = $1`, [
+      titled.id,
+    ]);
+    await pool.query(
+      `UPDATE users SET title = 'xfm', flair = 'zodiac-ox', closed_at = $2 WHERE id = $1`,
+      [closed.id, now],
+    );
+    const studies = await Promise.all(
+      [titled, closed].map(async (owner) => {
+        const study = await makeStudy(owner.id, `Study by ${owner.handle}`);
+        assert.ok(study);
+        await updateStudyMeta(study.id, owner.id, { visibility: 'public' });
+        return study;
+      }),
+    );
+
+    const open = await getStudyById(studies[0]!.id);
+    assert.equal(open?.ownerTitle, 'xgm');
+    assert.equal(open?.ownerFlair, 'zodiac-tiger');
+    for (const study of studies.slice(1)) {
+      const read = await getStudyById(study.id);
+      assert.equal(read?.ownerHandle !== undefined, true, 'the byline still names the owner');
+      assert.equal(read?.ownerTitle, undefined, 'a closed owner carries no title');
+      assert.equal(read?.ownerFlair, undefined, 'a closed owner carries no flair');
+    }
+
+    const listed = await listTopPublicStudies(STUDY_PAGE_MAX);
+    const card = listed.find((study) => study.id === studies[0]!.id);
+    assert.equal(card?.ownerTitle, 'xgm');
+    assert.equal(card?.ownerFlair, 'zodiac-tiger');
+    // Whatever the public list serves for a closed owner never carries their
+    // title or flair.
+    for (const study of listed.filter((row) => row.ownerId === closed.id)) {
+      assert.equal(study.ownerTitle, undefined);
+      assert.equal(study.ownerFlair, undefined);
+    }
+  });
+
   test('lists public studies newest-created first and keeps like writes idempotent', async () => {
     const firstOwner = await makeUser('popular-first');
     const secondOwner = await makeUser('popular-second');

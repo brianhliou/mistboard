@@ -101,7 +101,13 @@ export type GomokuRoomState = Omit<GomokuState, 'status'> & {
     | {
         readonly type: 'finished';
         readonly winner: GomokuColor | null;
-        readonly reason: 'timeout' | 'resignation' | 'abandonment' | 'agreement';
+        readonly reason:
+          | 'timeout'
+          | 'resignation'
+          | 'abandonment'
+          | 'agreement'
+          // A server-authored tournament limit, not a rules adjudication.
+          | 'tournament-cap';
       }
     | { readonly type: 'aborted'; readonly reason: AbortReason };
 };

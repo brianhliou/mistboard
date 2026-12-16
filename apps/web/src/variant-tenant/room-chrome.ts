@@ -722,6 +722,19 @@ export function createTenantRoomChrome<C extends string>(
     return tenant.finishedTitle?.(status.winner, status.reason) ?? null;
   }
 
+  // A seated player's handle and the opponent's after a two-seat game between
+  // two people, for the "You lead Ana 13 : 9" subtitle (#1428). Guest and bot
+  // seats carry no handle, and the server refuses any pair it does not count.
+  function resultRivalryPair(): { handle: string; other: string } | null {
+    if (ctx.roomMode() !== 'pvp' || tenant.colors.length !== 2) return null;
+    const seat = seatColor();
+    if (seat === null) return null;
+    const profiles = ctx.seatProfiles();
+    const handle = profiles[seat]?.handle;
+    const other = profiles[tenant.oppositeColor(seat)]?.handle;
+    return handle && other && handle !== other ? { handle, other } : null;
+  }
+
   // The result at the end of the move list (postgame-panel.ts); null clears it.
   function renderResult(view: TenantWebView<C> | null): void {
     if (!refs) return;
@@ -733,6 +746,7 @@ export function createTenantRoomChrome<C extends string>(
         summary: finishedStatusLine(status),
         title: finishedStatusTitle(status),
         detail: tenant.finishedDetail?.(status.winner, status.reason) ?? null,
+        rivalry: resultRivalryPair(),
       });
     } else if (status?.type === 'aborted') {
       renderGameResult(refs.actionSection, { score: null, summary: t('live.statusGameAborted') });

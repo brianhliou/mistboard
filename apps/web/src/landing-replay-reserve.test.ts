@@ -119,13 +119,14 @@ describe('homepage viewer slot below the desktop band', () => {
     expect(holding.map((rule) => rule.selector)).toEqual([]);
   });
 
-  it('keeps jungle at full width on a phone', () => {
-    // The desktop band gives jungle the xiangqi board's height; below it, the
-    // same clamp made the phone board 14% narrower to fit a reserved slot.
+  it('keeps tall boards (jungle, Chinese checkers) at full width on a phone', () => {
+    // The desktop band caps a tall board at the xiangqi board's height; below
+    // it, the same clamp made the phone jungle board 14% narrower to fit a
+    // reserved slot.
     const clamps = rules.filter(
       (rule) =>
-        rule.selector.includes('#landing-replay:has(.jungle-live-svg)') &&
-        rule.body.includes('--showcase-widget-size'),
+        rule.selector.includes('#landing-replay') &&
+        /--showcase-widget-size:[^;]*--showcase-board-aspect/.test(rule.body),
     );
     expect(clamps.length).toBeGreaterThan(0);
     for (const rule of clamps) expect(rule.media).toEqual([DESKTOP]);

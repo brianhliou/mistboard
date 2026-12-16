@@ -100,20 +100,40 @@ export const LUAT_CO_TUONG_VI: Record<string, string> = {
   'Stalemate: you lose too.': 'Hết nước đi: bạn cũng thua.',
   'The same position, with the same side to move, comes a third time':
     'Cùng một thế cờ, cùng một bên đến lượt đi, lặp lại lần thứ ba',
-  'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.':
-    'Bên nào chiếu ở mọi nước trong vòng lặp thì thua. Nếu cả hai bên cùng chiếu, hoặc không bên nào chiếu, thì hòa.',
   '120 plies (60 moves each) pass without a capture': '120 nước đơn (mỗi bên 60 nước) trôi qua mà không có quân nào bị ăn',
   'Draw.': 'Hòa.',
-  'Chases and older games': 'Đuổi bắt và các ván cũ',
-  'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    'Luật thi đấu còn cấm đuổi bắt mãi một quân không được bảo vệ. Mistboard không xét lỗi đuổi bắt, nên một vòng đuổi bắt lặp lại được tính là hòa. Các ván bắt đầu trước khi có giới hạn 120 nước đơn vẫn giữ giới hạn 60 nước đơn cũ.',
+  // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
+  'The game ends, as a loss or a draw: see Repetition below.':
+    'Ván cờ kết thúc, thua hoặc hòa: xem phần Lặp lại thế cờ bên dưới.',
+  'Repetition':
+    'Lặp lại thế cờ',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
+    '**Ván cờ kết thúc khi cùng một thế cờ, cùng một bên đến lượt đi, xuất hiện lần thứ ba.** Có bên nào thua hay không tùy vào việc mỗi bên đã đi những nước gì từ lần thứ nhất đến lần thứ ba.',
+  '**A player who gave check on every one of those moves loses.** This is perpetual check.':
+    '**Bên nào chiếu ở mọi nước trong số đó thì thua.** Đây là chiếu mãi.',
+  '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
+    '**Bên nào đuổi bắt cùng một quân ở mọi nước trong số đó thì thua.** Đuổi bắt một quân là dọa ăn quân đó ở nước tiếp theo. Đây là đuổi bắt mãi.',
+  '**Only an unprotected piece can be chased**, with exceptions: a horse or cannon chases a chariot even when the chariot is protected, and so does an advisor or elephant that threatens a chariot, horse or cannon.':
+    '**Chỉ quân không được bảo vệ mới bị tính là bị đuổi bắt**, trừ một số trường hợp: mã hoặc pháo đuổi xe vẫn tính là đuổi bắt dù xe được bảo vệ, và sĩ hoặc tượng dọa xe, mã hoặc pháo cũng vậy.',
+  '**Generals and soldiers never chase.** A soldier that has not crossed the river cannot be chased, and two pieces of the same kind that attack each other do not chase.':
+    '**Tướng và tốt không bao giờ tính là đuổi bắt.** Tốt chưa qua sông không bị tính là bị đuổi bắt, và hai quân cùng loại tấn công nhau thì không tính là đuổi bắt.',
+  '**Check counts before chase.** A move that gives check, or that answers one, is never a chase. A player who checked on every move loses even if the other chased. If both checked, or both chased, or neither did, it is a draw.':
+    '**Chiếu được xét trước đuổi bắt.** Nước chiếu, hoặc nước đỡ chiếu, không bao giờ là đuổi bắt. Bên chiếu ở mọi nước thì thua, dù bên kia đuổi bắt. Nếu cả hai cùng chiếu, cùng đuổi bắt, hoặc không bên nào làm vậy, thì hòa.',
+  '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
+    '**Mistboard sẽ hỏi lại trước khi bạn đi một nước thua theo cách này.** Việc hỏi lại theo cài đặt xác nhận các thao tác kết thúc ván của bạn.',
+  'Older games':
+    'Các ván cũ',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
+    'Các ván bắt đầu trước ngày 15 tháng 12 năm 2026 chỉ xét chiếu mãi, nên ở những ván đó đuổi bắt lặp lại được tính là hòa. Các ván bắt đầu trước khi có giới hạn 120 nước đơn vẫn giữ giới hạn 60 nước đơn cũ.',
+  '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
+    '**Chiếu mãi là thua** với bên chiếu, trong khi cờ vua tính là hòa. Đuổi bắt mãi một quân cũng vậy.',
+  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    'Không. Nếu thế cờ lặp lại ba lần và một bên chiếu ở mọi nước trong vòng lặp, bên đó thua. Bên nào đuổi bắt cùng một quân ở mọi nước cũng thua như vậy. Các trường hợp còn lại là hòa.',
 
   // For chess players
   'For chess players': 'Dành cho người chơi cờ vua',
   '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.':
     '**Hết nước đi là thua** với bên không còn nước đi. Đó không phải lối thoát khỏi một ván thua.',
-  '**Perpetual check loses** for the side giving it, where chess would call it a draw.':
-    '**Chiếu mãi là thua** với bên chiếu, trong khi cờ vua sẽ xử hòa.',
   '**The generals may not face each other**, so a piece standing between them may be pinned there.':
     '**Hai tướng không được đối mặt**, nên quân đứng giữa hai tướng có thể bị ghim tại chỗ.',
   '**A piece between an enemy cannon and your general** is a screen: the cannon then gives check.':
@@ -165,8 +185,6 @@ export const LUAT_CO_TUONG_VI: Record<string, string> = {
   'Checkmate the general, or leave your opponent with no legal move: stalemate is a loss for the player who cannot move.':
     'Chiếu bí tướng đối phương, hoặc khiến đối phương không còn nước đi hợp lệ: hết nước đi là thua với bên không đi được.',
   'Is perpetual check allowed in xiangqi?': 'Cờ tướng có cho phép chiếu mãi không?',
-  'No. If the position repeats three times and one side checked on every move of the cycle, that side loses. If both did, or neither did, it is a draw.':
-    'Không. Nếu thế cờ lặp lại ba lần và một bên chiếu ở mọi nước trong vòng lặp, bên đó thua. Nếu cả hai bên cùng chiếu, hoặc không bên nào chiếu, thì hòa.',
   'When was xiangqi invented?': 'Cờ tướng ra đời từ khi nào?',
   'The modern game, with the cannon on the board, took shape in China during the Song dynasty (960 to 1279). Its ancestors run several centuries earlier. Its siblings are janggi in Korea and shogi in Japan, and it shares a more distant root with chess.':
     'Cờ tướng hiện đại, có quân pháo trên bàn cờ, hình thành ở Trung Quốc vào thời nhà Tống (960 đến 1279). Các trò chơi tiền thân của nó còn có từ nhiều thế kỷ trước đó. Anh em gần của cờ tướng là janggi ở Hàn Quốc và shogi ở Nhật Bản, và nó có chung một nguồn gốc xa hơn với cờ vua.',
@@ -214,8 +232,10 @@ export const luatCoTuongArticle = deriveTranslation(xiangqiArticle, {
     publisher: 'mistboard',
     game: 'xiangqi',
     publishedAt: '2026-12-01',
-    // A new page: the source's rewrite note describes an edit this page never had.
-    updatedAt: undefined,
-    updateNote: undefined,
+    // The source's 11-27 rewrite note describes an edit this page never had;
+    // the 12-15 repetition rule is one it shares.
+    updatedAt: '2026-12-15',
+    updateNote:
+      'Luật lặp lại thế cờ nay theo luật WXF: bên đuổi bắt cùng một quân ở mọi nước trong vòng lặp sẽ thua, giống như chiếu mãi. Phần Lặp lại thế cờ mới trình bày chi tiết.',
   },
 });

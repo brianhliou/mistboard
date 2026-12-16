@@ -304,6 +304,8 @@ export async function tryHandle(
       lines: lines.map((line) => ({
         id: line.id,
         handle: line.authorHandle,
+        title: line.authorTitle,
+        flair: line.authorFlair,
         text: line.bodyText,
         createdAt: line.createdAt.toISOString(),
         ...(translatable?.has(line.id) ? { canTranslate: true } : {}),
@@ -379,7 +381,15 @@ export async function tryHandle(
     });
     await persistence.pruneChatLines(target.room, CHAT_POLICY.retainedLines);
     writeJson(response, 201, {
-      line: { id, handle: user.handle, text, createdAt: now.toISOString() },
+      line: {
+        id,
+        handle: user.handle,
+        // The same gate the room read applies, so the poster's own line does
+        // not change its decoration on the next poll (#1238).
+        ...chatAuthorDecoration(user),
+        text,
+        createdAt: now.toISOString(),
+      },
     });
     return true;
   }
@@ -450,4 +460,13 @@ function serializeChatReport(report: persistence.ChatReportRecord): Record<strin
     moderationReason: report.moderationReason,
     createdAt: report.createdAt.toISOString(),
   };
+}
+
+// Title and flair for a line the poster just wrote, gated as listChatLines gates
+// them (linkableIdentitySql): a signed-in poster's account is open, so both show.
+function chatAuthorDecoration(user: {
+  title: persistence.UserAccount['title'];
+  flair: persistence.UserAccount['flair'];
+}): { title: persistence.UserAccount['title']; flair: persistence.UserAccount['flair'] } {
+  return { title: user.title, flair: user.flair };
 }

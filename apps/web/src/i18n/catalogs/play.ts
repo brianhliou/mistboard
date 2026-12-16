@@ -8,6 +8,13 @@ export const EN_PLAY = {
   'live.jieqiRepwarn.chaseTitle': 'Lose by perpetual chase?',
   'live.jieqiRepwarn.body': 'This move repeats the position a third time, and you lose the game.',
   'live.jieqiRepwarn.playMove': 'Play move',
+  'live.xiangqiRepwarn.checkTitle': 'Lose by perpetual check?',
+  'live.xiangqiRepwarn.chaseTitle': 'Lose by perpetual chase?',
+  'live.xiangqiRepwarn.checkBody':
+    'This move repeats the position a third time. You gave check on every move of the repetition, so you lose the game.',
+  'live.xiangqiRepwarn.chaseBody':
+    'This move repeats the position a third time. You chased the same piece on every move of the repetition, so you lose the game.',
+  'live.xiangqiRepwarn.playMove': 'Play move',
   'live.gomokuBotThinking': 'Rapfi is thinking…',
   'live.gomokuBotFailed': 'Rapfi could not load or find a move. Retry to continue.',
   'live.gomokuBotPaused': 'Rapfi paused.',
@@ -137,7 +144,6 @@ export const EN_PLAY = {
   'setup.soon': 'Soon',
   'setup.noComputerOpponentYet': '{variant} has no bot opponent yet',
   'setup.ratedComingSoon': 'Rated (coming soon)',
-  'setup.ratedSwitchedToLobby': 'Rated games are against people, so we switched to Find opponent.',
   'setup.ratedSignIn': 'Rated (sign in)',
   'setup.ratedUnavailable': 'Rated (not for this variant)',
   'setup.createRoom': 'Create room',
@@ -437,6 +443,7 @@ export const EN_PLAY = {
   'correspondence.hostAllSpecsActive':
     'You already have a game going with {name} in every variant he plays. Finish one to start another.',
   'correspondence.yourStandingSeek': 'Your standing seek',
+  'correspondence.yourStandingSeekShort': 'Yours',
   'correspondence.standingGroupTitle': 'Always open',
   'correspondence.standingGroupBody': 'Standing seeks from the founder',
   'correspondence.hostFull':
@@ -1121,6 +1128,21 @@ export const EN_PLAY = {
   'live.botLadderViewAchievements': 'View achievements',
   'live.botLadderChallengeNext': 'Challenge {bot} →',
   'live.botLadderGuestSignIn': 'Sign in to save your bot ladder progress',
+  // Board labels for screen readers: lowercase so the English label reads as
+  // before ("red chariot").
+  'game.pieceLabel': '{color} {role}',
+  'game.hiddenPieceLabel': '{color} hidden piece',
+  'game.pieceColor.red': 'red',
+  'game.pieceColor.black': 'black',
+  'game.pieceRole.general': 'general',
+  'game.pieceRole.advisor': 'advisor',
+  'game.pieceRole.elephant': 'elephant',
+  'game.pieceRole.horse': 'horse',
+  'game.pieceRole.chariot': 'chariot',
+  'game.pieceRole.cannon': 'cannon',
+  'game.pieceRole.soldier': 'soldier',
+  'game.resizeBoard': 'Resize board',
+  'game.resizeBoardHint': 'Drag to resize the board (double-click to reset)',
 } as const;
 
 export type PlayI18nKey = keyof typeof EN_PLAY;
@@ -1216,7 +1238,6 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'setup.soon',
   'setup.noComputerOpponentYet',
   'setup.ratedComingSoon',
-  'setup.ratedSwitchedToLobby',
   'setup.ratedSignIn',
   'setup.ratedUnavailable',
   'setup.createRoom',

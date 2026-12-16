@@ -575,6 +575,16 @@ a.puzzle-streak-chip:focus-visible {
   display: contents;
 }
 
+/* Next in flight: the outgoing puzzle stays up, inert, until the next one
+   paints (holdPuzzleDetail). It dims only when the wait runs long, so a quick
+   swap does not flicker. The two wrappers are display: contents, so the dim
+   goes on the boxes inside them. */
+.puzzle-detail[aria-busy="true"] .puzzle-board,
+.puzzle-detail[aria-busy="true"] .puzzle-side-panel {
+  opacity: 0.6;
+  transition: opacity 150ms ease 250ms;
+}
+
 .puzzle-board {
   position: relative;
   display: grid;

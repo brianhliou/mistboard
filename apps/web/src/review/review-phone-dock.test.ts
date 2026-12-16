@@ -64,7 +64,10 @@ describe('phone review dock', () => {
     const strip = root.querySelector('.review-phone-analysis');
     if (optIn !== false) {
       expect(spacer).not.toBeNull();
-      expect(spacer?.nextElementSibling).toBe(strip);
+      // The chart sits right under the board; the spare height goes above the
+      // docked bar and moves, not between the board and its chart (#1334).
+      expect(strip?.previousElementSibling?.classList.contains('review-stage')).toBe(true);
+      expect(strip?.nextElementSibling).toBe(spacer);
       expect(root.querySelector('[data-review-info="game"]')).not.toBeNull();
     } else {
       expect(spacer).toBeNull();

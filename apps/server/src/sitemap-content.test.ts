@@ -23,7 +23,6 @@ test('sitemap admission retains tracked gaps and rejects unknown paths, aliases 
     '/blog',
     '/rules/xiangqi',
     '/historical-xiangqi/game/example',
-    '/puzzles/example',
     '/study/example',
     '/zh-hant/study/example',
     '/about',
@@ -34,7 +33,14 @@ test('sitemap admission retains tracked gaps and rejects unknown paths, aliases 
     '/players/teams/zhejiang',
   ])
     assert.ok(sitemapPathIsTracked(path), path);
-  for (const path of ['/challenges', '/leaderboard', '/account', '/new-unclassified'])
+  for (const path of [
+    '/challenges',
+    '/leaderboard',
+    '/account',
+    '/new-unclassified',
+    // Noindex since 2026-12-15: playable and shareable, not search content.
+    '/puzzles/example',
+  ])
     assert.equal(sitemapPathIsTracked(path), false, path);
 });
 

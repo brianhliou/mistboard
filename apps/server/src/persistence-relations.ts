@@ -11,7 +11,8 @@
 // The block edge is also the send gate the inbox slice (#88) will consume via
 // hasBlock().
 
-import { linkableHandleSql } from './persistence-correspondence-seeks.js';
+import type { FlairKey } from './flair.js';
+import { linkableHandleSql, linkableIdentitySql } from './persistence-correspondence-seeks.js';
 import { getPool } from './persistence-db.js';
 import type { PlayerTitle } from './persistence-titles.js';
 
@@ -29,6 +30,9 @@ export type RelationListEntry = {
   // Durable users.last_seen_at (087). NULL for accounts with no recorded
   // activity since the column landed; clients render a quiet fallback.
   lastSeenAt: Date | null;
+  // Profile flair, null unless the account's profile may be linked
+  // (linkableIdentitySql), the gate every other surface applies to flair.
+  flair: FlairKey | null;
 };
 
 export type RelationListPage = {
@@ -183,10 +187,12 @@ export async function listRelations(
     title: PlayerTitle | null;
     created_at: Date;
     last_seen_at: Date | null;
+    flair: FlairKey | null;
     total_count: string;
   }>(
     `SELECT users.id AS target_id, users.handle, users.display_name, users.title,
             user_relations.created_at, users.last_seen_at,
+            ${linkableIdentitySql('users', 'flair')} AS flair,
             COUNT(*) OVER() AS total_count
      FROM user_relations
      JOIN users ON users.id = user_relations.target_id
@@ -203,6 +209,7 @@ export async function listRelations(
       title: row.title,
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
+      flair: row.flair ?? null,
     })),
     total: parseInt(rows[0]?.total_count ?? '0', 10),
   };
@@ -234,6 +241,8 @@ export type FollowerListEntry = {
   handle: string | null;
   displayName: string;
   title: PlayerTitle | null;
+  // Gated like the handle: null for a closed follower.
+  flair: FlairKey | null;
   createdAt: Date;
 };
 
@@ -255,12 +264,14 @@ export async function listFollowers(
     handle: string | null;
     display_name: string;
     title: PlayerTitle | null;
+    flair: FlairKey | null;
     created_at: Date;
     total_count: string;
   }>(
     `SELECT f.id AS actor_id, ${linkableHandleSql('f')} AS handle,
-            COALESCE(NULLIF(f.display_name, ''), f.handle) AS display_name, f.title,
-            r.created_at, COUNT(*) OVER() AS total_count
+            COALESCE(NULLIF(f.display_name, ''), f.handle) AS display_name,
+            ${linkableIdentitySql('f', 'title')} AS title,
+            ${linkableIdentitySql('f', 'flair')} AS flair, r.created_at, COUNT(*) OVER() AS total_count
      FROM user_relations r
      JOIN users f ON f.id = r.actor_id
      WHERE r.target_id = $1 AND r.relation = 'follow'
@@ -275,6 +286,7 @@ export async function listFollowers(
       handle: row.handle,
       displayName: row.display_name,
       title: row.title,
+      flair: row.flair ?? null,
       createdAt: row.created_at,
     })),
     total: parseInt(rows[0]?.total_count ?? '0', 10),

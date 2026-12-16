@@ -275,6 +275,18 @@ export {
   unwatchForumTopic,
   watchForumTopic,
 } from './persistence-forum-watches.js';
+export type {
+  FriendYourMoveGame,
+  HeadToHeadRecord,
+  RecentUnfollowedOpponent,
+} from './persistence-friends.js';
+export {
+  headToHeadRecords,
+  linkableFlairs,
+  listFriendCorrespondenceYourMove,
+  listRecentUnfollowedOpponents,
+  RECENT_OPPONENT_DAYS,
+} from './persistence-friends.js';
 export type { StoredPlyEval } from './persistence-game-analysis.js';
 export {
   deleteGameAnalysisProgress,
@@ -528,6 +540,16 @@ export {
   unfollowUser,
   viewerRelationForHandle,
 } from './persistence-relations.js';
+export type {
+  RivalryAccount,
+  RivalryAnalysisRow,
+  RivalryGameRow,
+} from './persistence-rivalry.js';
+export {
+  loadLatestGameAnalyses,
+  loadRivalryAccount,
+  queryRivalryGames,
+} from './persistence-rivalry.js';
 export type {
   ActiveRoomDeadline,
   CorrespondenceGameSummary,

@@ -392,6 +392,27 @@ div.pf-row:hover > :is(.variant-marker, .ui-icon) {
   display: flex;
 }
 
+/* A signed-in visitor's record against this player (#1389). */
+.pf-rivalry {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 2px 4px 0;
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
+.pf-rivalry-link {
+  color: var(--site-link);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.pf-rivalry-link:hover,
+.pf-rivalry-link:focus-visible {
+  text-decoration: underline;
+}
+
 .pf-count {
   display: block;
   padding: 6px 7px;

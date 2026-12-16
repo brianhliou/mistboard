@@ -3,7 +3,7 @@
 import { localizedArticleHref, publishedArticleLang, translateArticle } from './article-i18n.js';
 import { articleListable } from './articles/blog-listing.js';
 import type { Article } from './articles/types.js';
-import { variantNavLabel } from './articles.js';
+import { rulesGameName } from './articles.js';
 import { SUPPORTED_LOCALES } from './i18n/locale.js';
 import { rulesSlugPublicSurfaceEnabled } from './variant-public-surfaces.js';
 
@@ -23,7 +23,7 @@ export function scheduledArticleIndexEntry(article: Article) {
         return [
           locale.toLowerCase(),
           {
-            title: article.kind === 'rules' ? variantNavLabel(localized.title) : localized.title,
+            title: article.kind === 'rules' ? rulesGameName(localized, locale) : localized.title,
             summary: article.kind === 'rules' ? '' : localized.summary,
             href: localizedArticleHref(article, locale),
           },

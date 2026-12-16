@@ -131,6 +131,7 @@ const CRAZYHOUSE_XIANGQI_TERMINATION: Record<string, persistence.GameTermination
   resignation: 'resignation',
   abandonment: 'abandonment',
   agreement: 'draw',
+  'tournament-cap': 'truncated',
 };
 
 export const crazyhouseXiangqiTenant: CrazyhouseXiangqiTenantType = {
@@ -146,6 +147,7 @@ export const crazyhouseXiangqiTenant: CrazyhouseXiangqiTenantType = {
     isLegalMove: isCrazyhouseXiangqiLegalMove,
     finish: finishCrazyhouseXiangqiGame,
     finishDraw: (state) => finishCrazyhouseXiangqiGame(state, null, 'agreement'),
+    finishTournamentCap: (state) => finishCrazyhouseXiangqiGame(state, null, 'tournament-cap'),
     abort: (state, reason: AbortReason) => abortCrazyhouseXiangqiGame(state, reason),
     isColor: isCrazyhouseXiangqiColor,
     isMove: isCrazyhouseXiangqiMoveShape,

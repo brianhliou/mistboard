@@ -434,8 +434,10 @@ describe('seek card styles', () => {
     expect(px(photo, 'width')).toBe(20);
     expect(photo).not.toContain('--site-accent');
     expect(css).not.toContain('.current-game-host-badge');
-    expect(body('.current-game-card .current-game-seek-slot > .is-host-standing-mine')).toContain(
-      'cursor: default',
-    );
+    const mine = body('.current-game-card .current-game-seek-slot > .is-host-standing-mine');
+    expect(mine).toContain('cursor: default');
+    // It may shrink inside a narrow card instead of running past its edge.
+    expect(mine).toContain('flex: 0 1 auto');
+    expect(mine).toContain('min-width: 0');
   });
 });

@@ -252,6 +252,7 @@ describe('blog index engineering chip', () => {
       '/blog/en-passant-under-fog',
       '/blog/how-puzzle-mining-works',
       '/blog/jungle-den-term',
+      '/blog/misty-memory',
       '/blog/mistybanqi',
       '/blog/pikafish-reveal-bug',
       '/blog/server-enforced-fog',

@@ -7,6 +7,7 @@ import {
   OEMBED_ENDPOINT,
 } from '@mistboard/game';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
+import { buildFlairIconIfSet } from './flair.js';
 import { appendForumLocale, translationNeeded } from './forum-language.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
@@ -73,6 +74,9 @@ type ForumAuthor = {
   // Verified player title (088), null for everyone else. On the AUTHOR, never
   // to be confused with the topic's own title.
   title?: string | null;
+  // Chosen flair (#1238), drawn after the name; gated server-side like the
+  // title, and hidden when the viewer turns player flair off.
+  flair?: string | null;
   // Soft presence signal; only populated on post authors in the topic detail
   // payload. Undefined everywhere it is not computed (treated as offline).
   online?: boolean;
@@ -2949,6 +2953,8 @@ function authorProfileLink(author: ForumAuthor, className: string): HTMLElement 
   name.className = 'forum-author-name';
   name.textContent = author.displayName;
   link.append(name);
+  const flair = buildFlairIconIfSet(author.flair);
+  if (flair) link.append(flair);
   return link;
 }
 

@@ -2,6 +2,7 @@ import './theme.css';
 import type { GameFamilyId } from '@mistboard/game';
 import type { ConnectionStatus } from './connection-status.js';
 import { readDisplayPreferences, writeDisplayPreference } from './display-preferences.js';
+import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
 import {
   type JunglePieceSet,
@@ -607,6 +608,20 @@ export function gearIconSvg(size = 22): string {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M13.6 2h-3.2l-.7 2.4c-.4.1-.8.3-1.1.5L6.4 3.7 3.9 6.2l1.2 2.2c-.2.4-.4.7-.5 1.1L2 10.3v3.4l2.6.8c.1.4.3.8.5 1.1l-1.2 2.2 2.5 2.5 2.2-1.2c.4.2.7.4 1.1.5l.7 2.4h3.2l.7-2.4c.4-.1.8-.3 1.1-.5l2.2 1.2 2.5-2.5-1.2-2.2c.2-.4.4-.7.5-1.1l2.6-.8v-3.4l-2.6-.8c-.1-.4-.3-.8-.5-1.1l1.2-2.2-2.5-2.5-2.2 1.2c-.4-.2-.7-.4-1.1-.5L13.6 2zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>`;
 }
 
+// The gear mounts at boot, before a zh locale chunk has loaded, so its labels
+// are set again once it has (main.ts calls this after localeReady).
+export function relabelThemeControls(): void {
+  for (const control of document.querySelectorAll<HTMLElement>('[data-theme-control]')) {
+    control.setAttribute('aria-label', t('nav.displaySoundSettings'));
+    const trigger = control.querySelector<HTMLElement>('.theme-control-trigger');
+    trigger?.setAttribute('aria-label', t('account.settings'));
+    if (trigger) trigger.title = t('account.settings');
+    control
+      .querySelector<HTMLElement>('.theme-control-panel')
+      ?.setAttribute('aria-label', t('nav.displaySoundSettings'));
+  }
+}
+
 function mountThemeControl(nav: HTMLElement): void {
   // Signed in, the appearance panel folds into the profile dropdown
   // (account-nav.ts), so the standalone gear is not shown — matches lichess.
@@ -622,14 +637,14 @@ function mountThemeControl(nav: HTMLElement): void {
   control.className = 'theme-control';
   control.dataset.themeControl = '';
   control.dataset.themeControlView = 'root';
-  control.setAttribute('aria-label', 'Display and sound settings');
+  control.setAttribute('aria-label', t('nav.displaySoundSettings'));
 
   const trigger = document.createElement('button');
   trigger.className = 'theme-control-trigger theme-control-trigger-icon';
   trigger.type = 'button';
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-label', 'Settings');
-  trigger.title = 'Settings';
+  trigger.setAttribute('aria-label', t('account.settings'));
+  trigger.title = t('account.settings');
   // Canonical filled gear (see gearIconSvg), matching lichess's signed-out
   // settings affordance.
   trigger.innerHTML = gearIconSvg(22);
@@ -637,7 +652,7 @@ function mountThemeControl(nav: HTMLElement): void {
   const panel = document.createElement('div');
   panel.className = 'theme-control-panel';
   panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', 'Display and sound settings');
+  panel.setAttribute('aria-label', t('nav.displaySoundSettings'));
 
   // The panel body (appearance menu + connection status) lives in the lazily
   // loaded settings chunk and is built on first open. Hover/focus on the gear

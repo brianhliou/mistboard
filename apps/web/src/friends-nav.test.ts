@@ -10,9 +10,29 @@ type Friend = {
   handle: string;
   displayName: string;
   title: string | null;
+  flair?: string | null;
   rating: { variant: string; eloRating: number; provisional: boolean } | null;
   playing: boolean;
   roomUrl: string | null;
+  game?: {
+    gameSpecId: string;
+    timeControl: { initialMs: number; incrementMs: number; daysPerMove?: number } | null;
+  } | null;
+  record?: { wins: number; draws: number; losses: number } | null;
+};
+
+// What the full online-following read answers beside the players.
+type Extras = {
+  yourMoveCount?: number;
+  lastSeen?: { handle: string; displayName: string; lastSeenAt: string } | null;
+  recentOpponents?: Array<{
+    handle: string;
+    displayName: string;
+    title?: string | null;
+    flair?: string | null;
+    games: number;
+    lastGameAt: string;
+  }>;
 };
 
 const friend = (over: Partial<Friend> = {}): Friend => ({
@@ -27,19 +47,32 @@ const friend = (over: Partial<Friend> = {}): Friend => ({
 
 const ONLINE = '/api/relations/online-following';
 let fetchedUrls: string[] = [];
+let followPosts: string[] = [];
 
-// Route fetch by URL: auth resolves signed in; every other call (the bell's
-// counts) answers empty.
-function stubFetch(friends: Friend[] | 'fail'): void {
+// Route fetch by URL: auth resolves signed in; the summary read answers the
+// count; every other call (the bell's counts) answers empty.
+function stubFetch(friends: Friend[] | 'fail', extras: Extras = {}): void {
   fetchedUrls = [];
+  followPosts = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString();
       fetchedUrls.push(url);
+      if (init?.method === 'POST' && url.endsWith('/follow')) {
+        followPosts.push(url);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
       if (url.includes(ONLINE)) {
         if (friends === 'fail') return { ok: false, status: 500, json: async () => ({}) };
-        return { ok: true, status: 200, json: async () => ({ players: friends, count: 0 }) };
+        if (url.includes('summary=1')) {
+          return { ok: true, status: 200, json: async () => ({ count: friends.length }) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ players: friends, count: friends.length, ...extras }),
+        };
       }
       if (url.includes('/api/auth/me')) {
         return { ok: true, status: 200, json: async () => ({ user: testUser('me') }) };
@@ -49,7 +82,11 @@ function stubFetch(friends: Friend[] | 'fail'): void {
   );
 }
 
-const onlineFetches = () => fetchedUrls.filter((url) => url.includes(ONLINE)).length;
+// Full list reads only; the header's summary read (the badge count) is apart.
+const onlineFetches = () =>
+  fetchedUrls.filter((url) => url.includes(ONLINE) && !url.includes('summary=1')).length;
+const summaryFetches = () =>
+  fetchedUrls.filter((url) => url.includes(ONLINE) && url.includes('summary=1')).length;
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 4; i++) {
@@ -87,8 +124,8 @@ function testUser(handle: string) {
 }
 
 // A signed-in desktop bar with the bell mounted, as main.ts sets it up.
-async function signedInBar(friends: Friend[] | 'fail'): Promise<Modules> {
-  stubFetch(friends);
+async function signedInBar(friends: Friend[] | 'fail', extras: Extras = {}): Promise<Modules> {
+  stubFetch(friends, extras);
   const modules = await load();
   modules.notifications.registerNotificationSource({ read: () => ({ count: 0, entries: [] }) });
   document.body.append(modules.shell.buildNav('en'));
@@ -127,26 +164,41 @@ describe('header Friends menu', () => {
     document.body.innerHTML = '';
   });
 
-  it('sits immediately left of the bell, signed in only, and fetches nothing until opened', async () => {
+  it('sits immediately left of the bell, signed in only, and reads only the count until opened', async () => {
     const { accountNav } = await signedInBar([friend()]);
     const control = document.querySelector('[data-friends-nav]');
     expect(control).not.toBeNull();
     expect(control?.nextElementSibling?.hasAttribute('data-notification-nav')).toBe(true);
     expect(trigger().getAttribute('aria-haspopup')).toBe('menu');
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
-    expect(trigger().getAttribute('aria-label')).toBe('Friends online');
-    // No badge on the icon, and no poll.
+    // A green count of friends online, from one summary read; no full list
+    // and no poll.
     expect(control?.querySelector('.notif-nav-badge')).toBeNull();
+    expect(trigger().querySelector('.friends-nav-count')?.textContent).toBe('1');
+    expect(trigger().getAttribute('aria-label')).toBe('1 friend online');
+    expect(summaryFetches()).toBe(1);
     expect(onlineFetches()).toBe(0);
 
     accountNav.setAccountNavUser(null);
     expect(document.querySelector('[data-friends-nav]')).toBeNull();
   });
 
+  it('shows no count when nobody is online', async () => {
+    await signedInBar([]);
+    expect(trigger().querySelector('.friends-nav-count')).toBeNull();
+    expect(trigger().getAttribute('aria-label')).toBe('Friends online');
+  });
+
   it('opens on click, fetches then, and lists friends with Watch for one in a game', async () => {
     await signedInBar([
       friend({ handle: 'amy', displayName: 'Amy', title: 'gm' }),
-      friend({ handle: 'zed', displayName: 'Zed', playing: true, roomUrl: '/room/r%201' }),
+      friend({
+        handle: 'zed',
+        displayName: 'Zed',
+        playing: true,
+        roomUrl: '/room/r%201',
+        game: { gameSpecId: 'xiangqi', timeControl: { initialMs: 600_000, incrementMs: 5_000 } },
+      }),
     ]);
     const panel = await openPanel();
     expect(onlineFetches()).toBe(1);
@@ -165,6 +217,16 @@ describe('header Friends menu', () => {
     expect(amy.querySelector('.friends-nav-dot')).not.toBeNull();
     expect(amy.querySelector('.title-badge')).not.toBeNull();
     expect(rows[0]!.querySelector('.friends-nav-watch')).toBeNull();
+    // Not in a game: one action, Challenge.
+    const challenge = rows[0]!.querySelector<HTMLButtonElement>('.friends-nav-challenge');
+    expect(challenge?.textContent).toBe('Challenge');
+    expect(challenge?.getAttribute('aria-label')).toBe('Challenge Amy');
+    expect(rows[0]!.querySelectorAll('.friends-nav-action')).toHaveLength(1);
+    // The game they are in, with its pace.
+    expect(rows[1]!.querySelector('.friends-nav-activity')?.textContent).toMatch(
+      /^Playing .+ · 10\+5$/,
+    );
+    expect(rows[1]!.querySelector('.friends-nav-challenge')).toBeNull();
 
     const watch = rows[1]!.querySelector<HTMLAnchorElement>('.friends-nav-watch')!;
     expect(watch.getAttribute('href')).toBe('/room/r%201');
@@ -193,8 +255,80 @@ describe('header Friends menu', () => {
     expect(panel.querySelector('.friends-nav-header')?.textContent).toBe('0 friends online');
     expect(panel.querySelector('.friends-nav-empty-title')?.textContent).toBe('No friends online');
     expect(panel.querySelector('.friends-nav-empty-hint')?.textContent).toContain('Follow players');
+    expect(panel.querySelector('.friends-nav-last-seen')).toBeNull();
+    expect(panel.querySelector('.friends-nav-recent')).toBeNull();
+    expect(panel.querySelector('.friends-nav-your-move')).toBeNull();
     expect(panel.querySelector('.friends-nav-all')?.getAttribute('href')).toBe('/following');
     expect(trackMock).toHaveBeenCalledWith('friends_menu_opened', { online: 0, surface: 'header' });
+  });
+
+  it('with nobody online, names who was on last and offers recent opponents to follow', async () => {
+    await signedInBar([], {
+      lastSeen: {
+        handle: 'amy',
+        displayName: 'Amy',
+        lastSeenAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+      },
+      recentOpponents: [
+        {
+          handle: 'bo',
+          displayName: 'Bo',
+          flair: 'not-a-flair-key',
+          games: 3,
+          lastGameAt: new Date().toISOString(),
+        },
+        { handle: 'cy', displayName: 'Cy', games: 1, lastGameAt: new Date().toISOString() },
+      ],
+    });
+    const panel = await openPanel();
+    const lastSeen = panel.querySelector('.friends-nav-last-seen');
+    expect(lastSeen?.textContent).toBe('Amy was online 3 hours ago');
+    expect(lastSeen?.querySelector('a')?.getAttribute('href')).toBe('/@/amy');
+    // The guidance hint gives way to the useful lines.
+    expect(panel.querySelector('.friends-nav-empty-hint')).toBeNull();
+
+    expect(panel.querySelector('.friends-nav-subhead')?.textContent).toBe('Recent opponents');
+    const rows = [...panel.querySelectorAll<HTMLElement>('.friends-nav-recent .friends-nav-row')];
+    expect(rows.map((row) => row.querySelector('.friends-nav-name')?.textContent)).toEqual([
+      'Bo',
+      'Cy',
+    ]);
+    expect(rows[0]!.querySelector('.friends-nav-activity')?.textContent).toBe('3 games');
+    expect(rows[1]!.querySelector('.friends-nav-activity')?.textContent).toBe('1 game');
+    // An unknown flair key falls back to the letter disc.
+    expect(rows[0]!.querySelector('.friend-avatar-letter')?.textContent).toBe('B');
+
+    const follow = rows[0]!.querySelector<HTMLButtonElement>('.friends-nav-follow')!;
+    expect(follow.textContent).toBe('Follow');
+    follow.click();
+    await flush();
+    expect(followPosts).toEqual(['/api/users/bo/follow']);
+    expect(follow.textContent).toBe('Following');
+    expect(follow.hasAttribute('data-followed')).toBe(true);
+    expect(trackMock).toHaveBeenCalledWith('friends_follow_clicked', { surface: 'header' });
+  });
+
+  it('counts the friend games waiting on your move in the footer', async () => {
+    await signedInBar([friend()], { yourMoveCount: 2 });
+    const panel = await openPanel();
+    const yourMove = panel.querySelector<HTMLAnchorElement>('.friends-nav-your-move');
+    expect(yourMove?.textContent).toBe('Your move in 2 friend games');
+    expect(yourMove?.getAttribute('href')).toBe('/correspondence');
+  });
+
+  it('puts a flair in the avatar disc, else the first letter', async () => {
+    const { FLAIR_KEYS } = await import('./flair.js');
+    const flairKey = [...FLAIR_KEYS][0]!;
+    await signedInBar([
+      friend({ handle: 'amy', displayName: 'amy', flair: flairKey }),
+      friend({ handle: 'zed', displayName: 'zed' }),
+    ]);
+    const panel = await openPanel();
+    const [amy, zed] = [...panel.querySelectorAll<HTMLElement>('.friends-nav-row .friend-avatar')];
+    expect(amy!.classList).toContain('friend-avatar-flair');
+    expect(amy!.querySelector('.flair')).not.toBeNull();
+    expect(zed!.classList).toContain('friend-avatar-letter');
+    expect(zed!.textContent).toBe('Z');
   });
 
   it('says so when the list cannot load', async () => {
@@ -282,35 +416,6 @@ describe('phone site menu Friends count', () => {
     const link = await openPhoneMenu([]);
     expect(link.querySelector('.site-menu-count')).toBeNull();
     expect(link.textContent).toBe('Friends');
-  });
-});
-
-describe('/following online marks', () => {
-  it('dots an online friend and adds Watch for one in a game', async () => {
-    vi.resetModules();
-    const { decorateFollowingRows } = await import('./friends-nav.js');
-    const tbody = document.createElement('tbody');
-    for (const handle of ['Amy', 'bob', 'zed']) {
-      const row = document.createElement('tr');
-      row.dataset.handle = handle;
-      row.innerHTML =
-        '<td class="following-player"><a class="following-player-link"><span>n</span></a></td><td class="following-actions"><button>Unfollow</button></td>';
-      tbody.append(row);
-    }
-    const friends = [
-      friend({ handle: 'amy' }),
-      friend({ handle: 'zed', displayName: 'Zed', playing: true, roomUrl: '/room/z' }),
-    ];
-    decorateFollowingRows(tbody, friends, 'en');
-    decorateFollowingRows(tbody, friends, 'en'); // idempotent (load more re-runs it)
-    const [amy, bob, zed] = [...tbody.querySelectorAll<HTMLElement>('tr')];
-    expect(amy!.querySelectorAll('.friends-nav-dot')).toHaveLength(1);
-    expect(amy!.querySelector('.friends-nav-watch')).toBeNull();
-    expect(bob!.querySelector('.friends-nav-dot')).toBeNull();
-    expect(zed!.querySelector('.following-actions .friends-nav-watch')?.getAttribute('href')).toBe(
-      '/room/z',
-    );
-    expect(zed!.querySelectorAll('.friends-nav-watch')).toHaveLength(1);
   });
 });
 

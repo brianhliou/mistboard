@@ -8,6 +8,7 @@ import { INDEXNOW_KEY } from '../apps/server/src/indexnow.ts';
 import {
   main,
   parseIndexNowState,
+  prioritizeAndCap,
   recordAcceptedBatch,
   selectChangedUrls,
   sitemapEntries,
@@ -300,6 +301,91 @@ test('state is per host: another base neither reads nor writes this host', async
     0,
   );
   assert.deepEqual(await f.state(), stateFor(pages));
+});
+
+test('ordering puts pages before puzzles, newest lastmod first, no lastmod last', () => {
+  const entries = [
+    page('/puzzles/old', '2026-10-01'),
+    page('/players/undated', null),
+    page('/puzzles/new', '2026-11-03'),
+    page('/rules/jieqi', '2026-10-15'),
+    page('/zh-hans/puzzles/zh', '2026-11-04'),
+    page('/blog/new', '2026-11-02T08:00:00.000Z'),
+    page('/puzzles', '2026-09-01'),
+    page('/blog/tie', '2026-10-15'),
+  ];
+  const { send, carriedOver } = prioritizeAndCap(entries, 5);
+  assert.deepEqual(
+    [...send, ...carriedOver].map(({ url }) => new URL(url).pathname),
+    [
+      '/blog/new',
+      '/rules/jieqi',
+      '/blog/tie',
+      '/puzzles',
+      '/players/undated',
+      '/zh-hans/puzzles/zh',
+      '/puzzles/new',
+      '/puzzles/old',
+    ],
+  );
+  assert.equal(send.length, 5);
+  assert.deepEqual(prioritizeAndCap(entries, 100).carriedOver, []);
+});
+
+const puzzleWave = (count, lastmod = '2026-11-04') =>
+  Array.from({ length: count }, (_, i) => page(`/puzzles/p${String(i).padStart(3, '0')}`, lastmod));
+
+test('a 450-URL change sends 200, carries 250 over in state, and the next run sends the next 200', async () => {
+  const entries = puzzleWave(450);
+  const f = await fixture({ entries, state: {} });
+  assert.equal(await f.run(), 0);
+  assert.deepEqual(f.posts, [entries.slice(0, 200).map(({ url }) => url)]);
+  // Unsent URLs stay out of state, so the next --changed run selects them again.
+  assert.deepEqual(await f.state(), stateFor(entries.slice(0, 200)));
+  assert.equal(selectChangedUrls(entries, await f.state(), NOW).urls.length, 250);
+  assert.equal(await f.run(), 0);
+  assert.deepEqual(
+    f.posts[1],
+    entries.slice(200, 400).map(({ url }) => url),
+  );
+  assert.equal(await f.run(), 0);
+  assert.deepEqual(
+    f.posts[2],
+    entries.slice(400).map(({ url }) => url),
+  );
+  assert.equal(await f.run(), 0);
+  assert.equal(f.posts.length, 3);
+  assert.deepEqual(await f.state(), stateFor(entries));
+  const logs = await f.logs();
+  assert.deepEqual(
+    logs.map(({ submitted, accepted, carriedOver }) => [submitted, accepted, carriedOver]),
+    [
+      [200, 200, 250],
+      [200, 200, 50],
+      [50, 50, 0],
+      [0, 0, 0],
+    ],
+  );
+});
+
+test('an article changed in the same run as 300 puzzles goes out first', async () => {
+  const article = page('/blog/new-article', '2026-11-03');
+  const entries = [...puzzleWave(300, '2026-11-04'), article];
+  const f = await fixture({ entries, state: {} });
+  assert.equal(await f.run(['--changed', '--batch', '100']), 0);
+  assert.equal(f.posts.flat().length, 200);
+  assert.equal(f.posts[0][0], article.url);
+  assert.equal((await f.logs())[0].carriedOver, 101);
+});
+
+test('--cap sets the per-run limit and a manual sweep is not capped', async () => {
+  const entries = puzzleWave(5);
+  const f = await fixture({ entries, state: {} });
+  assert.equal(await f.run(['--changed', '--cap', '2']), 0);
+  assert.deepEqual(f.posts, [entries.slice(0, 2).map(({ url }) => url)]);
+  assert.equal(await f.run(['--cap', '2']), 0);
+  assert.equal(f.posts[1].length, 5);
+  await assert.rejects(f.run(['--changed', '--cap', '0']), /--cap/);
 });
 
 test('the configured tooling runner discovers indexnow-submit.test.mjs', () => {

@@ -7,6 +7,7 @@ import {
   type RoomTimeControl,
 } from '@mistboard/game';
 import type { DrainCreate } from '../deploy-gate.js';
+import { reportEngineReservationFailure } from '../engine-reservation-refusal.js';
 import {
   DARK_XIANGQI_DEFAULT_ENGINE_ID,
   isDarkXiangqiEngineClientId,
@@ -89,13 +90,12 @@ export async function handleDarkXiangqiCreate(
     return;
   }
   const { rated } = ratedGate;
-  // A custom pace (#1375) is open to casual Fog Xiangqi games, bot and friend
-  // alike (decided 2026-12-12), inside the room clock range parseRoomTimeControl
-  // already enforced, as in routes/rooms.ts for Fog Chess. Rated stays on the
-  // rated presets (the gate above); a bot game also clears the engine floor below.
-  // An engine that cannot honor a pace must not be handed one (#283): a 5s
-  // increment or more, and a custom pace a 5 minute start or more. Checked
-  // before the seat reservation below, so a rejected request never holds one.
+  // A custom pace (#1375) is open to casual Fog Xiangqi friend games, inside the
+  // room clock range parseRoomTimeControl already enforced, as in routes/rooms.ts
+  // for Fog Chess. Rated stays on the rated presets (the gate above). A bot game
+  // takes only 5+5 or 10+5 (#1431): the engine needs a 5s increment (#283), and
+  // it holds a seat for the whole game, so no custom pace and no Classical.
+  // Checked before the seat reservation below, so a rejected request never holds one.
   // Human games are untouched: the floor belongs to the engine, not the variant.
   // An omitted pace resolves to the bot default (10+5) rather than the room
   // factory's default clock, so a caller that names no pace cannot bypass this
@@ -115,7 +115,7 @@ export async function handleDarkXiangqiCreate(
       ? { initialMs: engineDefault.initialMs, incrementMs: engineDefault.incrementMs }
       : null);
   // Both refusals come before the seat reservation: a seat taken by a request
-  // that then 503s sits leaked on the worker until its 30-minute expiry (four
+  // that then 503s sits leaked on the worker until its 10-minute expiry (four
   // of them filled every seat on 2026-10-01 during a release drain).
   if (ctx.databaseRequired && !persistence.isInitialized()) {
     writeJson(response, 503, { error: 'persistence_disabled' });
@@ -140,17 +140,24 @@ export async function handleDarkXiangqiCreate(
     }
     const humanColor = darkXiangqiPveHumanColor(preferredColor);
     const engineSeat: 'red' | 'black' = humanColor === 'red' ? 'black' : 'red';
+    const engineColor = engineSeat === 'red' ? 'white' : 'black';
     let reservationId: string | null = null;
+    let reservationError: unknown = null;
     try {
-      reservationId = await ctx.reserveLiveEngineSeat(
-        engineId,
-        engineSeat === 'red' ? 'white' : 'black',
-      );
-    } catch {
-      reservationId = null;
+      reservationId = await ctx.reserveLiveEngineSeat(engineId, engineColor);
+    } catch (err) {
+      reservationError = err;
     }
     if (!reservationId) {
-      writeJson(response, 503, { error: 'engine_unavailable' });
+      // A full worker answers engine_busy, which the web setup retries, and logs
+      // `live_engine_busy`, as on the Fog Chess route (#1431). It used to be
+      // swallowed into engine_unavailable with no log line.
+      const error = reportEngineReservationFailure(reservationError, {
+        gameSpecId: DARK_XIANGQI_SPEC_ID,
+        engineId,
+        color: engineColor,
+      });
+      writeJson(response, 503, { error });
       return;
     }
     engine = { engineId, seat: engineSeat, reservationId, ...(botId ? { botId } : {}) };

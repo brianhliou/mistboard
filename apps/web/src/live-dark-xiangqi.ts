@@ -23,6 +23,7 @@ import type {
   XiangqiPieceRole,
   XiangqiSquare,
 } from '@mistboard/game';
+import { isAllowedEngineTimeControl } from '@mistboard/game/time-controls';
 import { type SvgBoardArrowStyle, svgBoardArrow } from './svg-board-arrow.js';
 import {
   GLYPH_OFFSET_RATIO,
@@ -180,6 +181,17 @@ let draggingFrom: XiangqiSquare | null = null;
 let roomMode: 'pve' | 'pvp' = 'pvp';
 let pveEngineId: string | null = null;
 
+// A bot rematch keeps the pace only when the Fog bot still plays it (5+5 or
+// 10+5, #1431); an older custom or 30+20 bot game falls back to the server's
+// bot default instead of being refused.
+export function rematchTimeControl(
+  mode: 'pve' | 'pvp',
+  timeControl: { initialMs: number; incrementMs: number } | null | undefined,
+): boolean {
+  if (!timeControl) return false;
+  return mode !== 'pve' || isAllowedEngineTimeControl('dark-xiangqi', timeControl);
+}
+
 // ── Shared tenant room chrome config ─────────────────────────────────────────
 
 const darkXiangqiWebTenant: WebVariantTenant<XiangqiColor> = {
@@ -234,7 +246,7 @@ const client = createTenantLiveClient<XiangqiColor, DarkXiangqiWireView, Xiangqi
     gameSpecId: 'dark-xiangqi',
     preferredColor: 'random',
     ...(roomMode === 'pve' && pveEngineId ? { engineId: pveEngineId } : {}),
-    ...(state.timeControl ? { timeControl: state.timeControl } : {}),
+    ...(rematchTimeControl(roomMode, state.timeControl) ? { timeControl: state.timeControl } : {}),
   }),
   onFrame: (frame) => {
     if (frame.roomMode === 'pve' || frame.roomMode === 'pvp') roomMode = frame.roomMode;

@@ -15,6 +15,7 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   deploys display-preferences duck-xiangqi email engine-monthly engines eve-games events
   explorer export export.json export.pgn failed fair-play favorite favorites feedback
   ffq-banqi finished flagged fog fog-xiangqi follow followers following fortress-xiangqi forum
+  friends
   from-game game game-data game-moves games generate go gomoku heartbeat hide historical-xiangqi
   history host import inbox incoming invite jieqi jobs json jungle jungle-flip latest
   latest-posts leaderboard lifecycle live live-invites live-stats lobby logout mark me mine
@@ -26,5 +27,7 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   seen server-status sessions sgf showcase slug snapshot staff start stats status storm
   streak stripe studies study subscribe summary switch tablebase target threads three-kingdoms-banqi
   timeout titles topics translate unread-count unsubscribe users variant-order verify
-  viewer-country washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(/\s+/),
+  viewer-country vs washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(
+    /\s+/,
+  ),
 );

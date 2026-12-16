@@ -2736,12 +2736,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       },
       { once: true },
     );
-    // The analysis strip between the board's bottom player row and the bar,
-    // and the engine bar above the board (review-phone-analysis.ts,
-    // engine-bar.ts). Both are display: none above 600px.
+    // The analysis strip right under the board's bottom player row, and the
+    // engine bar above the board (review-phone-analysis.ts, engine-bar.ts).
+    // Both are display: none above 600px. The strip goes before the phone
+    // spacer, not after it: the spare height then sits above the bar and the
+    // moves, which stay docked at the bottom (#1027), instead of between the
+    // board and its chart (#1334).
     const stageEl = scaffold.stage.el;
-    const stripAnchor = stageEl.parentElement?.querySelector('.review-phone-spacer') ?? stageEl;
-    if (phoneAnalysis) stripAnchor.after(phoneAnalysis.el);
+    if (phoneAnalysis) stageEl.after(phoneAnalysis.el);
     // The engine line sits under the move strip, its row kept while the engine
     // is off, so switching it on moves nothing (#1312; the analysis board's
     // rule, review-info-sheet.css).

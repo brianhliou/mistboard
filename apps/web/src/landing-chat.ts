@@ -13,16 +13,23 @@
 // still sends an `events` field renders nothing extra.
 
 import './landing-chat.css';
+import type { FlairKey } from './flair.js';
 import { chatTranslationNeeded } from './forum-language.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { fetchLiveStats, type LiveStatsPayload, onLiveStats } from './live-stats-client.js';
+import type { PlayerTitle } from './player-titles.js';
+import { decorateNameEl, nameDecorationTarget } from './profile-link.js';
 import { buildSendButton, setSendButtonState } from './send-icon.js';
 import { buildSiteBox } from './site-box.js';
 
 export type ChatLine = {
   id: string;
   handle: string | null;
+  // The author's title and flair (#1238), sent only for an open, non-private
+  // account; the badge goes before the handle and the flair after it.
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
   text: string;
   createdAt: string;
   // Set by the server on lines this signed-in reader may translate. Absent for
@@ -501,6 +508,7 @@ function buildLineRow(
   who.className = 'landing-chat-handle';
   who.href = line.handle ? `/@/${encodeURIComponent(line.handle)}` : '#';
   who.textContent = line.handle ?? t('chat.deletedAccount', {}, locale);
+  decorateNameEl(who, who.textContent, nameDecorationTarget(line));
   const timestamp = buildChatTimestamp(line.createdAt, locale, now);
   const text = document.createElement('span');
   text.className = 'landing-chat-text';

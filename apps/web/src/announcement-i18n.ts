@@ -35,6 +35,15 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-18 (the Misty memory post) ── 迷雾机器人 / 内存 / 测试对局 follow the misty-memory article strings.
+  'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
+    'Fan Wang 如何把我们迷雾机器人的内存从 7 GB 降到 1 GB 以下。',
+  'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
+    '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
+  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 follow Game of the Week #1; 王天一 / 郑惟桐 the players pages.
+  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每周名局 #2：王天一 对 郑惟桐。',
+  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
+    '选自2016年全国象棋个人赛决赛。两年前，郑惟桐战胜王天一，夺得2014年的冠军。第16和第19回合是转折点：郑惟桐把马跳到棋盘边上，又直接跳回，按皮卡鱼的评估，胜率从44%降到17%。',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -520,7 +529,7 @@ const ZH_HANS: Record<string, string> = {
   // summary are the same sentence, and a reader who sees both should not get
   // two renderings of it.
   'Red’s opening cannon reaches the riverbank first, one move from firing down any of five files, and in fog you never see it coming. Whether that breaks the game came down to one elephant move, one poisoned defense, and a coin flip we priced with the engine.':
-    '红方的起手炮抢先赶到河沿，只差一步就能沿五条纵线中的任何一条开火，而在迷雾里你根本看不见它的到来。这会不会毁掉整个棋种，最终落在一步飞象、一个有毒的防守，以及一次我们用引擎算清了价码的硬币对赌上。',
+    '迷雾象棋的巡河炮问题：红方的起手炮抢先赶到河沿，只差一步就能沿五条纵线中任何一条开火，而在迷雾里你根本看不见它的到来。这会不会毁掉整个棋种，最终取决于一步飞象、一个有毒的防守，以及一次我们用引擎算清了价码的硬币对赌。',
 
   // ── 2026-08-23 .. 2026-08-27 backfill ──
   'Set up any position, then share it.': '任意摆一个局面，然后分享出去。',
@@ -675,6 +684,14 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-18 ──
+  'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
+    'Fan Wang 如何把我們迷霧機器人的記憶體從 7 GB 降到 1 GB 以下。',
+  'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
+    '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
+  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每週名局 #2：王天一 對 鄭惟桐。',
+  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
+    '選自2016年全國象棋個人賽決賽。兩年前，鄭惟桐戰勝王天一，奪得2014年的冠軍。第16和第19回合是轉折點：鄭惟桐把馬跳到棋盤邊上，又直接跳回，按皮卡魚的評估，勝率從44%降到17%。',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -1145,7 +1162,7 @@ const ZH_HANT: Record<string, string> = {
   // summary are the same sentence, and a reader who sees both should not get
   // two renderings of it.
   'Red’s opening cannon reaches the riverbank first, one move from firing down any of five files, and in fog you never see it coming. Whether that breaks the game came down to one elephant move, one poisoned defense, and a coin flip we priced with the engine.':
-    '紅方的起手炮搶先趕到河沿，只差一步就能沿五條縱線中的任何一條開火，而在迷霧裡你根本看不見它的到來。這會不會毀掉整個棋種，最終落在一步飛象、一個有毒的防守，以及一次我們用引擎算清了價碼的硬幣對賭上。',
+    '迷霧象棋的巡河炮問題：紅方的起手炮搶先趕到河沿，只差一步就能沿五條直線中任何一條開火，而在迷霧裡你根本看不見它的到來。這會不會毀掉整個棋種，最終取決於一步飛象、一個有毒的防守，以及一次我們用引擎算清了價碼的硬幣對賭。',
 
   // ── 2026-08-23 .. 2026-08-27 backfill ──
   'Set up any position, then share it.': '任意擺一個局面，然後分享出去。',

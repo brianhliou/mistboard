@@ -32,6 +32,7 @@ import {
   SITE_AUTHOR,
 } from './articles/site-author.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
+import { buildPhoneArticleRow } from './landing-phone-articles.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
 import './articles.css';
@@ -92,6 +93,7 @@ import { variantDiagramGlides } from './board-anim.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
 import { ffqBanqiOffered, loadFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { variantNameKeyForSpecId } from './game-display.js';
 import {
   homeArticleThumbSrc,
   LAZY_BACKGROUND_DATASET_KEY,
@@ -731,7 +733,7 @@ function buildRulesLanding(lang?: ArticleLang): HTMLElement {
     tile.append(renderRulesMarkerThumb(article.slug));
     const label = document.createElement('span');
     label.className = 'rules-landing-tile-label';
-    label.textContent = variantNavLabel(localized.title);
+    label.textContent = rulesGameName(localized, locale);
     tile.append(label);
     if (localized.kind === 'rules' && localized.tagline) {
       const tagline = document.createElement('span');
@@ -813,17 +815,17 @@ export type HomeArticleRow = 'latest' | 'deep-dives';
 /** Cards the homepage row shows at once (landing.ts). */
 export const HOME_ARTICLE_ROW_SIZE = 6;
 
-export function buildHomeArticleCards(
-  limit = 8,
-  locale: Locale = currentLocale(),
-  options: HomeArticleCardOptions = {},
-): HTMLElement | null {
+/** The articles a homepage row holds, newest first, and how many it could hold. */
+function homeArticleRowArticles(
+  row: HomeArticleRow,
+  limit: number,
+  options: HomeArticleCardOptions,
+): { kept: Article[]; candidates: number } {
   const leadOnTie = HOME_ARTICLE_LEAD_ON_TIE as readonly string[];
   const tieRank = (article: Article): number => {
     const index = leadOnTie.indexOf(article.slug);
     return index === -1 ? leadOnTie.length : index;
   };
-  const row = options.row ?? 'latest';
   const articleItems = articles
     .filter((article) => isArticleListedInThisEnv(article) && article.kind !== 'rules')
     // Engineering posts join the latest row and never the deep-dives row
@@ -857,8 +859,39 @@ export function buildHomeArticleCards(
     return (now.getTime() - published) / DAY_MS <= maxAgeDays;
   });
   const kept = fresh.length >= minCards ? fresh : ordered.slice(0, minCards);
+  return {
+    kept: kept.map((item) => item.article).slice(0, limit),
+    candidates: articleItems.length,
+  };
+}
 
-  const cards = kept.map((item) => landingArticleCard(item.article, locale)).slice(0, limit);
+/**
+ * The phone home's one article row (#1437): what the two desktop rows hold
+ * (six each, by their own rules), merged newest first, eight at most, each
+ * card led by its kind (landing-phone-articles.ts).
+ */
+export function buildHomePhoneArticleCards(
+  locale: Locale = currentLocale(),
+  options: Omit<HomeArticleCardOptions, 'row'> = {},
+): HTMLElement | null {
+  const entries = (['latest', 'deep-dives'] as const).flatMap((row) =>
+    homeArticleRowArticles(row, HOME_ARTICLE_ROW_SIZE, options).kept.map((article) => ({
+      card: landingArticleCard(article, locale),
+      date: articleDateKey(article),
+      kind: row === 'deep-dives' ? ('deep-dive' as const) : ('blog' as const),
+    })),
+  );
+  return buildPhoneArticleRow(entries, locale);
+}
+
+export function buildHomeArticleCards(
+  limit = 8,
+  locale: Locale = currentLocale(),
+  options: HomeArticleCardOptions = {},
+): HTMLElement | null {
+  const row = options.row ?? 'latest';
+  const { kept, candidates } = homeArticleRowArticles(row, limit, options);
+  const cards = kept.map((article) => landingArticleCard(article, locale));
   if (cards.length === 0) return null;
 
   const section = document.createElement('section');
@@ -888,7 +921,7 @@ export function buildHomeArticleCards(
   const moreHref =
     row === 'latest'
       ? localizedHref('/blog', locale)
-      : articleItems.length > cards.length
+      : candidates > cards.length
         ? articleTopicHref(row, locale)
         : null;
   if (moreHref) {
@@ -950,6 +983,9 @@ function landingArticleCard(article: Article, locale: Locale): HTMLElement {
   link.className = 'landing-article-card hover-card';
   link.dataset.cardKind = 'article';
   link.href = localizedArticleHref(article, locale);
+  // The phone's merged row orders prerendered cards by it (landing-phone-articles.ts).
+  const dateKey = articleDateKey(article);
+  if (dateKey) link.dataset.date = dateKey;
 
   const thumb = document.createElement('div');
   thumb.className = 'landing-article-card-thumb';
@@ -1732,7 +1768,7 @@ function buildVariantSidebar(
     const localized = entryLang ? translateArticle(entry, entryLang) : entry;
     const label = document.createElement('span');
     label.className = 'article-variant-label';
-    label.textContent = variantNavLabel(localized.title);
+    label.textContent = rulesGameName(localized, locale);
     link.append(label);
     if (entry.slug === currentSlug) {
       link.classList.add('active');
@@ -1757,12 +1793,27 @@ export function listedRulesArticles(): Article[] {
   );
 }
 
-// Sidebar labels are variant names, not page titles. Page titles carry search
-// terms that the rail must not: an alias parenthetical ("Banqi Rules (Chinese
-// Dark Chess)") or a zh subtitle after a fullwidth colon ("暗棋规则：玩法详解…")
-// would otherwise render in full and widen the rail enough to push the article
-// column off centre. Strip the search freight first, then the "Rules" suffix.
-export function variantNavLabel(title: string): string {
+/** The game a rules page is about, as the rail, the /rules tiles, the index
+ *  entry and the "Play X" button name it: the variant's catalog name in the
+ *  reader's locale, never a cut of the page title. Titles are search copy and
+ *  get rewritten for search (#1349 made zh-hant banqi "暗棋規則與玩法：…"), and
+ *  a label carved from one renamed the game with every retitle: the button
+ *  read "下暗棋規則與玩法". The chess primer is no rules spec but is the `chess`
+ *  spec's game. A page whose game has no catalog name (unlisted ones: Hong
+ *  Kong mahjong, Shogi4) falls back to its title; article-rail-label.test.ts
+ *  holds every label, fallback included, to a short name. */
+export function rulesGameName(
+  article: { slug: string; title: string; gameSpecId?: GameSpecId },
+  locale: Locale,
+): string {
+  const spec = article.gameSpecId ?? gameSpecIdFromRulesSlug(article.slug) ?? article.slug;
+  const key = variantNameKeyForSpecId(spec);
+  return key ? t(key, {}, locale) : titleGameName(article.title);
+}
+
+// Fallback for a rules page with no catalog name: strip the search freight (an
+// alias parenthetical, a zh subtitle after a fullwidth colon), then "Rules".
+function titleGameName(title: string): string {
   return title
     .replace(/^How to play\s+/i, '')
     .replace(/：.*$/u, '')
@@ -3161,7 +3212,7 @@ function buildRulesPlayCta(
     return null;
   }
 
-  const game = variantNavLabel(title);
+  const game = rulesGameName({ slug, title, gameSpecId }, locale);
   const row = document.createElement('div');
   row.className = 'article-cta-row article-play-cta';
 

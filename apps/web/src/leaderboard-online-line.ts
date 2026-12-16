@@ -6,6 +6,7 @@
 import { buildChampionCrowns, type Championship } from './champion-crowns.js';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
+import { buildFlairAvatar } from './player-avatar.js';
 import { prependTitleBadge } from './player-titles.js';
 import { attachUserCard } from './user-card.js';
 
@@ -13,6 +14,8 @@ export type OnlinePlayerEntry = {
   handle: string;
   displayName: string;
   title?: string | null;
+  // Null when unset or the profile is not linkable (#1429).
+  flair?: string | null;
   playing?: boolean;
   champions?: Championship[];
 };
@@ -97,7 +100,26 @@ export function onlineNamesThatFit(
   return Math.min(widths.length, Math.max(1, fit));
 }
 
-function buildOnlineName(player: OnlinePlayerEntry, locale: Locale): HTMLElement {
+// The online list avatar: small enough to keep a row at about the height of
+// its text, large enough to tell a zodiac animal from a piece. The ladder rows
+// stay plain (decided 2026-12-14: flair there cut most names at 1280px).
+const LEADERBOARD_AVATAR_PX = 20;
+
+function buildLeaderboardAvatarSlot(): HTMLElement {
+  const slot = document.createElement('span');
+  slot.className = 'leaderboard-avatar-slot';
+  slot.setAttribute('aria-hidden', 'true');
+  return slot;
+}
+
+// One name in the list. `avatar` is the player's flair, an empty slot when
+// someone else in the list shows flair (only the column shows the slot; the
+// one-line list has no names to line up), or null.
+function buildOnlineName(
+  player: OnlinePlayerEntry,
+  locale: Locale,
+  avatar: HTMLElement | null,
+): HTMLElement {
   const item = document.createElement('li');
   const link = document.createElement('a');
   link.href = `/@/${encodeURIComponent(player.handle)}`;
@@ -108,6 +130,7 @@ function buildOnlineName(player: OnlinePlayerEntry, locale: Locale): HTMLElement
   name.className = 'leaderboard-online-name';
   name.textContent = player.displayName;
   link.append(dot);
+  if (avatar) link.append(avatar);
   prependTitleBadge(link, player.title, locale);
   link.append(name);
   const crowns = buildChampionCrowns(player.champions, { size: 16, locale });
@@ -151,7 +174,23 @@ export function renderOnlineLine(
 
   const list = document.createElement('ul');
   list.className = 'leaderboard-online-list';
-  const items = players.map((player) => buildOnlineName(player, locale));
+  const avatars = players.map((player) =>
+    buildFlairAvatar({
+      flair: player.flair,
+      handle: player.handle,
+      displayName: player.displayName,
+      size: LEADERBOARD_AVATAR_PX,
+      locale,
+    }),
+  );
+  const reserveAvatarSlot = avatars.some(Boolean);
+  const items = players.map((player, index) =>
+    buildOnlineName(
+      player,
+      locale,
+      avatars[index] ?? (reserveAvatarSlot ? buildLeaderboardAvatarSlot() : null),
+    ),
+  );
   list.append(...items);
   body.replaceChildren(list, tail);
 

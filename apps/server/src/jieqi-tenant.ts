@@ -291,6 +291,7 @@ const JIEQI_TERMINATIONS = {
   resignation: 'resignation',
   abandonment: 'abandonment',
   agreement: 'draw',
+  'tournament-cap': 'truncated',
   repetition: 'repetition',
   chasing: 'chasing',
   'perpetual-chase': 'perpetual-chase',
@@ -337,6 +338,10 @@ export const jieqiTenant: JieqiTenant = {
     finishDraw: (state) => ({
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },
+    }),
+    finishTournamentCap: (state) => ({
+      ...state,
+      status: { type: 'finished', winner: null, reason: 'tournament-cap' },
     }),
     // Imported lab games only (engine-match-import.ts): the lab referee draws a
     // threefold repetition, which this kernel deliberately does not adjudicate.

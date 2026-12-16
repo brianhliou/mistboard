@@ -100,6 +100,8 @@ export type JieqiGameEndReason =
   | 'abandonment'
   // Both players agreed a draw (an accepted draw offer).
   | 'agreement'
+  // A server-authored tournament limit, not a rules adjudication.
+  | 'tournament-cap'
   // Third occurrence of a position (games created with `repetition: true`), or
   // an imported lab game whose own referee declared a threefold draw.
   | 'repetition'

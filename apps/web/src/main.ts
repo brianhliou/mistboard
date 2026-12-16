@@ -1,3 +1,5 @@
+// First: built-ins older Safari lacks, before any other module body runs.
+import './legacy-polyfills.js';
 import './app-base.css';
 import {
   embedChannelFromSearch,
@@ -14,7 +16,7 @@ import {
 import './board-fog.css';
 import './styles.css';
 import { initializeAccountNav } from './account-nav.js';
-import { analysisVariantFromPath, analysisVariantLabel } from './analysis-catalog.js';
+import { analysisVariantFromPath } from './analysis-catalog.js';
 import { captureException, initializeAnalytics, track, trackLocaleResolved } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
 import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
@@ -53,7 +55,7 @@ import {
 } from './restart-banner.js';
 import { captureServerRender } from './server-render-fallback.js';
 import { syncNavQuickPieces } from './site-shell.js';
-import { initializeThemeSettings, pinSiteTheme } from './theme.js';
+import { initializeThemeSettings, pinSiteTheme, relabelThemeControls } from './theme.js';
 import {
   legacyGameRouteForRoomId,
   type WebVariantTenant,
@@ -84,6 +86,7 @@ trackLocaleResolved(bootLocaleResolution);
 // in installGlobalChunkLoadRecovery above.
 const localeReady = ensureLocaleCatalog(bootLocale).catch(() => undefined);
 initializeThemeSettings();
+void localeReady.then(() => relabelThemeControls());
 // The phone bar's pieces button in a prerendered page shows the set the build
 // baked; redraw it from the reader's own now, not when the route chunk mounts
 // (piece-set-first-paint.ts holds the first-paint hide this ends).
@@ -267,7 +270,7 @@ const inboxHandle = inboxMatch?.[1] ? decodeURIComponent(inboxMatch[1]) : null;
 // The Friends page (/following): the signed-in viewer's followed players.
 // Signed-in-only; the page itself renders a sign-in prompt for anonymous
 // visitors. Deliberately not in the sitemap (a private, self-only surface).
-const wantsFollowing = path === '/following' || page === 'following';
+const wantsFollowing = path === '/following' || path === '/friends' || page === 'following';
 // The bell's full history (/notifications): self-only like /following, with a
 // sign-in notice for anonymous visitors and never in the sitemap.
 const wantsNotifications = path === '/notifications';
@@ -416,6 +419,7 @@ const botProfileId = path.startsWith('/bot/')
   : null;
 const profileHandle = profileHandleFromPath(path);
 const profileAchievementsHandle = profileAchievementsHandleFromPath(path);
+const rivalryHandles = rivalryHandlesFromPath(path);
 // Standalone analysis boards (lichess.org/analysis): /analysis opens the
 // flagship (xiangqi); /analysis/<variant> opens any catalog variant. Unknown
 // slugs return null and fall through to 404 (fail-closed — see analysis-catalog).
@@ -553,18 +557,21 @@ if (replaySample) {
     import('./profile.js').then(({ mountRatingStats }) => mountRatingStats(appRoot)),
   );
 } else if (analysisVariant) {
-  setTitle(t('analysis.pageTitle', { variant: analysisVariantLabel(analysisVariant) }));
+  // The title is set inside the mount, after the locale chunk: built before it,
+  // t() returns English, and a stored zh locale on an unprefixed URL then shows
+  // a Chinese board under an English tab title.
   void mountOrReport(() =>
-    import('./analysis-page.js').then(({ mountAnalysisPage }) =>
-      mountAnalysisPage(appRoot, analysisVariant),
-    ),
+    import('./analysis-page.js').then(({ analysisPageTitle, mountAnalysisPage }) => {
+      setTitle(analysisPageTitle(analysisVariant));
+      return mountAnalysisPage(appRoot, analysisVariant);
+    }),
   );
 } else if (editorVariant) {
-  setTitle(t('editor.pageTitle', { variant: analysisVariantLabel(editorVariant) }));
   void mountOrReport(() =>
-    import('./editor/editor-page.js').then(({ mountEditorPage }) =>
-      mountEditorPage(appRoot, editorVariant),
-    ),
+    import('./editor/editor-page.js').then(({ editorPageTitle, mountEditorPage }) => {
+      setTitle(editorPageTitle(editorVariant));
+      return mountEditorPage(appRoot, editorVariant);
+    }),
   );
 } else if (wantsPracticePosition) {
   setTitleKey('nav.practice');
@@ -716,6 +723,13 @@ if (replaySample) {
   setTitle('Bot');
   void mountOrReport(() =>
     import('./bots.js').then(({ mountBotProfile }) => mountBotProfile(appRoot, botProfileId)),
+  );
+} else if (rivalryHandles) {
+  setTitle(`@${rivalryHandles[0]} vs @${rivalryHandles[1]}`);
+  void mountOrReport(() =>
+    import('./rivalry.js').then(({ mountRivalry }) =>
+      mountRivalry(appRoot, rivalryHandles[0], rivalryHandles[1]),
+    ),
   );
 } else if (profileAchievementsHandle) {
   setTitle(`@${profileAchievementsHandle}`);
@@ -1313,6 +1327,19 @@ function profileHandleFromPath(value: string): string | null {
 function profileAchievementsHandleFromPath(value: string): string | null {
   const match = value.match(/^\/@\/([^/]+)\/achievements$/);
   return match ? decodeURIComponent(match[1]!) : null;
+}
+
+// /@/<handle>/vs/<other>: two accounts' games against each other (#1428).
+// Kept beside the other parsers rather than imported from rivalry.ts, so the
+// page's module and styles stay out of the entry chunk.
+function rivalryHandlesFromPath(value: string): [string, string] | null {
+  const match = value.match(/^\/@\/([^/]+)\/vs\/([^/]+)$/);
+  if (!match) return null;
+  try {
+    return [decodeURIComponent(match[1]!), decodeURIComponent(match[2]!)];
+  } catch {
+    return null;
+  }
 }
 
 function forumCategorySlugFromPath(value: string): string | null {

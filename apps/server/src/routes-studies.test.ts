@@ -171,7 +171,12 @@ test('the classical tab serves the collections as full cards in reading order, p
   assert.equal(body.hasMore, false);
   // A full card, the same shape the All studies and Recommended grids render.
   const seven = body.studies[0]!;
-  assert.deepEqual(seven.owner, { handle: 'teacher', displayName: 'teacher' });
+  assert.deepEqual(seven.owner, {
+    handle: 'teacher',
+    displayName: 'teacher',
+    title: null,
+    flair: null,
+  });
   assert.equal(seven.likeCount, 2);
   assert.equal(seven.chapterCount, 10);
   assert.deepEqual(seven.chapterPreview, [{ name: 'Chapter 1', i18n: {} }]);

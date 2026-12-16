@@ -323,6 +323,17 @@
     margin-bottom: 3px;
     font-size: 13px;
   }
+  /* Ladder step test arm (#1432): the leading next-bot challenge takes the
+     compact rematch's size. One class more than the rule above. */
+  .live-review__cluster
+    .round-table__box
+    .room-actions
+    .postgame-actions
+    > button.postgame-actions__next-bot.postgame-actions__next-bot--primary {
+    min-height: 40px;
+    margin-bottom: 2px;
+    font-size: 14px;
+  }
   /* Board pins to the top of its column — aligned with the left meta card — and
      stays there on resize, instead of floating to the vertical centre
      (review-shell.css align-items: center) when a side rail is taller than the
@@ -1317,7 +1328,8 @@
   }
 
   /* The move strip is one short band; the count shows in the post-game sheet. */
-  .live-review__cluster .game-table-moves > .game-result > .game-result__detail {
+  .live-review__cluster .game-table-moves > .game-result > .game-result__detail,
+  .live-review__cluster .game-table-moves > .game-result > .game-result__rivalry {
     display: none;
   }
 
@@ -1773,6 +1785,17 @@
     .postgame-sheet
     .postgame-actions
     > button.postgame-actions__next-bot {
+    border-width: 0;
+  }
+
+  /* Ladder step test arm (#1432): the rematch is the outline there, so its
+     inset outline replaces the row border as on Review game. */
+  .live-review__cluster
+    .round-table__box
+    .room-actions
+    .postgame-sheet
+    .postgame-actions
+    > button.postgame-actions__rematch.postgame-actions__rematch--secondary {
     border-width: 0;
   }
 

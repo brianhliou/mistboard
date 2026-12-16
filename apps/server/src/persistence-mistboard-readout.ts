@@ -26,6 +26,7 @@ import {
   type MistboardReadoutMining,
   type MistboardReadoutPlay,
   type MistboardReadoutProduct,
+  type MistboardReadoutReach,
   type MistboardReadoutRuntime,
   type MistboardReadoutTrendPoint,
   type MistboardReadoutTrigger,
@@ -583,7 +584,7 @@ async function collectLoginEmailDelivery(db: Queryable, now: Date) {
 
 async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadoutProduct> {
   const { periodStart, periodEnd, previousPeriodStart } = readoutPeriods(now);
-  const [counts, modes, variants, players, guestSignInConversion, play] = await Promise.all([
+  const [counts, modes, variants, players, guestSignInConversion, play, reach] = await Promise.all([
     db.query<{
       accounts_created: number;
       previous_accounts_created: number;
@@ -626,6 +627,7 @@ async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadou
     collectPlayers(db, { periodStart, periodEnd, previousPeriodStart }),
     getWeeklyGuestSignIns({ now, weeks: 6 }, db),
     collectPlay(db, { periodStart, periodEnd, previousPeriodStart }),
+    collectReach(db, { periodStart, periodEnd, previousPeriodStart }),
   ]);
   const row = counts.rows[0];
   return {
@@ -639,6 +641,7 @@ async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadou
     ...players,
     guestSignInConversion,
     play,
+    reach,
   };
 }
 
@@ -717,6 +720,100 @@ export async function collectPlay(
     pvpPlayers: spread?.pvp_players ?? 0,
     previousPvpPlayers: spread?.previous_pvp_players ?? 0,
     pvpTop5Games: spread?.top5_games ?? 0,
+  };
+}
+
+// How far play reaches past the regulars, this period and the one before
+// (2026-12-14). Players are countedPlayerSeat identities (accounts and guest
+// browsers) and games are counted games, as in collectPlayers. A new player is
+// one whose first counted game ever ended inside the period, judged over the
+// full history before periodEnd (the rule collectRetentionCohorts uses), so a
+// returning player's first game of the week never makes them new. The return
+// figure is a week-1 cohort: of the period before's new players, how many
+// finished a counted game this period; the earlier pair is the same one week
+// back. Only counts leave the query.
+export async function collectReach(
+  db: Queryable,
+  period: { periodStart: Date; periodEnd: Date; previousPeriodStart: Date },
+): Promise<MistboardReadoutReach> {
+  const earlierPeriodStart = new Date(
+    period.previousPeriodStart.getTime() -
+      (period.periodStart.getTime() - period.previousPeriodStart.getTime()),
+  );
+  const result = await db.query<{
+    games_without_top5: number;
+    previous_games_without_top5: number;
+    new_players: number;
+    previous_new_players: number;
+    new_players_returned: number;
+    earlier_new_players: number;
+    earlier_new_players_returned: number;
+  }>(
+    `WITH seats AS (
+       SELECT p.subject_type, p.subject_id, g.room_id, g.ended_at
+       FROM game_participants p
+       JOIN games g ON g.room_id = p.game_id
+       WHERE ${COUNTED_SEAT} AND ${COUNTED_GAME} AND g.ended_at < $1
+     ), firsts AS (
+       SELECT subject_type, subject_id,
+         CASE WHEN min(ended_at) >= $2 THEN 0 WHEN min(ended_at) >= $3 THEN 1 ELSE 2 END AS week
+       FROM seats
+       GROUP BY subject_type, subject_id
+       HAVING min(ended_at) >= $4
+     ), played AS (
+       SELECT DISTINCT subject_type, subject_id,
+         CASE WHEN ended_at >= $2 THEN 0 WHEN ended_at >= $3 THEN 1 ELSE 2 END AS week
+       FROM seats
+       WHERE ended_at >= $4
+     ), recent_seats AS (
+       SELECT subject_type, subject_id, room_id,
+         CASE WHEN ended_at >= $2 THEN 0 ELSE 1 END AS week
+       FROM seats
+       WHERE ended_at >= $3
+     ), top5 AS (
+       SELECT week, subject_type, subject_id FROM (
+         SELECT week, subject_type, subject_id,
+           row_number() OVER (
+             PARTITION BY week
+             ORDER BY count(DISTINCT room_id) DESC, subject_type, subject_id
+           ) AS rank
+         FROM recent_seats
+         GROUP BY week, subject_type, subject_id
+       ) ranked
+       WHERE rank <= 5
+     ), week_games AS (
+       SELECT g.room_id, CASE WHEN g.ended_at >= $2 THEN 0 ELSE 1 END AS week
+       FROM games g
+       WHERE ${COUNTED_GAME} AND g.ended_at >= $3 AND g.ended_at < $1
+     ), spread_games AS (
+       SELECT w.week FROM week_games w
+       WHERE NOT EXISTS (
+         SELECT 1 FROM recent_seats s
+         JOIN top5 t USING (week, subject_type, subject_id)
+         WHERE s.room_id = w.room_id AND s.week = w.week
+       )
+     )
+     SELECT
+       (SELECT count(*) FROM spread_games WHERE week = 0)::int AS games_without_top5,
+       (SELECT count(*) FROM spread_games WHERE week = 1)::int AS previous_games_without_top5,
+       (SELECT count(*) FROM firsts WHERE week = 0)::int AS new_players,
+       (SELECT count(*) FROM firsts WHERE week = 1)::int AS previous_new_players,
+       (SELECT count(*) FROM firsts f JOIN played p USING (subject_type, subject_id)
+          WHERE f.week = 1 AND p.week = 0)::int AS new_players_returned,
+       (SELECT count(*) FROM firsts WHERE week = 2)::int AS earlier_new_players,
+       (SELECT count(*) FROM firsts f JOIN played p USING (subject_type, subject_id)
+          WHERE f.week = 2 AND p.week = 1)::int AS earlier_new_players_returned`,
+    [period.periodEnd, period.periodStart, period.previousPeriodStart, earlierPeriodStart],
+  );
+  const row = result.rows[0];
+  return {
+    gamesWithoutTopFive: row?.games_without_top5 ?? 0,
+    previousGamesWithoutTopFive: row?.previous_games_without_top5 ?? 0,
+    newPlayers: row?.new_players ?? 0,
+    previousNewPlayers: row?.previous_new_players ?? 0,
+    newPlayersReturned: row?.new_players_returned ?? 0,
+    earlierNewPlayers: row?.earlier_new_players ?? 0,
+    earlierNewPlayersReturned: row?.earlier_new_players_returned ?? 0,
   };
 }
 

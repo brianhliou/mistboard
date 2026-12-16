@@ -41,6 +41,7 @@ import './dark-xiangqi-postgame.css';
 import './drop-reserve.css';
 import { type NormalizeStartFenResult, normalizeStartFen } from '@mistboard/game';
 import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog.js';
+import { type AnalysisMountHandle, mountAnalysisInPlace } from './analysis-in-place.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
@@ -48,6 +49,7 @@ import { goOffered } from './go-access.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
+import { analysisLocalEngine } from './review/engine/analysis-engine-pref.js';
 import { editorHref } from './review/position-links.js';
 import type { AnalysisSource, TreeReviewConfig } from './review/tree-review.js';
 import { buildNav } from './site-shell.js';
@@ -160,26 +162,64 @@ function syncLineToUrl<Move, Truth>(codec: MoveCodec<Move, Truth>): (moves: Move
   };
 }
 
-/** Underboard FEN + moves boxes. Both submit by navigating to the shareable URL
- *  (the page re-mounts from it), so an imported line or position always has a
- *  link. The FEN box goes through normalizeStartFen: same validation and the
- *  same canonical spelling as a study chapter's start position. */
+/** The line still playable from `truth`, move by move: the position after the
+ *  last move, or null at the first move that is not legal there. */
+function legalFrom<Move, Truth>(
+  codec: MoveCodec<Move, Truth>,
+  truth: Truth,
+  moves: readonly Move[],
+): Truth | null {
+  let at = truth;
+  for (const move of moves) {
+    if (!codec.isLegal(at, move)) return null;
+    at = codec.applyMove(at, move);
+  }
+  return at;
+}
+
+/** Underboard FEN + moves boxes. Both submit through `navigate` with the
+ *  shareable URL (one history entry, the board re-seeded from it in place), so
+ *  an imported line or position always has a link and Back returns to the
+ *  board before it. The FEN box goes through normalizeStartFen: same
+ *  validation and the same canonical spelling as a study chapter's start
+ *  position.
+ *
+ *  A pasted line is read from the root. When it is not legal there but is
+ *  legal from the position on screen (the line mirrored in `?moves=`), it
+ *  continues that line instead. Anything else imports from the root as typed,
+ *  and the tree stops at its first illegal move. */
 function makeImportPanel<Move, Truth>(
   id: VariantAnalysisId,
   codec: MoveCodec<Move, Truth>,
   rootTruth: Truth,
+  navigate: (url: URL) => void,
   normalize: (fen: string) => NormalizeStartFenResult = (fen) => normalizeStartFen(id, fen),
 ): NonNullable<TreeReviewConfig<Move, Truth>['importPanel']> {
+  const tokens = (moves: readonly Move[]): string =>
+    moves.map((move) => moveToken(move, codec)).join(' ');
   return {
     onImport: (text) => {
       const trimmed = text.trim();
       if (!trimmed) return t('analysis.pasteGameToImport');
+      const url = new URL(window.location.href);
       const { moves, unreadable } = readMoveTokens(trimmed, codec, rootTruth, true);
+      const fromRoot = !unreadable && moves.length > 0 && legalFrom(codec, rootTruth, moves);
+      if (!fromRoot) {
+        const line = movesFromParam(url.searchParams.get('moves'), codec, rootTruth);
+        const here = line.length > 0 ? legalFrom(codec, rootTruth, line) : null;
+        if (here !== null) {
+          const more = readMoveTokens(trimmed, codec, here, true);
+          if (!more.unreadable && more.moves.length > 0 && legalFrom(codec, here, more.moves)) {
+            url.searchParams.set('moves', tokens([...line, ...more.moves]));
+            navigate(url);
+            return null;
+          }
+        }
+      }
       if (unreadable) return t('analysis.unreadableMove', unreadable);
       if (moves.length === 0) return t('analysis.pasteGameToImport');
-      const url = new URL(window.location.href);
-      url.searchParams.set('moves', moves.map((move) => moveToken(move, codec)).join(' '));
-      window.location.assign(url.toString());
+      url.searchParams.set('moves', tokens(moves));
+      navigate(url);
       return null;
     },
     onImportFen: (fen) => {
@@ -190,7 +230,7 @@ function makeImportPanel<Move, Truth>(
       const url = new URL(window.location.href);
       url.searchParams.delete('moves');
       url.searchParams.set('fen', normalized.fen);
-      window.location.assign(url.toString());
+      navigate(url);
       return null;
     },
   };
@@ -205,10 +245,11 @@ function dealtImportPanel<Move, Truth>(
   rootTruth: Truth,
   error: string | undefined,
   dealtFen: (truth: Truth) => string,
+  navigate: (url: URL) => void,
   normalize?: (fen: string) => NormalizeStartFenResult,
 ): NonNullable<TreeReviewConfig<Move, Truth>['importPanel']> {
   return {
-    ...makeImportPanel(id, codec, rootTruth, normalize),
+    ...makeImportPanel(id, codec, rootTruth, navigate, normalize),
     hint: t('analysis.dealtFenHint'),
     initialError: error,
     dealtFen,
@@ -282,7 +323,7 @@ export function mountDealtAnalysis<Truth>(args: {
     seed: { truth: Truth; custom: boolean; error?: string; movesParam: string | null },
     shuffleDeal: ShuffleDeal<Truth>,
   ) => ReviewHandle;
-}): void {
+}): ReviewHandle {
   const { root, start, dealtFen, mount } = args;
   const reshuffle = args.reshuffle ?? defaultReshuffle(start, dealtFen);
   let handle: ReviewHandle | null = null;
@@ -307,6 +348,8 @@ export function mountDealtAnalysis<Truth>(args: {
   };
   pinFenInUrl(args.fenParam, dealtFen(args.seeded.truth));
   handle = mount({ ...args.seeded, movesParam: args.movesParam }, shuffleDeal);
+  // Shuffle swaps the board under this handle, so tear down whichever is up.
+  return { destroy: () => handle?.destroy() };
 }
 
 export async function mountVariantAnalysisPage(
@@ -314,7 +357,17 @@ export async function mountVariantAnalysisPage(
   id: VariantAnalysisId,
   picker: HTMLElement,
 ): Promise<void> {
-  const label = analysisVariantLabel(id);
+  // Xiangqi Mahjong's game is launched but its analysis board is admin-only
+  // (xmjAnalysisOffered): anyone else gets the site's normal not-found page,
+  // as an unknown URL does, rather than a page that reads like a broken build
+  // (decided 2026-12-15).
+  if (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) {
+    const { mountNotFound } = await import('./pages-static.js');
+    root.classList.remove('analysis-route');
+    mountNotFound(root);
+    document.title = `${t('notFound.heading')} · Mistboard`;
+    return;
+  }
 
   root.classList.add('landing-page');
   root.replaceChildren(buildNav());
@@ -323,13 +376,11 @@ export async function mountVariantAnalysisPage(
   // This roomless board reads no game data; protected replays still go through
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
-  // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
-  // hand. Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
+  // Chinese Checkers's board is behind chineseCheckersEnabled(), and Go's
   // behind goOffered(), its kill switch.
   if (
     (id === 'gomoku' && !gomokuOffered()) ||
     (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
-    (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) ||
     (id === 'chinese-checkers' && !chineseCheckersEnabled()) ||
     (id === 'go' && !goOffered())
   ) {
@@ -344,6 +395,23 @@ export async function mountVariantAnalysisPage(
     return;
   }
 
+  // An import pushes one history entry and re-seeds the board from the new
+  // URL in place; Back and Forward re-seed the same way (no reload, so the
+  // engine's on/off state and the rest of the page survive).
+  await mountAnalysisInPlace(root, (navigate) => seedVariantBoard(root, id, picker, navigate))
+    .ready;
+}
+
+/** Mount `id`'s board from the current URL (?fen=, ?moves=) under a fresh nav,
+ *  and hand back its teardown. */
+async function seedVariantBoard(
+  root: HTMLElement,
+  id: VariantAnalysisId,
+  picker: HTMLElement,
+  navigate: (url: URL) => void,
+): Promise<AnalysisMountHandle | null> {
+  const label = analysisVariantLabel(id);
+  root.replaceChildren(buildNav());
   const params = new URLSearchParams(window.location.search);
   const fenParam = params.get('fen');
   const movesParam = params.get('moves');
@@ -362,6 +430,9 @@ export async function mountVariantAnalysisPage(
     // analysis-source builder); the live engine panel still runs where the
     // variant has an in-browser engine.
     analysis: null as AnalysisSource | null,
+    // One remembered on/off for the local engine across the analysis boards
+    // (Go, Gomoku and Chinese checkers keep their own key and override it).
+    localEngine: analysisLocalEngine(),
   };
   const summaryFor = (custom: boolean): string => (custom ? 'Custom position' : 'Play a move');
   // A fresh random deal for the hidden-deal variants (the same bag the
@@ -395,7 +466,7 @@ export async function mountVariantAnalysisPage(
         main.className = 'game-shell';
         main.append(picker, createGomokuImportPanel(t('analysis.invalidGomokuJson')));
         root.append(main);
-        return;
+        return null;
       }
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
       const importPanel = createGomokuImportPanel();
@@ -411,13 +482,12 @@ export async function mountVariantAnalysisPage(
       // Recorded games keep the opening and ALL placements in ?game=. Only
       // ?ply= changes on navigation; a side line never replaces the mainline.
       if (game) {
-        mountGomokuReview(root, {
+        return mountGomokuReview(root, {
           ...shared,
           summary: t('analysis.playAMove'),
           opening: game.opening,
           moves: game.moves,
         });
-        return;
       }
       // Otherwise the root is a position (#1298): ?fen= when it parses, else a
       // fresh deal from the pool live games are dealt from. A ?moves= link with
@@ -448,7 +518,7 @@ export async function mountVariantAnalysisPage(
             gomokuFen(createGomokuRoomState(ANALYSIS_GAME_ID, { stones, turn })) === fen,
         );
       const newOpening = dealt ? addGomokuNewOpeningButton(importPanel, newDeal) : null;
-      mountGomokuReview(root, {
+      return mountGomokuReview(root, {
         ...shared,
         summary: summaryFor(parsed?.ok === true),
         root: { truth, fen },
@@ -472,7 +542,6 @@ export async function mountVariantAnalysisPage(
               if (line.length > 0) newOpening?.remove();
             },
       });
-      return;
     }
     case 'chinese-checkers': {
       // The analysis board (#1232): the start position, or a ?fen= position
@@ -507,7 +576,7 @@ export async function mountVariantAnalysisPage(
         window.history.replaceState(window.history.state, '', url.toString());
       }
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
-      mountChineseCheckersReview(root, {
+      return mountChineseCheckersReview(root, {
         ...base,
         analysisBoard: true,
         rules: CHINESE_CHECKERS_DEFAULT_RULES,
@@ -522,7 +591,6 @@ export async function mountVariantAnalysisPage(
         // it and says why it cannot be analysed.
         boardEditorHref: (node) => editorHref(id, chineseCheckersReviewPosition(node)),
       });
-      return;
     }
     case 'go': {
       // The analysis board (#1231): an empty 9x9 or a ?fen= position (the
@@ -543,7 +611,7 @@ export async function mountVariantAnalysisPage(
       const codec = makeGoTreeAdapter(start);
       const rootTruth = codec.initialTruth();
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
-      mountGoReview(root, {
+      return mountGoReview(root, {
         ...base,
         analysisBoard: true,
         title,
@@ -552,11 +620,10 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(start !== undefined),
         root: start ? { truth: start, fen: goPosition(start) } : undefined,
         moves: movesFromParam(movesParam, codec, rootTruth),
-        importPanel: makeImportPanel(id, codec, rootTruth),
+        importPanel: makeImportPanel(id, codec, rootTruth, navigate),
         onLineChange: syncLineToUrl(codec),
         boardEditorHref: (truth) => editorHref(id, goPosition(goPlayablePosition(truth))),
       });
-      return;
     }
     case 'banqi': {
       // The board SVG's fills live in a page-level installed <style>, not the
@@ -576,7 +643,7 @@ export async function mountVariantAnalysisPage(
       installBanqiBoardStyles();
       const start = () => createInitialBanqiState(ANALYSIS_GAME_ID, createBanqiDeal(Math.random));
       const codec = makeBanqiTreeAdapter(ANALYSIS_GAME_ID, null);
-      mountDealtAnalysis({
+      return mountDealtAnalysis({
         root,
         fenParam,
         movesParam,
@@ -595,7 +662,7 @@ export async function mountVariantAnalysisPage(
             root: { truth, fen: banqiStateToDealtFen(truth) },
             moves: movesFromParam(moves, codec, truth),
             importPanel: {
-              ...dealtImportPanel(id, codec, truth, error, banqiStateToDealtFen),
+              ...dealtImportPanel(id, codec, truth, error, banqiStateToDealtFen, navigate),
               shuffleDeal,
             },
             onLineChange: syncLineToUrl(codec),
@@ -606,7 +673,6 @@ export async function mountVariantAnalysisPage(
             newDeal,
           }),
       });
-      return;
     }
     case 'three-kingdoms-banqi': {
       // Banqi's contract (styles installer, dealt fen pinned, New deal, the
@@ -631,7 +697,7 @@ export async function mountVariantAnalysisPage(
       installBanqiBoardStyles();
       const start = () => createInitialThreeKingdomsBanqiState(ANALYSIS_GAME_ID, Math.random);
       const codec = makeThreeKingdomsBanqiTreeAdapter();
-      mountDealtAnalysis({
+      return mountDealtAnalysis({
         root,
         fenParam,
         movesParam,
@@ -650,7 +716,14 @@ export async function mountVariantAnalysisPage(
             root: { truth, fen: threeKingdomsBanqiStateToDealtFen(truth) },
             moves: movesFromParam(moves, codec, truth),
             importPanel: {
-              ...dealtImportPanel(id, codec, truth, error, threeKingdomsBanqiStateToDealtFen),
+              ...dealtImportPanel(
+                id,
+                codec,
+                truth,
+                error,
+                threeKingdomsBanqiStateToDealtFen,
+                navigate,
+              ),
               shuffleDeal,
             },
             onLineChange: syncLineToUrl(codec),
@@ -659,7 +732,6 @@ export async function mountVariantAnalysisPage(
             newDeal,
           }),
       });
-      return;
     }
     case 'ffq-banqi': {
       // Three Kingdoms' contract (styles installer, dealt fen pinned, Shuffle,
@@ -702,7 +774,7 @@ export async function mountVariantAnalysisPage(
         };
       };
       const codec = makeFFQBanqiAnalysisTreeAdapter();
-      mountDealtAnalysis({
+      return mountDealtAnalysis({
         root,
         fenParam,
         movesParam,
@@ -736,7 +808,15 @@ export async function mountVariantAnalysisPage(
             root: { truth, fen: ffqBanqiStateToDealtFen(truth) },
             moves: movesFromParam(moves, codec, truth),
             importPanel: {
-              ...dealtImportPanel(id, codec, truth, error, ffqBanqiStateToDealtFen, normalize),
+              ...dealtImportPanel(
+                id,
+                codec,
+                truth,
+                error,
+                ffqBanqiStateToDealtFen,
+                navigate,
+                normalize,
+              ),
               shuffleDeal,
             },
             onLineChange: syncLineToUrl(codec),
@@ -744,7 +824,6 @@ export async function mountVariantAnalysisPage(
             boardEditorHref: (node) => editorHref(id, ffqBanqiStateToDealtFen(node)),
           }),
       });
-      return;
     }
     case 'jungle': {
       const [
@@ -758,18 +837,17 @@ export async function mountVariantAnalysisPage(
       ]);
       const parsed = fenParam ? parseJungleFen(fenParam, ANALYSIS_GAME_ID) : null;
       const rootTruth = parsed?.ok ? parsed.state : jungleTreeAdapter.initialTruth();
-      mountJungleReview(root, {
+      return mountJungleReview(root, {
         ...base,
         summary: summaryFor(parsed?.ok === true),
         root: parsed?.ok
           ? { truth: parsed.state, fen: jungleStateToEngineFen(parsed.state) }
           : undefined,
         moves: movesFromParam(movesParam, jungleTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, jungleTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, jungleTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(jungleTreeAdapter),
         boardEditorHref: (node) => editorHref(id, jungleStateToEngineFen(node)),
       });
-      return;
     }
     case 'jungle-flip': {
       const [
@@ -789,7 +867,7 @@ export async function mountVariantAnalysisPage(
       const start = () =>
         createInitialJungleFlipState(ANALYSIS_GAME_ID, createJungleFlipDeal(Math.random));
       const codec = makeJungleFlipTreeAdapter(ANALYSIS_GAME_ID, null);
-      mountDealtAnalysis({
+      return mountDealtAnalysis({
         root,
         fenParam,
         movesParam,
@@ -808,7 +886,7 @@ export async function mountVariantAnalysisPage(
             root: { truth, fen: jungleFlipStateToDealtFen(truth) },
             moves: movesFromParam(moves, codec, truth),
             importPanel: {
-              ...dealtImportPanel(id, codec, truth, error, jungleFlipStateToDealtFen),
+              ...dealtImportPanel(id, codec, truth, error, jungleFlipStateToDealtFen, navigate),
               shuffleDeal,
             },
             onLineChange: syncLineToUrl(codec),
@@ -816,7 +894,6 @@ export async function mountVariantAnalysisPage(
             newDeal,
           }),
       });
-      return;
     }
     case 'fortress-xiangqi': {
       const [
@@ -833,18 +910,17 @@ export async function mountVariantAnalysisPage(
       installFortressXiangqiBoardStyles();
       const parsed = fenParam ? parseFortressXiangqiFen(fenParam) : null;
       const rootTruth = parsed?.ok ? parsed.state : fortressXiangqiTreeAdapter.initialTruth();
-      mountFortressXiangqiReview(root, {
+      return mountFortressXiangqiReview(root, {
         ...base,
         summary: summaryFor(parsed?.ok === true),
         root: parsed?.ok
           ? { truth: parsed.state, fen: fortressXiangqiEngineFen(parsed.state) }
           : undefined,
         moves: movesFromParam(movesParam, fortressXiangqiTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, fortressXiangqiTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, fortressXiangqiTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(fortressXiangqiTreeAdapter),
         boardEditorHref: (node) => editorHref(id, fortressXiangqiEngineFen(node)),
       });
-      return;
     }
     case 'jieqi': {
       const [
@@ -867,7 +943,7 @@ export async function mountVariantAnalysisPage(
       installJieqiBoardStyles();
       const start = () => createInitialJieqiState(ANALYSIS_GAME_ID, createJieqiDeal(Math.random));
       const codec = makeJieqiTreeAdapter(ANALYSIS_GAME_ID, null);
-      mountDealtAnalysis({
+      return mountDealtAnalysis({
         root,
         shuffleHint: t('analysis.shuffleDealHintJieqi'),
         fenParam,
@@ -890,7 +966,7 @@ export async function mountVariantAnalysisPage(
             root: { truth, fen: jieqiStateToDealtFen(truth) },
             moves: movesFromParam(moves, codec, truth),
             importPanel: {
-              ...dealtImportPanel(id, codec, truth, error, jieqiStateToDealtFen),
+              ...dealtImportPanel(id, codec, truth, error, jieqiStateToDealtFen, navigate),
               shuffleDeal,
             },
             onLineChange: syncLineToUrl(codec),
@@ -898,7 +974,6 @@ export async function mountVariantAnalysisPage(
             newDeal,
           }),
       });
-      return;
     }
     case 'dark-xiangqi': {
       const [
@@ -917,18 +992,17 @@ export async function mountVariantAnalysisPage(
         ? parseStandardXiangqiFen(fenParam, ANALYSIS_GAME_ID, { allowExposedGeneral: true })
         : null;
       const rootTruth = parsed?.ok ? parsed.state : darkXiangqiTreeAdapter.initialTruth();
-      mountDarkXiangqiReview(root, {
+      return mountDarkXiangqiReview(root, {
         ...base,
         summary: summaryFor(parsed?.ok === true),
         root: parsed?.ok
           ? { truth: parsed.state, fen: standardXiangqiFen(parsed.state) }
           : undefined,
         moves: movesFromParam(movesParam, darkXiangqiTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, darkXiangqiTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, darkXiangqiTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(darkXiangqiTreeAdapter),
         boardEditorHref: (node) => editorHref(id, standardXiangqiFen(node)),
       });
-      return;
     }
     case 'dark-chess': {
       const [
@@ -942,16 +1016,15 @@ export async function mountVariantAnalysisPage(
       ]);
       const parsed = fenParam ? parseDarkChessFen(fenParam, ANALYSIS_GAME_ID) : null;
       const rootTruth = parsed?.ok ? parsed.state : darkChessTreeAdapter.initialTruth();
-      mountDarkChessReview(root, {
+      return mountDarkChessReview(root, {
         ...base,
         summary: summaryFor(parsed?.ok === true),
         root: parsed?.ok ? { truth: parsed.state, fen: darkChessFen(parsed.state) } : undefined,
         moves: movesFromParam(movesParam, darkChessTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, darkChessTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, darkChessTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(darkChessTreeAdapter),
         boardEditorHref: (node) => editorHref(id, darkChessFen(node)),
       });
-      return;
     }
     case 'duck-xiangqi': {
       // This board had NO "Board editor" hand-off until 2026-09-10: the duck is
@@ -973,16 +1046,15 @@ export async function mountVariantAnalysisPage(
       // a six-field paste reads as "the duck is not on the board yet".
       const parsed = fenParam ? parseDuckXiangqiFen(fenParam, ANALYSIS_GAME_ID) : null;
       const rootTruth = parsed?.ok ? parsed.state : duckXiangqiTreeAdapter.initialTruth();
-      mountDuckXiangqiReview(root, {
+      return mountDuckXiangqiReview(root, {
         ...base,
         summary: summaryFor(parsed?.ok === true),
         root: parsed?.ok ? { truth: parsed.state, fen: duckXiangqiFen(parsed.state) } : undefined,
         moves: movesFromParam(movesParam, duckXiangqiTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, duckXiangqiTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, duckXiangqiTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(duckXiangqiTreeAdapter),
         boardEditorHref: (node) => editorHref(id, duckXiangqiFen(node)),
       });
-      return;
     }
     case 'atomic-xiangqi': {
       // The standard xiangqi FEN grammar (the kernel writes and reads the same
@@ -998,16 +1070,15 @@ export async function mountVariantAnalysisPage(
       ]);
       const parsed = fenParam ? atomicXiangqiStateFromFen(fenParam, ANALYSIS_GAME_ID) : null;
       const rootTruth = parsed ?? atomicXiangqiTreeAdapter.initialTruth();
-      mountAtomicXiangqiReview(root, {
+      return mountAtomicXiangqiReview(root, {
         ...base,
         summary: summaryFor(parsed !== null),
         root: parsed ? { truth: parsed, fen: atomicXiangqiFen(parsed) } : undefined,
         moves: movesFromParam(movesParam, atomicXiangqiTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, atomicXiangqiTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, atomicXiangqiTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(atomicXiangqiTreeAdapter),
         boardEditorHref: (node) => editorHref(id, atomicXiangqiFen(node)),
       });
-      return;
     }
     case 'crazyhouse-xiangqi': {
       // Fairy-Stockfish's crazyhousexiangqi FEN, pocket in brackets, so a
@@ -1024,18 +1095,17 @@ export async function mountVariantAnalysisPage(
       ]);
       const parsed = fenParam ? parseCrazyhouseXiangqiFen(fenParam, ANALYSIS_GAME_ID) : null;
       const rootTruth = parsed?.ok ? parsed.state : crazyhouseXiangqiTreeAdapter.initialTruth();
-      mountCrazyhouseXiangqiReview(root, {
+      return mountCrazyhouseXiangqiReview(root, {
         ...base,
         summary: summaryFor(parsed?.ok === true),
         root: parsed?.ok
           ? { truth: parsed.state, fen: crazyhouseXiangqiFen(parsed.state) }
           : undefined,
         moves: movesFromParam(movesParam, crazyhouseXiangqiTreeAdapter, rootTruth),
-        importPanel: makeImportPanel(id, crazyhouseXiangqiTreeAdapter, rootTruth),
+        importPanel: makeImportPanel(id, crazyhouseXiangqiTreeAdapter, rootTruth, navigate),
         onLineChange: syncLineToUrl(crazyhouseXiangqiTreeAdapter),
         boardEditorHref: (node) => editorHref(id, crazyhouseXiangqiFen(node)),
       });
-      return;
     }
     case 'xiangqi-mahjong': {
       // One hand, both seats the reader's, from a fresh deal (slice 1: no deal
@@ -1054,7 +1124,7 @@ export async function mountVariantAnalysisPage(
         XMJ_TAI_TABLE,
       );
       if (!deal) throw new Error('xiangqi mahjong analysis: the shuffle is not a full wall');
-      mountXmjAnalysisReview(
+      return mountXmjAnalysisReview(
         root,
         {
           ...base,
@@ -1064,7 +1134,6 @@ export async function mountVariantAnalysisPage(
         },
         { onNewDeal: newDeal },
       );
-      return;
     }
     default: {
       // Fail-closed: a new catalog member must get its own case, never another

@@ -264,14 +264,22 @@ definePersistenceTests('relations', () => {
     const alice = body.players[0]!;
     assert.equal(alice.playing, true, 'seated in a playing room');
     assert.equal(body.players[1]!.playing, false, 'bob is online, not seated');
-    // The header Friends menu's Watch link: the room's page, and nothing else
-    // about the game rides on the row.
+    // The header Friends menu's Watch link: the room's page, plus the
+    // variant and time control its header already shows, and nothing about
+    // the position.
     assert.equal((alice as { roomUrl?: unknown }).roomUrl, '/room/room-1');
+    assert.deepEqual((alice as { game?: unknown }).game, {
+      gameSpecId: 'dark-chess',
+      timeControl: null,
+    });
     assert.deepEqual(Object.keys(alice).sort(), [
       'displayName',
+      'flair',
+      'game',
       'handle',
       'playing',
       'rating',
+      'record',
       'roomUrl',
       'title',
     ]);
@@ -379,6 +387,7 @@ definePersistenceTests('relations', () => {
     await follow('rel_fl_owner', 'flother', at(0));
     await follow('rel_fl_old', 'flother', at(5));
 
+    await runSql(`UPDATE users SET title = 'xgm' WHERE id IN ('rel_fl_priv', 'rel_fl_new')`);
     // blockUser severs the reverse follow, so a blocked follower cannot arise
     // through the API today. Write the legacy shape (both edges present)
     // directly: the list must still hide them.
@@ -399,6 +408,11 @@ definePersistenceTests('relations', () => {
         ['flpriv', 'flpriv'],
         ['flold', 'flold'],
       ],
+    );
+    // Titles show for every open account; only a closed one is withheld.
+    assert.deepEqual(
+      page.entries.map((entry) => entry.title),
+      ['xgm', 'xgm', null],
     );
     const second = await listFollowers('rel_fl_owner', 1, 1);
     assert.equal(second.total, 3);
@@ -516,7 +530,8 @@ function presence(id: string, handle: string): void {
 function playingRoomContext(seatUserId: string): HttpApiContext {
   const room = {
     mode: 'pvp',
-    projection: { state: { status: { type: 'playing' } } },
+    gameSpecId: 'dark-chess',
+    projection: { variant: 'dark-chess', state: { status: { type: 'playing' } } },
     clients: new Set([{ id: 'client-1', userId: seatUserId, seat: 'white' }]),
   };
   return { rooms: new Map([['room-1', room]]) } as unknown as HttpApiContext;

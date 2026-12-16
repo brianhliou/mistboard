@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadSeedPuzzleRegistry } from '@mistboard/game/puzzle-seed';
 import { CRAWLER_HISTORICAL_GAME } from './crawler-content-fixtures.js';
 import { crawlerDataPageSources } from './data-page-fixtures.js';
 import { close, getPool, init } from './persistence-db.js';
@@ -8,14 +7,12 @@ import {
   type HistoricalXiangqiGame,
   listHistoricalSitemapGames,
 } from './persistence-historical-xiangqi.js';
-import { discoverablePuzzles, getPuzzleStore } from './puzzle-store.js';
 import {
   type ArchiveSitemapSources,
   archiveSitemapEntries,
   bodyMeetsSitemapFloor,
   dataListingLastmod,
   datedServerBodies,
-  puzzleContentDate,
 } from './sitemap-records.js';
 
 test('server-body dates require an actual body above its contract floor', async () => {
@@ -110,8 +107,6 @@ test('historical archive pages use record lastmod and exclude planted private an
             },
           ];
     },
-    puzzleDates: async () => new Map(),
-    puzzles: getPuzzleStore,
   };
   assert.deepEqual(await archiveSitemapEntries('historical', sources), [
     { path: '/historical-xiangqi/game/a', lastmod: '2026-10-01' },
@@ -120,29 +115,6 @@ test('historical archive pages use record lastmod and exclude planted private an
   await assert.rejects(
     archiveSitemapEntries('historical', { ...sources, historical: async () => [game('a')] }),
     /cursor did not advance/,
-  );
-});
-
-test('puzzle archive uses the discoverable serving set and omits undated or withheld records', async () => {
-  const store = await getPuzzleStore();
-  const puzzle = loadSeedPuzzleRegistry('xiangqi')[0]!;
-  const jungle = loadSeedPuzzleRegistry('jungle')[0]!;
-  const sources: ArchiveSitemapSources = {
-    historical: async () => [],
-    puzzles: async () => store,
-    puzzleDates: async () =>
-      new Map([
-        [puzzle.id, new Date('2026-10-03')],
-        [jungle.id, new Date('2026-10-04')],
-        ['withheld-not-in-store', new Date('2026-10-05')],
-      ]),
-  };
-  assert.deepEqual(await archiveSitemapEntries('puzzles', sources), [
-    { path: `/puzzles/${puzzle.id}`, lastmod: '2026-10-03' },
-  ]);
-  assert.deepEqual(
-    await archiveSitemapEntries('puzzles', { ...sources, puzzleDates: async () => new Map() }),
-    [],
   );
 });
 
@@ -165,21 +137,6 @@ test('historical sitemap reads only public rows in bounded cursor pages without 
   } finally {
     await close();
   }
-});
-
-test('seed puzzle dates follow source content changes and mined dates follow the record', () => {
-  const created = new Date('2026-10-01');
-  assert.equal(
-    puzzleContentDate('seed', created, '2026-10-04')?.toISOString().slice(0, 10),
-    '2026-10-04',
-  );
-  assert.equal(
-    puzzleContentDate('seed', created, '2026-09-01')?.toISOString().slice(0, 10),
-    '2026-10-01',
-  );
-  assert.equal(puzzleContentDate('seed', created), null);
-  assert.equal(puzzleContentDate('seed', created, 'deploy-now'), null);
-  assert.equal(puzzleContentDate('mined', created), created);
 });
 
 test('data dates include the displayed collections and built file records', async () => {
@@ -235,38 +192,12 @@ async function loopStalls(build: () => Promise<unknown>) {
   return { total, longest, ticks };
 }
 
-test('a puzzle sitemap rebuild hands the event loop back while it renders (#1379)', async (t) => {
-  const store = await getPuzzleStore();
-  const seed = discoverablePuzzles(store).filter((puzzle) => puzzle.variant === 'xiangqi');
-  const puzzles = Array.from({ length: 1000 }, (_, index) => ({
-    ...seed[index % seed.length]!,
-    id: `load-${index}`,
-  }));
-  const dates = new Map(puzzles.map((puzzle) => [puzzle.id, new Date('2026-10-03')]));
-  const sources: ArchiveSitemapSources = {
-    historical: async () => [],
-    puzzles: async () => ({ ...store, puzzles, byId: new Map(puzzles.map((p) => [p.id, p])) }),
-    puzzleDates: async () => dates,
-  };
-  let entries: unknown[] = [];
-  const { total, longest, ticks } = await loopStalls(async () => {
-    entries = await archiveSitemapEntries('puzzles', sources);
-  });
-  t.diagnostic(`build ${Math.round(total)} ms, longest stall ${Math.round(longest)} ms`);
-  assert.equal(entries.length, puzzles.length, 'every page still meets the floor');
-  assert.ok(total > 200, `the build must outlast many slices to test anything (${total} ms)`);
-  assert.ok(ticks > 2, `the loop ran ${ticks} times during a ${Math.round(total)} ms build`);
-  assert.ok(longest < 150, `the longest synchronous run was ${Math.round(longest)} ms`);
-});
-
 test('a historical sitemap rebuild hands the event loop back inside a batch (#1379)', async (t) => {
   const games = Array.from({ length: 500 }, (_, index) =>
     game(`load-${String(index).padStart(4, '0')}`),
   );
   const sources: ArchiveSitemapSources = {
     historical: async (afterId) => (afterId ? [] : games),
-    puzzleDates: async () => new Map(),
-    puzzles: getPuzzleStore,
   };
   let entries: unknown[] = [];
   const { total, longest, ticks } = await loopStalls(async () => {
