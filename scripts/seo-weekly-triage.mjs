@@ -233,6 +233,22 @@ export function movers(cur, prev, n = 5) {
   };
 }
 
+/** Bing queries that jumped at least `factor`x to at least `minImpr`
+ * impressions in a week. Bing tries a page on a bigger query for a week or
+ * three, then keeps or drops it; the 2026-11-27 week took the zh homepage on
+ * one query from 141 to 5,125, and the read came three weeks late. */
+export function bingSurges(cur, prev, { minImpr = 500, factor = 5, n = 2 } = {}) {
+  return [...(cur ?? new Map())]
+    .map(([key, t]) => ({ key, cur: t, prev: prev?.get(key) ?? EMPTY }))
+    .filter(
+      (r) =>
+        (r.cur.impressions ?? 0) >= minImpr &&
+        (r.cur.impressions ?? 0) >= factor * Math.max(r.prev.impressions ?? 0, 1),
+    )
+    .sort((a, b) => b.cur.impressions - a.cur.impressions || (a.key < b.key ? -1 : 1))
+    .slice(0, n);
+}
+
 /** Keys with impressions in last7 that had none in the rest of the window. */
 export function newKeys(last7, before7, n = 8) {
   return [...(last7 ?? new Map())]
@@ -358,6 +374,14 @@ export function worthALook(m) {
   // One bullet per query: a query that is both the top gainer and new is
   // said once, and the opportunity line skips queries already named.
   const seen = new Set();
+  // A Bing surge leads the list and says what to do while the test runs.
+  const surges = [];
+  for (const s of m.bingSurges ?? []) {
+    seen.add(s.key);
+    surges.push(
+      `Bing is testing us on "${s.key}": ${s.cur.impressions} impressions vs ${s.prev.impressions} the week before, position ${fmtPos(s.cur.position)}, ${plural(s.cur.clicks, 'click')}. While it lasts: check that the ranking page's title and description answer the query, change nothing else on that page, and note the dates.`,
+    );
+  }
   const isNew = new Set((m.newQueries ?? []).map((r) => r.key));
   const g = m.queryMovers?.gainers?.[0];
   if (g && g.dImpr >= 20) {
@@ -379,7 +403,7 @@ export function worthALook(m) {
   // Bing's zh queries move in the hundreds while Google's move in tens, so its
   // bar is higher; its buckets are weekly, so "the week before" is exact.
   const bg = m.bingQueryMovers?.gainers?.[0];
-  if (bg && bg.dImpr >= 50) {
+  if (bg && bg.dImpr >= 50 && !seen.has(bg.key)) {
     out.push(
       `Bing query "${bg.key}" gained most: ${bg.cur.impressions} impressions vs ${bg.prev.impressions} the week before, ${plural(bg.cur.clicks, 'click')}, position ${fmtPos(bg.cur.position)}.`,
     );
@@ -420,7 +444,7 @@ export function worthALook(m) {
       `Page ${shortPage(pl.key)} lost most: ${pl.cur.impressions} impressions vs ${pl.prev.impressions}, ${pl.cur.clicks} vs ${plural(pl.prev.clicks, 'click')}.`,
     );
   }
-  return out.slice(0, 5);
+  return [...surges, ...out].slice(0, 5);
 }
 
 // ── rendering ──────────────────────────────────────────────────────────────
@@ -635,6 +659,7 @@ export function buildModel({ dir, bingCache, date }) {
     const qw = bucketWindows(bq, 'query', 'avg_impression_position');
     const pw = bucketWindows(bp, 'page', 'avg_impression_position');
     model.bingQueryMovers = movers(qw.get('last7'), qw.get('prior7'));
+    model.bingSurges = bingSurges(qw.get('last7'), qw.get('prior7'));
     model.bingPageMovers = movers(pw.get('last7'), pw.get('prior7'));
   }
 

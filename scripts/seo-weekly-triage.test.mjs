@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   addDays,
   aggregate,
+  bingSurges,
   bucketWindows,
   buildModel,
   byWindow,
@@ -375,4 +376,35 @@ test('worthALook reports Bing query moves, not only Google ones', () => {
     lines[1],
     /^Bing query "象棋在线" lost most: 0 impressions vs 969, position - \(was 7\.0\)\.$/,
   );
+});
+
+test('a Bing surge leads worth-a-look with what to do, and is said once', () => {
+  const week = (rows) =>
+    new Map(
+      rows.map(([key, impressions, clicks, position]) => [key, { impressions, clicks, position }]),
+    );
+  // The week of 2026-11-27, from bing-queries.tsv, plus near misses.
+  const cur = week([
+    ['象棋', 5125, 63, 9],
+    ['皮卡鱼', 781, 0, 9], // 3.7x: a mover, not a surge
+    ['象棋规则', 420, 2, 8], // 420x from 1, under the 500 floor
+  ]);
+  const prev = week([
+    ['象棋', 141, 5, 10],
+    ['皮卡鱼', 210, 0, 9],
+    ['象棋规则', 1, 0, 30],
+  ]);
+  const surges = bingSurges(cur, prev);
+  assert.deepEqual(
+    surges.map((r) => r.key),
+    ['象棋'],
+  );
+  const lines = worthALook({ bingSurges: surges, bingQueryMovers: movers(cur, prev) });
+  assert.match(
+    lines[0],
+    /^Bing is testing us on "象棋": 5125 impressions vs 141 the week before, position 9\.0, 63 clicks\. While it lasts: /,
+  );
+  assert.equal(lines.filter((l) => l.includes('"象棋"')).length, 1);
+  // A week with no surge reads as before.
+  assert.deepEqual(bingSurges(prev, prev), []);
 });
