@@ -29,6 +29,7 @@ import {
   banqiPieceGhostSvg,
 } from '../live-banqi-render.js';
 import './banqi-review.css';
+import { attachBanqiRailAlign } from './banqi-rail-align.js';
 import { createBanqiTablebasePanel } from './banqi-tablebase-panel.js';
 import { type BanqiReviewStart, makeBanqiTreeAdapter } from './banqi-tree-adapter.js';
 import { fillCapturedPoolWith } from './captured-pool.js';
@@ -213,10 +214,20 @@ export function mountBanqiReview(
   // cover, which is every position with a face-down tile.
   const explorer =
     config.explorer ?? (config.tablebasePanel === false ? undefined : banqiTablebaseExplorer());
-  return mountTreeReview(root, makeBanqiPresentation(faceDown.adapter), {
+  const handle = mountTreeReview(root, makeBanqiPresentation(faceDown.adapter), {
     ...faceDown.config,
     explorer,
   });
+  // Desktop: the move table and playback row end on the left column's bottom
+  // line (#1446).
+  const detachRailAlign = attachBanqiRailAlign(root);
+  return {
+    ...handle,
+    destroy: () => {
+      detachRailAlign();
+      handle.destroy();
+    },
+  };
 }
 
 /** The tablebase panel in the shape of the tree-review explorer slot. */

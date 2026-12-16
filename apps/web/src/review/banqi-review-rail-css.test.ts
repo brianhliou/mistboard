@@ -2,10 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// #1446: the Banqi review, study and analysis right column grows with its moves
-// instead of stopping at the short 8x4 board's height. Stylesheets are not
-// applied in this environment, so this pins the CSS text, as
-// banqi-rail-material-css.test.ts does; the layout itself was read in a browser.
+// #1446: the Banqi review, study and analysis right column ends on the left
+// column's bottom line (or grows with its moves to the viewport when there is
+// none beside it) instead of stopping at the short 8x4 board's height.
+// Stylesheets are not applied in this environment, so this pins the CSS text,
+// as banqi-rail-material-css.test.ts does; the layout itself was read in a
+// browser, and banqi-rail-align.test.ts covers the measurement.
 const read = (file: string): string => {
   const path = [`src/${file}`, `apps/web/src/${file}`]
     .map((candidate) => resolve(process.cwd(), candidate))
@@ -29,12 +31,18 @@ describe('banqi review right column', () => {
     expect(body.match(/@media/g)).toHaveLength(1);
   });
 
-  it('starts the table at the board height and lets it grow down to the viewport', () => {
+  it('ends the table on the measured left column line, never below the board', () => {
     const table = rule(/\.banqi-review \.review-shell__right \.review-rail-main/);
-    expect(table).toMatch(/height:\s*auto;/);
+    // banqi-rail-align.ts sets --banqi-rail-align beside a left column.
+    expect(table).toMatch(/(?:^|[;\s])height:\s*var\(--banqi-rail-align,\s*auto\);/);
     expect(table).toMatch(/min-height:\s*var\(--banqi-board-height\);/);
+    expect(table).toMatch(/max-height:\s*var\(\s*--banqi-rail-align,/);
+  });
+
+  it('falls back to growing down to the viewport with no left column beside it', () => {
+    const table = rule(/\.banqi-review \.review-shell__right \.review-rail-main/);
     expect(table).toMatch(
-      /max-height:\s*max\(var\(--banqi-board-height\),\s*calc\(100dvh - var\(--banqi-rail-reserve\)\)\);/,
+      /--banqi-rail-align,\s*max\(var\(--banqi-board-height\),\s*calc\(100dvh - var\(--banqi-rail-reserve\)\)\)\s*\);/,
     );
   });
 
@@ -63,7 +71,9 @@ describe('banqi review right column', () => {
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain('underboard');
   });
 
-  it('is loaded by the banqi review module', () => {
-    expect(read('review/banqi-review.ts')).toContain("import './banqi-review.css';");
+  it('is loaded by the banqi review module, with the left column measure', () => {
+    const module = read('review/banqi-review.ts');
+    expect(module).toContain("import './banqi-review.css';");
+    expect(module).toContain('attachBanqiRailAlign(root)');
   });
 });
