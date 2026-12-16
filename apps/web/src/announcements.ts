@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-22',
+    kind: 'article',
+    headline: 'In xiangqi, the side that checks or chases forever loses.',
+    body: 'The WXF rules on perpetual check and chase, in eight examples you can play through, and how they differ from chess.',
+    href: '/blog/xiangqi-perpetual-check-and-chase',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-12-18',
     kind: 'article',
     headline: 'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.',
