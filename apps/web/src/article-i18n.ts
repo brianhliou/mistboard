@@ -515,9 +515,9 @@ const ZH_HANS: Record<string, string> = {
   // Terms follow the xiangqi rules page chase block: 长将/長將, 长捉/長捉, 闲着/閒著, 有根/无根, 变着/變著; 研究 for a study.
   'Perpetual check and chase: the xiangqi repetition rules': '长将与长捉：象棋的重复局面规则',
   'Perpetual check and chase': '长将与长捉',
-  'Xiangqi repetition rules: perpetual check and perpetual chase': '象棋重复局面规则：长将与长捉',
+  'Xiangqi repetition rules: perpetual check and chase': '象棋重复局面规则：长将与长捉',
   'In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.':
-    '在象棋里，无休止地将军或捉子的一方判负。本文用八个可以逐步走一遍的例子讲解 WXF 的重复局面规则，以及它们与国际象棋的不同。',
+    '在象棋里，无休止地将军或捉无根子的一方判负；一将一捉、双方都走闲着、捉有根子或双方互捉则判和。本文用八个可以逐步走一遍的例子讲解 WXF 的重复局面规则，也讲规则没有写清的情形，以及它们与国际象棋的不同：在国际象棋里，这些重复局面都是和棋。',
   'Xiangqi players, and chess players learning xiangqi, who want to know when a repetition is a draw and when it loses.':
     '想知道重复局面什么时候判和、什么时候判负的象棋棋手，以及正在学象棋的国际象棋棋手。',
   'In xiangqi a side may not check or chase forever. If only one side does, it must change its moves or lose.':
@@ -8710,9 +8710,9 @@ const ZH_HANT: Record<string, string> = {
   // Terms follow the xiangqi rules page chase block: 长将/長將, 长捉/長捉, 闲着/閒著, 有根/无根, 变着/變著; 研究 for a study.
   'Perpetual check and chase: the xiangqi repetition rules': '長將與長捉：象棋的重複局面規則',
   'Perpetual check and chase': '長將與長捉',
-  'Xiangqi repetition rules: perpetual check and perpetual chase': '象棋重複局面規則：長將與長捉',
+  'Xiangqi repetition rules: perpetual check and chase': '象棋重複局面規則：長將與長捉',
   'In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.':
-    '在象棋裡，無休止地將軍或捉子的一方判負。本文用八個可以逐步走一遍的例子講解 WXF 的重複局面規則，以及它們與西洋棋的不同。',
+    '在象棋裡，無休止地將軍或捉無根子的一方判負；一將一捉、雙方都走閒著、捉有根子或雙方互捉則判和。本文用八個可以逐步走一遍的例子講解 WXF 的重複局面規則，也講規則沒有寫清的情形，以及它們與西洋棋的不同：在西洋棋裡，這些重複局面都是和棋。',
   'Xiangqi players, and chess players learning xiangqi, who want to know when a repetition is a draw and when it loses.':
     '想知道重複局面什麼時候判和、什麼時候判負的象棋棋手，以及正在學象棋的西洋棋棋手。',
   'In xiangqi a side may not check or chase forever. If only one side does, it must change its moves or lose.':

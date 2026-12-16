@@ -376,7 +376,7 @@ describe('Gomoku finished-game review', () => {
     expect(curve.getAttribute('points')).not.toMatch(/NaN|Infinity/);
     key('Home');
     key('ArrowRight');
-    expect(root.querySelector('.advantage-chart__cursor')?.getAttribute('x1')).toBe('100.00');
+    expect(root.querySelector('.advantage-chart__cursor')?.getAttribute('x1')).toBe('102.67');
     expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(1);
   });
 

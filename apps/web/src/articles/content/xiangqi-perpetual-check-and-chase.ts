@@ -49,7 +49,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
   publisher: 'mistboard',
   title: 'Perpetual check and chase: the xiangqi repetition rules',
   cardTitle: 'Perpetual check and chase',
-  seoTitle: 'Xiangqi repetition rules: perpetual check and perpetual chase',
+  seoTitle: 'Xiangqi repetition rules: perpetual check and chase',
   summary:
     'In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.',
   showSummaryOnPage: false,
