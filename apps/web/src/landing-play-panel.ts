@@ -193,6 +193,10 @@ const CORR_GRID_GAP_PX = 12;
  *  card still shows its name and a whole Accept button (measured at 1366,
  *  where the extra column gives 132px cards). */
 export const CORR_CARD_MIN_READABLE_PX = 120;
+/** The fewest cards the row shrinks to when the panel is taller than one row
+ *  of the grid's own count: bigger cards fill the height, and the row still
+ *  shows three seeks. */
+const CORR_MIN_COLUMNS = 3;
 
 function readStored(): StoredPanel {
   try {
@@ -693,7 +697,8 @@ export function buildPlayPanel(
   // width just short of one more column) takes one more, narrower, column, at
   // most one past the grid's own count and never under the readable minimum
   // (CORR_CARD_MIN_READABLE_PX). Still too tall: the grid's own count, with
-  // the cards' lower text clamped to one line (.is-tight).
+  // the cards' lower text clamped to one line (.is-tight). A panel taller than
+  // the row takes fewer, bigger cards instead (CORR_MIN_COLUMNS).
   let corrPerRow: number | null = null;
   const fitCorrespondenceRow = (): void => {
     const grid = corrList.querySelector<HTMLElement>('.correspondence-grid');
@@ -726,6 +731,23 @@ export function buildPlayPanel(
         showRow(perRow);
         corrList.classList.add('is-tight');
       }
+    } else if (
+      grid &&
+      natural !== null &&
+      natural > CORR_MIN_COLUMNS &&
+      corrList.clientHeight > 0
+    ) {
+      // Room to spare under the row: fewer, bigger cards, the fewest that
+      // still fit the panel's height, never under CORR_MIN_COLUMNS.
+      for (let fewer = natural - 1; fewer >= CORR_MIN_COLUMNS; fewer -= 1) {
+        grid.style.gridTemplateColumns = `repeat(${fewer}, minmax(0, 1fr))`;
+        showRow(fewer);
+        if (overflows()) break;
+        perRow = fewer;
+      }
+      grid.style.gridTemplateColumns =
+        perRow === natural ? '' : `repeat(${perRow}, minmax(0, 1fr))`;
+      showRow(perRow);
     }
     corrPerRow = perRow;
     // Your move cards come first, so a hidden seek is any past the row. One

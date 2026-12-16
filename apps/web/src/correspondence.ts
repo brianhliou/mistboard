@@ -1187,8 +1187,11 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
     }
     const groups = standingSeekGroups(seeks);
     for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
+    if (oneSeekGrid(ctx)) {
+      for (const seek of groups.standing) grid.append(buildOpenSeekCard(ctx, host, seek));
+    }
     host.append(grid);
-    appendStandingSeeks(ctx, host, groups.standing);
+    if (!oneSeekGrid(ctx)) appendStandingSeeks(ctx, host, groups.standing);
     return;
   }
   // Greyed standing host seeks are shown but not counted.
@@ -1219,6 +1222,26 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   // same frame as the games in progress, rather than a text row. Seeks players
   // posted come first; the host's standing seeks follow under their own label.
   const groups = standingSeekGroups(seeks);
+  if (oneSeekGrid(ctx)) {
+    const grid = buildGrid('correspondence-seek-grid');
+    for (const seek of [...groups.players, ...groups.standing]) {
+      grid.append(buildOpenSeekCard(ctx, host, seek));
+    }
+    host.append(grid);
+    return;
+  }
+  // With standing seeks listed, the player seeks get their own label too, so
+  // Open seeks reads as one section with two groups: From players, then Always
+  // open (decided 2026-12-16). With no player seeks, the label says so, unless
+  // the empty line above already did.
+  if (groups.standing.length > 0 && (groups.players.length > 0 || available > 0)) {
+    host.append(
+      buildSeekGroupHead(
+        t('correspondence.playersGroupTitle'),
+        groups.players.length === 0 ? t('correspondence.playersGroupEmpty') : null,
+      ),
+    );
+  }
   if (groups.players.length > 0) {
     const grid = buildGrid('correspondence-seek-grid');
     for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
@@ -1227,20 +1250,41 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   appendStandingSeeks(ctx, host, groups.standing);
 }
 
+// A group label under Open seeks: a small heading and, optionally, a muted line.
+function buildSeekGroupHead(title: string, body: string | null): HTMLElement {
+  const head = document.createElement('div');
+  head.className = 'correspondence-seek-group-head';
+  const label = document.createElement('h3');
+  label.textContent = title;
+  head.append(label);
+  if (body !== null) {
+    const line = document.createElement('p');
+    line.className = 'correspondence-hint';
+    line.textContent = body;
+    head.append(line);
+  }
+  return head;
+}
+
+// The homepage tab shows a single row of cards (landing-play-panel.ts
+// fitCorrespondenceRow), so a second grid under it is cut off by the panel.
+// There the standing seeks follow the player seeks in the same grid, with no
+// Always open label (fixed 2026-12-16); the /correspondence page keeps the
+// label.
+function oneSeekGrid(ctx: PageContext): boolean {
+  return ctx.seekSurface === 'home';
+}
+
 // The host's standing seeks, after the seeks players posted, under a quiet
 // label that reads them as the fallback they are: not dimmed, since greyed on
 // this page means "you can't take this" (decided 2026-12-13). The label shows
 // whenever there are standing seeks, with or without player seeks above it.
 function appendStandingSeeks(ctx: PageContext, host: HTMLElement, standing: OpenSeek[]): void {
   if (standing.length === 0) return;
-  const head = document.createElement('div');
-  head.className = 'correspondence-seek-group-head';
-  const label = document.createElement('h3');
-  label.textContent = t('correspondence.standingGroupTitle');
-  const line = document.createElement('p');
-  line.className = 'correspondence-hint';
-  line.textContent = t('correspondence.standingGroupBody');
-  head.append(label, line);
+  const head = buildSeekGroupHead(
+    t('correspondence.standingGroupTitle'),
+    t('correspondence.standingGroupBody'),
+  );
   const grid = buildGrid('correspondence-seek-grid is-standing');
   for (const seek of standing) grid.append(buildOpenSeekCard(ctx, host, seek));
   host.append(head, grid);

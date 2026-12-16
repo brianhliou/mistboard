@@ -112,9 +112,14 @@
   margin-top: 6px;
 }
 
-.correspondence-grid + .correspondence-seek-group-head {
+.correspondence-grid + .correspondence-seek-group-head,
+.correspondence-seek-group-head + .correspondence-seek-group-head {
   padding-top: 14px;
   border-top: 1px solid var(--site-border);
+}
+
+.correspondence-seek-group-head + .correspondence-seek-group-head {
+  margin-top: 6px;
 }
 
 .correspondence-seek-group-head h3 {

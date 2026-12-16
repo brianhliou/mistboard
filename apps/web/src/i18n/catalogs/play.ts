@@ -444,6 +444,8 @@ export const EN_PLAY = {
     'You already have a game going with {name} in every variant he plays. Finish one to start another.',
   'correspondence.yourStandingSeek': 'Your standing seek',
   'correspondence.yourStandingSeekShort': 'Yours',
+  'correspondence.playersGroupTitle': 'From players',
+  'correspondence.playersGroupEmpty': 'None open right now',
   'correspondence.standingGroupTitle': 'Always open',
   'correspondence.standingGroupBody': 'Standing seeks from the founder',
   'correspondence.hostFull':
