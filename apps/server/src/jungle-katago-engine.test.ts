@@ -17,6 +17,7 @@ import {
   katagoJungleTierFor,
   katagoMoveCommands,
   katagoMoveFromReplies,
+  katagoNoCaptureLimit,
   katagoStageSeconds,
   katagoWinChance,
   parseKatagoGenmoveAnalyze,
@@ -81,46 +82,46 @@ test('the move budget is split across the two stages after the startup reserve',
   assert.equal(katagoStageSeconds(1_200), 0.3);
 });
 
-test('one move wipes the last, then budget, position and two analysed genmoves, in KataGo terms', () => {
+test('one move wipes the last, then budget, no-capture count, position and two analysed genmoves, in KataGo terms', () => {
   // Our start position, red to move: the mirrored board, side 'w' for setfen and
   // 'b' for genmove (jungle-katago-gtp.ts explains the asymmetry). The process is
   // shared, so every move first clears the board, its history and the search
   // tree, and sets the whole position; nothing carries over from another game.
   const start = 't5l/1c3d1/e1w1p1r/7/7/7/R1P1W1E/1D3C1/L5T r 0 1';
-  assert.deepEqual(katagoMoveCommands(start, 'red', { visits: 150, movetimeCapMs: 6_000 }), [
+  const base = { visits: 150, movetimeCapMs: 6_000, noCaptureLimit: 200 };
+  assert.deepEqual(katagoMoveCommands(start, 'red', base), [
     'clear_board',
     'clear_cache',
     'kata-set-param maxVisits 150',
     'kata-set-param maxTime 2.500',
+    // `mc` rebuilds the engine's position, so it must come before setfen.
+    'mc 200',
     'setfen l5t/1d3c1/r1j1w1e/7/7/7/E1W1J1R/1C3D1/T5L w',
     'kata-genmove_analyze b',
     'kata-genmove_analyze b',
   ]);
   assert.equal(
-    katagoMoveCommands(start.replace(' r ', ' b '), 'black', {
-      visits: 150,
-      movetimeCapMs: 6_000,
-    })[5],
+    katagoMoveCommands(start.replace(' r ', ' b '), 'black', base)[6],
     'kata-genmove_analyze w',
   );
   // The repetition re-search bars a piece at the root of stage one only, in
   // KataGo's mirrored vertices (our a1 is its G1).
   assert.equal(
-    katagoMoveCommands(start, 'red', { visits: 150, movetimeCapMs: 6_000, avoidFrom: ['a1'] })[5],
+    katagoMoveCommands(start, 'red', { ...base, avoidFrom: ['a1'] })[6],
     'kata-genmove_analyze b avoid b G1 1',
   );
   // A move that waited for the process (here a cold start) gets stages fitted
   // to what is left, never more than the ceiling split nor less than 300 ms.
   assert.equal(
-    katagoMoveCommands(start, 'red', { visits: 150, movetimeCapMs: 2_450, waitedMs: 1_200 })[3],
+    katagoMoveCommands(start, 'red', { ...base, movetimeCapMs: 2_450, waitedMs: 1_200 })[3],
     'kata-set-param maxTime 0.500',
   );
   assert.equal(
-    katagoMoveCommands(start, 'red', { visits: 150, movetimeCapMs: 2_450, waitedMs: 0 })[3],
+    katagoMoveCommands(start, 'red', { ...base, movetimeCapMs: 2_450, waitedMs: 0 })[3],
     'kata-set-param maxTime 0.725',
   );
   assert.equal(
-    katagoMoveCommands(start, 'red', { visits: 150, movetimeCapMs: 1_000, waitedMs: 900 })[3],
+    katagoMoveCommands(start, 'red', { ...base, movetimeCapMs: 1_000, waitedMs: 900 })[3],
     'kata-set-param maxTime 0.300',
   );
 });
@@ -231,7 +232,7 @@ function scriptedSession(stages: [string, string][]): {
       const pair = stages.shift();
       assert.ok(pair, 'more requests than scripted');
       return {
-        replies: [...commands.slice(0, 5).map(() => '='), ...pair],
+        replies: [...commands.slice(0, -2).map(() => '='), ...pair],
         warm: true,
         waitedMs: 0,
         totalMs: 100,
@@ -288,7 +289,7 @@ test('ahead with no other square for the piece, the bot searches again without i
   assert.equal(result.best, 'a1a2');
   assert.equal(result.repetition?.outcome, 'piece');
   assert.equal(sent.length, 2);
-  assert.equal(sent[1]?.[5], `kata-genmove_analyze b avoid b ${k('c2')} 1`);
+  assert.equal(sent[1]?.[6], `kata-genmove_analyze b avoid b ${k('c2')} 1`);
   assert.equal(result.elapsedMs, 200);
 });
 
@@ -337,4 +338,74 @@ test('ahead, the bot keeps a repeat only when every alternative scores no better
   });
   assert.equal(result.best, 'c2b2');
   assert.equal(result.repetition?.outcome, 'kept');
+});
+
+test('the engine is told how many no-capture plies the game has left', () => {
+  // The kernel draws after 200 plies without a capture; KataGo's setfen starts
+  // its own count at 0, so what it is given is what remains of the kernel's.
+  const start = createInitialJungleState('katago-no-capture');
+  assert.equal(katagoNoCaptureLimit(start), 200);
+  assert.equal(katagoNoCaptureLimit({ ...start, progressClock: 109 }), 91);
+  assert.equal(katagoNoCaptureLimit({ ...start, progressClock: 199 }), 1);
+  // A bare position has no game behind it: a fresh count.
+  assert.equal(katagoNoCaptureLimit(null), 200);
+  // The count follows the kernel's clock as the game is played.
+  const played = replay(['a3a4', 'g9g8']);
+  assert.equal(played.progressClock, 2);
+  assert.equal(katagoNoCaptureLimit(played), 198);
+});
+
+// A stand-in engine that, like KataGo, scores the no-capture draw from the
+// count it is given: with more than 10 plies left it plays a quiet move (the
+// win looks safe); with 10 or fewer it makes progress. No `mc` means the
+// engine's default count of 200, which is what every move sent before.
+function countAwareSession(): { session: KatagoJungleSession; sent: string[][] } {
+  const sent: string[][] = [];
+  const session = {
+    request: async (plan: (ctx: { warm: boolean; waitedMs: number }) => { commands: string[] }) => {
+      const { commands } = plan({ warm: true, waitedMs: 0 });
+      sent.push(commands);
+      const mc = commands.find((line) => line.startsWith('mc '));
+      const left = mc ? Number(mc.slice(3)) : 200;
+      const [from, to] = left > 10 ? ['b2', 'c2'] : ['a3', 'a4'];
+      return {
+        replies: [
+          ...commands.slice(0, -2).map(() => '='),
+          analyzeReply(k(from), [[k(from), 140, 0.97]]),
+          analyzeReply(k(to), [[k(to), 140, 0.97]]),
+        ],
+        warm: true,
+        waitedMs: 0,
+        totalMs: 100,
+        queuedMs: 0,
+        startMs: 0,
+        restart: false,
+      };
+    },
+  } as unknown as KatagoJungleSession;
+  return { session, sent };
+}
+
+test('near the no-capture limit the move carries the count, so the engine sees the draw coming', async () => {
+  // Guard match game 5 (2026-12-16): KataGo won material at ply 117, then
+  // declined captures until the kernel drew the game at ply 318, because every
+  // move's setfen told it 200 plies remained. Three plies from the limit the
+  // engine must be told three.
+  const state: JungleGameState = { ...createInitialJungleState('katago-np'), progressClock: 197 };
+  const { session, sent } = countAwareSession();
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', { session, state });
+  const commands = sent[0]!;
+  const mc = commands.indexOf('mc 3');
+  assert.ok(mc >= 0, `no-capture count sent: ${JSON.stringify(commands)}`);
+  assert.ok(mc < commands.findIndex((line) => line.startsWith('setfen')), 'mc before setfen');
+  assert.equal(result.best, 'a3a4');
+  // Far from the limit the same engine plays as it always did.
+  const early: JungleGameState = { ...state, progressClock: 20 };
+  const quiet = countAwareSession();
+  const relaxed = await katagoJungleMove(jungleStateToEngineFen(early), 'red', {
+    session: quiet.session,
+    state: early,
+  });
+  assert.ok(quiet.sent[0]!.includes('mc 180'));
+  assert.equal(relaxed.best, 'b2c2');
 });

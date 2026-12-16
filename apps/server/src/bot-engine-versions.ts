@@ -65,10 +65,13 @@ function jqeVersion(): string | null {
   return match ? `${match[1]} · ${match[2]}` : null;
 }
 
-// "animalchess2025-f7743af9-b10c384-20260228" -> "f7743af9 · b10c384": the
-// KataGomo commit and Kouza's net.
+// "animalchess2025-f7743af9-b10c384-20260228-guard2" -> "f7743af9 · b10c384":
+// the KataGomo commit and Kouza's net. The optional tail names what the server
+// tells the engine beyond the position; it changes play, not the build shown.
 function katagoVersion(): string | null {
-  const match = /^[a-z0-9]+-([0-9a-f]{8})-(b\d+c\d+)-\d{8}$/.exec(KATAGO_JUNGLE_ENGINE_VERSION);
+  const match = /^[a-z0-9]+-([0-9a-f]{8})-(b\d+c\d+)-\d{8}(?:-[a-z0-9]+)?$/.exec(
+    KATAGO_JUNGLE_ENGINE_VERSION,
+  );
   return match ? `${match[1]} · ${match[2]}` : null;
 }
 

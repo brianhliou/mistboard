@@ -168,8 +168,8 @@ const OTHER = (() => {
 test('two moves reuse one process: the first starts it, the second finds it loaded', async (t) => {
   const engine = fakeEngine();
   const s = session(t, { spawner: engine.spawner });
-  const first = await katagoJungleMove(START, 'red', { session: s });
-  const second = await katagoJungleMove(START, 'red', { session: s });
+  const first = await katagoJungleMove(START, 'red', { session: s, state: null });
+  const second = await katagoJungleMove(START, 'red', { session: s, state: null });
   assert.equal(first.best, 'a1a2');
   assert.equal(second.best, 'a1a2');
   assert.equal(first.process, 'cold');
@@ -287,7 +287,7 @@ test('a prewarm loads the process so the first move is warm', async (t) => {
   // A second prewarm with the process up does nothing.
   await s.prewarm();
   assert.equal(engine.spawns(), 1);
-  const move = await katagoJungleMove(START, 'red', { session: s });
+  const move = await katagoJungleMove(START, 'red', { session: s, state: null });
   assert.equal(move.process, 'warm');
   assert.equal(engine.spawns(), 1);
 });
@@ -358,9 +358,9 @@ test('two interleaved games share the process and never see each other', async (
   const s = session(t, { spawner: engine.spawner });
   // Game A, game B, game A again, all queued at once.
   const results = await Promise.all([
-    katagoJungleMove(START, 'red', { session: s }),
-    katagoJungleMove(OTHER.fen, 'black', { session: s }),
-    katagoJungleMove(START, 'red', { session: s }),
+    katagoJungleMove(START, 'red', { session: s, state: null }),
+    katagoJungleMove(OTHER.fen, 'black', { session: s, state: null }),
+    katagoJungleMove(START, 'red', { session: s, state: null }),
   ]);
   assert.equal(engine.spawns(), 1);
   const sent = engine.moves();
@@ -392,7 +392,7 @@ test('two interleaved games share the process and never see each other', async (
     sent[1]!.find((line) => line.startsWith('setfen')),
     setfen(OTHER.fen),
   );
-  assert.notEqual(sent[0]![4], sent[1]![4]);
+  assert.notEqual(sent[0]![5], sent[1]![5]);
   assert.deepEqual(sent[0], sent[2], 'game A asked the same thing both times');
   assert.deepEqual(
     results.map((result) => result.process),

@@ -261,12 +261,13 @@ export type JungleEngineMoveProvider = (
 ) => Promise<UciEval>;
 
 /** KataGo's provider: our full-board FEN and the side to move. Its loop rule is
- *  NONE and it knows no repetition draw, so it also gets the game state, whose
- *  positionCounts the repetition guard reads. Tests inject a stub. */
+ *  NONE and it knows no repetition draw, and `setfen` restarts its no-capture
+ *  count, so it also gets the game state (required): the repetition guard reads
+ *  its positionCounts and the engine is told its progressClock. Tests inject a stub. */
 export type KatagoJungleMoveProvider = (
   fen: string,
   mover: JungleColor,
-  opts: { visits: number; movetimeCapMs: number; state?: JungleGameState },
+  opts: { visits: number; movetimeCapMs: number; state: JungleGameState },
 ) => Promise<KatagoJungleEval>;
 
 export async function playJungleEngineMoveIfReady(

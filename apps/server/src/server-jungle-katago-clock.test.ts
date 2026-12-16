@@ -255,7 +255,7 @@ test('at 10+5 every move is the KataGo move it always was', async () => {
   const commands = katagoMoveCommands(
     jungleStateToEngineFen(createInitialJungleState(ROOM_ID)),
     'red',
-    { visits: 150, movetimeCapMs: 6_000 },
+    { visits: 150, movetimeCapMs: 6_000, noCaptureLimit: 200 },
   );
   assert.ok(commands.includes('kata-set-param maxVisits 150'));
   assert.ok(commands.includes('kata-set-param maxTime 2.500'));

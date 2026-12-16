@@ -37,6 +37,15 @@
 // win estimate), and when the move it picks lets the game be drawn by
 // repetition while it thinks it is winning, katagoJungleMove plays its best
 // alternative that does not (see katagoJungleMove).
+//
+// The 200-ply no-capture draw is the engine's to see, and we tell it where the
+// game stands. The fork has the rule natively (Rules.maxmovesNoCapture, default
+// 200; the search scores reaching it a draw and the net reads the plies left),
+// but `setfen` starts its count at zero, so a bare position always looked 200
+// plies from the draw: the bot drifted into no-progress draws it was winning
+// (guard match game 5, 2026-12-16: won from ply 117, declined captures for 60
+// plies, drawn at 318). Every move now sends `mc <plies left>` from the game's
+// progressClock before the position (katagoNoCaptureLimit).
 // Decided 2026-11-25: no weaker engine stands in when the clock is short; the
 // shared process is the fix, and 1+1 stays on offer.
 //
@@ -57,6 +66,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   applyJungleMove,
+  DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT,
   engineUciToJungleMove,
   fromKatagoVertex,
   getJungleLegalMoves,
@@ -83,9 +93,11 @@ export const KATAGO_JUNGLE_ENGINE_ID = 'katago-jungle';
 /**
  * Binary + net identity, recorded per game so a configHash means something:
  * the KataGomo commit (katago-jungle.ref) and Kouza's b10c384 net dated
- * 2026-02-28 from Dandelion 4. Bump it when either moves.
+ * 2026-02-28 from Dandelion 4, then what we tell it beyond the position
+ * (`guard2`: the repetition guard and the no-capture count, 2026-12-16). Bump it
+ * when any of them moves; bot-engine-versions.ts parses it.
  */
-export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228';
+export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard2';
 
 /** The GTP config the seat runs, in this directory (railpack also loads it). */
 export const KATAGO_JUNGLE_CONFIG_FILE = 'katago-jungle-gtp.cfg';
@@ -236,9 +248,23 @@ export function katagoMoveDeadlineMs(movetimeCapMs: number): number {
 }
 
 /**
+ * The no-capture plies the game has left before the kernel draws it, as the
+ * engine's `mc` (maxmovesNoCapture) takes it: its own count restarts at 0 on
+ * `setfen`, so the limit it is given is what remains of the kernel's 200. Both
+ * count plies, both reset on a capture, and both rule a den entry first, so the
+ * search reaches the draw on the ply the game would. `null` is a bare position
+ * with no game behind it: the full 200.
+ */
+export function katagoNoCaptureLimit(state: JungleGameState | null): number {
+  if (!state) return DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT;
+  return Math.max(1, DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT - state.progressClock);
+}
+
+/**
  * The GTP exchange for one move on the shared process: wipe what the last move
- * left (board, history, search tree), set the budget and the full position,
- * then the two stages. No `quit`: the process stays for the next move.
+ * left (board, history, search tree), set the budget, the no-capture count and
+ * the full position, then the two stages. No `quit`: the process stays for the
+ * next move.
  */
 export function katagoMoveCommands(
   fen: string,
@@ -247,6 +273,9 @@ export function katagoMoveCommands(
     visits: number;
     movetimeCapMs: number;
     waitedMs?: number;
+    /** Plies left to the no-capture draw (katagoNoCaptureLimit). Required: left
+     *  out, the engine would assume a fresh count of 200 whatever the game's. */
+    noCaptureLimit: number;
     /** Pieces (our squares) the first stage may not pick: the repetition re-search. */
     avoidFrom?: readonly JungleSquare[];
   },
@@ -264,11 +293,15 @@ export function katagoMoveCommands(
       : '';
   // maxVisits is the strength dial; maxTime is the ceiling, per genmove. Both are
   // set per call rather than baked into the config, so a tier is one place.
+  // `mc` rebuilds the engine's position from scratch (gtp.cpp setRules), so it
+  // goes before setfen, never after it.
+  const noCaptureLimit = Math.max(1, Math.floor(opts.noCaptureLimit));
   return [
     'clear_board',
     'clear_cache',
     `kata-set-param maxVisits ${opts.visits}`,
     `kata-set-param maxTime ${stage.toFixed(3)}`,
+    `mc ${noCaptureLimit}`,
     `setfen ${board} ${side}`,
     `kata-genmove_analyze ${colour}${avoid}`,
     `kata-genmove_analyze ${colour}`,
@@ -394,7 +427,7 @@ export function katagoPlayedCandidate(
 }
 
 /** The setup commands before the two genmoves; a refusal of any is no move. */
-const SETUP_COMMANDS = 5;
+const SETUP_COMMANDS = 6;
 
 export type KatagoJungleResult = {
   /** The move in our coordinates ("a1b1"), or null when the engine passed,
@@ -536,20 +569,21 @@ function stagesOf(result: KatagoRequestOutcome): {
  * for the same piece from the search it already ran, then, budget allowing, a
  * second search with that piece barred. Losing or level, it keeps its choice: a
  * draw is then welcome.
+ *
+ * The state also sets the engine's no-capture count (katagoNoCaptureLimit), so
+ * it is required: a caller that forgot it would get a bot blind to both draws.
+ * `null` says there is no game behind the position (a benchmark, a probe): no
+ * repetition guard, and a fresh count of 200.
  */
 export async function katagoJungleMove(
   fen: string,
   mover: JungleColor,
-  opts: {
-    visits?: number;
-    movetimeCapMs?: number;
-    session?: KatagoJungleSession;
-    state?: JungleGameState;
-  } = {},
+  opts: KatagoJungleMoveOptions,
 ): Promise<KatagoJungleResult> {
   const visits = opts.visits ?? 150;
   const movetimeCapMs = opts.movetimeCapMs ?? 6_000;
   const session = opts.session ?? katagoJungleSession();
+  const noCaptureLimit = katagoNoCaptureLimit(opts.state);
   // The stage time is set when the move reaches the process, from what is left
   // of its budget: the seat's clock is charged the wall time, wait included.
   const ask = (spentMs: number, avoidFrom?: readonly JungleSquare[]) =>
@@ -558,6 +592,7 @@ export async function katagoJungleMove(
         visits,
         movetimeCapMs,
         waitedMs: spentMs + waitedMs,
+        noCaptureLimit,
         avoidFrom,
       }),
       deadlineMs:
@@ -647,6 +682,14 @@ export async function katagoJungleMove(
   };
 }
 
+export type KatagoJungleMoveOptions = {
+  visits?: number;
+  movetimeCapMs?: number;
+  session?: KatagoJungleSession;
+  /** The game the position is from, or null for a bare position (see katagoJungleMove). */
+  state: JungleGameState | null;
+};
+
 /** What the jungle seat and the EvE runner record for a KataGo move. */
 export type KatagoJungleEval = UciEval & {
   process?: 'warm' | 'cold';
@@ -665,12 +708,7 @@ export type KatagoJungleEval = UciEval & {
 export async function katagoJungleLiveEngineMove(
   fen: string,
   mover: JungleColor,
-  opts: {
-    visits?: number;
-    movetimeCapMs?: number;
-    session?: KatagoJungleSession;
-    state?: JungleGameState;
-  } = {},
+  opts: KatagoJungleMoveOptions,
 ): Promise<KatagoJungleEval> {
   const result = await katagoJungleMove(fen, mover, opts);
   if (result.best === null) {
