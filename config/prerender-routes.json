@@ -130,6 +130,21 @@
     }
   },
   {
+    "route": "/thanks",
+    "module": "src/thanks-page.ts",
+    "export": "renderThanksShellForPrerender",
+    "file": "thanks.html",
+    "locales": ["en"],
+    "titleKey": "thanks.heading",
+    "descriptionKey": "thanks.intro",
+    "metaByLocale": {
+      "en": {
+        "title": "Credits: Engines, Sources and Thanks | Mistboard",
+        "description": "The engines you play against on Mistboard, the sites whose games and photos we show, and the players who reported what was broken, each thanked by name."
+      }
+    }
+  },
+  {
     "route": "/contribute",
     "module": "src/contribute-page.ts",
     "export": "renderContributeShellForPrerender",
