@@ -245,15 +245,23 @@ describe('correspondence page order (#1058)', () => {
       (card) => card.dataset.seekId,
     );
     expect(ids).toEqual(['riverhorse', 'host-standing:jieqi', 'host-standing:xiangqi']);
-    // Player seeks, then the label, then the standing seeks in their own grid.
+    // From players and its grid, then Always open and the standing seeks in
+    // their own grid: two labelled groups under Open seeks.
     const kids = [...(section?.children ?? [])];
-    const label = section?.querySelector<HTMLElement>('.correspondence-seek-group-head');
-    expect(label?.querySelector('h3')?.textContent).toBe('Always open');
+    const heads = [
+      ...(section?.querySelectorAll<HTMLElement>('.correspondence-seek-group-head') ?? []),
+    ];
+    expect(heads.map((head) => head.querySelector('h3')?.textContent)).toEqual([
+      'From players',
+      'Always open',
+    ]);
+    const label = heads[1];
     expect(label?.textContent).toContain('Standing seeks from the founder');
     const playerGrid = kids.find((el) => el.querySelector('[data-seek-id="riverhorse"]'));
     const standingGrid = kids.find((el) =>
       el.querySelector('[data-seek-id="host-standing:jieqi"]'),
     );
+    expect(heads[0]?.nextElementSibling).toBe(playerGrid);
     expect(playerGrid?.nextElementSibling).toBe(label);
     expect(label?.nextElementSibling).toBe(standingGrid);
     // Standing cards keep full strength; only the one this player cannot take
@@ -289,7 +297,10 @@ describe('correspondence page order (#1058)', () => {
     document.body.append(root);
     await mountCorrespondence(root);
     await settle();
-    const label = root.querySelector<HTMLElement>('.correspondence-seek-group-head');
+    // No player seeks: From players says so, Always open follows with its cards.
+    const heads = [...root.querySelectorAll<HTMLElement>('.correspondence-seek-group-head')];
+    expect(heads[0]?.textContent).toBe('From playersNone open right now');
+    const label = heads[1];
     expect(label?.textContent).toContain('Always open');
     expect(
       label?.nextElementSibling?.querySelector('[data-seek-id="host-standing:xiangqi"]'),
