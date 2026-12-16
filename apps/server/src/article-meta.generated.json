@@ -1062,12 +1062,16 @@
     }
   },
   "xiangqi-perpetual-check-and-chase": {
-    "title": "Perpetual check and chase in xiangqi",
+    "title": "Perpetual check and chase: the xiangqi repetition rules",
     "kind": "article",
-    "description": "In xiangqi a side may not check or chase forever. The WXF rules, case by case on the board, and how they differ from repetition in chess.",
-    "status": "draft",
-    "publishedAt": "2026-12-01",
-    "liveAt": 1796140800000
+    "description": "In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.",
+    "status": "published",
+    "publishedAt": "2026-12-22",
+    "liveAt": 1797955200000,
+    "zhTitles": {
+      "zh-hans": "长将与长捉：象棋的重复局面规则",
+      "zh-hant": "長將與長捉：象棋的重複局面規則"
+    }
   },
   "xiangqi-world-championship": {
     "title": "The Xiangqi World Championship",

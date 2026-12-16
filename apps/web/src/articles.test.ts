@@ -266,6 +266,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // The perpetual check and chase rules, scheduled for Tuesday 2026-12-22.
+      '/blog/xiangqi-perpetual-check-and-chase',
       // The Misty memory engineering post, a draft with a placeholder date of 2026-12-31.
       '/blog/misty-memory',
       // The guide to playing xiangqi online, scheduled for Wednesday 2026-12-16.
@@ -274,8 +276,6 @@ describe('article public listing gates', () => {
       '/blog/is-jungle-a-draw',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
       '/blog/meng-fanrui-2026-national-title',
-      // The perpetual check and chase rules, a draft dated Tuesday 2026-12-01.
-      '/blog/xiangqi-perpetual-check-and-chase',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
       '/blog/rapfi-vs-katagomo',
       // The xiangqi own-net engineering post, a draft dated Tuesday 2026-11-24.
@@ -645,12 +645,13 @@ describe('article public listing gates', () => {
     // curated list. Deep dives have their own row (next test); engineering
     // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      // The perpetual check and chase rules, scheduled for Tuesday 2026-12-22.
+      '/blog/xiangqi-perpetual-check-and-chase',
       // The Misty memory draft, placeholder date 2026-12-31.
       '/blog/misty-memory',
       // The guide to playing xiangqi online, scheduled for 2026-12-16.
       '/blog/xiangqi-online',
       '/blog/is-jungle-a-draw',
-      '/blog/xiangqi-perpetual-check-and-chase',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
@@ -781,7 +782,7 @@ describe('article public listing gates', () => {
     // ...while the MistyBanqi card keeps the full-board thumbnail on /blog
     // (above) and on the homepage's latest row, where engineering posts show
     // since 2026-11-29.
-    const home = buildHomeArticleCards(50, undefined, NO_AGE_CUT);
+    const home = buildHomeArticleCards(100, undefined, NO_AGE_CUT);
     expect(
       home?.querySelector(
         '.landing-article-card[href="/blog/mistybanqi"] svg g[data-banqi-thumbnail-layout="engine-full-board"]',
@@ -798,7 +799,7 @@ describe('article public listing gates', () => {
       '/article-thumbs/misty-engine-belief-20260708.jpg',
     );
 
-    const home = buildHomeArticleCards(50, undefined, NO_AGE_CUT);
+    const home = buildHomeArticleCards(100, undefined, NO_AGE_CUT);
     const homeThumb = home?.querySelector<HTMLElement>(
       '.landing-article-card[href="/blog/misty"] .articles-index-card-thumb',
     );

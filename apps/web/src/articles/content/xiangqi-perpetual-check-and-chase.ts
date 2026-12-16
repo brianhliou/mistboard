@@ -1,14 +1,4 @@
-import {
-  CHASE_CHECK_AND_CHASE_BOARD,
-  CHASE_CHECK_BLOCK_GAME_BOARD,
-  CHASE_HORSE_GAME_BOARD,
-  CHASE_IDLE_BOARD,
-  CHASE_MUTUAL_BOARD,
-  CHASE_PERPETUAL_CHECK_BOARD,
-  CHASE_PROTECTED_BOARD,
-  CHASE_RULE_THUMBNAIL,
-  CHASE_UNPROTECTED_BOARD,
-} from '../xiangqi-chase-rule-diagrams.js';
+import { CHASE_RULE_THUMBNAIL } from '../xiangqi-chase-rule-diagrams.js';
 import type { Article, ArticleBlock } from '../types.js';
 import {
   chaseFlipCount,
@@ -22,169 +12,193 @@ import {
 // is pinned to an article of the WXF World Xiangqi Rules (English edition,
 // 2018; read from the federation's scanned PDF on 2026-12-15): definitions
 // Art. 19, rulings Art. 20, arbiter procedure Art. 17.3.G, illustrated rulings
-// Chapter 5. Five boards are WXF Diagrams 1, 12, 29, 33 and 48; the idle board
-// is constructed and says so. The CXA line cites the 2011 trial rules (the
-// 2020 edition was not found). Notes: docs-private/research/xiangqi-chase-rule-2026-11.md.
-// The diagram test pins every board claim and Mistboard's verdict on each.
+// Chapter 5. The examples are chapters of one @mistboard study, built by
+// scripts/xiangqi-chase-rules-study.mjs from the positions in
+// ../xiangqi-chase-rule-diagrams.ts: WXF Diagrams 1, 12, 29, 33 and 48, one
+// constructed idle position, and two games played on Mistboard. The CXA line
+// cites the 2011 trial rules (the 2020 edition was not found). Notes:
+// docs-private/research/xiangqi-chase-rule-2026-11.md.
 
 const WXF_RULES = 'https://www.wxf-xiangqi.org/images/wxf-rules/2018_World_XiangQi_Rules_English2018.pdf';
 const FIDE_LAWS = 'https://handbook.fide.com/chapter/E012023';
+
+// The study and its chapters. These are the LOCAL ids; the prod study gets new
+// ones, swapped in here after its create (study:edit prints them).
+const STUDY = 'IHD2kGtG';
+const CHAPTER = {
+  perpetualCheck: 'zW1qr1y4',
+  unprotected: 'tKcsUwgz',
+  checkAndChase: 'LeFCniti',
+  idle: 'x5CAL1EG',
+  protected: 'uwj3FwW0',
+  mutual: '4KcXk9XW',
+  checkBlock: 'H9D64vAV',
+  horse: 'gCP7Uwpb',
+} as const;
+
+const example = (chapter: keyof typeof CHAPTER, title: string): ArticleBlock => ({
+  kind: 'embed',
+  path: `/embed/study/${STUDY}/${CHAPTER[chapter]}`,
+  title,
+  aspect: [702, 692],
+});
 
 export const xiangqiPerpetualCheckAndChaseArticle: Article = {
   slug: 'xiangqi-perpetual-check-and-chase',
   kind: 'article',
   publisher: 'mistboard',
-  title: 'Perpetual check and chase in xiangqi',
+  title: 'Perpetual check and chase: the xiangqi repetition rules',
   cardTitle: 'Perpetual check and chase',
-  seoTitle: 'Xiangqi perpetual check and perpetual chase rules, with WXF examples',
+  seoTitle: 'Xiangqi repetition rules: perpetual check and perpetual chase',
   summary:
-    'In xiangqi a side may not check or chase forever. The WXF rules, case by case on the board, and how they differ from repetition in chess.',
+    'In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.',
   showSummaryOnPage: false,
-  status: 'draft',
-  publishedAt: '2026-12-01',
+  status: 'published',
+  publishedAt: '2026-12-22',
   thumbnail: { kind: 'svg', svg: CHASE_RULE_THUMBNAIL },
   boardFamily: 'xiangqi',
+  game: 'xiangqi',
   audience:
     'Xiangqi players, and chess players learning xiangqi, who want to know when a repetition is a draw and when it loses.',
   readNext: ['banqi-perpetual-chase', 'chariot-cannon-repetition-key'],
   tldr: [
     'In xiangqi a side may not check or chase forever. If only one side does, it must change its moves or lose.',
-    'A chase is an attack on an unprotected piece. Attacking a protected piece is allowed, except a horse or cannon attacking a chariot.',
+    'Attacking a protected piece is allowed, except a horse or cannon attacking a chariot.',
     'Shuffling with idle moves is a draw, and so is both sides checking or both sides chasing.',
     'In chess, every one of these repetitions is a draw.',
   ],
   intro: [
     {
       kind: 'paragraph',
-      text: 'Xiangqi has a rule that chess does not: a side may not check or chase forever. If one side keeps checking or chasing and the other does not, the side doing it must change its moves or lose. If neither side is doing it, or both are, the repetition is a draw.',
+      text: "When a position repeats in xiangqi, the rules ask who is forcing it. What decides that is the kind of move each side keeps making. The World Xiangqi Federation's rulebook names them, and the numbers in parentheses below are its rule numbers:",
+    },
+    {
+      kind: 'list',
+      items: [
+        '**Check** (rule 19.1): a move that attacks the general.',
+        '**Chase** (rule 19.3): a move that threatens to capture any other piece on the next move.',
+        '**Idle move** (rule 19.7): a move that does neither, and does not threaten mate or offer a piece either.',
+        '**The rulings** (rules 20.1 to 20.9): which repetitions lose and which are draws. Each example below names the one it uses.',
+        '**The procedure** (rule 17.3.G): when a position comes up three times, a player can ask the arbiter to rule. The side at fault is told to change its moves, and if it repeats once more, it loses.',
+      ],
     },
     {
       kind: 'paragraph',
-      text: 'A **check** attacks the general (19.1). A **chase** is a move that threatens to capture any other piece on the next move (19.3). An **idle** move does neither, and does not threaten mate or offer a piece either (19.7). When a position comes up three times, a player can ask the arbiter to rule. The arbiter tells the side at fault to change its moves, and if it repeats once more, it loses (17.3.G).',
+      text: 'Each example is a short study. Step through it with the arrows under the board: every move has a note, and the result is the ruling.',
     },
     {
       kind: 'note',
       label: 'Source',
-      text: `The rules and diagrams are from the World Xiangqi Federation's [World Xiangqi Rules](${WXF_RULES}), the 2018 English edition. Numbers in parentheses are its articles. It calls the general and the soldier the King and the Pawn.`,
+      text: `The rules and the positions marked "Diagram" are from the World Xiangqi Federation's [World Xiangqi Rules](${WXF_RULES}), the 2018 English edition. It calls the general and the soldier the King and the Pawn.`,
     },
   ],
   sections: [
     {
-      heading: 'Perpetual check',
+      heading: 'Perpetual check loses',
       blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_PERPETUAL_CHECK_BOARD,
-          caption: "Arrows: Red's first check and Black's reply. Dots: where each piece lands.",
-        } as ArticleBlock,
+        example('perpetualCheck', 'Perpetual check'),
         {
           kind: 'paragraph',
-          text: 'Red\'s chariot checks along the top edge from h10. The general steps to f9, the chariot follows to h9 and checks again, and the general steps back. Every Red move is a check, so Red must find another move or lose (20.1). The rule holds "under all circumstances", whatever the other side is doing. Only when both sides give perpetual check is it a draw.',
+          text: 'In the example above, Red\'s chariot checks the general on every move but can never mate it. That is perpetual check, so Red has to play something else or lose (rule 20.1). The rule holds "under all circumstances", whatever the other side is doing. Only when both sides give perpetual check is it a draw.',
         },
       ],
     },
     {
-      heading: 'Chasing an unprotected piece',
+      heading: 'Chasing an unprotected piece loses',
       blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_UNPROTECTED_BOARD,
-          caption: "Arrows: Red's first attack and the cannon's escape. Dots: where each piece lands. Ring: the cannon under attack.",
-        } as ArticleBlock,
+        example('unprotected', 'Chasing an unprotected piece'),
         {
           kind: 'paragraph',
-          text: "Red's chariot moves to i7 and attacks the cannon on i1. The cannon steps to h1, the chariot follows to h7, and the cannon steps back. Nothing Black has can recapture on either point, so every attack threatens to win the cannon for free. That is a perpetual chase, and Red must vary or lose (20.3). Black's cannon is only escaping, which is allowed. Two pieces taking turns to chase one piece is the same offense (20.5).",
+          text: "In the example above, Red's chariot attacks the same cannon on every move, and no black piece could take back if Red captured. That is perpetual chase, so Red has to play something else or lose (rule 20.3). Black is only running away, which is allowed. Two pieces taking turns to chase one piece counts the same (rule 20.5).",
         },
       ],
     },
     {
-      heading: 'Check mixed with chase',
+      heading: 'Checking and chasing in turn is a draw',
       blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_CHECK_AND_CHASE_BOARD,
-          caption: "Arrows: Red's first move and Black's reply. Dots: where each piece lands. Ring: the cannon Red threatens.",
-        } as ArticleBlock,
+        example('checkAndChase', 'Check and chase in turn'),
         {
           kind: 'paragraph',
-          text: "Here Red alternates. The cannon goes to e6 and pins the advisor that guards Black's cannon on d8, so Red's chariot on c8 now threatens to win it. The general steps aside to f10, the cannon returns to f6 with check, and the general steps back. Checking on one move and chasing on the next is neither perpetual check nor perpetual chase. It is a draw if neither side varies (20.2). The Chinese Xiangqi Association's 2011 rules disagree and forbid this mix (their 24.13).",
+          text: "In the example above, Red chases on one move and checks on the next. That is neither perpetual check nor perpetual chase, so if neither side changes, the game is a draw (rule 20.2). The Chinese Xiangqi Association's 2011 rules disagree and forbid this mix (their rule 24.13).",
         },
       ],
     },
     {
-      heading: 'Idle moves',
+      heading: 'Idle moves are a draw',
       blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_IDLE_BOARD,
-          caption: 'An example position, not from the rulebook. Arrows: the first two moves. Dots: where each advisor lands.',
-        } as ArticleBlock,
+        example('idle', 'Idle moves'),
         {
           kind: 'paragraph',
-          text: 'Neither side can make progress, so both shuffle an advisor between the corner and the center of the palace. No move checks, threatens a piece or does anything else, so every move is idle, and the repetition is a draw (17.3.G). This is the case that works the way chess players expect.',
+          text: 'In the example above, neither side can make progress, so both shuffle an advisor. No move checks or threatens anything, so the repetition is a draw (rule 17.3.G). The rulebook has no diagram for it, so this position is our own.',
         },
       ],
     },
     {
-      heading: 'Chasing a protected piece',
+      heading: 'Chasing a protected piece is a draw',
       blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_PROTECTED_BOARD,
-          caption: "Arrows: the chariot's first attack and the cannon's escape. Dots: where each piece lands. Ring: the cannon under attack.",
-        } as ArticleBlock,
+        example('protected', 'Chasing a protected piece'),
         {
           kind: 'paragraph',
-          text: "Red's chariot moves to h3 and attacks the cannon on h2. The cannon steps to i2, the chariot follows to i3, and the cannon steps back. Black's chariot on g2 protects the cannon on both points, so taking it would cost Red the chariot. Attacking a protected piece forever is allowed, and this is a draw if neither side varies (20.6).",
+          text: "In the example above, Red's chariot keeps attacking a cannon, but Black's other chariot protects it. If Red takes, Black takes back and wins a chariot for a cannon. Attacking a protected piece forever is allowed, so the game is a draw if neither side changes (rule 20.6). There are two exceptions, and in both the chasing side loses (rule 20.6):",
         },
         {
-          kind: 'paragraph',
-          text: 'The protection has to be real. A protector that could not legally recapture, because it is pinned to its general, does not count, and chasing the piece loses (20.6). And a horse or cannon may not chase a chariot forever, even a protected one (20.6).',
+          kind: 'list',
+          items: [
+            'The protector is pinned: it cannot take back, because moving it would expose its own general.',
+            'A horse or a cannon chases a chariot. A chariot is worth more than either, so it may not be chased forever even when it is protected.',
+          ],
         },
-      ],
-    },
-    {
-      heading: 'Mutual chase',
-      blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_MUTUAL_BOARD,
-          caption: 'Arrows: the first two moves. Dot: where the chariot lands.',
-        } as ArticleBlock,
+        example('horse', 'A horse chasing a chariot'),
         {
           kind: 'paragraph',
-          text: "Red's chariot and Black's horse, neither one protected, attack each other on every move as they circle the middle of the board. Both sides are chasing, so it is a draw if neither varies (Chapter 5, section 17). One piece chasing two different pieces in turn is also a draw (20.4).",
+          text: "The example above, from a game on Mistboard, is the second exception. Black has only a horse left, and it attacks Red's chariot on every move. Under the WXF rules Black has to play something else or lose. The game was played before Mistboard applied the chase rule, and it was scored a draw.",
         },
       ],
     },
     {
-      heading: 'Generals and soldiers',
+      heading: 'Both sides chasing is a draw',
+      blocks: [
+        example('mutual', 'Both sides chasing'),
+        {
+          kind: 'paragraph',
+          text: 'In the example above, a chariot and a horse, neither one protected, attack each other on every move as they circle. Both sides are chasing, so neither is more at fault, and the game is a draw if neither changes (Chapter 5, section 17). One piece chasing two different pieces in turn is also a draw (rule 20.4).',
+        },
+      ],
+    },
+    {
+      heading: 'Generals and soldiers may chase',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'A general or a soldier attacking a piece forever is a draw, and so is a chariot, horse or cannon attacking together with one (20.9). In the other direction, chasing an enemy soldier that has not yet crossed the river is allowed (20.3, Diagrams 59 and 60).',
+          text: 'The chase rule does not apply to every piece:',
+        },
+        {
+          kind: 'list',
+          items: [
+            'A general or a soldier may attack the same piece forever. That is a draw, and so is a chariot, horse or cannon chasing together with a general or soldier (rule 20.9).',
+            'A soldier that has not yet crossed the river may be attacked forever. Attacking it does not count as a chase (rule 20.3).',
+          ],
         },
       ],
     },
     {
       heading: 'A case the rulebook leaves open',
       blocks: [
-        {
-          kind: 'raw-svg',
-          svg: CHASE_CHECK_BLOCK_GAME_BOARD,
-          caption: "A game on Mistboard. Arrows: Red's check and Black's block.",
-        } as ArticleBlock,
+        example('checkBlock', 'A check answered with an attack'),
         {
           kind: 'paragraph',
-          text: "Red's cannon goes from a7 to a10 and checks the general on e10, jumping the advisor on d10. Black blocks with the chariot on b10, which also attacks the cannon, and nothing protects the cannon. It drops back to a7, the chariot follows to b7 and attacks it again, and the cycle starts over. Red checks on every other move. Black's chariot attacks the cannon on every move, and half of those moves answer a check.",
+          text: "The example above is from a game on Mistboard. Red's cannon gives check. Black blocks with the chariot, and from its new point the chariot also attacks the cannon, which nothing protects. The cannon steps back, the chariot follows and attacks it again, and the cycle repeats. Everything turns on one question: when a move answers a check, can it also be a chase?",
+        },
+        {
+          kind: 'list',
+          items: [
+            "**If it can,** Black attacked the cannon on every move. That is perpetual chase, and Black loses. Fairy-Stockfish, an open-source engine that applies the chase rules, scores the game this way.",
+            "**If it cannot,** Black chased on every other move, and Red checked on every other move. Neither side is at fault, so the game is a draw. Pikafish, another open-source engine, scores it this way.",
+          ],
         },
         {
           kind: 'paragraph',
-          text: "Two open-source engines that apply the chase rules disagree about this game. Fairy-Stockfish counts every attack by Black's chariot as a chase, so Black loses. Pikafish stops looking for chases once it finds a check in the cycle, so the game is a draw. The WXF rules do not say whether a move that answers a check can also be a chase, which leaves it to the arbiter.",
-        },
-        {
-          kind: 'paragraph',
-          text: 'On Mistboard it is a draw. A player in check has to answer it, so a move that answers a check never counts as a chase, and Black then chases only on every other move.',
+          text: "The WXF rules do not say, so at a tournament the arbiter would decide. On Mistboard it is a draw. A player in check has to answer it, so we never count an answer to a check as a chase.",
         },
       ],
     },
@@ -196,13 +210,8 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
           text: `As of ${repetitionRecordAsOf(R)}, people had finished ${count(R.finishedGames)} games of standard xiangqi on Mistboard, ${count(R.humanVsHuman)} of them against each other and the rest against a bot. Only ${count(R.repetitionDraws)} ended in a draw by repetition. Perpetual check decided ${count(R.perpetualCheckLosses)} more, each a loss for the side that kept checking. None of the draws hid a perpetual check by one side, and no rated game has ever ended by repetition.`,
         },
         {
-          kind: 'raw-svg',
-          svg: CHASE_HORSE_GAME_BOARD,
-          caption: "A game on Mistboard. Arrows: the horse's first attack and the chariot's escape. Dot: where the chariot lands. Ring: the chariot under attack.",
-        } as ArticleBlock,
-        {
           kind: 'paragraph',
-          text: `A chase rule would have turned ${chaseFlipCount(R)} of the ${count(R.repetitionDraws)} draws into losses, fewer than perpetual check already decides. In ${count(R.chaseByPersonAgainstBot)} of them, a person playing a bot was losing, ${pawns(R.chaserBehindCentipawns[0])} to ${pawns(R.chaserBehindCentipawns[1])} pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse. In the other, the bot chased a person's unprotected cannon with its chariot. Here Black has a horse against a chariot and a crossed soldier. The horse attacks the chariot from a4, and when the chariot steps to b5, attacks it again from c3. The elephant on a3 guards c5. A horse may not chase a chariot forever even when it is protected (20.6), so under the WXF rules Black would have had to vary or lose.`,
+          text: `A chase rule would have turned ${chaseFlipCount(R)} of the ${count(R.repetitionDraws)} draws into losses, fewer than perpetual check already decides. In ${count(R.chaseByPersonAgainstBot)} of them, a person playing a bot was losing, ${pawns(R.chaserBehindCentipawns[0])} to ${pawns(R.chaserBehindCentipawns[1])} pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse, like the game in the protected-piece section. In the other, the bot chased a person's unprotected cannon with its chariot.`,
         },
       ],
     },
@@ -225,15 +234,11 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
           ],
           keyColumn: true,
           wrap: true,
-        },
+        } as ArticleBlock,
         {
           kind: 'paragraph',
-          text: `In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](${FIDE_LAWS}), 9.2 and 9.6). Perpetual check is a standard way for a player who is losing to save the game. Xiangqi asks who is forcing the repetition. A side that can only keep the game going by checking, or by hounding one piece, has to find something else to do. If it cannot, it loses.`,
+          text: `In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](${FIDE_LAWS}), 9.2 and 9.6). Perpetual check is a standard way for a losing player to save the game. In xiangqi that player has to find something else to do, or lose. A chess player new to xiangqi needs one habit: before repeating, ask whether every one of your moves is a check or an attack on the same piece.`,
         },
-        // Do not date this article before branch agent/xiangqi-chase-rule has
-        // shipped: this note and the open-case section describe that branch's
-        // referee (WXF chase rule, the warning prompt, a check answer never a
-        // chase). Until then Mistboard scores every perpetual chase a draw.
         {
           kind: 'note',
           label: 'On Mistboard',
@@ -242,7 +247,8 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'cta',
           buttons: [
-            { label: 'Play xiangqi', href: '/?play=computer&gameSpecId=xiangqi', emphasis: 'primary' },
+            { label: 'Play xiangqi against a bot', href: '/?play=computer&gameSpecId=xiangqi', emphasis: 'primary' },
+            { label: 'Open the study', href: `/study/${STUDY}`, emphasis: 'secondary' },
             { label: 'Xiangqi rules', href: '/rules/xiangqi', emphasis: 'secondary' },
           ],
         },

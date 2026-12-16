@@ -11,6 +11,7 @@ import {
   xiangqiPerpetualCheckLoser,
 } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
+import { CHAPTERS } from '../../../../scripts/xiangqi-chase-rules-study.mjs';
 import {
   CHASE_RULE_CASES,
   CHECK_AND_CHASE_CASE,
@@ -22,7 +23,6 @@ import {
   HORSE_CHASE_GAME_CASE,
   IDLE_CASE,
   MUTUAL_CHASE_CASE,
-  oneStepArrows,
   PERPETUAL_CHECK_CASE,
   PROTECTED_CHASE_CASE,
   playChaseCase,
@@ -231,18 +231,6 @@ describe('chase-rule diagrams', () => {
     expect(start.board['e10' as XiangqiSquare]).toMatchObject({ color: 'black', role: 'general' });
   });
 
-  it('a move dot marks the landing point of every one-point step the arrows show, and only empty points', () => {
-    const steps = (c: ChaseRuleCase) => oneStepArrows(c).map(({ to }) => to);
-    expect(steps(UNPROTECTED_CHASE_CASE)).toEqual(['i7', 'h1']);
-    expect(steps(HORSE_CHASE_GAME_CASE)).toEqual(['b5']);
-    expect(steps(IDLE_CASE)).toEqual(['e2', 'e9']);
-    expect(steps(CHECK_BLOCK_CHASE_GAME_CASE)).toEqual([]);
-    for (const c of ALL_CASES) {
-      const start = chaseCaseStart(c);
-      for (const square of steps(c)) expect(start.board[square], `${c.id} ${square}`).toBeUndefined();
-    }
-  });
-
   it('idle example: no piece is ever attacked by either side', () => {
     for (const s of playChaseCase(IDLE_CASE)) {
       expect(attackedBy(s, 'red')).toEqual([]);
@@ -263,6 +251,19 @@ describe('chase-rule diagrams', () => {
       const moves = chaseCaseTokens(c, 2).map(chaseCaseMove);
       const loser = xiangqiPerpetualCheckLoser(moves, chaseCaseStart(c));
       expect(loser, c.id).toBe(c === PERPETUAL_CHECK_CASE ? 'red' : null);
+    }
+  });
+
+  // The article's examples are study chapters built by a plain node script
+  // that keeps its own copy of the positions; this holds the copy to these.
+  it('the study plays every case, from the same position with the same moves', () => {
+    expect(CHAPTERS.map((ch) => ch.id).sort()).toEqual(ALL_CASES.map((c) => c.id).sort());
+    for (const c of ALL_CASES) {
+      const ch = CHAPTERS.find((x) => x.id === c.id);
+      expect(ch?.fen, c.id).toBe(c.fen);
+      expect(ch?.lead ?? [], c.id).toEqual(c.lead ?? []);
+      expect(ch?.cycle, c.id).toEqual(c.cycle);
+      expect(ch?.result, c.id).toBe(c === PERPETUAL_CHECK_CASE || c === UNPROTECTED_CHASE_CASE ? '0-1' : c === HORSE_CHASE_GAME_CASE ? '1-0' : '1/2-1/2');
     }
   });
 });

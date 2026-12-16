@@ -35,6 +35,11 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-22 (the perpetual check and chase post) ── 长将 / 长捉 / 重复局面 follow the xiangqi-perpetual-check-and-chase article strings.
+  'In xiangqi, the side that checks or chases forever loses.':
+    '在象棋里，无休止地将军或捉子的一方判负。',
+  'The WXF rules on perpetual check and chase, in eight examples you can play through, and how they differ from chess.':
+    'WXF 关于长将和长捉的规则，用八个可以逐步走一遍的例子讲解，以及它们与国际象棋的不同。',
   // ── 2026-12-18 (the Misty memory post) ── 迷雾机器人 / 内存 / 测试对局 follow the misty-memory article strings.
   'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
     'Fan Wang 如何把我们迷雾机器人的内存从 7 GB 降到 1 GB 以下。',
@@ -684,6 +689,11 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-22 ──
+  'In xiangqi, the side that checks or chases forever loses.':
+    '在象棋裡，無休止地將軍或捉子的一方判負。',
+  'The WXF rules on perpetual check and chase, in eight examples you can play through, and how they differ from chess.':
+    'WXF 關於長將和長捉的規則，用八個可以逐步走一遍的例子講解，以及它們與西洋棋的不同。',
   // ── 2026-12-18 ──
   'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
     'Fan Wang 如何把我們迷霧機器人的記憶體從 7 GB 降到 1 GB 以下。',
