@@ -2,6 +2,8 @@ import { loadArticleI18n } from '../article-i18n-runtime.js';
 import { luatCoUpArticle } from './content/luat-co-up.js';
 import { jieqiPlatformArticle } from './content/jieqi-platform.js';
 import { deriveTranslation } from './derived-translation.js';
+import type { Locale } from '../i18n/locale.js';
+import { textCard } from './text-card.js';
 import {
   JIEQI_FIRST_FLIP_BOARD,
   JIEQI_GAME_MOVE_5_ROWS,
@@ -108,17 +110,29 @@ describe('index cards carry translated words', () => {
     }));
 
   it('a card is in the page language, every line', () => {
-    const champions = articles.find((a) => a.slug === 'xiangqi-champions');
-    if (!champions?.thumbnail) throw new Error('champions card missing');
-    const zh = cardText(renderArticleThumbnail(champions.thumbnail, 'zh-Hant')).map((t) => t.text);
-    expect(zh).toEqual(['象棋', '冠軍', '每一屆全國個人賽', '1956 年至今']);
-    const en = cardText(renderArticleThumbnail(champions.thumbnail, 'en')).map((t) => t.text);
-    expect(en).toEqual(['XIANGQI', 'CHAMPIONS', 'EVERY NATIONAL TITLE', 'SINCE 1956']);
+    const world = articles.find((a) => a.slug === 'xiangqi-world-championship');
+    if (!world?.thumbnail) throw new Error('world title card missing');
+    const zh = cardText(renderArticleThumbnail(world.thumbnail, 'zh-Hant')).map((t) => t.text);
+    expect(zh).toEqual(['象棋', '世界冠軍', '兩者中較容易的那個', '1990 年至今']);
+    const en = cardText(renderArticleThumbnail(world.thumbnail, 'en')).map((t) => t.text);
+    expect(en).toEqual(['XIANGQI', 'WORLD TITLE', 'THE EASIER OF THE TWO', 'SINCE 1990']);
   });
 
   it('a derived card swaps its words inside the SVG', () => {
-    // The mechanism, on the jieqi text card: co-up itself draws a board now.
-    const derived = deriveTranslation(jieqiPlatformArticle, {
+    // The mechanism, on a jieqi text card: co-up itself draws a board now, and
+    // so does jieqi-platform, so the fixture carries the text card.
+    const source = {
+      ...jieqiPlatformArticle,
+      thumbnail: {
+        kind: 'svg' as const,
+        svg: (locale: Locale) =>
+          textCard(
+            { palette: 'xiangqi', eyebrow: 'XIANGQI', lead: 'JIEQI', tagline: 'HIDDEN PIECES, OPEN BOARD', ariaLabel: 'A Jieqi card' },
+            locale,
+          ),
+      },
+    };
+    const derived = deriveTranslation(source, {
       slug: 'card-words-fixture',
       sourceLang: 'vi',
       dict: {

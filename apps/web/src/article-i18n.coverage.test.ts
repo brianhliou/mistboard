@@ -11,7 +11,6 @@ import {
 } from './article-i18n.js';
 import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse, articleTranslationSourceStrings } from './article-prose.js';
-import { PICTURE_CARD_PROTOTYPES } from './articles/picture-card-prototypes.js';
 import { articleCardLabels, articleDiagramLabels } from './articles/svg-labels.js';
 import { type Article, articles } from './articles-data.js';
 
@@ -101,9 +100,19 @@ describe('article translation coverage', () => {
     for (const slug of TRANSLATED_ARTICLE_SLUGS) {
       const article = published.find((a) => a.slug === slug);
       if (!article) continue;
+      const english = articleCardLabels(article, 'en');
       for (const lang of ARTICLE_LANGS) {
+        // A card drawn in zh may keep Latin inside a translated label (a
+        // program's name, "AB-JChess 对 jqe"); that label is the translation of
+        // an English one, not a miss.
+        const translated = new Set(
+          english
+            .filter((text) => hasTranslation(lang, text))
+            .map((text) => translateArticleText(lang, text)),
+        );
         for (const text of articleCardLabels(article, lang)) {
-          if (!hasTranslation(lang, text)) missing.push(`[${lang}] ${slug} card: ${text}`);
+          if (!hasTranslation(lang, text) && !translated.has(text))
+            missing.push(`[${lang}] ${slug} card: ${text}`);
         }
       }
     }
@@ -254,13 +263,7 @@ describe('article translation coverage', () => {
   });
 
   it('dictionaries contain only strings used by current articles', () => {
-    // The picture card prototypes are not wired to their articles yet; their
-    // words are live keys all the same (once wired, the article's thumbnail
-    // carries them and this extra source is redundant).
-    const liveStrings = articleTranslationSourceStrings([
-      ...articles,
-      ...(PICTURE_CARD_PROTOTYPES as unknown as readonly Article[]),
-    ]);
+    const liveStrings = articleTranslationSourceStrings(articles);
 
     const orphans = ARTICLE_LANGS.flatMap((lang) =>
       translationKeys(lang)

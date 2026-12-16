@@ -1,6 +1,5 @@
-import type { Locale } from '../../i18n/locale.js';
 import type { XiangqiReplaySpec } from '../../xiangqi-replay.js';
-import { textCard } from '../text-card.js';
+import { MENG_FANRUI_2026_TITLE_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
 // DRAFT. Meng Fanrui's 17 knockout games at the 2026 National Xiangqi
@@ -106,21 +105,6 @@ const GAMES: [string, string, string, string, Tone][] = [
   [game('Final, game 4 (rapid)', 'EjhH9yk2'), 'Wang Yubo', 'Black', 'Draw', DREW],
 ];
 
-// The same text card as the champions and world-title articles: the three are
-// about titles, and the photo stays on his player page.
-const THUMBNAIL = (locale?: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'NATIONAL TITLE',
-      tagline: 'MENG FANRUI, 18',
-      footer: 'CHANGCHUN 2026',
-      ariaLabel: 'A card reading National title, Meng Fanrui, 18, Changchun 2026',
-    },
-    locale,
-  );
-
 export const mengFanrui2026NationalTitleArticle: Article = {
   slug: 'meng-fanrui-2026-national-title',
   kind: 'article',
@@ -137,7 +121,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
   status: 'published',
   publishedAt: '2026-12-04',
   contactNote: true,
-  thumbnail: { kind: 'svg', svg: THUMBNAIL },
+  thumbnail: MENG_FANRUI_2026_TITLE_CARD.thumbnail,
   audience:
     "English-speaking xiangqi and chess players who want to know who the new Chinese champion is, why the title matters, and which of his games to look at.",
   readNext: ['meng-fanrui'],

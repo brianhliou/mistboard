@@ -3,14 +3,16 @@ import { resolve } from 'node:path';
 import { applyStandardXiangqiMove, parseStandardXiangqiFen, type XiangqiSquare } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { boardLastMoveBand, boardLastMovePiece } from '../board-lastmove.js';
-import { activeXiangqiPieceSet, xqPieceDrawSize } from './diagrams.js';
+import { activeXiangqiPieceSet, xqPieceDrawSize, xqPieceSize } from './diagrams.js';
 import {
   PHOTO_BOARD_GRADE_COLORS,
   PHOTO_BOARD_LASTMOVE_PAINT,
   type PhotoBoardCardSpec,
   photoBoardCardSvg,
+  SITE_GLYPH,
 } from './photo-board-card.js';
-import { PICTURE_CARD_PROTOTYPES } from './picture-card-prototypes.js';
+import { MENG_FANRUI_2026_TITLE_CARD } from './article-picture-cards.js';
+import { tokenPieceSize } from '../board-metrics.js';
 
 const SPEC: PhotoBoardCardSpec = {
   id: 'test',
@@ -82,21 +84,12 @@ const LAST_MOVE_SPEC: PhotoBoardCardSpec = {
   ariaLabel: 'test card',
 };
 
-/** CSS px per board unit when the card is drawn on the narrowest index card. */
-function narrowestUnitPx(card: SVGSVGElement): number {
-  const board = card.querySelector(':scope > svg')!;
-  const viewBoxH = Number(board.getAttribute('viewBox')!.split(' ')[3]);
-  return (Number(board.getAttribute('height')) / viewBoxH) * (211 / 320);
-}
-
 function slotCentre(slot: Element): { x: number; y: number } {
   return { x: Number(slot.getAttribute('data-piece-cx')), y: Number(slot.getAttribute('data-piece-cy')) };
 }
 
-const PIECE_R = boardLastMoveBand(boardLastMovePiece(xqPieceDrawSize(), activeXiangqiPieceSet)).inner;
-
 describe('photoBoardCardSvg, last move and grade', () => {
-  it('the Meng prototype is the position after his move, Black to move', () => {
+  it('the Meng card is the position after his move, Black to move', () => {
     const before = parseStandardXiangqiFen(MENG_BEFORE, 'meng-before');
     if (!before.ok) throw new Error(before.error);
     const after = applyStandardXiangqiMove(before.state, MENG_MOVE);
@@ -105,7 +98,7 @@ describe('photoBoardCardSvg, last move and grade', () => {
       .filter(([, piece]) => piece)
       .map(([square]) => square)
       .sort();
-    const meng = PICTURE_CARD_PROTOTYPES.find((p) => p.slug === 'meng-fanrui-2026-national-title')!;
+    const meng = MENG_FANRUI_2026_TITLE_CARD;
     if (meng.thumbnail.kind !== 'svg') throw new Error('svg card');
     const card = parse(typeof meng.thumbnail.svg === 'string' ? meng.thumbnail.svg : meng.thumbnail.svg('en'));
     const drawn = [...card.querySelectorAll('[data-piece-square]')].map((s) => s.getAttribute('data-piece-square')).sort();
@@ -141,7 +134,7 @@ describe('photoBoardCardSvg, last move and grade', () => {
     expect(card.querySelector('[class*="lastmove"]')).toBeNull();
   });
 
-  it('puts the grade badge on the moved piece, green, legible and clear of every other piece', () => {
+  it('draws the review board glyph badge at the card scale, fixed at the upper right', () => {
     const card = parse(photoBoardCardSvg(LAST_MOVE_SPEC));
     const badge = card.querySelector('[data-grade="!"]')!;
     expect(badge.getAttribute('data-grade-square')).toBe('e9');
@@ -149,38 +142,30 @@ describe('photoBoardCardSvg, last move and grade', () => {
     expect(disc.getAttribute('fill')).toBe('#00ad40');
     expect(badge.querySelector('text')!.textContent).toBe('!');
     expect(badge.querySelector('text')!.getAttribute('fill')).toBe('#fff');
-    const cx = Number(disc.getAttribute('cx'));
-    const cy = Number(disc.getAttribute('cy'));
-    const r = Number(disc.getAttribute('r'));
-    const unitPx = narrowestUnitPx(card);
-    expect(2 * r * unitPx).toBeGreaterThanOrEqual(11.99);
-    // On the chariot's rim, to its right and above its centre.
+    // The site's numbers times the card's piece radius over the site's.
+    const k = xqPieceSize() / 2 / SITE_GLYPH.pieceRadius;
+    expect(Number(disc.getAttribute('r'))).toBeCloseTo(SITE_GLYPH.radius * k, 2);
+    expect(Number(disc.getAttribute('stroke-width'))).toBeCloseTo(SITE_GLYPH.strokeWidth * k, 2);
+    expect(Number(badge.querySelector('text')!.getAttribute('font-size'))).toBeCloseTo(SITE_GLYPH.fontSize * k, 2);
+    // Centre at the fixed offset up and to the right of the point, as on the site,
+    // even with the cannon on f10 beside it.
     const e9 = slotCentre(card.querySelector('[data-piece-square="e9"]')!);
-    expect(Math.hypot(cx - e9.x, cy - e9.y)).toBeCloseTo(PIECE_R, 1);
-    expect(cx).toBeGreaterThan(e9.x);
-    expect(cy).toBeLessThan(e9.y);
-    // Covers no other piece; the cannon on f10 is the nearest.
-    for (const slot of card.querySelectorAll('[data-piece-square]')) {
-      if (slot.getAttribute('data-piece-square') === 'e9') continue;
-      const p = slotCentre(slot);
-      expect(Math.hypot(p.x - cx, p.y - cy), slot.getAttribute('data-piece-square')!).toBeGreaterThan(PIECE_R + r);
-    }
+    expect(Number(disc.getAttribute('cx')) - e9.x).toBeCloseTo(SITE_GLYPH.offset * k, 2);
+    expect(e9.y - Number(disc.getAttribute('cy'))).toBeCloseTo(SITE_GLYPH.offset * k, 2);
     // Drawn over the pieces.
     const lastPiece = [...card.querySelectorAll('[data-piece-square]')].at(-1)!;
     expect(lastPiece.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('sits at the upper right when nothing is there', () => {
-    // Planted: the same move with the f10 cannon gone leaves the corner free.
-    const card = parse(
-      photoBoardCardSvg({ ...LAST_MOVE_SPEC, fen: '9/3kR1c2/4n1N2/6r1p/4p4/9/4P2cP/4B4/9/3AKAB2 b - - 0 38' }),
-    );
-    const disc = card.querySelector('[data-grade="!"] circle')!;
-    const e9 = slotCentre(card.querySelector('[data-piece-square="e9"]')!);
-    const dx = Number(disc.getAttribute('cx')) - e9.x;
-    const dy = e9.y - Number(disc.getAttribute('cy'));
-    expect(dx).toBeCloseTo(dy, 1);
-    expect(dx).toBeGreaterThan(0);
+  it('keeps the site glyph numbers', () => {
+    const board = readFileSync(resolve(__dirname, '../xiangqi-board.ts'), 'utf-8');
+    expect(board).toContain(`const GLYPH_RADIUS = ${SITE_GLYPH.radius};`);
+    expect(board).toContain(`const GLYPH_OFFSET = ${SITE_GLYPH.offset};`);
+    expect(board).toContain(`const GLYPH_FONT_SIZE = ${SITE_GLYPH.fontSize};`);
+    expect(board).toContain('const CELL = 60;');
+    expect(tokenPieceSize(60) / 2).toBe(SITE_GLYPH.pieceRadius);
+    const glyphCss = readFileSync(resolve(__dirname, '../board-glyph-marker.css'), 'utf-8');
+    expect(glyphCss).toMatch(new RegExp(`\\.xq-marker__disc \\{\\s*stroke: #fff;\\s*stroke-width: ${SITE_GLYPH.strokeWidth};`));
   });
 
   it('draws no arrow or ring in this mode', () => {

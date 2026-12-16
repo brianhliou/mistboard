@@ -4,7 +4,7 @@
 // - `lastMove` + `grade`: the position AFTER the move, marked as every board
 //   on the site marks a last move (board-lastmove.ts: the origin wash and the
 //   destination band, under the pieces), with the move's grade as a badge on
-//   the piece that moved, in the review board's palette. The default for a
+//   the piece that moved, the review board's glyph badge at the card's scale. The default for a
 //   card about one move (decided 2026-12-16: an arrow and a ring on the
 //   position before the move did not read as a move).
 // - `played` (+ `held`, `glyph`): the position BEFORE the move, the move played
@@ -23,7 +23,6 @@
 import { parseStandardXiangqiFen, type XiangqiColor, type XiangqiSquare } from '@mistboard/game';
 import type { Locale } from '../i18n/locale.js';
 import {
-  boardLastMoveBand,
   boardLastMoveMarkersSvg,
   boardLastMovePiece,
   boardLastMoveUnit,
@@ -92,20 +91,15 @@ export const PHOTO_BOARD_LASTMOVE_PAINT = {
   band: '#b45309',
 } as const;
 
-/** The narrowest blog index card, in CSS px (picture-cards.test.ts). */
-const NARROWEST_CARD_PX = 211;
-/** The grade badge's diameter on the narrowest card, at least. */
-const GRADE_MIN_PX = 12;
-/** Daylight between the badge and any other piece on the narrowest card. */
-const GRADE_CLEAR_PX = 1;
-/** Where the badge may sit on the moved piece, in screen degrees counter-
- *  clockwise from the right: upper right first, then turning either way in
- *  5-degree steps, so it takes the free spot nearest the upper right. */
-const GRADE_ANGLES = [
-  45,
-  ...Array.from({ length: 35 }, (_, i) => [45 - 5 * (i + 1), 45 + 5 * (i + 1)]).flat(),
-  225,
-];
+/**
+ * The review board's glyph badge (xiangqiMarkerSvg in xiangqi-board.ts), in
+ * that board's units, where a piece's radius is 27: the disc, its centre's
+ * fixed offset to the upper right of the point, the symbol's size and the
+ * disc's white outline (board-glyph-marker.css). The card scales all four by
+ * its own piece radius over 27; photo-board-card.test.ts holds them against
+ * the source.
+ */
+export const SITE_GLYPH = { pieceRadius: 27, radius: 13, offset: 21, fontSize: 15, strokeWidth: 2 } as const;
 
 export type PhotoBoardCardSpec = {
   /** Unique on the page: clip-path ids are built from it. */
@@ -244,41 +238,24 @@ function lastMoveUnderlay(move: PhotoBoardMove, perspective: XiangqiColor): stri
 }
 
 /**
- * The grade badge on the piece that moved: a disc in the grade's colour with
- * the symbol in white, its centre on the piece's rim at the upper right as on
- * the review board (svg-board-marker.ts), but sized to read on the narrowest
- * card. If it would touch another piece there it turns to the nearest free
- * side (GRADE_ANGLES).
+ * The grade badge on the piece that moved: the review board's glyph badge
+ * (SITE_GLYPH) scaled to the card's pieces, a disc in the grade's colour with
+ * the symbol in white, its centre at the same fixed offset to the upper right
+ * of the point. Like the site, it does not move aside for a neighbour.
  */
-function gradeBadge(
-  move: PhotoBoardMove,
-  grade: PhotoBoardGrade,
-  perspective: XiangqiColor,
-  others: readonly Point[],
-  unitPx: number,
-  win: { x: number; y: number; w: number; h: number },
-): string {
+function gradeBadge(move: PhotoBoardMove, grade: PhotoBoardGrade, perspective: XiangqiColor): string {
   const centre = at(move.to, perspective);
-  const pieceR = boardLastMoveBand(boardLastMovePiece(xqPieceDrawSize(), activeXiangqiPieceSet)).inner;
-  const r = GRADE_MIN_PX / 2 / unitPx;
-  const stroke = r * 0.15;
-  const clear = pieceR + r + stroke / 2 + GRADE_CLEAR_PX / unitPx;
-  const fits = (p: Point) =>
-    p.x - r >= win.x && p.x + r <= win.x + win.w && p.y - r >= win.y && p.y + r <= win.y + win.h;
-  const place = (deg: number): Point => {
-    const rad = (deg * Math.PI) / 180;
-    return { x: centre.x + pieceR * Math.cos(rad), y: centre.y - pieceR * Math.sin(rad) };
-  };
-  const spot =
-    GRADE_ANGLES.map(place).find((p) => fits(p) && others.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= clear)) ??
-    place(45);
-  const cx = Math.round(spot.x * 100) / 100;
-  const cy = Math.round(spot.y * 100) / 100;
-  const font = r * 1.15;
+  const k = xqPieceSize() / 2 / SITE_GLYPH.pieceRadius;
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const cx = round(centre.x + SITE_GLYPH.offset * k);
+  const cy = round(centre.y - SITE_GLYPH.offset * k);
+  const font = SITE_GLYPH.fontSize * k;
   return (
     `<g data-grade="${esc(grade)}" data-grade-square="${move.to}">` +
-    `<circle cx="${cx}" cy="${cy}" r="${Math.round(r * 100) / 100}" fill="${PHOTO_BOARD_GRADE_COLORS[grade]}" stroke="#fff" stroke-width="${Math.round(stroke * 100) / 100}"/>` +
-    `<text x="${cx}" y="${Math.round((cy + font * 0.36) * 100) / 100}" text-anchor="middle" font-family="${CARD_LATIN_FONT}" font-size="${Math.round(font * 100) / 100}" font-weight="800" fill="#fff" translate="no">${esc(grade)}</text>` +
+    `<circle cx="${cx}" cy="${cy}" r="${round(SITE_GLYPH.radius * k)}" fill="${PHOTO_BOARD_GRADE_COLORS[grade]}" stroke="#fff" stroke-width="${round(SITE_GLYPH.strokeWidth * k)}"/>` +
+    // A baseline offset in place of dominant-baseline, which the feed's
+    // rasteriser does not honour.
+    `<text x="${cx}" y="${round(cy + font * 0.36)}" text-anchor="middle" font-family="${CARD_LATIN_FONT}" font-size="${round(font)}" font-weight="700" fill="#fff" translate="no">${esc(grade)}</text>` +
     '</g>'
   );
 }
@@ -331,19 +308,13 @@ export function photoBoardCardSvg(spec: PhotoBoardCardSpec, _locale: Locale = 'e
       );
     }
   }
-  // Board units to CSS px on the narrowest card.
-  const unitPx = (boardH / win.h) * (NARROWEST_CARD_PX / CARD_WIDTH);
-  const others = Object.entries(state.board)
-    .filter(([square, piece]) => piece && square !== spec.lastMove?.to)
-    .map(([square]) => at(square as XiangqiSquare, perspective));
-
   const underlay = spec.lastMove ? lastMoveUnderlay(spec.lastMove, perspective) : '';
   const overlay = [
     spec.held ? arrow(spec.held, perspective, { color: HELD, width: 4.6, opacity: 0.8, dash: '4 3' }) : '',
     spec.played ? arrow(spec.played, perspective, { color: PLAYED, width: 5, opacity: 0.92 }) : '',
     spec.played ? ring(spec.played.to, perspective, spacing) : '',
     spec.played && spec.glyph ? glyphBadge(spec.played.to, spec.glyph, perspective, spacing) : '',
-    spec.lastMove && spec.grade ? gradeBadge(spec.lastMove, spec.grade, perspective, others, unitPx, win) : '',
+    spec.lastMove && spec.grade ? gradeBadge(spec.lastMove, spec.grade, perspective) : '',
   ].join('');
   const board = xqBoardSvg({ state, x: 0, y: 0, label: '', perspective, overlay, underlay });
 

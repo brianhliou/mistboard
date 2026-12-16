@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { hasTranslation } from '../article-i18n.js';
 import { loadArticleI18n, translateArticleText } from '../article-i18n-runtime.js';
 import { xqVisionDemoState } from './diagrams.js';
-import { PICTURE_CARD_PROTOTYPES } from './picture-card-prototypes.js';
+import { articles } from '../articles-data.js';
+import { ARTICLE_PICTURE_CARDS } from './article-picture-cards.js';
 import {
   BIG_NUMBER_LABEL_SIZE,
   bigNumberCardSvg,
@@ -21,10 +22,10 @@ function parse(svg: string): SVGSVGElement {
 }
 
 function render(
-  thumbnail: (typeof PICTURE_CARD_PROTOTYPES)[number]['thumbnail'],
+  thumbnail: (typeof ARTICLE_PICTURE_CARDS)[number]['thumbnail'],
   locale: 'en' | 'zh-Hans' | 'zh-Hant',
 ): string {
-  if (thumbnail.kind !== 'svg') throw new Error('prototypes are svg cards');
+  if (thumbnail.kind !== 'svg') throw new Error('picture cards are svg cards');
   return typeof thumbnail.svg === 'function' ? thumbnail.svg(locale) : thumbnail.svg;
 }
 
@@ -96,7 +97,23 @@ function imageSize(bytes: Uint8Array): { width: number; height: number } {
       return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
     }
   }
-  throw new Error('not a PNG or WebP');
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    // Walk the JPEG segments to the first start-of-frame marker.
+    for (let at = 2; at + 9 < bytes.length; at += 2 + view.getUint16(at + 2)) {
+      const marker = bytes[at + 1]!;
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+      }
+    }
+  }
+  throw new Error('not a PNG, JPEG or WebP');
+}
+
+/** PNG or JPEG: the only rasters the server's feed and share-image renderer
+ *  (apps/server/src/article-thumb.ts) reads; any other image is dropped from
+ *  the feed PNG and fails the share image. */
+function isServerRaster(bytes: Uint8Array): boolean {
+  return (bytes[0] === 0x89 && ascii(bytes, 1, 3) === 'PNG') || (bytes[0] === 0xff && bytes[1] === 0xd8);
 }
 
 /** The widest index card (the featured slot), in CSS px. */
@@ -104,28 +121,35 @@ const WIDEST_CARD_PX = 400;
 /** The narrowest index card (three to a row on desktop), in CSS px. */
 const NARROWEST_CARD_PX = 211;
 
-describe('picture card prototypes', () => {
+describe('article picture cards', () => {
   beforeAll(async () => {
     await loadArticleI18n('zh-Hans');
     await loadArticleI18n('zh-Hant');
   });
 
   it('cover eight articles across the article types', () => {
-    expect(PICTURE_CARD_PROTOTYPES).toHaveLength(8);
-    expect(new Set(PICTURE_CARD_PROTOTYPES.map((p) => p.slug)).size).toBe(8);
-    expect(new Set(PICTURE_CARD_PROTOTYPES.map((p) => p.type)).size).toBeGreaterThanOrEqual(5);
+    expect(ARTICLE_PICTURE_CARDS).toHaveLength(8);
+    expect(new Set(ARTICLE_PICTURE_CARDS.map((p) => p.slug)).size).toBe(8);
+    expect(new Set(ARTICLE_PICTURE_CARDS.map((p) => p.type)).size).toBeGreaterThanOrEqual(5);
   });
 
-  for (const prototype of PICTURE_CARD_PROTOTYPES) {
-    it(`${prototype.slug} renders a 320x200 card with an accessible name`, () => {
-      const svg = parse(render(prototype.thumbnail, 'en'));
+  it('is each article own thumbnail', () => {
+    for (const card of ARTICLE_PICTURE_CARDS) {
+      const article = articles.find((a) => a.slug === card.slug);
+      expect(article?.thumbnail, card.slug).toBe(card.thumbnail);
+    }
+  });
+
+  for (const card of ARTICLE_PICTURE_CARDS) {
+    it(`${card.slug} renders a 320x200 card with an accessible name`, () => {
+      const svg = parse(render(card.thumbnail, 'en'));
       expect(svg.getAttribute('viewBox')).toBe('0 0 320 200');
       expect(svg.getAttribute('role')).toBe('img');
       expect(svg.getAttribute('aria-label')?.length).toBeGreaterThan(10);
     });
 
-    it(`${prototype.slug} carries no hanzi on the English card except the river`, () => {
-      const svg = parse(render(prototype.thumbnail, 'en'));
+    it(`${card.slug} carries no hanzi on the English card except the river`, () => {
+      const svg = parse(render(card.thumbnail, 'en'));
       for (const text of svg.querySelectorAll('text')) {
         if (text.closest('.xq-diagram-river-label, .xq-diagram-river-brand')) continue;
         expect(text.textContent ?? '').not.toMatch(HANZI);
@@ -135,14 +159,14 @@ describe('picture card prototypes', () => {
   }
 
   it('marks every card figure as not for translation', () => {
-    for (const prototype of PICTURE_CARD_PROTOTYPES) {
-      const svg = parse(render(prototype.thumbnail, 'en'));
+    for (const card of ARTICLE_PICTURE_CARDS) {
+      const svg = parse(render(card.thumbnail, 'en'));
       // Card words (.xq-picture-card-word) are translated in the builder.
       for (const text of svg.querySelectorAll(
         'text:not(.xq-diagram-ink):not(.xq-diagram-title):not(.xq-picture-card-word)',
       )) {
         if (text.closest('[data-photo-board]')) continue;
-        expect(text.getAttribute('translate'), `${prototype.slug}: ${text.textContent}`).toBe('no');
+        expect(text.getAttribute('translate'), `${card.slug}: ${text.textContent}`).toBe('no');
       }
     }
   });
@@ -150,9 +174,9 @@ describe('picture card prototypes', () => {
   it('labels every data card with its subject, legible on the narrowest card', () => {
     const labelled = ['ab-jchess-vs-jqe', 'flip-jungle-skill-ceiling', 'misty-memory'];
     for (const slug of labelled) {
-      const prototype = PICTURE_CARD_PROTOTYPES.find((p) => p.slug === slug)!;
+      const card = ARTICLE_PICTURE_CARDS.find((p) => p.slug === slug)!;
       for (const locale of ['en', 'zh-Hans', 'zh-Hant'] as const) {
-        const label = parse(render(prototype.thumbnail, locale)).querySelector('.xq-picture-card-label');
+        const label = parse(render(card.thumbnail, locale)).querySelector('.xq-picture-card-label');
         expect(label, `${slug} ${locale}`).not.toBeNull();
         // 12 px or more when the 320-unit card is drawn 211 px wide.
         expect(Number(label!.getAttribute('font-size')) * (NARROWEST_CARD_PX / 320)).toBeGreaterThanOrEqual(12);
@@ -162,12 +186,12 @@ describe('picture card prototypes', () => {
   });
 
   it('translates every card word into both zh scripts', () => {
-    for (const prototype of PICTURE_CARD_PROTOTYPES) {
-      const english = [...parse(render(prototype.thumbnail, 'en')).querySelectorAll('.xq-picture-card-word')].map(
+    for (const card of ARTICLE_PICTURE_CARDS) {
+      const english = [...parse(render(card.thumbnail, 'en')).querySelectorAll('.xq-picture-card-word')].map(
         (t) => t.textContent ?? '',
       );
       for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
-        const zh = [...parse(render(prototype.thumbnail, lang)).querySelectorAll('.xq-picture-card-word')].map(
+        const zh = [...parse(render(card.thumbnail, lang)).querySelectorAll('.xq-picture-card-word')].map(
           (t) => t.textContent ?? '',
         );
         expect(zh).toEqual(english.map((text) => translateArticleText(lang, text)));
@@ -177,12 +201,23 @@ describe('picture card prototypes', () => {
   });
 
   it('draws no animated image', () => {
-    for (const prototype of PICTURE_CARD_PROTOTYPES) {
-      for (const image of cardImages(parse(render(prototype.thumbnail, 'en')))) {
+    for (const card of ARTICLE_PICTURE_CARDS) {
+      for (const image of cardImages(parse(render(card.thumbnail, 'en')))) {
         const href = image.getAttribute('href')!;
-        expect(isAnimatedImage(readPublic(href)), `${prototype.slug}: ${href}`).toBe(false);
+        expect(isAnimatedImage(readPublic(href)), `${card.slug}: ${href}`).toBe(false);
       }
     }
+  });
+
+  it('draws only PNG or JPEG, so the feed and share images keep every picture', () => {
+    for (const card of ARTICLE_PICTURE_CARDS) {
+      for (const image of cardImages(parse(render(card.thumbnail, 'en')))) {
+        const href = image.getAttribute('href')!;
+        expect(isServerRaster(readPublic(href)), `${card.slug}: ${href}`).toBe(true);
+      }
+    }
+    // Planted failure: the unstyled card's stills were WebPs until 2026-12-16.
+    expect(isServerRaster(readPublic('/article-thumbs/unstyled-first-paint-players.webp'))).toBe(false);
   });
 
   it('catches the animated recordings the unstyled card used to draw', () => {
@@ -193,8 +228,8 @@ describe('picture card prototypes', () => {
 
   it('draws every screenshot at or below its own pixels on the widest card', () => {
     const px = WIDEST_CARD_PX / 320;
-    for (const prototype of PICTURE_CARD_PROTOTYPES.filter((p) => p.template.startsWith('screenshot'))) {
-      for (const image of cardImages(parse(render(prototype.thumbnail, 'en')))) {
+    for (const card of ARTICLE_PICTURE_CARDS.filter((p) => p.template.startsWith('screenshot'))) {
+      for (const image of cardImages(parse(render(card.thumbnail, 'en')))) {
         const href = image.getAttribute('href')!;
         const source = imageSize(readPublic(href));
         const w = Number(image.getAttribute('width'));
@@ -203,7 +238,7 @@ describe('picture card prototypes', () => {
         const scale = (image.getAttribute('preserveAspectRatio') ?? '').endsWith('slice')
           ? Math.max(w / source.width, h / source.height)
           : w / source.width;
-        expect(scale * px, `${prototype.slug}: ${href}`).toBeLessThanOrEqual(1);
+        expect(scale * px, `${card.slug}: ${href}`).toBeLessThanOrEqual(1);
       }
     }
   });

@@ -517,9 +517,6 @@ const ZH_HANS: Record<string, string> = {
     '把迷雾国际象棋机器人的内存降到 1 GB 以下',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。文中讲解每项修复的原理，以及 Misty 在 Shako 上从休眠中醒来有多快。',
-  MEMORY: '内存',
-  '7 GB TO UNDER 1 GB': '降到原来的七分之一以下',
-  'A card reading Memory, 7 GB to under 1 GB': '卡片上写着：内存，降到原来的七分之一以下',
   'Engine developers and players curious how the fog bot is built':
     '引擎开发者，以及想了解迷雾机器人如何构建的棋手',
   'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
@@ -845,12 +842,8 @@ const ZH_HANS: Record<string, string> = {
   'Xiangqi: 8 2304': '象棋：八级 2304',
   'Xiangqi: Pikafish 2334': '象棋：皮卡鱼 2334',
   'Fairy-Stockfish levels': 'Fairy-Stockfish 各级',
-  ONLINE: '在线',
-  'ANALYZE, PLAY, LEARN': '分析、对弈、学习',
   'Xiangqi players looking for somewhere to play online and analyze their games.':
     '想找地方在线下棋、分析自己对局的象棋棋手。',
-  'A Xiangqi Online card reading analyze, play, learn':
-    '一张写着“象棋在线：分析、对弈、学习”的卡片',
   'Measured ratings of the xiangqi bots, from Fairy-Stockfish Level 1 at 1637 to Pikafish at 2334, on a scale where random legal moves score 1500':
     '象棋机器人的实测等级分，从 1637 分的 Fairy-Stockfish 一级到 2334 分的皮卡鱼，基准是随机合法着法为 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
@@ -1648,9 +1641,6 @@ const ZH_HANS: Record<string, string> = {
   'Play General Blunder': '与 General Blunder 对弈',
   'Can you lose?': '你能输掉吗？',
   // unstyled-first-paint: machine-drafted 2026-10-17, not native-reviewed.
-  ENGINEERING: '工程',
-  UNSTYLED: '无样式',
-  'TWO FLASHES, TWO CAUSES': '两次闪烁，两个原因',
   'Two pages that loaded as plain text': '两个以纯文本加载的页面',
   'Pages loading as plain text': '以纯文本加载的页面',
   'Fixing a flash of unstyled content on prerendered pages': '修复预渲染页面上的无样式内容闪烁',
@@ -2203,9 +2193,6 @@ const ZH_HANS: Record<string, string> = {
     '本站的[对局复盘](/blog/skill-vs-luck)把每一次翻子拆成决定和运气，让你看清自己的对局里哪部分是哪一种。规则页上的[二十盘引擎对局](/study/uKxJ60mN)是电脑自我对弈，引擎源码在 [GitHub 上](https://github.com/brianhliou/misty-flip-jungle)。',
   'Play MistyJungleFlip': '与 MistyJungleFlip 对弈',
   'Flip Jungle rules': '翻翻兽棋规则',
-  'FLIP JUNGLE': '翻翻兽棋',
-  'SKILL CEILING': '棋力上限',
-  '512× THE SEARCH, 23% LOST': '512 倍搜索，仍输 23%',
   'Flip Jungle skill vs luck: 512× the search still loses 23%':
     '翻翻兽棋的棋力与运气：搜索量为 512 倍，仍输 23% 的对局',
   "Flip Jungle's skill ceiling": '翻翻兽棋的棋力上限',
@@ -3525,12 +3512,7 @@ const ZH_HANS: Record<string, string> = {
     '棋下得越快，他的成绩越好。七盘快棋和超快棋，他四胜三和，一盘未输。',
   'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).':
     '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。卡片照片（孟繁睿）：[国家体育总局](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html)。',
-  'NATIONAL TITLE': '全国冠军',
-  'MENG FANRUI, 18': '孟繁睿，18 岁',
-  'CHANGCHUN 2026': '2026 长春',
   'Where the games come from': '棋谱来源',
-  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
-    '卡片写着“全国冠军，孟繁睿，18 岁，2026 长春”',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省运动会上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七届运动会赛后，身穿红白色浙江队队服、戴眼镜的尹昇在赞助商背景板前微笑。',
@@ -5784,7 +5766,6 @@ const ZH_HANS: Record<string, string> = {
     '看不到。它只收到自己这一方有权知道的信息，绝不会获得隐藏的暗子布局。',
   'Here, against the engine or a friend. Casual games need no account and nothing to install. You can replay finished games freely; sign in to request full-game engine analysis.':
     '就在这里，和引擎或朋友下棋。休闲对局无需账号，也不用安装软件。下完可以自由回放；登录后即可请求整盘引擎分析。',
-  'HIDDEN PIECES, OPEN BOARD': '身份隐藏，棋盘公开',
   // Jieqi platform page. Machine-drafted 2026-09-03 and not native-reviewed,
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
@@ -7376,14 +7357,11 @@ const ZH_HANS: Record<string, string> = {
   XIANGQI: '象棋',
   JIEQI: '揭棋',
   'JUNGLE CHESS': '斗兽棋',
-  CHAMPIONS: '冠军',
   'WORLD TITLE': '世界冠军',
   PIKAFISH: '皮卡鱼',
   'PLAY IT IN YOUR BROWSER': '在浏览器里直接对弈',
   'THE NEW TOP BOT': '新的最强电脑',
   'A STRONGER BOT': '更强的电脑',
-  'EVERY NATIONAL TITLE': '每一届全国个人赛',
-  'SINCE 1956': '1956 年至今',
   'THE EASIER OF THE TWO': '两者中较容易的那个',
   'SINCE 1990': '1990 年至今',
   '6% of blunders become puzzles': '6% 的漏着成为题目',
@@ -8039,7 +8017,6 @@ const ZH_HANS: Record<string, string> = {
     '复盘中的评分是引擎自己的数值，每个神经网络的尺度不同。旧网络的尺度很陡：+1.1 就已表示 75% 的胜率。新网络的尺度与 jqe 接近，75% 对应 +4.1。所以同一局面现在会显示更大的数值，我们用这场比赛中的 9,776 个局面拟合了新网络的胜率。旧复盘保留旧数值，因此比较新旧复盘时，要看胜率，不要直接比较评分。',
   "AB-JChess is open source under the GPL-3.0 licence at [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess). The network is downloaded from the authors' own release each time we build the site, never re-hosted. Thank you, Huorongrong and Laoxu (Kouza). Laoxu trains AB-JChess's networks and, for this release, tested four ways of searching a reveal and kept the best; he and Huorongrong worked out together the small, fast network it plays with. And thank you, Devin O'Keefe, for the code the new release stands on.":
     "AB-JChess 以 GPL-3.0 许可证开源，地址是 [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess)。每次构建网站时，神经网络都从作者自己的发布版本下载，我们不另行托管。感谢 Huorongrong 和 Laoxu（Kouza）。Laoxu 负责训练 AB-JChess 的神经网络，这次测试了四种翻子搜索方法，保留了最好的一种；他与 Huorongrong 共同设计了这个小而快的网络。也感谢 Devin O'Keefe，新版本基于他提供的代码开发。",
-  'TOP BOT AGAIN': '重回最强电脑',
   // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷雾变体的未来',
   'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.':
@@ -8625,9 +8602,6 @@ const ZH_HANT: Record<string, string> = {
     '把迷霧西洋棋機器人的記憶體降到 1 GB 以下',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。文中講解每項修復的原理，以及 Misty 在 Shako 上從休眠中醒來有多快。',
-  MEMORY: '記憶體',
-  '7 GB TO UNDER 1 GB': '降到原來的七分之一以下',
-  'A card reading Memory, 7 GB to under 1 GB': '卡片上寫著：記憶體，降到原來的七分之一以下',
   'Engine developers and players curious how the fog bot is built':
     '引擎開發者，以及想了解迷霧機器人如何建構的棋手',
   'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
@@ -8913,12 +8887,8 @@ const ZH_HANT: Record<string, string> = {
   'Xiangqi: 8 2304': '象棋：八級 2304',
   'Xiangqi: Pikafish 2334': '象棋：皮卡魚 2334',
   'Fairy-Stockfish levels': 'Fairy-Stockfish 各級',
-  ONLINE: '線上',
-  'ANALYZE, PLAY, LEARN': '分析、對弈、學習',
   'Xiangqi players looking for somewhere to play online and analyze their games.':
     '想找地方線上下棋、分析自己對局的象棋棋手。',
-  'A Xiangqi Online card reading analyze, play, learn':
-    '一張寫著「象棋線上：分析、對弈、學習」的卡片',
   'Measured ratings of the xiangqi bots, from Fairy-Stockfish Level 1 at 1637 to Pikafish at 2334, on a scale where random legal moves score 1500':
     '象棋機器人的實測等級分，從 1637 分的 Fairy-Stockfish 一級到 2334 分的皮卡魚，基準是隨機合法著法為 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
@@ -9715,9 +9685,6 @@ const ZH_HANT: Record<string, string> = {
   'Play General Blunder': '與 General Blunder 對弈',
   'Can you lose?': '你能輸掉嗎？',
   // unstyled-first-paint: machine-drafted 2026-10-17, not native-reviewed.
-  ENGINEERING: '工程',
-  UNSTYLED: '無樣式',
-  'TWO FLASHES, TWO CAUSES': '兩次閃爍，兩個原因',
   'Two pages that loaded as plain text': '兩個以純文字載入的頁面',
   'Pages loading as plain text': '以純文字載入的頁面',
   'Fixing a flash of unstyled content on prerendered pages': '修復預渲染頁面上的無樣式內容閃爍',
@@ -10497,9 +10464,6 @@ const ZH_HANT: Record<string, string> = {
     '本站的[對局覆盤](/blog/skill-vs-luck)把每一次翻子拆成決定和運氣，讓你看清自己的對局裡哪部分是哪一種。規則頁上的[二十盤引擎對局](/study/uKxJ60mN)是電腦自我對弈，引擎原始碼在 [GitHub 上](https://github.com/brianhliou/misty-flip-jungle)。',
   'Play MistyJungleFlip': '與 MistyJungleFlip 對弈',
   'Flip Jungle rules': '翻翻獸棋規則',
-  'FLIP JUNGLE': '翻翻獸棋',
-  'SKILL CEILING': '棋力上限',
-  '512× THE SEARCH, 23% LOST': '512 倍搜尋，仍輸 23%',
   'Flip Jungle skill vs luck: 512× the search still loses 23%':
     '翻翻獸棋的棋力與運氣：搜尋量為 512 倍，仍輸 23% 的對局',
   "Flip Jungle's skill ceiling": '翻翻獸棋的棋力上限',
@@ -11782,12 +11746,7 @@ const ZH_HANT: Record<string, string> = {
     '棋下得越快，他的成績越好。七盤快棋和超快棋，他四勝三和，一盤未輸。',
   'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).':
     '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。卡片照片（孟繁睿）：[國家體育總局](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html)。',
-  'NATIONAL TITLE': '全國冠軍',
-  'MENG FANRUI, 18': '孟繁睿，18 歲',
-  'CHANGCHUN 2026': '2026 長春',
   'Where the games come from': '棋譜來源',
-  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
-    '卡片寫著「全國冠軍，孟繁睿，18 歲，2026 長春」',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省運動會上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七屆運動會賽後，身穿紅白色浙江隊隊服、戴眼鏡的尹昇在贊助商背景板前微笑。',
@@ -13913,7 +13872,6 @@ const ZH_HANT: Record<string, string> = {
     '看不到。它只收到自己這一方有權知道的信息，絕不會獲得隱藏的暗子佈局。',
   'Here, against the engine or a friend. Casual games need no account and nothing to install. You can replay finished games freely; sign in to request full-game engine analysis.':
     '就在這裡，和引擎或朋友下棋。休閒對局無需賬號，也不用安裝軟件。下完可以自由回放；登錄後即可請求整盤引擎分析。',
-  'HIDDEN PIECES, OPEN BOARD': '身份隱藏，棋盤公開',
   // Jieqi platform page. Machine-drafted 2026-09-03 and not native-reviewed,
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
@@ -15487,14 +15445,11 @@ const ZH_HANT: Record<string, string> = {
   XIANGQI: '象棋',
   JIEQI: '揭棋',
   'JUNGLE CHESS': '鬥獸棋',
-  CHAMPIONS: '冠軍',
   'WORLD TITLE': '世界冠軍',
   PIKAFISH: '皮卡魚',
   'PLAY IT IN YOUR BROWSER': '在瀏覽器裡直接對弈',
   'THE NEW TOP BOT': '新的最強電腦',
   'A STRONGER BOT': '更強的電腦',
-  'EVERY NATIONAL TITLE': '每一屆全國個人賽',
-  'SINCE 1956': '1956 年至今',
   'THE EASIER OF THE TWO': '兩者中較容易的那個',
   'SINCE 1990': '1990 年至今',
   '6% of blunders become puzzles': '6% 的漏著成為題目',
@@ -15922,7 +15877,6 @@ const ZH_HANT: Record<string, string> = {
     '覆盤中的評分是引擎自己的數值，每個神經網路的尺度不同。舊網路的尺度很陡：+1.1 就已表示 75% 的勝率。新網路的尺度與 jqe 接近，75% 對應 +4.1。所以同一局面現在會顯示更大的數值，我們用這場比賽中的 9,776 個局面擬合了新網路的勝率。舊覆盤保留舊數值，因此比較新舊覆盤時，要看勝率，不要直接比較評分。',
   "AB-JChess is open source under the GPL-3.0 licence at [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess). The network is downloaded from the authors' own release each time we build the site, never re-hosted. Thank you, Huorongrong and Laoxu (Kouza). Laoxu trains AB-JChess's networks and, for this release, tested four ways of searching a reveal and kept the best; he and Huorongrong worked out together the small, fast network it plays with. And thank you, Devin O'Keefe, for the code the new release stands on.":
     "AB-JChess 以 GPL-3.0 授權開源，地址是 [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess)。每次建置網站時，神經網路都從作者自己的發布版本下載，我們不另行託管。感謝 Huorongrong 和 Laoxu（Kouza）。Laoxu 負責訓練 AB-JChess 的神經網路，這次測試了四種翻子搜尋方法，保留了最好的一種；他與 Huorongrong 共同設計了這個小而快的網路。也感謝 Devin O'Keefe，新版本基於他提供的程式碼開發。",
-  'TOP BOT AGAIN': '重回最強電腦',
   // Names the articles write the same way in both scripts until 2026-11-06, when
   // the rule became that a name follows the page's script. Each entry here would
   // otherwise fall through the spread and show Simplified on a Traditional page.

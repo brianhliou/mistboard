@@ -1,5 +1,4 @@
-import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { XIANGQI_CHAMPIONS_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 import type { XiangqiReplaySpec } from '../../xiangqi-replay.js';
 import {
@@ -1004,23 +1003,6 @@ const C_aHRbltmz: XiangqiReplaySpec = {
   },
 };
 
-// Text card (text-card.ts). The chart was tried here first and does not survive
-// the size: at 158px in the homepage row its 22 rows are scratches, and the one
-// thing it has to say (green thinning out, then turning red) needs the row labels
-// and the axis it cannot afford at that scale.
-const CHAMPIONS_THUMBNAIL = (locale?: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'CHAMPIONS',
-      tagline: 'EVERY NATIONAL TITLE',
-      footer: 'SINCE 1956',
-      ariaLabel: 'A card reading Champions, every xiangqi title, 1956 to 2025',
-    },
-    locale,
-  );
-
 export const xiangqiChampionsArticle: Article = {
   slug: 'xiangqi-champions',
   kind: 'article',
@@ -1060,7 +1042,7 @@ export const xiangqiChampionsArticle: Article = {
   homeRow: 'deep-dives',
   audience:
     'English-speaking chess players who know the world chess champions by heart and cannot name a single xiangqi player.',
-  thumbnail: { kind: 'svg', svg: CHAMPIONS_THUMBNAIL },
+  thumbnail: XIANGQI_CHAMPIONS_CARD.thumbnail,
   intro: [
     {
       kind: 'paragraph',
