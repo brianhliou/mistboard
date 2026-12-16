@@ -28,6 +28,7 @@ import {
   animateBanqiReveal,
   banqiPieceGhostSvg,
 } from '../live-banqi-render.js';
+import './banqi-review.css';
 import { createBanqiTablebasePanel } from './banqi-tablebase-panel.js';
 import { type BanqiReviewStart, makeBanqiTreeAdapter } from './banqi-tree-adapter.js';
 import { fillCapturedPoolWith } from './captured-pool.js';

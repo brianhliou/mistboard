@@ -66,3 +66,31 @@ describe('banqi replay board glides', () => {
     expect(animateBanqiBoardMove).not.toHaveBeenCalled();
   });
 });
+
+// #1446: an embedded banqi chapter draws the circles and arrows stored on its
+// moves, the way the study page's board does, on the mainline only.
+describe('banqi replay board chapter shapes', () => {
+  it("draws the shapes stored on the position shown, and none in a reader's sideline", () => {
+    const moves = ENDGAME_LINE.map((move) => `${move.from}${move.to}`);
+    const host = document.createElement('div');
+    const board = mountBanqiReplayBoard(host, {
+      rootFen: ENDGAME_ROOT_FEN,
+      moves,
+      lines: new Map([[1, ['c1d1']]]),
+      shapes: {
+        1: [
+          { orig: 'b2', brush: 'green' },
+          { orig: 'g3', dest: 'g3', brush: 'green' },
+          { orig: 'a1', dest: 'a3', brush: 'red' },
+        ],
+      },
+    });
+    const circles = () => host.querySelectorAll('.xq-live-markers .xq-shape--green').length;
+    const arrows = () => host.querySelectorAll('.xq-live-arrows .xq-shape--red').length;
+    expect([circles(), arrows()]).toEqual([0, 0]);
+    board.jumpToPly(1);
+    expect([circles(), arrows()]).toEqual([2, 1]);
+    board.jumpToLine(1, 1);
+    expect([circles(), arrows()]).toEqual([0, 0]);
+  });
+});
