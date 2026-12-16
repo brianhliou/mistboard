@@ -26,6 +26,10 @@ const PAD_Y = 4;
  *  cursor at ply 0 or at the final ply draws inside the frame instead of losing
  *  half its stroke to the edge. */
 const EDGE_INSET = 0.6;
+/** A left margin, in view units, before ply 0. Without it the Opening divider
+ *  sits on the frame edge and cannot be drawn; lichess's chart keeps the same
+ *  gap, so the curve leaves from a visible line at the first move. */
+const PAD_X = 4;
 
 /** Han, kana and hangul: scripts that stand upright in vertical writing. */
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
@@ -83,7 +87,9 @@ export function createAdvantageChart(
   },
 ): AdvantageChart {
   const maxPly = Math.max(1, evals.length - 1);
-  const xOf = (ply: number) => (ply / maxPly) * VIEW_W;
+  const xOf = (ply: number) => PAD_X + (ply / maxPly) * (VIEW_W - PAD_X);
+  /** Where a ply sits as a fraction of the plot's width (HTML overlays). */
+  const fracOf = (ply: number) => xOf(ply) / VIEW_W;
   const yFor = (win: number) => PAD_Y + (1 - win / 100) * (VIEW_H - 2 * PAD_Y);
   // A rule-verdict eval (`rule`: the engine's "mate 1" is the perpetual-check rule, not a
   // checkmate) holds the previous ply's standing. On a record the rule was never applied and
@@ -230,27 +236,25 @@ export function createAdvantageChart(
     const oneLine = marks.some((mark) => CJK.test(mark.label));
     const fitted: { label: HTMLElement; from: number; to: number }[] = [];
     for (const [i, mark] of marks.entries()) {
-      if (mark.ply > 0) {
-        axis.append(
-          svg('line', {
-            x1: `${xOf(mark.ply).toFixed(1)}`,
-            y1: '0',
-            x2: `${xOf(mark.ply).toFixed(1)}`,
-            y2: `${VIEW_H}`,
-            class: 'advantage-chart__phase',
-          }),
-        );
-      }
+      axis.append(
+        svg('line', {
+          x1: `${xOf(mark.ply).toFixed(1)}`,
+          y1: '0',
+          x2: `${xOf(mark.ply).toFixed(1)}`,
+          y2: `${VIEW_H}`,
+          class: 'advantage-chart__phase',
+        }),
+      );
       const label = document.createElement('span');
       label.className = 'advantage-chart__phase-label';
-      label.style.left = `${((mark.ply / maxPly) * 100).toFixed(2)}%`;
+      label.style.left = `${(fracOf(mark.ply) * 100).toFixed(2)}%`;
       label.textContent = mark.label;
       if (oneLine) label.classList.add('advantage-chart__phase-label--line');
       fitted.push({
         label,
-        from: mark.ply / maxPly,
+        from: fracOf(mark.ply),
         // A one-line label must fit its own phase; a rotated one only the plot.
-        to: oneLine ? (marks[i + 1]?.ply ?? maxPly) / maxPly : 1,
+        to: oneLine ? fracOf(marks[i + 1]?.ply ?? maxPly) : 1,
       });
       plot.append(label);
     }
@@ -274,7 +278,7 @@ export function createAdvantageChart(
   // Filled area between the curve and the midline (once per colour half), then
   // the curve on top.
   const points = evals.map((e) => `${xOf(e.ply).toFixed(1)},${yOf(e).toFixed(1)}`);
-  const areaPoints = `0,${VIEW_H / 2} ${points.join(' ')} ${VIEW_W},${VIEW_H / 2}`;
+  const areaPoints = `${PAD_X},${VIEW_H / 2} ${points.join(' ')} ${VIEW_W},${VIEW_H / 2}`;
   const areaRed = svg('polygon', {
     points: areaPoints,
     'clip-path': `url(#${redClipId})`,
@@ -330,7 +334,8 @@ export function createAdvantageChart(
   attachChartScrub({
     surface: chart,
     clickTarget: el,
-    plyAt: (fraction) => Math.round(fraction * maxPly),
+    plyAt: (fraction) =>
+      Math.max(0, Math.round(((fraction * VIEW_W - PAD_X) / (VIEW_W - PAD_X)) * maxPly)),
     onHover: (ply) => {
       moveCursor(ply);
       showTip(ply);
@@ -358,7 +363,7 @@ export function createAdvantageChart(
     showChartTip(tip, {
       move: opts.moveLabel?.(ply) ?? null,
       value: score,
-      at: ply / maxPly,
+      at: fracOf(ply),
       // Sit in the half the curve is NOT in. Pinned to the top, the readout
       // covered the very peaks it was there to explain.
       low: yOf(point) < VIEW_H / 2,

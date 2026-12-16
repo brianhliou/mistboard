@@ -131,6 +131,52 @@ describe('learn from your mistakes (mounted)', () => {
     },
   );
 
+  describe('on an open game every reader may review (retroBothSides)', () => {
+    const both: GameAnalysis = {
+      ...ANALYSIS,
+      evals: [...ANALYSIS.evals, { ply: 2, cp: 120, mate: null, best: 'b3e3', pv: ['b3e3'] }],
+      moves: [...ANALYSIS.moves, { ply: 2, mover: 'black', judgment: 'mistake', accuracy: 60 }],
+    };
+    const mountGame = (retroSide: 'red' | 'black' | null): HTMLElement =>
+      mount({
+        reviewSurface: 'game',
+        retroSide,
+        retroBothSides: true,
+        moves: [...PLAYED, { from: 'a10', to: 'a9' }],
+        analysis: { requestLabel: 'Analyse', fetchCached: async () => both, run: async () => both },
+      });
+    const learn = (root: HTMLElement) =>
+      root.querySelector<HTMLButtonElement>('.analysis-summary__learn');
+
+    it("offers a spectator Red's mistakes, then Black's from the done card", async () => {
+      const root = mountGame(null);
+      await settle();
+      expect(learn(root)?.textContent).toBe("Review Red's mistakes");
+      learn(root)!.click();
+      expect(box(root)?.textContent).toContain('Find a better move for Red');
+      box(root)!.querySelectorAll<HTMLButtonElement>('.retro-box__choice')[1]!.click();
+      expect(box(root)?.textContent).toContain("Done reviewing Red's mistakes");
+      const choices = [...box(root)!.querySelectorAll<HTMLButtonElement>('.retro-box__choice')];
+      expect(choices.map((choice) => choice.textContent)).toEqual([
+        'Do it again',
+        "Review Black's mistakes",
+      ]);
+      choices[1]!.click();
+      expect(box(root)?.textContent).toContain('Find a better move for Black');
+      // Closed, the button names the side it would reopen.
+      box(root)!.querySelector<HTMLButtonElement>('.retro-box__close')!.click();
+      expect(learn(root)?.textContent).toBe("Review Black's mistakes");
+    });
+
+    it('starts a player on their own side', async () => {
+      const root = mountGame('black');
+      await settle();
+      expect(learn(root)?.textContent).toBe("Review Black's mistakes");
+      learn(root)!.click();
+      expect(box(root)?.textContent).toContain('Find a better move for Black');
+    });
+  });
+
   it.each([false, true])(
     'keeps analysis retro on the bottom side with initialFlipped %s',
     async (initialFlipped) => {

@@ -247,12 +247,14 @@ describe('move-nav bar review styling', () => {
   });
 
   it('hangs the detached bar under the table with rounded tabs on desktop', () => {
-    // Decided 2026-12-03: taller buttons, a rounded tab on hover, and a pressed
-    // toggle or open menu that joins the table above with a flat top.
+    // Decided 2026-12-03: a rounded tab on hover, and a pressed toggle or open
+    // menu that joins the table above with a flat top. Decided 2026-12-16: the
+    // row is 32px, the player strip's height, so the card below it starts
+    // level with the underboard.
     const button = '.review-rail-mainwrap + .review-controls > .move-nav-bar__button';
     expect(css).toMatch(/\.review-rail-mainwrap \+ \.review-controls \{\s*margin-top: -12px;/);
-    expect(css).toContain(`${button} {\n    height: 46px;\n    border-radius: 0 0 14px 14px;`);
-    expect(css).toMatch(/:hover:not\(:disabled\),[^{]*:focus-visible \{\s*border-radius: 14px;/);
+    expect(css).toContain(`${button} {\n    height: 32px;\n    border-radius: 0 0 10px 10px;`);
+    expect(css).toMatch(/:hover:not\(:disabled\),[^{]*:focus-visible \{\s*border-radius: 10px;/);
     // The pressed states come after the hover rule, so a hovered open toggle
     // keeps its flat top.
     expect(css.indexOf(`${button}:hover:not(:disabled)`)).toBeLessThan(

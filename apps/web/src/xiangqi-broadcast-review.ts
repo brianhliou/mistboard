@@ -36,7 +36,7 @@ import { playerBarCard } from './players/player-card.js';
 import type { ProfileTarget } from './profile-link.js';
 import { fetchCachedGameAnalysis } from './review/game-analysis.js';
 import { createGameMetaCard } from './review/game-meta-card.js';
-import { downloadRow, shareRow } from './review/underboard-tabs.js';
+import { downloadRow, embedRow as shareEmbedRow } from './review/underboard-tabs.js';
 import { buildXiangqiClientAnalysisSource } from './review/xiangqi-client-analysis.js';
 import type { XiangqiAnalysisSource } from './review/xiangqi-review.js';
 import { mountXiangqiReview } from './review/xiangqi-review.js';
@@ -393,11 +393,9 @@ function hostOf(href: string): string | null {
 function embedRow(boardId: string, title: string): HTMLElement {
   const code = document.createElement('textarea');
   code.value = broadcastEmbedCode(boardId, title, window.location.origin);
-  code.rows = 2;
-  // Dressed like the Moves field above it: the row is built outside the tab.
-  code.className = 'review-share__field review-share__field--moves';
-  code.readOnly = true;
-  return shareRow(t('underboard.embed'), code);
+  code.rows = 3;
+  // "Embed in your website" copies it; the code itself is behind "Show code".
+  return shareEmbedRow(code);
 }
 
 function exportLink(boardId: string): { text: string; href: string; filename: string } {

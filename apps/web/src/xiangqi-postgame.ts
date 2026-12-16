@@ -24,10 +24,12 @@ import './xiangqi-postgame.css';
 import { type AuthUser, loadCachedCurrentUser } from './account-nav.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { xiangqiEnabled } from './feature-flags.js';
+import { practicePositionHref } from './practice-position-params.js';
 import { crosstableConfig } from './review/crosstable.js';
 import { fetchCachedGameAnalysis, requestGameAnalysis } from './review/game-analysis.js';
 import { gameExportShareExtra } from './review/game-export-links.js';
 import { buildReviewMeta, reviewOutcomeLine } from './review/game-review-meta.js';
+import { analysisHref, editorHref } from './review/position-links.js';
 import { retroSideForViewer } from './review/retro-side.js';
 import { mountXiangqiReview } from './review/xiangqi-review.js';
 import { isLikelySignedIn } from './signed-in-state.js';
@@ -167,6 +169,9 @@ function renderPostgame(
   root.replaceChildren(buildNav());
   mountXiangqiReview(root, {
     retroSide: postgame.game.mode === 'imported' ? null : retroSideForViewer(gamePlayers, viewer),
+    // Open information: every reader sees the whole game, so anyone may review
+    // either side's mistakes, starting from their own seat when they played.
+    retroBothSides: true,
     pageClassName: 'xiangqi-review',
     ariaLabel: 'Xiangqi postgame',
     title: 'Xiangqi',
@@ -191,8 +196,17 @@ function renderPostgame(
     // A link can name a move (?ply=34), for a creator's video description (#454).
     urlPly: true,
     ...crosstableConfig(postgame.game.roomId, postgame.game.players),
-    // Position hand-offs: continue this node on /analysis, or open it in the editor.
+    // Downloads, the image and the embed in the Share & export tab.
     ...gameExportShareExtra('xiangqi', postgame.game.roomId),
+    // Position hand-offs: continue this node on /analysis, open it in the
+    // editor, or play it out against the engine from the side to move.
+    analyseFromHere: (node) => analysisHref('xiangqi', standardXiangqiFen(node)),
+    boardEditorHref: (node) => editorHref('xiangqi', standardXiangqiFen(node)),
+    // The game's final position has nothing left to play: the row hides there.
+    practiceFromHere: (node) =>
+      node.status.type === 'playing'
+        ? practicePositionHref(standardXiangqiFen(node), 'win', node.status.turn)
+        : null,
     // "Study" in the review menu: one click turns the game you are looking at
     // into a private study you can annotate. Same path /analysis/xiangqi has
     // used since it shipped; the game surfaces were just never given it.

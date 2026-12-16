@@ -63,29 +63,33 @@
 }
 /* Game-phase dividers + rotated segment labels (lichess: Opening / Middlegame /
    Endgame read downward at each phase start). Labels are HTML overlays so the
-   non-uniform SVG scaling can't distort them. */
+   non-uniform SVG scaling can't distort them. One neutral hairline in both
+   themes, drawn over the fills, the way lichess draws its #707070 rule: the
+   old divider was the page colour at half strength, which vanished on the
+   light ground and read as a white scratch across the fill. */
 .advantage-chart__phase {
-  stroke: var(--site-bg);
+  stroke: color-mix(in srgb, var(--site-text) 38%, transparent);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
-  opacity: 0.5;
-}
-/* Dark theme: the page colour is near-black, so a divider drawn in it at half
-   strength was invisible on the ground and read only where it crossed a light
-   fill. A light ink instead, which reads on the ground and on both fills. */
-:root[data-effective-theme="dark"] .advantage-chart__phase {
-  stroke: color-mix(in srgb, var(--site-text) 55%, transparent);
-  opacity: 1;
+  shape-rendering: crispEdges;
 }
 .advantage-chart__phase-label {
   position: absolute;
-  top: 4px;
-  margin-left: 4px;
+  /* Above the svg, which the underboard positions too and which has a ground. */
+  z-index: 1;
+  top: 5px;
+  margin-left: 3px;
   writing-mode: vertical-rl;
   font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--site-muted);
+  /* Plain text, as lichess sets it: no chip. A halo in the panel colour keeps
+     the word legible where it crosses a fill or the cursor line. The move-times
+     chart sets its phase labels the same way (review-shell.css). */
+  text-shadow:
+    0 0 2px var(--site-panel, var(--site-bg)),
+    0 0 2px var(--site-panel, var(--site-bg));
   pointer-events: none;
   user-select: none;
 }

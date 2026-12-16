@@ -173,7 +173,7 @@ describe('advantage chart hover readout', () => {
 
   it('shows the eval alone when the caller supplies no move labels', () => {
     const chart = createAdvantageChart(evals, { onJump: () => {} });
-    pointerAt(withLayout(chart.el), 150);
+    pointerAt(withLayout(chart.el), 160); // ply 2, clear of the 1-2 midpoint
     expect(tip(chart.el).textContent).toBe('-0.5');
   });
 });
@@ -204,7 +204,17 @@ describe('advantage chart draw order', () => {
       expect(at(top)).toBeGreaterThan(at('advantage-chart__axis'));
     }
     // The phase dividers ride inside the axis layer, not loose behind the fills.
-    expect(svg.querySelectorAll('.advantage-chart__axis .advantage-chart__phase').length).toBe(2);
+    expect(svg.querySelectorAll('.advantage-chart__axis .advantage-chart__phase').length).toBe(3);
+  });
+
+  it('draws the Opening divider inside the frame, left of the first eval', () => {
+    const chart = createAdvantageChart(evals, { onJump: () => {}, phases: { middle: 1, end: 2 } });
+    const lines = [...chart.el.querySelectorAll<SVGLineElement>('.advantage-chart__phase')];
+    const xs = lines.map((l) => Number(l.getAttribute('x1')));
+    expect(xs[0]).toBeGreaterThan(1);
+    const firstPoint =
+      chart.el.querySelector('.advantage-chart__line')?.getAttribute('points') ?? '';
+    expect(Number(firstPoint.split(',')[0])).toBeCloseTo(xs[0] ?? -1, 0);
   });
 });
 

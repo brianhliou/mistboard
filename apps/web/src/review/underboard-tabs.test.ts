@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { actionRow, downloadRow, shareRow, underboardPanel } from './underboard-tabs.js';
+import {
+  actionRow,
+  downloadRow,
+  embedRow,
+  shareRow,
+  UNDERBOARD_PANEL_CAP,
+  underboardPanel,
+} from './underboard-tabs.js';
 
 // The Share row hands out the review link with the share campaign tags (#1223).
 const reviewTagged = (url: string): string =>
@@ -172,6 +179,67 @@ describe('underboard native URL sharing', () => {
   );
 });
 
+describe('underboard Share & export controls', () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    writeText.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { languages: ['en'], clipboard: { writeText } });
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('joins each field and its copy button into one control', () => {
+    const field = document.createElement('input');
+    const row = shareRow('FEN', field);
+    const control = row.querySelector('.review-share__control');
+    expect(control?.firstElementChild).toBe(field);
+    expect(control?.lastElementChild?.classList).toContain('review-share__copy');
+  });
+
+  it('copies the embed code from one action, with the code behind Show code', async () => {
+    const code = document.createElement('textarea');
+    code.value = '<iframe src="https://mistboard.com/embed/game/r1"></iframe>';
+    const row = embedRow(code);
+    const [action, reveal] = [...row.querySelectorAll<HTMLButtonElement>('button')];
+    const box = row.querySelector<HTMLElement>('.review-share__embed-code')!;
+    expect(action?.textContent).toBe('Embed in your website');
+    expect(box.hidden).toBe(true);
+    expect(box.contains(code)).toBe(true);
+
+    action!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(code.value);
+    expect(action?.textContent).toBe('Copied');
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(action?.textContent).toBe('Embed in your website');
+
+    expect(reveal?.textContent).toBe('Show code');
+    reveal!.click();
+    expect(box.hidden).toBe(false);
+    expect(reveal?.textContent).toBe('Hide code');
+    expect(reveal?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows the embed code selected when the clipboard refuses', async () => {
+    writeText.mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    const code = document.createElement('textarea');
+    code.value = '<iframe></iframe>';
+    const row = embedRow(code);
+    document.body.append(row);
+    row.querySelector<HTMLButtonElement>('button')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(row.querySelector<HTMLElement>('.review-share__embed-code')?.hidden).toBe(false);
+    expect(document.activeElement).toBe(code);
+  });
+});
+
 describe('underboard Share & export downloads', () => {
   it('renders one download link per format, dressed like the copy buttons', () => {
     const row = downloadRow([
@@ -195,7 +263,7 @@ describe('underboard Share & export downloads', () => {
       expect(anchor.classList.contains('review-share__copy')).toBe(true);
   });
 
-  it('appends shareExtra rows after FEN / Share / Moves in the Share & export tab', () => {
+  it('puts shareExtra rows between Share and the long Moves block, which goes last', () => {
     const { fen, moves } = shareInputs();
     const panel = underboardPanel(document.createElement('div'), {
       hasAnalysis: false,
@@ -209,7 +277,7 @@ describe('underboard Share & export downloads', () => {
     const tabs = [...panel.querySelectorAll('.review-underboard-tab')].map((b) => b.textContent);
     expect(tabs).toEqual(['Share & export']);
     const labels = [...panel.querySelectorAll('.review-share__label')].map((el) => el.textContent);
-    expect(labels).toEqual(['FEN', 'Share', 'Moves', 'Download']);
+    expect(labels).toEqual(['FEN', 'Share', 'Download', 'Moves']);
   });
 });
 
@@ -313,5 +381,50 @@ describe('actionRow', () => {
     expect(button.textContent).toBe('Add to study');
     button.click();
     expect(onClick).toHaveBeenCalledOnce();
+  });
+});
+
+// Decided 2026-12-16: every review holds the panel to UNDERBOARD_PANEL_CAP so
+// board and eval graph fit one screen; a taller tab, a study's About included,
+// scrolls inside it.
+describe('underboard panel height cap', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const floorAfterMount = (opts: Parameters<typeof underboardPanel>[1]): string => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const panel = underboardPanel(document.createElement('div'), opts);
+    for (const cb of frames.splice(0)) cb(0);
+    const bodies = panel.querySelector<HTMLElement>('.review-underboard-bodies');
+    return bodies?.style.getPropertyValue('--underboard-floor') ?? '';
+  };
+
+  it('caps a game review panel', () => {
+    const { moves } = shareInputs();
+    expect(
+      floorAfterMount({
+        hasAnalysis: true,
+        shareMovesInput: moves,
+        gameUrl: 'https://mistboard.com/g',
+      }),
+    ).toBe(`${UNDERBOARD_PANEL_CAP}px`);
+  });
+
+  it('caps a study panel with a long About tab too', () => {
+    const { moves } = shareInputs();
+    expect(
+      floorAfterMount({
+        hasAnalysis: true,
+        about: { label: 'About', body: document.createElement('div') },
+        shareMovesInput: moves,
+        gameUrl: 'https://mistboard.com/g',
+      }),
+    ).toBe(`${UNDERBOARD_PANEL_CAP}px`);
   });
 });

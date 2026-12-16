@@ -71,3 +71,7 @@
   -webkit-mask-image: url("/icons/ui/target.png");
   mask-image: url("/icons/ui/target.png");
 }
+.menu-glyph--practice {
+  -webkit-mask-image: url("/icons/ui/practice.png");
+  mask-image: url("/icons/ui/practice.png");
+}

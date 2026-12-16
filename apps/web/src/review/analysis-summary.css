@@ -1,28 +1,32 @@
 /* Per-player accuracy summary. See review/analysis-summary.ts. */
-/* Sits transparently on the page background (lichess analyse ACC block), not in a
-   card — a centered player row over two columns: counts + ACPL left, Accuracy +
-   per-phase accuracy right. */
+/* One card holds both players (lichess analyse ACC block): each player is a
+   left-aligned name row over two columns, counts + ACPL left, Accuracy +
+   per-phase accuracy right; the Learn button sits between them. */
 .analysis-summary {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 4px 2px;
-  border: none;
-  background: transparent;
+  padding: 6px;
+  border: 1px solid var(--site-border);
+  /* The same card as the underboard panel and the move list beside it. */
+  border-radius: var(--site-radius, 7px);
+  background: var(--site-panel, var(--site-bg));
 }
 .analysis-summary__player {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 5px 8px 6px;
-  border: 1px solid var(--site-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--site-text) 3%, transparent);
+  padding: 2px 4px 2px;
+}
+/* With no Learn button between them, a hairline keeps the two players apart. */
+.analysis-summary__player + .analysis-summary__player {
+  padding-top: 7px;
+  border-top: 1px solid var(--site-border);
 }
 .analysis-summary__head {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
 }
 .analysis-summary__dot {
@@ -111,6 +115,7 @@
   flex: 0 0 2.2em;
   text-align: right;
   font-size: 12px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--site-muted);
 }
@@ -118,21 +123,19 @@
   font-size: 12px;
   color: var(--site-muted);
 }
-/* Non-zero judgment counts pick up the move-glyph palette (move-list.css). */
+/* Non-zero judgment counts pick up the move-glyph palette (move-list.css) in
+   regular weight: the colour carries the signal, a zero stays grey. */
 .analysis-summary__stat--inaccuracy .analysis-summary__stat-value,
 .analysis-summary__stat--inaccuracy .analysis-summary__stat-label {
   color: #c29100;
-  font-weight: 700;
 }
 .analysis-summary__stat--mistake .analysis-summary__stat-value,
 .analysis-summary__stat--mistake .analysis-summary__stat-label {
   color: #eb7500;
-  font-weight: 700;
 }
 .analysis-summary__stat--blunder .analysis-summary__stat-value,
 .analysis-summary__stat--blunder .analysis-summary__stat-label {
   color: #e5222c;
-  font-weight: 700;
 }
 /* "Learn from your mistakes" (lichess): a full-width bar in the site green
    between the two players, pressed (darker, inset) while retro mode is open. */
@@ -194,9 +197,6 @@
 .analysis-summary__phase--headline .analysis-summary__phase-value,
 .analysis-summary__phase--headline .analysis-summary__phase-label {
   color: var(--site-text);
-}
-.analysis-summary__phase--headline .analysis-summary__phase-value {
-  font-size: 15px;
 }
 .analysis-summary__phase--headline .analysis-summary__phase-label {
   font-weight: 700;
