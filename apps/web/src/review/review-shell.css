@@ -408,6 +408,13 @@
 .review-underboard-panel__body[hidden] {
   display: none;
 }
+/* The floor is capped (UNDERBOARD_PANEL_CAP), so a body taller than it, Share &
+   export, scrolls inside the panel instead of growing the card. */
+.review-underboard-panel__body {
+  box-sizing: border-box;
+  max-height: var(--underboard-floor, none);
+  overflow-y: auto;
+}
 /* The charts fill the panel. The bodies share one height floor (the tallest
    tab, underboard-tabs.ts), so a chart at its natural height left the lower
    third of the card empty. The floor is published as --underboard-floor; a

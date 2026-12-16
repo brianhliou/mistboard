@@ -13,6 +13,9 @@ import { tagShareUrl } from '../share-link-tags.js';
 import { createMoveTimesChart, type MoveTimesChart } from './move-times-chart.js';
 import type { ReviewSeatColors } from './review-seat-colors.js';
 
+/** The tallest the tab bodies grow, in px; taller content scrolls inside. */
+export const UNDERBOARD_PANEL_CAP = 220;
+
 export type UnderboardOptions = {
   /** Include the "Computer analysis" tab. False for surfaces with no whole-game
    *  analysis (e.g. the historical library), so they don't lead with an empty chart. */
@@ -138,7 +141,15 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
    * and never shrinks under them mid-session.
    */
   let heightFloor = 0;
-  const raiseFloor = (height: number): void => {
+  // scrollHeight, not the box: a body is held to max-height: the floor, so its
+  // box never reports more than the floor it is trying to raise.
+  const naturalHeight = (el: HTMLElement): number =>
+    Math.max(el.getBoundingClientRect().height, el.scrollHeight);
+  const raiseFloor = (measured: number): void => {
+    // Capped, like lichess's fixed 240px panel: a taller body (Share & export)
+    // scrolls inside the panel rather than push the underboard so far down
+    // that board and charts no longer fit one screen.
+    const height = Math.min(measured, UNDERBOARD_PANEL_CAP);
     if (height <= heightFloor) return;
     heightFloor = height;
     bodies.style.minHeight = `${Math.round(heightFloor)}px`;
@@ -156,7 +167,7 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
   const measureAll = (): void => {
     for (const def of tabDefs) {
       if (!def.body.hidden) {
-        raiseFloor(def.body.getBoundingClientRect().height);
+        raiseFloor(naturalHeight(def.body));
         continue;
       }
       const { position, visibility, left } = def.body.style;
@@ -164,7 +175,7 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
       def.body.style.visibility = 'hidden';
       def.body.style.left = '-9999px';
       def.body.hidden = false;
-      raiseFloor(def.body.getBoundingClientRect().height);
+      raiseFloor(naturalHeight(def.body));
       def.body.hidden = true;
       def.body.style.position = position;
       def.body.style.visibility = visibility;
@@ -175,7 +186,7 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
   // A body whose content arrives later (the lazy crosstable, a populated share
   // input) can outgrow the mount-time floor, so keep raising it on visit too.
   const holdHeight = (body: HTMLElement): void => {
-    requestAnimationFrame(() => raiseFloor(body.getBoundingClientRect().height));
+    requestAnimationFrame(() => raiseFloor(naturalHeight(body)));
   };
 
   const show = (id: string): void => {
@@ -260,11 +271,13 @@ function shareExportBody(
   if (!urlInput.value) urlInput.value = gameUrl;
   grid.append(shareRow('Share', urlInput, { shareUrl: true }));
 
+  // The long moves block goes last, as lichess puts its PGN: the panel has a
+  // fixed height and scrolls, so the short actions above stay in view.
+  if (extra) grid.append(...extra);
   movesInput.className = 'review-share__field review-share__field--moves';
   movesInput.readOnly = true;
   movesInput.rows = 2;
   grid.append(shareRow('Moves', movesInput));
-  if (extra) grid.append(...extra);
 
   body.append(grid);
   return body;

@@ -256,7 +256,7 @@ describe('underboard Share & export downloads', () => {
       expect(anchor.classList.contains('review-share__copy')).toBe(true);
   });
 
-  it('appends shareExtra rows after FEN / Share / Moves in the Share & export tab', () => {
+  it('puts shareExtra rows between Share and the long Moves block, which goes last', () => {
     const { fen, moves } = shareInputs();
     const panel = underboardPanel(document.createElement('div'), {
       hasAnalysis: false,
@@ -270,7 +270,7 @@ describe('underboard Share & export downloads', () => {
     const tabs = [...panel.querySelectorAll('.review-underboard-tab')].map((b) => b.textContent);
     expect(tabs).toEqual(['Share & export']);
     const labels = [...panel.querySelectorAll('.review-share__label')].map((el) => el.textContent);
-    expect(labels).toEqual(['FEN', 'Share', 'Moves', 'Download']);
+    expect(labels).toEqual(['FEN', 'Share', 'Download', 'Moves']);
   });
 });
 
