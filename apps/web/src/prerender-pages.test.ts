@@ -31,6 +31,7 @@ import { renderPracticeShellForPrerender } from './practice-index.js';
 import { prerenderMount } from './prerender-copy.js';
 import { captureServerRender } from './server-render-fallback.js';
 import { renderStreamerShellForPrerender } from './streamer.js';
+import { renderThanksShellForPrerender } from './thanks-page.js';
 import { renderVideosShellForPrerender } from './videos.js';
 import { renderImportShellForPrerender } from './xiangqi-import-page.js';
 
@@ -73,6 +74,7 @@ const renderers = [
   [renderImportShellForPrerender, 'review.import.lede', '/import'],
   [renderGamesSearchShellForPrerender, 'historical.heading', '/games/search'],
   [renderPracticeShellForPrerender, 'practice.subtitle', '/practice'],
+  [renderThanksShellForPrerender, 'thanks.intro', '/thanks'],
 ] as const;
 
 it.each(SUPPORTED_LOCALES)(
@@ -156,6 +158,26 @@ it('static page renderers meet their unchanged manifest floors', async () => {
     );
   }
 });
+
+// /thanks served an empty body to crawlers (#1442): the baked page carries its
+// heading, the engines and the people and sites it thanks, in every locale.
+it.each(SUPPORTED_LOCALES)(
+  'thanks bakes its heading, engines and named credits in %s',
+  async (locale) => {
+    await ensureLocaleCatalog(locale);
+    const html = await renderThanksShellForPrerender(locale);
+    expect(crawlerCopyProblems(html)).toEqual([]);
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    expect(parsed.querySelector('h1')?.textContent?.trim()).toBe(t('thanks.heading', {}, locale));
+    const text = contentText(html);
+    const engines = [...parsed.querySelectorAll('.thanks-engine-name')].map((h) => h.textContent);
+    expect(engines).toEqual(expect.arrayContaining(['Pikafish', 'Fairy-Stockfish']));
+    for (const key of ['thanks.jimPngName', 'thanks.abJchessAuthors', 'thanks.dpxqName'] as const)
+      expect(text).toContain(t(key, {}, locale));
+    // The live games and ratings come from /api/bots after mount, never baked.
+    expect(parsed.querySelectorAll('.thanks-engine-stat').length).toBe(0);
+  },
+);
 
 it.each(SUPPORTED_LOCALES)(
   'contact includes visible field hints in %s crawler text',
