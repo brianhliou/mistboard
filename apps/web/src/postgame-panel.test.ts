@@ -424,7 +424,7 @@ describe('renderGameResult', () => {
       await settle();
       const link = result.querySelector<HTMLAnchorElement>('.game-result__rivalry');
       expect(link?.textContent).toBe('You lead Bo 13 : 9');
-      expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo');
+      expect(link?.getAttribute('href')).toBe('/@/ana/vs/bo?from=postgame');
       // A re-render of the same result keeps the line and reads the score once.
       renderGameResult(anchor, lines);
       await settle();

@@ -24,8 +24,21 @@ export type RivalryScoreOnly = {
   lastGameAt: string | null;
 };
 
-export function rivalryHref(handle: string, other: string): string {
-  return `/@/${encodeURIComponent(handle)}/vs/${encodeURIComponent(other)}`;
+/** The links that open the page, sent as `?from=` so `rivalry_viewed` can say
+ *  which one brought the viewer. A link with none (shared, typed) is `direct`. */
+export const RIVALRY_ENTRIES = ['friends', 'profile', 'card', 'postgame'] as const;
+export type RivalryEntry = (typeof RIVALRY_ENTRIES)[number];
+
+export function rivalryHref(handle: string, other: string, from?: RivalryEntry): string {
+  const path = `/@/${encodeURIComponent(handle)}/vs/${encodeURIComponent(other)}`;
+  return from ? `${path}?from=${from}` : path;
+}
+
+/** The entry a `?from=` value names, or `direct` for none or an unknown one. */
+export function rivalryEntryFrom(value: string | null): RivalryEntry | 'direct' {
+  return (RIVALRY_ENTRIES as readonly string[]).includes(value ?? '')
+    ? (value as RivalryEntry)
+    : 'direct';
 }
 
 export function rivalryPlayerName(
