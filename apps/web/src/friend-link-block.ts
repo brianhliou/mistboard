@@ -1,4 +1,5 @@
 import './friend-link-block.css';
+import { track } from './analytics.js';
 import { t } from './i18n/catalog.js';
 import { pageNotificationsSupported } from './live-tab-alerts.js';
 import { tagShareUrl } from './share-link-tags.js';
@@ -42,7 +43,15 @@ export function buildFriendNotifyButton(win: Window = window): HTMLButtonElement
   button.textContent = t('live.friendNotifyButton');
   button.addEventListener('click', () => {
     button.disabled = true;
+    // One event per press with the browser's answer, so the button's use can
+    // be read against friend rooms opened (granted, denied, or default when
+    // the prompt was dismissed). Older Safari answers twice: count it once.
+    let reported = false;
     const done = () => {
+      if (!reported) {
+        reported = true;
+        track('friend_notify_asked', { result: api.permission });
+      }
       // Granted, denied or dismissed: the question has been asked.
       if (api.permission !== 'default') button.hidden = true;
       else button.disabled = false;

@@ -14,6 +14,12 @@ import {
 import { buildFriendLinkBlock, buildFriendNotifyButton } from './friend-link-block.js';
 import { noteInAppRoomEntry } from './room-entry.js';
 
+const { track } = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('./analytics.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./analytics.js')>()),
+  track,
+}));
+
 vi.mock('./start-position-board.js', () => ({
   renderStartPositionSvg: () => Promise.resolve(null),
 }));
@@ -331,6 +337,16 @@ describe('Notify me when they join', () => {
     expect(fake.requestPermission).toHaveBeenCalledTimes(1);
     await settled(Promise.resolve());
     expect(button?.hidden).toBe(true);
+  });
+
+  it('reports each press once, with the browser answer', async () => {
+    track.mockClear();
+    installNotification('default', 'denied');
+    const button = buildFriendNotifyButton();
+    expect(track).not.toHaveBeenCalled();
+    button?.click();
+    await settled(Promise.resolve());
+    expect(track.mock.calls).toEqual([['friend_notify_asked', { result: 'denied' }]]);
   });
 
   it('stays for another try when the prompt is dismissed', async () => {
