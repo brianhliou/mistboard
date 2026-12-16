@@ -485,7 +485,7 @@ a.landing-chat-token:focus-visible {
 /* Phone home: the box fits its messages (#1437), at least three lines of chat
    over the composer, at most about eight (320px, 2026-11-08); older messages
    scroll inside it, and the feed still follows the newest one. */
-@media (max-width: 600px) {
+@media (max-width: 719px) {
   .landing-chat {
     --landing-chat-height: 320px;
     height: auto;

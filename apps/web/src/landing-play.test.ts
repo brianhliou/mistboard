@@ -27,7 +27,7 @@ import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
-import { type AuthUser, navPhoneMediaQuery } from './site-shell.js';
+import { type AuthUser, landingPhoneMediaQuery } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
 import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
@@ -2164,7 +2164,7 @@ describe('landing play panel', () => {
       vi.stubGlobal(
         'matchMedia',
         vi.fn((query: string) => ({
-          matches: phone && query === navPhoneMediaQuery,
+          matches: phone && query === landingPhoneMediaQuery,
           media: query,
           addEventListener: () => {},
           removeEventListener: () => {},

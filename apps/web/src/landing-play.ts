@@ -117,7 +117,7 @@ import {
   variantCardButton,
 } from './setup-panel-parts.js';
 import { isLikelySignedIn } from './signed-in-state.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
@@ -496,12 +496,14 @@ let setupDialogOpener: HTMLElement | null = null;
 let setupDialogReopening = false;
 const SETUP_SCROLL_LOCK_CLASS = 'landing-setup-open';
 
-/** At phone width (the site header's own breakpoint) the setup dialog is a
- *  bottom sheet: one variant row that opens a list, every choice expanded as a
- *  compact row, Start pinned in a footer. Tablet and desktop keep the centred
- *  dialog with the variant grid. */
+/** At the homepage's phone width (landingPhoneMediaQuery, 719px and under)
+ *  the setup dialog is a bottom sheet: one variant row that opens a list,
+ *  every choice expanded as a compact row, Start pinned in a footer. Wider
+ *  screens keep the centred dialog with the variant grid. */
 function isPhoneSetupViewport(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(navPhoneMediaQuery).matches;
+  return (
+    typeof window.matchMedia === 'function' && window.matchMedia(landingPhoneMediaQuery).matches
+  );
 }
 
 const SETUP_FOCUSABLE_SELECTOR =

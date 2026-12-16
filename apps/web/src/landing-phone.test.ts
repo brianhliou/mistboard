@@ -1,9 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLandingStage, loadLandingContent, PHONE_NEWS_ROWS } from './landing.js';
 import { buildLandingPhoneTiles, buildLandingTvStrip, isPhoneHome } from './landing-phone.js';
 import { fallbackPlayableEngines } from './landing-play.js';
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery, navPhoneMediaQuery } from './site-shell.js';
 
 // The phone home builds its own small set (mobile pass #576, #1437): the TV,
 // Play, the tiles, its own puzzle and forum boxes, News, the article strips,
@@ -33,7 +34,7 @@ describe('phone home widget set', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: phone && query === navPhoneMediaQuery,
+        matches: phone && query === landingPhoneMediaQuery,
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -297,5 +298,49 @@ describe('phone home shortcut tiles', () => {
     expect(tiles[2]?.textContent).toBe('分析');
     expect(tiles[0]?.getAttribute('href')).toBe('/zh-hans/rules');
     expect(tiles[1]?.getAttribute('href')).toBe('/zh-hans/study');
+  });
+});
+
+// 2026-12-16: between 601 and 719px the home was a third layout, the desktop
+// boxes stacked in one column with ragged edges, under the phone home's order.
+// The phone home now covers every one-column width; the top bar keeps its own
+// 600px phone edge, shared with every other page.
+describe('phone home breakpoint', () => {
+  const maxWidth = (query: string): number => Number(/max-width: (\d+)px/.exec(query)?.[1]);
+
+  it('is 719px for the home while the top bar stays at 600px', () => {
+    expect(landingPhoneMediaQuery).toBe('(max-width: 719px)');
+    expect(navPhoneMediaQuery).toBe('(max-width: 600px)');
+  });
+
+  it('mounts the phone home at a width between the two', () => {
+    const width = 650;
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: width <= maxWidth(query),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+    expect(window.matchMedia(navPhoneMediaQuery).matches).toBe(false);
+    expect(isPhoneHome()).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('keys every landing stylesheet on the same edge, and the two columns start right above it', () => {
+    const edge = maxWidth(landingPhoneMediaQuery);
+    const sheets = readdirSync('src').filter((name) => /^landing.*\.css$/.test(name));
+    expect(sheets).toContain('landing.css');
+    for (const name of sheets) {
+      const css = readFileSync(`src/${name}`, 'utf8');
+      // No phone block left on the header's edge, and none between it and ours.
+      expect(css, name).not.toMatch(/@media[^{]*\(max-width: 600px\)/);
+      expect(css, name).not.toMatch(/@media[^{]*\(min-width: 601px\)/);
+    }
+    const landing = readFileSync('src/landing.css', 'utf8');
+    expect(landing).toContain(`@media (max-width: ${edge}px) {\n  .landing-stage {`);
+    expect(landing).toContain(`@media (min-width: ${edge + 1}px) and (max-width: 1240px) {`);
   });
 });

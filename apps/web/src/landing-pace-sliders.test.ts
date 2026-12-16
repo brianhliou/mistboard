@@ -12,7 +12,7 @@ import {
 } from './landing-play.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -88,7 +88,7 @@ describe('custom time in the Play a game window', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: phone && query === navPhoneMediaQuery,
+        matches: phone && query === landingPhoneMediaQuery,
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { mountLanding } from './landing.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 
 // Its own file: the homepage content chunk loads once per file, and a phone
 // mount only reuses the prerendered rows while that chunk has not loaded yet,
@@ -18,7 +18,7 @@ it('on a phone, the mount keeps the prerendered News and article cards in place'
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
-      matches: query === navPhoneMediaQuery,
+      matches: query === landingPhoneMediaQuery,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},

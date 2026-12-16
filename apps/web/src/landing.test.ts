@@ -486,8 +486,7 @@ describe('landing shell', () => {
     wrap.innerHTML = renderLandingShellForPrerender();
 
     const leftColumn = wrap.querySelector('.landing-left-column');
-    // The phone-only TV strip (display: none above 600px) heads the rail; the
-    // viewer is the first thing tablet and desktop paint.
+    // The TV strip naming the board heads the rail; the viewer follows it.
     expect(leftColumn?.firstElementChild?.classList.contains('landing-tv-strip')).toBe(true);
     expect(
       leftColumn?.firstElementChild?.nextElementSibling?.classList.contains(
@@ -628,7 +627,8 @@ describe('homepage band layout (CSS)', () => {
 
   it('puts the deep-dives row above the blog row at every width', () => {
     // Brian, 2026-10-26: deep dives go above the laptop fold. The three grid
-    // layouts and the phone flex order must all agree.
+    // layouts (desktop, two columns, narrow two columns) and the phone flex
+    // order, which serves every one-column width, must all agree.
     const areas = [...css.matchAll(/grid-template-areas:([^;]*);/g)].map((m) => m[1] ?? '');
     const withRows = areas.filter((a) => a.includes('dives') && a.includes('blogs'));
     expect(withRows).toHaveLength(3);
@@ -703,7 +703,7 @@ describe('homepage band layout (CSS)', () => {
 
   it('sizes the phone shortcut tiles for their drawings with one 6px gutter', () => {
     // Compact tiles below the single Play entry keep the larger drawings.
-    const phone = css.slice(css.indexOf('@media (max-width: 600px)'));
+    const phone = css.slice(css.indexOf('@media (max-width: 719px)'));
     const rule = (selector: string) =>
       phone.match(new RegExp(`^  ${selector.replace(/[.]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ??
       '';

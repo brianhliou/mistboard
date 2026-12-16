@@ -33,7 +33,7 @@ import {
 } from './articles/site-author.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { buildPhoneArticleRow } from './landing-phone-articles.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
 import './articles.css';
 import './hover-grammar.css';
@@ -1016,8 +1016,8 @@ function landingArticleCard(article: Article, locale: Locale): HTMLElement {
 const TRAILING_HAN_NAME = /^([^\p{Script=Han}]*\p{L}[^\p{Script=Han}]*?)\s+(\p{Script=Han}+)$/u;
 
 /** A title ending in a Chinese name breaks before the name, so the name never
- *  splits across lines; where titles hold to one line the break is hidden and
- *  the trailing space keeps the two apart. */
+ *  splits across lines; the trailing space keeps the two apart wherever a
+ *  stylesheet hides the break. */
 export function appendCardTitle(title: HTMLElement, text: string): void {
   const match = TRAILING_HAN_NAME.exec(text);
   if (!match) {
@@ -1091,7 +1091,7 @@ function initSingleCarousel(carousel: HTMLElement): void {
   let hovered = false;
   let touched = false;
   let observer: IntersectionObserver | null = null;
-  const phone = (): boolean => window.matchMedia?.(navPhoneMediaQuery).matches ?? false;
+  const phone = (): boolean => window.matchMedia?.(landingPhoneMediaQuery).matches ?? false;
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   const stepPx = (): number => {

@@ -858,7 +858,7 @@ export function buildLandingStage(
   // Phone only: the mission sits under the shortcut tiles and above News and
   // holds every count (games played, games in play). Build it before activity,
   // which owns the one counters hydrate/poll and stays hidden on phones.
-  // The prerendered shell carries it too (display:none above 600px), with a
+  // The prerendered shell carries it too (display:none above 719px), with a
   // placeholder totals line, so a phone's first paint already has its box.
   const missionBlock = phone || opts.skipLiveWidgets ? buildLandingPhoneMission(locale) : null;
   const missionTotals =
@@ -912,7 +912,7 @@ export function buildLandingStage(
   const caption = document.createElement('div');
   caption.className = 'showcase-caption';
   viewerColumn.append(boardColumn);
-  // Phone only (hidden above 600px): one line over the board saying what it is
+  // Phone only (hidden above 719px): one line over the board saying what it is
   // (the board under it is the link), which the desktop rail never needed.
   const tvStrip = buildLandingTvStrip(locale);
   leftColumn.append(tvStrip.el, viewerColumn);
@@ -1232,13 +1232,13 @@ export function buildLandingStage(
           ...(missionBlock ? [missionBlock] : []),
           newsColumn,
           studiesColumn,
-          // display:none above 600px: a phone's first paint keeps the puzzle's place.
+          // display:none above 719px: a phone's first paint keeps the puzzle's place.
           ...(opts.skipLiveWidgets ? [phonePuzzleSlot] : []),
         ]),
   );
   if (articleCards) section.append(articleCards);
   if (deepDives) section.append(deepDives);
-  // Phone only (hidden above 600px, so it takes no grid cell there): the
+  // Phone only (hidden above 719px, so it takes no grid cell there): the
   // shortcut tiles under the Play buttons, placed by `order` in landing.css.
   const phoneTiles = buildLandingPhoneTiles(locale);
   section.append(phoneTiles);

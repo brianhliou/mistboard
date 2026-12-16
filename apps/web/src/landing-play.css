@@ -1199,8 +1199,8 @@ a.landing-setup-start:not([hidden]) {
 }
 
 /* Phone bottom sheet (mobile pass #576). openLandingSetupDialog adds these
-   classes only at the site header's phone breakpoint (600px), so tablet and
-   desktop keep the centred dialog above. The variant grid becomes one row
+   classes only at the homepage's phone width (landingPhoneMediaQuery, 719px),
+   so wider screens keep the centred dialog above. The variant grid becomes one row
    that opens a list, every choice is an open compact row, and Start sits in a
    footer outside the scroller so it never leaves the screen. */
 html.landing-setup-open,
