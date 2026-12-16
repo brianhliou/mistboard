@@ -5,6 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+// The agent-orientation file map that the index check reads and index:fix appends to.
+const INDEX_PATH = 'docs/file-map.md';
+
 const options = parseArgs(process.argv.slice(2));
 if (options.help) {
   printHelp();
@@ -28,11 +31,11 @@ if (options.fix) {
   const added = fixIndex();
   if (added.length > 0) {
     console.log(
-      `index:fix appended ${added.length} stub entr${added.length === 1 ? 'y' : 'ies'} to INDEX.md (add real descriptions):`,
+      `index:fix appended ${added.length} stub entr${added.length === 1 ? 'y' : 'ies'} to docs/file-map.md (add real descriptions):`,
     );
     for (const file of added) console.log(`  + ${file}`);
   } else {
-    console.log('index:fix: INDEX.md already covers every source file');
+    console.log('index:fix: docs/file-map.md already covers every source file');
   }
 }
 
@@ -315,7 +318,7 @@ function checkPayloadRedaction() {
   return issues;
 }
 
-// INDEX.md is the agent-orientation map ("read this before opening any source
+// docs/file-map.md (INDEX_PATH) is the agent-orientation map ("read this before opening any source
 // file"). Every non-test source file under apps/{web,server}/src should appear
 // as a backticked entry, else the map silently drifts (whole launched variant
 // families went missing this way). This is now a WARNING rather than a push
@@ -323,7 +326,7 @@ function checkPayloadRedaction() {
 // without a missing entry ever blocking an unrelated push. Match by basename so
 // the existing `dir/{a,b,c}.ts` shorthand still counts.
 function missingIndexEntries() {
-  const index = readFile('INDEX.md');
+  const index = readFile(INDEX_PATH);
   const indexedBasenames = new Set();
   for (const match of index.matchAll(/`([^`]+)`/g)) {
     for (const token of expandBraces(match[1])) {
@@ -333,7 +336,7 @@ function missingIndexEntries() {
 
   // Directories whose contents are intentionally not indexed file-by-file:
   // per-article content/data modules and one-off generators. Each is documented
-  // in INDEX.md with a glob row, so the exclusion is explicit, not silent drift.
+  // in the file map with a glob row, so the exclusion is explicit, not silent drift.
   const ignoredPrefixes = ['apps/web/src/articles/content/', 'apps/server/src/scripts/'];
 
   return (
@@ -347,7 +350,7 @@ function missingIndexEntries() {
 }
 
 function checkIndex() {
-  return missingIndexEntries().map((file) => `INDEX.md has no entry for ${file}`);
+  return missingIndexEntries().map((file) => `${INDEX_PATH} has no entry for ${file}`);
 }
 
 // Append a stub row per missing file under a dedicated section, so a human can
@@ -358,11 +361,11 @@ function fixIndex() {
 
   const marker = '## Unindexed (auto-added by `index:fix`, needs a description)';
   const rows = missing.map((file) => `| \`${file}\` | _needs a one-line description_ |`).join('\n');
-  const body = readFile('INDEX.md').replace(/\s*$/, '');
+  const body = readFile(INDEX_PATH).replace(/\s*$/, '');
   const next = body.includes(marker)
     ? `${body}\n${rows}\n`
     : `${body}\n\n${marker}\n\n| File | Owns |\n|------|------|\n${rows}\n`;
-  writeFileSync('INDEX.md', next);
+  writeFileSync(INDEX_PATH, next);
   return missing;
 }
 
@@ -394,11 +397,11 @@ function printHelp() {
   npm run check:drift
   npm run check:drift -- --only docs
   npm run check:drift -- --json
-  npm run index:fix              # append stub INDEX.md rows for any missing files
+  npm run index:fix              # append stub docs/file-map.md rows for any missing files
 
 Checks:
   docs                public Markdown links resolve and do not link to docs-private/  [blocks push]
   sql-enums           selected SQL check constraints match TypeScript unions          [blocks push]
   payload-redaction   live snapshot/event payloads still use PlayerView filters       [blocks push]
-  index               every apps/{web,server}/src source file is listed in INDEX.md   [warning; use --fix]`);
+  index               every apps/{web,server}/src source file is listed in docs/file-map.md   [warning; use --fix]`);
 }

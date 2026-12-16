@@ -13,7 +13,7 @@ apps/server            WebSocket rooms, variant-tenant runtime, sessions, clocks
 apps/web               Browser client (Vite + vanilla TypeScript, no framework): live rooms, review/analysis, watch, learn, articles, accounts
 ```
 
-`INDEX.md` at the repo root is the file-level map for all workspaces.
+[file-map.md](file-map.md) is the file-level map for all workspaces.
 
 ## Key abstraction
 

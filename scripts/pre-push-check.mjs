@@ -146,7 +146,7 @@ function buildPlan(files, options) {
       reason: 'app-level deploy-affecting files changed',
       cleanDist: false,
       persistenceGate,
-      // Fast-fail drift prefix: a new source file missing from INDEX.md (or a
+      // Fast-fail drift prefix: a new source file missing from docs/file-map.md (or a
       // dropped redaction guard) lands via this branch, which verify does not catch.
       // Whole-repo lint runs here because hosted CI lints the whole repo: latent
       // format debt in an untouched file fails CI on an app-only push and silently
