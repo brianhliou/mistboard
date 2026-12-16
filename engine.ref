@@ -1,5 +1,14 @@
-0750da9
+837d2e4
 # ^ The mistboard-engine commit the prod build checks out (railpack build step).
+# Fog commit-guard workers (2026-12-16, mistboard-engine#52): 9019a67 ports
+# Misty PR 19, which spreads the fog commit guard over N worker processes when
+# FOW_GUARD_WORKERS is set (about 192 MB per engine process at N=4; on any
+# worker failure it falls back to one core for good). 837d2e4 only changes the
+# public export script.
+# LIVE-MOVE RISK: none while FOW_GUARD_WORKERS is unset; with it unset, moves
+# and RNG were identical to 0750da9 in 6 setups.
+# Rollback target: 0750da9 (the previous pin).
+#
 # Fog xiangqi v1.3 (2026-12-08, #1346): 0750da9 mints python-fdx-v1.3, the
 # v1.2 bundle plus a commit-guard invariant (94716df): no commit guard may
 # raise the general-capture fraction above the search's own pick. ed08b0d logs
