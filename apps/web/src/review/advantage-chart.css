@@ -63,24 +63,20 @@
 }
 /* Game-phase dividers + rotated segment labels (lichess: Opening / Middlegame /
    Endgame read downward at each phase start). Labels are HTML overlays so the
-   non-uniform SVG scaling can't distort them. */
+   non-uniform SVG scaling can't distort them. One neutral hairline in both
+   themes, drawn over the fills, the way lichess draws its #707070 rule: the
+   old divider was the page colour at half strength, which vanished on the
+   light ground and read as a white scratch across the fill. */
 .advantage-chart__phase {
-  stroke: var(--site-bg);
+  stroke: color-mix(in srgb, var(--site-text) 38%, transparent);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
-  opacity: 0.5;
-}
-/* Dark theme: the page colour is near-black, so a divider drawn in it at half
-   strength was invisible on the ground and read only where it crossed a light
-   fill. A light ink instead, which reads on the ground and on both fills. */
-:root[data-effective-theme="dark"] .advantage-chart__phase {
-  stroke: color-mix(in srgb, var(--site-text) 55%, transparent);
-  opacity: 1;
+  shape-rendering: crispEdges;
 }
 .advantage-chart__phase-label {
   position: absolute;
-  top: 4px;
-  margin-left: 4px;
+  top: 5px;
+  margin-left: 3px;
   writing-mode: vertical-rl;
   font-size: 9px;
   font-weight: 500;

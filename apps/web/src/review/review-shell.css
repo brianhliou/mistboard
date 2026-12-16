@@ -651,8 +651,8 @@
   bottom: 0;
   width: 1px;
   margin-left: -0.5px;
-  background: var(--site-muted);
-  opacity: 0.45;
+  /* The same neutral hairline as the advantage chart's dividers. */
+  background: color-mix(in srgb, var(--site-text) 38%, transparent);
 }
 .review-move-times__phase-label {
   position: absolute;
@@ -720,13 +720,17 @@
 .review-share {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
+/* One rhythm for every row (lichess fen-pgn): a fixed label column, a 34px
+   line, and either one joined field or a run of text actions. Boxed buttons of
+   five different widths read as ad hoc; links on the same baseline do not. */
 .review-share__row {
   display: grid;
-  grid-template-columns: 60px 1fr auto;
+  grid-template-columns: 76px 1fr auto;
   align-items: center;
-  gap: 8px;
+  column-gap: 12px;
+  min-height: 34px;
 }
 .review-share__label {
   font-size: 12px;
@@ -737,7 +741,8 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 7px 9px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid var(--site-border);
   border-radius: var(--site-radius-sm, 8px);
   /* Outlined on the card, not filled (lichess copy-me): a filled field read as
@@ -787,7 +792,9 @@
   outline: none;
 }
 .review-share__copy--joined {
-  flex: 0 0 auto;
+  flex: 0 0 64px;
+  padding: 0;
+  text-align: center;
   border: none;
   border-left: 1px solid var(--site-border);
   border-radius: 0;
@@ -823,20 +830,26 @@
 /* The Embed row: one action, and a quiet "Show code" that reveals the iframe
    code under it, across the field column. */
 .review-share__reveal {
-  padding: 0 2px;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--site-muted);
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 .review-share__reveal:hover {
   color: var(--site-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .review-share__embed-code {
   grid-column: 2 / -1;
+}
+/* The embed code is a multi-line box, not a 34px field. */
+.review-share__embed-code > .review-share__field {
+  height: auto;
+  padding: 7px 10px;
 }
 .review-share__embed-code[hidden] {
   display: none;
@@ -849,15 +862,29 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  column-gap: 22px;
+  row-gap: 4px;
 }
-.review-share__download {
+/* Actions in a row are text in the accent colour, not boxed buttons: Add to
+   study, PGN / JSON / Image, Embed. Doubled class so it outranks the base
+   .review-share__copy box wherever the two sheets land in the bundle. */
+.review-share__downloads > .review-share__copy.review-share__copy {
   display: inline-flex;
   align-items: center;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--site-accent-strong, var(--site-accent));
+  font-size: 13px;
+  font-weight: 500;
   text-decoration: none;
 }
-.review-share__download:hover {
-  text-decoration: none;
+.review-share__downloads > .review-share__copy.review-share__copy:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Always-visible FEN + moves-import block under the underboard tools panel (the
