@@ -1,5 +1,6 @@
 // Whole-game engine analysis for the site's own studies (#510, first version):
-// every xiangqi chapter of every non-private study owned by a site handle
+// every xiangqi chapter (and every Banqi chapter made from a finished site
+// game, copied from that game) of every non-private study owned by a site handle
 // (SITE_OWNED_HANDLES, the same list study:edit is held to) gets the analysis a
 // finished game gets, stored with the line it ran on so the study page can
 // chart it. Dry run by default.
@@ -19,7 +20,10 @@
 //     npm run -s study:analyse -- --apply --concurrency 4'
 //
 // A chapter made from a broadcast game whose analysis is already stored copies
-// those evals instead of running the engine. A chapter whose stored analysis
+// those evals instead of running the engine. A Banqi chapter made from a
+// finished Mistboard game copies that game's stored analysis and flip
+// decisions the same way (never an engine run; the game page's own analysis
+// must exist first). A chapter whose stored analysis
 // already matches its mainline is left alone; one edited since is re-run.
 
 import { pathToFileURL } from 'node:url';
@@ -35,6 +39,7 @@ import {
   getStudyChapterAnalysis,
   saveStudyChapterAnalysis,
 } from './persistence-study-analysis.js';
+import { saveStudyChapterDecisions } from './persistence-study-decisions.js';
 import { analyzeXiangqiPostgame } from './routes/xiangqi-games.js';
 import {
   buildBroadcastAnalysisIndex,
@@ -44,6 +49,7 @@ import {
   runChapterAnalysis,
 } from './study-analysis.js';
 import { SITE_OWNED_HANDLES } from './study-edit-cli.js';
+import { SOURCE_GAME_ENGINE_IDS, studySourceGameAnalysis } from './study-source-game.js';
 import { XIANGQI_ANALYSIS_ENGINE_ID, XIANGQI_ANALYSIS_REQUEST_DEPTH } from './xiangqi-analysis.js';
 import {
   broadcastAnalysisRoomId,
@@ -113,9 +119,15 @@ async function planAll(opts: {
             root: chapter.root,
             practice: chapter.practice,
             gamebook: chapter.gamebook,
+            tags: chapter.tags,
           },
           stored,
-          { engineId: XIANGQI_ANALYSIS_ENGINE_ID, force: opts.force, broadcasts },
+          {
+            engineId: XIANGQI_ANALYSIS_ENGINE_ID,
+            force: opts.force,
+            broadcasts,
+            gameEngineIds: SOURCE_GAME_ENGINE_IDS,
+          },
         ),
       });
     }
@@ -131,6 +143,8 @@ function describe(plan: ChapterAnalysisPlan): string {
       return `current (${plan.plies} plies)`;
     case 'reuse':
       return `copy broadcast ${plan.boardId} (${plan.ucis.length} plies)${plan.replaces ? ', replaces stored' : ''}`;
+    case 'game':
+      return `copy game ${plan.roomId} (up to ${plan.ucis.length} plies)${plan.replaces ? ', replaces stored' : ''}`;
     case 'run':
       return `run engine (${plan.ucis.length} plies)${plan.replaces ? ', replaces stored' : ''}`;
   }
@@ -151,7 +165,9 @@ function liveDeps(): ChapterAnalysisDeps {
         XIANGQI_ANALYSIS_ENGINE_ID,
         XIANGQI_ANALYSIS_REQUEST_DEPTH,
       ),
+    sourceGame: (variant, roomId) => studySourceGameAnalysis(variant, roomId),
     save: saveStudyChapterAnalysis,
+    saveDecisions: saveStudyChapterDecisions,
   };
 }
 
@@ -184,7 +200,7 @@ async function main(): Promise<void> {
       force: values.force ?? false,
       reuse: !values['no-reuse'],
     });
-    const counts = { skip: 0, current: 0, reuse: 0, run: 0 };
+    const counts = { skip: 0, current: 0, reuse: 0, game: 0, run: 0 };
     let runPlies = 0;
     let lastStudy = '';
     for (const entry of planned) {
@@ -198,6 +214,7 @@ async function main(): Promise<void> {
     }
     console.log(
       `plan: ${counts.run} to run (${runPlies} plies), ${counts.reuse} to copy from broadcasts, ` +
+        `${counts.game} to copy from games, ` +
         `${counts.current} current, ${counts.skip} skipped`,
     );
     if (!values.apply) {
@@ -210,13 +227,13 @@ async function main(): Promise<void> {
       (
         entry,
       ): entry is PlannedChapter & {
-        plan: Extract<ChapterAnalysisPlan, { kind: 'reuse' | 'run' }>;
-      } => entry.plan.kind === 'reuse' || entry.plan.kind === 'run',
+        plan: Extract<ChapterAnalysisPlan, { kind: 'reuse' | 'run' | 'game' }>;
+      } => entry.plan.kind === 'reuse' || entry.plan.kind === 'run' || entry.plan.kind === 'game',
     );
     // Copies are free; the limit counts engine runs only.
     let runsLeft = limit;
     const chosen = work.filter((entry) => {
-      if (entry.plan.kind === 'reuse') return true;
+      if (entry.plan.kind === 'reuse' || entry.plan.kind === 'game') return true;
       if (runsLeft <= 0) return false;
       runsLeft -= 1;
       return true;

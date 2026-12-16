@@ -8,7 +8,13 @@
 //
 // This module decides, per chapter, what to do (planChapterAnalysis) and does
 // it (runChapterAnalysis) behind injectable engine/storage seams; the CLI in
-// study-analysis-cli.ts wires the live ones. Who may have analysis made is the
+// study-analysis-cli.ts wires the live ones.
+//
+// A Banqi chapter is never run through an engine here. One made from a finished
+// Mistboard Banqi game (study-from-game.ts writes the game's address into its
+// `site` tag) copies the analysis and flip decisions that game already has, as
+// far as the chapter's mainline still follows the game; any other Banqi
+// chapter is skipped. Who may have analysis made is the
 // caller's business: the CLI picks @mistboard's studies, and a later request
 // path (#510) only has to change that choice, not anything here.
 
@@ -26,6 +32,7 @@ import {
 } from '@mistboard/game';
 import { isVacuousAnalysis } from './game-analysis-sweep.js';
 import type { StoredPlyEval } from './persistence-game-analysis.js';
+import type { StudyBanqiDecision, StudyDecisionsInput } from './study-chapter-decisions.js';
 
 /** The longest line one chapter's run analyses: the game-analysis route's own
  *  cap. A longer mainline is analysed up to it, and the chart covers that much. */
@@ -38,6 +45,8 @@ export type StudyChapterForAnalysis = {
   root: unknown;
   practice: boolean;
   gamebook: boolean;
+  /** The chapter's PGN-style tags; `site` names the game a chapter came from. */
+  tags?: Readonly<Record<string, unknown>> | null;
 };
 
 export type StoredChapterAnalysis = {
@@ -52,6 +61,16 @@ export type ChapterAnalysisPlan =
   | { kind: 'current'; plies: number }
   /** Copy the evals a broadcast game already has; no engine run. */
   | { kind: 'reuse'; boardId: string; ucis: string[]; replaces: boolean }
+  /** Copy what the chapter's own source game (a finished site game) already
+   *  has, over the prefix of `ucis` that still follows it; no engine run. */
+  | {
+      kind: 'game';
+      variant: string;
+      roomId: string;
+      ucis: string[];
+      rootFen: string | null;
+      replaces: boolean;
+    }
   /** `rootFen` is the chapter's own spelling (stored as is, so the reader's
    *  comparison is string equality); `start` is that position parsed, null for
    *  the standard start. */
@@ -150,16 +169,49 @@ export function buildBroadcastAnalysisIndex(
   };
 }
 
+/** Variants whose chapters copy their source game's stored analysis, with the
+ *  route study-from-game.ts writes into the `site` tag. */
+const SOURCE_GAME_ROUTES: Readonly<Record<string, RegExp>> = {
+  banqi: /^\/banqi\/game\/(bq_[A-Za-z0-9-]+)\/?$/,
+};
+
+/** The room id of the site game a chapter was made from, read from its `site`
+ *  tag; null when the variant has no such path or the tag names no game. */
+export function studyChapterSourceRoom(
+  variant: string,
+  tags: Readonly<Record<string, unknown>> | null | undefined,
+): string | null {
+  const route = Object.hasOwn(SOURCE_GAME_ROUTES, variant) ? SOURCE_GAME_ROUTES[variant]! : null;
+  const site = tags?.site;
+  if (!route || typeof site !== 'string') return null;
+  let path: string;
+  try {
+    path = new URL(site).pathname;
+  } catch {
+    return null;
+  }
+  return route.exec(path)?.[1] ?? null;
+}
+
 export function planChapterAnalysis(
   chapter: StudyChapterForAnalysis,
   stored: StoredChapterAnalysis,
-  opts: { engineId: string; force?: boolean; broadcasts?: BroadcastAnalysisIndex | null },
+  opts: {
+    engineId: string;
+    force?: boolean;
+    broadcasts?: BroadcastAnalysisIndex | null;
+    /** The engine id a source-game copy is stored under, per variant: a stored
+     *  copy is current only under it. */
+    gameEngineIds?: Readonly<Record<string, string>>;
+  },
 ): ChapterAnalysisPlan {
-  if (chapter.variant !== 'xiangqi') return { kind: 'skip', reason: `variant ${chapter.variant}` };
+  if (chapter.variant !== 'xiangqi' && !Object.hasOwn(SOURCE_GAME_ROUTES, chapter.variant))
+    return { kind: 'skip', reason: `variant ${chapter.variant}` };
   // A practice chapter's tree is never read (the engine plays the side), and a
   // gamebook opens in the lesson player, which has no chart to put it in.
   if (chapter.practice) return { kind: 'skip', reason: 'practice chapter' };
   if (chapter.gamebook) return { kind: 'skip', reason: 'gamebook chapter' };
+  if (chapter.variant !== 'xiangqi') return planSourceGameCopy(chapter, stored, opts);
   // A set-up position runs from its FEN (`position fen`, Red-POV parity read
   // from its side to move); one that does not parse is not the board the
   // reader sees.
@@ -189,6 +241,55 @@ export function planChapterAnalysis(
   return { kind: 'run', ucis, moves, replaces, rootFen, start };
 }
 
+function planSourceGameCopy(
+  chapter: StudyChapterForAnalysis,
+  stored: StoredChapterAnalysis,
+  opts: { force?: boolean; gameEngineIds?: Readonly<Record<string, string>> },
+): ChapterAnalysisPlan {
+  const roomId = studyChapterSourceRoom(chapter.variant, chapter.tags);
+  if (!roomId) return { kind: 'skip', reason: 'not made from a site game' };
+  const rootFen = serializedTreeRootFen(chapter.root);
+  const ucis = serializedTreeMainline(chapter.root).slice(0, STUDY_ANALYSIS_MAX_PLIES);
+  if (ucis.length === 0) return { kind: 'skip', reason: 'no moves' };
+  const engineId = opts.gameEngineIds?.[chapter.variant];
+  // A copy stores the prefix that followed the game, which can be shorter than
+  // the mainline; it is current while the mainline still begins with it.
+  if (
+    !opts.force &&
+    stored &&
+    engineId !== undefined &&
+    stored.engineId === engineId &&
+    (stored.rootFen ?? null) === rootFen &&
+    stored.moves.length > 0 &&
+    studyAnalysisCoveredPlies(
+      { moves: stored.moves, rootFen: stored.rootFen },
+      { moves: ucis, rootFen },
+    ) === stored.moves.length
+  ) {
+    return { kind: 'current', plies: stored.moves.length };
+  }
+  return {
+    kind: 'game',
+    variant: chapter.variant,
+    roomId,
+    ucis,
+    rootFen,
+    replaces: stored !== null,
+  };
+}
+
+/** A finished site game's stored analysis, with the line it describes spelled
+ *  the way a chapter made from it spells it (study-from-game.ts). */
+export type SourceGameAnalysis = {
+  rootFen: string | null;
+  moves: readonly string[];
+  engineId: string;
+  depth: number;
+  plies: readonly StoredPlyEval[];
+  /** The game's flip decisions (1-based plies), when it has them. */
+  decisions: { engineId: string; rows: readonly StudyBanqiDecision[] } | null;
+};
+
 export type ChapterAnalysisDeps = {
   /** The whole-game engine pass over `moves` from `start` (null: the
    *  standard start). */
@@ -202,6 +303,10 @@ export type ChapterAnalysisDeps = {
   }>;
   /** A broadcast board's stored evals under the analysis engine, or null. */
   broadcastPlies(boardId: string): Promise<StoredPlyEval[] | null>;
+  /** A finished site game's stored analysis; null when the game is missing,
+   *  not finished, or has none stored. */
+  sourceGame?(variant: string, roomId: string): Promise<SourceGameAnalysis | null>;
+  saveDecisions?(record: StudyDecisionsInput & { chapterId: string }): Promise<void>;
   save(record: {
     chapterId: string;
     engineId: string;
@@ -219,9 +324,10 @@ export type ChapterAnalysisDeps = {
  *  stored, or throws (an all-null sweep is refused, never stored). */
 export async function runChapterAnalysis(
   chapterId: string,
-  plan: Extract<ChapterAnalysisPlan, { kind: 'reuse' | 'run' }>,
+  plan: Extract<ChapterAnalysisPlan, { kind: 'reuse' | 'run' | 'game' }>,
   deps: ChapterAnalysisDeps,
 ): Promise<{ plies: number; source: string }> {
+  if (plan.kind === 'game') return copySourceGame(chapterId, plan, deps);
   if (plan.kind === 'reuse') {
     const all = await deps.broadcastPlies(plan.boardId);
     // The board was indexed because it had a row; one deleted since is a run.
@@ -256,4 +362,45 @@ export async function runChapterAnalysis(
     source: 'engine',
   });
   return { plies: plan.ucis.length, source: 'engine' };
+}
+
+/** Copy a source game's evals (and flip decisions) over the prefix of the
+ *  chapter's mainline that still follows the game: positions past the first
+ *  move the chapter changed are not the game's, so they get nothing. */
+async function copySourceGame(
+  chapterId: string,
+  plan: Extract<ChapterAnalysisPlan, { kind: 'game' }>,
+  deps: ChapterAnalysisDeps,
+): Promise<{ plies: number; source: string }> {
+  const game = deps.sourceGame ? await deps.sourceGame(plan.variant, plan.roomId) : null;
+  if (!game) throw new Error(`game ${plan.roomId} is not a finished game with stored analysis`);
+  const covered = studyAnalysisCoveredPlies(
+    { moves: game.moves, rootFen: game.rootFen },
+    { moves: plan.ucis, rootFen: plan.rootFen },
+  );
+  if (covered === 0) throw new Error(`chapter does not follow game ${plan.roomId}`);
+  const plies = game.plies.filter((entry) => entry.ply <= covered);
+  if (plies.length !== covered + 1)
+    throw new Error(`game ${plan.roomId} analysis is missing plies`);
+  if (isVacuousAnalysis(plies)) throw new Error(`game ${plan.roomId} analysis has no scores`);
+  const source = `game:${plan.roomId}`;
+  await deps.save({
+    chapterId,
+    engineId: game.engineId,
+    depth: game.depth,
+    rootFen: plan.rootFen,
+    moves: plan.ucis.slice(0, covered),
+    plies,
+    source,
+  });
+  const rows = (game.decisions?.rows ?? []).filter((row) => row.ply <= covered);
+  if (game.decisions && rows.length > 0 && deps.saveDecisions) {
+    await deps.saveDecisions({
+      chapterId,
+      engineId: game.decisions.engineId,
+      source,
+      decisions: [...rows],
+    });
+  }
+  return { plies: covered, source };
 }

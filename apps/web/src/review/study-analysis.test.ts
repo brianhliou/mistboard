@@ -13,6 +13,8 @@ import { mountStudyReview } from './study-review.js';
 import type { SerializedTree } from './tree-serialize.js';
 
 const LINE = ['h3e3', 'h10g8', 'h1g3', 'i10h10', 'i1h1'];
+const BANQI_ROOT =
+  'XXXXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1 ShHSsScRResEESrcsGHrAgasAaCshSCe';
 
 function tree(ucis: readonly string[], rootFen?: string): SerializedTree {
   const root: SerializedTree['root'] = { children: [] };
@@ -58,6 +60,28 @@ describe('studyChapterGameAnalysis', () => {
     expect(
       studyChapterGameAnalysis(stored(LINE), tree(LINE, '4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1')),
     ).toBeNull();
+  });
+
+  it('leaves a Banqi flip unjudged: its outcome was a draw, not a choice', () => {
+    // Copied from the chapter's source game. Ply 1 flips (e2e2) and the eval
+    // swings hard; ply 3 is a move (e2e3) that throws the same amount away.
+    const line = ['e2e2', 'd3d3', 'e2e3', 'c1c1'];
+    const cps = [0, -600, 0, -600, 0];
+    const banqi: StudyChapterAnalysisResponse = {
+      engineId: 'misty-banqi-analysis@test',
+      depth: 12,
+      rootFen: BANQI_ROOT,
+      moves: line,
+      plies: cps.map((cp, ply) => ({ ply, cp, mate: null, best: null })),
+    };
+    const analysis = studyChapterGameAnalysis(banqi, tree(line, BANQI_ROOT));
+    expect(analysis?.chancePlies).toEqual([1, 2, 4]);
+    const byPly = new Map(analysis?.moves.map((move) => [move.ply, move]));
+    expect(byPly.get(1)?.judgment).toBeNull();
+    expect(byPly.get(3)?.judgment).toBe('blunder');
+    // Edited after ply 2: the flip at ply 4 is no longer the game's.
+    const edited = studyChapterGameAnalysis(banqi, tree([...line.slice(0, 2), 'a1a1'], BANQI_ROOT));
+    expect(edited?.chancePlies).toEqual([1, 2]);
   });
 
   it('attributes plies from the start position: Black first after a black-to-move FEN', () => {
