@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- On phones, half of players see the next bot as the first button after beating a bot, as a test ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Fog Chess and Fog Xiangqi bot games are offered at 5+5 and 10+5 ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Xiangqi now follows the WXF chase rule: a player who chases the same piece on every move of a threefold repetition loses, and a prompt asks before a move that would lose by perpetual check or chase ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Xiangqi, Jieqi, Fog and Duck xiangqi boards draw their grid lines a little heavier ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - The founder's standing correspondence seeks include regular Banqi ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Custom live clocks go up to 60 minutes plus 30 seconds a move ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
@@ -73,6 +76,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Importing a game on the analysis board no longer reloads the page, keeps the engine on, and continues from the board when the moves do not fit the start ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- The analysis board remembers whether the engine was on, and the board editor keeps the move number ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Embedded Go and Chinese checkers games show the move marks from their stored analysis ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Broadcast boards show each player's photo, title and rating beside the name, where we have them ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
 - Jungle boards in articles, studies and embeds redraw at once when you change your piece set ([1257c234](https://github.com/brianhliou/mistboard/commit/1257c234))
@@ -96,6 +101,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- One Friends page for who you follow, who is online, and your record against each friend ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Two players' games against each other have their own page at /@/you/vs/them, with the score, a running chart, openings, clocks, top moments and milestones ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Friends rows, profiles, name cards and the game-end result link to your record against that player ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Titles and flair now show beside names in the forum, chats, studies and the homepage forum box ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - The homepage chat has a Send button ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Lobby chat messages can be up to 280 characters ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Challenge, seek and Play dialogs share one look with the game setup dialog ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -115,6 +124,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- Pick a flair to show as your avatar, including the twelve zodiac animals, across Friends, messages, challenges and the leaderboard ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Rivalry links share with a card showing both handles and the score ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- On phones, the home page shows today's puzzle, active forum topics, a Play again button and one Articles row ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Each puzzle, broadcast board and round now has its own title and description in search results, and Chinese page descriptions are longer ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Individual puzzle pages are no longer listed in search engines; the puzzles page still is ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - The video library opens on a featured beginner video and a row of four per topic, with a compact list on phones ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - The Current games page no longer lists the founder's standing correspondence seeks ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Open seeks on the Correspondence page list players' seeks first, with the founder's standing seeks after them under Always open ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
@@ -151,6 +165,17 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Next puzzle keeps the solved board on screen and shows the next one without a wait, instead of flashing an empty board that looked like a page reload ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- On desktop the homepage TV sizes a tall board like Chinese Checkers to the play panel's height, so the panel no longer stretches ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Links from one article to another, and Back inside a game room, no longer reload the whole page ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Rules pages name the game on the play button and in the side menu again, instead of a cut of the page title ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- The analysis board's tab title and screen-reader labels follow the page language ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Xiangqi Mahjong's admin-only analysis page shows the normal not-found page to everyone else ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- Finished games and dialogs no longer break on iPhones running iOS 15.0 to 15.3 ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- On phones the first-move countdown sits at the top of the board instead of over its centre ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- On phones the review chart sits right under the board ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- A forum author's title badge no longer runs into the name ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
+- The computer setup no longer offers a Rated option, since bot games are never rated ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Joining an open game on the homepage that someone just cancelled now says so instead of the row silently disappearing ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Joining a game from the homepage lobby shows an error when it fails and stops waiting after 10 seconds ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
 - Games search shows the winner and player names for Xiangqi Mahjong and Chinese checkers games ([5cf5bfc8](https://github.com/brianhliou/mistboard/commit/5cf5bfc8))
@@ -217,6 +242,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Engine test matches in every variant end in a draw at the move cap, and capped games are finalized and readable ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Pages leave the server compressed, about 8x smaller before they reach Cloudflare ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Study analysis covers chapters that start from a set-up position ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - The API reference lists every rating pool ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
