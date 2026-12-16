@@ -58,9 +58,9 @@ const baseAnnouncements: Announcement[] = [
   {
     date: '2026-12-18',
     kind: 'update',
-    headline: 'Game of the Week #2: Wang Tianyi vs Zheng Weitong.',
-    body: "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.",
-    href: '/study/CxglUvqn',
+    headline: 'Game of the Week #2: Hu Jiayi vs Chen Xinglin.',
+    body: "From round 3 of the women's section of the 2026 National Xiangqi Individual Championship. The game turned on move 41, when Chen Xinglin played the chariot from c4 to e4 and went from 89% to 15% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.",
+    href: '/study/dpHAOt3z',
     cta: 'Open the study',
   },
   {
