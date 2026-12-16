@@ -17,7 +17,8 @@
 // crawlable, to be honest about what the study contains, and to be small.
 
 import { maybeGameSpecForId, serializedTreeMainline, serializedTreeRootFen } from '@mistboard/game';
-import { boardTextParts } from './board-text-body.js';
+import { boardTextFacts, boardTextLine, boardTextParts } from './board-text-body.js';
+import { boardCopy } from './board-text-copy.js';
 import { escapeHtml } from './crawler-html.js';
 import { DATA_PAGE_COPY } from './data-page-copy.js';
 import type { StudyChapterRecord, StudyRecord, StudyWithChapters } from './persistence-studies.js';
@@ -153,7 +154,13 @@ function commentText(raw: unknown, locale: StudyPageLocale): string | null {
 
 function chapterListItem(
   chapter: StudyChapterRecord,
-  params: { studyId: string; localePath: string; locale: StudyPageLocale },
+  params: {
+    studyId: string;
+    localePath: string;
+    locale: StudyPageLocale;
+    /** The opened chapter's comments are printed in full beside its moves. */
+    withComments: boolean;
+  },
 ): string {
   const { locale, localePath, studyId } = params;
   const name = localizedField(chapter.name, chapter.i18n, locale, 'name');
@@ -161,10 +168,214 @@ function chapterListItem(
   const plies = mainlinePlies(chapter.root);
   const parts = [`<a href="${escapeHtml(href)}">${escapeHtml(name)}</a>`];
   if (plies > 0) parts.push(`<span>${escapeHtml(LABELS[locale].moves(plies))}</span>`);
-  for (const comment of mainlineComments(chapter.root, locale, MAX_COMMENTS_PER_CHAPTER)) {
-    parts.push(`<p>${escapeHtml(comment)}</p>`);
+  if (params.withComments) {
+    for (const comment of mainlineComments(chapter.root, locale, MAX_COMMENTS_PER_CHAPTER)) {
+      parts.push(`<p>${escapeHtml(comment)}</p>`);
+    }
   }
   return `<li>${parts.join('')}</li>`;
+}
+
+// ── The opened chapter (#1442) ───────────────────────────────────────────────
+//
+// /study/:id opens its first chapter: the board, the move list with each
+// authored comment printed under its move and every authored variation printed
+// after the move it replaces (wide screens), and the About tab with the
+// chapter's introduction (the root comment) and its game details. The hub body
+// used to carry only two comments of it, cut at 280 characters, and no moves, so
+// crawlers that run little script read a fraction of the page. This prints what
+// that view prints: the introduction, the game details, and the move tree with
+// every comment in full, labelled by the shared board-text formatter in the
+// page's own notation. Like the client it reads each node's first comment only.
+// A gamebook or practice chapter opens as a drill whose line is the answer, so
+// its moves stay out.
+//
+// Bounds for a huge chapter: MAX_OPENED_PLIES moves across the mainline and its
+// variations, MAX_OPENED_REPLAY replayed plies (each variation replays from the
+// start), and comments until MAX_OPENED_COMMENT_CHARS characters (whole
+// comments, never cut). The largest public chapter measured (2026-12) has 120
+// mainline plies and about 2,400 characters of comments, well inside all three.
+const MAX_OPENED_PLIES = 600;
+const MAX_OPENED_REPLAY = 6_000;
+const MAX_OPENED_COMMENT_CHARS = 30_000;
+
+/** A node's first comment, as the client's displayComment reads it. */
+function firstComment(node: SerializedNodeish, locale: StudyPageLocale): string | null {
+  const comments = node.annotations?.comments;
+  if (!Array.isArray(comments)) return null;
+  const raw = comments[0];
+  if (!raw || typeof raw !== 'object') return null;
+  const comment = raw as { text?: unknown; i18n?: unknown };
+  if (typeof comment.text !== 'string' || !comment.text.trim()) return null;
+  let text = comment.text;
+  if (comment.i18n && typeof comment.i18n === 'object') {
+    const localized = (comment.i18n as Record<string, unknown>)[locale];
+    if (typeof localized === 'string' && localized.trim()) text = localized;
+  }
+  return text.trim() || null;
+}
+
+/** Player names and the event in the page's locale, as the client's
+ *  localizedChapterTags overlays them. */
+function localizedTags(chapter: StudyChapterRecord, locale: StudyPageLocale) {
+  const base = (chapter.tags ?? {}) as Record<string, unknown>;
+  const entry = (chapter.i18n as Record<string, unknown> | null | undefined)?.[locale];
+  const overlay =
+    entry && typeof entry === 'object' && !Array.isArray(entry)
+      ? ((entry as Record<string, unknown>).tags as Record<string, unknown> | undefined)
+      : undefined;
+  const pick = (key: 'red' | 'black' | 'event' | 'date' | 'result'): string | null => {
+    const value = typeof base[key] === 'string' ? (base[key] as string).trim() : '';
+    if (!value) return null;
+    const over = overlay?.[key];
+    return key !== 'date' && key !== 'result' && typeof over === 'string' && over.trim()
+      ? over.trim()
+      : value;
+  };
+  return {
+    red: pick('red'),
+    black: pick('black'),
+    event: pick('event'),
+    date: pick('date'),
+    result: pick('result'),
+  };
+}
+
+/** The line from `first` down its first children, as nodes and their UCIs. */
+function lineFrom(first: SerializedNodeish | undefined): SerializedNodeish[] {
+  const out: SerializedNodeish[] = [];
+  let node = first;
+  while (node && typeof node.uci === 'string') {
+    out.push(node);
+    node = nodeChildren(node)[0];
+  }
+  return out;
+}
+
+type OpenedTree = {
+  chapter: StudyChapterRecord;
+  locale: StudyPageLocale;
+  plies: number;
+  replay: number;
+  commentChars: number;
+};
+
+/** A comment within the chapter's comment budget, else null. */
+function takeComment(tree: OpenedTree, node: SerializedNodeish): string | null {
+  const text = firstComment(node, tree.locale);
+  if (!text || text.length > tree.commentChars) return null;
+  tree.commentChars -= text.length;
+  return text;
+}
+
+/** Labels for `line`, played after `prefix`, within the ply and replay
+ *  bounds. Shorter than `line` when the formatter stops (an illegal move, a
+ *  variant it does not print) or a bound is reached. */
+function lineLabels(
+  tree: OpenedTree,
+  prefix: readonly string[],
+  line: readonly SerializedNodeish[],
+): string[] {
+  const room = Math.min(line.length, MAX_OPENED_PLIES - tree.plies);
+  if (room <= 0 || tree.replay + prefix.length + room > MAX_OPENED_REPLAY) return [];
+  const moves = [...prefix, ...line.slice(0, room).map((node) => node.uci as string)];
+  tree.replay += moves.length;
+  const labels = boardTextLine({
+    variant: tree.chapter.variant,
+    publicStudy: true,
+    moves,
+    fen: serializedTreeRootFen(tree.chapter.root),
+    locale: tree.locale,
+  }).labels.slice(prefix.length);
+  tree.plies += labels.length;
+  return labels;
+}
+
+/** A variation inline, as the client's variation row flows it: each move, its
+ *  comment after it, and nested variations in parentheses. */
+function variationText(
+  tree: OpenedTree,
+  prefix: readonly string[],
+  first: SerializedNodeish,
+): string {
+  const line = lineFrom(first);
+  const labels = lineLabels(tree, prefix, line);
+  const parts: string[] = [];
+  for (const [i, label] of labels.entries()) {
+    const node = line[i]!;
+    parts.push(escapeHtml(label));
+    const comment = takeComment(tree, node);
+    if (comment) parts.push(escapeHtml(comment));
+    const at = [...prefix, ...line.slice(0, i).map((n) => n.uci as string)];
+    // Alternatives to the next move in this line open after this move.
+    const next = nodeChildren(node).slice(1);
+    for (const alt of next) {
+      const text = variationText(tree, [...at, node.uci as string], alt);
+      if (text) parts.push(`(${text})`);
+    }
+  }
+  return parts.join(' ');
+}
+
+/** The mainline, one item per move, each with its comment and the variations
+ *  that replace it. Comments past the last labelled move (a variant the
+ *  formatter does not print) follow the list, as the page still shows them. */
+function openedMoveList(tree: OpenedTree, root: SerializedNodeish): string {
+  const main = lineFrom(nodeChildren(root)[0]);
+  const labels = lineLabels(tree, [], main);
+  const items: string[] = [];
+  let parent = root;
+  for (const [i, label] of labels.entries()) {
+    const node = main[i]!;
+    const extra: string[] = [];
+    const comment = takeComment(tree, node);
+    if (comment) extra.push(`<p>${escapeHtml(comment)}</p>`);
+    const prefix = main.slice(0, i).map((n) => n.uci as string);
+    for (const alt of nodeChildren(parent).slice(1)) {
+      const text = variationText(tree, prefix, alt);
+      if (text) extra.push(`<p>${text}</p>`);
+    }
+    items.push(`<li>${escapeHtml(label)}${extra.join('')}</li>`);
+    parent = node;
+  }
+  const after = main
+    .slice(labels.length, MAX_OPENED_PLIES)
+    .map((node) => takeComment(tree, node))
+    .filter((text): text is string => text !== null)
+    .map((text) => `<p>${escapeHtml(text)}</p>`);
+  return (
+    `<h2>${escapeHtml(boardCopy(tree.locale, 'replay.moves'))}</h2>` +
+    `<ol>${items.join('')}</ol>${after.join('')}`
+  );
+}
+
+function openedChapterSection(chapter: StudyChapterRecord, locale: StudyPageLocale): string {
+  const name = localizedField(chapter.name, chapter.i18n, locale, 'name');
+  const parts = [`<h2>${escapeHtml(name)}</h2>`];
+  const root = treeRoot(chapter.root);
+  const tree: OpenedTree = {
+    chapter,
+    locale,
+    plies: 0,
+    replay: 0,
+    commentChars: MAX_OPENED_COMMENT_CHARS,
+  };
+  const intro = root ? takeComment(tree, root) : null;
+  if (intro) parts.push(`<p>${escapeHtml(intro)}</p>`);
+  if (!chapter.gamebook && !chapter.practice) {
+    const tags = localizedTags(chapter, locale);
+    parts.push(
+      boardTextFacts({
+        locale,
+        ...(tags.red && tags.black ? { players: { red: tags.red, black: tags.black } } : {}),
+        event: tags.event,
+        date: tags.date,
+        result: tags.result,
+      }),
+    );
+    if (root) parts.push(openedMoveList(tree, root));
+  }
+  return `<section>${parts.join('')}</section>`;
 }
 
 // ── Page meta ────────────────────────────────────────────────────────────────
@@ -523,10 +734,11 @@ export function renderStudyBody(params: {
   parts.push(`<p>${escapeHtml(LABELS[locale].chapters(chapters.length))}</p>`);
   if (chapters.length > 0) {
     const shown = chapters.slice(0, MAX_CHAPTERS);
-    const items = shown.map((chapter) =>
-      chapterListItem(chapter, { studyId: study.id, localePath, locale }),
+    const items = shown.map((chapter, i) =>
+      chapterListItem(chapter, { studyId: study.id, localePath, locale, withComments: i > 0 }),
     );
     parts.push(`<ol>${items.join('')}</ol>`);
+    parts.push(openedChapterSection(chapters[0]!, locale));
   }
   return `<main>${parts.join('')}</main>`;
 }

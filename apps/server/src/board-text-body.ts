@@ -264,7 +264,10 @@ function chessMove(token: string): game.Move | null {
   };
 }
 
-export function boardTextParts(params: BoardTextParams): string {
+/** The game's facts (players, event, date, result) as a definition list. */
+export function boardTextFacts(
+  params: Pick<BoardTextParams, 'locale' | 'players' | 'event' | 'date' | 'result'>,
+): string {
   const { locale, players } = params;
   const facts = [
     players ? [boardCopy(locale, 'replay.red'), players.red] : null,
@@ -273,9 +276,14 @@ export function boardTextParts(params: BoardTextParams): string {
     params.date ? [boardCopy(locale, 'study.gameDate'), params.date] : null,
     params.result ? [boardCopy(locale, 'study.gameResult'), params.result] : null,
   ].filter((f): f is string[] => f !== null);
+  return `<dl>${facts.map(([k, v]) => `<dt>${escapeHtml(k!)}</dt><dd>${escapeHtml(v!)}</dd>`).join('')}</dl>`;
+}
+
+export function boardTextParts(params: BoardTextParams): string {
+  const { locale } = params;
   const line = boardTextLine(params);
   return (
-    `<dl>${facts.map(([k, v]) => `<dt>${escapeHtml(k!)}</dt><dd>${escapeHtml(v!)}</dd>`).join('')}</dl>` +
+    boardTextFacts(params) +
     `<h2>${escapeHtml(boardCopy(locale, 'replay.moves'))}</h2><ol>${line.labels.map((label) => `<li>${escapeHtml(label)}</li>`).join('')}</ol>` +
     (line.fen
       ? `<p>${boardCopy(locale, 'analysis.fen')}: <code>${escapeHtml(line.fen)}</code></p>`
