@@ -309,8 +309,9 @@ export function coverBelowFrame(svg: string): string | null {
 export type ArticleOgFit = { shift: number } | 'whole';
 
 export const ARTICLE_OG_FITS: Readonly<Record<string, ArticleOgFit>> = {
+  // Tilted board: the chariot in its top corner, covered discs along the bottom.
+  'jieqi-platform': { shift: -10 },
   // Text cards: a title high up and a row of pieces low down.
-  'jieqi-platform': { shift: 15 },
   'co-up': { shift: 15 },
   'luat-co-up': { shift: 15 },
   // Half boards with their pieces against the bottom or the top edge.

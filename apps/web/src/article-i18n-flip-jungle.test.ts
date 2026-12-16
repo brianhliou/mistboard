@@ -40,7 +40,9 @@ describe('Flip Jungle article naming', () => {
       expect(article.title).toMatch(new RegExp(`^${name}：`));
       expect(article.cardTitle).toBe(`${name}的棋力上限`);
       expect(article.seoTitle).toMatch(new RegExp(`^${name}的棋力`));
-      expect(translateArticleText(lang, 'FLIP JUNGLE')).toBe(name);
+      expect(translateArticleText(lang, 'Flip Jungle, 512× search')).toMatch(
+        new RegExp(`^${name} `),
+      );
       expect(translateArticleText(lang, 'Flip Jungle rules')).toBe(`${name}${rules}`);
       expect(translateArticleText(lang, 'Play Jungle Flip')).toBe(`下${name}`);
     });

@@ -124,6 +124,12 @@ export const FEED_THUMB_UNPAINTED_CLASSES: ReadonlySet<string> = new Set([
   'xq-half-thumb',
   'xq-diagram-hand-piece',
   'gomoku-svg',
+  // Picture cards (picture-cards.ts, photo-board-card.ts) paint inline; the
+  // word classes are the translation hooks.
+  'xq-picture-card',
+  'xq-picture-card-word',
+  'xq-picture-card-label',
+  'xq-photo-board-card',
 ]);
 
 /** Every class in `svg` that the feed render would leave unstyled. */

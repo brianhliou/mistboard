@@ -1,7 +1,6 @@
-import type { Locale } from '../../i18n/locale.js';
 import { darkChessVariant } from '@mistboard/game';
 import { fogFor, replayMoves } from '../diagrams.js';
-import { textCard } from '../text-card.js';
+import { MISTY_MEMORY_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import { exampleBytesSvg, peakMemoryChartSvg, pileSvg, recordSvg, storageSvg, whereItWentSvg } from './misty-memory-figures.js';
 
@@ -14,18 +13,6 @@ const OBSCURO_URL = 'https://arxiv.org/abs/2506.01242';
 const SHAKO_URL = 'https://shako.dev';
 const MISTY_REPO_URL = 'https://github.com/brianhliou/misty';
 const LOST_POSITION_URL = 'https://github.com/brianhliou/misty/issues/10';
-
-const MISTY_MEMORY_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'ENGINEERING',
-      lead: 'MEMORY',
-      tagline: '7 GB TO UNDER 1 GB',
-      ariaLabel: 'A card reading Memory, 7 GB to under 1 GB',
-    },
-    locale,
-  );
 
 // 1.e4 e5 2.Nf3, then three of the 19 replies that look the same to White.
 const AFTER_NF3 = replayMoves(darkChessVariant.createInitialState('misty-memory-list'), [
@@ -51,7 +38,7 @@ export const mistyMemoryArticle: Article = {
     'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.',
   showSummaryOnPage: false,
   publishedAt: '2026-12-18',
-  thumbnail: { kind: 'svg', svg: MISTY_MEMORY_THUMBNAIL },
+  thumbnail: MISTY_MEMORY_CARD.thumbnail,
   audience: 'Engine developers and players curious how the fog bot is built',
   tldr: [
     'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.',

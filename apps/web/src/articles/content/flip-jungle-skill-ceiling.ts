@@ -1,5 +1,4 @@
-import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { FLIP_JUNGLE_SKILL_CEILING_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
 // Folded in from the brianhliou.com post of 2026-07-02 ("Flip Jungle: 512×
@@ -11,18 +10,6 @@ import type { Article } from '../types.js';
 // graphic (the rules page has it), the parallel tablebase build, and the
 // five-game replay viewer (its games are not in the site's format; the rules
 // page's twenty-game study stands in for it).
-const FLIP_JUNGLE_SKILL_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'jungle',
-      eyebrow: 'FLIP JUNGLE',
-      lead: 'SKILL CEILING',
-      tagline: '512× THE SEARCH, 23% LOST',
-      ariaLabel: 'A card reading Flip Jungle, skill ceiling: 512 times the search still loses 23% of games',
-    },
-    locale,
-  );
-
 const PLAY_HREF = '/?play=computer&gameSpecId=jungle-flip';
 
 export const flipJungleSkillCeilingArticle: Article = {
@@ -44,7 +31,7 @@ export const flipJungleSkillCeilingArticle: Article = {
     'Nothing here checks the opening, which is too large to solve.',
   ],
   publishedAt: '2026-07-02',
-  thumbnail: { kind: 'svg', svg: FLIP_JUNGLE_SKILL_THUMBNAIL },
+  thumbnail: FLIP_JUNGLE_SKILL_CEILING_CARD.thumbnail,
   audience: 'People who play Flip Jungle on Mistboard and wonder how much of a game is luck.',
   readNext: ['skill-vs-luck', 'katago-jungle'],
   intro: [

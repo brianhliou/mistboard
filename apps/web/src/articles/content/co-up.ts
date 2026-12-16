@@ -86,7 +86,6 @@ export const CO_UP_VI: Record<string, string> = {
   "Yes. Mistboard offers a range of bot strengths, from beginner levels to strong engines. Start with Level 1, then choose a harder opponent as you improve.": "Có. Mistboard cung cấp nhiều mức sức mạnh, từ cấp nhập môn đến engine mạnh. Bắt đầu ở cấp 1 rồi chọn đối thủ khó hơn khi tiến bộ.",
   "No. It receives only the information its side is allowed to see. It is never told the hidden deal.": "Không. Nó chỉ nhận thông tin mà bên mình được phép biết, không bao giờ được biết toàn bộ cách chia quân úp.",
   "Here, against the engine or a friend. Casual games need no account and nothing to install. You can replay finished games freely; sign in to request full-game engine analysis.": "Ngay tại đây, với máy hoặc bạn bè. Chơi giao hữu không cần tài khoản và không phải cài đặt. Bạn được xem lại các ván đã kết thúc; đăng nhập để yêu cầu phân tích cả ván bằng engine.",
-  "HIDDEN PIECES, OPEN BOARD": "QUÂN ÚP, BÀN CỜ MỞ",
   "Jieqi on Mistboard": "Cờ úp trên Mistboard",
   "Play Jieqi Online, with Engine Analysis": "Chơi cờ úp online, có phân tích bằng engine",
   "Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.": "Chơi cờ úp với máy hoặc với bạn bè, miễn phí và không cần tài khoản, rồi xem lại ván đấu với phân tích tách riêng phần bạn chọn khỏi phần bạn lật trúng.",

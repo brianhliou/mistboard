@@ -1,19 +1,5 @@
-import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { UNSTYLED_FIRST_PAINT_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
-
-// Card art: the words on the xiangqi palette, like the Pikafish card.
-const UNSTYLED_FIRST_PAINT_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'ENGINEERING',
-      lead: 'UNSTYLED',
-      tagline: 'TWO FLASHES, TWO CAUSES',
-      ariaLabel: 'A card reading Unstyled, two flashes, two causes',
-    },
-    locale,
-  );
 
 // The snippets are the shipped code from b808d02d and 29a685f5, trimmed.
 const RULES_PAGE_HEAD = `<!-- Before: only the site-wide stylesheets -->
@@ -85,7 +71,7 @@ export const unstyledFirstPaintArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-10-23',
-  thumbnail: { kind: 'svg', svg: UNSTYLED_FIRST_PAINT_THUMBNAIL },
+  thumbnail: UNSTYLED_FIRST_PAINT_CARD.thumbnail,
   audience: 'Web developers, and players curious how the site is built.',
   tldr: [
     'The rules pages painted unstyled because their layout CSS came with a script the page loaded later. Each page now links that CSS itself, and a build check fails any page missing a stylesheet its markup needs.',
