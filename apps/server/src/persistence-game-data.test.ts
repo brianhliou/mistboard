@@ -760,7 +760,8 @@ definePersistenceTests('game data files', () => {
     const before = await Promise.all(files.map((path) => download(path)));
     for (const file of before) {
       assert.equal(file.status, 200);
-      assert.match(gunzipSync(file.body).toString('utf8'), /Closer Name/);
+      // A live account's seat reads its current username, not the saved name.
+      assert.match(gunzipSync(file.body).toString('utf8'), /closerhandle/);
     }
     const jungle = await download('/api/data/monthly/2026-08/jungle.jsonl.gz');
     assert.equal(jungle.status, 200);

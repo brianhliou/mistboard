@@ -200,7 +200,8 @@ definePersistenceTests('profile activity', () => {
     const day = activity?.days[0];
     assert.equal(day?.day, '2026-08-05');
     // The variant with games against people leads, even with equal counts.
-    const versus = { termination: 'resignation', name: 'u_bob', handle: 'bob', title: null };
+    // The seat was saved as 'u_bob'; a live account reads its current username.
+    const versus = { termination: 'resignation', name: 'bob', handle: 'bob', title: null };
     assert.deepEqual(day?.games, [
       {
         variant: 'xiangqi',
