@@ -45,10 +45,10 @@ const ZH_HANS: Record<string, string> = {
     'Fan Wang 如何把我们迷雾机器人的内存从 7 GB 降到 1 GB 以下。',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
-  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 follow Game of the Week #1; 王天一 / 郑惟桐 the players pages.
-  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每周名局 #2：王天一 对 郑惟桐。',
-  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
-    '选自2016年全国象棋个人赛决赛。两年前，郑惟桐战胜王天一，夺得2014年的冠军。第16和第19回合是转折点：郑惟桐把马跳到棋盘边上，又直接跳回，按皮卡鱼的评估，胜率从44%降到17%。',
+  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 / 研习 follow Game of the Week #1; 女子组 the study's own event name.
+  'Game of the Week #2: Hu Jiayi vs Chen Xinglin.': '每周名局 #2：胡家艺 对 陈幸琳。',
+  "From round 3 of the women's section of the 2026 National Xiangqi Individual Championship. The game turned on move 41, when Chen Xinglin played the chariot from c4 to e4 and went from 89% to 15% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '选自2026年全国象棋个人赛女子组第3轮。第41回合是转折点：陈幸琳把车从c4走到e4，按皮卡鱼的评估，胜率从89%降到15%。研习标出了失误，并在每一步旁边给出引擎的变化。',
   // ── 2026-12-16 (flair; Friends and the rivalry page) ── 个性图标 / 生肖 / 好友 follow the account and Friends catalogs.
   'Pick a flair for your avatar.': '给头像选一个个性图标。',
   'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.':
@@ -708,9 +708,9 @@ const ZH_HANT: Record<string, string> = {
     'Fan Wang 如何把我們迷霧機器人的記憶體從 7 GB 降到 1 GB 以下。',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
-  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每週名局 #2：王天一 對 鄭惟桐。',
-  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
-    '選自2016年全國象棋個人賽決賽。兩年前，鄭惟桐戰勝王天一，奪得2014年的冠軍。第16和第19回合是轉折點：鄭惟桐把馬跳到棋盤邊上，又直接跳回，按皮卡魚的評估，勝率從44%降到17%。',
+  'Game of the Week #2: Hu Jiayi vs Chen Xinglin.': '每週名局 #2：胡家藝 對 陳幸琳。',
+  "From round 3 of the women's section of the 2026 National Xiangqi Individual Championship. The game turned on move 41, when Chen Xinglin played the chariot from c4 to e4 and went from 89% to 15% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '選自2026年全國象棋個人賽女子組第3輪。第41回合是轉折點：陳幸琳把車從c4走到e4，按皮卡魚的評估，勝率從89%降到15%。研習標出了失誤，並在每一步旁邊給出引擎的變化。',
   // ── 2026-12-16 (flair; Friends and the rivalry page) ── 個性圖示 / 生肖 / 好友 follow the account and Friends catalogs.
   'Pick a flair for your avatar.': '給頭像選一個個性圖示。',
   'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.':
