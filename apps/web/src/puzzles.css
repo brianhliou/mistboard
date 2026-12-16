@@ -2504,7 +2504,7 @@ a.puzzle-tag--link:hover {
   }
 
   .puzzles-shell .puzzle-phone-menu .puzzle-toggle input:checked + .puzzle-toggle-switch {
-    background: var(--site-accent, #237960);
+    background: var(--site-accent);
   }
 
   .puzzles-shell .puzzle-phone-menu .puzzle-toggle input:checked + .puzzle-toggle-switch::after {

@@ -1171,7 +1171,7 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--site-accent, #237960);
+    color: var(--site-accent);
     font-weight: 700;
     text-decoration: none;
   }

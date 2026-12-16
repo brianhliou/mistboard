@@ -1339,7 +1339,7 @@ a:is(
   --forum-heading: hsl(0, 0%, 30%);
   --forum-text: hsl(0, 0%, 33%);
   --forum-muted: hsl(0, 0%, 47%);
-  --forum-link: hsl(165, 58%, 32%);
+  --forum-link: var(--site-link);
   --forum-link-hover: hsl(165, 64%, 25%);
   --forum-create: hsl(165, 56%, 32%);
   --forum-create-hover: hsl(165, 60%, 25%);
@@ -1357,7 +1357,6 @@ a:is(
   --site-border-soft: var(--forum-border-soft);
   --site-focus: hsla(165, 56%, 40%, 0.26);
   --site-heading: var(--forum-heading);
-  --site-link: var(--forum-link);
   --site-muted: var(--forum-muted);
   --site-nav-bg: var(--forum-page-bg);
   --site-nav-border: transparent;
@@ -1396,7 +1395,6 @@ a:is(
   --forum-heading: #bebeb9;
   --forum-text: #b5b5b0;
   --forum-muted: #979793;
-  --forum-link: hsl(165, 48%, 55%);
   --forum-link-hover: hsl(165, 54%, 64%);
   --forum-create: hsl(165, 46%, 52%);
   --forum-create-hover: hsl(165, 50%, 60%);
@@ -1953,8 +1951,8 @@ a:is(
   height: 9px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: hsl(128, 52%, 45%);
-  box-shadow: 0 0 0 2px color-mix(in srgb, hsl(128, 52%, 45%) 30%, transparent);
+  background: var(--site-online);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--site-online) 30%, transparent);
 }
 
 .forum-post-meta {

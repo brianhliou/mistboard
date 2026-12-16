@@ -1383,7 +1383,7 @@ a.replay-game-id:focus-visible {
   justify-content: center;
   min-width: 52px;
   border-radius: 999px;
-  background: rgba(31, 111, 91, 0.1);
+  background: color-mix(in srgb, var(--site-brand-accent) 10%, transparent);
   color: var(--site-accent);
   font-size: 10px;
   font-weight: 800;

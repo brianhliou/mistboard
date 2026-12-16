@@ -380,7 +380,7 @@
 .review-underboard-tab--active {
   color: var(--site-text);
   background: transparent;
-  box-shadow: inset 0 -2px 0 var(--site-accent, #237960);
+  box-shadow: inset 0 -2px 0 var(--site-accent);
 }
 .review-underboard-panel__body {
   padding: 10px 2px;
@@ -1065,11 +1065,7 @@
   .review-rail-mainwrap + .review-controls > .move-nav-bar__button:hover:not(:disabled),
   .review-rail-mainwrap + .review-controls > .move-nav-bar__button:focus-visible {
     border-radius: 14px;
-    background: color-mix(
-      in srgb,
-      var(--site-accent, #237960) 22%,
-      var(--site-panel, var(--site-surface))
-    );
+    background: color-mix(in srgb, var(--site-accent) 22%, var(--site-panel, var(--site-surface)));
   }
   .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on,
   .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on:hover,
@@ -1078,7 +1074,7 @@
     + .review-controls
     > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
     border-radius: 0 0 14px 14px;
-    background: var(--site-accent, #237960);
+    background: var(--site-accent);
     color: var(--site-on-accent, #fff);
   }
 }
@@ -1557,8 +1553,8 @@
   cursor: pointer;
 }
 .review-var-picker__row.is-selected {
-  background: color-mix(in srgb, var(--site-accent, #237960) 16%, transparent);
-  outline: 1px solid var(--site-accent, #237960);
+  background: color-mix(in srgb, var(--site-accent) 16%, transparent);
+  outline: 1px solid var(--site-accent);
 }
 .review-var-picker__label {
   font-weight: 600;

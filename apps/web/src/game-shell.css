@@ -799,7 +799,7 @@ a.clock-name.player-name-link {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--site-accent);
-  background: rgba(31, 111, 91, 0.1);
+  background: color-mix(in srgb, var(--site-brand-accent) 10%, transparent);
   border-radius: 999px;
   padding: 2px 7px;
   font-weight: 700;

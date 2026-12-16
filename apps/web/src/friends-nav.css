@@ -17,7 +17,10 @@
   background: transparent;
 }
 
-/* Green count of friends online, where the bell keeps its red-accent badge. */
+/* Count of friends online. Every count badge in the nav and the play panel
+   (.notif-nav-badge, .pp-badge) is one fill: the brand accent, through the
+   dark-mode fill token so white text holds 4.5:1 on both themes. The online
+   dots stay --site-online; a count is a number to read, not a presence light. */
 .friends-nav-count {
   position: absolute;
   top: 2px;
@@ -26,8 +29,7 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  /* The forum's online green (forum.css), as on the row dots. */
-  background: hsl(128, 52%, 38%);
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
   font-size: 10px;
   font-weight: 700;
@@ -126,8 +128,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  /* The forum's online green (forum.css). */
-  background: hsl(128, 52%, 45%);
+  background: var(--site-online);
 }
 
 .friends-nav-action {
