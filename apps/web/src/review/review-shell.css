@@ -1259,32 +1259,37 @@
   background: transparent;
 }
 
-/* Desktop: the row hangs directly under the analyse table (lichess). Taller
-   buttons, larger marks with the two single-step arrows largest, a rounded
-   tab on hover, and a pressed toggle or open menu that joins the table above
-   with a flat top. */
+/* Desktop: the row hangs directly under the analyse table (lichess). Marks
+   with the two single-step arrows largest, a rounded tab on hover, and a
+   pressed toggle or open menu that joins the table above with a flat top.
+   The row is as tall as the player strip under the board (32px) and the card
+   below it sits the board column's 4px gap away, so the accuracy card and the
+   underboard start on one line. */
 @media (min-width: 800px) {
   .review-rail-mainwrap + .review-controls {
     margin-top: -12px;
   }
   .review-rail-mainwrap + .review-controls > .move-nav-bar__button {
-    height: 46px;
-    border-radius: 0 0 14px 14px;
+    height: 32px;
+    border-radius: 0 0 10px 10px;
+  }
+  .review-rail-mainwrap + .review-controls + .review-analysis-summary-slot {
+    margin-top: -8px;
   }
   .review-rail-mainwrap + .review-controls > .move-nav-bar__button svg {
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
   }
   .review-rail-mainwrap
     + .review-controls
     > .move-nav-bar__button:is([data-replay="prev"], [data-replay="next"])
     svg {
-    width: 30px;
-    height: 30px;
+    width: 24px;
+    height: 24px;
   }
   .review-rail-mainwrap + .review-controls > .move-nav-bar__button:hover:not(:disabled),
   .review-rail-mainwrap + .review-controls > .move-nav-bar__button:focus-visible {
-    border-radius: 14px;
+    border-radius: 10px;
     background: color-mix(
       in srgb,
       var(--site-accent, #237960) 22%,
@@ -1297,7 +1302,7 @@
   .review-rail-mainwrap
     + .review-controls
     > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
-    border-radius: 0 0 14px 14px;
+    border-radius: 0 0 10px 10px;
     background: var(--site-accent, #237960);
     color: var(--site-on-accent, #fff);
   }
