@@ -33,6 +33,11 @@ export function pointsOf(r: Record3): number {
   return r.wins + r.draws / 2;
 }
 
+/** The score as a whole percentage, a draw as a half: 59 for 6.5 of 11. */
+export function scorePercent(r: { games: number; wins: number; draws: number }): number {
+  return r.games === 0 ? 0 : Math.round(((r.wins + r.draws / 2) / r.games) * 100);
+}
+
 export function recordByColour<T extends StatBoard>(
   boards: readonly T[],
 ): { all: Record3; red: Record3; black: Record3 } {

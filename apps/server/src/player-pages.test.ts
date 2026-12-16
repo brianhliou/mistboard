@@ -430,7 +430,30 @@ test('the reference file is read from dist, and a missing one reads as empty', a
   assert.deepEqual(await readPlayerReference(dir), EMPTY_PLAYER_REFERENCE);
   const other = await mkdtemp(join(tmpdir(), 'mistboard-players-ref-'));
   await writeFile(join(other, 'players-reference.json'), JSON.stringify(REFERENCE), 'utf-8');
-  assert.deepEqual(await readPlayerReference(other), REFERENCE);
+  assert.deepEqual(await readPlayerReference(other), {
+    ...REFERENCE,
+    profiles: {},
+    photoCredits: {},
+  });
+  // The profile facts round-trip; an off-site profile link or a credit with no
+  // https source is dropped, since both go into the page as they are.
+  const facts = await mkdtemp(join(tmpdir(), 'mistboard-players-ref-'));
+  const profiles = {
+    a: { born: '1996', profileHref: '/blog/a', photoCredit: 'Sohu Sports' },
+    b: { profileHref: 'https://example.com/b' },
+  };
+  const photoCredits = {
+    c: { credit: '永乐象棋棋谱网', sourceUrl: 'https://www.xiangqiqipu.com/Player/View-1.html' },
+    d: { credit: 'x', sourceUrl: 'javascript:alert(1)' },
+  };
+  await writeFile(
+    join(facts, 'players-reference.json'),
+    JSON.stringify({ ...REFERENCE, profiles, photoCredits }),
+    'utf-8',
+  );
+  const read = await readPlayerReference(facts);
+  assert.deepEqual(read.profiles, { a: profiles.a, b: {} });
+  assert.deepEqual(read.photoCredits, { c: photoCredits.c });
   const broken = await mkdtemp(join(tmpdir(), 'mistboard-players-ref-'));
   await writeFile(join(broken, 'players-reference.json'), '{nope', 'utf-8');
   assert.deepEqual(await readPlayerReference(broken), EMPTY_PLAYER_REFERENCE);
@@ -569,4 +592,130 @@ test('player index: a stale read returns the last index while the refresh is pen
   assert.equal(loads, 3);
   assert.equal(await read(), second, 'a failed refresh does not wipe the index');
   assert.equal(loads, 4, 'and the next read retries it');
+});
+
+// The crawler body carries what the page shows a visitor (#1442): the record
+// by colour, the openings by colour, the authored profile facts and every game
+// up to the cap, so a crawler that runs little script reads the same page.
+const visibleText = (html: string): string =>
+  html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+
+function statBoard(
+  n: number,
+  colour: 'red' | 'black',
+  outcome: 'win' | 'draw' | 'loss',
+  opening: string | null,
+): XiangqiPlayerBoardRecord {
+  return {
+    ...BOARD,
+    boardId: `b-${n}`,
+    colour,
+    outcome,
+    result:
+      outcome === 'draw' ? '1/2-1/2' : (colour === 'red') === (outcome === 'win') ? '1-0' : '0-1',
+    opening,
+  };
+}
+
+const STAT_BOARDS = [
+  statBoard(1, 'red', 'win', 'C70 五七炮对屏风马进３卒'),
+  statBoard(2, 'red', 'draw', 'C70 五七炮对屏风马进３卒'),
+  statBoard(3, 'red', 'loss', 'A60 过宫炮局'),
+  statBoard(4, 'black', 'draw', 'E40 对兵局'),
+  statBoard(5, 'black', 'win', 'B99 中炮对鸳鸯炮'),
+  statBoard(6, 'black', 'loss', null),
+];
+
+const PROFILE_REFERENCE: PlayerReference = {
+  ...REFERENCE,
+  profiles: {
+    'meng-fanrui': { born: '1996', profileHref: '/blog/meng-fanrui', photoCredit: 'Sohu Sports' },
+  },
+  photoCredits: {
+    'yin-sheng': {
+      credit: '永乐象棋棋谱网',
+      sourceUrl: 'https://www.xiangqiqipu.com/Player/View-1.html',
+    },
+  },
+};
+
+test('a player body carries the record and openings by colour and the profile facts', () => {
+  const html = renderPlayerBody(MENG, STAT_BOARDS, PROFILE_REFERENCE);
+  const text = visibleText(html);
+  assert.match(
+    text,
+    /Record Games Won Drawn Lost Score Overall 6 2 2 2 50% As red 3 1 1 1 50% As black 3 1 1 1 50%/,
+  );
+  assert.match(text, /Openings As the source classifies each game, by ECCO code\./);
+  assert.match(
+    text,
+    /As red C70 Five-Seven Cannons vs Screen Horses with 3rd Pawn Advanced 2 · 75% A60 Cross-Palace Cannon Opening 1 · 0% As black/,
+  );
+  // An opening the glossary cannot name in full keeps the source's Chinese.
+  assert.match(text, /As black B99 中炮对鸳鸯炮 1 · 100% E40 Pawn vs Pawn Opening 1 · 50%/);
+  assert.match(text, /Credit: Sohu Sports/);
+  assert.match(text, /Born 1996/);
+  assert.match(html, /<a href="\/blog\/meng-fanrui">Read the profile<\/a>/);
+  assert.match(text, /Games \(6\)/);
+
+  const sourced = renderPlayerBody(YIN, [], PROFILE_REFERENCE);
+  assert.match(
+    sourced,
+    /Photo: <a href="https:\/\/www\.xiangqiqipu\.com\/Player\/View-1\.html">永乐象棋棋谱网<\/a>/,
+  );
+});
+
+test('a Chinese player body labels the record and openings in Chinese, with Chinese names', () => {
+  const text = visibleText(renderPlayerBody(MENG, STAT_BOARDS, PROFILE_REFERENCE, 0, 'zh-Hans'));
+  assert.match(text, /战绩 局数 胜 和 负 得分率 总计 6 2 2 2 50% 执红 3 1 1 1 50%/);
+  assert.match(text, /开局 按来源对每局的 ECCO 分类统计。/);
+  assert.match(text, /执红 C70 五七炮对屏风马进３卒 2 · 75% A60 过宫炮局 1 · 0%/);
+  assert.doesNotMatch(text, /Five-Seven Cannons/);
+  assert.match(text, /出生 1996/);
+  assert.match(text, /阅读人物介绍/);
+  assert.match(text, /对局（6）/);
+});
+
+test('a player body lists up to 300 games, then the latest 300', () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => statBoard(i + 1, i % 2 ? 'red' : 'black', 'draw', null));
+  const all = renderPlayerBody(MENG, many(250), PROFILE_REFERENCE);
+  assert.equal(all.match(/<tr><td>/g)?.length, 250);
+  assert.match(all, /Games \(250\)/);
+  const capped = renderPlayerBody(MENG, many(350), PROFILE_REFERENCE);
+  assert.equal(capped.match(/<tr><td>/g)?.length, 300);
+  assert.match(capped, /Latest 300 of 350 games/);
+});
+
+test('a listed player with no archive games says so, with the list they are on', () => {
+  const listed = player({
+    slug: 'liang-huiyuan',
+    name: '梁辉远',
+    nameEn: 'Liang Huiyuan',
+    federation: null,
+    federationEn: null,
+    games: 0,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    events: [],
+    firstPlayedOn: null,
+    lastPlayedOn: null,
+    cxaOnly: true,
+  });
+  const reference: PlayerReference = {
+    ...REFERENCE,
+    points: { 梁辉远: { points: 1500, rank: 40, group: 'women', of: 50, listDate: '2025-12-28' } },
+  };
+  const text = visibleText(renderPlayerBody(listed, [], reference));
+  assert.match(text, /CXA list Women's list/);
+  assert.match(
+    text,
+    /Games \(0\) No games in our archive yet The archive holds the national events we have broadcast since January 2026\. This page fills in when Liang Huiyuan plays one\./,
+  );
 });

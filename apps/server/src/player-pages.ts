@@ -1,4 +1,12 @@
 import { personNameForLocale } from '@mistboard/game';
+import { eccoEnglish } from '@mistboard/game/ecco-english';
+import {
+  type Opening,
+  openingsOf,
+  type Record3,
+  recordByColour,
+  scorePercent,
+} from '@mistboard/game/player-stats';
 
 // Server-side SEO for the player pages (#458): /players, /players/<slug>,
 // /players/teams and /players/teams/<key> are client routes
@@ -38,7 +46,10 @@ import { escapeHtml } from './study-page-body.js';
 export const PLAYER_OG_IMAGE_VERSION = 5;
 
 /** Games listed in a player's crawler body, newest first. */
-const BODY_GAME_CAP = 60;
+// Every game up to this many, then the latest this many: it covers every
+// player in the archive today (the most is 229, read 2026-12-16) while
+// holding a body to about 120 KB if one plays on for years (#1442).
+const BODY_GAME_CAP = 300;
 
 export type PlayerRoute =
   | { kind: 'index' }
@@ -227,10 +238,6 @@ export function teamPageTitle(team: Pick<PlayerTeam, 'name' | 'nameEn'>): string
 
 function recordLine(r: { wins: number; draws: number; losses: number }): string {
   return `${plural(r.wins, 'win')}, ${plural(r.draws, 'draw')}, ${plural(r.losses, 'loss', 'losses')}`;
-}
-
-function scorePercent(r: { games: number; wins: number; draws: number }): number {
-  return r.games === 0 ? 0 : Math.round(((r.wins + r.draws / 2) / r.games) * 100);
 }
 
 /** "CXA points 3,105, #1 of 50 men (2025-12-28 list)", when the player is on
@@ -427,6 +434,103 @@ function playerLink(player: XiangqiPlayerRecord): string {
   return `<a href="${escapeHtml(playerHref(player.slug))}">${nameHtml(player)}</a>`;
 }
 
+/** A catalog string with its {placeholders} filled, HTML-escaped. */
+function copy(
+  locale: BoardLocale,
+  key: Parameters<typeof boardCopy>[1],
+  params: Record<string, string | number> = {},
+): string {
+  return escapeHtml(
+    boardCopy(locale, key).replace(/\{(\w+)\}/g, (whole, name: string) =>
+      name in params ? String(params[name]) : whole,
+    ),
+  );
+}
+
+/** The player's name as the page writes it in a sentence: English on an
+ *  English page, the Chinese in the page's script on a Chinese one. */
+function sentenceName(player: Named, locale: BoardLocale): string {
+  return locale === 'en' ? english(player) : personNameForLocale(player, locale);
+}
+
+/** The photo's caption, as the page's portrait carries it. */
+function photoCaption(
+  player: XiangqiPlayerRecord,
+  reference: PlayerReference,
+  locale: BoardLocale,
+): string | null {
+  const sourced = reference.photoCredits?.[player.slug];
+  if (sourced) {
+    const link = `<a href="${escapeHtml(sourced.sourceUrl)}">${escapeHtml(sourced.credit)}</a>`;
+    return `<p>${copy(locale, 'broadcast.playerPhotoCredit').replace('{source}', link)}</p>`;
+  }
+  const credit = reference.profiles?.[player.slug]?.photoCredit;
+  return credit ? `<p>${copy(locale, 'broadcast.playerCredit', { source: credit })}</p>` : null;
+}
+
+/** The record overall and by colour, the page's Record table. */
+function recordTable(boards: readonly XiangqiPlayerBoardRecord[], locale: BoardLocale): string {
+  const byColour = recordByColour(boards);
+  const head = [
+    '',
+    copy(locale, 'broadcast.games'),
+    copy(locale, 'broadcast.playerWon'),
+    copy(locale, 'broadcast.playerDrawn'),
+    copy(locale, 'broadcast.playerLost'),
+    copy(locale, 'broadcast.playerScorePct'),
+  ]
+    .map((label) => `<th>${label}</th>`)
+    .join('');
+  const rows: [string, Record3][] = [
+    [copy(locale, 'broadcast.playerOverall'), byColour.all],
+    [copy(locale, 'broadcast.playerAsRed'), byColour.red],
+    [copy(locale, 'broadcast.playerAsBlack'), byColour.black],
+  ];
+  const body = rows
+    .map(
+      ([label, r]) =>
+        `<tr><th scope="row">${label}</th><td>${r.games}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td>${r.games > 0 ? `${scorePercent(r)}%` : ''}</td></tr>`,
+    )
+    .join('');
+  return `<h2>${copy(locale, 'broadcast.playerRecord')}</h2><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+/** An opening as the page names it: English on an English page when the
+ *  glossary names every term, else the source's Chinese. */
+function openingName(opening: Opening, locale: BoardLocale): string {
+  if (locale !== 'en') return opening.name;
+  const full = opening.code ? `${opening.code} ${opening.name}` : opening.name;
+  return eccoEnglish(full).en ?? opening.name;
+}
+
+/** Openings by colour, every row the page lists (it folds those past the
+ *  sixth behind a button). Null when no game names an opening. */
+function openingsBlock(
+  boards: readonly XiangqiPlayerBoardRecord[],
+  locale: BoardLocale,
+): string | null {
+  const columns = (['red', 'black'] as const).map((colour) => ({
+    colour,
+    rows: openingsOf(boards, colour),
+  }));
+  if (columns.every((c) => c.rows.length === 0)) return null;
+  const lists = columns.map(({ colour, rows }) => {
+    const items = rows
+      .map((row) => {
+        const name = escapeHtml(openingName(row, locale));
+        const code = row.code ? `${escapeHtml(row.code)} ` : '';
+        return `<li>${code}${name} <span>${row.record.games} · ${scorePercent(row.record)}%</span></li>`;
+      })
+      .join('');
+    const label = copy(
+      locale,
+      colour === 'red' ? 'broadcast.playerAsRed' : 'broadcast.playerAsBlack',
+    );
+    return `<h3>${label}</h3><ol>${items}</ol>`;
+  });
+  return `<h2>${copy(locale, 'broadcast.playerOpenings')}</h2><p>${copy(locale, 'broadcast.playerOpeningsNote')}</p>${lists.join('')}`;
+}
+
 const SECTION_LINKS =
   '<p><a href="/players">All players</a> · <a href="/players/teams">All teams</a> · <a href="/broadcast/xiangqi">Broadcasts</a></p>';
 
@@ -458,13 +562,23 @@ export function renderPlayerBody(
   locale: BoardLocale = 'en',
 ): string {
   const title = referenceTitle(reference, player);
+  const profile = reference.profiles?.[player.slug];
   const parts = [
     `<h1>${title ? `<abbr title="${escapeHtml(TITLE_WORDS[title])}">${title}</abbr> ` : ''}${nameHtml(player)}</h1>`,
   ];
+  const caption = photoCaption(player, reference, locale);
+  if (caption) parts.push(caption);
   if (puzzleCount > 0)
     parts.push(
       `<p><a href="/puzzles?player=${escapeHtml(encodeURIComponent(player.slug))}">Puzzles from this player</a></p>`,
     );
+  if (profile?.profileHref) {
+    const href =
+      locale === 'en' ? profile.profileHref : `/${locale.toLowerCase()}${profile.profileHref}`;
+    parts.push(
+      `<p><a href="${escapeHtml(href)}">${copy(locale, 'broadcast.playerReadProfile')}</a></p>`,
+    );
+  }
   const sanction = reference.sanctions[player.name];
   if (sanction) {
     parts.push(
@@ -479,6 +593,18 @@ export function renderPlayerBody(
   const rating = ratingLine(reference, player.name);
   if (points) parts.push(`<p>${escapeHtml(points)}.</p>`);
   if (rating) parts.push(`<p>${escapeHtml(rating)}.</p>`);
+  // The list a listed player with no archive games is on, as the page's facts
+  // name it (cxaGroupFor on the web: the points list's group, else men).
+  const group = reference.points[player.name]?.group ?? (rating ? 'men' : null);
+  if (player.cxaOnly && group) {
+    parts.push(
+      `<dl><dt>${copy(locale, 'broadcast.playerListLabel')}</dt><dd>${copy(locale, group === 'women' ? 'broadcast.playerListWomen' : 'broadcast.playerListMen')}</dd></dl>`,
+    );
+  }
+  if (profile?.born)
+    parts.push(
+      `<dl><dt>${copy(locale, 'broadcast.playerFactBorn')}</dt><dd>${escapeHtml(profile.born)}</dd></dl>`,
+    );
   parts.push(
     `<p>Archive: ${escapeHtml(plural(player.games, 'game'))}, ${escapeHtml(recordLine(player))}, score ${scorePercent(player)}%${
       player.firstPlayedOn && player.lastPlayedOn
@@ -486,21 +612,32 @@ export function renderPlayerBody(
         : ''
     }.</p>`,
   );
+  if (boards.length > 0) {
+    parts.push(recordTable(boards, locale));
+    const openings = openingsBlock(boards, locale);
+    if (openings) parts.push(openings);
+  }
   if (player.events.length > 0) {
     const events = player.events.map((event) => {
       const href = `/broadcast/xiangqi/${encodeURIComponent(event.tourSlug)}`;
       return `<li><a href="${escapeHtml(href)}">${escapeHtml(english({ name: event.tourName, nameEn: event.tourNameEn }))}</a> · ${escapeHtml(plural(event.games, 'game'))}, ${event.wins}-${event.draws}-${event.losses}</li>`;
     });
-    parts.push(`<h2>Events</h2><ul>${events.join('')}</ul>`);
+    parts.push(`<h2>${copy(locale, 'broadcast.playerEvents')}</h2><ul>${events.join('')}</ul>`);
   }
   if (boards.length > 0) {
     const shown = boards.slice(0, BODY_GAME_CAP);
     const heading =
       shown.length < boards.length
-        ? `Latest ${shown.length} of ${plural(boards.length, 'game')}`
-        : `Games (${boards.length})`;
+        ? escapeHtml(`Latest ${shown.length} of ${plural(boards.length, 'game')}`)
+        : copy(locale, 'broadcast.playerGamesHeading', { n: boards.length });
     parts.push(
-      `<h2>${escapeHtml(heading)}</h2><table><thead><tr><th>${boardCopy(locale, 'study.gameDate')}</th><th>${boardCopy(locale, 'play.opponentLabel')}</th><th>${boardCopy(locale, 'study.gameResult')}</th><th>${boardCopy(locale, 'study.gameEvent')}</th></tr></thead><tbody>${shown.map((b) => gameLine(b, player)).join('')}</tbody></table>`,
+      `<h2>${heading}</h2><table><thead><tr><th>${boardCopy(locale, 'study.gameDate')}</th><th>${boardCopy(locale, 'play.opponentLabel')}</th><th>${boardCopy(locale, 'study.gameResult')}</th><th>${boardCopy(locale, 'study.gameEvent')}</th></tr></thead><tbody>${shown.map((b) => gameLine(b, player)).join('')}</tbody></table>`,
+    );
+  }
+  if (boards.length === 0) {
+    // The page's empty state for a player the archive has not seen play.
+    parts.push(
+      `<h2>${copy(locale, 'broadcast.playerGamesHeading', { n: 0 })}</h2><p>${copy(locale, 'broadcast.playerNoGames')}</p><p>${copy(locale, 'broadcast.playerNoGamesBody', { name: sentenceName(player, locale) })}</p>`,
     );
   }
   parts.push(SECTION_LINKS);

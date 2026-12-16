@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import {
   filterBoards,
   filterFromSearch,
@@ -29,65 +30,74 @@ const boards: StatBoard[] = [
 describe('player stats', () => {
   it('counts the record overall and by colour', () => {
     const r = recordByColour(boards);
-    expect(r.all).toEqual({ games: 6, wins: 2, draws: 2, losses: 2 });
-    expect(r.red).toEqual({ games: 3, wins: 1, draws: 1, losses: 1 });
-    expect(r.black).toEqual({ games: 3, wins: 1, draws: 1, losses: 1 });
-    expect(pointsOf(r.all)).toBe(3);
+    assert.deepEqual(r.all, { games: 6, wins: 2, draws: 2, losses: 2 });
+    assert.deepEqual(r.red, { games: 3, wins: 1, draws: 1, losses: 1 });
+    assert.deepEqual(r.black, { games: 3, wins: 1, draws: 1, losses: 1 });
+    assert.equal(pointsOf(r.all), 3);
   });
 
   it('lists opponents by games, keyed by slug, else by name', () => {
     const rows = opponentsOf(boards);
-    expect(rows.map((o) => [o.key, o.record.games, pointsOf(o.record)])).toEqual([
-      ['cao-yanlei', 3, 1.5],
-      ['meng-chen', 2, 0.5],
-      ['某人', 1, 1],
-    ]);
+    assert.deepEqual(
+      rows.map((o) => [o.key, o.record.games, pointsOf(o.record)]),
+      [
+        ['cao-yanlei', 3, 1.5],
+        ['meng-chen', 2, 0.5],
+        ['某人', 1, 1],
+      ],
+    );
   });
 
   it('reads the ECCO code off the opening', () => {
-    expect(parseOpening('C70 五七炮对屏风马进３卒')).toEqual({
+    assert.deepEqual(parseOpening('C70 五七炮对屏风马进３卒'), {
       code: 'C70',
       name: '五七炮对屏风马进３卒',
     });
-    expect(parseOpening('E45 对兵互进右马局 红边炮')).toEqual({
+    assert.deepEqual(parseOpening('E45 对兵互进右马局 红边炮'), {
       code: 'E45',
       name: '对兵互进右马局 红边炮',
     });
-    expect(parseOpening('中炮对屏风马')).toEqual({ code: null, name: '中炮对屏风马' });
-    expect(parseOpening('  ')).toBe(null);
-    expect(parseOpening(undefined)).toBe(null);
+    assert.deepEqual(parseOpening('中炮对屏风马'), { code: null, name: '中炮对屏风马' });
+    assert.equal(parseOpening('  '), null);
+    assert.equal(parseOpening(undefined), null);
   });
 
   it('groups openings by colour, most played first, leaving out unnamed games', () => {
-    expect(openingsOf(boards, 'red').map((o) => [o.key, o.record.games, o.record.wins])).toEqual([
-      ['C70', 2, 1],
-      ['A60', 1, 0],
-    ]);
-    expect(openingsOf(boards, 'black').map((o) => [o.key, o.record.games])).toEqual([['E40', 1]]);
+    assert.deepEqual(
+      openingsOf(boards, 'red').map((o) => [o.key, o.record.games, o.record.wins]),
+      [
+        ['C70', 2, 1],
+        ['A60', 1, 0],
+      ],
+    );
+    assert.deepEqual(
+      openingsOf(boards, 'black').map((o) => [o.key, o.record.games]),
+      [['E40', 1]],
+    );
   });
 
   it('filters the games by colour, opponent and opening together', () => {
-    expect(filterBoards(boards, { opponent: 'cao-yanlei' })).toHaveLength(3);
-    expect(filterBoards(boards, { opponent: 'cao-yanlei', colour: 'red' })).toHaveLength(2);
-    expect(filterBoards(boards, { opening: 'C70' })).toHaveLength(2);
-    expect(recordOf(filterBoards(boards, { opponent: '某人' }))).toEqual({
+    assert.equal(filterBoards(boards, { opponent: 'cao-yanlei' }).length, 3);
+    assert.equal(filterBoards(boards, { opponent: 'cao-yanlei', colour: 'red' }).length, 2);
+    assert.equal(filterBoards(boards, { opening: 'C70' }).length, 2);
+    assert.deepEqual(recordOf(filterBoards(boards, { opponent: '某人' })), {
       games: 1,
       wins: 1,
       draws: 0,
       losses: 0,
     });
-    expect(filterBoards(boards, {})).toHaveLength(6);
+    assert.equal(filterBoards(boards, {}).length, 6);
   });
 
   it('round-trips the filter through the URL, dropping values the games lack', () => {
     const search = searchFromFilter({ colour: 'red', opponent: 'cao-yanlei', opening: 'C70' });
-    expect(search).toBe('?colour=red&vs=cao-yanlei&opening=C70');
-    expect(filterFromSearch(search, boards)).toEqual({
+    assert.equal(search, '?colour=red&vs=cao-yanlei&opening=C70');
+    assert.deepEqual(filterFromSearch(search, boards), {
       colour: 'red',
       opponent: 'cao-yanlei',
       opening: 'C70',
     });
-    expect(filterFromSearch('?colour=blue&vs=nobody&opening=B99', boards)).toEqual({});
-    expect(searchFromFilter({})).toBe('');
+    assert.deepEqual(filterFromSearch('?colour=blue&vs=nobody&opening=B99', boards), {});
+    assert.equal(searchFromFilter({}), '');
   });
 });
