@@ -1,0 +1,52 @@
+/* Banqi review, study and analysis: the right column grows with its moves
+ * (#1446).
+ *
+ * Every other review pins the analyse table to the board's height
+ * (review-shell.css, the shared .review-shell__right .review-rail-main rule),
+ * which reads well beside a square or tall board. Banqi's 8x4 board is about
+ * 300px tall, so that pin left a move list with comments scrolling in a box a
+ * third of the screen high, with empty page below it. Here the table starts at
+ * the board's height and grows with its content down to the viewport (less the
+ * rail's offset from the top and the playback row under the table), then
+ * scrolls inside. The board column and its gauge stick under the site nav, so
+ * the board stays in view if the page scrolls past it. The underboard panel and
+ * its 160px cap are untouched. Phones keep their own layout (below 800px).
+ */
+@media (min-width: 800px) {
+  /* On the cluster, where --uni-board-width is defined. */
+  .banqi-review .review-shell__cluster {
+    /* Nav (49px) plus the shell's top padding puts the rail about 91px down;
+       the playback row under the table takes about 34px, and the rest is
+       breathing room at the bottom of the screen. */
+    --banqi-rail-reserve: 150px;
+    --banqi-board-height: calc(var(--uni-board-width) / var(--uni-board-aspect, 1));
+  }
+
+  .banqi-review .review-shell__right .review-rail-main {
+    height: auto;
+    min-height: var(--banqi-board-height);
+    max-height: max(var(--banqi-board-height), calc(100dvh - var(--banqi-rail-reserve)));
+  }
+
+  /* The shared rule gives the list a zero basis so it fills a fixed table;
+     here the table takes the list's height, so the list sizes from content. */
+  .banqi-review .review-shell__right .review-rail-main > .review-move-list,
+  .banqi-review .review-shell__right .review-rail-main > .review-moves-card {
+    flex: 1 1 auto;
+  }
+
+  /* The finished-game review also pins the whole rail to the board height
+     (review-shell.css); let it take the taller table. */
+  .banqi-review.review-shell--game .review-shell__right,
+  .banqi-review.review-shell--analysis .review-shell__right {
+    height: auto;
+  }
+
+  .banqi-review .review-shell__cluster > .review-shell__center,
+  .banqi-review .review-shell__cluster > .review-shell__gauge {
+    position: sticky;
+    /* Under the sticky site nav (48px plus its 1px hairline). */
+    top: calc(49px + 12px);
+    align-self: start;
+  }
+}

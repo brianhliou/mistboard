@@ -18,6 +18,7 @@ import {
   animateBanqiBoardMove,
   animateBanqiReveal,
   type BanqiBoardArrow,
+  type BanqiBoardMarker,
   banqiArrowSvg,
   installBanqiBoardStyles,
   renderBanqiBoardSvg,
@@ -27,7 +28,8 @@ import { banqiLuckDetail, banqiLuckPieceSvg } from './review/flip-luck.js';
 import { type MoveNumbering, moveNumberingFromPly } from './review/game-tree.js';
 import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { formatFlipVariantBestMove } from './review/move-advice-text.js';
-import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
+import { type ChapterShape, GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
+import './variant-tenant/board-annotations.css';
 
 export type BanqiReplayBoardSpec = {
   /** The chapter's dealt FEN (six fields); the deal is what makes the moves replayable. */
@@ -43,10 +45,40 @@ export type BanqiReplayBoardSpec = {
    *  comment, listed under the move the way the jieqi board lists them. */
   glyphs?: Readonly<Record<number, string>>;
   notes?: Readonly<Record<number, string>>;
+  /** Shapes drawn on the position after `ply` mainline moves (0 = the root). */
+  shapes?: Readonly<Record<number, readonly ChapterShape[]>>;
   decisions?: DecisionOverlay | null;
 };
 
+/** A study shape as the review board draws it (banqi-review.ts shapeToArrow /
+ *  shapeToMarker): the same classes, so the brush colours match (#1446). */
+export function banqiShapeOverlay(shapes: readonly ChapterShape[]): {
+  arrows: BanqiBoardArrow[];
+  markers: BanqiBoardMarker[];
+} {
+  const arrows: BanqiBoardArrow[] = [];
+  const markers: BanqiBoardMarker[] = [];
+  for (const s of shapes) {
+    if (!TOKEN_SQUARE.test(s.orig)) continue;
+    if (s.dest && s.dest !== s.orig && TOKEN_SQUARE.test(s.dest)) {
+      arrows.push({
+        from: s.orig as BanqiSquare,
+        to: s.dest as BanqiSquare,
+        className: `xq-arrow--draw xq-shape--${s.brush}`,
+      });
+    } else {
+      markers.push({
+        square: s.orig as BanqiSquare,
+        kind: 'circle',
+        className: `xq-shape--${s.brush}`,
+      });
+    }
+  }
+  return { arrows, markers };
+}
+
 const TOKEN = /^([a-h][1-4])([a-h][1-4])$/;
+const TOKEN_SQUARE = /^[a-h][1-4]$/;
 
 function tokenToMove(token: string): BanqiMove | null {
   const m = TOKEN.exec(token);
@@ -157,13 +189,26 @@ export function mountBanqiReplayBoard(
     inLine ? lines.get(inLine.atPly)!.states[inLine.cursor]! : states[index]!;
   const paint = (): void => {
     const luck = inLine ? null : luckDetail(index);
+    // The chapter's own shapes on a mainline position, as the study page's board
+    // draws them; a sideline carries none.
+    const drawn = banqiShapeOverlay(inLine ? [] : (spec.shapes?.[index] ?? []));
     frame.innerHTML = renderBanqiBoardSvg(
       getBanqiPlayerView(shownState(), perspective),
       perspective,
       {
-        markers: luck
-          ? [{ square: luck.square as BanqiSquare, kind: 'luck', luck: { luck: luck.luck } }]
-          : [],
+        arrows: drawn.arrows,
+        markers: [
+          ...drawn.markers,
+          ...(luck
+            ? [
+                {
+                  square: luck.square as BanqiSquare,
+                  kind: 'luck' as const,
+                  luck: { luck: luck.luck },
+                },
+              ]
+            : []),
+        ],
       },
     );
   };
