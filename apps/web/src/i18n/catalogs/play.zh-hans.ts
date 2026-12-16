@@ -1016,6 +1016,8 @@ export const ZH_HANS_PLAY = {
   'lobby.panelRatedCustom': '按用时长短计为{speed}等级分。',
   'lobby.panelRatedSignIn': '登录后可下等级分对局。',
   'lobby.panelOpenGames': '公开对局',
+  'lobby.panelOpenCasualGames': '公开休闲对局',
+  'lobby.panelOpenRatedGames': '公开计分对局',
   'lobby.panelStartOne': '发起对局',
   'lobby.panelVersus': '{variant} 对 {opponent}',
   'lobby.panelAnonymous': '匿名',

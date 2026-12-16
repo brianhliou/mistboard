@@ -1111,6 +1111,8 @@ export const EN_PLAY = {
   'lobby.panelRatedCustom': 'Rated as {speed}, by the length of the clock.',
   'lobby.panelRatedSignIn': 'Sign in to play rated games.',
   'lobby.panelOpenGames': 'Open games',
+  'lobby.panelOpenCasualGames': 'Open casual games',
+  'lobby.panelOpenRatedGames': 'Open rated games',
   'lobby.panelStartOne': 'Start one',
   'lobby.panelVersus': '{variant} vs {opponent}',
   'lobby.panelAnonymous': 'Anonymous',

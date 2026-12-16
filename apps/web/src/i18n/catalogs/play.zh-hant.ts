@@ -1016,6 +1016,8 @@ export const ZH_HANT_PLAY = {
   'lobby.panelRatedCustom': '按用時長短計為{speed}等級分。',
   'lobby.panelRatedSignIn': '登入後可下等級分對局。',
   'lobby.panelOpenGames': '公開對局',
+  'lobby.panelOpenCasualGames': '公開休閒對局',
+  'lobby.panelOpenRatedGames': '公開計分對局',
   'lobby.panelStartOne': '發起對局',
   'lobby.panelVersus': '{variant} 對 {opponent}',
   'lobby.panelAnonymous': '匿名',
