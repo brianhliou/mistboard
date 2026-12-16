@@ -80,6 +80,7 @@ export const jungleEveAdapter: VariantEveAdapter<
       return katagoJungleLiveEngineMove(fen, state.status.turn, {
         visits: katago.visits,
         movetimeCapMs: opts.movetimeMs,
+        state,
       });
     }
     return jungleLiveEngineMove(engineId, fen, {

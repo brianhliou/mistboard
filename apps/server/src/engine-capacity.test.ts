@@ -200,8 +200,9 @@ process.stdin.on('data', (data) => {
     buffer = buffer.slice(nl + 1);
     if (!line) continue;
     if (line.startsWith('setfen')) stage = 0;
-    if (line.startsWith('genmove')) stage += 1;
-    const text = !line.startsWith('genmove') ? '' : stage === 1 ? 'G1' : 'G2';
+    const search = line.startsWith('genmove') || line.startsWith('kata-genmove_analyze');
+    if (search) stage += 1;
+    const text = !search ? '' : stage === 1 ? 'G1' : 'G2';
     process.stdout.write('= ' + text + '\\n\\n');
   }
 });
@@ -371,7 +372,9 @@ test('KataGo runs one shared process for a burst of moves, inside the total guar
   await session.ready();
   const fen = 't5l/1c3d1/e1w1p1r/7/7/7/R1P1W1E/1D3C1/L5T r 0 1';
   const before = gtpStarts();
-  const moves = Promise.all(Array.from({ length: 3 }, () => katagoJungleMove(fen, 'red')));
+  const moves = Promise.all(
+    Array.from({ length: 3 }, () => katagoJungleMove(fen, 'red', { state: null })),
+  );
   try {
     await delay(250);
     assert.equal(gtpStarts(), before, 'KataGo waits for the UCI session to free the slot');
@@ -395,7 +398,7 @@ test('an idle KataGo process gives its slot to an engine that needs it', async (
   setEnv(t, 'MISTBOARD_ENGINE_MAX_PROCESSES', '1');
   useFakeKatago(t);
   const fen = 't5l/1c3d1/e1w1p1r/7/7/7/R1P1W1E/1D3C1/L5T r 0 1';
-  assert.equal((await katagoJungleMove(fen, 'red')).best, 'a1a2');
+  assert.equal((await katagoJungleMove(fen, 'red', { state: null })).best, 'a1a2');
   await delay(20);
   assert.equal(katagoJungleSession().stats().running, true, 'loaded and idle');
   // The only slot is KataGo's; a UCI engine asking for it evicts the idle process.
@@ -407,7 +410,7 @@ test('an idle KataGo process gives its slot to an engine that needs it', async (
   }
   assert.equal(katagoJungleSession().stats().running, false);
   // And KataGo comes back on its next move.
-  const again = await katagoJungleMove(fen, 'red');
+  const again = await katagoJungleMove(fen, 'red', { state: null });
   assert.equal(again.process, 'cold');
   assert.equal(katagoJungleSession().stats().spawns, 2);
 });
