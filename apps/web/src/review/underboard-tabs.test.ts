@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { actionRow, downloadRow, shareRow, underboardPanel } from './underboard-tabs.js';
+import { actionRow, downloadRow, embedRow, shareRow, underboardPanel } from './underboard-tabs.js';
 
 // The Share row hands out the review link with the share campaign tags (#1223).
 const reviewTagged = (url: string): string =>
@@ -170,6 +170,67 @@ describe('underboard native URL sharing', () => {
       expect(share).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('underboard Share & export controls', () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    writeText.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { languages: ['en'], clipboard: { writeText } });
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('joins each field and its copy button into one control', () => {
+    const field = document.createElement('input');
+    const row = shareRow('FEN', field);
+    const control = row.querySelector('.review-share__control');
+    expect(control?.firstElementChild).toBe(field);
+    expect(control?.lastElementChild?.classList).toContain('review-share__copy');
+  });
+
+  it('copies the embed code from one action, with the code behind Show code', async () => {
+    const code = document.createElement('textarea');
+    code.value = '<iframe src="https://mistboard.com/embed/game/r1"></iframe>';
+    const row = embedRow(code);
+    const [action, reveal] = [...row.querySelectorAll<HTMLButtonElement>('button')];
+    const box = row.querySelector<HTMLElement>('.review-share__embed-code')!;
+    expect(action?.textContent).toBe('Embed in your website');
+    expect(box.hidden).toBe(true);
+    expect(box.contains(code)).toBe(true);
+
+    action!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(code.value);
+    expect(action?.textContent).toBe('Copied');
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(action?.textContent).toBe('Embed in your website');
+
+    expect(reveal?.textContent).toBe('Show code');
+    reveal!.click();
+    expect(box.hidden).toBe(false);
+    expect(reveal?.textContent).toBe('Hide code');
+    expect(reveal?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows the embed code selected when the clipboard refuses', async () => {
+    writeText.mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    const code = document.createElement('textarea');
+    code.value = '<iframe></iframe>';
+    const row = embedRow(code);
+    document.body.append(row);
+    row.querySelector<HTMLButtonElement>('button')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(row.querySelector<HTMLElement>('.review-share__embed-code')?.hidden).toBe(false);
+    expect(document.activeElement).toBe(code);
+  });
 });
 
 describe('underboard Share & export downloads', () => {

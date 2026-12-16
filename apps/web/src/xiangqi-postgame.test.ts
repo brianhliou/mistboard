@@ -148,9 +148,10 @@ describe('Xiangqi postgame page', () => {
     root.remove();
   });
 
-  // #619: the board editor and the analysis board hand-offs left the game
-  // review menu; /analysis keeps both.
-  it('offers no Board editor or Analyse from here in the review menu', async () => {
+  // #619 took the board editor and the analysis board hand-offs out of the game
+  // review menu; the 2026-12-16 review polish put them back, with practice
+  // against the computer, each from the position on the board.
+  it('hands the shown position to the analysis board, the editor and practice', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -172,10 +173,37 @@ describe('Xiangqi postgame page', () => {
     expect(labels).toEqual([
       'Flip board',
       'Add to study',
+      'Analyse from here',
+      'Board editor',
+      'Practice with the computer',
       'Hide best move arrows',
       'Game info',
       'Chat',
     ]);
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const item = (label: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
+        (el) => el.textContent?.trim() === label,
+      )!;
+    item('Analyse from here').click();
+    item('Board editor').click();
+    item('Practice with the computer').click();
+    const [analyse, editor, practice] = assign.mock.calls.map(([href]) => String(href));
+    expect(analyse).toMatch(/^\/analysis\/xiangqi\?fen=/);
+    expect(editor).toMatch(/^\/editor\/xiangqi\?fen=/);
+    expect(practice).toMatch(/^\/practice\/position\?fen=.*&goal=win&side=(red|black)$/);
+    assign.mockRestore();
+    // A resigned game's last position can still be played on, so practice stays
+    // there (it hides only on a mate: tree-review-practice-row.test.ts).
+    const menuButton = root.querySelector<HTMLButtonElement>('[data-move-nav-menu]')!;
+    const practiceRow = () => item('Practice with the computer');
+    menuButton.click();
+    expect(practiceRow().hidden).toBe(false);
+    menuButton.click();
+    root.querySelector<HTMLButtonElement>('[data-replay="latest"]')!.click();
+    menuButton.click();
+    expect(practiceRow().hidden).toBe(false);
+    menuButton.click();
     // The opening book is the bar's own toggle column, not a menu row (#1288).
     const book = root.querySelector<HTMLButtonElement>('.review-controls > [data-review-explorer]');
     expect(book?.getAttribute('aria-label')).toBe('Opening explorer');

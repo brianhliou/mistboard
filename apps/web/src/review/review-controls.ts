@@ -43,6 +43,10 @@ export type ReviewControlsOptions = {
    *  With any setting in them, a gear in the ☰ header opens the dialog; with
    *  none, there is no gear. */
   settings?: ReviewSettingsSection[];
+  /** A block under the ☰ rows (the Replay mode buttons, review-autoplay.ts). */
+  menuContent?: HTMLElement;
+  /** Fires when the ☰ menu opens or closes, by any route. */
+  onMenuToggle?(open: boolean): void;
 };
 
 export type ReviewControls = {
@@ -56,6 +60,7 @@ export type ReviewControls = {
    *  a popup with null (createReviewScaffold docks it in the move-list column
    *  on wide screens, #1290). */
   dockMenu(host: HTMLElement | null): void;
+  closeMenu(): void;
 };
 
 export function createReviewControls(opts: ReviewControlsOptions): ReviewControls {
@@ -106,6 +111,8 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     menuTitle: t('review.analysisBoard'),
     ...(gear ? { menuHeaderAction: gear } : {}),
     menuItems: barMenuItems,
+    ...(opts.menuContent ? { menuContent: opts.menuContent } : {}),
+    ...(opts.onMenuToggle ? { onMenuToggle: opts.onMenuToggle } : {}),
     onFirst: opts.onFirst,
     onPrev: opts.onPrevious,
     onNext: opts.onNext,
@@ -145,7 +152,13 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     bar.menu?.classList.toggle('review-rail-overlay', host !== null);
     bar.dockMenu(host);
   };
-  return { el: bar.el, setBounds: bar.setBounds, menuItems, dockMenu };
+  return {
+    el: bar.el,
+    setBounds: bar.setBounds,
+    menuItems,
+    dockMenu,
+    closeMenu: () => bar.closeMenu(),
+  };
 }
 
 /** Icon set for the menu items, so callers don't hand-write SVG. One entry per

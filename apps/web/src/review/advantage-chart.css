@@ -83,9 +83,15 @@
   margin-left: 4px;
   writing-mode: vertical-rl;
   font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--site-muted);
+  /* Plain text, as lichess sets it: no chip. A halo in the panel colour keeps
+     the word legible where it crosses a fill or the cursor line. The move-times
+     chart sets its phase labels the same way (review-shell.css). */
+  text-shadow:
+    0 0 2px var(--site-panel, var(--site-bg)),
+    0 0 2px var(--site-panel, var(--site-bg));
   pointer-events: none;
   user-select: none;
 }

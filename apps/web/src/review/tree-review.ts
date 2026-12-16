@@ -136,6 +136,14 @@ import {
 } from './move-tree.js';
 import { createRetro, type RetroController, type RetroHost, type RetroSide } from './retro.js';
 import { createRetroPanel, type RetroPanel } from './retro-panel.js';
+import {
+  createReplayModeSection,
+  createReviewAutoplay,
+  REPLAY_SPEEDS,
+  type ReplaySpeed,
+  type ReviewAutoplay,
+  replayDelayMs,
+} from './review-autoplay.js';
 import { createReviewControls, REVIEW_MENU_ICONS, type ReviewMenuItem } from './review-controls.js';
 import { createReviewForkPicker } from './review-fork-picker.js';
 import {
@@ -572,6 +580,13 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   /** The viewer's played seat in analysis slots (red = first seat, black = second).
    *  Null/omitted hides retro on game reviews; analysis always uses the bottom side. */
   retroSide?: RetroSide | null;
+  /** A game review whose whole game every reader already sees (open information)
+   *  may offer "Learn from your mistakes" to anyone, for either side: the button
+   *  names the side, `retroSide` (the viewer's own seat) is the default and Red
+   *  otherwise, and the done card offers the other side. Hidden-information
+   *  reviews leave it unset, so a reader never practises a side whose moves the
+   *  review would not show them. */
+  retroBothSides?: boolean;
   /** Keep a study's existing shell and left rail while replacing its review. */
   reuseShell?: HTMLElement;
   /** Synchronize an external chapter chart with the board cursor. */
@@ -842,6 +857,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
    *  dealt variant's free board passes its own deal (the dealt FEN, #1308),
    *  which no real game's review ever does. */
   boardEditorHref?: (truth: Truth) => string;
+  /** Menu action "Practice with the computer": play the CURRENT position out
+   *  against the engine (/practice/position). Returns the href for the node's
+   *  truth. Only variants the practice page plays set it. */
+  /** Null where there is nothing to practise (the game's final position): the
+   *  row hides itself each time the menu opens on such a node. */
+  practiceFromHere?: (truth: Truth) => string | null;
   /** Menu action "New deal": re-deal a hidden-deal analysis board (a fresh random
    *  deal). Only the dealt variants' analysis surfaces set it. */
   newDeal?: () => void;
@@ -917,6 +938,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
 
   const defaultPath: TreePath = config.initialPosition === 'start' ? [] : tree.last();
   let currentPath: TreePath = defaultPath;
+  // Replay mode (review-autoplay.ts), built with the ☰ menu; declared here
+  // because every cursor move reports to it (afterNavigate).
+  let replayAutoplay: ReviewAutoplay | null = null;
   if (config.urlPly) {
     const ply = plyFromUrl();
     if (ply !== null) currentPath = tree.mainlinePath().slice(0, Math.min(ply, mainlineLen));
@@ -2041,6 +2065,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     };
     menuItems.push(editorItem);
   }
+  const practiceFromHere = config.practiceFromHere;
+  if (practiceFromHere) {
+    menuItems.push({
+      label: t('review.practiceFromHere'),
+      icon: REVIEW_MENU_ICONS.engine,
+      dataset: { reviewPractice: '' },
+      onClick: () => {
+        const href = practiceFromHere(currentNode().truth);
+        if (href) window.location.assign(href);
+      },
+    });
+  }
   const newDeal = config.newDeal;
   if (newDeal) {
     menuItems.push({
@@ -2209,8 +2245,64 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ],
     },
   ];
+  // Replay mode (lichess autoplay): Fast and Slow always, Real time on a game
+  // with a real clock (timed and not correspondence: reviewMoveClocks returns
+  // no series otherwise), By eval loss once the whole-game analysis exists.
+  // Lichess shows the block only past four plies.
+  const realtimeOffered = Boolean(config.moveTimes?.length && config.moveClocks);
+  const replaySpeeds = (): ReplaySpeed[] =>
+    mainlineNodes().length <= 4
+      ? []
+      : REPLAY_SPEEDS.filter((speed) =>
+          speed === 'realtime'
+            ? realtimeOffered
+            : speed === 'eval-loss'
+              ? gameAnalysis !== null
+              : true,
+        );
+  let closeReviewMenu = (): void => {};
+  const autoplay = createReviewAutoplay({
+    signal: mountAbort.signal,
+    step: () => {
+      if (retro?.preventGoingToNextMove()) return false;
+      const next = tree.stepForward(currentPath);
+      if (pathKey(next) === pathKey(currentPath)) return false;
+      go(next);
+      return true;
+    },
+    restart: () => go(ROOT_PATH),
+    delayFor: (speed) => {
+      const node = currentNode();
+      const mainline = mainlineNodes();
+      return replayDelayMs(speed, {
+        onMainline: mainline[node.ply] === node,
+        ply: node.ply,
+        mainlinePlies: mainline.length - 1,
+        ...(config.moveTimes ? { moveTimes: config.moveTimes } : {}),
+        evalAt: (ply) => gameAnalysis?.evals.find((entry) => entry.ply === ply),
+      });
+    },
+    onChange: () => replayMode.sync(),
+  });
+  replayAutoplay = autoplay;
+  const replayMode = createReplayModeSection({
+    autoplay,
+    speeds: replaySpeeds,
+    onPick: () => closeReviewMenu(),
+  });
   const controls = createReviewControls({
     signal: mountAbort.signal,
+    menuContent: replayMode.el,
+    onMenuToggle: (open) => {
+      if (!open) return;
+      replayMode.sync();
+      if (practiceFromHere) {
+        const hide = practiceFromHere(currentNode().truth) === null;
+        for (const row of document.querySelectorAll<HTMLElement>('[data-review-practice]')) {
+          row.hidden = hide;
+        }
+      }
+    },
     // The book tool appears only when a corpus is behind it (see review-controls).
     ...(config.explorer
       ? {
@@ -2228,6 +2320,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     menuItems,
     settings,
   });
+  closeReviewMenu = controls.closeMenu;
   // A chat line from someone else, with the Chat sheet closed, marks ☰ and
   // the Chat row until the sheet opens (review-info-sheet.ts).
   const chatUnread =
@@ -2391,7 +2484,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       seatColors: config.seatColors,
       phases: gamePhases,
       onJudgment: { hover: markJudgment, jump: jumpToJudgment },
-      ...(retroSupported ? { onLearn: toggleRetro, learnActive: retro !== null } : {}),
+      ...(retroSupported
+        ? {
+            onLearn: toggleRetro,
+            learnActive: retro !== null,
+            ...(retroAnySide ? { learnLabel: retroSideLabel(retro?.side ?? retroNextSide) } : {}),
+          }
+        : {}),
     });
     analysisSummaryEl.replaceChildren(
       ...[summary, summaryView.trailing].filter((el): el is HTMLElement => !!el),
@@ -2427,12 +2526,21 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // engine to grade a free try. Only a game's player retries their own seat;
   // an analysis line belongs to its reader, and a study does not offer retro.
   const analysisSurface = config.reviewSurface === 'analysis';
+  // A game review open to every reader offers either side (retroBothSides).
+  const retroAnySide = !analysisSurface && config.retroBothSides === true;
   const retroSupported = Boolean(
     presentation.retro &&
       presentation.engine &&
       config.reviewSurface !== 'study' &&
-      (analysisSurface || config.retroSide != null),
+      (analysisSurface || retroAnySide || config.retroSide != null),
   );
+  /** The side the Learn button opens: the viewer's own seat, else Red, until
+   *  the reader picks the other side from the done card. */
+  let retroNextSide: RetroSide = config.retroSide ?? 'red';
+  /** "Review Red's mistakes": the Learn button names its side when either may be chosen. */
+  function retroSideLabel(side: RetroSide): string {
+    return side === 'red' ? t('review.retroReviewRed') : t('review.retroReviewBlack');
+  }
   /** "12. h3-e3" / "12… h8-e8": the move-tree's own numbering, reused by the
    *  chart readout and the retro prompts so one move reads the same everywhere. */
   function plyMoveLabel(node: Node): string {
@@ -2445,8 +2553,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     return orientation() === presentation.perspective(false) ? 'red' : 'black';
   }
   function openRetro(side: RetroSide): void {
-    if (!retroSupported || !gameAnalysis || (!analysisSurface && side !== config.retroSide)) return;
+    if (
+      !retroSupported ||
+      !gameAnalysis ||
+      (!analysisSurface && !retroAnySide && side !== config.retroSide)
+    ) {
+      return;
+    }
     const analysis = gameAnalysis;
+    retroNextSide = side;
     retro = null;
     retroPanel?.el.remove();
     retroPanel = null;
@@ -2480,13 +2595,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       labelFor: plyMoveLabel,
       discInk: reviewColorForSeat(side, config.seatColors),
       onClose: closeRetro,
-      onFlip: analysisSurface
-        ? () => {
-            // Look at the game from the other side, then start on its mistakes.
-            flipBoard();
-            openRetro(side === 'red' ? 'black' : 'red');
-          }
-        : undefined,
+      onFlip:
+        analysisSurface || retroAnySide
+          ? () => {
+              // Look at the game from the other side, then start on its mistakes.
+              const other: RetroSide = side === 'red' ? 'black' : 'red';
+              if (analysisSurface || bottomSide() !== other) flipBoard();
+              openRetro(other);
+            }
+          : undefined,
     });
     // The box rises over the bottom of the move list, on the board's bottom
     // line (lichess puts its retro box at the foot of the tools column).
@@ -2506,7 +2623,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   function toggleRetro(): void {
     if (retro) closeRetro();
     else {
-      const side = analysisSurface ? bottomSide() : config.retroSide;
+      const side = analysisSurface ? bottomSide() : retroAnySide ? retroNextSide : config.retroSide;
       if (side != null) openRetro(side);
     }
   }
@@ -2578,6 +2695,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? createMoveTimesChart(config.moveTimes, {
           firstMover: config.firstMover,
           seatColors: config.seatColors,
+          // The advantage chart's phase split, from the same variant heuristic
+          // (it reads only the positions, so it needs no analysis).
+          ...(presentation.gamePhases
+            ? { phases: presentation.gamePhases(mainlineNodes().map((node) => node.truth)) }
+            : {}),
           ...(config.moveClocks ? { clocks: config.moveClocks } : {}),
           moveLabel: (ply) => {
             const node = mainlineNodes()[ply];
@@ -2833,6 +2955,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   /** Every cursor move (go or a played move) reaches retro mode, which may
    *  change state on it (grade a try, notice the reader browsed away). */
   function afterNavigate(): void {
+    replayAutoplay?.onNavigate();
     if (!retro) return;
     retro.onNavigate();
     syncRetroChrome();

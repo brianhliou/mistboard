@@ -142,6 +142,9 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
     if (height <= heightFloor) return;
     heightFloor = height;
     bodies.style.minHeight = `${Math.round(heightFloor)}px`;
+    // The chart tabs fill the floor (review-shell.css) rather than sit at their
+    // natural height above an empty third of the card.
+    bodies.style.setProperty('--underboard-floor', `${Math.round(heightFloor)}px`);
   };
 
   /**
@@ -279,7 +282,7 @@ export function shareRow(
   name.textContent = label;
   const copy = document.createElement('button');
   copy.type = 'button';
-  copy.className = 'review-share__copy';
+  copy.className = 'review-share__copy review-share__copy--joined';
   // Only URLs opt into native sharing. FEN, moves and embed code stay copy-only.
   const nativeShare = options.shareUrl && typeof navigator.share === 'function';
   const actionLabel = nativeShare ? 'Share' : 'Copy';
@@ -310,7 +313,64 @@ export function shareRow(
       field.select();
     }
   });
-  row.append(name, field, copy);
+  // The field and its button are one rounded control, the button at its end.
+  const control = document.createElement('div');
+  control.className = 'review-share__control';
+  control.append(field, copy);
+  row.append(name, control);
+  return row;
+}
+
+/** The Embed row: one action that copies the iframe code for a creator's page,
+ *  with the code itself one click away ("Show code") for anyone who wants to
+ *  edit it first. The textarea is built by the caller, already filled. */
+export function embedRow(code: HTMLTextAreaElement): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'review-share__row review-share__row--embed';
+  const name = document.createElement('span');
+  name.className = 'review-share__label';
+  name.textContent = t('underboard.embed');
+  const group = document.createElement('div');
+  group.className = 'review-share__downloads';
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'review-share__copy';
+  const actionLabel = t('underboard.embedAction');
+  action.textContent = actionLabel;
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'review-share__reveal';
+  toggle.textContent = t('underboard.embedShowCode');
+  toggle.setAttribute('aria-expanded', 'false');
+  const codeBox = document.createElement('div');
+  codeBox.className = 'review-share__embed-code';
+  codeBox.hidden = true;
+  code.classList.add('review-share__field', 'review-share__field--moves');
+  code.readOnly = true;
+  codeBox.append(code);
+  action.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.value);
+      action.textContent = t('underboard.copied');
+      setTimeout(() => (action.textContent = actionLabel), 1200);
+    } catch {
+      // No clipboard: show the code, selected, for a manual copy.
+      codeBox.hidden = false;
+      toggle.textContent = t('underboard.embedHideCode');
+      toggle.setAttribute('aria-expanded', 'true');
+      code.focus();
+      code.select();
+    }
+  });
+  toggle.addEventListener('click', () => {
+    codeBox.hidden = !codeBox.hidden;
+    toggle.textContent = codeBox.hidden
+      ? t('underboard.embedShowCode')
+      : t('underboard.embedHideCode');
+    toggle.setAttribute('aria-expanded', String(!codeBox.hidden));
+  });
+  group.append(action, toggle);
+  row.append(name, group, codeBox);
   return row;
 }
 

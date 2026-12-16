@@ -22,7 +22,7 @@ import { gameEmbedCode } from '../embed-code.js';
 import { variantDisplayLabel } from '../game-display.js';
 import { t } from '../i18n/catalog.js';
 import type { Locale } from '../i18n/locale.js';
-import { type DownloadLink, downloadRow, shareRow } from './underboard-tabs.js';
+import { type DownloadLink, downloadRow, embedRow } from './underboard-tabs.js';
 
 export function gameExportLinks(
   roomId: string,
@@ -52,15 +52,13 @@ export function gameImageLink(roomId: string, locale: Locale = 'en'): DownloadLi
   };
 }
 
-/** A Share & export row holding the iframe code for the game's embed. */
+/** The Share & export row that copies the game's embed iframe code. */
 export function gameEmbedRow(roomId: string, variant: string, origin: string): HTMLElement {
   const code = document.createElement('textarea');
   code.value = gameEmbedCode(roomId, `${variantDisplayLabel(variant)} · Mistboard`, origin);
-  code.rows = 2;
-  // Dressed like the Moves field above it: the row is built outside the tab.
-  code.className = 'review-share__field review-share__field--moves';
-  code.readOnly = true;
-  return shareRow(t('underboard.embed'), code);
+  code.rows = 3;
+  // "Embed in your website" copies it; the code itself is behind "Show code".
+  return embedRow(code);
 }
 
 /** The `shareExtra` config for a finished game of `variant`: the Download row

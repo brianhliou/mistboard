@@ -1,5 +1,5 @@
 // Move times (lichess "Move times"): one bar per ply, coloured by side and
-// scaled to the slowest move, mirrored about a centre line: the first seat's
+// scaled to the slowest move (on a log scale once a move took over an hour), mirrored about a centre line: the first seat's
 // bars (odd plies) grow up from it, the second seat's (even plies) down.
 //
 // Behind the bars, when the game had a real clock, each side's REMAINING clock is
@@ -17,6 +17,7 @@ import type { Locale } from '../i18n/locale.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
 import { formatClock } from '../web-utils.js';
 import { attachChartScrub, createChartTip, showChartTip } from './chart-scrub.js';
+import type { GamePhases } from './game-analysis.js';
 import {
   type ReviewInk,
   type ReviewSeatColors,
@@ -47,7 +48,14 @@ export type MoveTimesChartOptions = {
   moveLabel?(ply: number): string | null;
   /** Present = a click jumps the board to the ply under the pointer. */
   onJump?(ply: number): void;
+  /** The advantage chart's phase boundaries: the same Opening / Middlegame /
+   *  Endgame dividers over the bars. No middlegame = no phase chrome. */
+  phases?: GamePhases;
 };
+
+/** Room a phase label needs past its own width before it is shown. */
+const PHASE_LABEL_INSET = 6;
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 
 export function createMoveTimesChart(
   times: readonly number[],
@@ -69,9 +77,10 @@ export function createMoveTimesChart(
 
   const overlay = clocks ? clockOverlay(clocks, plies, firstInk, secondInk) : null;
   if (overlay) chart.append(overlay);
+  const phaseLayer = opts.phases ? phaseDividers(opts.phases, plies) : null;
 
   const max = Math.max(1, ...times);
-  const heightOf = (ms: number): number => Math.max(2, Math.round((ms / max) * 100));
+  const heightOf = (ms: number): number => Math.max(2, Math.round(moveTimeBarShare(ms, max) * 100));
   const bars = times.map((ms, i) => {
     const bar = document.createElement('div');
     const dir = i % 2 === 0 ? 'up' : 'down';
@@ -86,6 +95,9 @@ export function createMoveTimesChart(
   cursor.className = 'review-move-times__cursor';
   cursor.hidden = true;
   const tip = createChartTip('review-move-times__tip');
+  // Dividers over the bars (the bars are positioned, so a later sibling paints
+  // above them), the cursor over the dividers.
+  if (phaseLayer) chart.append(phaseLayer);
   chart.append(cursor, tip);
 
   const totals = { first: 0, second: 0 };
@@ -93,6 +105,19 @@ export function createMoveTimesChart(
     if (i % 2 === 0) totals.first += ms;
     else totals.second += ms;
   });
+  // Under the chart: the game's whole duration (lichess "Duration") on the
+  // left, each side's share on the right.
+  const footer = document.createElement('div');
+  footer.className = 'review-move-times__footer';
+  const duration = document.createElement('span');
+  duration.className = 'review-move-times__duration';
+  const durationLabel = document.createElement('span');
+  durationLabel.className = 'review-move-times__duration-label';
+  durationLabel.textContent = t('underboard.duration');
+  const durationValue = document.createElement('span');
+  durationValue.className = 'review-move-times__duration-value';
+  durationValue.textContent = formatDuration(totals.first + totals.second);
+  duration.append(durationLabel, durationValue);
   const caption = document.createElement('p');
   caption.className = 'review-move-times__caption';
   caption.setAttribute('aria-label', t('underboard.moveTimesBySide'));
@@ -101,7 +126,8 @@ export function createMoveTimesChart(
     document.createTextNode(' · '),
     sideTotal(secondInk, totals.second),
   );
-  el.append(chart, caption);
+  footer.append(duration, caption);
+  el.append(chart, footer);
 
   /** Centre of ply `ply`'s bar column, as a fraction of the chart width. */
   const columnCentre = (ply: number): number => (ply - 0.5) / plies;
@@ -164,6 +190,60 @@ export function createMoveTimesChart(
   }
 
   return { el, setPly };
+}
+
+/**
+ * Phase dividers and their labels over the bars. A phase that starts at ply m
+ * opens after ply m's column (x = m / plies), where the clock layer puts the
+ * position after ply m. Labels are set on one line with a backing chip, at the
+ * top of their phase, and hidden when their phase is too narrow to hold them.
+ */
+function phaseDividers(phases: GamePhases, plies: number): HTMLElement | null {
+  if (!phases.middle || phases.middle >= plies) return null;
+  const marks: { ply: number; label: string }[] = [
+    { ply: 0, label: t('summary.opening') },
+    { ply: phases.middle, label: t('summary.middlegame') },
+  ];
+  if (phases.end && phases.end > phases.middle && phases.end < plies) {
+    marks.push({ ply: phases.end, label: t('summary.endgame') });
+  }
+  const layer = document.createElement('div');
+  layer.className = 'review-move-times__phases';
+  layer.setAttribute('aria-hidden', 'true');
+  const fitted: { label: HTMLElement; span: number }[] = [];
+  for (const [i, mark] of marks.entries()) {
+    const left = `${((mark.ply / plies) * 100).toFixed(3)}%`;
+    if (mark.ply > 0) {
+      const line = document.createElement('div');
+      line.className = 'review-move-times__phase';
+      line.style.left = left;
+      layer.append(line);
+    }
+    const label = document.createElement('span');
+    // Read downward like the advantage chart's labels; Chinese on one line,
+    // since upright Han in vertical-rl stacks one character per line.
+    label.className = CJK.test(mark.label)
+      ? 'review-move-times__phase-label review-move-times__phase-label--line'
+      : 'review-move-times__phase-label';
+    label.style.left = left;
+    label.textContent = mark.label;
+    layer.append(label);
+    fitted.push({ label, span: ((marks[i + 1]?.ply ?? plies) - mark.ply) / plies });
+  }
+  if (typeof ResizeObserver === 'function') {
+    // display: none, not visibility: hidden, so a hidden label past the edge
+    // never widens the page.
+    new ResizeObserver(() => {
+      const width = layer.getBoundingClientRect().width;
+      if (width === 0) return;
+      for (const { label } of fitted) label.style.display = '';
+      const needs = fitted.map(({ label }) => label.getBoundingClientRect().width);
+      for (const [i, { label, span }] of fitted.entries()) {
+        label.style.display = (needs[i] ?? 0) + PHASE_LABEL_INSET <= span * width ? '' : 'none';
+      }
+    }).observe(layer);
+  }
+  return layer;
 }
 
 /** The remaining-clock layer, or null when there is nothing honest to draw. */
@@ -256,10 +336,34 @@ function svgEl(tag: string, attrs: Record<string, string>): SVGElement {
   return node;
 }
 
+/**
+ * A think time or a side's total, worded by its size: "12s" under a minute,
+ * "6:10" under an hour (a clock game's moves), then "3h 12m" and "4d 7h". A
+ * correspondence move takes days, and minutes:seconds made one read "6177:28".
+ */
 export function formatDuration(ms: number, locale?: Locale): string {
-  const totalSeconds = Math.round(ms / 1000);
+  const totalSeconds = Math.round(Math.max(0, ms) / 1000);
   if (totalSeconds < 60) return t('play.durationSeconds', { value: totalSeconds }, locale);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  if (totalSeconds < 3600) {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  }
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  if (days > 0) return t('correspondence.clockDaysHours', { days, hours }, locale);
+  return t('correspondence.clockHoursMinutes', { hours, minutes: totalMinutes % 60 }, locale);
+}
+
+/** Past an hour a move, a linear scale is one tall bar and a row of slivers
+ *  (a correspondence game mixes three-minute replies with three-day ones), so
+ *  the bars switch to a log scale, as lichess draws every move-time chart. */
+const LOG_SCALE_FROM_MS = 60 * 60 * 1000;
+
+/** A bar's share (0 to 1) of the frame's half-height for `ms` against `max`. */
+export function moveTimeBarShare(ms: number, max: number): number {
+  if (!(max > 0)) return 0;
+  if (max < LOG_SCALE_FROM_MS) return Math.max(0, ms) / max;
+  return Math.log1p(Math.max(0, ms) / 1000) / Math.log1p(max / 1000);
 }

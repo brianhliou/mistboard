@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createAdvantageChart } from './advantage-chart.js';
-import { clockOverlayGeometry, createMoveTimesChart } from './move-times-chart.js';
+import {
+  clockOverlayGeometry,
+  createMoveTimesChart,
+  formatDuration,
+  moveTimeBarShare,
+} from './move-times-chart.js';
 
 // Five plies: red 2s, black 30s, red 75s, black 1s, red 4s.
 const times = [2000, 30000, 75000, 1000, 4000];
@@ -208,5 +213,72 @@ describe('move times clock overlay', () => {
         1,
       ),
     ).toBeNull();
+  });
+});
+
+describe('move times on a correspondence game', () => {
+  const HOUR = 60 * 60 * 1000;
+  // xq_7c2dbfde (3 days a move): its legend read "Red 6177:28 · Black 12876:42",
+  // minutes and seconds past a hundred hours. Red here totals 6177:28 too.
+  const redTotal = (6177 * 60 + 28) * 1000;
+  const blackTotal = (12876 * 60 + 42) * 1000;
+  const days = [redTotal - 12_000, blackTotal, 12_000];
+
+  it('formats each total by its size: days and hours, not thousands of minutes', () => {
+    const chart = createMoveTimesChart(days);
+    const caption = chart.el.querySelector('.review-move-times__caption')?.textContent ?? '';
+    expect(caption).toBe('Red 4d 6h · Black 8d 22h');
+    expect(caption).not.toContain('6177');
+  });
+
+  it('keeps seconds and m:ss under an hour, then hours and minutes, then days', () => {
+    expect(formatDuration(12_000)).toBe('12s');
+    expect(formatDuration((6 * 60 + 10) * 1000)).toBe('6:10');
+    expect(formatDuration(3 * HOUR + 12 * 60 * 1000)).toBe('3h 12m');
+    expect(formatDuration(4 * 24 * HOUR + 7 * HOUR + 59 * 60 * 1000)).toBe('4d 7h');
+  });
+
+  it('names the whole game time in the Duration chip', () => {
+    const chart = createMoveTimesChart(days);
+    expect(chart.el.querySelector('.review-move-times__duration')?.textContent).toBe(
+      'Duration13d 5h',
+    );
+    // A live game's duration stays on the clock face.
+    expect(
+      createMoveTimesChart(times).el.querySelector('.review-move-times__duration-value')
+        ?.textContent,
+    ).toBe('1:52');
+  });
+
+  it('scales the bars by log once a move took over an hour, so a quick reply still shows', () => {
+    const chart = createMoveTimesChart(days);
+    const heights = [...chart.el.querySelectorAll<HTMLElement>('.review-move-times__bar')].map(
+      (bar) => Number.parseFloat(bar.style.height),
+    );
+    expect(heights[1]).toBe(50);
+    // Linear, the 12s reply would be 0.0002% of the frame: the 1% floor.
+    expect(heights[2]).toBeGreaterThan(5);
+    // A live game keeps the linear scale.
+    expect(moveTimeBarShare(30_000, 60_000)).toBe(0.5);
+    expect(moveTimeBarShare(HOUR, 2 * HOUR)).toBeGreaterThan(0.5);
+  });
+});
+
+describe('move times phases', () => {
+  it('marks the opening, middlegame and endgame at their plies', () => {
+    const plies = Array.from({ length: 40 }, () => 5000);
+    const chart = createMoveTimesChart(plies, { phases: { middle: 10, end: 30 } });
+    const labels = [...chart.el.querySelectorAll<HTMLElement>('.review-move-times__phase-label')];
+    expect(labels.map((label) => [label.textContent, label.style.left])).toEqual([
+      ['Opening', '0.000%'],
+      ['Middlegame', '25.000%'],
+      ['Endgame', '75.000%'],
+    ]);
+    expect(chart.el.querySelectorAll('.review-move-times__phase')).toHaveLength(2);
+  });
+
+  it('draws no dividers when the game never left the opening', () => {
+    const chart = createMoveTimesChart(times, { phases: {} });
+    expect(chart.el.querySelector('.review-move-times__phases')).toBeNull();
   });
 });

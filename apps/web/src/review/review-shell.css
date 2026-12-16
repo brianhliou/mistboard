@@ -344,20 +344,21 @@
   }
 }
 
-/* Underboard panel: boxed region under the board with a lichess-style tab
-   header (Computer analysis today; move times / crosstable later). */
-/* Unboxed (lichess analyse): flat text tabs with an active underline directly on
-   the page background; the chart and tab bodies flow with the page, no card. */
+/* Underboard panel: the tab row and the open tab read as one card (2026-12-16
+   polish pass): the panel carries the card, the tab strip is its header with a
+   hairline under it, and the open tab's body is the card's content, rounded at
+   the bottom by the panel itself. */
 .review-underboard-panel {
-  border: none;
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius, 7px);
+  background: var(--site-panel, var(--site-bg));
   overflow: visible;
 }
 .review-underboard-tabs {
   display: flex;
   border-bottom: 1px solid var(--site-border);
   background: transparent;
+  border-radius: var(--site-radius, 7px) var(--site-radius, 7px) 0 0;
 }
 /* Tabs share the strip by label length, each on one line: equal shares put
    "Computer analysis" on two lines below a ~500px strip. */
@@ -367,10 +368,11 @@
   white-space: nowrap;
   padding: 7px 6px;
   border: none;
+  border-radius: var(--site-radius-sm, 5px) var(--site-radius-sm, 5px) 0 0;
   background: transparent;
   color: var(--site-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   text-align: center;
   cursor: pointer;
 }
@@ -380,13 +382,61 @@
 .review-underboard-tab--active {
   color: var(--site-text);
   background: transparent;
-  box-shadow: inset 0 -2px 0 var(--site-accent, #237960);
+  box-shadow: inset 0 -1.5px 0 var(--site-accent, #237960);
+}
+/* The site's focus ring, drawn inside the tab so the strip does not clip it,
+   with the tab's own rounded corners. */
+.review-underboard-tab:focus-visible {
+  outline: 2px solid var(--site-focus, var(--site-accent));
+  outline-offset: -2px;
+  border-radius: var(--site-radius-sm, 5px);
 }
 .review-underboard-panel__body {
-  padding: 10px 2px;
+  padding: 10px 8px;
+}
+/* The advantage chart sits flush under the tab row, edge to edge in the card;
+   only its legend keeps the body's inset. The request control and the progress
+   line keep the padding: they are not the chart. */
+.review-underboard-panel__body:has(> .advantage-chart) {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0 0 var(--site-radius, 7px) var(--site-radius, 7px);
+}
+.review-underboard-panel__body > .advantage-chart > .advantage-chart__legend {
+  padding: 0 8px 8px;
 }
 .review-underboard-panel__body[hidden] {
   display: none;
+}
+/* The charts fill the panel. The bodies share one height floor (the tallest
+   tab, underboard-tabs.ts), so a chart at its natural height left the lower
+   third of the card empty. The floor is published as --underboard-floor; a
+   chart body takes it as a definite height, and the chart stretches into it.
+   Scoped to the underboard: the same charts sit at their own height elsewhere. */
+.review-underboard-panel__body:has(> .advantage-chart),
+.review-underboard-panel__body.review-move-times-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: var(--underboard-floor, auto);
+}
+.review-underboard-panel__body > .advantage-chart {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.review-underboard-panel__body > .advantage-chart > .advantage-chart__plot {
+  flex: 1 1 auto;
+}
+.review-underboard-panel__body > .advantage-chart .advantage-chart__svg {
+  height: 100%;
+  min-height: 162px;
+}
+.review-underboard-panel__body.review-move-times-panel > .review-move-times {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 140px;
 }
 .review-underboard-empty {
   margin: 0;
@@ -588,8 +638,65 @@
 .review-move-times__bar--blue {
   background: var(--ink-blue, #34557a);
 }
+/* Phase dividers over the bars (move-times-chart.ts), the advantage chart's
+   Opening / Middlegame / Endgame split: a hairline and a quiet chip label. */
+.review-move-times__phases {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.review-move-times__phase {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--site-muted);
+  opacity: 0.45;
+}
+.review-move-times__phase-label {
+  position: absolute;
+  top: 4px;
+  margin-left: 4px;
+  /* The advantage chart's phase label (advantage-chart.css): read downward,
+     plain muted text with a panel-coloured halo, no chip. */
+  writing-mode: vertical-rl;
+  color: var(--site-muted);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--site-panel, var(--site-bg)),
+    0 0 2px var(--site-panel, var(--site-bg));
+}
+/* Chinese labels run on one line, as on the advantage chart. */
+.review-move-times__phase-label--line {
+  writing-mode: horizontal-tb;
+  letter-spacing: 0;
+}
+/* Under the chart: Duration on the left, each side's total on the right. */
+.review-move-times__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+.review-move-times__duration {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--site-text);
+}
+.review-move-times__duration-label {
+  color: var(--site-muted);
+}
 .review-move-times__caption {
-  margin: 6px 0 0;
+  margin: 0 0 0 auto;
   font-size: 12px;
   color: var(--site-muted);
   text-align: right;
@@ -608,7 +715,8 @@
   border-radius: 2px;
 }
 
-/* Share & export rows: label · read-only field · copy button. */
+/* Share & export rows: label · one rounded control (read-only field, copy
+   button at its end). */
 .review-share {
   display: flex;
   flex-direction: column;
@@ -622,7 +730,7 @@
 }
 .review-share__label {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--site-muted);
 }
 .review-share__field {
@@ -632,24 +740,73 @@
   padding: 7px 9px;
   border: 1px solid var(--site-border);
   border-radius: var(--site-radius-sm, 8px);
-  background: var(--site-bg);
+  /* Outlined on the card, not filled (lichess copy-me): a filled field read as
+     a form to complete rather than text to take. */
+  background: transparent;
   color: var(--site-text);
   font-size: 12px;
-  font-family: var(--mono, ui-monospace, monospace);
+  /* FEN and the link read as text, in the site font; the movetext and the
+     embed code keep the mono below. */
+  font-family: inherit;
 }
 .review-share__field--moves {
-  resize: vertical;
+  resize: none;
   font-family: var(--mono, ui-monospace, monospace);
 }
 .review-share__copy {
   padding: 7px 12px;
   border: 1px solid var(--site-border);
   border-radius: var(--site-radius-sm, 8px);
-  background: var(--site-bg);
+  background: transparent;
   color: var(--site-text);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
+}
+/* The joined control: field and button share one border and one radius, the
+   button closing the field's right end. */
+.review-share__control {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm, 5px);
+  background: transparent;
+  overflow: hidden;
+}
+.review-share__control:focus-within {
+  outline: 2px solid var(--site-focus, var(--site-accent));
+  outline-offset: 1px;
+}
+.review-share__control > .review-share__field {
+  flex: 1 1 auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+}
+.review-share__copy--joined {
+  flex: 0 0 auto;
+  border: none;
+  border-left: 1px solid var(--site-border);
+  border-radius: 0;
+  color: var(--site-muted);
+}
+.review-share__copy--joined:hover {
+  color: var(--site-text);
+}
+/* The movetext box shows two whole lines and scrolls: the field's padding sits
+   outside the scroll area (margin, not padding), so no third line shows cut in
+   half under them. */
+.review-share__control > .review-share__field--moves {
+  box-sizing: content-box;
+  height: 36px;
+  min-height: 0;
+  margin: 7px 0;
+  padding: 0 9px;
+  line-height: 18px;
+  overflow-y: auto;
 }
 /* Touch floor for the share/export row (field + copy buttons, 31-33px). */
 @media (pointer: coarse) {
@@ -663,12 +820,35 @@
   background: var(--site-surface);
 }
 
+/* The Embed row: one action, and a quiet "Show code" that reveals the iframe
+   code under it, across the field column. */
+.review-share__reveal {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--site-muted);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.review-share__reveal:hover {
+  color: var(--site-text);
+}
+.review-share__embed-code {
+  grid-column: 2 / -1;
+}
+.review-share__embed-code[hidden] {
+  display: none;
+}
+
 /* File downloads in the Share & export tab (lichess "Download PGN"): the link
    group spans the field + button columns; each link is dressed as a button. */
 .review-share__downloads {
   grid-column: 2 / -1;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .review-share__download {
@@ -1683,31 +1863,44 @@
    the totals sit at the right, green for the leader and red for the trailer.
    Newest games are nearest the names; the scroller opens at that end (the
    rtl/ltr pair) when the record overflows. */
+/* In the underboard the record sits centred in the panel at its own width: a
+   one-game record stretched across the card left a wide empty box beside it. */
+.review-underboard-panel__body:has(> .review-crosstable) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: var(--underboard-floor, auto);
+}
 .review-crosstable {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
 }
 .review-crosstable__scroller {
+  max-width: 100%;
   overflow-x: auto;
   direction: rtl;
   border: 1px solid var(--site-border);
   border-radius: var(--site-radius-sm, 8px);
-  background: var(--site-surface);
 }
 .review-crosstable__table {
   direction: ltr;
-  width: 100%;
   border-collapse: collapse;
   font-size: 14px;
 }
 .review-crosstable__fill {
-  width: 100%;
-  padding: 0;
+  display: none;
 }
 .review-crosstable__cell {
   padding: 0;
   text-align: center;
+  border-right: 1px solid var(--site-border);
+}
+.review-crosstable__row--a > td,
+.review-crosstable__row--a > th {
+  border-bottom: 1px solid var(--site-border);
 }
 .review-crosstable__cell a {
   display: flex;
@@ -1728,10 +1921,12 @@
 }
 .review-crosstable__cell--current a,
 .review-crosstable__cell--current a:hover {
-  background: var(--site-accent, #2f7d5b);
-  color: #fff;
+  background: color-mix(in srgb, var(--site-accent, #2f7d5b) 14%, transparent);
+  color: var(--site-accent-strong, var(--site-accent, #2f7d5b));
+  font-weight: 600;
 }
 .review-crosstable__name {
+  background: color-mix(in srgb, var(--site-text) 3%, transparent);
   max-width: 220px;
   padding: 0 14px 0 16px;
   overflow: hidden;
@@ -1743,7 +1938,8 @@
 .review-crosstable__score {
   padding: 0 14px 0 8px;
   text-align: right;
-  font-weight: 700;
+  background: color-mix(in srgb, var(--site-text) 3%, transparent);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .review-crosstable__score--lead {
