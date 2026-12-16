@@ -18,7 +18,7 @@ import {
   standardXiangqiFen,
   winPercent,
 } from '@mistboard/game';
-import { SANCTIONS } from '../apps/web/src/players/sanctions.ts';
+import { isBanned, sanctionFor } from '../apps/web/src/players/sanctions.ts';
 import { annotateFromEngine, judgedMoves } from './study-annotate.ts';
 
 /** Moves shown in an engine line; longer lines bury the game. */
@@ -167,20 +167,22 @@ export function rankCandidates(games) {
   return { ranked, skipped };
 }
 
-/** The players of a game named in the match-fixing rulings
+/** The players of a game the match-fixing rulings banned
  *  (apps/web/src/players/sanctions.ts), with their penalty. Game of the Week is
- *  an endorsement surface, like the video shelf: it never features one of them,
- *  reprimands included. The register is a snapshot of the rulings, so a pick
- *  still gets a fresh search on both names before it goes out. */
-export function sanctionedPlayers(game) {
+ *  an endorsement surface, like the video shelf: it never features a player
+ *  banned for any term, served or not. A public reprimand is not a ban, so those
+ *  players stay eligible, as they are in the site's articles. Decided
+ *  2026-12-16. The register is a snapshot of the rulings, so a pick still gets a
+ *  fresh search on both names before it goes out. */
+export function bannedPlayers(game) {
   return [game.red, game.black]
     .map((p) => p?.name?.trim())
-    .filter((name) => name && SANCTIONS[name])
-    .map((name) => ({ name, penalty: SANCTIONS[name].penalty }));
+    .filter((name) => name && isBanned(sanctionFor(name)))
+    .map((name) => ({ name, penalty: sanctionFor(name).penalty }));
 }
 
 /** What a week yields: the ranking, the skipped games, the games left out for a
- *  sanctioned player, and the message that ends the run cleanly when there is
+ *  banned player, and the message that ends the run cleanly when there is
  *  nothing to pick (null when there is). */
 export function weekOutcome(games) {
   if (games.length === 0) {
@@ -194,7 +196,7 @@ export function weekOutcome(games) {
   const excluded = [];
   const eligible = [];
   for (const game of games) {
-    const players = sanctionedPlayers(game);
+    const players = bannedPlayers(game);
     if (players.length) excluded.push({ game, players });
     else eligible.push(game);
   }
@@ -203,7 +205,7 @@ export function weekOutcome(games) {
   if (!ranked.length) {
     message = eligible.length
       ? 'no finished game this week has its analysis yet: nothing to pick'
-      : 'every finished game this week has a sanctioned player: nothing to pick';
+      : 'every finished game this week has a banned player: nothing to pick';
   }
   return { ranked, skipped, excluded, message };
 }

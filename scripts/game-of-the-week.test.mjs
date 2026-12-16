@@ -9,10 +9,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
 import {
+  bannedPlayers,
   buildPlan,
   newsEntry,
   rankCandidates,
-  sanctionedPlayers,
   scoreGame,
   titles,
   weekOutcome,
@@ -107,29 +107,27 @@ test('an empty week ends with a message and nothing ranked', () => {
   assert.equal(weekOutcome([game('big')]).message, null);
 });
 
-test('a game with a sanctioned player is left out, however it ranks', () => {
-  // A planted match-fixing name on the biggest swing of the week: it must not
-  // be picked, and the run says why.
+test('a game with a banned player is left out, however it ranks', () => {
+  // A planted match-fixing ban on the biggest swing of the week: it must not be
+  // picked, and the run says why. A public reprimand is not a ban, so that game
+  // still ranks.
   const banned = game('banned', { cpAfter: -2000 });
   banned.red = { name: '王天一', nameEn: 'Wang Tianyi' };
-  const reprimanded = game('reprimanded', { cpAfter: -2000 });
+  const reprimanded = game('reprimanded', { cpAfter: -1500 });
   reprimanded.black = { name: '曹岩磊', nameEn: 'Cao Yanlei' };
   const clean = game('clean');
   const week = weekOutcome([banned, reprimanded, clean]);
   assert.deepEqual(
     week.ranked.map((c) => c.game.id),
-    ['clean'],
+    ['reprimanded', 'clean'],
   );
   assert.deepEqual(
     week.excluded.map((e) => [e.game.id, e.players]),
-    [
-      ['banned', [{ name: '王天一', penalty: 'Life' }]],
-      ['reprimanded', [{ name: '曹岩磊', penalty: 'Reprimand' }]],
-    ],
+    [['banned', [{ name: '王天一', penalty: 'Life' }]]],
   );
   assert.equal(week.message, null);
-  assert.deepEqual(sanctionedPlayers(clean), []);
-  assert.match(weekOutcome([banned]).message, /sanctioned player/);
+  assert.deepEqual(bannedPlayers(reprimanded), []);
+  assert.match(weekOutcome([banned]).message, /banned player/);
 });
 
 test('the CLI exits 0 with the message on a week with no games', {

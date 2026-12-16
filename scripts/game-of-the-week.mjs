@@ -133,7 +133,7 @@ try {
 const { ranked, skipped, excluded, message } = weekOutcome(games);
 if (games.length) {
   console.log(
-    `${games.length} finished games, ${ranked.length} with analysis, ${skipped.length} skipped (no analysis), ${excluded.length} left out (sanctioned player)`,
+    `${games.length} finished games, ${ranked.length} with analysis, ${skipped.length} skipped (no analysis), ${excluded.length} left out (banned player)`,
   );
   for (const { game, players } of excluded) {
     console.log(
