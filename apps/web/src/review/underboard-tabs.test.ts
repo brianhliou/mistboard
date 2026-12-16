@@ -384,9 +384,9 @@ describe('actionRow', () => {
   });
 });
 
-// Decided 2026-12-16: a game review holds the panel to UNDERBOARD_PANEL_CAP and
-// lets a taller tab scroll; a page with a tab for reading (a study's About) is
-// not clipped.
+// Decided 2026-12-16: every review holds the panel to UNDERBOARD_PANEL_CAP so
+// board and eval graph fit one screen; a taller tab, a study's About included,
+// scrolls inside it.
 describe('underboard panel height cap', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -416,7 +416,7 @@ describe('underboard panel height cap', () => {
     ).toBe(`${UNDERBOARD_PANEL_CAP}px`);
   });
 
-  it('does not cap a panel with an About tab', () => {
+  it('caps a study panel with a long About tab too', () => {
     const { moves } = shareInputs();
     expect(
       floorAfterMount({
@@ -425,6 +425,6 @@ describe('underboard panel height cap', () => {
         shareMovesInput: moves,
         gameUrl: 'https://mistboard.com/g',
       }),
-    ).toBe('300px');
+    ).toBe(`${UNDERBOARD_PANEL_CAP}px`);
   });
 });
