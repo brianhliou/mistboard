@@ -385,7 +385,7 @@ describe('katago-jungle: the December rerun', () => {
     ]);
   });
 
-  it('splits the draws by the score that led to the second fix', () => {
+  it('splits the draws by the score that slipped past the check', () => {
     expect(drawn.every((g) => g.guardFired === 0 && g.score !== undefined)).toBe(true);
     const missed = drawn.filter((g) => g.score! > 0.55);
     const fair = drawn.filter((g) => g.score! <= 0.55);
@@ -393,7 +393,7 @@ describe('katago-jungle: the December rerun', () => {
     // Outright win chance = score - draw share / 2, under the first fix's 50%.
     expect(missed.every((g) => g.score! - g.drawRate! / 2 < 0.5)).toBe(true);
     const range = missed.map((g) => pct(g.score!)).sort((a, b) => a - b);
-    expect(kataProse).toContain('Three of the four draws led to a second fix');
+    expect(kataProse).toContain('Three of the four draws slipped past the check');
     expect(kataProse).toContain(
       `KataGo scored itself ${range[0]}% to ${range.at(-1)}% in those three games`,
     );

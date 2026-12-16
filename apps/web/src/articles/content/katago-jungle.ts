@@ -320,7 +320,7 @@ export const katagoJungleArticle: Article = {
       ],
     },
     {
-      heading: 'Three of the four draws led to a second fix',
+      heading: 'Three of the four draws slipped past the check',
       blocks: [
         {
           kind: 'paragraph',
