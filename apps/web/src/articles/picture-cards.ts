@@ -12,14 +12,18 @@
 //                           variant's board, drawn by the site's renderer
 //   screenshotCollageCardSvg  engineering and product posts: the site itself
 //
-// The cards are 320x200 (16:10, the index card's media box). Words are kept to
-// numbers and units, marked translate="no" so the zh pages keep them as
-// written; any English word added later needs its article dictionary entry.
+// The cards are 320x200 (16:10, the index card's media box). Numbers and units
+// are marked translate="no" so the zh pages keep them as written. The few words
+// (a data card's subject label, what a bar counts) are English source looked up
+// in the article dictionary for the card's locale, as text cards do, so the
+// builder knows the final text and can fit it; each needs its zh entries.
 // No card prints over its corners. Photos are placed no bigger than their own
 // size and carry no credit on the card; the credit goes on the article page.
 import type { XiangqiColor, XiangqiGameState, XiangqiPlayerView, XiangqiSquare } from '@mistboard/game';
+import { translateArticleText } from '../article-i18n-runtime.js';
+import type { Locale } from '../i18n/locale.js';
 import { XQ_BOARD_H, XQ_BOARD_W, xqBoardSvg, xqCoord, xqPoint } from './diagrams.js';
-import { CARD_HEIGHT, CARD_LATIN_FONT, CARD_WIDTH } from './text-card.js';
+import { CARD_HANZI_FONT, CARD_HEIGHT, CARD_LATIN_FONT, CARD_WIDTH, estimateLineWidth } from './text-card.js';
 
 export type PictureCardPalette = {
   bg: string;
@@ -58,6 +62,29 @@ function figure(
   opts: { size: number; fill: string; anchor?: 'start' | 'middle' | 'end'; weight?: number },
 ): string {
   return `<text x="${x}" y="${y}" text-anchor="${opts.anchor ?? 'start'}" font-family="${CARD_LATIN_FONT}" font-size="${opts.size}" font-weight="${opts.weight ?? 900}" fill="${opts.fill}" translate="no">${esc(text)}</text>`;
+}
+
+const HAN = /\p{Script=Han}/u;
+
+/** A word on a card: English source, in the page's language, shrunk to fit
+ *  `maxWidth`. Not marked translate="no": it is already translated, and a
+ *  derived page may still swap it through its own dictionary. */
+function word(
+  x: number,
+  y: number,
+  english: string,
+  locale: Locale,
+  opts: { size: number; fill: string; maxWidth: number; weight?: number; opacity?: number; className?: string },
+): string {
+  const zh = locale === 'zh-Hans' || locale === 'zh-Hant' ? locale : undefined;
+  const text = translateArticleText(zh, english);
+  const han = HAN.test(text);
+  const spacing = han ? 1 : 0.2;
+  const width = estimateLineWidth(text, { size: opts.size, spacing });
+  const size = width > opts.maxWidth ? Math.floor(opts.size * (opts.maxWidth / width) * 10) / 10 : opts.size;
+  const cls = ` class="xq-picture-card-word${opts.className ? ` ${opts.className}` : ''}"`;
+  const opacity = opts.opacity !== undefined ? ` opacity="${opts.opacity}"` : '';
+  return `<text${cls} x="${x}" y="${y}" font-family="${han ? CARD_HANZI_FONT : CARD_LATIN_FONT}" font-size="${size}" font-weight="${opts.weight ?? 700}" letter-spacing="${spacing}" fill="${opts.fill}"${opacity}>${esc(text)}</text>`;
 }
 
 /** A photo covering a box, cropped to it, never drawn larger than its own size. */
@@ -129,33 +156,54 @@ export function portraitMosaicCardSvg(spec: PortraitMosaicSpec): string {
 export type BigNumberBar =
   | { kind: 'pair'; rows: readonly { value: number; label: string; color: string }[]; max: number }
   | { kind: 'stack'; parts: readonly { value: number; label: string; color: string; ink: string }[] }
+  /** `label` is a word (English source, translated): what the share counts. */
   | { kind: 'share'; value: number; label: string };
 
 export type BigNumberSpec = {
   id: string;
   palette: PictureCardPalette;
+  /** Whose number it is, small over the figure ("AB-JChess vs jqe"): a hint
+   *  at the subject, not the title restated. English source, translated. */
+  label?: string;
   /** The figure, as written ("+46", "23%"). Omit to let the bars carry the card. */
   number?: string;
-  /** A small figure or unit beside it ("Elo", "512×"). */
+  /** A unit set beside the figure, on its baseline ("Elo"); kept as written. */
   unit?: string;
   bars: BigNumberBar;
   ariaLabel: string;
 };
 
-export function bigNumberCardSvg(spec: BigNumberSpec): string {
+/** The label's size: 12 px or more on the narrowest index card (211 px). */
+export const BIG_NUMBER_LABEL_SIZE = 19;
+
+export function bigNumberCardSvg(spec: BigNumberSpec, locale: Locale = 'en'): string {
   const p = spec.palette;
   const pad = 22;
   const out: string[] = [`<rect width="${CARD_WIDTH}" height="${CARD_HEIGHT}" fill="${p.bg}"/>`];
+  if (spec.label) {
+    out.push(
+      word(pad, 36, spec.label, locale, {
+        size: BIG_NUMBER_LABEL_SIZE,
+        fill: p.ink,
+        opacity: 0.86,
+        maxWidth: CARD_WIDTH - 2 * pad,
+        className: 'xq-picture-card-label',
+      }),
+    );
+  }
   const hasNumber = spec.number !== undefined;
   if (hasNumber) {
-    out.push(figure(pad - 4, 112, spec.number!, { size: 96, fill: p.ink }));
-    if (spec.unit) {
-      const right = CARD_WIDTH - pad;
-      out.push(figure(right, 44, spec.unit, { size: 26, fill: p.accent, anchor: 'end', weight: 800 }));
-    }
+    // The unit rides in the figure's own <text>, so it sits right after the
+    // number whatever the font's widths are.
+    const unit = spec.unit
+      ? `<tspan dx="8" font-size="30" font-weight="800" fill="${p.accent}">${esc(spec.unit)}</tspan>`
+      : '';
+    out.push(
+      `<text x="${pad - 4}" y="${spec.label ? 118 : 112}" font-family="${CARD_LATIN_FONT}" font-size="${spec.label ? 92 : 96}" font-weight="900" fill="${p.ink}" translate="no">${esc(spec.number!)}${unit}</text>`,
+    );
   }
   const bars = spec.bars;
-  const barTop = hasNumber ? 138 : 40;
+  const barTop = hasNumber ? 138 : spec.label ? 56 : 40;
   const barW = CARD_WIDTH - 2 * pad;
   if (bars.kind === 'stack') {
     const total = bars.parts.reduce((sum, part) => sum + part.value, 0);
@@ -172,7 +220,10 @@ export function bigNumberCardSvg(spec: BigNumberSpec): string {
     const w = barW * bars.value;
     out.push(`<rect x="${pad}" y="${barTop}" width="${barW}" height="${h}" rx="4" fill="${p.accent2 ?? p.ink}"/>`);
     out.push(`<rect x="${pad}" y="${barTop}" width="${w.toFixed(2)}" height="${h}" rx="4" fill="${p.accent}"/>`);
-    if (bars.label) out.push(figure(pad + w + 8, barTop + h / 2 + 7, bars.label, { size: 19, fill: p.ink, weight: 800 }));
+    if (bars.label) {
+      const x = pad + w + 10;
+      out.push(word(x, barTop + h / 2 + 7, bars.label, locale, { size: 19, fill: p.ink, weight: 800, maxWidth: CARD_WIDTH - pad - x }));
+    }
   } else {
     const h = hasNumber ? 22 : 46;
     const step = hasNumber ? 28 : 66;

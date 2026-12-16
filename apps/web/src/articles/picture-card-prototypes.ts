@@ -84,37 +84,45 @@ export const PICTURE_CARD_PROTOTYPES: readonly PictureCardPrototype[] = [
     slug: 'ab-jchess-vs-jqe',
     type: 'data',
     template: 'big number + bars',
-    thumbnail: svg(() =>
-      bigNumberCardSvg({
-        id: 'abj-jqe-match',
-        palette: PICTURE_PALETTES.jade,
-        number: `+${MATCH.pentaElo}`,
-        unit: 'Elo',
-        bars: {
-          kind: 'stack',
-          parts: [
-            { value: MATCH.wins, label: String(MATCH.wins), color: '#f7d774', ink: '#1e4d44' },
-            { value: MATCH.draws, label: String(MATCH.draws), color: '#8fb8ad', ink: '#1e4d44' },
-            { value: MATCH.losses, label: String(MATCH.losses), color: '#0f2e28', ink: '#f6f1e4' },
-          ],
+    thumbnail: svg((locale) =>
+      bigNumberCardSvg(
+        {
+          id: 'abj-jqe-match',
+          palette: PICTURE_PALETTES.jade,
+          label: 'AB-JChess vs jqe',
+          number: `+${MATCH.pentaElo}`,
+          unit: 'Elo',
+          bars: {
+            kind: 'stack',
+            parts: [
+              { value: MATCH.wins, label: String(MATCH.wins), color: '#f7d774', ink: '#1e4d44' },
+              { value: MATCH.draws, label: String(MATCH.draws), color: '#8fb8ad', ink: '#1e4d44' },
+              { value: MATCH.losses, label: String(MATCH.losses), color: '#0f2e28', ink: '#f6f1e4' },
+            ],
+          },
+          ariaLabel: `AB-JChess ${MATCH.pentaElo} Elo ahead of jqe: ${MATCH.wins} wins, ${MATCH.draws} draws, ${MATCH.losses} losses in ${MATCH.games} games`,
         },
-        ariaLabel: `AB-JChess ${MATCH.pentaElo} Elo ahead of jqe: ${MATCH.wins} wins, ${MATCH.draws} draws, ${MATCH.losses} losses in ${MATCH.games} games`,
-      }),
+        locale,
+      ),
     ),
   },
   {
     slug: 'flip-jungle-skill-ceiling',
     type: 'data',
     template: 'big number + bars',
-    thumbnail: svg(() =>
-      bigNumberCardSvg({
-        id: 'flip-jungle-ceiling',
-        palette: PICTURE_PALETTES.saffron,
-        number: '23%',
-        unit: '512×',
-        bars: { kind: 'share', value: 0.23, label: '' },
-        ariaLabel: '512 times the search still loses 23% of its games',
-      }),
+    // 23% is the games the 512-times search still loses.
+    thumbnail: svg((locale) =>
+      bigNumberCardSvg(
+        {
+          id: 'flip-jungle-ceiling',
+          palette: PICTURE_PALETTES.saffron,
+          label: 'Flip Jungle, 512× search',
+          number: '23%',
+          bars: { kind: 'share', value: 0.23, label: 'games lost' },
+          ariaLabel: '512 times the search still loses 23% of its games',
+        },
+        locale,
+      ),
     ),
   },
   {
@@ -142,35 +150,42 @@ export const PICTURE_CARD_PROTOTYPES: readonly PictureCardPrototype[] = [
     slug: 'misty-memory',
     type: 'engineering',
     template: 'big number + bars (before and after)',
-    thumbnail: svg(() =>
-      bigNumberCardSvg({
-        id: 'misty-memory-bars',
-        palette: PICTURE_PALETTES.slate,
-        bars: {
-          kind: 'pair',
-          max: MISTY_MEMORY.budgetGb * 1000,
-          rows: [
-            { value: MISTY_MEMORY.heaviestBeforeMb, label: `${nf.format(MISTY_MEMORY.heaviestBeforeMb)} MB`, color: '#ff7a59' },
-            { value: MISTY_MEMORY.heaviestAfterMb, label: `${nf.format(MISTY_MEMORY.heaviestAfterMb)} MB`, color: '#6fd6b0' },
-          ],
+    thumbnail: svg((locale) =>
+      bigNumberCardSvg(
+        {
+          id: 'misty-memory-bars',
+          palette: PICTURE_PALETTES.slate,
+          label: 'Fog bot memory',
+          bars: {
+            kind: 'pair',
+            max: MISTY_MEMORY.budgetGb * 1000,
+            rows: [
+              { value: MISTY_MEMORY.heaviestBeforeMb, label: `${nf.format(MISTY_MEMORY.heaviestBeforeMb)} MB`, color: '#ff7a59' },
+              { value: MISTY_MEMORY.heaviestAfterMb, label: `${nf.format(MISTY_MEMORY.heaviestAfterMb)} MB`, color: '#6fd6b0' },
+            ],
+          },
+          ariaLabel: `Misty's heaviest game, ${MISTY_MEMORY.heaviestBeforeMb} MB of memory before the fixes and ${MISTY_MEMORY.heaviestAfterMb} MB after`,
         },
-        ariaLabel: `Misty's heaviest game, ${MISTY_MEMORY.heaviestBeforeMb} MB of memory before the fixes and ${MISTY_MEMORY.heaviestAfterMb} MB after`,
-      }),
+        locale,
+      ),
     ),
   },
   {
     slug: 'unstyled-first-paint',
     type: 'engineering',
     template: 'screenshot collage',
+    // Still frames from the article's recordings (a card never animates): the
+    // players page before any style (frame 1) and the rules page with its
+    // header styled and its body still bare (frame 2).
     thumbnail: svg(() =>
       screenshotCollageCardSvg({
         id: 'unstyled-collage',
         palette: PICTURE_PALETTES.violet,
         shots: [
-          { src: '/article-thumbs/unstyled-first-paint-players.webp', width: 960, height: 600, w: 150, h: 94, x: 156, y: 12, rotate: 7 },
+          { src: '/article-thumbs/unstyled-first-paint-players-still.webp', width: 960, height: 600, w: 150, h: 94, x: 156, y: 12, rotate: 7 },
           // The rules page's first paint, close enough to read: a bare list of links.
           {
-            src: '/article-thumbs/unstyled-first-paint-rules.webp',
+            src: '/article-thumbs/unstyled-first-paint-rules-still.webp',
             width: 960,
             height: 600,
             w: 236,
@@ -193,12 +208,23 @@ export const PICTURE_CARD_PROTOTYPES: readonly PictureCardPrototype[] = [
       screenshotCollageCardSvg({
         id: 'xiangqi-online-collage',
         palette: PICTURE_PALETTES.tomato,
+        // One screenshot, zoomed into the review board's lower half (the red
+        // side, the cannon just moved): 676x400 source pixels in a 284x168
+        // frame, so a 400 px card still shows it below its own size.
         shots: [
-          { src: '/article-thumbs/xiangqi-online-broadcast.png', width: 1399, height: 962, w: 168, h: 112, x: 140, y: 12, rotate: 5 },
-          { src: '/article-thumbs/xiangqi-online-analysis.png', width: 923, height: 576, w: 170, h: 106, x: 12, y: 16, rotate: -5 },
-          { src: '/article-thumbs/xiangqi-online-puzzle.png', width: 904, height: 612, w: 150, h: 96, x: 88, y: 94, rotate: -1 },
+          {
+            src: '/article-thumbs/xiangqi-online-review.png',
+            width: 1153,
+            height: 1123,
+            w: 284,
+            h: 168,
+            x: 18,
+            y: 16,
+            rotate: -3,
+            zoom: { scale: 0.42, origin: [35, 420] },
+          },
         ],
-        ariaLabel: 'Screenshots of analysis, a puzzle and a broadcast on Mistboard',
+        ariaLabel: 'A game review board on Mistboard',
       }),
     ),
   },

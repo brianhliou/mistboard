@@ -7391,6 +7391,11 @@ const ZH_HANS: Record<string, string> = {
   '10 of the last 13 champions': '近 13 位冠军中有 10 位',
   'CHINESE XIANGQI ASSOCIATION RULINGS': '中国象棋协会处罚决定',
   'VERIFIED TITLES': '已核实的头衔',
+  // Picture card labels, 2026-12-16.
+  'AB-JChess vs jqe': 'AB-JChess 对 jqe',
+  'Flip Jungle, 512× search': '翻翻兽棋 · 512 倍搜索',
+  'games lost': '输掉的对局',
+  'Fog bot memory': '迷雾机器人内存',
   ...MOVED_POSTS_ZH_HANS,
   // xiangqi-mahjong-32: machine-drafted 2026-10-16 from the signed-off English. Terms follow the live table (live.xmj.*): 台, 面子, 将眼, 庄家, 胡, 自摸, 吃, 碰, 流局.
   'Xiangqi Mahjong Rules (32 tiles)': '象棋麻将规则（32 张）',
@@ -15497,6 +15502,11 @@ const ZH_HANT: Record<string, string> = {
   '10 of the last 13 champions': '近 13 位冠軍中有 10 位',
   'CHINESE XIANGQI ASSOCIATION RULINGS': '中國象棋協會處罰決定',
   'VERIFIED TITLES': '已核實的頭銜',
+  // Picture card labels, 2026-12-16.
+  'AB-JChess vs jqe': 'AB-JChess 對 jqe',
+  'Flip Jungle, 512× search': '翻翻獸棋 · 512 倍搜尋',
+  'games lost': '輸掉的對局',
+  'Fog bot memory': '迷霧機器人記憶體',
   ...MOVED_POSTS_ZH_HANT,
   // Method lines and "What changed" notes on locked articles: machine-drafted 2026-10-23, not native-reviewed, from English already published.
   'The 50 most recent finished jieqi games on the site with 20 plies or more: 2,939 positions.':

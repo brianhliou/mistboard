@@ -11,6 +11,7 @@ import {
 } from './article-i18n.js';
 import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse, articleTranslationSourceStrings } from './article-prose.js';
+import { PICTURE_CARD_PROTOTYPES } from './articles/picture-card-prototypes.js';
 import { articleCardLabels, articleDiagramLabels } from './articles/svg-labels.js';
 import { type Article, articles } from './articles-data.js';
 
@@ -253,7 +254,13 @@ describe('article translation coverage', () => {
   });
 
   it('dictionaries contain only strings used by current articles', () => {
-    const liveStrings = articleTranslationSourceStrings(articles);
+    // The picture card prototypes are not wired to their articles yet; their
+    // words are live keys all the same (once wired, the article's thumbnail
+    // carries them and this extra source is redundant).
+    const liveStrings = articleTranslationSourceStrings([
+      ...articles,
+      ...(PICTURE_CARD_PROTOTYPES as unknown as readonly Article[]),
+    ]);
 
     const orphans = ARTICLE_LANGS.flatMap((lang) =>
       translationKeys(lang)
