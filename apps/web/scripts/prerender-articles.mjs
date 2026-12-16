@@ -596,8 +596,24 @@ try {
     playerSanctions[name] = sanctionSentence(sanction);
   }
   const playerTitlesBySlug = {};
+  // The authored facts the page shows (born, profile link, photo credit), for
+  // the crawler body (#1442).
+  const playerProfiles = {};
   for (const [slug, profile] of Object.entries(PLAYER_PROFILES)) {
     if (profile.title) playerTitlesBySlug[slug] = profile.title;
+    const facts = {};
+    if (profile.born) facts.born = profile.born;
+    if (profile.profileHref) facts.profileHref = profile.profileHref;
+    if (profile.photoCredit) facts.photoCredit = profile.photoCredit;
+    if (Object.keys(facts).length > 0) playerProfiles[slug] = facts;
+  }
+  // A xiangqiqipu.com portrait's credit, for players with no authored photo:
+  // the same rule as sourcedPhotoFor in players/player-card.ts.
+  const { XIANGQIQIPU_PHOTOS } = await server.ssrLoadModule('/src/players/xiangqiqipu-photos.ts');
+  const playerPhotoCredits = {};
+  for (const photo of XIANGQIQIPU_PHOTOS) {
+    if (PLAYER_PROFILES[photo.slug]?.photo) continue;
+    playerPhotoCredits[photo.slug] = { credit: photo.credit, sourceUrl: photo.sourceUrl };
   }
   await fs.writeFile(
     resolve(distDir, 'players-reference.json'),
@@ -607,6 +623,8 @@ try {
       titlesByName: playerTitlesByName,
       titlesBySlug: playerTitlesBySlug,
       sanctions: playerSanctions,
+      profiles: playerProfiles,
+      photoCredits: playerPhotoCredits,
     })}\n`,
     'utf-8',
   );

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import { eccoEnglish } from './ecco-english.js';
 
 // Every distinct opening string in the broadcast data on 2026-09-25. Each
@@ -92,16 +93,17 @@ const REAL_OPENINGS = [
 ] as const;
 
 describe('eccoEnglish', () => {
-  it.each(REAL_OPENINGS)('translates %s', (opening) => {
-    const result = eccoEnglish(opening);
-    expect(result.code).toMatch(/^[A-E]\d{2}$/);
-    expect(result.en).toBeTruthy();
-    // Never a half-translated string.
-    expect(result.en).not.toMatch(/[㐀-鿿０-９]/);
-    expect(`${result.code} ${result.zh}`).toBe(opening);
-  });
+  for (const opening of REAL_OPENINGS)
+    it(`translates ${opening}`, () => {
+      const result = eccoEnglish(opening);
+      assert.match(result.code ?? '', /^[A-E]\d{2}$/);
+      assert.ok(result.en);
+      // Never a half-translated string.
+      assert.doesNotMatch(result.en, /[㐀-鿿０-９]/);
+      assert.equal(`${result.code} ${result.zh}`, opening);
+    });
 
-  it.each([
+  const NAMED: [string, string][] = [
     ['E40 对兵局', 'Pawn vs Pawn Opening'],
     ['C70 五七炮对屏风马进３卒', 'Five-Seven Cannons vs Screen Horses with 3rd Pawn Advanced'],
     ['B20 中炮对左三步虎', 'Central Cannon vs Left Three-Step Tiger'],
@@ -133,12 +135,14 @@ describe('eccoEnglish', () => {
       'D40 中炮对左三步虎转列炮',
       'Central Cannon vs Left Three-Step Tiger into Opposite Direction Cannons',
     ],
-  ])('%s -> %s', (opening, en) => {
-    expect(eccoEnglish(opening).en).toBe(en);
-  });
+  ];
+  for (const [opening, en] of NAMED)
+    it(`${opening} -> ${en}`, () => {
+      assert.equal(eccoEnglish(opening).en, en);
+    });
 
   it('splits the code from the name', () => {
-    expect(eccoEnglish('C70 五七炮对屏风马进３卒')).toEqual({
+    assert.deepEqual(eccoEnglish('C70 五七炮对屏风马进３卒'), {
       code: 'C70',
       en: 'Five-Seven Cannons vs Screen Horses with 3rd Pawn Advanced',
       zh: '五七炮对屏风马进３卒',
@@ -147,23 +151,28 @@ describe('eccoEnglish', () => {
 
   it('returns null English when any main-name term is unknown', () => {
     // 鸳鸯炮 (Mandarin Duck Cannons) is not in the glossary.
-    expect(eccoEnglish('B99 中炮对鸳鸯炮')).toEqual({ code: 'B99', en: null, zh: '中炮对鸳鸯炮' });
-    expect(eccoEnglish('中炮对鸳鸯炮').code).toBeNull();
+    assert.deepEqual(eccoEnglish('B99 中炮对鸳鸯炮'), {
+      code: 'B99',
+      en: null,
+      zh: '中炮对鸳鸯炮',
+    });
+    assert.equal(eccoEnglish('中炮对鸳鸯炮').code, null);
   });
 
   it('drops an untranslatable sub-variation but keeps the main name', () => {
-    expect(eccoEnglish('C06 中炮左边马对屏风马 红左横车对黑鸳鸯炮').en).toBe(
+    assert.equal(
+      eccoEnglish('C06 中炮左边马对屏风马 红左横车对黑鸳鸯炮').en,
       'Central Cannon with Left Edge Horse vs Screen Horses',
     );
   });
 
   it('reads 对兵 as the pawn-vs-pawn opening only at the start', () => {
     // A 对 separator followed by a 兵 move must not be swallowed as 对兵.
-    expect(eccoEnglish('A00 飞相对兵底炮').en).toBe('Elephant Opening vs Pawn-Base Cannon');
+    assert.equal(eccoEnglish('A00 飞相对兵底炮').en, 'Elephant Opening vs Pawn-Base Cannon');
   });
 
   it('handles empty and code-only strings', () => {
-    expect(eccoEnglish('')).toEqual({ code: null, en: null, zh: '' });
-    expect(eccoEnglish('C70')).toEqual({ code: 'C70', en: null, zh: '' });
+    assert.deepEqual(eccoEnglish(''), { code: null, en: null, zh: '' });
+    assert.deepEqual(eccoEnglish('C70'), { code: 'C70', en: null, zh: '' });
   });
 });
