@@ -94,10 +94,11 @@ export const KATAGO_JUNGLE_ENGINE_ID = 'katago-jungle';
  * Binary + net identity, recorded per game so a configHash means something:
  * the KataGomo commit (katago-jungle.ref) and Kouza's b10c384 net dated
  * 2026-02-28 from Dandelion 4, then what we tell it beyond the position
- * (`guard2`: the repetition guard and the no-capture count, 2026-12-16). Bump it
+ * (`guard3`: the repetition guard, gated on score from guard3, and the
+ * no-capture count, 2026-12-16). Bump it
  * when any of them moves; bot-engine-versions.ts parses it.
  */
-export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard2';
+export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard3';
 
 /** The GTP config the seat runs, in this directory (railpack also loads it). */
 export const KATAGO_JUNGLE_CONFIG_FILE = 'katago-jungle-gtp.cfg';
@@ -383,9 +384,13 @@ export function jungleMoveAllowsRepetitionDraw(state: JungleGameState, uci: stri
   });
 }
 
-/** The guard acts only when the engine's chance of winning outright is above
- *  this; a draw-heavy position scored 0.50 is level, and a draw there is fine. */
-export const KATAGO_REPETITION_WIN_CHANCE = 0.5;
+/** The guard acts only when the engine scores the position (draws half) above
+ *  this. A draw-heavy position scored 0.50 to 0.55 is level, and a draw there
+ *  is fine. Not the outright win chance: in Jungle the draw share stays at
+ *  60-75% in positions the engine is 15-19 times likelier to win than lose,
+ *  and a gate on winning outright let three such games draw (2026-12-16
+ *  match, games 17, 31, 45; scores 0.61-0.68). */
+export const KATAGO_REPETITION_MIN_SCORE = 0.55;
 /** An alternative must score above a draw (draws count half). */
 export const KATAGO_REPETITION_DRAW_VALUE = 0.5;
 
@@ -612,7 +617,7 @@ export async function katagoJungleMove(
     state &&
     best &&
     played &&
-    katagoWinChance(played) > KATAGO_REPETITION_WIN_CHANCE &&
+    played.winrate > KATAGO_REPETITION_MIN_SCORE &&
     jungleMoveAllowsRepetitionDraw(state, best)
   ) {
     const avoided = best;

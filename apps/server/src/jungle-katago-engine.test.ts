@@ -293,6 +293,28 @@ test('ahead with no other square for the piece, the bot searches again without i
   assert.equal(result.elapsedMs, 200);
 });
 
+test('ahead in a draw-heavy position, the bot still steps around a third repetition', async () => {
+  // Game 17 of the 2026-12-16 match, ply 82: scored 0.607 with 75% draws, so
+  // the outright win chance is only 23%, yet a loss is 2%. The old gate (win
+  // chance above 0.5) let Misty complete the repetition here.
+  const state = replay(SHUFFLE);
+  const { session } = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.607, 75]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.607, 75],
+        [k('d2'), 30, 0.594, 76],
+      ]),
+    ],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+  });
+  assert.equal(result.best, 'c2d2');
+  assert.equal(result.repetition?.outcome, 'square');
+});
+
 test('level or behind, the bot takes the repetition draw', async () => {
   const state = replay(SHUFFLE);
   for (const [winrate, draw] of [
