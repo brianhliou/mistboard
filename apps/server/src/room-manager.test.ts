@@ -9,7 +9,11 @@ import {
   parseDarkChessFen,
   replayGameEvents,
 } from '@mistboard/game';
-import { LOBBY_NO_SHOW_ABORT_MS, PVE_ABORT_WINDOW_MS } from './lifecycle-windows.js';
+import {
+  FRIEND_FIRST_MOVE_SILENT_WINDOW_MS,
+  LOBBY_NO_SHOW_ABORT_MS,
+  PVE_ABORT_WINDOW_MS,
+} from './lifecycle-windows.js';
 import type { Seat } from './payloads.js';
 import { DEFAULT_ACCOUNT_PREFERENCES, type UserAccount } from './persistence.js';
 import {
@@ -1726,6 +1730,36 @@ test('scheduleAbortTimeout: a PvP room still aborts at 30 s', async (t) => {
   t.mock.timers.tick(ABORT_WINDOW_MS + 100);
   await flushAbort();
   assert.deepEqual(room.projection.state.status, { type: 'aborted', reason: 'pregame-timeout' });
+  clearAbortTimer(room);
+});
+
+// Friend-link rooms (#1436): two friends who just sat down get no visible
+// first-move countdown; a long silent window still aborts a game nobody moves.
+test('scheduleAbortTimeout: a seated friend-link room shows no countdown and outlasts 30 s', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000 });
+  const room = makeRoom('friend-first-move', 'dark-chess', clockStartedEvents('friend-first-move'));
+  room.pairing = 'friend-link';
+  scheduleAbortTimeout(makeCtx(), room);
+  assert.equal(room.abortPhase, 'white-1');
+  assert.equal(room.abortDeadline, null, 'no deadline reaches the client');
+  assert.equal(room.silentAbortDeadline, 10_000 + FRIEND_FIRST_MOVE_SILENT_WINDOW_MS);
+  t.mock.timers.tick(ABORT_WINDOW_MS * 4);
+  await flushAbort();
+  assert.equal(room.projection.state.status.type, 'playing', 'the 30 s abort does not run');
+  t.mock.timers.tick(FRIEND_FIRST_MOVE_SILENT_WINDOW_MS);
+  await flushAbort();
+  assert.deepEqual(room.projection.state.status, { type: 'aborted', reason: 'pregame-timeout' });
+  clearAbortTimer(room);
+});
+
+test('scheduleAbortTimeout: a lobby-paired room keeps the visible 30 s first-move abort', () => {
+  const room = makeRoom('lobby-first-move', 'dark-chess', clockStartedEvents('lobby-first-move'));
+  room.pairing = 'lobby';
+  room.lobbyMatch = true;
+  const before = Date.now();
+  scheduleAbortTimeout(makeCtx(), room);
+  assert.ok(room.abortDeadline !== null && room.abortDeadline <= before + ABORT_WINDOW_MS + 50);
+  assert.equal(room.silentAbortDeadline ?? null, null);
   clearAbortTimer(room);
 });
 

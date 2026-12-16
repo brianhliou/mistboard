@@ -83,6 +83,7 @@ import {
   navigateFromLanding,
   type OpenLobbyRequest,
   openAllGamesSetupDialog,
+  openFriendSetupDialog,
   type PlayableEngine,
   postCorrespondenceSeekFromPlay,
   variantLabelForGameSpec,
@@ -1325,7 +1326,16 @@ export function buildPlayPanel(
   searchStatus.className = 'pp-search-status';
   const searchCancel = button('pp-search-cancel', t('setup.cancel', {}, locale));
   searchBar.append(searchStatus, searchCancel);
-  personView.append(personScroll, searchBar);
+  // Invite a friend (#1436): the friend setup /?play=friend opens, for a game
+  // with someone you send the link to instead of whoever is seeking.
+  const inviteFriend = button(
+    'pp-all-games pp-invite-friend',
+    t('lobby.panelInviteFriend', {}, locale),
+  );
+  inviteFriend.addEventListener('click', () => {
+    openFriendSetupDialog(options.engines?.() ?? [], locale);
+  });
+  personView.append(personScroll, inviteFriend, searchBar);
 
   const endSearch = (): void => {
     searching = null;

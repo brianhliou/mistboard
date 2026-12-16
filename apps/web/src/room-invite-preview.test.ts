@@ -120,4 +120,14 @@ describe('Fog Chess room status for a refused invitee', () => {
     expect(board.querySelector('svg')).toBeNull();
     expect(buildRoomInviteBoard('dark-chess').textContent).toBe('Fog Chess');
   });
+
+  it("draws a fog variant for a named seat, and keeps each seat's board apart", async () => {
+    const white = buildRoomInviteBoard('dark-chess', 'first');
+    await vi.waitFor(() => expect(white.querySelector('svg')).not.toBeNull());
+    const black = buildRoomInviteBoard('dark-chess', 'second');
+    await vi.waitFor(() => expect(black.querySelector('svg')).not.toBeNull());
+    expect(black.innerHTML).not.toBe(white.innerHTML);
+    // The unsided call still has no seat to draw from.
+    expect(buildRoomInviteBoard('dark-chess').querySelector('svg')).toBeNull();
+  });
 });

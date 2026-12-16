@@ -374,6 +374,27 @@ describe('homepage play panel', () => {
     });
   });
 
+  it('opens the friend setup from Invite a friend on Play a person (#1436)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ requests: [] })),
+    );
+    const tracked = vi.spyOn(analytics, 'track');
+    const board = buildPlayPanel('en', { hydrate: false });
+    document.body.append(board);
+    const invite = board.querySelector<HTMLButtonElement>('.pp-view-person .pp-invite-friend');
+    expect(invite?.textContent).toBe('Invite a friend');
+    invite!.click();
+    expect(document.querySelector('.landing-setup-dialog')).not.toBeNull();
+    expect(tracked).toHaveBeenCalledWith(
+      'setup_dialog_opened',
+      expect.objectContaining({ source: 'panel-invite-friend', mode: 'pvp' }),
+    );
+    closeActiveLandingDialog('dismissed');
+    await flush();
+    tracked.mockRestore();
+  });
+
   it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(
     'links every game name on both tabs to its public rules in %s',
     (locale) => {

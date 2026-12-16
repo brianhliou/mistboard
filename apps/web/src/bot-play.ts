@@ -2,6 +2,7 @@ import { type GameStartSource, rememberGameStartSource } from './game-start-sour
 import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { rememberBotRoomRequest, rememberPveEngine } from './pve-memory.js';
 import { postThroughRestart } from './room-create-retry.js';
+import { noteInAppRoomEntry } from './room-entry.js';
 
 // One-click PvE room creation against a public bot identity. The server
 // resolves the per-variant engine from the bot profile (routes/rooms.ts
@@ -96,6 +97,7 @@ export function bindBotPlayControl(
         if (rememberedId) rememberPveEngine(req.gameSpecId, rememberedId);
         if (opts.source) rememberGameStartSource(opts.source);
         opts.onCreated?.(req);
+        noteInAppRoomEntry(url);
         window.location.href = url;
       },
       () => {

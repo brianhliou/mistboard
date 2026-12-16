@@ -1,6 +1,7 @@
 import './room-invite-preview.css';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
+import type { SeatSide } from './seat-start-view.js';
 import { renderStartPositionSvg } from './start-position-board.js';
 
 // A signed-out visitor opening a correspondence room's invite link (#1058): the
@@ -65,25 +66,30 @@ export function roomInviteHeading(preview: RoomInvitePreview): string {
   );
 }
 
-// Start boards by variant, kept once drawn: the room re-renders its notice on
-// every update, and a board that waited on the async draw each time never got
-// past its label.
+// Start boards by variant and seat, kept once drawn: the room re-renders its
+// notice on every update, and a board that waited on the async draw each time
+// never got past its label.
 const startBoards = new Map<string, Promise<string | null>>();
 const drawnStartBoards = new Map<string, string | null>();
 
-function startBoardSvg(gameSpecId: string): Promise<string | null> {
-  let pending = startBoards.get(gameSpecId);
+function startBoardKey(gameSpecId: string, side: SeatSide | undefined): string {
+  return `${gameSpecId}|${side ?? ''}`;
+}
+
+function startBoardSvg(gameSpecId: string, side: SeatSide | undefined): Promise<string | null> {
+  const key = startBoardKey(gameSpecId, side);
+  let pending = startBoards.get(key);
   if (!pending) {
-    pending = renderStartPositionSvg(gameSpecId)
+    pending = renderStartPositionSvg(gameSpecId, side)
       .catch((err) => {
         console.warn('[room-invite] start board failed', err);
         return null;
       })
       .then((svg) => {
-        drawnStartBoards.set(gameSpecId, svg);
+        drawnStartBoards.set(key, svg);
         return svg;
       });
-    startBoards.set(gameSpecId, pending);
+    startBoards.set(key, pending);
   }
   return pending;
 }
@@ -98,15 +104,17 @@ function showStartBoard(board: HTMLElement, svg: string): void {
 }
 
 /**
- * The variant's start position, drawn with no side: the same picture as its seek
- * tile, so a fog or face-down variant stays covered (start-position-board.ts).
- * A variant with no start renderer keeps the labelled tile.
+ * The variant's start position. With no side it is the same picture as its
+ * seek tile, so a face-down variant stays covered and a fog variant keeps the
+ * labelled tile (start-position-board.ts). With a side it is that seat's view,
+ * turned to it: a fog variant draws only what the seat sees at move 0, which is
+ * public. A variant with no start renderer keeps the labelled tile.
  */
-export function buildRoomInviteBoard(gameSpecId: string): HTMLElement {
+export function buildRoomInviteBoard(gameSpecId: string, side?: SeatSide): HTMLElement {
   const board = document.createElement('div');
   board.className = 'room-invite-board';
   board.setAttribute('aria-hidden', 'true');
-  const drawn = drawnStartBoards.get(gameSpecId);
+  const drawn = drawnStartBoards.get(startBoardKey(gameSpecId, side));
   if (drawn) {
     showStartBoard(board, drawn);
     return board;
@@ -116,7 +124,7 @@ export function buildRoomInviteBoard(gameSpecId: string): HTMLElement {
   label.textContent = variantDisplayLabel(gameSpecId);
   board.append(label);
   if (drawn === null) return board;
-  void startBoardSvg(gameSpecId).then((svg) => {
+  void startBoardSvg(gameSpecId, side).then((svg) => {
     if (svg) showStartBoard(board, svg);
   });
   return board;

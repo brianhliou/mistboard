@@ -323,6 +323,32 @@ export type BestRatingEntry = {
   provisional: boolean;
 };
 
+// One account's rating in one pool, for the friend-invite panel (#1436): the
+// figure its profile already shows, so the same gates apply. Null without a
+// database, for a private profile, a private pool, an unplayed pool or an
+// account the ladders leave out (fairPlayEligible).
+export async function getPublicPoolRating(
+  userId: string,
+  pool: string,
+  timeClass: string,
+): Promise<{ eloRating: number; provisional: boolean } | null> {
+  if (!isInitialized()) return null;
+  const { rows } = await getPool().query<{ elo_rating: number; rating_deviation: number }>(
+    `SELECT r.elo_rating, r.rating_deviation
+     FROM user_ratings r
+     JOIN users u ON u.id = r.user_id
+     WHERE r.user_id = $1 AND r.variant = $2 AND r.time_class = $3 AND r.games_played > 0
+       AND u.profile_visibility <> 'private'
+       AND ${publicRatingPoolSql('r.variant')}
+       AND ${fairPlayEligible('u')}
+     LIMIT 1`,
+    [userId, pool, timeClass],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return { eloRating: row.elo_rating, provisional: row.rating_deviation > PROVISIONAL_RD };
+}
+
 // Highest current rating per user across all pools of one time class, for the
 // online-players list (one representative figure per player, playstrategy
 // style). DISTINCT ON + the elo DESC sort keeps exactly the best row per user.
