@@ -548,13 +548,13 @@
   width: 54px;
   border: 0;
   border-radius: 0 999px 999px 0;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
   cursor: pointer;
 }
 
 .xqp-search-button:hover {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .xqp-table-wrap {

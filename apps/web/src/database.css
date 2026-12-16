@@ -100,13 +100,13 @@
 }
 
 .database-btn-primary {
-  background: var(--site-accent);
-  border-color: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
+  border-color: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
 .database-btn-primary:hover:not(:disabled) {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 /* Summary / win-rate readout */

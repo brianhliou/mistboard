@@ -84,14 +84,14 @@ a.puzzle-streak-signin:hover,
 }
 
 .puzzle-signin-cta-register {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   box-shadow: 0 1px 2px color-mix(in srgb, black 18%, transparent);
 }
 
 .puzzle-signin-cta-register:hover,
 .puzzle-signin-cta-register:focus-visible {
-  background: color-mix(in srgb, var(--site-accent) 82%, white);
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
   color: var(--site-on-accent);
 }
 
@@ -1503,7 +1503,7 @@ a.puzzle-streak-chip:focus-visible {
   min-height: 96px;
   padding: 0 24px;
   border: 0;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent, #fff);
   cursor: pointer;
   font: inherit;
@@ -1518,7 +1518,7 @@ a.puzzle-streak-chip:focus-visible {
 }
 
 .puzzle-continue-button:hover:not(:disabled) {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .puzzle-continue-button:disabled {
@@ -3199,7 +3199,7 @@ a.puzzle-tag--link:hover {
   font-size: 22px;
 }
 .puzzle-move-item .puzzle-move-cell--right.puzzle-move-cell--active {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent, #fff);
 }
 .puzzle-move-item .puzzle-move-cell--right.puzzle-move-cell--active .puzzle-move-mark {
@@ -3390,14 +3390,14 @@ a.puzzle-tag--link:hover {
   color: var(--site-text);
 }
 .puzzle-report-actions .puzzle-report-send {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font-weight: 600;
 }
 .puzzle-report-actions .puzzle-report-send:hover:not(:disabled) {
-  border-color: var(--site-accent-strong);
-  background: var(--site-accent-strong);
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 .puzzle-report-actions button:focus-visible {
   outline: 3px solid var(--site-focus);

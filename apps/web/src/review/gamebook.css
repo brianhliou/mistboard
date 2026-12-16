@@ -232,8 +232,8 @@
   display: none;
 }
 .gamebook__btn--primary {
-  background: var(--site-accent);
-  border-color: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
+  border-color: var(--site-accent-fill, var(--site-accent));
   color: #fff;
 }
 
@@ -412,8 +412,8 @@
   scroll-margin-bottom: 12px;
 }
 .gamebook:not(.practice) .gamebook__coach .gamebook__btn.gamebook__next:hover {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 /* Hint reads at the panel's body size. */
 .gamebook:not(.practice) .gamebook__coach .gamebook__btn:not(.gamebook__next) {
