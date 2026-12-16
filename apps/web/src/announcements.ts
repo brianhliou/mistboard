@@ -65,6 +65,22 @@ const baseAnnouncements: Announcement[] = [
   },
   {
     date: '2026-12-16',
+    kind: 'update',
+    headline: 'See your record against every friend.',
+    body: 'The Friends page shows who you follow, who is online, and your score against each. Open any pairing for its own page: the running score, who wins the long games and the fast ones, and a card to share.',
+    href: '/friends',
+    cta: 'Open Friends',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'update',
+    headline: 'Pick a flair as your avatar.',
+    body: 'Choose from the flair set, including the twelve zodiac animals, and it shows beside your name across Friends, messages, challenges and the leaderboard.',
+    href: '/account#flair',
+    cta: 'Pick a flair',
+  },
+  {
+    date: '2026-12-16',
     kind: 'article',
     headline: 'A guide to playing xiangqi free on Mistboard.',
     body: 'Analyze any position with Pikafish in your browser, get your games reviewed, and play people or 10 bots. The guide walks through each part, and no account is needed to play.',
