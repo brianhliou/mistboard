@@ -157,13 +157,17 @@ export const katagoJungleArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-10-03',
-  updatedAt: '2026-10-16',
-  updateNote:
-    'The den-race section moved to its own article; this page now links to it.',
+  updatedAt: '2026-12-16',
+  updateNote: 'Added a correction: KataGo played this match unable to see a repetition coming.',
   thumbnail: { kind: 'svg', svg: KATAGO_JUNGLE_THUMBNAIL },
   audience: 'People who play Jungle Chess against the bot on Mistboard.',
   readNext: ['jungle-den-term', 'dou-shou-qi-engine'],
   intro: [
+    {
+      kind: 'note',
+      label: 'Corrected December 16',
+      text: 'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.',
+    },
     {
       kind: 'paragraph',
       text: `[Jungle Chess](/rules/jungle) on Mistboard has a new top bot. It is KataGo-AnimalChess, hzyhhzy's [KataGomo](${KATAGOMO}/tree/AnimalChess2025) built on lightvector's [KataGo](https://github.com/lightvector/KataGo), playing with the b10c384 network from Dandelion 4 by Kouza ([lxsgx23](https://github.com/lxsgx23)). We play it here with [hzyhhzy's permission](${KATAGOMO}/issues/12), under the name KataGo.`,

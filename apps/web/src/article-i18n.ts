@@ -859,6 +859,15 @@ const ZH_HANS: Record<string, string> = {
     '斗兽棋是和棋吗？在 121 局对局里，人类和我们所知最强的斗兽棋机器人下成了 19 局和棋，大多是重复局面。本文介绍四种可以采用的规则，各自会怎样改变对局，并请你投票决定 Mistboard 该用哪一种。',
   'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.':
     'KataGo 是我们所知最强的斗兽棋机器人，在 Mistboard 上对人类 101 胜 19 和 1 负。输的那局是超时。',
+  'Corrected December 16': '12 月 16 日更正',
+  'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.':
+    '下文中对 Misty 的和棋，有许多源于我们运行 KataGo 方式上的一个漏洞：它看不出重复局面即将出现。修复之后，在重新进行的对局中，完成的 73 局里它赢了 69 局。我们正在重写这篇文章。',
+  'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.':
+    'KataGo 下这组对局时看不出重复局面即将出现，因此一些本该赢的棋成了和棋。修复之后，在对同一个 Misty 重新进行的对局中，完成的 73 局里它赢了 69 局，没有输，和了 4 局。',
+  'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.':
+    '新增更正：对 Misty 的和棋有许多源于我们运行 KataGo 方式上的一个漏洞。',
+  'Added a correction: KataGo played this match unable to see a repetition coming.':
+    '新增更正：KataGo 下这组对局时看不出重复局面即将出现。',
   'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.':
     '在斗兽棋里，重复局面很容易，等着就行，捉子也行。第三次出现就判和。',
   'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.':
@@ -7645,8 +7654,6 @@ const ZH_HANS: Record<string, string> = {
     '新增：一个更快杀法的例子、三个判错的审校结果，以及合作杀判定的漏洞。',
   'Retold in order, with the match results in one table; the 7x row now reads as within noise rather than a loss.':
     '按时间顺序重写，对局结果合并为一张表；7x 那一行现在解读为在误差范围内，而不是落败。',
-  'The den-race section moved to its own article; this page now links to it.':
-    '冲兽穴竞速一节已移到单独的文章，本页现在链接到那里。',
   'A game counts once both sides have moved and it ends, against a person or a bot.':
     '双方都走过棋且对局结束，才算一盘，对手是人或机器人都算。',
   'Engine matches and our test accounts are left out; counting started on June 1.':
@@ -8922,6 +8929,15 @@ const ZH_HANT: Record<string, string> = {
     '鬥獸棋是和棋嗎？在 121 局對局裡，人類和我們所知最強的鬥獸棋機器人下成了 19 局和棋，大多是重複局面。本文介紹四種可以採用的規則，各自會怎樣改變對局，並請你投票決定 Mistboard 該用哪一種。',
   'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.':
     'KataGo 是我們所知最強的鬥獸棋機器人，在 Mistboard 上對人類 101 勝 19 和 1 負。輸的那局是超時。',
+  'Corrected December 16': '12 月 16 日更正',
+  'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.':
+    '下文中對 Misty 的和棋，有許多源於我們執行 KataGo 方式上的一個漏洞：它看不出重複局面即將出現。修正之後，在重新進行的對局中，完成的 73 局裡它贏了 69 局。我們正在重寫這篇文章。',
+  'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.':
+    'KataGo 下這組對局時看不出重複局面即將出現，因此一些本該贏的棋成了和棋。修正之後，在對同一個 Misty 重新進行的對局中，完成的 73 局裡它贏了 69 局，沒有輸，和了 4 局。',
+  'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.':
+    '新增更正：對 Misty 的和棋有許多源於我們執行 KataGo 方式上的一個漏洞。',
+  'Added a correction: KataGo played this match unable to see a repetition coming.':
+    '新增更正：KataGo 下這組對局時看不出重複局面即將出現。',
   'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.':
     '在鬥獸棋裡，重複局面很容易，等著就行，捉子也行。第三次出現就判和。',
   'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.':
@@ -15523,8 +15539,6 @@ const ZH_HANT: Record<string, string> = {
     '新增：一個更快殺法的例子、三個判錯的審校結果，以及合作殺判定的漏洞。',
   'Retold in order, with the match results in one table; the 7x row now reads as within noise rather than a loss.':
     '按時間順序重寫，對局結果合併為一張表；7x 那一行現在解讀為在誤差範圍內，而不是落敗。',
-  'The den-race section moved to its own article; this page now links to it.':
-    '衝獸穴競速一節已移到單獨的文章，本頁現在連結到那裡。',
   'A game counts once both sides have moved and it ends, against a person or a bot.':
     '雙方都走過棋且對局結束，才算一盤，對手是人或機器人都算。',
   'Engine matches and our test accounts are left out; counting started on June 1.':
