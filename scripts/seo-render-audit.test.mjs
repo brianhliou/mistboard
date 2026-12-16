@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { crawlerDocument } from './lib/crawler-text.mjs';
 import {
   auditUrl,
+  documentTexts,
   htmlLangFailures,
+  SITE_CHROME_SELECTOR,
   serverHtmlFacts,
   serverHtmlFailures,
   serverMetaFindings,
@@ -74,7 +77,12 @@ function auditBrowser({ gotoErrors = [], rendered = {}, newPageError } = {}) {
               if (error) throw error;
             },
             async waitForTimeout() {},
-            async evaluate() {
+            async evaluate(fn, arg) {
+              // The text pass runs the real documentTexts on the rendered HTML.
+              if (fn === documentTexts) {
+                const html = rendered.html ?? `<body>${rendered.bodyText ?? ''}</body>`;
+                return fn(arg, crawlerDocument(html));
+              }
               return {
                 title: 'Flip Jungle Rules | Mistboard',
                 h1: 'Flip Jungle Rules',
@@ -508,5 +516,95 @@ test('raw and rendered counts use the same weighting for Chinese ratio checks', 
   assert.equal(result.rawChars, 150);
   assert.equal(result.renderedChars, 400);
   // Planted failure: unweighted rendered length would incorrectly pass 150/200.
-  assert.ok(result.failures.includes('raw/rendered 0.375 < 0.5'));
+  assert.ok(result.failures.includes('raw/rendered 0.375 < 0.5 (150/400 content chars)'));
+});
+
+// The shell site-shell.ts draws around every client page; prerendered pages
+// carry the .site-nav part, server crawler bodies (players, broadcasts,
+// studies) carry none of it.
+const SITE_NAV = `<nav class="site-nav" aria-label="Primary"><a href="/">Mistboard</a>${[
+  'Play',
+  'Puzzles',
+  'Learn',
+  'Watch',
+  'Community',
+  'Tools',
+  'Broadcasts',
+  'Players',
+  'Sign in',
+  'Register',
+]
+  .map((label) => `<a href="/${label}">${label}</a>`)
+  .join('')}<span>${'Menu item '.repeat(20)}</span></nav>`;
+const SITE_MENU = `<div class="site-menu" id="site-menu" role="dialog">${'Settings language board theme '.repeat(10)}</div>`;
+const PLAYER_URL = 'https://mistboard.com/players/gui-dan';
+const PLAYER_BODY =
+  '<h1>Gui Dan</h1><p>Chinese Xiangqi Association points list: 2,251 (2024). Archive: 0 games.</p><p>Gui Dan is listed by the CXA; no archived games yet. Back to all players.</p>';
+const playerHtml = (body) =>
+  `<html lang="en"><head><title>Gui Dan | Mistboard</title><link rel="canonical" href="${PLAYER_URL}"></head><body><div id="app">${body}</div></body></html>`;
+
+test('documentTexts leaves out only the site shell, not a page header or rail', () => {
+  const doc = crawlerDocument(
+    `<body>${SITE_NAV}<div id="app"><header class="xqp-board-head"><h1>Teams</h1></header> <nav class="xqb-rail">Broadcasts Calendar</nav> <p>Own text</p> <footer class="article-footer">Sources</footer></div>${SITE_MENU}<footer class="landing-footer">About Terms</footer><script>ignored()</script></body>`,
+  );
+  const { bodyText, contentText } = documentTexts(SITE_CHROME_SELECTOR, doc);
+  assert.equal(contentText, 'Teams Broadcasts Calendar Own text Sources');
+  assert.ok(bodyText.includes('Menu item'));
+  assert.ok(bodyText.includes('Settings language') && bodyText.includes('About Terms'));
+  assert.ok(!bodyText.includes('ignored'));
+});
+
+test('a server body matching the rendered page passes when only the client adds the shell', async () => {
+  const { browser } = auditBrowser({
+    rendered: { html: `<body>${SITE_NAV}<div id="app">${PLAYER_BODY}</div>${SITE_MENU}</body>` },
+  });
+  const result = await auditUrl(browser, PLAYER_URL, AUDIT_ARGS, {
+    fetchImpl: async () => new Response(playerHtml(PLAYER_BODY)),
+    wait: async () => {},
+  });
+  assert.equal(result.rawContentChars, result.renderedContentChars);
+  // The whole-body count this replaced read under one half here and failed.
+  assert.ok(result.rawChars / result.renderedChars < 0.5);
+  assert.deepEqual(result.failures, []);
+});
+
+test('planted: a server body far under its rendered content fails with identical chrome', async () => {
+  const clientOnly = `<table>${'<tr><td>Opening by colour, opponent and result</td></tr>'.repeat(40)}</table>`;
+  const { browser } = auditBrowser({
+    rendered: {
+      html: `<body>${SITE_NAV}<div id="app">${PLAYER_BODY}${clientOnly}</div>${SITE_MENU}</body>`,
+    },
+  });
+  const result = await auditUrl(browser, PLAYER_URL, AUDIT_ARGS, {
+    fetchImpl: async () =>
+      new Response(
+        `<html lang="en"><head><link rel="canonical" href="${PLAYER_URL}"></head><body>${SITE_NAV}<div id="app">${PLAYER_BODY}</div>${SITE_MENU}</body></html>`,
+      ),
+    wait: async () => {},
+  });
+  assert.ok(result.rawChars >= 150);
+  assert.ok(result.renderedContentChars > 2 * result.rawContentChars);
+  assert.ok(result.failures.some((failure) => failure.startsWith('raw/rendered ')));
+});
+
+test('planted: client-only text in a page header still counts against the server body', async () => {
+  const { browser } = auditBrowser({
+    rendered: {
+      html: `<body>${SITE_NAV}<div id="app"><header class="xqp-board-head">${'Profile, born 1980, photo credit. '.repeat(20)}</header>${PLAYER_BODY}</div></body>`,
+    },
+  });
+  const result = await auditUrl(browser, PLAYER_URL, AUDIT_ARGS, {
+    fetchImpl: async () => new Response(playerHtml(PLAYER_BODY)),
+    wait: async () => {},
+  });
+  assert.ok(result.failures.some((failure) => failure.startsWith('raw/rendered ')));
+});
+
+test('the raw floor still reads the whole server body, chrome included', () => {
+  const facts = serverHtmlFacts(
+    `<head><link rel="canonical" href="${PLAYER_URL}"></head><body>${SITE_NAV}<div id="app"><h1>Gui Dan</h1></div></body>`,
+  );
+  assert.ok(facts.rawChars >= 150);
+  assert.ok(facts.rawContentChars < 150);
+  assert.deepEqual(serverHtmlFailures('/players/gui-dan', facts), []);
 });
