@@ -19,6 +19,24 @@ scripts so they reuse ownership. Do not set it manually to bypass the queue.
 Hosted runners skip locking when `CI` is set. Targeted workspace and single-file
 tests, `test:unit`, and `vitest --changed` stay unlocked.
 
+## Local production smoke
+
+`npm run smoke:local` runs the production probes against a local build before a
+release. It builds both apps with the product browser flags, creates its own
+`mistboard_smoke_*` database on the shared local Postgres, seeds the committed
+finished-game fixtures, and serves the built web app on port 3099 (`-- --port`
+picks another per worktree). It ignores an inherited `DATABASE_URL` and any
+production base URL, and drops its database on success or failure.
+`-- --skip-build` reuses a build made with the same flags.
+
+It runs the site, correspondence and engine probes, a computer-opponent smoke
+per main variant, and every in-browser analysis engine, one after another. Only
+a missing native engine binary may report `SKIPPED`, naming the binary; any
+other failure or skip fails the gate. Browser checks need
+`npx playwright install chromium`. `release:prod` runs the same gate before it
+drains or pushes. To print the probe plan without running it:
+`node scripts/local-prod-smoke.mjs --base http://127.0.0.1:3099 --plan`.
+
 ## Green candidate workflow
 
 After assembling and committing a batch and passing its local gates, run hosted
@@ -131,22 +149,3 @@ Later-stage routine release fixtures provide completed green batch evidence
 through the injected batch lookup or GitHub subprocess response. Missing-evidence
 regressions retain the refusal; fresh-candidate CI and drain cancellation tests
 explicitly exercise the emergency path.
-
-## Parked build verification (2026-10-26)
-
-- Branch: `agent/burn-658-releases-deploy-only-green-com`.
-- Worktree: `/Users/brianliou/projects/mistboard-burn-658-releases-deploy-only-green-com`.
-- Before implementation: all eight initial `release-green.test.mjs` regressions
-  failed (exit 1), including the assertion that red CI must leave `main` alone.
-- After implementation: 109 related release, CI verdict, drain, locking,
-  pre-push, ship-window and planner checks passed (exit 0). Workspace
-  `npm run typecheck` and Biome on the changed supported files passed.
-- Sandbox limit: the three existing `safe-deploy.test.mjs` HTTP integration
-  tests failed at `listen(127.0.0.1)` with `EPERM`. Pending-drain startup, final
-  restart commit, expired-window handling and ownership are also covered by
-  the passing offline mocks. Hosted GitHub CI and Railway were not exercised.
-
-Every gate was preceded by the requested capacity wait. No push, release,
-merge, issue update or worktree removal was performed. The standing Mistboard
-session owns review and inclusion in a later approved release. Suggested
-changelog line: `Technical: Production releases wait for successful hosted CI before advancing main`.

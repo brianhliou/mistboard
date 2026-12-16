@@ -13,5 +13,6 @@ code and tests in `packages/game`.
 | [engine-protocol.md](engine-protocol.md) | The request and response an engine sees. |
 | [banqi-engine-providers.md](banqi-engine-providers.md) | Private Banqi executables, authenticated workers and the local integration probe. |
 | [translations.md](translations.md) | English source copy and the other languages. |
+| [green-releases.md](green-releases.md) | The local production smoke and the hosted CI a release waits for. |
 
 Start with the [README](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
