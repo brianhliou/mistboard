@@ -1,7 +1,8 @@
 // A finished game names an account by its current username, not the one its
 // seat was saved with: a rename reaches every past game page, crosstable and
-// export (lichess does the same, PGN tags included). Guests, closed accounts,
-// private profiles and private seats keep what was saved.
+// export (lichess does the same, PGN tags included). Guests, closed accounts
+// and private seats keep what was saved. Profile visibility is retired (#1435),
+// so every open account is named by its current username.
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
@@ -160,22 +161,16 @@ definePersistenceTests('renamed player names', () => {
     assert.doesNotMatch(text, /oldhorse/);
   });
 
-  test('a closed account keeps the name the closure wrote, a private profile keeps its saved name, and a private seat stays Anonymous', async () => {
+  test('a closed account keeps the name the closure wrote, and a private seat stays Anonymous', async () => {
     await sql(
       `INSERT INTO users (id, email, handle, display_name, profile_visibility)
        VALUES ('rn-closer', 'rn-closer@example.com', 'closerhandle', 'closerhandle', 'public'),
-              ('rn-hidden', 'rn-hidden@example.com', 'hiddennow', 'hiddennow', 'private'),
               ('rn-seat', 'rn-seat@example.com', 'seatnow', 'seatnow', 'public')`,
     );
     const guest = { subjectType: 'guest', subjectId: 'device-x', displayName: 'Guest' } as const;
     await seedGame(
       'xq_rename_closed',
       { subjectType: 'user', subjectId: 'rn-closer', displayName: 'closerold' },
-      guest,
-    );
-    await seedGame(
-      'xq_rename_hidden',
-      { subjectType: 'user', subjectId: 'rn-hidden', displayName: 'hiddenthen' },
       guest,
     );
     await seedGame(
@@ -198,8 +193,6 @@ definePersistenceTests('renamed player names', () => {
     );
 
     assert.deepEqual(await payloadNames('xq_rename_closed'), ['closed-rn0123456789ab', 'Guest']);
-    // A private profile's join resolves nothing, so nothing new is named.
-    assert.deepEqual(await payloadNames('xq_rename_hidden'), ['hiddenthen', 'Guest']);
     // A private seat reads 'Anonymous' publicly; server-side it keeps the saved
     // name, never the current handle.
     assert.deepEqual(await payloadNames('xq_rename_private_seat'), ['Anonymous', 'Guest']);
