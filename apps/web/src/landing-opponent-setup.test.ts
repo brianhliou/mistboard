@@ -9,7 +9,7 @@ import {
 } from './landing-play.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 
 vi.mock('./analytics.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./analytics.js')>()),
@@ -45,7 +45,7 @@ describe('#1123 opponent-first setup', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: query === navPhoneMediaQuery,
+        matches: query === landingPhoneMediaQuery,
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},

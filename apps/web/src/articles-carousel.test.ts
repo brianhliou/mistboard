@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initLandingCarousel } from './articles.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 
 let phone = false;
 let reducedMotion = false;
@@ -14,7 +14,7 @@ beforeEach(() => {
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === navPhoneMediaQuery ? phone : reducedMotion,
+    matches: query === landingPhoneMediaQuery ? phone : reducedMotion,
   }));
   vi.stubGlobal(
     'IntersectionObserver',

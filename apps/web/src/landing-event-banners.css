@@ -22,8 +22,8 @@
 
 /* While the index loads (landing-event-banners.ts BROADCAST_SLOT_PENDING_CLASS)
    the slot holds two cards' room, so their arrival does not grow the band.
-   Phones never show the slot (landing.css hides it at 600px and below). */
-@media (min-width: 601px) {
+   Phones never show the slot (landing.css hides it at 719px and below). */
+@media (min-width: 720px) {
   .landing-event-banners.landing-event-banners--pending {
     display: block;
     min-height: calc(2 * 52px + 8px);

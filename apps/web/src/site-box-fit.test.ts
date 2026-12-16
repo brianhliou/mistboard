@@ -1,4 +1,4 @@
-// fitRows() (site-box-fit.ts) and the home forum box's stacked sizing (#574).
+// fitRows() (site-box-fit.ts) and the home forum box's sizing (#574).
 // happy-dom does no layout, so each test lays rows out by hand: a body of a
 // given height at top 0 and rows stacked from it.
 import { readFileSync } from 'node:fs';
@@ -65,26 +65,21 @@ describe('fitRows', () => {
   });
 });
 
-describe('home forum box when the page stacks', () => {
+describe('home forum box', () => {
   const css = readFileSync('src/landing-forum-preview.css', 'utf8').replace(/\s+/g, ' ');
-  const at = css.indexOf('@media (max-width: 959px)');
-  const stacked = css.slice(at);
 
-  it('stacks at the same width as the home grid', () => {
-    expect(at).toBeGreaterThan(0);
-    expect(readFileSync('src/landing.css', 'utf8')).toContain('@media (max-width: 959px)');
-  });
-
-  it('sizes to its rows and caps them at four topics', () => {
-    expect(stacked).toContain('.landing-forum { height: auto; }');
-    expect(stacked).toContain(
-      '.landing-forum .site-box-body > .landing-forum-topic:nth-child(n + 5) { display: none; }',
-    );
+  it('has no one-column sizing: the phone home hides it at every one-column width', () => {
+    // At 719px and under the home is the phone layout, which shows its own
+    // forum box (landing-phone-boxes.ts) and hides this one (2026-12-16).
+    expect(css).not.toContain('@media');
+    const landing = readFileSync('src/landing.css', 'utf8').replace(/\s+/g, ' ');
+    const phone = landing.slice(landing.indexOf('/* ── Phone home'));
+    expect(phone).toMatch(/\.landing-demo \.landing-forum-column,[^{}]*\{ display: none; \}/);
   });
 
   it('keeps the band-3 height on the wide layouts', () => {
     // Five compact topics, flatter than band 2 (Brian, 2026-10-27).
-    expect(css.slice(0, at)).toContain(
+    expect(css).toContain(
       'height: var(--landing-forum-height, var(--landing-lower-widget-height, 20em));',
     );
   });

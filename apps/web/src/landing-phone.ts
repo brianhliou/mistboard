@@ -15,20 +15,21 @@ import { buildHomeTileArt, type HomeTileArt } from './home-tile-art.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { type Locale, localizedHref } from './i18n/locale.js';
 import type { LandingTvMode } from './landing-tv.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 
 /**
- * Whether the homepage mounts as the phone home: the site header's phone
- * breakpoint, read once at mount. The phone home ends after the blog strip (live
- * event banners and the chat room aside), so the widgets below it are never
- * built there, and never fetch or poll. A page that later crosses 600px keeps
+ * Whether the homepage mounts as the phone home: every one-column width
+ * (landingPhoneMediaQuery, 719px and under), read once at mount. The phone
+ * home ends after the blog strip (live event banners and the chat room
+ * aside), so the widgets below it are never built there, and never fetch or
+ * poll. A page that later crosses 719px keeps
  * the set it mounted with until a reload.
  */
 export function isPhoneHome(): boolean {
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
-    window.matchMedia(navPhoneMediaQuery).matches
+    window.matchMedia(landingPhoneMediaQuery).matches
   );
 }
 
