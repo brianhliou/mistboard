@@ -24,7 +24,7 @@ function plan(files) {
 }
 
 test('markdown outside CI-watched trees takes the docs gate', () => {
-  const output = plan(['docs/persistence.md', 'README.md', 'docs/file-map.md']);
+  const output = plan(['docs/persistence.md', 'README.md', 'CONTRIBUTING.md']);
   assert.match(output, /pre-push: docs gate/);
 });
 

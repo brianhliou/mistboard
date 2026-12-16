@@ -9,7 +9,6 @@ code and tests in `packages/game`.
 |---|---|
 | [project-direction.md](project-direction.md) | What we build and how we decide. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Package layout, state model and what each client receives. |
-| [file-map.md](file-map.md) | One line per source file: where each piece of the code lives. |
 | [persistence.md](persistence.md) | Event log, game records and Postgres. |
 | [engine-protocol.md](engine-protocol.md) | The request and response an engine sees. |
 | [banqi-engine-providers.md](banqi-engine-providers.md) | Private Banqi executables, authenticated workers and the local integration probe. |
