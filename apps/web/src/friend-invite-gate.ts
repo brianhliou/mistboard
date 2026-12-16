@@ -213,6 +213,7 @@ export function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
   join.textContent = t('live.friendInviteJoin');
   join.addEventListener('click', () => {
     overlay.remove();
+    document.body.classList.remove('friend-invite-open');
     onJoin();
   });
   // A plain link: leaving dials nothing, so the seat stays open for the friend
@@ -227,6 +228,8 @@ export function showJoinPanel(invite: FriendInvite, onJoin: () => void): void {
   panel.append(heading, facts, board, join, notNow);
   overlay.append(panel);
   document.body.append(overlay);
+  // Hides the board's Connecting cover while the panel is up (friend-invite-gate.css).
+  document.body.classList.add('friend-invite-open');
   focusWithoutRing(join);
 }
 

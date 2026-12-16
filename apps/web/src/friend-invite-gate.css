@@ -18,7 +18,7 @@
 /* Nothing dials until Join, so the board's "Connecting" cover is not true yet;
    it is also 4px wider than the board (styles.css), which at 390px widened
    the Fog Chess phone page by a pixel while the panel was up. */
-body:has(.friend-invite-overlay) .board-status {
+body.friend-invite-open .board-status {
   display: none;
 }
 
@@ -61,9 +61,9 @@ body:has(.friend-invite-overlay) .board-status {
   min-width: 160px;
   min-height: 44px;
   padding: 10px 24px;
-  border: 1px solid var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
   border-radius: var(--site-radius-sm, 6px);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font: inherit;
   font-size: 16px;
@@ -76,7 +76,7 @@ body:has(.friend-invite-overlay) .board-status {
 
 .friend-invite-join:hover,
 .friend-invite-join:focus-visible {
-  background: var(--site-accent-strong, var(--site-accent));
+  background: var(--site-accent-fill-hover, var(--site-accent-strong, var(--site-accent)));
 }
 
 .friend-invite-join:active {

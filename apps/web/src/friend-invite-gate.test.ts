@@ -101,10 +101,13 @@ describe('awaitFriendInviteJoin', () => {
     const panel = document.querySelector('[data-friend-invite]');
     expect(panel?.textContent).toContain('Alice invited you to Xiangqi, 3\u00a0+\u00a02');
     expect(panel?.textContent).not.toMatch(/—/);
+    // The class that hides the board's Connecting cover, without a page-wide :has().
+    expect(document.body.classList.contains('friend-invite-open')).toBe(true);
 
     document.querySelector<HTMLButtonElement>('[data-friend-invite-join]')?.click();
     expect(await settled(gate)).toBe(true);
     expect(document.querySelector('[data-friend-invite]')).toBeNull();
+    expect(document.body.classList.contains('friend-invite-open')).toBe(false);
   });
 
   it('dials at once for the creator reopening the link with their seat token', async () => {
