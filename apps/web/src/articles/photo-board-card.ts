@@ -1,9 +1,17 @@
 // The photo + position card: a player's portrait on the left, the position
 // that made the story on the right, drawn by the site's own board renderer
-// (xqBoardSvg) with the move played marked by a red arrow and ring and, when
-// it reads, the move that held as a second, muted arrow. The formula the most
-// liked Lichess posts use (a face and the key position, every card its own
-// palette); the reasons are in docs-private/research/lichess-deep-dive-articles-2026-12.md.
+// (xqBoardSvg). The move is marked one of two ways:
+// - `lastMove` + `grade`: the position AFTER the move, marked as every board
+//   on the site marks a last move (board-lastmove.ts: the origin wash and the
+//   destination band, under the pieces), with the move's grade as a badge on
+//   the piece that moved, in the review board's palette. The default for a
+//   card about one move (decided 2026-12-16: an arrow and a ring on the
+//   position before the move did not read as a move).
+// - `played` (+ `held`, `glyph`): the position BEFORE the move, the move played
+//   as a red arrow and ring, the move that held as a muted dashed arrow.
+// The formula the most liked Lichess posts use (a face and the key position,
+// every card its own palette); the reasons are in
+// docs-private/research/lichess-deep-dive-articles-2026-12.md.
 //
 // The card is 320x200 (16:10, the index card's media box). The photo is placed
 // at no more than its own size and is never resampled into a file; the board is
@@ -14,7 +22,22 @@
 // the linked credit goes on the article page, as on the other face cards.
 import { parseStandardXiangqiFen, type XiangqiColor, type XiangqiSquare } from '@mistboard/game';
 import type { Locale } from '../i18n/locale.js';
-import { XQ_BOARD_H, XQ_BOARD_W, xqBoardSvg, xqCoord, xqPoint } from './diagrams.js';
+import {
+  boardLastMoveBand,
+  boardLastMoveMarkersSvg,
+  boardLastMovePiece,
+  boardLastMoveUnit,
+} from '../board-lastmove.js';
+import {
+  activeXiangqiPieceSet,
+  XQ_BOARD_H,
+  XQ_BOARD_W,
+  xqBoardSvg,
+  xqCoord,
+  xqPieceDrawSize,
+  xqPieceSize,
+  xqPoint,
+} from './diagrams.js';
 import { CARD_HEIGHT, CARD_LATIN_FONT, CARD_WIDTH } from './text-card.js';
 
 export type PhotoBoardPalette = 'paper' | 'ink' | 'crimson' | 'jade';
@@ -36,6 +59,54 @@ const BOARD_Y = 28; // xqBoardSvg draws the grid 28 below its y, under the title
 
 export type PhotoBoardMove = { from: XiangqiSquare; to: XiangqiSquare };
 
+/** A move grade, the symbol the review move list shows. */
+export type PhotoBoardGrade = '!!' | '!' | '!?' | '?!' | '?' | '??';
+
+/**
+ * The review board's badge palette (board-glyph-marker.css, the .xq-marker--*
+ * disc fills, which the move list shares), keyed by grade. Inline here because
+ * a card is also drawn where the site's stylesheets are not loaded (the feed
+ * thumbnail's resvg); photo-board-card.test.ts holds each value against the
+ * stylesheet.
+ */
+export const PHOTO_BOARD_GRADE_COLORS: Readonly<Record<PhotoBoardGrade, string>> = {
+  '!!': '#00a5a8', // .xq-marker--brilliant
+  '!': '#00ad40', // .xq-marker--good
+  '!?': '#7c3aed', // .xq-marker--speculative
+  '?!': '#c29100', // .xq-marker--inaccuracy
+  '?': '#eb7500', // .xq-marker--mistake
+  '??': '#e5222c', // .xq-marker--blunder
+};
+
+/**
+ * The last-move marks' paint (board-lastmove.css on a light board, which every
+ * article board is): the origin wash's fill and outline, the destination
+ * band's stroke. Inline for the same reason as the grade colours, and held
+ * against the stylesheet by the same test.
+ */
+export const PHOTO_BOARD_LASTMOVE_PAINT = {
+  originFill: 'rgba(250, 204, 21, 0.22)',
+  originStroke: 'rgba(180, 83, 9, 0.55)',
+  /** The origin outline's weight in canonical units (CSS default 2). */
+  originStrokeWidth: 2,
+  band: '#b45309',
+} as const;
+
+/** The narrowest blog index card, in CSS px (picture-cards.test.ts). */
+const NARROWEST_CARD_PX = 211;
+/** The grade badge's diameter on the narrowest card, at least. */
+const GRADE_MIN_PX = 12;
+/** Daylight between the badge and any other piece on the narrowest card. */
+const GRADE_CLEAR_PX = 1;
+/** Where the badge may sit on the moved piece, in screen degrees counter-
+ *  clockwise from the right: upper right first, then turning either way in
+ *  5-degree steps, so it takes the free spot nearest the upper right. */
+const GRADE_ANGLES = [
+  45,
+  ...Array.from({ length: 35 }, (_, i) => [45 - 5 * (i + 1), 45 + 5 * (i + 1)]).flat(),
+  225,
+];
+
 export type PhotoBoardCardSpec = {
   /** Unique on the page: clip-path ids are built from it. */
   id: string;
@@ -48,7 +119,8 @@ export type PhotoBoardCardSpec = {
   };
   fen: string;
   perspective?: XiangqiColor;
-  /** The move played: red arrow and a red ring on its target. */
+  /** The move played, with `fen` the position BEFORE it: red arrow and a red
+   *  ring on its target. */
   played?: PhotoBoardMove;
   /** The move that held: a muted dashed arrow. */
   held?: PhotoBoardMove;
@@ -61,6 +133,11 @@ export type PhotoBoardCardSpec = {
   sticker?: string;
   /** An annotation glyph beside the ring ("??", "?!"). */
   glyph?: string;
+  /** The move just played, with `fen` the position AFTER it: drawn with the
+   *  site's last-move marks. */
+  lastMove?: PhotoBoardMove;
+  /** The grade of `lastMove`, a badge on the piece that moved. */
+  grade?: PhotoBoardGrade;
   /** English source for the card's accessible name. */
   ariaLabel: string;
 };
@@ -136,6 +213,76 @@ function glyphBadge(square: XiangqiSquare, glyph: string, perspective: XiangqiCo
   );
 }
 
+type Point = { x: number; y: number };
+
+function at(square: XiangqiSquare, perspective: XiangqiColor): Point {
+  const c = xqCoord(square);
+  return xqPoint(c.file, c.rank, perspective, 0, BOARD_Y);
+}
+
+/**
+ * The site's last-move marks for one move, under the pieces: the geometry is
+ * board-lastmove.ts's own (boardLastMoveMarkersSvg, as the rules diagrams draw
+ * it), repainted with inline attributes in place of its stylesheet classes.
+ */
+function lastMoveUnderlay(move: PhotoBoardMove, perspective: XiangqiColor): string {
+  const size = xqPieceSize();
+  const marks = boardLastMoveMarkersSvg(
+    { from: at(move.from, perspective), to: at(move.to, perspective) },
+    size,
+    'under',
+    boardLastMovePiece(xqPieceDrawSize(), activeXiangqiPieceSet),
+  );
+  const paint = PHOTO_BOARD_LASTMOVE_PAINT;
+  const originWidth = Math.round(paint.originStrokeWidth * boardLastMoveUnit(size) * 100) / 100;
+  return marks
+    .replace(
+      'class="xq-live-lastmove-cell xq-live-lastmove-from"',
+      `data-lastmove="from" fill="${paint.originFill}" stroke="${paint.originStroke}" stroke-width="${originWidth}" pointer-events="none"`,
+    )
+    .replace('class="xq-live-lastmove-ring"', `data-lastmove="to" fill="none" stroke="${paint.band}" pointer-events="none"`);
+}
+
+/**
+ * The grade badge on the piece that moved: a disc in the grade's colour with
+ * the symbol in white, its centre on the piece's rim at the upper right as on
+ * the review board (svg-board-marker.ts), but sized to read on the narrowest
+ * card. If it would touch another piece there it turns to the nearest free
+ * side (GRADE_ANGLES).
+ */
+function gradeBadge(
+  move: PhotoBoardMove,
+  grade: PhotoBoardGrade,
+  perspective: XiangqiColor,
+  others: readonly Point[],
+  unitPx: number,
+  win: { x: number; y: number; w: number; h: number },
+): string {
+  const centre = at(move.to, perspective);
+  const pieceR = boardLastMoveBand(boardLastMovePiece(xqPieceDrawSize(), activeXiangqiPieceSet)).inner;
+  const r = GRADE_MIN_PX / 2 / unitPx;
+  const stroke = r * 0.15;
+  const clear = pieceR + r + stroke / 2 + GRADE_CLEAR_PX / unitPx;
+  const fits = (p: Point) =>
+    p.x - r >= win.x && p.x + r <= win.x + win.w && p.y - r >= win.y && p.y + r <= win.y + win.h;
+  const place = (deg: number): Point => {
+    const rad = (deg * Math.PI) / 180;
+    return { x: centre.x + pieceR * Math.cos(rad), y: centre.y - pieceR * Math.sin(rad) };
+  };
+  const spot =
+    GRADE_ANGLES.map(place).find((p) => fits(p) && others.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= clear)) ??
+    place(45);
+  const cx = Math.round(spot.x * 100) / 100;
+  const cy = Math.round(spot.y * 100) / 100;
+  const font = r * 1.15;
+  return (
+    `<g data-grade="${esc(grade)}" data-grade-square="${move.to}">` +
+    `<circle cx="${cx}" cy="${cy}" r="${Math.round(r * 100) / 100}" fill="${PHOTO_BOARD_GRADE_COLORS[grade]}" stroke="#fff" stroke-width="${Math.round(stroke * 100) / 100}"/>` +
+    `<text x="${cx}" y="${Math.round((cy + font * 0.36) * 100) / 100}" text-anchor="middle" font-family="${CARD_LATIN_FONT}" font-size="${Math.round(font * 100) / 100}" font-weight="800" fill="#fff" translate="no">${esc(grade)}</text>` +
+    '</g>'
+  );
+}
+
 export function photoBoardCardSvg(spec: PhotoBoardCardSpec, _locale: Locale = 'en'): string {
   const perspective = spec.perspective ?? 'red';
   const parsed = parseStandardXiangqiFen(spec.fen, `photo-card-${spec.id}`);
@@ -175,13 +322,30 @@ export function photoBoardCardSvg(spec: PhotoBoardCardSpec, _locale: Locale = 'e
   const imgY = (CARD_HEIGHT - imgH) / 2;
   const clipId = `photo-card-clip-${spec.id}`;
 
+  if (spec.grade && !spec.lastMove) throw new Error(`photoBoardCardSvg(${spec.id}): a grade needs its lastMove`);
+  if (spec.lastMove) {
+    // The FEN is the position after the move: its piece stands on `to`.
+    if (!parsed.state.board[spec.lastMove.to] || parsed.state.board[spec.lastMove.from]) {
+      throw new Error(
+        `photoBoardCardSvg(${spec.id}): lastMove ${spec.lastMove.from}-${spec.lastMove.to} needs the position after it`,
+      );
+    }
+  }
+  // Board units to CSS px on the narrowest card.
+  const unitPx = (boardH / win.h) * (NARROWEST_CARD_PX / CARD_WIDTH);
+  const others = Object.entries(state.board)
+    .filter(([square, piece]) => piece && square !== spec.lastMove?.to)
+    .map(([square]) => at(square as XiangqiSquare, perspective));
+
+  const underlay = spec.lastMove ? lastMoveUnderlay(spec.lastMove, perspective) : '';
   const overlay = [
     spec.held ? arrow(spec.held, perspective, { color: HELD, width: 4.6, opacity: 0.8, dash: '4 3' }) : '',
     spec.played ? arrow(spec.played, perspective, { color: PLAYED, width: 5, opacity: 0.92 }) : '',
     spec.played ? ring(spec.played.to, perspective, spacing) : '',
     spec.played && spec.glyph ? glyphBadge(spec.played.to, spec.glyph, perspective, spacing) : '',
+    spec.lastMove && spec.grade ? gradeBadge(spec.lastMove, spec.grade, perspective, others, unitPx, win) : '',
   ].join('');
-  const board = xqBoardSvg({ state, x: 0, y: 0, label: '', perspective, overlay });
+  const board = xqBoardSvg({ state, x: 0, y: 0, label: '', perspective, overlay, underlay });
 
   // The sticker sits on the photo's lower third, tilted, clear of the face and
   // the board's pieces.

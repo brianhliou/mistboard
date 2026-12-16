@@ -43,26 +43,32 @@ export const PICTURE_CARD_PROTOTYPES: readonly PictureCardPrototype[] = [
     // 37th move, his chariot one step sideways h7-g7 (01xq h6g6), lost the
     // game: Pikafish (pikafish.ref, CC0 net, 20M nodes, MultiPV 3, game
     // history on) gives Black's best, the horse e9-f10 (e8f9), -0.21 for
-    // Black (WDL 2/980/18, a draw) and h7-g7 -3.38 (0/0/1000). The card is the
-    // position after it, Red to move. Meng's 38th, the chariot takes the
-    // advisor with check e10-e9 (e9e8), the horse on g8 guarding it: +3.30
-    // for Red (WDL 1000/0/0). The second-best move, the cannon f10-f9 (f9f8),
-    // is -0.78 (0/753/247): a margin of 4.08 and the only winning move.
-    // The 5M-node pass behind the study agrees (exp_red 0.505, 1.000, 1.000
-    // at plies 73 to 75). Cheng's chariot step is left off the card: a
-    // one-point arrow beside the ring reads as clutter.
+    // Black (WDL 2/980/18, a draw) and h7-g7 -3.38 (0/0/1000). Meng's 38th,
+    // from 4RC3/3ka1c2/4n1N2/6r1p/4p4/9/4P2cP/4B4/9/3AKAB2 w - - 0 38: the
+    // chariot takes the advisor with check e10-e9 (e9e8), the horse on g8
+    // guarding it: +3.30 for Red (WDL 1000/0/0). The second-best move, the
+    // cannon f10-f9 (f9f8), is -0.78 (0/753/247): a margin of 4.08 and the
+    // only winning move. The 5M-node pass behind the study agrees (exp_red
+    // 0.505, 1.000, 1.000 at plies 73 to 75).
+    // The card shows the position AFTER Meng's move, Black to move: the
+    // chariot on e9, the advisor gone, the move marked as every board on the
+    // site marks a last move (the wash on e10, the band round the chariot),
+    // and a green "!" badge on the chariot itself, the review board's colour
+    // for a good move. The badge sits on the chariot's right, a little above
+    // centre: at its upper right it would touch the cannon on f10. No arrow,
+    // no ring; Cheng's chariot step is left off the card.
     thumbnail: svg((locale) =>
       photoBoardCardSvg(
         {
           id: 'meng-2026-semi-2',
           photo: { src: '/player-photos/meng-fanrui-2026-champion.jpg', width: 350, height: 500 },
-          fen: '4RC3/3ka1c2/4n1N2/6r1p/4p4/9/4P2cP/4B4/9/3AKAB2 w - - 0 38',
+          fen: '5C3/3kR1c2/4n1N2/6r1p/4p4/9/4P2cP/4B4/9/3AKAB2 b - - 0 38',
           perspective: 'red',
-          played: { from: 'e10', to: 'e9' },
-          glyph: '!',
+          lastMove: { from: 'e10', to: 'e9' },
+          grade: '!',
           palette: 'crimson',
           ariaLabel:
-            "Meng Fanrui with the national trophy beside the semifinal's second game, where his chariot takes Cheng Yudong's advisor with check",
+            "Meng Fanrui with the national trophy beside the semifinal's second game, his chariot having just taken Cheng Yudong's advisor with check",
         },
         locale,
       ),
