@@ -1107,6 +1107,17 @@ export function buildPlayPanel(
   const visibleRequests = (): OpenLobbyRequest[] =>
     othersRequests().filter((r) => r.rated === false || (signedIn && ratedAvailable));
 
+  // Every open game someone else posted that this viewer can take, in either
+  // mode: the Play a person badge counts exactly these and the open games list
+  // shows each of them, so a count never points at nothing. A signed-out Join
+  // on a correspondence seek signs in first, and says so on the control.
+  const joinableOffers = (): { live: OpenLobbyRequest[]; corr: LobbyCorrespondenceSeek[] } => ({
+    live: visibleRequests(),
+    corr: corrSeeks.filter(
+      (s) => !s.isMine && !s.isHostStanding && (s.rated !== true || ratedAvailable),
+    ),
+  });
+
   const renderFeatures = (): void => {
     const rows: HTMLElement[] = [];
     const last = playAgainPick(lastBotGame(), readStored().last);
@@ -1582,16 +1593,21 @@ export function buildPlayPanel(
   // ── Open games ──
   const OFFER_CAP = 4;
   const renderOffers = (): void => {
-    const chips: HTMLElement[] = [];
+    const { live, corr } = joinableOffers();
+    // The current mode's games first; the other mode's below under their own
+    // label, so a seek the badge counts is always on screen. Join takes each
+    // seek as posted (its own rated flag), whatever the toggle says.
+    const ofMode = (rated: boolean): boolean => rated === (mode === 'rated');
+    const matching: HTMLElement[] = [];
+    const other: HTMLElement[] = [];
     // Chips whose Join starts a correspondence game: the deadline line shows
     // only when one of them is on screen.
     const corrJoins = new Set<HTMLElement>();
-    for (const request of othersRequests()) {
-      if (mode === 'rated' ? request.rated === false : request.rated !== false) continue;
+    for (const request of live) {
       const gameSpecId = request.gameSpecId ?? 'dark-chess';
       const join = button('pp-act pp-act-join', t('play.join', {}, locale));
       join.addEventListener('click', () => joinRequest(request, join, 'panel-offer'));
-      chips.push(
+      (ofMode(request.rated !== false) ? matching : other).push(
         offerChip(
           gameSpecId,
           t('lobby.panelAnonymous', {}, locale),
@@ -1600,12 +1616,9 @@ export function buildPlayPanel(
         ),
       );
     }
-    // Each mode lists the correspondence seeks of its own kind, like the live offers.
-    // Standing host seeks belong on the Correspondence tab and /correspondence, not
-    // the live Play a person offers strip.
-    for (const seek of corrSeeks.filter(
-      (s) => !s.isHostStanding && (s.rated === true) === (mode === 'rated'),
-    )) {
+    // Your own seeks show as Yours. Standing host seeks belong on the
+    // Correspondence tab and /correspondence, not the Play a person offers strip.
+    for (const seek of corrSeeks.filter((s) => (s.isMine ? !s.isHostStanding : corr.includes(s)))) {
       let action: HTMLElement;
       if (seek.isMine) {
         action = document.createElement('span');
@@ -1632,31 +1645,49 @@ export function buildPlayPanel(
         profileTargetFor({ handle: seek.creatorHandle }),
       );
       if (!seek.isMine) corrJoins.add(chip);
-      chips.push(chip);
+      (ofMode(seek.rated === true) ? matching : other).push(chip);
     }
-    if (chips.length === 0) {
+    const total = matching.length + other.length;
+    if (total === 0) {
       offersSlot.replaceChildren();
       return;
     }
-    const head = document.createElement('div');
-    head.className = 'pp-section';
-    head.textContent = `${t('lobby.panelOpenGames', {}, locale)} · ${chips.length}`;
-    const grid = document.createElement('div');
-    grid.className = 'pp-offers';
-    // Past four, three games and a link to the rest, so the tiles keep the fold.
-    const shown = chips.length > OFFER_CAP ? OFFER_CAP - 1 : OFFER_CAP;
-    grid.append(...chips.slice(0, shown));
-    if (chips.length > shown) {
+    // Past four, three games and a link to the rest, so the tiles keep the
+    // fold; the other mode keeps at least one of those places.
+    const shown = total > OFFER_CAP ? OFFER_CAP - 1 : OFFER_CAP;
+    const matchingShown = matching.slice(0, other.length > 0 ? shown - 1 : shown);
+    const otherShown = other.slice(0, shown - matchingShown.length);
+    const parts: HTMLElement[] = [];
+    const grids: HTMLElement[] = [];
+    const group = (title: string, all: HTMLElement[], visible: HTMLElement[]): void => {
+      if (all.length === 0) return;
+      const head = document.createElement('div');
+      head.className = 'pp-section';
+      head.textContent = `${title} · ${all.length}`;
+      const grid = document.createElement('div');
+      grid.className = 'pp-offers';
+      grid.append(...visible);
+      parts.push(head, grid);
+      grids.push(grid);
+    };
+    group(t('lobby.panelOpenGames', {}, locale), matching, matchingShown);
+    group(
+      t(mode === 'rated' ? 'lobby.panelOpenCasualGames' : 'lobby.panelOpenRatedGames', {}, locale),
+      other,
+      otherShown,
+    );
+    const visible = [...matchingShown, ...otherShown];
+    if (total > visible.length) {
       const more = document.createElement('a');
       more.className = 'pp-offers-more';
       more.href = localizedHref('/correspondence', locale);
-      more.textContent = t('lobby.panelMoreGames', { count: chips.length - shown }, locale);
-      grid.append(more);
+      more.textContent = t('lobby.panelMoreGames', { count: total - visible.length }, locale);
+      grids.at(-1)?.append(more);
     }
-    const deadline = chips.slice(0, shown).some((chip) => corrJoins.has(chip))
+    const deadline = visible.some((chip) => corrJoins.has(chip))
       ? [buildCorrespondenceListDeadlineNotice(locale, 'pp-offers-deadline')]
       : [];
-    offersSlot.replaceChildren(head, grid, ...deadline);
+    offersSlot.replaceChildren(...parts, ...deadline);
   };
 
   const offerChip = (
@@ -1814,8 +1845,8 @@ export function buildPlayPanel(
   };
 
   const renderBadge = (): void => {
-    const count =
-      visibleRequests().length + corrSeeks.filter((s) => !s.isMine && !s.isHostStanding).length;
+    const { live, corr } = joinableOffers();
+    const count = live.length + corr.length;
     badge.hidden = count === 0;
     badge.textContent = count > 0 ? String(count) : '';
   };
