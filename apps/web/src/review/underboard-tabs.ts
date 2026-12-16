@@ -14,7 +14,7 @@ import { createMoveTimesChart, type MoveTimesChart } from './move-times-chart.js
 import type { ReviewSeatColors } from './review-seat-colors.js';
 
 /** The tallest the tab bodies grow, in px; taller content scrolls inside. */
-export const UNDERBOARD_PANEL_CAP = 220;
+export const UNDERBOARD_PANEL_CAP = 160;
 
 export type UnderboardOptions = {
   /** Include the "Computer analysis" tab. False for surfaces with no whole-game

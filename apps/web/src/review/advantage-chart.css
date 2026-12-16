@@ -75,6 +75,8 @@
 }
 .advantage-chart__phase-label {
   position: absolute;
+  /* Above the svg, which the underboard positions too and which has a ground. */
+  z-index: 1;
   top: 5px;
   margin-left: 3px;
   writing-mode: vertical-rl;

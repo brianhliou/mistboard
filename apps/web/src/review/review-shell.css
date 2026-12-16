@@ -433,17 +433,23 @@
   display: flex;
   flex-direction: column;
 }
+/* The charts take the panel's height, not their own: the panel is held short
+   (UNDERBOARD_PANEL_CAP) so the board and the underboard fit one laptop screen.
+   The svg is pinned to the plot box; in flow, its height: 100% had no definite
+   parent height to resolve against and kept the chart's own taller size. */
 .review-underboard-panel__body > .advantage-chart > .advantage-chart__plot {
   flex: 1 1 auto;
+  min-height: 110px;
 }
 .review-underboard-panel__body > .advantage-chart .advantage-chart__svg {
+  position: absolute;
+  inset: 0;
   height: 100%;
-  min-height: 162px;
 }
 .review-underboard-panel__body.review-move-times-panel > .review-move-times {
   flex: 1 1 auto;
   height: auto;
-  min-height: 140px;
+  min-height: 110px;
 }
 .review-underboard-empty {
   margin: 0;
