@@ -570,8 +570,8 @@ a.forum-topic-title:focus-visible,
 }
 
 .forum-pager-current {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -808,7 +808,7 @@ a:is(
   align-items: center;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
   color: var(--site-on-accent);
   font-size: 11px;
   font-weight: 800;
@@ -862,8 +862,8 @@ a:is(
 }
 
 .forum-post-edit-actions button[type="submit"] {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -875,7 +875,7 @@ a:is(
 
 .forum-post-edit-actions button[type="submit"]:hover:not(:disabled),
 .forum-post-edit-actions button[type="submit"]:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
   color: var(--site-on-accent);
 }
 
@@ -959,9 +959,9 @@ a:is(
 }
 
 .forum-search-form button {
-  border: 1px solid var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
   border-radius: var(--site-radius-sm);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   cursor: pointer;
   font: inherit;
@@ -972,8 +972,8 @@ a:is(
 
 .forum-search-form button:hover,
 .forum-search-form button:focus-visible {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .forum-search-clear {
@@ -1038,9 +1038,9 @@ a:is(
    inside .forum-form and keep their own tab styling. */
 .forum-form button[type="submit"] {
   justify-self: start;
-  border: 1px solid var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
   border-radius: var(--site-radius-sm);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   cursor: pointer;
   font: inherit;
@@ -1050,8 +1050,8 @@ a:is(
 
 .forum-form button[type="submit"]:hover:not(:disabled),
 .forum-form button[type="submit"]:focus-visible {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .forum-form button[type="submit"]:disabled {

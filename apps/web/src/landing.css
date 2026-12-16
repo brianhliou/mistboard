@@ -924,7 +924,7 @@
   padding: 10px 22px;
   border: 0;
   border-radius: var(--site-radius-sm, 6px);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font: inherit;
   font-size: 14px;
@@ -934,7 +934,7 @@
 }
 
 .landing-lobby-create:hover {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 /* Quick-pairing tab: the variant quick-play grid fills the panel, with the
@@ -1048,7 +1048,7 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font-size: 10px;
   font-weight: 700;
@@ -3562,7 +3562,8 @@
 
   .landing-demo .landing-phone-puzzle-solve {
     margin-top: auto;
-    background: var(--site-accent);
+    background: var(--site-accent-fill, var(--site-accent));
+    border-color: var(--site-accent-fill, var(--site-accent));
     color: var(--site-on-accent);
     font-size: 16px;
     font-weight: 700;

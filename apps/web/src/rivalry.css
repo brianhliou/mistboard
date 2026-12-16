@@ -177,8 +177,8 @@
 }
 
 .rivalry-btn-primary {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 

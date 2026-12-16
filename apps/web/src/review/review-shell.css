@@ -412,7 +412,7 @@
   padding: 12px 24px;
   border: none;
   border-radius: 6px;
-  background: var(--site-accent, hsl(165, 56%, 32%));
+  background: var(--site-accent-fill, var(--site-accent, hsl(165, 56%, 32%)));
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -430,7 +430,7 @@
   margin-top: -1px;
 }
 .xiangqi-review__analyse:hover:not(:disabled) {
-  background: var(--site-accent-strong, #2b7fd0);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong, #2b7fd0));
 }
 .xiangqi-review__analyse:disabled {
   cursor: default;
@@ -1074,7 +1074,7 @@
     + .review-controls
     > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
     border-radius: 0 0 14px 14px;
-    background: var(--site-accent);
+    background: var(--site-accent-fill, var(--site-accent));
     color: var(--site-on-accent, #fff);
   }
 }
@@ -1724,7 +1724,7 @@
 }
 .review-crosstable__cell--current a,
 .review-crosstable__cell--current a:hover {
-  background: var(--site-accent, #2f7d5b);
+  background: var(--site-accent-fill, var(--site-accent, #2f7d5b));
   color: #fff;
 }
 .review-crosstable__name {
@@ -1864,9 +1864,9 @@
 
 .review-board-readonly__action {
   padding: 0.3rem 0.7rem;
-  border: 1px solid var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
   border-radius: var(--site-radius-sm, 6px);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
   font-size: 0.82rem;
   font-weight: 600;

@@ -741,8 +741,8 @@
   cursor: pointer;
 }
 .study-lesson-dock__toggle.is-on {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
 }
 .study-lesson-dock__feedback {

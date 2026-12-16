@@ -211,7 +211,7 @@ describe('phone puzzle box', () => {
     expect(pair).toContain('align-self: stretch');
     expect(pair).toContain('border: 1px solid var(--site-accent)');
     expect(landingCssRule('.landing-demo .landing-phone-puzzle-solve')).toContain(
-      'background: var(--site-accent)',
+      'background: var(--site-accent-fill, var(--site-accent))',
     );
     const more = landingCssRule(
       '.landing-demo .landing-phone-puzzle-text .landing-phone-puzzle-more',

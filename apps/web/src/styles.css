@@ -33,7 +33,7 @@
 
 .topbar a {
   color: var(--site-on-accent);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   border-radius: var(--site-radius-sm);
   padding: 10px 14px;
   text-decoration: none;
@@ -2057,14 +2057,14 @@ a.replay-game-id:focus-visible {
 
 /* Primary: filled green (Share is the page's primary CTA). */
 .replay-game-header-share {
-  border: 1px solid var(--site-accent);
-  background: var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
 .replay-game-header-share:hover {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .replay-game-header-share-copied,

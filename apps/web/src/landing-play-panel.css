@@ -493,7 +493,7 @@
 .pp-row:hover .pp-act,
 .pp-act:hover,
 .pp-act:focus-visible {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -708,7 +708,7 @@
 }
 
 .pp-signin:hover {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -800,7 +800,7 @@
 }
 
 .pp-tile:hover .pp-act {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 

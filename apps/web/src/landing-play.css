@@ -109,8 +109,8 @@
    bigger"), with the height and padding unchanged so the fill does not crowd. */
 .landing-play-action.landing-play-action-primary {
   min-height: 76px;
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font-size: clamp(19px, 1.35vw, 22px);
   font-weight: 640;
@@ -122,8 +122,8 @@
 
 .landing-play-action.landing-play-action-primary:hover:not(:disabled),
 .landing-play-action.landing-play-action-primary:focus-visible {
-  border-color: var(--site-accent-strong);
-  background: var(--site-accent-strong);
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 /* Opponent picker (Computer / Online / Friend) leads the setup rows. */
@@ -167,9 +167,9 @@
 .landing-play-engine-prompt-action {
   align-self: flex-start;
   padding: 6px 12px;
-  border: 1px solid var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
   border-radius: 4px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font: inherit;
   font-size: 13px;
@@ -177,8 +177,8 @@
 }
 
 .landing-play-engine-prompt-action:hover:not(:disabled) {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .landing-play-engine-prompt-action:disabled {
@@ -925,7 +925,7 @@
 }
 
 .landing-variant-card.selected {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   box-shadow:
     inset 0 0 0 2px color-mix(in srgb, var(--site-on-accent) 24%, transparent),
@@ -943,7 +943,7 @@
 
 .landing-variant-card.selected:hover,
 .landing-variant-card.selected:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 /* No computer opponent yet: greyed out in the engine flow, with a "Soon" pill. */
@@ -1104,8 +1104,8 @@ a.landing-setup-start:not([hidden]) {
 }
 
 .landing-setup-start {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -1148,7 +1148,7 @@ a.landing-setup-start:not([hidden]) {
 
 .landing-setup-start:hover:not(:disabled),
 .landing-setup-start:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .landing-setup-start:disabled {
@@ -1490,8 +1490,8 @@ html.landing-setup-open body {
 }
 
 .landing-variant-option.selected {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   --variant-marker-color: var(--site-on-accent);
 }
@@ -2140,6 +2140,10 @@ html.landing-setup-open body {
   --site-accent-strong: hsl(165, 55%, 64%);
   --site-accent-soft: hsl(185, 12%, 21%);
   --site-on-accent: hsl(170, 50%, 8%);
+  /* Fills here carry the dark ink above, so they stay on the mint accent
+     rather than the site's darker dark-mode fill. */
+  --site-accent-fill: var(--site-accent);
+  --site-accent-fill-hover: var(--site-accent-strong);
   --setup-track: hsl(200, 10%, 8%);
   --setup-track-hover: hsl(200, 9%, 10%);
   --setup-tile: hsl(200, 8%, 16.5%);
@@ -2699,8 +2703,8 @@ html.landing-setup-open body {
   border-radius: var(--setup-radius);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--site-accent) 88%, white) 0%,
-    var(--site-accent) 100%
+    color-mix(in srgb, var(--site-accent-fill, var(--site-accent)) 88%, white) 0%,
+    var(--site-accent-fill, var(--site-accent)) 100%
   );
   color: var(--site-on-accent);
   font-size: 15px;
@@ -2719,8 +2723,13 @@ html.landing-setup-open body {
 .landing-setup-dialog .landing-setup-actions .landing-setup-start:hover:not(:disabled) {
   background: linear-gradient(
     180deg,
-    var(--site-accent) 0%,
-    color-mix(in srgb, var(--site-accent) 60%, var(--site-accent-strong)) 100%
+    var(--site-accent-fill, var(--site-accent)) 0%,
+    color-mix(
+        in srgb,
+        var(--site-accent-fill, var(--site-accent)) 60%,
+        var(--site-accent-fill-hover, var(--site-accent-strong))
+      )
+      100%
   );
   outline: 0;
   box-shadow:

@@ -95,11 +95,11 @@
 /* No bold: a heavier weight re-wraps the label, so each step reflowed the list
    (#608). The filled accent and white text carry the mark in both themes. */
 .review-move-list__move--current {
-  background: var(--site-accent, #3b73c4);
+  background: var(--site-accent-fill, var(--site-accent, #3b73c4));
   color: #fff;
 }
 .review-move-list__move--current:hover {
-  background: var(--site-accent, #3b73c4);
+  background: var(--site-accent-fill, var(--site-accent, #3b73c4));
 }
 /* Judgment glyph (?!/?/??) in its own non-shrinking slot so a tight row (e.g. a reveal that also
    carries a luck badge) truncates the move label, never the glyph. */
@@ -229,7 +229,7 @@
   background: color-mix(in srgb, var(--site-muted) 14%, transparent);
 }
 .review-move-list__line-move--current {
-  background: var(--site-accent, #3b73c4);
+  background: var(--site-accent-fill, var(--site-accent, #3b73c4));
   color: #fff;
 }
 .review-move-list__line-number {
