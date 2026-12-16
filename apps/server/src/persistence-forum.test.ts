@@ -293,12 +293,12 @@ definePersistenceTests('forum', () => {
     assert.equal(latestBody.posts[0]?.author?.handle, 'bob');
   });
 
-  test("an author's title and flair ride the forum reads only for an open, non-private profile (#1238)", async () => {
+  test("an author's title and flair ride the forum reads only for an open account (#1238)", async () => {
     const now = new Date('2026-06-02T00:00:00Z');
     const authors = [
-      ['forum_user_titled', 'forumtitled', 'xgm', 'zodiac-tiger', 'public', false],
-      ['forum_user_private', 'forumprivate', 'xim', 'variant-xiangqi', 'private', false],
-      ['forum_user_closed', 'forumclosed', 'xfm', 'zodiac-ox', 'public', true],
+      ['forum_user_titled', 'forumtitled', 'xgm', 'zodiac-tiger', false],
+      ['forum_user_second', 'forumsecond', 'xim', 'variant-xiangqi', false],
+      ['forum_user_closed', 'forumclosed', 'xfm', 'zodiac-ox', true],
     ] as const;
     for (const [id, handle] of authors) {
       await createUser({
@@ -322,7 +322,7 @@ definePersistenceTests('forum', () => {
       now,
     });
     assert.equal(created.ok, true);
-    for (const [i, author] of ['forum_user_private', 'forum_user_closed'].entries()) {
+    for (const [i, author] of ['forum_user_second', 'forum_user_closed'].entries()) {
       const reply = await addForumPost({
         id: `post_identity_reply_${i}`,
         topicId: 'topic_identity',
@@ -333,12 +333,12 @@ definePersistenceTests('forum', () => {
       assert.equal(reply.ok, true);
     }
     // Decorate and gate after posting: a closed account cannot post.
-    for (const [id, , title, flair, visibility, closed] of authors) {
+    for (const [id, , title, flair, closed] of authors) {
       await getPool().query(
-        `UPDATE users SET title = $2, flair = $3, profile_visibility = $4,
-                closed_at = CASE WHEN $5 THEN now() ELSE NULL END
+        `UPDATE users SET title = $2, flair = $3,
+                closed_at = CASE WHEN $4 THEN now() ELSE NULL END
          WHERE id = $1`,
-        [id, title, flair, visibility, closed],
+        [id, title, flair, closed],
       );
     }
     const decoration = (author: { title?: unknown; flair?: unknown } | null | undefined) => [
@@ -346,6 +346,7 @@ definePersistenceTests('forum', () => {
       author?.flair ?? null,
     ];
     const open = ['xgm', 'zodiac-tiger'];
+    const second = ['xim', 'variant-xiangqi'];
     const none = [null, null];
 
     const topics = await listForumTopics({ limit: 5 });
@@ -357,7 +358,7 @@ definePersistenceTests('forum', () => {
     const detail = await getForumTopic('topic_identity');
     assert.deepEqual(
       detail?.posts.map((post) => decoration(post.author)),
-      [open, none, none],
+      [open, second, none],
     );
 
     const categories = await listForumCategories();
@@ -371,7 +372,7 @@ definePersistenceTests('forum', () => {
         .map((entry) => [entry.post.id, ...decoration(entry.author)]),
       [
         ['post_identity_reply_1', null, null],
-        ['post_identity_reply_0', null, null],
+        ['post_identity_reply_0', 'xim', 'variant-xiangqi'],
         ['post_identity_open', 'xgm', 'zodiac-tiger'],
       ],
     );
@@ -383,7 +384,7 @@ definePersistenceTests('forum', () => {
         .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       [
         ['post_identity_open', 'xgm', 'zodiac-tiger'],
-        ['post_identity_reply_0', null, null],
+        ['post_identity_reply_0', 'xim', 'variant-xiangqi'],
         ['post_identity_reply_1', null, null],
       ],
     );
@@ -393,9 +394,9 @@ definePersistenceTests('forum', () => {
     const now = new Date('2026-06-03T00:00:00Z');
     // Each author opens one topic, so each topic's latest post is theirs.
     const authors = [
-      ['preview_user_open', 'previewopen', 'xgm', 'zodiac-tiger', 'public', false],
-      ['preview_user_private', 'previewprivate', 'xim', 'variant-xiangqi', 'private', false],
-      ['preview_user_closed', 'previewclosed', 'xfm', 'zodiac-ox', 'public', true],
+      ['preview_user_open', 'previewopen', 'xgm', 'zodiac-tiger', false],
+      ['preview_user_second', 'previewsecond', 'xim', 'variant-xiangqi', false],
+      ['preview_user_closed', 'previewclosed', 'xfm', 'zodiac-ox', true],
     ] as const;
     for (const [i, [id, handle]] of authors.entries()) {
       await createUser({
@@ -420,12 +421,12 @@ definePersistenceTests('forum', () => {
       assert.equal(created.ok, true);
     }
     // Decorate and gate after posting: a closed account cannot post.
-    for (const [id, , title, flair, visibility, closed] of authors) {
+    for (const [id, , title, flair, closed] of authors) {
       await getPool().query(
-        `UPDATE users SET title = $2, flair = $3, profile_visibility = $4,
-                closed_at = CASE WHEN $5 THEN now() ELSE NULL END
+        `UPDATE users SET title = $2, flair = $3,
+                closed_at = CASE WHEN $4 THEN now() ELSE NULL END
          WHERE id = $1`,
-        [id, title, flair, visibility, closed],
+        [id, title, flair, closed],
       );
     }
 
@@ -450,7 +451,7 @@ definePersistenceTests('forum', () => {
       return [author?.title ?? null, author?.flair ?? null];
     };
     assert.deepEqual(latestAuthor('previewopen'), ['xgm', 'zodiac-tiger']);
-    assert.deepEqual(latestAuthor('previewprivate'), [null, null]);
+    assert.deepEqual(latestAuthor('previewsecond'), ['xim', 'variant-xiangqi']);
     assert.deepEqual(latestAuthor('previewclosed'), [null, null]);
   });
 

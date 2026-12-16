@@ -285,7 +285,6 @@ export const CRAWLER_PROFILE: UserProfile = {
     bio: '',
     location: '',
     profileLinks: [],
-    profileVisibility: 'public',
     accountRole: 'player',
     isFounder: false,
     title: null,

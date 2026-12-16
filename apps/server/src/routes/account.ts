@@ -365,14 +365,15 @@ export async function tryHandle(
       writeJson(response, 401, { error: 'not_signed_in' });
       return true;
     }
-    const body = await readJsonBody(request);
+    // The profile visibility setting is retired (#1435): every open profile is
+    // public. A client still sending the field has it dropped, not refused, so
+    // an old cached page keeps saving its other preference.
+    const rawBody = await readJsonBody(request);
+    const sentProfileVisibility = 'profileVisibility' in rawBody;
+    const { profileVisibility: _retired, ...body } = rawBody;
     const keys = Object.keys(body);
-
-    // Profiles are public identities on Mistboard. Preserve historical values
-    // in storage, but do not let the general account-preferences endpoint hide
-    // or unlist a profile.
-    if ('profileVisibility' in body) {
-      writeJson(response, 400, { error: 'profile_visibility_not_configurable' });
+    if (sentProfileVisibility && keys.length === 0) {
+      writeJson(response, 200, { user: publicUser(user) });
       return true;
     }
 

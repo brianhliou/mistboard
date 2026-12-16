@@ -437,7 +437,6 @@ function makeAccount(overrides: Partial<UserAccount> = {}): UserAccount {
     profileLinks: [],
     displayPreferences: {},
     accountPreferences: DEFAULT_ACCOUNT_PREFERENCES,
-    profileVisibility: 'public',
     accountRole: 'player',
     playDisabledAt: null,
     title: null,
@@ -478,17 +477,13 @@ test('assignSeat: rated room seats a signed-in account', async () => {
 
 // Title and flair (#1085) ride with the legacy seat under the linkable-handle
 // gate, and survive the round trip through the stored token.
-test('assignSeat: a public account seat carries title and flair; private and closed do not', async () => {
+test('assignSeat: an open account seat carries title and flair; a closed one does not', async () => {
   const cases = [
     [makeAccount({ title: 'gm', flair: 'variant-dark-chess' }), true],
-    [
-      makeAccount({ title: 'gm', flair: 'variant-dark-chess', profileVisibility: 'private' }),
-      false,
-    ],
     [makeAccount({ title: 'gm', flair: 'variant-dark-chess', closedAt: new Date(0) }), false],
   ] as const;
   for (const [account, decorated] of cases) {
-    const room = makeRoom(`decorated-${account.profileVisibility}-${account.closedAt !== null}`);
+    const room = makeRoom(`decorated-${account.closedAt !== null}`);
     await assignSeat(makeCtx(), room, 'acct-client', undefined, account);
     const token = room.seatTokens.white;
     assert.ok(token);

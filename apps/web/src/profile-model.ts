@@ -82,7 +82,6 @@ export type UserProfile = {
     bio?: string;
     location?: string;
     profileLinks?: string[];
-    profileVisibility: 'private' | 'unlisted' | 'public';
     accountRole: 'player' | 'admin';
     isFounder?: boolean;
     // Verified title key ('xgm', 'gm', ...). Absent/null = untitled. Granted

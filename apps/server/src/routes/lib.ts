@@ -125,7 +125,7 @@ export type PostgamePlayer = {
   // user's participant subject_id is an internal user id the profile route
   // cannot address. Both null whenever the seat must not be linked: guests,
   // imported/manual corpus seats, raw engine versions with no bot in front of
-  // them, name-redacted private seats, and closed or private-profile accounts.
+  // them, name-redacted private seats, and closed accounts.
   handle: string | null;
   botId: string | null;
   title?: persistence.GameParticipant['title'];

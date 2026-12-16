@@ -3,7 +3,7 @@
 //   GET /api/admin/accounts?sort=<ADMIN_ACCOUNT_SORTS>&q=<text>&limit=<n>&offset=<n>
 //
 // Session-admin gated like /api/admin/engines (open in local dev). Returns
-// every registered account, closed and private ones included, each with its
+// every registered account, closed ones included, each with its
 // completed-game count, plus whole-roster signup figures. Unknown sorts and
 // malformed paging reject rather than falling back to a default, so a typo in
 // the URL never quietly returns a different view.
@@ -76,7 +76,6 @@ export type AdminAccountPayload = {
   accountRole: AdminAccountRow['accountRole'];
   title: AdminAccountRow['title'];
   patron: boolean;
-  profileVisibility: AdminAccountRow['profileVisibility'];
   createdAt: string;
   lastSeenAt: string | null;
   closedAt: string | null;
@@ -94,7 +93,6 @@ export function serializeAdminAccount(row: AdminAccountRow): AdminAccountPayload
     accountRole: row.accountRole,
     title: row.title,
     patron: row.patronSince !== null,
-    profileVisibility: row.profileVisibility,
     createdAt: row.createdAt.toISOString(),
     lastSeenAt: row.lastSeenAt ? row.lastSeenAt.toISOString() : null,
     closedAt: row.closedAt ? row.closedAt.toISOString() : null,

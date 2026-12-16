@@ -26,7 +26,6 @@ const user = {
     correspondenceBell: true,
     correspondenceDeadlineEmail: true,
   },
-  profileVisibility: 'public',
   accountRole: 'player',
   locale: null,
   dmPolicy: 'friends',

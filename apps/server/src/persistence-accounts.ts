@@ -14,17 +14,11 @@ import type { PlayerTitle } from './persistence-titles.js';
 
 export type AccountRole = 'player' | 'admin';
 export type AccountLocale = 'en' | 'zh-Hans' | 'zh-Hant';
-export type ProfileVisibility = 'private' | 'unlisted' | 'public';
 
 export const ACCOUNT_LOCALES: readonly AccountLocale[] = ['en', 'zh-Hans', 'zh-Hant'];
-export const PROFILE_VISIBILITIES: readonly ProfileVisibility[] = ['private', 'unlisted', 'public'];
 
 export function isAccountLocale(value: unknown): value is AccountLocale {
   return typeof value === 'string' && ACCOUNT_LOCALES.includes(value as AccountLocale);
-}
-
-export function isProfileVisibility(value: unknown): value is ProfileVisibility {
-  return typeof value === 'string' && PROFILE_VISIBILITIES.includes(value as ProfileVisibility);
 }
 
 export type PieceAnimationPreference = 'none' | 'fast' | 'normal' | 'slow';
@@ -143,7 +137,6 @@ export type UserAccount = {
   profileLinks: string[];
   displayPreferences: AccountDisplayPreferences;
   accountPreferences: AccountPreferences;
-  profileVisibility: ProfileVisibility;
   accountRole: AccountRole;
   // Play lock (126). Non-null = this account cannot take a game seat, post or
   // accept a correspondence challenge, or book a puzzle attempt. It is for
@@ -217,7 +210,6 @@ export const USER_COLUMNS = [
   'profile_links',
   'display_preferences',
   'account_preferences',
-  'profile_visibility',
   'account_role',
   'play_disabled_at',
   'stats_excluded_at',
@@ -295,17 +287,16 @@ export async function createUser(user: {
   emailVerifiedAt: Date | null;
   handle: string;
   displayName: string;
-  profileVisibility?: UserAccount['profileVisibility'];
   accountRole?: AccountRole;
   now: Date;
 }): Promise<UserAccount> {
   const { rows } = await getPool().query<UserRow>(
     `INSERT INTO users
-       (id, email, email_verified_at, handle, display_name, profile_visibility, account_role, created_at, updated_at)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $8
+       (id, email, email_verified_at, handle, display_name, account_role, created_at, updated_at)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $7
      WHERE NOT EXISTS (
        SELECT 1 FROM user_handle_reservations
-       WHERE lower(handle) = lower($4) AND expires_at > $8
+       WHERE lower(handle) = lower($4) AND expires_at > $7
      )
      RETURNING ${USER_COLUMNS}`,
     [
@@ -314,7 +305,6 @@ export async function createUser(user: {
       user.emailVerifiedAt,
       user.handle,
       user.displayName,
-      user.profileVisibility ?? 'public',
       user.accountRole ?? 'player',
       user.now,
     ],
@@ -385,7 +375,6 @@ export type UserRow = {
   profile_links: string[];
   display_preferences: unknown;
   account_preferences: unknown;
-  profile_visibility: UserAccount['profileVisibility'];
   account_role: AccountRole;
   play_disabled_at: Date | null;
   stats_excluded_at: Date | null;
@@ -417,7 +406,6 @@ export function userFromRow(row: UserRow): UserAccount {
     profileLinks: row.profile_links,
     displayPreferences: displayPreferencesFromJson(row.display_preferences),
     accountPreferences: accountPreferencesFromJson(row.account_preferences),
-    profileVisibility: row.profile_visibility,
     accountRole: row.account_role,
     playDisabledAt: row.play_disabled_at,
     statsExcludedAt: row.stats_excluded_at,

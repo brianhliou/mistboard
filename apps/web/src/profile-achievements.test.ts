@@ -46,7 +46,6 @@ function profile(overrides: Partial<Profile> = {}): Profile {
     user: {
       handle: 'river_horse',
       displayName: 'River Horse',
-      profileVisibility: 'public',
       accountRole: 'player',
       createdAt: '2026-05-01T00:00:00.000Z',
     },
@@ -404,7 +403,6 @@ describe('the achievements page', () => {
       handleChangedAt: null,
       displayName: 'River Horse',
       displayNameChangedAt: null,
-      profileVisibility: 'public',
       accountRole: 'player',
       locale: 'en',
     });
@@ -502,7 +500,7 @@ describe('the achievements page', () => {
     );
   });
 
-  it('a private profile (404 from the API) shows the not-found notice and no cards', async () => {
+  it('a missing profile (404 from the API) shows the not-found notice and no cards', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('{"error":"not found"}', { status: 404 })),

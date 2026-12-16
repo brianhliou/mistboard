@@ -463,13 +463,10 @@ function serializeChatReport(report: persistence.ChatReportRecord): Record<strin
 }
 
 // Title and flair for a line the poster just wrote, gated as listChatLines gates
-// them (linkableIdentitySql): a signed-in poster is open, so only a private
-// profile withholds them.
+// them (linkableIdentitySql): a signed-in poster's account is open, so both show.
 function chatAuthorDecoration(user: {
-  profileVisibility: string;
   title: persistence.UserAccount['title'];
   flair: persistence.UserAccount['flair'];
 }): { title: persistence.UserAccount['title']; flair: persistence.UserAccount['flair'] } {
-  const linkable = user.profileVisibility !== 'private';
-  return { title: linkable ? user.title : null, flair: linkable ? user.flair : null };
+  return { title: user.title, flair: user.flair };
 }

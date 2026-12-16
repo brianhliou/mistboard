@@ -149,7 +149,7 @@ export function assignTenantSeat<
         };
         // The account reclaiming its own seat is the current source for its
         // title and flair, gated like the handle: a seat minted by user id
-        // alone learns them here, and an account gone private loses them.
+        // alone learns them here, and a closed account loses them.
         const tokenState = withSeatDecorations(named, seatDecorationsForAccount(accountUser));
         room.seatTokens[color] = tokenState;
         return {

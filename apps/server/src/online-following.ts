@@ -1,9 +1,9 @@
 // Rows for GET /api/relations/online-following (the header Friends menu): the
 // viewer's follow set intersected with the in-memory presence map.
 //
-// Pure so the visibility and payload-shape rules are unit-tested without a
-// database. The rules:
-// - Private profiles never appear, even to their followers (the same gate as
+// Pure so the payload-shape rules are unit-tested without a database. The
+// rules:
+// - Every followed account in presence appears (the same set as
 //   /api/players/online).
 // - A row carries exactly handle, displayName, title, flair, rating, record,
 //   playing, roomUrl and game. roomUrl is set only for a friend seated in a
@@ -40,7 +40,7 @@ export function onlineFollowingEntries(
   following: ReadonlySet<string>,
 ): PresenceEntry[] {
   return presence
-    .filter((entry) => following.has(entry.userId) && entry.profileVisibility !== 'private')
+    .filter((entry) => following.has(entry.userId))
     .sort((a, b) => a.handle.localeCompare(b.handle));
 }
 

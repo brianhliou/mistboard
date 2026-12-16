@@ -8,7 +8,6 @@ type TestUser = {
   handleChangedAt: string | null;
   displayName: string;
   displayNameChangedAt: string | null;
-  profileVisibility: 'private' | 'unlisted' | 'public';
   accountRole: 'player' | 'admin';
   locale: 'en' | 'zh-Hans' | 'zh-Hant' | null;
 };
@@ -282,7 +281,6 @@ function testUser(handle: string): TestUser {
     handleChangedAt: null,
     displayName: handle,
     displayNameChangedAt: null,
-    profileVisibility: 'public',
     accountRole: 'player',
     locale: null,
   };

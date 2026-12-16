@@ -97,7 +97,7 @@ export type RecentUnfollowedOpponent = {
 };
 
 // Accounts the viewer finished a game with in the last RECENT_OPPONENT_DAYS
-// and does not follow, newest first. Left out: closed and private profiles
+// and does not follow, newest first. Left out: closed accounts
 // (as on the /correspondence recent-opponents row), anyone the viewer blocked,
 // and anyone who blocked the viewer (a Follow there would silently no-op).
 export async function listRecentUnfollowedOpponents(
@@ -118,7 +118,6 @@ export async function listRecentUnfollowedOpponents(
             count(*)::int AS games, max(g.ended_at) AS last_game_at
      ${sharedGamesSql({ join: 'JOIN users opponent ON opponent.id = them.subject_id' })}
        AND opponent.closed_at IS NULL
-       AND opponent.profile_visibility <> 'private'
        AND g.ended_at >= $2
        AND NOT EXISTS (
          SELECT 1 FROM user_relations r
@@ -126,7 +125,7 @@ export async function listRecentUnfollowedOpponents(
             OR (r.actor_id = them.subject_id AND r.target_id = $1 AND r.relation = 'block')
        )
      GROUP BY opponent.id, opponent.handle, opponent.display_name, opponent.title, opponent.flair,
-              opponent.closed_at, opponent.profile_visibility
+              opponent.closed_at
      ORDER BY last_game_at DESC, opponent.handle
      LIMIT $3`,
     [viewerId, since, options.limit],
@@ -142,7 +141,7 @@ export async function listRecentUnfollowedOpponents(
 }
 
 // Flair for the online-friends rows, which come from the presence map (no
-// flair there). Gated like every flair read, so a private or closed account
+// flair there). Gated like every flair read, so a closed account
 // maps to nothing.
 export async function linkableFlairs(userIds: readonly string[]): Promise<Map<string, FlairKey>> {
   if (userIds.length === 0) return new Map();
@@ -160,7 +159,7 @@ export type FriendYourMoveGame = {
   roomId: string;
   gameSpecId: string;
   opponentName: string;
-  // Linkable handle and flair only (linkableIdentitySql): a private friend
+  // Linkable handle and flair only (linkableIdentitySql): a closed friend
   // shows a name with no link, as in the correspondence inbox.
   opponentHandle: string | null;
   opponentFlair: FlairKey | null;

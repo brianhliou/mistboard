@@ -444,7 +444,6 @@ function testUser(handle: string) {
     handleChangedAt: null,
     displayName: handle,
     displayNameChangedAt: null,
-    profileVisibility: 'public',
     accountRole: 'player',
     locale: null,
     dmPolicy: 'always',

@@ -164,7 +164,7 @@ test('accepted offers retain only each participant room seat in serialized views
 
 test('ordinary five-minute presence and socket refreshes never renew the short invite lease', () => {
   clearPresence();
-  const user = { id: 'a', handle: 'a', displayName: 'a', profileVisibility: 'public' as const };
+  const user = { id: 'a', handle: 'a', displayName: 'a' };
   touchPresence(user, at);
   assert.equal(liveInviteReachable('a', at), false);
   assert.equal(heartbeatLiveInvites('a', at), true);

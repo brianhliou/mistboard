@@ -14,6 +14,7 @@ import {
   findUserByEmail,
   getUserProfileByHandle,
 } from './persistence.js';
+import { getPool } from './persistence-db.js';
 import { definePersistenceTests } from './persistence-test-support.js';
 import { tryHandle } from './routes/account.js';
 
@@ -254,7 +255,7 @@ definePersistenceTests('account routes', () => {
     }
   });
 
-  test('account preferences route does not allow profiles to be hidden', async () => {
+  test('account preferences route ignores a stale profileVisibility field (#1435)', async () => {
     const now = new Date('2026-07-05T12:00:00.000Z');
     const sessionToken = 'visibility-route-token';
     await createUser({
@@ -272,27 +273,42 @@ definePersistenceTests('account routes', () => {
       tokenHash: hashSecret(sessionToken),
       expiresAt,
     });
+    const cookie = accountSessionCookie('visibility-route-session', sessionToken, expiresAt).split(
+      ';',
+    )[0];
 
-    const response = captureResponse();
-    const handled = await tryHandle(
-      {},
-      jsonRequest(
-        { profileVisibility: 'private' },
-        accountSessionCookie('visibility-route-session', sessionToken, expiresAt).split(';')[0],
+    // An old cached page sending only the retired field gets a plain success.
+    const alone = captureResponse();
+    assert.equal(
+      await tryHandle(
+        {},
+        jsonRequest({ profileVisibility: 'private' }, cookie),
+        alone,
+        '/api/account/preferences',
       ),
-      response,
+      true,
+    );
+    assert.equal(alone.status, 200);
+    assert.doesNotMatch(alone.body, /profileVisibility/);
+
+    // Beside a real preference, the field is dropped and the preference saves.
+    const withLocale = captureResponse();
+    await tryHandle(
+      {},
+      jsonRequest({ profileVisibility: 'private', locale: 'zh-Hant' }, cookie),
+      withLocale,
       '/api/account/preferences',
     );
-
-    assert.equal(handled, true);
-    assert.equal(response.status, 400);
-    assert.deepEqual(JSON.parse(response.body), {
-      error: 'profile_visibility_not_configurable',
-    });
+    assert.equal(withLocale.status, 200);
     assert.equal(
-      (await findUserByEmail('visibility-route@example.com'))?.profileVisibility,
-      'public',
+      (JSON.parse(withLocale.body) as { user: { locale: string } }).user.locale,
+      'zh-Hant',
     );
+    assert.equal((await findUserByEmail('visibility-route@example.com'))?.locale, 'zh-Hant');
+    const { rows } = await getPool().query<{ profile_visibility: string }>(
+      `SELECT profile_visibility FROM users WHERE id = 'user_visibility_route'`,
+    );
+    assert.equal(rows[0]?.profile_visibility, 'public');
   });
 
   test('account display-preferences route stores piece animation', async () => {

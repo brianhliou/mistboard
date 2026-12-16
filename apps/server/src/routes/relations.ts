@@ -94,8 +94,7 @@ export async function tryHandle(
   }
 
   // Online-friends (#94): the viewer's follow set intersected with the
-  // in-memory presence map. Same visibility gate as /api/players/online:
-  // private profiles never appear, even to their followers. Rows carry the
+  // in-memory presence map, the same set as /api/players/online. Rows carry the
   // same decoration as /api/players/online (best rating + playing flag), plus
   // the room a playing friend sits in, for the header menu's Watch link
   // (online-following.ts owns the row shape).
@@ -305,13 +304,13 @@ export async function tryHandle(
 }
 
 // The followed account seen most recently, for the empty menu's "last on"
-// line. Private profiles stay out, as they do from the online list.
+// line.
 function lastSeenFriend(
   entries: readonly persistence.RelationListEntry[],
 ): { handle: string; displayName: string; lastSeenAt: string } | null {
   let best: persistence.RelationListEntry | null = null;
   for (const entry of entries) {
-    if (!entry.lastSeenAt || entry.profileVisibility === 'private') continue;
+    if (!entry.lastSeenAt) continue;
     if (!best?.lastSeenAt || entry.lastSeenAt > best.lastSeenAt) best = entry;
   }
   if (!best?.lastSeenAt) return null;

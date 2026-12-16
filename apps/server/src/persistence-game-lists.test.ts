@@ -22,7 +22,7 @@ import {
 definePersistenceTests('game lists', () => {
   test('completed-game participants carry gated title/flair only from linkable user accounts', async () => {
     const now = new Date('2026-11-13T12:00:00Z');
-    const accounts = ['public', 'unlisted', 'private', 'closed', 'plain'];
+    const accounts = ['public', 'second', 'closed', 'plain'];
     for (const privacy of accounts) {
       const id = `identity-${privacy}`;
       await createUser({
@@ -35,9 +35,8 @@ definePersistenceTests('game lists', () => {
       });
       if (privacy !== 'plain') {
         await getPool().query(
-          `UPDATE users SET title = 'xgm', flair = 'variant-xiangqi',
-          profile_visibility = $2, closed_at = $3 WHERE id = $1`,
-          [id, privacy === 'closed' ? 'public' : privacy, privacy === 'closed' ? now : null],
+          `UPDATE users SET title = 'xgm', flair = 'variant-xiangqi', closed_at = $2 WHERE id = $1`,
+          [id, privacy === 'closed' ? now : null],
         );
       }
       await recordGameEnd(`identity-${privacy}`, {
@@ -78,7 +77,7 @@ definePersistenceTests('game lists', () => {
       assert.ok(game);
       const [account, guest] = game.participants;
       assert.ok(account);
-      if (privacy === 'public' || privacy === 'unlisted') {
+      if (privacy === 'public' || privacy === 'second') {
         assert.equal(account.title, 'xgm');
         assert.equal(account.flair, 'variant-xiangqi');
       } else {
@@ -88,8 +87,8 @@ definePersistenceTests('game lists', () => {
       assert.equal(game.participants.length, 2, 'privacy gates must preserve both seats');
     }
     await getPool().query(`UPDATE game_participants SET visibility = 'private'
-      WHERE game_id = 'identity-unlisted' AND color = 'white'`);
-    const privateSeat = await getGameSummary('identity-unlisted');
+      WHERE game_id = 'identity-second' AND color = 'white'`);
+    const privateSeat = await getGameSummary('identity-second');
     assert.ok(privateSeat);
     assert.doesNotMatch(JSON.stringify(privateSeat), /"(?:title|flair)"|xgm|variant-xiangqi/);
     const listed = await listCompletedGames({
@@ -99,7 +98,7 @@ definePersistenceTests('game lists', () => {
     assert.equal(listed.length, accounts.length);
     const publicSeat = listed.find((game) => game.roomId === 'identity-public')?.participants[0];
     assert.equal(publicSeat?.title, 'xgm');
-    for (const game of listed.filter((game) => /private|closed/.test(game.roomId))) {
+    for (const game of listed.filter((game) => /closed/.test(game.roomId))) {
       assert.doesNotMatch(JSON.stringify(game), /"(?:title|flair)"|xgm|variant-xiangqi/);
     }
   });

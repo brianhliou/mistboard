@@ -32,7 +32,6 @@ definePersistenceTests('champions', () => {
       emailVerifiedAt: now,
       handle: id,
       displayName: id,
-      profileVisibility: 'public',
       now,
     });
   }
@@ -126,7 +125,7 @@ definePersistenceTests('champions', () => {
     assert.deepEqual((await getGameSummary('crowns-user'))?.participants[0]?.champions, []);
   });
 
-  test('finished private seats and private or closed profiles expose no account metadata even with a warm crown', async () => {
+  test('finished private seats and closed accounts expose no account metadata even with a warm crown', async () => {
     await ladder();
     await getChampions();
     const now = new Date();
@@ -154,18 +153,17 @@ definePersistenceTests('champions', () => {
         },
       ],
     });
-    for (const privacy of ['unlisted', 'private', 'closed', 'seat-private']) {
-      await getPool().query(
-        `UPDATE users SET profile_visibility = $1, closed_at = $2 WHERE id = 'player0'`,
-        [privacy === 'private' ? 'private' : 'unlisted', privacy === 'closed' ? now : null],
-      );
+    for (const privacy of ['open', 'closed', 'seat-private']) {
+      await getPool().query(`UPDATE users SET closed_at = $1 WHERE id = 'player0'`, [
+        privacy === 'closed' ? now : null,
+      ]);
       await getPool().query(
         `UPDATE game_participants SET visibility = $1 WHERE game_id = 'crowns-privacy'`,
         [privacy === 'seat-private' ? 'private' : 'public'],
       );
       const game = await getGameSummary('crowns-privacy');
       assert.ok(game);
-      if (privacy === 'unlisted') {
+      if (privacy === 'open') {
         assert.deepEqual(game.participants[0]?.champions, [
           { variant: 'xiangqi', timeClass: 'blitz' },
         ]);
@@ -192,7 +190,6 @@ definePersistenceTests('champions', () => {
         emailVerifiedAt: now,
         handle: id,
         displayName: id,
-        profileVisibility: 'public',
         now,
       });
       await getPool().query(
@@ -333,7 +330,7 @@ definePersistenceTests('champions', () => {
   for (const [name, update] of [
     ['stats-excluded', 'stats_excluded_at = now()'],
     ['fair-play marked', 'fair_play_marked_at = now()'],
-    ['private profile', "profile_visibility = 'private'"],
+    ['closed', 'closed_at = now()'],
     ['inactive', "last_rated_at = now() - interval '91 days'"],
     ['undated', 'last_rated_at = NULL'],
     ['never played', 'games_played = 0'],
@@ -353,10 +350,4 @@ definePersistenceTests('champions', () => {
       assert.equal((await getChampions())[0]?.handle, 'player1');
     });
   }
-
-  test('unlisted profiles remain eligible', async () => {
-    await ladder();
-    await getPool().query(`UPDATE users SET profile_visibility = 'unlisted' WHERE id = 'player0'`);
-    assert.equal((await getChampions())[0]?.handle, 'player0');
-  });
 });

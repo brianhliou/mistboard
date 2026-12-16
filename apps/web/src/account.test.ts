@@ -24,7 +24,6 @@ type TestUser = {
     correspondenceBell: boolean;
     correspondenceDeadlineEmail: boolean;
   };
-  profileVisibility: 'private' | 'unlisted' | 'public';
   accountRole: 'player' | 'admin';
   locale: 'en' | 'zh-Hans' | 'zh-Hant' | null;
   dmPolicy: 'never' | 'friends' | 'always';
@@ -1888,7 +1887,6 @@ function testUser(handle: string): TestUser {
       correspondenceBell: true,
       correspondenceDeadlineEmail: true,
     },
-    profileVisibility: 'public',
     accountRole: 'player',
     locale: null,
     dmPolicy: 'always',

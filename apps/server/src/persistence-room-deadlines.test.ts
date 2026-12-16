@@ -54,20 +54,15 @@ definePersistenceTests('room deadlines', () => {
     await getPool().query(
       `UPDATE users SET title = 'xim', flair = 'variant-banqi' WHERE id = 'identity-opponent'`,
     );
-    for (const visibility of ['public', 'unlisted']) {
-      await getPool().query(
-        `UPDATE users SET profile_visibility = $1 WHERE id = 'identity-opponent'`,
-        [visibility],
-      );
+    {
       const games = await read();
       assert.equal(games[0]?.opponentTitle, 'xim');
       assert.equal(games[0]?.opponentFlair, 'variant-banqi');
     }
-    for (const privacy of ['private', 'closed']) {
-      await getPool().query(
-        `UPDATE users SET profile_visibility = $1, closed_at = $2 WHERE id = 'identity-opponent'`,
-        [privacy === 'private' ? 'private' : 'public', privacy === 'closed' ? now : null],
-      );
+    {
+      await getPool().query(`UPDATE users SET closed_at = $1 WHERE id = 'identity-opponent'`, [
+        now,
+      ]);
       const games = await read();
       assert.equal(games.length, 1);
       assert.equal(games[0]?.opponentName, 'identity-opponent');
@@ -323,7 +318,7 @@ definePersistenceTests('room deadlines', () => {
     assert.deepEqual(await listCorrespondenceGamesForUser(carol.id), []);
 
     // The opponent's handle rides along so the inbox can link the name, and is
-    // withheld (name kept) once that account's profile goes private.
+    // withheld (name kept) once that account is closed.
     assert.deepEqual(
       forAlice.map((g) => g.opponentHandle),
       ['bob', 'bob'],
@@ -331,13 +326,13 @@ definePersistenceTests('room deadlines', () => {
     const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
     await client.connect();
     try {
-      await client.query(`UPDATE users SET profile_visibility = 'private' WHERE id = $1`, [bob.id]);
+      await client.query(`UPDATE users SET closed_at = now() WHERE id = $1`, [bob.id]);
     } finally {
       await client.end();
     }
-    const privateBob = await listCorrespondenceGamesForUser(alice.id);
+    const closedBob = await listCorrespondenceGamesForUser(alice.id);
     assert.deepEqual(
-      privateBob.map((g) => ({ name: g.opponentName, handle: g.opponentHandle })),
+      closedBob.map((g) => ({ name: g.opponentName, handle: g.opponentHandle })),
       [
         { name: 'Bob', handle: null },
         { name: 'Bob', handle: null },

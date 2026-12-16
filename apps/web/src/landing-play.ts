@@ -1635,7 +1635,7 @@ export type LobbyCorrespondenceSeek = {
   gameSpecId: string;
   daysPerMove: number;
   creatorName: string | null;
-  // Profile handle, sent only for an open, non-private account; absent/null
+  // Profile handle, sent only for an open (not closed) account; absent/null
   // means the name renders as plain text (profile-link.ts, fail-closed).
   creatorHandle?: string | null;
   isMine: boolean;

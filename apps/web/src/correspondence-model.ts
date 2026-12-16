@@ -25,7 +25,7 @@ export type CorrespondenceGame = {
   mySeat: string;
   isYourMove: boolean;
   opponentName: string | null;
-  // Profile handle, sent only for an open, non-private account; absent/null
+  // Profile handle, sent only for an open (not closed) account; absent/null
   // means the name renders as plain text (profile-link.ts, fail-closed).
   opponentHandle?: string | null;
   // Same gate as the handle; absent when unset or withheld.
@@ -58,7 +58,7 @@ export type OpenSeek = {
   daysPerMove: number;
   preferredColor: SeekPreferredColor;
   creatorName: string | null;
-  // Profile handle, sent only for an open, non-private account; absent/null
+  // Profile handle, sent only for an open (not closed) account; absent/null
   // means the name renders as plain text (profile-link.ts, fail-closed).
   creatorHandle?: string | null;
   createdAt: string;
@@ -80,7 +80,7 @@ export type IncomingChallenge = {
   preferredColor: SeekPreferredColor;
   rated?: boolean;
   challengerName: string | null;
-  // Profile handle, sent only for an open, non-private account (fail-closed).
+  // Profile handle, sent only for an open (not closed) account (fail-closed).
   challengerHandle?: string | null;
   expiresAt?: string | null;
   createdAt: string;
@@ -97,7 +97,7 @@ export type OutgoingSeek = {
   preferredColor: SeekPreferredColor;
   visibility: 'public' | 'private';
   targetName: string | null;
-  // Profile handle, sent only for an open, non-private account; absent/null
+  // Profile handle, sent only for an open (not closed) account; absent/null
   // means the name renders as plain text (profile-link.ts, fail-closed).
   targetHandle?: string | null;
   challengeUrl: string | null;

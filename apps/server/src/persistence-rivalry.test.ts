@@ -35,19 +35,15 @@ definePersistenceTests('rivalry', () => {
     for (const [id, handle] of [
       ['rv_g_a', 'rvga'],
       ['rv_g_b', 'rvgb'],
-      ['rv_g_priv', 'rvgpriv'],
       ['rv_g_closed', 'rvgclosed'],
     ] as const) {
       await makeUser(id, handle);
     }
-    await runSql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'rv_g_priv'`);
     await runSql(`UPDATE users SET closed_at = now() WHERE id = 'rv_g_closed'`);
     assert.equal((await get('/api/users/rvga/vs/rvgb')).status, 200);
     // Handles match without regard to case, as a profile's do.
     assert.equal((await get('/api/users/RVGA/vs/rvgb')).status, 200);
     for (const path of [
-      '/api/users/rvga/vs/rvgpriv',
-      '/api/users/rvgpriv/vs/rvga',
       '/api/users/rvga/vs/rvgclosed',
       '/api/users/rvga/vs/rvga',
       '/api/users/rvga/vs/nobodyhere',

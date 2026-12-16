@@ -523,19 +523,18 @@ export type UserAchievementsPage = {
   families: AchievementFamilyProgress[];
 };
 
-// The profile's read: null when no such handle, or the profile is private and
-// the viewer is not its owner (the same gate as getUserProfileByHandle).
+// The profile's read: null when no such handle or the account is closed (the
+// same gate as getUserProfileByHandle).
 export async function getUserAchievementsByHandle(
   handle: string,
-  viewerUserId: string | null,
 ): Promise<UserAchievementsPage | null> {
-  const { rows } = await getPool().query<{ id: string; profile_visibility: string }>(
-    `SELECT id, profile_visibility FROM users WHERE lower(handle) = lower($1) LIMIT 1`,
+  const { rows } = await getPool().query<{ id: string; closed_at: Date | null }>(
+    `SELECT id, closed_at FROM users WHERE lower(handle) = lower($1) LIMIT 1`,
     [handle],
   );
   const user = rows[0];
   if (!user) return null;
-  if (user.profile_visibility === 'private' && viewerUserId !== user.id) return null;
+  if (user.closed_at) return null;
   const achievements = await getUserAchievements(user.id);
   return { achievements, families: await getUserAchievementProgress(user.id, achievements) };
 }

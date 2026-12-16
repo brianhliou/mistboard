@@ -965,13 +965,11 @@ function serializeTopicDetail(
   };
 }
 
-// Lowercased handles of accounts seen recently, excluding private profiles
-// (same visibility gate as /api/players/online). Soft signal; a miss just
-// renders the author as offline.
+// Lowercased handles of accounts seen recently (the same set as
+// /api/players/online). Soft signal; a miss just renders the author as offline.
 function onlineHandleSet(): Set<string> {
   const set = new Set<string>();
   for (const entry of onlinePresence()) {
-    if (entry.profileVisibility === 'private') continue;
     set.add(entry.handle.toLowerCase());
   }
   return set;

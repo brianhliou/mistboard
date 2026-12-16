@@ -10,7 +10,6 @@ type Row = {
   accountRole: 'player' | 'admin';
   title: string | null;
   patron: boolean;
-  profileVisibility: 'public';
   createdAt: string;
   lastSeenAt: string | null;
   closedAt: string | null;
@@ -27,7 +26,6 @@ function row(index: number): Row {
     accountRole: 'player',
     title: null,
     patron: false,
-    profileVisibility: 'public',
     createdAt: '2026-08-01T10:00:00.000Z',
     lastSeenAt: null,
     closedAt: null,

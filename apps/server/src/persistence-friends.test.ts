@@ -84,14 +84,13 @@ definePersistenceTests('friends', () => {
     assert.equal((await headToHeadRecords('fr_viewer', [])).size, 0);
   });
 
-  test('recent opponents: last 30 days, not followed, not private, not blocked', async () => {
+  test('recent opponents: last 30 days, not followed, not blocked', async () => {
     const now = new Date('2026-12-01T00:00:00Z');
     for (const [id, handle] of [
       ['fr_rv', 'frrv'],
       ['fr_dave', 'frdave'],
       ['fr_erin', 'frerin'],
       ['fr_fol', 'frfol'],
-      ['fr_priv', 'frpriv'],
       ['fr_blocker', 'frblocker'],
       ['fr_blocked', 'frblocked'],
       ['fr_zoe', 'frzoe'],
@@ -109,13 +108,11 @@ definePersistenceTests('friends', () => {
     await game('ro-zoe', { white: 'fr_rv', black: 'fr_zoe', result: 'white-wins', at: ago(2) });
     await game('ro-erin', { white: 'fr_rv', black: 'fr_erin', result: 'draw', at: ago(40) });
     await game('ro-fol', { white: 'fr_rv', black: 'fr_fol', result: 'draw', at: ago(1) });
-    await game('ro-priv', { white: 'fr_rv', black: 'fr_priv', result: 'draw', at: ago(1) });
     await game('ro-blocker', { white: 'fr_rv', black: 'fr_blocker', result: 'draw', at: ago(1) });
     await game('ro-blocked', { white: 'fr_rv', black: 'fr_blocked', result: 'draw', at: ago(1) });
     assert.equal((await followUser({ actorId: 'fr_rv', targetHandle: 'frfol', now })).ok, true);
     assert.equal((await blockUser({ actorId: 'fr_blocker', targetHandle: 'frrv', now })).ok, true);
     assert.equal((await blockUser({ actorId: 'fr_rv', targetHandle: 'frblocked', now })).ok, true);
-    await runSql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'fr_priv'`);
     await runSql(`UPDATE users SET flair = 'variant-xiangqi' WHERE id = 'fr_zoe'`);
 
     const recent = await listRecentUnfollowedOpponents('fr_rv', { now, limit: 10 });
@@ -134,24 +131,22 @@ definePersistenceTests('friends', () => {
     for (const [id, handle] of [
       ['fr_cv', 'frcv'],
       ['fr_cf', 'frcf'],
-      ['fr_cpriv', 'frcpriv'],
+      ['fr_cjq', 'frcjq'],
       ['fr_cstranger', 'frcstranger'],
     ] as const) {
       await makeUser(id, handle, now);
     }
-    for (const handle of ['frcf', 'frcpriv']) {
+    for (const handle of ['frcf', 'frcjq']) {
       assert.equal((await followUser({ actorId: 'fr_cv', targetHandle: handle, now })).ok, true);
     }
-    await runSql(
-      `UPDATE users SET profile_visibility = 'private', flair = 'variant-jieqi' WHERE id = 'fr_cpriv'`,
-    );
+    await runSql(`UPDATE users SET flair = 'variant-jieqi' WHERE id = 'fr_cjq'`);
     await runSql(`UPDATE users SET flair = 'variant-xiangqi' WHERE id = 'fr_cf'`);
     const due = (days: number) => new Date(now.getTime() + days * DAY_MS);
-    // Viewer on move against a friend (two rooms), against a private friend,
+    // Viewer on move against a friend (two rooms), against a second friend,
     // against a stranger; and a friend room where the friend is on move.
     await correspondenceRoom('cr-friend-later', 'fr_cv', 'fr_cf', 'red', due(3));
     await correspondenceRoom('cr-friend-soon', 'fr_cv', 'fr_cf', 'red', due(1));
-    await correspondenceRoom('cr-private', 'fr_cv', 'fr_cpriv', 'red', due(2));
+    await correspondenceRoom('cr-second', 'fr_cv', 'fr_cjq', 'red', due(2));
     await correspondenceRoom('cr-stranger', 'fr_cv', 'fr_cstranger', 'red', due(1));
     await correspondenceRoom('cr-their-move', 'fr_cv', 'fr_cf', 'black', due(1));
 
@@ -160,12 +155,11 @@ definePersistenceTests('friends', () => {
       games.map((g) => [g.roomId, g.opponentHandle, g.opponentFlair]),
       [
         ['cr-friend-soon', 'frcf', 'variant-xiangqi'],
-        ['cr-private', null, null],
+        ['cr-second', 'frcjq', 'variant-jieqi'],
         ['cr-friend-later', 'frcf', 'variant-xiangqi'],
       ],
-      'a private friend is listed by name only: no handle, no flair',
     );
-    assert.equal(games[1]?.opponentName, 'frcpriv');
+    assert.equal(games[1]?.opponentName, 'frcjq');
   });
 
   test('friends page route: records, flair, your move, recent opponents and no ids', async () => {
@@ -241,18 +235,17 @@ definePersistenceTests('friends', () => {
     for (const [id, handle] of [
       ['fr_gv', 'frgv'],
       ['fr_gpub', 'frgpub'],
-      ['fr_gpriv', 'frgpriv'],
+      ['fr_gplain', 'frgplain'],
     ] as const) {
       await makeUser(id, handle, now);
     }
-    for (const actor of ['fr_gpub', 'fr_gpriv']) {
+    for (const actor of ['fr_gpub', 'fr_gplain']) {
       assert.equal((await followUser({ actorId: actor, targetHandle: 'frgv', now })).ok, true);
     }
-    for (const handle of ['frgpub', 'frgpriv']) {
+    for (const handle of ['frgpub', 'frgplain']) {
       assert.equal((await followUser({ actorId: 'fr_gv', targetHandle: handle, now })).ok, true);
     }
-    await runSql(`UPDATE users SET flair = 'variant-xiangqi' WHERE id IN ('fr_gpub', 'fr_gpriv')`);
-    await runSql(`UPDATE users SET profile_visibility = 'private' WHERE id = 'fr_gpriv'`);
+    await runSql(`UPDATE users SET flair = 'variant-xiangqi' WHERE id = 'fr_gpub'`);
     const cookie = await makeSessionCookie('fr_gv');
     for (const path of ['/api/relations/followers', '/api/relations/following']) {
       const response = await get(path, cookie);
@@ -261,7 +254,7 @@ definePersistenceTests('friends', () => {
         entries: Array<{ displayName: string; flair: unknown }>;
       };
       const flairs = Object.fromEntries(entries.map((row) => [row.displayName, row.flair]));
-      assert.deepEqual(flairs, { frgpub: 'variant-xiangqi', frgpriv: null }, path);
+      assert.deepEqual(flairs, { frgpub: 'variant-xiangqi', frgplain: null }, path);
     }
   });
 
@@ -288,7 +281,6 @@ definePersistenceTests('friends', () => {
       id: 'fr_oa',
       handle: 'froa',
       displayName: 'froa',
-      profileVisibility: 'public',
     });
 
     const ctx = {
@@ -340,21 +332,16 @@ definePersistenceTests('friends', () => {
       ['fr_ev', 'frev'],
       ['fr_eold', 'freold'],
       ['fr_enew', 'frenew'],
-      ['fr_epriv', 'frepriv'],
       ['fr_eopp', 'freopp'],
     ] as const) {
       await makeUser(id, handle, new Date('2026-07-01T00:00:00Z'));
     }
-    for (const handle of ['freold', 'frenew', 'frepriv']) {
+    for (const handle of ['freold', 'frenew']) {
       assert.equal((await followUser({ actorId: 'fr_ev', targetHandle: handle, now })).ok, true);
     }
     const ago = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000);
     await runSql(`UPDATE users SET last_seen_at = $1 WHERE id = 'fr_eold'`, [ago(48)]);
     await runSql(`UPDATE users SET last_seen_at = $1 WHERE id = 'fr_enew'`, [ago(5)]);
-    await runSql(
-      `UPDATE users SET last_seen_at = $1, profile_visibility = 'private' WHERE id = 'fr_epriv'`,
-      [ago(1)],
-    );
     await game('eo-1', { white: 'fr_ev', black: 'fr_eopp', result: 'draw', at: ago(30) });
     const cookie = await makeSessionCookie('fr_ev');
     clearPresence();

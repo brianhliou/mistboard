@@ -13,10 +13,10 @@ definePersistenceTests('game favorites', () => {
     await client.connect();
     try {
       await client.query(
-        `INSERT INTO users (id, email, email_verified_at, handle, display_name, profile_visibility)
+        `INSERT INTO users (id, email, email_verified_at, handle, display_name)
          VALUES
-           ('favorite-user', 'favorite@example.com', now(), 'favorite-user', 'Favorite User', 'public'),
-           ('private-owner', 'owner@example.com', now(), 'private-owner', 'Private Owner', 'public')`,
+           ('favorite-user', 'favorite@example.com', now(), 'favorite-user', 'Favorite User'),
+           ('private-owner', 'owner@example.com', now(), 'private-owner', 'Private Owner')`,
       );
       await client.query(
         `INSERT INTO games

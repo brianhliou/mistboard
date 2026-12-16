@@ -15,7 +15,6 @@ function profile(overrides: Partial<Overview> = {}): Overview {
     user: {
       handle: 'river_horse',
       displayName: 'River Horse',
-      profileVisibility: 'public',
       accountRole: 'player',
       createdAt: '2026-05-01T00:00:00.000Z',
     },

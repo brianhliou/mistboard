@@ -175,7 +175,7 @@ test('finished smoke persistence and public listing queries enforce private visi
     queries.push(sql);
     if (sql.includes('INSERT INTO games')) inserted.set(params[0] as string, params);
     if (sql.includes('FROM users') && sql.includes('lower(handle)'))
-      return { rows: [{ id: 'profile-user', handle: 'player', profile_visibility: 'public' }] };
+      return { rows: [{ id: 'profile-user', handle: 'player' }] };
     if (serveListings && sql.includes('eve_games.time_control')) {
       // A small query adapter at the DB boundary: the SQL contract above pins
       // the actual PostgreSQL visibility predicate; use the actual inserted

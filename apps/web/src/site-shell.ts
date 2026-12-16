@@ -64,7 +64,6 @@ export type AuthUser = {
     pieceAnimation?: 'none' | 'fast' | 'normal' | 'slow';
   };
   accountPreferences?: Partial<AccountPreferences>;
-  profileVisibility: 'private' | 'unlisted' | 'public';
   accountRole: 'player' | 'admin';
   locale: Locale | null;
   dmPolicy: 'never' | 'friends' | 'always';

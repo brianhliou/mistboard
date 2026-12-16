@@ -443,23 +443,22 @@ definePersistenceTests('chat', () => {
     }
   });
 
-  test("a line's title and flair ride the room read and the post reply only for an open, non-private author (#1238)", async () => {
+  test("a line's title and flair ride the room read and the post reply only for an open author (#1238)", async () => {
     delete process.env.MISTBOARD_LOBBY_CHAT_ENABLED;
     const now = new Date('2026-07-02T10:00:00Z');
     const room = 'game:xq_identity_room';
     const authors = [
-      ['chat_user_titled', 'chattitled', 'xgm', 'zodiac-tiger', 'public', false],
-      ['chat_user_private', 'chatprivate', 'xim', 'variant-xiangqi', 'private', false],
-      ['chat_user_closed', 'chatclosed', 'xfm', 'zodiac-ox', 'public', true],
-      ['chat_user_plain', 'chatplain', null, null, 'public', false],
+      ['chat_user_titled', 'chattitled', 'xgm', 'zodiac-tiger', false],
+      ['chat_user_closed', 'chatclosed', 'xfm', 'zodiac-ox', true],
+      ['chat_user_plain', 'chatplain', null, null, false],
     ] as const;
-    for (const [i, [id, handle, title, flair, visibility, closed]] of authors.entries()) {
+    for (const [i, [id, handle, title, flair, closed]] of authors.entries()) {
       await makeUser(id, handle, now);
       await getPool().query(
-        `UPDATE users SET title = $2, flair = $3, profile_visibility = $4,
-                closed_at = CASE WHEN $5 THEN now() ELSE NULL END
+        `UPDATE users SET title = $2, flair = $3,
+                closed_at = CASE WHEN $4 THEN now() ELSE NULL END
          WHERE id = $1`,
-        [id, title, flair, visibility, closed],
+        [id, title, flair, closed],
       );
       await addChatLine({
         id: `chln_identity_${i}`,
@@ -475,7 +474,6 @@ definePersistenceTests('chat', () => {
       lines.map((line) => [line.bodyText, line.authorTitle, line.authorFlair]),
       [
         ['from chattitled', 'xgm', 'zodiac-tiger'],
-        ['from chatprivate', null, null],
         ['from chatclosed', null, null],
         ['from chatplain', null, null],
       ],
@@ -491,14 +489,13 @@ definePersistenceTests('chat', () => {
       ]),
       [
         ['from chattitled', 'xgm', 'zodiac-tiger'],
-        ['from chatprivate', null, null],
         ['from chatclosed', null, null],
         ['from chatplain', null, null],
       ],
     );
 
-    // The poster's own reply carries the same gate, so a private poster's line
-    // does not show a badge that the next poll takes away.
+    // The poster's own reply carries the same gate, so a line never shows a
+    // badge that the next poll takes away.
     const titledPost = await callChat(
       'POST',
       '/api/chat/game/xq_identity_room',
@@ -509,16 +506,6 @@ definePersistenceTests('chat', () => {
     const titledLine = titledPost.json.line as { title: unknown; flair: unknown };
     assert.equal(titledLine.title, 'xgm');
     assert.equal(titledLine.flair, 'zodiac-tiger');
-    const privatePost = await callChat(
-      'POST',
-      '/api/chat/game/xq_identity_room',
-      await makeSessionCookie('chat_user_private'),
-      { text: 'private again' },
-    );
-    assert.equal(privatePost.status, 201);
-    const privateLine = privatePost.json.line as { title: unknown; flair: unknown };
-    assert.equal(privateLine.title, null);
-    assert.equal(privateLine.flair, null);
   });
 
   test('game chat route reads from a per-game persistent room without the lobby flag', async () => {
