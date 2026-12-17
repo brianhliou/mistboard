@@ -3,10 +3,14 @@ import { createReadStream, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type pg from 'pg';
 import { banqiNetPath } from './banqi-engine.js';
-import { type BotRatingStamp, loadBotRatingPins } from './bot-rating-provenance.js';
+import {
+  type BotRatingStamp,
+  loadBotRatingPins,
+  requiresBotRatingPolicy,
+} from './bot-rating-provenance.js';
 import type { EngineDefinition } from './engine-registry.js';
 import { rapfiAnalysisBinaryPath } from './gomoku-analysis.js';
-import { GOMOKU_RANDOM_ENGINE_ID, RAPFI_NATIVE_NETWORK } from './gomoku-engine-catalog.js';
+import { RAPFI_NATIVE_NETWORK } from './gomoku-engine-catalog.js';
 import { abJchessNetPath, jqeNetPath } from './jieqi-engine.js';
 import { jungleFlipNetPath } from './jungle-flip-engine.js';
 import { katagoJungleNetPath } from './jungle-katago-engine.js';
@@ -109,7 +113,7 @@ export async function captureEngineGameStamps(
     return {
       recipe,
       netSha256: path === null ? null : await netSha256(path),
-      ...(engine.config.kind === 'rapfi-gomocup' || engine.id === GOMOKU_RANDOM_ENGINE_ID
+      ...(engine.config.kind === 'rapfi-gomocup' || requiresBotRatingPolicy(engine.id)
         ? { policy: engine.playSignature }
         : {}),
     };

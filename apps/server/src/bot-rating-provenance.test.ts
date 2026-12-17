@@ -274,3 +274,30 @@ test('Rapfi measurement stamps distinguish build, native network and every servi
     false,
   );
 });
+
+test('FFQ level 7 stamps its search, so a rating from the 50k-node search reads stale', () => {
+  const l7 = 'misty-ffq-banqi-classical-level-7';
+  const l6 = 'misty-ffq-banqi-classical-level-6';
+  const current = loadBotRatingPins([l7, l6]);
+  // Only the rung whose search changed under its id carries a policy.
+  assert.deepEqual(current.policies, {
+    [l7]: 'misty-ffq-banqi-classical-level-7-0.1.0-nodes-1000000-ms-8000',
+  });
+  const sourceRef = stampBotRatingSourceRef('ffq-calibration', current);
+  const row = { ...snapshot, botId: 'misty', gameSpecId: 'ffq-banqi', engineId: l7, sourceRef };
+  assert.deepEqual(findStaleBotRatings([row, { ...row, engineId: l6 }], current), []);
+  // A rating measured before the change has no L7 policy, or the old search's.
+  const noPolicy = stampBotRatingSourceRef('ffq-calibration', { ...current, policies: undefined });
+  assert.equal(readBotRatingStamp(noPolicy, l7), null);
+  assert.equal(findStaleBotRatings([{ ...row, sourceRef: noPolicy }], current).length, 1);
+  const old = stampBotRatingSourceRef('ffq-calibration', {
+    ...current,
+    policies: { [l7]: 'misty-ffq-banqi-classical-level-7-0.1.0-nodes-50000-ms-3000' },
+  });
+  assert.equal(findStaleBotRatings([{ ...row, sourceRef: old }], current).length, 1);
+  // Lower rungs keep their policy-free stamps.
+  assert.deepEqual(
+    findStaleBotRatings([{ ...row, engineId: l6, sourceRef: noPolicy }], current),
+    [],
+  );
+});

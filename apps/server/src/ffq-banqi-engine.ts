@@ -35,7 +35,7 @@ export const FFQ_BANQI_PLAYABLE_ENGINES: readonly FFQBanqiEngineTier[] = FFQ_BAN
     id: rung.id,
     level: rung.level,
     nodes: rung.nodes,
-    movetimeCapMs: FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
+    movetimeCapMs: rung.movetimeCapMs ?? FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
     evaluation: rung.nodes === 0 ? 'random' : 'classical',
   }),
 );
@@ -76,8 +76,18 @@ export const ffqBanqiEngineDisplayName = (id: string): string => {
   const tier = ffqBanqiEngineTierFor(id);
   return tier ? `Misty Level ${tier.level}` : id;
 };
+/**
+ * L7's version since its search went from 50k to 1M nodes under the same id
+ * (2026-12-17): the stamp keeps its ratings and records apart from the old search's.
+ */
+export const FFQ_BANQI_FULL_LEVEL_7_ID = 'misty-ffq-banqi-classical-level-7';
+export const FFQ_BANQI_FULL_LEVEL_7_VERSION = `${FFQ_BANQI_ENGINE_VERSION} · full-20261217`;
 export const ffqBanqiEngineVersion = (id: string | undefined): string | null =>
-  isFFQBanqiEngineClientId(id) ? FFQ_BANQI_ENGINE_VERSION : null;
+  !isFFQBanqiEngineClientId(id)
+    ? null
+    : id === FFQ_BANQI_FULL_LEVEL_7_ID
+      ? FFQ_BANQI_FULL_LEVEL_7_VERSION
+      : FFQ_BANQI_ENGINE_VERSION;
 
 function executable(path: string): boolean {
   try {

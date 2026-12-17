@@ -9,6 +9,7 @@ import {
 } from '@mistboard/game';
 import type pg from 'pg';
 import { knownEngineIds, loadEngine } from './engine-registry.js';
+import { FFQ_BANQI_FULL_LEVEL_7_ID } from './ffq-banqi-engine.js';
 import { firstPartyBotEngineFor } from './first-party-bots.js';
 import { GOMOKU_RANDOM_ENGINE_ID } from './gomoku-engine-catalog.js';
 
@@ -36,8 +37,19 @@ const RECIPE = /^engines-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const POLICY = /^[a-z0-9][a-z0-9._-]{0,255}$/;
 
+/**
+ * Ids whose search changed under the same id: their play signature (nodes and
+ * time cap) is stamped, so a rating or calibration game from the old search
+ * reads stale instead of counting for the new one.
+ */
+const POLICY_STAMPED_ENGINE_IDS: ReadonlySet<string> = new Set([FFQ_BANQI_FULL_LEVEL_7_ID]);
+
 export function requiresBotRatingPolicy(engineId: string): boolean {
-  return isRapfiEngineId(engineId) || engineId === GOMOKU_RANDOM_ENGINE_ID;
+  return (
+    isRapfiEngineId(engineId) ||
+    engineId === GOMOKU_RANDOM_ENGINE_ID ||
+    POLICY_STAMPED_ENGINE_IDS.has(engineId)
+  );
 }
 
 /** Reads only committed build recipes, never environment files or credentials. */
@@ -87,7 +99,7 @@ export function loadBotRatingPins(engineIds: Iterable<string>): BotRatingPins {
     if (!known.has(id)) continue;
     const engine = loadEngine(id);
     const config = engine.config;
-    if (config.kind === 'rapfi-gomocup' || id === GOMOKU_RANDOM_ENGINE_ID) {
+    if (config.kind === 'rapfi-gomocup' || requiresBotRatingPolicy(id)) {
       policies[id] = engine.playSignature;
     }
     switch (config.kind) {

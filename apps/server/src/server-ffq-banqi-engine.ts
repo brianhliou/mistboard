@@ -16,7 +16,6 @@ import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pac
 import { liveBotMoveTime } from './engine-time-budget.js';
 import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
-  FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
   type FFQBanqiEngineProvider,
   type FFQBanqiEngineRequest,
   ffqBanqiEngineTierFor,
@@ -164,7 +163,8 @@ export async function playFFQBanqiEngineMoveIfReady(
   const budgetInput = {
     ...paceInput,
     engineId,
-    ceilingMs: FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
+    // The tier's own backstop: L7's 1M-node search needs more than the shared 3 s.
+    ceilingMs: tier.movetimeCapMs,
     flatReserveMs: CLOCK_SAFETY_MS,
     floorMs: MIN_MOVETIME_MS,
   };
