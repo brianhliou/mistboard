@@ -18,12 +18,8 @@ function info(playedRank: number | null, wins: number[], playedIndex: number): I
 }
 
 describe('choiceGapText', () => {
-  it('names the top choice when the played move led the ranking', () => {
-    expect(choiceGapText(info(1, [54.2, 53.6, 50.1], 0), 'en')).toBe("Engine's top choice");
-  });
-
   it('gives the rank and the gap to best, to one decimal', () => {
-    expect(choiceGapText(info(2, [54.3, 53.7, 50.1], 1), 'en')).toBe('2nd choice, 0.6 below best');
+    expect(choiceGapText(info(2, [56.3, 53.6, 50.1], 1), 'en')).toBe('2nd choice, 2.7 below best');
   });
 
   it('ranks a played move outside the stored top three by the engine rank', () => {
@@ -34,10 +30,15 @@ describe('choiceGapText', () => {
     expect(choiceGapText(info(2, [55, 50.04, 40], 1), 'en')).toBe('2nd choice, 4.9 below best');
   });
 
-  it('says within 0.1 when a lower-ranked move is a hair behind', () => {
-    expect(choiceGapText(info(2, [54.03, 54.0, 50], 1), 'en')).toBe(
-      '2nd choice, within 0.1 of best',
-    );
+  it('is hidden when the played move was the engine top choice', () => {
+    expect(choiceGapText(info(1, [54.2, 50.6, 40.1], 0), 'en')).toBeNull();
+  });
+
+  it('is hidden below 2 points, where the engine ranking is search noise', () => {
+    expect(choiceGapText(info(2, [54.3, 53.7, 50.1], 1), 'en')).toBeNull();
+    expect(choiceGapText(info(3, [54.3, 53.7, 52.31], 2), 'en')).toBeNull();
+    // 2.0 exactly shows.
+    expect(choiceGapText(info(2, [54.0, 52.0, 50.1], 1), 'en')).toBe('2nd choice, 2.0 below best');
   });
 
   it('is hidden with no decision data', () => {
@@ -45,25 +46,17 @@ describe('choiceGapText', () => {
     expect(choiceGapText(null, 'en')).toBeNull();
     expect(choiceGapText({ playedRank: 2 }, 'en')).toBeNull();
     expect(
-      choiceGapText({ playedRank: null, candidates: info(1, [5, 4], 0).candidates }, 'en'),
+      choiceGapText({ playedRank: null, candidates: info(2, [50, 40], 1).candidates }, 'en'),
     ).toBeNull();
     // A table without the played row cannot give a gap.
     expect(choiceGapText(info(2, [54, 50], -1), 'en')).toBeNull();
   });
 
-  it('is hidden when every stored candidate is within 0.1 (a decided position)', () => {
-    expect(choiceGapText(info(1, [99.98, 99.95, 99.9], 0), 'en')).toBeNull();
-    expect(choiceGapText(info(3, [0.05, 0.02, 0.0], 2), 'en')).toBeNull();
-    // A forced move: one candidate, nothing to compare.
-    expect(choiceGapText(info(1, [42], 0), 'en')).toBeNull();
-  });
-
   it('translates to Chinese with a bare rank number', async () => {
     await ensureLocaleCatalog('zh-Hans');
     await ensureLocaleCatalog('zh-Hant');
-    expect(choiceGapText(info(1, [54.2, 53.6], 0), 'zh-Hans')).toBe('引擎首选');
-    expect(choiceGapText(info(2, [54.3, 53.7], 1), 'zh-Hans')).toBe('引擎第 2 选，比最佳低 0.6');
-    expect(choiceGapText(info(2, [54.3, 53.7], 1), 'zh-Hant')).toBe('引擎第 2 選，比最佳低 0.6');
+    expect(choiceGapText(info(2, [56.3, 53.6], 1), 'zh-Hans')).toBe('引擎第 2 选，比最佳低 2.7');
+    expect(choiceGapText(info(2, [56.3, 53.6], 1), 'zh-Hant')).toBe('引擎第 2 選，比最佳低 2.7');
   });
 });
 

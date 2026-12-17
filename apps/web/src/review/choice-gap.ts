@@ -1,8 +1,11 @@
-// How close a chance ply's played choice came to the engine's best, for a quiet
-// line under the move in the review move list ("2nd choice, 0.6 below best").
-// The glyph only appears past the 5-point inaccuracy bar, so a game of small
-// gaps reads as perfect play; this line makes those gaps visible without
-// grading them. Pure: no DOM.
+// A quiet line under a move in the review move list when the played choice fell
+// clearly short of the engine's best without reaching the 5-point inaccuracy
+// bar ("2nd choice, 2.7 below best"). Pure: no DOM.
+//
+// Shown only from CHOICE_GAP_MIN up. A deeper-search test on a finished Banqi
+// game (2026-12-17, 200k to 16M nodes) found the engine's top choice swapping
+// between budgets whenever candidates sat within about 2 win points, so smaller
+// gaps are search noise and would read as signal.
 //
 // The engine ranked every legal move but only the top three plus the played one
 // are stored, so the copy names the rank and never "of 3".
@@ -11,9 +14,8 @@ import { t } from '../i18n/catalog.js';
 import { currentLocale, type Locale } from '../i18n/locale.js';
 import type { DecisionMoveInfo } from './analysis-marks.js';
 
-/** Below this spread across the stored candidates the choice did not matter (a
- *  decided position, a forced move), and the line is hidden. */
-export const CHOICE_GAP_FLAT = 0.1;
+/** Gaps below this (win points) are within the engine's own noise and hidden. */
+export const CHOICE_GAP_MIN = 2;
 
 /** "2nd", "3rd", "11th", "21st". */
 export function englishOrdinal(n: number): string {
@@ -31,8 +33,9 @@ export function englishOrdinal(n: number): string {
   }
 }
 
-/** The gap line for one chance ply, or null when there is nothing to say: no
- *  decision data, no stored played row, or every stored candidate within 0.1. */
+/** The gap line for one chance ply, or null when there is nothing worth saying:
+ *  no decision data, no stored played row, the played move was the engine's
+ *  first choice, or it fell less than CHOICE_GAP_MIN below the best. */
 export function choiceGapText(
   info: Pick<DecisionMoveInfo, 'playedRank' | 'candidates'> | null | undefined,
   locale: Locale = currentLocale(),
@@ -40,15 +43,12 @@ export function choiceGapText(
   const candidates = info?.candidates ?? [];
   const rank = info?.playedRank;
   const played = candidates.find((candidate) => candidate.played);
-  if (!rank || !played) return null;
-  const wins = candidates.map((candidate) => candidate.win);
-  const best = Math.max(...wins);
-  if (best - Math.min(...wins) < CHOICE_GAP_FLAT) return null;
-  if (rank === 1) return t('review.choiceGap.top', {}, locale);
-  const rankText = locale === 'en' ? englishOrdinal(rank) : String(rank);
+  if (!rank || rank < 2 || !played) return null;
+  const best = Math.max(...candidates.map((candidate) => candidate.win));
   // Floored to the tenth, so the number shown never reaches a grade the move did
   // not earn (4.96 reads 4.9, under the 5-point bar, as its missing glyph says).
   const gap = Math.floor(Math.max(0, best - played.win) * 10 + 1e-9) / 10;
-  if (gap < CHOICE_GAP_FLAT) return t('review.choiceGap.within', { rank: rankText }, locale);
+  if (gap < CHOICE_GAP_MIN) return null;
+  const rankText = locale === 'en' ? englishOrdinal(rank) : String(rank);
   return t('review.choiceGap.below', { rank: rankText, gap: gap.toFixed(1) }, locale);
 }
