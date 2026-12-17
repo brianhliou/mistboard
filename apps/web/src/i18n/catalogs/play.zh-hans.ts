@@ -19,6 +19,8 @@ export const ZH_HANS_PLAY = {
   'game.saveFailed': '无法收藏，请重试。',
   'play.startPlaying': '开始对弈',
   'play.playGame': '开始对局',
+  'play.nextLevel': '下一级',
+  'play.nextLevelTarget': '{variant} · {bot}',
   'play.opponentLabel': '对手',
   'play.opponentEngine': '电脑',
   'play.opponentFriend': '好友',

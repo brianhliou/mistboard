@@ -22,6 +22,7 @@ import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { variantDisplayLabel } from './game-display.js';
 import { recordGuestBotLadderWin } from './guest-bot-ladder.js';
 import { t } from './i18n/catalog.js';
+import { rememberFinishedGame } from './last-finished-game.js';
 import { refreshGuestNotificationBells, refreshNotifications } from './notification-nav.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
 import { isLikelySignedIn } from './signed-in-state.js';
@@ -64,6 +65,25 @@ export type PostGameBotLadderElements = {
 };
 
 const RETRY_DELAYS_MS = [250, 600] as const;
+
+// Every seated finish lands here, win or not, bot or person, so the homepage's
+// Next level button (#1450) reads the latest result from one place. The pace
+// comes from the room's own play-again body, the one its rematch would use.
+function recordFinishedGame(input: PostGameBotLadderInput, variant: string): void {
+  const bot = input.mode === 'pve' && input.engineId ? input.engineId : null;
+  const body = bot ? input.buildChallengeBody(bot) : null;
+  const tc = body?.timeControl as { initialMs?: unknown; incrementMs?: unknown } | undefined;
+  rememberFinishedGame({
+    roomId: input.roomId,
+    gameSpecId: variant,
+    mode: input.mode,
+    won: input.playerWon,
+    engineId: bot,
+    ...(tc && typeof tc.initialMs === 'number' && typeof tc.incrementMs === 'number'
+      ? { timeControl: { initialMs: tc.initialMs, incrementMs: tc.incrementMs } }
+      : {}),
+  });
+}
 
 export function buildBotLadderUnlockBanner(info: UnlockedBotLadderBanner): HTMLElement {
   const banner = document.createElement('div');
@@ -246,6 +266,7 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
       nextBotButton: null,
       guestSignInNote: null,
     };
+    if (input.seated && input.variant) recordFinishedGame(input, input.variant);
     if (!input.seated || input.mode !== 'pve' || !input.playerWon) return empty;
     const progression = nextBotLadderRung(input.variant, input.engineId);
     if (!progression) return empty;

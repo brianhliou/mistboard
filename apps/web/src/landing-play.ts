@@ -83,6 +83,7 @@ import {
   landingHostRowVisible,
 } from './landing-host-opponent.js';
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
+import { buildLandingNextLevel } from './landing-next-level.js';
 import {
   buildPaceSliders,
   type CustomPace,
@@ -540,6 +541,9 @@ export function buildLandingPlayPanel(
     });
   });
   panel.append(playButton);
+  // Under Play a game after a ladder win with a stronger rung above (#1450).
+  const nextLevel = buildLandingNextLevel(locale);
+  if (nextLevel) panel.append(nextLevel);
 
   if (options.showLobbyRequests) {
     panel.append(buildLobbyRequestsWindow(locale));
