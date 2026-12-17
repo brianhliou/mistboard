@@ -66,7 +66,6 @@ type AuthUser = {
   handleChangedAt: string | null;
   displayName: string;
   displayNameChangedAt: string | null;
-  profileVisibility: 'private' | 'unlisted' | 'public';
   accountRole: 'player' | 'admin';
   locale: Locale | null;
   accountPreferences?: Partial<AccountPreferences>;

@@ -67,7 +67,7 @@ export type CorrespondenceSeekRecord = {
 export type CorrespondenceSeekListing = CorrespondenceSeekRecord & {
   creatorName: string | null;
   // The creator's handle, so a client can link the name to /@/<handle>. Null when
-  // the account is closed or its profile is private (linkableHandleSql), so
+  // the account is closed (linkableHandleSql), so
   // "handle present => link" stays fail-closed on every surface that reads it.
   creatorHandle: string | null;
   createdAt: Date;
@@ -110,8 +110,8 @@ export async function countOpenSeeksForUser(userId: string): Promise<number> {
 }
 
 /**
- * A user's handle only when their profile may be linked: an open account whose
- * profile is not private. The same rule the postgame participant rows apply
+ * A user's handle only when their profile may be linked: an open account. The
+ * same rule the postgame participant rows apply
  * (persistence-games.ts), so a name links on the correspondence pages exactly
  * when it links elsewhere.
  * The display name is unaffected; only the link is withheld.
@@ -120,11 +120,10 @@ export function linkableHandleSql(alias: string): string {
   return linkableIdentitySql(alias, 'handle');
 }
 
-// Account metadata must follow the handle's privacy gate. Callers supply only
+// Account metadata must follow the handle's closed-account gate. Callers supply only
 // static aliases and one of these account columns, never request input.
 export function linkableIdentitySql(alias: string, field: 'handle' | 'title' | 'flair'): string {
-  return `CASE WHEN ${alias}.closed_at IS NULL AND ${alias}.profile_visibility <> 'private'
-               THEN ${alias}.${field} END`;
+  return `CASE WHEN ${alias}.closed_at IS NULL THEN ${alias}.${field} END`;
 }
 
 const SEEK_COLUMNS = `s.id, s.creator_user_id, s.game_spec_id, s.days_per_move, s.preferred_color,

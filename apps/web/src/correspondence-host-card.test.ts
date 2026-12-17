@@ -294,3 +294,71 @@ describe('standing host seeks on open seeks surfaces', () => {
     expect(gamesSelfBtn?.getAttribute('aria-label')).toBe('Your standing seek');
   });
 });
+
+// The homepage Correspondence tab fits one row of cards, so a second grid
+// under the player seeks was cut off by the panel (2026-12-16). There the
+// standing seeks share the player seeks' grid; the page keeps Always open.
+describe('standing host seeks on the homepage tab', () => {
+  const feed = {
+    status: 'ok' as const,
+    seeks: [
+      {
+        id: 'user-seek-1',
+        gameSpecId: 'jieqi',
+        daysPerMove: 3,
+        creatorName: 'Ann',
+        creatorHandle: 'ann',
+        isMine: false,
+      },
+      {
+        id: 'host-standing:xiangqi',
+        gameSpecId: 'xiangqi',
+        daysPerMove: 2,
+        creatorName: 'Brian',
+        creatorHandle: 'brianhliou',
+        isMine: false,
+        isHostStanding: true,
+      },
+    ],
+  };
+
+  it('puts every seek in one grid with no Always open label on the home surface', () => {
+    const host = document.createElement('section');
+    renderSharedOpenSeeks(host, feed, { signedIn: true, surface: 'home' });
+    expect(host.querySelector('.correspondence-seek-group-head')).toBeNull();
+    const grids = host.querySelectorAll('.correspondence-seek-grid');
+    expect(grids).toHaveLength(1);
+    const ids = [...grids[0]!.querySelectorAll<HTMLElement>('.current-game-card.is-seek')].map(
+      (card) => card.dataset.seekId,
+    );
+    expect(ids).toEqual(['user-seek-1', 'host-standing:xiangqi']);
+  });
+
+  it('labels both groups under Open seeks on the correspondence page surface', () => {
+    const host = document.createElement('section');
+    renderSharedOpenSeeks(host, feed, { signedIn: true, surface: 'correspondence' });
+    const heads = [...host.querySelectorAll('.correspondence-seek-group-head h3')].map(
+      (h) => h.textContent,
+    );
+    expect(heads).toEqual(['From players', 'Always open']);
+    const grids = host.querySelectorAll('.correspondence-seek-grid');
+    expect(grids).toHaveLength(2);
+    expect(grids[0]!.querySelector('[data-seek-id="user-seek-1"]')).not.toBeNull();
+    expect(grids[1]!.querySelector('[data-seek-id="host-standing:xiangqi"]')).not.toBeNull();
+  });
+
+  it('says no player seeks are open under From players when only standing seeks are', () => {
+    const host = document.createElement('section');
+    renderSharedOpenSeeks(
+      host,
+      { status: 'ok', seeks: feed.seeks.filter((seek) => seek.isHostStanding === true) },
+      { signedIn: true, surface: 'correspondence' },
+    );
+    const heads = [...host.querySelectorAll('.correspondence-seek-group-head')].map(
+      (h) => h.textContent,
+    );
+    expect(heads[0]).toBe('From playersNone open right now');
+    expect(heads[1]).toContain('Always open');
+    expect(host.querySelectorAll('.correspondence-seek-grid')).toHaveLength(1);
+  });
+});

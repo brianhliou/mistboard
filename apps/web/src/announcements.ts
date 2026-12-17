@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-22',
+    kind: 'article',
+    headline: 'In xiangqi, the side that checks or chases forever loses.',
+    body: 'The WXF rules on perpetual check and chase, in eight examples you can play through, and how they differ from chess.',
+    href: '/blog/xiangqi-perpetual-check-and-chase',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-12-18',
     kind: 'article',
     headline: 'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.',
@@ -58,10 +66,26 @@ const baseAnnouncements: Announcement[] = [
   {
     date: '2026-12-18',
     kind: 'update',
-    headline: 'Game of the Week #2: Wang Tianyi vs Zheng Weitong.',
-    body: "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.",
-    href: '/study/CxglUvqn',
+    headline: 'Game of the Week #2: Hu Jiayi vs Chen Xinglin.',
+    body: "From round 3 of the women's section of the 2026 National Xiangqi Individual Championship. The game turned on move 41, when Chen Xinglin played the chariot from c4 to e4 and went from 89% to 15% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.",
+    href: '/study/dpHAOt3z',
     cta: 'Open the study',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'update',
+    headline: 'Pick a flair for your avatar.',
+    body: 'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.',
+    href: '/account/settings#flair',
+    cta: 'Choose your flair',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'update',
+    headline: 'See your record against every friend.',
+    body: 'The Friends page shows who you follow, who is online, and how your games against each of them stand. Tap a score for the full head-to-head: the running score, your openings and the top moments.',
+    href: '/friends',
+    cta: 'Open Friends',
   },
   {
     date: '2026-12-16',

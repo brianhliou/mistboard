@@ -28,7 +28,9 @@ export type CevalVariant =
   | 'jungleflip'
   | 'jungle'
   // Fanfanqi (FFQ banqi) on MistyFFQ, from the public FEN only.
-  | 'ffq-banqi';
+  | 'ffq-banqi'
+  // Three Kingdoms Banqi on MistyThreeKingdomsBanqi, from the public engine FEN only.
+  | 'three-kingdoms-banqi';
 
 /** Product-level analysis effort. Backends translate this into their native
  * control: UCI depth, a Misty node budget, or incremental continuous search. */

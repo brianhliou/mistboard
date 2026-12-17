@@ -80,6 +80,7 @@ import {
   rejectedSignInHref,
   seatLabel,
 } from './live-status.js';
+import { roomTabAlerts } from './live-tab-alerts.js';
 import { currentCaptures, currentView } from './live-view.js';
 import { pausedOverlayKeys } from './paused-overlay-copy.js';
 import { renderGameResult, resultScore } from './postgame-panel.js';
@@ -165,6 +166,7 @@ export function render(): void {
     return;
   }
   captureFogView();
+  updateTabAlerts();
   const view = currentView();
   trackGameLifecycle(view);
   // For seated players, lock orientation to their own seat regardless of what
@@ -217,6 +219,30 @@ function updateLifecycleEffects(replayIsLive: boolean): void {
     winner: view.status.type === 'finished' ? view.status.winner : null,
   });
   maybePlayGameStartSound(effect, view.id);
+}
+
+// A hidden tab's title and notifications (#1436), from the live position,
+// never a replay one: a live two-player game only, not correspondence or PvE.
+function updateTabAlerts(): void {
+  const view = liveState.state;
+  if (!view || !liveState.room) return;
+  const seat = liveState.seat;
+  const seated =
+    isPlayableSeat(seat) &&
+    !liveState.solo &&
+    liveState.roomMode === 'pvp' &&
+    liveState.timeControl?.daysPerMove === undefined;
+  roomTabAlerts().update({
+    roomId: liveState.room,
+    gameSpecId: liveState.gameSpecId ?? view.variant,
+    friendLink: liveState.pairing === 'friend-link',
+    seated,
+    opponentPresent: Object.entries(liveState.connectedSeats).some(
+      ([color, connected]) => color !== seat && connected === true,
+    ),
+    myTurn: view.status.type === 'playing' && view.status.turn === seat,
+    finished: view.status.type !== 'playing',
+  });
 }
 
 function trackGameLifecycle(view: PlayerView | null): void {

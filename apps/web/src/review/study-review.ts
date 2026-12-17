@@ -42,6 +42,7 @@ export type StudyReviewConfig = Omit<
   | 'explorer'
   | 'analyseFromHere'
   | 'boardEditorHref'
+  | 'practiceFromHere'
   | 'onLineChange'
 > & {
   /** SerializedTree.rootFen — the chapter's hand-set start, if it has one. */

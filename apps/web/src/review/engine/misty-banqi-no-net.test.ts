@@ -34,3 +34,23 @@ it('scans the Fanfanqi engine directory with the Banqi rule', () => {
       expect(readFileSync(resolve(dir, name)).includes(Buffer.from('EvalFile')), name).toBe(false);
   }
 });
+
+it('ships the Three Kingdoms engine with no network until level 8 is released', () => {
+  // misty-three-kingdoms-banqi serves the level 7 search: the wasm can load a
+  // TKNN net (set_net), but none is published and no config names one. Shipping
+  // level 8 is the deliberate edit to this test: the .tknn file beside the wasm
+  // and `netUrl` in misty-ceval.ts.
+  const dir = fileURLToPath(
+    new URL('../../../public/engine/misty-three-kingdoms-banqi/', import.meta.url),
+  );
+  const names = readdirSync(dir);
+  expect(names).toContain('three_kingdoms_banqi_wasm_bg.wasm');
+  expect(names).toContain('worker.js');
+  for (const name of names) {
+    expect(/\.(?:tknn|nnue|bqnn|bin)$/i.test(name), name).toBe(false);
+    if (/\.(?:js|wasm)$/i.test(name))
+      expect(readFileSync(resolve(dir, name)).includes(Buffer.from('EvalFile')), name).toBe(false);
+  }
+  const ceval = readFileSync(fileURLToPath(new URL('./misty-ceval.ts', import.meta.url)), 'utf8');
+  expect(ceval).not.toMatch(/netUrl:\s*['"`]/);
+});

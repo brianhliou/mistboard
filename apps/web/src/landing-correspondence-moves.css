@@ -27,7 +27,7 @@
   min-width: 18px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
   font-size: 12px;
   font-weight: 700;
@@ -101,9 +101,9 @@
   min-height: 40px;
 }
 
-/* Above the phone breakpoint (navPhoneMediaQuery, 600px) the Play panel lists
+/* Above the phone home (landingPhoneMediaQuery, 719px) the Play panel lists
    these games in its Your move tab, so the rail card would repeat them. */
-@media (min-width: 601px) {
+@media (min-width: 720px) {
   .landing-corr-moves.is-phone-only {
     display: none;
   }

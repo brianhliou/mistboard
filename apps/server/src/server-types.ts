@@ -100,6 +100,9 @@ export type Room = {
   abortTimer: ReturnType<typeof setTimeout> | null;
   abortDeadline: number | null;
   abortPhase: 'white-1' | 'black-1' | 'unjoined' | null;
+  // A friend-link room's first-move window (#1436) is silent: its deadline
+  // lives here, never in abortDeadline, so no client shows a countdown.
+  silentAbortDeadline?: number | null;
   // Post-move-1 leaver forfeit. When a seated player disconnects from an
   // in-progress game and their opponent is present, the absent side has
   // FORFEIT_WINDOW_MS to return or it forfeits (opponent wins by abandonment).

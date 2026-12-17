@@ -104,7 +104,6 @@
     "i18n:check": "npm run i18n:check --workspace @mistboard/web --",
     "i18n:coverage": "npm run i18n:coverage --workspace @mistboard/web --",
     "i18n:prune-articles": "npm run i18n:prune --workspace @mistboard/web",
-    "index:fix": "node scripts/drift-check.mjs --only index --fix",
     "worktree:new": "node scripts/worktree-new.mjs",
     "worktree:prepare": "node scripts/worktree-prepare.mjs",
     "branch:park": "node scripts/branch-park.mjs park",

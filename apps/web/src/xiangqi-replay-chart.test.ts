@@ -270,13 +270,13 @@ describe('article board advantage chart (mount)', () => {
     await mountVisible({ ...spec, startPly: 2 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(FakeIntersectionObserver.instances[0]?.disconnected).toBe(true);
-    // 4 plies over 300 view units: ply 2 sits at 150.
-    expect(cursorX()).toBe('150.00');
+    // 4 plies across 300 view units after the 4-unit left pad: ply 2 sits at 4 + 296 / 2 = 152.
+    expect(cursorX()).toBe('152.00');
     nextButton().click();
-    expect(cursorX()).toBe('225.00');
+    expect(cursorX()).toBe('226.00');
     prevButton().click();
     prevButton().click();
-    expect(cursorX()).toBe('75.00');
+    expect(cursorX()).toBe('78.00');
   });
 
   it('jumps the board when the chart is clicked', async () => {
@@ -455,7 +455,7 @@ describe('eval graph setting (board menu)', () => {
     nextButton().click(); // ply 2 while hidden
     graphItem()!.click();
     expect(host.querySelector('.xq-replay-chart .advantage-chart')).not.toBeNull();
-    expect(cursorX()).toBe('150.00');
+    expect(cursorX()).toBe('152.00');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

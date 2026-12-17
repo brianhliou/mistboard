@@ -78,11 +78,11 @@ async function ledger(): Promise<Array<{ user: string; id: string; at: string; s
 }
 
 async function seedUsers(): Promise<void> {
-  for (const [id, handle, visibility] of [
-    ['u_alice', 'alice', 'public'],
-    ['u_bob', 'bob', 'public'],
-    ['u_carol', 'carol', 'private'],
-    ['u_dev', 'dev', 'public'],
+  for (const [id, handle] of [
+    ['u_alice', 'alice'],
+    ['u_bob', 'bob'],
+    ['u_carol', 'carol'],
+    ['u_dev', 'dev'],
   ] as const) {
     await createUser({
       id,
@@ -90,7 +90,6 @@ async function seedUsers(): Promise<void> {
       emailVerifiedAt: NOW,
       handle,
       displayName: handle,
-      profileVisibility: visibility,
       now: NOW,
     });
   }
@@ -754,7 +753,7 @@ definePersistenceTests('achievements', () => {
       aliceBody.families.find((family) => family.id === 'wins'),
       { id: 'wins', level: 0, count: 3, nextThreshold: 10 },
     );
-    assert.equal((await callRoute('/api/users/carol/achievements')).status, 404);
+    assert.equal((await callRoute('/api/users/carol/achievements')).status, 200);
     assert.equal((await callRoute('/api/users/nobody/achievements')).status, 404);
     assert.equal((await callRoute('/api/users/bad%20handle/achievements')).status, 400);
 
@@ -763,11 +762,14 @@ definePersistenceTests('achievements', () => {
       profile?.achievements.map((a) => a.id),
       ['first-game', 'first-pvp', 'first-rated', 'first-puzzle'],
     );
-    const carolOwn = await getUserProfileByHandle('carol', 'u_carol');
+    const carol = await getUserProfileByHandle('carol', null);
     assert.deepEqual(
-      carolOwn?.achievements.map((a) => a.id),
+      carol?.achievements.map((a) => a.id),
       ['first-game', 'first-pvp'],
     );
+    // A closed account's achievements are 404, like its profile.
+    await sql(`UPDATE users SET closed_at = now() WHERE id = 'u_carol'`);
+    assert.equal((await callRoute('/api/users/carol/achievements')).status, 404);
   });
 
   test('the backfill script is a dry run by default and a second write is a no-op', async () => {

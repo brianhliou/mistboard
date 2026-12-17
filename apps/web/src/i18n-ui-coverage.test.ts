@@ -46,7 +46,6 @@ const ALLOWED: Record<string, Reason> = {
   'landing-bot-policy.ts': 'content', // bot and engine names (Fairy-Stockfish, General Blunder), English in every locale like Pikafish
   'anti-xiangqi-article-diagrams.ts': 'content', // generated step notes; article-i18n.coverage.test.ts
   'horde-xiangqi-article-diagrams.ts': 'content', // generated table cells and step notes; article-i18n.coverage.test.ts
-  'players/ecco-english.ts': 'content', // the English opening-name table itself
   'study-thumbnails.ts': 'content', // archive cover credits
   'videos-data.ts': 'content', // third-party video titles
   'xiangqi-mahjong-32-rules-diagrams.ts': 'content', // rules-page tile alt text; article-i18n.coverage.test.ts

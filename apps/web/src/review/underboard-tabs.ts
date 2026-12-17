@@ -13,6 +13,9 @@ import { tagShareUrl } from '../share-link-tags.js';
 import { createMoveTimesChart, type MoveTimesChart } from './move-times-chart.js';
 import type { ReviewSeatColors } from './review-seat-colors.js';
 
+/** The tallest the tab bodies grow, in px; taller content scrolls inside. */
+export const UNDERBOARD_PANEL_CAP = 160;
+
 export type UnderboardOptions = {
   /** Include the "Computer analysis" tab. False for surfaces with no whole-game
    *  analysis (e.g. the historical library), so they don't lead with an empty chart. */
@@ -138,10 +141,22 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
    * and never shrinks under them mid-session.
    */
   let heightFloor = 0;
-  const raiseFloor = (height: number): void => {
+  // scrollHeight, not the box: a body is held to max-height: the floor, so its
+  // box never reports more than the floor it is trying to raise.
+  const naturalHeight = (el: HTMLElement): number =>
+    Math.max(el.getBoundingClientRect().height, el.scrollHeight);
+  // Capped on every page, like lichess's fixed 240px panel: board and eval
+  // graph fit one screen, and a taller body (Share & export, a study's About)
+  // scrolls inside the panel rather than push the underboard down. Decided
+  // 2026-12-16 over sizing studies to their About text.
+  const raiseFloor = (measured: number): void => {
+    const height = Math.min(measured, UNDERBOARD_PANEL_CAP);
     if (height <= heightFloor) return;
     heightFloor = height;
     bodies.style.minHeight = `${Math.round(heightFloor)}px`;
+    // The chart tabs fill the floor (review-shell.css) rather than sit at their
+    // natural height above an empty third of the card.
+    bodies.style.setProperty('--underboard-floor', `${Math.round(heightFloor)}px`);
   };
 
   /**
@@ -153,7 +168,7 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
   const measureAll = (): void => {
     for (const def of tabDefs) {
       if (!def.body.hidden) {
-        raiseFloor(def.body.getBoundingClientRect().height);
+        raiseFloor(naturalHeight(def.body));
         continue;
       }
       const { position, visibility, left } = def.body.style;
@@ -161,7 +176,7 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
       def.body.style.visibility = 'hidden';
       def.body.style.left = '-9999px';
       def.body.hidden = false;
-      raiseFloor(def.body.getBoundingClientRect().height);
+      raiseFloor(naturalHeight(def.body));
       def.body.hidden = true;
       def.body.style.position = position;
       def.body.style.visibility = visibility;
@@ -172,7 +187,7 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
   // A body whose content arrives later (the lazy crosstable, a populated share
   // input) can outgrow the mount-time floor, so keep raising it on visit too.
   const holdHeight = (body: HTMLElement): void => {
-    requestAnimationFrame(() => raiseFloor(body.getBoundingClientRect().height));
+    requestAnimationFrame(() => raiseFloor(naturalHeight(body)));
   };
 
   const show = (id: string): void => {
@@ -257,11 +272,13 @@ function shareExportBody(
   if (!urlInput.value) urlInput.value = gameUrl;
   grid.append(shareRow('Share', urlInput, { shareUrl: true }));
 
+  // The long moves block goes last, as lichess puts its PGN: the panel has a
+  // fixed height and scrolls, so the short actions above stay in view.
+  if (extra) grid.append(...extra);
   movesInput.className = 'review-share__field review-share__field--moves';
   movesInput.readOnly = true;
   movesInput.rows = 2;
   grid.append(shareRow('Moves', movesInput));
-  if (extra) grid.append(...extra);
 
   body.append(grid);
   return body;
@@ -279,7 +296,7 @@ export function shareRow(
   name.textContent = label;
   const copy = document.createElement('button');
   copy.type = 'button';
-  copy.className = 'review-share__copy';
+  copy.className = 'review-share__copy review-share__copy--joined';
   // Only URLs opt into native sharing. FEN, moves and embed code stay copy-only.
   const nativeShare = options.shareUrl && typeof navigator.share === 'function';
   const actionLabel = nativeShare ? 'Share' : 'Copy';
@@ -310,7 +327,64 @@ export function shareRow(
       field.select();
     }
   });
-  row.append(name, field, copy);
+  // The field and its button are one rounded control, the button at its end.
+  const control = document.createElement('div');
+  control.className = 'review-share__control';
+  control.append(field, copy);
+  row.append(name, control);
+  return row;
+}
+
+/** The Embed row: one action that copies the iframe code for a creator's page,
+ *  with the code itself one click away ("Show code") for anyone who wants to
+ *  edit it first. The textarea is built by the caller, already filled. */
+export function embedRow(code: HTMLTextAreaElement): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'review-share__row review-share__row--embed';
+  const name = document.createElement('span');
+  name.className = 'review-share__label';
+  name.textContent = t('underboard.embed');
+  const group = document.createElement('div');
+  group.className = 'review-share__downloads';
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'review-share__copy';
+  const actionLabel = t('underboard.embedAction');
+  action.textContent = actionLabel;
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'review-share__reveal';
+  toggle.textContent = t('underboard.embedShowCode');
+  toggle.setAttribute('aria-expanded', 'false');
+  const codeBox = document.createElement('div');
+  codeBox.className = 'review-share__embed-code';
+  codeBox.hidden = true;
+  code.classList.add('review-share__field', 'review-share__field--moves');
+  code.readOnly = true;
+  codeBox.append(code);
+  action.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.value);
+      action.textContent = t('underboard.copied');
+      setTimeout(() => (action.textContent = actionLabel), 1200);
+    } catch {
+      // No clipboard: show the code, selected, for a manual copy.
+      codeBox.hidden = false;
+      toggle.textContent = t('underboard.embedHideCode');
+      toggle.setAttribute('aria-expanded', 'true');
+      code.focus();
+      code.select();
+    }
+  });
+  toggle.addEventListener('click', () => {
+    codeBox.hidden = !codeBox.hidden;
+    toggle.textContent = codeBox.hidden
+      ? t('underboard.embedShowCode')
+      : t('underboard.embedHideCode');
+    toggle.setAttribute('aria-expanded', String(!codeBox.hidden));
+  });
+  group.append(action, toggle);
+  row.append(name, group, codeBox);
   return row;
 }
 

@@ -1,5 +1,5 @@
 // Per-player accuracy summary for the review board's analysisSummary slot (P3.5),
-// matching lichess's analyse ACC block anatomy: a centered player row, then two
+// matching lichess's analyse ACC block anatomy: one card, a player row, then two
 // columns — judgment counts + ACPL on the left, Accuracy plus per-phase accuracy
 // (Opening / Middlegame / Endgame) on the right, tone-coloured by value. Anonymous
 // games have no names, so sides are labelled Red / Black.
@@ -52,6 +52,9 @@ export type AnalysisSummaryOptions = {
   onLearn?: () => void;
   /** Whether retro mode is currently open: the button renders pressed. */
   learnActive?: boolean;
+  /** The button's wording when it names a side ("Review Red's mistakes").
+   *  Omitted = "Learn from your mistakes". */
+  learnLabel?: string;
 };
 
 export function createAnalysisSummary(
@@ -77,7 +80,15 @@ export function createAnalysisSummary(
       options?.onJudgment,
     ),
   );
-  if (options?.onLearn) el.append(learnButton(options.onLearn, options.learnActive ?? false));
+  if (options?.onLearn) {
+    el.append(
+      learnButton(
+        options.onLearn,
+        options.learnActive ?? false,
+        options.learnLabel ?? t('summary.learnFromMistakes'),
+      ),
+    );
+  }
   el.append(
     playerBlock(
       labels?.black || reviewInkLabel(secondColor),
@@ -92,7 +103,7 @@ export function createAnalysisSummary(
   return el;
 }
 
-function learnButton(onLearn: () => void, active: boolean): HTMLElement {
+function learnButton(onLearn: () => void, active: boolean, text: string): HTMLElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'analysis-summary__learn';
@@ -103,7 +114,7 @@ function learnButton(onLearn: () => void, active: boolean): HTMLElement {
   icon.innerHTML =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
   const label = document.createElement('span');
-  label.textContent = t('summary.learnFromMistakes');
+  label.textContent = text;
   button.append(icon, label);
   button.addEventListener('click', onLearn);
   return button;

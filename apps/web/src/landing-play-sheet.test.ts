@@ -16,9 +16,9 @@ import {
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 
-// At 600px and under, the setup dialog is a bottom sheet (mobile pass #576):
+// At 719px and under, the setup dialog is a bottom sheet (mobile pass #576):
 // one variant row that opens a list instead of the tile grid, every choice
 // expanded as a compact row, Start pinned in a footer outside the scroller,
 // and the page behind locked while it is open. Tablet and desktop keep the
@@ -31,7 +31,7 @@ describe('setup dialog on a phone', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: phone && query === navPhoneMediaQuery,
+        matches: phone && query === landingPhoneMediaQuery,
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},

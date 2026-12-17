@@ -26,11 +26,11 @@ async function sql(text: string, params: unknown[] = []): Promise<void> {
 }
 
 async function seedUsers(): Promise<void> {
-  for (const [id, handle, profileVisibility] of [
-    ['u_alice', 'alice', 'public'],
-    ['u_bob', 'bob', 'public'],
-    ['u_carol', 'carol', 'private'],
-    ['u_empty', 'empty', 'public'],
+  for (const [id, handle] of [
+    ['u_alice', 'alice'],
+    ['u_bob', 'bob'],
+    ['u_carol', 'carol'],
+    ['u_empty', 'empty'],
   ] as const) {
     await createUser({
       id,
@@ -38,7 +38,6 @@ async function seedUsers(): Promise<void> {
       emailVerifiedAt: NOW,
       handle,
       displayName: handle === 'carol' ? 'Carol Hidden' : handle,
-      profileVisibility,
       now: NOW,
     });
   }
@@ -200,7 +199,8 @@ definePersistenceTests('profile activity', () => {
     const day = activity?.days[0];
     assert.equal(day?.day, '2026-08-05');
     // The variant with games against people leads, even with equal counts.
-    const versus = { termination: 'resignation', name: 'u_bob', handle: 'bob', title: null };
+    // The seat was saved as 'u_bob'; a live account reads its current username.
+    const versus = { termination: 'resignation', name: 'bob', handle: 'bob', title: null };
     assert.deepEqual(day?.games, [
       {
         variant: 'xiangqi',
@@ -243,6 +243,8 @@ definePersistenceTests('profile activity', () => {
 
   test('what is not public reaches no visitor, in the whole payload', async () => {
     await seedUsers();
+    // carol's account is closed, so her handle never rides on alice's activity.
+    await sql(`UPDATE users SET closed_at = now() WHERE id = 'u_carol'`);
     const carol: Seat = { color: 'black', id: 'u_carol', name: 'Carol Hidden' };
     await seedGame('v_open', '2026-08-01T10:00:00Z', 'red-wins', [alice('red'), carol]);
     await seedGame(
@@ -379,15 +381,16 @@ definePersistenceTests('profile activity', () => {
     assert.equal((await getUserProfileByHandle('alice', null))?.studiesCount, 1);
   });
 
-  test('a private profile answers nobody but its owner', async () => {
+  test('a closed account answers nobody', async () => {
     await seedUsers();
     await seedGame('c1', '2026-08-01T10:00:00Z', 'red-wins', [
       { color: 'red', id: 'u_carol' },
       { color: 'black', id: 'u_bob' },
     ]);
+    assert.equal((await getUserProfileActivity('carol', null))?.days.length, 1);
+    await sql(`UPDATE users SET closed_at = now() WHERE id = 'u_carol'`);
     assert.equal(await getUserProfileActivity('carol', null), null);
     assert.equal(await getUserProfileActivity('carol', 'u_alice'), null);
-    assert.equal((await getUserProfileActivity('carol', 'u_carol'))?.days.length, 1);
     assert.deepEqual(await call('/api/users/carol/activity'), {
       status: 404,
       body: JSON.stringify({ error: 'not_found' }),

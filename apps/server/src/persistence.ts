@@ -7,7 +7,6 @@ export type {
   ClockTenthsPreference,
   DmPolicy,
   PieceAnimationPreference,
-  ProfileVisibility,
   UserAccount,
 } from './persistence-accounts.js';
 export {
@@ -23,7 +22,6 @@ export {
   isDmPolicy,
   isPieceAnimationPreference,
   isPlayDisabled,
-  isProfileVisibility,
   isStatsExcluded,
   isUserIdPlayDisabled,
   isUserIdStatsExcluded,
@@ -514,7 +512,6 @@ export {
   updateUserLocale,
   updateUserPieceAnimationPreference,
   updateUserProfile,
-  updateUserProfileVisibility,
   updateUserPublicProfileDetails,
 } from './persistence-profiles.js';
 export type { PuzzleStreakOptions } from './persistence-puzzle-streak.js';

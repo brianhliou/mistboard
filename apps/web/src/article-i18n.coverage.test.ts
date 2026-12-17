@@ -100,9 +100,19 @@ describe('article translation coverage', () => {
     for (const slug of TRANSLATED_ARTICLE_SLUGS) {
       const article = published.find((a) => a.slug === slug);
       if (!article) continue;
+      const english = articleCardLabels(article, 'en');
       for (const lang of ARTICLE_LANGS) {
+        // A card drawn in zh may keep Latin inside a translated label (a
+        // program's name, "AB-JChess 对 jqe"); that label is the translation of
+        // an English one, not a miss.
+        const translated = new Set(
+          english
+            .filter((text) => hasTranslation(lang, text))
+            .map((text) => translateArticleText(lang, text)),
+        );
         for (const text of articleCardLabels(article, lang)) {
-          if (!hasTranslation(lang, text)) missing.push(`[${lang}] ${slug} card: ${text}`);
+          if (!hasTranslation(lang, text) && !translated.has(text))
+            missing.push(`[${lang}] ${slug} card: ${text}`);
         }
       }
     }

@@ -33,6 +33,9 @@ export interface MoveTreeAnnotation {
   luck?: string;
   /** Tone hook for the luck badge → .review-move-list__luck--<tone>. */
   luckTone?: 'lucky' | 'unlucky' | 'even';
+  /** Quiet second line in the move cell: how close a chance ply's choice came to the
+   *  engine's best ("2nd choice, 0.6 below best"), under the inaccuracy bar too. */
+  choiceGap?: string;
   /** Full-width advice row under the move (lichess "Blunder. h3-e3 was best."),
    *  rendered before the move's variation lines. Mainline only. */
   comment?: string;
@@ -297,6 +300,14 @@ export function createMoveTree<M, T, V>(
     // eval visibility track auth state, since the decomposition only runs for signed-in viewers.)
     paintEval(evalEl, node, ann);
     if (ann?.assessment) assessEl.textContent = ann.assessment;
+    if (ann?.choiceGap) {
+      const gapEl = document.createElement('span');
+      gapEl.className = 'review-move-list__choice';
+      gapEl.textContent = ann.choiceGap;
+      gapEl.title = ann.choiceGap;
+      button.classList.add('review-move-list__move--with-choice');
+      button.append(gapEl);
+    }
     // Authored-comment marker: a small bubble; the text itself lives in the
     // under-board comment panel for the node the cursor is on.
     if (ann?.commentMarker) {

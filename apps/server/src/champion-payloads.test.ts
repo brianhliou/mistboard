@@ -80,7 +80,7 @@ function variantRoom() {
 
 test('public profile carries all champion ladders without internal champion identity', async (t) => {
   database(t);
-  let visibility = 'public';
+  let closedAt: Date | null = null;
   t.mock.method(getPool(), 'query', async (sql: string) => {
     if (sql.includes('eligible_count')) return { rows: championRows };
     if (sql.includes('lower(handle) = lower($1)'))
@@ -90,8 +90,7 @@ test('public profile carries all champion ladders without internal champion iden
             id: 'winner-internal-id',
             handle: 'winner',
             display_name: 'Winner',
-            profile_visibility: visibility,
-            closed_at: null,
+            closed_at: closedAt,
             created_at: new Date(),
           },
         ],
@@ -101,14 +100,9 @@ test('public profile carries all champion ladders without internal champion iden
   const profile = await getUserProfileByHandle('winner', null);
   assert.deepEqual(JSON.parse(JSON.stringify(profile)).user.champions, crowns);
   assert.doesNotMatch(JSON.stringify(profile), /winner-internal-id|userId|user_id/);
-  visibility = 'private';
+  closedAt = new Date();
   assert.equal(await getUserProfileByHandle('winner', null), null);
-  const own = await getUserProfileByHandle('winner', 'winner-internal-id');
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(own)).user.champions,
-    [],
-    'private self view has no crown',
-  );
+  assert.equal(await getUserProfileByHandle('winner', 'winner-internal-id'), null);
 });
 
 test('legacy live seats carry champion arrays only for identified human accounts', async (t) => {

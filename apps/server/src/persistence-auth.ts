@@ -297,7 +297,6 @@ export async function closeUserAccount(
            profile_links = '{}'::text[],
            display_preferences = '{}'::jsonb,
            account_preferences = '{}'::jsonb,
-           profile_visibility = 'private',
            account_role = 'player',
            title = NULL,
            locale = NULL,

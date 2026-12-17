@@ -35,6 +35,29 @@ export const JOIN_WINDOW_MS = 15 * 60_000;
 // Prod, 2026-10-02: a jieqi joiner waited alone under "copy the invite link".
 export const LOBBY_NO_SHOW_ABORT_MS = 30_000;
 
+// The first-move window in a friend-link room (#1436): two friends who just
+// sat down are not a no-show, and a 30 second countdown read as the game
+// ending under them. Both first moves get this longer window instead, and it is
+// silent: the room carries no visible abortDeadline, so neither player sees an
+// "aborting in" line. Five minutes, the same as a bot game's first move
+// (PVE_ABORT_WINDOW_MS): long enough for two friends to settle in, short enough
+// that a seated game nobody plays does not hold both players for a quarter
+// hour. It is its own value, not JOIN_WINDOW_MS, which still gives an unjoined
+// link 15 minutes. Running out still aborts (`pregame-timeout`), never a loss.
+// Only while the game clock is not running, like PVE_ABORT_WINDOW_MS.
+export const FRIEND_FIRST_MOVE_SILENT_WINDOW_MS = 5 * 60_000;
+
+/** Does this first-move phase of a room get the silent friend-link window? */
+export function friendLinkSilentFirstMove(
+  pairing: string | undefined,
+  phase: string | null,
+  clock: { activeColor: unknown } | null | undefined,
+): boolean {
+  if (pairing !== 'friend-link') return false;
+  if (phase === null || phase === 'unjoined') return false;
+  return !clock || clock.activeColor === null;
+}
+
 // How long a disconnected player has to return before forfeiting an
 // in-progress game (post-move-1). Reconnecting within the window cancels it.
 // Only reachable while PVP_DISCONNECT_FORFEIT_ENABLED is true; PvE never

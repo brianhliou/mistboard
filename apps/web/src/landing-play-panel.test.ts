@@ -374,6 +374,27 @@ describe('homepage play panel', () => {
     });
   });
 
+  it('opens the friend setup from Invite a friend on Play a person (#1436)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ requests: [] })),
+    );
+    const tracked = vi.spyOn(analytics, 'track');
+    const board = buildPlayPanel('en', { hydrate: false });
+    document.body.append(board);
+    const invite = board.querySelector<HTMLButtonElement>('.pp-view-person .pp-invite-friend');
+    expect(invite?.textContent).toBe('Invite a friend');
+    invite!.click();
+    expect(document.querySelector('.landing-setup-dialog')).not.toBeNull();
+    expect(tracked).toHaveBeenCalledWith(
+      'setup_dialog_opened',
+      expect.objectContaining({ source: 'panel-invite-friend', mode: 'pvp' }),
+    );
+    closeActiveLandingDialog('dismissed');
+    await flush();
+    tracked.mockRestore();
+  });
+
   it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(
     'links every game name on both tabs to its public rules in %s',
     (locale) => {
@@ -1849,6 +1870,67 @@ describe('homepage play panel', () => {
     await vi.advanceTimersByTimeAsync(3_000);
   });
 
+  // The badge on Play a person counted casual seeks while Rated was on, but the
+  // list showed only rated ones: a "1" with nothing to accept under it.
+  it('lists every open game the badge counts, the other mode in its own group, each joinable as posted', async () => {
+    vi.useFakeTimers();
+    setResolvedSignedIn(true);
+    setRatedModeEnabled(true);
+    localStorage.setItem(
+      'mistboard.playPanel.v1',
+      JSON.stringify({ personFamily: 'live', mode: 'rated', tab: 'person' }),
+    );
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/lobby' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return Response.json(
+            { status: 'matched', ticketId: 'c1', url: '/room/casual_paired' },
+            { status: 201 },
+          );
+        }
+        if (input === '/api/lobby') {
+          return Response.json({
+            requests: [
+              {
+                gameSpecId: 'xiangqi',
+                rated: false,
+                timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+                waitingMs: 4_000,
+              },
+            ],
+          });
+        }
+        return Response.json({});
+      }),
+    );
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    expect(board.querySelector('.pp-mode-btn.is-active')?.textContent).toBe('Rated');
+    const badge = board.querySelector<HTMLElement>('.pp-badge');
+    expect(badge?.textContent).toBe('1');
+    const joins = board.querySelectorAll<HTMLButtonElement>('.pp-offers .pp-offer .pp-act-join');
+    expect(joins).toHaveLength(Number(badge?.textContent));
+    // Not the Rated mode's game, so it sits under its own label.
+    expect(
+      [...board.querySelectorAll('.pp-view-person .pp-section')].map((el) => el.textContent),
+    ).toContain('Open casual games · 1');
+    joins[0]!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    // Join takes the seek as it was posted, casual, whatever the toggle says.
+    expect(posts.at(-1)).toMatchObject({ gameSpecId: 'xiangqi', rated: false });
+    setRoomNavigator(null);
+    board.remove();
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+
   it('seeks a rated Custom game and says it rates by the length of the clock', async () => {
     vi.useFakeTimers();
     rememberLivePace();
@@ -2966,6 +3048,33 @@ describe('homepage play panel: Correspondence tab', () => {
         const { shown, list } = await shownAfter(600, 4);
         expect(shown).toBe(4);
         expect(list.classList.contains('is-tight')).toBe(true);
+      });
+
+      // A panel taller than one row of the grid's own count takes fewer,
+      // bigger cards, the fewest that fit, never under three (2026-12-16: the
+      // 1024px homepage left 150px blank under four small cards).
+      it('takes fewer, bigger cards when the panel has height to spare', async () => {
+        // 700px: four natural columns; three still fit the panel's height.
+        const { shown, list } = await shownAfter(700, 2);
+        expect(shown).toBe(3);
+        expect(
+          list.querySelector<HTMLElement>('.correspondence-grid')!.style.gridTemplateColumns,
+        ).toBe('repeat(3, minmax(0, 1fr))');
+        expect(list.classList.contains('is-tight')).toBe(false);
+      });
+
+      it('keeps the grid count when fewer cards would be too tall', async () => {
+        const { shown, list } = await shownAfter(700, 3);
+        expect(shown).toBe(4);
+        expect(
+          list.querySelector<HTMLElement>('.correspondence-grid')!.style.gridTemplateColumns,
+        ).toBe('');
+      });
+
+      it('never goes under three cards', async () => {
+        // 1000px: six natural columns; every count fits, so three, not one.
+        const { shown } = await shownAfter(1000, 0);
+        expect(shown).toBe(3);
       });
     });
 

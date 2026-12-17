@@ -279,8 +279,7 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_handle' });
       return true;
     }
-    const viewer = await currentAccountUser(request);
-    const points = await persistence.getUserPuzzleRatingHistory(handle, viewer?.id ?? null);
+    const points = await persistence.getUserPuzzleRatingHistory(handle);
     if (!points) {
       writeJson(response, 404, { error: 'not_found' });
       return true;

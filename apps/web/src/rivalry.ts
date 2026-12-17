@@ -10,6 +10,7 @@
 
 import type { FinalBoard } from '@mistboard/board-render';
 import './account-profile.css';
+import { trackRivalryViewed } from './analytics.js';
 import './rivalry.css';
 import { correspondenceEnabled } from './feature-flags.js';
 import { type I18nKey, t } from './i18n/catalog.js';
@@ -24,10 +25,12 @@ import {
   type RivalryScore,
   type RivalryScoreOnly,
   type RivalrySide,
+  rivalryEntryFrom,
   rivalryHref,
   rivalryPlayerName,
 } from './rivalry-link.js';
 import { tagShareUrl } from './share-link-tags.js';
+import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav, buildNotice } from './site-shell.js';
 
 export { fetchRivalryScore, rivalryHref, rivalryViewerLine } from './rivalry-link.js';
@@ -204,6 +207,7 @@ export async function mountRivalry(
   other: string,
 ): Promise<void> {
   const locale = currentLocale();
+  const from = takeRivalryEntry();
   root.replaceChildren();
   root.classList.add('landing-page', 'profile-route');
   const shell = el('main', 'profile-shell rivalry-shell');
@@ -230,6 +234,26 @@ export async function mountRivalry(
   }
   document.title = `${t('rivalry.tabTitle', { a: nameOf(rivalry, 'a'), b: nameOf(rivalry, 'b') }, locale)} · Mistboard`;
   shell.append(buildRivalryPage(rivalry, locale));
+  // Once per open: main.ts mounts this page once per load, and nothing on it
+  // re-mounts. viewerSide is set only for a signed-in viewer, so it settles
+  // signed_in when auth has not resolved yet; otherwise the auth state or hint.
+  trackRivalryViewed({
+    from,
+    viewer_is_player: rivalry.viewerSide !== null,
+    signed_in: rivalry.viewerSide !== null || isLikelySignedIn(),
+    total_games: rivalry.score.total,
+  });
+}
+
+/** Reads `?from=` and takes it off the address bar, so a copied or shared
+ *  address does not carry the entry point it was opened from. */
+function takeRivalryEntry(): ReturnType<typeof rivalryEntryFrom> {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('from')) return 'direct';
+  const from = rivalryEntryFrom(url.searchParams.get('from'));
+  url.searchParams.delete('from');
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  return from;
 }
 
 export function buildRivalryPage(rivalry: Rivalry, locale: Locale = currentLocale()): HTMLElement {

@@ -515,6 +515,20 @@ describe('tenant socket client', () => {
     expect(lastSocket().sent).toEqual([JSON.stringify({ type: 'ping', at: 1 })]);
   });
 
+  it('dials nothing before connect(), whatever sends or wakes first (#1436)', () => {
+    // A friend-link visitor's page holds connect() behind Join; a dial would
+    // claim the open seat.
+    const { client } = makeClient();
+    client.startPing();
+    expect(client.send({ type: 'ping' })).toBe(false);
+    window.dispatchEvent(new Event('online'));
+    client.reconnectNow();
+    vi.advanceTimersByTime(30_000);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    client.connect();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
   it('maps duplicate-session and policy closes to held states without reconnecting on their own', () => {
     const { client } = makeClient();
     client.connect();

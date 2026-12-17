@@ -1,5 +1,6 @@
 import type { Color, PlayerView } from '@mistboard/game';
 import { isAllowedEngineTimeControl } from '@mistboard/game/time-controls';
+import { buildFriendLinkBlock, friendInviteLink } from './friend-link-block.js';
 import { t } from './i18n/catalog.js';
 import type { LiveRefs } from './live-state.js';
 import { liveState } from './live-state.js';
@@ -10,6 +11,7 @@ import { clearPostGameSheet, renderPostGameActions } from './postgame-panel.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
 import { rematchControls } from './rematch-controls.js';
 import { postThroughRestart } from './room-create-retry.js';
+import { noteInAppRoomEntry } from './room-entry.js';
 import { tagShareUrl } from './share-link-tags.js';
 import { isColor, oppositeColor } from './web-utils.js';
 
@@ -87,15 +89,42 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
   }
   clearPostGameSheet(refs.roomActions);
   // Rooms are 'playing' from creation, so the invite window is "second seat
-  // unclaimed" (the correspondence rule; live friend rooms share the link from
-  // the setup dialog instead).
+  // unclaimed" (the correspondence rule). A live friend room gets the
+  // friend-link block (#1436) until the friend arrives.
   const inviteOpen = view?.status.type === 'playing' && correspondenceAwaitingOpponent();
   if (inviteOpen && isColor(liveState.seat)) {
     actions.unshift(copyLinkButton());
+  } else if (liveFriendInviteOpen(view)) {
+    actions.unshift(friendLinkBlockForRoom());
   }
   if (liveState.engineRequested)
     actions.push(roomAction(t('live.newDebugRoom'), 'dark-chess', 'engine'));
   refs.roomActions.replaceChildren(...actions);
+}
+
+// A live friend-link room whose friend has not arrived (#1436): the creator gets
+// the friend-link waiting block. This shell's payload carries no seat map (a
+// guest seat has no display name), so "not arrived" reads as "nobody named
+// holds the other seat, it is not connected, and nobody has moved"; a guest
+// friend whose tab drops before the first move brings the block back.
+export function liveFriendInviteOpen(view: PlayerView | null): boolean {
+  if (view?.status.type !== 'playing' || view.lastMove) return false;
+  if (liveState.roomMode !== 'pvp' || liveState.pairing !== 'friend-link') return false;
+  const seat = liveState.seat;
+  if (!isColor(seat)) return false;
+  const theirs = oppositeColor(seat);
+  if (liveState.seatDisplayNames[theirs]) return false;
+  return liveState.connectedSeats[theirs] !== true;
+}
+
+// Kept across renders so a presence frame does not reset "Link copied".
+let friendLinkBlock: { room: string; el: HTMLElement } | null = null;
+
+function friendLinkBlockForRoom(): HTMLElement {
+  if (friendLinkBlock?.room !== liveState.room) {
+    friendLinkBlock = { room: liveState.room, el: buildFriendLinkBlock(friendInviteLink()) };
+  }
+  return friendLinkBlock.el;
 }
 
 export function shouldShowPostGameRoomActions(view: PlayerView | null): boolean {
@@ -154,6 +183,7 @@ function playAgainButton(refs: RoomActionRefs, deps: RoomActionDeps): HTMLButton
 async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): Promise<void> {
   if (playAgainStatus === 'creating') return;
   if (playAgainUrl?.room === liveState.room) {
+    noteInAppRoomEntry(playAgainUrl.url);
     window.location.assign(playAgainUrl.url);
     return;
   }
@@ -174,6 +204,7 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
     playAgainUrl = { room: liveState.room, url: data.url };
     playAgainStatus = 'idle';
     renderRoomActions(refs, deps);
+    noteInAppRoomEntry(data.url);
     window.location.assign(data.url);
   } catch (err) {
     console.warn(err);

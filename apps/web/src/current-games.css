@@ -299,8 +299,8 @@
   align-items: center;
   padding: 9px 16px;
   border-radius: 7px;
-  border: 1px solid var(--site-accent);
-  background: var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent, #fff);
   font-weight: 600;
   font-size: 0.9rem;
@@ -309,8 +309,8 @@
 
 .current-games-cta:hover,
 .current-games-cta:focus-visible {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .current-games-cta.is-secondary {
@@ -922,7 +922,7 @@
     padding: 0 2px;
     border: 1px solid var(--site-panel, #ffffff);
     border-radius: 999px;
-    background: var(--site-accent);
+    background: var(--site-accent-fill, var(--site-accent));
     color: var(--site-on-accent, #ffffff);
     font-size: 9px;
     line-height: 1;

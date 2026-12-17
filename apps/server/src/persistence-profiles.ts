@@ -1,7 +1,8 @@
 // Profile persistence: profile writes (handle/display-name with cooldown +
 // reservation, public details), the preference setters, DM policy, and the
 // profile-gated reads (public profile, games pager, rating history). All of
-// these share the loadProfileUser + profileVisibilityClause privacy gate.
+// these share loadProfileUser, its closed-account gate, and the
+// profileVisibilityClause game-privacy filter.
 // Split out of persistence-accounts.ts; the shared users-row plumbing
 // (USER_COLUMNS, userFromRow) stays there.
 import { CHINESE_CHECKERS_SPEC_ID, FFQ_BANQI_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
@@ -15,7 +16,6 @@ import {
   type DmPolicy,
   isUniqueViolation,
   type PieceAnimationPreference,
-  type ProfileVisibility,
   USER_COLUMNS,
   type UserAccount,
   type UserRow,
@@ -109,7 +109,6 @@ export type PublicProfileUser = {
   bio: string;
   location: string;
   profileLinks: string[];
-  profileVisibility: UserAccount['profileVisibility'];
   accountRole: AccountRole;
   isFounder: boolean;
   // Verified player title; drives the title badge (flair) on the public
@@ -412,22 +411,6 @@ export async function updateUserLocale(
   return rows[0] ? userFromRow(rows[0]) : null;
 }
 
-export async function updateUserProfileVisibility(
-  userId: string,
-  profileVisibility: ProfileVisibility,
-  at: Date,
-): Promise<UserAccount | null> {
-  const { rows } = await getPool().query<UserRow>(
-    `UPDATE users
-     SET profile_visibility = $2,
-         updated_at = $3
-     WHERE id = $1
-     RETURNING ${USER_COLUMNS}`,
-    [userId, profileVisibility, at],
-  );
-  return rows[0] ? userFromRow(rows[0]) : null;
-}
-
 export async function updateUserDmPolicy(
   userId: string,
   dmPolicy: DmPolicy,
@@ -562,9 +545,8 @@ const RESULT_CELL: Record<ProfileGameResultFilter, keyof typeof GAME_CELL_SQL> =
 };
 
 // The opponent filter matches a handle only where the game row would link one:
-// a signed-in seat whose account is open and not private (the same join
-// loadGameParticipants uses). Matching a private account's handle would let
-// anyone probe who a private player has played.
+// a signed-in seat whose account is open (the same join loadGameParticipants
+// uses). A closed account's handle never matches.
 function opponentFilterSql(param: string): string {
   return `AND EXISTS (
        SELECT 1 FROM game_participants opponent_seat
@@ -573,7 +555,6 @@ function opponentFilterSql(param: string): string {
          AND opponent_seat.subject_type = 'user'
          AND opponent_seat.subject_id <> game_participants.subject_id
          AND opponent_user.closed_at IS NULL
-         AND opponent_user.profile_visibility <> 'private'
          AND lower(opponent_user.handle) = lower(${param})
      )`;
 }
@@ -809,7 +790,7 @@ export type RecentOpponent = { handle: string; displayName: string };
 // The accounts the player most recently finished a game with, newest first:
 // the /correspondence "Recent opponents" row (#1058). Accounts only: a seat
 // that is not a signed-in user (a guest, a bot) never appears, nor the player's
-// own account, nor an account that is closed or private, so nothing here is
+// own account, nor a closed account, so nothing here is
 // more than the handle a finished game row already links. Every completed game
 // counts, live or correspondence, since the row offers a new correspondence
 // challenge to anyone the player has played.
@@ -831,7 +812,6 @@ export async function listRecentOpponents(
        AND games.status = 'completed'
        AND ${notHiddenPlaytestGame()}
        AND opponent.closed_at IS NULL
-       AND opponent.profile_visibility <> 'private'
      GROUP BY opponent.id, opponent.handle, opponent.display_name
      ORDER BY last_played DESC, opponent.handle
      LIMIT $2`,
@@ -850,8 +830,8 @@ export async function getUserProfileByHandle(
   const user = await loadProfileUser(handle);
   if (!user) return null;
 
+  if (user.closedAt) return null;
   const isViewer = viewerUserId === user.id;
-  if (user.profileVisibility === 'private' && !isViewer) return null;
 
   const hiddenAccess = {
     includeFFQ: options.includeFFQ,
@@ -1032,7 +1012,7 @@ export async function getUserProfileByHandle(
     getProfilePuzzleModes(user.id),
     getUserAchievements(user.id),
     getProfileContributionCounts(user.id),
-    user.profileVisibility !== 'private' && !user.closedAt
+    !user.closedAt
       ? getChampions().then((entries) => championsForUser(entries, user.id, user.handle))
       : [],
   ]);
@@ -1045,7 +1025,6 @@ export async function getUserProfileByHandle(
       bio: user.bio,
       location: user.location,
       profileLinks: user.profileLinks,
-      profileVisibility: user.profileVisibility,
       accountRole: user.accountRole,
       isFounder: FOUNDER_USERNAMES.has(user.handle.toLowerCase()),
       title: user.title,
@@ -1111,8 +1090,8 @@ async function getProfilePuzzleModes(userId: string): Promise<ProfilePuzzleModes
 }
 
 // A page of a user's games for the profile "Load more" pager. Returns null when
-// the profile is missing or private to a non-viewer (same gate as the full
-// profile), so the endpoint can 404 without leaking existence.
+// the profile is missing or closed (same gate as the full profile), so the
+// endpoint can 404.
 export async function getUserGamesPage(
   handle: string,
   viewerUserId: string | null,
@@ -1128,8 +1107,8 @@ export async function getUserGamesPage(
 } | null> {
   const user = await loadProfileUser(handle);
   if (!user) return null;
+  if (user.closedAt) return null;
   const isViewer = viewerUserId === user.id;
-  if (user.profileVisibility === 'private' && !isViewer) return null;
   const boundedLimit = Math.max(1, Math.min(limit, 50));
   const boundedOffset = Math.max(0, offset);
   if (before || boundedOffset > 0) {
@@ -1154,10 +1133,9 @@ export type PublicPuzzleRatingPoint = {
 // attempt serializer. Missing snapshots break the line, never invent a rating.
 export async function getUserPuzzleRatingHistory(
   handle: string,
-  viewerUserId: string | null,
 ): Promise<PublicPuzzleRatingPoint[] | null> {
   const user = await loadProfileUser(handle);
-  if (!user || (user.profileVisibility === 'private' && viewerUserId !== user.id)) return null;
+  if (!user || user.closedAt) return null;
 
   const { rows } = await getPool().query<{
     variant: string;
@@ -1200,8 +1178,8 @@ export async function getUserRatingHistory(
 ): Promise<ProfileRatingHistory | null> {
   const user = await loadProfileUser(handle);
   if (!user) return null;
+  if (user.closedAt) return null;
   const isViewer = viewerUserId === user.id;
-  if (user.profileVisibility === 'private' && !isViewer) return null;
 
   const { rows } = await getPool().query<{
     room_id: string;

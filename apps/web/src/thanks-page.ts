@@ -11,6 +11,7 @@ import { gomokuEnabled } from './feature-flags.js';
 import { variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
+import { prerenderMount } from './prerender-copy.js';
 import { buildNav } from './site-shell.js';
 import {
   proseExternalLink,
@@ -84,11 +85,24 @@ export type ThanksBot = {
 
 export function mountThanks(root: HTMLElement): void {
   const locale = currentLocale();
+  const page = mountThanksShell(root, locale);
+  void loadBots().then((bots) => fillEngineStats(page, bots, locale));
+}
+
+// The page without its live engine stats: the client fills those from
+// /api/bots after mount, and the prerender bakes the rest for crawlers (#1442).
+function mountThanksShell(root: HTMLElement, locale: Locale): HTMLElement {
   root.replaceChildren();
   root.classList.add('landing-page', 'thanks-route');
   const page = buildThanks(locale);
   root.append(buildNav(locale), buildStaticPageLayout('thanks', page, locale));
-  void loadBots().then((bots) => fillEngineStats(page, bots, locale));
+  return page;
+}
+
+export function renderThanksShellForPrerender(locale: Locale): Promise<string> {
+  return prerenderMount(locale, (root) => {
+    mountThanksShell(root, locale);
+  });
 }
 
 export function buildThanks(locale: Locale = currentLocale()): HTMLElement {

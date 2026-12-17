@@ -325,7 +325,7 @@
   gap: 0.65rem;
   margin: 0;
   padding: 0.6rem 14px 0.55rem;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
 }
 

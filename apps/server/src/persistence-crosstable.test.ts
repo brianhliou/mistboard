@@ -118,10 +118,10 @@ definePersistenceTests('crosstable', () => {
     await client.connect();
     try {
       await client.query(
-        `INSERT INTO users (id, email, email_verified_at, handle, display_name, profile_visibility)
+        `INSERT INTO users (id, email, email_verified_at, handle, display_name)
          VALUES
-           ('alice', 'alice@example.com', now(), 'alice', 'Alice', 'public'),
-           ('bob', 'bob@example.com', now(), 'bob', 'Bob', 'public')`,
+           ('alice', 'alice@example.com', now(), 'alice', 'Alice'),
+           ('bob', 'bob@example.com', now(), 'bob', 'Bob')`,
       );
       await seedGames(client, [
         // The record, oldest to newest: alice wins, bob wins, alice wins, draw, bob wins.
@@ -359,10 +359,10 @@ definePersistenceTests('crosstable', () => {
     await client.connect();
     try {
       await client.query(
-        `INSERT INTO users (id, email, email_verified_at, handle, display_name, profile_visibility)
+        `INSERT INTO users (id, email, email_verified_at, handle, display_name)
          VALUES
-           ('alice', 'alice@example.com', now(), 'alice', 'Alice', 'public'),
-           ('bob', 'bob@example.com', now(), 'bob', 'Bob', 'public')`,
+           ('alice', 'alice@example.com', now(), 'alice', 'Alice'),
+           ('bob', 'bob@example.com', now(), 'bob', 'Bob')`,
       );
       const games: SeededGame[] = [];
       for (let index = 0; index < 25; index += 1) {

@@ -188,6 +188,10 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   let lastLatencySampleSentAt = 0;
   let pingTimer: number | null = null;
   let closed = false;
+  // Nothing dials until the page calls connect(): a friend-link visitor's page
+  // holds it behind the Join button (#1436), and a send, a wake or a reconnect
+  // before then would claim the seat early.
+  let started = false;
   // Failure reporting (#1418). An outage opens when a socket that delivered a
   // state frame closes and ends at the next state frame; one socket_dropped
   // and one socket_reconnected per outage, however many redials it took.
@@ -521,7 +525,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   }
 
   function scheduleReconnect(): void {
-    if (closed) return;
+    if (closed || !started) return;
     if (connectionState === 'displaced' || connectionState === 'rejected') return;
     if (reconnectTimer) return;
     reconnectAttempt += 1;
@@ -535,7 +539,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   }
 
   function reconnectNow(): void {
-    if (closed) return;
+    if (closed || !started) return;
     if (connectionState === 'displaced' || connectionState === 'rejected') return;
     reconnectAttempt = 0;
     connect();
@@ -706,7 +710,10 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   window.addEventListener('pageshow', onPageShow);
 
   return {
-    connect,
+    connect() {
+      started = true;
+      connect();
+    },
     close,
     reconnectNow,
     reclaim,

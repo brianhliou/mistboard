@@ -98,7 +98,6 @@ describe.each([
             user: {
               handle: 'reader',
               displayName: 'Reader',
-              profileVisibility: 'public',
               accountRole: 'player',
               createdAt: '2026-01-01T00:00:00Z',
             },

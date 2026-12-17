@@ -33,7 +33,7 @@ export type GameParticipant = {
   subjectId: string | null;
   visibility: 'private' | 'link' | 'unlisted' | 'public';
   // The account handle behind a `user` seat, present only when the profile is
-  // safe to link (open account, non-private profile). `subjectId` for a user is
+  // safe to link (an open account). `subjectId` for a user is
   // an internal user id that /@/:handle cannot address, so this is the ONLY
   // field that may build a member profile href — see profile-link.ts.
   handle?: string | null;

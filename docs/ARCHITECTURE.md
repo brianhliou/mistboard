@@ -13,8 +13,6 @@ apps/server            WebSocket rooms, variant-tenant runtime, sessions, clocks
 apps/web               Browser client (Vite + vanilla TypeScript, no framework): live rooms, review/analysis, watch, learn, articles, accounts
 ```
 
-`INDEX.md` at the repo root is the file-level map for all workspaces.
-
 ## Key abstraction
 
 Every variant projects canonical server-side state into a per-player view before anything leaves the server. For the chess stack that function is `getPlayerView(state, color)` in `packages/game`; each variant tenant supplies its own equivalent as `viewForClient`. Under Fog of War rules the projection returns only what that player can see: their pieces, visible opponent pieces, legal moves, and clock. Nothing downstream of this call touches hidden truth.

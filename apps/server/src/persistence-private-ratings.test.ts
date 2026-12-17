@@ -46,7 +46,6 @@ test('hidden Gomoku profile ratings are filtered in SQL and dropped from returne
             id: 'fixture',
             handle: 'fixture',
             display_name: 'Test fixture',
-            profile_visibility: 'public',
             profile_links: [],
             created_at: new Date(),
           },

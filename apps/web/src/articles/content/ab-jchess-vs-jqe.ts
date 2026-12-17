@@ -1,6 +1,5 @@
 import type { JieqiDeal } from '@mistboard/game';
-import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { AB_JCHESS_VS_JQE_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import matchJson from './ab-jchess-vs-jqe-match.json' with { type: 'json' };
 
@@ -417,20 +416,7 @@ export const abJchessVsJqeArticle: Article = {
   publishedAt: '2026-11-04',
   updatedAt: '2026-11-19',
   updateNote: "Corrected: most deals where one colour won both games are what Red's edge predicts, not the deal.",
-  thumbnail: {
-    kind: 'svg',
-    svg: (locale: Locale): string =>
-      textCard(
-        {
-          palette: 'xiangqi',
-          eyebrow: 'JIEQI',
-          lead: { text: 'AB-JCHESS', name: true },
-          tagline: 'TOP BOT AGAIN',
-          ariaLabel: 'A card reading AB-JChess, the top jieqi bot again',
-        },
-        locale,
-      ),
-  },
+  thumbnail: AB_JCHESS_VS_JQE_CARD.thumbnail,
   boardFamily: 'xiangqi',
   audience: 'People who play jieqi against the bots on Mistboard, and engine authors.',
   readNext: ['jqe', 'ab-jchess', 'jieqi-platform'],

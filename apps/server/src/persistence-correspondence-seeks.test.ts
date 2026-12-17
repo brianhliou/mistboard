@@ -42,7 +42,7 @@ definePersistenceTests('correspondence seeks', () => {
       now: at,
     });
 
-  test('linkable identity SQL gates handle/title/flair together for closed, private and missing users', async () => {
+  test('linkable identity SQL gates handle/title/flair together for closed and missing users', async () => {
     assert.ok('linkableIdentitySql' in seekPersistence);
     assert.equal(typeof seekPersistence.linkableIdentitySql, 'function');
     const identitySql = seekPersistence.linkableIdentitySql as (
@@ -54,24 +54,18 @@ definePersistenceTests('correspondence seeks', () => {
       ${identitySql('u', 'title')} AS title,
       ${identitySql('u', 'flair')} AS flair
       FROM (VALUES
-        (NULL::timestamptz, 'public', 'public-user', 'xim', 'variant-banqi'),
-        (NULL::timestamptz, 'unlisted', 'unlisted-user', 'xim', 'variant-banqi'),
-        (NULL::timestamptz, 'private', 'private-user', 'xim', 'variant-banqi'),
-        (now(), 'public', 'closed-user', 'xim', 'variant-banqi'),
-        (NULL::timestamptz, NULL, NULL, NULL, NULL)
-      ) AS u(closed_at, profile_visibility, handle, title, flair)`);
-    assert.deepEqual(rows.slice(0, 2), [
-      { handle: 'public-user', title: 'xim', flair: 'variant-banqi' },
-      { handle: 'unlisted-user', title: 'xim', flair: 'variant-banqi' },
+        (NULL::timestamptz, 'open-user', 'xim', 'variant-banqi'),
+        (now(), 'closed-user', 'xim', 'variant-banqi'),
+        (NULL::timestamptz, NULL, NULL, NULL)
+      ) AS u(closed_at, handle, title, flair)`);
+    assert.deepEqual(rows.slice(0, 1), [
+      { handle: 'open-user', title: 'xim', flair: 'variant-banqi' },
     ]);
     assert.deepEqual(
-      rows.slice(2),
-      Array.from({ length: 3 }, () => ({ handle: null, title: null, flair: null })),
+      rows.slice(1),
+      Array.from({ length: 2 }, () => ({ handle: null, title: null, flair: null })),
     );
-    assert.doesNotMatch(
-      JSON.stringify(rows.slice(2)),
-      /private-user|closed-user|xim|variant-banqi/,
-    );
+    assert.doesNotMatch(JSON.stringify(rows.slice(1)), /closed-user|xim|variant-banqi/);
   });
 
   // #353: before listOutgoingSeeksForUser, a private link challenge appeared in
@@ -220,14 +214,11 @@ definePersistenceTests('correspondence seeks', () => {
   });
 
   // Names on the correspondence pages link to /@/<handle>. The handle is carried
-  // only for an open, non-private account, the same rule as postgame rows; the
-  // display name is never withheld.
-  test('seek reads carry a linkable handle, withheld for a private profile', async () => {
+  // only for an open account, the same rule as postgame rows (the closed case
+  // is pinned on linkableIdentitySql above); the display name is never withheld.
+  test('seek reads carry a linkable handle for creator and target', async () => {
     const erin = await seedUser('hdl-erin', 'erin', 'Erin');
     const finn = await seedUser('hdl-finn', 'finn', 'Finn');
-    await getPool().query(`UPDATE users SET profile_visibility = 'private' WHERE id = $1`, [
-      finn.id,
-    ]);
     const base = {
       gameSpecId: 'xiangqi',
       daysPerMove: 3,
@@ -260,7 +251,7 @@ definePersistenceTests('correspondence seeks', () => {
     const byId = new Map(board.map((seek) => [seek.id, seek]));
     assert.equal(byId.get('hdl-erin-public')?.creatorHandle, 'erin');
     assert.equal(byId.get('hdl-finn-public')?.creatorName, 'Finn');
-    assert.equal(byId.get('hdl-finn-public')?.creatorHandle, null);
+    assert.equal(byId.get('hdl-finn-public')?.creatorHandle, 'finn');
 
     const incoming = await listChallengesForUser(finn.id);
     assert.equal(incoming[0]?.creatorHandle, 'erin');
@@ -268,7 +259,7 @@ definePersistenceTests('correspondence seeks', () => {
     const outgoing = await listOutgoingSeeksForUser(erin.id);
     const directed = outgoing.find((seek) => seek.id === 'hdl-erin-to-finn');
     assert.equal(directed?.targetName, 'Finn');
-    assert.equal(directed?.targetHandle, null);
+    assert.equal(directed?.targetHandle, 'finn');
     // A board post has no target: no name, no handle.
     const posted = outgoing.find((seek) => seek.id === 'hdl-erin-public');
     assert.equal(posted?.targetHandle, null);

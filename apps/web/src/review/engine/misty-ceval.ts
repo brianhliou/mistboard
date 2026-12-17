@@ -1,6 +1,7 @@
 // Client-side ("local") engine analysis for the Misty family of Rust engines, compiled to
 // WebAssembly: Banqi (MistyBanqi), Flip Jungle (MistyJungleFlip), vanilla Jungle
-// (MistyJungle), and Fanfanqi (MistyFFQ). This is the second ceval backend — the Fairy-Stockfish one in ceval.ts
+// (MistyJungle), Fanfanqi (MistyFFQ) and Three Kingdoms Banqi (MistyThreeKingdomsBanqi).
+// This is the second ceval backend — the Fairy-Stockfish one in ceval.ts
 // drives xiangqi/fortress; this one drives the Rust-engine variants (the hidden-info flip
 // ones AND perfect-info Jungle), which are Rust, not FSF. Both satisfy the same CevalHandle
 // contract so the engine panel is backend-agnostic.
@@ -36,7 +37,8 @@ import { requestEffort } from './ceval-types.js';
 // -banqi-limit: the misty-banqi wasm was rebuilt to take the game's no-progress draw
 // limit (analyze_with_limit / set_no_progress_limit, 2026-10-17).
 // -ffq: adds the misty-ffq-banqi build (#1330, 2026-12-03).
-const MISTY_ASSET_VERSION = '0.2.7-ffq';
+// -tk: adds the misty-three-kingdoms-banqi build (2026-12-15).
+const MISTY_ASSET_VERSION = '0.2.8-tk';
 
 interface MistyEngineConfig {
   /** Public base path of the vendored wasm build. */
@@ -56,6 +58,10 @@ interface MistyEngineConfig {
   /** A single search can run for seconds (no bounded slices), so a stop or a new
    *  position terminates a busy worker instead of queueing behind it. */
   restartWhenBusy?: boolean;
+  /** A network file the worker fetches and loads at init, for an engine whose wasm
+   *  takes one (only the Three Kingdoms worker reads it). Absent: search with the
+   *  engine's classical evaluation. */
+  netUrl?: string;
 }
 
 const MISTY_EFFORT_NODES: Record<Exclude<CevalEffort, 'infinite'>, number> = {
@@ -98,6 +104,19 @@ const MISTY_CONFIGS: Record<string, MistyEngineConfig> = {
     centipawnScale: true,
     restartWhenBusy: true,
   },
+  // Three Kingdoms Banqi, as the server's level 7 plays it: the shipped search with
+  // ChanceMix on and the classical evaluation, 2,048,000 nodes at standard effort (the
+  // browser has no clock, so no movetime cap). One line, like MistyFFQ. Its score is
+  // Misty's value * 1000 from the seat to move. Level 8 is the same search on the TKNN
+  // net: publish the net file and set `netUrl` here; the wasm needs no rebuild.
+  'three-kingdoms-banqi': {
+    base: '/engine/misty-three-kingdoms-banqi/',
+    moduleName: 'three_kingdoms_banqi_wasm',
+    engineName: 'MistyThreeKingdomsBanqi',
+    nodesForEffort: { ...MISTY_EFFORT_NODES, standard: 2_048_000 },
+    maxMultiPv: 1,
+    restartWhenBusy: true,
+  },
 };
 
 /** Variants served by a Misty wasm backend (vs the FSF backend in ceval.ts). */
@@ -106,7 +125,8 @@ export function isMistyCevalVariant(variant: CevalVariant): boolean {
     variant === 'banqi' ||
     variant === 'jungleflip' ||
     variant === 'jungle' ||
-    variant === 'ffq-banqi'
+    variant === 'ffq-banqi' ||
+    variant === 'three-kingdoms-banqi'
   );
 }
 
@@ -133,8 +153,8 @@ function limitField(noProgressLimit: number | undefined): { noProgressLimit?: nu
 
 /** A CevalHandle backed by a Misty wasm engine running in a dedicated module worker. */
 export class MistyCeval implements CevalHandle {
-  // Misty searches with a hand-written evaluation and ships no net.
-  readonly engineLabel: CevalEngineLabel = { kind: 'search' };
+  // Misty searches with a hand-written evaluation unless its config names a net.
+  readonly engineLabel: CevalEngineLabel;
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private nextId = 1;
@@ -150,6 +170,7 @@ export class MistyCeval implements CevalHandle {
     const config = MISTY_CONFIGS[variant];
     if (!config) throw new Error(`misty-ceval: no config for variant ${variant}`);
     this.config = config;
+    this.engineLabel = { kind: config.netUrl ? 'nnue' : 'search' };
     if (config.winK !== undefined) this.winK = config.winK;
     if (config.maxMultiPv !== undefined) this.maxMultiPv = config.maxMultiPv;
   }
@@ -182,6 +203,7 @@ export class MistyCeval implements CevalHandle {
         type: 'init',
         jsUrl: `${this.config.base}${this.config.moduleName}.js?v=${v}`,
         wasmUrl: `${this.config.base}${this.config.moduleName}_bg.wasm?v=${v}`,
+        ...(this.config.netUrl ? { netUrl: this.config.netUrl } : {}),
       });
     });
   }

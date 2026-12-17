@@ -12,7 +12,8 @@ import type { Locale } from './i18n/locale.js';
 //
 // The budget is the title's width on a wide desktop, where the strip shares the
 // band with the side rails: 186px, measured on the dev pair at 1440-1920px.
-// Narrower layouts (phones, 1280-1400px) may still wrap; that is accepted.
+// Narrower layouts may still wrap to a second line; that is accepted, and the
+// card keeps no empty second line for a title that fits (2026-12-16).
 const TITLE_BUDGET_PX = 186;
 
 // Advance widths of printable ASCII (32-126) in 12.5px Roboto, the card title's

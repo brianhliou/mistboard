@@ -1,45 +1,11 @@
-import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
 import { JIEQI_GRADE_EXAMPLES, JIEQI_LUCK_EXAMPLES } from './jieqi-platform-marks.js';
+import { JIEQI_PLATFORM_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
 // The platform introduction is also the structural source for /blog/co-up.
 // Keep its translated dictionaries in sync. Game screenshots use the same public game;
 // separate close-ups illustrate the badge palette. Fresh analysis is computed from its public deal, never old caches
 // that predate the hidden-information boundary.
-
-// Text card (text-card.ts) with one departure: the disc row, the only element
-// that says what jieqi IS. Four cards of pure type in one index read as one card,
-// and a face-down disc is this game's whole premise. Discs use the board
-// renderer's own shrouded fills (#a95f4a red, #2f7d62 black) so the card and the
-// boards inside the article agree.
-//
-// Not a board: the openings article next to it in the index already shows the
-// jieqi start position, and two boards of face-down discs side by side are one
-// card twice.
-const JIEQI_DISC_ROW = [0, 1, 2, 3, 4, 5, 6]
-  .map((i) => {
-    const red = i % 2 === 0;
-    return [
-      `<circle cx="${64 + i * 32}" cy="172" r="12" `,
-      `fill="${red ? '#a95f4a' : '#2f7d62'}" `,
-      `stroke="${red ? '#553025' : '#174536'}" stroke-width="2"/>`,
-    ].join('');
-  })
-  .join('');
-
-const JIEQI_PLATFORM_THUMBNAIL = (locale?: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'JIEQI',
-      tagline: 'HIDDEN PIECES, OPEN BOARD',
-      art: JIEQI_DISC_ROW,
-      ariaLabel: 'A Jieqi card with a row of face-down pieces',
-    },
-    locale,
-  );
 
 export const jieqiPlatformArticle: Article = {
   slug: 'jieqi-platform',
@@ -65,7 +31,7 @@ export const jieqiPlatformArticle: Article = {
     'Sign in to request full-game analysis, then try different moves from your own game.',
   ],
   audience: 'Jieqi players looking for somewhere to play and review their games.',
-  thumbnail: { kind: 'svg', svg: JIEQI_PLATFORM_THUMBNAIL },
+  thumbnail: JIEQI_PLATFORM_CARD.thumbnail,
   intro: [
     {
       kind: 'paragraph',

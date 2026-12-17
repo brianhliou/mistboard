@@ -95,9 +95,9 @@ export type GameParticipant = {
   // The account handle behind a `user` seat, so game-derived surfaces can link the
   // name to /@/<handle>. `subjectId` for a user is the internal user id, which the
   // profile route cannot address. Present ONLY when the seat is safe to link:
-  // the account is open and its profile is not private. Null for every other
-  // subject type, and for a linkable-in-principle user whose profile is closed or
-  // private, so a client rule of "handle present => render a link" is fail-closed.
+  // the account is open (not closed). Null for every other subject type, and
+  // for a user whose account is closed, so a client rule of "handle present =>
+  // render a link" is fail-closed.
   handle?: string | null;
   // Account metadata from the same gated users join as handle. Omitted for
   // closed/private accounts, non-user seats and unset values.
@@ -1779,7 +1779,7 @@ async function loadGameParticipants(roomIds: string[]): Promise<Map<string, Game
     flair: FlairKey | null;
   }>(
     // The users join resolves a `user` seat's linkable handle. It is filtered in
-    // the JOIN rather than in a WHERE so a private/closed account still yields its
+    // the JOIN rather than in a WHERE so a closed account still yields its
     // participant row (with a null handle) instead of dropping the seat entirely.
     `SELECT game_participants.game_id, game_participants.color,
             game_participants.subject_type, game_participants.subject_id,
@@ -1792,7 +1792,6 @@ async function loadGameParticipants(roomIds: string[]): Promise<Map<string, Game
        ON game_participants.subject_type = 'user'
       AND users.id = game_participants.subject_id
       AND users.closed_at IS NULL
-      AND users.profile_visibility <> 'private'
      WHERE game_participants.game_id = ANY($1)
      ORDER BY game_participants.game_id,
               CASE game_participants.color WHEN 'white' THEN 0 WHEN 'red' THEN 0 ELSE 1 END`,
@@ -1809,15 +1808,25 @@ async function loadGameParticipants(roomIds: string[]): Promise<Map<string, Game
       row.visibility !== 'private' && row.subject_type === 'user' && !!row.handle;
     const participant: GameParticipant = {
       color: row.color,
+      // A live account's seat shows its current username, not the one saved when
+      // the game was played, so a rename reaches every past game, its exports and
+      // its cards (the single-username model: the public name is the handle). The
+      // saved name stays for every seat the join does not resolve: guests, bots,
+      // engines, private profiles, and closed accounts, whose seats the closure
+      // rewrite already renamed. A private seat keeps its saved name too; every
+      // public reader shows it as 'Anonymous'.
       // A bot seat stored with its bare profile name before the writers named the
       // rung gets the live seat name back from its engine id. The engine id itself
       // stays server-side: it is not added to the participant shape.
-      displayName: persistedSeatDisplayName({
-        displayName: row.display_name,
-        subjectType: row.subject_type,
-        subjectId: row.subject_id,
-        engineId: row.engine_id,
-      }),
+      displayName:
+        linkableUser && row.handle
+          ? row.handle
+          : persistedSeatDisplayName({
+              displayName: row.display_name,
+              subjectType: row.subject_type,
+              subjectId: row.subject_id,
+              engineId: row.engine_id,
+            }),
       subjectType: row.subject_type,
       // A guest's subject id is the browser's device id (migration 137): an
       // aggregate key, never something to hand back to a browser, where it

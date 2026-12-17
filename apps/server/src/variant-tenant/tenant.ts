@@ -352,6 +352,9 @@ export type TenantRuntimeRoom<
   abortTimer: ReturnType<typeof setTimeout> | null;
   abortDeadline: number | null;
   abortPhase: TenantAbortPhase<C> | null;
+  // A friend-link room's first-move window (#1436) is silent: its deadline
+  // lives here, never in abortDeadline, so no client shows a countdown.
+  silentAbortDeadline?: number | null;
   clockTimer: ReturnType<typeof setTimeout> | null;
   forfeitTimer: ReturnType<typeof setTimeout> | null;
   forfeitDeadline: number | null;

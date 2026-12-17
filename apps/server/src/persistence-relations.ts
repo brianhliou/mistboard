@@ -33,9 +33,6 @@ export type RelationListEntry = {
   // Profile flair, null unless the account's profile may be linked
   // (linkableIdentitySql), the gate every other surface applies to flair.
   flair: FlairKey | null;
-  // Server-internal: lets the Friends menu leave private profiles out of
-  // "last seen", as the online list does. Never serialized.
-  profileVisibility: string;
 };
 
 export type RelationListPage = {
@@ -191,12 +188,11 @@ export async function listRelations(
     created_at: Date;
     last_seen_at: Date | null;
     flair: FlairKey | null;
-    profile_visibility: string;
     total_count: string;
   }>(
     `SELECT users.id AS target_id, users.handle, users.display_name, users.title,
             user_relations.created_at, users.last_seen_at,
-            ${linkableIdentitySql('users', 'flair')} AS flair, users.profile_visibility,
+            ${linkableIdentitySql('users', 'flair')} AS flair,
             COUNT(*) OVER() AS total_count
      FROM user_relations
      JOIN users ON users.id = user_relations.target_id
@@ -214,7 +210,6 @@ export async function listRelations(
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
       flair: row.flair ?? null,
-      profileVisibility: row.profile_visibility,
     })),
     total: parseInt(rows[0]?.total_count ?? '0', 10),
   };
@@ -242,11 +237,11 @@ export type FollowerListEntry = {
   // Server-internal, like RelationListEntry.targetId; never serialized.
   actorId: string;
   // Null unless the follower's profile may be linked (linkableHandleSql): a
-  // private profile shows its name with no link, as on every other surface.
+  // closed account shows its name with no link, as on every other surface.
   handle: string | null;
   displayName: string;
   title: PlayerTitle | null;
-  // Gated like the handle: null for a private or closed follower.
+  // Gated like the handle: null for a closed follower.
   flair: FlairKey | null;
   createdAt: Date;
 };

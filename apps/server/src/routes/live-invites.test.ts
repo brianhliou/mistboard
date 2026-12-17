@@ -25,7 +25,6 @@ function row(id: string): UserRow {
     profile_links: [],
     display_preferences: {},
     account_preferences: {},
-    profile_visibility: 'public',
     account_role: 'player',
     play_disabled_at: null,
     stats_excluded_at: null,
@@ -248,9 +247,9 @@ test('picker availability includes follower-only players and hides policy detail
   for (const secret of ['userId', 'accountPreferences', 'private-room', 'email', 'liveInvites'])
     assert.equal(result.raw.includes(secret), false);
   h.users.get('target')!.accountPreferences.liveInvites = true;
-  h.users.get('target')!.profileVisibility = 'private';
+  h.users.get('target')!.closedAt = new Date();
   assert.equal((await read()).body.players[0].availability, 'unavailable');
-  h.users.get('target')!.profileVisibility = 'public';
+  h.users.get('target')!.closedAt = null;
   h.blocks.add('target:sender');
   assert.equal((await read()).body.players[0].availability, 'unavailable');
   h.blocks.clear();

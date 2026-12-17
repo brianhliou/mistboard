@@ -1,0 +1,57 @@
+/* The ☰ menu's Replay mode block (review-autoplay.ts): a small heading over a
+   row of equal buttons, the running mode filled like an on menu row. */
+.review-replay-mode {
+  padding: 4px 8px 10px;
+  border-top: 1px solid var(--site-border);
+}
+
+.review-replay-mode[hidden] {
+  display: none;
+}
+
+.review-replay-mode__title {
+  margin: 6px 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--site-muted);
+}
+
+.review-replay-mode__speeds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.review-replay-mode__speed {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-replay-mode__speed[hidden] {
+  display: none;
+}
+
+.review-replay-mode__speed:hover,
+.review-replay-mode__speed:focus-visible {
+  background: var(--site-hover, var(--site-surface));
+  color: var(--site-heading);
+  outline: none;
+}
+
+.review-replay-mode__speed--on,
+.review-replay-mode__speed--on:hover {
+  border-color: transparent;
+  background: var(--site-accent-soft);
+  color: var(--site-accent-strong, var(--site-accent));
+}

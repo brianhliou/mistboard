@@ -22,7 +22,6 @@ function userRow(handle = 'private-stem'): UserRow {
     profile_links: [],
     display_preferences: {},
     account_preferences: {},
-    profile_visibility: 'public',
     account_role: 'player',
     play_disabled_at: null,
     stats_excluded_at: null,

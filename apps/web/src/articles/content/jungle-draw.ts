@@ -115,6 +115,8 @@ export const jungleDrawArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-15',
+  updatedAt: '2026-12-16',
+  updateNote: 'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.',
   thumbnail: { kind: 'svg', svg: THUMBNAIL },
   audience: 'Jungle Chess players, and anyone with an opinion on how repetition should be scored.',
   readNext: ['katago-jungle', 'dou-shou-qi-engine'],
@@ -125,6 +127,11 @@ export const jungleDrawArticle: Article = {
     'We want players to help pick the rule.',
   ],
   intro: [
+    {
+      kind: 'note',
+      label: 'Corrected December 16',
+      text: 'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.',
+    },
     p(
       `[This game](${gameLink(NO_CAPTURE_GAME)}) was a draw after 100 moves each, without a single capture. Red is KataGo, the strongest [Jungle Chess](/rules/jungle) bot we know of. Blue is a person playing as a guest.`,
     ),

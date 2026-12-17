@@ -799,7 +799,7 @@ a.clock-name.player-name-link {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--site-accent);
-  background: rgba(31, 111, 91, 0.1);
+  background: color-mix(in srgb, var(--site-brand-accent) 10%, transparent);
   border-radius: 999px;
   padding: 2px 7px;
   font-weight: 700;
@@ -961,8 +961,8 @@ a.clock-name.player-name-link {
 
 .room-actions a.primary,
 .room-actions button.primary {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -970,7 +970,7 @@ a.clock-name.player-name-link {
 .room-actions a.primary:focus-visible,
 .room-actions button.primary:hover:not(:disabled),
 .room-actions button.primary:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .room-actions button:disabled {
@@ -1329,7 +1329,7 @@ a.clock-name.player-name-link {
 .round-table__box .room-actions .postgame-actions__rematch button {
   min-height: 52px;
   margin-bottom: 4px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent, #fff);
   font-size: 16px;
   font-weight: 600;
@@ -1342,7 +1342,7 @@ a.clock-name.player-name-link {
 .round-table__box .room-actions .postgame-actions > button.postgame-actions__rematch:focus-visible,
 .round-table__box .room-actions .postgame-actions__rematch button:hover:not(:disabled),
 .round-table__box .room-actions .postgame-actions__rematch button:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
   color: var(--site-on-accent, #fff);
 }
 
@@ -1527,7 +1527,7 @@ a.clock-name.player-name-link {
    happy-dom (the cascade tests) matches `:not(x):hover:not(y)` without hover. */
 .round-table__box .room-actions .postgame-actions > button.postgame-actions__next-bot--primary {
   min-height: 52px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent, #fff);
   font-size: 16px;
   box-shadow: none;
@@ -1541,7 +1541,7 @@ a.clock-name.player-name-link {
   .room-actions
   .postgame-actions
   > button.postgame-actions__next-bot--primary:focus-visible:not(.danger) {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
   color: var(--site-on-accent, #fff);
 }
 
@@ -1661,6 +1661,6 @@ a.clock-name.player-name-link {
 
 .correspondence-room :is([data-correspondence-confirm], [data-correspondence-next]) {
   border-color: transparent;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: #fff;
 }

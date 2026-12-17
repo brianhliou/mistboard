@@ -101,6 +101,11 @@ const TAG_CALL = /tagShareUrl\(/g;
 const CENSUS: Record<string, { calls: number; tagged: number; why: string }> = {
   'challenge-accept.ts': { calls: 2, tagged: 1, why: 'challenge link, tagged once at the field' },
   'correspondence.ts': { calls: 1, tagged: 1, why: 'own link challenge Copy link' },
+  'friend-link-block.ts': {
+    calls: 2,
+    tagged: 1,
+    why: 'friend invite Copy link and Share, tagged once in friendInviteLink',
+  },
   'live-room-actions.ts': { calls: 1, tagged: 1, why: 'room invite link' },
   'replay-meta.ts': { calls: 1, tagged: 1, why: 'replay Share (game)' },
   'review/tree-review.ts': {
@@ -109,9 +114,9 @@ const CENSUS: Record<string, { calls: number; tagged: number; why: string }> = {
     why: 'analysis board copies a dealt FEN (#1308): text, not a link',
   },
   'review/underboard-tabs.ts': {
-    calls: 2,
+    calls: 3,
     tagged: 1,
-    why: 'Share row tagged; FEN, Moves and Embed rows are text',
+    why: 'Share row tagged; FEN, Moves and Embed rows and the embed code button copy text',
   },
   'rivalry.ts': {
     calls: 2,

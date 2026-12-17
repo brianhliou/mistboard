@@ -106,7 +106,6 @@ const adminUser = {
   handleChangedAt: null,
   displayName: 'Admin',
   displayNameChangedAt: null,
-  profileVisibility: 'public',
   accountRole: 'admin',
   locale: null,
 };
@@ -119,7 +118,6 @@ const playerUser = {
   handleChangedAt: null,
   displayName: 'Charlie',
   displayNameChangedAt: null,
-  profileVisibility: 'public',
   accountRole: 'player',
   locale: null,
 };
@@ -254,7 +252,6 @@ describe('forum pages', () => {
             handleChangedAt: null,
             displayName: 'Alice',
             displayNameChangedAt: null,
-            profileVisibility: 'public',
             accountRole: 'player',
             locale: null,
           },

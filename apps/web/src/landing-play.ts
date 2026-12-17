@@ -95,6 +95,7 @@ import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
 import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
 import { postThroughRestart, postWithBrowserIdentity } from './room-create-retry.js';
+import { noteInAppRoomEntry } from './room-entry.js';
 import { onRuntimeEngineRostersChanged } from './runtime-engine-rosters.js';
 import {
   buildCorrespondenceListDeadlineNotice,
@@ -116,7 +117,7 @@ import {
   variantCardButton,
 } from './setup-panel-parts.js';
 import { isLikelySignedIn } from './signed-in-state.js';
-import { navPhoneMediaQuery } from './site-shell.js';
+import { landingPhoneMediaQuery } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
@@ -145,7 +146,8 @@ type LandingSetupSource =
   | 'nav'
   | 'correspondence'
   | 'mode-switch'
-  | 'panel-all-games';
+  | 'panel-all-games'
+  | 'panel-invite-friend';
 
 export type LandingPlayChoice = {
   engineId?: string;
@@ -483,6 +485,7 @@ export function navigateFromLanding(url: string): void {
 function navigateFromSetup(url: string): void {
   // Mark and close before either a full reload or the SPA teardown can run.
   closeActiveLandingDialog('started');
+  noteInAppRoomEntry(url);
   roomNavigator(url);
 }
 
@@ -493,12 +496,14 @@ let setupDialogOpener: HTMLElement | null = null;
 let setupDialogReopening = false;
 const SETUP_SCROLL_LOCK_CLASS = 'landing-setup-open';
 
-/** At phone width (the site header's own breakpoint) the setup dialog is a
- *  bottom sheet: one variant row that opens a list, every choice expanded as a
- *  compact row, Start pinned in a footer. Tablet and desktop keep the centred
- *  dialog with the variant grid. */
+/** At the homepage's phone width (landingPhoneMediaQuery, 719px and under)
+ *  the setup dialog is a bottom sheet: one variant row that opens a list,
+ *  every choice expanded as a compact row, Start pinned in a footer. Wider
+ *  screens keep the centred dialog with the variant grid. */
 function isPhoneSetupViewport(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(navPhoneMediaQuery).matches;
+  return (
+    typeof window.matchMedia === 'function' && window.matchMedia(landingPhoneMediaQuery).matches
+  );
 }
 
 const SETUP_FOCUSABLE_SELECTOR =
@@ -1630,7 +1635,7 @@ export type LobbyCorrespondenceSeek = {
   gameSpecId: string;
   daysPerMove: number;
   creatorName: string | null;
-  // Profile handle, sent only for an open, non-private account; absent/null
+  // Profile handle, sent only for an open (not closed) account; absent/null
   // means the name renders as plain text (profile-link.ts, fail-closed).
   creatorHandle?: string | null;
   isMine: boolean;
@@ -2007,6 +2012,22 @@ export function openAllGamesSetupDialog(engines: PlayableEngine[], locale: Local
     mode: 'pve',
     modeSwitcher: true,
     source: 'panel-all-games',
+  });
+}
+
+/** The play panel's Invite a friend row (#1436): the friend setup that
+ *  /?play=friend opens, so the game it makes is a friend link. */
+export function openFriendSetupDialog(engines: PlayableEngine[], locale: Locale): void {
+  const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
+  openLandingSetupDialog({
+    engineId: availableEngines[0]?.id,
+    engines: availableEngines,
+    locale,
+    mode: 'pvp',
+    modeSwitcher: true,
+    // Friend games rate like Find opponent, as on the deep link.
+    ratedDisabled: !isRatedModeEnabled(),
+    source: 'panel-invite-friend',
   });
 }
 
@@ -5064,6 +5085,7 @@ export function joinLobbyFromPlay(
       .then(
         (url) => {
           closeActiveLandingDialog('started');
+          noteInAppRoomEntry(url);
           window.location.href = url;
         },
         () => {
@@ -5141,6 +5163,7 @@ export function joinLobbyFromPlay(
     if (opts?.startSource) rememberGameStartSource(opts.startSource);
     closeActiveLandingDialog('started');
     opts?.onMatched?.();
+    noteInAppRoomEntry(ticket.url);
     roomNavigator(ticket.url);
     return true;
   };

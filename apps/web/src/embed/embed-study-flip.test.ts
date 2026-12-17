@@ -169,3 +169,35 @@ describe('Flip the board on every chapter embed', () => {
     },
   );
 });
+
+// The xiangqi board names its bottom seat by move order, so a chapter that
+// starts with Black to move had Red's name over the board and Black's under it.
+describe('seat names on a chapter that starts with Black to move', () => {
+  it('keeps Red under a red-side board and Black over it', async () => {
+    const chapter = {
+      id: 'black-first',
+      name: 'Black first',
+      variant: 'xiangqi',
+      tags: TAGS,
+      root: {
+        rootFen: '2baka3/9/b8/9/4P4/2R6/9/B1nA5/9/2B1KA3 b - - 0 1',
+        root: chainTree(['c3a4', 'c5b5']),
+      },
+    } as StudyChapterPayload;
+    vi.stubGlobal('fetch', async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        url.endsWith('/decisions')
+          ? { decisions: [] }
+          : { study: { id: 's' }, chapters: [chapter] },
+    }));
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'black-first' });
+    const names = [...root.querySelectorAll<HTMLElement>('.embed-card-seat')].map((s) =>
+      s.textContent?.trim(),
+    );
+    expect(names).toEqual(['Bo', 'Ann']);
+  });
+});

@@ -1,5 +1,4 @@
-import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { XIANGQI_ONLINE_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
 // The xiangqi hub, the counterpart of jieqi-platform: what Mistboard offers a
@@ -116,18 +115,6 @@ function botLadderDotChartSvg(): string {
 
 const BOT_LADDER_SVG = botLadderDotChartSvg();
 
-const XIANGQI_ONLINE_THUMBNAIL = (locale?: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'ONLINE',
-      tagline: 'ANALYZE, PLAY, LEARN',
-      ariaLabel: 'A Xiangqi Online card reading analyze, play, learn',
-    },
-    locale,
-  );
-
 export const xiangqiOnlineArticle: Article = {
   slug: 'xiangqi-online',
   kind: 'article',
@@ -153,7 +140,7 @@ export const xiangqiOnlineArticle: Article = {
     'Free, with no ads, and the code is open source.',
   ],
   audience: 'Xiangqi players looking for somewhere to play online and analyze their games.',
-  thumbnail: { kind: 'svg', svg: XIANGQI_ONLINE_THUMBNAIL },
+  thumbnail: XIANGQI_ONLINE_CARD.thumbnail,
   intro: [
     {
       kind: 'paragraph',

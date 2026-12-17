@@ -9,25 +9,7 @@ import { personNameForLocale } from '@mistboard/game';
 import './seat-disc-ink.css';
 import './xiangqi-broadcast.css';
 import './xiangqi-players.css';
-import { t } from './i18n/catalog.js';
-import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
-import {
-  cxaGroupFor,
-  cxaPointsFor,
-  cxaRatingsFor,
-  latestRating,
-  type PlayerGroup,
-} from './players/cxa-coverage.js';
-import { CXA_POINTS_LISTS } from './players/cxa-points.js';
-import { CXA_LISTS } from './players/cxa-ratings.js';
-import { eccoEnglish } from './players/ecco-english.js';
-import {
-  avatar,
-  creditNodes,
-  sourcedPhotoFor,
-  sourcedPhotosCredit,
-  titleTag,
-} from './players/player-card.js';
+import { eccoEnglish } from '@mistboard/game/ecco-english';
 import {
   type BoardFilter,
   type Colour,
@@ -41,8 +23,27 @@ import {
   type Record3,
   recordByColour,
   recordOf,
+  scorePercent,
   searchFromFilter,
-} from './players/player-stats.js';
+} from '@mistboard/game/player-stats';
+import { t } from './i18n/catalog.js';
+import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import {
+  cxaGroupFor,
+  cxaPointsFor,
+  cxaRatingsFor,
+  latestRating,
+  type PlayerGroup,
+} from './players/cxa-coverage.js';
+import { CXA_POINTS_LISTS } from './players/cxa-points.js';
+import { CXA_LISTS } from './players/cxa-ratings.js';
+import {
+  avatar,
+  creditNodes,
+  sourcedPhotoFor,
+  sourcedPhotosCredit,
+  titleTag,
+} from './players/player-card.js';
 import { playerTitleFor } from './players/player-title.js';
 import { PLAYER_PROFILES, PLAYER_TITLES, type PlayerTitle } from './players/profiles.js';
 import { ratingHistoryFigure } from './players/rating-history-chart.js';
@@ -223,9 +224,7 @@ export function recordText(r: { wins: number; draws: number; losses: number }): 
   return `${r.wins}-${r.draws}-${r.losses}`;
 }
 
-export function scorePercent(r: { games: number; wins: number; draws: number }): number {
-  return r.games === 0 ? 0 : Math.round(((r.wins + r.draws / 2) / r.games) * 100);
-}
+export { scorePercent };
 
 // ---------------------------------------------------------------------------
 // The index, lichess's FIDE players page: one panel with the title and a

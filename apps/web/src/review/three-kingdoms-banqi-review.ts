@@ -1,7 +1,9 @@
 // Three Kingdoms banqi (#628) review surface: the study board. The variant's
 // presentation bundle over the generic tree-review controller, on banqi's
-// model (banqi-review.ts) with no client engine: there is no Three Kingdoms
-// engine in the browser, so the eval gauge and engine panel are omitted.
+// model (banqi-review.ts). The engine panel runs the in-browser
+// MistyThreeKingdomsBanqi (misty-ceval.ts, public/engine/misty-three-kingdoms-banqi/),
+// fed only the public engine FEN, never the deal. Recorded games and public
+// replays keep no engine.
 //
 // The tree is always rooted at a parsed dealt position (config.root), which a
 // study chapter stores. The board shows the masked view, so a face-down tile
@@ -15,9 +17,11 @@ import {
   type ThreeKingdomsBanqiPlayerView,
   type ThreeKingdomsBanqiReplayMove,
   type ThreeKingdomsBanqiReplayState,
+  type ThreeKingdomsBanqiSquare,
   type ThreeKingdomsBanqiState,
   threeKingdomsBanqiMoveLabel,
   threeKingdomsBanqiStateToDealtFen,
+  threeKingdomsBanqiStateToEngineFen,
 } from '@mistboard/game';
 import { banqiRevealOdds } from '../banqi-reveal-odds.js';
 import { t } from '../i18n/catalog.js';
@@ -32,16 +36,24 @@ import {
 } from '../three-kingdoms-banqi-diagrams.js';
 import { tkPoints } from '../three-kingdoms-banqi-score.js';
 import { fillCapturedPoolWith } from './captured-pool.js';
+import {
+  bestMoveArrowWithParser,
+  bestMoveMarkerWithParser,
+  engineArrowsFromLinesWithParser,
+  engineMarkersFromLinesWithParser,
+} from './engine/engine-arrows.js';
 import { withFaceDownReview } from './face-down-faces.js';
 import { type FlipLuckDetail, flipLuckPieceSvg, publicFlipLuckDetail } from './flip-luck.js';
 import type { NodeShape, VariantTreeAdapter } from './game-tree.js';
 import { attachLuckMarkCard } from './luck-mark-card.js';
 import { renderStudyHiddenPool } from './study-hidden-pool.js';
+import { formatThreeKingdomsBanqiBestMove } from './three-kingdoms-banqi-decisions.js';
 import {
   makeThreeKingdomsBanqiReplayTreeAdapter,
   makeThreeKingdomsBanqiTreeAdapter,
 } from './three-kingdoms-banqi-tree-adapter.js';
 import {
+  type EnginePresentation,
   mountTreeReview,
   type TreePresentation,
   type TreeReviewConfig,
@@ -86,6 +98,44 @@ function seatPoints(points: number): HTMLElement {
 
 const adapter = makeThreeKingdomsBanqiTreeAdapter();
 
+/** The engine's move dialect: board squares with ranks 1..5, a flip as from === to. */
+export function parseThreeKingdomsBanqiEngineMove(uci: string): ThreeKingdomsBanqiMove | null {
+  if (!/^[a-i][1-5][a-i][1-5]$/.test(uci)) return null;
+  return {
+    from: uci.slice(0, 2) as ThreeKingdomsBanqiSquare,
+    to: uci.slice(2, 4) as ThreeKingdomsBanqiSquare,
+  };
+}
+
+/** The in-browser MistyThreeKingdomsBanqi: the site's level 7 search (classical
+ *  eval, chance-mixed flips). It is fed the public engine FEN (face-down tiles
+ *  as X, the covered pool as counts), so it searches the as-played information
+ *  state, as the server's analysis does. Scores read from the first seat (red
+ *  seat), whichever ink that seat flipped. One line: the engine scores only its
+ *  best root move. */
+const engine: EnginePresentation<
+  ThreeKingdomsBanqiMove,
+  ThreeKingdomsBanqiState,
+  TkBoardArrow,
+  TkBoardMarker
+> = {
+  panelVariant: 'three-kingdoms-banqi',
+  positionMode: 'fen',
+  fen: threeKingdomsBanqiStateToEngineFen,
+  canEvaluatePosition: (truth) => truth.status.type === 'playing',
+  formatPvMove: formatThreeKingdomsBanqiBestMove,
+  moveFromEngineUci: parseThreeKingdomsBanqiEngineMove,
+  // A flip, or a capture of a covered tile, turns up a piece the engine only
+  // guessed at (#1279): a clicked line stops there.
+  pvStopsAfter: (truth, move) => move.from === move.to || truth.board[move.to]?.faceDown === true,
+  engineArrowsFromLines: (lines) =>
+    engineArrowsFromLinesWithParser(lines, parseThreeKingdomsBanqiEngineMove),
+  engineMarkersFromLines: (lines) =>
+    engineMarkersFromLinesWithParser(lines, parseThreeKingdomsBanqiEngineMove),
+  bestMoveArrow: (best) => bestMoveArrowWithParser(best, parseThreeKingdomsBanqiEngineMove),
+  bestMoveMarker: (best) => bestMoveMarkerWithParser(best, parseThreeKingdomsBanqiEngineMove),
+};
+
 const presentation: TreePresentation<
   ThreeKingdomsBanqiMove,
   ThreeKingdomsBanqiState,
@@ -95,7 +145,8 @@ const presentation: TreePresentation<
   TkBoardMarker
 > = {
   adapter,
-  engine: null,
+  engine,
+  // The Share box keeps its own public FEN; the engine block feeds the panel.
   fen: threeKingdomsBanqiShareFen,
   boardHostClassName: 'banqi-postgame-board tk-banqi-live-board',
   boardWrapClassName: 'dxq-postgame__board-wrap review-board-host',

@@ -49,7 +49,8 @@ function answer(line) {
   if (line === 'name') return '= fake';
   if (line.startsWith('echo ')) return '= ' + line.slice(5);
   if (line.startsWith('setfen')) stage = 0;
-  if (line.startsWith('genmove')) {
+  // The seat sends kata-genmove_analyze; a bare "= G1" is a reply it reads too.
+  if (line.startsWith('genmove') || line.startsWith('kata-genmove_analyze')) {
     stage += 1;
     return new Promise((done) =>
       setTimeout(() => done(stage === 1 ? '= G1' : '= G2'), delay),
@@ -167,8 +168,8 @@ const OTHER = (() => {
 test('two moves reuse one process: the first starts it, the second finds it loaded', async (t) => {
   const engine = fakeEngine();
   const s = session(t, { spawner: engine.spawner });
-  const first = await katagoJungleMove(START, 'red', { session: s });
-  const second = await katagoJungleMove(START, 'red', { session: s });
+  const first = await katagoJungleMove(START, 'red', { session: s, state: null });
+  const second = await katagoJungleMove(START, 'red', { session: s, state: null });
   assert.equal(first.best, 'a1a2');
   assert.equal(second.best, 'a1a2');
   assert.equal(first.process, 'cold');
@@ -286,7 +287,7 @@ test('a prewarm loads the process so the first move is warm', async (t) => {
   // A second prewarm with the process up does nothing.
   await s.prewarm();
   assert.equal(engine.spawns(), 1);
-  const move = await katagoJungleMove(START, 'red', { session: s });
+  const move = await katagoJungleMove(START, 'red', { session: s, state: null });
   assert.equal(move.process, 'warm');
   assert.equal(engine.spawns(), 1);
 });
@@ -357,9 +358,9 @@ test('two interleaved games share the process and never see each other', async (
   const s = session(t, { spawner: engine.spawner });
   // Game A, game B, game A again, all queued at once.
   const results = await Promise.all([
-    katagoJungleMove(START, 'red', { session: s }),
-    katagoJungleMove(OTHER.fen, 'black', { session: s }),
-    katagoJungleMove(START, 'red', { session: s }),
+    katagoJungleMove(START, 'red', { session: s, state: null }),
+    katagoJungleMove(OTHER.fen, 'black', { session: s, state: null }),
+    katagoJungleMove(START, 'red', { session: s, state: null }),
   ]);
   assert.equal(engine.spawns(), 1);
   const sent = engine.moves();
@@ -378,7 +379,10 @@ test('two interleaved games share the process and never see each other', async (
     assert.equal(lines.filter((line) => line.startsWith('setfen')).length, 1);
     assert.equal(lines.filter((line) => line.startsWith('play')).length, 0, 'no move history');
     const colour = mover === 'red' ? 'b' : 'w';
-    assert.deepEqual(lines.slice(-2), [`genmove ${colour}`, `genmove ${colour}`]);
+    assert.deepEqual(lines.slice(-2), [
+      `kata-genmove_analyze ${colour}`,
+      `kata-genmove_analyze ${colour}`,
+    ]);
   }
   assert.equal(
     sent[0]!.find((line) => line.startsWith('setfen')),
@@ -388,7 +392,7 @@ test('two interleaved games share the process and never see each other', async (
     sent[1]!.find((line) => line.startsWith('setfen')),
     setfen(OTHER.fen),
   );
-  assert.notEqual(sent[0]![4], sent[1]![4]);
+  assert.notEqual(sent[0]![5], sent[1]![5]);
   assert.deepEqual(sent[0], sent[2], 'game A asked the same thing both times');
   assert.deepEqual(
     results.map((result) => result.process),

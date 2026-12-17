@@ -89,8 +89,8 @@
 
 .articles-topic-chip[aria-current="true"] {
   color: var(--site-on-accent);
-  background: var(--site-accent);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill, var(--site-accent));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 /* The same chip on an engineering article's meta row, sized down to the row's
@@ -279,7 +279,7 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font-weight: 700;
   font-size: 15px;
@@ -2741,7 +2741,7 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
    carries the state on its own. */
 .xq-replay-annotated .xq-replay-move-button.is-current {
   border-color: transparent;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -3433,14 +3433,14 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 }
 
 .article-cta-primary {
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
-  border: 1px solid var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
 }
 
 .article-cta-primary:hover {
-  background: var(--site-accent-strong);
-  border-color: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .article-cta-secondary {

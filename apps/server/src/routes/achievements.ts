@@ -7,8 +7,8 @@
 //                                          a family level is its own row, e.g.
 //                                          `wins:50`) and, per leveling family,
 //                                          { id, level, count, nextThreshold }.
-//                                          Same gate as the profile: a private
-//                                          profile is a 404 to everyone else.
+//                                          Same gate as the profile: a closed
+//                                          account is a 404.
 //
 // The award's source (which game, puzzle or post) never leaves the server: it
 // can name a private game or a hidden post.
@@ -77,8 +77,7 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_handle' });
       return true;
     }
-    const viewer = await currentAccountUser(request);
-    const page = await persistence.getUserAchievementsByHandle(handle, viewer?.id ?? null);
+    const page = await persistence.getUserAchievementsByHandle(handle);
     if (!page) {
       writeJson(response, 404, { error: 'not_found' });
       return true;

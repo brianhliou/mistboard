@@ -116,6 +116,9 @@ function makeBanqiPresentation(
     // The analysis engine's best move is 0-indexed UCI with flips as from===to; render it in
     // board coords ("b3 flip") for the "… was best" advice line, not the raw "B2-B2".
     formatBestMove: formatFlipVariantBestMove,
+    // Each flip says how close it came to the engine's best, so gaps under the
+    // 5-point inaccuracy bar still show (review/choice-gap.ts).
+    moveListChoiceGap: true,
     boardHostClassName: 'banqi-postgame-board banqi-live-board',
     boardWrapClassName: 'dxq-postgame__board-wrap review-board-host',
     defaultBoardAriaLabel: 'Banqi board',

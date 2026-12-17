@@ -1,0 +1,122 @@
+/* The Join step on a live friend link (#1436): a panel naming who invited the
+   visitor, the game and the pace, with the start board and a Join button. The
+   room dials its socket only once Join is pressed, so the room behind is an
+   empty frame: the cover is the site background, opaque, not a dim over it. */
+.friend-invite-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  background-color: var(--site-bg, #fff);
+  background-image: var(--site-page-gradient, none);
+}
+
+/* Nothing dials until Join, so the board's "Connecting" cover is not true yet;
+   it is also 4px wider than the board (styles.css), which at 390px widened
+   the Fog Chess phone page by a pixel while the panel was up. */
+body.friend-invite-open .board-status {
+  display: none;
+}
+
+.friend-invite-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(360px, 100%);
+  margin: auto;
+  padding: 24px 20px 16px;
+  border: 1px solid var(--site-border-soft, rgb(0 0 0 / 10%));
+  border-radius: var(--site-radius, 10px);
+  background: var(--site-panel, var(--site-bg, #fff));
+  color: var(--site-text, inherit);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+  text-align: center;
+}
+
+.friend-invite-marker {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+}
+
+.friend-invite-heading {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.friend-invite-facts {
+  margin: -4px 0 0;
+  color: var(--site-muted, inherit);
+  font-size: 14px;
+}
+
+.friend-invite-join {
+  min-width: 160px;
+  min-height: 44px;
+  padding: 10px 24px;
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
+  border-radius: var(--site-radius-sm, 6px);
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    opacity 100ms ease,
+    transform 100ms ease;
+}
+
+.friend-invite-join:hover,
+.friend-invite-join:focus-visible {
+  background: var(--site-accent-fill-hover, var(--site-accent-strong, var(--site-accent)));
+}
+
+.friend-invite-join:active {
+  opacity: 0.8;
+  transform: scale(0.98);
+}
+
+.friend-invite-join:focus-visible {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+/* Join takes focus when the panel opens (focusWithoutRing), so Enter joins;
+   the ring waits for keyboard use, as :focus-visible decides. */
+.friend-invite-join:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Quiet: a text link, but still a 44px target. */
+.friend-invite-not-now {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--site-muted, inherit);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.friend-invite-not-now:hover {
+  color: var(--site-text, inherit);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-invite-join {
+    transition: opacity 100ms ease;
+  }
+
+  .friend-invite-join:active {
+    transform: none;
+  }
+}

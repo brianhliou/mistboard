@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import * as game from '@mistboard/game';
 import type { StudyChapterRecord, StudyWithChapters } from './persistence-studies.js';
 import {
   SEO_TITLE_MAX,
@@ -246,12 +247,211 @@ test('the SPA shell still carries the exact anchor the body is injected into', a
   );
 });
 
-test('a long comment is truncated', () => {
+test('a long comment is truncated in a listed chapter the page has not opened', () => {
   const long = 'x'.repeat(500);
-  const s = study({ chapters: [chapter({ root: mainline(2, [{ text: long }]) })] });
+  const s = study({
+    chapters: [chapter(), chapter({ id: 'ch2', ordinal: 1, root: mainline(2, [{ text: long }]) })],
+  });
   const html = renderStudyBody({ study: s, locale: 'en', localePath: '' });
   assert.doesNotMatch(html, /x{400}/);
   assert.match(html, /…/);
+});
+
+// ── The opened chapter (#1442) ───────────────────────────────────────────────
+// /study/:id opens chapter 1: its moves in the site notation with every authored
+// comment under its move, in full. The hub body carries the same.
+
+/** A real xiangqi mainline (stored study UCI) with a first comment per ply. */
+function annotatedXiangqi(notes: Record<number, { text: string; i18n?: Record<string, string> }>) {
+  const moves = ['h3e3', 'h10g8', 'h1g3', 'i10h10', 'i1h1', 'b10c8'];
+  let node: Record<string, unknown> = { children: [] };
+  for (let i = moves.length; i >= 1; i -= 1) {
+    const next: Record<string, unknown> = { uci: moves[i - 1], children: [node] };
+    if (notes[i]) next.annotations = { comments: [notes[i]] };
+    node = next;
+  }
+  const root: Record<string, unknown> = { children: [node] };
+  if (notes[0]) root.annotations = { comments: [notes[0]] };
+  return { version: 1, root };
+}
+
+const LONG_NOTES = {
+  0: {
+    text: `中炮对屏风马。${'红方先手。'.repeat(80)}`,
+    i18n: { en: `Central cannon against the screen horses. ${'Red moves first. '.repeat(40)}` },
+  },
+  1: {
+    text: `${'炮二平五，'.repeat(70)}完。`,
+    i18n: { en: `${'The cannon goes central. '.repeat(20)}end` },
+  },
+  2: {
+    text: `${'马8进7，'.repeat(70)}完。`,
+    i18n: { en: `${'The horse defends. '.repeat(20)}end` },
+  },
+  4: {
+    text: `${'车9平8，'.repeat(70)}完。`,
+    i18n: { en: `${'The chariot opens. '.repeat(20)}end` },
+  },
+  6: { text: `${'马2进3，'.repeat(70)}完。`, i18n: { en: `${'Both horses out. '.repeat(20)}end` } },
+};
+
+test('the opened chapter carries its move list and every comment in full', () => {
+  const s = study({
+    chapters: [
+      chapter({ name: 'Opening', root: annotatedXiangqi(LONG_NOTES) }),
+      chapter({ id: 'ch2', ordinal: 1, name: 'Second', root: mainline(3) }),
+    ],
+  });
+  const en = renderStudyBody({ study: s, locale: 'en', localePath: '' });
+  for (const note of Object.values(LONG_NOTES)) {
+    assert.ok(en.includes(note.i18n.en.trim()), `missing in full: ${note.i18n.en.slice(0, 30)}`);
+  }
+  // The first move in the site's English notation, its comment under it.
+  assert.match(en, /<li>Che3<p>The cannon goes central\./);
+  assert.equal(en.match(/<li>C|<li>H|<li>R/g)?.length ?? 0, 6, en);
+  // Each comment once: the listed opened chapter does not repeat snippets.
+  assert.equal(en.split('The horse defends. ').length - 1, 20);
+
+  for (const [locale, path, first] of [
+    ['zh-Hans', '/zh-hans', '炮二平五'],
+    ['zh-Hant', '/zh-hant', '炮二平五'],
+  ] as const) {
+    const zh = renderStudyBody({ study: s, locale, localePath: path });
+    assert.ok(zh.includes(`<li>${first}<p>`), zh);
+    for (const note of Object.values(LONG_NOTES)) assert.ok(zh.includes(note.text.trim()));
+    assert.doesNotMatch(zh, /Moves|chapter|Red|Black/);
+  }
+});
+
+test('the opened chapter shows its game details in the page locale', () => {
+  const ch = chapter({
+    root: annotatedXiangqi({}),
+    tags: {
+      red: 'Lu Qin',
+      black: 'Xu Tianhong',
+      event: 'National',
+      date: '2026-11-25',
+      result: '1-0',
+    },
+    i18n: { 'zh-Hans': { tags: { red: '吕钦', black: '许天红', event: '全国赛' } } },
+  });
+  const en = renderStudyBody({ study: study({ chapters: [ch] }), locale: 'en', localePath: '' });
+  assert.match(en, /<dd>Lu Qin<\/dd>/);
+  assert.match(en, /<dd>National<\/dd>/);
+  const zh = renderStudyBody({
+    study: study({ chapters: [ch] }),
+    locale: 'zh-Hans',
+    localePath: '/zh-hans',
+  });
+  assert.match(zh, /<dd>吕钦<\/dd>/);
+  assert.match(zh, /<dd>全国赛<\/dd>/);
+  assert.match(zh, /<dd>2026-11-25<\/dd>/);
+});
+
+test('a gamebook or practice first chapter keeps its line out of the hub body', () => {
+  for (const flags of [{ gamebook: true }, { practice: true, practiceGoal: 'win' }]) {
+    const s = study({
+      chapters: [chapter({ root: annotatedXiangqi({ 0: { text: 'Find the win.' } }), ...flags })],
+    });
+    const html = renderStudyBody({ study: s, locale: 'en', localePath: '' });
+    assert.match(html, /Find the win\./);
+    assert.doesNotMatch(html, /Che3/);
+  }
+});
+
+test('the opened chapter prints each variation after the move it replaces', () => {
+  const root = {
+    version: 1,
+    root: {
+      children: [
+        { uci: 'h3e3', children: [{ uci: 'h10g8', children: [] }] },
+        {
+          uci: 'b3e3',
+          annotations: { comments: [{ text: 'Left cannon instead.' }] },
+          children: [
+            { uci: 'h10g8', children: [] },
+            { uci: 'b10c8', annotations: { comments: [{ text: 'Or this.' }] }, children: [] },
+          ],
+        },
+      ],
+    },
+  };
+  const html = renderStudyBody({
+    study: study({ chapters: [chapter({ root })] }),
+    locale: 'en',
+    localePath: '',
+  });
+  // The client's order: the move, its comment, alternatives to the next move in
+  // parentheses, then the next move.
+  assert.match(
+    html,
+    /<li>Che3<p>Cbe3 Left cannon instead\. \(Hc8 Or this\.\) Hg8<\/p><\/li><li>Hg8<\/li>/,
+  );
+});
+
+test('a huge opened chapter is bounded', () => {
+  const big = 'y'.repeat(2_000);
+  const cycle = ['h3e3', 'h10g8', 'e3h3', 'g8h10'];
+  let node: Record<string, unknown> = { children: [] };
+  for (let i = 1000; i >= 1; i -= 1) {
+    const alt = { uci: i % 4 === 1 ? 'b3e3' : cycle[(i - 1) % 4], children: [] };
+    node = {
+      uci: cycle[(i - 1) % 4],
+      annotations: { comments: [{ text: `${i} ${big}` }] },
+      children: [node, alt],
+    };
+  }
+  const s = study({ chapters: [chapter({ root: { version: 1, root: { children: [node] } } })] });
+  const started = performance.now();
+  const html = renderStudyBody({ study: s, locale: 'en', localePath: '' });
+  assert.ok(performance.now() - started < 2_000, 'a huge chapter renders quickly');
+  assert.ok(html.length < 60_000, `body is ${html.length} bytes`);
+  // At most 600 moves are labelled, and comments are whole or absent, never cut.
+  assert.equal(html.split('<li>').length - 1, 1 + 600);
+  assert.doesNotMatch(html, /y…/);
+});
+
+// Hidden information: a jieqi study's opened chapter prints the public move
+// labels only. Swapping two still-covered pieces in the dealt start must not
+// change one byte of the body, in any locale.
+test('a jieqi hub body does not depend on still-hidden identities', () => {
+  const state = game.createInitialJieqiState(
+    'test',
+    game.createJieqiDeal(() => 0.5),
+  );
+  const a = state.board.a1!;
+  const b = state.board.b1!;
+  const other: game.JieqiGameState = { ...state, board: { ...state.board, a1: b, b1: a } };
+  const body = (s: game.JieqiGameState, locale: 'en' | 'zh-Hans' | 'zh-Hant') => {
+    const root = {
+      version: 1,
+      rootFen: game.jieqiStateToDealtFen(s),
+      root: {
+        annotations: { comments: [{ text: 'A dealt game.' }] },
+        children: [
+          { uci: 'h3e3', annotations: { comments: [{ text: 'Cannon central.' }] }, children: [] },
+          { uci: 'b3e3', annotations: { comments: [{ text: 'The other cannon.' }] }, children: [] },
+        ],
+      },
+    };
+    return renderStudyBody({
+      study: study({ chapters: [chapter({ variant: 'jieqi', root })] }),
+      locale,
+      localePath: '',
+    });
+  };
+  for (const locale of ['en', 'zh-Hans', 'zh-Hant'] as const) {
+    const html = body(state, locale);
+    assert.equal(
+      html,
+      body(other, locale),
+      'a planted hidden-identity change must not reach the body',
+    );
+    assert.match(html, /<li>h3-e3/);
+    assert.match(html, /Cannon central\./);
+    assert.match(html, /<p>b3-e3 The other cannon\.<\/p>/);
+    assert.ok(!html.includes(game.jieqiStateToDealtFen(state)));
+  }
 });
 
 // ── Page meta floors (Bing, 2026-10) ─────────────────────────────────────────

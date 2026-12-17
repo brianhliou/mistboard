@@ -36,6 +36,8 @@ export const ARTICLE_LANG_PREFIX: Record<ArticleLang, string> = {
 // contract. A partial dictionary may exist while work is in progress, but it
 // is never a promise that the public article is localized.
 export const TRANSLATED_ARTICLE_SLUGS = [
+  // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
+  'xiangqi-perpetual-check-and-chase',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day.
   'misty-memory',
   // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
@@ -509,6 +511,109 @@ const ZH_HANS: Record<string, string> = {
   'a black soldier was taken': '被吃的是黑卒',
   'Black HP: 60 → 58': '黑方血量：60 → 58',
   'WHAT EACH PLAYER SEES': '双方各自看到的信息',
+  // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
+  // Terms follow the xiangqi rules page chase block: 长将/長將, 长捉/長捉, 闲着/閒著, 有根/无根, 变着/變著; 研究 for a study.
+  'Perpetual check and chase: the xiangqi repetition rules': '长将与长捉：象棋的重复局面规则',
+  'Perpetual check and chase': '长将与长捉',
+  'Xiangqi repetition rules: perpetual check and chase': '象棋重复局面规则：长将与长捉',
+  'In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.':
+    '在象棋里，无休止地将军或捉无根子的一方判负；一将一捉、双方都走闲着、捉有根子或双方互捉则判和。本文用八个可以逐步走一遍的例子讲解 WXF 的重复局面规则，也讲规则没有写清的情形，以及它们与国际象棋的不同：在国际象棋里，这些重复局面都是和棋。',
+  'Xiangqi players, and chess players learning xiangqi, who want to know when a repetition is a draw and when it loses.':
+    '想知道重复局面什么时候判和、什么时候判负的象棋棋手，以及正在学象棋的国际象棋棋手。',
+  'In xiangqi a side may not check or chase forever. If only one side does, it must change its moves or lose.':
+    '象棋里不能无休止地将军或捉子。如果只有一方这样做，这一方必须变着，否则判负。',
+  'Attacking a protected piece is allowed, except a horse or cannon attacking a chariot.':
+    '攻击有根的子是允许的，但马或炮攻击车除外。',
+  'Shuffling with idle moves is a draw, and so is both sides checking or both sides chasing.':
+    '双方来回走闲着判和，双方都长将或双方都长捉也判和。',
+  'In chess, every one of these repetitions is a draw.': '在国际象棋里，这些重复局面一律判和。',
+  "When a position repeats in xiangqi, the rules ask who is forcing it. What decides that is the kind of move each side keeps making. The World Xiangqi Federation's rulebook names them, and the numbers in parentheses below are its rule numbers:":
+    '象棋里出现重复局面时，规则要问的是：谁在逼出这个重复？决定这一点的，是双方各自反复走的是哪一类着法。世界象棋联合会（WXF）的规则给这些着法都起了名字，下面括号里的数字就是它的条款编号：',
+  '**Check** (rule 19.1): a move that attacks the general.':
+    '**将**（第 19.1 条）：攻击对方将帅的着法。',
+  '**Chase** (rule 19.3): a move that threatens to capture any other piece on the next move.':
+    '**捉**（第 19.3 条）：下一步威胁吃掉将帅以外任何一个子的着法。',
+  '**Idle move** (rule 19.7): a move that does neither, and does not threaten mate or offer a piece either.':
+    '**闲着**（第 19.7 条）：既不将也不捉，也不威胁将死、不献子的着法。',
+  '**The rulings** (rules 20.1 to 20.9): which repetitions lose and which are draws. Each example below names the one it uses.':
+    '**裁决**（第 20.1 至 20.9 条）：哪些重复判负，哪些判和。下面每个例子都注明了所用的条款。',
+  '**The procedure** (rule 17.3.G): when a position comes up three times, a player can ask the arbiter to rule. The side at fault is told to change its moves, and if it repeats once more, it loses.':
+    '**程序**（第 17.3.G 条）：同一局面出现三次时，棋手可以请裁判裁决。犯规的一方会被要求变着，如果再重复一次，就判负。',
+  'Each example is a short study. Step through it with the arrows under the board: every move has a note, and the result is the ruling.':
+    '每个例子都是一个简短的研究。用棋盘下方的箭头逐步查看：每步棋都有注释，结果就是裁决。',
+  'The rules and the positions marked "Diagram" are from the World Xiangqi Federation\'s [World Xiangqi Rules](https://www.wxf-xiangqi.org/images/wxf-rules/2018_World_XiangQi_Rules_English2018.pdf), the 2018 English edition. It calls the general and the soldier the King and the Pawn.':
+    '规则和标有「图」的局面出自世界象棋联合会的[《世界象棋规则》](https://www.wxf-xiangqi.org/images/wxf-rules/2018_World_XiangQi_Rules_English2018.pdf)（2018 年英文版）。该版本把将帅和兵卒称为 King 和 Pawn。',
+  'Perpetual check loses': '长将判负',
+  'Chasing an unprotected piece loses': '捉无根子判负',
+  'Checking and chasing in turn is a draw': '一将一捉判和',
+  'Idle moves are a draw': '走闲着判和',
+  'Chasing a protected piece is a draw': '捉有根子判和',
+  'Both sides chasing is a draw': '双方互捉判和',
+  'Generals and soldiers may chase': '将帅和兵卒可以长捉',
+  'A case the rulebook leaves open': '规则没有说清的情况',
+  'How often it happens here': '本站出现的频率',
+  'Compared with chess': '与国际象棋的比较',
+  'Perpetual check': '长将',
+  'Chasing an unprotected piece': '捉无根子',
+  'Check and chase in turn': '一将一捉',
+  'Idle moves': '闲着',
+  'Chasing a protected piece': '捉有根子',
+  'A horse chasing a chariot': '马捉车',
+  'Both sides chasing': '双方互捉',
+  'A check answered with an attack': '应将同时捉子',
+  'In the example above, Red\'s chariot checks the general on every move but can never mate it. That is perpetual check, so Red has to play something else or lose (rule 20.1). The rule holds "under all circumstances", whatever the other side is doing. Only when both sides give perpetual check is it a draw.':
+    '上例中，红车每步都将军，却始终将不死。这就是长将，所以红方必须变着，否则判负（第 20.1 条）。这条规则「在任何情况下」都适用，不管对方在做什么。只有双方都长将时才判和。',
+  "In the example above, Red's chariot attacks the same cannon on every move, and no black piece could take back if Red captured. That is perpetual chase, so Red has to play something else or lose (rule 20.3). Black is only running away, which is allowed. Two pieces taking turns to chase one piece counts the same (rule 20.5).":
+    '上例中，红车每步都攻击同一个炮，而红方一旦吃掉它，黑方没有任何子能吃回来。这就是长捉，所以红方必须变着，否则判负（第 20.3 条）。黑方只是在逃，这是允许的。两个子轮流捉同一个子，也同样算长捉（第 20.5 条）。',
+  "In the example above, Red chases on one move and checks on the next. That is neither perpetual check nor perpetual chase, so if neither side changes, the game is a draw (rule 20.2). The Chinese Xiangqi Association's 2011 rules disagree and forbid this mix (their rule 24.13).":
+    '上例中，红方一步捉、一步将。这既不是长将也不是长捉，所以如果双方都不变着，就判和（第 20.2 条）。中国象棋协会 2011 年的规则与此不同，禁止这种一将一捉（该规则第 24.13 条）。',
+  'In the example above, neither side can make progress, so both shuffle an advisor. No move checks or threatens anything, so the repetition is a draw (rule 17.3.G). The rulebook has no diagram for it, so this position is our own.':
+    '上例中，双方都无法取得进展，于是都来回走士。没有一步棋将军或威胁任何子，所以这个重复判和（第 17.3.G 条）。规则书没有为此配图，这个局面是我们自己摆的。',
+  "In the example above, Red's chariot keeps attacking a cannon, but Black's other chariot protects it. If Red takes, Black takes back and wins a chariot for a cannon. Attacking a protected piece forever is allowed, so the game is a draw if neither side changes (rule 20.6). There are two exceptions, and in both the chasing side loses (rule 20.6):":
+    '上例中，红车不停地攻击一个炮，但黑方另一个车保护着它。红方如果吃炮，黑方吃回来，等于用一个炮换了一个车。无休止地攻击有根的子是允许的，所以如果双方都不变着，就判和（第 20.6 条）。但有两个例外，这两种情况下捉子的一方都判负（第 20.6 条）：',
+  'The protector is pinned: it cannot take back, because moving it would expose its own general.':
+    '保护的子被牵住了：它不能吃回，因为它一离开，己方将帅就会暴露在攻击之下。',
+  'A horse or a cannon chases a chariot. A chariot is worth more than either, so it may not be chased forever even when it is protected.':
+    '马或炮捉车。车比马、炮都值钱，所以即使车有根，也不能无休止地捉它。',
+  "The example above, from a game on Mistboard, is the second exception. Black has only a horse left, and it attacks Red's chariot on every move. Under the WXF rules Black has to play something else or lose. The game was played before Mistboard applied the chase rule, and it was scored a draw.":
+    '上例来自 Mistboard 上的一盘对局，属于第二种例外。黑方只剩一个马，它每步都攻击红车。按 WXF 规则，黑方必须变着，否则判负。这盘棋下于 Mistboard 实行长捉规则之前，当时判为和棋。',
+  'In the example above, a chariot and a horse, neither one protected, attack each other on every move as they circle. Both sides are chasing, so neither is more at fault, and the game is a draw if neither changes (Chapter 5, section 17). One piece chasing two different pieces in turn is also a draw (rule 20.4).':
+    '上例中，一个车和一个马都没有根，二者绕来绕去，每步都互相攻击。双方都在捉，谁也不比谁更理亏，所以如果双方都不变着，就判和（第五章第 17 节）。一个子轮流捉两个不同的子，也判和（第 20.4 条）。',
+  'The chase rule does not apply to every piece:': '长捉规则并不适用于所有棋子：',
+  'A general or a soldier may attack the same piece forever. That is a draw, and so is a chariot, horse or cannon chasing together with a general or soldier (rule 20.9).':
+    '将帅或兵卒可以无休止地攻击同一个子，这算和棋；车、马、炮与将帅或兵卒一起捉子，也算和棋（第 20.9 条）。',
+  'A soldier that has not yet crossed the river may be attacked forever. Attacking it does not count as a chase (rule 20.3).':
+    '还没过河的兵卒可以被无休止地攻击，攻击它不算捉（第 20.3 条）。',
+  "The example above is from a game on Mistboard. Red's cannon gives check. Black blocks with the chariot, and from its new point the chariot also attacks the cannon, which nothing protects. The cannon steps back, the chariot follows and attacks it again, and the cycle repeats. Everything turns on one question: when a move answers a check, can it also be a chase?":
+    '上例来自 Mistboard 上的一盘对局。红炮将军，黑方用车垫将，车到了新位置，同时也攻击这个无根的炮。炮后退，车跟上再次攻击它，如此循环。关键只在一个问题：应将的一步棋，能不能同时算捉？',
+  '**If it can,** Black attacked the cannon on every move. That is perpetual chase, and Black loses. Fairy-Stockfish, an open-source engine that applies the chase rules, scores the game this way.':
+    '**如果能，**黑方就是每步都在攻击这个炮。这是长捉，黑方判负。实行长捉规则的开源引擎 Fairy-Stockfish 就这样判这盘棋。',
+  '**If it cannot,** Black chased on every other move, and Red checked on every other move. Neither side is at fault, so the game is a draw. Pikafish, another open-source engine, scores it this way.':
+    '**如果不能，**黑方就是隔一步捉一次，红方也是隔一步将一次。双方都不算犯规，所以判和。另一个开源引擎皮卡鱼就这样判。',
+  'The WXF rules do not say, so at a tournament the arbiter would decide. On Mistboard it is a draw. A player in check has to answer it, so we never count an answer to a check as a chase.':
+    'WXF 规则没有明说，所以在比赛中要由裁判决定。在 Mistboard 上这算和棋。被将军的一方必须应将，所以我们从不把应将的着法算作捉。',
+  'As of December 2026, people had finished 4,872 games of standard xiangqi on Mistboard, 275 of them against each other and the rest against a bot. Only 47 ended in a draw by repetition. Perpetual check decided 24 more, each a loss for the side that kept checking. None of the draws hid a perpetual check by one side, and no rated game has ever ended by repetition.':
+    '截至 2026 年 12 月，玩家在 Mistboard 上下完了 4872 盘普通象棋，其中 275 盘是人与人对弈，其余是与机器人对弈。只有 47 盘以重复局面判和。另有 24 盘由长将决定胜负，每一盘都是一直将军的一方判负。这些和棋里没有一盘藏着单方面的长将，计分对局也从未以重复局面结束。',
+  "A chase rule would have turned 5 of the 47 draws into losses, fewer than perpetual check already decides. In 4 of them, a person playing a bot was losing, 2.6 to 5.5 pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse, like the game in the protected-piece section. In the other, the bot chased a person's unprotected cannon with its chariot.":
+    '如果实行长捉规则，这 47 盘和棋里会有 5 盘改判为负，比长将已经决定的盘数还少。其中 4 盘是人与机器人对弈、人一方处于劣势，按皮卡鱼的评估落后 2.6 到 5.5 个兵，靠用马捉车或捉炮逃脱，就像上文「捉有根子判和」一节中的那盘对局。另一盘是机器人用车捉人一方无根的炮。',
+  Chess: '国际象棋',
+  'Xiangqi (WXF)': '象棋（WXF）',
+  'The checking side loses': '将军的一方判负',
+  'Attacking one piece forever': '无休止地攻击同一个子',
+  'The chasing side loses, unless the piece is protected': '捉子的一方判负，除非被捉的子有根',
+  'Both sides shuffling': '双方来回走闲着',
+  'Both sides checking, or both chasing': '双方都长将，或双方都长捉',
+  'How it is ruled': '如何判定',
+  "Three times on a player's claim, or five times automatically":
+    '出现三次时由棋手提出，或出现五次时自动判和',
+  "Three times on a player's claim, then the side at fault gets one warning":
+    '出现三次时由棋手提出，然后犯规的一方得到一次警告',
+  'In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](https://handbook.fide.com/chapter/E012023), 9.2 and 9.6). Perpetual check is a standard way for a losing player to save the game. In xiangqi that player has to find something else to do, or lose. A chess player new to xiangqi needs one habit: before repeating, ask whether every one of your moves is a check or an attack on the same piece.':
+    '在国际象棋里，重复局面不管是谁逼出来的都判和（[国际棋联《国际象棋规则》](https://handbook.fide.com/chapter/E012023)第 9.2 和 9.6 条）。长将是落后一方保住和棋的常用手段。在象棋里，这一方必须另想办法，否则判负。刚学象棋的国际象棋棋手只需要养成一个习惯：重复之前，先问问自己，是不是每一步都在将军，或者都在攻击同一个子。',
+  'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, and before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.':
+    'Mistboard 采用 WXF 规则。线上没有裁判，所以同一局面第三次出现时对局就结束；在你走出会因长将或长捉判负的一步之前，会有提示警告你。规则没有说清的那种情况算和棋。',
+  'Play xiangqi against a bot': '和机器人下象棋',
+  'Xiangqi rules': '象棋规则',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day. Misty is 它; memory is 内存 / 記憶體, bytes 字节 / 位元組, hash set 哈希集合 / 雜湊集合.
   'How Fan Wang cut our fog bot from 7 GB to under 1 GB':
     'Fan Wang 如何把我们的迷雾机器人从 7 GB 降到 1 GB 以下',
@@ -517,9 +622,6 @@ const ZH_HANS: Record<string, string> = {
     '把迷雾国际象棋机器人的内存降到 1 GB 以下',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。文中讲解每项修复的原理，以及 Misty 在 Shako 上从休眠中醒来有多快。',
-  MEMORY: '内存',
-  '7 GB TO UNDER 1 GB': '降到原来的七分之一以下',
-  'A card reading Memory, 7 GB to under 1 GB': '卡片上写着：内存，降到原来的七分之一以下',
   'Engine developers and players curious how the fog bot is built':
     '引擎开发者，以及想了解迷雾机器人如何构建的棋手',
   'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
@@ -845,12 +947,8 @@ const ZH_HANS: Record<string, string> = {
   'Xiangqi: 8 2304': '象棋：八级 2304',
   'Xiangqi: Pikafish 2334': '象棋：皮卡鱼 2334',
   'Fairy-Stockfish levels': 'Fairy-Stockfish 各级',
-  ONLINE: '在线',
-  'ANALYZE, PLAY, LEARN': '分析、对弈、学习',
   'Xiangqi players looking for somewhere to play online and analyze their games.':
     '想找地方在线下棋、分析自己对局的象棋棋手。',
-  'A Xiangqi Online card reading analyze, play, learn':
-    '一张写着“象棋在线：分析、对弈、学习”的卡片',
   'Measured ratings of the xiangqi bots, from Fairy-Stockfish Level 1 at 1637 to Pikafish at 2334, on a scale where random legal moves score 1500':
     '象棋机器人的实测等级分，从 1637 分的 Fairy-Stockfish 一级到 2334 分的皮卡鱼，基准是随机合法着法为 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
@@ -859,6 +957,15 @@ const ZH_HANS: Record<string, string> = {
     '斗兽棋是和棋吗？在 121 局对局里，人类和我们所知最强的斗兽棋机器人下成了 19 局和棋，大多是重复局面。本文介绍四种可以采用的规则，各自会怎样改变对局，并请你投票决定 Mistboard 该用哪一种。',
   'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.':
     'KataGo 是我们所知最强的斗兽棋机器人，在 Mistboard 上对人类 101 胜 19 和 1 负。输的那局是超时。',
+  'Corrected December 16': '12 月 16 日更正',
+  'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.':
+    '下文中对 Misty 的和棋，有许多源于我们运行 KataGo 方式上的一个漏洞：它看不出重复局面即将出现。修复之后，在重新进行的对局中，完成的 73 局里它赢了 69 局。我们正在重写这篇文章。',
+  'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.':
+    'KataGo 下这组对局时看不出重复局面即将出现，因此一些本该赢的棋成了和棋。修复之后，在对同一个 Misty 重新进行的对局中，完成的 73 局里它赢了 69 局，没有输，和了 4 局。',
+  'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.':
+    '新增更正：对 Misty 的和棋有许多源于我们运行 KataGo 方式上的一个漏洞。',
+  'Added a correction: KataGo played this match unable to see a repetition coming.':
+    '新增更正：KataGo 下这组对局时看不出重复局面即将出现。',
   'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.':
     '在斗兽棋里，重复局面很容易，等着就行，捉子也行。第三次出现就判和。',
   'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.':
@@ -1648,9 +1755,6 @@ const ZH_HANS: Record<string, string> = {
   'Play General Blunder': '与 General Blunder 对弈',
   'Can you lose?': '你能输掉吗？',
   // unstyled-first-paint: machine-drafted 2026-10-17, not native-reviewed.
-  ENGINEERING: '工程',
-  UNSTYLED: '无样式',
-  'TWO FLASHES, TWO CAUSES': '两次闪烁，两个原因',
   'Two pages that loaded as plain text': '两个以纯文本加载的页面',
   'Pages loading as plain text': '以纯文本加载的页面',
   'Fixing a flash of unstyled content on prerendered pages': '修复预渲染页面上的无样式内容闪烁',
@@ -2203,9 +2307,6 @@ const ZH_HANS: Record<string, string> = {
     '本站的[对局复盘](/blog/skill-vs-luck)把每一次翻子拆成决定和运气，让你看清自己的对局里哪部分是哪一种。规则页上的[二十盘引擎对局](/study/uKxJ60mN)是电脑自我对弈，引擎源码在 [GitHub 上](https://github.com/brianhliou/misty-flip-jungle)。',
   'Play MistyJungleFlip': '与 MistyJungleFlip 对弈',
   'Flip Jungle rules': '翻翻兽棋规则',
-  'FLIP JUNGLE': '翻翻兽棋',
-  'SKILL CEILING': '棋力上限',
-  '512× THE SEARCH, 23% LOST': '512 倍搜索，仍输 23%',
   'Flip Jungle skill vs luck: 512× the search still loses 23%':
     '翻翻兽棋的棋力与运气：搜索量为 512 倍，仍输 23% 的对局',
   "Flip Jungle's skill ceiling": '翻翻兽棋的棋力上限',
@@ -3523,14 +3624,9 @@ const ZH_HANS: Record<string, string> = {
     '孟繁睿拿下这个冠军，靠的不是一整周都领先。五轮里有两轮他输掉了首盘。他做到的是，每一盘必须赢的棋都赢了：两轮的第二盘，以及那一盘超快棋。',
   'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
     '棋下得越快，他的成绩越好。七盘快棋和超快棋，他四胜三和，一盘未输。',
-  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
-    '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。',
-  'NATIONAL TITLE': '全国冠军',
-  'MENG FANRUI, 18': '孟繁睿，18 岁',
-  'CHANGCHUN 2026': '2026 长春',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).':
+    '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。卡片照片（孟繁睿）：[国家体育总局](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html)。',
   'Where the games come from': '棋谱来源',
-  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
-    '卡片写着“全国冠军，孟繁睿，18 岁，2026 长春”',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省运动会上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七届运动会赛后，身穿红白色浙江队队服、戴眼镜的尹昇在赞助商背景板前微笑。',
@@ -5784,7 +5880,6 @@ const ZH_HANS: Record<string, string> = {
     '看不到。它只收到自己这一方有权知道的信息，绝不会获得隐藏的暗子布局。',
   'Here, against the engine or a friend. Casual games need no account and nothing to install. You can replay finished games freely; sign in to request full-game engine analysis.':
     '就在这里，和引擎或朋友下棋。休闲对局无需账号，也不用安装软件。下完可以自由回放；登录后即可请求整盘引擎分析。',
-  'HIDDEN PIECES, OPEN BOARD': '身份隐藏，棋盘公开',
   // Jieqi platform page. Machine-drafted 2026-09-03 and not native-reviewed,
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
@@ -7376,14 +7471,11 @@ const ZH_HANS: Record<string, string> = {
   XIANGQI: '象棋',
   JIEQI: '揭棋',
   'JUNGLE CHESS': '斗兽棋',
-  CHAMPIONS: '冠军',
   'WORLD TITLE': '世界冠军',
   PIKAFISH: '皮卡鱼',
   'PLAY IT IN YOUR BROWSER': '在浏览器里直接对弈',
   'THE NEW TOP BOT': '新的最强电脑',
   'A STRONGER BOT': '更强的电脑',
-  'EVERY NATIONAL TITLE': '每一届全国个人赛',
-  'SINCE 1956': '1956 年至今',
   'THE EASIER OF THE TWO': '两者中较容易的那个',
   'SINCE 1990': '1990 年至今',
   '6% of blunders become puzzles': '6% 的漏着成为题目',
@@ -7391,6 +7483,11 @@ const ZH_HANS: Record<string, string> = {
   '10 of the last 13 champions': '近 13 位冠军中有 10 位',
   'CHINESE XIANGQI ASSOCIATION RULINGS': '中国象棋协会处罚决定',
   'VERIFIED TITLES': '已核实的头衔',
+  // Picture card labels, 2026-12-16.
+  'AB-JChess vs jqe': 'AB-JChess 对 jqe',
+  'Flip Jungle, 512× search': '翻翻兽棋 · 512 倍搜索',
+  'games lost': '输掉的对局',
+  'Fog bot memory': '迷雾机器人内存',
   ...MOVED_POSTS_ZH_HANS,
   // xiangqi-mahjong-32: machine-drafted 2026-10-16 from the signed-off English. Terms follow the live table (live.xmj.*): 台, 面子, 将眼, 庄家, 胡, 自摸, 吃, 碰, 流局.
   'Xiangqi Mahjong Rules (32 tiles)': '象棋麻将规则（32 张）',
@@ -7645,8 +7742,6 @@ const ZH_HANS: Record<string, string> = {
     '新增：一个更快杀法的例子、三个判错的审校结果，以及合作杀判定的漏洞。',
   'Retold in order, with the match results in one table; the 7x row now reads as within noise rather than a loss.':
     '按时间顺序重写，对局结果合并为一张表；7x 那一行现在解读为在误差范围内，而不是落败。',
-  'The den-race section moved to its own article; this page now links to it.':
-    '冲兽穴竞速一节已移到单独的文章，本页现在链接到那里。',
   'A game counts once both sides have moved and it ends, against a person or a bot.':
     '双方都走过棋且对局结束，才算一盘，对手是人或机器人都算。',
   'Engine matches and our test accounts are left out; counting started on June 1.':
@@ -8034,7 +8129,6 @@ const ZH_HANS: Record<string, string> = {
     '复盘中的评分是引擎自己的数值，每个神经网络的尺度不同。旧网络的尺度很陡：+1.1 就已表示 75% 的胜率。新网络的尺度与 jqe 接近，75% 对应 +4.1。所以同一局面现在会显示更大的数值，我们用这场比赛中的 9,776 个局面拟合了新网络的胜率。旧复盘保留旧数值，因此比较新旧复盘时，要看胜率，不要直接比较评分。',
   "AB-JChess is open source under the GPL-3.0 licence at [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess). The network is downloaded from the authors' own release each time we build the site, never re-hosted. Thank you, Huorongrong and Laoxu (Kouza). Laoxu trains AB-JChess's networks and, for this release, tested four ways of searching a reveal and kept the best; he and Huorongrong worked out together the small, fast network it plays with. And thank you, Devin O'Keefe, for the code the new release stands on.":
     "AB-JChess 以 GPL-3.0 许可证开源，地址是 [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess)。每次构建网站时，神经网络都从作者自己的发布版本下载，我们不另行托管。感谢 Huorongrong 和 Laoxu（Kouza）。Laoxu 负责训练 AB-JChess 的神经网络，这次测试了四种翻子搜索方法，保留了最好的一种；他与 Huorongrong 共同设计了这个小而快的网络。也感谢 Devin O'Keefe，新版本基于他提供的代码开发。",
-  'TOP BOT AGAIN': '重回最强电脑',
   // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷雾变体的未来',
   'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.':
@@ -8612,6 +8706,105 @@ const ZH_HANT: Record<string, string> = {
   'a black soldier was taken': '被吃的是黑卒',
   'Black HP: 60 → 58': '黑方血量：60 → 58',
   'WHAT EACH PLAYER SEES': '雙方各自看到的資訊',
+  // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
+  // Terms follow the xiangqi rules page chase block: 长将/長將, 长捉/長捉, 闲着/閒著, 有根/无根, 变着/變著; 研究 for a study.
+  'Perpetual check and chase: the xiangqi repetition rules': '長將與長捉：象棋的重複局面規則',
+  'Perpetual check and chase': '長將與長捉',
+  'Xiangqi repetition rules: perpetual check and chase': '象棋重複局面規則：長將與長捉',
+  'In xiangqi (Chinese chess), the side that checks or chases forever loses. The WXF repetition rules in eight examples you can play through, and how they differ from chess.':
+    '在象棋裡，無休止地將軍或捉無根子的一方判負；一將一捉、雙方都走閒著、捉有根子或雙方互捉則判和。本文用八個可以逐步走一遍的例子講解 WXF 的重複局面規則，也講規則沒有寫清的情形，以及它們與西洋棋的不同：在西洋棋裡，這些重複局面都是和棋。',
+  'Xiangqi players, and chess players learning xiangqi, who want to know when a repetition is a draw and when it loses.':
+    '想知道重複局面什麼時候判和、什麼時候判負的象棋棋手，以及正在學象棋的西洋棋棋手。',
+  'In xiangqi a side may not check or chase forever. If only one side does, it must change its moves or lose.':
+    '象棋裡不能無休止地將軍或捉子。如果只有一方這樣做，這一方必須變著，否則判負。',
+  'Attacking a protected piece is allowed, except a horse or cannon attacking a chariot.':
+    '攻擊有根的子是允許的，但馬或炮攻擊車除外。',
+  'Shuffling with idle moves is a draw, and so is both sides checking or both sides chasing.':
+    '雙方來回走閒著判和，雙方都長將或雙方都長捉也判和。',
+  'In chess, every one of these repetitions is a draw.': '在西洋棋裡，這些重複局面一律判和。',
+  "When a position repeats in xiangqi, the rules ask who is forcing it. What decides that is the kind of move each side keeps making. The World Xiangqi Federation's rulebook names them, and the numbers in parentheses below are its rule numbers:":
+    '象棋裡出現重複局面時，規則要問的是：誰在逼出這個重複？決定這一點的，是雙方各自反覆走的是哪一類著法。世界象棋聯合會（WXF）的規則給這些著法都起了名字，下面括號裡的數字就是它的條款編號：',
+  '**Check** (rule 19.1): a move that attacks the general.':
+    '**將**（第 19.1 條）：攻擊對方將帥的著法。',
+  '**Chase** (rule 19.3): a move that threatens to capture any other piece on the next move.':
+    '**捉**（第 19.3 條）：下一步威脅吃掉將帥以外任何一個子的著法。',
+  '**Idle move** (rule 19.7): a move that does neither, and does not threaten mate or offer a piece either.':
+    '**閒著**（第 19.7 條）：既不將也不捉，也不威脅將死、不獻子的著法。',
+  '**The rulings** (rules 20.1 to 20.9): which repetitions lose and which are draws. Each example below names the one it uses.':
+    '**裁決**（第 20.1 至 20.9 條）：哪些重複判負，哪些判和。下面每個例子都註明了所用的條款。',
+  '**The procedure** (rule 17.3.G): when a position comes up three times, a player can ask the arbiter to rule. The side at fault is told to change its moves, and if it repeats once more, it loses.':
+    '**程序**（第 17.3.G 條）：同一局面出現三次時，棋手可以請裁判裁決。犯規的一方會被要求變著，如果再重複一次，就判負。',
+  'Each example is a short study. Step through it with the arrows under the board: every move has a note, and the result is the ruling.':
+    '每個例子都是一個簡短的研究。用棋盤下方的箭頭逐步查看：每步棋都有註釋，結果就是裁決。',
+  'The rules and the positions marked "Diagram" are from the World Xiangqi Federation\'s [World Xiangqi Rules](https://www.wxf-xiangqi.org/images/wxf-rules/2018_World_XiangQi_Rules_English2018.pdf), the 2018 English edition. It calls the general and the soldier the King and the Pawn.':
+    '規則和標有「圖」的局面出自世界象棋聯合會的[《世界象棋規則》](https://www.wxf-xiangqi.org/images/wxf-rules/2018_World_XiangQi_Rules_English2018.pdf)（2018 年英文版）。該版本把將帥和兵卒稱為 King 和 Pawn。',
+  'Perpetual check loses': '長將判負',
+  'Chasing an unprotected piece loses': '捉無根子判負',
+  'Checking and chasing in turn is a draw': '一將一捉判和',
+  'Idle moves are a draw': '走閒著判和',
+  'Both sides chasing is a draw': '雙方互捉判和',
+  'Generals and soldiers may chase': '將帥和兵卒可以長捉',
+  'A case the rulebook leaves open': '規則沒有說清的情況',
+  'How often it happens here': '本站出現的頻率',
+  'Compared with chess': '與西洋棋的比較',
+  'Perpetual check': '長將',
+  'Chasing an unprotected piece': '捉無根子',
+  'Check and chase in turn': '一將一捉',
+  'Idle moves': '閒著',
+  'A horse chasing a chariot': '馬捉車',
+  'Both sides chasing': '雙方互捉',
+  'A check answered with an attack': '應將同時捉子',
+  'In the example above, Red\'s chariot checks the general on every move but can never mate it. That is perpetual check, so Red has to play something else or lose (rule 20.1). The rule holds "under all circumstances", whatever the other side is doing. Only when both sides give perpetual check is it a draw.':
+    '上例中，紅車每步都將軍，卻始終將不死。這就是長將，所以紅方必須變著，否則判負（第 20.1 條）。這條規則「在任何情況下」都適用，不管對方在做什麼。只有雙方都長將時才判和。',
+  "In the example above, Red's chariot attacks the same cannon on every move, and no black piece could take back if Red captured. That is perpetual chase, so Red has to play something else or lose (rule 20.3). Black is only running away, which is allowed. Two pieces taking turns to chase one piece counts the same (rule 20.5).":
+    '上例中，紅車每步都攻擊同一個炮，而紅方一旦吃掉它，黑方沒有任何子能吃回來。這就是長捉，所以紅方必須變著，否則判負（第 20.3 條）。黑方只是在逃，這是允許的。兩個子輪流捉同一個子，也同樣算長捉（第 20.5 條）。',
+  "In the example above, Red chases on one move and checks on the next. That is neither perpetual check nor perpetual chase, so if neither side changes, the game is a draw (rule 20.2). The Chinese Xiangqi Association's 2011 rules disagree and forbid this mix (their rule 24.13).":
+    '上例中，紅方一步捉、一步將。這既不是長將也不是長捉，所以如果雙方都不變著，就判和（第 20.2 條）。中國象棋協會 2011 年的規則與此不同，禁止這種一將一捉（該規則第 24.13 條）。',
+  'In the example above, neither side can make progress, so both shuffle an advisor. No move checks or threatens anything, so the repetition is a draw (rule 17.3.G). The rulebook has no diagram for it, so this position is our own.':
+    '上例中，雙方都無法取得進展，於是都來回走士。沒有一步棋將軍或威脅任何子，所以這個重複判和（第 17.3.G 條）。規則書沒有為此配圖，這個局面是我們自己擺的。',
+  "In the example above, Red's chariot keeps attacking a cannon, but Black's other chariot protects it. If Red takes, Black takes back and wins a chariot for a cannon. Attacking a protected piece forever is allowed, so the game is a draw if neither side changes (rule 20.6). There are two exceptions, and in both the chasing side loses (rule 20.6):":
+    '上例中，紅車不停地攻擊一個炮，但黑方另一個車保護著它。紅方如果吃炮，黑方吃回來，等於用一個炮換了一個車。無休止地攻擊有根的子是允許的，所以如果雙方都不變著，就判和（第 20.6 條）。但有兩個例外，這兩種情況下捉子的一方都判負（第 20.6 條）：',
+  'The protector is pinned: it cannot take back, because moving it would expose its own general.':
+    '保護的子被牽住了：它不能吃回，因為它一離開，己方將帥就會暴露在攻擊之下。',
+  'A horse or a cannon chases a chariot. A chariot is worth more than either, so it may not be chased forever even when it is protected.':
+    '馬或炮捉車。車比馬、炮都值錢，所以即使車有根，也不能無休止地捉它。',
+  "The example above, from a game on Mistboard, is the second exception. Black has only a horse left, and it attacks Red's chariot on every move. Under the WXF rules Black has to play something else or lose. The game was played before Mistboard applied the chase rule, and it was scored a draw.":
+    '上例來自 Mistboard 上的一盤對局，屬於第二種例外。黑方只剩一個馬，它每步都攻擊紅車。按 WXF 規則，黑方必須變著，否則判負。這盤棋下於 Mistboard 實行長捉規則之前，當時判為和棋。',
+  'In the example above, a chariot and a horse, neither one protected, attack each other on every move as they circle. Both sides are chasing, so neither is more at fault, and the game is a draw if neither changes (Chapter 5, section 17). One piece chasing two different pieces in turn is also a draw (rule 20.4).':
+    '上例中，一個車和一個馬都沒有根，二者繞來繞去，每步都互相攻擊。雙方都在捉，誰也不比誰更理虧，所以如果雙方都不變著，就判和（第五章第 17 節）。一個子輪流捉兩個不同的子，也判和（第 20.4 條）。',
+  'The chase rule does not apply to every piece:': '長捉規則並不適用於所有棋子：',
+  'A general or a soldier may attack the same piece forever. That is a draw, and so is a chariot, horse or cannon chasing together with a general or soldier (rule 20.9).':
+    '將帥或兵卒可以無休止地攻擊同一個子，這算和棋；車、馬、炮與將帥或兵卒一起捉子，也算和棋（第 20.9 條）。',
+  'A soldier that has not yet crossed the river may be attacked forever. Attacking it does not count as a chase (rule 20.3).':
+    '還沒過河的兵卒可以被無休止地攻擊，攻擊它不算捉（第 20.3 條）。',
+  "The example above is from a game on Mistboard. Red's cannon gives check. Black blocks with the chariot, and from its new point the chariot also attacks the cannon, which nothing protects. The cannon steps back, the chariot follows and attacks it again, and the cycle repeats. Everything turns on one question: when a move answers a check, can it also be a chase?":
+    '上例來自 Mistboard 上的一盤對局。紅炮將軍，黑方用車墊將，車到了新位置，同時也攻擊這個無根的炮。炮後退，車跟上再次攻擊它，如此循環。關鍵只在一個問題：應將的一步棋，能不能同時算捉？',
+  '**If it can,** Black attacked the cannon on every move. That is perpetual chase, and Black loses. Fairy-Stockfish, an open-source engine that applies the chase rules, scores the game this way.':
+    '**如果能，**黑方就是每步都在攻擊這個炮。這是長捉，黑方判負。實行長捉規則的開源引擎 Fairy-Stockfish 就這樣判這盤棋。',
+  '**If it cannot,** Black chased on every other move, and Red checked on every other move. Neither side is at fault, so the game is a draw. Pikafish, another open-source engine, scores it this way.':
+    '**如果不能，**黑方就是隔一步捉一次，紅方也是隔一步將一次。雙方都不算犯規，所以判和。另一個開源引擎皮卡魚就這樣判。',
+  'The WXF rules do not say, so at a tournament the arbiter would decide. On Mistboard it is a draw. A player in check has to answer it, so we never count an answer to a check as a chase.':
+    'WXF 規則沒有明說，所以在比賽中要由裁判決定。在 Mistboard 上這算和棋。被將軍的一方必須應將，所以我們從不把應將的著法算作捉。',
+  'As of December 2026, people had finished 4,872 games of standard xiangqi on Mistboard, 275 of them against each other and the rest against a bot. Only 47 ended in a draw by repetition. Perpetual check decided 24 more, each a loss for the side that kept checking. None of the draws hid a perpetual check by one side, and no rated game has ever ended by repetition.':
+    '截至 2026 年 12 月，玩家在 Mistboard 上下完了 4872 盤普通象棋，其中 275 盤是人與人對弈，其餘是與機器人對弈。只有 47 盤以重複局面判和。另有 24 盤由長將決定勝負，每一盤都是一直將軍的一方判負。這些和棋裡沒有一盤藏著單方面的長將，計分對局也從未以重複局面結束。',
+  "A chase rule would have turned 5 of the 47 draws into losses, fewer than perpetual check already decides. In 4 of them, a person playing a bot was losing, 2.6 to 5.5 pawns behind by Pikafish's count, and escaped by chasing a chariot or cannon with a horse, like the game in the protected-piece section. In the other, the bot chased a person's unprotected cannon with its chariot.":
+    '如果實行長捉規則，這 47 盤和棋裡會有 5 盤改判為負，比長將已經決定的盤數還少。其中 4 盤是人與機器人對弈、人一方處於劣勢，按皮卡魚的評估落後 2.6 到 5.5 個兵，靠用馬捉車或捉炮逃脫，就像上文「捉有根子判和」一節中的那盤對局。另一盤是機器人用車捉人一方無根的炮。',
+  Chess: '西洋棋',
+  'The checking side loses': '將軍的一方判負',
+  'Attacking one piece forever': '無休止地攻擊同一個子',
+  'The chasing side loses, unless the piece is protected': '捉子的一方判負，除非被捉的子有根',
+  'Both sides shuffling': '雙方來回走閒著',
+  'Both sides checking, or both chasing': '雙方都長將，或雙方都長捉',
+  "Three times on a player's claim, or five times automatically":
+    '出現三次時由棋手提出，或出現五次時自動判和',
+  "Three times on a player's claim, then the side at fault gets one warning":
+    '出現三次時由棋手提出，然後犯規的一方得到一次警告',
+  'In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](https://handbook.fide.com/chapter/E012023), 9.2 and 9.6). Perpetual check is a standard way for a losing player to save the game. In xiangqi that player has to find something else to do, or lose. A chess player new to xiangqi needs one habit: before repeating, ask whether every one of your moves is a check or an attack on the same piece.':
+    '在西洋棋裡，重複局面不管是誰逼出來的都判和（[國際棋聯《西洋棋規則》](https://handbook.fide.com/chapter/E012023)第 9.2 和 9.6 條）。長將是落後一方保住和棋的常用手段。在象棋裡，這一方必須另想辦法，否則判負。剛學象棋的西洋棋棋手只需要養成一個習慣：重複之前，先問問自己，是不是每一步都在將軍，或者都在攻擊同一個子。',
+  'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, and before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.':
+    'Mistboard 採用 WXF 規則。線上沒有裁判，所以同一局面第三次出現時對局就結束；在你走出會因長將或長捉判負的一步之前，會有提示警告你。規則沒有說清的那種情況算和棋。',
+  'Play xiangqi against a bot': '和機器人下象棋',
+  'Xiangqi rules': '象棋規則',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day. Misty is 它; memory is 内存 / 記憶體, bytes 字节 / 位元組, hash set 哈希集合 / 雜湊集合.
   'How Fan Wang cut our fog bot from 7 GB to under 1 GB':
     'Fan Wang 如何把我們的迷霧機器人從 7 GB 降到 1 GB 以下',
@@ -8620,9 +8813,6 @@ const ZH_HANT: Record<string, string> = {
     '把迷霧西洋棋機器人的記憶體降到 1 GB 以下',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。文中講解每項修復的原理，以及 Misty 在 Shako 上從休眠中醒來有多快。',
-  MEMORY: '記憶體',
-  '7 GB TO UNDER 1 GB': '降到原來的七分之一以下',
-  'A card reading Memory, 7 GB to under 1 GB': '卡片上寫著：記憶體，降到原來的七分之一以下',
   'Engine developers and players curious how the fog bot is built':
     '引擎開發者，以及想了解迷霧機器人如何建構的棋手',
   'Misty, our Fog Chess bot, used 7,017 MB of memory in its heaviest test game. After three fixes by Fan Wang it uses 937 MB and plays the same moves.':
@@ -8908,12 +9098,8 @@ const ZH_HANT: Record<string, string> = {
   'Xiangqi: 8 2304': '象棋：八級 2304',
   'Xiangqi: Pikafish 2334': '象棋：皮卡魚 2334',
   'Fairy-Stockfish levels': 'Fairy-Stockfish 各級',
-  ONLINE: '線上',
-  'ANALYZE, PLAY, LEARN': '分析、對弈、學習',
   'Xiangqi players looking for somewhere to play online and analyze their games.':
     '想找地方線上下棋、分析自己對局的象棋棋手。',
-  'A Xiangqi Online card reading analyze, play, learn':
-    '一張寫著「象棋線上：分析、對弈、學習」的卡片',
   'Measured ratings of the xiangqi bots, from Fairy-Stockfish Level 1 at 1637 to Pikafish at 2334, on a scale where random legal moves score 1500':
     '象棋機器人的實測等級分，從 1637 分的 Fairy-Stockfish 一級到 2334 分的皮卡魚，基準是隨機合法著法為 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
@@ -8922,6 +9108,15 @@ const ZH_HANT: Record<string, string> = {
     '鬥獸棋是和棋嗎？在 121 局對局裡，人類和我們所知最強的鬥獸棋機器人下成了 19 局和棋，大多是重複局面。本文介紹四種可以採用的規則，各自會怎樣改變對局，並請你投票決定 Mistboard 該用哪一種。',
   'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.':
     'KataGo 是我們所知最強的鬥獸棋機器人，在 Mistboard 上對人類 101 勝 19 和 1 負。輸的那局是超時。',
+  'Corrected December 16': '12 月 16 日更正',
+  'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.':
+    '下文中對 Misty 的和棋，有許多源於我們執行 KataGo 方式上的一個漏洞：它看不出重複局面即將出現。修正之後，在重新進行的對局中，完成的 73 局裡它贏了 69 局。我們正在重寫這篇文章。',
+  'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.':
+    'KataGo 下這組對局時看不出重複局面即將出現，因此一些本該贏的棋成了和棋。修正之後，在對同一個 Misty 重新進行的對局中，完成的 73 局裡它贏了 69 局，沒有輸，和了 4 局。',
+  'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.':
+    '新增更正：對 Misty 的和棋有許多源於我們執行 KataGo 方式上的一個漏洞。',
+  'Added a correction: KataGo played this match unable to see a repetition coming.':
+    '新增更正：KataGo 下這組對局時看不出重複局面即將出現。',
   'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.':
     '在鬥獸棋裡，重複局面很容易，等著就行，捉子也行。第三次出現就判和。',
   'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.':
@@ -9710,9 +9905,6 @@ const ZH_HANT: Record<string, string> = {
   'Play General Blunder': '與 General Blunder 對弈',
   'Can you lose?': '你能輸掉嗎？',
   // unstyled-first-paint: machine-drafted 2026-10-17, not native-reviewed.
-  ENGINEERING: '工程',
-  UNSTYLED: '無樣式',
-  'TWO FLASHES, TWO CAUSES': '兩次閃爍，兩個原因',
   'Two pages that loaded as plain text': '兩個以純文字載入的頁面',
   'Pages loading as plain text': '以純文字載入的頁面',
   'Fixing a flash of unstyled content on prerendered pages': '修復預渲染頁面上的無樣式內容閃爍',
@@ -10492,9 +10684,6 @@ const ZH_HANT: Record<string, string> = {
     '本站的[對局覆盤](/blog/skill-vs-luck)把每一次翻子拆成決定和運氣，讓你看清自己的對局裡哪部分是哪一種。規則頁上的[二十盤引擎對局](/study/uKxJ60mN)是電腦自我對弈，引擎原始碼在 [GitHub 上](https://github.com/brianhliou/misty-flip-jungle)。',
   'Play MistyJungleFlip': '與 MistyJungleFlip 對弈',
   'Flip Jungle rules': '翻翻獸棋規則',
-  'FLIP JUNGLE': '翻翻獸棋',
-  'SKILL CEILING': '棋力上限',
-  '512× THE SEARCH, 23% LOST': '512 倍搜尋，仍輸 23%',
   'Flip Jungle skill vs luck: 512× the search still loses 23%':
     '翻翻獸棋的棋力與運氣：搜尋量為 512 倍，仍輸 23% 的對局',
   "Flip Jungle's skill ceiling": '翻翻獸棋的棋力上限',
@@ -11775,14 +11964,9 @@ const ZH_HANT: Record<string, string> = {
     '孟繁睿拿下這個冠軍，靠的不是一整週都領先。五輪裡有兩輪他輸掉了首盤。他做到的是，每一盤必須贏的棋都贏了：兩輪的第二盤，以及那一盤超快棋。',
   'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
     '棋下得越快，他的成績越好。七盤快棋和超快棋，他四勝三和，一盤未輸。',
-  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
-    '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。',
-  'NATIONAL TITLE': '全國冠軍',
-  'MENG FANRUI, 18': '孟繁睿，18 歲',
-  'CHANGCHUN 2026': '2026 長春',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz. Card photo of Meng Fanrui: [General Administration of Sport of China](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html).':
+    '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。卡片照片（孟繁睿）：[國家體育總局](https://www.sport.gov.cn/qpzx/n27319120/c30206120/content.html)。',
   'Where the games come from': '棋譜來源',
-  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
-    '卡片寫著「全國冠軍，孟繁睿，18 歲，2026 長春」',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省運動會上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七屆運動會賽後，身穿紅白色浙江隊隊服、戴眼鏡的尹昇在贊助商背景板前微笑。',
@@ -13908,7 +14092,6 @@ const ZH_HANT: Record<string, string> = {
     '看不到。它只收到自己這一方有權知道的信息，絕不會獲得隱藏的暗子佈局。',
   'Here, against the engine or a friend. Casual games need no account and nothing to install. You can replay finished games freely; sign in to request full-game engine analysis.':
     '就在這裡，和引擎或朋友下棋。休閒對局無需賬號，也不用安裝軟件。下完可以自由回放；登錄後即可請求整盤引擎分析。',
-  'HIDDEN PIECES, OPEN BOARD': '身份隱藏，棋盤公開',
   // Jieqi platform page. Machine-drafted 2026-09-03 and not native-reviewed,
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
@@ -15482,14 +15665,11 @@ const ZH_HANT: Record<string, string> = {
   XIANGQI: '象棋',
   JIEQI: '揭棋',
   'JUNGLE CHESS': '鬥獸棋',
-  CHAMPIONS: '冠軍',
   'WORLD TITLE': '世界冠軍',
   PIKAFISH: '皮卡魚',
   'PLAY IT IN YOUR BROWSER': '在瀏覽器裡直接對弈',
   'THE NEW TOP BOT': '新的最強電腦',
   'A STRONGER BOT': '更強的電腦',
-  'EVERY NATIONAL TITLE': '每一屆全國個人賽',
-  'SINCE 1956': '1956 年至今',
   'THE EASIER OF THE TWO': '兩者中較容易的那個',
   'SINCE 1990': '1990 年至今',
   '6% of blunders become puzzles': '6% 的漏著成為題目',
@@ -15497,6 +15677,11 @@ const ZH_HANT: Record<string, string> = {
   '10 of the last 13 champions': '近 13 位冠軍中有 10 位',
   'CHINESE XIANGQI ASSOCIATION RULINGS': '中國象棋協會處罰決定',
   'VERIFIED TITLES': '已核實的頭銜',
+  // Picture card labels, 2026-12-16.
+  'AB-JChess vs jqe': 'AB-JChess 對 jqe',
+  'Flip Jungle, 512× search': '翻翻獸棋 · 512 倍搜尋',
+  'games lost': '輸掉的對局',
+  'Fog bot memory': '迷霧機器人記憶體',
   ...MOVED_POSTS_ZH_HANT,
   // Method lines and "What changed" notes on locked articles: machine-drafted 2026-10-23, not native-reviewed, from English already published.
   'The 50 most recent finished jieqi games on the site with 20 plies or more: 2,939 positions.':
@@ -15523,8 +15708,6 @@ const ZH_HANT: Record<string, string> = {
     '新增：一個更快殺法的例子、三個判錯的審校結果，以及合作殺判定的漏洞。',
   'Retold in order, with the match results in one table; the 7x row now reads as within noise rather than a loss.':
     '按時間順序重寫，對局結果合併為一張表；7x 那一行現在解讀為在誤差範圍內，而不是落敗。',
-  'The den-race section moved to its own article; this page now links to it.':
-    '衝獸穴競速一節已移到單獨的文章，本頁現在連結到那裡。',
   'A game counts once both sides have moved and it ends, against a person or a bot.':
     '雙方都走過棋且對局結束，才算一盤，對手是人或機器人都算。',
   'Engine matches and our test accounts are left out; counting started on June 1.':
@@ -15912,7 +16095,6 @@ const ZH_HANT: Record<string, string> = {
     '覆盤中的評分是引擎自己的數值，每個神經網路的尺度不同。舊網路的尺度很陡：+1.1 就已表示 75% 的勝率。新網路的尺度與 jqe 接近，75% 對應 +4.1。所以同一局面現在會顯示更大的數值，我們用這場比賽中的 9,776 個局面擬合了新網路的勝率。舊覆盤保留舊數值，因此比較新舊覆盤時，要看勝率，不要直接比較評分。',
   "AB-JChess is open source under the GPL-3.0 licence at [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess). The network is downloaded from the authors' own release each time we build the site, never re-hosted. Thank you, Huorongrong and Laoxu (Kouza). Laoxu trains AB-JChess's networks and, for this release, tested four ways of searching a reveal and kept the best; he and Huorongrong worked out together the small, fast network it plays with. And thank you, Devin O'Keefe, for the code the new release stands on.":
     "AB-JChess 以 GPL-3.0 授權開源，地址是 [github.com/lxsgx23/AB-JChess](https://github.com/lxsgx23/AB-JChess)。每次建置網站時，神經網路都從作者自己的發布版本下載，我們不另行託管。感謝 Huorongrong 和 Laoxu（Kouza）。Laoxu 負責訓練 AB-JChess 的神經網路，這次測試了四種翻子搜尋方法，保留了最好的一種；他與 Huorongrong 共同設計了這個小而快的網路。也感謝 Devin O'Keefe，新版本基於他提供的程式碼開發。",
-  'TOP BOT AGAIN': '重回最強電腦',
   // Names the articles write the same way in both scripts until 2026-11-06, when
   // the rule became that a name follows the page's script. Each entry here would
   // otherwise fall through the spread and show Simplified on a Traditional page.

@@ -32,6 +32,14 @@
 // warn: the floors are gated where each title is written (seo-meta-length
 // tests), and this run is the backstop for data-driven pages.
 //
+// The raw/rendered ratio compares the page's own text on both sides
+// (documentTexts): the site shell's chrome is left out of each. The client adds
+// the top bar and the menu dialog to every page, while the server crawler
+// bodies for players, broadcasts and studies carry none, so counting the whole
+// <body> failed any such page with under about 550 characters of its own text
+// (2026-12-15: about 363 of 463 failures). The 150-character raw floor still
+// reads the whole server body.
+//
 // Exit 1 when any page fails; warnings (a rendered title that differs from
 // the server's) never fail the run.
 // HTML fetches and failed browser connections retry at most three times. A
@@ -44,7 +52,7 @@ import { pathToFileURL } from 'node:url';
 // The server's copy, not a third one: it imports nothing and its types are
 // erasable, so Node (22.18 and later) loads it as it stands.
 import { seoMetaLengthProblems } from '../apps/server/src/seo-meta-length.ts';
-import { crawlerCharCount, crawlerText } from './lib/crawler-text.mjs';
+import { crawlerCharCount, crawlerDocument } from './lib/crawler-text.mjs';
 
 const GOOGLEBOT_UA =
   'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
@@ -56,6 +64,27 @@ const PLACEHOLDER_TITLES = new Set(['Articles', 'News', 'Mistboard', 'Page faile
 // and the fallback when the run cannot read the homepage itself.
 const SHELL_TITLE = 'Free Online Chinese Chess (Xiangqi) | Mistboard';
 const HOME_PATHS = new Set(['/', '/zh-hans', '/zh-hant']);
+// The site shell's own chrome (apps/web/src/site-shell.ts): the top bar, the
+// menu dialog the client appends to <body>, and the homepage footer. Not every
+// header, nav or footer: pages draw their own (a player's board head, the
+// broadcast rail, an article header), and that text is the page's content.
+export const SITE_CHROME_SELECTOR = '.site-nav,#site-menu,.landing-footer';
+
+/**
+ * A document's readable text, whole and without the site chrome. Runs in the
+ * page through page.evaluate and on the parsed server HTML, so it must not
+ * reach anything outside itself.
+ */
+export function documentTexts(chromeSelector, doc = document) {
+  const read = (selector) => {
+    const body = doc.body?.cloneNode(true);
+    if (!body) return '';
+    for (const node of body.querySelectorAll(selector)) node.remove();
+    return (body.textContent ?? '').replace(/\s+/gu, ' ').trim();
+  };
+  const base = 'script,style,template,svg';
+  return { bodyText: read(base), contentText: read(`${base},${chromeSelector}`) };
+}
 
 function parseArgs(argv) {
   const args = {
@@ -153,8 +182,10 @@ export function serverHtmlFacts(html) {
   const imgsMissingAlt = [...html.matchAll(/<img\b[^>]*>/gi)].filter(
     (m) => !/\salt\s*=/i.test(m[0]),
   ).length;
+  const texts = documentTexts(SITE_CHROME_SELECTOR, crawlerDocument(html));
   return {
-    rawChars: crawlerCharCount(crawlerText(html)),
+    rawChars: crawlerCharCount(texts.bodyText),
+    rawContentChars: crawlerCharCount(texts.contentText),
     title: title === null ? null : decodeEntities(title),
     noindex,
     canonical,
@@ -372,26 +403,33 @@ async function auditUrlOnce(browser, url, args, { fetchImpl }) {
         lang: document.documentElement.lang,
         errorPanel: document.querySelector('.app-error-panel') !== null,
         appText: (document.querySelector('#app')?.textContent ?? '').trim().length,
-        bodyText: (() => {
-          const body = document.body.cloneNode(true);
-          for (const node of body.querySelectorAll('script,style,template,svg')) node.remove();
-          return (body.textContent ?? '').replace(/\s+/gu, ' ').trim();
-        })(),
         imgsMissingAlt: document.querySelectorAll('img:not([alt])').length,
       }))
       .catch((err) => ({ evaluateError: err.message }));
+    const texts = rendered.evaluateError
+      ? {}
+      : await page
+          .evaluate(documentTexts, SITE_CHROME_SELECTOR)
+          .catch((err) => ({ evaluateError: err.message }));
+    if (texts.evaluateError) rendered.evaluateError = texts.evaluateError;
 
-    const renderedChars = crawlerCharCount(rendered.bodyText ?? '');
+    const renderedChars = crawlerCharCount(texts.bodyText ?? '');
+    const renderedContentChars = crawlerCharCount(texts.contentText ?? '');
     Object.assign(result, {
       rawChars: server.rawChars,
+      rawContentChars: server.rawContentChars,
       renderedChars,
+      renderedContentChars,
       renderedTitle: rendered.title,
       h1: rendered.h1,
       pageErrors,
       navigations,
     });
-    if (!server.noindex && renderedChars > 0 && server.rawChars / renderedChars < 0.5) {
-      result.failures.push(`raw/rendered ${(server.rawChars / renderedChars).toFixed(3)} < 0.5`);
+    const ratio = server.rawContentChars / renderedContentChars;
+    if (!server.noindex && renderedContentChars > 0 && ratio < 0.5) {
+      result.failures.push(
+        `raw/rendered ${ratio.toFixed(3)} < 0.5 (${server.rawContentChars}/${renderedContentChars} content chars)`,
+      );
     }
     if (navigations > 2) result.failures.push(`reload loop: ${navigations} document navigations`);
     if (rendered.evaluateError) result.failures.push(`evaluate: ${rendered.evaluateError}`);

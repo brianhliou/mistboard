@@ -1,8 +1,8 @@
 // Admin roster of every registered account (the unlisted /accounts surface).
 //
 // A cross-user read like persistence-leaderboards.ts, but deliberately not
-// gated by profile visibility: the admin sees closed, private, and unverified
-// accounts too, which is the point of the roster. Never reachable from a
+// gated like the public reads: the admin sees closed and unverified accounts
+// too, which is the point of the roster. Never reachable from a
 // public route; routes/admin-accounts.ts sits behind requireAdminSession.
 //
 // Games are counted from game_participants (subject_type 'user'), the same
@@ -41,7 +41,6 @@ export type AdminAccountRow = {
   accountRole: AccountRole;
   title: PlayerTitle | null;
   patronSince: Date | null;
-  profileVisibility: 'private' | 'unlisted' | 'public';
   createdAt: Date;
   lastSeenAt: Date | null;
   closedAt: Date | null;
@@ -101,7 +100,6 @@ export async function listAdminAccounts(query: AdminAccountsQuery): Promise<Admi
       account_role: AccountRole;
       title: PlayerTitle | null;
       patron_since: Date | null;
-      profile_visibility: AdminAccountRow['profileVisibility'];
       created_at: Date;
       last_seen_at: Date | null;
       closed_at: Date | null;
@@ -110,7 +108,7 @@ export async function listAdminAccounts(query: AdminAccountsQuery): Promise<Admi
       total: string;
     }>(
       `SELECT u.id, u.email, u.email_verified_at, u.handle, u.display_name, u.account_role,
-              u.title, u.patron_since, u.profile_visibility, u.created_at, u.last_seen_at,
+              u.title, u.patron_since, u.created_at, u.last_seen_at,
               u.closed_at, u.stats_excluded_at,
               COALESCE(g.games_played, 0) AS games_played,
               COUNT(*) OVER () AS total
@@ -149,7 +147,6 @@ export async function listAdminAccounts(query: AdminAccountsQuery): Promise<Admi
       accountRole: row.account_role,
       title: row.title,
       patronSince: row.patron_since,
-      profileVisibility: row.profile_visibility,
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
       closedAt: row.closed_at,

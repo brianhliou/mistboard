@@ -234,6 +234,11 @@ const XIANGQI_SIDES = ['red', 'black'] as const;
 
 /** The side a board is oriented for once the card's "Flip the board" is
  *  applied: the other of the two when flipped, else `side` as it was. */
+/** Whether a xiangqi FEN's side to move is Black ('b'). */
+function blackMovesFirst(fen: string | undefined): boolean {
+  return fen?.trim().split(/\s+/)[1] === 'b';
+}
+
 function turnedSide<S extends string>(sides: readonly [S, S], side: S, flipped: boolean): S {
   if (!flipped) return side;
   return side === sides[0] ? sides[1] : sides[0];
@@ -357,10 +362,11 @@ export async function mountChapterEmbed(
     header: spec.title
       ? `${spec.title} · ${displayEventName(spec.event)}`
       : displayEventName(spec.event),
-    seats: {
-      first: { name: spec.red, ink: 'red' },
-      second: { name: spec.black, ink: 'black' },
-    },
+    // The card's seats are in move order, as the board's bottomSeat counts
+    // them, so a chapter set with Black to move lists Black first.
+    seats: blackMovesFirst(chapter.root?.rootFen)
+      ? { first: { name: spec.black, ink: 'black' }, second: { name: spec.red, ink: 'red' } }
+      : { first: { name: spec.red, ink: 'red' }, second: { name: spec.black, ink: 'black' } },
     // A game record says who won in its tags; a composition says it on the
     // board, so an untagged chapter reads the result off its last position.
     result: xiangqiResultLabel(

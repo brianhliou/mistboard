@@ -776,8 +776,8 @@ async function fetchUserAchievements(handle: string): Promise<UserAchievementsRe
   };
 }
 
-// A private profile answers 404 to anyone but its owner, the same gate as the
-// profile itself, so the page shows the profile's not-found notice.
+// A missing or closed account answers 404, the same gate as the profile
+// itself, so the page shows the profile's not-found notice.
 export async function mountProfileAchievements(root: HTMLElement, handle: string): Promise<void> {
   const locale = currentLocale();
   root.replaceChildren();

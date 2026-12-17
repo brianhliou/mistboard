@@ -130,11 +130,16 @@ try {
   await client.end();
 }
 
-const { ranked, skipped, message } = weekOutcome(games);
+const { ranked, skipped, excluded, message } = weekOutcome(games);
 if (games.length) {
   console.log(
-    `${games.length} finished games, ${ranked.length} with analysis, ${skipped.length} skipped (no analysis)`,
+    `${games.length} finished games, ${ranked.length} with analysis, ${skipped.length} skipped (no analysis), ${excluded.length} left out (banned player)`,
   );
+  for (const { game, players } of excluded) {
+    console.log(
+      `  left out ${game.id}: ${players.map((p) => `${p.name} (${p.penalty})`).join(', ')}`,
+    );
+  }
 }
 if (message) {
   console.log(message);

@@ -84,8 +84,8 @@
 
 .contact-submit {
   appearance: none;
-  border: 1px solid var(--site-accent);
-  background: var(--site-accent);
+  border: 1px solid var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   padding: 10px 18px;
   border-radius: var(--site-radius-sm);

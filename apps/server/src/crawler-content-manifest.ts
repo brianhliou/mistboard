@@ -897,7 +897,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/thanks',
     path: '/thanks',
-    minChars: 150,
+    minChars: 1648,
     phrase: 'Thank you',
     phraseKey: 'thanks.heading',
     locale: 'en',
@@ -905,8 +905,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
-    knownGap: '#956',
-    baselineChars: 0,
+    baselineChars: 2747,
   },
   {
     routeId: '/washington-xiangqi',
@@ -1001,7 +1000,6 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
-    knownGap: '#956: /feed shows the latest two months, so a new month opens with few entries',
     baselineChars: 15724,
   },
   {

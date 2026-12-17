@@ -136,8 +136,8 @@
     "updatedAt": "2026-10-28"
   },
   "is-jungle-a-draw": {
-    "hash": "a93e46a6a8952421",
-    "updatedAt": null
+    "hash": "60a0dae74edc4451",
+    "updatedAt": "2026-12-16"
   },
   "jieqi": {
     "hash": "f8e11754a41da470",
@@ -176,8 +176,8 @@
     "updatedAt": "2026-12-03"
   },
   "katago-jungle": {
-    "hash": "1307d633e9e4a811",
-    "updatedAt": "2026-10-16"
+    "hash": "33ee11762ac524e7",
+    "updatedAt": "2026-12-16"
   },
   "lai-ly-huynh": {
     "hash": "df8341ecdf8babba",
@@ -200,7 +200,7 @@
     "updatedAt": null
   },
   "meng-fanrui-2026-national-title": {
-    "hash": "391904835c672e05",
+    "hash": "66dc39cf9b4b4086",
     "updatedAt": null
   },
   "misty": {
@@ -321,6 +321,10 @@
   },
   "xiangqi-online": {
     "hash": "3036e72496773f1f",
+    "updatedAt": null
+  },
+  "xiangqi-perpetual-check-and-chase": {
+    "hash": "42d5efb22bd54a53",
     "updatedAt": null
   },
   "xiangqi-world-championship": {

@@ -22,6 +22,7 @@ import {
   recordGameEnd,
   recordGameStart,
 } from './persistence.js';
+import { getPool } from './persistence-db.js';
 import type { ProfileBucketRating } from './persistence-profiles.js';
 import {
   assert,
@@ -732,7 +733,6 @@ definePersistenceTests('ratings', () => {
         emailVerifiedAt: now,
         handle: id,
         displayName: id,
-        profileVisibility: 'public',
         now,
       });
     }
@@ -1201,7 +1201,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'settledhi',
       displayName: 'Hi',
-      profileVisibility: 'public',
       now,
     });
     await createUser({
@@ -1210,7 +1209,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'settledlo',
       displayName: 'Lo',
-      profileVisibility: 'public',
       now,
     });
     await createUser({
@@ -1219,7 +1217,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'provis',
       displayName: 'Pv',
-      profileVisibility: 'public',
       now,
     });
 
@@ -1267,7 +1264,6 @@ definePersistenceTests('ratings', () => {
         emailVerifiedAt: now,
         handle,
         displayName: handle,
-        profileVisibility: 'public',
         now,
       });
     }
@@ -1297,27 +1293,27 @@ definePersistenceTests('ratings', () => {
     );
   });
 
-  test('leaderboard summary groups top-N per variant and hides private profiles', async () => {
+  test('leaderboard summary groups top-N per variant and hides closed accounts', async () => {
     const now = new Date();
-    const mk = (id: string, handle: string, visibility?: 'public' | 'private') =>
+    const mk = (id: string, handle: string) =>
       createUser({
         id,
         email: `${id}@sum.com`,
         emailVerifiedAt: now,
         handle,
         displayName: handle,
-        ...(visibility ? { profileVisibility: visibility } : {}),
         now,
       });
-    await mk('sum_a', 'sum-alpha', 'public');
-    await mk('sum_b', 'sum-beta', 'public');
-    await mk('sum_c', 'sum-gamma', 'public');
-    await mk('sum_p', 'sum-private', 'private');
+    await mk('sum_a', 'sum-alpha');
+    await mk('sum_b', 'sum-beta');
+    await mk('sum_c', 'sum-gamma');
+    await mk('sum_p', 'sum-closed');
+    await getPool().query(`UPDATE users SET closed_at = now() WHERE id = 'sum_p'`);
 
     const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
     await client.connect();
     try {
-      // Jungle: three settled players + a private one that must not appear.
+      // Jungle: three settled players + a closed one that must not appear.
       // Jungle flip: one player, proving grouping keeps ladders separate.
       await client.query(
         `INSERT INTO user_ratings (user_id, variant, time_class, elo_rating, rating_deviation, volatility, games_played, last_rated_at)
@@ -1339,7 +1335,7 @@ definePersistenceTests('ratings', () => {
     assert.deepEqual(
       jungle.leaderboard.map((entry) => entry.handle),
       ['sum-alpha', 'sum-beta'],
-      'top-2 visible players in conservative-rating order; private profile excluded',
+      'top-2 visible players in conservative-rating order; closed account excluded',
     );
     assert.equal(jungle.leaderboard[0]!.rank, 1);
     assert.equal(jungle.leaderboard[1]!.rank, 2);
@@ -1389,21 +1385,20 @@ definePersistenceTests('ratings', () => {
     assert.equal(entry.provisional, true, 'high RD marks the figure provisional');
   });
 
-  test('getMostActivePlayers counts completed games and hides private profiles', async () => {
+  test('getMostActivePlayers counts completed games and hides closed accounts', async () => {
     const now = new Date();
-    const mk = (id: string, handle: string, visibility: 'public' | 'private') =>
+    const mk = (id: string, handle: string) =>
       createUser({
         id,
         email: `${id}@act.com`,
         emailVerifiedAt: now,
         handle,
         displayName: handle,
-        profileVisibility: visibility,
         now,
       });
-    await mk('act_a', 'act-alpha', 'public');
-    await mk('act_b', 'act-beta', 'public');
-    await mk('act_p', 'act-private', 'private');
+    await mk('act_a', 'act-alpha');
+    await mk('act_b', 'act-beta');
+    await mk('act_p', 'act-closed');
 
     const endGame = (roomId: string, whiteId: string, blackId: string | null) =>
       recordGameEnd(roomId, {
@@ -1446,16 +1441,17 @@ definePersistenceTests('ratings', () => {
         visibility: 'public',
       });
 
-    // act_a: 2 games; act_b: 1 game; act_p: 1 game but private profile.
+    // act_a: 2 games; act_b: 1 game; act_p: 1 game but a closed account.
     await endGame('act-game-1', 'act_a', 'act_b');
     await endGame('act-game-2', 'act_a', null);
     await endGame('act-game-3', 'act_p', null);
+    await getPool().query(`UPDATE users SET closed_at = now() WHERE id = 'act_p'`);
 
     // Wide limit: this suite shares one database, so other tests' users are
     // also on the board; assert on our fixtures, not absolute positions.
     const active = await getMostActivePlayers(50);
     const handles = active.map((entry) => entry.handle);
-    assert.ok(!handles.includes('act-private'), 'private profile excluded');
+    assert.ok(!handles.includes('act-closed'), 'closed account excluded');
     const alpha = active.find((entry) => entry.handle === 'act-alpha');
     const beta = active.find((entry) => entry.handle === 'act-beta');
     assert.ok(alpha && beta);
@@ -1476,7 +1472,6 @@ definePersistenceTests('ratings', () => {
         emailVerifiedAt: now,
         handle,
         displayName: handle,
-        profileVisibility: 'public',
         now,
       });
     }
@@ -1541,7 +1536,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'profile-player',
       displayName: 'Profile Player',
-      profileVisibility: 'public',
       now,
     });
     await recordGameEnd('profile-game', {
@@ -1636,7 +1630,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'history-player',
       displayName: 'History Player',
-      profileVisibility: 'public',
       now,
     });
     await createUser({
@@ -1645,7 +1638,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'history-opponent',
       displayName: 'History Opponent',
-      profileVisibility: 'public',
       now,
     });
 
@@ -1751,7 +1743,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'variant-profile',
       displayName: 'Variant Profile',
-      profileVisibility: 'public',
       now,
     });
 
@@ -1847,7 +1838,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'pool-player',
       displayName: 'Pool Player',
-      profileVisibility: 'public',
       now,
     });
     const play = async (roomId: string, variant: string, minutes: number) => {
@@ -1933,7 +1923,6 @@ definePersistenceTests('ratings', () => {
       emailVerifiedAt: now,
       handle: 'pager-player',
       displayName: 'Pager Player',
-      profileVisibility: 'public',
       now,
     });
     for (let i = 0; i < 3; i++) {

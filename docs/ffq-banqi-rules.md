@@ -8,25 +8,11 @@ has not been checked against this kernel.
 The game package supplies the kernel, public projections, tests and canonical
 `FFQ_BANQI_SPEC_ID` (`ffq-banqi`). Its metadata names the 4x8 board
 (`banqi-4x8`), FFQ movement (`ffq-banqi`), HP objective (`hp-depletion`) and
-fixed-seat, four-reveal setup (`ffq-banqi-deal`). Its metadata remains
-`publicSurface: 'hidden'` and `runtimeStatus: 'future'`; the registered hidden
-tenant explicitly handles its admin playtest, never a fallback Fog Chess room.
-
-`MISTBOARD_FFQ_BANQI_ENABLED=true` opens server room creation, the canonical
-`/room/ffq_…` HTML shell and seat/observer sockets **only to admin accounts**.
-The flag defaults off, including in development; off means 404 for every HTTP
-caller, and on still means 404 for guests and ordinary accounts. Successful
-private reads and refusals carry `Cache-Control: no-store` and `noindex`.
-Canonical `gameSpecId` and legacy `variant` creation selectors share the gate.
-
-`VITE_FFQ_BANQI_ENABLED=true` opts the web build into the live renderer. It also
-offers an admin-only **friend** setup, via the standard play picker or
-`/?play=friend&gameSpecId=ffq-banqi&side=red`. The admin hint only controls that
-entry's appearance; server authorization owns access. A cold room load needs
-no stored hint. Bot and lobby setups exclude FFQ, and its fixed seats say
-Red/Black. Since 2026-12-12 FFQ is rated in its own pool, live and by correspondence. Studies exclude FFQ; there is no public
-listing, rules page, watch channel, analysis, embed, export or review route.
-Live and finished games use the same masked room client.
+fixed-seat, four-reveal setup (`ffq-banqi-deal`). Launch status and the
+surfaces it appears on live in its `game-specs.ts` entry; `npm run variants`
+lists what is live. The server flag `MISTBOARD_FFQ_BANQI_ENABLED` and the web
+flag `VITE_FFQ_BANQI_ENABLED` gate the tenant; both default off, including in
+development. Seats are fixed and say Red/Black.
 
 ## Rules
 

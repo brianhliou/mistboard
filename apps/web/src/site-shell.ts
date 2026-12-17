@@ -64,7 +64,6 @@ export type AuthUser = {
     pieceAnimation?: 'none' | 'fast' | 'normal' | 'slow';
   };
   accountPreferences?: Partial<AccountPreferences>;
-  profileVisibility: 'private' | 'unlisted' | 'public';
   accountRole: 'player' | 'admin';
   locale: Locale | null;
   dmPolicy: 'never' | 'friends' | 'always';
@@ -262,6 +261,14 @@ function isTabletNav(): boolean {
 // full-screen site menu instead of the drawer. The 600 edge pairs with the
 // tablet query above; site-shell.css keys the phone bar on the same width.
 export const navPhoneMediaQuery = '(max-width: 600px)';
+
+// The homepage's own phone layout (TV board first, one Play button, shortcut
+// tiles, the article swipe strip) covers every width where the home is one
+// column, up to the two-column band's 720px edge in landing.css (2026-12-16).
+// Wider than the nav's phone query: from 601 to 719px the top bar stays the
+// tablet one while the page under it is the phone home. landing.css and the
+// other landing-*.css files key their phone blocks on the same 719px.
+export const landingPhoneMediaQuery = '(max-width: 719px)';
 
 function isPhoneNav(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia(navPhoneMediaQuery).matches;

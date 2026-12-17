@@ -84,6 +84,17 @@ const OFFERS = {
     ],
     served: [],
   },
+  'misty-three-kingdoms-banqi': {
+    license: 'LICENSE.txt',
+    text: MIT,
+    notice: 'README.md',
+    source: [
+      'https://github.com/brianhliou/misty-three-kingdoms-banqi',
+      'build-misty-three-kingdoms-banqi-wasm.sh',
+      'ddd5412a',
+    ],
+    served: [],
+  },
   'misty-jungle': {
     license: 'LICENSE.txt',
     text: MIT,

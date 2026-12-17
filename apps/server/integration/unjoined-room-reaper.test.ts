@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ABORT_WINDOW_MS, JOIN_WINDOW_MS } from '../src/lifecycle-windows.js';
+import { FRIEND_FIRST_MOVE_SILENT_WINDOW_MS, JOIN_WINDOW_MS } from '../src/lifecycle-windows.js';
 import { registeredVariantTenants } from '../src/variant-tenant/registry.js';
 import { connectClient, startTestServer, type TestServer, waitUntil } from './harness.js';
 
@@ -23,7 +23,12 @@ function jungleRoom(roomId: string) {
   for (const registration of registeredVariantTenants()) {
     if (registration.gameSpecId !== 'jungle') continue;
     const room = registration.rooms.get(roomId);
-    if (room) return room as unknown as { abortPhase: string | null; abortDeadline: number | null };
+    if (room)
+      return room as unknown as {
+        abortPhase: string | null;
+        abortDeadline: number | null;
+        silentAbortDeadline?: number | null;
+      };
   }
   throw new Error(`jungle room ${roomId} not found in the tenant registry`);
 }
@@ -108,7 +113,8 @@ test('the join window is cancelled when the opponent actually arrives', async ()
     );
 
     // The opponent arrives and takes the open seat. Both seats are now filled,
-    // so the room leaves 'unjoined' and falls back to the short pregame window.
+    // so the room leaves 'unjoined' and falls back to the friend-link first-move
+    // window (#1436): five minutes, kept off abortDeadline so no countdown shows.
     // The phase CHANGE is what forces the deadline to be recomputed: without it
     // the room would keep counting down the long join window while two players
     // sat at the board.
@@ -117,11 +123,11 @@ test('the join window is cancelled when the opponent actually arrives', async ()
 
     const room = jungleRoom(roomId);
     assert.notEqual(room.abortPhase, 'unjoined');
+    assert.equal(room.abortDeadline, null, 'a friend-link first move shows no countdown');
+    const remaining = (room.silentAbortDeadline ?? 0) - Date.now();
     assert.ok(
-      room.abortDeadline !== null && room.abortDeadline - Date.now() <= ABORT_WINDOW_MS,
-      `a seated room must fall back to the short pregame window, got ${
-        (room.abortDeadline ?? 0) - Date.now()
-      }ms`,
+      remaining > 0 && remaining <= FRIEND_FIRST_MOVE_SILENT_WINDOW_MS,
+      `a seated room must fall back to the first-move window, got ${remaining}ms`,
     );
 
     await opponent.disconnect();
@@ -180,7 +186,7 @@ test('Fog Chess: an invite link nobody joined is claimed once its creator leaves
   }
 });
 
-test('Fog Chess: a fully seated room uses the short pregame window, not the join window', async () => {
+test('Fog Chess: a fully seated room uses the first-move window, not the join window', async () => {
   const server = await startTestServer();
   try {
     const roomId = await createFogChessRoom(server);
@@ -188,6 +194,7 @@ test('Fog Chess: a fully seated room uses the short pregame window, not the join
       server.rooms.get(roomId) as unknown as {
         abortPhase: string | null;
         abortDeadline: number | null;
+        silentAbortDeadline?: number | null;
       };
 
     const white = await connectClient({ url: server.url, room: roomId });
@@ -195,13 +202,15 @@ test('Fog Chess: a fully seated room uses the short pregame window, not the join
     assert.equal(black.seat, 'black');
 
     // Both seats filled: the room leaves 'unjoined' and owes a first move, so
-    // the window must be the short pregame one. If 'unjoined' leaked through
-    // here, two players sitting at a board would be on a 15-minute timer.
+    // the window must be the friend-link first-move one (#1436), five minutes
+    // and silent. If 'unjoined' leaked through here, two players sitting at a
+    // board would be on a 15-minute timer.
     await waitUntil(() => legacyRoom().abortPhase === 'white-1', 2_000);
-    const remaining = (legacyRoom().abortDeadline ?? 0) - Date.now();
+    assert.equal(legacyRoom().abortDeadline, null, 'a friend-link first move shows no countdown');
+    const remaining = (legacyRoom().silentAbortDeadline ?? 0) - Date.now();
     assert.ok(
-      remaining > 0 && remaining <= ABORT_WINDOW_MS,
-      `expected the short pregame window, got ${remaining}ms`,
+      remaining > 0 && remaining <= FRIEND_FIRST_MOVE_SILENT_WINDOW_MS,
+      `expected the first-move window, got ${remaining}ms`,
     );
 
     await white.disconnect();

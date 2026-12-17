@@ -1,5 +1,5 @@
 // The profile Games list's result and opponent filters: the owner's seat
-// decides the result, and a private account is never matchable.
+// decides the result, and a closed account is never matchable.
 
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -36,10 +36,10 @@ async function sql(text: string, params: unknown[] = []): Promise<void> {
 }
 
 async function seedUsers(): Promise<void> {
-  for (const [id, handle, visibility] of [
-    ['u_alice', 'alice', 'public'],
-    ['u_bob', 'bob', 'public'],
-    ['u_carol', 'carol', 'private'],
+  for (const [id, handle] of [
+    ['u_alice', 'alice'],
+    ['u_bob', 'bob'],
+    ['u_carol', 'carol'],
   ] as const) {
     await createUser({
       id,
@@ -47,10 +47,10 @@ async function seedUsers(): Promise<void> {
       emailVerifiedAt: NOW,
       handle,
       displayName: handle,
-      profileVisibility: visibility,
       now: NOW,
     });
   }
+  await sql(`UPDATE users SET closed_at = $1 WHERE id = 'u_carol'`, [NOW]);
 }
 
 type Seat = {
@@ -440,7 +440,7 @@ definePersistenceTests('profile games filters', () => {
       ids(await getUserGamesPage('alice', null, 0, 50, { opponent: 'bob', result: 'win' })),
       ['pg_win_bob'],
     );
-    // carol's profile is private: naming her matches nothing, so the filter
+    // carol's account is closed: naming her matches nothing, so the filter
     // cannot be used to learn who she played.
     assert.deepEqual(ids(await getUserGamesPage('alice', null, 0, 50, { opponent: 'carol' })), []);
     // Nor does the owner's own handle.

@@ -35,15 +35,29 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-22 (the perpetual check and chase post) ── 长将 / 长捉 / 重复局面 follow the xiangqi-perpetual-check-and-chase article strings.
+  'In xiangqi, the side that checks or chases forever loses.':
+    '在象棋里，无休止地将军或捉子的一方判负。',
+  'The WXF rules on perpetual check and chase, in eight examples you can play through, and how they differ from chess.':
+    'WXF 关于长将和长捉的规则，用八个可以逐步走一遍的例子讲解，以及它们与国际象棋的不同。',
   // ── 2026-12-18 (the Misty memory post) ── 迷雾机器人 / 内存 / 测试对局 follow the misty-memory article strings.
   'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
     'Fan Wang 如何把我们迷雾机器人的内存从 7 GB 降到 1 GB 以下。',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我们的迷雾机器人用掉的内存，大部分存的都是它用不着的东西。Fan Wang 的三项修复把它最吃内存的一盘测试对局从 7,017 MB 降到 937 MB，下出的着法完全相同。',
-  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 follow Game of the Week #1; 王天一 / 郑惟桐 the players pages.
-  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每周名局 #2：王天一 对 郑惟桐。',
-  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
-    '选自2016年全国象棋个人赛决赛。两年前，郑惟桐战胜王天一，夺得2014年的冠军。第16和第19回合是转折点：郑惟桐把马跳到棋盘边上，又直接跳回，按皮卡鱼的评估，胜率从44%降到17%。',
+  // ── 2026-12-18 (Game of the Week #2) ── 每周名局 / 回合 / 皮卡鱼 / 研习 follow Game of the Week #1; 女子组 the study's own event name.
+  'Game of the Week #2: Hu Jiayi vs Chen Xinglin.': '每周名局 #2：胡家艺 对 陈幸琳。',
+  "From round 3 of the women's section of the 2026 National Xiangqi Individual Championship. The game turned on move 41, when Chen Xinglin played the chariot from c4 to e4 and went from 89% to 15% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '选自2026年全国象棋个人赛女子组第3轮。第41回合是转折点：陈幸琳把车从c4走到e4，按皮卡鱼的评估，胜率从89%降到15%。研习标出了失误，并在每一步旁边给出引擎的变化。',
+  // ── 2026-12-16 (flair; Friends and the rivalry page) ── 个性图标 / 生肖 / 好友 follow the account and Friends catalogs.
+  'Pick a flair for your avatar.': '给头像选一个个性图标。',
+  'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.':
+    '可以选十二生肖之一，或者你喜欢的棋类里的一枚棋子。它会显示在全站你的名字旁边。',
+  'Choose your flair': '选择个性图标',
+  'See your record against every friend.': '看看你和每位好友的战绩。',
+  'The Friends page shows who you follow, who is online, and how your games against each of them stand. Tap a score for the full head-to-head: the running score, your openings and the top moments.':
+    '好友页面会显示你关注的玩家、谁在线，以及你和每位好友的对局战绩。点开比分即可查看完整的交手记录：比分走势、你们下过的开局和精彩时刻。',
+  'Open Friends': '打开好友页面',
   // ── 2026-12-13 (Fanfanqi rated; Go analysis board; custom time online) ── 计分 / 研习 / 分析棋盘 follow the Go launch and 12-11 entries.
   'Fanfanqi games can be rated.': '翻翻棋对局可以计分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':
@@ -684,14 +698,28 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-22 ──
+  'In xiangqi, the side that checks or chases forever loses.':
+    '在象棋裡，無休止地將軍或捉子的一方判負。',
+  'The WXF rules on perpetual check and chase, in eight examples you can play through, and how they differ from chess.':
+    'WXF 關於長將和長捉的規則，用八個可以逐步走一遍的例子講解，以及它們與西洋棋的不同。',
   // ── 2026-12-18 ──
   'How Fan Wang cut our fog bot from 7 GB of memory to under 1 GB.':
     'Fan Wang 如何把我們迷霧機器人的記憶體從 7 GB 降到 1 GB 以下。',
   'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.':
     '我們的迷霧機器人用掉的記憶體，大部分存的都是它用不著的東西。Fan Wang 的三項修復把它最吃記憶體的一盤測試對局從 7,017 MB 降到 937 MB，下出的走法完全相同。',
-  'Game of the Week #2: Wang Tianyi vs Zheng Weitong.': '每週名局 #2：王天一 對 鄭惟桐。',
-  "From the 2016 National Xiangqi Individual Championship final, two years after Zheng Weitong beat Wang Tianyi for the 2014 title. The game turned on moves 16 and 19, when Zheng moved his horse to the edge of the board and straight back, and went from 44% to 17% by Pikafish's count.":
-    '選自2016年全國象棋個人賽決賽。兩年前，鄭惟桐戰勝王天一，奪得2014年的冠軍。第16和第19回合是轉折點：鄭惟桐把馬跳到棋盤邊上，又直接跳回，按皮卡魚的評估，勝率從44%降到17%。',
+  'Game of the Week #2: Hu Jiayi vs Chen Xinglin.': '每週名局 #2：胡家藝 對 陳幸琳。',
+  "From round 3 of the women's section of the 2026 National Xiangqi Individual Championship. The game turned on move 41, when Chen Xinglin played the chariot from c4 to e4 and went from 89% to 15% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '選自2026年全國象棋個人賽女子組第3輪。第41回合是轉折點：陳幸琳把車從c4走到e4，按皮卡魚的評估，勝率從89%降到15%。研習標出了失誤，並在每一步旁邊給出引擎的變化。',
+  // ── 2026-12-16 (flair; Friends and the rivalry page) ── 個性圖示 / 生肖 / 好友 follow the account and Friends catalogs.
+  'Pick a flair for your avatar.': '給頭像選一個個性圖示。',
+  'Choose one of the twelve zodiac animals, or a piece from your favourite game. It shows beside your name across the site.':
+    '可以選十二生肖之一，或者你喜歡的棋類裡的一枚棋子。它會顯示在全站你的名字旁邊。',
+  'Choose your flair': '選擇個性圖示',
+  'See your record against every friend.': '看看你和每位好友的戰績。',
+  'The Friends page shows who you follow, who is online, and how your games against each of them stand. Tap a score for the full head-to-head: the running score, your openings and the top moments.':
+    '好友頁面會顯示你關注的玩家、誰在線，以及你和每位好友的對局戰績。點開比分即可查看完整的交手記錄：比分走勢、你們下過的開局和精彩時刻。',
+  'Open Friends': '打開好友頁面',
   // ── 2026-12-13 ──
   'Fanfanqi games can be rated.': '翻翻棋對局可以計分了。',
   'Live and by correspondence, in a pool of its own. Pick Rated when you start a game against a signed-in player.':

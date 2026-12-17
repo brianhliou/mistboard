@@ -21,6 +21,8 @@ import { cancelReplyWait } from '../engine-reply-pacing.js';
 import {
   ABORT_WINDOW_MS,
   FORFEIT_WINDOW_MS,
+  FRIEND_FIRST_MOVE_SILENT_WINDOW_MS,
+  friendLinkSilentFirstMove,
   JOIN_WINDOW_MS,
   LOBBY_NO_SHOW_ABORT_MS,
   PVE_ABORT_WINDOW_MS,
@@ -36,6 +38,7 @@ import {
   tenantPauseEventFor,
   tenantResumeEventFor,
   tenantRoomIsLobbyMatch,
+  tenantRoomPairing,
 } from './runtime.js';
 import type {
   TenantAbortPhase,
@@ -731,6 +734,7 @@ function scheduleTenantAbortTimeout<
   const phase = tenantAbortPhaseFor(tenant, room);
   if (phase === null) {
     room.abortDeadline = null;
+    room.silentAbortDeadline = null;
     room.abortPhase = null;
     return;
   }
@@ -748,6 +752,7 @@ function scheduleTenantAbortTimeout<
     // in. This is re-derived on every connect, disconnect, and event, so the
     // window arms the moment the last person actually leaves.
     room.abortDeadline = null;
+    room.silentAbortDeadline = null;
     room.abortPhase = null;
     return;
   }
@@ -757,6 +762,7 @@ function scheduleTenantAbortTimeout<
       // correspondence challenge legitimately sits unfilled for days, and it is
       // already reclaimed on its own TTL by deleteExpiredCorrespondenceSeeks.
       room.abortDeadline = null;
+      room.silentAbortDeadline = null;
       room.abortPhase = null;
       return;
     }
@@ -770,7 +776,18 @@ function scheduleTenantAbortTimeout<
     return;
   }
   const now = ctx.now?.() ?? Date.now();
-  if (lobbyNoShow) {
+  // A friend-link room's first moves get the long silent window (#1436): the
+  // deadline is kept off abortDeadline, so the snapshot carries no countdown,
+  // and running out always aborts, never forfeits.
+  const silent = friendLinkSilentFirstMove(tenantRoomPairing(room), phase, room.projection.clock);
+  if (!silent) room.silentAbortDeadline = null;
+  if (silent) {
+    room.abortDeadline = null;
+    if (room.abortPhase !== phase || room.silentAbortDeadline == null) {
+      room.abortPhase = phase;
+      room.silentAbortDeadline = now + FRIEND_FIRST_MOVE_SILENT_WINDOW_MS;
+    }
+  } else if (lobbyNoShow) {
     // From the event log, not "now": reconnects and a restart never extend it.
     room.abortPhase = phase;
     room.abortDeadline = (room.events[0]?.at ?? now) + LOBBY_NO_SHOW_ABORT_MS;
@@ -782,10 +799,12 @@ function scheduleTenantAbortTimeout<
     room.abortDeadline =
       now + (phase === 'unjoined' ? JOIN_WINDOW_MS : tenantFirstMoveWindowMs(tenant, room));
   }
-  const delay = Math.max(0, room.abortDeadline - now);
+  const deadline = silent ? room.silentAbortDeadline : room.abortDeadline;
+  if (deadline == null) return;
+  const delay = Math.max(0, deadline - now);
   room.abortTimer = setTimeout(() => {
     if (tenantAbortPhaseFor(tenant, room) === null) return;
-    const loser = tenantPregameTimeoutLoser(tenant, room);
+    const loser = silent ? null : tenantPregameTimeoutLoser(tenant, room);
     void ctx
       .appendEvent(
         room,

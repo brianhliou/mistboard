@@ -334,7 +334,10 @@ describe('broadcast board review links and PGN', () => {
     mountBroadcastBoardReview(root, input);
 
     // One move played: the moves field holds the line up to the position shown.
-    const moves = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves');
+    // The embed code box shares the moves field's style class; skip it.
+    const moves = [
+      ...root.querySelectorAll<HTMLTextAreaElement>('.review-share__field--moves'),
+    ].find((field) => !field.closest('.review-share__embed-code'));
     expect(moves?.value.trim().split(/\s+/)).toHaveLength(1);
     expect(window.location.search).toBe('?ply=1');
     const share = [...root.querySelectorAll<HTMLInputElement>('input.review-share__field')].find(

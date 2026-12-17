@@ -48,7 +48,7 @@ export type RivalryAnalysisRow = {
   plies: StoredPlyEval[];
 };
 
-// An account a rivalry may name: open and not private, the profile gate.
+// An account a rivalry may name: an open one, the profile gate.
 export async function loadRivalryAccount(handle: string): Promise<RivalryAccount | null> {
   const { rows } = await getPool().query<{
     id: string;
@@ -61,7 +61,6 @@ export async function loadRivalryAccount(handle: string): Promise<RivalryAccount
      FROM users
      WHERE lower(handle) = lower($1)
        AND closed_at IS NULL
-       AND profile_visibility <> 'private'
      LIMIT 1`,
     [handle],
   );

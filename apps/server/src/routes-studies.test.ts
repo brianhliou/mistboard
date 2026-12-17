@@ -130,7 +130,7 @@ test('the classical tab serves the collections as full cards in reading order, p
   t.mock.method(getPool(), 'query', async (sql: string, params: unknown[] = []) => {
     // Privacy is the SQL's job: only publicly listable studies are candidates.
     assert.match(sql, /s\.visibility = 'public'/);
-    assert.match(sql, /u\.profile_visibility IN \('public', 'unlisted'\)/);
+    assert.match(sql, /u\.closed_at IS NULL/);
     if (!sql.includes('ANY($1::text[])')) return { rows: newest.slice(0, 31) };
     classicalQueries++;
     assert.doesNotMatch(sql, /OFFSET/, 'the whole set is ranked before the page is cut');

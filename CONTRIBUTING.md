@@ -20,8 +20,12 @@ npm run dev:memory   # in-memory, no Docker
 ```
 
 Open `http://localhost:3000`. `/?play=computer&gameSpecId=xiangqi` opens a game
-against the computer; any variant id works. `npm run db:seed:qa` loads profiles,
-finished games and a watch feed.
+against the computer; any variant id works. `npm run db:seed:qa` loads fictional
+profiles, finished games, forum topics, studies and a watch feed; it reads no
+production data.
+
+Dev servers listen on `127.0.0.1`. To test from a phone on the same network, start
+with `MISTBOARD_DEV_LAN=1 npm run dev` and open `http://<your-computer's-LAN-address>:3000`.
 
 ## Checks
 

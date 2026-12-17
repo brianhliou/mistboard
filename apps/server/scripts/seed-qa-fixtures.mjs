@@ -168,9 +168,9 @@ async function seedAdmin(client) {
   const handle = await firstAvailableHandle(client, ADMIN_HANDLE_CANDIDATES);
   await client.query(
     `INSERT INTO users
-       (id, email, email_verified_at, handle, display_name, profile_visibility,
+       (id, email, email_verified_at, handle, display_name,
         account_role, created_at, updated_at)
-     VALUES ($1, $2, now(), $3, $3, 'public', 'admin', now(), now())`,
+     VALUES ($1, $2, now(), $3, $3, 'admin', now(), now())`,
     [ADMIN_ID, ADMIN_EMAIL, handle],
   );
   summary.admin = `created admin (${ADMIN_EMAIL}, handle @${handle}, id ${ADMIN_ID})`;

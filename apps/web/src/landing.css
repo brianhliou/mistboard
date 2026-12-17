@@ -100,14 +100,6 @@
   letter-spacing: 0;
 }
 
-/* Single column (tablet): the tagline has the full width, so it takes the
-   top size; beside the panel it scales with the rail to stay on two lines. */
-@media (max-width: 959px) {
-  .landing-about {
-    font-size: 22px;
-  }
-}
-
 .landing-about-heading {
   display: inline;
   margin: 0;
@@ -328,7 +320,7 @@
 /* Beside the panel (two and three columns), the rail starts below the tab
    strip so the tagline's cap height lines up with the card's top edge, not
    with the tabs (Brian, 2026-10-11). Single column stacks, so no offset. */
-@media (min-width: 960px) {
+@media (min-width: 720px) {
   .landing-play-column {
     padding-top: var(--landing-lobby-tabs-height);
   }
@@ -924,7 +916,7 @@
   padding: 10px 22px;
   border: 0;
   border-radius: var(--site-radius-sm, 6px);
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font: inherit;
   font-size: 14px;
@@ -934,7 +926,7 @@
 }
 
 .landing-lobby-create:hover {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 /* Quick-pairing tab: the variant quick-play grid fills the panel, with the
@@ -1048,7 +1040,7 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font-size: 10px;
   font-weight: 700;
@@ -1201,6 +1193,10 @@
    puzzle and Top studies, three compact cards per view. */
 .landing-articles-row {
   grid-area: blogs;
+  /* One title size at every width above the phone layout: the title never
+     grows or shrinks with the window, the card's thumbnail takes the slack. */
+  --landing-article-title-size: 15px;
+  --landing-article-title-leading: 1.3;
 }
 
 .landing-articles-row .landing-article-card {
@@ -1210,8 +1206,27 @@
 .landing-articles-row .landing-article-card-title {
   margin: 7px 0 2px;
   padding: 0 9px;
-  font-size: 14px;
-  line-height: 1.3;
+  font-size: var(--landing-article-title-size);
+  line-height: var(--landing-article-title-leading);
+}
+
+/* Above the phone layout a long title wraps to a second line before it is
+   cut. The row's cards stretch to its tallest, and the date pins to each
+   card's bottom, so dates under a one-line and a two-line title share a line
+   and a row of one-line titles keeps no empty line in reserve (one-line
+   titles, 2026-10-03). */
+@media (min-width: 720px) {
+  .landing-articles-row .landing-article-card {
+    position: relative;
+    padding-bottom: 26px;
+  }
+
+  /* Sits on its own 8px bottom margin, set just below. */
+  .landing-articles-row .landing-article-card-date {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+  }
 }
 
 .landing-articles-row .landing-article-card-date {
@@ -2297,10 +2312,10 @@
      so both edges stay flush with the puzzle. Each row always shows three whole
      cards (Brian, 2026-10-25: three in a row reads better than a part card), so
      the card's height is fixed by the row and its width by the column; the
-     difference lands in the card's text strip. The date pins to the card's
-     bottom and the title takes two lines where the strip has room for them and
-     one where it does not (the container query below), and its size grows to
-     take up the strip, never a gap between the rows. */
+     difference lands in the thumbnail, never in the title. The date pins to the
+     card's bottom and the title keeps one size with two lines of room at every
+     width (2026-12-16: a title that grew as the window narrowed, then dropped
+     to one big ellipsized line on the widest track, read as broken). */
   .landing-demo .landing-articles-row {
     height: var(--landing-article-card-height);
   }
@@ -2316,23 +2331,19 @@
   }
 
   /* The card height is fixed by the board; the thumbnail keeps its 8:5 width
-     share until the text strip under it would drop below one 14px title line,
-     the date and a few px between them (50px), then crops (object-fit cover)
-     instead. That only happens at the widest track (~9px of a 133px thumbnail
-     at 654px). The title's size takes up whatever strip is left: two lines (or
-     one, past a 569px track) of 1.3, after the date, margins and that gap
-     (32px), 14px to 17px. */
+     share until the strip under it would drop below two title lines plus the
+     title's top margin, the date, its bottom inset and the gap between them
+     (32px), then crops (object-fit cover) instead. That only happens on the
+     wider tracks (from about 1290px wide). */
   .landing-demo .landing-articles-row .landing-article-card {
     --landing-article-thumb-height: min(
       (100cqi - 2 * var(--landing-carousel-gap)) /
       3 *
       5 / 8,
       var(--landing-article-card-height) -
-      50px
-    );
-    --landing-article-strip: calc(
-      var(--landing-article-card-height) -
-      var(--landing-article-thumb-height) -
+      2 *
+      var(--landing-article-title-size) *
+      var(--landing-article-title-leading) -
       32px
     );
     position: relative;
@@ -2365,7 +2376,6 @@
 
   .landing-demo .landing-articles-row .landing-article-card-title {
     margin-top: 4px;
-    font-size: clamp(14px, var(--landing-article-strip) / 2.6, 17px);
   }
 
   .landing-demo .landing-articles-row .landing-article-card-date {
@@ -2374,20 +2384,6 @@
     left: 0;
     margin: 0;
     font-size: 12px;
-  }
-
-  /* Past a 569px track two 14px lines no longer fit: one line, sized the same
-     way over one line of 1.3. */
-  @container (min-width: 570px) {
-    .landing-demo .landing-articles-row .landing-article-card-title {
-      -webkit-line-clamp: 1;
-      line-clamp: 1;
-      font-size: clamp(14px, var(--landing-article-strip) / 1.3, 17px);
-    }
-
-    .landing-demo .landing-articles-row .landing-article-card-title-break {
-      display: none;
-    }
   }
 
   /* ── Stretched boxes ─────────────────────────────────────────────────────────
@@ -2581,7 +2577,7 @@
   padding-block: 9px;
 }
 
-@media (min-width: 960px) and (max-width: 1240px) {
+@media (min-width: 720px) and (max-width: 1240px) {
   /* Two columns (lichess's middle band: the lobby app plus one side column).
      The left rail folds into the right one: the center keeps the lobby panel
      with the deep-dives and blog rows under it beside the daily puzzle, then the
@@ -2592,9 +2588,12 @@
      and the 2x2 under the panel shares its lines the way band 2 does on
      desktop. Before this band existed the page dropped straight from three
      columns to one 640px column at 1240px, leaving ~40% of a 1000px window
-     empty on each side. */
+     empty on each side. The band holds down to 720px (2026-12-16; it started
+     at 960px): the rail floor is 260px so the lobby panel keeps the ~470px
+     its rows need down to 820px, and below that the panel takes the full
+     width (the block after this one). */
   .landing-demo {
-    --landing-rail-width: clamp(280px, 30vw, 380px);
+    --landing-rail-width: clamp(260px, 30vw, 380px);
     grid-template-columns: minmax(0, 1fr) var(--landing-rail-width);
     grid-template-areas:
       "panel play"
@@ -2650,67 +2649,44 @@
   }
 }
 
-@media (max-width: 959px) {
-  /* Collapse to one column: Play button + activity, the lobby panel, banners +
-     viewer, then the deep-dives row, the blog row, the puzzle and News, and
-     the band-3 boxes (forum, chat, Top studies). */
+/* Narrow two columns (720-819px): beside the 260px rail the lobby panel would
+   drop under the ~470px its rows need and clip the variant names, so it takes
+   the full width under the Play rail and the viewer; everything below keeps
+   the band's two columns. */
+@media (min-width: 720px) and (max-width: 819px) {
   .landing-demo {
-    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "play"
-      "panel"
-      "left"
-      "dives"
-      "blogs"
-      "puzzle"
-      "news"
-      "forum"
-      "chat"
-      "studies";
-    max-width: 640px;
+      "play  left"
+      "panel panel"
+      "dives puzzle"
+      "blogs puzzle"
+      "forum chat"
+      "news  studies";
   }
 
-  .landing-board-column {
-    margin-inline: auto;
-  }
-
-  .landing-play-stack {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    width: 100%;
-    max-width: 560px;
-    margin-inline: auto;
-  }
-
-  .landing-play-action {
-    grid-template-columns: 34px minmax(0, 1fr);
-    gap: 18px;
-    min-height: 66px;
-    padding: 12px 18px;
-    font-size: clamp(17px, 3vw, 20px);
-  }
-
-  .landing-play-panel,
-  .landing-activity {
-    align-self: stretch;
-  }
-
-  .landing-play-icon {
-    width: 34px;
-    height: 34px;
-  }
-
-  .landing-viewer-column,
-  .landing-lobby-panel,
-  .landing-left-column {
-    width: 100%;
-    margin-inline: auto;
+  /* The rail no longer sits beside the panel's tab strip. */
+  .landing-play-column {
+    padding-top: 0;
   }
 }
 
-@media (max-width: 600px) {
+/* Between the desktop rows and the phone strip an article row is as wide as
+   its column, so it counts its own cards: three while each card keeps room
+   for a two-line title, two below a 480px row. Named so the desktop rows'
+   unnamed container (three cards always) never matches. */
+@media (min-width: 720px) and (max-width: 1240px) {
+  .landing-demo .landing-articles-row .landing-carousel {
+    container: landing-article-row / inline-size;
+  }
+}
+
+@container landing-article-row (max-width: 479px) {
+  .landing-articles-row .landing-article-card {
+    flex-basis: calc((100% - var(--landing-carousel-gap)) / 2);
+  }
+}
+
+@media (max-width: 719px) {
   .landing-play-panel {
     width: 100%;
     grid-template-columns: 1fr;
@@ -2756,7 +2732,7 @@
 
 /* ── Mobile landing coherence ──────────────────────────────────────────────── */
 
-@media (max-width: 600px) {
+@media (max-width: 719px) {
   /* Open-requests widget is desktop-grade noise on mobile — anonymous link-share
      flow goes through the CTAs above, not the lobby browser. */
   .landing-lobby-requests {
@@ -2774,7 +2750,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 719px) {
   .landing-stage {
     padding: 22px 12px 24px;
     gap: 14px;
@@ -2979,10 +2955,12 @@
 }
 
 /* ── Phone home (mobile pass #576, #573) ─────────────────────────────────────
-   Under 600px (the site header's phone breakpoint) the home is one column built
-   for a phone rather than the desktop grid squeezed: the TV board with a strip
-   naming it, a single Play button, six
-   shortcut tiles, the blog row as a swipeable strip, then the remaining widgets.
+   At 719px and under (landingPhoneMediaQuery in site-shell.ts: every width
+   where the home is one column, wider than the header's 600px phone bar since
+   2026-12-16) the home is one column built for a phone rather than the
+   desktop grid squeezed: the TV board with a strip naming it, a single Play
+   button, six shortcut tiles, the blog row as a swipeable strip, then the
+   remaining widgets.
    The bot-variant rows (.landing-lobby-panel) are left out here: at phone width
    each row wrapped onto three lines and nine of them filled two screens (#573);
    the setup dialog the buttons open picks variant, level and time. The new
@@ -2994,7 +2972,7 @@
 }
 
 /* The phone mount's own boxes (#1437): only a phone mount builds them, and a
-   page widened past 600px after it keeps them out of the desktop grid. */
+   page widened past 719px after it keeps them out of the desktop grid. */
 .landing-demo .landing-phone-play-again-slot,
 .landing-demo .landing-phone-puzzle-slot,
 .landing-demo .landing-phone-forum-slot {
@@ -3040,7 +3018,7 @@
   white-space: nowrap;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 719px) {
   .landing-stage {
     /* minmax(0, 1fr): the swipe strip's cards must not widen the page. */
     grid-template-columns: minmax(0, 1fr);
@@ -3169,12 +3147,18 @@
   /* The phone home ends here: a phone mount never builds the widgets below
      (buildLandingStage `phone`), so they never fetch or poll. This rule only
      keeps the prerendered desktop shell, painted before the script mounts, from
-     showing them for a moment, and tidies a desktop mount narrowed past 600px. */
+     showing them for a moment, and tidies a desktop mount narrowed past 720px. */
   .landing-demo .landing-event-banners,
   .landing-demo .landing-puzzle-column,
   .landing-demo .landing-forum-column,
   .landing-demo .landing-studies-column {
     display: none;
+  }
+
+  /* The TV board's box spans the column like every other box; the board
+     stops at 534px and centres in it (from about 566px wide, up to 719px). */
+  .landing-board-column {
+    max-width: none;
   }
 
   .landing-board-column #landing-replay {
@@ -3562,7 +3546,8 @@
 
   .landing-demo .landing-phone-puzzle-solve {
     margin-top: auto;
-    background: var(--site-accent);
+    background: var(--site-accent-fill, var(--site-accent));
+    border-color: var(--site-accent-fill, var(--site-accent));
     color: var(--site-on-accent);
     font-size: 16px;
     font-weight: 700;

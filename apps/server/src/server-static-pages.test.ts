@@ -3886,7 +3886,6 @@ function profilePreviewFixture(): UserProfile {
       bio: 'PROFILE_BIO_SENTINEL',
       location: 'PROFILE_LOCATION_SENTINEL',
       profileLinks: ['https://example.test/PROFILE_LINK_SENTINEL'],
-      profileVisibility: 'public',
       accountRole: 'player',
       isFounder: false,
       title: null,
@@ -3982,15 +3981,12 @@ test('profile link previews name public accounts using only public profile facts
   }
 });
 
-test('profile link previews keep unknown, private and failed lookups generic and noindex', async () => {
+test('profile link previews keep unknown and failed lookups generic and noindex', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-profile-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml());
-  const privateProfile = profilePreviewFixture();
-  privateProfile.user.profileVisibility = 'private';
   const shells: string[] = [];
   for (const profile of [
     async () => null,
-    async () => privateProfile,
     async () => {
       throw new Error('lookup unavailable');
     },
@@ -4015,7 +4011,7 @@ test('profile link previews keep unknown, private and failed lookups generic and
     assert.doesNotMatch(response.body, /Player_1|Lin|1742|PROFILE_\w+_SENTINEL|rel="canonical"/);
     shells.push(response.body);
   }
-  assert.equal(new Set(shells).size, 1, 'private accounts must not disclose their existence');
+  assert.equal(new Set(shells).size, 1, 'a failed lookup reads like a missing profile');
 });
 
 test('profile link previews fail closed on malformed handles without reading profiles', async () => {
@@ -4627,6 +4623,13 @@ test('rivalry link previews carry both names, the public score and the card, and
       response.body.includes('https://mistboard.com/og/rivalry/Conan/bo.png?v=1&s=13-9-2'),
   );
   assert.match(response.body, /<meta name="robots" content="noindex, follow">/);
+  // The preview names the bare page: the ?from= an entry link adds for
+  // rivalry_viewed never reaches a shared card.
+  assert.match(
+    response.body,
+    /property="og:url" content="https:\/\/mistboard\.com\/@\/Conan\/vs\/bo"/,
+  );
+  assert.doesNotMatch(response.body, /from=/);
 
   const missing = captureResponse();
   await serveSpaShellWithRoutePreloads({

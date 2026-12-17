@@ -284,19 +284,14 @@ definePersistenceTests('dms', () => {
 
   test("the thread list and conversation carry the other player's flair, gated like every flair read", async () => {
     // #1429: the inbox draws each player's flair as their avatar. Flair is
-    // public profile data, read through linkableIdentitySql, so a private
-    // profile is a letter; nothing else joins the participant.
+    // public profile data, read through linkableIdentitySql, so a closed
+    // account is a letter; nothing else joins the participant.
     const now = new Date('2026-07-03T00:00:00Z');
     await makeUser('dm_user_fviewer', 'dmfviewer', now);
     await makeUser('dm_user_fzodiac', 'dmfzodiac', now);
     await makeUser('dm_user_fplain', 'dmfplain', now);
-    await makeUser('dm_user_fpriv', 'dmfpriv', now);
     await runSql(`UPDATE users SET flair = 'zodiac-tiger' WHERE id = 'dm_user_fzodiac'`);
-    await runSql(
-      `UPDATE users SET flair = 'variant-xiangqi', profile_visibility = 'private'
-       WHERE id = 'dm_user_fpriv'`,
-    );
-    for (const [index, target] of ['dmfzodiac', 'dmfplain', 'dmfpriv'].entries()) {
+    for (const [index, target] of ['dmfzodiac', 'dmfplain'].entries()) {
       const sent = await sendDmMessage({
         messageId: `dmsg_flair_${index}`,
         senderId: 'dm_user_fviewer',
@@ -320,7 +315,6 @@ definePersistenceTests('dms', () => {
       flair: 'zodiac-tiger',
     });
     assert.equal(byHandle.get('dmfplain')?.flair, null, 'flair is present, null when unset');
-    assert.equal(byHandle.get('dmfpriv')?.flair, null, 'a private profile shows no flair');
 
     const convo = await getInbox('/api/inbox/dmfzodiac', cookie);
     assert.equal(convo.status, 200);
@@ -329,8 +323,6 @@ definePersistenceTests('dms', () => {
       displayName: 'dmfzodiac',
       flair: 'zodiac-tiger',
     });
-    const privConvo = await getInbox('/api/inbox/dmfpriv', cookie);
-    assert.equal((JSON.parse(privConvo.body) as { other: { flair: unknown } }).other.flair, null);
   });
 
   test('inbox routes require a session and reserve literal segments', async () => {

@@ -1067,8 +1067,12 @@
   border-radius: 10px;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--site-accent) 86%, #49a48e),
-    color-mix(in srgb, var(--site-accent-strong) 86%, var(--site-accent))
+    color-mix(in srgb, var(--site-accent-fill, var(--site-accent)) 86%, #49a48e),
+    color-mix(
+      in srgb,
+      var(--site-accent-fill-hover, var(--site-accent-strong)) 86%,
+      var(--site-accent-fill, var(--site-accent))
+    )
   );
   color: var(--site-on-accent);
   font-size: 16px;
@@ -1083,8 +1087,8 @@
 .account-auth-panel .account-form .landing-setup-start:focus-visible {
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--site-accent-strong) 78%, #49a48e),
-    var(--site-accent-strong)
+    color-mix(in srgb, var(--site-accent-fill-hover, var(--site-accent-strong)) 78%, #49a48e),
+    var(--site-accent-fill-hover, var(--site-accent-strong))
   );
 }
 

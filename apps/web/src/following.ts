@@ -74,8 +74,8 @@ type FriendsData = {
   recentOpponents: RecentOpponent[];
 };
 
-// handle is null when the follower's profile may not be linked (private or
-// closed): the row shows the name without a link.
+// handle is null when the follower's profile may not be linked (a closed
+// account): the row shows the name without a link.
 type FollowerEntry = {
   handle: string | null;
   displayName: string;
@@ -458,7 +458,7 @@ function renderRecent(
     // The count opens the rivalry page (#1428).
     const gamesLink = document.createElement('a');
     gamesLink.className = 'following-rivalry-link';
-    gamesLink.href = localizedHref(rivalryHref(viewer, opponent.handle), locale);
+    gamesLink.href = localizedHref(rivalryHref(viewer, opponent.handle, 'friends'), locale);
     gamesLink.textContent = String(opponent.games);
     gamesLink.title = t('rivalry.link', {}, locale);
     gamesCell.append(gamesLink);
@@ -629,7 +629,7 @@ function buildRow(
   onUnfollowed: (row: HTMLTableRowElement) => void,
   viewer: string,
 ): HTMLTableRowElement {
-  const rivalry = localizedHref(rivalryHref(viewer, entry.handle), locale);
+  const rivalry = localizedHref(rivalryHref(viewer, entry.handle, 'friends'), locale);
   const row = document.createElement('tr');
   row.className = 'following-row';
   row.dataset.handle = entry.handle;

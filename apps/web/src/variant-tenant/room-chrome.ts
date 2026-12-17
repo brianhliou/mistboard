@@ -24,6 +24,7 @@ import { loginHrefForCurrentPage } from '../auth-redirect.js';
 import { applyClockEmphasis, setClockFace } from '../clock-emphasis.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
+import { buildFriendLinkBlock, friendInviteLink } from '../friend-link-block.js';
 import {
   GAME_ACTION_ICON_CHECK,
   GAME_ACTION_ICON_CROSS,
@@ -76,6 +77,7 @@ export type TenantWebView<C extends string> = {
   moveNumber: number;
 };
 
+import { noteInAppRoomEntry } from '../room-entry.js';
 import {
   clockRemainingMs,
   createClockDisplayTime,
@@ -922,6 +924,17 @@ export function createTenantRoomChrome<C extends string>(
     return ctx.connectedSeats()[opponent] !== true;
   }
 
+  // A live room's invite window, which only a friend-link room opens: lobby
+  // rooms never do, and rematch and challenge rooms seat both players up front.
+  // The creator sees the friend-link waiting block (#1436) in place of the
+  // older "Invite opponent" notice and Copy invite button, which correspondence
+  // invites keep.
+  let friendLinkBlock: HTMLElement | null = null;
+
+  function liveFriendInviteOpen(): boolean {
+    return inviteWindowOpen() && !isCorrespondence();
+  }
+
   function waitingForOpponent(): boolean {
     return inviteWindowOpen() || lobbyOpponentMissing();
   }
@@ -1016,6 +1029,13 @@ export function createTenantRoomChrome<C extends string>(
     // for the whole game (Brian's playtest, 2026-10-02).
     if (!inviteWindowOpen()) return;
 
+    if (liveFriendInviteOpen()) {
+      // Kept across renders so a pong or a presence frame does not reset the
+      // "Link copied" label or the link's selection.
+      friendLinkBlock ??= buildFriendLinkBlock(friendInviteLink(), { instruction: false });
+      refs.roomActions.append(friendLinkBlock);
+      return;
+    }
     row.append(copyInviteButton());
     refs.roomActions.append(row);
   }
@@ -1105,6 +1125,7 @@ export function createTenantRoomChrome<C extends string>(
   async function createPlayAgainRoom(): Promise<void> {
     if (playAgainStatus === 'creating') return;
     if (playAgainUrl) {
+      noteInAppRoomEntry(playAgainUrl);
       window.location.assign(playAgainUrl);
       return;
     }
@@ -1124,6 +1145,7 @@ export function createTenantRoomChrome<C extends string>(
       playAgainUrl = data.url;
       playAgainStatus = 'idle';
       renderRoomActions();
+      noteInAppRoomEntry(data.url);
       window.location.assign(data.url);
     } catch (err) {
       console.warn(err);
@@ -1300,6 +1322,7 @@ export function createTenantRoomChrome<C extends string>(
     }
     if (!ctx.isReplayLive()) return t('live.titleViewingReplay');
     if (lobbyOpponentMissing()) return t('live.statusWaitingForOpponent');
+    if (liveFriendInviteOpen()) return t('live.statusWaitingForOpponent');
     if (inviteWindowOpen()) return t('live.titleInviteOpponent');
     if (view.status.type === 'finished') return t('live.titleGameFinished');
     if (view.status.type === 'aborted') return t('live.statusGameAborted');
@@ -1404,6 +1427,7 @@ export function createTenantRoomChrome<C extends string>(
     if (watchingCorrespondenceInvite()) return t('live.rejectedCorrespondenceAccount');
     if (!ctx.isReplayLive()) return t('live.roomReturnToLatest');
     if (lobbyOpponentMissing()) return t('live.roomWaitingOpponentConnect');
+    if (liveFriendInviteOpen()) return t('live.friendLinkInstruction');
     if (inviteWindowOpen()) return t('live.roomInviteBody');
     if (view.status.type === 'finished') {
       const own = tenant.finishedLine?.(view.status.winner, view.status.reason) ?? null;
