@@ -59,12 +59,16 @@ afterEach(() => {
 });
 
 describe('homepage Next level', () => {
-  it('names the game and the next bot under the title', () => {
-    const button = buildLandingNextLevel('en', JIEQI_WIN);
+  const noop = (): void => {};
+
+  it('names the next bot and the win it follows', () => {
+    const button = buildLandingNextLevel(noop, 'en', JIEQI_WIN);
     expect(button?.tagName).toBe('BUTTON');
-    expect(button?.querySelector('.landing-next-level-title')?.textContent).toBe('Next level');
+    expect(button?.querySelector('.landing-next-level-title')?.textContent).toBe(
+      'Next level: Pikafish Level 3',
+    );
     expect(button?.querySelector('.landing-next-level-sub')?.textContent).toBe(
-      'Jieqi · Pikafish Level 3',
+      'You beat Pikafish Level 2 in Jieqi',
     );
     expect(button?.textContent).not.toContain('—');
     expect(button?.querySelector('.landing-play-icon .ui-icon')).not.toBeNull();
@@ -72,30 +76,36 @@ describe('homepage Next level', () => {
   });
 
   it('is absent after a loss, a person game or the top rung', () => {
-    expect(buildLandingNextLevel('en', null)).toBeNull();
-    expect(buildLandingNextLevel('en', { ...JIEQI_WIN, won: false })).toBeNull();
-    expect(buildLandingNextLevel('en', { ...JIEQI_WIN, mode: 'pvp', engineId: null })).toBeNull();
-    expect(buildLandingNextLevel('en', { ...JIEQI_WIN, engineId: 'ab-jchess-jieqi' })).toBeNull();
+    expect(buildLandingNextLevel(noop, 'en', null)).toBeNull();
+    expect(buildLandingNextLevel(noop, 'en', { ...JIEQI_WIN, won: false })).toBeNull();
+    expect(
+      buildLandingNextLevel(noop, 'en', { ...JIEQI_WIN, mode: 'pvp', engineId: null }),
+    ).toBeNull();
+    expect(
+      buildLandingNextLevel(noop, 'en', { ...JIEQI_WIN, engineId: 'ab-jchess-jieqi' }),
+    ).toBeNull();
   });
 
-  it('starts the same game and pace against the next level', async () => {
-    fetchSpy.mockImplementation(async () =>
-      Response.json({ url: '/jieqi/room-2' }, { status: 201 }),
+  // A click used to start the game at once; it opens the setup instead, so the
+  // player sees the bot, game and pace before pressing Start (decided 2026-12-17).
+  it('opens the setup on the next bot, the same game and pace, and starts nothing', () => {
+    rememberLast(JIEQI_WIN);
+    const panel = buildLandingPlayPanel(fallbackPlayableEngines(), { locale: 'en' });
+    document.body.append(panel);
+    panel.querySelector<HTMLButtonElement>('.landing-next-level')!.click();
+    const dialog = document.querySelector('.landing-setup-overlay');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector<HTMLSelectElement>('.landing-engine-select')?.value).toBe(
+      'pikafish-jieqi-level-3',
     );
-    const button = buildLandingNextLevel('en', JIEQI_WIN);
-    document.body.append(button!);
-    button!.click();
-    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/rooms');
-    expect(JSON.parse(String(init.body))).toEqual({
-      mode: 'pve',
-      engineId: 'pikafish-jieqi-level-3',
-      gameSpecId: 'jieqi',
-      timeControl: { initialMs: 300_000, incrementMs: 5_000 },
-      preferredColor: 'random',
-      rated: false,
-    });
+    expect(
+      dialog?.querySelector<HTMLElement>('.landing-variant-card.selected')?.dataset.gameSpec,
+    ).toBe('jieqi');
+    const selected = [...(dialog?.querySelectorAll('.landing-start-option.selected') ?? [])].map(
+      (option) => option.textContent?.trim(),
+    );
+    expect(selected).toContain('5 + 5');
+    expect(fetchSpy.mock.calls.some(([url]) => String(url) === '/api/rooms')).toBe(false);
   });
 
   it('sits right under Play a game in the play panel, and only after a ladder win', () => {

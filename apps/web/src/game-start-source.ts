@@ -17,9 +17,7 @@ export type GameStartSource =
   | 'lobby-seek'
   | 'quick-pair'
   | 'setup-dialog'
-  | 'engine-offer'
-  // The homepage's Next level button after a ladder win (#1450).
-  | 'home-next-level';
+  | 'engine-offer';
 
 const KEY = 'mistboard.gameStartSource';
 // Long enough for a slow room create and a matchmaking wait to land; short

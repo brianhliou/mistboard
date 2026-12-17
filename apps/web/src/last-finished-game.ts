@@ -34,6 +34,8 @@ export type NextLevelTarget = {
   engineId: string;
   /** The next rung's display name ("Pikafish Level 3"). */
   botName: string;
+  /** The rung just beaten ("Pikafish Level 2"). */
+  beatenBotName: string;
   timeControl?: FinishedGameTimeControl;
 };
 
@@ -124,6 +126,7 @@ export function nextLevelTarget(game: LastFinishedGame | null): NextLevelTarget 
     gameSpecId: progression.ladder.gameSpecId,
     engineId: progression.next.engineId,
     botName: progression.next.name,
+    beatenBotName: progression.current.name,
     ...(game.timeControl ? { timeControl: { ...game.timeControl } } : {}),
   };
 }

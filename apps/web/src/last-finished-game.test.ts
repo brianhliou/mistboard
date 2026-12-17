@@ -43,6 +43,7 @@ describe('nextLevelTarget (#1450)', () => {
       gameSpecId: 'jieqi',
       engineId: 'pikafish-jieqi-level-3',
       botName: 'Pikafish Level 3',
+      beatenBotName: 'Pikafish Level 2',
       timeControl: { initialMs: 300_000, incrementMs: 5_000 },
     });
   });
