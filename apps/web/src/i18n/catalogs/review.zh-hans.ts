@@ -198,6 +198,7 @@ export const ZH_HANS_REVIEW = {
   'study.chatSignIn': '登录后可聊天',
   'study.chatPlaceholder': '聊天请保持友善！',
   'study.aboutTab': '简介',
+  'study.aboutThisStudy': '关于本研习',
   'study.gameEvent': '赛事',
   'study.ownedBy': '研究作者',
   'study.gameDate': '日期',

@@ -198,6 +198,7 @@ export const ZH_HANT_REVIEW = {
   'study.chatSignIn': '登入後可聊天',
   'study.chatPlaceholder': '聊天請保持友善！',
   'study.aboutTab': '簡介',
+  'study.aboutThisStudy': '關於本研習',
   'study.gameEvent': '賽事',
   'study.ownedBy': '研究作者',
   'study.gameDate': '日期',
