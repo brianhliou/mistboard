@@ -82,6 +82,19 @@ export function bindBotPlayControl(
     else if (state === 'error' && opts.errorLabel) control.textContent = opts.errorLabel;
     else if (state === 'idle') control.textContent = original;
   };
+  // Back from the game it started, the browser can restore this page from its
+  // back/forward cache exactly as it was left: mid-start, disabled, reading
+  // Starting. Reset it so the player can start again.
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (!control.isConnected) {
+      window.removeEventListener('pageshow', onPageShow);
+      return;
+    }
+    if (!event.persisted || !pending) return;
+    pending = false;
+    setState('idle');
+  };
+  window.addEventListener('pageshow', onPageShow);
   control.addEventListener('click', (event) => {
     event.preventDefault();
     if (pending) return;

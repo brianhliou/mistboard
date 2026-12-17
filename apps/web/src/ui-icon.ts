@@ -5,6 +5,7 @@
 // Sizing/colour is the consumer's job via CSS (see ui-icon.css); the glyph
 // tints to the surrounding text colour, so no per-theme asset variants.
 import {
+  ArrowUp,
   Ban,
   Bell,
   Bookmark,
@@ -77,6 +78,7 @@ export type UiIconName =
   | 'find-opponent'
   | 'forum-topic'
   | 'language'
+  | 'next-level'
   | 'notification'
   | 'play-engine'
   | 'play-game'
@@ -138,6 +140,7 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   // Material's filled 文A (translate-icon.ts), not a globe: a globe reads as
   // region or website. Lucide's outline Languages looked thin beside it.
   language: [['path', { d: TRANSLATE_ICON_PATH, fill: 'currentColor', stroke: 'none' }]],
+  'next-level': ArrowUp,
   notification: Bell,
   'play-engine': Bot,
   'play-game': Swords,

@@ -126,6 +126,63 @@
   background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
+/* Next level (#1450): under Play a game after a win against a ladder bot. A
+   tinted, bordered secondary to the solid primary so it never reads as a
+   second hero: 56px tall, 8px under Play a game (the panel's gap is 10px), the
+   title over a smaller line naming the game and the next bot. */
+.landing-play-panel > .landing-play-action.landing-next-level {
+  min-height: 56px;
+  height: 56px;
+  margin-top: -2px;
+  padding-block: 0;
+  border-color: color-mix(in srgb, var(--site-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--site-accent) 14%, transparent);
+  color: var(--site-accent-strong);
+  font-size: 16px;
+  font-weight: 640;
+}
+
+.landing-play-panel > .landing-play-action.landing-next-level:hover:not(:disabled),
+.landing-play-panel > .landing-play-action.landing-next-level:focus-visible {
+  border-color: var(--site-accent);
+  background: color-mix(in srgb, var(--site-accent) 24%, transparent);
+  color: var(--site-accent-strong);
+}
+
+.landing-play-panel > .landing-next-level .landing-play-icon,
+.landing-play-panel > .landing-next-level:hover:not(:disabled) .landing-play-icon,
+.landing-play-panel > .landing-next-level:focus-visible .landing-play-icon {
+  color: var(--site-accent-strong);
+}
+
+.landing-next-level .landing-play-icon-dobutsu .ui-icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* Not .landing-play-action-label: the dark theme paints that one in the
+   heading colour, and Next level keeps its accent text in both themes. */
+.landing-next-level-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.landing-next-level-title {
+  line-height: 1.15;
+}
+
+.landing-next-level-sub {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  opacity: 0.8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Opponent picker (Computer / Online / Friend) leads the setup rows. */
 .landing-setup-mode-switcher > .landing-start-option {
   padding-block: 9px;

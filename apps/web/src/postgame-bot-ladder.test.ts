@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadAppI18nDomains } from './i18n/catalog.js';
+import { lastFinishedGame } from './last-finished-game.js';
 import { createPostGameBotLadderController } from './postgame-bot-ladder.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 
@@ -206,5 +207,57 @@ describe('postgame bot-ladder congratulations and next-level nudge', () => {
     expect(second.banner?.dataset.mastered).toBe('true');
     expect(second.banner?.textContent).toContain('Xiangqi Bot Ladder mastered!');
     controller.reset();
+  });
+
+  it('records a seated finished game for the homepage Next level (#1450), never a spectator one', () => {
+    setResolvedSignedIn(false);
+    const values = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+    const controller = createPostGameBotLadderController();
+    const base = {
+      roomId: 'xq_tc',
+      variant: 'xiangqi',
+      mode: 'pve',
+      seated: true,
+      playerWon: true,
+      engineId: 'fairy-stockfish-xiangqi-level-4',
+      buildChallengeBody: (engineId: string) => ({
+        mode: 'pve',
+        gameSpecId: 'xiangqi',
+        engineId,
+        timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+      }),
+      postRoom: vi.fn(async () => new Response('{"url":"/room/xq_next"}', { status: 201 })),
+      onChange: vi.fn(),
+    };
+
+    controller.build({ ...base, roomId: 'xq_watch', seated: false });
+    expect(lastFinishedGame()).toBeNull();
+
+    controller.build(base);
+    expect(lastFinishedGame()).toEqual({
+      roomId: 'xq_tc',
+      gameSpecId: 'xiangqi',
+      mode: 'pve',
+      won: true,
+      engineId: 'fairy-stockfish-xiangqi-level-4',
+      timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+    });
+
+    controller.build({ ...base, roomId: 'xq_pvp', mode: 'pvp', playerWon: false });
+    expect(lastFinishedGame()).toEqual({
+      roomId: 'xq_pvp',
+      gameSpecId: 'xiangqi',
+      mode: 'pvp',
+      won: false,
+      engineId: null,
+    });
   });
 });

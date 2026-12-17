@@ -83,6 +83,7 @@ import {
   landingHostRowVisible,
 } from './landing-host-opponent.js';
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
+import { buildLandingNextLevel } from './landing-next-level.js';
 import {
   buildPaceSliders,
   type CustomPace,
@@ -147,7 +148,8 @@ type LandingSetupSource =
   | 'correspondence'
   | 'mode-switch'
   | 'panel-all-games'
-  | 'panel-invite-friend';
+  | 'panel-invite-friend'
+  | 'next-level';
 
 export type LandingPlayChoice = {
   engineId?: string;
@@ -540,6 +542,29 @@ export function buildLandingPlayPanel(
     });
   });
   panel.append(playButton);
+  // Under Play a game after a ladder win with a stronger rung above (#1450).
+  // It opens the same setup as Play a game, on the next bot at the last pace.
+  const nextLevel = buildLandingNextLevel((target) => {
+    const pace = target.timeControl
+      ? LANDING_TIME_PRESETS.find(
+          (preset) =>
+            preset.initialMs === target.timeControl?.initialMs &&
+            preset.incrementMs === target.timeControl?.incrementMs,
+        )
+      : undefined;
+    openLandingSetupDialog({
+      engineId: defaultEngineId,
+      initialEngineId: target.engineId,
+      engines: availableEngines,
+      initialGameSpecId: deepLinkInitialVariant(target.gameSpecId, 'pve'),
+      locale,
+      mode: 'pve',
+      modeSwitcher: true,
+      source: 'next-level',
+      ...(pace ? { initialTimePresetId: pace.id } : {}),
+    });
+  }, locale);
+  if (nextLevel) panel.append(nextLevel);
 
   if (options.showLobbyRequests) {
     panel.append(buildLobbyRequestsWindow(locale));

@@ -19,6 +19,8 @@ export const ZH_HANT_PLAY = {
   'game.saveFailed': '無法收藏，請重試。',
   'play.startPlaying': '開始對弈',
   'play.playGame': '開始對局',
+  'play.nextLevel': '下一級：{bot}',
+  'play.nextLevelTarget': '你在{variant}中贏了{bot}',
   'play.opponentLabel': '對手',
   'play.opponentEngine': '電腦',
   'play.opponentFriend': '好友',

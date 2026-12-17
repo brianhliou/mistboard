@@ -42,6 +42,7 @@ import {
   playAgainPick,
   playPanelMarker,
 } from './landing-play-panel.js';
+import { lastFinishedGame, nextLevelTarget } from './last-finished-game.js';
 import { loadSolvedPuzzleIds } from './puzzles/storage.js';
 import { lastBotGame } from './pve-memory.js';
 import { buildSiteBox } from './site-box.js';
@@ -71,6 +72,9 @@ export function buildLandingPhonePlayAgain(
   engines: readonly PlayableEngine[],
   opts: { rostersKnown: boolean },
 ): HTMLElement | null {
+  // After a ladder win the Next level button under Play a game takes this
+  // row's place (#1450): two bot buttons for the same game read as one too many.
+  if (nextLevelTarget(lastFinishedGame())) return null;
   const last = playAgainPick(lastBotGame(), undefined);
   if (!last) return null;
   const variants = enabledLandingVariantGameSpecs('pvp', locale).filter(
