@@ -2356,12 +2356,18 @@
 
   /* The frame runs a little wider than 8:5 when the strip caps the thumbnail
      height, and an 8:5 drawn thumbnail (the typographic cards, half-board
-     diagrams) letterboxed inside it with dark bars at the sides. Those fill the
-     width and crop top and bottom like the photos. Portrait board diagrams
-     keep their framed look. */
+     diagrams, the picture cards) letterboxed inside it with bars at the sides.
+     Those fill the width and crop top and bottom like the photos. Portrait
+     board diagrams keep their framed look. A photo beside a board crops from
+     the bottom only: the face sits high in a portrait. */
   .landing-demo
     .landing-articles-row
-    .articles-index-card-thumb:has(> svg:not(.xq-article-svg), > svg.xq-half-thumb) {
+    .articles-index-card-thumb:has(
+      > svg:not(.xq-article-svg),
+      > svg.xq-half-thumb,
+      > svg.xq-picture-card,
+      > svg.xq-photo-board-card
+    ) {
     display: flex;
     align-items: center;
   }
@@ -2369,9 +2375,18 @@
   .landing-demo
     .landing-articles-row
     .articles-index-card-thumb
-    > :is(svg:not(.xq-article-svg), svg.xq-half-thumb) {
+    > :is(
+      svg:not(.xq-article-svg),
+      svg.xq-half-thumb,
+      svg.xq-picture-card,
+      svg.xq-photo-board-card
+    ) {
     flex: none;
     height: auto;
+  }
+
+  .landing-demo .landing-articles-row .articles-index-card-thumb > svg.xq-photo-board-card {
+    align-self: flex-start;
   }
 
   .landing-demo .landing-articles-row .landing-article-card-title {
