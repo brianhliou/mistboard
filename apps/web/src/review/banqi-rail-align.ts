@@ -105,10 +105,11 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
     // The chat takes the gap, unless the reader chose its height by hand.
     const chat = left.querySelector<HTMLElement>('.review-spectator-chat');
     const manual = chat?.classList.contains('review-spectator-chat--manual-height') ?? true;
-    const chatHeight = chat && !manual ? chat.getBoundingClientRect().height : 0;
-    const gap = line - leftBottom;
-    if (chatHeight > 0 && gap >= 1) {
-      cluster.style.setProperty(BANQI_CHAT_FILL_VAR, `${Math.round(chatHeight + gap)}px`);
+    // Sized from its own top, so a border under it in the column cannot leave
+    // it a pixel short of the line.
+    const chatRect = chat && !manual ? chat.getBoundingClientRect() : null;
+    if (chatRect && chatRect.height > 0 && line - chatRect.bottom >= 1) {
+      cluster.style.setProperty(BANQI_CHAT_FILL_VAR, `${Math.round(line - chatRect.top)}px`);
     }
     const boardHeight = Number.parseFloat(getComputedStyle(table).minHeight) || 0;
     const height = banqiAlignedTableHeight({
