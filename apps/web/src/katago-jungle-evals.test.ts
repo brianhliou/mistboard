@@ -81,9 +81,7 @@ describe('katago-jungle lines', () => {
   it('embeds one annotated study chapter per game', () => {
     const embeds = katagoJungleArticle.sections
       .flatMap((s) => s.blocks)
-      .filter((b): b is Extract<typeof b, { kind: 'embed' }> => b?.kind === 'embed')
-      // The chase game comes from the draws study; jungle-draw.test.ts pins it.
-      .filter((b) => b.path.startsWith(`/embed/study/${KATAGO_STUDY.id}/`));
+      .filter((b): b is Extract<typeof b, { kind: 'embed' }> => b?.kind === 'embed');
     expect(embeds.map((b) => b.path)).toEqual([
       `/embed/study/${KATAGO_STUDY.id}/${KATAGO_STUDY.chapters[67]}?ply=57`,
       `/embed/study/${KATAGO_STUDY.id}/${KATAGO_STUDY.chapters[94]}?ply=100`,

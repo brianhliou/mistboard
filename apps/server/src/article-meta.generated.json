@@ -560,7 +560,7 @@
   "katago-jungle": {
     "title": "KataGo, a stronger Jungle Chess bot",
     "kind": "article",
-    "description": "KataGo learned Jungle Chess by playing itself and is our strongest bot. A bug in how we ran it turned won games into draws. With the bug fixed, it won 69 of 73 games against Misty.",
+    "description": "A Jungle Chess engine that learned by playing itself now sits above Misty. In 200 games against Misty it won 82, lost none and drew 118.",
     "status": "published",
     "publishedAt": "2026-10-03",
     "liveAt": 1791043200000,

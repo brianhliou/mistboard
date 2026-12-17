@@ -24,11 +24,9 @@ import {
   PLAY_KATAGO,
   WAITING_GAME,
 } from './articles/content/jungle-draw.js';
-import { katagoJungleArticle } from './articles/content/katago-jungle.js';
 
-// Both Jungle KataGo articles' numbers, recomputed from the records they cite:
-// is-jungle-a-draw (KataGo against people) and katago-jungle (KataGo against
-// Misty, in September and in the December rerun).
+// is-jungle-a-draw's numbers, recomputed from the records it cites (KataGo
+// against people). The KataGo bug story's checks wait on its own post.
 
 type Ids = Record<string, string>;
 type Ply = { state: JungleGameState; ids: Ids; mover?: JungleColor; moved?: string; key: string };
@@ -106,7 +104,6 @@ function classify(moves: string[]): { kind: Kind; chaser?: JungleColor; prey?: s
 }
 
 const count = (kinds: Kind[], kind: Kind) => kinds.filter((k) => k === kind).length;
-const pct = (x: number) => Math.round(x * 100);
 type AnyArticle = typeof jungleDrawArticle;
 const blocksOf = (a: AnyArticle) => [...(a.intro ?? []), ...a.sections.flatMap((s) => s.blocks)];
 const proseOf = (a: AnyArticle) =>
@@ -123,7 +120,6 @@ const tableRows = (a: AnyArticle) =>
   (blocksOf(a).filter((b) => b && b.kind === 'table') as { rows: string[][] }[]).map((t) => t.rows);
 
 const prose = proseOf(jungleDrawArticle);
-const kataProse = proseOf(katagoJungleArticle);
 
 const games = JUNGLE_DRAWS.games;
 const draws = games.filter((g) => g.result === 'draw');
@@ -133,19 +129,6 @@ const human = repeated.map((g) => ({ g, ...classify(g.moves!.split(' ')) }));
 const chases = human.filter((x) => x.kind === 'chase');
 const chance = JUNGLE_DRAWS.winningByOwnEvaluation.winChance;
 const winning = Object.entries(chance).filter(([, x]) => x > 0.5);
-const match = readFileSync('public/jungle-games/katago-vs-misty-2026-09-21.jsonl', 'utf8')
-  .trim()
-  .split('\n')
-  .map(
-    (line) =>
-      JSON.parse(line) as {
-        moves: string[];
-        result: string;
-        reason: string;
-        winner: string | null;
-        red: 'katago' | 'misty';
-      },
-  );
 
 describe('is-jungle-a-draw numbers', () => {
   it('states the public record', () => {
@@ -207,13 +190,6 @@ describe('is-jungle-a-draw numbers', () => {
     const chaseIds = new Set(chases.map((x) => x.g.id));
     expect(winning.every(([id]) => chaseIds.has(id))).toBe(true);
     expect(winning).toHaveLength(3);
-    const range = winning.map(([, x]) => pct(x)).sort((a, b) => a - b);
-    expect(kataProse).toContain(
-      `people drew KataGo by repetition ${repeated.length} times. In ${winning.length} of those games KataGo rated its chance of winning outright at ${range[0]}% to ${range.at(-1)}%, and all ${winning.length} were chases`,
-    );
-    expect(kataProse).toContain(
-      `KataGo rated its chance of winning outright at ${pct(chance[CHASE_GAME]!)}%`,
-    );
   });
 
   it('counts the 100-move draws and the ones with no capture', () => {
@@ -289,17 +265,12 @@ describe('is-jungle-a-draw numbers', () => {
       `/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.loss}?ply=63`,
       `/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.waiting}?ply=4`,
     ]);
-    // The chase moved to the bug story.
-    expect(
-      embedsOf(katagoJungleArticle).filter((p) => p.startsWith(`/embed/study/${DRAW_STUDY.id}/`)),
-    ).toEqual([`/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.chase}?ply=38`]);
     if (jungleDrawArticle.status !== 'draft') expect(DRAW_STUDY.local).toBe(false);
   });
 
   it('states the no-capture limit the game uses', () => {
     expect(DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT).toBe(200);
     expect(prose).toContain('after 100 moves each without a capture');
-    expect(kataProse).toContain('drawn after 100 moves each without a capture');
   });
 
   it('leaves the bug draws to katago-jungle', () => {
@@ -311,94 +282,5 @@ describe('is-jungle-a-draw numbers', () => {
       .join('\n');
     expect(body).not.toContain('118');
     expect(prose).toContain('](/blog/katago-jungle)');
-  });
-});
-
-describe('katago-jungle: the September match', () => {
-  const won = match.filter((g) => g.winner !== null);
-  const drawn = match.filter((g) => g.result === 'draw');
-
-  it('states the score and the table from the published records', () => {
-    expect(match).toHaveLength(200);
-    expect(won.every((g) => g.winner === 'katago')).toBe(true);
-    expect(drawn.every((g) => g.reason === 'repetition')).toBe(true);
-    expect(kataProse).toContain(
-      `hzyhhzy's engine won ${won.length}, lost none and drew ${drawn.length}`,
-    );
-    expect(kataProse).toContain(`KataGo beat Misty ${won.length} to 0, with ${drawn.length} draws`);
-    const side = (red: boolean) => {
-      const own = match.filter((g) => (g.red === 'katago') === red);
-      const w = own.filter((g) => g.winner === 'katago').length;
-      const d = own.filter((g) => g.result === 'draw').length;
-      return [`As ${red ? 'Red' : 'Blue'}, ${own.length} games`, `${w}`, `${d}`, '0'];
-    };
-    const [september] = tableRows(katagoJungleArticle);
-    expect(september!.map((r) => r.slice(0, 4))).toEqual([
-      side(true),
-      side(false),
-      ['Total', `${won.length}`, `${drawn.length}`, '0'],
-    ]);
-  });
-});
-
-describe('katago-jungle: the December rerun', () => {
-  const rerun = JUNGLE_DRAWS.guardedMatch;
-  const finished = rerun.games;
-  const wins = finished.filter((g) => g.result === 'win');
-  const drawn = finished.filter((g) => g.result === 'draw');
-  const missing = rerun.planned - finished.length;
-
-  it('is the match it says it reran', () => {
-    expect([rerun.visits, rerun.mistyNodes, rerun.planned]).toEqual([1000, 5_000_000, 100]);
-    expect(new Set(finished.map((g) => g.game)).size).toBe(finished.length);
-    expect(finished.every((g) => g.game >= 0 && g.game < rerun.planned)).toBe(true);
-    expect(finished.filter((g) => g.result === 'loss')).toEqual([]);
-    expect(wins.every((g) => g.end === 'den')).toBe(true);
-    expect(drawn.every((g) => g.end === 'repetition' && g.katago === 'black')).toBe(true);
-  });
-
-  it('states the result and the missing games', () => {
-    expect([finished.length, wins.length, drawn.length, missing]).toEqual([73, 69, 4, 27]);
-    expect(kataProse).toContain(
-      `KataGo won ${wins.length} of the ${finished.length} games that finished`,
-    );
-    expect(katagoJungleArticle.summary).toContain(
-      `it won ${wins.length} of ${finished.length} games against Misty`,
-    );
-    expect(kataProse).toContain(
-      `Only ${finished.length} games finished. We lost the other ${missing}`,
-    );
-    expect(kataProse).toContain(
-      `Even if all ${missing} missing games had been draws, KataGo would have won ${wins.length} of ${rerun.planned}. In September it won ${match.filter((g) => g.winner).length} of ${match.length}.`,
-    );
-    const side = (color: 'red' | 'black') => {
-      const own = finished.filter((g) => g.katago === color);
-      const w = own.filter((g) => g.result === 'win').length;
-      const d = own.filter((g) => g.result === 'draw').length;
-      return [`As ${color === 'red' ? 'Red' : 'Blue'}, ${own.length} games`, `${w}`, `${d}`, '0'];
-    };
-    const [, december] = tableRows(katagoJungleArticle);
-    expect(december).toEqual([
-      side('red'),
-      side('black'),
-      [`Total, ${finished.length} games`, `${wins.length}`, `${drawn.length}`, '0'],
-    ]);
-  });
-
-  it('splits the draws by the score that slipped past the check', () => {
-    expect(drawn.every((g) => g.guardFired === 0 && g.score !== undefined)).toBe(true);
-    const missed = drawn.filter((g) => g.score! > 0.55);
-    const fair = drawn.filter((g) => g.score! <= 0.55);
-    expect([missed.length, fair.length]).toEqual([3, 1]);
-    // Outright win chance = score - draw share / 2, under the first fix's 50%.
-    expect(missed.every((g) => g.score! - g.drawRate! / 2 < 0.5)).toBe(true);
-    const range = missed.map((g) => pct(g.score!)).sort((a, b) => a - b);
-    expect(kataProse).toContain('Three of the four draws slipped past the check');
-    expect(kataProse).toContain(
-      `KataGo scored itself ${range[0]}% to ${range.at(-1)}% in those three games`,
-    );
-    expect(kataProse).toContain(
-      `KataGo scored itself ${pct(fair[0]!.score!)}% there, close to level`,
-    );
   });
 });

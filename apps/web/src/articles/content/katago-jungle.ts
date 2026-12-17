@@ -15,19 +15,29 @@ import {
   settledPly,
   winnerSeries,
 } from '../katago-jungle-analysis.js';
-import { KATAGO_JUNGLE_CARD } from '../article-picture-cards.js';
+import { textCard } from '../text-card.js';
 import type { Article, ArticleBlock } from '../types.js';
-import { CHASE_GAME, drawGameEmbed, drawGameLink } from './jungle-draw.js';
 import evalsJson from './katago-jungle-evals.json' with { type: 'json' };
 import linesJson from './katago-jungle-lines.json' with { type: 'json' };
 
 // Facts from the KataGo seat (#434, be6fc95e) and the match write-up
 // (brianhliou.com, 2026-09-23, merged into this article 2026-10-07; the blog
 // post 301s here): 200 games against MistyJungle at 1,000 visits a move (82-0-118, 0.705,
-// study 0t8xpyv6). Rewritten 2026-12-16 around the bug behind most of those
-// draws (KataGo could not see a repetition or the no-capture count coming) and
-// the December rerun with it fixed (jungle-draws.json `guardedMatch`, 69-0-4 of
-// the 73 games that finished); jungle-draw.test.ts pins those numbers.
+// study 0t8xpyv6), then 50 at the site's 150 visits (19-0-31, 0.690).
+//
+// Text card (text-card.ts) on the jungle diagrams' green. KataGo has no Chinese
+// name, so it stays as written in every language.
+const KATAGO_JUNGLE_THUMBNAIL = (locale: Locale): string =>
+  textCard(
+    {
+      palette: 'jungle',
+      eyebrow: 'JUNGLE CHESS',
+      lead: { text: 'KATAGO', name: true },
+      tagline: 'THE NEW TOP BOT',
+      ariaLabel: 'A card reading KataGo, the top Jungle Chess bot',
+    },
+    locale,
+  );
 
 const KATAGOMO = 'https://github.com/hzyhhzy/KataGomo';
 
@@ -141,28 +151,22 @@ export const katagoJungleArticle: Article = {
   game: 'jungle',
   title: 'KataGo, a stronger Jungle Chess bot',
   cardTitle: 'KataGo, a stronger Jungle bot',
-  seoTitle: 'KataGo for Jungle Chess, and the bug that cost it wins',
+  seoTitle: 'KataGo for Jungle Chess: 82 wins, no losses against Misty',
   summary:
-    'KataGo learned Jungle Chess by playing itself and is our strongest bot. A bug in how we ran it turned won games into draws. With the bug fixed, it won 69 of 73 games against Misty.',
+    'A Jungle Chess engine that learned by playing itself now sits above Misty. In 200 games against Misty it won 82, lost none and drew 118.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-10-03',
   updatedAt: '2026-12-16',
-  updateNote:
-    'Rewritten around a bug in how we ran KataGo, which drew games it was winning, and a December rerun against Misty with the bug fixed.',
-  thumbnail: KATAGO_JUNGLE_CARD.thumbnail,
+  updateNote: 'Added a correction: KataGo played this match unable to see a repetition coming.',
+  thumbnail: { kind: 'svg', svg: KATAGO_JUNGLE_THUMBNAIL },
   audience: 'People who play Jungle Chess against the bot on Mistboard.',
-  readNext: ['is-jungle-a-draw', 'jungle-den-term'],
-  tldr: [
-    'KataGo is the strongest Jungle Chess bot on Mistboard. In September it played Misty, our own bot, 200 times and won 82, lost none and drew 118.',
-    'Many of those draws were our fault. The way we ran KataGo, it could not see a repetition coming, or the limit of 100 moves without a capture.',
-    'We fixed both on December 16. In a rerun against the same Misty, KataGo won 69 of the 73 games that finished, lost none and drew 4.',
-  ],
+  readNext: ['jungle-den-term', 'dou-shou-qi-engine'],
   intro: [
     {
       kind: 'note',
       label: 'Corrected December 16',
-      text: 'The first version of this article took KataGo’s 118 draws against Misty at face value. Many of them came from a bug in how we ran KataGo. We fixed it on December 16, ran the match again, and rewrote the article around both.',
+      text: 'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.',
     },
     {
       kind: 'paragraph',
@@ -183,15 +187,15 @@ export const katagoJungleArticle: Article = {
   ],
   sections: [
     {
-      heading: 'In September, KataGo beat Misty 82 to 0, with 118 draws',
+      heading: '82 wins and no losses against Misty',
       blocks: [
         {
           kind: 'paragraph',
-          text: "Before putting it on the site, we played it against Misty, our own Jungle Chess bot. It was an open challenge of 200 games at 1,000 visits a move. hzyhhzy's engine won 82, lost none and drew 118, a score of 0.705. Every win came from walking into Misty's den, and every draw was a repetition.",
+          text: "Before putting it on the site, we played it against Misty, our own Jungle Chess bot, in an open challenge of 200 games at 1,000 visits a move. hzyhhzy's engine won 82, lost none and drew 118, a score of 0.705. Every win came from walking into Misty's den, and every draw was a repetition.",
         },
         {
           kind: 'paragraph',
-          text: "Mistboard's own rules code refereed every game, and each engine only proposed moves. The budgets were matched on time, about two seconds a move on one machine. Misty searched its usual 5 million nodes on one thread, and KataGo 1,000 visits on four threads with the b10c384 network.",
+          text: "Mistboard's own rules code refereed every game, and each engine only proposed moves. The budgets were matched on time, about two seconds a move on one machine: Misty at its usual 5 million nodes on one thread, KataGo at 1,000 visits on four threads with the b10c384 network. Both engines stop at a fixed amount of search, so the games played on Modal are the games either would play here. KataGo's own repetition rule was switched off, so the referee's applied to both sides.",
         },
         {
           kind: 'table',
@@ -199,130 +203,18 @@ export const katagoJungleArticle: Article = {
           keyColumn: true,
           headers: ['KataGo', 'Wins', 'Draws', 'Losses', 'Score'],
           rows: [
-            ['As Red, 100 games', '44', '56', '0', '0.72'],
-            ['As Blue, 100 games', '38', '62', '0', '0.69'],
+            ['As red, 100 games', '44', '56', '0', '0.72'],
+            ['As black, 100 games', '38', '62', '0', '0.69'],
             ['Total', '82', '118', '0', '0.705'],
           ],
           highlightRows: [2],
           caption:
-            'The median game ran 127 plies. The 95% interval on the score is 0.67 to 0.74, about +125 to +180 Elo. The challenge asked for 0.55.',
+            'The median game ran 127 plies. The 95% interval on the score is 0.67 to 0.74, about +125 to +180 Elo; the challenge asked for 0.55.',
         },
         {
           kind: 'paragraph',
           // The records file was copied from the brianhliou.com post's assets, since deleted there.
           text: 'All 200 games are in [one study](/study/0t8xpyv6), and the raw records are in [one file](/jungle-games/katago-vs-misty-2026-09-21.jsonl), a line of JSON per game.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'That many draws should have made us look closer. Many of them came from a bug in how we ran KataGo.',
-        },
-      ],
-    },
-    {
-      heading: 'KataGo could not see a repetition coming',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'On Mistboard, a game is drawn the third time the same position comes up. KataGo’s own repetition rules are different: the side that repeats loses. So we switched KataGo’s rules off and let our referee decide.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'With its rules off, KataGo saw only the board in front of it. It did not know which positions had come up before, so it could not tell when its next move would make the third.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'So it sometimes repeated a position while it was winning, and the game was drawn.',
-        },
-        {
-          kind: 'paragraph',
-          text: `[This game](${drawGameLink(CHASE_GAME)}) against a person shows it. KataGo’s lion attacks a wolf. The wolf steps aside, the lion follows, and then both step back. The third time round, the game was drawn. On its last turn before that, KataGo rated its chance of winning outright at 81%.`,
-        },
-        drawGameEmbed(
-          'chase',
-          38,
-          'KataGo’s lion chases a wolf to a draw',
-          'Move 20, Red to play. The arrow is the lion’s first step of the chase, and the repetition plays out from here.',
-        ),
-        {
-          kind: 'paragraph',
-          text: 'Up to December 11, people drew KataGo by repetition 13 times. In 3 of those games KataGo rated its chance of winning outright at 81% to 98%, and all 3 were chases like this one.',
-        },
-      ],
-    },
-    {
-      heading: 'It could not see the 100-move limit either',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'A game is also drawn after 100 moves each without a capture. KataGo keeps its own count of those moves, but we sent it each position fresh, and a fresh position starts the count at zero.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'So KataGo always thought it had 100 moves left. In a test game on December 16, KataGo rated its chance of winning outright above 99%. Then it went 100 moves each without a capture, and the game was drawn.',
-        },
-      ],
-    },
-    {
-      heading: 'We now check each KataGo move against the game so far',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'Before KataGo’s move goes on the board, we check it against the positions already played. If the move, or a reply to it, could make a third repetition while KataGo is ahead, KataGo plays its best other move instead.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'We also send KataGo the real count of moves without a capture, so it sees the 100-move limit coming.',
-        },
-      ],
-    },
-    {
-      heading: 'In December, KataGo won 69 of the 73 games that finished',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'With both fixes in, we ran the match again: the same Misty, 1,000 visits a move, 100 games.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'Only 73 games finished. We lost the other 27 to a mistake of ours while running the match, and they were probably the longest games. So the 73 may favour KataGo.',
-        },
-        {
-          kind: 'table',
-          compact: true,
-          keyColumn: true,
-          headers: ['KataGo', 'Wins', 'Draws', 'Losses'],
-          rows: [
-            ['As Red, 35 games', '35', '0', '0'],
-            ['As Blue, 38 games', '34', '4', '0'],
-            ['Total, 73 games', '69', '4', '0'],
-          ],
-          highlightRows: [2],
-          caption: 'Every win came from reaching Misty’s den, and all 4 draws were repetitions.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'Even if all 27 missing games had been draws, KataGo would have won 69 of 100. In September it won 82 of 200.',
-        },
-      ],
-    },
-    {
-      heading: 'Three of the four draws slipped past the check',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'Our check stepped in only when KataGo’s chance of winning outright was above 50%. In three of the draws it was lower, because KataGo thought a draw was likely.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'But it had almost no chance of losing. Counting a draw as half a win, KataGo scored itself 61% to 68% in those three games.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'So the check now uses that score, and steps in above 55%. We have not run the match again since this change.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'The fourth draw was fair. KataGo scored itself 53% there, close to level.',
         },
       ],
     },
@@ -348,7 +240,7 @@ export const katagoJungleArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: "We scored every position of two of the September wins with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).",
+          text: "We scored every position of two of those wins again with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).",
         },
         { kind: 'sub-heading', text: 'Game 67: a wolf up, and lost' },
         {
@@ -438,7 +330,7 @@ export const katagoJungleArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: 'On the site KataGo searches 150 visits a move, fewer than in these matches. We can’t tell yet whether that makes it weaker.',
+          text: 'On the site KataGo searches 150 visits a move, which takes about 1.5 to 3.5 seconds. At that setting it scored 19 wins, no losses and 31 draws in 50 games against Misty, 0.690, which cannot be told apart from the 1,000-visit result. The strength is in the network.',
         },
       ],
     },

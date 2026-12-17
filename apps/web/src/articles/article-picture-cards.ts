@@ -348,27 +348,6 @@ export const IS_JUNGLE_A_DRAW_CARD: ArticlePictureCard = {
   ),
 };
 
-export const KATAGO_JUNGLE_CARD: ArticlePictureCard = {
-  slug: 'katago-jungle',
-  type: 'data',
-  template: 'big number + bars',
-  // The corrected rerun (the post's December 16 note): of the 73 games that
-  // finished against the same Misty, KataGo won 69, drew 4, lost none.
-  thumbnail: svg((locale) =>
-    bigNumberCardSvg(
-      {
-        id: 'katago-jungle-rerun',
-        palette: PICTURE_PALETTES.forest,
-        label: 'KataGo losses to Misty',
-        number: '0',
-        bars: wdl(69, 4, 0, PICTURE_PALETTES.forest.bg, PICTURE_PALETTES.forest.accent, PICTURE_PALETTES.forest.accent2),
-        ariaLabel: 'KataGo against Misty in the rerun: 69 wins, 4 draws, no losses',
-      },
-      locale,
-    ),
-  ),
-};
-
 export const XIANGQI_NNUE_TRAINING_CARD: ArticlePictureCard = {
   slug: 'xiangqi-nnue-training',
   type: 'engineering',
@@ -487,7 +466,6 @@ export const ARTICLE_PICTURE_CARDS: readonly ArticlePictureCard[] = [
   AB_JCHESS_CARD,
   JQE_CARD,
   IS_JUNGLE_A_DRAW_CARD,
-  KATAGO_JUNGLE_CARD,
   XIANGQI_NNUE_TRAINING_CARD,
   XIANGQI_WORLD_CHAMPIONSHIP_CARD,
   ONE_OPPONENT_FOUR_VARIANTS_CARD,
