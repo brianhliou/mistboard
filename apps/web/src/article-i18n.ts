@@ -974,8 +974,6 @@ const ZH_HANS: Record<string, string> = {
   'We have tested only the limit, so we can’t say which rule would make better games. Tell us which one you want to play under, and how it would change the way you play.':
     '我们只测试过步数上限，所以说不准哪条规则能下出更好的棋。告诉我们你想按哪条规则下，它又会怎样改变你的下法。',
   'Vote in the forum': '到论坛投票',
-  'A DRAW?': '和棋？',
-  'THE SAME POSITION, THREE TIMES': '同一局面，出现三次',
   'Is Jungle Chess (Dou Shou Qi) a Draw?': '斗兽棋是和棋吗？',
   // Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
   'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.':
@@ -1315,9 +1313,6 @@ const ZH_HANS: Record<string, string> = {
   "Px0's scores carry more than the CC0 net's, but 2 million of them did not turn that into strength at a real time per move. The site's Pikafish keeps the CC0 net at the fitted scale.":
     'Px0 的评分比 CC0 网络的评分包含更多信息，但 200 万个这样的评分，并没有在实际每步限时下转化为棋力。网站的皮卡鱼继续使用 CC0 网络和拟合后的缩放系数。',
   'Play the xiangqi bot': '与象棋电脑对弈',
-  NNUE: 'NNUE',
-  'TRAINING A NET FOR PIKAFISH': '为皮卡鱼训练网络',
-  'A card reading NNUE, training a net for Pikafish': '卡片写着 NNUE，为皮卡鱼训练网络',
   // Rules landing taglines, decided 2026-11-08 (#971).
   'A river, a palace, and cannons that jump to capture.': '有河界、九宫，炮靠炮架吃子。',
   'Xiangqi with every piece but the general face-down.': '除将帅外全是暗子，走出才揭晓。',
@@ -1377,10 +1372,6 @@ const ZH_HANS: Record<string, string> = {
     '鸭子象棋引擎会给轮到走棋的一方多算大约 10 个百分点，所以原始数值每回合都来回跳动。走势图把每个局面与前一个局面取平均，每步棋都与同一棋手的下一回合对比评分。',
   'Congratulations to @rebirthfox333 on winning the match 3-1, and thanks for the games.':
     '恭喜 @rebirthfox333 以 3 比 1 赢下这场比赛，也谢谢这几盘棋。',
-  CORRESPONDENCE: '通信棋',
-  'ONE OPPONENT': '同一位对手',
-  'FOUR VARIANTS': '四种变体',
-  'A card reading one opponent, four variants': '一张写着“同一位对手，四种变体”的卡片',
   // ten-thousand-games: Machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day.
   // Keys are the article built from the committed record, including its chart labels.
   // Terms follow the zh shell catalog; bot names follow the existing article dictionary.
@@ -7517,16 +7508,6 @@ const ZH_HANS: Record<string, string> = {
   // -- Index card words, 2026-10-01. textCard (articles/text-card.ts) looks its
   // lines up here; renderArticleThumbnail swaps any other card's words. --
   'GAMES PLAYED': '已完成对局数',
-  XIANGQI: '象棋',
-  JIEQI: '揭棋',
-  'JUNGLE CHESS': '斗兽棋',
-  'WORLD TITLE': '世界冠军',
-  PIKAFISH: '皮卡鱼',
-  'PLAY IT IN YOUR BROWSER': '在浏览器里直接对弈',
-  'THE NEW TOP BOT': '新的最强电脑',
-  'A STRONGER BOT': '更强的电脑',
-  'THE EASIER OF THE TWO': '两者中较容易的那个',
-  'SINCE 1990': '1990 年至今',
   '6% of blunders become puzzles': '6% 的漏着成为题目',
   'AND WHY THE REST ARE NOT': '以及其余为何落选',
   '10 of the last 13 champions': '近 13 位冠军中有 10 位',
@@ -7537,6 +7518,10 @@ const ZH_HANS: Record<string, string> = {
   'Flip Jungle, 512× search': '翻翻兽棋 · 512 倍搜索',
   'games lost': '输掉的对局',
   'Fog bot memory': '迷雾机器人内存',
+  'AB-JChess vs Pikafish': 'AB-JChess 对 Pikafish',
+  'jqe vs AB-JChess': 'jqe 对 AB-JChess',
+  'KataGo draws vs people': 'KataGo 对人类的和棋',
+  'KataGo losses to Misty': 'KataGo 输给 Misty 的对局',
   ...MOVED_POSTS_ZH_HANS,
   // xiangqi-mahjong-32: machine-drafted 2026-10-16 from the signed-off English. Terms follow the live table (live.xmj.*): 台, 面子, 将眼, 庄家, 胡, 自摸, 吃, 碰, 流局.
   'Xiangqi Mahjong Rules (32 tiles)': '象棋麻将规则（32 张）',
@@ -9175,8 +9160,6 @@ const ZH_HANT: Record<string, string> = {
   'We have tested only the limit, so we can’t say which rule would make better games. Tell us which one you want to play under, and how it would change the way you play.':
     '我們只測試過步數上限，所以說不準哪條規則能下出更好的棋。告訴我們你想按哪條規則下，它又會怎樣改變你的下法。',
   'Vote in the forum': '到論壇投票',
-  'A DRAW?': '和棋？',
-  'THE SAME POSITION, THREE TIMES': '同一局面，出現三次',
   'Is Jungle Chess (Dou Shou Qi) a Draw?': '鬥獸棋是和棋嗎？',
   // Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
   'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.':
@@ -9516,9 +9499,6 @@ const ZH_HANT: Record<string, string> = {
   "Px0's scores carry more than the CC0 net's, but 2 million of them did not turn that into strength at a real time per move. The site's Pikafish keeps the CC0 net at the fitted scale.":
     'Px0 的評分比 CC0 網路的評分包含更多資訊，但 200 萬個這樣的評分，並沒有在實際每步限時下轉化為棋力。網站的皮卡魚繼續使用 CC0 網路和擬合後的縮放係數。',
   'Play the xiangqi bot': '與象棋電腦對弈',
-  NNUE: 'NNUE',
-  'TRAINING A NET FOR PIKAFISH': '為皮卡魚訓練網路',
-  'A card reading NNUE, training a net for Pikafish': '卡片寫著 NNUE，為皮卡魚訓練網路',
   // Rules landing taglines, decided 2026-11-08 (#971).
   'A river, a palace, and cannons that jump to capture.': '有河界、九宮，炮靠炮架吃子。',
   'Xiangqi with every piece but the general face-down.': '除將帥外全是暗子，走出才揭曉。',
@@ -9578,10 +9558,6 @@ const ZH_HANT: Record<string, string> = {
     '鴨子象棋引擎會給輪到走棋的一方多算大約 10 個百分點，所以原始數值每回合都來回跳動。走勢圖把每個局面與前一個局面取平均，每步棋都與同一棋手的下一回合對比評分。',
   'Congratulations to @rebirthfox333 on winning the match 3-1, and thanks for the games.':
     '恭喜 @rebirthfox333 以 3 比 1 贏下這場比賽，也謝謝這幾盤棋。',
-  CORRESPONDENCE: '通信棋',
-  'ONE OPPONENT': '同一位對手',
-  'FOUR VARIANTS': '四種變體',
-  'A card reading one opponent, four variants': '一張寫著「同一位對手，四種變體」的卡片',
   // ten-thousand-games: Machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day.
   // Keys are the article built from the committed record, including its chart labels.
   // Terms follow the zh shell catalog; bot names follow the existing article dictionary.
@@ -15761,16 +15737,6 @@ const ZH_HANT: Record<string, string> = {
   // -- Index card words, 2026-10-01. textCard (articles/text-card.ts) looks its
   // lines up here; renderArticleThumbnail swaps any other card's words. --
   'GAMES PLAYED': '已完成對局數',
-  XIANGQI: '象棋',
-  JIEQI: '揭棋',
-  'JUNGLE CHESS': '鬥獸棋',
-  'WORLD TITLE': '世界冠軍',
-  PIKAFISH: '皮卡魚',
-  'PLAY IT IN YOUR BROWSER': '在瀏覽器裡直接對弈',
-  'THE NEW TOP BOT': '新的最強電腦',
-  'A STRONGER BOT': '更強的電腦',
-  'THE EASIER OF THE TWO': '兩者中較容易的那個',
-  'SINCE 1990': '1990 年至今',
   '6% of blunders become puzzles': '6% 的漏著成為題目',
   'AND WHY THE REST ARE NOT': '以及其餘為何落選',
   '10 of the last 13 champions': '近 13 位冠軍中有 10 位',
@@ -15781,6 +15747,10 @@ const ZH_HANT: Record<string, string> = {
   'Flip Jungle, 512× search': '翻翻獸棋 · 512 倍搜尋',
   'games lost': '輸掉的對局',
   'Fog bot memory': '迷霧機器人記憶體',
+  'AB-JChess vs Pikafish': 'AB-JChess 對 Pikafish',
+  'jqe vs AB-JChess': 'jqe 對 AB-JChess',
+  'KataGo draws vs people': 'KataGo 對人類的和棋',
+  'KataGo losses to Misty': 'KataGo 輸給 Misty 的對局',
   ...MOVED_POSTS_ZH_HANT,
   // Method lines and "What changed" notes on locked articles: machine-drafted 2026-10-23, not native-reviewed, from English already published.
   'The 50 most recent finished jieqi games on the site with 20 plies or more: 2,939 positions.':

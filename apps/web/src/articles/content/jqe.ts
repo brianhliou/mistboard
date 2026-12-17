@@ -1,6 +1,6 @@
 import type { Locale } from '../../i18n/locale.js';
 import { evalCompareChartSvg } from '../eval-compare-chart.js';
-import { textCard } from '../text-card.js';
+import { JQE_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import examplesJson from './jqe-examples.json' with { type: 'json' };
 
@@ -76,19 +76,6 @@ export const JQE_STUDY = {
 const JQE_STUDY_HREF = `/study/${JQE_STUDY.id}`;
 
 type JqeGame = keyof typeof JQE_STUDY.chapters;
-
-// Text card (text-card.ts). The engine's name stays as written in every language.
-const JQE_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'JIEQI',
-      lead: { text: 'jqe', name: true },
-      tagline: 'THE NEW TOP BOT',
-      ariaLabel: 'A card reading jqe, the new top jieqi bot',
-    },
-    locale,
-  );
 
 type JqeExampleMove = { by: 'jqe' | 'ab'; move: string; cp: number; mate: boolean };
 type JqeExampleGame = {
@@ -174,7 +161,7 @@ export const jqeArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-10-27',
-  thumbnail: { kind: 'svg', svg: JQE_THUMBNAIL },
+  thumbnail: JQE_CARD.thumbnail,
   boardFamily: 'xiangqi',
   audience: 'People who play jieqi against the bot on Mistboard, and engine authors.',
   readNext: ['ab-jchess', 'pikafish-reveal-bug', 'jieqi-platform'],

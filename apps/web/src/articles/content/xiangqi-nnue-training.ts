@@ -1,6 +1,6 @@
 import { XIANGQI_CC0_NET_URL } from '../../engine-credits.js';
 import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { XIANGQI_NNUE_TRAINING_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 import numbersJson from './xiangqi-nnue-training-numbers.json' with { type: 'json' };
 
@@ -41,18 +41,6 @@ const worstScreen = Math.round(Math.abs(Math.min(...screens)));
 const bestScreen = Math.round(Math.abs(Math.max(...screens)));
 const largeFull = bySide(N.recipeCheck, 'large-full');
 
-const THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'NNUE',
-      tagline: 'TRAINING A NET FOR PIKAFISH',
-      ariaLabel: 'A card reading NNUE, training a net for Pikafish',
-    },
-    locale,
-  );
-
 export const xiangqiNnueTrainingArticle: Article = {
   slug: 'xiangqi-nnue-training',
   kind: 'article',
@@ -66,7 +54,7 @@ export const xiangqiNnueTrainingArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-24',
-  thumbnail: { kind: 'svg', svg: THUMBNAIL },
+  thumbnail: XIANGQI_NNUE_TRAINING_CARD.thumbnail,
   boardFamily: 'xiangqi',
   audience: 'People who build or train xiangqi engines, and players who want to know what runs the xiangqi bot.',
   readNext: ['pikafish', 'pikafish-reveal-bug'],

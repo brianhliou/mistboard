@@ -1,17 +1,5 @@
-import { textCard } from '../text-card.js';
+import { ONE_OPPONENT_FOUR_VARIANTS_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
-
-const THUMBNAIL = (locale: Parameters<typeof textCard>[1]): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'CORRESPONDENCE',
-      lead: 'ONE OPPONENT',
-      tagline: 'FOUR VARIANTS',
-      ariaLabel: 'A card reading one opponent, four variants',
-    },
-    locale,
-  );
 
 // The four games as @mistboard studies on prod, one per variant (a study holds
 // one variant), made by scripts/variant-lab/rebirthfox-annotated-studies.ts
@@ -47,7 +35,7 @@ export const oneOpponentFourVariantsArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-20',
-  thumbnail: { kind: 'svg', svg: THUMBNAIL },
+  thumbnail: ONE_OPPONENT_FOUR_VARIANTS_CARD.thumbnail,
   boardFamily: 'xiangqi',
   homeRow: 'deep-dives',
   game: 'xiangqi',

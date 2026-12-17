@@ -15,7 +15,7 @@ import {
   settledPly,
   winnerSeries,
 } from '../katago-jungle-analysis.js';
-import { textCard } from '../text-card.js';
+import { KATAGO_JUNGLE_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import { CHASE_GAME, drawGameEmbed, drawGameLink } from './jungle-draw.js';
 import evalsJson from './katago-jungle-evals.json' with { type: 'json' };
@@ -28,20 +28,6 @@ import linesJson from './katago-jungle-lines.json' with { type: 'json' };
 // draws (KataGo could not see a repetition or the no-capture count coming) and
 // the December rerun with it fixed (jungle-draws.json `guardedMatch`, 69-0-4 of
 // the 73 games that finished); jungle-draw.test.ts pins those numbers.
-//
-// Text card (text-card.ts) on the jungle diagrams' green. KataGo has no Chinese
-// name, so it stays as written in every language.
-const KATAGO_JUNGLE_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'jungle',
-      eyebrow: 'JUNGLE CHESS',
-      lead: { text: 'KATAGO', name: true },
-      tagline: 'THE NEW TOP BOT',
-      ariaLabel: 'A card reading KataGo, the top Jungle Chess bot',
-    },
-    locale,
-  );
 
 const KATAGOMO = 'https://github.com/hzyhhzy/KataGomo';
 
@@ -164,7 +150,7 @@ export const katagoJungleArticle: Article = {
   updatedAt: '2026-12-16',
   updateNote:
     'Rewritten around a bug in how we ran KataGo, which drew games it was winning, and a December rerun against Misty with the bug fixed.',
-  thumbnail: { kind: 'svg', svg: KATAGO_JUNGLE_THUMBNAIL },
+  thumbnail: KATAGO_JUNGLE_CARD.thumbnail,
   audience: 'People who play Jungle Chess against the bot on Mistboard.',
   readNext: ['is-jungle-a-draw', 'jungle-den-term'],
   tldr: [

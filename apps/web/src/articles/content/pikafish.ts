@@ -1,6 +1,6 @@
 import type { Locale } from '../../i18n/locale.js';
 import { eloLadderChartSvg, type LadderBar } from '../pikafish-ladder-chart.js';
-import { textCard } from '../text-card.js';
+import { PIKAFISH_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
 // Platform page for Pikafish: the page a "皮卡鱼在线 / play pikafish online"
@@ -13,21 +13,6 @@ import type { Article } from '../types.js';
 // not Pikafish's own weights. The page says so quietly (credits on /source and
 // /champions, the ratings caption, the download section and FAQ), with no
 // standalone section of its own, by decision 2026-11-10. No Elo gap is stated.
-//
-// Text card (text-card.ts). PIKAFISH is translated on zh pages (皮卡鱼), the word
-// a Chinese reader searches.
-const PIKAFISH_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'PIKAFISH',
-      tagline: 'PLAY IT IN YOUR BROWSER',
-      ariaLabel: 'A card reading Pikafish, play it in your browser',
-    },
-    locale,
-  );
-
 // Measured ratings from /api/bots (anchored at random-legal = 1500).
 // Xiangqi: 2026-09-02 EvE ladder (n = 36 games per bot; Pikafish rated before
 // moving to the CC0 net in November 2026).
@@ -103,7 +88,7 @@ export const pikafishArticle: Article = {
   updateNote:
     'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.',
   audience: 'Xiangqi players looking for somewhere to play or analyze with Pikafish.',
-  thumbnail: { kind: 'svg', svg: PIKAFISH_THUMBNAIL },
+  thumbnail: PIKAFISH_CARD.thumbnail,
   tldr: [
     'Play Pikafish (3M nodes) or eight Fairy-Stockfish levels (1637 to 2304) in your browser, free with no account.',
     'Analyze positions or custom endgames locally with browser Pikafish (11 MB net loaded once).',

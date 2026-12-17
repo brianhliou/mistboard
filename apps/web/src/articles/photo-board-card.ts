@@ -110,6 +110,8 @@ export type PhotoBoardCardSpec = {
     height: number;
     /** Where the face is, as a share of the photo's width (default 0.5). */
     focusX?: number;
+    /** Source rows to drop from the top, for a photo with a light border line. */
+    trimTop?: number;
   };
   fen: string;
   perspective?: XiangqiColor;
@@ -291,12 +293,14 @@ export function photoBoardCardSvg(spec: PhotoBoardCardSpec, _locale: Locale = 'e
   if (photoW < 80) throw new Error(`photoBoardCardSvg(${spec.id}): the board window leaves ${photoW}px for the photo`);
 
   // The photo covers its panel, the face at the panel's centre where the crop allows.
-  const scale = Math.max(photoW / spec.photo.width, CARD_HEIGHT / spec.photo.height);
+  const trimTop = spec.photo.trimTop ?? 0;
+  const visibleH = spec.photo.height - trimTop;
+  const scale = Math.max(photoW / spec.photo.width, CARD_HEIGHT / visibleH);
   const imgW = spec.photo.width * scale;
   const imgH = spec.photo.height * scale;
   const focus = (spec.photo.focusX ?? 0.5) * imgW;
   const imgX = Math.min(0, Math.max(photoW - imgW, photoW / 2 - focus));
-  const imgY = (CARD_HEIGHT - imgH) / 2;
+  const imgY = (CARD_HEIGHT - visibleH * scale) / 2 - trimTop * scale;
   const clipId = `photo-card-clip-${spec.id}`;
 
   if (spec.grade && !spec.lastMove) throw new Error(`photoBoardCardSvg(${spec.id}): a grade needs its lastMove`);
@@ -339,6 +343,9 @@ export function photoBoardCardSvg(spec: PhotoBoardCardSpec, _locale: Locale = 'e
     `<svg class="xq-article-svg xq-photo-board-card" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}" role="img" aria-label="${esc(spec.ariaLabel)}" xmlns="http://www.w3.org/2000/svg">` +
     `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${photoW}" height="${CARD_HEIGHT}"/></clipPath></defs>` +
     `<rect x="0" y="0" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" fill="${palette.bg}"/>` +
+    // A square board ground under the board's own rounded one, so the board
+    // meets the photo on a straight edge.
+    `<rect class="xq-diagram-bg" x="${photoW}" y="0" width="${panelW}" height="${CARD_HEIGHT}"/>` +
     `<g clip-path="url(#${clipId})"><image href="${esc(spec.photo.src)}" x="${imgX}" y="${imgY}" width="${imgW}" height="${imgH}" preserveAspectRatio="none"/></g>` +
     `<svg x="${photoW + PANEL_PAD}" y="${PANEL_PAD}" width="${boardW}" height="${boardH}" viewBox="${win.x} ${win.y} ${win.w} ${win.h}" overflow="hidden">${board}</svg>` +
     stickerSvg +
