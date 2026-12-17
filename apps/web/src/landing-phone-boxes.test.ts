@@ -116,6 +116,36 @@ describe('phone Play again', () => {
     });
   });
 
+  it('gives way to Next level after a ladder win, and returns after a loss', () => {
+    remember({
+      gameSpecId: 'jieqi',
+      botId: 'pikafish-jieqi-level-5',
+      timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+    });
+    const finished = (won: boolean): void =>
+      window.localStorage.setItem(
+        'mistboard:last-finished-game',
+        JSON.stringify({
+          last: {
+            roomId: won ? 'room-won' : 'room-lost',
+            gameSpecId: 'jieqi',
+            mode: 'pve',
+            won,
+            engineId: 'pikafish-jieqi-level-5',
+          },
+          seen: [],
+        }),
+      );
+    finished(true);
+    expect(
+      buildLandingPhonePlayAgain('en', fallbackPlayableEngines(), { rostersKnown: true }),
+    ).toBeNull();
+    finished(false);
+    expect(
+      buildLandingPhonePlayAgain('en', fallbackPlayableEngines(), { rostersKnown: true }),
+    ).not.toBeNull();
+  });
+
   it('is absent for a pace the homepage has no preset for', () => {
     remember({
       gameSpecId: 'xiangqi',
