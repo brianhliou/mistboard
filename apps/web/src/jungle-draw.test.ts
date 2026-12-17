@@ -24,8 +24,11 @@ import {
   PLAY_KATAGO,
   WAITING_GAME,
 } from './articles/content/jungle-draw.js';
+import { katagoJungleArticle } from './articles/content/katago-jungle.js';
 
-// The article's numbers, recomputed from the records it cites.
+// Both Jungle KataGo articles' numbers, recomputed from the records they cite:
+// is-jungle-a-draw (KataGo against people) and katago-jungle (KataGo against
+// Misty, in September and in the December rerun).
 
 type Ids = Record<string, string>;
 type Ply = { state: JungleGameState; ids: Ids; mover?: JungleColor; moved?: string; key: string };
@@ -103,22 +106,33 @@ function classify(moves: string[]): { kind: Kind; chaser?: JungleColor; prey?: s
 }
 
 const count = (kinds: Kind[], kind: Kind) => kinds.filter((k) => k === kind).length;
-const blocks = [
-  ...(jungleDrawArticle.intro ?? []),
-  ...jungleDrawArticle.sections.flatMap((s) => s.blocks),
-];
-const prose = [
-  jungleDrawArticle.summary,
-  ...(jungleDrawArticle.tldr ?? []),
-  ...jungleDrawArticle.sections.map((s) => s.heading),
-  ...blocks.map((b) => (b && 'text' in b ? b.text : '')),
-].join('\n');
-const table = blocks.find((b) => b && b.kind === 'table') as { rows: string[][] };
+const pct = (x: number) => Math.round(x * 100);
+type AnyArticle = typeof jungleDrawArticle;
+const blocksOf = (a: AnyArticle) => [...(a.intro ?? []), ...a.sections.flatMap((s) => s.blocks)];
+const proseOf = (a: AnyArticle) =>
+  [
+    a.summary,
+    ...(a.tldr ?? []),
+    ...a.sections.map((s) => s.heading),
+    ...blocksOf(a).map((b) => (b && 'text' in b ? b.text : '')),
+    ...blocksOf(a).map((b) => (b && b.kind === 'table' ? (b.caption ?? '') : '')),
+  ].join('\n');
+const embedsOf = (a: AnyArticle) =>
+  (blocksOf(a).filter((b) => b && b.kind === 'embed') as { path: string }[]).map((e) => e.path);
+const tableRows = (a: AnyArticle) =>
+  (blocksOf(a).filter((b) => b && b.kind === 'table') as { rows: string[][] }[]).map((t) => t.rows);
+
+const prose = proseOf(jungleDrawArticle);
+const kataProse = proseOf(katagoJungleArticle);
 
 const games = JUNGLE_DRAWS.games;
 const draws = games.filter((g) => g.result === 'draw');
 const repeated = draws.filter((g) => g.end === 'repetition');
 const quiet = draws.filter((g) => g.end === 'progress-clock');
+const human = repeated.map((g) => ({ g, ...classify(g.moves!.split(' ')) }));
+const chases = human.filter((x) => x.kind === 'chase');
+const chance = JUNGLE_DRAWS.winningByOwnEvaluation.winChance;
+const winning = Object.entries(chance).filter(([, x]) => x > 0.5);
 const match = readFileSync('public/jungle-games/katago-vs-misty-2026-09-21.jsonl', 'utf8')
   .trim()
   .split('\n')
@@ -139,11 +153,20 @@ describe('is-jungle-a-draw numbers', () => {
     const losses = games.filter((g) => g.result === 'loss');
     const by = (end: string) => wins.filter((g) => g.end === end).length;
     expect(prose).toContain(`${wins.length} wins, ${draws.length} draws and ${losses.length} loss`);
-    expect(prose).toContain(`${draws.length} times in ${games.length} games`);
     expect(prose).toContain(
       `${by('timeout')} came on the clock, ${by('resignation')} by resignation and ${by('race')} by reaching the den`,
     );
     expect(losses.map((g) => [g.end, g.date])).toEqual([['timeout', '2026-11-12']]);
+    expect(prose).toContain(
+      `People have played it ${games.length} times on Mistboard, and it has lost once, on time`,
+    );
+    expect(prose).toContain(`nobody has beaten it in these ${games.length} games`);
+    // Spelled out at the start of a sentence.
+    expect(draws).toHaveLength(19);
+    expect(prose).toContain(
+      'Nineteen of those games were drawn, most of them by the same position',
+    );
+    expect(repeated.length * 2).toBeGreaterThan(draws.length);
   });
 
   it('has KataGo a tiger up when it lost on time', () => {
@@ -162,31 +185,35 @@ describe('is-jungle-a-draw numbers', () => {
     expect(plies.at(-1)!.mover).toBe('red');
   });
 
-  it('fills the table from the replayed draws', () => {
-    const human = repeated.map((g) => ({ g, ...classify(g.moves!.split(' ')) }));
-    const matchDraws = match.filter((g) => g.result === 'draw');
-    expect(matchDraws.every((g) => g.reason === 'repetition')).toBe(true);
-    const bots = matchDraws.map((g) => classify(g.moves).kind);
+  it('sorts the draws into waiting, chases and the 100-move limit', () => {
     const people = human.map((x) => x.kind);
-    expect(table.rows.map((r) => r.slice(1).map(Number))).toEqual([
-      [count(people, 'waiting'), count(bots, 'waiting')],
-      [count(people, 'chase'), count(bots, 'chase')],
-      [count(people, 'other'), count(bots, 'other')],
-      [quiet.length, 0],
-      [draws.length, matchDraws.length],
-    ]);
-    const chases = human.filter((x) => x.kind === 'chase');
+    expect(count(people, 'other')).toBe(0);
     expect(chases.every((x) => x.chaser === x.g.katago)).toBe(true);
     expect(prose).toContain(
-      `${chases.length} of the ${draws.length} draws against people and ${count(bots, 'chase')} of the ${matchDraws.length} against Misty`,
+      `Of the ${draws.length} draws, ${count(people, 'waiting')} came from waiting, ${chases.length} from KataGo chasing an animal and ${quiet.length} from 100 moves each without a capture`,
     );
-    expect(count(people, 'other')).toBe(0);
     expect(prose).toContain(
-      `Of the ${draws.length} draws against people, ${count(people, 'waiting')} came from waiting and ${chases.length} from chasing. The other ${quiet.length} ran 100 moves`,
+      `Of the ${draws.length} draws against people, ${count(people, 'waiting')} came from waiting like this`,
     );
-    const won = match.filter((g) => g.winner !== null);
-    expect(match).toHaveLength(200);
-    expect(prose).toContain(`KataGo won ${won.length}, lost none and drew ${matchDraws.length}`);
+    expect(prose).toContain(`Another ${chases.length} came from KataGo chasing an animal`);
+    expect(prose).toContain(`In ${winning.length} of those KataGo was winning by its own reading`);
+    expect(prose).toContain(
+      `the ${chases.length} chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the ${winning.length} it was winning`,
+    );
+  });
+
+  it('has KataGo winning only in chases, the ones the fix stops', () => {
+    expect(Object.keys(chance).sort()).toEqual(repeated.map((g) => g.id).sort());
+    const chaseIds = new Set(chases.map((x) => x.g.id));
+    expect(winning.every(([id]) => chaseIds.has(id))).toBe(true);
+    expect(winning).toHaveLength(3);
+    const range = winning.map(([, x]) => pct(x)).sort((a, b) => a - b);
+    expect(kataProse).toContain(
+      `people drew KataGo by repetition ${repeated.length} times. In ${winning.length} of those games KataGo rated its chance of winning outright at ${range[0]}% to ${range.at(-1)}%, and all ${winning.length} were chases`,
+    );
+    expect(kataProse).toContain(
+      `KataGo rated its chance of winning outright at ${pct(chance[CHASE_GAME]!)}%`,
+    );
   });
 
   it('counts the 100-move draws and the ones with no capture', () => {
@@ -194,19 +221,32 @@ describe('is-jungle-a-draw numbers', () => {
     expect(quiet).toHaveLength(6);
     expect(captures.filter((n) => n === 0)).toHaveLength(4);
     expect(prose).toContain(`which is how ${quiet.length} of the ${draws.length} draws ended`);
+    expect(prose).toContain(
+      `Against people, ${quiet.length} of the ${draws.length} draws ended at the 100-move limit`,
+    );
     const m = JUNGLE_DRAWS.mistySelfPlay;
     expect(prose).toContain(`In ${m.games} test games against itself, ${m.draws} were still drawn`);
-    const chance = JUNGLE_DRAWS.winningByOwnEvaluation.winChance;
-    expect(Object.keys(chance).sort()).toEqual(repeated.map((g) => g.id).sort());
-    const winning = Object.values(chance).filter((x) => x > 0.5);
+  });
+
+  it('calls a game level only where KataGo read it so', () => {
+    const reads = JUNGLE_DRAWS.katagoReads.games;
+    const level = (id: string) =>
+      reads[id]!.every((r) => Math.abs(r.score - 0.5) < 0.01 && r.winChance < 0.01);
+    expect(level(WAITING_GAME)).toBe(true);
+    expect(reads[WAITING_GAME]!.map((r) => r.ply)).toContain(4);
+    expect(prose).toContain('KataGo read this position as level');
+    expect(level(NO_CAPTURE_GAME)).toBe(true);
+    const plies = reads[NO_CAPTURE_GAME]!.map((r) => r.ply);
+    expect(Math.max(...plies)).toBeGreaterThanOrEqual(198);
     expect(prose).toContain(
-      `winning in ${winning.length} of the ${repeated.length} repetition draws against people`,
+      `KataGo read the game as level from move ${Math.min(...plies) / 2} to the end`,
     );
   });
 
   it('shows the positions the prose describes', () => {
     const opener = games.find((g) => g.id === NO_CAPTURE_GAME)!;
     expect([opener.katago, opener.moves!.split(' ').length]).toEqual(['red', 200]);
+    expect(replay(opener.moves!.split(' ')).captures).toBe(0);
     expect(Object.keys(drawnPosition(NO_CAPTURE_GAME).board)).toHaveLength(16);
     const wait = games.find((g) => g.id === WAITING_GAME)!.moves!.split(' ');
     expect(wait).toHaveLength(12);
@@ -245,20 +285,120 @@ describe('is-jungle-a-draw numbers', () => {
     expect(plan.ops.filter((op) => op.op === 'add')).toHaveLength(draws.length);
     // Public only once the article is: until then the homepage would list it.
     expect(plan.create.visibility).toBe('unlisted');
-    const embeds = blocks.filter((b) => b && b.kind === 'embed') as { path: string }[];
-    expect(embeds.map((e) => e.path)).toEqual([
-      `/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.noCapture}?ply=200`,
+    expect(embedsOf(jungleDrawArticle)).toEqual([
       `/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.loss}?ply=63`,
       `/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.waiting}?ply=4`,
-      `/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.chase}?ply=38`,
     ]);
+    // The chase moved to the bug story.
+    expect(
+      embedsOf(katagoJungleArticle).filter((p) => p.startsWith(`/embed/study/${DRAW_STUDY.id}/`)),
+    ).toEqual([`/embed/study/${DRAW_STUDY.id}/${DRAW_STUDY.chase}?ply=38`]);
     if (jungleDrawArticle.status !== 'draft') expect(DRAW_STUDY.local).toBe(false);
   });
 
   it('states the no-capture limit the game uses', () => {
     expect(DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT).toBe(200);
-    expect(prose).toContain(
-      `change ${quiet.length} of the ${draws.length} draws against people, and none of the 118`,
+    expect(prose).toContain('after 100 moves each without a capture');
+    expect(kataProse).toContain('drawn after 100 moves each without a capture');
+  });
+
+  it('leaves the bug draws to katago-jungle', () => {
+    expect(tableRows(jungleDrawArticle)).toEqual([]);
+    // Only the correction note still names the September draws.
+    const body = jungleDrawArticle.sections
+      .flatMap((s) => s.blocks)
+      .map((b) => (b && 'text' in b ? b.text : ''))
+      .join('\n');
+    expect(body).not.toContain('118');
+    expect(prose).toContain('](/blog/katago-jungle)');
+  });
+});
+
+describe('katago-jungle: the September match', () => {
+  const won = match.filter((g) => g.winner !== null);
+  const drawn = match.filter((g) => g.result === 'draw');
+
+  it('states the score and the table from the published records', () => {
+    expect(match).toHaveLength(200);
+    expect(won.every((g) => g.winner === 'katago')).toBe(true);
+    expect(drawn.every((g) => g.reason === 'repetition')).toBe(true);
+    expect(kataProse).toContain(
+      `hzyhhzy's engine won ${won.length}, lost none and drew ${drawn.length}`,
+    );
+    expect(kataProse).toContain(`KataGo beat Misty ${won.length} to 0, with ${drawn.length} draws`);
+    const side = (red: boolean) => {
+      const own = match.filter((g) => (g.red === 'katago') === red);
+      const w = own.filter((g) => g.winner === 'katago').length;
+      const d = own.filter((g) => g.result === 'draw').length;
+      return [`As ${red ? 'Red' : 'Blue'}, ${own.length} games`, `${w}`, `${d}`, '0'];
+    };
+    const [september] = tableRows(katagoJungleArticle);
+    expect(september!.map((r) => r.slice(0, 4))).toEqual([
+      side(true),
+      side(false),
+      ['Total', `${won.length}`, `${drawn.length}`, '0'],
+    ]);
+  });
+});
+
+describe('katago-jungle: the December rerun', () => {
+  const rerun = JUNGLE_DRAWS.guardedMatch;
+  const finished = rerun.games;
+  const wins = finished.filter((g) => g.result === 'win');
+  const drawn = finished.filter((g) => g.result === 'draw');
+  const missing = rerun.planned - finished.length;
+
+  it('is the match it says it reran', () => {
+    expect([rerun.visits, rerun.mistyNodes, rerun.planned]).toEqual([1000, 5_000_000, 100]);
+    expect(new Set(finished.map((g) => g.game)).size).toBe(finished.length);
+    expect(finished.every((g) => g.game >= 0 && g.game < rerun.planned)).toBe(true);
+    expect(finished.filter((g) => g.result === 'loss')).toEqual([]);
+    expect(wins.every((g) => g.end === 'den')).toBe(true);
+    expect(drawn.every((g) => g.end === 'repetition' && g.katago === 'black')).toBe(true);
+  });
+
+  it('states the result and the missing games', () => {
+    expect([finished.length, wins.length, drawn.length, missing]).toEqual([73, 69, 4, 27]);
+    expect(kataProse).toContain(
+      `KataGo won ${wins.length} of the ${finished.length} games that finished`,
+    );
+    expect(katagoJungleArticle.summary).toContain(
+      `it won ${wins.length} of ${finished.length} games against Misty`,
+    );
+    expect(kataProse).toContain(
+      `Only ${finished.length} games finished. We lost the other ${missing}`,
+    );
+    expect(kataProse).toContain(
+      `Even if all ${missing} missing games had been draws, KataGo would have won ${wins.length} of ${rerun.planned}. In September it won ${match.filter((g) => g.winner).length} of ${match.length}.`,
+    );
+    const side = (color: 'red' | 'black') => {
+      const own = finished.filter((g) => g.katago === color);
+      const w = own.filter((g) => g.result === 'win').length;
+      const d = own.filter((g) => g.result === 'draw').length;
+      return [`As ${color === 'red' ? 'Red' : 'Blue'}, ${own.length} games`, `${w}`, `${d}`, '0'];
+    };
+    const [, december] = tableRows(katagoJungleArticle);
+    expect(december).toEqual([
+      side('red'),
+      side('black'),
+      [`Total, ${finished.length} games`, `${wins.length}`, `${drawn.length}`, '0'],
+    ]);
+  });
+
+  it('splits the draws by the score that slipped past the check', () => {
+    expect(drawn.every((g) => g.guardFired === 0 && g.score !== undefined)).toBe(true);
+    const missed = drawn.filter((g) => g.score! > 0.55);
+    const fair = drawn.filter((g) => g.score! <= 0.55);
+    expect([missed.length, fair.length]).toEqual([3, 1]);
+    // Outright win chance = score - draw share / 2, under the first fix's 50%.
+    expect(missed.every((g) => g.score! - g.drawRate! / 2 < 0.5)).toBe(true);
+    const range = missed.map((g) => pct(g.score!)).sort((a, b) => a - b);
+    expect(kataProse).toContain('Three of the four draws slipped past the check');
+    expect(kataProse).toContain(
+      `KataGo scored itself ${range[0]}% to ${range.at(-1)}% in those three games`,
+    );
+    expect(kataProse).toContain(
+      `KataGo scored itself ${pct(fair[0]!.score!)}% there, close to level`,
     );
   });
 });

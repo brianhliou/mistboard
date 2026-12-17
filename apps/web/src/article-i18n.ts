@@ -42,7 +42,7 @@ export const TRANSLATED_ARTICLE_SLUGS = [
   'misty-memory',
   // xiangqi-online: Machine-drafted 2026-12-13, not native-reviewed, from the English signed off that day.
   'xiangqi-online',
-  // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
+  // is-jungle-a-draw: Machine-drafted 2026-12-11. Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
   'is-jungle-a-draw',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'rapfi-vs-katagomo',
@@ -139,7 +139,7 @@ export const TRANSLATED_ARTICLE_SLUGS = [
   // Machine-drafted 2026-10-02, not native-reviewed, locked with its English
   // copy, which publishes in the same release (the AB-JChess post's follow-up).
   'pikafish-reveal-bug',
-  // copy, which publishes in the same release (the AB-JChess post's pattern).
+  // katago-jungle: Machine-drafted 2026-10-02. Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
   'katago-jungle',
   // Machine-drafted 2026-10-01, not native-reviewed, locked the day after the
   // English copy published (2026-09-30); its News entry was already in zh.
@@ -953,84 +953,73 @@ const ZH_HANS: Record<string, string> = {
     '象棋机器人的实测等级分，从 1637 分的 Fairy-Stockfish 一级到 2334 分的皮卡鱼，基准是随机合法着法为 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
   'Is Jungle a draw?': '斗兽棋是和棋吗？',
-  'People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.':
-    '斗兽棋是和棋吗？在 121 局对局里，人类和我们所知最强的斗兽棋机器人下成了 19 局和棋，大多是重复局面。本文介绍四种可以采用的规则，各自会怎样改变对局，并请你投票决定 Mistboard 该用哪一种。',
-  'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.':
-    'KataGo 是我们所知最强的斗兽棋机器人，在 Mistboard 上对人类 101 胜 19 和 1 负。输的那局是超时。',
   'Corrected December 16': '12 月 16 日更正',
-  'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.':
-    '下文中对 Misty 的和棋，有许多源于我们运行 KataGo 方式上的一个漏洞：它看不出重复局面即将出现。修复之后，在重新进行的对局中，完成的 73 局里它赢了 69 局。我们正在重写这篇文章。',
-  'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.':
-    'KataGo 下这组对局时看不出重复局面即将出现，因此一些本该赢的棋成了和棋。修复之后，在对同一个 Misty 重新进行的对局中，完成的 73 局里它赢了 69 局，没有输，和了 4 局。',
-  'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.':
-    '新增更正：对 Misty 的和棋有许多源于我们运行 KataGo 方式上的一个漏洞。',
-  'Added a correction: KataGo played this match unable to see a repetition coming.':
-    '新增更正：KataGo 下这组对局时看不出重复局面即将出现。',
-  'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.':
-    '在斗兽棋里，重复局面很容易，等着就行，捉子也行。第三次出现就判和。',
-  'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.':
-    '对人类的 19 局和棋里，9 局是双方等待，4 局是捉子。另外 6 局双方各走了 100 步，没有吃子。',
-  'We want players to help pick the rule.': '我们希望玩家一起来选规则。',
-  '[This game](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c) was a draw after 100 moves each, without a single capture. Red is KataGo, the strongest [Jungle Chess](/rules/jungle) bot we know of. Blue is a person playing as a guest.':
-    '[这局棋](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c)双方各走 100 步后判和，一个子也没吃。红方是 KataGo，我们所知最强的[斗兽棋](/rules/jungle)机器人。蓝方是一位以访客身份下棋的玩家。',
-  'The final position, with all 16 animals on the board. Step back to see the game.':
-    '终局局面，16 只动物都还在棋盘上。往回翻可以看整局棋。',
-  'KataGo v a guest, drawn after 100 moves each': 'KataGo 对访客，各走 100 步后判和',
-  'We suspect Jungle is a draw when both sides play well. If it is, the rules for draws decide a lot of games, and we want players to help choose them.':
-    '我们猜测，双方都下得好的话，斗兽棋就是和棋。如果真是这样，判和的规则会决定很多对局的结果，所以我们希望玩家一起来选。',
-  'People have drawn KataGo 19 times in 121 games': '121 局里，人类和 KataGo 下成了 19 局和棋',
   'As of December 11, 2026, KataGo’s [public record](/bot/katago) at Jungle is 101 wins, 19 draws and 1 loss. Of the wins, 58 came on the clock, 30 by resignation and 13 by reaching the den.':
     '截至 2026 年 12 月 11 日，KataGo 在斗兽棋上的[公开战绩](/bot/katago)是 101 胜 19 和 1 负。胜局中，58 局是对手超时，30 局是对手认输，13 局是走进兽穴。',
   'The loss came on the clock too, in a bullet game on November 12: one minute each, plus a second a move. KataGo was a tiger up when its time ran out. Even its quickest move took about 2.25 seconds, so it lost time on every move.':
     '输的那局也是超时，是 11 月 12 日的一局子弹棋：每方一分钟，每步加一秒。KataGo 时间用完时还多一只虎。当时它最快的一步也要大约 2.25 秒，所以每走一步都在亏时间。',
   'The position when KataGo, playing Blue, ran out of time.': '执蓝的 KataGo 时间用完时的局面。',
   'The bullet game KataGo lost on time': 'KataGo 超时输掉的那局子弹棋',
-  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again. On the board, nobody has beaten it in these 121 games.':
-    '这个问题我们已经修好了。现在引擎在两步之间保持加载，最快的一步大约 0.85 秒，比每步加回的一秒还短。我们预计它不会再这样输棋。在棋盘上，这 121 局里还没有人赢过它。',
-  'Repeating a position is easy': '重复局面很容易',
-  'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture. Getting to three is easy in Jungle. A chess pawn can only go forward, but a Jungle animal can almost always step straight back to where it came from.':
-    '在 Mistboard 上，同一局面出现三次，或双方各走 100 步没有吃子，就判和。在斗兽棋里，走到三次很容易。国际象棋的兵只能往前走，斗兽棋的动物却几乎总能直接退回原来的格子。',
   'The simplest way is to wait. [The shortest draw](/jungle/game/jgl_6618c20d-d11d-44c0-bfa8-1f7017e27146) took six moves each. Both sides stepped a tiger back and forth, and the game was over before the armies met.':
     '最简单的办法是等。[最短的一局和棋](/jungle/game/jgl_6618c20d-d11d-44c0-bfa8-1f7017e27146)双方各走了六步。两边都把虎来回挪，两军还没碰面，棋就结束了。',
   'Move 3, Red to play. The tigers start stepping back and forth from here.':
     '第 3 回合，红方行棋。两只虎从这里开始来回走。',
   'A draw in six moves each': '双方各走六步的和棋',
-  'The other way is to chase. In [this game](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff) KataGo’s lion attacks the wolf. The wolf has to step away or be taken, so it moves over one square, and the lion follows. Then they both go back, and it starts again.':
-    '另一种办法是捉子。在[这局棋](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff)里，KataGo 的狮攻击狼。狼不走就会被吃，于是横移一格，狮也跟过去。然后双方都退回来，再从头开始。',
-  'Move 20, Red to play. The arrow is the lion’s first step of the chase; the repetition plays out from here.':
-    '第 20 回合，红方行棋。箭头是狮开始捉子的第一步，重复从这里展开。',
   'KataGo’s lion chases a wolf to a draw': 'KataGo 的狮捉狼，捉成和棋',
-  'We replayed every drawn game to see what was happening when the position repeated. The last column is the [200 games](/study/0t8xpyv6) KataGo played against Misty, our own Jungle bot, before it joined the site. KataGo won 82, lost none and drew 118.':
-    '我们把每一局和棋都重放了一遍，看局面重复时棋盘上在发生什么。最后一列是 KataGo 上线之前和 Misty（我们自己的斗兽棋机器人）下的 [200 局棋](/study/0t8xpyv6)。KataGo 胜 82 局，没有输，和 118 局。',
-  'How the game was drawn': '和棋方式',
-  'People v KataGo': '人类对 KataGo',
-  'KataGo v Misty': 'KataGo 对 Misty',
-  'Repetition, nothing under attack': '重复局面，没有子被攻击',
-  'Repetition, one animal chased': '重复局面，一只动物被捉',
-  'Repetition, other attacks': '重复局面，其他攻击',
-  '100 moves each, no capture': '双方各走 100 步，没有吃子',
-  'All draws': '全部和棋',
-  'In all four chases against people, KataGo was the one chasing.':
-    '对人类的四局捉子和棋里，捉的一方都是 KataGo。',
-  'Some of these draws are the bot’s fault. KataGo sees only the current board and has no memory of earlier ones, so it can repeat a position while it is winning. By its own estimate, it was winning in 3 of the 13 repetition draws against people.':
-    '有些和棋要怪机器人。KataGo 只看当前的棋盘，不记得之前的局面，所以赢着棋也可能走成重复。按它自己的估计，在对人类的 13 局重复和棋里，有 3 局它正处于胜势。',
-  'That should be fixable, but we doubt it would end the draws. Misty does remember, and we tuned it to avoid repeating. In 100 test games against itself, 50 were still drawn.':
-    '这一点应该能修好，但我们不太相信修好后和棋就会消失。Misty 记得之前的局面，我们也把它调成尽量避免重复。让它自己和自己下 100 局测试棋，仍有 50 局是和棋。',
   'Four rules we could play by': '四种可以采用的规则',
   '**Keep the draw.** The third repetition is a draw, whoever caused it. It is simple, and either side can get out of a game that is going nowhere.':
     '**保留和棋。**第三次重复就判和，不管是谁造成的。这条规则很简单，棋局没有进展时，任何一方都能结束它。',
-  '**A longer limit.** A game is also drawn after 100 moves each without a capture, and we could raise that number. We did once, from 50. To test it, we had an earlier Misty play itself 100 times at each limit. At 50 moves, 25 games had a winner. At 100 it was 33, and at 200 it was still 33. A longer limit could change 6 of the 19 draws against people, and none of the 118 against Misty.':
-    '**放宽步数上限。**双方各走 100 步没有吃子也判和，这个数字可以调高。我们调过一次，原来是 50 步。为了测试，我们让早期版本的 Misty 在每种上限下各自我对弈 100 局。上限 50 步时，有 25 局分出胜负；100 步时是 33 局，200 步时还是 33 局。放宽上限，可能改变对人类的 19 局和棋中的 6 局，对 Misty 的 118 局则一局也不会变。',
-  '**The chaser has to change moves.** [Banqi on Mistboard](/blog/banqi-perpetual-chase) already works this way: a chasing move may not bring up the same position a third time. Tournament xiangqi is stricter, and a side that keeps chasing the same unprotected piece loses. In Jungle this would reach 4 of the 19 draws against people and 21 of the 118 against Misty. The waiting games would still be drawn.':
-    '**捉的一方必须变着。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已经这样规定：捉子的一步不能让同一局面第三次出现。象棋比赛更严格，一直捉同一个无根子的一方判负。在斗兽棋里，这条规则会影响对人类的 19 局和棋中的 4 局，以及对 Misty 的 118 局中的 21 局。双方等待的那些棋仍然是和棋。',
   '**Whoever repeats a third time loses.** This reaches every repetition, waiting included, because somebody has to find a new move. Players could still wait out the 100 moves for a draw, which is how 6 of the 19 draws ended. So it would work best with a longer limit.':
     '**谁第三次重复，谁就输。**这条规则管到所有的重复，等待也算在内，因为总得有一方换一步走。玩家还是可以拖满 100 步求和，19 局和棋里有 6 局就是这样结束的。所以这条规则最好配上更宽的步数上限。',
   'We have tested only the limit, so we can’t say which rule would make better games. Tell us which one you want to play under, and how it would change the way you play.':
     '我们只测试过步数上限，所以说不准哪条规则能下出更好的棋。告诉我们你想按哪条规则下，它又会怎样改变你的下法。',
   'Vote in the forum': '到论坛投票',
   'A DRAW?': '和棋？',
-  '100 MOVES, NO CAPTURES': '各走 100 步，没有吃子',
+  'THE SAME POSITION, THREE TIMES': '同一局面，出现三次',
   'Is Jungle Chess (Dou Shou Qi) a Draw?': '斗兽棋是和棋吗？',
+  // Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
+  'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.':
+    '斗兽棋是和棋吗？我们所知最强的斗兽棋机器人 KataGo 只输给人类一次，而且是超时。想和它下成和棋，最容易的办法仍然是等待：把一只动物来回走，直到同一局面出现三次。本文介绍四种可以采用的重复局面规则，并请你投票决定 Mistboard 该用哪一种。',
+  'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock, and nobody has beaten it on the board.':
+    'KataGo 是我们所知最强的斗兽棋机器人，在 Mistboard 上对人类 101 胜 19 和 1 负。输的那局是超时，在棋盘上还没有人赢过它。',
+  'The easy way to draw it is to wait: step an animal back and forth until the same position comes up a third time.':
+    '和它下成和棋的简单办法是等待：把一只动物来回走，直到同一局面第三次出现。',
+  'Of the 19 draws, 9 came from waiting, 4 from KataGo chasing an animal and 6 from 100 moves each without a capture.':
+    '19 局和棋里，9 局来自等待，4 局来自 KataGo 捉子，6 局是双方各走 100 步没有吃子。',
+  'We want players to help pick the rule for repetition.': '我们希望玩家一起来选重复局面的规则。',
+  'The first version of this article leaned on KataGo’s 118 draws against Misty. Many of them came from a bug in how we ran KataGo, which we fixed on December 16, so they are gone from this version. [KataGo, a stronger Jungle Chess bot](/blog/katago-jungle) explains the bug.':
+    '本文第一版很倚重 KataGo 对 Misty 的 118 局和棋。其中许多源于我们运行 KataGo 方式上的一个错误，我们已在 12 月 16 日修好，所以这一版删去了它们。[KataGo：更强的斗兽棋电脑](/blog/katago-jungle)解释了这个错误。',
+  'KataGo is the strongest [Jungle Chess](/rules/jungle) bot we know of. People have played it 121 times on Mistboard, and it has lost once, on time.':
+    'KataGo 是我们所知最强的[斗兽棋](/rules/jungle)机器人。玩家在 Mistboard 上和它下了 121 局，它只输过一次，而且是超时。',
+  'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.':
+    '其中十九局是和棋，大多是同一局面出现三次。本文讲的就是这些和棋，以及该由哪条规则来判定它们。',
+  'KataGo’s only loss was on time': 'KataGo 唯一的一次失利是超时',
+  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.':
+    '这个问题我们已经修好了。现在引擎在两步之间保持加载，最快的一步大约 0.85 秒，比每步加回的一秒还短。我们预计它不会再这样输棋。',
+  'On the board, nobody has beaten it in these 121 games.': '在棋盘上，这 121 局里还没有人赢过它。',
+  'Waiting is still the easy way to draw it': '等待仍是和它下成和棋的简单办法',
+  'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.':
+    '在 Mistboard 上，同一局面出现三次，或双方各走 100 步没有吃子，就判和。',
+  'Getting to three is easy in Jungle. A chess pawn can only go forward, but a Jungle animal can almost always step straight back to where it came from.':
+    '在斗兽棋里，走到三次很容易。国际象棋的兵只能往前走，斗兽棋的动物却几乎总能直接退回原来的格子。',
+  'KataGo read this position as level, with no chance of winning outright for either side. So a draw was a fair result. Of the 19 draws against people, 9 came from waiting like this.':
+    'KataGo 判断这个局面是均势，双方都没有直接取胜的机会。所以和棋是公平的结果。对人类的 19 局和棋里，有 9 局像这样来自等待。',
+  'Another 4 came from KataGo chasing an animal back and forth. In 3 of those KataGo was winning by its own reading. Those draws came from a bug in how we ran it, which we have fixed. [KataGo, a stronger Jungle Chess bot](/blog/katago-jungle) tells that story.':
+    '另有 4 局来自 KataGo 追着一只动物来回捉。其中 3 局，按 KataGo 自己的判断它正处于胜势。这些和棋源于我们运行它的方式上的一个错误，现已修好。[KataGo：更强的斗兽棋电脑](/blog/katago-jungle)讲了这个故事。',
+  'The fix only steps in when KataGo is ahead. In a waiting game like this one it is not, so these draws will go on.':
+    '这个修复只在 KataGo 领先时才介入。在像这样的等待对局里它并不领先，所以这类和棋还会继续出现。',
+  'A bot that remembers earlier positions still draws often. Misty, our other Jungle bot, keeps track of them, and we tuned it to avoid repeating. In 100 test games against itself, 50 were still drawn.':
+    '记得之前局面的机器人，仍然经常下成和棋。我们的另一个斗兽棋机器人 Misty 会记录之前的局面，我们也把它调成尽量避免重复。让它自己和自己下 100 局测试棋，仍有 50 局是和棋。',
+  '**A longer limit.** A game is also drawn after 100 moves each without a capture, and we could raise that number. We did once, from 50. To test it, we had an earlier Misty play itself 100 times at each limit. At 50 moves, 25 games had a winner. At 100 it was 33, and at 200 it was still 33.':
+    '**放宽步数上限。**双方各走 100 步没有吃子也判和，这个数字可以调高。我们调过一次，原来是 50 步。为了测试，我们让早期版本的 Misty 在每种上限下各自我对弈 100 局。上限 50 步时，有 25 局分出胜负；100 步时是 33 局，200 步时还是 33 局。',
+  'Against people, 6 of the 19 draws ended at the 100-move limit, and a longer one could change those. In [one of them](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c), nobody took anything in 100 moves each, and KataGo read the game as level from move 30 to the end.':
+    '对人类的 19 局和棋里，有 6 局是到 100 步上限结束的，更宽的上限可能改变这些结果。在[其中一局](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c)里，双方各走 100 步，一个子也没吃，KataGo 从第 30 回合到终局都判断是均势。',
+  '**The chaser has to change moves.** [Banqi on Mistboard](/blog/banqi-perpetual-chase) already works this way: a chasing move may not bring up the same position a third time. Tournament xiangqi is stricter, and a side that keeps chasing the same unprotected piece loses.':
+    '**捉的一方必须变着。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已经这样规定：捉子的一步不能让同一局面第三次出现。象棋比赛更严格，一直捉同一个无根子的一方判负。',
+  'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.':
+    '在斗兽棋里，这条规则会管到对人类和棋中的 4 局捉子。这 4 局里捉的一方都是 KataGo，而我们的修复已经能在它占胜势的那 3 局里阻止它。双方等待的那些棋仍然是和棋。',
+  'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.':
+    '删去了对 Misty 的和棋和捉子的例子，它们源于我们运行 KataGo 方式上的一个错误。',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 战胜 KataGomo，夺得五子棋头衔',
   'Rapfi wins the Gomoku title': 'Rapfi 夺得五子棋头衔',
@@ -2367,17 +2356,11 @@ const ZH_HANS: Record<string, string> = {
   'One kind of position is withheld: the solver is already at least 300 centipawns ahead and the answer takes something undefended. It teaches nothing at any rating, and a rating can only decide who gets shown a problem. That rule hid 12% of the corpus.':
     '有一类局面不予上线：解题者已经领先至少 300 厘兵，而答案是吃掉一个无人保护的子。这种题目在任何评分上都教不了什么，而评分只能决定一道题出现在谁面前。这条规则隐藏了题库的 12%。',
   // katago-jungle blog merge (2026-10-07): machine-translated.
-  "Mistboard's own rules code refereed every game, and each engine only proposed moves. The budgets were matched on time, about two seconds a move on one machine: Misty at its usual 5 million nodes on one thread, KataGo at 1,000 visits on four threads with the b10c384 network. Both engines stop at a fixed amount of search, so the games played on Modal are the games either would play here. KataGo's own repetition rule was switched off, so the referee's applied to both sides.":
-    '每盘棋都由 Mistboard 自己的规则代码裁判，两个引擎只负责提出着法。双方的预算按用时对齐，在同一台机器上每步大约两秒：Misty 用它平时的 500 万个节点、单线程，KataGo 用 1,000 次访问、四线程，搭配 b10c384 神经网络。两个引擎都在固定的搜索量处停下，所以在 Modal 上下出的棋，就是它们在这里会下出的棋。KataGo 自带的重复局面规则被关闭，双方都按裁判的规则处理重复。',
   KataGo: 'KataGo',
   Wins: '胜',
   Losses: '负',
   Score: '得分率',
-  'As red, 100 games': '执红，100 盘',
-  'As black, 100 games': '执黑，100 盘',
   Total: '合计',
-  'The median game ran 127 plies. The 95% interval on the score is 0.67 to 0.74, about +125 to +180 Elo; the challenge asked for 0.55.':
-    '对局长度的中位数是 127 个半回合。得分率的 95% 置信区间是 0.67 到 0.74，约合 +125 到 +180 Elo；挑战赛的要求是 0.55。',
   'All 200 games are in [one study](/study/0t8xpyv6), and the raw records are in [one file](/jungle-games/katago-vs-misty-2026-09-21.jsonl), a line of JSON per game.':
     '全部 200 盘都收在[一个研究](/study/0t8xpyv6)里，原始记录放在[一个文件](/jungle-games/katago-vs-misty-2026-09-21.jsonl)中，每盘一行 JSON。',
   'The tiger now jumps the river sideways': '虎现在可以横向跳河',
@@ -2714,8 +2697,6 @@ const ZH_HANS: Record<string, string> = {
   'Pikafish jieqi bot bug: how it misjudged revealing a piece':
     '皮卡鱼揭棋电脑的一个错误：它如何误判翻开暗子',
   // katago-jungle: machine-drafted 2026-10-02, not native-reviewed.
-  "We scored every position of two of those wins again with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).":
-    '我们用两个引擎按比赛设置，把其中两盘胜局的每个局面重新评估了一遍。每张图只显示一个数：KataGo 的胜率，由两个引擎各判断一次，一次是 KataGo 自己，一次是 Misty。两条线分开的地方，就是两个引擎对谁占优看法不一。和棋算作半胜；Misty 的分数（厘兵）按我们分析棋盘使用的曲线 1 / (1 + e^(−0.00368 × cp)) 换算成胜率。',
   "On move 29 Misty moved its cornered tiger from g8 to g9, and KataGo's score for itself went from 61% to 92% while Misty still read +111. KataGo's line for red starts with lion b1-b2 and keeps red at 37%. Misty only saw it on move 36, seven moves later.":
     '第 29 回合 Misty 把困在角落的虎从 g8 走到 g9，KataGo 对自己的得分从 61% 升到 92%，而 Misty 仍认为自己 +111。KataGo 为红方给出的变化从狮 b1-b2 开始，能让红方保持 37%。Misty 到第 36 回合才看出来，晚了七个回合。',
   'In these two games, KataGo saw the win seven moves and two moves before Misty did.':
@@ -2742,8 +2723,6 @@ const ZH_HANS: Record<string, string> = {
   "On move 50 Misty moved its cat from c8 to c7, and KataGo went from 63% to 98%. Misty read +80 and found the forced loss two moves later. KataGo's line for black, elephant d6-d7, keeps black at 38%.":
     '第 50 回合 Misty 把猫从 c8 走到 c7，KataGo 从 63% 升到 98%。Misty 仍认为自己 +80，两个回合之后才算出必输。KataGo 为黑方给出的变化是象 d6-d7，能让黑方保持 38%。',
   'KataGo, a stronger Jungle Chess bot': 'KataGo：更强的斗兽棋电脑',
-  'KataGo for Jungle Chess: 82 wins, no losses against Misty':
-    'KataGo 斗兽棋：对 Misty 82 胜 118 和 0 负',
   'Two wins, read by both engines': '两盘胜局，两个引擎各自怎么看',
   'Game 67: a wolf up, and lost': '第 67 盘：多一只狼，却输了',
   "Jungle Chess, game 67: Misty's moves marked by KataGo":
@@ -2752,25 +2731,95 @@ const ZH_HANS: Record<string, string> = {
   "Jungle Chess, game 94: Misty's moves marked by KataGo":
     '斗兽棋第 94 盘：KataGo 标注的 Misty 着法',
   Move: '着法',
-  'A Jungle Chess engine that learned by playing itself now sits above Misty. In 200 games against Misty it won 82, lost none and drew 118.':
-    'KataGo：更强的斗兽棋电脑。这个靠自我对弈学会斗兽棋的引擎，现在排在 Misty 之上：两者对下 200 盘，它赢 82 盘、一盘未输、和 118 盘。你可以在 Mistboard 免费挑战这台斗兽棋电脑，无需注册账号。',
   "[Jungle Chess](/rules/jungle) on Mistboard has a new top bot. It is KataGo-AnimalChess, hzyhhzy's [KataGomo](https://github.com/hzyhhzy/KataGomo/tree/AnimalChess2025) built on lightvector's [KataGo](https://github.com/lightvector/KataGo), playing with the b10c384 network from Dandelion 4 by Kouza ([lxsgx23](https://github.com/lxsgx23)). We play it here with [hzyhhzy's permission](https://github.com/hzyhhzy/KataGomo/issues/12), under the name KataGo.":
     '[斗兽棋](/rules/jungle)在 Mistboard 上有了新的最强电脑。它就是 KataGo-AnimalChess：hzyhhzy 在 lightvector 的 [KataGo](https://github.com/lightvector/KataGo) 基础上开发的 [KataGomo](https://github.com/hzyhhzy/KataGomo/tree/AnimalChess2025)，使用 Kouza（[lxsgx23](https://github.com/lxsgx23)）Dandelion 4 的 b10c384 神经网络。我们经 [hzyhhzy 许可](https://github.com/hzyhhzy/KataGomo/issues/12)在这里使用它，名字就叫 KataGo。',
   'KataGo learned Jungle Chess by playing itself, the way AlphaZero learned chess. A neural network proposes moves and judges positions, and a search checks its ideas. No other engine taught it.':
     'KataGo 和 AlphaZero 学国际象棋一样，靠自己和自己下棋学会了斗兽棋。神经网络提出着法、评估局面，搜索再去检验它的想法。没有任何别的引擎教过它。',
   'Play KataGo': '挑战 KataGo',
   'See all bots': '查看所有电脑',
-  '82 wins and no losses against Misty': '对 Misty 82 胜 0 负',
-  "Before putting it on the site, we played it against Misty, our own Jungle Chess bot, in an open challenge of 200 games at 1,000 visits a move. hzyhhzy's engine won 82, lost none and drew 118, a score of 0.705. Every win came from walking into Misty's den, and every draw was a repetition.":
-    '上线之前，我们让它和我们自己的斗兽棋电脑 Misty 进行了一场公开挑战赛：200 盘，每步 1,000 次访问。hzyhhzy 的引擎赢 82 盘、输 0 盘、和 118 盘，得分率 0.705。每一盘胜局都是走进 Misty 的兽穴取胜，每一盘和棋都是重复局面。',
   'Misty is still where you start': '入门仍从 Misty 开始',
   'KataGo is at the top of the Jungle Chess bot list, above Misty. Misty stays the default and the easier opponent; pick KataGo when you want the stronger game. Game review and analysis for Jungle Chess still run on Misty.':
     'KataGo 排在斗兽棋电脑列表的最上面，在 Misty 之上。Misty 仍是默认对手，也是较容易的那一个；想下更难的棋就选 KataGo。斗兽棋的复盘和分析仍由 Misty 负责。',
-  'On the site KataGo searches 150 visits a move, which takes about 1.5 to 3.5 seconds. At that setting it scored 19 wins, no losses and 31 draws in 50 games against Misty, 0.690, which cannot be told apart from the 1,000-visit result. The strength is in the network.':
-    '在网站上，KataGo 每步搜索 150 次访问，大约用时 1.5 到 3.5 秒。在这个设置下，它和 Misty 下了 50 盘，19 胜 0 负 31 和，得分率 0.690，与 1,000 次访问的结果分不出差别。它的棋力来自神经网络。',
   'KataGomo is open source at [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo). Thank you, hzyhhzy, for the engine and for letting us use it; lightvector, for KataGo; and Kouza, for the Dandelion 4 network.':
     'KataGomo 是开源项目，地址是 [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)。感谢 hzyhhzy 提供引擎并允许我们使用，感谢 lightvector 的 KataGo，也感谢 Kouza 的 Dandelion 4 神经网络。',
   'Jungle Chess rules': '斗兽棋规则',
+  // Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
+  'KataGo learned Jungle Chess by playing itself and is our strongest bot. A bug in how we ran it turned won games into draws. With the bug fixed, it won 69 of 73 games against Misty.':
+    'KataGo：更强的斗兽棋电脑。KataGo 靠自我对弈学会斗兽棋，是 Mistboard 上最强的斗兽棋电脑。我们运行它的方式曾有一个错误，让它把赢棋下成了和棋。修复之后，它对 Misty 的 73 盘棋赢了 69 盘。你可以在 Mistboard 免费挑战 KataGo，无需注册账号。',
+  'KataGo is the strongest Jungle Chess bot on Mistboard. In September it played Misty, our own bot, 200 times and won 82, lost none and drew 118.':
+    'KataGo 是 Mistboard 上最强的斗兽棋电脑。9 月，它和我们自己的电脑 Misty 下了 200 盘，赢 82 盘，一盘未输，和 118 盘。',
+  'Many of those draws were our fault. The way we ran KataGo, it could not see a repetition coming, or the limit of 100 moves without a capture.':
+    '这些和棋有许多要怪我们。按我们运行 KataGo 的方式，它看不出重复局面即将出现，也看不到 100 步没有吃子就判和的上限。',
+  'We fixed both on December 16. In a rerun against the same Misty, KataGo won 69 of the 73 games that finished, lost none and drew 4.':
+    '12 月 16 日，我们把这两点都修好了。对同一个 Misty 重新比赛，在下完的 73 盘里，KataGo 赢 69 盘，一盘未输，和 4 盘。',
+  'The first version of this article took KataGo’s 118 draws against Misty at face value. Many of them came from a bug in how we ran KataGo. We fixed it on December 16, ran the match again, and rewrote the article around both.':
+    '本文第一版对 KataGo 和 Misty 的 118 盘和棋照单全收。其中许多和棋源于我们运行 KataGo 方式上的一个错误。我们在 12 月 16 日修好了它，重新进行了比赛，并围绕这两件事重写了本文。',
+  'In September, KataGo beat Misty 82 to 0, with 118 draws':
+    '9 月，KataGo 以 82 比 0 战胜 Misty，另有 118 盘和棋',
+  "Before putting it on the site, we played it against Misty, our own Jungle Chess bot. It was an open challenge of 200 games at 1,000 visits a move. hzyhhzy's engine won 82, lost none and drew 118, a score of 0.705. Every win came from walking into Misty's den, and every draw was a repetition.":
+    '上线之前，我们让它和我们自己的斗兽棋电脑 Misty 对弈。这是一场公开挑战赛：200 盘，每步 1,000 次访问。hzyhhzy 的引擎赢 82 盘、输 0 盘、和 118 盘，得分率 0.705。每一盘胜局都是走进 Misty 的兽穴取胜，每一盘和棋都是重复局面。',
+  "Mistboard's own rules code refereed every game, and each engine only proposed moves. The budgets were matched on time, about two seconds a move on one machine. Misty searched its usual 5 million nodes on one thread, and KataGo 1,000 visits on four threads with the b10c384 network.":
+    '每盘棋都由 Mistboard 自己的规则代码裁判，两个引擎只负责提出着法。双方的预算按用时对齐，在同一台机器上每步大约两秒。Misty 按平时的设置单线程搜索 500 万个节点，KataGo 则用四线程、搭配 b10c384 神经网络搜索 1,000 次访问。',
+  'As Red, 100 games': '执红，100 盘',
+  'As Blue, 100 games': '执蓝，100 盘',
+  'The median game ran 127 plies. The 95% interval on the score is 0.67 to 0.74, about +125 to +180 Elo. The challenge asked for 0.55.':
+    '对局长度的中位数是 127 个半回合。得分率的 95% 置信区间是 0.67 到 0.74，约合 +125 到 +180 Elo。挑战赛的要求是 0.55。',
+  'That many draws should have made us look closer. Many of them came from a bug in how we ran KataGo.':
+    '这么多和棋，本该让我们看得更仔细些。其中许多源于我们运行 KataGo 方式上的一个错误。',
+  'KataGo could not see a repetition coming': 'KataGo 看不出重复局面即将出现',
+  'On Mistboard, a game is drawn the third time the same position comes up. KataGo’s own repetition rules are different: the side that repeats loses. So we switched KataGo’s rules off and let our referee decide.':
+    '在 Mistboard 上，同一局面第三次出现时判和。KataGo 自带的重复局面规则不同：重复的一方判负。所以我们关掉了 KataGo 自己的规则，交给我们的裁判来判定。',
+  'With its rules off, KataGo saw only the board in front of it. It did not know which positions had come up before, so it could not tell when its next move would make the third.':
+    '规则关掉之后，KataGo 只看得到眼前的棋盘。它不知道之前出现过哪些局面，所以分辨不出自己的下一步什么时候会造成第三次重复。',
+  'So it sometimes repeated a position while it was winning, and the game was drawn.':
+    '所以它有时明明占着胜势，却重复了局面，结果判和。',
+  '[This game](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff) against a person shows it. KataGo’s lion attacks a wolf. The wolf steps aside, the lion follows, and then both step back. The third time round, the game was drawn. On its last turn before that, KataGo rated its chance of winning outright at 81%.':
+    '和一位玩家下的[这局棋](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff)就是例子。KataGo 的狮攻击一只狼。狼往旁边让开一步，狮跟过去，然后两边都退回原处。到第三遍时，判和。判和前它走的最后一步，KataGo 估计自己直接取胜的概率是 81%。',
+  'Move 20, Red to play. The arrow is the lion’s first step of the chase, and the repetition plays out from here.':
+    '第 20 回合，红方行棋。箭头是狮开始捉子的第一步，重复从这里展开。',
+  'Up to December 11, people drew KataGo by repetition 13 times. In 3 of those games KataGo rated its chance of winning outright at 81% to 98%, and all 3 were chases like this one.':
+    '截至 12 月 11 日，玩家用重复局面和 KataGo 下成和棋 13 次。其中 3 盘，KataGo 估计自己直接取胜的概率在 81% 到 98% 之间，而这 3 盘都是像这样的捉子。',
+  'It could not see the 100-move limit either': '它也看不见 100 步的上限',
+  'A game is also drawn after 100 moves each without a capture. KataGo keeps its own count of those moves, but we sent it each position fresh, and a fresh position starts the count at zero.':
+    '双方各走 100 步没有吃子，也判和。KataGo 自己会数这些步数，但我们每次都把局面当作全新的局面发给它，而全新局面的计数从零开始。',
+  'So KataGo always thought it had 100 moves left. In a test game on December 16, KataGo rated its chance of winning outright above 99%. Then it went 100 moves each without a capture, and the game was drawn.':
+    '所以 KataGo 总以为自己还剩 100 步。在 12 月 16 日的一盘测试棋里，KataGo 估计自己直接取胜的概率超过 99%。接着双方各走了 100 步都没有吃子，棋局判和。',
+  'We now check each KataGo move against the game so far':
+    '现在 KataGo 的每一步都要对照已下的棋局检查',
+  'Before KataGo’s move goes on the board, we check it against the positions already played. If the move, or a reply to it, could make a third repetition while KataGo is ahead, KataGo plays its best other move instead.':
+    'KataGo 的着法落到棋盘上之前，我们会拿它对照已经出现过的局面检查。如果 KataGo 领先时，这步棋或对方的应着可能造成第三次重复，KataGo 就改走其余着法中最好的一步。',
+  'We also send KataGo the real count of moves without a capture, so it sees the 100-move limit coming.':
+    '我们还会把没有吃子的真实步数发给 KataGo，让它看得到 100 步的上限即将到来。',
+  'In December, KataGo won 69 of the 73 games that finished':
+    '12 月，在下完的 73 盘里，KataGo 赢了 69 盘',
+  'With both fixes in, we ran the match again: the same Misty, 1,000 visits a move, 100 games.':
+    '两处修复都上线后，我们重新进行了比赛：同一个 Misty，每步 1,000 次访问，100 盘。',
+  'Only 73 games finished. We lost the other 27 to a mistake of ours while running the match, and they were probably the longest games. So the 73 may favour KataGo.':
+    '只有 73 盘下完了。另外 27 盘因为我们在进行比赛时的失误丢失了，而它们很可能是最长的几盘。所以这 73 盘的结果可能偏向 KataGo。',
+  'As Red, 35 games': '执红，35 盘',
+  'As Blue, 38 games': '执蓝，38 盘',
+  'Total, 73 games': '合计，73 盘',
+  'Every win came from reaching Misty’s den, and all 4 draws were repetitions.':
+    '每一盘胜局都是走进 Misty 的兽穴取胜，4 盘和棋都是重复局面。',
+  'Even if all 27 missing games had been draws, KataGo would have won 69 of 100. In September it won 82 of 200.':
+    '就算丢失的 27 盘全是和棋，KataGo 也赢了 100 盘中的 69 盘。9 月时，它是 200 盘赢 82 盘。',
+  'Three of the four draws slipped past the check': '四盘和棋里有三盘躲过了检查',
+  'Our check stepped in only when KataGo’s chance of winning outright was above 50%. In three of the draws it was lower, because KataGo thought a draw was likely.':
+    '我们的检查只在 KataGo 直接取胜的概率超过 50% 时才介入。有三盘和棋里，这个概率更低，因为 KataGo 认为和棋的可能性很大。',
+  'But it had almost no chance of losing. Counting a draw as half a win, KataGo scored itself 61% to 68% in those three games.':
+    '但它几乎没有输的可能。把和棋算作半胜，KataGo 在这三盘里给自己的得分是 61% 到 68%。',
+  'So the check now uses that score, and steps in above 55%. We have not run the match again since this change.':
+    '所以检查现在改用这个得分，超过 55% 就介入。这次改动之后，我们还没有再进行比赛。',
+  'The fourth draw was fair. KataGo scored itself 53% there, close to level.':
+    '第四盘和棋是公平的。KataGo 在那盘给自己的得分是 53%，接近均势。',
+  "We scored every position of two of the September wins with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).":
+    '我们用两个引擎按比赛设置，把 9 月其中两盘胜局的每个局面都评估了一遍。每张图只显示一个数：KataGo 的胜率，由两个引擎各判断一次，一次是 KataGo 自己，一次是 Misty。两条线分开的地方，就是两个引擎对谁占优看法不一。和棋算作半胜；Misty 的分数（厘兵）按我们分析棋盘使用的曲线 1 / (1 + e^(−0.00368 × cp)) 换算成胜率。',
+  'On the site KataGo searches 150 visits a move, fewer than in these matches. We can’t tell yet whether that makes it weaker.':
+    '在网站上，KataGo 每步搜索 150 次访问，比这些比赛中少。我们还说不准这是否会让它变弱。',
+  'Rewritten around a bug in how we ran KataGo, which drew games it was winning, and a December rerun against Misty with the bug fixed.':
+    '围绕两件事重写：我们运行 KataGo 方式上的一个错误，让它把占优的棋下成和棋；以及修复错误后，12 月对 Misty 重新进行的比赛。',
+  'KataGo for Jungle Chess, and the bug that cost it wins':
+    'KataGo 斗兽棋电脑，以及让它丢掉胜局的错误',
   // one-thousand-games: machine-drafted 2026-10-01, not native-reviewed.
   '1,000 games played': '已下完 1,000 盘棋',
   'Mistboard passes 1,000 games': 'Mistboard 突破 1,000 盘对局',
@@ -9105,84 +9154,73 @@ const ZH_HANT: Record<string, string> = {
     '象棋機器人的實測等級分，從 1637 分的 Fairy-Stockfish 一級到 2334 分的皮卡魚，基準是隨機合法著法為 1500 分',
   // is-jungle-a-draw: Machine-drafted 2026-12-11, not native-reviewed, from the English signed off that day.
   'Is Jungle a draw?': '鬥獸棋是和棋嗎？',
-  'People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.':
-    '鬥獸棋是和棋嗎？在 121 局對局裡，人類和我們所知最強的鬥獸棋機器人下成了 19 局和棋，大多是重複局面。本文介紹四種可以採用的規則，各自會怎樣改變對局，並請你投票決定 Mistboard 該用哪一種。',
-  'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock.':
-    'KataGo 是我們所知最強的鬥獸棋機器人，在 Mistboard 上對人類 101 勝 19 和 1 負。輸的那局是超時。',
   'Corrected December 16': '12 月 16 日更正',
-  'Many of the draws against Misty below came from a bug in how we ran KataGo: it could not see a repetition coming. With that fixed, it won 69 of the 73 games that finished in a rerun, and we are rewriting this article.':
-    '下文中對 Misty 的和棋，有許多源於我們執行 KataGo 方式上的一個漏洞：它看不出重複局面即將出現。修正之後，在重新進行的對局中，完成的 73 局裡它贏了 69 局。我們正在重寫這篇文章。',
-  'KataGo played this match unable to see a repetition coming, which turned some of its wins into draws. With that fixed, it won 69 of the 73 games that finished in a rerun against the same Misty, lost none and drew 4.':
-    'KataGo 下這組對局時看不出重複局面即將出現，因此一些本該贏的棋成了和棋。修正之後，在對同一個 Misty 重新進行的對局中，完成的 73 局裡它贏了 69 局，沒有輸，和了 4 局。',
-  'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.':
-    '新增更正：對 Misty 的和棋有許多源於我們執行 KataGo 方式上的一個漏洞。',
-  'Added a correction: KataGo played this match unable to see a repetition coming.':
-    '新增更正：KataGo 下這組對局時看不出重複局面即將出現。',
-  'Repeating a position is easy in Jungle, by waiting or by chasing. The third time is a draw.':
-    '在鬥獸棋裡，重複局面很容易，等著就行，捉子也行。第三次出現就判和。',
-  'Of the 19 draws against people, 9 came from waiting and 4 from chasing. The other 6 ran 100 moves each without a capture.':
-    '對人類的 19 局和棋裡，9 局是雙方等待，4 局是捉子。另外 6 局雙方各走了 100 步，沒有吃子。',
-  'We want players to help pick the rule.': '我們希望玩家一起來選規則。',
-  '[This game](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c) was a draw after 100 moves each, without a single capture. Red is KataGo, the strongest [Jungle Chess](/rules/jungle) bot we know of. Blue is a person playing as a guest.':
-    '[這局棋](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c)雙方各走 100 步後判和，一個子也沒吃。紅方是 KataGo，我們所知最強的[鬥獸棋](/rules/jungle)機器人。藍方是一位以訪客身分下棋的玩家。',
-  'The final position, with all 16 animals on the board. Step back to see the game.':
-    '終局局面，16 隻動物都還在棋盤上。往回翻可以看整局棋。',
-  'KataGo v a guest, drawn after 100 moves each': 'KataGo 對訪客，各走 100 步後判和',
-  'We suspect Jungle is a draw when both sides play well. If it is, the rules for draws decide a lot of games, and we want players to help choose them.':
-    '我們猜測，雙方都下得好的話，鬥獸棋就是和棋。如果真是這樣，判和的規則會決定很多對局的結果，所以我們希望玩家一起來選。',
-  'People have drawn KataGo 19 times in 121 games': '121 局裡，人類和 KataGo 下成了 19 局和棋',
   'As of December 11, 2026, KataGo’s [public record](/bot/katago) at Jungle is 101 wins, 19 draws and 1 loss. Of the wins, 58 came on the clock, 30 by resignation and 13 by reaching the den.':
     '截至 2026 年 12 月 11 日，KataGo 在鬥獸棋上的[公開戰績](/bot/katago)是 101 勝 19 和 1 負。勝局中，58 局是對手超時，30 局是對手認輸，13 局是走進獸穴。',
   'The loss came on the clock too, in a bullet game on November 12: one minute each, plus a second a move. KataGo was a tiger up when its time ran out. Even its quickest move took about 2.25 seconds, so it lost time on every move.':
     '輸的那局也是超時，是 11 月 12 日的一局子彈棋：每方一分鐘，每步加一秒。KataGo 時間用完時還多一隻虎。當時它最快的一步也要大約 2.25 秒，所以每走一步都在虧時間。',
   'The position when KataGo, playing Blue, ran out of time.': '執藍的 KataGo 時間用完時的局面。',
   'The bullet game KataGo lost on time': 'KataGo 超時輸掉的那局子彈棋',
-  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again. On the board, nobody has beaten it in these 121 games.':
-    '這個問題我們已經修好了。現在引擎在兩步之間保持載入，最快的一步大約 0.85 秒，比每步加回的一秒還短。我們預計它不會再這樣輸棋。在棋盤上，這 121 局裡還沒有人贏過它。',
-  'Repeating a position is easy': '重複局面很容易',
-  'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture. Getting to three is easy in Jungle. A chess pawn can only go forward, but a Jungle animal can almost always step straight back to where it came from.':
-    '在 Mistboard 上，同一局面出現三次，或雙方各走 100 步沒有吃子，就判和。在鬥獸棋裡，走到三次很容易。西洋棋的兵只能往前走，鬥獸棋的動物卻幾乎總能直接退回原來的格子。',
   'The simplest way is to wait. [The shortest draw](/jungle/game/jgl_6618c20d-d11d-44c0-bfa8-1f7017e27146) took six moves each. Both sides stepped a tiger back and forth, and the game was over before the armies met.':
     '最簡單的辦法是等。[最短的一局和棋](/jungle/game/jgl_6618c20d-d11d-44c0-bfa8-1f7017e27146)雙方各走了六步。兩邊都把虎來回挪，兩軍還沒碰面，棋就結束了。',
   'Move 3, Red to play. The tigers start stepping back and forth from here.':
     '第 3 回合，紅方行棋。兩隻虎從這裡開始來回走。',
   'A draw in six moves each': '雙方各走六步的和棋',
-  'The other way is to chase. In [this game](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff) KataGo’s lion attacks the wolf. The wolf has to step away or be taken, so it moves over one square, and the lion follows. Then they both go back, and it starts again.':
-    '另一種辦法是捉子。在[這局棋](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff)裡，KataGo 的獅攻擊狼。狼不走就會被吃，於是橫移一格，獅也跟過去。然後雙方都退回來，再從頭開始。',
-  'Move 20, Red to play. The arrow is the lion’s first step of the chase; the repetition plays out from here.':
-    '第 20 回合，紅方行棋。箭頭是獅開始捉子的第一步，重複從這裡展開。',
   'KataGo’s lion chases a wolf to a draw': 'KataGo 的獅捉狼，捉成和棋',
-  'We replayed every drawn game to see what was happening when the position repeated. The last column is the [200 games](/study/0t8xpyv6) KataGo played against Misty, our own Jungle bot, before it joined the site. KataGo won 82, lost none and drew 118.':
-    '我們把每一局和棋都重播了一遍，看局面重複時棋盤上在發生什麼。最後一欄是 KataGo 上線之前和 Misty（我們自己的鬥獸棋機器人）下的 [200 局棋](/study/0t8xpyv6)。KataGo 勝 82 局，沒有輸，和 118 局。',
-  'How the game was drawn': '和棋方式',
-  'People v KataGo': '人類對 KataGo',
-  'KataGo v Misty': 'KataGo 對 Misty',
-  'Repetition, nothing under attack': '重複局面，沒有子被攻擊',
-  'Repetition, one animal chased': '重複局面，一隻動物被捉',
-  'Repetition, other attacks': '重複局面，其他攻擊',
-  '100 moves each, no capture': '雙方各走 100 步，沒有吃子',
-  'All draws': '全部和棋',
-  'In all four chases against people, KataGo was the one chasing.':
-    '對人類的四局捉子和棋裡，捉的一方都是 KataGo。',
-  'Some of these draws are the bot’s fault. KataGo sees only the current board and has no memory of earlier ones, so it can repeat a position while it is winning. By its own estimate, it was winning in 3 of the 13 repetition draws against people.':
-    '有些和棋要怪機器人。KataGo 只看目前的棋盤，不記得之前的局面，所以贏著棋也可能走成重複。按它自己的估計，在對人類的 13 局重複和棋裡，有 3 局它正處於勝勢。',
-  'That should be fixable, but we doubt it would end the draws. Misty does remember, and we tuned it to avoid repeating. In 100 test games against itself, 50 were still drawn.':
-    '這一點應該能修好，但我們不太相信修好後和棋就會消失。Misty 記得之前的局面，我們也把它調成盡量避免重複。讓它自己和自己下 100 局測試棋，仍有 50 局是和棋。',
   'Four rules we could play by': '四種可以採用的規則',
   '**Keep the draw.** The third repetition is a draw, whoever caused it. It is simple, and either side can get out of a game that is going nowhere.':
     '**保留和棋。**第三次重複就判和，不管是誰造成的。這條規則很簡單，棋局沒有進展時，任何一方都能結束它。',
-  '**A longer limit.** A game is also drawn after 100 moves each without a capture, and we could raise that number. We did once, from 50. To test it, we had an earlier Misty play itself 100 times at each limit. At 50 moves, 25 games had a winner. At 100 it was 33, and at 200 it was still 33. A longer limit could change 6 of the 19 draws against people, and none of the 118 against Misty.':
-    '**放寬步數上限。**雙方各走 100 步沒有吃子也判和，這個數字可以調高。我們調過一次，原來是 50 步。為了測試，我們讓早期版本的 Misty 在每種上限下各自我對弈 100 局。上限 50 步時，有 25 局分出勝負；100 步時是 33 局，200 步時還是 33 局。放寬上限，可能改變對人類的 19 局和棋中的 6 局，對 Misty 的 118 局則一局也不會變。',
-  '**The chaser has to change moves.** [Banqi on Mistboard](/blog/banqi-perpetual-chase) already works this way: a chasing move may not bring up the same position a third time. Tournament xiangqi is stricter, and a side that keeps chasing the same unprotected piece loses. In Jungle this would reach 4 of the 19 draws against people and 21 of the 118 against Misty. The waiting games would still be drawn.':
-    '**捉的一方必須變著。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已經這樣規定：捉子的一步不能讓同一局面第三次出現。象棋比賽更嚴格，一直捉同一個無根子的一方判負。在鬥獸棋裡，這條規則會影響對人類的 19 局和棋中的 4 局，以及對 Misty 的 118 局中的 21 局。雙方等待的那些棋仍然是和棋。',
   '**Whoever repeats a third time loses.** This reaches every repetition, waiting included, because somebody has to find a new move. Players could still wait out the 100 moves for a draw, which is how 6 of the 19 draws ended. So it would work best with a longer limit.':
     '**誰第三次重複，誰就輸。**這條規則管到所有的重複，等待也算在內，因為總得有一方換一步走。玩家還是可以拖滿 100 步求和，19 局和棋裡有 6 局就是這樣結束的。所以這條規則最好配上更寬的步數上限。',
   'We have tested only the limit, so we can’t say which rule would make better games. Tell us which one you want to play under, and how it would change the way you play.':
     '我們只測試過步數上限，所以說不準哪條規則能下出更好的棋。告訴我們你想按哪條規則下，它又會怎樣改變你的下法。',
   'Vote in the forum': '到論壇投票',
   'A DRAW?': '和棋？',
-  '100 MOVES, NO CAPTURES': '各走 100 步，沒有吃子',
+  'THE SAME POSITION, THREE TIMES': '同一局面，出現三次',
   'Is Jungle Chess (Dou Shou Qi) a Draw?': '鬥獸棋是和棋嗎？',
+  // Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
+  'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.':
+    '鬥獸棋是和棋嗎？我們所知最強的鬥獸棋機器人 KataGo 只輸給人類一次，而且是超時。想和它下成和棋，最容易的辦法仍然是等待：把一隻動物來回走，直到同一局面出現三次。本文介紹四種可以採用的重複局面規則，並請你投票決定 Mistboard 該用哪一種。',
+  'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock, and nobody has beaten it on the board.':
+    'KataGo 是我們所知最強的鬥獸棋機器人，在 Mistboard 上對人類 101 勝 19 和 1 負。輸的那局是超時，在棋盤上還沒有人贏過它。',
+  'The easy way to draw it is to wait: step an animal back and forth until the same position comes up a third time.':
+    '和它下成和棋的簡單辦法是等待：把一隻動物來回走，直到同一局面第三次出現。',
+  'Of the 19 draws, 9 came from waiting, 4 from KataGo chasing an animal and 6 from 100 moves each without a capture.':
+    '19 局和棋裡，9 局來自等待，4 局來自 KataGo 捉子，6 局是雙方各走 100 步沒有吃子。',
+  'We want players to help pick the rule for repetition.': '我們希望玩家一起來選重複局面的規則。',
+  'The first version of this article leaned on KataGo’s 118 draws against Misty. Many of them came from a bug in how we ran KataGo, which we fixed on December 16, so they are gone from this version. [KataGo, a stronger Jungle Chess bot](/blog/katago-jungle) explains the bug.':
+    '本文第一版很倚重 KataGo 對 Misty 的 118 局和棋。其中許多源於我們執行 KataGo 方式上的一個錯誤，我們已在 12 月 16 日修正，所以這一版刪去了它們。[KataGo：更強的鬥獸棋電腦](/blog/katago-jungle)解釋了這個錯誤。',
+  'KataGo is the strongest [Jungle Chess](/rules/jungle) bot we know of. People have played it 121 times on Mistboard, and it has lost once, on time.':
+    'KataGo 是我們所知最強的[鬥獸棋](/rules/jungle)機器人。玩家在 Mistboard 上和它下了 121 局，它只輸過一次，而且是超時。',
+  'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.':
+    '其中十九局是和棋，大多是同一局面出現三次。本文講的就是這些和棋，以及該由哪條規則來判定它們。',
+  'KataGo’s only loss was on time': 'KataGo 唯一的一次失利是超時',
+  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.':
+    '這個問題我們已經修好了。現在引擎在兩步之間保持載入，最快的一步大約 0.85 秒，比每步加回的一秒還短。我們預計它不會再這樣輸棋。',
+  'On the board, nobody has beaten it in these 121 games.': '在棋盤上，這 121 局裡還沒有人贏過它。',
+  'Waiting is still the easy way to draw it': '等待仍是和它下成和棋的簡單辦法',
+  'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.':
+    '在 Mistboard 上，同一局面出現三次，或雙方各走 100 步沒有吃子，就判和。',
+  'Getting to three is easy in Jungle. A chess pawn can only go forward, but a Jungle animal can almost always step straight back to where it came from.':
+    '在鬥獸棋裡，走到三次很容易。西洋棋的兵只能往前走，鬥獸棋的動物卻幾乎總能直接退回原來的格子。',
+  'KataGo read this position as level, with no chance of winning outright for either side. So a draw was a fair result. Of the 19 draws against people, 9 came from waiting like this.':
+    'KataGo 判斷這個局面是均勢，雙方都沒有直接取勝的機會。所以和棋是公平的結果。對人類的 19 局和棋裡，有 9 局像這樣來自等待。',
+  'Another 4 came from KataGo chasing an animal back and forth. In 3 of those KataGo was winning by its own reading. Those draws came from a bug in how we ran it, which we have fixed. [KataGo, a stronger Jungle Chess bot](/blog/katago-jungle) tells that story.':
+    '另有 4 局來自 KataGo 追著一隻動物來回捉。其中 3 局，按 KataGo 自己的判斷它正處於勝勢。這些和棋源於我們執行它的方式上的一個錯誤，現已修正。[KataGo：更強的鬥獸棋電腦](/blog/katago-jungle)講了這個故事。',
+  'The fix only steps in when KataGo is ahead. In a waiting game like this one it is not, so these draws will go on.':
+    '這個修正只在 KataGo 領先時才介入。在像這樣的等待對局裡它並不領先，所以這類和棋還會繼續出現。',
+  'A bot that remembers earlier positions still draws often. Misty, our other Jungle bot, keeps track of them, and we tuned it to avoid repeating. In 100 test games against itself, 50 were still drawn.':
+    '記得之前局面的機器人，仍然經常下成和棋。我們的另一個鬥獸棋機器人 Misty 會記錄之前的局面，我們也把它調成盡量避免重複。讓它自己和自己下 100 局測試棋，仍有 50 局是和棋。',
+  '**A longer limit.** A game is also drawn after 100 moves each without a capture, and we could raise that number. We did once, from 50. To test it, we had an earlier Misty play itself 100 times at each limit. At 50 moves, 25 games had a winner. At 100 it was 33, and at 200 it was still 33.':
+    '**放寬步數上限。**雙方各走 100 步沒有吃子也判和，這個數字可以調高。我們調過一次，原來是 50 步。為了測試，我們讓早期版本的 Misty 在每種上限下各自我對弈 100 局。上限 50 步時，有 25 局分出勝負；100 步時是 33 局，200 步時還是 33 局。',
+  'Against people, 6 of the 19 draws ended at the 100-move limit, and a longer one could change those. In [one of them](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c), nobody took anything in 100 moves each, and KataGo read the game as level from move 30 to the end.':
+    '對人類的 19 局和棋裡，有 6 局是到 100 步上限結束的，更寬的上限可能改變這些結果。在[其中一局](/jungle/game/jgl_6fcae124-af84-4fc8-84fd-246951b2041c)裡，雙方各走 100 步，一個子也沒吃，KataGo 從第 30 回合到終局都判斷是均勢。',
+  '**The chaser has to change moves.** [Banqi on Mistboard](/blog/banqi-perpetual-chase) already works this way: a chasing move may not bring up the same position a third time. Tournament xiangqi is stricter, and a side that keeps chasing the same unprotected piece loses.':
+    '**捉的一方必須變著。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已經這樣規定：捉子的一步不能讓同一局面第三次出現。象棋比賽更嚴格，一直捉同一個無根子的一方判負。',
+  'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.':
+    '在鬥獸棋裡，這條規則會管到對人類和棋中的 4 局捉子。這 4 局裡捉的一方都是 KataGo，而我們的修正已經能在它佔勝勢的那 3 局裡阻止它。雙方等待的那些棋仍然是和棋。',
+  'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.':
+    '刪去了對 Misty 的和棋和捉子的例子，它們源於我們執行 KataGo 方式上的一個錯誤。',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 戰勝 KataGomo，奪得五子棋頭銜',
   'Rapfi wins the Gomoku title': 'Rapfi 奪得五子棋頭銜',
@@ -10745,17 +10783,11 @@ const ZH_HANT: Record<string, string> = {
   'One kind of position is withheld: the solver is already at least 300 centipawns ahead and the answer takes something undefended. It teaches nothing at any rating, and a rating can only decide who gets shown a problem. That rule hid 12% of the corpus.':
     '有一類局面不予上線：解題者已經領先至少 300 厘兵，而答案是吃掉一個無人保護的子。這種題目在任何評分上都教不了什麼，而評分只能決定一道題出現在誰面前。這條規則隱藏了題庫的 12%。',
   // katago-jungle blog merge (2026-10-07): machine-translated.
-  "Mistboard's own rules code refereed every game, and each engine only proposed moves. The budgets were matched on time, about two seconds a move on one machine: Misty at its usual 5 million nodes on one thread, KataGo at 1,000 visits on four threads with the b10c384 network. Both engines stop at a fixed amount of search, so the games played on Modal are the games either would play here. KataGo's own repetition rule was switched off, so the referee's applied to both sides.":
-    '每盤棋都由 Mistboard 自己的規則程式碼裁判，兩個引擎只負責提出著法。雙方的預算按用時對齊，在同一台機器上每步大約兩秒：Misty 用它平時的 500 萬個節點、單執行緒，KataGo 用 1,000 次訪問、四執行緒，搭配 b10c384 神經網路。兩個引擎都在固定的搜尋量處停下，所以在 Modal 上下出的棋，就是它們在這裡會下出的棋。KataGo 內建的重複局面規則被關閉，雙方都按裁判的規則處理重複。',
   KataGo: 'KataGo',
   Wins: '勝',
   Losses: '負',
   Score: '得分率',
-  'As red, 100 games': '執紅，100 盤',
-  'As black, 100 games': '執黑，100 盤',
   Total: '合計',
-  'The median game ran 127 plies. The 95% interval on the score is 0.67 to 0.74, about +125 to +180 Elo; the challenge asked for 0.55.':
-    '對局長度的中位數是 127 個半回合。得分率的 95% 信賴區間是 0.67 到 0.74，約合 +125 到 +180 Elo；挑戰賽的要求是 0.55。',
   'All 200 games are in [one study](/study/0t8xpyv6), and the raw records are in [one file](/jungle-games/katago-vs-misty-2026-09-21.jsonl), a line of JSON per game.':
     '全部 200 盤都收在[一個研究](/study/0t8xpyv6)裡，原始紀錄放在[一個檔案](/jungle-games/katago-vs-misty-2026-09-21.jsonl)中，每盤一行 JSON。',
   'The tiger now jumps the river sideways': '虎現在可以橫向跳河',
@@ -11095,8 +11127,6 @@ const ZH_HANT: Record<string, string> = {
   'Pikafish jieqi bot bug: how it misjudged revealing a piece':
     '皮卡魚揭棋電腦的一個錯誤：它如何誤判翻開暗子',
   // katago-jungle: machine-drafted 2026-10-02, not native-reviewed.
-  "We scored every position of two of those wins again with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).":
-    '我們用兩個引擎按比賽設定，把其中兩盤勝局的每個局面重新評估了一遍。每張圖只顯示一個數：KataGo 的勝率，由兩個引擎各判斷一次，一次是 KataGo 自己，一次是 Misty。兩條線分開的地方，就是兩個引擎對誰佔優看法不一。和棋算作半勝；Misty 的分數（釐兵）按我們分析棋盤使用的曲線 1 / (1 + e^(−0.00368 × cp)) 換算成勝率。',
   "On move 29 Misty moved its cornered tiger from g8 to g9, and KataGo's score for itself went from 61% to 92% while Misty still read +111. KataGo's line for red starts with lion b1-b2 and keeps red at 37%. Misty only saw it on move 36, seven moves later.":
     '第 29 回合 Misty 把困在角落的虎從 g8 走到 g9，KataGo 對自己的得分從 61% 升到 92%，而 Misty 仍認為自己 +111。KataGo 為紅方給出的變化從獅 b1-b2 開始，能讓紅方保持 37%。Misty 到第 36 回合才看出來，晚了七個回合。',
   'In these two games, KataGo saw the win seven moves and two moves before Misty did.':
@@ -11123,8 +11153,6 @@ const ZH_HANT: Record<string, string> = {
   "On move 50 Misty moved its cat from c8 to c7, and KataGo went from 63% to 98%. Misty read +80 and found the forced loss two moves later. KataGo's line for black, elephant d6-d7, keeps black at 38%.":
     '第 50 回合 Misty 把貓從 c8 走到 c7，KataGo 從 63% 升到 98%。Misty 仍認為自己 +80，兩個回合之後才算出必輸。KataGo 為黑方給出的變化是象 d6-d7，能讓黑方保持 38%。',
   'KataGo, a stronger Jungle Chess bot': 'KataGo：更強的鬥獸棋電腦',
-  'KataGo for Jungle Chess: 82 wins, no losses against Misty':
-    'KataGo 鬥獸棋：對 Misty 82 勝 118 和 0 負',
   'Two wins, read by both engines': '兩盤勝局，兩個引擎各自怎麼看',
   'Game 67: a wolf up, and lost': '第 67 盤：多一隻狼，卻輸了',
   "Jungle Chess, game 67: Misty's moves marked by KataGo":
@@ -11133,25 +11161,95 @@ const ZH_HANT: Record<string, string> = {
   "Jungle Chess, game 94: Misty's moves marked by KataGo":
     '鬥獸棋第 94 盤：KataGo 標註的 Misty 著法',
   Move: '著法',
-  'A Jungle Chess engine that learned by playing itself now sits above Misty. In 200 games against Misty it won 82, lost none and drew 118.':
-    'KataGo：更強的鬥獸棋電腦。這個靠自我對弈學會鬥獸棋的引擎，現在排在 Misty 之上：兩者對下 200 盤，它贏 82 盤、一盤未輸、和 118 盤。你可以在 Mistboard 免費挑戰這台鬥獸棋電腦，不必註冊帳號。',
   "[Jungle Chess](/rules/jungle) on Mistboard has a new top bot. It is KataGo-AnimalChess, hzyhhzy's [KataGomo](https://github.com/hzyhhzy/KataGomo/tree/AnimalChess2025) built on lightvector's [KataGo](https://github.com/lightvector/KataGo), playing with the b10c384 network from Dandelion 4 by Kouza ([lxsgx23](https://github.com/lxsgx23)). We play it here with [hzyhhzy's permission](https://github.com/hzyhhzy/KataGomo/issues/12), under the name KataGo.":
     '[鬥獸棋](/rules/jungle)在 Mistboard 上有了新的最強電腦。它就是 KataGo-AnimalChess：hzyhhzy 在 lightvector 的 [KataGo](https://github.com/lightvector/KataGo) 基礎上開發的 [KataGomo](https://github.com/hzyhhzy/KataGomo/tree/AnimalChess2025)，使用 Kouza（[lxsgx23](https://github.com/lxsgx23)）Dandelion 4 的 b10c384 神經網路。我們經 [hzyhhzy 許可](https://github.com/hzyhhzy/KataGomo/issues/12)在這裡使用它，名字就叫 KataGo。',
   'KataGo learned Jungle Chess by playing itself, the way AlphaZero learned chess. A neural network proposes moves and judges positions, and a search checks its ideas. No other engine taught it.':
     'KataGo 和 AlphaZero 學西洋棋一樣，靠自己和自己下棋學會了鬥獸棋。神經網路提出著法、評估局面，搜尋再去檢驗它的想法。沒有任何別的引擎教過它。',
   'Play KataGo': '挑戰 KataGo',
   'See all bots': '查看所有電腦',
-  '82 wins and no losses against Misty': '對 Misty 82 勝 0 負',
-  "Before putting it on the site, we played it against Misty, our own Jungle Chess bot, in an open challenge of 200 games at 1,000 visits a move. hzyhhzy's engine won 82, lost none and drew 118, a score of 0.705. Every win came from walking into Misty's den, and every draw was a repetition.":
-    '上線之前，我們讓它和我們自己的鬥獸棋電腦 Misty 進行了一場公開挑戰賽：200 盤，每步 1,000 次訪問。hzyhhzy 的引擎贏 82 盤、輸 0 盤、和 118 盤，得分率 0.705。每一盤勝局都是走進 Misty 的獸穴取勝，每一盤和棋都是重複局面。',
   'Misty is still where you start': '入門仍從 Misty 開始',
   'KataGo is at the top of the Jungle Chess bot list, above Misty. Misty stays the default and the easier opponent; pick KataGo when you want the stronger game. Game review and analysis for Jungle Chess still run on Misty.':
     'KataGo 排在鬥獸棋電腦列表的最上面，在 Misty 之上。Misty 仍是預設對手，也是較容易的那一個；想下更難的棋就選 KataGo。鬥獸棋的復盤和分析仍由 Misty 負責。',
-  'On the site KataGo searches 150 visits a move, which takes about 1.5 to 3.5 seconds. At that setting it scored 19 wins, no losses and 31 draws in 50 games against Misty, 0.690, which cannot be told apart from the 1,000-visit result. The strength is in the network.':
-    '在網站上，KataGo 每步搜尋 150 次訪問，大約用時 1.5 到 3.5 秒。在這個設定下，它和 Misty 下了 50 盤，19 勝 0 負 31 和，得分率 0.690，與 1,000 次訪問的結果分不出差別。它的棋力來自神經網路。',
   'KataGomo is open source at [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo). Thank you, hzyhhzy, for the engine and for letting us use it; lightvector, for KataGo; and Kouza, for the Dandelion 4 network.':
     'KataGomo 是開源專案，網址是 [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)。感謝 hzyhhzy 提供引擎並允許我們使用，感謝 lightvector 的 KataGo，也感謝 Kouza 的 Dandelion 4 神經網路。',
   'Jungle Chess rules': '鬥獸棋規則',
+  // Rewrite 2026-12-16: machine-drafted, not native-reviewed, from the English signed off that day.
+  'KataGo learned Jungle Chess by playing itself and is our strongest bot. A bug in how we ran it turned won games into draws. With the bug fixed, it won 69 of 73 games against Misty.':
+    'KataGo：更強的鬥獸棋電腦。KataGo 靠自我對弈學會鬥獸棋，是 Mistboard 上最強的鬥獸棋電腦。我們執行它的方式曾有一個錯誤，讓它把贏棋下成了和棋。修正之後，它對 Misty 的 73 盤棋贏了 69 盤。你可以在 Mistboard 免費挑戰 KataGo，不必註冊帳號。',
+  'KataGo is the strongest Jungle Chess bot on Mistboard. In September it played Misty, our own bot, 200 times and won 82, lost none and drew 118.':
+    'KataGo 是 Mistboard 上最強的鬥獸棋電腦。9 月，它和我們自己的電腦 Misty 下了 200 盤，贏 82 盤，一盤未輸，和 118 盤。',
+  'Many of those draws were our fault. The way we ran KataGo, it could not see a repetition coming, or the limit of 100 moves without a capture.':
+    '這些和棋有許多要怪我們。按我們執行 KataGo 的方式，它看不出重複局面即將出現，也看不到 100 步沒有吃子就判和的上限。',
+  'We fixed both on December 16. In a rerun against the same Misty, KataGo won 69 of the 73 games that finished, lost none and drew 4.':
+    '12 月 16 日，我們把這兩點都修好了。對同一個 Misty 重新比賽，在下完的 73 盤裡，KataGo 贏 69 盤，一盤未輸，和 4 盤。',
+  'The first version of this article took KataGo’s 118 draws against Misty at face value. Many of them came from a bug in how we ran KataGo. We fixed it on December 16, ran the match again, and rewrote the article around both.':
+    '本文第一版對 KataGo 和 Misty 的 118 盤和棋照單全收。其中許多和棋源於我們執行 KataGo 方式上的一個錯誤。我們在 12 月 16 日修正了它，重新進行了比賽，並圍繞這兩件事重寫了本文。',
+  'In September, KataGo beat Misty 82 to 0, with 118 draws':
+    '9 月，KataGo 以 82 比 0 戰勝 Misty，另有 118 盤和棋',
+  "Before putting it on the site, we played it against Misty, our own Jungle Chess bot. It was an open challenge of 200 games at 1,000 visits a move. hzyhhzy's engine won 82, lost none and drew 118, a score of 0.705. Every win came from walking into Misty's den, and every draw was a repetition.":
+    '上線之前，我們讓它和我們自己的鬥獸棋電腦 Misty 對弈。這是一場公開挑戰賽：200 盤，每步 1,000 次訪問。hzyhhzy 的引擎贏 82 盤、輸 0 盤、和 118 盤，得分率 0.705。每一盤勝局都是走進 Misty 的獸穴取勝，每一盤和棋都是重複局面。',
+  "Mistboard's own rules code refereed every game, and each engine only proposed moves. The budgets were matched on time, about two seconds a move on one machine. Misty searched its usual 5 million nodes on one thread, and KataGo 1,000 visits on four threads with the b10c384 network.":
+    '每盤棋都由 Mistboard 自己的規則程式碼裁判，兩個引擎只負責提出著法。雙方的預算按用時對齊，在同一台機器上每步大約兩秒。Misty 按平時的設定單執行緒搜尋 500 萬個節點，KataGo 則用四執行緒、搭配 b10c384 神經網路搜尋 1,000 次訪問。',
+  'As Red, 100 games': '執紅，100 盤',
+  'As Blue, 100 games': '執藍，100 盤',
+  'The median game ran 127 plies. The 95% interval on the score is 0.67 to 0.74, about +125 to +180 Elo. The challenge asked for 0.55.':
+    '對局長度的中位數是 127 個半回合。得分率的 95% 信賴區間是 0.67 到 0.74，約合 +125 到 +180 Elo。挑戰賽的要求是 0.55。',
+  'That many draws should have made us look closer. Many of them came from a bug in how we ran KataGo.':
+    '這麼多和棋，本該讓我們看得更仔細些。其中許多源於我們執行 KataGo 方式上的一個錯誤。',
+  'KataGo could not see a repetition coming': 'KataGo 看不出重複局面即將出現',
+  'On Mistboard, a game is drawn the third time the same position comes up. KataGo’s own repetition rules are different: the side that repeats loses. So we switched KataGo’s rules off and let our referee decide.':
+    '在 Mistboard 上，同一局面第三次出現時判和。KataGo 內建的重複局面規則不同：重複的一方判負。所以我們關掉了 KataGo 自己的規則，交給我們的裁判來判定。',
+  'With its rules off, KataGo saw only the board in front of it. It did not know which positions had come up before, so it could not tell when its next move would make the third.':
+    '規則關掉之後，KataGo 只看得到眼前的棋盤。它不知道之前出現過哪些局面，所以分辨不出自己的下一步什麼時候會造成第三次重複。',
+  'So it sometimes repeated a position while it was winning, and the game was drawn.':
+    '所以它有時明明佔著勝勢，卻重複了局面，結果判和。',
+  '[This game](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff) against a person shows it. KataGo’s lion attacks a wolf. The wolf steps aside, the lion follows, and then both step back. The third time round, the game was drawn. On its last turn before that, KataGo rated its chance of winning outright at 81%.':
+    '和一位玩家下的[這局棋](/jungle/game/jgl_35df1df7-ed36-4de2-9fd5-d83aa5b7c0ff)就是例子。KataGo 的獅攻擊一隻狼。狼往旁邊讓開一步，獅跟過去，然後兩邊都退回原處。到第三遍時，判和。判和前它走的最後一步，KataGo 估計自己直接取勝的機率是 81%。',
+  'Move 20, Red to play. The arrow is the lion’s first step of the chase, and the repetition plays out from here.':
+    '第 20 回合，紅方行棋。箭頭是獅開始捉子的第一步，重複從這裡展開。',
+  'Up to December 11, people drew KataGo by repetition 13 times. In 3 of those games KataGo rated its chance of winning outright at 81% to 98%, and all 3 were chases like this one.':
+    '截至 12 月 11 日，玩家以重複局面和 KataGo 下成和棋 13 次。其中 3 盤，KataGo 估計自己直接取勝的機率在 81% 到 98% 之間，而這 3 盤都是像這樣的捉子。',
+  'It could not see the 100-move limit either': '它也看不見 100 步的上限',
+  'A game is also drawn after 100 moves each without a capture. KataGo keeps its own count of those moves, but we sent it each position fresh, and a fresh position starts the count at zero.':
+    '雙方各走 100 步沒有吃子，也判和。KataGo 自己會數這些步數，但我們每次都把局面當作全新的局面傳給它，而全新局面的計數從零開始。',
+  'So KataGo always thought it had 100 moves left. In a test game on December 16, KataGo rated its chance of winning outright above 99%. Then it went 100 moves each without a capture, and the game was drawn.':
+    '所以 KataGo 總以為自己還剩 100 步。在 12 月 16 日的一盤測試棋裡，KataGo 估計自己直接取勝的機率超過 99%。接著雙方各走了 100 步都沒有吃子，棋局判和。',
+  'We now check each KataGo move against the game so far':
+    '現在 KataGo 的每一步都要對照已下的棋局檢查',
+  'Before KataGo’s move goes on the board, we check it against the positions already played. If the move, or a reply to it, could make a third repetition while KataGo is ahead, KataGo plays its best other move instead.':
+    'KataGo 的著法落到棋盤上之前，我們會拿它對照已經出現過的局面檢查。如果 KataGo 領先時，這步棋或對方的應著可能造成第三次重複，KataGo 就改走其餘著法中最好的一步。',
+  'We also send KataGo the real count of moves without a capture, so it sees the 100-move limit coming.':
+    '我們還會把沒有吃子的真實步數傳給 KataGo，讓它看得到 100 步的上限即將到來。',
+  'In December, KataGo won 69 of the 73 games that finished':
+    '12 月，在下完的 73 盤裡，KataGo 贏了 69 盤',
+  'With both fixes in, we ran the match again: the same Misty, 1,000 visits a move, 100 games.':
+    '兩處修正都上線後，我們重新進行了比賽：同一個 Misty，每步 1,000 次訪問，100 盤。',
+  'Only 73 games finished. We lost the other 27 to a mistake of ours while running the match, and they were probably the longest games. So the 73 may favour KataGo.':
+    '只有 73 盤下完了。另外 27 盤因為我們在進行比賽時的失誤遺失了，而它們很可能是最長的幾盤。所以這 73 盤的結果可能偏向 KataGo。',
+  'As Red, 35 games': '執紅，35 盤',
+  'As Blue, 38 games': '執藍，38 盤',
+  'Total, 73 games': '合計，73 盤',
+  'Every win came from reaching Misty’s den, and all 4 draws were repetitions.':
+    '每一盤勝局都是走進 Misty 的獸穴取勝，4 盤和棋都是重複局面。',
+  'Even if all 27 missing games had been draws, KataGo would have won 69 of 100. In September it won 82 of 200.':
+    '就算遺失的 27 盤全是和棋，KataGo 也贏了 100 盤中的 69 盤。9 月時，它是 200 盤贏 82 盤。',
+  'Three of the four draws slipped past the check': '四盤和棋裡有三盤躲過了檢查',
+  'Our check stepped in only when KataGo’s chance of winning outright was above 50%. In three of the draws it was lower, because KataGo thought a draw was likely.':
+    '我們的檢查只在 KataGo 直接取勝的機率超過 50% 時才介入。有三盤和棋裡，這個機率更低，因為 KataGo 認為和棋的可能性很大。',
+  'But it had almost no chance of losing. Counting a draw as half a win, KataGo scored itself 61% to 68% in those three games.':
+    '但它幾乎沒有輸的可能。把和棋算作半勝，KataGo 在這三盤裡給自己的得分是 61% 到 68%。',
+  'So the check now uses that score, and steps in above 55%. We have not run the match again since this change.':
+    '所以檢查現在改用這個得分，超過 55% 就介入。這次改動之後，我們還沒有再進行比賽。',
+  'The fourth draw was fair. KataGo scored itself 53% there, close to level.':
+    '第四盤和棋是公平的。KataGo 在那盤給自己的得分是 53%，接近均勢。',
+  "We scored every position of two of the September wins with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).":
+    '我們用兩個引擎按比賽設定，把 9 月其中兩盤勝局的每個局面都評估了一遍。每張圖只顯示一個數：KataGo 的勝率，由兩個引擎各判斷一次，一次是 KataGo 自己，一次是 Misty。兩條線分開的地方，就是兩個引擎對誰佔優看法不一。和棋算作半勝；Misty 的分數（釐兵）按我們分析棋盤使用的曲線 1 / (1 + e^(−0.00368 × cp)) 換算成勝率。',
+  'On the site KataGo searches 150 visits a move, fewer than in these matches. We can’t tell yet whether that makes it weaker.':
+    '在網站上，KataGo 每步搜尋 150 次訪問，比這些比賽中少。我們還說不準這是否會讓它變弱。',
+  'Rewritten around a bug in how we ran KataGo, which drew games it was winning, and a December rerun against Misty with the bug fixed.':
+    '圍繞兩件事重寫：我們執行 KataGo 方式上的一個錯誤，讓它把佔優的棋下成和棋；以及修正錯誤後，12 月對 Misty 重新進行的比賽。',
+  'KataGo for Jungle Chess, and the bug that cost it wins':
+    'KataGo 鬥獸棋電腦，以及讓它丟掉勝局的錯誤',
   "A related blind spot involves the general. Only a soldier, the other general or a cannon's jump can take it, so a boxed-in general is in danger from one piece at a time, and the engine is slow to make room for one cornered. It will sometimes march a piece off to the far side of the board while a lone enemy soldier walks up and traps it. Same gap as the draw above: the evaluation has no real sense of a slow, quiet threat building several moves away.":
     '另一個相關的盲點跟將有關。只有卒、對方的將或砲的跳吃拿得下它，所以被圍住的將一次只怕一枚敵子，而引擎很慢才會替被逼到角落的將騰出空間。它有時候會把一顆子調到棋盤另一頭，同時一顆孤零零的敵方卒走過來把它困死。跟上面那個和棋是同一個缺口：這套評估函數對於好幾步之外慢慢成形的安靜威脅，沒有什麼感覺。',
   // one-thousand-games: machine-drafted 2026-10-01, not native-reviewed. Variant names follow the

@@ -440,7 +440,7 @@
   "is-jungle-a-draw": {
     "title": "Is Jungle a draw?",
     "kind": "article",
-    "description": "People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.",
+    "description": "The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.",
     "status": "published",
     "publishedAt": "2026-12-15",
     "liveAt": 1797350400000,
@@ -560,7 +560,7 @@
   "katago-jungle": {
     "title": "KataGo, a stronger Jungle Chess bot",
     "kind": "article",
-    "description": "A Jungle Chess engine that learned by playing itself now sits above Misty. In 200 games against Misty it won 82, lost none and drew 118.",
+    "description": "KataGo learned Jungle Chess by playing itself and is our strongest bot. A bug in how we ran it turned won games into draws. With the bug fixed, it won 69 of 73 games against Misty.",
     "status": "published",
     "publishedAt": "2026-10-03",
     "liveAt": 1791043200000,
