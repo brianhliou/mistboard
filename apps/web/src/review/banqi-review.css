@@ -7,9 +7,10 @@
  * 300px tall, so that pin left a move list with comments scrolling in a box a
  * third of the screen high, with empty page below it. Here the table starts at
  * the board's height. Beside a left column (study chapters and chat, or the
- * game card and spectator room) it ends with its playback row on that column's
- * bottom line: banqi-rail-align.ts measures the column and sets
- * --banqi-rail-align on the cluster, never below the board height. With no left
+ * game card and spectator room) the table, the chat and the underboard panel
+ * end on one bottom line, with the playback row below it: banqi-rail-align.ts
+ * measures and sets --banqi-rail-align (table) and --banqi-chat-fill (chat) on
+ * the cluster, never below the board height. With no left
  * column beside the board (the 800-1259px layouts stack it under the board) it
  * grows with its content down to the viewport (less the rail's offset from the
  * top and the playback row under the table). Either way the list scrolls inside
@@ -42,6 +43,16 @@
   .banqi-review .review-shell__right .review-rail-main > .review-move-list,
   .banqi-review .review-shell__right .review-rail-main > .review-moves-card {
     flex: 1 1 auto;
+  }
+
+  /* The chat grows down to the shared bottom line (banqi-rail-align.ts). One
+     class more than review-shell.css's 340px banqi rule, so it wins in either
+     bundle order; a height dragged by hand keeps its own rule. */
+  .banqi-review
+    .review-shell__cluster
+    .review-shell__left
+    .review-spectator-chat:not(.review-spectator-chat--manual-height) {
+    height: var(--banqi-chat-fill, 340px);
   }
 
   /* The finished-game review also pins the whole rail to the board height
