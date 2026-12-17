@@ -8,23 +8,9 @@ import {
 } from '../ab-jchess-examples.js';
 import { evalCompareChartSvg } from '../eval-compare-chart.js';
 import { MARK_GLYPH } from '../katago-jungle-analysis.js';
-import { textCard } from '../text-card.js';
+import { AB_JCHESS_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import examplesJson from './ab-jchess-examples.json' with { type: 'json' };
-
-// Text card (text-card.ts). The engine has no Chinese name, so AB-JCHESS stays
-// as written in every language.
-const AB_JCHESS_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'JIEQI',
-      lead: { text: 'AB-JCHESS', name: true },
-      tagline: 'A STRONGER BOT',
-      ariaLabel: 'A card reading AB-JChess, a stronger jieqi bot',
-    },
-    locale,
-  );
 
 const REPO = 'https://github.com/lxsgx23/AB-JChess';
 
@@ -128,7 +114,7 @@ export const abJchessArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-10-02',
-  thumbnail: { kind: 'svg', svg: AB_JCHESS_THUMBNAIL },
+  thumbnail: AB_JCHESS_CARD.thumbnail,
   boardFamily: 'xiangqi',
   audience: 'People who play jieqi against the bot on Mistboard.',
   intro: [

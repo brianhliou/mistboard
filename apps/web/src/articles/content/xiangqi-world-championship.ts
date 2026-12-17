@@ -1,5 +1,5 @@
 import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { XIANGQI_WORLD_CHAMPIONSHIP_CARD } from '../article-picture-cards.js';
 import {
   sanctionedWorldChampions,
   WORLD_CHAMPIONS,
@@ -104,22 +104,6 @@ const C_BV0kkYY4: XiangqiReplaySpec = {
   },
 };
 
-
-
-// Same text card as the champions article, which is the point: they are a pair,
-// and a reader who has seen one should recognise the other as its sibling.
-const WORLD_TITLE_THUMBNAIL = (locale?: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'WORLD TITLE',
-      tagline: 'THE EASIER OF THE TWO',
-      footer: 'SINCE 1990',
-      ariaLabel: 'A card reading World, the xiangqi world title, since 1990',
-    },
-    locale,
-  );
 
 
 // 2015 · Zheng Weitong over the man who would take the title ten years later.
@@ -574,7 +558,7 @@ export const xiangqiWorldChampionshipArticle: Article = {
     'Corrected a line that overlooked Lại Lý Huynh’s 2022 world rapid title.',
   audience:
     'Readers who have met the national champions and want to know what the international title is worth.',
-  thumbnail: { kind: 'svg', svg: WORLD_TITLE_THUMBNAIL },
+  thumbnail: XIANGQI_WORLD_CHAMPIONSHIP_CARD.thumbnail,
   structuredData: () => [
     {
       '@context': 'https://schema.org',

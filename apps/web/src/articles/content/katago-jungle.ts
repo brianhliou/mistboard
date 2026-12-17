@@ -15,7 +15,7 @@ import {
   settledPly,
   winnerSeries,
 } from '../katago-jungle-analysis.js';
-import { textCard } from '../text-card.js';
+import { KATAGO_JUNGLE_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import evalsJson from './katago-jungle-evals.json' with { type: 'json' };
 import linesJson from './katago-jungle-lines.json' with { type: 'json' };
@@ -24,21 +24,6 @@ import linesJson from './katago-jungle-lines.json' with { type: 'json' };
 // (brianhliou.com, 2026-09-23, merged into this article 2026-10-07; the blog
 // post 301s here): 200 games against MistyJungle at 1,000 visits a move (82-0-118, 0.705,
 // study 0t8xpyv6), then 50 at the site's 150 visits (19-0-31, 0.690).
-//
-// Text card (text-card.ts) on the jungle diagrams' green. KataGo has no Chinese
-// name, so it stays as written in every language.
-const KATAGO_JUNGLE_THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'jungle',
-      eyebrow: 'JUNGLE CHESS',
-      lead: { text: 'KATAGO', name: true },
-      tagline: 'THE NEW TOP BOT',
-      ariaLabel: 'A card reading KataGo, the top Jungle Chess bot',
-    },
-    locale,
-  );
-
 const KATAGOMO = 'https://github.com/hzyhhzy/KataGomo';
 
 // Both engines' evaluation of every position of the two games below, at the
@@ -159,7 +144,7 @@ export const katagoJungleArticle: Article = {
   publishedAt: '2026-10-03',
   updatedAt: '2026-12-16',
   updateNote: 'Added a correction: KataGo played this match unable to see a repetition coming.',
-  thumbnail: { kind: 'svg', svg: KATAGO_JUNGLE_THUMBNAIL },
+  thumbnail: KATAGO_JUNGLE_CARD.thumbnail,
   audience: 'People who play Jungle Chess against the bot on Mistboard.',
   readNext: ['jungle-den-term', 'dou-shou-qi-engine'],
   intro: [

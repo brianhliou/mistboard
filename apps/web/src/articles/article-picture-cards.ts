@@ -1,4 +1,4 @@
-// Picture cards: the index-card thumbnails of eight posts, one template per
+// Picture cards: the index-card thumbnails of sixteen posts, one template per
 // kind of article (picture-cards.ts, photo-board-card.ts). Each post's
 // `thumbnail` is the card exported here; they live in one module, not in the
 // posts, so the tests can walk all of them, and so a card can read its post's
@@ -17,6 +17,7 @@ import {
   screenshotCollageCardSvg,
   tiltedBoardCardSvg,
 } from './picture-cards.js';
+import { CARD_HEIGHT, CARD_WIDTH } from './text-card.js';
 import type { ArticleThumbnail } from './types.js';
 
 export type ArticlePictureCard = {
@@ -32,6 +33,26 @@ const svg = (draw: (locale: Locale) => string): ArticleThumbnail => ({ kind: 'sv
 const MATCH = matchJson.total;
 
 const nf = new Intl.NumberFormat('en-US');
+
+
+/** A win-draw-loss bar in a big-number palette: wins in the accent, draws in
+ *  the second accent, losses darkest. */
+const wdl = (
+  wins: number,
+  draws: number,
+  losses: number,
+  bg: string,
+  accent: string,
+  accent2: string,
+  loss: { color: string; ink: string } = { color: '#0b0d10', ink: '#f6f1e4' },
+) => ({
+  kind: 'stack' as const,
+  parts: [
+    { value: wins, label: String(wins), color: accent, ink: bg },
+    { value: draws, label: String(draws), color: accent2, ink: bg },
+    { value: losses, label: String(losses), color: loss.color, ink: loss.ink },
+  ].filter((part) => part.value > 0),
+});
 
 export const MENG_FANRUI_2026_TITLE_CARD: ArticlePictureCard = {
   slug: 'meng-fanrui-2026-national-title',
@@ -256,6 +277,205 @@ export const XIANGQI_ONLINE_CARD: ArticlePictureCard = {
   ),
 };
 
+export const AB_JCHESS_CARD: ArticlePictureCard = {
+  slug: 'ab-jchess',
+  type: 'data',
+  template: 'big number + bars',
+  // The September match before launch: 400 games at 4 seconds a move against
+  // full-strength Pikafish, AB-JChess 248 wins, 16 draws, 136 losses, a 64%
+  // score (the post's second paragraph).
+  thumbnail: svg((locale) =>
+    bigNumberCardSvg(
+      {
+        id: 'ab-jchess-match',
+        palette: PICTURE_PALETTES.crimson,
+        label: 'AB-JChess vs Pikafish',
+        number: '64%',
+        bars: wdl(248, 16, 136, PICTURE_PALETTES.crimson.bg, PICTURE_PALETTES.crimson.accent, PICTURE_PALETTES.crimson.accent2),
+        ariaLabel: 'AB-JChess scored 64% against Pikafish: 248 wins, 16 draws, 136 losses in 400 games',
+      },
+      locale,
+    ),
+  ),
+};
+
+export const JQE_CARD: ArticlePictureCard = {
+  slug: 'jqe',
+  type: 'data',
+  template: 'big number + bars',
+  // 300 games against AB-JChess 0.2d: 171 wins, 15 draws, 114 losses, about
+  // 67 Elo (the post's TL;DR).
+  thumbnail: svg((locale) =>
+    bigNumberCardSvg(
+      {
+        id: 'jqe-match',
+        palette: PICTURE_PALETTES.teal,
+        label: 'jqe vs AB-JChess',
+        number: '+67',
+        unit: 'Elo',
+        bars: wdl(171, 15, 114, PICTURE_PALETTES.teal.bg, PICTURE_PALETTES.teal.accent, PICTURE_PALETTES.teal.accent2),
+        ariaLabel: 'jqe about 67 Elo ahead of AB-JChess: 171 wins, 15 draws, 114 losses in 300 games',
+      },
+      locale,
+    ),
+  ),
+};
+
+export const IS_JUNGLE_A_DRAW_CARD: ArticlePictureCard = {
+  slug: 'is-jungle-a-draw',
+  type: 'data',
+  template: 'big number + bars',
+  // KataGo against people on Mistboard: 101 wins, 19 draws, 1 loss (TL;DR).
+  // Draws in a neutral grey, the one loss in red.
+  thumbnail: svg((locale) =>
+    bigNumberCardSvg(
+      {
+        id: 'jungle-draws',
+        palette: PICTURE_PALETTES.sand,
+        label: 'KataGo draws vs people',
+        number: '19',
+        bars: {
+          kind: 'stack',
+          parts: [
+            { value: 101, label: '101', color: PICTURE_PALETTES.sand.accent2, ink: '#fff8e6' },
+            { value: 19, label: '19', color: '#8a8270', ink: '#fff8e6' },
+            { value: 1, label: '1', color: PICTURE_PALETTES.sand.accent, ink: '#fff8e6' },
+          ],
+        },
+        ariaLabel: 'KataGo against people on Mistboard: 101 wins, 19 draws, 1 loss',
+      },
+      locale,
+    ),
+  ),
+};
+
+export const KATAGO_JUNGLE_CARD: ArticlePictureCard = {
+  slug: 'katago-jungle',
+  type: 'data',
+  template: 'big number + bars',
+  // The corrected rerun (the post's December 16 note): of the 73 games that
+  // finished against the same Misty, KataGo won 69, drew 4, lost none.
+  thumbnail: svg((locale) =>
+    bigNumberCardSvg(
+      {
+        id: 'katago-jungle-rerun',
+        palette: PICTURE_PALETTES.forest,
+        label: 'KataGo losses to Misty',
+        number: '0',
+        bars: wdl(69, 4, 0, PICTURE_PALETTES.forest.bg, PICTURE_PALETTES.forest.accent, PICTURE_PALETTES.forest.accent2),
+        ariaLabel: 'KataGo against Misty in the rerun: 69 wins, 4 draws, no losses',
+      },
+      locale,
+    ),
+  ),
+};
+
+export const XIANGQI_NNUE_TRAINING_CARD: ArticlePictureCard = {
+  slug: 'xiangqi-nnue-training',
+  type: 'engineering',
+  template: 'screenshot collage',
+  // Generated art: a tower of training positions with one piece on top, edge
+  // to edge.
+  thumbnail: svg(() =>
+    screenshotCollageCardSvg({
+      id: 'nnue-tower',
+      palette: PICTURE_PALETTES.ink,
+      shots: [
+        {
+          src: '/article-thumbs/nnue-training-tower.jpg',
+          width: 960,
+          height: 640,
+          w: CARD_WIDTH,
+          h: CARD_HEIGHT,
+          x: 0,
+          y: 0,
+          rotate: 0,
+          align: 'xMidYMid',
+          bleed: true,
+        },
+      ],
+      ariaLabel: 'A tower of thousands of translucent xiangqi boards, the positions a net trains on, with one piece on top',
+    }),
+  ),
+};
+
+export const XIANGQI_WORLD_CHAMPIONSHIP_CARD: ArticlePictureCard = {
+  slug: 'xiangqi-world-championship',
+  type: 'player-or-game',
+  template: 'photo + position',
+  // Lü Qin, five times world champion, and his best move of the 1997 win over
+  // Wu Guilin, the game the post replays (C_LQ1997): the horse jump at ply 75
+  // (ICCS e3f5), graded '!'. Local Pikafish (CC0 net, depth 20, MultiPV 2):
+  // the only move that keeps Red's two-pawn edge, the next best 1.2 pawns
+  // worse. The game's final move (h2g2) is a slip by the same read, so the
+  // card does not show it.
+  thumbnail: svg((locale) =>
+    photoBoardCardSvg(
+      {
+        id: 'lu-qin-1997',
+        photo: { src: '/player-photos/lu-qin.jpg', width: 280, height: 344, trimTop: 2 },
+        fen: '2bak4/4a4/4b4/4C3p/1P2PN3/3p2B2/1r1n1c2P/3AB2R1/9/4KA3 b - - 0 38',
+        perspective: 'red',
+        lastMove: { from: 'e4', to: 'f6' },
+        grade: '!',
+        palette: 'jade',
+        ariaLabel: "Lü Qin beside his best move of his 1997 world championship win over Wu Guilin, a horse jump",
+      },
+      locale,
+    ),
+  ),
+};
+
+export const ONE_OPPONENT_FOUR_VARIANTS_CARD: ArticlePictureCard = {
+  slug: 'one-opponent-four-variants',
+  type: 'player-or-game',
+  template: 'screenshot collage',
+  // The four boards at the plies the post's embeds open on (fog 11, banqi 15,
+  // jieqi 44, duck 96), cropped from the study embeds to the board alone.
+  thumbnail: svg(() =>
+    screenshotCollageCardSvg({
+      id: 'four-variants-collage',
+      palette: PICTURE_PALETTES.rose,
+      shots: [
+        { src: '/article-thumbs/four-variants-fog.jpg', width: 456, height: 506, w: 102, h: 113, x: 10, y: 10, rotate: -6 },
+        { src: '/article-thumbs/four-variants-jieqi.jpg', width: 456, height: 506, w: 102, h: 113, x: 108, y: 4, rotate: 3 },
+        { src: '/article-thumbs/four-variants-duck.jpg', width: 406, height: 450, w: 102, h: 113, x: 205, y: 12, rotate: 7 },
+        { src: '/article-thumbs/four-variants-banqi.jpg', width: 502, height: 276, w: 168, h: 92, x: 76, y: 100, rotate: -2 },
+      ],
+      ariaLabel: 'Four game boards: Fog Xiangqi, jieqi, Duck Xiangqi and banqi',
+    }),
+  ),
+};
+
+export const PIKAFISH_CARD: ArticlePictureCard = {
+  slug: 'pikafish',
+  type: 'product',
+  template: 'screenshot collage',
+  // The analysis board with browser Pikafish running, a middlegame from Lü
+  // Qin vs Wu Guilin, 1997 (ply 24), edge to edge.
+  thumbnail: svg(() =>
+    screenshotCollageCardSvg({
+      id: 'pikafish-collage',
+      palette: PICTURE_PALETTES.mint,
+      shots: [
+        {
+          src: '/article-thumbs/pikafish-analysis.jpg',
+          width: 928,
+          height: 580,
+          w: CARD_WIDTH,
+          h: CARD_HEIGHT,
+          x: 0,
+          y: 0,
+          rotate: 0,
+          align: 'xMidYMid',
+          bleed: true,
+        },
+      ],
+      ariaLabel: 'The analysis board on Mistboard with Pikafish running in the browser',
+    }),
+  ),
+};
+
 export const ARTICLE_PICTURE_CARDS: readonly ArticlePictureCard[] = [
   MENG_FANRUI_2026_TITLE_CARD,
   XIANGQI_CHAMPIONS_CARD,
@@ -265,4 +485,12 @@ export const ARTICLE_PICTURE_CARDS: readonly ArticlePictureCard[] = [
   MISTY_MEMORY_CARD,
   UNSTYLED_FIRST_PAINT_CARD,
   XIANGQI_ONLINE_CARD,
+  AB_JCHESS_CARD,
+  JQE_CARD,
+  IS_JUNGLE_A_DRAW_CARD,
+  KATAGO_JUNGLE_CARD,
+  XIANGQI_NNUE_TRAINING_CARD,
+  XIANGQI_WORLD_CHAMPIONSHIP_CARD,
+  ONE_OPPONENT_FOUR_VARIANTS_CARD,
+  PIKAFISH_CARD,
 ];

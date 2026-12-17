@@ -5,7 +5,7 @@ import {
   type JungleGameState,
 } from '@mistboard/game';
 import type { Locale } from '../../i18n/locale.js';
-import { textCard } from '../text-card.js';
+import { IS_JUNGLE_A_DRAW_CARD } from '../article-picture-cards.js';
 import type { Article, ArticleBlock } from '../types.js';
 import drawsJson from './jungle-draws.json' with { type: 'json' };
 
@@ -90,18 +90,6 @@ function p(text: string): ArticleBlock {
   return { kind: 'paragraph', text };
 }
 
-const THUMBNAIL = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'jungle',
-      eyebrow: 'JUNGLE CHESS',
-      lead: 'A DRAW?',
-      tagline: '100 MOVES, NO CAPTURES',
-      ariaLabel: 'A card asking whether Jungle Chess is a draw',
-    },
-    locale,
-  );
-
 export const jungleDrawArticle: Article = {
   slug: 'is-jungle-a-draw',
   kind: 'article',
@@ -117,7 +105,7 @@ export const jungleDrawArticle: Article = {
   publishedAt: '2026-12-15',
   updatedAt: '2026-12-16',
   updateNote: 'Added a correction: many of the draws against Misty came from a bug in how we ran KataGo.',
-  thumbnail: { kind: 'svg', svg: THUMBNAIL },
+  thumbnail: IS_JUNGLE_A_DRAW_CARD.thumbnail,
   audience: 'Jungle Chess players, and anyone with an opinion on how repetition should be scored.',
   readNext: ['katago-jungle', 'dou-shou-qi-engine'],
   tldr: [

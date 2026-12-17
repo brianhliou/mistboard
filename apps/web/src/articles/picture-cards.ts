@@ -42,6 +42,13 @@ export const PICTURE_PALETTES = {
   cobalt: { bg: '#1d3f8f', ink: '#f4f6ff', accent: '#ffcf3f' },
   violet: { bg: '#4b2a7a', ink: '#f8f0ff', accent: '#ff5d8f' },
   tomato: { bg: '#d2452f', ink: '#fff7ef', accent: '#ffe08a' },
+  crimson: { bg: '#8f2132', ink: '#fff3ea', accent: '#ffd166', accent2: '#f4a9a0' },
+  teal: { bg: '#0f5c63', ink: '#effaf8', accent: '#ffd166', accent2: '#7fc8c0' },
+  forest: { bg: '#2f4a1e', ink: '#f3f6e8', accent: '#f4c542', accent2: '#5f7a43' },
+  sand: { bg: '#ead9a8', ink: '#2b2416', accent: '#b5332b', accent2: '#5a7d4f' },
+  ink: { bg: '#15181f', ink: '#f1f2f4', accent: '#4cc38a', accent2: '#8a93a6' },
+  mint: { bg: '#2c7a5b', ink: '#f2fbf6', accent: '#ffe08a' },
+  rose: { bg: '#a8365c', ink: '#fff2f6', accent: '#ffd166' },
 } as const satisfies Record<string, PictureCardPalette>;
 
 export type CardPhoto = { src: string; width: number; height: number };
@@ -348,6 +355,8 @@ export type CollageShot = CardPhoto & {
    *  1, its own size), its point `origin` (source pixels) at the frame's
    *  top left. */
   zoom?: { scale: number; origin: [number, number] };
+  /** Fill the card edge to edge: no frame, shadow or rounded corners. */
+  bleed?: boolean;
 };
 
 export type ScreenshotCollageSpec = {
@@ -368,6 +377,9 @@ export function screenshotCollageCardSvg(spec: ScreenshotCollageSpec): string {
     const image = shot.zoom
       ? `<image href="${esc(shot.src)}" x="${(shot.x - shot.zoom.origin[0] * shot.zoom.scale).toFixed(2)}" y="${(shot.y - shot.zoom.origin[1] * shot.zoom.scale).toFixed(2)}" width="${(shot.width * shot.zoom.scale).toFixed(2)}" height="${(shot.height * shot.zoom.scale).toFixed(2)}" preserveAspectRatio="none" clip-path="url(#${clipId})"/>`
       : `<image href="${esc(shot.src)}" x="${shot.x}" y="${shot.y}" width="${shot.w}" height="${shot.h}" preserveAspectRatio="${shot.align ?? 'xMidYMin'} slice" clip-path="url(#${clipId})"/>`;
+    if (shot.bleed) {
+      return `<clipPath id="${clipId}"><rect x="${shot.x}" y="${shot.y}" width="${shot.w}" height="${shot.h}"/></clipPath>${image}`;
+    }
     return (
       `<g transform="rotate(${shot.rotate} ${cx} ${cy})">` +
       `<rect x="${shot.x + 5}" y="${shot.y + 6}" width="${shot.w}" height="${shot.h}" rx="5" fill="#000" opacity="0.3"/>` +

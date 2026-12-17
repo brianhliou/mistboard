@@ -110,12 +110,23 @@ describe('index cards carry translated words', () => {
     }));
 
   it('a card is in the page language, every line', () => {
-    const world = articles.find((a) => a.slug === 'xiangqi-world-championship');
-    if (!world?.thumbnail) throw new Error('world title card missing');
-    const zh = cardText(renderArticleThumbnail(world.thumbnail, 'zh-Hant')).map((t) => t.text);
-    expect(zh).toEqual(['象棋', '世界冠軍', '兩者中較容易的那個', '1990 年至今']);
-    const en = cardText(renderArticleThumbnail(world.thumbnail, 'en')).map((t) => t.text);
-    expect(en).toEqual(['XIANGQI', 'WORLD TITLE', 'THE EASIER OF THE TWO', 'SINCE 1990']);
+    // The jqe card: a translated label over figures kept as written.
+    const jqe = articles.find((a) => a.slug === 'jqe');
+    if (!jqe?.thumbnail) throw new Error('jqe card missing');
+    const zh = cardText(renderArticleThumbnail(jqe.thumbnail, 'zh-Hant'));
+    expect(zh).toEqual([
+      { text: 'jqe 對 AB-JChess', keep: false },
+      { text: '+67Elo', keep: true },
+      { text: '171', keep: true },
+      { text: '114', keep: true },
+    ]);
+    const en = cardText(renderArticleThumbnail(jqe.thumbnail, 'en'));
+    expect(en).toEqual([
+      { text: 'jqe vs AB-JChess', keep: false },
+      { text: '+67Elo', keep: true },
+      { text: '171', keep: true },
+      { text: '114', keep: true },
+    ]);
   });
 
   it('a derived card swaps its words inside the SVG', () => {
