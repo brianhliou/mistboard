@@ -1466,6 +1466,12 @@ export function studyDescriptionBlock(
   if (!text) return null;
   const block = document.createElement('section');
   block.className = 'study-description';
+  // Labelled, so under the board it reads as the study's own description and
+  // not as a caption for the position on the board.
+  const heading = document.createElement('h2');
+  heading.className = 'study-description__title';
+  heading.textContent = t('study.aboutThisStudy');
+  block.append(heading);
   const prose = document.createElement('p');
   prose.className = 'study-description__text';
   appendLinkedText(prose, text);
