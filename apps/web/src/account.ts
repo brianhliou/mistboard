@@ -42,6 +42,7 @@ import { buildPlayerAvatar, renderPlayerAvatar } from './player-avatar.js';
 import { postWithBrowserIdentity } from './room-create-retry.js';
 import { type AuthUser, buildLoadingState, buildNav, fetchCurrentUser } from './site-shell.js';
 import { setBoardCoordinatesPreference } from './theme.js';
+import { buildUiIcon } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 
@@ -2187,18 +2188,12 @@ function authOfferLayout(): 'wide' | 'narrow' {
   return wide ? 'wide' : 'narrow';
 }
 
-const AUTH_OFFER_ICON_PATHS = {
-  review: '<path d="M6 16l4-4 3 3 5-6"/><path d="M15 9h3v3"/>',
-  keep: '<rect x="6" y="5" width="12" height="14" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/>',
-  progress: '<path d="M7 18V13M12 18V9M17 18V6"/>',
-} as const;
-
 const AUTH_OFFER_ROWS = [
   { icon: 'review', title: 'account.offerReviewTitle', copy: 'account.offerReviewCopy' },
   { icon: 'keep', title: 'account.offerKeepTitle', copy: 'account.offerKeepCopy' },
   { icon: 'progress', title: 'account.offerProgressTitle', copy: 'account.offerProgressCopy' },
 ] as const satisfies readonly {
-  icon: keyof typeof AUTH_OFFER_ICON_PATHS;
+  icon: 'review' | 'keep' | 'progress';
   title: I18nKey;
   copy: I18nKey;
 }[];
@@ -2236,7 +2231,7 @@ function buildAuthOfferPitch(locale: Locale): HTMLElement {
     const icon = document.createElement('span');
     icon.className = 'account-auth-offer-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.innerHTML = `<svg viewBox="0 0 24 24" focusable="false"><rect width="24" height="24" rx="8"/><g>${AUTH_OFFER_ICON_PATHS[row.icon]}</g></svg>`;
+    icon.append(buildUiIcon(`account-offer-${row.icon}`));
     const text = document.createElement('div');
     const title = document.createElement('strong');
     title.textContent = t(row.title, {}, locale);
