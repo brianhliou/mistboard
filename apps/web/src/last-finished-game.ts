@@ -9,7 +9,7 @@
 // A finished room renders again on reload and on Back, so the record keeps the
 // ids of rooms it already took: a room seen before never replaces a newer one,
 // and re-renders of the current room change nothing.
-import { nextBotLadderRung } from '@mistboard/game';
+import { nextBotLadderRung } from '@mistboard/game/bot-ladders';
 
 const STORAGE_KEY = 'mistboard:last-finished-game';
 const SEEN_ROOM_LIMIT = 20;

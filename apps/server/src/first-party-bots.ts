@@ -69,8 +69,8 @@ export type FirstPartyBotProfile = {
 
 // Fanfanqi's eight-level ladder rungs (#1331), keyed by engine id. A game counts
 // under a level only when it was played at that level's current setting: old
-// L8 (50k nodes) is today's L7, old L5-L7 match no current rung and count
-// under no level.
+// L5-L8 match no current rung (L7 searches 1M nodes since 2026-12-17) and
+// count under no level.
 const FFQ_BANQI_RELEVELLED_TIERS: readonly { readonly id: string; readonly level?: number }[] =
   FFQ_BANQI_RETIRED_ENGINES.map((tier) => {
     const same = FFQ_BANQI_PLAYABLE_ENGINES.find(

@@ -169,8 +169,8 @@ definePersistenceTests('bot profiles', () => {
     // The moved seats keep their levels, so /bots splits these games by level
     // as it does Banqi's: one win at each level, the second Level 4 win on the
     // already-attributed FFQ seat, and the unnumbered TK engine apart. FFQ's
-    // eight-level rungs were re-levelled (#1331): old L8 counts as today's L7,
-    // old L5-L7 under no level.
+    // eight-level rungs were re-levelled (#1331): old L5-L8 count under no
+    // level, since today's L7 searches 1M nodes.
     const win = (level: number | null, games = 1) => ({
       level,
       games,
@@ -181,7 +181,7 @@ definePersistenceTests('bot profiles', () => {
     const levels = [1, 2, 3, 4, 5, 6, 7, 8];
     const expectedLevels = {
       'three-kingdoms-banqi': [...levels.map((level) => win(level)), win(null)],
-      'ffq-banqi': [win(1), win(2), win(3), win(4, 2), win(7), win(null, 3)],
+      'ffq-banqi': [win(1), win(2), win(3), win(4, 2), win(null, 4)],
     };
     for (const variant of variants) {
       assert.deepEqual(profile?.levelRecordsByGameSpecId[variant], expectedLevels[variant]);
@@ -253,10 +253,10 @@ definePersistenceTests('bot profiles', () => {
     const listed = (await listPublicBots()).find((bot) => bot.id === 'misty');
     const profile = await getPublicBotProfile('misty');
     const expected = [
-      // The new Level 7 (50k nodes) and old Level 8, the same setting.
-      { level: 7, games: 2, wins: 2, losses: 0, draws: 0 },
-      // The old 25k-node Level 7 counts under no level.
-      { level: null, games: 1, wins: 0, losses: 1, draws: 0 },
+      // The new Level 7.
+      { level: 7, games: 1, wins: 1, losses: 0, draws: 0 },
+      // The old 25k-node Level 7 and 50k-node Level 8 count under no level.
+      { level: null, games: 2, wins: 1, losses: 1, draws: 0 },
     ];
     assert.deepEqual(listed?.levelRecordsByGameSpecId['ffq-banqi'], expected);
     assert.deepEqual(profile?.levelRecordsByGameSpecId['ffq-banqi'], expected);

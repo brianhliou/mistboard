@@ -104,13 +104,13 @@ test('Misty owns every Three Kingdoms and FFQ tier with its exact seat label and
 });
 
 test('a re-levelled Fanfanqi id counts only under a level that plays at its strength (#1331)', () => {
-  // Old L5-L7 (5k, 10k, 25k nodes) match no rung of the seven-level ladder;
-  // old L8 (50k) is today's L7.
+  // Old L5-L8 (5k, 10k, 25k, 50k nodes) match no rung of the seven-level
+  // ladder: L7 searches 1M nodes since 2026-12-17.
   const expected: Record<string, number | null> = {
     'misty-ffq-banqi-level-5': null,
     'misty-ffq-banqi-level-6': null,
     'misty-ffq-banqi-level-7': null,
-    'misty-ffq-banqi-level-8': 7,
+    'misty-ffq-banqi-level-8': null,
   };
   for (const [engineId, level] of Object.entries(expected)) {
     assert.equal(mistyLevelForEngine('ffq-banqi', engineId), level, engineId);
