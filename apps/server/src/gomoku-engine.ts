@@ -116,7 +116,7 @@ export async function gomokuLiveEngineMove(
           tier.level,
           rapfiPlySeed(options.gameSeed ?? rapfiGameSeed(state.id), state.ply),
         );
-  // The top rung may think past its tier's time at a long clock (engine-time-budget.ts).
+  // The top three rungs may think past their tier's time at a long clock (engine-time-budget.ts).
   const searchMs = Math.min(
     longClockCeilingCapMs(engineId, request.timeMs),
     Math.max(1, Math.floor(options.movetimeMs ?? request.timeMs)),

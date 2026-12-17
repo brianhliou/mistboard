@@ -113,13 +113,22 @@ test('FFQ level 7 runs the analysis re-search at full strength, with a backstop 
   assert.deepEqual(sent, { nodes: 1_000_000, movetimeCapMs: 8000 });
 });
 
-test('FFQ level 7 may think past its backstop only when the clock asks; lower rungs never do', () => {
+test('FFQ levels 7, 6 and 5 may think past their caps only when the clock asks; lower rungs never do', () => {
   const state = roomFor('misty-ffq-banqi-classical-level-7').projection.state;
-  // A long-clock budget of 10 s reaches level 7 (the top rung) ...
+  // A long-clock budget of 10 s reaches level 7 (the top rung, 3x its 8 s cap, held to 10 s) ...
   const top = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-7', 10_000);
   assert.deepEqual([top.nodes, top.movetimeCapMs], [1_000_000, 10_000]);
-  // ... while level 6 and the retired level 8 stay clamped to their 3 s cap.
-  for (const id of ['misty-ffq-banqi-classical-level-6', 'misty-ffq-banqi-level-8']) {
+  // ... level 6 reaches 2x its 3 s cap and level 5 1.5x, with their node budgets unchanged ...
+  const sixth = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-6', 10_000);
+  const fifth = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-5', 10_000);
+  assert.equal(sixth.movetimeCapMs, 6000);
+  assert.equal(fifth.movetimeCapMs, 4500);
+  assert.equal(
+    sixth.nodes,
+    live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-6', 1000).nodes,
+  );
+  // ... while level 4 and the retired level 8 stay clamped to their 3 s cap.
+  for (const id of ['misty-ffq-banqi-level-4', 'misty-ffq-banqi-level-8']) {
     assert.equal(live.ffqBanqiTierRequestFor(state, id, 10_000).movetimeCapMs, 3000, id);
   }
 });

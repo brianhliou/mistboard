@@ -151,7 +151,7 @@ export function threeKingdomsBanqiTierRequestFor(
   }
   return threeKingdomsBanqiEngineRequestFor(events, state, {
     nodes: tier.nodes,
-    // The top rung may think past its tier cap at a long clock (engine-time-budget.ts).
+    // The top three rungs may think past their tier cap at a long clock (engine-time-budget.ts).
     movetimeCapMs: Math.min(movetimeCapMs, longClockCeilingCapMs(engineId, tier.movetimeCapMs)),
     ...(evalFile === null ? {} : { evalFile }),
     ...(tier.chance === undefined ? {} : { chance: tier.chance }),

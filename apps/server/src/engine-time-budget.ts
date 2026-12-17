@@ -19,7 +19,7 @@
  * node budget needs ~2.4s on prod) lives in the fortress build-track doc.
  */
 
-import { timeClassForPace } from '@mistboard/game';
+import { BOT_LADDERS, type GameSpecId, timeClassForPace } from '@mistboard/game';
 import {
   lowClockOverheadMs,
   lowClockReserveMs,
@@ -153,62 +153,87 @@ export function budgetForMove(input: MoveBudgetInput): MoveBudget {
 }
 
 /**
- * The top rung of each variant's ladder, the ones whose ceiling may rise at a
- * long clock (`longClockCeilingMs`). Go 9x9 manages its own clock
- * (server-go-bots.ts), and the fog engines already scale with the clock
- * (fow-engine-budget.ts, server-dark-xiangqi-engine.ts). `katago-jungle` is left
- * out: its 150 visits take about 0.9 s against a 6 s ceiling, and its queue
- * timeout is derived from the tier cap (jungle-katago-engine.ts).
- * `engine-time-budget.test.ts` checks each id still resolves to a live tier.
+ * Ladders whose rungs keep their tier ceiling at every clock. Go 9x9 manages its
+ * own clock (server-go-bots.ts); the fog engines already scale with the clock
+ * (fow-engine-budget.ts, server-dark-xiangqi-engine.ts); `katago-jungle` is
+ * visit-bound (150 visits take about 0.9 s against a 6 s ceiling) and its queue
+ * timeout is derived from the tier cap (jungle-katago-engine.ts); Xiangqi
+ * Mahjong and Chinese checkers have no movetime ceiling to raise.
  */
-export const LONG_CLOCK_TOP_ENGINE_IDS: ReadonlySet<string> = new Set([
-  'pikafish-xiangqi-level-8',
-  'ab-jchess-jieqi',
-  'misty-banqi-level-8',
-  'misty-ffq-banqi-classical-level-7',
-  'misty-three-kingdoms-banqi-level-8',
-  'fairy-stockfish-duck-xiangqi-level-8',
-  'fairy-stockfish-crazyhouse-xiangqi-level-8',
-  'misty-jungle-flip-level-8',
-  'rapfi-level-8',
-  // The same Rapfi search, under the level 8 rung's older id.
-  'rapfi-strongest',
+export const LONG_CLOCK_EXEMPT_LADDERS: ReadonlySet<GameSpecId> = new Set<GameSpecId>([
+  'go',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'xiangqi-mahjong',
+  'chinese-checkers',
 ]);
 
 export const LONG_CLOCK = {
-  /** The raised ceiling is at most this multiple of the tier's own ceiling... */
-  ceilingMultiple: 3,
-  /** ...and never over this. */
+  /**
+   * The raised ceiling, as a multiple of the tier's own ceiling, by rung from
+   * the top of the ladder (decided 2026-12-17): the top rung 3x, the one below
+   * it 2x, the third 1.5x. Every lower rung keeps its ceiling...
+   */
+  taper: [3, 2, 1.5],
+  /** ...and no raised ceiling goes over this. */
   maxCeilingMs: 10_000,
 } as const;
 
 /**
- * Queue timeout for a live pool whose top rung can now hold a slot for the
- * raised ceiling: a queued move outwaits two such searches instead of failing
- * at the harness's 5 s default, which sat above the old ceilings.
+ * Ids that match a raised rung but name an older search kept for history: the
+ * retired FFQ level 8 (50k nodes) resolves under level 7 and keeps its 3 s cap.
+ */
+const LONG_CLOCK_EXCLUDED_ENGINE_IDS: ReadonlySet<string> = new Set(['misty-ffq-banqi-level-8']);
+
+/**
+ * Each raised engine id and its ceiling multiple, read from the ladders
+ * (`BOT_LADDERS`, weakest rung first): the top three rungs of every ladder not
+ * exempt, every id a rung matches (its aliases too). An id on two ladders keeps
+ * the larger multiple.
+ */
+export const LONG_CLOCK_CEILING_MULTIPLES: ReadonlyMap<string, number> = (() => {
+  const multiples = new Map<string, number>();
+  for (const ladder of BOT_LADDERS) {
+    if (LONG_CLOCK_EXEMPT_LADDERS.has(ladder.gameSpecId)) continue;
+    LONG_CLOCK.taper.forEach((multiple, fromTop) => {
+      const rung = ladder.rungs[ladder.rungs.length - 1 - fromTop];
+      if (!rung) return;
+      for (const id of rung.matchEngineIds) {
+        if (LONG_CLOCK_EXCLUDED_ENGINE_IDS.has(id)) continue;
+        multiples.set(id, Math.max(multiples.get(id) ?? 1, multiple));
+      }
+    });
+  }
+  return multiples;
+})();
+
+/**
+ * Queue timeout for a live pool whose rungs can now hold a slot for a raised
+ * ceiling: a queued move outwaits two such searches instead of failing at the
+ * harness's 5 s default, which sat above the old ceilings.
  */
 export const LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS = 2 * LONG_CLOCK.maxCeilingMs;
 
 /**
- * The most a top rung's ceiling can reach at any clock: what a provider's
+ * The most a raised rung's ceiling can reach at any clock: what a provider's
  * safety clamp to its tier's ceiling allows instead. Every other engine, the
  * tier's own ceiling.
  */
 export function longClockCeilingCapMs(engineId: string, ceilingMs: number): number {
-  if (!LONG_CLOCK_TOP_ENGINE_IDS.has(engineId)) return ceilingMs;
-  return Math.max(
-    ceilingMs,
-    Math.min(ceilingMs * LONG_CLOCK.ceilingMultiple, LONG_CLOCK.maxCeilingMs),
-  );
+  const multiple = LONG_CLOCK_CEILING_MULTIPLES.get(engineId);
+  if (multiple === undefined) return ceilingMs;
+  return Math.max(ceilingMs, Math.min(Math.round(ceilingMs * multiple), LONG_CLOCK.maxCeilingMs));
 }
 
 /**
  * The per-move ceiling for a live bot move (decided 2026-12-17). Only the top
- * rung of each variant, and only in a rapid or classical game, may think longer
- * than its tier's ceiling: up to `longClockCeilingCapMs`, with the clock rule's
- * share of the bank plus most of the increment deciding how much of that it
- * spends. Lower rungs, blitz and bullet, untimed and correspondence games keep
- * the tier's ceiling exactly. Only the wall-clock ceiling moves: node, depth and
+ * three rungs of each variant, and only in a rapid or classical game, may think
+ * longer than their tier's ceiling: up to `longClockCeilingCapMs` (3x, 2x and
+ * 1.5x down the ladder, at most 10 s), with the clock rule's share of the bank
+ * plus most of the increment deciding how much of that it spends. Lower rungs,
+ * blitz and bullet, untimed and correspondence games keep the tier's ceiling
+ * exactly. Only the wall-clock ceiling moves: node, depth and
  * visit caps, nets, threads and hash stay as they are, so a node-capped rung
  * gains only where the old ceiling cut its search short.
  */
