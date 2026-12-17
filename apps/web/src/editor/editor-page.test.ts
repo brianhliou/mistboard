@@ -594,16 +594,26 @@ describe('editor page', () => {
   });
 
   it('Fanfanqi: opens with four pieces face-up, and they join the swap', () => {
-    const el = mount('ffq-banqi');
+    const hiddenGeneral = (root: HTMLElement): string | undefined =>
+      [...root.querySelectorAll<HTMLElement>('.editor-square')]
+        .map((hit) => hit.dataset.square!)
+        .find(
+          (name) => under(root, name) === 'Red General' || under(root, name) === 'Black General',
+        );
+    // The deal is random, and about one deal in 80 turns both generals face-up;
+    // deal again until one is covered.
+    let el = mount('ffq-banqi');
+    for (let tries = 0; !hiddenGeneral(el) && tries < 50; tries += 1) {
+      el.remove();
+      el = mount('ffq-banqi');
+    }
     const faceUp = editorSpec('ffq-banqi').startFaceUp!;
     expect(faceUp).toHaveLength(FFQ_BANQI_FACE_UP_SQUARES.length);
     for (const name of faceUp) {
       expect(square(el, name).classList.contains('has-piece'), name).toBe(true);
       expect(under(el, name), name).toBe('');
     }
-    const other = [...el.querySelectorAll<HTMLElement>('.editor-square')]
-      .map((hit) => hit.dataset.square!)
-      .find((name) => under(el, name) === 'Red General' || under(el, name) === 'Black General')!;
+    const other = hiddenGeneral(el)!;
     const hidden = under(el, other);
     square(el, other).click();
     square(el, faceUp[0]!).click();
