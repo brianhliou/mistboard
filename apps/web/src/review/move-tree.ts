@@ -33,8 +33,9 @@ export interface MoveTreeAnnotation {
   luck?: string;
   /** Tone hook for the luck badge → .review-move-list__luck--<tone>. */
   luckTone?: 'lucky' | 'unlucky' | 'even';
-  /** Quiet second line in the move cell: how close a chance ply's choice came to the
-   *  engine's best ("2nd choice, 0.6 below best"), under the inaccuracy bar too. */
+  /** The engine's near-miss note for a chance ply that fell short of the best without
+   *  reaching the inaccuracy bar ("Engine's 2nd choice. f1 was best, by 4.2."). Its own
+   *  row under the move, above any authored comment, so the two never share a row. */
   choiceGap?: string;
   /** Full-width advice row under the move (lichess "Blunder. h3-e3 was best."),
    *  rendered before the move's variation lines. Mainline only. */
@@ -300,14 +301,6 @@ export function createMoveTree<M, T, V>(
     // eval visibility track auth state, since the decomposition only runs for signed-in viewers.)
     paintEval(evalEl, node, ann);
     if (ann?.assessment) assessEl.textContent = ann.assessment;
-    if (ann?.choiceGap) {
-      const gapEl = document.createElement('span');
-      gapEl.className = 'review-move-list__choice';
-      gapEl.textContent = ann.choiceGap;
-      gapEl.title = ann.choiceGap;
-      button.classList.add('review-move-list__move--with-choice');
-      button.append(gapEl);
-    }
     // Authored-comment marker: a small bubble; the text itself lives in the
     // under-board comment panel for the node the cursor is on.
     if (ann?.commentMarker) {
@@ -384,10 +377,11 @@ export function createMoveTree<M, T, V>(
       }
       const nodeAnn = annotations.get(pathKey(pathOf(node)));
       const comment = nodeAnn?.comment;
-      if (comment || variations.length > 0 || nodeAnn?.candidates?.length) {
+      if (comment || nodeAnn?.choiceGap || variations.length > 0 || nodeAnn?.candidates?.length) {
         // This ply has an advice comment and/or alternatives: emit them right here
         // (comment first, lichess order), then break the line so the reply starts
         // on a fresh row (and a black move resumes as "N…").
+        if (nodeAnn?.choiceGap) rows.append(choiceGapRow(nodeAnn.choiceGap));
         if (comment) rows.append(commentRow(node));
         const candidates = annotations.get(pathKey(pathOf(node)))?.candidates;
         if (candidates?.length) rows.append(candidatesRow(candidates));
@@ -434,6 +428,13 @@ export function createMoveTree<M, T, V>(
       }
       li.append(row);
     }
+    return li;
+  }
+
+  function choiceGapRow(text: string): HTMLElement {
+    const li = document.createElement('li');
+    li.className = 'move-tree__comment move-tree__comment--engine review-move-list__choice';
+    li.textContent = text;
     return li;
   }
 

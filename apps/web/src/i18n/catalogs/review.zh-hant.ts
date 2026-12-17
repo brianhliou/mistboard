@@ -39,7 +39,7 @@ export const ZH_HANT_REVIEW = {
   'review.promoteToMainline': '提升為主線',
   'review.deleteFromHere': '從此處刪除',
   'review.played': '實戰',
-  'review.choiceGap.below': '引擎第 {rank} 選，比最佳低 {gap}',
+  'review.choiceGap.below': '引擎第 {rank} 選。最佳是 {best}，高 {gap}。',
   'review.advice.inaccuracy': '失準',
   'review.advice.mistake': '錯著',
   'review.advice.blunder': '漏著',

@@ -3521,9 +3521,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         // A record's move that walked into a rule verdict the event never applied: left
         // ungraded (computeGameAnalysis), with the reason where the grade would have been.
         const ruleNote = entry?.rule && rulePlies.has(ply) && !mark.comment;
-        const choiceGap = presentation.moveListChoiceGap
-          ? choiceGapText(decisionOverlay?.byPly.get(ply))
-          : null;
+        // A graded move already says what was best in its advice row.
+        const choiceGap =
+          presentation.moveListChoiceGap && !mark.comment
+            ? choiceGapText(decisionOverlay?.byPly.get(ply))
+            : null;
         byPathKey.set(nodeKey, {
           suffix: mark.suffix,
           suffixClass: mark.suffixClass,
