@@ -119,6 +119,43 @@ describe('tree-serialize', () => {
     expect(tree.root.children).toHaveLength(1);
     expect(tree.root.children[0]?.id).toBe(legalUci);
   });
+
+  // #1446: a study chapter written by a script stores shapes the way
+  // chapterAnnotations() reads them, with no `kind`. The board's overlay paint
+  // filters on `kind`, so those circles never drew on the study board.
+  it('gives stored shapes without a kind the kind the board draws', () => {
+    const { mainline } = realMoves();
+    const legalUci = xiangqiTreeAdapter.toEngineUci(mainline[0]!);
+    const stored = {
+      version: 1,
+      root: {
+        annotations: { shapes: [{ orig: 'e2' }] },
+        children: [
+          {
+            uci: legalUci,
+            annotations: {
+              shapes: [
+                { orig: 'b2', brush: 'green' },
+                { orig: 'b3', dest: 'b3', brush: 'red' },
+                { orig: 'g2', dest: 'g4', brush: 'blue' },
+                { kind: 'arrow', orig: 'a1', dest: 'a2', brush: 'yellow' },
+                { brush: 'green' },
+              ],
+            },
+            children: [],
+          },
+        ],
+      },
+    } as unknown as SerializedTree;
+    const tree = deserializeTree(xiangqiTreeAdapter, stored);
+    expect(tree.root.annotations?.shapes).toEqual([{ kind: 'circle', brush: 'green', orig: 'e2' }]);
+    expect(tree.root.children[0]?.annotations?.shapes).toEqual([
+      { kind: 'circle', brush: 'green', orig: 'b2' },
+      { kind: 'circle', brush: 'red', orig: 'b3', dest: 'b3' },
+      { kind: 'arrow', brush: 'blue', orig: 'g2', dest: 'g4' },
+      { kind: 'arrow', brush: 'yellow', orig: 'a1', dest: 'a2' },
+    ]);
+  });
 });
 
 describe('Fanfanqi public replay metadata', () => {

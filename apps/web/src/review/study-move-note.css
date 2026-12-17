@@ -27,6 +27,13 @@
   max-height: 100%;
   overflow: hidden;
 }
+.study-move-note__excerpt--clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--study-note-lines, 1);
+  line-clamp: var(--study-note-lines, 1);
+  text-overflow: ellipsis;
+}
 .study-move-note__preview[hidden],
 .study-move-note-sheet[hidden] {
   display: none;

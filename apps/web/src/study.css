@@ -848,6 +848,14 @@
   padding-top: 12px;
   border-top: 1px solid var(--site-border);
 }
+.study-description__title {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--site-muted, inherit);
+}
 .study-description__text {
   margin: 0;
   max-width: 72ch;
@@ -1515,4 +1523,11 @@ html.study-sheet-open body {
   padding: 16px;
   color: var(--site-muted);
   font-size: 14px;
+}
+
+/* A study reads as authored commentary, so the per-player accuracy cards
+ * (inaccuracies, mistakes, blunders, accuracy) stay off every study page; the
+ * graded moves keep their marks in the list and the chart. Decided 2026-12-17. */
+.review-shell.review-shell--study .review-analysis-summary-slot {
+  display: none;
 }

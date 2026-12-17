@@ -285,3 +285,126 @@ test('a set-up run hands the engine its start and stores its FEN', async () => {
   assert.equal(saved[0]?.rootFen, SETUP_FEN_BLACK);
   assert.deepEqual(saved[0]?.moves, SETUP_LINE.slice(1));
 });
+
+// A Banqi chapter made from a finished site game (study-from-game.ts writes
+// the game's address into `site`). The dealt root and flip/move tokens are
+// opaque to the planner: it compares them with the game's own spelling.
+const BANQI_ROOT = 'XXXXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1 deal';
+const BANQI_LINE = ['e2e2', 'd3d3', 'e2e3', 'c1c1', 'd3c3', 'b4b4'];
+const BANQI_ENGINE = 'misty-banqi-analysis@test';
+const SITE = { site: 'https://mistboard.com/banqi/game/bq_0123-abcd' };
+
+function banqiChapter(root: unknown, tags: Record<string, unknown> = SITE) {
+  return { ...chapter(root, { variant: 'banqi' }), tags };
+}
+
+test('a Banqi chapter is planned only when its site tag names a Banqi game', () => {
+  const opts = { engineId: ENGINE, gameEngineIds: { banqi: BANQI_ENGINE } };
+  assert.deepEqual(
+    planChapterAnalysis(banqiChapter(tree(BANQI_LINE, BANQI_ROOT), {}), null, opts),
+    {
+      kind: 'skip',
+      reason: 'not made from a site game',
+    },
+  );
+  assert.equal(
+    planChapterAnalysis(
+      banqiChapter(tree(BANQI_LINE, BANQI_ROOT), { site: 'https://mistboard.com/jieqi/game/jq_1' }),
+      null,
+      opts,
+    ).kind,
+    'skip',
+  );
+  assert.deepEqual(planChapterAnalysis(banqiChapter(tree(BANQI_LINE, BANQI_ROOT)), null, opts), {
+    kind: 'game',
+    variant: 'banqi',
+    roomId: 'bq_0123-abcd',
+    ucis: BANQI_LINE,
+    rootFen: BANQI_ROOT,
+    replaces: false,
+  });
+  // A stored copy of a prefix the mainline still begins with is current; one
+  // the mainline has left is copied again.
+  const stored = { engineId: BANQI_ENGINE, rootFen: BANQI_ROOT, moves: BANQI_LINE.slice(0, 3) };
+  assert.deepEqual(planChapterAnalysis(banqiChapter(tree(BANQI_LINE, BANQI_ROOT)), stored, opts), {
+    kind: 'current',
+    plies: 3,
+  });
+  const edited = [BANQI_LINE[0]!, 'a1a1', ...BANQI_LINE.slice(2)];
+  assert.equal(
+    planChapterAnalysis(banqiChapter(tree(edited, BANQI_ROOT)), stored, opts).kind,
+    'game',
+  );
+});
+
+test('a Banqi chapter copies its game analysis and flip decisions only while it follows the game', async () => {
+  // The chapter follows the game for three moves, then plays its own fourth.
+  const line = [...BANQI_LINE.slice(0, 3), 'a1a1', 'a1a2'];
+  const plan = planChapterAnalysis(banqiChapter(tree(line, BANQI_ROOT)), null, {
+    engineId: ENGINE,
+    gameEngineIds: { banqi: BANQI_ENGINE },
+  });
+  assert.equal(plan.kind, 'game');
+  if (plan.kind !== 'game') return;
+  const decision = (ply: number) => ({
+    ply,
+    mover: 'red' as const,
+    bestWin: 55,
+    playedWin: 50,
+    realizedWin: 61,
+    playedRank: 2,
+    candidates: [{ move: 'a0a0', win: 55 }],
+  });
+  const saved: Array<{ plies: StoredPlyEval[]; moves: string[]; source: string }> = [];
+  const savedDecisions: Array<{ decisions: { ply: number }[]; source: string }> = [];
+  const deps: ChapterAnalysisDeps = {
+    engineId: ENGINE,
+    depth: 12,
+    analyse: () => Promise.reject(new Error('must not run the engine')),
+    broadcastPlies: () => Promise.reject(new Error('not a broadcast')),
+    sourceGame: async (variant, roomId) =>
+      variant === 'banqi' && roomId === 'bq_0123-abcd'
+        ? {
+            rootFen: BANQI_ROOT,
+            moves: BANQI_LINE,
+            engineId: BANQI_ENGINE,
+            depth: 12,
+            plies: evals(BANQI_LINE.length + 1),
+            decisions: { engineId: 'decisions@test', rows: [1, 2, 4, 6].map(decision) },
+          }
+        : null,
+    save: async (record) => {
+      saved.push(record as never);
+    },
+    saveDecisions: async (record) => {
+      savedDecisions.push(record as never);
+    },
+  };
+  assert.deepEqual(await runChapterAnalysis('ch1', plan, deps), {
+    plies: 3,
+    source: 'game:bq_0123-abcd',
+  });
+  // Positions 0..3 are the game's; the chapter's own moves get no grades.
+  assert.deepEqual(
+    saved[0]!.plies.map((entry) => entry.ply),
+    [0, 1, 2, 3],
+  );
+  assert.deepEqual(saved[0]!.moves, BANQI_LINE.slice(0, 3));
+  assert.deepEqual(
+    savedDecisions[0]!.decisions.map((entry) => entry.ply),
+    [1, 2],
+  );
+
+  // A game that is not finished (or has no stored analysis) gives nothing.
+  saved.length = 0;
+  await assert.rejects(
+    runChapterAnalysis('ch1', plan, { ...deps, sourceGame: async () => null }),
+    /not a finished game/,
+  );
+  // A chapter from another deal shares no position with the game.
+  await assert.rejects(
+    runChapterAnalysis('ch1', { ...plan, rootFen: `${BANQI_ROOT}x` }, deps),
+    /does not follow/,
+  );
+  assert.equal(saved.length, 0);
+});

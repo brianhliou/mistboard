@@ -245,9 +245,15 @@ export async function mountStudyReview(
       installBanqiBoardStyles();
       const parsed = rootFen ? parseBanqiFen(rootFen) : null;
       if (!parsed?.ok) throw new Error('banqi study chapter needs a dealt root position');
+      const overlay = await storedDecisions;
       return mountBanqiReview(root, STUDY_GAME_ID, null, {
         ...(await baseReady),
         ...strips,
+        // The flip decisions copied from the chapter's source game: the 🎲 luck
+        // per flip and the flip grades, as on the game's own review.
+        decisions: overlay
+          ? { canRun: false, fetchCached: async () => overlay, run: async () => overlay }
+          : null,
         seatInkBindsOnFlip: true,
         root: { truth: parsed.state, fen: banqiStateToDealtFen(parsed.state) },
       });

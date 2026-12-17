@@ -33,6 +33,10 @@ export interface MoveTreeAnnotation {
   luck?: string;
   /** Tone hook for the luck badge → .review-move-list__luck--<tone>. */
   luckTone?: 'lucky' | 'unlucky' | 'even';
+  /** The engine's near-miss note for a chance ply that fell short of the best without
+   *  reaching the inaccuracy bar ("Engine's 2nd choice. f1 was best, by 4.2."). Its own
+   *  row under the move, above any authored comment, so the two never share a row. */
+  choiceGap?: string;
   /** Full-width advice row under the move (lichess "Blunder. h3-e3 was best."),
    *  rendered before the move's variation lines. Mainline only. */
   comment?: string;
@@ -373,10 +377,11 @@ export function createMoveTree<M, T, V>(
       }
       const nodeAnn = annotations.get(pathKey(pathOf(node)));
       const comment = nodeAnn?.comment;
-      if (comment || variations.length > 0 || nodeAnn?.candidates?.length) {
+      if (comment || nodeAnn?.choiceGap || variations.length > 0 || nodeAnn?.candidates?.length) {
         // This ply has an advice comment and/or alternatives: emit them right here
         // (comment first, lichess order), then break the line so the reply starts
         // on a fresh row (and a black move resumes as "N…").
+        if (nodeAnn?.choiceGap) rows.append(choiceGapRow(nodeAnn.choiceGap));
         if (comment) rows.append(commentRow(node));
         const candidates = annotations.get(pathKey(pathOf(node)))?.candidates;
         if (candidates?.length) rows.append(candidatesRow(candidates));
@@ -423,6 +428,13 @@ export function createMoveTree<M, T, V>(
       }
       li.append(row);
     }
+    return li;
+  }
+
+  function choiceGapRow(text: string): HTMLElement {
+    const li = document.createElement('li');
+    li.className = 'move-tree__comment move-tree__comment--engine review-move-list__choice';
+    li.textContent = text;
     return li;
   }
 

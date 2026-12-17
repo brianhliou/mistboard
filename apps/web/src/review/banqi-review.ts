@@ -28,6 +28,8 @@ import {
   animateBanqiReveal,
   banqiPieceGhostSvg,
 } from '../live-banqi-render.js';
+import './banqi-review.css';
+import { attachBanqiRailAlign } from './banqi-rail-align.js';
 import { createBanqiTablebasePanel } from './banqi-tablebase-panel.js';
 import { type BanqiReviewStart, makeBanqiTreeAdapter } from './banqi-tree-adapter.js';
 import { fillCapturedPoolWith } from './captured-pool.js';
@@ -114,6 +116,9 @@ function makeBanqiPresentation(
     // The analysis engine's best move is 0-indexed UCI with flips as from===to; render it in
     // board coords ("b3 flip") for the "… was best" advice line, not the raw "B2-B2".
     formatBestMove: formatFlipVariantBestMove,
+    // Each flip says how close it came to the engine's best, so gaps under the
+    // 5-point inaccuracy bar still show (review/choice-gap.ts).
+    moveListChoiceGap: true,
     boardHostClassName: 'banqi-postgame-board banqi-live-board',
     boardWrapClassName: 'dxq-postgame__board-wrap review-board-host',
     defaultBoardAriaLabel: 'Banqi board',
@@ -212,10 +217,20 @@ export function mountBanqiReview(
   // cover, which is every position with a face-down tile.
   const explorer =
     config.explorer ?? (config.tablebasePanel === false ? undefined : banqiTablebaseExplorer());
-  return mountTreeReview(root, makeBanqiPresentation(faceDown.adapter), {
+  const handle = mountTreeReview(root, makeBanqiPresentation(faceDown.adapter), {
     ...faceDown.config,
     explorer,
   });
+  // Desktop: the move table and playback row end on the left column's bottom
+  // line (#1446).
+  const detachRailAlign = attachBanqiRailAlign(root);
+  return {
+    ...handle,
+    destroy: () => {
+      detachRailAlign();
+      handle.destroy();
+    },
+  };
 }
 
 /** The tablebase panel in the shape of the tree-review explorer slot. */

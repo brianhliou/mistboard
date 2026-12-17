@@ -95,6 +95,8 @@ describe('banqi decision overlay wiring', () => {
 
     // 2) The flagged flip (ply 1) shows the decision glyph (? mistake) in the move list.
     expect(root.textContent).toContain('?');
+    // A row cached before ranked candidates has a rank but no table: no gap line.
+    expect(root.querySelector('.review-move-list__choice')).toBeNull();
 
     // 3) Luck now shows INLINE on the flip move: a per-move dice badge, not the advice line.
     const luckBadges = [...root.querySelectorAll('.review-move-list__luck')].filter((el) =>
@@ -151,6 +153,8 @@ describe('ranked flip alternatives', () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(root.textContent).toContain('b3 flip was best.');
+    // A graded move's advice row already names the best move: no near-miss row too.
+    expect(root.querySelector('.review-move-list__choice')).toBeNull();
     const toggle = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
       (button) => button.textContent?.includes('Show alternatives'),
     )!;
@@ -164,5 +168,50 @@ describe('ranked flip alternatives', () => {
     const legacy = banqiDecisionOverlay(summarizeDecisions([old])).byPly.get(1)!;
     expect(legacy.playedRank).toBe(2);
     expect(legacy.candidates).toBeUndefined();
+  });
+});
+
+describe('near-miss flip note', () => {
+  it('gives an ungraded flip 2 to 5 points short of best its own row, outside the move cell', async () => {
+    const decision = {
+      ply: 1,
+      mover: 'red' as const,
+      bestWin: 54,
+      playedWin: 50.6,
+      realizedWin: 50,
+      playedRank: 2,
+      candidates: [
+        { move: 'b2b2', win: 54 },
+        { move: 'a0a0', win: 50.6, played: true },
+      ],
+    };
+    const overlay = banqiDecisionOverlay(summarizeDecisions([decision]));
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountBanqiReview(
+      root,
+      'near-miss-test',
+      { deal: STANDARD_BANQI_DEAL, rules: {} },
+      {
+        ariaLabel: 'test',
+        title: 'test',
+        summary: 'test',
+        moves: firstMoves(3),
+        analysis: {
+          requestLabel: 'Analyse',
+          fetchCached: async () => fakeAnalysis(3),
+          run: async () => fakeAnalysis(3),
+        },
+        decisions: { fetchCached: async () => overlay, canRun: true, run: async () => overlay },
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const notes = [...root.querySelectorAll('.review-move-list__choice')];
+    expect(notes.map((el) => el.textContent)).toEqual([
+      "Engine's 2nd choice. b3 flip was best, by 3.4.",
+    ]);
+    // A row of its own, so the move row keeps its height.
+    expect(notes[0]!.closest('.review-move-list__move')).toBeNull();
+    expect(notes[0]!.tagName).toBe('LI');
   });
 });

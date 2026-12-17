@@ -34,6 +34,7 @@ export const EN_REVIEW = {
   'review.promoteToMainline': 'Promote to mainline',
   'review.deleteFromHere': 'Delete from here',
   'review.played': 'played',
+  'review.choiceGap.below': "Engine's {rank} choice. {best} was best, by {gap}.",
   'review.advice.inaccuracy': 'Inaccuracy',
   'review.advice.mistake': 'Mistake',
   'review.advice.blunder': 'Blunder',
@@ -801,6 +802,7 @@ export const EN_REVIEW = {
   // sources, where a misread glyph is a real possibility; saying so plainly and
   // giving readers a route to report it is part of being trustworthy about it.
   'study.aboutTab': 'About',
+  'study.aboutThisStudy': 'About this study',
   'study.gameEvent': 'Event',
   'study.ownedBy': 'Study by',
   'study.gameDate': 'Date',
@@ -1449,6 +1451,7 @@ export const CRITICAL_REVIEW_I18N_KEYS = [
   'study.signInToCreate',
   'study.firstChapter',
   'study.saved',
+  'study.aboutThisStudy',
   'study.viewerNotSaved',
   'study.viewerNotSavedHint',
   'study.saving',

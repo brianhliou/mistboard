@@ -77,7 +77,13 @@ describe('study creator workspace', () => {
     const description = root.querySelector<HTMLElement>(
       '.review-underboard-stack .study-description',
     );
-    expect(description?.textContent).toBe('Attacking patterns on the central file.');
+    // Labelled, so it does not read as a caption for the board above it.
+    expect(description?.querySelector('.study-description__title')?.textContent).toBe(
+      'About this study',
+    );
+    expect(description?.querySelector('.study-description__text')?.textContent).toBe(
+      'Attacking patterns on the central file.',
+    );
     expect(description?.closest('.review-underboard-panel')).toBeNull();
     expect(root.querySelector('.study-page__title-copy .review-info-card__summary')).toBeNull();
     expect(root.querySelector('.review-info-card__summary')).toBeNull();

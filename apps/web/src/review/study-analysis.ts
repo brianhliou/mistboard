@@ -37,6 +37,17 @@ function firstMoverOf(rootFen: string | null, engineId: string): 'red' | 'black'
   return turn === 'b' ? 'black' : 'red';
 }
 
+/** The plies (1-based) whose move turns a piece over in place: a flip names its
+ *  square twice ("e2e2"). The engine never chose those outcomes, so they are
+ *  chance plies, judged by the flip decisions and never as a move. */
+function flipPlies(moves: readonly string[], covered: number): number[] {
+  const plies: number[] = [];
+  for (const [index, move] of moves.slice(0, covered).entries()) {
+    if (/^([a-z]\d+)\1$/.test(move)) plies.push(index + 1);
+  }
+  return plies;
+}
+
 /** The stored analysis as the review shell's GameAnalysis, over the prefix of
  *  `tree`'s mainline it still covers; null when it covers no move. */
 export function studyChapterGameAnalysis(
@@ -51,7 +62,12 @@ export function studyChapterGameAnalysis(
   const plies = coveredStudyAnalysisPlies(stored.plies, covered);
   if (!plies) return null;
   return computeGameAnalysis(
-    { engineId: stored.engineId, depth: stored.depth, plies },
+    {
+      engineId: stored.engineId,
+      depth: stored.depth,
+      plies,
+      chancePlies: flipPlies(stored.moves, covered),
+    },
     { firstMover: firstMoverOf(rootFen, stored.engineId) },
   );
 }

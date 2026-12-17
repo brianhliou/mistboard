@@ -838,8 +838,11 @@ async function mountBanqiEmbed(
     note(root, 'This chapter has no dealt position to show.');
     return;
   }
-  // The mainline with the study's marks and comments, as the jieqi embed reads it.
-  const { moves, glyphs, notes } = chapterAnnotations(chapter);
+  // The mainline with the study's marks, comments and drawn shapes, as the
+  // jieqi embed reads it.
+  const { moves, glyphs, notes, shapes } = chapterAnnotations(chapter);
+  // A shape drawn on the start position is a hint, often the answer's ring.
+  if (options.hideSolution) delete shapes[0];
   const tags = chapter.tags ?? {};
   const event = tags.event ? displayEventName(tags.event) : (chapter.name ?? 'Study');
   // The tags' result is seat-keyed (1-0 is the first mover); an untagged
@@ -928,6 +931,7 @@ async function mountBanqiEmbed(
           lines: readerLines,
           glyphs,
           notes,
+          shapes,
           decisions: options.hideSolution ? null : options.decisions,
         },
         {

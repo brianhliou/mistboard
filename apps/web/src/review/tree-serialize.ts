@@ -24,6 +24,7 @@ import {
   type GameTree,
   type GameTreeNode,
   type NodeAnnotations,
+  type NodeShape,
   ROOT_PATH,
   type TreePath,
   type VariantTreeAdapter,
@@ -126,6 +127,35 @@ export function serializeTree<M, T, V>(
   return out;
 }
 
+/** A stored shape as the board draws it. Shapes written outside the editor (a
+ *  study script, an import) may carry only `orig`, `dest` and `brush`, the form
+ *  chapterAnnotations() and the replay boards already read: a `dest` away from
+ *  `orig` is an arrow, anything else a circle, and the brush defaults to green.
+ *  Without this the board's overlay paint, which filters on `kind`, dropped them
+ *  (#1446). A shape with no origin square is dropped. */
+function storedShape(raw: unknown): NodeShape | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const shape = raw as Partial<NodeShape>;
+  if (typeof shape.orig !== 'string' || !shape.orig) return null;
+  const dest = typeof shape.dest === 'string' && shape.dest ? shape.dest : undefined;
+  const kind =
+    shape.kind === 'arrow' || shape.kind === 'circle'
+      ? shape.kind
+      : dest && dest !== shape.orig
+        ? 'arrow'
+        : 'circle';
+  const brush = typeof shape.brush === 'string' && shape.brush ? shape.brush : 'green';
+  return dest ? { kind, brush, orig: shape.orig, dest } : { kind, brush, orig: shape.orig };
+}
+
+function storedAnnotations(annotations: NodeAnnotations): NodeAnnotations {
+  if (!Array.isArray(annotations.shapes)) return annotations;
+  const shapes = annotations.shapes
+    .map(storedShape)
+    .filter((shape): shape is NodeShape => shape !== null);
+  return { ...annotations, shapes };
+}
+
 /** Rebuild a live GameTree from a serialized blob, replaying each UCI through the
  *  adapter to reconstruct positions. Unparseable / illegal nodes (and their
  *  subtrees) are skipped rather than throwing. */
@@ -136,7 +166,8 @@ export function deserializeTree<M, T, V>(
 ): GameTree<M, T, V> {
   publicOpening(serialized);
   const tree = createGameTree<M, T, V>(adapter, [], rootTruth);
-  if (serialized.root.annotations) tree.annotateAt(ROOT_PATH, serialized.root.annotations);
+  if (serialized.root.annotations)
+    tree.annotateAt(ROOT_PATH, storedAnnotations(serialized.root.annotations));
 
   const graft = (children: SerializedNode[], parentPath: TreePath): void => {
     for (const child of children) {
@@ -147,7 +178,7 @@ export function deserializeTree<M, T, V>(
       if (!move) continue; // unparseable token → drop this subtree
       const childPath = tree.addMove(parentPath, move);
       if (!childPath) continue; // illegal from this position → drop this subtree
-      if (child.annotations) tree.annotateAt(childPath, child.annotations);
+      if (child.annotations) tree.annotateAt(childPath, storedAnnotations(child.annotations));
       graft(child.children, childPath);
     }
   };
