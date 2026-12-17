@@ -1,6 +1,6 @@
 /**
  * Banqi review, study and finished-game pages on desktop: the right column's
- * move table plus its playback row ends on the left column's bottom line (the
+ * move table ends on the left column's bottom line (the
  * study's chapters and chat, or the game card and spectator room), and never
  * gets shorter than the board (#1446). CSS cannot read another column's height,
  * so this measures the left column and hands banqi-review.css the table height
@@ -16,17 +16,14 @@ export interface BanqiRailAlignInput {
   leftBottom: number;
   /** Top of the right column's move table. */
   tableTop: number;
-  /** Everything between the table's bottom and the playback row's bottom
-   *  (the gap plus the row itself); it does not change with the table height. */
-  tail: number;
   /** The board's height: the table is never shorter than this. */
   boardHeight: number;
 }
 
-/** The move table height that puts the playback row's bottom on the left
- *  column's bottom, floored at the board height. */
+/** The move table height that puts the table's bottom on the left column's
+ *  bottom (the playback row hangs below the line), floored at the board height. */
 export function banqiAlignedTableHeight(input: BanqiRailAlignInput): number {
-  const aligned = input.leftBottom - input.tableTop - input.tail;
+  const aligned = input.leftBottom - input.tableTop;
   return Math.round(Math.max(input.boardHeight, aligned));
 }
 
@@ -59,7 +56,6 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
     // A study chapter swap replaces the right column under a kept shell; a
     // stale observer must not touch the next mount's value.
     if (!table.isConnected) return;
-    const controls = right.querySelector<HTMLElement>('.review-controls');
     const tableRect = table.getBoundingClientRect();
     const leftRect = left.getBoundingClientRect();
     // Beside the board only: on the stacked layouts the left column sits under
@@ -74,12 +70,10 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
       clear();
       return;
     }
-    const tail = controls ? controls.getBoundingClientRect().bottom - tableRect.bottom : 0;
     const boardHeight = Number.parseFloat(getComputedStyle(table).minHeight) || 0;
     const height = banqiAlignedTableHeight({
       leftBottom,
       tableTop: tableRect.top,
-      tail: Math.max(0, tail),
       boardHeight,
     });
     const next = `${height}px`;
@@ -98,8 +92,7 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
   };
 
   // The column itself (window width, breakpoints), its groups and what they
-  // hold (a chapter list loading, the chat resized by hand), and the playback
-  // row (a wrap changes the tail).
+  // hold (a chapter list loading, the chat resized by hand).
   const resize = new ResizeObserver(schedule);
   const observed = new WeakSet<Element>();
   const observe = (el: Element) => {
@@ -115,8 +108,6 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
     }
   };
   observeLeft();
-  const controls = right.querySelector('.review-controls');
-  if (controls) observe(controls);
   // Groups mounted later (the deferred chat) join the observation.
   const mutations = new MutationObserver(() => {
     observeLeft();
