@@ -32,14 +32,18 @@ import {
   writeDisplayPreference,
 } from './display-preferences.js';
 import { suggestEmailDomain } from './email-domain-suggestion.js';
+import { chineseCheckersEnabled, goEnabled, gomokuEnabled } from './feature-flags.js';
 import { buildFlairIcon, flairLabel, flairOfferedInPicker, flairPickerGroups } from './flair.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { fetchLiveStats } from './live-stats-client.js';
 import { refreshNotifications } from './notification-nav.js';
 import { buildPlayerAvatar, renderPlayerAvatar } from './player-avatar.js';
 import { postWithBrowserIdentity } from './room-create-retry.js';
 import { type AuthUser, buildLoadingState, buildNav, fetchCurrentUser } from './site-shell.js';
 import { setBoardCoordinatesPreference } from './theme.js';
+import { renderVariantMarker } from './variant-markers.js';
+import type { VariantMiniId } from './variant-mini-boards.js';
 
 // A handle: 3-24 letters, digits, _ or -, starting and ending on a letter or
 // digit. Browsers compile an input's pattern with the `v` flag, where a bare
@@ -140,7 +144,7 @@ function renderAccountShell(
           tab,
           (next) => renderAccountShell(shell, next, currentAccountTab(), locale),
           locale,
-          { redirectOnSuccess: true },
+          { redirectOnSuccess: true, offer: true },
         ),
   );
 }
@@ -2149,7 +2153,164 @@ type LoginFormOptions = {
   /** Called the moment the session exists, before any username step, so an
    *  in-place form closed during that step still hands back a signed-in user. */
   onSession?: (user: AuthUser) => void;
+  /** The /account page's sign-in offer (#1449): the form beside a panel on
+   *  what an account gives, the games count, and a first-focus event on the
+   *  email field. Signed-out settings and the in-place dialog stay plain. */
+  offer?: boolean;
 };
+
+/** Below this width the offer stacks: the form first, the green panel under it.
+ *  account-profile.css holds the same number in its media queries. */
+export const AUTH_OFFER_WIDE_MIN_PX = 900;
+
+/** The sign-in offer's games count: the counted total rounded down to the
+ *  thousand, or null while it is under a thousand or unknown. */
+export function offerGamesFloor(total: unknown): number | null {
+  if (typeof total !== 'number' || !Number.isFinite(total) || total < 1_000) return null;
+  return Math.floor(total / 1_000) * 1_000;
+}
+
+// Phone, tablet or desktop for the email-focus event: a fine pointer is a
+// desktop at any width; a touch screen is a phone when its short side is under
+// 600px, so a phone held sideways still counts as a phone.
+function authDeviceClass(): 'phone' | 'tablet' | 'desktop' {
+  if (window.matchMedia?.('(pointer: coarse)').matches !== true) return 'desktop';
+  const shortSide = Math.min(window.screen?.width || 0, window.screen?.height || 0);
+  return (shortSide || window.innerWidth) < 600 ? 'phone' : 'tablet';
+}
+
+function authOfferLayout(): 'wide' | 'narrow' {
+  const query = `(min-width: ${AUTH_OFFER_WIDE_MIN_PX}px)`;
+  const wide = window.matchMedia
+    ? window.matchMedia(query).matches
+    : window.innerWidth >= AUTH_OFFER_WIDE_MIN_PX;
+  return wide ? 'wide' : 'narrow';
+}
+
+const AUTH_OFFER_ICON_PATHS = {
+  review: '<path d="M6 16l4-4 3 3 5-6"/><path d="M15 9h3v3"/>',
+  keep: '<rect x="6" y="5" width="12" height="14" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/>',
+  progress: '<path d="M7 18V13M12 18V9M17 18V6"/>',
+} as const;
+
+const AUTH_OFFER_ROWS = [
+  { icon: 'review', title: 'account.offerReviewTitle', copy: 'account.offerReviewCopy' },
+  { icon: 'keep', title: 'account.offerKeepTitle', copy: 'account.offerKeepCopy' },
+  { icon: 'progress', title: 'account.offerProgressTitle', copy: 'account.offerProgressCopy' },
+] as const satisfies readonly {
+  icon: keyof typeof AUTH_OFFER_ICON_PATHS;
+  title: I18nKey;
+  copy: I18nKey;
+}[];
+
+// Six markers under 900px, the first four beside the form. A game behind its
+// build flag is left out rather than shown before it opens.
+const AUTH_OFFER_MARKERS: readonly { id: VariantMiniId; shown: () => boolean }[] = [
+  { id: 'xiangqi', shown: () => true },
+  { id: 'banqi', shown: () => true },
+  { id: 'jungle', shown: () => true },
+  { id: 'go', shown: goEnabled },
+  { id: 'gomoku', shown: gomokuEnabled },
+  { id: 'chinese-checkers', shown: chineseCheckersEnabled },
+];
+const AUTH_OFFER_WIDE_MARKERS = 4;
+
+function buildAuthOfferPitch(locale: Locale): HTMLElement {
+  const pitch = document.createElement('aside');
+  pitch.className = 'account-auth-offer-pitch';
+  const heading = document.createElement('h2');
+  heading.className = 'account-auth-offer-title';
+  heading.id = 'account-auth-offer-title';
+  heading.textContent = t('account.offerPitchTitle', {}, locale);
+  pitch.setAttribute('aria-labelledby', heading.id);
+  const lede = document.createElement('p');
+  lede.className = 'account-auth-offer-lede';
+  lede.textContent = t('account.offerPitchCopy', {}, locale);
+
+  const rows = document.createElement('ul');
+  rows.className = 'account-auth-offer-rows';
+  for (const row of AUTH_OFFER_ROWS) {
+    const item = document.createElement('li');
+    item.className = 'account-auth-offer-row';
+    item.dataset.offerRow = row.icon;
+    const icon = document.createElement('span');
+    icon.className = 'account-auth-offer-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = `<svg viewBox="0 0 24 24" focusable="false"><rect width="24" height="24" rx="8"/><g>${AUTH_OFFER_ICON_PATHS[row.icon]}</g></svg>`;
+    const text = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = t(row.title, {}, locale);
+    const copy = document.createElement('span');
+    copy.className = 'account-auth-offer-row-copy';
+    copy.textContent = t(row.copy, {}, locale);
+    text.append(title, copy);
+    item.append(icon, text);
+    rows.append(item);
+  }
+
+  const also = document.createElement('p');
+  also.className = 'account-auth-offer-also';
+  also.textContent = t('account.offerAlso', {}, locale);
+
+  const foot = document.createElement('div');
+  foot.className = 'account-auth-offer-foot';
+  const markers = document.createElement('div');
+  markers.className = 'account-auth-offer-markers';
+  markers.setAttribute('aria-hidden', 'true');
+  markers.innerHTML = AUTH_OFFER_MARKERS.filter((marker) => marker.shown())
+    .map((marker, index) => {
+      const tile =
+        index < AUTH_OFFER_WIDE_MARKERS
+          ? 'account-auth-offer-marker'
+          : 'account-auth-offer-marker account-auth-offer-marker-narrow';
+      return `<span class="${tile}">${renderVariantMarker(marker.id, { size: 40 })}</span>`;
+    })
+    .join('');
+  const count = document.createElement('p');
+  count.className = 'account-auth-offer-count';
+  count.hidden = true;
+  foot.append(markers, count);
+
+  void fetchLiveStats().then((data) => {
+    const floor = offerGamesFloor(data?.totalCompletedGames);
+    if (floor === null) return;
+    const games = document.createElement('strong');
+    games.textContent = t(
+      'account.offerGamesCount',
+      { count: new Intl.NumberFormat(LOCALE_META[locale].dateLocale).format(floor) },
+      locale,
+    );
+    const slot = '\u0001';
+    const [before = '', after = ''] = t('account.offerGamesPlayed', { games: slot }, locale).split(
+      slot,
+    );
+    count.replaceChildren(before, games, after);
+    count.hidden = false;
+  });
+
+  const head = document.createElement('div');
+  head.append(heading, lede);
+  pitch.append(head, rows, also, foot);
+  return pitch;
+}
+
+// Two versions of one line: the wide one beside the green panel, the short one
+// in the stacked layout. CSS shows one; the hidden span is left out of the
+// accessible name and description too.
+function appendOfferVariants(
+  target: HTMLElement,
+  wide: I18nKey,
+  narrow: I18nKey,
+  locale: Locale,
+): void {
+  const wideSpan = document.createElement('span');
+  wideSpan.className = 'account-auth-offer-wide';
+  wideSpan.textContent = t(wide, {}, locale);
+  const narrowSpan = document.createElement('span');
+  narrowSpan.className = 'account-auth-offer-narrow';
+  narrowSpan.textContent = t(narrow, {}, locale);
+  target.replaceChildren(wideSpan, narrowSpan);
+}
 
 /** The email-code form for a dialog over the current page (#1321): a success
  *  calls onAuth, never navigates, and the funnel events carry `source`. */
@@ -2178,8 +2339,11 @@ function buildLoginForm(
   // Inline opens say so on every funnel event; page opens keep their shape.
   const inlineProps = options.inlineSource ? { inline: true } : {};
   track('auth_opened', authContext);
+  const offer = options.offer === true;
   const panel = document.createElement('section');
-  panel.className = 'account-panel account-auth-panel';
+  panel.className = offer
+    ? 'account-panel account-auth-panel account-auth-offer'
+    : 'account-panel account-auth-panel';
   panel.dataset.entryPoint = tab;
 
   const eyebrow = document.createElement('span');
@@ -2188,11 +2352,12 @@ function buildLoginForm(
 
   const title = document.createElement('h1');
   title.className = 'site-section-heading';
-  title.textContent = t('account.continueTitle', {}, locale);
+  title.textContent = t(offer ? 'account.offerTitle' : 'account.continueTitle', {}, locale);
 
   const copy = document.createElement('p');
   copy.className = 'account-copy';
-  copy.textContent = t('account.continueCopy', {}, locale);
+  if (offer) appendOfferVariants(copy, 'account.offerCopy', 'account.offerCopyShort', locale);
+  else copy.textContent = t('account.continueCopy', {}, locale);
 
   const form = document.createElement('form');
   form.className = 'account-form';
@@ -2212,8 +2377,28 @@ function buildLoginForm(
   const emailHelp = document.createElement('span');
   emailHelp.id = 'account-auth-email-help';
   emailHelp.className = 'account-auth-field-help';
-  emailHelp.textContent = t('account.emailCodeHelp', {}, locale);
+  if (offer) {
+    appendOfferVariants(emailHelp, 'account.offerEmailHelp', 'account.offerEmailHelpShort', locale);
+  } else {
+    emailHelp.textContent = t('account.emailCodeHelp', {}, locale);
+  }
   emailField.append(emailLabel, email, emailHelp);
+
+  // #1449's test of the offer: did the visitor reach for the email field? One
+  // event per page view, on the first focus, with the layout they saw.
+  if (offer) {
+    let focusTracked = false;
+    email.addEventListener('focus', () => {
+      if (focusTracked) return;
+      focusTracked = true;
+      track('auth_email_focused', {
+        tab,
+        device_class: authDeviceClass(),
+        layout: authOfferLayout(),
+        source: authContext.source,
+      });
+    });
+  }
 
   const suggestionNotice = document.createElement('div');
   suggestionNotice.setAttribute('aria-live', 'polite');
@@ -2258,7 +2443,9 @@ function buildLoginForm(
   const newAccountNotice = document.createElement('p');
   newAccountNotice.className = 'account-auth-new-account';
   newAccountNotice.textContent = t('account.newAccountNotice', {}, locale);
-  emailStage.append(emailField, suggestionNotice, newAccountNotice);
+  // The offer's line under the field already says a code makes or opens an account.
+  if (offer) emailStage.append(emailField, suggestionNotice);
+  else emailStage.append(emailField, suggestionNotice, newAccountNotice);
 
   const codeField = document.createElement('label');
   codeField.className = 'account-auth-field';
@@ -2537,6 +2724,7 @@ function buildLoginForm(
         onAuth(user);
       };
       if (data.isNewUser || data.suggestUsername) {
+        panel.classList.remove('account-auth-offer');
         panel.replaceChildren(
           buildChooseUsername(data.user, data.suggestUsername === true, finish, locale),
         );
@@ -2607,7 +2795,14 @@ function buildLoginForm(
   );
   form.append(principles, legal);
 
-  panel.append(eyebrow, title, copy, form);
+  if (offer) {
+    const main = document.createElement('div');
+    main.className = 'account-auth-offer-main';
+    main.append(title, copy, form);
+    panel.append(main, buildAuthOfferPitch(locale));
+  } else {
+    panel.append(eyebrow, title, copy, form);
+  }
   return panel;
 }
 

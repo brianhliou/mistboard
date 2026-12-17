@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type TestUser = {
@@ -391,7 +393,11 @@ describe('account page auth flow', () => {
     email.dispatchEvent(new Event('input'));
     email.dispatchEvent(new Event('change'));
     document.querySelector<HTMLButtonElement>('.account-auth-email-suggestion')?.click();
-    expect(track.mock.calls.filter(([event]) => event !== 'auth_opened')).toEqual([
+    expect(
+      track.mock.calls.filter(
+        ([event]) => event !== 'auth_opened' && event !== 'auth_email_focused',
+      ),
+    ).toEqual([
       ['auth_email_domain_suggestion_shown', { suggested_domain: 'gmail.com' }],
       ['auth_email_domain_suggestion_accepted', { suggested_domain: 'gmail.com' }],
     ]);
@@ -425,7 +431,12 @@ describe('account page auth flow', () => {
     expect(email.value).toBe('misty@gmail.com');
     expect(suggestion?.hidden).toBe(true);
     expect(document.activeElement).toBe(email);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    // The session read and the offer's games count; the suggestion itself
+    // sends nothing.
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
+      '/api/auth/me',
+      '/api/live-stats',
+    ]);
   });
 
   it('allows submitting a suggested domain unchanged', async () => {
@@ -599,7 +610,7 @@ describe('account page auth flow', () => {
     expect(document.querySelector('.account-nav-trigger')?.textContent).toBe('misty');
     expect(document.querySelector('.site-nav-link-signin')).toBeNull();
     expect(window.location.pathname).toBe('/');
-    expect(document.querySelector('h1')?.textContent).toBe('Sign in or create an account');
+    expect(document.querySelector('h1')?.textContent).toBe('Join Mistboard, free');
   });
 
   it('shows local setup guidance when the auth API is unavailable', async () => {
@@ -698,15 +709,20 @@ describe('account page auth flow', () => {
     await flushDom();
 
     expect(document.querySelector('.account-auth-tabs')).toBeNull();
-    expect(document.querySelector('h1')?.textContent).toBe('登入或建立帳號');
-    expect(document.querySelector('.account-copy')?.textContent).toBe(
-      '一組信箱驗證碼。不需要密碼。',
+    expect(document.querySelector('h1')?.textContent).toBe('免費加入 Mistboard');
+    expect(document.querySelector('.account-copy .account-auth-offer-wide')?.textContent).toBe(
+      '輸入信箱，我們會寄送驗證碼。不需要密碼。',
     );
     expect(document.querySelector<HTMLInputElement>('input[name="email"]')?.placeholder).toBe(
       '信箱地址',
     );
     expect(document.querySelector('.account-auth-field-label')?.textContent).toBe('信箱地址');
-    expect(document.querySelector('.account-auth-field-help')?.textContent).toContain('10 分鐘');
+    expect(
+      document.querySelector('.account-auth-field-help .account-auth-offer-wide')?.textContent,
+    ).toBe('已有帳號？同一組驗證碼就能登入。');
+    expect(document.querySelector('.account-auth-offer-title')?.textContent).toBe(
+      '每下一局，都更進一步。',
+    );
     expect(document.querySelectorAll('.account-auth-principles li')).toHaveLength(3);
     expect(document.querySelector<HTMLDetailsElement>('.account-auth-principles')?.open).toBe(true);
     expect(document.querySelector('.account-auth-principles')?.textContent).toContain(
@@ -1855,6 +1871,247 @@ describe('account page auth flow', () => {
     none.checked = true;
     none.dispatchEvent(new Event('change', { bubbles: true }));
     expect(preview?.dataset.avatarKind).toBe('letter');
+  });
+
+  it.each([
+    [999, null],
+    [1000, 1000],
+    [23_456, 23_000],
+    [23_999.5, 23_000],
+    [Number.NaN, null],
+    ['23456', null],
+    [undefined, null],
+  ])('#1449 rounds the offer games count %s down to the thousand', async (total, floor) => {
+    const { offerGamesFloor } = await import('./account.js');
+    expect(offerGamesFloor(total)).toBe(floor);
+  });
+
+  it.each(['login', 'register'])(
+    '#1449 /account?tab=%s shows the offer: form first, then the pitch',
+    async (tab) => {
+      window.history.replaceState(null, '', `/account?tab=${tab}`);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url === '/api/auth/me') return jsonResponse({ user: null });
+          throw new Error(`unexpected fetch: ${url}`);
+        }),
+      );
+      const { mountAccount } = await import('./account.js');
+      await mountAccount(document.querySelector<HTMLElement>('#app') as HTMLElement);
+      await flushDom();
+
+      const panel = document.querySelector<HTMLElement>('.account-auth-panel.account-auth-offer')!;
+      expect(panel).not.toBeNull();
+      expect(panel.dataset.entryPoint).toBe(tab);
+      // One DOM in reading order: the form comes before the pitch, so the email
+      // field is the first thing on a phone; CSS puts the pitch on the left at 900px.
+      const main = panel.querySelector('.account-auth-offer-main')!;
+      const pitch = panel.querySelector('.account-auth-offer-pitch')!;
+      expect([...panel.children]).toEqual([main, pitch]);
+      expect(main.querySelector('form.account-form')).not.toBeNull();
+      expect(document.querySelector('h1')?.textContent).toBe('Join Mistboard, free');
+      expect(document.querySelector('.account-eyebrow')).toBeNull();
+      const wide = (selector: string) =>
+        document.querySelector(`${selector} .account-auth-offer-wide`)?.textContent;
+      const narrow = (selector: string) =>
+        document.querySelector(`${selector} .account-auth-offer-narrow`)?.textContent;
+      expect(wide('.account-copy')).toBe(
+        "Enter your email and we'll send you a code. No password.",
+      );
+      expect(narrow('.account-copy')).toBe(
+        'Engine review of your games, every game saved, and your progress tracked.',
+      );
+      expect(wide('.account-auth-field-help')).toBe(
+        'Already have an account? The same code signs you in.',
+      );
+      expect(narrow('.account-auth-field-help')).toBe(
+        "We'll email you a code. No password. Have an account? The same code signs you in.",
+      );
+      expect(document.querySelector('.account-auth-field-help')?.textContent).not.toMatch(/8/);
+      expect(document.querySelector('.account-auth-new-account')).toBeNull();
+      expect(document.querySelector('#account-auth-email-help')).toBe(
+        document.querySelector('.account-auth-field-help'),
+      );
+
+      expect(pitch.getAttribute('aria-labelledby')).toBe('account-auth-offer-title');
+      expect(pitch.querySelector('#account-auth-offer-title')?.textContent).toBe(
+        'Get better with every game.',
+      );
+      expect(pitch.querySelector('.account-auth-offer-lede')?.textContent).toBe(
+        'A free account keeps your games and helps you learn from them.',
+      );
+      expect(
+        [...pitch.querySelectorAll('.account-auth-offer-row')].map((row) => [
+          row.querySelector('strong')?.textContent,
+          row.querySelector('.account-auth-offer-row-copy')?.textContent,
+        ]),
+      ).toEqual([
+        [
+          'See where every game turned',
+          'Ask the engine to review any game you finish. It marks the mistakes and shows the better move.',
+        ],
+        [
+          'Keep every game',
+          'Your games are saved to your profile, ready to replay, study or share.',
+        ],
+        [
+          'Track your progress',
+          'A puzzle rating, bot ladder wins that stay won, and a rating when you play people.',
+        ],
+      ]);
+      expect(pitch.querySelector('.account-auth-offer-also')?.textContent).toBe(
+        "Also with an account: your own studies, chat and the forum, challenges to friends, and an email when it's your move in a slow game.",
+      );
+      const markers = [...pitch.querySelectorAll('.account-auth-offer-marker')];
+      expect(markers.length).toBeGreaterThanOrEqual(3);
+      expect(markers.length).toBeLessThanOrEqual(6);
+      // The first four show at 900px and up; the rest only in the phone's block.
+      markers.forEach((marker, index) => {
+        expect(marker.classList.contains('account-auth-offer-marker-narrow')).toBe(index >= 4);
+      });
+      // No count from a failed read.
+      expect(pitch.querySelector<HTMLElement>('.account-auth-offer-count')?.hidden).toBe(true);
+    },
+  );
+
+  it('#1449 shows the live games count, rounded down, from /api/live-stats', async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/me') return jsonResponse({ user: null });
+      if (url === '/api/live-stats') return jsonResponse({ totalCompletedGames: 23_456 });
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const { mountAccount } = await import('./account.js');
+    await mountAccount(document.querySelector<HTMLElement>('#app') as HTMLElement);
+    await flushDom();
+    const count = document.querySelector<HTMLElement>('.account-auth-offer-count')!;
+    expect(count.hidden).toBe(false);
+    expect(count.textContent).toBe('23,000+ games played on Mistboard');
+    expect(count.querySelector('strong')?.textContent).toBe('23,000+ games');
+    expect(fetch.mock.calls.filter(([url]) => String(url) === '/api/live-stats')).toHaveLength(1);
+  });
+
+  it('#1449 localizes the games count in zh-Hans', async () => {
+    window.history.replaceState(null, '', '/zh-hans/account');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: null });
+        if (url === '/api/live-stats') return jsonResponse({ totalCompletedGames: 23_456 });
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+    const { mountAccount } = await import('./account.js');
+    await mountAccount(document.querySelector<HTMLElement>('#app') as HTMLElement);
+    await flushDom();
+    expect(document.querySelector('h1')?.textContent).toBe('免费加入 Mistboard');
+    expect(document.querySelector('.account-auth-offer-count')?.textContent).toBe(
+      'Mistboard 上已下完 23,000+ 局',
+    );
+  });
+
+  it('#1449 hides the games count under a thousand', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: null });
+        if (url === '/api/live-stats') return jsonResponse({ totalCompletedGames: 940 });
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+    const { mountAccount } = await import('./account.js');
+    await mountAccount(document.querySelector<HTMLElement>('#app') as HTMLElement);
+    await flushDom();
+    const count = document.querySelector<HTMLElement>('.account-auth-offer-count')!;
+    expect(count.hidden).toBe(true);
+    expect(count.textContent).toBe('');
+  });
+
+  it.each([
+    ['login', undefined, { device_class: 'desktop', layout: 'wide' }],
+    ['register', undefined, { device_class: 'desktop', layout: 'wide' }],
+    ['login', 'phone', { device_class: 'phone', layout: 'narrow' }],
+  ] as const)(
+    '#1449 tracks the first email focus once per page view (%s, %s)',
+    async (tab, device, expected) => {
+      window.history.replaceState(null, '', `/account?tab=${tab}`);
+      if (device === 'phone') {
+        vi.stubGlobal(
+          'matchMedia',
+          vi.fn((query: string) => ({
+            matches: query === '(pointer: coarse)',
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          })),
+        );
+        vi.stubGlobal('screen', { width: 390, height: 844 });
+      }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({ user: null })),
+      );
+      const analytics = await import('./analytics.js');
+      const track = vi.spyOn(analytics, 'track');
+      const { mountAccount } = await import('./account.js');
+      await mountAccount(document.querySelector<HTMLElement>('#app') as HTMLElement);
+      await flushDom();
+      const focusEvents = () =>
+        track.mock.calls.filter(([event]) => event === 'auth_email_focused');
+      expect(focusEvents()).toEqual([]);
+      const email = document.querySelector<HTMLInputElement>('input[name="email"]')!;
+      email.dispatchEvent(new FocusEvent('focus'));
+      email.dispatchEvent(new FocusEvent('blur'));
+      email.dispatchEvent(new FocusEvent('focus'));
+      email.focus();
+      expect(focusEvents()).toEqual([
+        ['auth_email_focused', { tab, ...expected, source: 'account' }],
+      ]);
+    },
+  );
+
+  it('#1449 keeps the plain sign-in on signed-out settings: no offer, no count read', async () => {
+    window.history.replaceState(null, '', '/account/settings/privacy');
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/me') return jsonResponse({ user: null });
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const analytics = await import('./analytics.js');
+    const track = vi.spyOn(analytics, 'track');
+    const { mountAccountSettings } = await import('./account.js');
+    await mountAccountSettings(document.querySelector<HTMLElement>('#app') as HTMLElement);
+    await flushDom();
+    expect(document.querySelector('.account-auth-offer')).toBeNull();
+    expect(document.querySelector('.account-auth-offer-pitch')).toBeNull();
+    expect(document.querySelector('.account-auth-field-help')?.textContent).toContain('8');
+    expect(document.querySelector('.account-auth-new-account')).not.toBeNull();
+    document.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
+    expect(track.mock.calls.some(([event]) => event === 'auth_email_focused')).toBe(false);
+    expect(fetch.mock.calls.map(([url]) => String(url))).not.toContain('/api/live-stats');
+  });
+
+  it('#1449 switches the offer to two panels at the same 900px the event reports', async () => {
+    const { AUTH_OFFER_WIDE_MIN_PX } = await import('./account.js');
+    expect(AUTH_OFFER_WIDE_MIN_PX).toBe(900);
+    const css = readFileSync(join(__dirname, 'account-profile.css'), 'utf8');
+    const wideAt = css.indexOf(`@media (min-width: ${AUTH_OFFER_WIDE_MIN_PX}px)`);
+    expect(wideAt).toBeGreaterThan(-1);
+    const wide = css.slice(wideAt);
+    expect(wide).toMatch(
+      /\.account-auth-panel\.account-auth-offer\s*\{[^}]*grid-template-areas:\s*["']pitch main["']/,
+    );
+    expect(wide).toMatch(/\.account-auth-offer-narrow\s*\{[^}]*display:\s*none/);
+    // Below 900px the pitch follows the form and the wide copy stays hidden.
+    const narrow = css.slice(0, wideAt);
+    expect(narrow).toMatch(/\.account-auth-offer-wide\s*\{[^}]*display:\s*none/);
+    expect(narrow).not.toMatch(/grid-template-areas:\s*["']pitch main["']/);
   });
 });
 
