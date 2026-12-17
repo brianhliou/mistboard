@@ -95,6 +95,8 @@ describe('banqi decision overlay wiring', () => {
 
     // 2) The flagged flip (ply 1) shows the decision glyph (? mistake) in the move list.
     expect(root.textContent).toContain('?');
+    // A row cached before ranked candidates has a rank but no table: no gap line.
+    expect(root.querySelector('.review-move-list__choice')).toBeNull();
 
     // 3) Luck now shows INLINE on the flip move: a per-move dice badge, not the advice line.
     const luckBadges = [...root.querySelectorAll('.review-move-list__luck')].filter((el) =>
@@ -151,6 +153,10 @@ describe('ranked flip alternatives', () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(root.textContent).toContain('b3 flip was best.');
+    // The flip says how close it came to best, on a quiet line inside its move cell.
+    const gapLines = [...root.querySelectorAll('.review-move-list__choice')];
+    expect(gapLines.map((el) => el.textContent)).toEqual(['2nd choice, 20.0 below best']);
+    expect(gapLines[0]!.closest('.review-move-list__move')).not.toBeNull();
     const toggle = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
       (button) => button.textContent?.includes('Show alternatives'),
     )!;

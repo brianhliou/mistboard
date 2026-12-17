@@ -77,6 +77,7 @@ import {
   setAlternativesEnabled,
   trimAlternatives,
 } from './alternatives-pref.js';
+import { choiceGapText } from './choice-gap.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
 import {
@@ -363,6 +364,9 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    * decision layer name the better move.
    */
   quoteEvalBestMove?: boolean;
+  /** Show, under each chance ply in the move list, how close the played choice came to the
+   *  decision layer's best (review/choice-gap.ts). Off unless the variant opts in. */
+  moveListChoiceGap?: boolean;
   /** Omit centipawn loss for variants whose scores do not represent material. */
   hideAcpl?: boolean;
   /** False for a variant whose scores have no calibrated win-chance curve: the
@@ -3517,6 +3521,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         // A record's move that walked into a rule verdict the event never applied: left
         // ungraded (computeGameAnalysis), with the reason where the grade would have been.
         const ruleNote = entry?.rule && rulePlies.has(ply) && !mark.comment;
+        const choiceGap = presentation.moveListChoiceGap
+          ? choiceGapText(decisionOverlay?.byPly.get(ply))
+          : null;
         byPathKey.set(nodeKey, {
           suffix: mark.suffix,
           suffixClass: mark.suffixClass,
@@ -3535,6 +3542,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           ...(showAlternatives && mark.candidates?.length
             ? { candidates: trimAlternatives(mark.candidates) }
             : {}),
+          ...(choiceGap ? { choiceGap } : {}),
         });
         if (hidden) {
           const parent = nodes[ply - 1];
