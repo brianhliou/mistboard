@@ -32,6 +32,7 @@ test('pins follow the net used by each neural engine, while classical tiers stay
     'katago-jungle',
     'go-bot-level-3',
     'go-bot-level-5',
+    'go-bot-level-7',
     'go-bot-level-8',
   ]);
   assert.equal(
@@ -52,15 +53,20 @@ test('pins follow the net used by each neural engine, while classical tiers stay
     current.nets['katago-jungle'],
     '8cb07eff56893f1d93115cbbc7925a0f97c80343af5bd6022812f07eee6b2b20',
   );
-  // Go: the human model from level 1 to 5, then b10c128.
+  // Go: the human model from level 1 to 5, b10c128 at 6 and 7, and the 9x9
+  // finetune at 8 since 2026-12-17 (its own pin, so old level-8 snapshots read stale).
   assert.equal(current.nets['go-bot-level-3'], current.nets['go-bot-level-5']);
   assert.equal(
     current.nets['go-bot-level-5'],
     '637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5',
   );
   assert.equal(
-    current.nets['go-bot-level-8'],
+    current.nets['go-bot-level-7'],
     '3d8a24697ba25fe4da39af4c2b6bd405907b0ad8295322f5a550fa2d8fe4a2f4',
+  );
+  assert.equal(
+    current.nets['go-bot-level-8'],
+    'a1298ce1adc1dad7bd868ca962b2384cc8388ed373a00e6bae1114fa6f9e2d61',
   );
 });
 

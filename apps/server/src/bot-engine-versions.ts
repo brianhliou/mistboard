@@ -47,7 +47,12 @@ function goKatagoVersion(engineId: string): string | null {
   const level = goBotLevelForEngineId(engineId);
   const net = level === null ? undefined : GO_KATAGO_LEVELS[level]?.net;
   if (!net) return null;
-  const name = { small: 'b6c96', large: 'b10c128', human: 'b18c384nbt-humanv0' }[net];
+  const name = {
+    small: 'b6c96',
+    large: 'b10c128',
+    kata9x9: 'kata9x9-b18c384nbt',
+    human: 'b18c384nbt-humanv0',
+  }[net];
   return `${KATAGO_GO_VERSION} · ${name}`;
 }
 

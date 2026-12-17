@@ -16,6 +16,7 @@ import type { GoSearchOptions } from './go-bot-search-worker.js';
 import { readGoDeadStones } from './go-dead-stones.js';
 import {
   GO_KATAGO_IMAGE_ENV,
+  GO_KATAGO_TOP_THREADS_OVERRIDE,
   type GoBotSearch,
   GoKatagoProvider,
   GoKatagoSession,
@@ -82,14 +83,16 @@ function fakeKatago(
           if (alive) handlers.onData(reply);
         }, startMs);
       }
-      if (command.startsWith('genmove')) {
+      if (command.startsWith('kata-genmove_analyze')) {
         genmoves += 1;
         const behaviour = options.genmove?.(genmoves) ?? 'E5';
         if (behaviour === 'hang') return;
         if (behaviour === 'crash') return die('exited 1');
-        // Split the reply across two chunks, as a pipe may.
-        emit(`= ${behaviour.slice(0, 1)}`);
-        return emit(`${behaviour.slice(1)}\n\n`);
+        // KataGo's analyze reply: an info line, then the move. Split across
+        // two chunks, as a pipe may.
+        const info = `info move ${behaviour} visits 30 winrate 0.5 pv ${behaviour} rootInfo visits ${30 + genmoves} utility 0.1 winrate 0.625 currentPlayer B`;
+        emit(`=\n${info.slice(0, 20)}`);
+        return emit(`${info.slice(20)}\nplay ${behaviour}\n\n`);
       }
       if (options.refuse?.(command)) return emit('? illegal move\n\n');
       emit('= \n\n');
@@ -174,9 +177,12 @@ const bothNets = (spawner: GtpSpawner) =>
 test('the session asserts the kernel rules once, then keeps the process warm', async () => {
   const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'E5' : 'c3') });
   const session = new GoKatagoSession('small', fake.spawner);
-  assert.deepEqual(await session.genmove(empty(), spec(6), 1_000), { type: 'place', point: 40 });
+  assert.deepEqual((await session.genmove(empty(), spec(6), 1_000)).move, {
+    type: 'place',
+    point: 40,
+  });
   // Lower case is still a vertex: C3 is point 20.
-  assert.deepEqual(await session.genmove(play(empty(), 'E5', 'D4'), spec(5), 1_000), {
+  assert.deepEqual((await session.genmove(play(empty(), 'E5', 'D4'), spec(5), 1_000)).move, {
     type: 'place',
     point: 20,
   });
@@ -229,14 +235,14 @@ test('every move replays the canonical position from an empty board, passes and 
     'play B pass',
     'play W D4',
   ]);
-  assert.ok(fake.commands.includes('genmove b'));
+  assert.ok(fake.commands.includes('kata-genmove_analyze b rootInfo true maxmoves 1'));
 
   // A second game on the same warm process starts again from clear_board:
   // nothing left from the first game is trusted.
   fake.commands.length = 0;
   await session.genmove(play(empty(), 'G7'), spec(7), 1_000);
   assert.deepEqual(fake.commands.slice(0, 3), ['clear_board', 'komi 7.5', 'play B G7']);
-  assert.ok(fake.commands.includes('genmove w'));
+  assert.ok(fake.commands.includes('kata-genmove_analyze w rootInfo true maxmoves 1'));
   session.close();
 });
 
@@ -335,6 +341,33 @@ test('the human process loads the human model beside the small net', () => {
     () => goKatagoProcessArgs({ ...config, nets: { small: '/k/b6.gz' } }, 'human'),
     /human net is not configured/,
   );
+  // Level 8's 9x9 net searches on four threads; overrides join, not replace.
+  const top = { ...config, nets: { ...config.nets, kata9x9: '/k/kata9x9.bin.gz' } };
+  assert.deepEqual(goKatagoProcessArgs({ ...top, overrides: 'searchRandSeed=x' }, 'kata9x9'), [
+    'gtp',
+    '-model',
+    '/k/kata9x9.bin.gz',
+    '-config',
+    '/k/go.cfg',
+    '-override-config',
+    `${GO_KATAGO_TOP_THREADS_OVERRIDE},searchRandSeed=x`,
+  ]);
+  assert.ok(!goKatagoProcessArgs(top, 'large').join(' ').includes('numSearchThreads'));
+});
+
+test('a move reports the visits KataGo searched and its win rate for the side to move', async () => {
+  const fake = fakeKatago({ genmove: () => 'D4' });
+  const session = new GoKatagoSession('kata9x9', fake.spawner);
+  assert.deepEqual(await session.genmove(empty(), spec(8), 1_000), {
+    move: { type: 'place', point: 30 },
+    search: { visits: 31, winRate: 0.625 },
+  });
+  session.close();
+  const provider = new GoKatagoProvider(new Set(['kata9x9']), fake.spawner);
+  const decision = await provider.decide(empty(), spec(8), { level: 8, seed: 1, timeMs: 1_000 });
+  assert.equal(decision.info.playouts, 32);
+  assert.equal(decision.info.winRate, 0.625);
+  provider.close();
 });
 
 test('a process slower to start than one move keeps starting and serves the next move', async () => {
@@ -342,7 +375,10 @@ test('a process slower to start than one move keeps starting and serves the next
   const session = new GoKatagoSession('human', fake.spawner);
   await assert.rejects(session.genmove(empty(), spec(4), 100), /still starting/);
   assert.equal(fake.kills, 0, 'the start is not killed with the move');
-  assert.deepEqual(await session.genmove(empty(), spec(4), 1_000), { type: 'place', point: 40 });
+  assert.deepEqual((await session.genmove(empty(), spec(4), 1_000)).move, {
+    type: 'place',
+    point: 40,
+  });
   assert.equal(fake.spawns, 1);
   session.close();
 });
@@ -466,7 +502,10 @@ test('a human level that fills its own eye is asked again of the main net', asyn
   const eye = play(empty(), 'D5', 'J9', 'F5', 'J8', 'E4', 'J7', 'E6', 'J6');
   const ask = async (level: 5 | 8, replies: string[]) => {
     const fake = fakeKatago({ genmove: (call) => replies[call - 1]! });
-    const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
+    const provider = new GoKatagoProvider(
+      new Set(['small', 'large', 'human', 'kata9x9']),
+      fake.spawner,
+    );
     const decision = await searchGoBotMove(eye, { level, seed: 0, timeMs: 1_000 }, { provider });
     provider.close();
     const props = fake.commands.filter((line) => line.includes('humanSLChosenMoveProp'));
@@ -496,7 +535,10 @@ test('an illegal or unparsable reply fails the move without killing the warm pro
     /illegal in the kernel: occupied/,
   );
   await assert.rejects(session.genmove(occupied, spec(5), 1_000), /unparsed vertex "Z9"/);
-  assert.deepEqual(await session.genmove(occupied, spec(5), 1_000), { type: 'place', point: 30 });
+  assert.deepEqual((await session.genmove(occupied, spec(5), 1_000)).move, {
+    type: 'place',
+    point: 30,
+  });
   assert.equal(fake.spawns, 1);
 
   const ts = fakeSearch();
@@ -526,7 +568,7 @@ test('a resign reply is a failed move, never a TypeScript one', async () => {
   await assert.rejects(
     searchGoBotMove(
       afterPass(),
-      { level: 8, seed: 0, timeMs: 500 },
+      { level: 7, seed: 0, timeMs: 500 },
       { provider, search: ts.search },
     ),
     failedClosed(/KataGo resigned/),
@@ -570,7 +612,7 @@ test('no retry when too little of the limit is left', async () => {
     searchGoBotMove(afterPass(), { level: 7, seed: 0, timeMs: 200 }, { provider }),
     failedClosed(/timed out/),
   );
-  assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 1);
+  assert.equal(fake.commands.filter((command) => command.startsWith('kata-genmove')).length, 1);
   provider.close();
 });
 
@@ -581,7 +623,10 @@ test('a genmove past its deadline is killed and the next move respawns', async (
   await assert.rejects(session.genmove(empty(), spec(7), 150), /timed out/);
   assert.ok(Date.now() - started < 1_000);
   assert.equal(fake.kills, 1);
-  assert.deepEqual(await session.genmove(empty(), spec(7), 1_000), { type: 'place', point: 30 });
+  assert.deepEqual((await session.genmove(empty(), spec(7), 1_000)).move, {
+    type: 'place',
+    point: 30,
+  });
   assert.equal(fake.spawns, 2);
   session.close();
 });
@@ -593,7 +638,7 @@ test('a request whose deadline passes while queued is dropped, not sent', async 
   const second = session.genmove(empty(), spec(6), 50);
   await assert.rejects(first, /timed out/);
   await assert.rejects(second, /deadline passed in queue/);
-  assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 1);
+  assert.equal(fake.commands.filter((command) => command.startsWith('kata-genmove')).length, 1);
   session.close();
 });
 
@@ -601,7 +646,10 @@ test('a crashed process fails the move and restarts on the next one', async () =
   const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'crash' : 'D4') });
   const session = new GoKatagoSession('small', fake.spawner);
   await assert.rejects(session.genmove(empty(), spec(6), 1_000), /exited 1/);
-  assert.deepEqual(await session.genmove(empty(), spec(6), 1_000), { type: 'place', point: 30 });
+  assert.deepEqual((await session.genmove(empty(), spec(6), 1_000)).move, {
+    type: 'place',
+    point: 30,
+  });
   assert.equal(fake.spawns, 2);
   // The restarted process asserts the rules again.
   assert.equal(fake.commands.filter((command) => command === 'kata-get-rules').length, 2);
@@ -649,7 +697,9 @@ test('a KataGo move is reported as a search with no resign', async () => {
   assert.deepEqual(decision.move, { type: 'pass' });
   assert.equal(decision.resign, false);
   assert.equal(decision.info.reason, 'search');
-  assert.equal(decision.info.playouts, goKatagoLevelSpec(7)?.params.maxVisits);
+  // The visits KataGo reported searching, not the level's configured cap.
+  assert.equal(decision.info.playouts, 31);
+  assert.equal(decision.info.winRate, 0.625);
   provider.close();
 });
 
@@ -660,7 +710,7 @@ test('a served level always asks the engine', async () => {
     const decision = await searchGoBotMove(empty(), { level: 6, seed, timeMs: 500 }, { provider });
     assert.equal(decision.info.reason, 'search');
   }
-  assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 40);
+  assert.equal(fake.commands.filter((command) => command.startsWith('kata-genmove')).length, 40);
   provider.close();
 });
 
@@ -680,7 +730,7 @@ test("a trial spec's random move is drawn without asking the engine", async () =
   }
   assert.ok(random > 0 && random < 40, `random moves ${random} of 40`);
   assert.equal(
-    fake.commands.filter((command) => command.startsWith('genmove')).length,
+    fake.commands.filter((command) => command.startsWith('kata-genmove')).length,
     40 - random,
   );
   provider.close();
@@ -760,6 +810,7 @@ test('with nothing set, the production image serves its own files, all or none',
     small: '/app/bin/katago-go-small.txt.gz',
     large: '/app/bin/katago-go-large.txt.gz',
     human: '/app/bin/katago-go-human.bin.gz',
+    kata9x9: '/app/bin/katago-go-analysis.bin.gz',
   });
   assert.equal(config?.analysisNet, '/app/bin/katago-go-analysis.bin.gz');
   assert.equal(
@@ -799,7 +850,7 @@ test('the human net needs the small net and must exist when set', () => {
   assert.deepEqual(largeOnly?.nets, { large: '/k/b10.gz' });
 });
 
-test('the review net is optional, must exist when set, and never serves the bot', () => {
+test('the review net is optional, must exist when set, and is level 8 net', () => {
   const env = {
     MISTBOARD_KATAGO_PATH: '/k/katago',
     MISTBOARD_KATAGO_NET_LARGE: '/k/b10.gz',
@@ -807,7 +858,7 @@ test('the review net is optional, must exist when set, and never serves the bot'
   };
   const all = resolveGoKatagoConfig(env, () => true);
   assert.equal(all?.analysisNet, '/k/kata9x9.bin.gz');
-  assert.deepEqual(all?.nets, { large: '/k/b10.gz' });
+  assert.deepEqual(all?.nets, { large: '/k/b10.gz', kata9x9: '/k/kata9x9.bin.gz' });
   assert.equal(
     resolveGoKatagoConfig(env, (path) => path !== '/k/kata9x9.bin.gz'),
     null,

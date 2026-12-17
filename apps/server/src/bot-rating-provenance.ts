@@ -79,7 +79,9 @@ export function loadBotRatingPins(engineIds: Iterable<string>): BotRatingPins {
     if (goLevel !== null) {
       // Levels 1-3 are our own search, no weights.
       const net = GO_KATAGO_LEVELS[goLevel]?.net;
-      nets[id] = net ? sha('scripts/fetch-katago-go-nets.sh', `${net}_sha`) : null;
+      // The 9x9 net is installed as the review's (analysis_sha); level 8 plays it.
+      const field = net === 'kata9x9' ? 'analysis' : net;
+      nets[id] = net ? sha('scripts/fetch-katago-go-nets.sh', `${field}_sha`) : null;
       continue;
     }
     // Community engines have no local pin. Missing current provenance is stale,

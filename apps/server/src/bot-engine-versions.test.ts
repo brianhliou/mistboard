@@ -91,12 +91,14 @@ test('every Go level asks KataGo and shows its release and net', () => {
   assert.ok(tag, 'katago-go.ref names its tag');
   for (const level of [1, 2, 3, 4, 5])
     assert.equal(botEngineVersion(`go-bot-level-${level}`), `${tag} · b18c384nbt-humanv0`);
-  for (const level of [6, 7, 8])
+  for (const level of [6, 7])
     assert.equal(botEngineVersion(`go-bot-level-${level}`), `${tag} · b10c128`);
+  assert.equal(botEngineVersion('go-bot-level-8'), `${tag} · kata9x9-b18c384nbt`);
   // The names are the nets the image fetches.
   const nets = read('scripts/fetch-katago-go-nets.sh');
   assert.match(nets, /^human_url=.*\/b18c384nbt-humanv0\.bin\.gz$/m);
   assert.match(nets, /^large_url=.*\/kata1-b10c128-/m);
+  assert.match(nets, /^analysis_url=.*\/kata9x9-b18c384nbt-/m);
   assert.equal(botEngineVersion('go-bot-level-9'), null);
 });
 
