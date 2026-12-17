@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadArticleI18n } from './article-i18n-runtime.js';
-import { abJchessArticle } from './articles/content/ab-jchess.js';
-import { katagoJungleArticle } from './articles/content/katago-jungle.js';
-import { pikafishArticle } from './articles/content/pikafish.js';
 import {
   CARD_TEXT_MAX_WIDTH,
   estimateLineWidth,
   type TextCardSpec,
+  textCard,
   textCardLines,
 } from './articles/text-card.js';
 import { renderArticleThumbnail } from './articles.js';
@@ -53,33 +51,47 @@ describe('text cards are in the page language', () => {
     expect(offenders).toEqual([]);
   });
 
+  // No post carries a text card since the picture cards (2026-12-17); the
+  // builder stays for the next post, so its language rules are pinned on cards
+  // built here. 'Pikafish' is in the article dictionary in both scripts.
+  const named: TextCardSpec = {
+    palette: 'xiangqi',
+    eyebrow: 'Pikafish',
+    lead: { text: 'KATAGO', name: true },
+    tagline: 'Pikafish',
+    ariaLabel: 'test',
+  };
+  const translatable: TextCardSpec = { ...named, lead: 'Pikafish' };
+
   it('a zh card keeps Latin only for a name marked as one', () => {
-    for (const article of [pikafishArticle, abJchessArticle, katagoJungleArticle]) {
-      for (const locale of ['zh-Hans', 'zh-Hant'] as Locale[]) {
-        const stray = cardWords(cardSvg(article, locale) ?? '').filter(
-          (w) => LATIN.test(w.text) && !w.keep,
-        );
-        expect(stray, `${article.slug} ${locale}`).toEqual([]);
-      }
+    for (const locale of ['zh-Hans', 'zh-Hant'] as Locale[]) {
+      const words = cardWords(textCard(named, locale));
+      expect(
+        words.filter((w) => LATIN.test(w.text) && !w.keep),
+        locale,
+      ).toEqual([]);
+      expect(
+        words.some((w) => w.text === 'KATAGO' && w.keep),
+        locale,
+      ).toBe(true);
     }
   });
 
   it('names stay as written; translatable leads follow the script', () => {
-    const lead = (article: Article, locale: Locale) => cardWords(cardSvg(article, locale) ?? '')[1];
-    expect(lead(katagoJungleArticle, 'zh-Hans')).toEqual({ text: 'KATAGO', keep: true });
-    expect(lead(abJchessArticle, 'zh-Hant')).toEqual({ text: 'AB-JCHESS', keep: true });
-    expect(lead(pikafishArticle, 'en').text).toBe('PIKAFISH');
-    expect(lead(pikafishArticle, 'zh-Hans').text).toBe('皮卡鱼');
-    expect(lead(pikafishArticle, 'zh-Hant').text).toBe('皮卡魚');
+    const lead = (spec: TextCardSpec, locale: Locale) => cardWords(textCard(spec, locale))[1];
+    expect(lead(named, 'zh-Hans')).toEqual({ text: 'KATAGO', keep: true });
+    expect(lead(translatable, 'en').text).toBe('Pikafish');
+    expect(lead(translatable, 'zh-Hans').text).toBe('皮卡鱼');
+    expect(lead(translatable, 'zh-Hant').text).toBe('皮卡魚');
   });
 
   it('renders the card the locale asks for, not the ambient one', () => {
     const hant = renderArticleThumbnail(
-      pikafishArticle.thumbnail as { kind: 'svg'; svg: (locale: Locale) => string },
+      { kind: 'svg', svg: (locale: Locale) => textCard(translatable, locale) },
       'zh-Hant',
     );
     expect(hant.textContent).toContain('皮卡魚');
-    expect(hant.textContent).not.toContain('PLAY IT IN YOUR BROWSER');
+    expect(hant.textContent).not.toContain('Pikafish');
   });
 });
 
