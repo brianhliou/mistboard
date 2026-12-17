@@ -15,6 +15,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- A friend who opens your invite link sees who invited them and the game before joining, and friend games no longer abort when the first move is slow ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- The top Jungle bot no longer lets a game it is winning end in a draw by repetition or by the no-capture rule ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - On phones, half of players see the next bot as the first button after beating a bot, as a test ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Fog Chess and Fog Xiangqi bot games are offered at 5+5 and 10+5 ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Xiangqi now follows the WXF chase rule: a player who chases the same piece on every move of a threefold repetition loses, and a prompt asks before a move that would lose by perpetual check or chase ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -76,6 +78,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- The Three Kingdoms Banqi analysis board runs an engine in your browser ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- Replay mode plays a reviewed game back on its own, and the menu offers Analyse from here, Board editor and Practice ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - Importing a game on the analysis board no longer reloads the page, keeps the engine on, and continues from the board when the moves do not fit the start ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - The analysis board remembers whether the engine was on, and the board editor keeps the move number ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Embedded Go and Chinese checkers games show the move marks from their stored analysis ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -124,6 +128,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- Homepage article titles keep one size and wrap to two lines, the two-column layout holds down to 720px wide, and narrower windows get the phone layout ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- The Friends and notification counts in the top bar share one green, readable in dark mode too ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- In dark mode, buttons with white text sit on a darker green so they are easier to read ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- Eight blog posts show a picture card in place of their text card ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- Open seeks on the Correspondence page labels players' seeks From players, above Always open ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - Pick a flair to show as your avatar, including the twelve zodiac animals, across Friends, messages, challenges and the leaderboard ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Rivalry links share with a card showing both handles and the score ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - On phones, the home page shows today's puzzle, active forum topics, a Play again button and one Articles row ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -165,6 +174,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- A study embed of a chapter that starts with Black to move shows each player's name on their own side of the board ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- The Play a person count on the homepage now matches the open games listed under it, and games in the other mode show in their own group so you can still join them ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- Move times on correspondence games show days and hours ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- Past games show a renamed player's current username ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
+- The homepage Correspondence tab shows the founder's standing seeks in the open seeks row again ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - Next puzzle keeps the solved board on screen and shows the next one without a wait, instead of flashing an empty board that looked like a page reload ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - On desktop the homepage TV sizes a tall board like Chinese Checkers to the play panel's height, so the panel no longer stretches ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Links from one article to another, and Back inside a game room, no longer reload the whole page ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
