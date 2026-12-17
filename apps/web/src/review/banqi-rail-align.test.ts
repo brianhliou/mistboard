@@ -6,37 +6,25 @@ import {
   banqiAlignedTableHeight,
 } from './banqi-rail-align.js';
 
-// #1446: on desktop the Banqi move table plus its playback row ends on the left
-// column's bottom line, never shorter than the board.
+// #1446: on desktop the Banqi move table ends on the left column's bottom line
+// (the playback row hangs below it), never shorter than the board.
 
 describe('banqiAlignedTableHeight', () => {
-  it('ends the table and playback row on a 620px left column', () => {
-    // Left column from 0 to 620; the table starts at 0 and the playback row
-    // (12px gap plus a 34px row) sits under it.
-    const height = banqiAlignedTableHeight({
-      leftBottom: 620,
-      tableTop: 0,
-      tail: 46,
-      boardHeight: 300,
-    });
-    expect(height).toBe(574);
-    expect(0 + height + 46).toBe(620);
+  it('ends the table itself on a 620px left column', () => {
+    // Left column from 0 to 620; the table starts at 0, so it is 620 tall and
+    // the playback row sits below the line.
+    const height = banqiAlignedTableHeight({ leftBottom: 620, tableTop: 0, boardHeight: 300 });
+    expect(height).toBe(620);
   });
 
   it('never goes below the board height', () => {
-    expect(
-      banqiAlignedTableHeight({ leftBottom: 620, tableTop: 0, tail: 46, boardHeight: 600 }),
-    ).toBe(600);
+    expect(banqiAlignedTableHeight({ leftBottom: 620, tableTop: 0, boardHeight: 700 })).toBe(700);
     // A left column shorter than the board still gives the board height.
-    expect(
-      banqiAlignedTableHeight({ leftBottom: 200, tableTop: 0, tail: 46, boardHeight: 300 }),
-    ).toBe(300);
+    expect(banqiAlignedTableHeight({ leftBottom: 200, tableTop: 0, boardHeight: 300 })).toBe(300);
   });
 
   it('measures from where the table starts', () => {
-    expect(
-      banqiAlignedTableHeight({ leftBottom: 711, tableTop: 91, tail: 46, boardHeight: 300 }),
-    ).toBe(574);
+    expect(banqiAlignedTableHeight({ leftBottom: 711, tableTop: 91, boardHeight: 300 })).toBe(620);
   });
 });
 
@@ -135,16 +123,16 @@ describe('attachBanqiRailAlign', () => {
   it('sets the table height from the left column content, not its stretched box', () => {
     const { root, cluster, left } = mountShell(620);
     const detach = attachBanqiRailAlign(root);
-    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('574px');
+    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('620px');
     // The measurement restores the column's own alignment.
     expect(left?.style.alignSelf).toBe('');
     detach();
   });
 
   it('floors the table at the board height', () => {
-    const { root, cluster } = mountShell(620, 600);
+    const { root, cluster } = mountShell(620, 700);
     const detach = attachBanqiRailAlign(root);
-    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('600px');
+    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('700px');
     detach();
   });
 
