@@ -1516,3 +1516,10 @@ html.study-sheet-open body {
   color: var(--site-muted);
   font-size: 14px;
 }
+
+/* A study reads as authored commentary, so the per-player accuracy cards
+ * (inaccuracies, mistakes, blunders, accuracy) stay off every study page; the
+ * graded moves keep their marks in the list and the chart. Decided 2026-12-17. */
+.review-shell.review-shell--study .review-analysis-summary-slot {
+  display: none;
+}

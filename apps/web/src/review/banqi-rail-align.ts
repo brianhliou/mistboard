@@ -1,15 +1,20 @@
 /**
- * Banqi review, study and finished-game pages on desktop: the right column's
- * move table ends on the left column's bottom line (the
- * study's chapters and chat, or the game card and spectator room), and never
- * gets shorter than the board (#1446). CSS cannot read another column's height,
- * so this measures the left column and hands banqi-review.css the table height
- * as `--banqi-rail-align` on the cluster. With no left column beside the board
- * (stacked layouts, a page without one) the variable is removed and the CSS
- * falls back to growing with the moves down to the viewport.
+ * Banqi review, study and finished-game pages on desktop: the three columns end
+ * on one bottom line (#1446). The line is the underboard panel's bottom edge
+ * (the About / Computer analysis / Share tabs under the board), or the left
+ * column's own bottom when that is lower (a long chapter list). The right
+ * column's move table ends on it (its playback row hangs below), and the left
+ * column's chat grows down to it, unless the reader has dragged the chat to a
+ * height of their own. The table is never shorter than the board. CSS cannot
+ * read another column's height, so this measures and hands banqi-review.css
+ * `--banqi-rail-align` (table height) and `--banqi-chat-fill` (chat height) on
+ * the cluster. With no left column beside the board (stacked layouts, a page
+ * without one) both are removed and the CSS falls back to growing the table
+ * with the moves down to the viewport.
  */
 
 export const BANQI_RAIL_ALIGN_VAR = '--banqi-rail-align';
+export const BANQI_CHAT_FILL_VAR = '--banqi-chat-fill';
 
 export interface BanqiRailAlignInput {
   /** Bottom of the left column's content, in px from the same origin as tableTop. */
@@ -20,8 +25,14 @@ export interface BanqiRailAlignInput {
   boardHeight: number;
 }
 
-/** The move table height that puts the table's bottom on the left column's
- *  bottom (the playback row hangs below the line), floored at the board height. */
+/** The shared bottom line: the underboard panel's bottom, unless the left
+ *  column at its own height already ends lower. */
+export function banqiBottomLine(leftBottom: number, underboardBottom: number): number {
+  return Number.isFinite(underboardBottom) ? Math.max(leftBottom, underboardBottom) : leftBottom;
+}
+
+/** The move table height that puts the table's bottom on the line (the
+ *  playback row hangs below it), floored at the board height. */
 export function banqiAlignedTableHeight(input: BanqiRailAlignInput): number {
   const aligned = input.leftBottom - input.tableTop;
   return Math.round(Math.max(input.boardHeight, aligned));
@@ -49,9 +60,17 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
   const right = cluster?.querySelector<HTMLElement>(':scope > .review-shell__right');
   const table = right?.querySelector<HTMLElement>('.review-rail-main');
   if (!cluster || !left || !right || !table) return () => {};
+  const center = cluster.querySelector<HTMLElement>(':scope > .review-shell__center');
   const desktop = window.matchMedia('(min-width: 800px)');
 
-  const clear = () => cluster.style.removeProperty(BANQI_RAIL_ALIGN_VAR);
+  const setVar = (name: string, value: string | null) => {
+    if (value === null) cluster.style.removeProperty(name);
+    else if (cluster.style.getPropertyValue(name) !== value) cluster.style.setProperty(name, value);
+  };
+  const clear = () => {
+    setVar(BANQI_RAIL_ALIGN_VAR, null);
+    setVar(BANQI_CHAT_FILL_VAR, null);
+  };
   const update = () => {
     // A study chapter swap replaces the right column under a kept shell; a
     // stale observer must not touch the next mount's value.
@@ -65,21 +84,39 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
       leftRect.width > 0 &&
       leftRect.right <= tableRect.left &&
       leftRect.top < tableRect.bottom;
-    const leftBottom = beside ? leftContentBottom(left) : Number.NaN;
+    if (!beside) {
+      clear();
+      return;
+    }
+    // Read the left column with the chat at its own height: drop the fill for
+    // the read and set it again below, all before the next frame paints.
+    cluster.style.removeProperty(BANQI_CHAT_FILL_VAR);
+    const leftBottom = leftContentBottom(left);
     if (!Number.isFinite(leftBottom)) {
       clear();
       return;
     }
+    const underboard = center?.querySelector<HTMLElement>('.review-underboard-panel');
+    const underboardRect = underboard?.getBoundingClientRect();
+    const line = banqiBottomLine(
+      leftBottom,
+      underboardRect && underboardRect.height > 0 ? underboardRect.bottom : Number.NaN,
+    );
+    // The chat takes the gap, unless the reader chose its height by hand.
+    const chat = left.querySelector<HTMLElement>('.review-spectator-chat');
+    const manual = chat?.classList.contains('review-spectator-chat--manual-height') ?? true;
+    const chatHeight = chat && !manual ? chat.getBoundingClientRect().height : 0;
+    const gap = line - leftBottom;
+    if (chatHeight > 0 && gap >= 1) {
+      cluster.style.setProperty(BANQI_CHAT_FILL_VAR, `${Math.round(chatHeight + gap)}px`);
+    }
     const boardHeight = Number.parseFloat(getComputedStyle(table).minHeight) || 0;
     const height = banqiAlignedTableHeight({
-      leftBottom,
+      leftBottom: line,
       tableTop: tableRect.top,
       boardHeight,
     });
-    const next = `${height}px`;
-    if (cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR) !== next) {
-      cluster.style.setProperty(BANQI_RAIL_ALIGN_VAR, next);
-    }
+    setVar(BANQI_RAIL_ALIGN_VAR, `${height}px`);
   };
 
   let frame = 0;
@@ -108,6 +145,9 @@ export function attachBanqiRailAlign(root: HTMLElement): () => void {
     }
   };
   observeLeft();
+  // The underboard sets the line (its tabs, the tallest tab body).
+  const underboardEl = center?.querySelector('.review-underboard-panel');
+  if (underboardEl) observe(underboardEl);
   // Groups mounted later (the deferred chat) join the observation.
   const mutations = new MutationObserver(() => {
     observeLeft();

@@ -2,12 +2,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   attachBanqiRailAlign,
+  BANQI_CHAT_FILL_VAR,
   BANQI_RAIL_ALIGN_VAR,
   banqiAlignedTableHeight,
+  banqiBottomLine,
 } from './banqi-rail-align.js';
 
 // #1446: on desktop the Banqi move table ends on the left column's bottom line
 // (the playback row hangs below it), never shorter than the board.
+
+describe('banqiBottomLine', () => {
+  it('is the underboard bottom when the left column ends above it', () => {
+    expect(banqiBottomLine(631, 686)).toBe(686);
+  });
+
+  it('is the left column bottom when that ends lower (a long chapter list)', () => {
+    expect(banqiBottomLine(900, 686)).toBe(900);
+  });
+
+  it('is the left column bottom with no underboard', () => {
+    expect(banqiBottomLine(631, Number.NaN)).toBe(631);
+  });
+});
 
 describe('banqiAlignedTableHeight', () => {
   it('ends the table itself on a 620px left column', () => {
@@ -80,13 +96,21 @@ describe('attachBanqiRailAlign', () => {
   /** A shell laid out as on a 1440px screen: left column, board, right column.
    *  The left column is stretched to the grid row (1000px) unless laid out at
    *  its own height, which is `leftContent` tall. */
-  function mountShell(leftContent: number | null, boardHeight = 300) {
+  function mountShell(
+    leftContent: number | null,
+    boardHeight = 300,
+    opts: { underboardBottom?: number; chat?: 'auto' | 'manual' } = {},
+  ) {
+    const chatClass =
+      opts.chat === 'manual'
+        ? 'review-spectator-chat review-spectator-chat--manual-height'
+        : 'review-spectator-chat';
     const root = document.createElement('div');
     root.innerHTML = `
       <div class="review-shell banqi-review">
         <div class="review-shell__cluster">
-          ${leftContent === null ? '' : '<aside class="review-shell__left"><div class="review-rail-group"><div class="chat"></div></div></aside>'}
-          <div class="review-shell__center"></div>
+          ${leftContent === null ? '' : `<aside class="review-shell__left"><div class="review-rail-group"><div class="chat"></div></div><div class="review-rail-group">${opts.chat ? `<section class="${chatClass}"></section>` : ''}</div></aside>`}
+          <div class="review-shell__center">${opts.underboardBottom === undefined ? '' : '<section class="review-underboard-panel"></section>'}</div>
           <div class="review-shell__right">
             <div class="review-rail-group">
               <div class="review-rail-mainwrap"><div class="review-rail-main"></div></div>
@@ -116,6 +140,20 @@ describe('attachBanqiRailAlign', () => {
     vi.spyOn(controls, 'getBoundingClientRect').mockImplementation(() =>
       rect({ top: tableBox.bottom + 12, bottom: tableBox.bottom + 46, left: 970, right: 1390 }),
     );
+    const chat = root.querySelector<HTMLElement>('.review-spectator-chat');
+    if (chat) {
+      // 340px tall at its own height, ending where the left column ends.
+      vi.spyOn(chat, 'getBoundingClientRect').mockImplementation(() =>
+        rect({ top: (leftContent ?? 0) - 340, bottom: leftContent ?? 0, left: 40, right: 375 }),
+      );
+    }
+    const underboard = root.querySelector<HTMLElement>('.review-underboard-panel');
+    if (underboard && opts.underboardBottom !== undefined) {
+      const bottom = opts.underboardBottom;
+      vi.spyOn(underboard, 'getBoundingClientRect').mockImplementation(() =>
+        rect({ top: bottom - 236, bottom, left: 390, right: 950 }),
+      );
+    }
     const cluster = root.querySelector<HTMLElement>('.review-shell__cluster')!;
     return { root, cluster, left, tableBox };
   }
@@ -126,6 +164,32 @@ describe('attachBanqiRailAlign', () => {
     expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('620px');
     // The measurement restores the column's own alignment.
     expect(left?.style.alignSelf).toBe('');
+    detach();
+  });
+
+  it('ends the table on the underboard and grows the chat to meet it', () => {
+    // Planted: the left column and chat end at 631, the underboard panel at
+    // 686. Aligning to the left column alone would leave the table 55px short.
+    const { root, cluster } = mountShell(631, 300, { underboardBottom: 686, chat: 'auto' });
+    const detach = attachBanqiRailAlign(root);
+    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('686px');
+    expect(cluster.style.getPropertyValue(BANQI_CHAT_FILL_VAR)).toBe('395px');
+    detach();
+  });
+
+  it('leaves a chat sized by hand alone', () => {
+    const { root, cluster } = mountShell(631, 300, { underboardBottom: 686, chat: 'manual' });
+    const detach = attachBanqiRailAlign(root);
+    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('686px');
+    expect(cluster.style.getPropertyValue(BANQI_CHAT_FILL_VAR)).toBe('');
+    detach();
+  });
+
+  it('follows a left column that ends below the underboard', () => {
+    const { root, cluster } = mountShell(900, 300, { underboardBottom: 686, chat: 'auto' });
+    const detach = attachBanqiRailAlign(root);
+    expect(cluster.style.getPropertyValue(BANQI_RAIL_ALIGN_VAR)).toBe('900px');
+    expect(cluster.style.getPropertyValue(BANQI_CHAT_FILL_VAR)).toBe('');
     detach();
   });
 
