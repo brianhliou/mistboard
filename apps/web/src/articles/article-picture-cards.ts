@@ -249,27 +249,26 @@ export const XIANGQI_ONLINE_CARD: ArticlePictureCard = {
   slug: 'xiangqi-online',
   type: 'product',
   template: 'screenshot collage',
+  // One screenshot, edge to edge: the whole review board with both player
+  // bars and the engine column beside it, so no piece is cut at the card's
+  // edge. The 1153x875 crop is padded to 1400x875 (exactly the card's 1.6)
+  // in the page's own background, so the slice trims nothing.
   thumbnail: svg(() =>
     screenshotCollageCardSvg({
       id: 'xiangqi-online-collage',
       palette: PICTURE_PALETTES.tomato,
-      // One screenshot: the whole review board with both player bars and
-      // the engine column beside it, so no piece is cut at the frame's
-      // edge. 1142x866 source pixels in a 232x176 frame (scale 0.203: a source
-      // pixel is drawn at 0.25 CSS px on a 400 px card). The board's full
-      // height is what sets the scale; a wider frame would only add the
-      // page's empty margin.
       shots: [
         {
-          src: '/article-thumbs/xiangqi-online-review.png',
-          width: 1153,
-          height: 1123,
-          w: 232,
-          h: 176,
-          x: 44,
-          y: 11,
-          rotate: -3,
-          zoom: { scale: 0.2032, origin: [6, 8] },
+          src: '/article-thumbs/xiangqi-online-review-card.jpg',
+          width: 1400,
+          height: 875,
+          w: CARD_WIDTH,
+          h: CARD_HEIGHT,
+          x: 0,
+          y: 0,
+          rotate: 0,
+          align: 'xMidYMid',
+          bleed: true,
         },
       ],
       ariaLabel: 'A game review board on Mistboard',
