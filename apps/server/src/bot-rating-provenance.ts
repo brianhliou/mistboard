@@ -36,6 +36,11 @@ const ROOT = new URL('../../../', import.meta.url);
 const RECIPE = /^engines-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const POLICY = /^[a-z0-9][a-z0-9._-]{0,255}$/;
+/** A Go level whose search changed on an unchanged net: the net pin alone
+ * would keep its old ratings current. Level 7 took the old level 8's search
+ * (b10c128 at 400 visits) on 2026-12-17 (#1231), so a level-7 rating measured
+ * at 100 visits, which carries no policy, reads stale. */
+const GO_SEARCH_POLICIES: Readonly<Partial<Record<number, string>>> = { 7: 'go-large-v400' };
 
 /**
  * Ids whose search changed under the same id: their play signature (nodes and
@@ -91,7 +96,11 @@ export function loadBotRatingPins(engineIds: Iterable<string>): BotRatingPins {
     if (goLevel !== null) {
       // Levels 1-3 are our own search, no weights.
       const net = GO_KATAGO_LEVELS[goLevel]?.net;
-      nets[id] = net ? sha('scripts/fetch-katago-go-nets.sh', `${net}_sha`) : null;
+      // The 9x9 net is installed as the review's (analysis_sha); level 8 plays it.
+      const field = net === 'kata9x9' ? 'analysis' : net;
+      nets[id] = net ? sha('scripts/fetch-katago-go-nets.sh', `${field}_sha`) : null;
+      const search = GO_SEARCH_POLICIES[goLevel];
+      if (search) policies[id] = search;
       continue;
     }
     // Community engines have no local pin. Missing current provenance is stale,

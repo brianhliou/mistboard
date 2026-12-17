@@ -8,11 +8,16 @@
  *   [--matchups k4-t3,k5-k4,k4-r] [--games 20] [--seed 1231] [--out run.jsonl]
  *   [--trace game.jsonl] [--try 7:large:32:0.4[:temperature[:early[:prune]]]]
  *   [--human 4:preaz_18k[:temperature[:early[:onlyBelowProb]]],5:preaz_12k]
+ *   [--time-ms 5000]
  * `kN` is KataGo level N, `tN` the TypeScript level N, `r` the random mover.
  * `--human` plays a level as the Human SL model at that rank (one visit, the
  * table's human temperatures unless given), to scan profiles without editing
  * the table, at any level 1 to 8; it needs MISTBOARD_KATAGO_NET_HUMAN. A
  * level whose net is not set cannot be played (`No KataGo level N`).
+ * Level 8 plays the 9x9 net, MISTBOARD_KATAGO_NET_ANALYSIS, and stops on time:
+ * `--time-ms` is the search budget the server would hand it (2000 at blitz,
+ * up to 6000 in a long game, goBotSearchCapMs), of which KataGo gets 0.75.
+ * `--try 8:large:400` rebuilds level 8 as served before 2026-12-17.
  * KataGo's searchRandSeed is fixed per run; with two search threads a search
  * is still not bit-reproducible, so reruns agree in distribution, not move for move.
  * A KataGo move that fails forfeits the game for that side, as the server
@@ -72,7 +77,8 @@ export function parseTrySpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
   const loose = net === 'small' ? RETIRED_LOOSE_TEMPERATURE[Number(level)] : undefined;
   const base =
     loose === undefined ? tableSpec(Number(level) as GoBotLevel) : goKatagoLooseSpec(loose);
-  if (!base || (net !== 'small' && net !== 'large')) throw new Error(`Bad --try ${token}`);
+  if (!base || (net !== 'small' && net !== 'large' && net !== 'kata9x9'))
+    throw new Error(`Bad --try ${token}`);
   const or = (value: string | undefined, fallback: number) => (value ? Number(value) : fallback);
   return [
     Number(level) as GoBotLevel,
@@ -116,7 +122,14 @@ export function parseHumanSpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
 }
 
 /** A trial, else what a server with this run's nets would serve. */
-let servedNets: ReadonlySet<GoKatagoNet> = new Set<GoKatagoNet>(['small', 'large', 'human']);
+let servedNets: ReadonlySet<GoKatagoNet> = new Set<GoKatagoNet>([
+  'small',
+  'large',
+  'kata9x9',
+  'human',
+]);
+/** The search budget each KataGo move is handed (`--time-ms`). */
+let moveTimeMs = 5_000;
 const goKatagoLevelSpec = (level: GoBotLevel) =>
   trials.get(level) ?? goKatagoServedSpec(level, servedNets);
 
@@ -143,7 +156,7 @@ const label = (side: KatagoLadderSide) =>
 
 type AsyncPlayer = (state: GoState, ply: number, gameSeed: number) => Promise<GoMove | 'resign'>;
 
-type Stats = { moveMs: number[]; forfeits: number; errors: string[] };
+type Stats = { moveMs: number[]; visits: number[]; forfeits: number; errors: string[] };
 
 function asyncPlayer(
   side: KatagoLadderSide,
@@ -160,10 +173,21 @@ function asyncPlayer(
   const spec = goKatagoLevelSpec(side.level);
   if (!spec) throw new Error(`No KataGo level ${side.level}`);
   return async (state, ply, seed) => {
-    const options = { level: side.level, seed: goBotSeed(seed ^ salt, ply), timeMs: 5_000 };
+    // The hard limit the server gives a move (goBotMoveBudget): twice the
+    // search, or a second over it (ten for level 8, whose pass after a pass runs
+    // work past its time cap), so an overrun is not a forfeit.
+    const options = {
+      level: side.level,
+      seed: goBotSeed(seed ^ salt, ply),
+      timeMs: moveTimeMs,
+      limitMs: Math.max(2 * moveTimeMs, moveTimeMs + (side.level === 8 ? 10_000 : 1_000)),
+    };
     try {
       const decision = await provider.decide(state, spec, options);
-      if (decision.info.reason === 'search') stats.moveMs.push(decision.info.elapsedMs);
+      if (decision.info.reason === 'search') {
+        stats.moveMs.push(decision.info.elapsedMs);
+        stats.visits.push(decision.info.playouts);
+      }
       return decision.move;
     } catch (error) {
       // Fail closed, as the server does: the side that could not move loses.
@@ -241,8 +265,8 @@ export async function runKatagoMatchup(
     ...options.config,
     overrides: `searchRandSeed=mistboard-${options.seed}`,
   });
-  const statsA: Stats = { moveMs: [], forfeits: 0, errors: [] };
-  const statsB: Stats = { moveMs: [], forfeits: 0, errors: [] };
+  const statsA: Stats = { moveMs: [], visits: [], forfeits: 0, errors: [] };
+  const statsB: Stats = { moveMs: [], visits: [], forfeits: 0, errors: [] };
   const pa = asyncPlayer(a, 0x51, provider, statsA);
   const pb = asyncPlayer(b, 0xa3, provider, statsB);
   let aWins = 0;
@@ -277,6 +301,7 @@ export async function runKatagoMatchup(
     engineMoves: stats.moveMs.length,
     medianMs: quantile(stats.moveMs, 0.5),
     maxMs: stats.moveMs.length ? Math.max(...stats.moveMs) : 0,
+    medianVisits: quantile(stats.visits, 0.5),
     forfeits: stats.forfeits,
     errors: stats.errors,
   });
@@ -308,6 +333,7 @@ export async function main(argv: readonly string[]): Promise<void> {
   const config = resolveGoKatagoConfig();
   if (!config) throw new Error('Set MISTBOARD_KATAGO_PATH and the net paths');
   servedNets = new Set(Object.keys(config.nets) as GoKatagoNet[]);
+  moveTimeMs = Number(arg(argv, '--time-ms') ?? 5_000);
   for (const token of (arg(argv, '--try') ?? '').split(',').filter(Boolean)) {
     const [level, spec] = parseTrySpec(token);
     trials.set(level, spec);
@@ -335,7 +361,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     console.log(
       `${row.matchup}: ${row.wins}-${row.losses}-${row.draws} of ${row.games}, Elo ${fmt(row.elo)} [${fmt(
         row.eloInterval[0],
-      )}, ${fmt(row.eloInterval[1])}], a ${row.a.medianMs}/${row.a.maxMs} ms, b ${row.b.medianMs}/${row.b.maxMs} ms, forfeits ${row.a.forfeits}+${row.b.forfeits}, ${row.seconds}s`,
+      )}, ${fmt(row.eloInterval[1])}], a ${row.a.medianMs}/${row.a.maxMs} ms ${row.a.medianVisits}v, b ${row.b.medianMs}/${row.b.maxMs} ms ${row.b.medianVisits}v, forfeits ${row.a.forfeits}+${row.b.forfeits}, ${row.seconds}s`,
     );
     if (out)
       appendFileSync(

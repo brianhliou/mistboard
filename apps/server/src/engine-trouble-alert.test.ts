@@ -71,7 +71,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** KataGo that dies as it starts. */
 const brokenKatago = () =>
-  new GoKatagoProvider(new Set(['small', 'large', 'human']), (_net, handlers) => {
+  new GoKatagoProvider(new Set(['small', 'large', 'human', 'kata9x9']), (_net, handlers) => {
     setImmediate(() => handlers.onExit('exited 1'));
     return { write() {}, kill() {}, setActive() {} };
   });

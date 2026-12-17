@@ -22,9 +22,11 @@ import {
   parseGoMove,
 } from './variants-go.js';
 
-/** `small` is b6c96, `large` b10c128, and `human` the b6c96 main net with
- * KataGo's Human SL model (b18c384nbt-humanv0) loaded beside it. */
-export type GoKatagoNet = 'small' | 'large' | 'human';
+/** `small` is b6c96, `large` b10c128, `kata9x9` the 9x9 finetune
+ * kata9x9-b18c384nbt-20231025 (the game review's net, run in its own GTP
+ * process for level 8), and `human` the b6c96 main net with KataGo's Human SL
+ * model (b18c384nbt-humanv0) loaded beside it. */
+export type GoKatagoNet = 'small' | 'large' | 'kata9x9' | 'human';
 
 /** The search keys set before every genmove. Every level sets every key, so a
  * level sharing a warm process never inherits the previous level's values. */
@@ -64,7 +66,10 @@ type GoKatagoSpecBase = {
 };
 
 export type GoKatagoLevelSpec =
-  | (GoKatagoSpecBase & { readonly net: 'small' | 'large'; readonly human?: undefined })
+  | (GoKatagoSpecBase & {
+      readonly net: 'small' | 'large' | 'kata9x9';
+      readonly human?: undefined;
+    })
   | (GoKatagoSpecBase & {
       readonly net: 'human';
       /** The rank the level imitates (humanSLProfile). */
@@ -144,6 +149,10 @@ export const goKatagoHumanSpec = (
   randomMove: 0,
 });
 
+/** Level 8's visit cap: far over what its longest search reaches, so time
+ * alone ends the search (the server sizes it from the clock). */
+export const GO_KATAGO_TOP_MAX_VISITS = 20_000;
+
 /**
  * 1 to 3 are the Human SL 20k rank, its policy flattened by a temperature
  * that falls level by level (decided 2026-12-13: Go is KataGo from 1 to 8).
@@ -166,12 +175,23 @@ export const goKatagoHumanSpec = (
  * random mover 88% of 60; 2 at 1.7 beat 1 79% of 60.
  *
  * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
- * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. 8 is kept
- * as strong as it was. Earlier runs, 2026-12-10, 40 games, dead stones read by
- * KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
- *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
- *   8 beat 7                   30-3-7 of 40 (+285 [+143, +427])
- * Tried and dropped: 7 at 4, 12 and 40 visits lost to 8 37-0-3, 38-0-2 and
+ * 6 and 7 are the large net searching 4 and 400 visits a move: 7 is level 8
+ * as served before 2026-12-17 (decided 2026-12-17, so the step to 8 is not a
+ * cliff), under the same 2 s cap. 8 is the 9x9
+ * finetune (kata9x9-b18c384nbt, the review net) on four threads, searching
+ * until its time is spent (server-go-bots.ts sizes it from the clock). Runs
+ * 2026-12-10, 40 games, dead stones read by KataGo as on the server.
+ * Wins-losses-draws, and Elo with a 95% interval:
+ *   old 7 (100 visits) beat 6  36-0-4 of 40 (+512 [+282, +741])
+ *   old 8 (400 visits, now 7) beat old 7  30-3-7 of 40 (+285 [+143, +427])
+ * 8 as served, 2026-12-17, M3 Max shared with other work (load 8 to 14):
+ *   8 at 6 s beat old 8 (now 7) 20-0-0 of 20 (100% [84, 100]; median 169
+ *                              visits a move, old 8 401)
+ *   8 at 2 s beat old 8 (now 7) 17-0-0 of the 17 games played out
+ *   8 at 2 s beat old 7        11-0-1 of 12 (+545 [+146, +943]), no kills
+ * Every game 8 lost in those runs was a kill at its pass after a pass, before
+ * the hard limit gained its pass headroom (GO_TOP_PASS_HEADROOM_MS).
+ * Tried and dropped: 7 at 4, 12 and 40 visits lost to old 8 37-0-3, 38-0-2 and
  * 39-0-1 of 40; as 6, the 3d rank lost to 7 at 12 visits 36-0-4.
  */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
@@ -181,8 +201,8 @@ export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevel
   4: goKatagoHumanSpec('preaz_10k'),
   5: goKatagoHumanSpec('preaz_2k'),
   6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
-  7: { net: 'large', params: { maxVisits: 100, ...SHARP }, randomMove: 0 },
-  8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
+  7: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
+  8: { net: 'kata9x9', params: { maxVisits: GO_KATAGO_TOP_MAX_VISITS, ...SHARP }, randomMove: 0 },
 };
 
 export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {
@@ -322,18 +342,40 @@ export function goKatagoParamCommands(
   ];
 }
 
+/** genmove with KataGo's analysis of the root: one `info` line (at most one
+ * candidate, and rootInfo with the search's real visits and winrate) before
+ * `play <vertex>`. The move is chosen exactly as plain genmove chooses it. */
 export function goKatagoGenmoveCommand(state: GoState): string {
-  return `genmove ${state.turn === 'black' ? 'b' : 'w'}`;
+  return `kata-genmove_analyze ${state.turn === 'black' ? 'b' : 'w'} rootInfo true maxmoves 1`;
 }
 
+/** What KataGo's search did for one move: the root's visits (tree reuse
+ * included) and the mover's winrate (the site config reports winrates for
+ * the side to move). */
+export type GoKatagoSearchStats = { readonly visits: number; readonly winRate: number };
+
 export type GoKatagoReply =
-  | { readonly kind: 'move'; readonly move: GoMove }
+  | { readonly kind: 'move'; readonly move: GoMove; readonly search: GoKatagoSearchStats | null }
   | { readonly kind: 'resign' }
   | { readonly kind: 'invalid'; readonly reason: string };
 
-/** A genmove reply's text (after "= "), checked against the kernel. */
+/** The rootInfo of a kata-genmove_analyze reply, or null when it has none (a
+ * search of no visits prints no info line). */
+export function parseGoKatagoRootInfo(text: string): GoKatagoSearchStats | null {
+  const root = /\brootInfo\b(.*)$/m.exec(text)?.[1];
+  if (!root) return null;
+  const visits = Number(/\bvisits (\d+)/.exec(root)?.[1]);
+  const winRate = Number(/\bwinrate ([-+0-9.eE]+)/.exec(root)?.[1]);
+  if (!Number.isFinite(visits) || !Number.isFinite(winRate)) return null;
+  return { visits, winRate: Math.min(1, Math.max(0, winRate)) };
+}
+
+/** A genmove reply's text (after "= "), checked against the kernel: a bare
+ * vertex (genmove) or info lines then `play <vertex>` (kata-genmove_analyze). */
 export function parseGoKatagoGenmove(state: GoState, text: string): GoKatagoReply {
-  const trimmed = text.trim();
+  const played = /^play\s+(\S+)\s*$/m.exec(text)?.[1];
+  const search = played === undefined ? null : parseGoKatagoRootInfo(text);
+  const trimmed = (played ?? text).trim();
   if (trimmed.toLowerCase() === 'resign') return { kind: 'resign' };
   const move = parseGoMove(
     trimmed.toLowerCase() === 'pass' ? 'pass' : trimmed.toUpperCase(),
@@ -342,7 +384,7 @@ export function parseGoKatagoGenmove(state: GoState, text: string): GoKatagoRepl
   if (!move) return { kind: 'invalid', reason: `unparsed vertex ${JSON.stringify(trimmed)}` };
   const check = checkGoMove(state, move);
   if (!check.ok) return { kind: 'invalid', reason: `illegal in the kernel: ${check.reason}` };
-  return { kind: 'move', move };
+  return { kind: 'move', move, search };
 }
 
 /** True when `move` puts a stone in an eye the mover already owns. */

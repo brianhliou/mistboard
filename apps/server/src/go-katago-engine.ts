@@ -11,8 +11,9 @@
 //
 // One warm GTP process per net, kept between moves and stopped after ten idle
 // minutes: "human" (the b6c96 main net plus KataGo's Human SL model,
-// MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5, b10c128 "large" for 6 to 8, and
-// b6c96 "small", the human process's main net and the dead-stone read's
+// MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5, b10c128 "large" for 6 and 7, the
+// 9x9 net "kata9x9" for 8, and b6c96 "small", the human process's main net
+// and the dead-stone read's
 // cheaper net. Levels on one net share it and set their search keys (and on the human process the
 // Human SL keys) with kata-set-param before every genmove. The pattern is the
 // warm UCI session's (uci-engine-harness.ts UciEngineSession): one request at a
@@ -106,7 +107,9 @@ export type GoKatagoConfig = {
   readonly binary: string;
   readonly nets: Readonly<Partial<Record<GoKatagoNet, string>>>;
   readonly configFile: string;
-  /** The game review's net (MISTBOARD_KATAGO_NET_ANALYSIS); the bot never uses it. */
+  /** The game review's net (MISTBOARD_KATAGO_NET_ANALYSIS). Level 8 plays it
+   * too, as `nets.kata9x9`, in its own GTP process: the review's process is a
+   * per-job `katago analysis` (JSON) child, which GTP cannot share. */
   readonly analysisNet?: string;
   /** `-override-config` text, for the ladder's fixed seed. */
   readonly overrides?: string;
@@ -126,9 +129,22 @@ export function goKatagoProcessArgs(config: GoKatagoConfig, net: GoKatagoNet): s
   if (!model || (net === 'human' && !human)) throw new Error(`KataGo ${net} net is not configured`);
   const args = ['gtp', '-model', model, '-config', config.configFile];
   if (human) args.push('-human-model', human);
-  if (config.overrides) args.push('-override-config', config.overrides);
+  const overrides = [
+    ...(net === 'kata9x9' ? [GO_KATAGO_TOP_THREADS_OVERRIDE] : []),
+    ...(config.overrides ? [config.overrides] : []),
+  ];
+  if (overrides.length > 0) args.push('-override-config', overrides.join(','));
   return args;
 }
+
+/**
+ * Level 8's process searches on 4 threads, the other nets on the config's 2.
+ * Time ends its searches, so threads are strength: on an M3 Max under load
+ * (2026-12-17, the server's own replay-then-search loop, 2 s maxTime) the
+ * 9x9 net's root reached a median 199 visits a move on 2 threads and 451 on
+ * 4. The web container has 24 vCPUs.
+ */
+export const GO_KATAGO_TOP_THREADS_OVERRIDE = 'numSearchThreads=4,numEigenThreadsPerModel=4';
 
 export function katagoProcessSpawner(config: GoKatagoConfig): GtpSpawner {
   return (net, handlers) => {
@@ -229,7 +245,7 @@ export class GoKatagoSession {
       const parsed = parseGoKatagoGenmove(state, reply.text);
       if (parsed.kind === 'resign') throw new Error('KataGo resigned');
       if (parsed.kind === 'invalid') throw new Error(`KataGo move rejected: ${parsed.reason}`);
-      return parsed.move;
+      return { move: parsed.move, search: parsed.search };
     });
   }
 
@@ -510,6 +526,7 @@ export function resolveGoKatagoConfig(
     nets: {
       ...(small ? { small } : {}),
       ...(large ? { large } : {}),
+      ...(analysisNet ? { kata9x9: analysisNet } : {}),
       ...(human ? { human } : {}),
     },
     ...(analysisNet ? { analysisNet } : {}),
@@ -548,21 +565,25 @@ export class GoKatagoProvider {
     const budget = options.timeMs ?? DEFAULT_MOVE_TIMEOUT_MS;
     const limit = Math.max(budget, options.limitMs ?? budget);
     const random = goKatagoRandomMove(state, spec, options.seed);
-    let move = random ?? (await this.session(spec.net).genmove(state, spec, limit, false, budget));
-    if (!random && spec.net === 'human' && goMoveFillsOwnEye(state, move)) {
+    let played = random
+      ? { move: random, search: null }
+      : await this.session(spec.net).genmove(state, spec, limit, false, budget);
+    if (!random && spec.net === 'human' && goMoveFillsOwnEye(state, played.move)) {
       // The human policy now and then fills its own eye. The main net picks this
       // move instead; if it wants the point too, the point matters.
       const left = limit - (Date.now() - started);
-      move = await this.session(spec.net).genmove(state, spec, left, true, budget);
+      played = await this.session(spec.net).genmove(state, spec, left, true, budget);
     }
+    // KataGo's own count and winrate for the search that chose the move, so a
+    // search cut short shows in the record; 0 and 0.5 when nothing searched.
     return {
-      move,
+      move: played.move,
       resign: false,
       info: {
         reason: random ? 'random-move' : 'search',
-        playouts: random ? 0 : spec.params.maxVisits,
-        winRate: 0.5,
-        pv: [move],
+        playouts: played.search?.visits ?? 0,
+        winRate: played.search?.winRate ?? 0.5,
+        pv: [played.move],
         elapsedMs: Date.now() - started,
       },
     };

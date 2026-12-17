@@ -18,6 +18,7 @@ import {
   isGoKatagoHumanProfile,
   parseGoKatagoDeadList,
   parseGoKatagoGenmove,
+  parseGoKatagoRootInfo,
 } from './go-katago.js';
 import {
   checkGoMove,
@@ -87,7 +88,7 @@ test('the sync is the whole game in GTP, and genmove names the side to move', ()
     'play W pass',
     'play B J9',
   ]);
-  assert.equal(goKatagoGenmoveCommand(state), 'genmove w');
+  assert.equal(goKatagoGenmoveCommand(state), 'kata-genmove_analyze w rootInfo true maxmoves 1');
 });
 
 test('every level sets every search key, and a human level every Human SL key', () => {
@@ -135,7 +136,7 @@ test('no KataGo level plays a random move', () => {
   }
 });
 
-test('levels 4 and 5 imitate human ranks, weakest first; 6 to 8 search the large net, each deeper', () => {
+test('levels 4 and 5 imitate human ranks, weakest first; 6 to 8 search, each deeper', () => {
   const rank = (level: 4 | 5) => {
     const spec = GO_KATAGO_LEVELS[level];
     assert.equal(spec?.net, 'human', `level ${level}`);
@@ -146,7 +147,7 @@ test('levels 4 and 5 imitate human ranks, weakest first; 6 to 8 search the large
   assert.ok(rank(4) < rank(5));
   const visits = ([6, 7, 8] as const).map((level) => {
     const spec = GO_KATAGO_LEVELS[level];
-    assert.equal(spec?.net, 'large');
+    assert.equal(spec?.net, level === 8 ? 'kata9x9' : 'large');
     assert.equal(spec?.human, undefined);
     assert.equal(spec?.params.chosenMoveTemperatureOnlyBelowProb, 1);
     return spec.params.maxVisits;
@@ -235,7 +236,9 @@ test('a KataGo level plays only its own net: without it the server cannot play t
   assert.equal(goKatagoServedSpec(6, nets('large')), GO_KATAGO_LEVELS[6]);
   assert.equal(goKatagoServedSpec(6, nets('human', 'small')), null);
   assert.equal(goKatagoServedSpec(7, nets('human', 'small')), null);
-  assert.equal(goKatagoServedSpec(8, nets('large')), GO_KATAGO_LEVELS[8]);
+  assert.equal(goKatagoServedSpec(8, nets('kata9x9')), GO_KATAGO_LEVELS[8]);
+  // Level 8 never falls back to the large net it played before 2026-12-17.
+  assert.equal(goKatagoServedSpec(8, nets('human', 'small', 'large')), null);
   assert.deepEqual(
     ([1, 2, 3, 4, 5, 6, 7, 8] as const).filter((level) => goKatagoPlaysLevel(level)),
     [1, 2, 3, 4, 5, 6, 7, 8],
@@ -261,8 +264,13 @@ test('a genmove reply is a kernel-legal move, a resign, or rejected', () => {
   assert.deepEqual(parseGoKatagoGenmove(state, ' d4 '), {
     kind: 'move',
     move: { type: 'place', point: 30 },
+    search: null,
   });
-  assert.deepEqual(parseGoKatagoGenmove(state, 'PASS'), { kind: 'move', move: { type: 'pass' } });
+  assert.deepEqual(parseGoKatagoGenmove(state, 'PASS'), {
+    kind: 'move',
+    move: { type: 'pass' },
+    search: null,
+  });
   assert.deepEqual(parseGoKatagoGenmove(state, 'resign'), { kind: 'resign' });
   assert.deepEqual(parseGoKatagoGenmove(state, 'E5'), {
     kind: 'invalid',
@@ -270,6 +278,41 @@ test('a genmove reply is a kernel-legal move, a resign, or rejected', () => {
   });
   assert.equal(parseGoKatagoGenmove(state, 'K10').kind, 'invalid');
   assert.equal(parseGoKatagoGenmove(state, '').kind, 'invalid');
+});
+
+// The reply to kata-genmove_analyze as KataGo 1.18 prints it: the info line,
+// then the move on its own `play` line.
+test('an analyze reply carries the move and the root visits and win rate', () => {
+  const state = play(createGoState({ size: 9, komi: 7 }), 'E5');
+  const reply = [
+    'info move D4 visits 410 edgeVisits 410 utility -0.1 winrate 0.46 scoreMean -0.4 pv D4 F4 ' +
+      'rootInfo visits 452 utility -0.09 winrate 0.4612 scoreSelfplay -0.4 scoreLead -0.4 ' +
+      'currentPlayer W',
+    'play D4',
+  ].join('\n');
+  assert.deepEqual(parseGoKatagoRootInfo(reply), { visits: 452, winRate: 0.4612 });
+  assert.deepEqual(parseGoKatagoGenmove(state, reply), {
+    kind: 'move',
+    move: { type: 'place', point: 30 },
+    search: { visits: 452, winRate: 0.4612 },
+  });
+  // A search too short to print an info line still plays its move.
+  assert.deepEqual(parseGoKatagoGenmove(state, 'play pass'), {
+    kind: 'move',
+    move: { type: 'pass' },
+    search: null,
+  });
+  assert.deepEqual(parseGoKatagoGenmove(state, 'info move D4 visits 3\nplay resign'), {
+    kind: 'resign',
+  });
+  assert.equal(parseGoKatagoRootInfo('info move D4 visits 3 winrate 0.5'), null);
+});
+
+test('level 8 plays the 9x9 net and stops on time, not visits', () => {
+  const top = GO_KATAGO_LEVELS[8];
+  assert.equal(top?.net, 'kata9x9');
+  assert.ok((top?.params.maxVisits ?? 0) >= 10_000);
+  for (const level of [6, 7] as const) assert.equal(GO_KATAGO_LEVELS[level]?.net, 'large');
 });
 
 test('the random move is seeded, legal, keeps eyes, and never answers a pass', () => {
