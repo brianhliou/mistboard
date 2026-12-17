@@ -19,6 +19,7 @@
  * node budget needs ~2.4s on prod) lives in the fortress build-track doc.
  */
 
+import { BOT_LADDERS, type GameSpecId, timeClassForPace } from '@mistboard/game';
 import {
   lowClockOverheadMs,
   lowClockReserveMs,
@@ -149,6 +150,106 @@ export function budgetForMove(input: MoveBudgetInput): MoveBudget {
     Math.max(Math.ceil(remainingMs + clockGraceMs), computeBudgetMs + 1),
   );
   return { computeBudgetMs, watchdogTimeoutMs };
+}
+
+/**
+ * Ladders whose rungs keep their tier ceiling at every clock. Go 9x9 manages its
+ * own clock (server-go-bots.ts); the fog engines already scale with the clock
+ * (fow-engine-budget.ts, server-dark-xiangqi-engine.ts); `katago-jungle` is
+ * visit-bound (150 visits take about 0.9 s against a 6 s ceiling) and its queue
+ * timeout is derived from the tier cap (jungle-katago-engine.ts); Xiangqi
+ * Mahjong and Chinese checkers have no movetime ceiling to raise.
+ */
+export const LONG_CLOCK_EXEMPT_LADDERS: ReadonlySet<GameSpecId> = new Set<GameSpecId>([
+  'go',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'xiangqi-mahjong',
+  'chinese-checkers',
+]);
+
+export const LONG_CLOCK = {
+  /**
+   * The raised ceiling, as a multiple of the tier's own ceiling, by rung from
+   * the top of the ladder (decided 2026-12-17): the top rung 3x, the one below
+   * it 2x, the third 1.5x. Every lower rung keeps its ceiling...
+   */
+  taper: [3, 2, 1.5],
+  /** ...and no raised ceiling goes over this. */
+  maxCeilingMs: 10_000,
+} as const;
+
+/**
+ * Ids that match a raised rung but name an older search kept for history: the
+ * retired FFQ level 8 (50k nodes) resolves under level 7 and keeps its 3 s cap.
+ */
+const LONG_CLOCK_EXCLUDED_ENGINE_IDS: ReadonlySet<string> = new Set(['misty-ffq-banqi-level-8']);
+
+/**
+ * Each raised engine id and its ceiling multiple, read from the ladders
+ * (`BOT_LADDERS`, weakest rung first): the top three rungs of every ladder not
+ * exempt, every id a rung matches (its aliases too). An id on two ladders keeps
+ * the larger multiple.
+ */
+export const LONG_CLOCK_CEILING_MULTIPLES: ReadonlyMap<string, number> = (() => {
+  const multiples = new Map<string, number>();
+  for (const ladder of BOT_LADDERS) {
+    if (LONG_CLOCK_EXEMPT_LADDERS.has(ladder.gameSpecId)) continue;
+    LONG_CLOCK.taper.forEach((multiple, fromTop) => {
+      const rung = ladder.rungs[ladder.rungs.length - 1 - fromTop];
+      if (!rung) return;
+      for (const id of rung.matchEngineIds) {
+        if (LONG_CLOCK_EXCLUDED_ENGINE_IDS.has(id)) continue;
+        multiples.set(id, Math.max(multiples.get(id) ?? 1, multiple));
+      }
+    });
+  }
+  return multiples;
+})();
+
+/**
+ * Queue timeout for a live pool whose rungs can now hold a slot for a raised
+ * ceiling: a queued move outwaits two such searches instead of failing at the
+ * harness's 5 s default, which sat above the old ceilings.
+ */
+export const LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS = 2 * LONG_CLOCK.maxCeilingMs;
+
+/**
+ * The most a raised rung's ceiling can reach at any clock: what a provider's
+ * safety clamp to its tier's ceiling allows instead. Every other engine, the
+ * tier's own ceiling.
+ */
+export function longClockCeilingCapMs(engineId: string, ceilingMs: number): number {
+  const multiple = LONG_CLOCK_CEILING_MULTIPLES.get(engineId);
+  if (multiple === undefined) return ceilingMs;
+  return Math.max(ceilingMs, Math.min(Math.round(ceilingMs * multiple), LONG_CLOCK.maxCeilingMs));
+}
+
+/**
+ * The per-move ceiling for a live bot move (decided 2026-12-17). Only the top
+ * three rungs of each variant, and only in a rapid or classical game, may think
+ * longer than their tier's ceiling: up to `longClockCeilingCapMs` (3x, 2x and
+ * 1.5x down the ladder, at most 10 s), with the clock rule's share of the bank
+ * plus most of the increment deciding how much of that it spends. Lower rungs,
+ * blitz and bullet, untimed and correspondence games keep the tier's ceiling
+ * exactly. Only the wall-clock ceiling moves: node, depth and
+ * visit caps, nets, threads and hash stay as they are, so a node-capped rung
+ * gains only where the old ceiling cut its search short.
+ */
+export function longClockCeilingMs(input: {
+  engineId: string;
+  correspondence?: boolean;
+  initialMs: number | null | undefined;
+  incrementMs: number;
+  ceilingMs: number;
+}): number {
+  const { engineId, correspondence, initialMs, incrementMs, ceilingMs } = input;
+  if (correspondence || initialMs === null || initialMs === undefined || initialMs <= 0)
+    return ceilingMs;
+  const timeClass = timeClassForPace(initialMs, Math.max(0, incrementMs));
+  if (timeClass !== 'rapid' && timeClass !== 'classical') return ceilingMs;
+  return longClockCeilingCapMs(engineId, ceilingMs);
 }
 
 /**
@@ -499,6 +600,8 @@ export type LiveBotMoveTime = {
 export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
   const waitedMs = Math.max(0, input.waitedMs ?? 0);
   const remainingMs = input.remainingMs === null ? null : Math.max(0, input.remainingMs - waitedMs);
+  // A top rung's ceiling at a rapid or classical clock (unchanged everywhere else).
+  const ceilingMs = longClockCeilingMs(input);
   const paced = pacingApplies({ ...input, enabled: input.pacingEnabled });
   if (remainingMs !== null && remainingMs <= 0) {
     return { movetimeMs: 0, rule: input.rule ?? botTimeRule(), budgetMs: 0 };
@@ -531,7 +634,7 @@ export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
   // Above the reserve a move never searches less than the low-clock move does:
   // Rapfi's candidate levels return no move under ~40 ms, and the clock floor
   // (bank/60) falls under that once the bank over the reserve is below 3 s.
-  const searchFloorMs = Math.min(lowClockSearchMs(input.variant), input.ceilingMs);
+  const searchFloorMs = Math.min(lowClockSearchMs(input.variant), ceilingMs);
   if (rule === 'native' && bankMs !== null) {
     const native = nativeClockForMove({
       remainingMs: bankMs,
@@ -550,7 +653,7 @@ export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
     const { computeBudgetMs } = budgetForMove({
       remainingMs: bankMs,
       incrementMs: input.incrementMs,
-      ceilingMs: input.ceilingMs,
+      ceilingMs,
       reserveMs: marginMs(input.flatReserveMs),
       floorMs: input.floorMs,
       ...(input.moveOverheadMs !== undefined ? { moveOverheadMs: input.moveOverheadMs } : {}),
@@ -561,7 +664,7 @@ export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
   const budget = phaseBudgetForMove({
     remainingMs: bankMs,
     incrementMs: input.incrementMs,
-    ceilingMs: input.ceilingMs,
+    ceilingMs,
     ply: input.ply,
     reserveMs: marginMs(PHASE_TIME.reserveMs),
     floorMs: bankMs === null ? input.floorMs : clockFloorMs(bankMs, input.floorMs),
@@ -607,7 +710,7 @@ export function liveBotMoveTime(input: LiveBotMoveTimeInput): LiveBotMoveTime {
       ? paceAwareMovetimeMs({
           budgetMs: budget.computeBudgetMs,
           paceTargetMs: pace.targetMs - waitedMs,
-          ceilingMs: input.ceilingMs,
+          ceilingMs,
           capMs: Math.min(budget.capMs, holdCapMs),
         })
       : budget.computeBudgetMs;

@@ -14,6 +14,7 @@
 
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS } from './engine-time-budget.js';
 import type { EngineId } from './engines/types.js';
 import { runUciEval, UciEnginePool, type UciEval } from './uci-engine-harness.js';
 
@@ -90,6 +91,7 @@ const enginePool = new UciEnginePool({
   maxProcessesEnvVar: 'MISTBOARD_THREE_KINGDOMS_BANQI_MAX_PROCESSES',
   queueTimeoutEnvVar: 'MISTBOARD_THREE_KINGDOMS_BANQI_QUEUE_TIMEOUT_MS',
   defaultMaxProcesses: 2,
+  defaultQueueTimeoutMs: LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
   queueTimeoutMessage: 'three-kingdoms-banqi-engine concurrency queue timed out',
 });
 

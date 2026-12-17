@@ -19,6 +19,7 @@ import { existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { type JieqiAdjudicationRule, parseJieqiAdjudicationRule } from '@mistboard/game';
+import { LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS } from './engine-time-budget.js';
 import { logger } from './obs.js';
 import {
   boundedEnvInt,
@@ -233,11 +234,14 @@ const JIEQI_ENGINE_BY_ID: ReadonlyMap<string, JieqiEngineTier> = new Map(
   JIEQI_ENGINE_TIERS.map((engine) => [engine.id, engine]),
 );
 
-// Small per-process slot pool (Tier-B UCI subprocess; shared harness).
+// Small per-process slot pool (Tier-B UCI subprocess; shared harness). The
+// strongest PikaJieQi rung is time-bound and may think up to 8 s at a long clock
+// (engine-time-budget.ts), so a queued move waits for two such searches, not 5 s.
 const enginePool = new UciEnginePool({
   name: 'pikajieqi',
   maxProcessesEnvVar: 'MISTBOARD_PIKAFISH_MAX_PROCESSES',
   queueTimeoutEnvVar: 'MISTBOARD_PIKAFISH_QUEUE_TIMEOUT_MS',
+  defaultQueueTimeoutMs: LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
   queueTimeoutMessage: 'pikafish-jieqi concurrency queue timed out',
 });
 

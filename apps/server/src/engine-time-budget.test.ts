@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BOT_LADDERS } from '@mistboard/game';
 
 import { lowClockEmergencyMs, lowClockReserveMs, turnAllowanceMs } from './engine-low-clock.js';
 import { replyPace } from './engine-reply-pacing.js';
-import { budgetForMove, liveBotMoveTime } from './engine-time-budget.js';
+import {
+  budgetForMove,
+  LONG_CLOCK,
+  LONG_CLOCK_CEILING_MULTIPLES,
+  LONG_CLOCK_EXEMPT_LADDERS,
+  LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
+  liveBotMoveTime,
+  longClockCeilingCapMs,
+  longClockCeilingMs,
+} from './engine-time-budget.js';
 
 // Fortress Strongest tier: node budget 800k anchors strength; movetime is the
 // latency ceiling. Time controls in play: 1+1, 3+2, 5+5.
@@ -198,4 +208,159 @@ test('lower tier ceiling caps the budget even with a healthy clock', () => {
   // Amateur-like 1500ms ceiling: node budget binds long before, movetime just guards latency.
   const b = budgetForMove({ remainingMs: 300_000, incrementMs: 5_000, ceilingMs: 1_500 });
   assert.equal(b.computeBudgetMs, 1_500);
+});
+
+// Long clocks (decided 2026-12-17): only each variant's top three rungs may think
+// past their tier ceiling, only at rapid or classical, by 3x, 2x and 1.5x down the
+// ladder and never over 10 s. Everything else budgets exactly as before.
+const TOP = 'pikafish-xiangqi-level-8';
+const SECOND = 'fairy-stockfish-xiangqi-level-8';
+const THIRD = 'fairy-stockfish-xiangqi-level-7';
+const FOURTH = 'fairy-stockfish-xiangqi-level-6';
+const RUNGS = [TOP, SECOND, THIRD, FOURTH] as const;
+const TOP_CEILING = 4_000;
+
+function flatMove(
+  engineId: string,
+  clock: { initialMs: number | null; remainingMs: number | null; incrementMs: number },
+  extra: { correspondence?: boolean; ceilingMs?: number } = {},
+): number {
+  return liveBotMoveTime({
+    variant: 'xiangqi',
+    rule: 'flat',
+    engineId,
+    roomId: 'long-clock',
+    ply: 20,
+    legalCount: 40,
+    ...clock,
+    ceilingMs: extra.ceilingMs ?? TOP_CEILING,
+    flatReserveMs: 1_000,
+    floorMs: 300,
+    engineVsEngine: false,
+    pacingEnabled: false,
+    ...(extra.correspondence ? { correspondence: true } : {}),
+  }).movetimeMs;
+}
+
+test('a blitz or bullet game budgets every rung exactly as before, at every clock', () => {
+  for (const [initialMs, incrementMs] of [
+    [180_000, 2_000],
+    [180_000, 0],
+    [60_000, 1_000],
+    [300_000, 0],
+  ] as const) {
+    for (let remainingMs = initialMs; remainingMs > 0; remainingMs -= 7_000) {
+      const clock = { initialMs, remainingMs, incrementMs };
+      // An id on no ladder is today's rule; every rung must match it.
+      const today = flatMove('not-a-ladder-engine', clock);
+      for (const id of RUNGS) {
+        assert.equal(flatMove(id, clock), today, `${id} ${initialMs}+${incrementMs}`);
+      }
+    }
+  }
+  for (const id of RUNGS) {
+    assert.equal(
+      flatMove(id, { initialMs: 180_000, remainingMs: 180_000, incrementMs: 2_000 }),
+      TOP_CEILING,
+      id,
+    );
+  }
+});
+
+test('at 10+5 and 60+30 the raise tapers down the ladder: 3x, 2x, 1.5x, then none', () => {
+  const rapid = { initialMs: 600_000, remainingMs: 600_000, incrementMs: 5_000 };
+  const classical = { initialMs: 3_600_000, remainingMs: 3_600_000, incrementMs: 30_000 };
+  for (const clock of [rapid, classical]) {
+    // A 3 s ceiling: 9 s, 6 s, 4.5 s, 3 s.
+    assert.deepEqual(
+      RUNGS.map((id) => flatMove(id, clock, { ceilingMs: 3_000 })),
+      [9_000, 6_000, 4_500, 3_000],
+    );
+    // A 4 s ceiling: the top rung meets the 10 s cap (not 12 s); 8 s, 6 s, 4 s.
+    assert.deepEqual(
+      RUNGS.map((id) => flatMove(id, clock, { ceilingMs: 4_000 })),
+      [10_000, 8_000, 6_000, 4_000],
+    );
+  }
+  // Each variant's real ceilings: Pikafish 4 s, FSF L8 6 s, FSF L7 0.5 s, FSF L6 0.4 s.
+  assert.deepEqual(
+    [
+      flatMove(TOP, classical, { ceilingMs: 4_000 }),
+      flatMove(SECOND, classical, { ceilingMs: 6_000 }),
+      flatMove(THIRD, classical, { ceilingMs: 500 }),
+      flatMove(FOURTH, classical, { ceilingMs: 400 }),
+    ],
+    [10_000, 10_000, 750, 400],
+  );
+  // FFQ banqi's top rung is level 7, so its taper is levels 7, 6 and 5.
+  assert.deepEqual(
+    [7, 6, 5, 4].map((level) =>
+      flatMove(
+        level === 4 ? 'misty-ffq-banqi-level-4' : `misty-ffq-banqi-classical-level-${level}`,
+        classical,
+        { ceilingMs: 3_000 },
+      ),
+    ),
+    [9_000, 6_000, 4_500, 3_000],
+  );
+  // The clock share still rules a short bank: under the raised ceiling, over the old one.
+  const lowBank = flatMove(TOP, { initialMs: 600_000, remainingMs: 40_000, incrementMs: 5_000 });
+  assert.ok(lowBank > TOP_CEILING && lowBank < 10_000, `got ${lowBank}`);
+});
+
+test('untimed and correspondence games keep the tier ceiling on every rung', () => {
+  const threeDays = 3 * 24 * 3_600_000;
+  const corr = { initialMs: threeDays, remainingMs: threeDays, incrementMs: 0 };
+  for (const id of RUNGS) {
+    assert.equal(flatMove(id, { initialMs: null, remainingMs: null, incrementMs: 0 }), TOP_CEILING);
+    assert.equal(flatMove(id, corr, { correspondence: true }), TOP_CEILING);
+    assert.equal(
+      longClockCeilingMs({ engineId: id, correspondence: true, ...corr, ceilingMs: TOP_CEILING }),
+      TOP_CEILING,
+    );
+  }
+});
+
+test('the raised ceiling is the tapered multiple capped at 10 s, never under the tier ceiling', () => {
+  assert.equal(longClockCeilingCapMs(TOP, 4_000), 10_000);
+  assert.equal(longClockCeilingCapMs(TOP, 3_000), 9_000);
+  assert.equal(longClockCeilingCapMs(TOP, 12_000), 12_000);
+  assert.equal(longClockCeilingCapMs(SECOND, 4_000), 8_000);
+  assert.equal(longClockCeilingCapMs(SECOND, 6_000), 10_000);
+  assert.equal(longClockCeilingCapMs(THIRD, 4_000), 6_000);
+  assert.equal(longClockCeilingCapMs(THIRD, 333), 500);
+  assert.equal(longClockCeilingCapMs(FOURTH, 4_000), 4_000);
+  // The retired FFQ level 8 resolves under level 7 but keeps its old cap.
+  assert.equal(longClockCeilingCapMs('misty-ffq-banqi-level-8', 3_000), 3_000);
+  assert.deepEqual([...LONG_CLOCK.taper], [3, 2, 1.5]);
+  assert.ok(LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS >= 2 * LONG_CLOCK.maxCeilingMs);
+});
+
+test('the top three rungs of every ladder are raised by the taper, and every other ladder is named', () => {
+  const seen = new Set<string>();
+  for (const ladder of BOT_LADDERS) {
+    const exempt = LONG_CLOCK_EXEMPT_LADDERS.has(ladder.gameSpecId);
+    ladder.rungs.forEach((rung, index) => {
+      const fromTop = ladder.rungs.length - 1 - index;
+      const expected = exempt ? undefined : LONG_CLOCK.taper[fromTop];
+      const raised = rung.matchEngineIds.filter((id) => LONG_CLOCK_CEILING_MULTIPLES.has(id));
+      for (const id of raised) {
+        seen.add(id);
+        assert.equal(LONG_CLOCK_CEILING_MULTIPLES.get(id), expected, `${ladder.gameSpecId} ${id}`);
+      }
+      if (expected !== undefined) {
+        assert.ok(raised.length > 0, `${ladder.gameSpecId}: ${rung.engineId} is not raised`);
+      }
+    });
+  }
+  assert.deepEqual(
+    [...LONG_CLOCK_CEILING_MULTIPLES.keys()].filter((id) => !seen.has(id)),
+    [],
+  );
+  // Every exempt ladder still exists, so the list cannot hide a renamed one.
+  const ladders = new Set(BOT_LADDERS.map((ladder) => ladder.gameSpecId));
+  assert.deepEqual(
+    [...LONG_CLOCK_EXEMPT_LADDERS].filter((id) => !ladders.has(id)),
+    [],
+  );
 });

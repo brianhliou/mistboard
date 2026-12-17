@@ -319,7 +319,8 @@ test('strongest uses the native final move without node limits or weak selection
 test('Level 8 uses native final moves and clock-aware strongest limits', async () => {
   for (const seat of ['black', 'white'] as const) {
     const opening = GOMOKU_OPENINGS.find((entry) => entry.turn === seat)!;
-    for (const movetimeMs of [125, 1500.9, 10_000]) {
+    // The top rung's clamp is its long-clock ceiling: 3 x 5 s, capped at 10 s.
+    for (const movetimeMs of [125, 1500.9, 10_000, 20_000]) {
       const engine = fakeEngine({ output: recorded.replace(/5,6$/, '9,9') });
       assert.deepEqual(
         await gomokuLiveEngineMove(createGomokuRoomState('level8', opening), 'rapfi-level-8', {
@@ -329,7 +330,9 @@ test('Level 8 uses native final moves and clock-aware strongest limits', async (
         { to: 'j10' },
       );
       assert.ok(
-        engine.commands[0]!.includes(`INFO timeout_turn ${Math.min(Math.floor(movetimeMs), 5000)}`),
+        engine.commands[0]!.includes(
+          `INFO timeout_turn ${Math.min(Math.floor(movetimeMs), 10_000)}`,
+        ),
       );
       assert.equal(
         engine.commands[0]!.some((line) => /max_node|YXNBEST|YXBOARD/.test(line)),
@@ -341,14 +344,14 @@ test('Level 8 uses native final moves and clock-aware strongest limits', async (
 });
 
 test('strongest timeout_turn obeys the caller clock budget and fixed time ceiling', async () => {
-  for (const movetimeMs of [125, 1500.9, 5_000 * 2]) {
+  for (const movetimeMs of [125, 1500.9, 5_000 * 2, 5_000 * 4]) {
     const engine = fakeEngine({ output: '7,7' });
     await gomokuLiveEngineMove(createGomokuRoomState('strongest-budget'), 'rapfi-strongest', {
       ...engine,
       movetimeMs,
     });
     assert.ok(
-      engine.commands[0]!.includes(`INFO timeout_turn ${Math.min(Math.floor(movetimeMs), 5_000)}`),
+      engine.commands[0]!.includes(`INFO timeout_turn ${Math.min(Math.floor(movetimeMs), 10_000)}`),
     );
     assert.equal(
       engine.commands[0]!.some((line) => line.startsWith('INFO max_node ')),
@@ -798,6 +801,22 @@ test('live Rapfi applies a clock ceiling without changing its node anchor or mov
   );
   assert.ok(engine.commands[0]!.includes('INFO timeout_turn 125'));
   assert.ok(engine.commands[0]!.includes('INFO max_node 25000'));
+});
+
+test('live Rapfi levels 7 and 6 open their clamps to 2x and 1.5x; level 5 keeps its own', async () => {
+  for (const [engineId, timeout, nodes] of [
+    ['rapfi-level-7', 5_000, 25_000],
+    ['rapfi-level-6', 2_250, 12_000],
+    ['rapfi-level-5', 2_000, 10_000],
+  ] as const) {
+    const engine = fakeEngine({ output: '7,7' });
+    await gomokuLiveEngineMove(createGomokuRoomState(`gmk_taper_${engineId}`), engineId, {
+      ...engine,
+      movetimeMs: 20_000,
+    });
+    assert.ok(engine.commands[0]!.includes(`INFO timeout_turn ${timeout}`), engineId);
+    assert.ok(engine.commands[0]!.includes(`INFO max_node ${nodes}`), engineId);
+  }
 });
 
 test('Gomoku records selected-candidate search telemetry before appending its move', async () => {

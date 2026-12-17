@@ -9,6 +9,7 @@ import {
   getFFQBanqiLegalMoves,
 } from '@mistboard/game';
 import { knownEngineIds, loadEngine } from './engine-registry.js';
+import { FFQ_BANQI_RESEARCH_NODES } from './ffq-banqi-analysis.js';
 import * as engine from './ffq-banqi-engine.js';
 import { ffqBanqiEveAdapter } from './ffq-banqi-eve-adapter.js';
 import { type FFQBanqiEvent, ffqBanqiTenant } from './ffq-banqi-tenant.js';
@@ -49,7 +50,7 @@ function contextFor(room: live.FFQBanqiEngineRoom) {
 }
 
 test('FFQ provisional tiers are registered and rateable; unknown IDs fail closed', () => {
-  // Seven classical levels; today's L7 is the old L8 search (#1331).
+  // Seven classical levels; L7 is the full 1M-node search (decided 2026-12-03).
   assert.deepEqual(
     engine.FFQ_BANQI_PLAYABLE_ENGINES.map((t) => [t.id, t.level, t.nodes, t.movetimeCapMs]),
     [
@@ -59,7 +60,7 @@ test('FFQ provisional tiers are registered and rateable; unknown IDs fail closed
       ['misty-ffq-banqi-level-4', 4, 2000, 3000],
       ['misty-ffq-banqi-classical-level-5', 5, 6000, 3000],
       ['misty-ffq-banqi-classical-level-6', 6, 18000, 3000],
-      ['misty-ffq-banqi-classical-level-7', 7, 50000, 3000],
+      ['misty-ffq-banqi-classical-level-7', 7, 1000000, 8000],
     ],
   );
   assert.deepEqual(
@@ -74,11 +75,62 @@ test('FFQ provisional tiers are registered and rateable; unknown IDs fail closed
     assert.ok(knownEngineIds().includes(tier.id));
     assert.equal(loadEngine(tier.id).gameSpecId, 'ffq-banqi');
     assert.ok(ffqBanqiEveAdapter.tierFor(tier.id));
-    assert.equal(engine.ffqBanqiEngineVersion(tier.id), '0.1.0');
+    assert.equal(
+      engine.ffqBanqiEngineVersion(tier.id),
+      tier.level === 7 ? '0.1.0 · full-20261217' : '0.1.0',
+    );
   }
   assert.equal(engine.ffqBanqiEngineTierFor('misty-three-kingdoms-banqi-level-4'), null);
   assert.equal(ffqBanqiEveAdapter.tierFor('unknown'), null);
   assert.equal(engine.ffqBanqiEngineAvailable('unknown'), false);
+});
+
+test('FFQ level 7 runs the analysis re-search at full strength, with a backstop that lets it finish', async () => {
+  const l7 = engine.ffqBanqiEngineTierFor('misty-ffq-banqi-classical-level-7')!;
+  // The review's deeper search: 1M nodes, about 1.3 s on a Mac.
+  assert.equal(l7.nodes, FFQ_BANQI_RESEARCH_NODES);
+  assert.equal(l7.movetimeCapMs, 8000);
+  assert.equal(ffqBanqiEveAdapter.tierFor(l7.id)?.movetimeMs, 8000);
+  assert.equal(
+    loadEngine(l7.id).playSignature,
+    'misty-ffq-banqi-classical-level-7-0.1.0-nodes-1000000-ms-8000',
+  );
+  // Every lower rung keeps its 3 s cap.
+  for (const tier of engine.FFQ_BANQI_PLAYABLE_ENGINES.slice(0, -1))
+    assert.equal(tier.movetimeCapMs, 3000, tier.id);
+  // An untimed live move hands the engine the tier's backstop, not the shared 3 s.
+  const room = roomFor(l7.id);
+  let sent: { nodes: number; movetimeCapMs: number } | null = null;
+  await live.playFFQBanqiEngineMoveIfReady(contextFor(room), room, async (request) => {
+    sent = { nodes: request.nodes, movetimeCapMs: request.movetimeCapMs };
+    return {
+      protocolVersion: '1',
+      gameId: request.gameId,
+      sessionId: request.sessionId,
+      move: request.legalMoves[0]!,
+    };
+  });
+  assert.deepEqual(sent, { nodes: 1_000_000, movetimeCapMs: 8000 });
+});
+
+test('FFQ levels 7, 6 and 5 may think past their caps only when the clock asks; lower rungs never do', () => {
+  const state = roomFor('misty-ffq-banqi-classical-level-7').projection.state;
+  // A long-clock budget of 10 s reaches level 7 (the top rung, 3x its 8 s cap, held to 10 s) ...
+  const top = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-7', 10_000);
+  assert.deepEqual([top.nodes, top.movetimeCapMs], [1_000_000, 10_000]);
+  // ... level 6 reaches 2x its 3 s cap and level 5 1.5x, with their node budgets unchanged ...
+  const sixth = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-6', 10_000);
+  const fifth = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-5', 10_000);
+  assert.equal(sixth.movetimeCapMs, 6000);
+  assert.equal(fifth.movetimeCapMs, 4500);
+  assert.equal(
+    sixth.nodes,
+    live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-6', 1000).nodes,
+  );
+  // ... while level 4 and the retired level 8 stay clamped to their 3 s cap.
+  for (const id of ['misty-ffq-banqi-level-4', 'misty-ffq-banqi-level-8']) {
+    assert.equal(live.ffqBanqiTierRequestFor(state, id, 10_000).movetimeCapMs, 3000, id);
+  }
 });
 
 test('FFQ retired eight-level rungs still resolve at the level and search they were played at', () => {
