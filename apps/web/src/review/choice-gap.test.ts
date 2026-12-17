@@ -19,15 +19,21 @@ function info(playedRank: number | null, wins: number[], playedIndex: number): I
 
 describe('choiceGapText', () => {
   it('gives the rank and the gap to best, to one decimal', () => {
-    expect(choiceGapText(info(2, [56.3, 53.6, 50.1], 1), 'en')).toBe('2nd choice, 2.7 below best');
+    expect(choiceGapText(info(2, [56.3, 53.6, 50.1], 1), 'en')).toBe(
+      "Engine's 2nd choice. m0 was best, by 2.7.",
+    );
   });
 
   it('ranks a played move outside the stored top three by the engine rank', () => {
-    expect(choiceGapText(info(7, [60, 58, 57, 51.25], 3), 'en')).toBe('7th choice, 8.7 below best');
+    expect(choiceGapText(info(7, [60, 58, 57, 51.25], 3), 'en')).toBe(
+      "Engine's 7th choice. m0 was best, by 8.7.",
+    );
   });
 
   it('floors the gap so it never reads as the 5-point bar it did not reach', () => {
-    expect(choiceGapText(info(2, [55, 50.04, 40], 1), 'en')).toBe('2nd choice, 4.9 below best');
+    expect(choiceGapText(info(2, [55, 50.04, 40], 1), 'en')).toBe(
+      "Engine's 2nd choice. m0 was best, by 4.9.",
+    );
   });
 
   it('is hidden when the played move was the engine top choice', () => {
@@ -38,7 +44,9 @@ describe('choiceGapText', () => {
     expect(choiceGapText(info(2, [54.3, 53.7, 50.1], 1), 'en')).toBeNull();
     expect(choiceGapText(info(3, [54.3, 53.7, 52.31], 2), 'en')).toBeNull();
     // 2.0 exactly shows.
-    expect(choiceGapText(info(2, [54.0, 52.0, 50.1], 1), 'en')).toBe('2nd choice, 2.0 below best');
+    expect(choiceGapText(info(2, [54.0, 52.0, 50.1], 1), 'en')).toBe(
+      "Engine's 2nd choice. m0 was best, by 2.0.",
+    );
   });
 
   it('is hidden with no decision data', () => {
@@ -55,8 +63,12 @@ describe('choiceGapText', () => {
   it('translates to Chinese with a bare rank number', async () => {
     await ensureLocaleCatalog('zh-Hans');
     await ensureLocaleCatalog('zh-Hant');
-    expect(choiceGapText(info(2, [56.3, 53.6], 1), 'zh-Hans')).toBe('引擎第 2 选，比最佳低 2.7');
-    expect(choiceGapText(info(2, [56.3, 53.6], 1), 'zh-Hant')).toBe('引擎第 2 選，比最佳低 2.7');
+    expect(choiceGapText(info(2, [56.3, 53.6], 1), 'zh-Hans')).toBe(
+      '引擎第 2 选。最佳是 m0，高 2.7。',
+    );
+    expect(choiceGapText(info(2, [56.3, 53.6], 1), 'zh-Hant')).toBe(
+      '引擎第 2 選。最佳是 m0，高 2.7。',
+    );
   });
 });
 

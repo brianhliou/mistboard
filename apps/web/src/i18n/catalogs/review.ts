@@ -34,7 +34,7 @@ export const EN_REVIEW = {
   'review.promoteToMainline': 'Promote to mainline',
   'review.deleteFromHere': 'Delete from here',
   'review.played': 'played',
-  'review.choiceGap.below': '{rank} choice, {gap} below best',
+  'review.choiceGap.below': "Engine's {rank} choice. {best} was best, by {gap}.",
   'review.advice.inaccuracy': 'Inaccuracy',
   'review.advice.mistake': 'Mistake',
   'review.advice.blunder': 'Blunder',

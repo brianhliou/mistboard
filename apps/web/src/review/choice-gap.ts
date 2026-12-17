@@ -1,6 +1,6 @@
-// A quiet line under a move in the review move list when the played choice fell
+// The engine's note under a move in the review move list when the played choice fell
 // clearly short of the engine's best without reaching the 5-point inaccuracy
-// bar ("2nd choice, 2.7 below best"). Pure: no DOM.
+// bar ("Engine's 2nd choice. f1 was best, by 2.7."). Pure: no DOM.
 //
 // Shown only from CHOICE_GAP_MIN up. A deeper-search test on a finished Banqi
 // game (2026-12-17, 200k to 16M nodes) found the engine's top choice swapping
@@ -44,11 +44,16 @@ export function choiceGapText(
   const rank = info?.playedRank;
   const played = candidates.find((candidate) => candidate.played);
   if (!rank || rank < 2 || !played) return null;
-  const best = Math.max(...candidates.map((candidate) => candidate.win));
+  const top = candidates.reduce((a, b) => (b.win > a.win ? b : a));
+  const best = top.win;
   // Floored to the tenth, so the number shown never reaches a grade the move did
   // not earn (4.96 reads 4.9, under the 5-point bar, as its missing glyph says).
   const gap = Math.floor(Math.max(0, best - played.win) * 10 + 1e-9) / 10;
   if (gap < CHOICE_GAP_MIN) return null;
   const rankText = locale === 'en' ? englishOrdinal(rank) : String(rank);
-  return t('review.choiceGap.below', { rank: rankText, gap: gap.toFixed(1) }, locale);
+  return t(
+    'review.choiceGap.below',
+    { rank: rankText, best: top.label, gap: gap.toFixed(1) },
+    locale,
+  );
 }
