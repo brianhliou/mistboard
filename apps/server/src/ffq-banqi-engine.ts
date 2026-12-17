@@ -8,6 +8,7 @@ import {
   type FFQBanqiMove,
   type FFQBanqiPlayerView,
 } from '@mistboard/game';
+import { LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS } from './engine-time-budget.js';
 import type { EngineId } from './engines/types.js';
 import { runUciEval, UciEnginePool, type UciEval } from './uci-engine-harness.js';
 
@@ -154,6 +155,8 @@ const pool = new UciEnginePool({
   maxProcessesEnvVar: 'MISTBOARD_FFQ_BANQI_MAX_PROCESSES',
   queueTimeoutEnvVar: 'MISTBOARD_FFQ_BANQI_QUEUE_TIMEOUT_MS',
   defaultMaxProcesses: 2,
+  // Level 7 holds a slot for up to its 8 s backstop.
+  defaultQueueTimeoutMs: LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
   queueTimeoutMessage: 'FFQ banqi engine concurrency queue timed out',
 });
 export const ffqBanqiLiveEngineMove: FFQBanqiEngineProvider = async (request) => {

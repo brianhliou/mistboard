@@ -18,7 +18,12 @@
 // fetched from Fairy-Stockfish's public source, never bundled in our release.
 
 import { redPovScore } from '@mistboard/game';
-import { type EngineClock, nativeWatchdogMs, uciClockWords } from './engine-time-budget.js';
+import {
+  type EngineClock,
+  LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
+  nativeWatchdogMs,
+  uciClockWords,
+} from './engine-time-budget.js';
 import {
   runUciEval,
   UciEnginePool,
@@ -164,6 +169,7 @@ const enginePool = new UciEnginePool({
   name: 'pikafish-xiangqi',
   maxProcessesEnvVar: 'MISTBOARD_PIKAFISH_MAX_PROCESSES',
   queueTimeoutEnvVar: 'MISTBOARD_PIKAFISH_QUEUE_TIMEOUT_MS',
+  defaultQueueTimeoutMs: LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
   queueTimeoutMessage: 'pikafish-xiangqi concurrency queue timed out',
 });
 

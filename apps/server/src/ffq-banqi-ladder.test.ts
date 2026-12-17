@@ -113,6 +113,17 @@ test('FFQ level 7 runs the analysis re-search at full strength, with a backstop 
   assert.deepEqual(sent, { nodes: 1_000_000, movetimeCapMs: 8000 });
 });
 
+test('FFQ level 7 may think past its backstop only when the clock asks; lower rungs never do', () => {
+  const state = roomFor('misty-ffq-banqi-classical-level-7').projection.state;
+  // A long-clock budget of 10 s reaches level 7 (the top rung) ...
+  const top = live.ffqBanqiTierRequestFor(state, 'misty-ffq-banqi-classical-level-7', 10_000);
+  assert.deepEqual([top.nodes, top.movetimeCapMs], [1_000_000, 10_000]);
+  // ... while level 6 and the retired level 8 stay clamped to their 3 s cap.
+  for (const id of ['misty-ffq-banqi-classical-level-6', 'misty-ffq-banqi-level-8']) {
+    assert.equal(live.ffqBanqiTierRequestFor(state, id, 10_000).movetimeCapMs, 3000, id);
+  }
+});
+
 test('FFQ retired eight-level rungs still resolve at the level and search they were played at', () => {
   // Engine-version rows, participant rows and live rooms name these ids; none
   // may change meaning, and no id is reused with a new node count.

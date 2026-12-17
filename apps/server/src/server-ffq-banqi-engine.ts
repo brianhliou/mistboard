@@ -13,7 +13,7 @@ import {
 } from '@mistboard/game';
 import { type EngineMoveAttempt, resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
-import { liveBotMoveTime } from './engine-time-budget.js';
+import { liveBotMoveTime, longClockCeilingCapMs } from './engine-time-budget.js';
 import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   type FFQBanqiEngineProvider,
@@ -100,7 +100,8 @@ export function ffqBanqiTierRequestFor(
     legalMoves: view.legalMoves,
     position: { view, fen: ffqBanqiStateToFen(state) },
     nodes: tier.nodes,
-    movetimeCapMs: Math.min(movetimeCapMs, tier.movetimeCapMs),
+    // The top rung may think past its tier cap at a long clock (engine-time-budget.ts).
+    movetimeCapMs: Math.min(movetimeCapMs, longClockCeilingCapMs(engineId, tier.movetimeCapMs)),
   };
 }
 

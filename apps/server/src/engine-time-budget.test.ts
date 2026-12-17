@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BOT_LADDERS } from '@mistboard/game';
 
 import { lowClockEmergencyMs, lowClockReserveMs, turnAllowanceMs } from './engine-low-clock.js';
 import { replyPace } from './engine-reply-pacing.js';
-import { budgetForMove, liveBotMoveTime } from './engine-time-budget.js';
+import {
+  budgetForMove,
+  LONG_CLOCK,
+  LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
+  LONG_CLOCK_TOP_ENGINE_IDS,
+  liveBotMoveTime,
+  longClockCeilingCapMs,
+  longClockCeilingMs,
+} from './engine-time-budget.js';
 
 // Fortress Strongest tier: node budget 800k anchors strength; movetime is the
 // latency ceiling. Time controls in play: 1+1, 3+2, 5+5.
@@ -198,4 +207,117 @@ test('lower tier ceiling caps the budget even with a healthy clock', () => {
   // Amateur-like 1500ms ceiling: node budget binds long before, movetime just guards latency.
   const b = budgetForMove({ remainingMs: 300_000, incrementMs: 5_000, ceilingMs: 1_500 });
   assert.equal(b.computeBudgetMs, 1_500);
+});
+
+// Long clocks (decided 2026-12-17): only each variant's top rung may think past
+// its tier ceiling, only at rapid or classical, and only up to the lower of 3x
+// that ceiling and 10 s. Everything else budgets exactly as before.
+const TOP = 'pikafish-xiangqi-level-8';
+const TOP_CEILING = 4_000;
+const LOWER = 'fairy-stockfish-xiangqi-level-7';
+
+function flatMove(
+  engineId: string,
+  clock: { initialMs: number | null; remainingMs: number | null; incrementMs: number },
+  extra: { correspondence?: boolean; ceilingMs?: number } = {},
+): number {
+  return liveBotMoveTime({
+    variant: 'xiangqi',
+    rule: 'flat',
+    engineId,
+    roomId: 'long-clock',
+    ply: 20,
+    legalCount: 40,
+    ...clock,
+    ceilingMs: extra.ceilingMs ?? TOP_CEILING,
+    flatReserveMs: 1_000,
+    floorMs: 300,
+    engineVsEngine: false,
+    pacingEnabled: false,
+    ...(extra.correspondence ? { correspondence: true } : {}),
+  }).movetimeMs;
+}
+
+test('a blitz or bullet game budgets the top rung exactly as before, at every clock', () => {
+  for (const [initialMs, incrementMs] of [
+    [180_000, 2_000],
+    [180_000, 0],
+    [60_000, 1_000],
+    [300_000, 0],
+  ] as const) {
+    for (let remainingMs = initialMs; remainingMs > 0; remainingMs -= 7_000) {
+      const clock = { initialMs, remainingMs, incrementMs };
+      // A rung outside the set is today's rule; the top rung must match it.
+      assert.equal(flatMove(TOP, clock), flatMove(LOWER, clock), `${initialMs}+${incrementMs}`);
+    }
+  }
+  assert.equal(
+    flatMove(TOP, { initialMs: 180_000, remainingMs: 180_000, incrementMs: 2_000 }),
+    4_000,
+  );
+});
+
+test('at 10+5 and 60+30 the top rung reaches its raised ceiling; a lower rung does not move', () => {
+  const rapid = { initialMs: 600_000, remainingMs: 600_000, incrementMs: 5_000 };
+  const classical = { initialMs: 3_600_000, remainingMs: 3_600_000, incrementMs: 30_000 };
+  // min(3 x 4 s, 10 s)
+  assert.equal(flatMove(TOP, rapid), 10_000);
+  assert.equal(flatMove(TOP, classical), 10_000);
+  assert.equal(flatMove(LOWER, rapid, { ceilingMs: 2_500 }), 2_500);
+  assert.equal(flatMove(LOWER, classical, { ceilingMs: 2_500 }), 2_500);
+  // A 3 s ceiling rises to 9 s, not 10.
+  assert.equal(
+    flatMove('misty-three-kingdoms-banqi-level-8', classical, { ceilingMs: 3_000 }),
+    9_000,
+  );
+  // The clock share still rules a short bank: under the raised ceiling, over the old one.
+  const lowBank = flatMove(TOP, { initialMs: 600_000, remainingMs: 40_000, incrementMs: 5_000 });
+  assert.ok(lowBank > TOP_CEILING && lowBank < 10_000, `got ${lowBank}`);
+});
+
+test('untimed and correspondence games keep the tier ceiling at the top rung', () => {
+  assert.equal(flatMove(TOP, { initialMs: null, remainingMs: null, incrementMs: 0 }), TOP_CEILING);
+  const threeDays = 3 * 24 * 3_600_000;
+  const corr = { initialMs: threeDays, remainingMs: threeDays, incrementMs: 0 };
+  assert.equal(flatMove(TOP, corr, { correspondence: true }), TOP_CEILING);
+  assert.equal(
+    longClockCeilingMs({ engineId: TOP, correspondence: true, ...corr, ceilingMs: TOP_CEILING }),
+    TOP_CEILING,
+  );
+});
+
+test('the raised ceiling is the lower of 3x and 10 s, never under the tier ceiling', () => {
+  assert.equal(longClockCeilingCapMs(TOP, 4_000), 10_000);
+  assert.equal(longClockCeilingCapMs(TOP, 3_000), 9_000);
+  assert.equal(longClockCeilingCapMs(TOP, 12_000), 12_000);
+  assert.equal(longClockCeilingCapMs(LOWER, 4_000), 4_000);
+  assert.ok(LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS >= 2 * LONG_CLOCK.maxCeilingMs);
+});
+
+test('every long-clock engine is the top rung of a ladder, and every other ladder is named', () => {
+  // Ladders whose top rung keeps its ceiling, each for a stated reason
+  // (LONG_CLOCK_TOP_ENGINE_IDS): own clock rule, fog scaling, visit-bound,
+  // fixed think, or no clock wired.
+  const exempt = new Set([
+    'go',
+    'dark-xiangqi',
+    'dark-chess',
+    'jungle',
+    'xiangqi-mahjong',
+    'chinese-checkers',
+  ]);
+  const seen = new Set<string>();
+  for (const ladder of BOT_LADDERS) {
+    const top = ladder.rungs[ladder.rungs.length - 1]!;
+    const ids = top.matchEngineIds.filter((id) => LONG_CLOCK_TOP_ENGINE_IDS.has(id));
+    for (const id of ids) seen.add(id);
+    assert.ok(
+      ids.length > 0 || exempt.has(ladder.gameSpecId),
+      `${ladder.gameSpecId}: top rung ${top.engineId} is neither raised nor exempt`,
+    );
+  }
+  assert.deepEqual(
+    [...LONG_CLOCK_TOP_ENGINE_IDS].filter((id) => !seen.has(id)),
+    [],
+  );
 });

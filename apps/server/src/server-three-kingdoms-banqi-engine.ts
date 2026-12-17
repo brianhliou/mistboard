@@ -20,7 +20,7 @@ import {
 } from '@mistboard/game';
 import { type EngineMoveAttempt, resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
-import { liveBotMoveTime } from './engine-time-budget.js';
+import { liveBotMoveTime, longClockCeilingCapMs } from './engine-time-budget.js';
 import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { logger } from './obs.js';
 import {
@@ -151,7 +151,8 @@ export function threeKingdomsBanqiTierRequestFor(
   }
   return threeKingdomsBanqiEngineRequestFor(events, state, {
     nodes: tier.nodes,
-    movetimeCapMs: Math.min(movetimeCapMs, tier.movetimeCapMs),
+    // The top rung may think past its tier cap at a long clock (engine-time-budget.ts).
+    movetimeCapMs: Math.min(movetimeCapMs, longClockCeilingCapMs(engineId, tier.movetimeCapMs)),
     ...(evalFile === null ? {} : { evalFile }),
     ...(tier.chance === undefined ? {} : { chance: tier.chance }),
     ...(tier.noise === undefined

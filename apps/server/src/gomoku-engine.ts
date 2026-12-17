@@ -17,7 +17,7 @@ import {
 import { LOW_CLOCK_OVERHEAD_MS } from './engine-low-clock.js';
 import { resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
-import { liveBotMoveTime } from './engine-time-budget.js';
+import { liveBotMoveTime, longClockCeilingCapMs } from './engine-time-budget.js';
 import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { engineRetryDelayMs, writeEngineEvent } from './engine-write-backoff.js';
 import {
@@ -116,8 +116,9 @@ export async function gomokuLiveEngineMove(
           tier.level,
           rapfiPlySeed(options.gameSeed ?? rapfiGameSeed(state.id), state.ply),
         );
+  // The top rung may think past its tier's time at a long clock (engine-time-budget.ts).
   const searchMs = Math.min(
-    request.timeMs,
+    longClockCeilingCapMs(engineId, request.timeMs),
     Math.max(1, Math.floor(options.movetimeMs ?? request.timeMs)),
   );
   const release = await livePool.acquire();
