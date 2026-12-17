@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { GO_KATAGO_LEVELS } from '@mistboard/game';
 import type pg from 'pg';
 import { insertBotRatingSnapshotDrafts } from './bot-rating-import.js';
 import {
@@ -68,6 +69,23 @@ test('pins follow the net used by each neural engine, while classical tiers stay
     current.nets['go-bot-level-8'],
     'a1298ce1adc1dad7bd868ca962b2384cc8388ed373a00e6bae1114fa6f9e2d61',
   );
+  // Level 7 kept its net but took old level 8's 400-visit search on
+  // 2026-12-17: a policy stamp marks the change. Other Go levels carry none.
+  assert.equal(GO_KATAGO_LEVELS[7]?.params.maxVisits, 400);
+  assert.equal(current.policies?.['go-bot-level-7'], 'go-large-v400');
+  for (const id of ['go-bot-level-3', 'go-bot-level-5', 'go-bot-level-8'])
+    assert.equal(current.policies?.[id], undefined, id);
+});
+
+test('a level-7 Go rating measured before its 400-visit search reads stale', () => {
+  const engine = 'go-bot-level-7';
+  const now = loadBotRatingPins([engine]);
+  const { policies: _search, ...netOnly } = now;
+  const rating = { botId: 'go-bot-7', gameSpecId: 'go-9x9', timeClass: 'blitz', engineId: engine };
+  const before = stampBotRatingSourceRef('engine-elo;variant=go', netOnly);
+  assert.equal(findStaleBotRatings([{ ...rating, sourceRef: before }], now).length, 1);
+  const after = stampBotRatingSourceRef('engine-elo;variant=go', now);
+  assert.deepEqual(findStaleBotRatings([{ ...rating, sourceRef: after }], now), []);
 });
 
 test('round-trips recipe and net stamps through the snapshot insert', async () => {

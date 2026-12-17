@@ -76,9 +76,9 @@ const TOP_CAP_FROM_GAME_MS = 10 * 60_000;
  * to a pass runs work past its time cap, a roughly fixed cost that the 9x9
  * net makes slow: 2 to 5 s past a 1.5 s search on a loaded M3 Max
  * (2026-12-17). The old 2x limit killed level 8 at that pass in 13 of 20 won
- * blitz games against level 7, and 4 s of room still lost 8 of 12. The limit
- * is only the hung-engine kill, so the cost is a slower kill, never a longer
- * search. */
+ * blitz games against level 7 (then 100 visits), and 4 s of room still lost
+ * 8 of 12. The limit is only the hung-engine kill, so the cost is a slower
+ * kill, never a longer search. */
 export const GO_TOP_PASS_HEADROOM_MS = 10_000;
 const TOP_CAP_TO_GAME_MS = 30 * 60_000;
 /** Kept back from the bot's clock: no search or hold may spend it. */

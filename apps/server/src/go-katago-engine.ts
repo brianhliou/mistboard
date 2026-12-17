@@ -11,8 +11,9 @@
 //
 // One warm GTP process per net, kept between moves and stopped after ten idle
 // minutes: "human" (the b6c96 main net plus KataGo's Human SL model,
-// MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5, b10c128 "large" for 6 to 8, and
-// b6c96 "small", the human process's main net and the dead-stone read's
+// MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5, b10c128 "large" for 6 and 7, the
+// 9x9 net "kata9x9" for 8, and b6c96 "small", the human process's main net
+// and the dead-stone read's
 // cheaper net. Levels on one net share it and set their search keys (and on the human process the
 // Human SL keys) with kata-set-param before every genmove. The pattern is the
 // warm UCI session's (uci-engine-harness.ts UciEngineSession): one request at a

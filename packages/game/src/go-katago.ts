@@ -175,21 +175,23 @@ export const GO_KATAGO_TOP_MAX_VISITS = 20_000;
  * random mover 88% of 60; 2 at 1.7 beat 1 79% of 60.
  *
  * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
- * 6 and 7 are the large net searching 4 and 100 visits a move. 8 is the 9x9
+ * 6 and 7 are the large net searching 4 and 400 visits a move: 7 is level 8
+ * as served before 2026-12-17 (decided 2026-12-17, so the step to 8 is not a
+ * cliff), under the same 2 s cap. 8 is the 9x9
  * finetune (kata9x9-b18c384nbt, the review net) on four threads, searching
  * until its time is spent (server-go-bots.ts sizes it from the clock). Runs
  * 2026-12-10, 40 games, dead stones read by KataGo as on the server.
  * Wins-losses-draws, and Elo with a 95% interval:
- *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
- *   old 8 (large, 400 visits) beat 7  30-3-7 of 40 (+285 [+143, +427])
+ *   old 7 (100 visits) beat 6  36-0-4 of 40 (+512 [+282, +741])
+ *   old 8 (400 visits, now 7) beat old 7  30-3-7 of 40 (+285 [+143, +427])
  * 8 as served, 2026-12-17, M3 Max shared with other work (load 8 to 14):
- *   8 at 6 s beat old 8        20-0-0 of 20 (100% [84, 100]; median 169
+ *   8 at 6 s beat old 8 (now 7) 20-0-0 of 20 (100% [84, 100]; median 169
  *                              visits a move, old 8 401)
- *   8 at 2 s beat old 8        17-0-0 of the 17 games played out
- *   8 at 2 s beat 7            11-0-1 of 12 (+545 [+146, +943]), no kills
+ *   8 at 2 s beat old 8 (now 7) 17-0-0 of the 17 games played out
+ *   8 at 2 s beat old 7        11-0-1 of 12 (+545 [+146, +943]), no kills
  * Every game 8 lost in those runs was a kill at its pass after a pass, before
  * the hard limit gained its pass headroom (GO_TOP_PASS_HEADROOM_MS).
- * Tried and dropped: 7 at 4, 12 and 40 visits lost to 8 37-0-3, 38-0-2 and
+ * Tried and dropped: 7 at 4, 12 and 40 visits lost to old 8 37-0-3, 38-0-2 and
  * 39-0-1 of 40; as 6, the 3d rank lost to 7 at 12 visits 36-0-4.
  */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
@@ -199,7 +201,7 @@ export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevel
   4: goKatagoHumanSpec('preaz_10k'),
   5: goKatagoHumanSpec('preaz_2k'),
   6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
-  7: { net: 'large', params: { maxVisits: 100, ...SHARP }, randomMove: 0 },
+  7: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
   8: { net: 'kata9x9', params: { maxVisits: GO_KATAGO_TOP_MAX_VISITS, ...SHARP }, randomMove: 0 },
 };
 
