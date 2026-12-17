@@ -37,6 +37,8 @@ describe('rules game labels', () => {
     expect(rules.length).toBeGreaterThan(5);
   });
 
+  // Builds every rules page in every language: about 3 s here, past the 15 s default
+  // on a loaded CI shard (timed out twice on 2026-12-17).
   it('names the game, never a cut of the page title, on every rules surface', () => {
     const problems = new Set<string>();
     const check = (surface: string, where: string, label: string) => {
@@ -69,7 +71,7 @@ describe('rules game labels', () => {
     }
 
     expect([...problems].sort()).toEqual([]);
-  });
+  }, 60_000);
 
   it('names banqi as 暗棋 and Banqi, whatever its page title says', () => {
     const banqi = rules.find((article) => article.slug === 'banqi');
