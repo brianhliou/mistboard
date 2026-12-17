@@ -1207,6 +1207,299 @@
   text-align: center;
 }
 
+/* ── /account sign-in offer (#1449) ───────────────────────────────────────────
+   One DOM, form first. Under 900px the form sits on top, so Send code is on a
+   phone's first screen, and the green panel follows it; from 900px the green
+   panel moves to the left of one two-column card. 900 is AUTH_OFFER_WIDE_MIN_PX
+   in account.ts. The green panel keeps its own colours in both themes. */
+.account-shell:has(> .account-auth-offer) {
+  width: min(860px, calc(100% - 24px));
+  padding-top: 12px;
+}
+
+.account-auth-panel.account-auth-offer {
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.account-auth-offer-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 22px 22px 18px;
+}
+
+.account-auth-panel.account-auth-offer .site-section-heading {
+  text-align: left;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.account-auth-panel.account-auth-offer .account-copy {
+  margin: 4px 0 0;
+  text-align: left;
+  font-size: 15px;
+}
+
+.account-auth-panel.account-auth-offer .account-form {
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.account-auth-panel.account-auth-offer .account-auth-field-help {
+  font-size: 13px;
+}
+
+.account-auth-offer-wide {
+  display: none;
+}
+
+.account-auth-panel.account-auth-offer .account-auth-principles {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.account-auth-panel.account-auth-offer .account-auth-principles summary {
+  color: var(--site-muted);
+}
+
+.account-auth-offer-pitch {
+  --account-offer-ink: #f4f1e8;
+  --variant-marker-color: var(--account-offer-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 22px 22px 24px;
+  /* The brand green from its tokens. In dark mode those tokens are lifted for
+     text on a dark field, so the panel darkens them back to a deep green. */
+  background: linear-gradient(
+    160deg,
+    var(--site-brand-accent) 0%,
+    var(--site-brand-accent-strong) 100%
+  );
+  color: var(--account-offer-ink);
+}
+
+:root[data-effective-theme="dark"] .account-auth-offer-pitch {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--site-brand-accent) 50%, #000) 0%,
+    color-mix(in srgb, var(--site-brand-accent) 34%, #000) 100%
+  );
+}
+
+.account-auth-offer-title {
+  margin: 0;
+  color: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.account-auth-offer-lede {
+  display: none;
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+  opacity: 0.82;
+}
+
+.account-auth-offer-rows {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-auth-offer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.account-auth-offer-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 33%;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.account-auth-offer-icon svg {
+  display: block;
+  width: 62%;
+  height: 62%;
+}
+
+.account-auth-offer-row strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.account-auth-offer-row-copy {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  opacity: 0.82;
+}
+
+.account-auth-offer-also {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+
+.account-auth-offer-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.account-auth-offer-markers {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.account-auth-offer-marker {
+  display: block;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 5px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.account-auth-offer-marker .variant-marker {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:root:not([data-effective-theme="dark"]) .account-auth-offer-pitch .variant-marker {
+  opacity: 1;
+}
+
+.account-auth-offer-count {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.88;
+}
+
+.account-auth-offer-count[hidden] {
+  display: none;
+}
+
+.account-auth-offer-count strong {
+  font-weight: 600;
+}
+
+@media (min-width: 900px) {
+  .account-shell:has(> .account-auth-offer) {
+    padding-top: 48px;
+  }
+
+  .account-auth-panel.account-auth-offer {
+    grid-template-columns: minmax(0, 420fr) minmax(0, 440fr);
+    grid-template-areas: "pitch main";
+  }
+
+  .account-auth-offer-main {
+    grid-area: main;
+    padding: 48px 44px 32px;
+  }
+
+  .account-auth-panel.account-auth-offer .site-section-heading {
+    font-size: 26px;
+  }
+
+  .account-auth-panel.account-auth-offer .account-copy {
+    margin-top: 6px;
+  }
+
+  .account-auth-panel.account-auth-offer .account-form {
+    margin-top: 22px;
+  }
+
+  .account-auth-offer-wide {
+    display: inline;
+  }
+
+  .account-auth-offer-narrow {
+    display: none;
+  }
+
+  .account-auth-offer-pitch {
+    grid-area: pitch;
+    gap: 22px;
+    padding: 40px 40px 34px;
+  }
+
+  .account-auth-offer-title {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  .account-auth-offer-lede {
+    display: block;
+  }
+
+  .account-auth-offer-rows {
+    gap: 18px;
+  }
+
+  .account-auth-offer-row {
+    gap: 14px;
+  }
+
+  .account-auth-offer-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .account-auth-offer-foot {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 16px;
+  }
+
+  .account-auth-offer-markers {
+    justify-content: flex-start;
+  }
+
+  .account-auth-offer-marker {
+    width: 30px;
+    height: 30px;
+    padding: 4px;
+    border-radius: 8px;
+  }
+
+  .account-auth-offer-marker-narrow {
+    display: none;
+  }
+}
+
 .profile-header-meta {
   margin: 6px 0 0;
   color: var(--site-muted);

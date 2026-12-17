@@ -10,9 +10,11 @@ import {
   Bookmark,
   BookOpen,
   Bot,
+  ChartNoAxesColumnIncreasing,
   ChessKnight,
   Crown,
   createElement,
+  FileText,
   Flag,
   Flame,
   GraduationCap,
@@ -49,6 +51,9 @@ import type { AnnouncementKind } from './announcements.js';
 import { TRANSLATE_ICON_PATH } from './translate-icon.js';
 
 export type UiIconName =
+  | 'account-offer-keep'
+  | 'account-offer-progress'
+  | 'account-offer-review'
   | 'achievement-bot-ladder'
   | 'achievement-first-game'
   | 'achievement-fog-chess'
@@ -100,6 +105,10 @@ export type UiIconName =
 // Semantic app concept → Lucide glyph. Keep the mapping here, not at call sites,
 // so the icon language is swappable in one place.
 const UI_ICON_NODES: Record<UiIconName, IconNode> = {
+  // The /account sign-in offer's three rows (#1449).
+  'account-offer-keep': FileText,
+  'account-offer-progress': ChartNoAxesColumnIncreasing,
+  'account-offer-review': TrendingUp,
   // Achievement glyphs, keyed by the definition's icon (@mistboard/game
   // achievements.ts) as `achievement-<icon>`.
   'achievement-bot-ladder': Bot,
