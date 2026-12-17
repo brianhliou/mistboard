@@ -34,9 +34,9 @@ describe('choiceGapText', () => {
     expect(choiceGapText(info(2, [55, 50.04, 40], 1), 'en')).toBe('2nd choice, 4.9 below best');
   });
 
-  it('says less than 0.1 when a lower-ranked move is a hair behind', () => {
+  it('says within 0.1 when a lower-ranked move is a hair behind', () => {
     expect(choiceGapText(info(2, [54.03, 54.0, 50], 1), 'en')).toBe(
-      '2nd choice, less than 0.1 below best',
+      '2nd choice, within 0.1 of best',
     );
   });
 

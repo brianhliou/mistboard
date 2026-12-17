@@ -36,7 +36,7 @@ export const EN_REVIEW = {
   'review.played': 'played',
   'review.choiceGap.top': "Engine's top choice",
   'review.choiceGap.below': '{rank} choice, {gap} below best',
-  'review.choiceGap.within': '{rank} choice, less than 0.1 below best',
+  'review.choiceGap.within': '{rank} choice, within 0.1 of best',
   'review.advice.inaccuracy': 'Inaccuracy',
   'review.advice.mistake': 'Mistake',
   'review.advice.blunder': 'Blunder',
