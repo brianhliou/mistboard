@@ -470,7 +470,7 @@ export function scoreSeriesFor(game: StudyGame) {
     side: 'red',
     series: [
       {
-        name: 'Mistboard search (400k nodes)',
+        name: 'MistyChineseCheckers (400k nodes)',
         color: 'a',
         values: [...game.analysis.plies.map((p) => p.redScore), game.analysis.final],
       },

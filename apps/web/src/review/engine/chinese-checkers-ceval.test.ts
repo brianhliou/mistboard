@@ -10,13 +10,16 @@ import {
 } from '@mistboard/game';
 import { describe, expect, it, vi } from 'vitest';
 import { chineseCheckersCevalPosition } from '../chinese-checkers-review.js';
+import { cevalEngineName, cevalSupportsInfinite } from './ceval.js';
 import { ChineseCheckersCeval, type ChineseCheckersCevalWorker } from './chinese-checkers-ceval.js';
 import {
   analyseChineseCheckersForCeval,
   CHINESE_CHECKERS_CEVAL_FIRST_PASS,
+  CHINESE_CHECKERS_CEVAL_MAX_NODES,
   CHINESE_CHECKERS_CEVAL_NODES,
   chineseCheckersCevalFen,
   chineseCheckersCevalLadder,
+  chineseCheckersCevalPlan,
   chineseCheckersCevalState,
 } from './chinese-checkers-ceval-core.js';
 
@@ -253,5 +256,26 @@ describe('ChineseCheckersCeval', () => {
     workers[1]!.send({ type: 'error', id: workers[1]!.posted[0]!.id, error: 'boom' });
     await expect(second).rejects.toThrow('boom');
     expect(workers[1]!.terminated).toBe(true);
+  });
+
+  it('sends the search time (or unlimited) as a timed plan, not a fixed node band', async () => {
+    // The fixed band stopped a 5 second search at 400k nodes, about half a second.
+    const worker = new FakeWorker();
+    const handle = new ChineseCheckersCeval(() => worker);
+    void handle.evaluate({ movesUci: [], searchMs: 5_000 });
+    await vi.waitFor(() => expect(worker.posted).toHaveLength(1));
+    const timed = worker.posted[0] as unknown as { plan: unknown; ladder?: unknown };
+    expect(timed.ladder).toBeUndefined();
+    expect(timed.plan).toEqual({
+      first: CHINESE_CHECKERS_CEVAL_FIRST_PASS,
+      start: CHINESE_CHECKERS_CEVAL_NODES.quick,
+      searchMs: 5_000,
+      cap: CHINESE_CHECKERS_CEVAL_MAX_NODES,
+    });
+    expect(chineseCheckersCevalPlan({ effort: 'infinite' })?.searchMs).toBeNull();
+    expect(chineseCheckersCevalPlan({ maxDepth: 18 })).toBeNull();
+    expect(cevalEngineName('chinesecheckers')).toBe('MistyChineseCheckers');
+    expect(cevalSupportsInfinite('chinesecheckers')).toBe(true);
+    expect(cevalSupportsInfinite('gomoku')).toBe(false);
   });
 });

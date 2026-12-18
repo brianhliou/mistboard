@@ -1,14 +1,14 @@
-// The Go analysis engine for the review panel: the site's own Monte Carlo
-// tree search (`chooseGoMove`, the same code the Go bot plays with) in a Web
-// Worker, so the page stays responsive while it searches. The worker is
+// The Go analysis engine for the review panel: MistyGo, the site's own Monte
+// Carlo tree search (`chooseGoMove`), in a Web Worker, so the page stays
+// responsive while it searches. The worker is
 // inlined as a blob, which needs no engine asset route or cross-origin header
 // of its own. KataGo is not compiled for the browser; it stays on the server.
 
 import type { CevalHandle, CevalRequest, CevalUpdate } from './ceval-types.js';
 import type { GoWorkerMessage, GoWorkerRequest } from './go-ceval.worker.js';
-import { GO_CEVAL_WIN_K, goCevalLadder } from './go-ceval-core.js';
+import { GO_CEVAL_WIN_K, goCevalLadder, goCevalPlan } from './go-ceval-core.js';
 
-export const GO_ENGINE_NAME = 'Mistboard search';
+export const GO_ENGINE_NAME = 'MistyGo';
 
 /** The slice of a Worker this handle drives, so a test can stand in for one. */
 export type GoCevalWorker = Pick<Worker, 'postMessage' | 'terminate'> & {
@@ -68,13 +68,13 @@ export class GoCeval implements CevalHandle {
     // A search still running is cut off; an idle (preloaded) worker is reused.
     if (this.rejectSearch) this.stop();
     const generation = ++this.generation;
-    const ladder = goCevalLadder(req);
+    const plan = goCevalPlan(req);
     const onUpdate = req.onUpdate;
     const message: GoWorkerRequest = {
       type: 'analyse',
       id: generation,
       movesUci: [...req.movesUci],
-      ladder,
+      ...(plan ? { plan } : { ladder: goCevalLadder(req) }),
       ...(req.initialFen ? { initialFen: req.initialFen } : {}),
     };
     return new Promise<CevalUpdate>((resolve, reject) => {
