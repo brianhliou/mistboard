@@ -2308,59 +2308,35 @@
   }
 
   /* ── Band 2: two article rows beside the puzzle ─────────────────────────────
-     The blog and deep-dives rows split the puzzle widget's height between them,
-     so both edges stay flush with the puzzle. Each row shows whole cards only,
-     three or four (decided 2026-10-25: a part card reads worse), so the card's
-     height is fixed by the row and its width by the column; the difference
-     lands in the thumbnail, never in the title. The date pins to the
-     card's bottom and the title keeps one size with two lines of room at every
-     width (2026-12-16: a title that grew as the window narrowed, then dropped
-     to one big ellipsized line on the widest track, read as broken). */
-  .landing-demo .landing-articles-row {
-    height: var(--landing-article-card-height);
-  }
-
+     The blog and deep-dives rows split the puzzle widget's height between them
+     at least, so on narrower windows both edges sit flush with the puzzle.
+     Each row shows three whole cards (decided 2026-10-25: a part card reads
+     worse), and every thumbnail keeps its 8:5 shape at the card's width, as
+     lichess's blog cards do: on a window wide enough that three such cards
+     outgrow the board's share (a row past about 534px, about 1300px wide), the
+     rows grow taller and end below the puzzle (2026-12-17: cropped pictures,
+     and four smaller cards, both read worse). The date pins to the card's
+     bottom and the title keeps one size with two lines of room at every width
+     (2026-12-16: a title that grew as the window narrowed, then dropped to one
+     big ellipsized line on the widest track, read as broken). */
   .landing-demo .landing-articles-row .landing-carousel {
     flex: 1 1 auto;
     min-height: 0;
-    container: landing-article-band / inline-size;
+    container-type: inline-size;
   }
 
+  /* A floor, not a lock: the thumbnail keeps the base rule's 8:5 at the card's
+     width, and a card taller than the floor grows the row. */
   .landing-demo .landing-articles-row .landing-carousel-track {
-    height: 100%;
+    min-height: var(--landing-article-card-height);
   }
 
-  /* The card height is fixed by the board; the thumbnail keeps its 8:5 width
-     share until the strip under it would drop below two title lines plus the
-     title's top margin, the date, its bottom inset and the gap between them
-     (32px), then crops (object-fit cover) instead. Three cards reach that cap
-     on a 534px row (about 1300px wide), so from 540px the row shows four
-     (landing-article-band below), which stay 8:5 up to the page's full width. */
-  .landing-demo .landing-articles-row .landing-article-card {
-    --landing-article-thumb-height: min(
-      (100cqi - 2 * var(--landing-carousel-gap)) /
-      3 *
-      5 / 8,
-      var(--landing-article-card-height) -
-      2 *
-      var(--landing-article-title-size) *
-      var(--landing-article-title-leading) -
-      32px
-    );
-    position: relative;
-  }
-
-  .landing-demo .landing-articles-row .landing-article-card-thumb {
-    height: var(--landing-article-thumb-height);
-    aspect-ratio: auto;
-  }
-
-  /* The frame runs a little wider than 8:5 when the strip caps the thumbnail
-     height, and an 8:5 drawn thumbnail (the typographic cards, half-board
-     diagrams, the picture cards) letterboxed inside it with bars at the sides.
-     Those fill the width and crop top and bottom like the photos. Portrait
-     board diagrams keep their framed look. A photo beside a board crops from
-     the bottom only: the face sits high in a portrait. */
+  /* The frame is 8:5 here, but a frame even a pixel off that letterboxed an
+     8:5 drawn thumbnail (the typographic cards, half-board diagrams, the
+     picture cards) with bars at the sides. Those fill the width and crop any
+     overflow top and bottom like the photos. Portrait board diagrams keep
+     their framed look. A photo beside a board crops from the bottom only: the
+     face sits high in a portrait. */
   .landing-demo
     .landing-articles-row
     .articles-index-card-thumb:has(
@@ -2390,7 +2366,10 @@
     align-self: flex-start;
   }
 
+  /* Two lines of room under every thumbnail, so both rows grow alike and a
+     row of one-line titles lines up with its neighbour. */
   .landing-demo .landing-articles-row .landing-article-card-title {
+    min-height: calc(2 * var(--landing-article-title-size) * var(--landing-article-title-leading));
     margin-top: 4px;
   }
 
@@ -2689,7 +2668,7 @@
 /* Between the desktop rows and the phone strip an article row is as wide as
    its column, so it counts its own cards: three while each card keeps room
    for a two-line title, two below a 480px row. Named so the desktop rows'
-   own container (landing-article-band) never matches. */
+   unnamed container (three cards always) never matches. */
 @media (min-width: 720px) and (max-width: 1240px) {
   .landing-demo .landing-articles-row .landing-carousel {
     container: landing-article-row / inline-size;
@@ -2699,25 +2678,6 @@
 @container landing-article-row (max-width: 479px) {
   .landing-articles-row .landing-article-card {
     flex-basis: calc((100% - var(--landing-carousel-gap)) / 2);
-  }
-}
-
-/* Desktop rows (the container exists only from 1241px): past a 540px row three
-   cards would hit the thumbnail height cap and crop their pictures, so the row
-   shows four whole cards, each thumbnail at 8:5 (2026-12-17). */
-@container landing-article-band (min-width: 540px) {
-  .landing-demo .landing-articles-row .landing-article-card {
-    flex-basis: calc((100% - 3 * var(--landing-carousel-gap)) / 4);
-    --landing-article-thumb-height: min(
-      (100cqi - 3 * var(--landing-carousel-gap)) /
-      4 *
-      5 / 8,
-      var(--landing-article-card-height) -
-      2 *
-      var(--landing-article-title-size) *
-      var(--landing-article-title-leading) -
-      32px
-    );
   }
 }
 
