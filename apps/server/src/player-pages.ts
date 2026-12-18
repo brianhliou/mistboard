@@ -915,3 +915,31 @@ export function playerSitemapEntries(
   }
   return entries;
 }
+
+const digest = (value: unknown): string =>
+  createHash('sha1').update(JSON.stringify(value)).digest('hex');
+
+/** Each sitemap page's version for the sitemap's verdict cache (#1453): what
+ *  its body is built from, short of rendering it. The index, the teams index
+ *  and a team page are built from player records alone (and the reference
+ *  file, fixed per deploy). A player page also reads its boards, so a board
+ *  edit that leaves the record as it was (an opening named later, an English
+ *  name added) is missed here and left to the cache's recheck. */
+export function playerSitemapVersions(
+  players: readonly XiangqiPlayerRecord[],
+  puzzleCounts: ReadonlyMap<string, number>,
+): Map<string, string> {
+  const all = digest(players);
+  const versions = new Map<string, string>([
+    ['/players', all],
+    ['/players/teams', all],
+  ]);
+  for (const player of players) {
+    versions.set(
+      playerHref(player.slug),
+      `${digest(player)}:${puzzleCounts.get(player.slug) ?? 0}`,
+    );
+  }
+  for (const team of teamsOf(players)) versions.set(teamHref(team.key), digest(team));
+  return versions;
+}

@@ -39,6 +39,28 @@ export async function listBroadcastRoundDates(): Promise<BroadcastRoundDate[]> {
   }));
 }
 
+/** Each listed event's version for the sitemap's verdict cache (#1453): its
+ *  own row, plus the count and latest change of its rounds and of its boards.
+ *  Every writer of the three tables moves updated_at, and a deleted row moves
+ *  a count, so an event page, its round pages and the index (built from the
+ *  listed events) change only when one of these does. */
+export async function listBroadcastTourVersions(): Promise<Map<string, string>> {
+  const { rows } = await getPool().query<{ slug: string; version: string }>(
+    `SELECT tours.slug,
+            concat_ws('|', tours.updated_at, tours.listed,
+              (SELECT concat_ws(':', count(*), max(rounds.updated_at))
+                 FROM xiangqi_broadcast_rounds rounds
+                WHERE rounds.tour_slug = tours.slug),
+              (SELECT concat_ws(':', count(*), max(boards.updated_at))
+                 FROM xiangqi_broadcast_boards boards
+                WHERE boards.tour_slug = tours.slug)) AS version
+       FROM xiangqi_broadcast_tours tours
+      WHERE tours.listed
+      ORDER BY tours.slug`,
+  );
+  return new Map(rows.map((row) => [row.slug, row.version]));
+}
+
 export type BroadcastSitemapEntry = { path: string; lastmod?: string };
 
 const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
