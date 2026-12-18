@@ -15,6 +15,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- After a win over a bot, the homepage offers the next level and opens the game setup on that bot ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- The strongest bot levels think longer in rapid and classical games, up to 10 seconds a move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- Go 9x9 level 8 plays with a stronger 9x9 network and thinks longer in long games ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- Go 9x9 level 7 now plays as the former level 8 ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - A friend who opens your invite link sees who invited them and the game before joining, and friend games no longer abort when the first move is slow ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - The top Jungle bot no longer lets a game it is winning end in a draw by repetition or by the no-capture rule ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - On phones, half of players see the next bot as the first button after beating a bot, as a test ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -52,6 +56,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- Studies drop the accuracy and mistake counts, and Banqi study chapters show the engine's grade on each move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- The study description under the board is labelled About this study, and a long move note on a phone ends on a whole line with an ellipsis ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - A puzzle move gets its tick or cross the moment you play it, instead of after the server answers ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - The Report a problem dialog shows each reason as a choice with a hint, takes an optional note and thanks you in place ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - The Chinese checkers board editor keeps ten pieces a side: drag or tap a piece to move it ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -78,6 +84,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Banqi reviews add a short engine note when a move fell 2 or more points short of the engine's best ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- The Banqi review's move list ends level with the chat ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The Three Kingdoms Banqi analysis board runs an engine in your browser ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - Replay mode plays a reviewed game back on its own, and the menu offers Analyse from here, Board editor and Practice ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - Importing a game on the analysis board no longer reloads the page, keeps the engine on, and continues from the board when the moves do not fit the start ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -128,6 +136,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- Eight blog posts show a new picture card, seven of them in place of their text card ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- On a phone, the sign-in page puts the email box first, with what an account keeps for you under it ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Homepage article titles keep one size and wrap to two lines, the two-column layout holds down to 720px wide, and narrower windows get the phone layout ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - The Friends and notification counts in the top bar share one green, readable in dark mode too ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - In dark mode, buttons with white text sit on a darker green so they are easier to read ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
@@ -174,6 +184,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Picture cards on the homepage fill their box on wide windows instead of showing bars at the sides ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- Going back to the homepage after starting a bot game no longer leaves its start button stuck on Starting ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
+- FFQ Banqi level 7 now searches at full strength, as intended ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - A study embed of a chapter that starts with Black to move shows each player's name on their own side of the board ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - The Play a person count on the homepage now matches the open games listed under it, and games in the other mode show in their own group so you can still join them ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
 - Move times on correspondence games show days and hours ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
