@@ -156,7 +156,7 @@ describe('Go rules page copy', () => {
       'Forbidden moves',
       'Ending the game',
       'Counting',
-      'Level 7 against Level 8',
+      'An analysed game',
       'Common questions',
       'Play on Mistboard',
     ]);
