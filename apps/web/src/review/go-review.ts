@@ -82,6 +82,16 @@ function bestPointMarker(best: string | null | undefined, size: GoState['size'])
   return point === null ? [] : [{ kind: 'best', point }];
 }
 
+function goLineMarker(pv: readonly string[] | undefined, size: GoState['size']): GoBoardMarker[] {
+  const moves: GoMove[] = [];
+  for (const uci of pv ?? []) {
+    const move = parseGoMove(uci, size);
+    if (!move) break;
+    moves.push(move);
+  }
+  return moves.length ? [{ kind: 'pv', moves }] : [];
+}
+
 /** Mounted by the study page, the finished-game review (go-postgame.ts) and the
  *  analysis board (variant-analysis.ts). All are public since Go's launch; the
  *  server's Go flag (go-access.ts) still hides them when it is switched off. */
@@ -109,9 +119,10 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
           fen: goPosition,
           canEvaluatePosition: (truth) => truth.phase === 'play',
           formatPvMove: (uci) => uci,
-          // The line's first point ringed in the best-move ink; a pass has no
-          // point and draws nothing. Nothing is drawn while the engine is off.
-          engineMarkersFromLines: (lines: CevalLine[]) => bestPointMarker(lines[0]?.pvUci[0], size),
+          // The best line as numbered stones, played out on the board in its
+          // players' colours (a pass takes a number and no stone). Nothing is
+          // drawn while the engine is off.
+          engineMarkersFromLines: (lines: CevalLine[]) => goLineMarker(lines[0]?.pvUci, size),
           bestMoveMarker: (best) => bestPointMarker(best, size),
           showStoredBestWhenOff: false,
         }
@@ -143,6 +154,8 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     seatFor: (view) => (view.state.phase === 'play' ? view.state.turn : null),
     createBoard: createGoReviewBoard,
     animateMove: () => {},
+    // A stone never moves: the hover board redraws between lines.
+    linePreviewGlides: false,
     shapeToArrow: (shape) => shape,
     // An unreadable point is -1, which the marker layer skips.
     shapeToMarker: (shape) => ({ kind: 'circle', point: pointOf(shape.orig, size) ?? -1 }),
