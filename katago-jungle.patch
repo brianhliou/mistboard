@@ -1,0 +1,103 @@
+diff --git a/cpp/game/gamelogic.cpp b/cpp/game/gamelogic.cpp
+index 7949f6c..2d85a1b 100644
+--- a/cpp/game/gamelogic.cpp
++++ b/cpp/game/gamelogic.cpp
+@@ -301,6 +301,19 @@ Color GameLogic::checkWinnerAfterPlayed(
+       if(r!=C_WALL)
+         return r;
+     }
++
++    //Mistboard patch: the Nth occurrence of this position is a draw. hashHistory holds every
++    //position after a full move, from the GTP history and the search path alike, and the
++    //starting position is counted from initialBoard.
++    if(hist.rules.repetitionDraw > 0) {
++      const Hash128 h = board.getSitHashNoStage(board.nextPla);
++      int count = hist.initialBoard.getSitHashNoStage(hist.initialPla) == h ? 1 : 0;
++      for(size_t i = 0; i < hist.hashHistory.size(); i++)
++        if(hist.hashHistory[i] == h)
++          count++;
++      if(count >= hist.rules.repetitionDraw)
++        return C_EMPTY;
++    }
+   }
+ 
+ 
+diff --git a/cpp/game/rules.cpp b/cpp/game/rules.cpp
+index 575a083..8ed6663 100644
+--- a/cpp/game/rules.cpp
++++ b/cpp/game/rules.cpp
+@@ -14,13 +14,14 @@ Rules::Rules() {
+   loopRule = LOOPRULE_SEVENTHREE;  // 默认初始化循环规则
+   maxmoves = 0;
+   maxmovesNoCapture = 200;//100 turns no capture
++  repetitionDraw = 0;
+ }
+ 
+ Rules::Rules(
+   int sRule,
+   int dRule,
+   int lRule
+-) :scoringRule(sRule), drawJudgeRule(dRule), loopRule(lRule)  
++) :scoringRule(sRule), drawJudgeRule(dRule), loopRule(lRule), repetitionDraw(0)
+ {}
+ 
+ Rules::~Rules() {
+@@ -32,7 +33,8 @@ bool Rules::operator==(const Rules& other) const {
+     drawJudgeRule == other.drawJudgeRule &&
+     loopRule == other.loopRule &&  // 添加loopRule比较
+     maxmoves==other.maxmoves&&
+-    maxmovesNoCapture==other.maxmovesNoCapture;
++    maxmovesNoCapture==other.maxmovesNoCapture &&
++    repetitionDraw == other.repetitionDraw;
+ }
+ 
+ bool Rules::operator!=(const Rules& other) const {
+@@ -133,6 +135,8 @@ ostream& operator<<(ostream& out, const Rules& rules) {
+   out << "looprule" << Rules::writeLoopRule(rules.loopRule);  // 添加loopRule输出
+   out << "mm" << rules.maxmoves;
+   out << "mc" << rules.maxmovesNoCapture;
++  if(rules.repetitionDraw != 0)
++    out << "repetitiondraw" << rules.repetitionDraw;
+   return out;
+ }
+ 
+@@ -156,6 +160,8 @@ json Rules::toJson() const {
+   ret["looprule"] = loopRule;  // 添加loopRule到JSON
+   ret["mm"] = maxmoves;
+   ret["mc"] = maxmovesNoCapture;
++  if(repetitionDraw != 0)
++    ret["repetitiondraw"] = repetitionDraw;
+   return ret;
+ }
+ 
+@@ -170,6 +176,7 @@ Rules Rules::updateRules(const string& k, const string& v, Rules oldRules) {
+   else if(key == "looprule") rules.loopRule = Rules::parseLoopRule(value);  // 添加loopRule解析
+   else if(key == "mm" || key == "maxmoves" ) rules.maxmoves = Global::stringToInt(v);
+   else if(key == "mc" || key == "maxmovesnocapture" ) rules.maxmovesNoCapture = Global::stringToInt(v);
++  else if(key == "repetitiondraw") rules.repetitionDraw = Global::stringToInt(v);
+   else throw IOError("Unknown rules option: " + key);
+   return rules;
+ }
+@@ -201,6 +208,8 @@ static Rules parseRulesHelper(const string& sOrig) {
+           rules.maxmoves = iter.value().get<int>();
+         else if(key == "mc" || key == "maxmovesnocapture")
+           rules.maxmovesNoCapture = iter.value().get<int>();
++        else if(key == "repetitiondraw")
++          rules.repetitionDraw = iter.value().get<int>();
+         else
+           throw IOError("Unknown rules option: " + key);
+       }
+diff --git a/cpp/game/rules.h b/cpp/game/rules.h
+index 8f585ed..943dba8 100644
+--- a/cpp/game/rules.h
++++ b/cpp/game/rules.h
+@@ -31,6 +31,9 @@ struct Rules {
+ 
+   int maxmoves;//draw if these many moves
+   int maxmovesNoCapture;//draw if these many moves without capture
++  //Mistboard patch: 0 = off (upstream behaviour). N > 0 = the Nth occurrence of a position
++  //(same pieces, same side to move) is a draw. Search only: no neural net input reads it.
++  int repetitionDraw;
+ 
+ 
+ 

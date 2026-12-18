@@ -392,7 +392,7 @@ test('two interleaved games share the process and never see each other', async (
     sent[1]!.find((line) => line.startsWith('setfen')),
     setfen(OTHER.fen),
   );
-  assert.notEqual(sent[0]![5], sent[1]![5]);
+  assert.notEqual(sent[0]![6], sent[1]![6]);
   assert.deepEqual(sent[0], sent[2], 'game A asked the same thing both times');
   assert.deepEqual(
     results.map((result) => result.process),

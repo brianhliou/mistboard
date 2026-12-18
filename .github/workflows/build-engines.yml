@@ -1,7 +1,7 @@
 name: Build engines
 
 # Compiles the eleven server engines (three patched Fairy-Stockfish builds,
-# Stockfish, Pikafish-jieqi, Pikafish, AB-JChess, KataGo-AnimalChess, KataGo, jqe, Rapfi) once per
+# Stockfish, Pikafish-jieqi, Pikafish, AB-JChess, patched KataGo-AnimalChess, KataGo, jqe, Rapfi) once per
 # recipe and publishes them as
 # release `engines-<recipe hash>`; railpack.json fetches that release at image
 # build time instead of compiling on every deploy. The recipe and its hash live
@@ -27,6 +27,7 @@ on:
       - pikafish-cc0-net.patch
       - ab-jchess.ref
       - katago-jungle.ref
+      - katago-jungle.patch
       - katago-go.ref
       - jqe.ref
       - rapfi.ref

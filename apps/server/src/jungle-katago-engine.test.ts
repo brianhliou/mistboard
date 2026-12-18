@@ -18,6 +18,7 @@ import {
   katagoMoveCommands,
   katagoMoveFromReplies,
   katagoNoCaptureLimit,
+  katagoReplayFromHistory,
   katagoStageSeconds,
   katagoWinChance,
   parseKatagoGenmoveAnalyze,
@@ -82,7 +83,7 @@ test('the move budget is split across the two stages after the startup reserve',
   assert.equal(katagoStageSeconds(1_200), 0.3);
 });
 
-test('one move wipes the last, then budget, no-capture count, position and two analysed genmoves, in KataGo terms', () => {
+test('one move wipes the last, then budget, rules, no-capture count, position and two analysed genmoves, in KataGo terms', () => {
   // Our start position, red to move: the mirrored board, side 'w' for setfen and
   // 'b' for genmove (jungle-katago-gtp.ts explains the asymmetry). The process is
   // shared, so every move first clears the board, its history and the search
@@ -94,21 +95,38 @@ test('one move wipes the last, then budget, no-capture count, position and two a
     'clear_cache',
     'kata-set-param maxVisits 150',
     'kata-set-param maxTime 2.500',
-    // `mc` rebuilds the engine's position, so it must come before setfen.
+    // The patched build's third-occurrence draw (katago-jungle.patch). It and
+    // `mc` rebuild the engine's position, so both come before setfen.
+    'kata-set-rule repetitiondraw 3',
     'mc 200',
     'setfen l5t/1d3c1/r1j1w1e/7/7/7/E1W1J1R/1C3D1/T5L w',
     'kata-genmove_analyze b',
     'kata-genmove_analyze b',
   ]);
   assert.equal(
-    katagoMoveCommands(start.replace(' r ', ' b '), 'black', base)[6],
+    katagoMoveCommands(start.replace(' r ', ' b '), 'black', base)[7],
     'kata-genmove_analyze w',
   );
   // The repetition re-search bars a piece at the root of stage one only, in
   // KataGo's mirrored vertices (our a1 is its G1).
   assert.equal(
-    katagoMoveCommands(start, 'red', { ...base, avoidFrom: ['a1'] })[6],
+    katagoMoveCommands(start, 'red', { ...base, avoidFrom: ['a1'] })[7],
     'kata-genmove_analyze b avoid b G1 1',
+  );
+  // Moves replayed after the position go between setfen and the genmoves, one
+  // `play` per stage, in the colour genmove uses for that side.
+  assert.deepEqual(
+    katagoMoveCommands(start, 'black', {
+      ...base,
+      replay: [{ mover: 'red', from: 'a3', to: 'a4' }],
+    }).slice(6),
+    [
+      'setfen l5t/1d3c1/r1j1w1e/7/7/7/E1W1J1R/1C3D1/T5L w',
+      'play b G3',
+      'play b G4',
+      'kata-genmove_analyze w',
+      'kata-genmove_analyze w',
+    ],
   );
   // A move that waited for the process (here a cold start) gets stages fitted
   // to what is left, never more than the ceiling split nor less than 300 ms.
@@ -290,7 +308,7 @@ test('ahead with no other square for the piece, the bot searches again without i
   assert.equal(result.best, 'a1a2');
   assert.equal(result.repetition?.outcome, 'piece');
   assert.equal(sent.length, 2);
-  assert.equal(sent[1]?.[6], `kata-genmove_analyze b avoid b ${k('c2')} 1`);
+  assert.equal(sent[1]?.[7], `kata-genmove_analyze b avoid b ${k('c2')} 1`);
   assert.equal(result.elapsedMs, 200);
 });
 
@@ -582,4 +600,176 @@ test('near the no-capture limit the move carries the count, so the engine sees t
   });
   assert.ok(quiet.sent[0]!.includes('mc 180'));
   assert.equal(relaxed.best, 'b2c2');
+});
+
+// Every position of a game, start first, as the server rebuilds it from the
+// event tape.
+function statesOf(moves: readonly string[]): JungleGameState[] {
+  const states = [createInitialJungleState('katago-repetition')];
+  for (const uci of moves) {
+    const move = engineUciToJungleMove(uci);
+    assert.ok(move, uci);
+    const next = applyJungleMove(states[states.length - 1]!, move);
+    assert.notEqual(next, states[states.length - 1], `illegal ${uci}`);
+    states.push(next);
+  }
+  return states;
+}
+
+test('the engine replays the game, so its own search counts the third occurrence (#1452)', async () => {
+  // Red to move after the shuffle: c2b2 would be the third occurrence. Before
+  // #1452 the engine got this position alone, with no way to know it had been
+  // seen twice; now it is told the rule, set to the start (no capture yet) and
+  // replays all eight plies, one `play` per stage.
+  const history = statesOf(SHUFFLE);
+  const state = history[history.length - 1]!;
+  const { session, sent } = scriptedSession([
+    [analyzeReply(k('c2'), [[k('c2'), 140, 0.8]]), analyzeReply(k('d2'), [[k('d2'), 100, 0.8]])],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+    history,
+  });
+  assert.equal(result.best, 'c2d2');
+  const commands = sent[0]!;
+  assert.deepEqual(commands.slice(4), [
+    'kata-set-rule repetitiondraw 3',
+    'mc 200',
+    'setfen l5t/1d3c1/r1j1w1e/7/7/7/E1W1J1R/1C3D1/T5L w',
+    ...[
+      'G3',
+      'G4',
+      'A9',
+      'A8',
+      'F2',
+      'E2',
+      'A8',
+      'A9',
+      'E2',
+      'F2',
+      'A9',
+      'A8',
+      'F2',
+      'E2',
+      'A8',
+      'A9',
+    ].map((vertex, i) => `play ${Math.floor(i / 2) % 2 === 0 ? 'b' : 'w'} ${vertex}`),
+    'kata-genmove_analyze b',
+    'kata-genmove_analyze b',
+  ]);
+});
+
+test('the replay starts after the last capture, where the no-capture count is whole', () => {
+  // The red rat walks up the a-file and takes the elephant on a7 at ply 7;
+  // then the shuffle. No position before the capture can occur again, so the
+  // engine starts from the position after it, with the full 200, and replays
+  // the plies since: its count then reads what the kernel's does.
+  const moves = [
+    'a3a4',
+    'g9g8',
+    'a4a5',
+    'g8g9',
+    'a5a6',
+    'g9g8',
+    'a6a7',
+    'g8g9',
+    'b2c2',
+    'g9g8',
+    'c2b2',
+  ];
+  const history = statesOf(moves);
+  assert.equal(history[7]!.progressClock, 0, 'a6a7 is a capture');
+  const state = history[history.length - 1]!;
+  const replayed = katagoReplayFromHistory(state, history);
+  assert.ok(replayed);
+  assert.equal(replayed.baseFen, jungleStateToEngineFen(history[7]!));
+  assert.equal(replayed.noCaptureLimit, 200);
+  assert.deepEqual(replayed.moves, [
+    { mover: 'black', from: 'g8', to: 'g9' },
+    { mover: 'red', from: 'b2', to: 'c2' },
+    { mover: 'black', from: 'g9', to: 'g8' },
+    { mover: 'red', from: 'c2', to: 'b2' },
+  ]);
+  // The engine's count after the replay is the kernel's.
+  assert.equal(replayed.noCaptureLimit - replayed.moves.length, katagoNoCaptureLimit(state));
+  // A game set up from a position with plies already on the clock starts there.
+  const setUp = history.slice(0, 3).map((s) => ({ ...s, progressClock: s.progressClock + 40 }));
+  const fromSetup = katagoReplayFromHistory(setUp[2]!, setUp);
+  assert.ok(fromSetup);
+  assert.equal(fromSetup.noCaptureLimit, 160);
+  assert.equal(fromSetup.moves.length, 2);
+});
+
+test('a history that does not lead to the position falls back to the bare position', async () => {
+  const history = statesOf(SHUFFLE);
+  const state = history[history.length - 1]!;
+  // Another game's history, a gap and a missing move are all refused: the
+  // engine is better given the position alone than a wrong count.
+  assert.equal(katagoReplayFromHistory(state, history.slice(0, -1)), null);
+  assert.equal(katagoReplayFromHistory(state, [...history.slice(0, 3), ...history.slice(4)]), null);
+  assert.equal(
+    katagoReplayFromHistory(
+      state,
+      history.map((s, i) => (i === 5 ? { ...s, lastMove: undefined } : s)),
+    ),
+    null,
+  );
+  assert.equal(katagoReplayFromHistory(state, []), null);
+  const { session, sent } = scriptedSession([
+    [analyzeReply(k('c2'), [[k('c2'), 140, 0.5]]), analyzeReply(k('d2'), [[k('d2'), 100, 0.5]])],
+  ]);
+  await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+    history: history.slice(0, -1),
+  });
+  const commands = sent[0]!;
+  assert.ok(commands.includes('kata-set-rule repetitiondraw 3'));
+  assert.ok(commands.includes(`mc ${katagoNoCaptureLimit(state)}`));
+  const bare = katagoMoveCommands(jungleStateToEngineFen(state), 'red', {
+    visits: 150,
+    movetimeCapMs: 6_000,
+    noCaptureLimit: 200,
+  }).find((line) => line.startsWith('setfen '));
+  assert.equal(
+    commands.find((line) => line.startsWith('setfen ')),
+    bare,
+  );
+  assert.equal(commands.filter((line) => line.startsWith('play ')).length, 0);
+});
+
+test('a binary without the patch refuses the rule, and the move is refused with it', async () => {
+  // An unpatched KataGomo answers "?" to `kata-set-rule repetitiondraw`; any
+  // refused setup line is no move, never a search without the rule.
+  const history = statesOf(SHUFFLE);
+  const state = history[history.length - 1]!;
+  const sent: string[][] = [];
+  const session = {
+    request: async (plan: (ctx: { warm: boolean; waitedMs: number }) => { commands: string[] }) => {
+      const { commands } = plan({ warm: true, waitedMs: 0 });
+      sent.push(commands);
+      return {
+        replies: [
+          ...commands
+            .slice(0, -2)
+            .map((line) => (line.startsWith('kata-set-rule') ? '? Unknown rules option' : '=')),
+          analyzeReply(k('c2'), [[k('c2'), 140, 0.5]]),
+          analyzeReply(k('d2'), [[k('d2'), 100, 0.5]]),
+        ],
+        warm: true,
+        waitedMs: 0,
+        totalMs: 100,
+        queuedMs: 0,
+        startMs: 0,
+        restart: false,
+      };
+    },
+  } as unknown as KatagoJungleSession;
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+    history,
+  });
+  assert.equal(result.best, null);
 });

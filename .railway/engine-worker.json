@@ -26,6 +26,7 @@
       "/pikafish-cc0-net.patch",
       "/ab-jchess.ref",
       "/katago-jungle.ref",
+      "/katago-jungle.patch",
       "/katago-go.ref",
       "/jqe.ref",
       "/rapfi.ref",

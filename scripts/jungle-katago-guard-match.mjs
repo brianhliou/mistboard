@@ -14,8 +14,10 @@
 //          visits, the mistboard kernel as referee, 600-ply cap, an illegal or
 //          absent proposal forfeits.
 //   Moved: KataGo runs the seat's per-move exchange (clear_board, clear_cache,
-//          setfen, two kata-genmove_analyze stages) rather than a game-long
-//          GTP session with tree reuse; maxTime per stage is set from
+//          the repetition rule, setfen of the position after the last capture,
+//          a `play` per stage since, two kata-genmove_analyze stages; #1452
+//          needs a binary built with katago-jungle.patch) rather than a
+//          game-long GTP session with tree reuse; maxTime per stage is set from
 //          --movetime-cap (default 121 s, so ~60 s a stage and the visit
 //          budget binds, as in the original, which had no time cap).
 //
@@ -130,9 +132,10 @@ class Misty {
   }
 }
 
-async function katagoMove(state, mover, args) {
+async function katagoMove(state, history, mover, args) {
   const fen = jungleStateToEngineFen(state);
-  const opts = { visits: args.visits, movetimeCapMs: args.movetimeCap, state };
+  // The game so far: the engine replays it since the last capture (#1452).
+  const opts = { visits: args.visits, movetimeCapMs: args.movetimeCap, state, history };
   try {
     return await katagoJungleMove(fen, mover, opts);
   } catch (err) {
@@ -161,7 +164,7 @@ async function playGame(index, misty, args) {
     const seat = seatOf(mover);
     let move;
     if (seat === 'katago') {
-      const r = await katagoMove(state, mover, args);
+      const r = await katagoMove(state, history, mover, args);
       katagoMoves += 1;
       katagoMs += r.elapsedMs;
       if (r.repetition) {

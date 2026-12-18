@@ -12,7 +12,9 @@
 // Runs and files (in the results dir, default
 // docs-private/engine-track/jungle-katago-guard-match-2026-12-16 in the main
 // checkout): guard2-v1000 -> results-guard2.jsonl, guard2-v150 ->
-// results-guard2-v150.jsonl. results.jsonl (the 14 pre-fix local games) is
+// results-guard2-v150.jsonl, guard3-v150 -> results-guard3-v150.jsonl,
+// guard5-v150 (the engine scores repetition itself, #1452) ->
+// results-guard5-v150.jsonl. results.jsonl (the 14 pre-fix local games) is
 // never touched. Needs the modal CLI logged in to the workspace.
 
 import { execFileSync } from 'node:child_process';
@@ -33,6 +35,8 @@ const VOLUME = 'jungle-katago-guard-match';
 const RUNS = {
   'guard2-v1000': 'results-guard2.jsonl',
   'guard2-v150': 'results-guard2-v150.jsonl',
+  'guard3-v150': 'results-guard3-v150.jsonl',
+  'guard5-v150': 'results-guard5-v150.jsonl',
 };
 const outDir = resolve(
   process.argv[2] ??
