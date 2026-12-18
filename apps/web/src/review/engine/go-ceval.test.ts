@@ -8,13 +8,16 @@ import {
 } from '@mistboard/game';
 import { describe, expect, it, vi } from 'vitest';
 import { goAnalysisHref, goPlayablePosition } from '../go-review.js';
+import { cevalEngineName, cevalSupportsInfinite } from './ceval.js';
 import { formatGoEval } from './eval-format.js';
 import { GoCeval, type GoCevalWorker } from './go-ceval.js';
 import {
   analyseGoForCeval,
   GO_CEVAL_FIRST_PASS,
+  GO_CEVAL_MAX_PLAYOUTS,
   GO_CEVAL_PLAYOUTS,
   goCevalLadder,
+  goCevalPlan,
   goCevalState,
   goWinRateToCevalCp,
 } from './go-ceval-core.js';
@@ -165,6 +168,26 @@ describe('GoCeval', () => {
     worker.send({ type: 'done', id, update: line(20) });
     await expect(pending).resolves.toEqual(line(20));
     expect(onUpdate.mock.calls.map(([u]) => u.lines[0].scoreCp)).toEqual([10, 20]);
+  });
+
+  it('sends the search time (or unlimited) as a timed plan, not a fixed playout band', async () => {
+    const worker = new FakeWorker();
+    const handle = new GoCeval(() => worker);
+    void handle.evaluate({ movesUci: ['E5'], searchMs: 5_000 });
+    await vi.waitFor(() => expect(worker.posted).toHaveLength(1));
+    const timed = worker.posted[0] as unknown as { plan: unknown; ladder?: unknown };
+    expect(timed.ladder).toBeUndefined();
+    expect(timed.plan).toEqual({
+      first: GO_CEVAL_FIRST_PASS,
+      start: GO_CEVAL_PLAYOUTS.quick,
+      searchMs: 5_000,
+      cap: GO_CEVAL_MAX_PLAYOUTS,
+    });
+    expect(goCevalPlan({ effort: 'infinite' })?.searchMs).toBeNull();
+    expect(goCevalPlan({ maxDepth: 18 })).toBeNull();
+    expect(goCevalPlan({ effort: 'deep' })).toBeNull();
+    expect(cevalEngineName('go')).toBe('MistyGo');
+    expect(cevalSupportsInfinite('go')).toBe(true);
   });
 
   it('terminates a running search for a new position and rejects on a worker error', async () => {

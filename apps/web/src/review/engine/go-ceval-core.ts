@@ -1,8 +1,8 @@
 // The Go analysis engine's side of the review panel: turn a panel request into
-// a kernel position, run the site's own Go search (`chooseGoMove`, the Monte
-// Carlo tree search the Go bot plays with) at a playout budget, and report the
-// result in the panel's line shape. Pure and synchronous, so the worker runs it
-// and tests call it directly. KataGo stays on the server's stored analysis.
+// a kernel position, run MistyGo (`chooseGoMove`, the site's own Monte Carlo
+// tree search) at a playout budget, and report the result in the panel's line
+// shape. Pure and synchronous, so the worker runs it and tests call it
+// directly. KataGo stays on the server's stored analysis.
 import {
   chooseGoMove,
   createGoState,
@@ -13,6 +13,7 @@ import {
   playGoMove,
   resumeGoPlay,
 } from '@mistboard/game';
+import type { BudgetLadderPlan } from './budget-ladder.js';
 import type { CevalEffort, CevalRequest, CevalUpdate } from './ceval-types.js';
 import { requestEffort } from './ceval-types.js';
 
@@ -28,6 +29,27 @@ export const GO_CEVAL_PLAYOUTS: Record<Exclude<CevalEffort, 'infinite'>, number>
 
 /** A small first pass, so a line shows at once while the full budget runs. */
 export const GO_CEVAL_FIRST_PASS = 500;
+
+/** The most playouts one timed or unlimited step searches. The tree keeps
+ *  about 0.6 KB a playout, so this holds the worker near 300 MB. */
+export const GO_CEVAL_MAX_PLAYOUTS = 500_000;
+
+/** A search time or unlimited request as a growing playout ladder that ends on
+ *  the time (budget-ladder.ts); null for a fixed depth or a bare effort, which
+ *  keep their fixed ladder (goCevalLadder). */
+export function goCevalPlan(
+  req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'searchMs'>,
+): BudgetLadderPlan | null {
+  if (req.maxDepth !== undefined) return null;
+  const timed = req.searchMs !== undefined && Number.isFinite(req.searchMs) && req.searchMs > 0;
+  if (!timed && req.effort !== 'infinite') return null;
+  return {
+    first: GO_CEVAL_FIRST_PASS,
+    start: GO_CEVAL_PLAYOUTS.quick,
+    searchMs: timed ? (req.searchMs as number) : null,
+    cap: GO_CEVAL_MAX_PLAYOUTS,
+  };
+}
 
 /** Fixed, so the same position reads the same on every visit. */
 const GO_CEVAL_SEED = 0x60;

@@ -14,6 +14,7 @@ import {
   parseChineseCheckersMove,
   parseChineseCheckersPosition,
 } from '@mistboard/game';
+import type { BudgetLadderPlan } from './budget-ladder.js';
 import type { CevalEffort, CevalRequest, CevalUpdate } from './ceval-types.js';
 import { requestEffort } from './ceval-types.js';
 
@@ -30,6 +31,26 @@ export const CHINESE_CHECKERS_CEVAL_NODES: Record<Exclude<CevalEffort, 'infinite
 
 /** A shallow first pass, so a line shows at once while the full budget runs. */
 export const CHINESE_CHECKERS_CEVAL_FIRST_PASS = 20_000;
+
+/** The most nodes one timed or unlimited step searches: a few minutes. */
+export const CHINESE_CHECKERS_CEVAL_MAX_NODES = 200_000_000;
+
+/** A search time or unlimited request as a growing node ladder that ends on
+ *  the time (budget-ladder.ts); null for a fixed depth or a bare effort, which
+ *  keep their fixed ladder (chineseCheckersCevalLadder). */
+export function chineseCheckersCevalPlan(
+  req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'searchMs'>,
+): BudgetLadderPlan | null {
+  if (req.maxDepth !== undefined) return null;
+  const timed = req.searchMs !== undefined && Number.isFinite(req.searchMs) && req.searchMs > 0;
+  if (!timed && req.effort !== 'infinite') return null;
+  return {
+    first: CHINESE_CHECKERS_CEVAL_FIRST_PASS,
+    start: CHINESE_CHECKERS_CEVAL_NODES.quick,
+    searchMs: timed ? (req.searchMs as number) : null,
+    cap: CHINESE_CHECKERS_CEVAL_MAX_NODES,
+  };
+}
 
 /** The node budgets one request searches, smallest first. `maxDepth` (a fixed
  *  sweep) maps onto the effort bands as Rapfi's does; a search time picks its
