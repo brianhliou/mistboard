@@ -95,10 +95,12 @@ export const KATAGO_JUNGLE_ENGINE_ID = 'katago-jungle';
  * the KataGomo commit (katago-jungle.ref) and Kouza's b10c384 net dated
  * 2026-02-28 from Dandelion 4, then what we tell it beyond the position
  * (`guard3`: the repetition guard, gated on score from guard3, and the
- * no-capture count, 2026-12-16). Bump it
+ * no-capture count, 2026-12-16; `guard4`: the guard keeps the repeat when its
+ * best alternative scores more than KATAGO_REPETITION_MAX_DROP below it,
+ * 2026-12-17). Bump it
  * when any of them moves; bot-engine-versions.ts parses it.
  */
-export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard3';
+export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard4';
 
 /** The GTP config the seat runs, in this directory (railpack also loads it). */
 export const KATAGO_JUNGLE_CONFIG_FILE = 'katago-jungle-gtp.cfg';
@@ -393,19 +395,53 @@ export function jungleMoveAllowsRepetitionDraw(state: JungleGameState, uci: stri
 export const KATAGO_REPETITION_MIN_SCORE = 0.55;
 /** An alternative must score above a draw (draws count half). */
 export const KATAGO_REPETITION_DRAW_VALUE = 0.5;
+/** An alternative is taken only if its score is at least the avoided move's
+ *  score minus this margin; further below, the repeat stands. Without it a
+ *  0.9993 repeat became a 0.5275 move and a 0.9912 one a 0.7139 move, and both
+ *  games were lost (2026-12-17 rerun, games 4 and 8). */
+export const KATAGO_REPETITION_MAX_DROP = 0.1;
+
+/** A move the guard could play instead of the repeat, with its score. */
+export type KatagoRepetitionAlternative = { move: string; winrate: number };
+
+/** Whether an alternative scoring `winrate` may replace a repeat scoring
+ *  `avoidedWinrate`: above a draw, and within KATAGO_REPETITION_MAX_DROP of it. */
+export function katagoRepetitionAlternativeAcceptable(
+  winrate: number,
+  avoidedWinrate: number,
+): boolean {
+  return (
+    winrate > KATAGO_REPETITION_DRAW_VALUE && winrate >= avoidedWinrate - KATAGO_REPETITION_MAX_DROP
+  );
+}
+
+/** Of two refused alternatives, the one that scored higher. */
+function betterRefused(
+  a: KatagoRepetitionAlternative | null,
+  b: KatagoRepetitionAlternative | null,
+): KatagoRepetitionAlternative | null {
+  if (!a) return b;
+  if (!b) return a;
+  return b.winrate > a.winrate ? b : a;
+}
 
 /**
  * The best stage-two alternative for the piece already picked: the engine's own
  * candidates in its order, searched (visits > 0), legal, not themselves a
- * repetition draw, and scored above a draw. Null when there is none.
+ * repetition draw, scored above a draw and within KATAGO_REPETITION_MAX_DROP
+ * of the avoided move (`pick`, null when there is none). `refused` is the
+ * highest-scoring candidate that passed everything but that margin, for the
+ * decision record.
  */
 export function katagoRepetitionAlternative(
   state: JungleGameState,
   from: JungleSquare,
   stageTwo: KatagoStageAnalysis,
   exclude: string,
-): { move: string; winrate: number } | null {
+  avoidedWinrate: number,
+): { pick: KatagoRepetitionAlternative | null; refused: KatagoRepetitionAlternative | null } {
   const ranked = [...stageTwo.candidates].sort((a, b) => a.order - b.order);
+  let refused: KatagoRepetitionAlternative | null = null;
   for (const candidate of ranked) {
     if (candidate.visits <= 0 || candidate.winrate <= KATAGO_REPETITION_DRAW_VALUE) continue;
     const move = candidateMove(from, candidate);
@@ -413,9 +449,13 @@ export function katagoRepetitionAlternative(
     const parsed = engineUciToJungleMove(move);
     if (!parsed || !isJungleLegalMove(state, parsed)) continue;
     if (jungleMoveAllowsRepetitionDraw(state, move)) continue;
-    return { move, winrate: candidate.winrate };
+    if (!katagoRepetitionAlternativeAcceptable(candidate.winrate, avoidedWinrate)) {
+      refused = betterRefused(refused, { move, winrate: candidate.winrate });
+      continue;
+    }
+    return { pick: { move, winrate: candidate.winrate }, refused };
   }
-  return null;
+  return { pick: null, refused };
 }
 
 /** The engine's estimate of the move a stage pair played: stage two's entry for
@@ -463,8 +503,13 @@ export type KatagoRepetitionGuard = {
   avoidedWinrate: number;
   /** 'square': another square for the same piece, from the search already run;
    *  'piece': a second search barring that piece; 'kept': no alternative scored
-   *  above a draw, so the first choice stands. */
+   *  above a draw and within KATAGO_REPETITION_MAX_DROP of the first choice, so
+   *  the first choice stands. */
   outcome: 'square' | 'piece' | 'kept';
+  /** On 'kept' only: the best alternative that scored above a draw but was
+   *  refused for falling more than KATAGO_REPETITION_MAX_DROP below the first
+   *  choice. Absent when nothing scored above a draw. */
+  refused?: KatagoRepetitionAlternative;
 };
 
 /** Where one move's wall time went, as the decision record stores it. */
@@ -570,10 +615,11 @@ function stagesOf(result: KatagoRequestOutcome): {
  * lets the game be drawn by repetition (a third occurrence by this move or by
  * any reply) and it gives itself more than an even chance of winning outright
  * (draws excluded), it plays instead its best
- * alternative that does not and still scores above a draw. First another square
+ * alternative that does not, still scores above a draw, and scores no more than
+ * KATAGO_REPETITION_MAX_DROP below its choice. First another square
  * for the same piece from the search it already ran, then, budget allowing, a
  * second search with that piece barred. Losing or level, it keeps its choice: a
- * draw is then welcome.
+ * draw is then welcome. With no alternative inside the margin it keeps it too.
  *
  * The state also sets the engine's no-capture count (katagoNoCaptureLimit), so
  * it is required: a caller that forgot it would get a bot blind to both draws.
@@ -623,28 +669,45 @@ export async function katagoJungleMove(
     const avoided = best;
     const avoidedWinrate = played.winrate;
     const piece = avoided.slice(0, 2) as JungleSquare;
-    let pick = katagoRepetitionAlternative(state, piece, firstStages.two, avoided);
+    const samePiece = katagoRepetitionAlternative(
+      state,
+      piece,
+      firstStages.two,
+      avoided,
+      avoidedWinrate,
+    );
+    let pick = samePiece.pick;
+    let refused = samePiece.refused;
     let outcome: KatagoRepetitionGuard['outcome'] = 'square';
     if (!pick && movetimeCapMs >= KATAGO_REPETITION_RESEARCH_MIN_BUDGET_MS) {
       const second = await ask(first.totalMs, [piece]);
       requests.push(second);
       const stages = stagesOf(second);
       const secondWinrate = katagoPlayedCandidate(stages.one, stages.two)?.winrate ?? null;
-      if (
-        stages.best &&
-        stages.best.slice(0, 2) !== piece &&
-        secondWinrate !== null &&
-        secondWinrate > KATAGO_REPETITION_DRAW_VALUE &&
-        !jungleMoveAllowsRepetitionDraw(state, stages.best)
-      ) {
-        pick = { move: stages.best, winrate: secondWinrate };
-      } else if (stages.best && stages.best.slice(0, 2) !== piece) {
-        pick = katagoRepetitionAlternative(
-          state,
-          stages.best.slice(0, 2) as JungleSquare,
-          stages.two,
-          stages.best,
-        );
+      if (stages.best && stages.best.slice(0, 2) !== piece) {
+        if (
+          secondWinrate !== null &&
+          secondWinrate > KATAGO_REPETITION_DRAW_VALUE &&
+          !jungleMoveAllowsRepetitionDraw(state, stages.best)
+        ) {
+          const candidate = { move: stages.best, winrate: secondWinrate };
+          if (katagoRepetitionAlternativeAcceptable(secondWinrate, avoidedWinrate)) {
+            pick = candidate;
+          } else {
+            refused = betterRefused(refused, candidate);
+          }
+        }
+        if (!pick) {
+          const otherSquare = katagoRepetitionAlternative(
+            state,
+            stages.best.slice(0, 2) as JungleSquare,
+            stages.two,
+            stages.best,
+            avoidedWinrate,
+          );
+          pick = otherSquare.pick;
+          refused = betterRefused(refused, otherSquare.refused);
+        }
       }
       outcome = 'piece';
     }
@@ -654,7 +717,10 @@ export async function katagoJungleMove(
     } else {
       outcome = 'kept';
     }
-    repetition = { avoided, avoidedWinrate, outcome };
+    repetition =
+      outcome === 'kept' && refused
+        ? { avoided, avoidedWinrate, outcome, refused }
+        : { avoided, avoidedWinrate, outcome };
     logger.info({
       kind: 'katago_jungle_repetition_guard',
       avoided,
@@ -663,6 +729,9 @@ export async function katagoJungleMove(
       outcome,
       played: best,
       winrate,
+      ...(repetition.refused
+        ? { refused: repetition.refused.move, refused_winrate: repetition.refused.winrate }
+        : {}),
     });
   }
 
