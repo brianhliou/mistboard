@@ -146,6 +146,57 @@ test('a rename carries locale names, checks the name it expects, and keeps other
   );
 });
 
+test('a rename can replace a locale’s translated tags, keeping its other fields', () => {
+  assert.deepEqual(
+    renamedI18n(
+      {
+        'zh-Hans': { name: '旧', tags: { event: '7 级对 8 级' }, note: 'kept' },
+        'zh-Hant': { name: '舊', tags: { event: '7 級對 8 級' } },
+      },
+      {
+        'zh-Hans': { name: '新', tags: { event: ' 每步 100 对 400 ' } },
+        'zh-Hant': { name: '新' },
+      },
+    ),
+    {
+      'zh-Hans': { name: '新', tags: { event: '每步 100 对 400' }, note: 'kept' },
+      'zh-Hant': { name: '新', tags: { event: '7 級對 8 級' } },
+    },
+  );
+  const s = study();
+  assert.deepEqual(
+    checkPlan(
+      s,
+      plan([
+        {
+          op: 'rename',
+          chapter: 'a',
+          name: 'x',
+          i18n: { 'zh-Hans': { name: 'y', tags: { event: 'e' } } },
+        },
+      ]),
+    ),
+    ['rename a: "Game 1" -> "x" zh-Hans "y" (tags event "e")'],
+  );
+  for (const tags of [{ event: ' ' }, ['event'], 'event']) {
+    assert.throws(
+      () =>
+        checkPlan(
+          s,
+          plan([
+            {
+              op: 'rename',
+              chapter: 'a',
+              name: 'x',
+              i18n: { 'zh-Hans': { name: 'y', tags } } as never,
+            },
+          ]),
+        ),
+      /zh-Hans tags must map/,
+    );
+  }
+});
+
 test('a rename can replace the tags, and refuses tags it would drop', () => {
   const s = study();
   const rename = (tags: unknown) => plan([{ op: 'rename', chapter: 'a', name: 'x', tags }]);

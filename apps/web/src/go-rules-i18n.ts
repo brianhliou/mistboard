@@ -62,10 +62,11 @@ const ZH_HANS: Readonly<Record<string, string>> = {
   'Here White’s stone on B3 is dead and comes off. The small marks show whom each empty point counts for. Black has 41 points and White 40. With komi White has 47 against Black’s 41, so White wins by 6 points.':
     '图中 B3 的白子是死子，要拿走。小标记表示每个空交叉点算给哪一方。黑方 41 目，白方 40 目。加上贴目，白方 47 目对黑方 41 目，白方胜 6 目。',
   'A finished game, counted with B3 marked dead.': '一盘下完的棋，B3 标为死子后计分。',
-  'Level 7 against Level 8': '7 级对 8 级',
-  'The computer’s two strongest levels play each other, and the study grades their moves.':
-    '由电脑最强的两个等级对弈，研习中为双方的着法评级。',
-  'Go: KataGo Level 7 against Level 8, analysed': '围棋：KataGo 7 级对 8 级，附分析',
+  'An analysed game': '一盘分析过的对局',
+  'KataGo plays itself at 100 and at 400 positions a move, and the study grades the moves.':
+    'KataGo 以每步 100 个和 400 个局面自我对弈，研习中为着法评级。',
+  'Go: KataGo at 100 against 400 positions a move, analysed':
+    '围棋：KataGo 每步 100 对 400 个局面，附分析',
   'Common questions': '常见问题',
   'How is this different from Japanese scoring?': '这和日本规则的计分有什么不同？',
   'Japanese rules count your territory plus the stones you captured. Chinese rules count your territory plus your stones on the board. The two almost always give the same winner, often by the same margin. Chinese counting is simpler: there are no prisoners to keep, you just count the board. It also changes two habits. Playing inside your own territory costs nothing, so if you are unsure whether a group is alive, play it out instead of arguing over it. And empty points between the two sides’ walls, worth nothing under Japanese rules, are worth a point to whoever fills them here, so fill them before you pass.':
@@ -137,10 +138,11 @@ const ZH_HANT: Readonly<Record<string, string>> = {
   'Here White’s stone on B3 is dead and comes off. The small marks show whom each empty point counts for. Black has 41 points and White 40. With komi White has 47 against Black’s 41, so White wins by 6 points.':
     '圖中 B3 的白子是死子，要拿走。小標記表示每個空交叉點算給哪一方。黑方 41 目，白方 40 目。加上貼目，白方 47 目對黑方 41 目，白方勝 6 目。',
   'A finished game, counted with B3 marked dead.': '一盤下完的棋，B3 標為死子後計分。',
-  'Level 7 against Level 8': '7 級對 8 級',
-  'The computer’s two strongest levels play each other, and the study grades their moves.':
-    '由電腦最強的兩個等級對弈，研習中為雙方的著法評級。',
-  'Go: KataGo Level 7 against Level 8, analysed': '圍棋：KataGo 7 級對 8 級，附分析',
+  'An analysed game': '一盤分析過的對局',
+  'KataGo plays itself at 100 and at 400 positions a move, and the study grades the moves.':
+    'KataGo 以每步 100 個和 400 個局面自我對弈，研習中為著法評級。',
+  'Go: KataGo at 100 against 400 positions a move, analysed':
+    '圍棋：KataGo 每步 100 對 400 個局面，附分析',
   'Common questions': '常見問題',
   'How is this different from Japanese scoring?': '這和日本規則的計分有什麼不同？',
   'Japanese rules count your territory plus the stones you captured. Chinese rules count your territory plus your stones on the board. The two almost always give the same winner, often by the same margin. Chinese counting is simpler: there are no prisoners to keep, you just count the board. It also changes two habits. Playing inside your own territory costs nothing, so if you are unsure whether a group is alive, play it out instead of arguing over it. And empty points between the two sides’ walls, worth nothing under Japanese rules, are worth a point to whoever fills them here, so fill them before you pass.':
