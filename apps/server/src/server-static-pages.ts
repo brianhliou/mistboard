@@ -26,7 +26,7 @@ import {
 import { type BoardLocale, boardCopy, boardTimeClass } from './board-text-copy.js';
 import { botPageMeta } from './bot-page-meta.js';
 import { botsDirectoryBody } from './bots-page-body.js';
-import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
+import { type BroadcastPage, liveBroadcastPage, parseBroadcastRoute } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
 import { sendHtml } from './html-response.js';
@@ -53,21 +53,29 @@ import { rivalryOgImagePath } from './og-rivalry.js';
 import * as persistence from './persistence.js';
 import type { BotProfilePage } from './persistence-bots.js';
 import type { HistoricalXiangqiGameInput } from './persistence-historical-xiangqi.js';
+import type { XiangqiPlayerRecord } from './persistence-xiangqi-players.js';
 import { variantName } from './player-email.js';
 import {
   cachedPlayers,
   livePlayerPage,
   type PlayerPage,
   playerSitemapEntries,
+  playerSitemapVersions,
 } from './player-pages.js';
 import { practiceChapterPath } from './practice-chapter-redirect.js';
 import { practiceRouteBody } from './practice-page-body.js';
 import { puzzlePageMeta } from './puzzle-page-meta.js';
+import { playerPuzzleCounts } from './puzzle-store.js';
 import { isPublicRatingPool, visibleRatingTimeClasses } from './rating-buckets.js';
 import { type PublicPuzzle, puzzleById } from './routes/puzzles.js';
 import { loadPublicRivalryScore } from './routes/rivalry.js';
 import { isNoFollowRoute, isNoindexRoute, withRequestQuery } from './server-policy.js';
-import { broadcastSitemapEntries, listBroadcastRoundDates } from './sitemap-broadcasts.js';
+import {
+  type BroadcastRoundDate,
+  broadcastSitemapEntries,
+  listBroadcastRoundDates,
+  listBroadcastTourVersions,
+} from './sitemap-broadcasts.js';
 import {
   localeAlternates,
   SITEMAP_STATIC_ROUTES,
@@ -81,6 +89,11 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import {
+  SITEMAP_RECHECK_MS,
+  type SitemapVerdictCache,
+  sitemapVerdictCache,
+} from './sitemap-verdicts.js';
 import { staleWhileRevalidate } from './stale-while-revalidate.js';
 import { jsonLdScripts, pathBreadcrumbLd, studyBreadcrumbLd } from './structured-data.js';
 import { studyHiddenFromCrawlers } from './study-admin-only.js';
@@ -1847,26 +1860,58 @@ async function listEveryPublicStudy(): Promise<persistence.PublicStudySummary[]>
 // already renders a localized name, description and body at the prefixed
 // path AND emits hreflang naming all three, so listing only the English URL
 // told a crawler the alternates existed and then never pointed at them.
-async function studySitemapEntries(): Promise<SitemapEntry[]> {
+export type StudySectionSources = {
+  studies(): Promise<persistence.PublicStudySummary[]>;
+  chapterVersions(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  study(id: string): Promise<persistence.StudyWithChapters | null>;
+};
+
+const liveStudySectionSources: StudySectionSources = {
+  studies: listEveryPublicStudy,
+  chapterVersions: persistence.listStudyChapterVersions,
+  study: persistence.getStudyById,
+};
+
+/** The studies section. A study is read and rendered only when its version
+ *  moved (#1453): the summary row (the study's updated_at, its chapter count,
+ *  owner and names) plus its chapters' count and latest change, which every
+ *  study and chapter writer moves. */
+export async function studySitemapEntries(
+  verdicts: SitemapVerdictCache<boolean>,
+  sources: StudySectionSources = liveStudySectionSources,
+): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
   const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  for (const summary of await listEveryPublicStudy()) {
+  const summaries = await sources.studies();
+  const chapterVersions = await sources.chapterVersions(summaries.map((summary) => summary.id));
+  const walk = verdicts.walk();
+  for (const summary of summaries) {
     await yieldSlice();
-    const study = await persistence.getStudyById(summary.id);
-    if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) continue;
-    const basePath = `/study/${encodeURIComponent(study.id)}`;
+    const version = `${JSON.stringify(summary)}|${chapterVersions.get(summary.id) ?? ''}`;
+    const listed = await walk.judge(summary.id, version, async () => {
+      const study = await sources.study(summary.id);
+      if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) return false;
+      const basePath = `/study/${encodeURIComponent(study.id)}`;
+      // A page's head advertises the complete group; every member must have a body.
+      return Object.entries(STUDY_LOCALE_BY_SLUG).every(([slug, locale]) => {
+        const localePath = slug === 'en' ? '' : `/${slug}`;
+        const body = renderStudyBody({ study, locale, localePath });
+        return bodyMeetsSitemapFloor(`${localePath}${basePath}`, body);
+      });
+    });
+    if (!listed) continue;
+    const basePath = `/study/${encodeURIComponent(summary.id)}`;
     const alternates = localeAlternates(basePath);
-    const group: SitemapEntry[] = [];
-    for (const [slug, locale] of Object.entries(STUDY_LOCALE_BY_SLUG)) {
+    for (const slug of Object.keys(STUDY_LOCALE_BY_SLUG)) {
       const localePath = slug === 'en' ? '' : `/${slug}`;
-      const path = `${localePath}${basePath}`;
-      const body = renderStudyBody({ study, locale, localePath });
-      if (bodyMeetsSitemapFloor(path, body))
-        group.push({ path, lastmod: isoDate(study.updatedAt), alternates });
+      entries.push({
+        path: `${localePath}${basePath}`,
+        lastmod: isoDate(summary.updatedAt),
+        alternates,
+      });
     }
-    // A page's head advertises the complete group; every member must have a body.
-    if (group.length === 3) entries.push(...group);
   }
+  walk.finish();
   return entries;
 }
 
@@ -1929,17 +1974,32 @@ export const DYNAMIC_SITEMAP_SECTIONS: readonly DynamicSitemapSection[] = [
   'historical',
 ];
 
+// Each loader keeps its own floor verdicts (sitemap-verdicts.ts, #1453), so a
+// refresh renders only the pages whose version moved since the last one.
 function sectionLoader(
   section: DynamicSitemapSection,
   staticDir: string,
 ): () => Promise<SitemapEntry[]> {
   switch (section) {
-    case 'studies':
-      return studySitemapEntries;
-    case 'players':
-      return () => playerSectionEntries(staticDir);
-    case 'broadcasts':
-      return broadcastSectionEntries;
+    case 'studies': {
+      const verdicts = sitemapVerdictCache<boolean>();
+      return () => studySitemapEntries(verdicts);
+    }
+    case 'players': {
+      // A player's version misses board-only edits; see playerSitemapVersions.
+      const verdicts = sitemapVerdictCache<SitemapPageVerdict>({ recheckMs: SITEMAP_RECHECK_MS });
+      return async () =>
+        persistence.isInitialized()
+          ? playerSectionEntries(verdicts, livePlayerSectionSources(staticDir))
+          : [];
+    }
+    case 'broadcasts': {
+      const verdicts = sitemapVerdictCache<SitemapPageVerdict>();
+      return async () =>
+        persistence.isInitialized()
+          ? broadcastSectionEntries(verdicts, liveBroadcastSectionSources)
+          : [];
+    }
     case 'historical':
       return () => archiveSitemapEntries('historical', undefined, staticDir);
   }
@@ -2016,43 +2076,107 @@ export function warmSitemaps(
   return { timer, done };
 }
 
-// Absent persistence (in-memory dev) there is no archive and both are empty.
-async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> {
-  if (!persistence.isInitialized()) return [];
+/** A player or broadcast page's floor verdict: null when it stays out of the
+ *  sitemap, else the locale group its hreflang alternates come from. */
+export type SitemapPageVerdict = { localeGroup?: string } | null;
+
+type RenderedSitemapPage = {
+  body?: string;
+  noindex?: boolean;
+  meta?: { localeGroup?: string };
+};
+
+function pageVerdict(path: string, page: RenderedSitemapPage | null): SitemapPageVerdict {
+  if (!page?.body || page.noindex || !bodyMeetsSitemapFloor(path, page.body)) return null;
+  return page.meta?.localeGroup ? { localeGroup: page.meta.localeGroup } : {};
+}
+
+// The walk both sections share: each tracked entry is rendered and judged
+// only when its version moved (an entry with no version is judged every time).
+async function judgedPageEntries(
+  candidates: readonly { path: string; lastmod?: string }[],
+  versions: ReadonlyMap<string, string>,
+  verdicts: SitemapVerdictCache<SitemapPageVerdict>,
+  page: (path: string) => Promise<RenderedSitemapPage | null>,
+): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
   const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  for (const entry of playerSitemapEntries(await cachedPlayers())) {
+  const walk = verdicts.walk();
+  for (const entry of candidates) {
     await yieldSlice();
     if (!sitemapPathIsTracked(entry.path)) continue;
-    const page = await livePlayerPage(entry.path, staticDir);
-    if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      // The index and each player also answer under /zh-hans and /zh-hant (#1314).
-      entries.push(
-        page.meta?.localeGroup
-          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
-          : entry,
-      );
+    const judge = async () => pageVerdict(entry.path, await page(entry.path));
+    const version = versions.get(entry.path);
+    const verdict =
+      version === undefined ? await judge() : await walk.judge(entry.path, version, judge);
+    if (!verdict) continue;
+    // The index and each player or event page also answer under /zh-hans and
+    // /zh-hant (#1314).
+    entries.push(
+      verdict.localeGroup ? { ...entry, alternates: localeAlternates(verdict.localeGroup) } : entry,
+    );
   }
+  walk.finish();
   return entries;
 }
 
-async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
-  if (!persistence.isInitialized()) return [];
-  const entries: SitemapEntry[] = [];
-  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  for (const entry of broadcastSitemapEntries(await listBroadcastRoundDates())) {
-    await yieldSlice();
-    if (!sitemapPathIsTracked(entry.path)) continue;
-    const page = await liveBroadcastPage(entry.path);
-    if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      // The index and each event page also answer under /zh-hans and /zh-hant (#1314).
-      entries.push(
-        page.meta?.localeGroup
-          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
-          : entry,
-      );
+export type PlayerSectionSources = {
+  players(): Promise<readonly XiangqiPlayerRecord[]>;
+  puzzleCounts(): Promise<ReadonlyMap<string, number>>;
+  page(path: string): Promise<PlayerPage | null>;
+};
+
+function livePlayerSectionSources(staticDir: string): PlayerSectionSources {
+  return {
+    players: cachedPlayers,
+    puzzleCounts: () => playerPuzzleCounts(),
+    page: (path) => livePlayerPage(path, staticDir),
+  };
+}
+
+// Absent persistence (in-memory dev) there is no archive and both are empty.
+export async function playerSectionEntries(
+  verdicts: SitemapVerdictCache<SitemapPageVerdict>,
+  sources: PlayerSectionSources,
+): Promise<SitemapEntry[]> {
+  const players = await sources.players();
+  const versions = playerSitemapVersions(players, await sources.puzzleCounts());
+  return judgedPageEntries(playerSitemapEntries(players), versions, verdicts, sources.page);
+}
+
+export type BroadcastSectionSources = {
+  rounds(): Promise<BroadcastRoundDate[]>;
+  tourVersions(): Promise<ReadonlyMap<string, string>>;
+  page(path: string): Promise<BroadcastPage | null>;
+};
+
+const liveBroadcastSectionSources: BroadcastSectionSources = {
+  rounds: listBroadcastRoundDates,
+  tourVersions: listBroadcastTourVersions,
+  page: (path) => liveBroadcastPage(path),
+};
+
+export async function broadcastSectionEntries(
+  verdicts: SitemapVerdictCache<SitemapPageVerdict>,
+  sources: BroadcastSectionSources,
+): Promise<SitemapEntry[]> {
+  const candidates = broadcastSitemapEntries(await sources.rounds());
+  const tourVersions = await sources.tourVersions();
+  // An event or round page is built from its event's rows; the index from
+  // every listed event's.
+  const index = [...tourVersions].map(([slug, version]) => `${slug}=${version}`).join('\n');
+  const versions = new Map<string, string>();
+  for (const entry of candidates) {
+    const route = parseBroadcastRoute(entry.path);
+    const version =
+      route?.kind === 'index'
+        ? index
+        : route?.kind === 'tour' || route?.kind === 'round'
+          ? tourVersions.get(route.slug)
+          : undefined;
+    if (version !== undefined) versions.set(entry.path, version);
   }
-  return entries;
+  return judgedPageEntries(candidates, versions, verdicts, sources.page);
 }
 
 export async function pageSitemapEntries(staticDir: string): Promise<SitemapEntry[]> {

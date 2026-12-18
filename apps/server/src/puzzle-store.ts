@@ -95,6 +95,22 @@ export async function playerPuzzleCount(
   ).length;
 }
 
+/** playerPuzzleCount for every player in one pass, keyed by slug. */
+export async function playerPuzzleCounts(
+  store?: PuzzleStoreSnapshot,
+): Promise<Map<string, number>> {
+  const snapshot = store ?? (await getPuzzleStore());
+  const counts = new Map<string, number>();
+  for (const puzzle of discoverablePuzzles(snapshot)) {
+    for (const tag of new Set(snapshot.tagsById.get(puzzle.id) ?? [])) {
+      if (!tag.startsWith('player:')) continue;
+      const slug = tag.slice('player:'.length);
+      counts.set(slug, (counts.get(slug) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 const KNOWN_PUZZLE_VARIANTS: ReadonlySet<string> = new Set([JUNGLE_SPEC_ID, XIANGQI_SPEC_ID]);
 
 export const SERVED_PUZZLE_FILTER = 'hidden_reason IS NULL';

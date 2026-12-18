@@ -832,6 +832,25 @@ export async function listTopPublicStudies(
   return rows.map(mapPublicStudy);
 }
 
+/** The count and latest change of each study's chapters, by study id, for the
+ *  sitemap's verdict cache (#1453). Several chapter writers (rename, tags,
+ *  orientation, gamebook, practice) move only the chapter's updated_at, so the
+ *  study's own updated_at does not cover its body. A study with no chapters
+ *  is absent. */
+export async function listStudyChapterVersions(
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (!isInitialized() || ids.length === 0) return new Map();
+  const { rows } = await getPool().query<{ study_id: string; version: string }>(
+    `SELECT study_id, concat_ws(':', count(*), max(updated_at)) AS version
+       FROM study_chapters
+      WHERE study_id = ANY($1::text[])
+      GROUP BY study_id`,
+    [ids],
+  );
+  return new Map(rows.map((row) => [row.study_id, row.version]));
+}
+
 /** Staff-curated public studies, newest selection first. A pick remains invisible
  * if its study or owner is no longer publicly listable. */
 export async function listFeaturedStudies(
