@@ -699,6 +699,7 @@ export const ZH_HANS_PLAY = {
   'live.inProgress.resume': '继续{variant}对局',
   'live.inProgress.resumeButton': '继续',
   'live.inProgress.dismiss': '隐藏',
+  'live.inProgress.notNow': '以后再说',
   'correspondence.cancel': '取消',
   'correspondence.playsColor': '执{color}',
   'correspondence.eitherColor': '任意一方',
