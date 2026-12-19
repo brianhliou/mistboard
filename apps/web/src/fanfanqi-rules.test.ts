@@ -130,6 +130,48 @@ describe('Fanfanqi rules registration', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // Regression (2026-12-19): one failed roster fetch was cached for the life of
+  // the tab, so every later rules page render offered no bot until a reload.
+  it('does not keep a failed roster load: the next render fetches again', async () => {
+    vi.stubEnv('DEV', true);
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+    setFFQBanqiEngineOptions([]);
+    let up = false;
+    const fetchMock = vi.fn(async () =>
+      up
+        ? Response.json({
+            engines: [],
+            ffqBanqiEngines: [{ id: 'misty-ffq-banqi-level-4', label: 'Misty L4' }],
+          })
+        : new Response('', { status: 503 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const first = buildArticlePage('fanfanqi');
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      first.remove();
+      up = true;
+      const second = buildArticlePage('fanfanqi');
+      document.body.append(second);
+      try {
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.waitFor(() => {
+          const row = second.querySelector('.article-cta-row');
+          expect(row?.querySelector('a.article-cta')?.getAttribute('href')).toBe(
+            '/?play=computer&gameSpecId=ffq-banqi',
+          );
+        });
+      } finally {
+        second.remove();
+      }
+    } finally {
+      first.remove();
+      setFFQBanqiEngineOptions([]);
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('Fanfanqi rules match the kernel', () => {

@@ -9,37 +9,33 @@ import type { WebTenantEngineOption } from './variant-tenant/registry.js';
 // A build flag cannot know which assets the running server has. Start closed
 // and replace this roster from /api/engines/playable; never persist it.
 let runtimeEngines: readonly WebTenantEngineOption[] = [];
-let rosterLoad: Promise<void> | null = null;
+// Whether a successful /api/engines/playable answer has set the roster yet.
+// Until then an empty roster means "not known", not "no bot".
+let rosterKnown = false;
 
 export function setThreeKingdomsBanqiEngineOptions(
   engines: readonly WebTenantEngineOption[],
 ): void {
-  const changed = !sameRuntimeRoster(runtimeEngines, engines);
+  const changed = !rosterKnown || !sameRuntimeRoster(runtimeEngines, engines);
   runtimeEngines = engines;
-  rosterLoad = null;
+  rosterKnown = true;
   if (changed) notifyRuntimeEngineRostersChanged();
+}
+
+/** Offered, but no successful roster answer has arrived yet: the Play menu
+ *  shows the tile neutral rather than "Soon". */
+export function threeKingdomsBanqiRosterPending(): boolean {
+  return threeKingdomsBanqiOffered() && !rosterKnown;
+}
+
+/** Back to the page-load state (no answer yet), for tests. */
+export function resetThreeKingdomsBanqiRosterForTests(): void {
+  runtimeEngines = [];
+  rosterKnown = false;
 }
 
 export function threeKingdomsBanqiEngineOptions(): readonly WebTenantEngineOption[] | undefined {
   return threeKingdomsBanqiEngineOffered() ? runtimeEngines : undefined;
-}
-
-/** One fetch of the server's TK roster for pages the landing never loaded
- *  (a rules page opened from search). Resolves without throwing; on failure
- *  the roster stays empty and no bot is offered. */
-export function loadThreeKingdomsBanqiEngineOptions(): Promise<void> {
-  rosterLoad ??= fetch('/api/engines/playable')
-    .then(async (resp) => {
-      if (!resp.ok) return;
-      const data = (await resp.json()) as {
-        threeKingdomsBanqiEngines?: WebTenantEngineOption[];
-      };
-      if (runtimeEngines.length > 0) return;
-      runtimeEngines = data.threeKingdomsBanqiEngines ?? [];
-      if (runtimeEngines.length > 0) notifyRuntimeEngineRostersChanged();
-    })
-    .catch(() => {});
-  return rosterLoad;
 }
 
 export function threeKingdomsBanqiOffered(): boolean {

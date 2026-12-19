@@ -5,9 +5,12 @@ import { threeKingdomsBanqiArticle } from './articles/content/three-kingdoms-ban
 import { articleDiagramLabels } from './articles/svg-labels.js';
 import { buildArticlePage } from './articles.js';
 import type { Article } from './articles-data.js';
+import { resetRuntimeEngineRosterLoadForTests } from './playable-engines-fetch.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 
 afterEach(() => {
+  // A test that leaves a request hanging must not hand it to the next one.
+  resetRuntimeEngineRosterLoadForTests();
   setThreeKingdomsBanqiEngineOptions([]);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();

@@ -28,7 +28,10 @@ import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 import { type AuthUser, landingPhoneMediaQuery } from './site-shell.js';
-import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
+import {
+  resetThreeKingdomsBanqiRosterForTests,
+  setThreeKingdomsBanqiEngineOptions,
+} from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
 import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 import { writeStoredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
@@ -1033,6 +1036,41 @@ describe('landing play panel', () => {
     expect(document.querySelector<HTMLSelectElement>('select[aria-label="Bot"]')?.value).toBe(
       'misty-jungle-flip-level-1',
     );
+  });
+
+  // Regression (2026-12-19): before any roster answer, the Play menu read
+  // Three Kingdoms and Fanfanqi as "Soon" / "no bot opponent yet".
+  it('shows Three Kingdoms Banqi neutral, not Soon, until a roster answer says otherwise', () => {
+    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
+    resetThreeKingdomsBanqiRosterForTests();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ playing: 0, online: 0 })),
+    );
+    try {
+      const panel = buildLandingPlayPanel([]);
+      document.body.append(panel);
+      openPlaySetup(panel, 'Play a bot');
+      const tkCard = () =>
+        document.querySelector<HTMLButtonElement>(
+          '.landing-variant-card[data-game-spec="three-kingdoms-banqi"]',
+        )!;
+      expect(tkCard().classList.contains('landing-variant-card-disabled')).toBe(false);
+      expect(tkCard().querySelector('.landing-variant-card-badge')).toBeNull();
+      expect(tkCard().hasAttribute('title')).toBe(false);
+      expect(tkCard().getAttribute('aria-busy')).toBe('true');
+      expect(tkCard().disabled).toBe(true);
+
+      // A successful answer with no TK bot is what greys it out.
+      setThreeKingdomsBanqiEngineOptions([]);
+      expect(tkCard().classList.contains('landing-variant-card-disabled')).toBe(true);
+      expect(tkCard().querySelector('.landing-variant-card-badge')?.textContent).toBe(
+        t('setup.soon', {}, 'en'),
+      );
+      expect(tkCard().hasAttribute('aria-busy')).toBe(false);
+    } finally {
+      setThreeKingdomsBanqiEngineOptions([]);
+    }
   });
 
   it('offers Three Kingdoms Banqi in the open Play dialog as soon as its roster lands', () => {
