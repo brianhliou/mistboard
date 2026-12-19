@@ -1,0 +1,250 @@
+import './game-in-progress.css';
+import { maybeGameSpecForId } from '@mistboard/game/game-specs';
+import { variantDisplayLabel } from './game-display.js';
+import { t } from './i18n/catalog.js';
+import { currentLocale, type Locale, localizedHref, stripLocalePrefix } from './i18n/locale.js';
+import { isLikelySignedIn, isSignedIn } from './signed-in-state.js';
+
+// "Game in progress" (#1456): the viewer's unfinished live games (real time or
+// against a bot), so a player who navigated away can get back to the board. It
+// shows on the homepage under the Play panel and in the Play menu, and is
+// hidden when there is nothing to go back to.
+//
+// The server knows a signed-in account's seats. A guest's seats live in this
+// browser (`mistboard.seatToken.<roomId>`, written by live-state.ts), so the
+// request names those rooms and seats; the tokens themselves never leave
+// localStorage. One request per page load, shared by the card and the menu,
+// and none at all for a visitor with no seat and no sign-in.
+
+export type GameInProgressOpponent = {
+  name: string | null;
+  isEngine: boolean;
+  botId: string | null;
+};
+
+export type GameInProgress = {
+  roomId: string;
+  url: string;
+  gameSpecId: string;
+  opponents: GameInProgressOpponent[];
+  yourTurn: boolean;
+};
+
+type GuestSeat = { roomId: string; seat: string; at: number };
+
+const SEAT_TOKEN_PREFIX = 'mistboard.seatToken.';
+const MAX_GUEST_ROOMS = 20;
+const MAX_CARD_GAMES = 4;
+const MAX_MENU_GAMES = 3;
+// The card and the menu render in the same page build; a navigation later
+// asks again.
+const CACHE_MS = 5_000;
+const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
+const TOKEN_SEATS = new Set(['white', 'black', 'red', 'blue']);
+
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The rooms this browser holds a seat token for, newest first, at most 20. */
+export function storedGuestSeats(storage: Storage | null = browserStorage()): GuestSeat[] {
+  if (!storage) return [];
+  const seats: GuestSeat[] = [];
+  try {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (!key?.startsWith(SEAT_TOKEN_PREFIX)) continue;
+      const roomId = key.slice(SEAT_TOKEN_PREFIX.length);
+      if (!ROOM_ID_PATTERN.test(roomId)) continue;
+      const parsed = JSON.parse(storage.getItem(key) ?? 'null') as {
+        seat?: unknown;
+        token?: unknown;
+        at?: unknown;
+      } | null;
+      if (typeof parsed?.seat !== 'string' || !TOKEN_SEATS.has(parsed.seat)) continue;
+      if (typeof parsed.token !== 'string') continue;
+      seats.push({ at: typeof parsed.at === 'number' ? parsed.at : 0, roomId, seat: parsed.seat });
+    }
+  } catch {
+    // Unreadable storage or a corrupt entry: ask with what was read so far.
+  }
+  return seats.sort((a, b) => b.at - a.at).slice(0, MAX_GUEST_ROOMS);
+}
+
+/** The request URL, or null when there is nothing to ask about. */
+export function gamesInProgressUrl(seats: readonly GuestSeat[], signedIn: boolean): string | null {
+  if (seats.length === 0 && !signedIn) return null;
+  if (seats.length === 0) return '/api/games/in-progress';
+  const rooms = seats.map(({ roomId, seat }) => `${roomId}:${seat}`).join(',');
+  return `/api/games/in-progress?rooms=${encodeURIComponent(rooms)}`;
+}
+
+// Entries the client can draw: a room link, a variant it knows (an unknown id
+// is skipped, never shown under another variant's name) and opponents.
+export function sanitizeGamesInProgress(body: unknown): GameInProgress[] {
+  const games = (body as { games?: unknown } | null)?.games;
+  if (!Array.isArray(games)) return [];
+  return games.filter(
+    (game): game is GameInProgress =>
+      typeof game?.roomId === 'string' &&
+      typeof game.url === 'string' &&
+      game.url.startsWith('/room/') &&
+      typeof game.gameSpecId === 'string' &&
+      maybeGameSpecForId(game.gameSpecId) !== null &&
+      Array.isArray(game.opponents) &&
+      typeof game.yourTurn === 'boolean',
+  );
+}
+
+let cached: { at: number; games: Promise<GameInProgress[]> } | null = null;
+
+export function resetGamesInProgressCache(): void {
+  cached = null;
+}
+
+/** The viewer's games in progress; one request shared by every caller on a page build. */
+export function loadGamesInProgress(now = Date.now()): Promise<GameInProgress[]> {
+  if (cached && now - cached.at < CACHE_MS) return cached.games;
+  const url = gamesInProgressUrl(storedGuestSeats(), isSignedIn() || isLikelySignedIn());
+  const games = url
+    ? fetch(url, { credentials: 'same-origin' })
+        .then((resp) => (resp.ok ? resp.json() : null))
+        .then(sanitizeGamesInProgress)
+        .catch(() => [])
+    : Promise.resolve([]);
+  cached = { at: now, games };
+  return games;
+}
+
+/** The room id in a /room/<id> path (any locale prefix), else null. */
+export function roomIdFromPath(pathname: string): string | null {
+  const match = stripLocalePrefix(pathname).match(/^\/room\/([^/?#]+)/);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/** Every game except the one on the current page. */
+export function gamesToOffer(
+  games: readonly GameInProgress[],
+  pathname = typeof window === 'undefined' ? '/' : window.location.pathname,
+): GameInProgress[] {
+  const here = roomIdFromPath(pathname);
+  return games.filter((game) => game.roomId !== here);
+}
+
+/** "vs Alice" (or "vs Alice, Bo" at a three-seat table). */
+export function gameInProgressOpponentLabel(game: GameInProgress, locale?: Locale): string {
+  const names = game.opponents.map(
+    (opponent) => opponent.name ?? t('correspondence.opponentFallback', {}, locale),
+  );
+  return t('correspondence.vsOpponent', { name: names.join(', ') }, locale);
+}
+
+/** "Xiangqi" or "Xiangqi · Your turn". */
+export function gameInProgressMeta(game: GameInProgress, locale?: Locale): string {
+  const parts = [variantDisplayLabel(game.gameSpecId, locale)];
+  if (game.yourTurn) parts.push(t('live.inProgress.yourTurn', {}, locale));
+  return parts.join(' · ');
+}
+
+/** Draws the card; hidden when there is nothing to offer. */
+export function renderGameInProgress(
+  box: HTMLElement,
+  games: readonly GameInProgress[],
+  pathname?: string,
+): void {
+  const offered = gamesToOffer(games, pathname);
+  box.hidden = offered.length === 0;
+  if (offered.length === 0) {
+    box.replaceChildren();
+    return;
+  }
+  const locale = currentLocale();
+  const head = document.createElement('div');
+  head.className = 'landing-gip-head';
+  head.textContent = t(
+    offered.length === 1 ? 'live.inProgress.title' : 'live.inProgress.titlePlural',
+    {},
+    locale,
+  );
+  if (offered.length > 1) {
+    const count = document.createElement('span');
+    count.className = 'landing-gip-count';
+    count.textContent = String(offered.length);
+    head.append(' ', count);
+  }
+  const list = document.createElement('ul');
+  list.className = 'landing-gip-list';
+  for (const game of offered.slice(0, MAX_CARD_GAMES)) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.className = 'landing-gip-game hover-row';
+    if (game.yourTurn) link.classList.add('is-your-turn');
+    link.href = localizedHref(game.url, locale);
+    const who = document.createElement('span');
+    who.className = 'landing-gip-name';
+    who.textContent = gameInProgressOpponentLabel(game, locale);
+    const meta = document.createElement('span');
+    meta.className = 'landing-gip-meta';
+    meta.textContent = gameInProgressMeta(game, locale);
+    link.append(who, meta);
+    item.append(link);
+    list.append(item);
+  }
+  box.replaceChildren(head, list);
+}
+
+/** The homepage card. `hydrate: false` (prerender) leaves it empty and hidden. */
+export function buildLandingGameInProgress(options: { hydrate?: boolean } = {}): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'landing-game-in-progress';
+  box.hidden = true;
+  if (options.hydrate === false) return box;
+  void loadGamesInProgress().then((games) => renderGameInProgress(box, games));
+  return box;
+}
+
+/** Adds the games to the Play menu's panel, after its fixed items. */
+export function appendPlayMenuGamesInProgress(
+  panel: HTMLElement,
+  games: readonly GameInProgress[],
+  options: { linkClass?: string; locale?: Locale; pathname?: string } = {},
+): void {
+  const locale = options.locale ?? currentLocale();
+  for (const old of panel.querySelectorAll('.site-nav-game-in-progress')) old.remove();
+  for (const game of gamesToOffer(games, options.pathname).slice(0, MAX_MENU_GAMES)) {
+    const link = document.createElement('a');
+    link.className = `${options.linkClass ?? 'site-nav-link'} site-nav-game-in-progress`;
+    if (game.yourTurn) link.classList.add('is-your-turn');
+    link.href = localizedHref(game.url, locale);
+    link.textContent = t(
+      'live.inProgress.resume',
+      { variant: variantDisplayLabel(game.gameSpecId, locale) },
+      locale,
+    );
+    link.title = gameInProgressOpponentLabel(game, locale);
+    if (game.yourTurn) {
+      const turn = document.createElement('span');
+      turn.className = 'site-nav-game-in-progress-turn';
+      turn.textContent = t('live.inProgress.yourTurn', {}, locale);
+      link.append(' · ', turn);
+    }
+    panel.append(link);
+  }
+}
+
+/** The Play menu's entries (desktop dropdown panel, or the phone menu's Play section). */
+export function hydratePlayMenuGamesInProgress(
+  panel: HTMLElement,
+  options: { linkClass?: string; locale?: Locale } = {},
+): void {
+  void loadGamesInProgress().then((games) => appendPlayMenuGamesInProgress(panel, games, options));
+}

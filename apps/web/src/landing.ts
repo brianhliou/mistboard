@@ -20,6 +20,7 @@ import {
   variantDisplayLabel,
   withSeatDecorations,
 } from './game-display.js';
+import { buildLandingGameInProgress } from './game-in-progress.js';
 import { gameMetaForGame } from './game-meta.js';
 import { updateHomeDescription } from './home-meta.js';
 import {
@@ -969,6 +970,7 @@ export function buildLandingStage(
   playStack.append(
     playPanel,
     ...(phone ? [phonePlayAgainSlot] : []),
+    buildLandingGameInProgress({ hydrate: !opts.skipLiveWidgets }),
     buildLandingIncomingChallenges({ hydrate: !opts.skipLiveWidgets }),
     buildLandingCorrespondenceMoves({
       hydrate: !opts.skipLiveWidgets,

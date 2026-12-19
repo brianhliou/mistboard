@@ -42,6 +42,7 @@ import * as fortressXiangqiGamesRoute from './routes/fortress-xiangqi-games.js';
 import * as forumRoute from './routes/forum.js';
 import * as friendInviteRoute from './routes/friend-invite.js';
 import * as gamesRoute from './routes/games.js';
+import * as gamesInProgressRoute from './routes/games-in-progress.js';
 import * as goGamesRoute from './routes/go-games.js';
 import * as gomokuGamesRoute from './routes/gomoku-games.js';
 import * as historicalXiangqiGamesRoute from './routes/historical-xiangqi-games.js';
@@ -136,6 +137,7 @@ export const routes: RouteModule[] = [
   correspondenceSeeksRoute,
   // Ahead of gamesRoute: /api/games/current must not fall into /api/games/:id.
   currentGamesRoute,
+  gamesInProgressRoute,
   dataRoute,
   lobbyRoute,
   liveInvitesRoute,

@@ -1,0 +1,206 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  appendPlayMenuGamesInProgress,
+  type GameInProgress,
+  gamesInProgressUrl,
+  gamesToOffer,
+  loadGamesInProgress,
+  renderGameInProgress,
+  resetGamesInProgressCache,
+  roomIdFromPath,
+  sanitizeGamesInProgress,
+  storedGuestSeats,
+} from './game-in-progress.js';
+
+function game(overrides: Partial<GameInProgress> = {}): GameInProgress {
+  return {
+    roomId: 'gpx_alpha',
+    url: '/room/gpx_alpha',
+    gameSpecId: 'xiangqi',
+    opponents: [{ name: 'Alice', isEngine: false, botId: null }],
+    yourTurn: false,
+    ...overrides,
+  };
+}
+
+const TOKEN = 'a'.repeat(40);
+
+// A Storage with key()/length, which the seat scan walks; the runtime's own
+// storage is not reliably present under vitest.
+function memoryStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    key: (index: number) => [...values.keys()][index] ?? null,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, String(value)),
+    removeItem: (key: string) => void values.delete(key),
+    clear: () => values.clear(),
+  };
+}
+
+beforeEach(() => {
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
+  resetGamesInProgressCache();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('game in progress card', () => {
+  it('stays hidden and empty when there is no game', () => {
+    const box = document.createElement('section');
+    renderGameInProgress(box, [], '/');
+    expect(box.hidden).toBe(true);
+    expect(box.childElementCount).toBe(0);
+  });
+
+  it('leaves out the room the player is already in', () => {
+    const games = [
+      game(),
+      game({ roomId: 'gpj_beta', url: '/room/gpj_beta', gameSpecId: 'jieqi' }),
+    ];
+    expect(gamesToOffer(games, '/room/gpx_alpha').map((g) => g.roomId)).toEqual(['gpj_beta']);
+    expect(gamesToOffer(games, '/zh-hans/room/gpx_alpha').map((g) => g.roomId)).toEqual([
+      'gpj_beta',
+    ]);
+
+    const box = document.createElement('section');
+    renderGameInProgress(box, [game()], '/room/gpx_alpha');
+    expect(box.hidden).toBe(true);
+  });
+
+  it('shows the opponent, the variant and Your turn only when it is', () => {
+    const box = document.createElement('section');
+    renderGameInProgress(
+      box,
+      [
+        game({ yourTurn: true }),
+        game({
+          roomId: 'gpb_gamma',
+          url: '/room/gpb_gamma',
+          gameSpecId: 'banqi',
+          opponents: [{ name: 'Engine l5', isEngine: true, botId: null }],
+        }),
+      ],
+      '/',
+    );
+    expect(box.hidden).toBe(false);
+    expect(box.querySelector('.landing-gip-head')?.textContent).toContain('Games in progress');
+    const rows = [...box.querySelectorAll<HTMLAnchorElement>('a.landing-gip-game')];
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual([
+      '/room/gpx_alpha',
+      '/room/gpb_gamma',
+    ]);
+    expect(rows[0]?.querySelector('.landing-gip-name')?.textContent).toBe('vs Alice');
+    expect(rows[0]?.querySelector('.landing-gip-meta')?.textContent).toMatch(/ · Your turn$/);
+    expect(rows[1]?.querySelector('.landing-gip-name')?.textContent).toBe('vs Engine l5');
+    expect(rows[1]?.querySelector('.landing-gip-meta')?.textContent).not.toContain('Your turn');
+    expect(box.textContent).not.toContain('—');
+  });
+
+  it('says Game in progress, with no count, for a single game', () => {
+    const box = document.createElement('section');
+    renderGameInProgress(
+      box,
+      [game({ opponents: [{ name: null, isEngine: false, botId: null }] })],
+      '/',
+    );
+    expect(box.querySelector('.landing-gip-head')?.textContent).toBe('Game in progress');
+    expect(box.querySelector('.landing-gip-name')?.textContent).toBe('vs Opponent');
+  });
+
+  it('adds resume links to the Play menu, skipping the current room', () => {
+    const panel = document.createElement('div');
+    const fixed = document.createElement('a');
+    fixed.className = 'site-nav-link';
+    panel.append(fixed);
+    const games = [game({ yourTurn: true }), game({ roomId: 'gpj_beta', url: '/room/gpj_beta' })];
+    appendPlayMenuGamesInProgress(panel, games, { pathname: '/room/gpj_beta' });
+    appendPlayMenuGamesInProgress(panel, games, { pathname: '/room/gpj_beta' });
+    const links = panel.querySelectorAll<HTMLAnchorElement>('.site-nav-game-in-progress');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute('href')).toBe('/room/gpx_alpha');
+    expect(links[0]?.textContent).toMatch(/^Resume .+ · Your turn$/);
+  });
+});
+
+describe('game in progress data', () => {
+  it('reads seat tokens newest first and ignores junk', () => {
+    window.localStorage.setItem(
+      'mistboard.seatToken.old_room',
+      JSON.stringify({ seat: 'black', token: TOKEN, at: 1 }),
+    );
+    window.localStorage.setItem(
+      'mistboard.seatToken.new_room',
+      JSON.stringify({ seat: 'red', token: TOKEN, at: 5 }),
+    );
+    window.localStorage.setItem(
+      'mistboard.seatToken.legacy_room',
+      JSON.stringify({ seat: 'white', token: TOKEN }),
+    );
+    window.localStorage.setItem(
+      'mistboard.seatToken.bad_seat',
+      JSON.stringify({ seat: 'x', token: TOKEN }),
+    );
+    window.localStorage.setItem('mistboard.seatToken.bad_json', '{');
+    window.localStorage.setItem('mistboard.other', JSON.stringify({ seat: 'red', token: TOKEN }));
+    expect(storedGuestSeats().map(({ roomId, seat }) => `${roomId}:${seat}`)).toEqual([
+      'new_room:red',
+      'old_room:black',
+      'legacy_room:white',
+    ]);
+  });
+
+  it('never puts a seat token in the request', () => {
+    const url = gamesInProgressUrl([{ roomId: 'r1', seat: 'red', at: 0 }], false);
+    expect(url).toBe(`/api/games/in-progress?rooms=${encodeURIComponent('r1:red')}`);
+    expect(gamesInProgressUrl([], true)).toBe('/api/games/in-progress');
+    expect(gamesInProgressUrl([], false)).toBeNull();
+  });
+
+  it('makes no request with no seat and no sign-in, and one shared request otherwise', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string) => new Response(JSON.stringify({ games: [game()] })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(loadGamesInProgress()).resolves.toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    resetGamesInProgressCache();
+    window.localStorage.setItem(
+      'mistboard.seatToken.gpx_alpha',
+      JSON.stringify({ seat: 'red', token: TOKEN, at: 1 }),
+    );
+    const [first, second] = await Promise.all([loadGamesInProgress(), loadGamesInProgress()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain(TOKEN);
+    expect(first).toEqual([game()]);
+    expect(second).toBe(first);
+  });
+
+  it('drops entries with an unknown variant or an off-site link', () => {
+    expect(
+      sanitizeGamesInProgress({
+        games: [
+          game(),
+          game({ gameSpecId: 'no-such-variant' }),
+          game({ url: 'https://example.com/room/x' }),
+          { roomId: 'x' },
+        ],
+      }),
+    ).toEqual([game()]);
+    expect(sanitizeGamesInProgress(null)).toEqual([]);
+  });
+
+  it('reads the room id from a room path', () => {
+    expect(roomIdFromPath('/room/gpx_alpha')).toBe('gpx_alpha');
+    expect(roomIdFromPath('/zh-hant/room/gpx_alpha')).toBe('gpx_alpha');
+    expect(roomIdFromPath('/')).toBeNull();
+  });
+});
