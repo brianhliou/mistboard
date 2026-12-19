@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   appendPlayMenuGamesInProgress,
+  buildGameInProgressDialog,
   buildGameInProgressPopup,
   type GameInProgress,
   gamesInProgressUrl,
@@ -12,6 +13,7 @@ import {
   roomIdFromPath,
   sanitizeGamesInProgress,
   storedGuestSeats,
+  takeGameInProgressAnnouncement,
 } from './game-in-progress.js';
 
 function game(overrides: Partial<GameInProgress> = {}): GameInProgress {
@@ -245,5 +247,50 @@ describe('game in progress popup', () => {
         row.getAttribute('href'),
       ),
     ).toEqual(['/room/gpj_new']);
+  });
+});
+
+describe('game in progress centered ask', () => {
+  it('asks once per game, then a new game asks again', () => {
+    const storage = window.localStorage;
+    storage.clear();
+    expect(takeGameInProgressAnnouncement([game()], '/', storage)).toBe(true);
+    expect(takeGameInProgressAnnouncement([game()], '/puzzles', storage)).toBe(false);
+    const next = game({ roomId: 'gpj_new', url: '/room/gpj_new' });
+    expect(takeGameInProgressAnnouncement([game(), next], '/', storage)).toBe(true);
+  });
+
+  it('never asks inside a game room', () => {
+    window.localStorage.clear();
+    expect(takeGameInProgressAnnouncement([game()], '/room/gpj_other', window.localStorage)).toBe(
+      false,
+    );
+    expect(buildGameInProgressDialog([game()], { pathname: '/room/gpj_other' })).toBeNull();
+  });
+
+  it('is a modal with Resume rows, and Not now or Escape hands over to the corner', () => {
+    window.localStorage.clear();
+    let closed = 0;
+    const open = () => {
+      const overlay = buildGameInProgressDialog([game({ yourTurn: true })], {
+        pathname: '/',
+        storage: window.localStorage,
+        onClose: () => {
+          closed += 1;
+        },
+      }) as HTMLElement;
+      document.body.append(overlay);
+      return overlay;
+    };
+    const overlay = open();
+    const dialog = overlay.querySelector('[role="dialog"]');
+    expect(dialog?.getAttribute('aria-modal')).toBe('true');
+    expect(dialog?.querySelector('a.landing-gip-game .landing-gip-resume')).not.toBeNull();
+    overlay.querySelector<HTMLButtonElement>('.gip-dialog-not-now')?.click();
+    expect(overlay.isConnected).toBe(false);
+    const second = open();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(second.isConnected).toBe(false);
+    expect(closed).toBe(2);
   });
 });

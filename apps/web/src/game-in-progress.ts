@@ -211,7 +211,7 @@ export function renderGameInProgress(
 /** The homepage card. `hydrate: false` (prerender) leaves it empty and hidden. */
 export function buildLandingGameInProgress(options: { hydrate?: boolean } = {}): HTMLElement {
   const box = document.createElement('section');
-  box.className = 'landing-game-in-progress';
+  box.className = 'landing-game-in-progress landing-gip-home';
   box.hidden = true;
   if (options.hydrate === false) return box;
   void loadGamesInProgress().then((games) => renderGameInProgress(box, games));
@@ -266,25 +266,46 @@ export function hydratePlayMenuGamesInProgress(
 // starts; the Play menu keeps them.
 const POPUP_ID = 'game-in-progress-popup';
 const DISMISSED_KEY = 'mistboard.gameInProgress.dismissed';
-const MAX_DISMISSED = 20;
+const ANNOUNCED_KEY = 'mistboard.gameInProgress.announced';
+const MAX_REMEMBERED = 20;
 
-export function dismissedGameRoomIds(storage: Storage | null = browserStorage()): Set<string> {
+function storedRoomIds(key: string, storage: Storage | null): Set<string> {
   try {
-    const parsed: unknown = JSON.parse(storage?.getItem(DISMISSED_KEY) ?? '[]');
+    const parsed: unknown = JSON.parse(storage?.getItem(key) ?? '[]');
     return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []);
   } catch {
     return new Set();
   }
 }
 
-function rememberDismissed(roomIds: readonly string[], storage: Storage | null): void {
+function rememberRoomIds(key: string, roomIds: readonly string[], storage: Storage | null): void {
   if (!storage) return;
-  const kept = [...roomIds, ...dismissedGameRoomIds(storage)];
+  const kept = [...roomIds, ...storedRoomIds(key, storage)];
   try {
-    storage.setItem(DISMISSED_KEY, JSON.stringify([...new Set(kept)].slice(0, MAX_DISMISSED)));
+    storage.setItem(key, JSON.stringify([...new Set(kept)].slice(0, MAX_REMEMBERED)));
   } catch {
     // Storage full or blocked: the popup just comes back next page.
   }
+}
+
+export function dismissedGameRoomIds(storage: Storage | null = browserStorage()): Set<string> {
+  return storedRoomIds(DISMISSED_KEY, storage);
+}
+
+/** The games the popup would show here: not this room, not closed, your turn first. */
+export function popupGames(
+  games: readonly GameInProgress[],
+  pathname: string,
+  storage: Storage | null,
+): GameInProgress[] {
+  if (roomIdFromPath(pathname)) return [];
+  const dismissed = dismissedGameRoomIds(storage);
+  return (
+    gamesToOffer(games, pathname)
+      .filter((game) => !dismissed.has(game.roomId))
+      // A game waiting on the player's move leads.
+      .sort((a, b) => Number(b.yourTurn) - Number(a.yourTurn))
+  );
 }
 
 /** Builds the popup, or null when it has nothing to show on this page. */
@@ -293,13 +314,8 @@ export function buildGameInProgressPopup(
   options: { pathname?: string; storage?: Storage | null } = {},
 ): HTMLElement | null {
   const pathname = options.pathname ?? window.location.pathname;
-  if (roomIdFromPath(pathname)) return null;
   const storage = options.storage === undefined ? browserStorage() : options.storage;
-  const dismissed = dismissedGameRoomIds(storage);
-  const shown = gamesToOffer(games, pathname)
-    .filter((game) => !dismissed.has(game.roomId))
-    // A game waiting on the player's move leads.
-    .sort((a, b) => Number(b.yourTurn) - Number(a.yourTurn));
+  const shown = popupGames(games, pathname, storage);
   if (shown.length === 0) return null;
   const popup = document.createElement('aside');
   popup.id = POPUP_ID;
@@ -313,7 +329,8 @@ export function buildGameInProgressPopup(
   close.setAttribute('aria-label', t('live.inProgress.dismiss', {}, locale));
   close.title = t('live.inProgress.dismiss', {}, locale);
   close.addEventListener('click', () => {
-    rememberDismissed(
+    rememberRoomIds(
+      DISMISSED_KEY,
       shown.map((game) => game.roomId),
       storage,
     );
@@ -323,12 +340,94 @@ export function buildGameInProgressPopup(
   return popup;
 }
 
-/** Adds the popup to the page once per page load. */
+// The first page after leaving a game asks in the middle of the screen, once
+// per game: a live clock keeps running while the player is away. "Not now"
+// (or Escape, or a click outside) drops it to the corner popup.
+export function buildGameInProgressDialog(
+  games: readonly GameInProgress[],
+  options: { pathname?: string; storage?: Storage | null; onClose?: () => void } = {},
+): HTMLElement | null {
+  const pathname = options.pathname ?? window.location.pathname;
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const shown = popupGames(games, pathname, storage);
+  if (shown.length === 0) return null;
+  const locale = currentLocale();
+  const overlay = document.createElement('div');
+  overlay.className = 'gip-dialog-overlay';
+  const panel = document.createElement('div');
+  panel.className = 'landing-game-in-progress gip-dialog';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  renderGameInProgress(panel, shown, pathname);
+  const head = panel.querySelector<HTMLElement>('.landing-gip-head');
+  if (head) {
+    head.id = 'gip-dialog-heading';
+    panel.setAttribute('aria-labelledby', head.id);
+  }
+  const notNow = document.createElement('button');
+  notNow.type = 'button';
+  notNow.className = 'gip-dialog-not-now';
+  notNow.textContent = t('live.inProgress.notNow', {}, locale);
+  panel.append(notNow);
+  overlay.append(panel);
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+    options.onClose?.();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
+  notNow.addEventListener('click', close);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) close();
+  });
+  document.addEventListener('keydown', onKey);
+  return overlay;
+}
+
+/** True when a game here has not had its centered ask yet; records that it has. */
+export function takeGameInProgressAnnouncement(
+  games: readonly GameInProgress[],
+  pathname: string,
+  storage: Storage | null = browserStorage(),
+): boolean {
+  const shown = popupGames(games, pathname, storage);
+  const announced = storedRoomIds(ANNOUNCED_KEY, storage);
+  const fresh = shown.some((game) => !announced.has(game.roomId));
+  if (fresh)
+    rememberRoomIds(
+      ANNOUNCED_KEY,
+      shown.map((game) => game.roomId),
+      storage,
+    );
+  return fresh;
+}
+
+/** Adds the centered ask, or else the corner popup, once per page load. */
 export function mountGameInProgressPopup(): void {
   if (document.getElementById(POPUP_ID) || roomIdFromPath(window.location.pathname)) return;
   void loadGamesInProgress().then((games) => {
-    if (document.getElementById(POPUP_ID)) return;
-    const popup = buildGameInProgressPopup(games);
-    if (popup) document.body.append(popup);
+    if (document.getElementById(POPUP_ID) || document.querySelector('.gip-dialog-overlay')) return;
+    const mountCorner = () => {
+      const popup = buildGameInProgressPopup(games);
+      if (popup) document.body.append(popup);
+    };
+    // Phones keep the homepage card and the menu link; the ask is desktop only.
+    const desktop = window.matchMedia?.('(min-width: 940px)').matches ?? false;
+    if (desktop && takeGameInProgressAnnouncement(games, window.location.pathname)) {
+      const dialog = buildGameInProgressDialog(games, { onClose: mountCorner });
+      if (dialog) {
+        document.body.append(dialog);
+        // Enter resumes at once; the ring shows only once the keyboard is used.
+        const focus: FocusOptions & { focusVisible?: boolean } = {
+          preventScroll: true,
+          focusVisible: false,
+        };
+        dialog.querySelector<HTMLElement>('.landing-gip-game')?.focus(focus);
+        return;
+      }
+    }
+    mountCorner();
   });
 }

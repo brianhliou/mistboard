@@ -142,7 +142,63 @@
     gap: 6px;
   }
 
-  .landing-game-in-progress:not(.game-in-progress-popup) {
+  .landing-gip-home {
     display: none;
   }
+}
+
+/* The centered ask (#1456): once per game, on the first page after leaving
+   it. The page behind is real, so a dim, not an opaque cover. */
+.gip-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.gip-dialog {
+  gap: 10px;
+  width: min(380px, 100%);
+  padding: 20px 20px 12px;
+  border-radius: var(--site-radius, 10px);
+  box-shadow: 0 10px 36px rgb(0 0 0 / 25%);
+}
+
+.gip-dialog .landing-gip-head {
+  font-size: 18px;
+}
+
+.gip-dialog .landing-gip-game {
+  padding: 8px 2px;
+  font-size: 15px;
+}
+
+.gip-dialog .landing-gip-resume {
+  padding: 9px 20px;
+  font-size: 15px;
+}
+
+.gip-dialog-not-now {
+  align-self: center;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--site-muted);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gip-dialog-not-now:hover,
+.gip-dialog-not-now:focus-visible {
+  color: var(--site-text);
+}
+
+.gip-dialog .landing-gip-game:focus:not(:focus-visible) {
+  outline: none;
 }

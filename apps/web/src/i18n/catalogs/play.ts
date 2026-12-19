@@ -476,6 +476,7 @@ export const EN_PLAY = {
   'live.inProgress.resume': 'Resume {variant}',
   'live.inProgress.resumeButton': 'Resume',
   'live.inProgress.dismiss': 'Hide',
+  'live.inProgress.notNow': 'Not now',
   'correspondence.cancel': 'Cancel',
   'correspondence.playsColor': 'Plays {color}',
   'correspondence.eitherColor': 'Either color',
