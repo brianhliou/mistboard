@@ -5,8 +5,10 @@ import {
   actionBody,
   actionTitle,
   actionTone,
+  boardStatusLabel,
   connectionNoticeMode,
   correspondenceAwaitingOpponent,
+  preBoardLoading,
   rejectedSignInHref,
 } from './live-status.js';
 
@@ -77,6 +79,23 @@ describe('a seat taken by another device', () => {
   });
 });
 
+describe('first load before any board', () => {
+  it('names the load in player words and leaves the notice to the overlay', () => {
+    liveState.connectionState = 'connecting';
+    expect(boardStatusLabel()).toBe('Loading game');
+    expect(actionBody(null)).toBe('');
+    expect(preBoardLoading(null)).toBe(true);
+  });
+
+  it('keeps the escalated reconnect notice (with its retry) before the first board', () => {
+    liveState.connectionState = 'disconnected';
+    liveState.connectionNoticeTier = 'banner';
+    expect(boardStatusLabel()).toBe('Reconnecting');
+    expect(preBoardLoading(null)).toBe(false);
+    expect(actionBody(null)).toBe('Connection lost. Trying again.');
+  });
+});
+
 describe('action notice text follows the tier, not the raw socket state', () => {
   it('reports the game state (not "Reconnecting") during the grace window', () => {
     liveState.seat = 'white';
@@ -101,7 +120,7 @@ describe('action notice text follows the tier, not the raw socket state', () => 
     const view = playingView();
     expect(actionTitle(view)).toBe('Reconnecting');
     expect(actionTone(view)).toBe('pending');
-    expect(actionBody(view)).toBe('Trying to restore your room state and seat.');
+    expect(actionBody(view)).toBe('Trying to reconnect to your game.');
   });
 
   it('uses the danger tone for a disconnected banner', () => {
