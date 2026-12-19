@@ -195,7 +195,13 @@ export function renderGameInProgress(
     const meta = document.createElement('span');
     meta.className = 'landing-gip-meta';
     meta.textContent = gameInProgressMeta(game, locale);
-    link.append(who, meta);
+    const text = document.createElement('span');
+    text.className = 'landing-gip-text';
+    text.append(who, meta);
+    const resume = document.createElement('span');
+    resume.className = 'landing-gip-resume';
+    resume.textContent = t('live.inProgress.resumeButton', {}, locale);
+    link.append(text, resume);
     item.append(link);
     list.append(item);
   }
@@ -225,7 +231,10 @@ export function appendPlayMenuGamesInProgress(
     link.className = `${options.linkClass ?? 'site-nav-link'} site-nav-game-in-progress`;
     if (game.yourTurn) link.classList.add('is-your-turn');
     link.href = localizedHref(game.url, locale);
-    link.textContent = t(
+    // One text child: the phone menu's links are flex rows, which would set
+    // "Resume Banqi" and "Your turn" side by side as separate columns.
+    const label = document.createElement('span');
+    label.textContent = t(
       'live.inProgress.resume',
       { variant: variantDisplayLabel(game.gameSpecId, locale) },
       locale,
@@ -235,8 +244,9 @@ export function appendPlayMenuGamesInProgress(
       const turn = document.createElement('span');
       turn.className = 'site-nav-game-in-progress-turn';
       turn.textContent = t('live.inProgress.yourTurn', {}, locale);
-      link.append(' · ', turn);
+      label.append(' · ', turn);
     }
+    link.append(label);
     panel.append(link);
   }
 }

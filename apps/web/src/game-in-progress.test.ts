@@ -101,6 +101,11 @@ describe('game in progress card', () => {
     expect(rows[0]?.querySelector('.landing-gip-meta')?.textContent).toMatch(/ · Your turn$/);
     expect(rows[1]?.querySelector('.landing-gip-name')?.textContent).toBe('vs Engine l5');
     expect(rows[1]?.querySelector('.landing-gip-meta')?.textContent).not.toContain('Your turn');
+    // Every row carries a visible Resume button, so the way back reads as one.
+    expect(rows.map((row) => row.querySelector('.landing-gip-resume')?.textContent)).toEqual([
+      'Resume',
+      'Resume',
+    ]);
     expect(box.textContent).not.toContain('—');
   });
 
@@ -127,6 +132,8 @@ describe('game in progress card', () => {
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute('href')).toBe('/room/gpx_alpha');
     expect(links[0]?.textContent).toMatch(/^Resume .+ · Your turn$/);
+    // One text child: the phone menu lays a link's children out as flex columns.
+    expect(links[0]?.children).toHaveLength(1);
   });
 });
 

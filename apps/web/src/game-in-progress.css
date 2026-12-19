@@ -44,14 +44,19 @@
 
 .landing-gip-game {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 2px;
+  gap: 12px;
+  padding: 6px 2px;
   color: inherit;
   text-decoration: none;
   font-size: 13px;
+}
+
+.landing-gip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .landing-gip-name {
@@ -61,14 +66,35 @@
 }
 
 .landing-gip-meta {
-  flex-shrink: 0;
   color: var(--site-muted);
   font-size: 12px;
 }
 
+/* The way back reads as a button, the same green as Play a game. */
+.landing-gip-resume {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.landing-gip-game:hover .landing-gip-resume,
+.landing-gip-game:focus-visible .landing-gip-resume {
+  filter: brightness(1.08);
+}
+
 /* A game waiting on the player's move: the turn reads at text weight. */
-.landing-gip-game.is-your-turn .landing-gip-meta,
-.site-nav-game-in-progress-turn {
+.landing-gip-game.is-your-turn .landing-gip-meta {
   color: var(--site-text);
+  font-weight: 600;
+}
+
+/* The Play menu's way back: accent coloured so it reads apart from the
+   menu's fixed items. */
+.site-nav-game-in-progress {
+  color: var(--site-accent);
   font-weight: 600;
 }

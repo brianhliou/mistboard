@@ -474,6 +474,7 @@ export const EN_PLAY = {
   'live.inProgress.titlePlural': 'Games in progress',
   'live.inProgress.yourTurn': 'Your turn',
   'live.inProgress.resume': 'Resume {variant}',
+  'live.inProgress.resumeButton': 'Resume',
   'correspondence.cancel': 'Cancel',
   'correspondence.playsColor': 'Plays {color}',
   'correspondence.eitherColor': 'Either color',
