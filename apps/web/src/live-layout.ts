@@ -81,7 +81,7 @@ export function createLiveLayout(
               <div data-board-status class="board-status">
                 <div class="board-status__inner">
                   <span data-board-status-spinner class="board-status__spinner" aria-hidden="true"></span>
-                  <p data-board-status-label class="board-status__label">Connecting</p>
+                  <p data-board-status-label class="board-status__label"></p>
                 </div>
               </div>
               <div data-board class="board" aria-label="chess board"></div>

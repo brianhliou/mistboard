@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeAccountPreference } from '../account-preferences.js';
 import { FLAIR_KEYS } from '../flair.js';
+import { LOADING_REVEAL_DELAY_MS } from '../game-loading.js';
 import type { LiveRefs } from '../live-state.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { lastBotGame } from '../pve-memory.js';
@@ -288,12 +289,34 @@ describe('tenant room chrome action status', () => {
   });
 
   describe('board status overlay', () => {
-    it('spins while the socket opens', () => {
+    it('spins while the socket opens, with a player-facing line shown only past the delay', () => {
+      vi.useFakeTimers();
+      try {
+        const { chrome, refs } = chromeHarness({ view: null, connectionState: 'connecting' });
+        chrome.renderBoardStatus();
+        expect(refs.boardStatus.hidden).toBe(false);
+        expect(boardStatusLabel(refs)).toBe('Loading game');
+        expect(boardStatusSpinner(refs).hidden).toBe(false);
+        expect(refs.boardStatus.dataset.loadingStage).toBe('socket-opening');
+        expect(refs.boardStatus.hasAttribute('data-revealed')).toBe(false);
+        vi.advanceTimersByTime(LOADING_REVEAL_DELAY_MS);
+        expect(refs.boardStatus.hasAttribute('data-revealed')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps the action notice out of the way while the first board loads', () => {
       const { chrome, refs } = chromeHarness({ view: null, connectionState: 'connecting' });
+      chrome.renderActionStatus();
+      expect(refs.actionSection.hidden).toBe(true);
+      expect(refs.actionStatus.textContent ?? '').not.toMatch(/socket/i);
+    });
+
+    it('says Reconnecting when the socket drops before the first board', () => {
+      const { chrome, refs } = chromeHarness({ view: null, connectionState: 'reconnecting' });
       chrome.renderBoardStatus();
-      expect(refs.boardStatus.hidden).toBe(false);
-      expect(boardStatusLabel(refs)).toBe('Connecting');
-      expect(boardStatusSpinner(refs).hidden).toBe(false);
+      expect(boardStatusLabel(refs)).toBe('Reconnecting');
     });
 
     it('stops spinning on any refusal and names it', () => {
@@ -306,6 +329,8 @@ describe('tenant room chrome action status', () => {
       expect(boardStatusLabel(refs)).toBe('Room unavailable');
       expect(boardStatusSpinner(refs).hidden).toBe(true);
       expect(refs.boardStatus.dataset.tone).toBe('danger');
+      // A refusal is not a load: it shows at once.
+      expect(refs.boardStatus.hasAttribute('data-revealed')).toBe(true);
     });
 
     it('hides once a board arrives', () => {

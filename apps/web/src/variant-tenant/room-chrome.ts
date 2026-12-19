@@ -31,6 +31,14 @@ import {
   GAME_ACTION_ICON_FLAG,
 } from '../game-action-icons.js';
 import { variantDisplayLabel } from '../game-display.js';
+import {
+  gameLoadingLabel,
+  gameLoadingPhase,
+  gameLoadingStage,
+  noteLoadingStage,
+  steadyLoadingPhase,
+  syncLoadingReveal,
+} from '../game-loading.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
@@ -1211,6 +1219,12 @@ export function createTenantRoomChrome<C extends string>(
       return;
     }
 
+    // Before the first board the overlay on the board says "Loading game" (or
+    // "Reconnecting"); a second card here would only repeat it.
+    if (gameLoadingPhase(ctx.connectionState(), view !== null) !== null) {
+      refs.actionSection.hidden = true;
+      return;
+    }
     notice.className = `action-notice ${actionTone(view)}`;
     notice.append(noticeTitle(actionTitle(view)));
     // A signed-out invitee (#1058): who asked, the game and the pace head the
@@ -1222,7 +1236,8 @@ export function createTenantRoomChrome<C extends string>(
       notice.classList.add('room-invite-notice');
       notice.append(buildRoomInviteBoard(invite.gameSpecId));
     }
-    notice.append(noticeBody(actionBody(view)));
+    const bodyText = actionBody(view);
+    if (bodyText) notice.append(noticeBody(bodyText));
     // An account-gated seat (rated, correspondence): the guest gets a way in.
     // The login href carries this room as the auth referrer, so signing in
     // brings them straight back here and the reconnect seats them.
@@ -1315,7 +1330,7 @@ export function createTenantRoomChrome<C extends string>(
         : t('live.titleRoomUnavailable');
     }
     if (ctx.connectionState() === 'displaced') return t('live.statusOpenElsewhere');
-    if (!view) return t('live.statusConnecting');
+    if (!view) return gameLoadingLabel('loading');
     if (watchingCorrespondenceInvite()) {
       const invite = loadedRoomInvitePreview(ctx.room());
       return invite ? roomInviteHeading(invite) : t('correspondence.heading');
@@ -1423,7 +1438,7 @@ export function createTenantRoomChrome<C extends string>(
       });
     }
     if (ctx.connectionState() === 'displaced') return t('live.bodyOpenElsewhere');
-    if (!view) return t('live.roomOpeningSocket');
+    if (!view) return '';
     if (watchingCorrespondenceInvite()) return t('live.rejectedCorrespondenceAccount');
     if (!ctx.isReplayLive()) return t('live.roomReturnToLatest');
     if (lobbyOpponentMissing()) return t('live.roomWaitingOpponentConnect');
@@ -1772,14 +1787,19 @@ export function createTenantRoomChrome<C extends string>(
       if (body) body.textContent = t(keys.body);
     }
     refs.boardStatus.hidden = view !== null;
-    if (view !== null) return;
+    if (view !== null) {
+      syncLoadingReveal(refs.boardStatus, 'off');
+      noteLoadingStage(refs.boardStatus, null);
+      steadyLoadingPhase(refs.boardStatus, null);
+      return;
+    }
     const state = ctx.connectionState();
-    const terminal = state === 'rejected' || state === 'displaced';
-    let label: string;
-    if (terminal) label = actionTitle(view);
-    else if (state === 'disconnected' || state === 'reconnecting') {
-      label = t('live.statusReconnecting');
-    } else label = t('live.statusConnecting');
+    const phase = steadyLoadingPhase(refs.boardStatus, gameLoadingPhase(state, false));
+    const terminal = phase === null;
+    const label = phase ? gameLoadingLabel(phase) : actionTitle(view);
+    // A load shows its line only past the reveal delay; a refusal at once.
+    syncLoadingReveal(refs.boardStatus, phase ? 'delayed' : 'now');
+    noteLoadingStage(refs.boardStatus, phase ? gameLoadingStage(state) : null);
     // A live game refused to a non-player is not an error; every other refusal
     // keeps the danger tone the chess room uses.
     refs.boardStatus.dataset.tone =
