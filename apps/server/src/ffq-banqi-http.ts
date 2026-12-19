@@ -13,6 +13,7 @@ type Target = { roomId: string; summary: boolean; shell: boolean; ffqPath: boole
 // room inside the boundary, including unsupported/future reads and mutations.
 const COLLECTIONS = new Set([
   '/api/games/current',
+  '/api/games/in-progress',
   '/api/games/recent',
   '/api/games/showcase',
   '/api/games/favorites',
