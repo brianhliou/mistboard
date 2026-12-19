@@ -60,7 +60,7 @@ import {
   seekRequestBody,
 } from './correspondence-model.js';
 import { correspondenceEnabled, goEnabled } from './feature-flags.js';
-import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { ffqBanqiRosterPending } from './ffq-banqi-access.js';
 import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
@@ -92,6 +92,7 @@ import {
 } from './landing-pace-sliders.js';
 import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js';
+import { loadRuntimeEngineRosters } from './playable-engines-fetch.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
 import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
@@ -119,14 +120,12 @@ import {
 } from './setup-panel-parts.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { landingPhoneMediaQuery } from './site-shell.js';
-import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
+import { threeKingdomsBanqiRosterPending } from './three-kingdoms-banqi-access.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
 import { variantSupportsPve } from './variant-public-surfaces.js';
 import {
   defaultTimePresetForSpec,
-  setJungleEngineOptions,
-  setJungleFlipEngineOptions,
   type WebTenantEngineOption,
   webVariantOfferedInMenu,
   webVariantTenantForSpecId,
@@ -1856,32 +1855,6 @@ export function formatWaitAge(waitingMs: number, locale?: Locale): string {
   return t('play.durationMinutes', { count: Math.floor(seconds / 60) }, locale);
 }
 
-let inPlaceEnginesPromise: Promise<PlayableEngine[] | null> | null = null;
-
-function hydratePlayableEnginesInPlace(): void {
-  if (inPlaceEnginesPromise) return;
-  inPlaceEnginesPromise = (async () => {
-    try {
-      const resp = await fetch('/api/engines/playable');
-      if (!resp.ok) return null;
-      const data = (await resp.json()) as {
-        engines?: PlayableEngine[];
-        ffqBanqiEngines?: PlayableEngine[];
-        threeKingdomsBanqiEngines?: PlayableEngine[];
-        jungleEngines?: PlayableEngine[];
-        jungleFlipEngines?: PlayableEngine[];
-      };
-      setThreeKingdomsBanqiEngineOptions(data.threeKingdomsBanqiEngines ?? []);
-      setFFQBanqiEngineOptions(data.ffqBanqiEngines ?? []);
-      setJungleFlipEngineOptions(data.jungleFlipEngines ?? []);
-      setJungleEngineOptions(data.jungleEngines ?? []);
-      return data.engines && data.engines.length > 0 ? data.engines : null;
-    } catch {
-      return null;
-    }
-  })();
-}
-
 // Parse a `?play=...` search string (e.g. from a deep link or an article CTA)
 // and open the matching Play a game setup dialog. Returns true when a dialog
 // was opened.
@@ -1981,7 +1954,7 @@ export function openPlayDeepLinkFromSearch(
 // an article CTA) without navigating away first. Hydrates runtime-gated engine
 // rosters in the background so the dialog opens immediately.
 export function openPlayDeepLinkInPlace(search: string): boolean {
-  hydratePlayableEnginesInPlace();
+  void loadRuntimeEngineRosters();
   return openPlayDeepLinkFromSearch(search);
 }
 
@@ -2068,6 +2041,14 @@ export function openCreateGameDialog(engines: PlayableEngine[]): void {
 // pages, which link straight into this dialog, cannot answer it differently.
 export const landingVariantSupportsPve = (gameSpecId: LandingGameSpecId): boolean =>
   variantSupportsPve(gameSpecId);
+
+/** Whether a variant's bot comes from a runtime roster that no successful
+ *  /api/engines/playable answer has confirmed yet. The engine flow shows such
+ *  a tile neutral (not selectable, no "Soon"): an unanswered or failed request
+ *  is not the server saying the variant has no bot. */
+export const landingVariantPveRosterPending = (gameSpecId: LandingGameSpecId): boolean =>
+  (gameSpecId === THREE_KINGDOMS_BANQI_SPEC_ID && threeKingdomsBanqiRosterPending()) ||
+  (gameSpecId === FFQ_BANQI_SPEC_ID && ffqBanqiRosterPending());
 
 /** Whether a lobby seek for this variant may be rated (its tenant capability;
  *  the server's lobby.supportsRated agrees, variant-registry-sync.test.ts). */
@@ -2413,16 +2394,19 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   }[] = [];
   const applyPveAvailability = (tile: (typeof variantTiles)[number]): void => {
     const { el, gameSpecId, label, disabledClass } = tile;
-    const pveDisabled = choice.mode === 'pve' && !landingVariantSupportsPve(gameSpecId);
-    el.disabled = pveDisabled;
+    const noBot = choice.mode === 'pve' && !landingVariantSupportsPve(gameSpecId);
+    // Before the first roster answer, TK and Fanfanqi wait neutral; only an
+    // answer that lists no bot greys them out with "Soon".
+    const rosterPending = noBot && landingVariantPveRosterPending(gameSpecId);
+    const pveDisabled = noBot && !rosterPending;
+    el.disabled = noBot;
     el.classList.toggle(disabledClass, pveDisabled);
-    if (pveDisabled) {
-      el.setAttribute('aria-disabled', 'true');
-      el.title = t('setup.noComputerOpponentYet', { variant: label }, locale);
-    } else {
-      el.removeAttribute('aria-disabled');
-      el.removeAttribute('title');
-    }
+    if (rosterPending) el.setAttribute('aria-busy', 'true');
+    else el.removeAttribute('aria-busy');
+    if (noBot) el.setAttribute('aria-disabled', 'true');
+    else el.removeAttribute('aria-disabled');
+    if (pveDisabled) el.title = t('setup.noComputerOpponentYet', { variant: label }, locale);
+    else el.removeAttribute('title');
     const badge = el.querySelector(':scope > .landing-variant-card-badge');
     if (pveDisabled && !badge) {
       const soon = document.createElement('span');

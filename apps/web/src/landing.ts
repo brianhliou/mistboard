@@ -9,7 +9,6 @@ import type * as ArticlesModule from './articles.js';
 import type * as ArticlesDataModule from './articles-data.js';
 import { setCreateGameOpener } from './create-game-nav.js';
 import { cardSeatName } from './current-games-model.js';
-import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import {
   displayParticipantName,
   type FeaturedGame,
@@ -79,6 +78,7 @@ import { homepageShowcaseGames, pickHeroPovForGame } from './landing-showcase.js
 import { homepageTvAdmits, type LandingTvMode, mountLandingTv } from './landing-tv.js';
 import { trackShowcaseBoardAspect } from './landing-tv-board-aspect.js';
 import { fetchLiveStats } from './live-stats-client.js';
+import { fetchPlayableEngines, retryWithBackoff } from './playable-engines-fetch.js';
 import { participantNameDecoration } from './profile-link.js';
 import type { GameMeta } from './replay.js';
 import { renderWatchReplaySkeleton } from './replay-skeleton.js';
@@ -86,13 +86,7 @@ import { roomIdFromPath } from './room-url.js';
 import { type ShowcaseEntry, showcaseAirFields } from './showcase-cycler.js';
 import { specIdForShowcaseVariant } from './showcase-dispatch.js';
 import { buildHomeFooter, buildNav, buildNotice } from './site-shell.js';
-import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
-import {
-  setJungleEngineOptions,
-  setJungleFlipEngineOptions,
-  type WebVariantTenant,
-  webVariantTenantForRoomId,
-} from './variant-tenant/registry.js';
+import { type WebVariantTenant, webVariantTenantForRoomId } from './variant-tenant/registry.js';
 
 // Adaptive hero-pool refresh. Poll faster while games are being played (they
 // unlock on completion, soon), slower when idle. Pool is capped. These three are
@@ -386,14 +380,23 @@ export async function mountLanding(root: HTMLElement): Promise<void> {
     stage.applyEngines(engines);
     maybeOpenPlayDeepLink(engines);
   };
+  // Past the quick backoff run, keep retrying slowly while the landing is up
+  // and the real roster has not landed: the TK and Fanfanqi tiles stay
+  // unconfirmed until some request succeeds.
+  const stillWanted = (): boolean => stage.el.isConnected && !enginesLoaded;
   void loadPlayableEnginesWithRetry().then((engines) => {
     if (engines) {
       applyRealEngines(engines);
-    } else {
-      // Every retry failed. Keep the placeholder, but still honor a ?play deep
-      // link against it; the focus handler below retries when the tab returns.
-      maybeOpenPlayDeepLink(fallbackPlayableEngines());
+      return;
     }
+    // The quick retries failed. Keep the placeholder, but still honor a ?play
+    // deep link against it; then keep trying in the background (the focus
+    // handler below also retries when the tab returns).
+    maybeOpenPlayDeepLink(fallbackPlayableEngines());
+    if (!stillWanted()) return;
+    void loadPlayableEnginesWithRetry({ keepTrying: stillWanted }).then((late) => {
+      if (late) applyRealEngines(late);
+    });
   });
 
   // Self-heal a stranded placeholder: if the initial load and its retries never
@@ -710,48 +713,22 @@ export async function mountGame(root: HTMLElement, roomId: string): Promise<void
 // One attempt at loading the real playable roster. Returns the engines on
 // success, or null if the API is unreachable, errors, or (defensively) returns
 // an empty list — callers keep the placeholder and may retry. Never throws.
-// The runtime rosters change only once the request settles: a failure still
-// withdraws them (the server could not confirm them), but blanking them while
-// the request was in flight greyed out a bot another fetch had already loaded.
+// The runtime rosters (TK, Fanfanqi, Jungle) are written by the shared fetcher:
+// a failure keeps the last good lists, and an answer older than one already
+// applied is ignored, so overlapping requests cannot grey out a loaded bot.
 export async function fetchPlayableEnginesOnce(): Promise<PlayableEngine[] | null> {
-  const withdrawRuntimeRosters = (): null => {
-    setThreeKingdomsBanqiEngineOptions([]);
-    setFFQBanqiEngineOptions([]);
-    setJungleFlipEngineOptions([]);
-    setJungleEngineOptions([]);
-    return null;
-  };
-  try {
-    const resp = await fetch('/api/engines/playable');
-    if (!resp.ok) return withdrawRuntimeRosters();
-    const data = (await resp.json()) as {
-      engines: PlayableEngine[];
-      ffqBanqiEngines?: PlayableEngine[];
-      threeKingdomsBanqiEngines?: PlayableEngine[];
-      jungleEngines?: PlayableEngine[];
-      jungleFlipEngines?: PlayableEngine[];
-    };
-    setThreeKingdomsBanqiEngineOptions(data.threeKingdomsBanqiEngines ?? []);
-    setFFQBanqiEngineOptions(data.ffqBanqiEngines ?? []);
-    setJungleFlipEngineOptions(data.jungleFlipEngines ?? []);
-    setJungleEngineOptions(data.jungleEngines ?? []);
-    return data.engines.length > 0 ? data.engines : null;
-  } catch {
-    return withdrawRuntimeRosters();
-  }
+  const data = await fetchPlayableEngines();
+  return data?.engines && data.engines.length > 0 ? data.engines : null;
 }
 
 // Retry the engines fetch with backoff so a transient failure (a deploy/restart,
 // a cold start, a network blip) doesn't strand the placeholder until the visitor
-// manually reloads. Returns the roster, or null if every attempt failed.
-export async function loadPlayableEnginesWithRetry(): Promise<PlayableEngine[] | null> {
-  const backoffMs = [600, 1200, 2400, 4800];
-  for (let attempt = 0; ; attempt += 1) {
-    const engines = await fetchPlayableEnginesOnce();
-    if (engines) return engines;
-    if (attempt >= backoffMs.length) return null;
-    await delay(backoffMs[attempt]!);
-  }
+// manually reloads. Returns the roster, or null once the quick backoff run is
+// spent and `keepTrying` (default: no) does not ask for more.
+export function loadPlayableEnginesWithRetry(
+  options: { keepTrying?: () => boolean } = {},
+): Promise<PlayableEngine[] | null> {
+  return retryWithBackoff(fetchPlayableEnginesOnce, options.keepTrying);
 }
 
 function delay(ms: number): Promise<void> {
