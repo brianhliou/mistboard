@@ -1527,6 +1527,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     ];
   }
 
+  /** The endpoints of a board arrow, for boards whose arrows carry `from`/`to`
+   *  squares (every board renderer does); null for any that do not. */
+  function arrowEnds(arrow: Arrow): { from: string; to: string } | null {
+    const candidate = arrow as { from?: unknown; to?: unknown };
+    return typeof candidate.from === 'string' && typeof candidate.to === 'string'
+      ? { from: candidate.from, to: candidate.to }
+      : null;
+  }
+
   // Paint BOTH the derived engine arrows and the node's user-drawn shapes. User
   // arrows layer over engine arrows; user circles ride the marker overlay.
   function paintOverlays(): void {
@@ -1535,7 +1544,16 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // Explorer-hover hint on top: it points at a candidate the reader is
     // considering, so it sits over engine ink and the user's own shapes.
     const hover = explorerHoverArrow ? [explorerHoverArrow] : [];
-    interactive.setArrows([...engineArrows(), ...retroArrows(), ...userArrows, ...hover]);
+    // A drawn arrow on the same move as an engine arrow already says it: drop the
+    // engine one so the board shows one arrow, not two stacked widths.
+    const drawn = new Set(
+      shapes.filter((s) => s.kind === 'arrow').map((s) => `${s.orig}>${s.dest ?? s.orig}`),
+    );
+    const derived = engineArrows().filter((arrow) => {
+      const ends = arrowEnds(arrow);
+      return !ends || !drawn.has(`${ends.from}>${ends.to}`);
+    });
+    interactive.setArrows([...derived, ...retroArrows(), ...userArrows, ...hover]);
     // Glyph first so a user's own circle on the same point draws over it: the
     // annotation they just made should not be hidden by a derived badge.
     // Luck under the glyph: when a reveal carries both, the verdict badge stays on top.
