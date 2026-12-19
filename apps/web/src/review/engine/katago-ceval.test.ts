@@ -1,8 +1,9 @@
 import { createGoState, goPosition, parseGoMove, playGoMove } from '@mistboard/game';
 import { describe, expect, it, vi } from 'vitest';
 import type { CevalHandle, CevalRequest, CevalUpdate } from './ceval-types.js';
-import { goCevalState } from './go-ceval-core.js';
+import { goCevalState, goWinRateToCevalCp } from './go-ceval-core.js';
 import {
+  KATAGO_MAX_MULTIPV,
   KATAGO_SLICE_MS,
   KataGoCeval,
   KatagoCrashError,
@@ -14,10 +15,12 @@ import {
   katagoAssetUrls,
   katagoBuildFor,
   katagoGtpConfig,
+  katagoMaxMoves,
   katagoPvForState,
   katagoSearchMs,
   katagoSyncSuffix,
   katagoThreads,
+  katagoUpdate,
   parseKatagoInfoLine,
 } from './katago-ceval.js';
 
@@ -33,24 +36,65 @@ const REAL_LINE =
   'weight 16 order 0 pv D6 E6 D7 E7 G3 D4 rootInfo visits 60 utility 0.94 winrate 0.99 ' +
   'scoreSelfplay 15.9 scoreLead 14.9 scoreStdev 9.3';
 
+// Lines the browser build (simd) printed in Node for maxmoves 3. After E5 C4,
+// black to move: one `info` entry per move, best first, then the root.
+const THREE_MOVE_LINE =
+  'info move D3 visits 76 edgeVisits 76 utility 0.0385718 winrate 0.517219 scoreMean 0.0451584 ' +
+  'scoreStdev 10.3868 scoreLead 0.0451584 scoreSelfplay 0.146226 prior 0.795046 lcb 0.479142 ' +
+  'utilityLcb -0.0680441 weight 76 order 0 pv D3 F3 C3 G5 D7 C7 C6 D6 E6 B6 D5 ' +
+  'info move C6 visits 8 edgeVisits 8 utility -0.0434949 winrate 0.487916 scoreMean -0.157244 ' +
+  'scoreStdev 10.106 scoreLead -0.157244 scoreSelfplay -0.0914381 prior 0.0291333 lcb 0.38325 ' +
+  'utilityLcb -0.336559 weight 8 order 1 pv C6 E3 F3 F2 F4 ' +
+  'info move D7 visits 2 edgeVisits 2 utility -0.164146 winrate 0.441742 scoreMean -0.442887 ' +
+  'scoreStdev 10.46 scoreLead -0.442887 scoreSelfplay -0.379681 prior 0.0334043 lcb -0.0934324 ' +
+  'utilityLcb -1.66263 weight 2 order 2 pv D7 G6 ' +
+  'rootInfo visits 87 utility 0.0352346 winrate 0.515731 scoreMean 0.0379151 scoreStdev 10.3914 ' +
+  'scoreLead 0.0379151 scoreSelfplay 0.139769 weight 85.9919 rawStWrError -1 rawStScoreError -1 ' +
+  'rawVarTimeLeft -1';
+// After E5 alone, white to move: the position is symmetric, and KataGo lists
+// C5's mirror images G5 and E7 as moves of their own.
+const SYMMETRIC_LINE =
+  'info move C5 visits 30 edgeVisits 30 winrate 0.535662 weight 30 order 0 pv C5 G4 D7 C4 B4 ' +
+  'info move G5 visits 30 edgeVisits 30 winrate 0.535662 weight 30 isSymmetryOf C5 order 1 ' +
+  'pv G5 C4 F7 G4 H4 ' +
+  'info move E7 visits 30 edgeVisits 30 winrate 0.535662 weight 30 isSymmetryOf C5 order 2 ' +
+  'pv E7 F3 C6 F7 F8 ' +
+  'rootInfo visits 39 winrate 0.533367 weight 39';
+
 describe('parseKatagoInfoLine', () => {
   it('reads the best move, its win rate, its line and the tree size', () => {
     expect(parseKatagoInfoLine(REAL_LINE)).toEqual({
-      move: 'D6',
-      winrate: 0.995463,
-      pv: ['D6', 'E6', 'D7', 'E7', 'G3', 'D4'],
+      moves: [{ move: 'D6', winrate: 0.995463, pv: ['D6', 'E6', 'D7', 'E7', 'G3', 'D4'] }],
       rootVisits: 60,
     });
   });
 
-  it('takes the first of several moves and ignores ownership', () => {
+  it('reads every move of a multi-move report, best first, and ignores ownership', () => {
+    expect(parseKatagoInfoLine(THREE_MOVE_LINE)).toEqual({
+      moves: [
+        {
+          move: 'D3',
+          winrate: 0.517219,
+          pv: ['D3', 'F3', 'C3', 'G5', 'D7', 'C7', 'C6', 'D6', 'E6', 'B6', 'D5'],
+        },
+        { move: 'C6', winrate: 0.487916, pv: ['C6', 'E3', 'F3', 'F2', 'F4'] },
+        { move: 'D7', winrate: 0.441742, pv: ['D7', 'G6'] },
+      ],
+      rootVisits: 87,
+    });
+    expect(parseKatagoInfoLine(SYMMETRIC_LINE)?.moves.map((m) => m.symmetryOf)).toEqual([
+      undefined,
+      'C5',
+      'C5',
+    ]);
     const line =
       'info move E5 visits 9 winrate 0.4 pv E5 pass info move C3 visits 3 winrate 0.3 pv C3 ' +
-      'rootInfo visits 13 winrate 0.41 ownership 0.1 0.2';
+      'rootInfo visits 13 winrate 0.41 ownership 0.1 0.2 0.3';
     expect(parseKatagoInfoLine(line)).toEqual({
-      move: 'E5',
-      winrate: 0.4,
-      pv: ['E5', 'pass'],
+      moves: [
+        { move: 'E5', winrate: 0.4, pv: ['E5', 'pass'] },
+        { move: 'C3', winrate: 0.3, pv: ['C3'] },
+      ],
       rootVisits: 13,
     });
   });
@@ -58,6 +102,69 @@ describe('parseKatagoInfoLine', () => {
   it('is null for anything but an analysis report', () => {
     for (const line of ['play D6', '=3', '', 'info', 'info move D6 visits 3 pv D6'])
       expect(parseKatagoInfoLine(line)).toBeNull();
+  });
+});
+
+describe('katagoUpdate', () => {
+  const state = goCevalState({ movesUci: ['E5', 'C4'] });
+  const info = parseKatagoInfoLine(THREE_MOVE_LINE)!;
+
+  it('reports one line per move, as many as asked, each with its own score', () => {
+    const update = katagoUpdate(state, info, 50, 3);
+    expect(update).toEqual({
+      depth: 11,
+      seldepth: 11,
+      nodes: 87,
+      nps: 50,
+      lines: [
+        {
+          multipv: 1,
+          depth: 11,
+          scoreCp: goWinRateToCevalCp(0.517219),
+          mate: null,
+          pvUci: ['D3', 'F3', 'C3', 'G5', 'D7', 'C7', 'C6', 'D6', 'E6', 'B6', 'D5'],
+        },
+        {
+          multipv: 2,
+          depth: 5,
+          scoreCp: goWinRateToCevalCp(0.487916),
+          mate: null,
+          pvUci: ['C6', 'E3', 'F3', 'F2', 'F4'],
+        },
+        {
+          multipv: 3,
+          depth: 2,
+          scoreCp: goWinRateToCevalCp(0.441742),
+          mate: null,
+          pvUci: ['D7', 'G6'],
+        },
+      ],
+    });
+    expect(katagoUpdate(state, info, 50, 2)?.lines.map((l) => l.pvUci[0])).toEqual(['D3', 'C6']);
+    expect(katagoUpdate(state, info, 50)?.lines).toHaveLength(1);
+  });
+
+  it('drops a move the kernel refuses and numbers the rest from 1', () => {
+    const withIllegal = parseKatagoInfoLine(
+      'info move E5 visits 9 winrate 0.5 pv E5 D6 info move C3 visits 3 winrate 0.3 pv C3 ' +
+        'rootInfo visits 13',
+    )!;
+    const update = katagoUpdate(state, withIllegal, 0, 3);
+    expect(update?.lines.map((l) => [l.multipv, l.pvUci])).toEqual([[1, ['C3']]]);
+    expect(update?.depth).toBe(1);
+  });
+
+  it('leaves out the mirror images of a move in a symmetric position', () => {
+    const symmetric = goCevalState({ movesUci: ['E5'] });
+    const update = katagoUpdate(symmetric, parseKatagoInfoLine(SYMMETRIC_LINE)!, 0, 3);
+    expect(update?.lines.map((l) => l.pvUci[0])).toEqual(['C5']);
+  });
+
+  it('asks for enough moves that mirror images cannot crowd out the lines', () => {
+    expect(katagoMaxMoves(1)).toBe(1);
+    expect(katagoMaxMoves(3)).toBe(24);
+    expect(katagoMaxMoves(KATAGO_MAX_MULTIPV)).toBe(40);
+    expect(katagoMaxMoves(20)).toBe(82);
   });
 });
 
@@ -206,12 +313,13 @@ function fakeKatago(opts: { visitsPerSlice?: number; failLoad?: boolean; reject?
       } else if (text?.startsWith('kata-search_analyze')) {
         visits += opts.visitsPerSlice ?? 100;
         clock.t += maxTime * 1000;
-        out.push(
-          `=${id}`,
-          `info move C3 visits ${visits - 1} winrate 0.25 pv C3 D3 rootInfo visits ${visits}`,
-          'play C3',
-          '',
-        );
+        const maxMoves = Number(/maxmoves (\d+)/.exec(text)?.[1] ?? 1);
+        const segments = [
+          `info move C3 visits ${visits - 1} winrate 0.25 pv C3 D3`,
+          'info move G7 visits 1 winrate 0.2 pv G7 C3',
+          'info move D4 visits 1 winrate 0.1 pv D4',
+        ].slice(0, maxMoves);
+        out.push(`=${id}`, `${segments.join(' ')} rootInfo visits ${visits}`, 'play C3', '');
       } else {
         if (text?.startsWith('clear_board')) moves = 0;
         if (text?.startsWith('play')) moves++;
@@ -292,6 +400,24 @@ describe('KataGoCeval', () => {
     expect(fake.commands.at(-1)).toMatch(/^kata-search_analyze b /);
   });
 
+  it('asks for the lines the panel requests and reports each', async () => {
+    const fake = fakeKatago();
+    const handle = fake.handle();
+    expect(handle.maxMultiPv).toBe(KATAGO_MAX_MULTIPV);
+    const result = await evaluate(handle, { movesUci: ['E5'], searchMs: 300, multiPv: 3 });
+    expect(fake.commands.at(-1)).toBe(
+      'kata-search_analyze w interval 10 maxmoves 24 rootInfo true',
+    );
+    expect(result.lines.map((l) => [l.multipv, l.pvUci, l.scoreCp])).toEqual([
+      [1, ['C3', 'D3'], goWinRateToCevalCp(0.25)],
+      [2, ['G7', 'C3'], goWinRateToCevalCp(0.2)],
+      [3, ['D4'], goWinRateToCevalCp(0.1)],
+    ]);
+    // More than the panel offers is held to its most.
+    await evaluate(handle, { movesUci: ['E5'], searchMs: 300, multiPv: 9 });
+    expect(fake.commands.at(-1)).toMatch(/ maxmoves 40 /);
+  });
+
   it('stops: the stopped search never answers and the next one runs after it', async () => {
     const fake = fakeKatago();
     const handle = fake.handle();
@@ -369,6 +495,7 @@ describe('KatagoWithFallback', () => {
     const createKatago = vi.fn();
     const handle = new KatagoWithFallback(null, createKatago, () => misty.handle);
     expect(handle.engineName).toBe('MistyGo');
+    expect(handle.maxMultiPv).toBe(1);
     expect((await evaluate(handle)).nodes).toBe(7);
     expect(createKatago).not.toHaveBeenCalled();
     expect(handle.usingFallback).toBe(true);
@@ -384,6 +511,7 @@ describe('KatagoWithFallback', () => {
     );
     expect(handle.engineName).toBe('KataGo');
     expect(handle.engineLabel).toEqual({ kind: 'net', netBytes: 12_003_213 });
+    expect(handle.maxMultiPv).toBe(KATAGO_MAX_MULTIPV);
     expect((await evaluate(handle, { searchMs: 300 })).nodes).toBe(100);
     expect(misty.calls).toHaveLength(0);
   });
@@ -431,6 +559,7 @@ describe('KatagoWithFallback', () => {
     );
     expect((await evaluate(handle, { movesUci: ['E5', 'C3'], searchMs: 300 })).nodes).toBe(7);
     expect(handle.engineName).toBe('MistyGo');
+    expect(handle.maxMultiPv).toBe(1);
     expect((await evaluate(handle, { movesUci: ['E5', 'D4'], searchMs: 300 })).nodes).toBe(100);
     expect(handle.engineName).toBe('KataGo');
     expect(handle.usingFallback).toBe(false);

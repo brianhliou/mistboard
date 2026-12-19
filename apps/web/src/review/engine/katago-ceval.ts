@@ -31,6 +31,7 @@ import type {
   CevalEffort,
   CevalEngineLabel,
   CevalHandle,
+  CevalLine,
   CevalLoadProgress,
   CevalRequest,
   CevalUpdate,
@@ -189,64 +190,109 @@ export function katagoBoardCommands(state: GoState): string[] | null {
   return commands;
 }
 
-/** One parsed `info` report of kata-search_analyze (maxmoves 1, rootInfo). */
-export interface KatagoInfo {
+/** One candidate move in a `kata-search_analyze` report. */
+export interface KatagoMoveInfo {
   readonly move: string;
   readonly winrate: number;
   readonly pv: readonly string[];
+  /** The move this one mirrors in a symmetric position (KataGo's
+   *  `isSymmetryOf`): the same idea, searched once. */
+  readonly symmetryOf?: string;
+}
+
+/** One parsed `info` report of kata-search_analyze (maxmoves N, rootInfo). */
+export interface KatagoInfo {
+  /** The candidate moves, best first, as KataGo orders them. */
+  readonly moves: readonly KatagoMoveInfo[];
   /** Visits of the whole tree, the reused part included. */
   readonly rootVisits: number;
 }
 
-const INFO_KEYS = new Set(['info', 'rootInfo', 'ownership', 'ownershipStdev', 'movesOwnership']);
+/** Most lines the panel can ask KataGo for (its "Multiple lines" slider). */
+export const KATAGO_MAX_MULTIPV = 5;
 
-/** The best move's report in one analysis line, or null for anything else.
- *  The line can carry several `info` entries (maxmoves above 1); the first is
- *  the best. */
+/** Moves to ask KataGo for so `lines` distinct lines can survive: in a
+ *  symmetric position KataGo lists each mirror image of a move (up to eight)
+ *  as its own entry, and those are dropped. At most every point and a pass. */
+export function katagoMaxMoves(lines: number): number {
+  return lines <= 1 ? 1 : Math.min(82, lines * 8);
+}
+
+/** The keys that end a move's `pv` list. */
+const PV_END_KEYS = new Set([
+  'info',
+  'rootInfo',
+  'ownership',
+  'ownershipStdev',
+  'movesOwnership',
+  'pvVisits',
+  'pvEdgeVisits',
+]);
+const SKIPPED_LISTS = new Set([
+  'ownership',
+  'ownershipStdev',
+  'movesOwnership',
+  'pvVisits',
+  'pvEdgeVisits',
+]);
+
+/** Every candidate move in one analysis line, best first, or null for
+ *  anything else. With maxmoves above 1 the line carries one `info` entry per
+ *  move, all from the same search tree; runner-up moves have fewer visits. A
+ *  segment without a move or a win rate is left out. */
 export function parseKatagoInfoLine(line: string): KatagoInfo | null {
   const tokens = line.trim().split(/\s+/);
   if (tokens[0] !== 'info') return null;
-  const move: Record<string, string> = {};
+  const segments: { fields: Record<string, string>; pv: string[] }[] = [];
   const root: Record<string, string> = {};
-  let pv: string[] = [];
   let section: 'move' | 'root' | 'skip' = 'move';
-  let moveDone = false;
-  for (let i = 1; i < tokens.length; i++) {
+  let current: { fields: Record<string, string>; pv: string[] } | null = null;
+  for (let i = 0; i < tokens.length; i++) {
     const key = tokens[i] as string;
     if (key === 'info') {
-      // A further move: everything after it is not the best line.
-      moveDone = true;
-      section = 'skip';
+      current = { fields: {}, pv: [] };
+      segments.push(current);
+      section = 'move';
       continue;
     }
     if (key === 'rootInfo') {
       section = 'root';
       continue;
     }
-    if (key === 'pv' && section === 'move' && !moveDone) {
-      const start = i + 1;
-      let end = start;
-      while (end < tokens.length && !INFO_KEYS.has(tokens[end] as string)) end++;
-      pv = tokens.slice(start, end);
-      i = end - 1;
-      moveDone = true;
+    if (SKIPPED_LISTS.has(key)) {
       section = 'skip';
       continue;
     }
-    if (key === 'ownership' || key === 'ownershipStdev' || key === 'movesOwnership') {
+    if (section === 'skip') continue;
+    if (key === 'pv' && section === 'move' && current) {
+      let end = i + 1;
+      while (end < tokens.length && !PV_END_KEYS.has(tokens[end] as string)) end++;
+      current.pv = tokens.slice(i + 1, end);
+      i = end - 1;
       section = 'skip';
       continue;
     }
     const value = tokens[i + 1];
     if (value === undefined) break;
-    if (section === 'move') move[key] = value;
+    if (section === 'move' && current) current.fields[key] = value;
     else if (section === 'root') root[key] = value;
     i++;
   }
-  const winrate = Number(move.winrate);
-  const rootVisits = Number(root.visits ?? move.visits);
-  if (!move.move || !Number.isFinite(winrate) || !Number.isFinite(rootVisits)) return null;
-  return { move: move.move, winrate, pv: pv.length ? pv : [move.move], rootVisits };
+  const moves: KatagoMoveInfo[] = [];
+  for (const { fields, pv } of segments) {
+    const winrate = Number(fields.winrate);
+    if (!fields.move || !Number.isFinite(winrate)) continue;
+    moves.push({
+      move: fields.move,
+      winrate,
+      pv: pv.length ? pv : [fields.move],
+      ...(fields.isSymmetryOf ? { symmetryOf: fields.isSymmetryOf } : {}),
+    });
+  }
+  const best = segments.find((segment) => segment.fields.move === moves[0]?.move);
+  const rootVisits = Number(root.visits ?? best?.fields.visits);
+  if (moves.length === 0 || !Number.isFinite(rootVisits)) return null;
+  return { moves, rootVisits };
 }
 
 /** A principal variation in the kernel's move strings, cut at the first move
@@ -265,25 +311,39 @@ export function katagoPvForState(state: GoState, pv: readonly string[]): string[
   return out;
 }
 
-/** The panel update for one report. */
-export function katagoUpdate(state: GoState, info: KatagoInfo, nps: number): CevalUpdate | null {
-  const pvUci = katagoPvForState(state, info.pv);
-  if (pvUci.length === 0) return null;
-  return {
-    depth: pvUci.length,
-    seldepth: pvUci.length,
-    nodes: info.rootVisits,
-    nps,
-    lines: [
-      {
-        multipv: 1,
-        depth: pvUci.length,
-        scoreCp: goWinRateToCevalCp(info.winrate),
-        mate: null,
-        pvUci,
-      },
-    ],
-  };
+/** The panel update for one report: one line per candidate move, up to
+ *  `maxLines`, numbered from 1 in KataGo's order. A mirror image of a move
+ *  already listed is left out, as is a move whose line the kernel refuses from
+ *  its first move; depth, seldepth and nodes come from the best line and the
+ *  root. */
+export function katagoUpdate(
+  state: GoState,
+  info: KatagoInfo,
+  nps: number,
+  maxLines = 1,
+): CevalUpdate | null {
+  const lines: CevalLine[] = [];
+  for (const move of info.moves) {
+    if (lines.length >= maxLines) break;
+    if (move.symmetryOf) continue;
+    const pvUci = katagoPvForState(state, move.pv);
+    if (pvUci.length === 0) continue;
+    lines.push({
+      multipv: lines.length + 1,
+      depth: pvUci.length,
+      scoreCp: goWinRateToCevalCp(move.winrate),
+      mate: null,
+      pvUci,
+    });
+  }
+  const best = lines[0];
+  if (!best) return null;
+  return { depth: best.depth, seldepth: best.depth, nodes: info.rootVisits, nps, lines };
+}
+
+/** Lines one request asks for, within what the panel offers. */
+export function katagoMultiPv(req: Pick<CevalRequest, 'multiPv'>): number {
+  return Math.min(KATAGO_MAX_MULTIPV, Math.max(1, Math.trunc(req.multiPv ?? 1) || 1));
 }
 
 /** How long one request searches, in ms; null searches until stopped (or
@@ -456,7 +516,7 @@ export class KatagoGtpSession {
 export class KataGoCeval implements CevalHandle {
   readonly variant = 'go';
   readonly engineName = KATAGO_ENGINE_NAME;
-  readonly maxMultiPv = 1;
+  readonly maxMultiPv = KATAGO_MAX_MULTIPV;
   readonly winK = GO_CEVAL_WIN_K;
   readonly engineLabel: CevalEngineLabel = { kind: 'net', netBytes: KATAGO_NET_BYTES };
   private session: KatagoGtpSession | null = null;
@@ -567,6 +627,7 @@ export class KataGoCeval implements CevalHandle {
 
     const color = state.turn === 'black' ? 'b' : 'w';
     const budgetMs = katagoSearchMs(req);
+    const multiPv = katagoMultiPv(req);
     const started = this.now();
     let firstVisits: number | null = null;
     let latest: CevalUpdate | null = null;
@@ -585,7 +646,7 @@ export class KataGoCeval implements CevalHandle {
         this.maxTimeMs = sliceMs;
       }
       const reply = await session.command(
-        `kata-search_analyze ${color} interval ${REPORT_INTERVAL_CS} maxmoves 1 rootInfo true`,
+        `kata-search_analyze ${color} interval ${REPORT_INTERVAL_CS} maxmoves ${katagoMaxMoves(multiPv)} rootInfo true`,
         (line) => {
           if (generation !== this.generation) return;
           const info = parseKatagoInfoLine(line);
@@ -593,7 +654,7 @@ export class KataGoCeval implements CevalHandle {
           if (firstVisits === null) firstVisits = info.rootVisits;
           const seconds = Math.max(0.001, (this.now() - started) / 1000);
           const nps = Math.max(0, Math.round((info.rootVisits - firstVisits) / seconds));
-          const update = katagoUpdate(state, info, nps);
+          const update = katagoUpdate(state, info, nps, multiPv);
           if (!update) return;
           latest = update;
           req.onUpdate?.(update);
@@ -652,7 +713,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
  */
 export class KatagoWithFallback implements CevalHandle {
   readonly variant = 'go';
-  readonly maxMultiPv = 1;
   readonly winK = GO_CEVAL_WIN_K;
   private katago: CevalHandle | null;
   private misty: CevalHandle | null = null;
@@ -672,6 +732,11 @@ export class KatagoWithFallback implements CevalHandle {
 
   get engineName(): string {
     return this.answeredByMisty ? GO_ENGINE_NAME : KATAGO_ENGINE_NAME;
+  }
+
+  /** KataGo reports several lines, MistyGo one; follows the engine answering. */
+  get maxMultiPv(): number {
+    return this.answeredByMisty ? 1 : (this.katago?.maxMultiPv ?? 1);
   }
 
   get engineLabel(): CevalEngineLabel | undefined {
