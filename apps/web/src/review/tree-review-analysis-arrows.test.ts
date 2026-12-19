@@ -104,6 +104,57 @@ describe('stored best-move arrows on the review board (engine off)', () => {
     key('a');
     expect(arrowLayer(root)).toContain('xq-arrow--best');
   });
+
+  /** The same game as a study tree, with one green arrow drawn on the start position. */
+  const drawnOn = (orig: string, dest: string) => ({
+    version: 1 as const,
+    root: {
+      annotations: { shapes: [{ kind: 'arrow' as const, brush: 'green', orig, dest }] },
+      children: [{ uci: 'b3e3', children: [{ uci: 'h8e8', children: [] }] }],
+    },
+  });
+
+  it('a study arrow on the better move replaces the best-move arrow, not stacks on it', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountXiangqiReview(root, {
+      ariaLabel: 'Review',
+      title: 'Review',
+      summary: '',
+      moves: PLAYED,
+      initialTree: drawnOn('h3', 'e3'),
+      analysis: {
+        requestLabel: 'Analyse',
+        fetchCached: async () => ANALYSIS,
+        run: async () => ANALYSIS,
+      },
+    });
+    await settle();
+    key('Home');
+    expect(arrowLayer(root)).toContain('xq-arrow--draw');
+    expect(arrowLayer(root)).not.toContain('xq-arrow--best');
+  });
+
+  it('a study arrow on another move leaves the best-move arrow beside it', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountXiangqiReview(root, {
+      ariaLabel: 'Review',
+      title: 'Review',
+      summary: '',
+      moves: PLAYED,
+      initialTree: drawnOn('b3', 'b7'),
+      analysis: {
+        requestLabel: 'Analyse',
+        fetchCached: async () => ANALYSIS,
+        run: async () => ANALYSIS,
+      },
+    });
+    await settle();
+    key('Home');
+    expect(arrowLayer(root)).toContain('xq-arrow--draw');
+    expect(arrowLayer(root)).toContain('xq-arrow--best');
+  });
 });
 
 describe('a reveal blunder: ranked alternatives before it, the badge on it (jieqi, engine off)', () => {
