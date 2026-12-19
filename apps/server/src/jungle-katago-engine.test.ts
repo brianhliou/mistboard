@@ -280,7 +280,8 @@ test('ahead with no other square for the piece, the bot searches again without i
         [k('d2'), 0, 0.9],
       ]),
     ],
-    [analyzeReply(k('a1'), [[k('a1'), 140, 0.7]]), analyzeReply(k('a2'), [[k('a2'), 140, 0.7]])],
+    // 0.75 is within KATAGO_REPETITION_MAX_DROP of the avoided 0.81.
+    [analyzeReply(k('a1'), [[k('a1'), 140, 0.75]]), analyzeReply(k('a2'), [[k('a2'), 140, 0.75]])],
   ]);
   const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
     session,
@@ -360,6 +361,157 @@ test('ahead, the bot keeps a repeat only when every alternative scores no better
   });
   assert.equal(result.best, 'c2b2');
   assert.equal(result.repetition?.outcome, 'kept');
+  // Nothing scored above a draw, so nothing was refused for the margin.
+  assert.equal(result.repetition?.refused, undefined);
+});
+
+test('far ahead, the bot keeps a repeat rather than drop to a much worse square (rerun game 4)', async () => {
+  // 2026-12-17 rerun, game 4: the guard avoided a 0.9993 repeat with the same
+  // piece's 0.5275 square and lost. The barred-piece search finds nothing close
+  // either, so the repeat stands and the record names what was refused.
+  const state = replay(SHUFFLE);
+  const { session, sent } = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.9993]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.9993],
+        [k('d2'), 30, 0.5275],
+      ]),
+    ],
+    [analyzeReply(k('a1'), [[k('a1'), 140, 0.51]]), analyzeReply(k('a2'), [[k('a2'), 140, 0.51]])],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+  });
+  assert.equal(result.best, 'c2b2');
+  assert.equal(result.winrate, 0.9993);
+  assert.deepEqual(result.repetition, {
+    avoided: 'c2b2',
+    avoidedWinrate: 0.9993,
+    outcome: 'kept',
+    refused: { move: 'c2d2', winrate: 0.5275 },
+  });
+  assert.equal(sent.length, 2);
+});
+
+test('far ahead with no time to search again, the bot keeps a repeat over a worse square (rerun game 8)', async () => {
+  // 2026-12-17 rerun, game 8: a 0.9912 repeat became a 0.7139 square and lost.
+  // A budget under the re-search minimum isolates the same-piece path.
+  const state = replay(SHUFFLE);
+  const { session, sent } = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.9912]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.9912],
+        [k('d2'), 30, 0.7139],
+      ]),
+    ],
+  ]);
+  const result = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session,
+    state,
+    movetimeCapMs: 2_000,
+  });
+  assert.equal(result.best, 'c2b2');
+  assert.equal(result.repetition?.outcome, 'kept');
+  assert.deepEqual(result.repetition?.refused, { move: 'c2d2', winrate: 0.7139 });
+  assert.equal(sent.length, 1);
+});
+
+test('within the margin the bot still steps around the repeat, past a square that falls outside it', async () => {
+  const state = replay(SHUFFLE);
+  // 0.95 against an avoided 0.999 is inside KATAGO_REPETITION_MAX_DROP.
+  const near = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.999]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.999],
+        [k('d2'), 30, 0.95],
+      ]),
+    ],
+  ]);
+  const taken = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session: near.session,
+    state,
+  });
+  assert.equal(taken.best, 'c2d2');
+  assert.deepEqual(taken.repetition, { avoided: 'c2b2', avoidedWinrate: 0.999, outcome: 'square' });
+  // The engine's next square scores 0.6, outside the margin; the one after it,
+  // 0.95, is inside, and is the one played.
+  const skip = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.999]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.999],
+        [k('d2'), 30, 0.6],
+        [k('c1'), 10, 0.95],
+      ]),
+    ],
+  ]);
+  const skipped = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session: skip.session,
+    state,
+  });
+  assert.equal(skipped.best, 'c2c1');
+  assert.equal(skipped.winrate, 0.95);
+  assert.equal(skipped.repetition?.outcome, 'square');
+  assert.equal(skip.sent.length, 1);
+});
+
+test('the barred-piece search is held to the same margin', async () => {
+  const state = replay(SHUFFLE);
+  // The same piece has no searched square, and the second search's move scores
+  // 0.7139 against an avoided 0.9912: outside the margin, so the repeat stands.
+  const far = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.9912]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.9912],
+        [k('d2'), 0, 0.95],
+      ]),
+    ],
+    [
+      analyzeReply(k('a1'), [[k('a1'), 140, 0.7139]]),
+      analyzeReply(k('a2'), [[k('a2'), 140, 0.7139]]),
+    ],
+  ]);
+  const kept = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session: far.session,
+    state,
+  });
+  assert.equal(kept.best, 'c2b2');
+  assert.deepEqual(kept.repetition, {
+    avoided: 'c2b2',
+    avoidedWinrate: 0.9912,
+    outcome: 'kept',
+    refused: { move: 'a1a2', winrate: 0.7139 },
+  });
+  assert.equal(far.sent.length, 2);
+  // Its move falls outside, but another square for that piece is inside.
+  const near = scriptedSession([
+    [
+      analyzeReply(k('c2'), [[k('c2'), 140, 0.9]]),
+      analyzeReply(k('b2'), [
+        [k('b2'), 140, 0.9],
+        [k('d2'), 0, 0.95],
+      ]),
+    ],
+    [
+      analyzeReply(k('a1'), [[k('a1'), 140, 0.7]]),
+      analyzeReply(k('a2'), [
+        [k('a2'), 100, 0.7],
+        [k('b1'), 20, 0.85],
+      ]),
+    ],
+  ]);
+  const stepped = await katagoJungleMove(jungleStateToEngineFen(state), 'red', {
+    session: near.session,
+    state,
+  });
+  assert.equal(stepped.best, 'a1b1');
+  assert.equal(stepped.winrate, 0.85);
+  assert.equal(stepped.repetition?.outcome, 'piece');
 });
 
 test('the engine is told how many no-capture plies the game has left', () => {

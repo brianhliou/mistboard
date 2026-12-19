@@ -250,13 +250,15 @@ export function reportObservedFallback(
  * `validate` (parse + legality against the kernel). Returns the kernel move (or
  * null after the budget) plus the attempt trail for the decision record.
  * `aborted` means the turn changed under us (clock expiry, opponent move) and
- * the caller should just return.
+ * the caller should just return. `shouldRetry`, asked before each retry with the
+ * attempts so far, can end the loop early; that fails closed like the last attempt.
  */
 export async function resolveValidatedEngineMove<M>(input: {
   maxAttempts: number;
   requestMove: () => Promise<string | null>;
   validate: (uci: string) => M | null;
   stillOnTurn: () => boolean;
+  shouldRetry?: (attempts: readonly EngineMoveAttempt[]) => boolean;
   onReject: (info: {
     attempt: number;
     maxAttempts: number;
@@ -268,6 +270,8 @@ export async function resolveValidatedEngineMove<M>(input: {
   const attempts: EngineMoveAttempt[] = [];
   for (let attempt = 1; attempt <= input.maxAttempts; attempt += 1) {
     if (!input.stillOnTurn()) return { chosen: null, attempts, aborted: true };
+    if (attempt > 1 && input.shouldRetry && !input.shouldRetry(attempts))
+      return { chosen: null, attempts, aborted: false };
     let uci: string | null = null;
     let error: string | null = null;
     try {

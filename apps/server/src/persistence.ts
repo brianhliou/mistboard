@@ -642,6 +642,7 @@ export {
   listFavoriteStudies,
   listFeaturedStudies,
   listStudiesForOwner,
+  listStudyChapterVersions,
   listTopPublicStudies,
   renameChapter,
   reorderStudyChapters,

@@ -184,6 +184,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The Jungle KataGo bot no longer gives up a won position to avoid a repeat ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- A Gomoku bot whose engine stalls while starting now retries on a fresh engine instead of ending the game ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- Live games no longer pause for up to two seconds every half hour while the sitemaps rebuild ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- Homepage article cards show their whole picture on wide windows ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- The Go rules page's example game is labelled by its search settings now that the computer levels have changed ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
 - Picture cards on the homepage fill their box on wide windows instead of showing bars at the sides ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Going back to the homepage after starting a bot game no longer leaves its start button stuck on Starting ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - FFQ Banqi level 7 now searches at full strength, as intended ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))

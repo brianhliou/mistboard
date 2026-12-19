@@ -77,6 +77,14 @@ export function rapfiAnalysisBinaryPath(): string {
   return existsSync(local) ? local : '/app/bin/rapfi';
 }
 
+/** The session's watchdog fired: the process stopped answering, rather than failing. */
+export class RapfiTimeoutError extends Error {
+  constructor() {
+    super('Rapfi analysis timed out');
+    this.name = 'RapfiTimeoutError';
+  }
+}
+
 type PendingReply = {
   lines: string[];
   bytes: number;
@@ -173,7 +181,7 @@ export class RapfiSession {
     if (this.pending || this.didClose)
       return Promise.reject(new Error('Rapfi session unavailable'));
     return new Promise((accept, reject) => {
-      const timer = setTimeout(() => this.fail(new Error('Rapfi analysis timed out')), timeoutMs);
+      const timer = setTimeout(() => this.fail(new RapfiTimeoutError()), timeoutMs);
       this.pending = { lines: [], bytes: 0, complete, resolve: accept, reject, timer };
       try {
         this.child.stdin.write(`${lines.join('\n')}\n`);

@@ -58,6 +58,31 @@ test('resolveValidatedEngineMove returns null after exhausting retries (fail clo
   );
 });
 
+test('resolveValidatedEngineMove fails closed when shouldRetry declines a retry', async () => {
+  const seen: number[] = [];
+  let calls = 0;
+  const r = await resolveValidatedEngineMove<string>({
+    maxAttempts: 3,
+    requestMove: async () => {
+      calls += 1;
+      throw new Error('hung');
+    },
+    validate: validateAgainst(['a1a2']),
+    stillOnTurn: () => true,
+    // Allow the first retry only: asked once per retry with the attempts so far.
+    shouldRetry: (attempts) => {
+      seen.push(attempts.length);
+      return attempts.length < 2;
+    },
+    onReject: () => {},
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(seen, [1, 2]);
+  assert.equal(r.chosen, null);
+  assert.equal(r.aborted, false);
+  assert.equal(r.attempts.length, 2);
+});
+
 test('resolveValidatedEngineMove classifies a thrown provider as request-failed', async () => {
   const r = await resolveValidatedEngineMove<string>({
     maxAttempts: 1,
