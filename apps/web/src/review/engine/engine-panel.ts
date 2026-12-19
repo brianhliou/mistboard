@@ -1350,13 +1350,18 @@ function formatKnps(nps: number): string {
 }
 
 /** The header's evaluation label: "NNUE 11 MB", "NNUE 580 KB", "NNUE" (a net
- *  built into the engine), "Classical" or "Search only". */
+ *  built into the engine), "Neural net 12 MB" (KataGo's), "Classical" or
+ *  "Search only". */
 export function formatEngineLabel(label: CevalEngineLabel): string {
   switch (label.kind) {
     case 'nnue':
       return label.netBytes
         ? t('engine.labelNnueSize', { size: formatNetSize(label.netBytes) })
         : t('engine.labelNnue');
+    case 'net':
+      return label.netBytes
+        ? t('engine.labelNetSize', { size: formatNetSize(label.netBytes) })
+        : t('engine.labelNet');
     case 'classical':
       return t('engine.labelClassical');
     case 'search':

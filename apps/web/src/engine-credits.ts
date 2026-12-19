@@ -40,6 +40,12 @@ export const ABJCHESS_ENGINE_ASSET_VERSION = 'efc83867-emsdk3174-net20261030';
 /** The AB-JChess browser build's notes: commit, recipe, net and source archive (#800). */
 export const ABJCHESS_BROWSER_BUILD_URL = `/engine/ab-jchess/README.md?v=${ABJCHESS_ENGINE_ASSET_VERSION}`;
 
+/** Bumped with any file under /engine/katago/, which is served immutable
+ *  (scripts/engine-wasm/build-katago-wasm.sh). */
+export const KATAGO_ENGINE_ASSET_VERSION = 'v1.18.2-emsdk6013-b10c128';
+/** The KataGo browser build's notes: source, recipe, net and licences. */
+export const KATAGO_BROWSER_BUILD_URL = `/engine/katago/README.md?v=${KATAGO_ENGINE_ASSET_VERSION}`;
+
 export const KATAGO_REPO_URL = 'https://github.com/lightvector/KataGo';
 /** The licence on KataGo's networks, its own page beside the MIT code licence. */
 export const KATAGO_NETWORKS_LICENSE_URL = 'https://katagotraining.org/network_license/';

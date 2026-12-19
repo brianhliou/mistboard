@@ -66,6 +66,22 @@ const OFFERS = {
     source: ['/rapfi/archive/1387d11312.tar.gz', 'https://github.com/brianhliou/rapfi-wasm'],
     served: ['BUILD.txt', 'NETWORKS-CC0.txt', 'net.json'],
   },
+  // MIT: no source offer is owed, but the recipe, patch and pins sit beside it,
+  // with Eigen's MPL 2.0 and the network's licence (served beside the net).
+  katago: {
+    license: 'LICENSE-KataGo.txt',
+    text: /Copyright 2025 David J Wu \("lightvector"\)[\s\S]*Permission is hereby granted, free of charge/,
+    notice: 'README.md',
+    source: [
+      'https://github.com/lightvector/KataGo',
+      'fefd554bfaf0daa00d97ac3a767c7aef8d303545b135b0fbf8bd6837772f8bf9',
+      'katago-wasm.patch',
+      'build-katago-wasm.sh',
+      'COPYING-Eigen-MPL2.txt',
+      'LICENSE-network.txt',
+    ],
+    served: ['COPYING-Eigen-MPL2.txt', 'LICENSE-network.txt', 'net.json', 'worker.js'],
+  },
   'misty-banqi': {
     license: 'LICENSE.txt',
     text: MIT,

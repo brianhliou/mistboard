@@ -2,7 +2,8 @@
 // Carlo tree search (`chooseGoMove`), in a Web Worker, so the page stays
 // responsive while it searches. The worker is
 // inlined as a blob, which needs no engine asset route or cross-origin header
-// of its own. KataGo is not compiled for the browser; it stays on the server.
+// of its own. KataGo answers first where the browser runs it (katago-ceval.ts);
+// this is the fallback for every other browser and position.
 
 import type { CevalHandle, CevalRequest, CevalUpdate } from './ceval-types.js';
 import type { GoWorkerMessage, GoWorkerRequest } from './go-ceval.worker.js';

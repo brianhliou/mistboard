@@ -1112,6 +1112,8 @@ export const EN_REVIEW = {
     'Not playable past a reveal: the engine does not know which piece turns up',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
+  'engine.labelNetSize': 'Neural net {size}',
+  'engine.labelNet': 'Neural net',
   'engine.labelClassical': 'Classical',
   'engine.labelSearch': 'Search only',
   'review.analysisBoard': 'Analysis board',

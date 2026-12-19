@@ -119,6 +119,10 @@ apps/web/public/engine/pikafish/*.nnue
 # before dev/build (fetch-abjchess-browser-net.mjs); it is never committed.
 apps/web/public/engine/ab-jchess/*.nnue
 
+# The KataGo b10c128 Go net is downloaded from katagotraining.org, verified and
+# converted to binary before dev/build (fetch-katago-browser-net.mjs).
+apps/web/public/engine/katago/*.bin
+
 # Rapfi preloaded CC0 networks, verified by fetch-rapfi-net.mjs before dev.
 apps/web/public/engine/rapfi/rapfi-single-simd128.data
 

@@ -262,11 +262,12 @@ export function defaultEngineThreads(hardwareConcurrency: number | undefined): n
   return Math.max(1, Math.min(8, cores - 1));
 }
 
-/** How an engine scores a position: a neural net (with its download size when
- *  the client knows it), a classical hand-written evaluation, or search alone
- *  (the Misty engines, which have no net). */
+/** How an engine scores a position: an NNUE (with its download size when
+ *  the client knows it), another neural net (KataGo's), a classical
+ *  hand-written evaluation, or search alone (the Misty engines, which have no
+ *  net). */
 export interface CevalEngineLabel {
-  readonly kind: 'nnue' | 'classical' | 'search';
+  readonly kind: 'nnue' | 'net' | 'classical' | 'search';
   /** Size of the net the browser loads, in bytes. Absent when the net is
    *  built into the engine binary. */
   readonly netBytes?: number;

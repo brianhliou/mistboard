@@ -2,7 +2,7 @@
 // a kernel position, run MistyGo (`chooseGoMove`, the site's own Monte Carlo
 // tree search) at a playout budget, and report the result in the panel's line
 // shape. Pure and synchronous, so the worker runs it and tests call it
-// directly. KataGo stays on the server's stored analysis.
+// directly. KataGo's browser build (katago-ceval.ts) shares the score scale.
 import {
   chooseGoMove,
   createGoState,

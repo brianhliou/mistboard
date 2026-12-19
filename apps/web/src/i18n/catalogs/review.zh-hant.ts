@@ -1021,6 +1021,8 @@ export const ZH_HANT_REVIEW = {
   'engine.pvPastReveal': '揭子之後無法走：引擎不知道翻出的是哪個棋子',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
+  'engine.labelNetSize': '神經網路 {size}',
+  'engine.labelNet': '神經網路',
   'engine.labelClassical': '傳統評估',
   'engine.labelSearch': '僅搜尋',
   'review.analysisBoard': '分析棋盤',

@@ -264,6 +264,8 @@ export const ZH_HANS_CONTENT = {
   'source.katago': 'KataGo，作者 lightvector：KataGomo 所基于的引擎，MIT。',
   'source.katagoGo': 'KataGo，作者 lightvector：围棋机器人等级 4 至 8 及围棋复盘分析，MIT。',
   'source.katagoNetworks': 'KataGo 项目提供的 KataGo 神经网络，采用 KataGo 神经网络许可证。',
+  'source.katagoGoBrowser':
+    'KataGo，作者 lightvector，浏览器版：编译为 WebAssembly 的引擎，用于围棋分析棋盘，附构建方法，MIT；运行 KataGo 神经网络。',
   'source.rapfi': 'Rapfi，作者 dhbloo 及贡献者：五子棋最强对手及八个机器人等级，GPL-3.0。',
   'source.rapfiNetworks': 'Rapfi 项目提供的 Rapfi 神经网络，CC0 1.0。',
   'source.rapfiCopy':

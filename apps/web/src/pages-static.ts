@@ -10,6 +10,7 @@ import { buildContact } from './contact.js';
 import {
   ABJCHESS_BROWSER_BUILD_URL,
   FAIRY_STOCKFISH_SOURCE_URL,
+  KATAGO_BROWSER_BUILD_URL,
   KATAGO_NETWORKS_LICENSE_URL,
   KATAGO_REPO_URL,
   PIKAFISH_JIEQI_BUILD_URL,
@@ -895,6 +896,8 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
       ? [
           linkLine(t('source.katagoGo', {}, locale), KATAGO_REPO_URL),
           linkLine(t('source.katagoNetworks', {}, locale), KATAGO_NETWORKS_LICENSE_URL),
+          // The browser build behind the Go analysis board: recipe, licences, net.
+          linkLine(t('source.katagoGoBrowser', {}, locale), KATAGO_BROWSER_BUILD_URL),
         ]
       : []),
     linkLine(t('source.dandelion', {}, locale), 'https://github.com/lxsgx23/Dandelion-Chess'),

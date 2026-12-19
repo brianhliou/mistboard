@@ -347,6 +347,8 @@ export const EN_CONTENT = {
   'source.katagoGo': 'KataGo by lightvector: Go bot Levels 4 to 8 and the Go game review, MIT.',
   'source.katagoNetworks':
     'KataGo neural networks by the KataGo project, under the KataGo network licence.',
+  'source.katagoGoBrowser':
+    'KataGo by lightvector, browser build: the engine compiled to WebAssembly for the Go analysis board, with its build recipe, MIT; it runs a KataGo network.',
   'source.rapfi':
     'Rapfi by dhbloo and contributors: the Gomoku opponent and eight bot levels, GPL-3.0.',
   'source.rapfiNetworks': 'Rapfi neural networks by the Rapfi project, CC0 1.0.',
@@ -973,6 +975,7 @@ export const CRITICAL_CONTENT_I18N_KEYS = [
   'source.katago',
   'source.katagoGo',
   'source.katagoNetworks',
+  'source.katagoGoBrowser',
   'source.rapfi',
   'source.rapfiNetworks',
   'source.rapfiBuild',
