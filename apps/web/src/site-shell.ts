@@ -115,7 +115,7 @@ export function buildNav(locale: Locale = currentLocale()): HTMLElement {
   // dropdown once a single request answers; nothing is asked of a visitor with
   // no seat and no sign-in, so the prerendered nav never carries them.
   const playPanel = playMenu.querySelector<HTMLElement>('.site-nav-menu-panel');
-  if (playPanel) hydrateGamesInProgressMenu(playPanel, 'site-nav-link', locale);
+  if (playPanel) hydrateGamesInProgressMenu(playPanel, 'site-nav-link', locale, true);
   // Puzzles title links to the trainer; the dropdown adds Puzzle Themes and Streak.
   links.append(navMenu('nav.puzzles', puzzleNavItems(), locale, puzzles?.href ?? '/puzzles'));
   // Rules are the Learn landing and lead its dropdown; the interactive xiangqi
@@ -789,10 +789,19 @@ function pathMatchesNavItem(path: string, href: string): boolean {
 
 // Loads the Game in progress module only when there is something to ask
 // about: a signed-in viewer, or a seat token this browser holds.
-function hydrateGamesInProgressMenu(panel: HTMLElement, linkClass: string, locale: Locale): void {
+// The desktop nav also mounts the bottom-right popup (once per page).
+function hydrateGamesInProgressMenu(
+  panel: HTMLElement,
+  linkClass: string,
+  locale: Locale,
+  withPopup = false,
+): void {
   if (!isLikelySignedIn() && !hasStoredSeatToken()) return;
   void import('./game-in-progress.js')
-    .then((module) => module.hydratePlayMenuGamesInProgress(panel, { linkClass, locale }))
+    .then((module) => {
+      module.hydratePlayMenuGamesInProgress(panel, { linkClass, locale });
+      if (withPopup) module.mountGameInProgressPopup();
+    })
     .catch(() => {});
 }
 

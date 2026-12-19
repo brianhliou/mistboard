@@ -701,6 +701,7 @@ export const ZH_HANT_PLAY = {
   'live.inProgress.yourTurn': '輪到你了',
   'live.inProgress.resume': '繼續{variant}對局',
   'live.inProgress.resumeButton': '繼續',
+  'live.inProgress.dismiss': '隱藏',
   'correspondence.cancel': '取消',
   'correspondence.playsColor': '執{color}',
   'correspondence.eitherColor': '任意一方',

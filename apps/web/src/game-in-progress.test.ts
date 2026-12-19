@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   appendPlayMenuGamesInProgress,
+  buildGameInProgressPopup,
   type GameInProgress,
   gamesInProgressUrl,
   gamesToOffer,
@@ -209,5 +210,40 @@ describe('game in progress data', () => {
     expect(roomIdFromPath('/room/gpx_alpha')).toBe('gpx_alpha');
     expect(roomIdFromPath('/zh-hant/room/gpx_alpha')).toBe('gpx_alpha');
     expect(roomIdFromPath('/')).toBeNull();
+  });
+});
+
+describe('game in progress popup', () => {
+  it('is never built on a game room page', () => {
+    expect(buildGameInProgressPopup([game()], { pathname: '/room/gpj_other' })).toBeNull();
+  });
+
+  it('puts a game waiting on the player first, each row with a Resume button', () => {
+    const popup = buildGameInProgressPopup(
+      [game({ roomId: 'gpj_beta', url: '/room/gpj_beta' }), game({ yourTurn: true })],
+      { pathname: '/puzzles' },
+    );
+    const rows = [...(popup?.querySelectorAll<HTMLAnchorElement>('a.landing-gip-game') ?? [])];
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual([
+      '/room/gpx_alpha',
+      '/room/gpj_beta',
+    ]);
+    expect(rows.every((row) => row.querySelector('.landing-gip-resume'))).toBe(true);
+  });
+
+  it('closes for the games it showed and comes back for a new one', () => {
+    const storage = window.localStorage;
+    const popup = buildGameInProgressPopup([game()], { pathname: '/', storage });
+    document.body.append(popup as HTMLElement);
+    popup?.querySelector<HTMLButtonElement>('.game-in-progress-popup-close')?.click();
+    expect(document.getElementById('game-in-progress-popup')).toBeNull();
+    expect(buildGameInProgressPopup([game()], { pathname: '/', storage })).toBeNull();
+    const next = game({ roomId: 'gpj_new', url: '/room/gpj_new' });
+    const again = buildGameInProgressPopup([game(), next], { pathname: '/', storage });
+    expect(
+      [...(again?.querySelectorAll('a.landing-gip-game') ?? [])].map((row) =>
+        row.getAttribute('href'),
+      ),
+    ).toEqual(['/room/gpj_new']);
   });
 });

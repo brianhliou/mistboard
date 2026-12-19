@@ -98,3 +98,51 @@
   color: var(--site-accent);
   font-weight: 600;
 }
+
+/* The desktop popup (#1456): the card, fixed bottom right on every page but a
+   game room. Narrow screens never show it; there the homepage card leads, so
+   on desktop the homepage card steps aside for the popup. */
+.game-in-progress-popup {
+  display: none;
+}
+
+.game-in-progress-popup-close {
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--site-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.game-in-progress-popup-close:hover,
+.game-in-progress-popup-close:focus-visible {
+  color: var(--site-text);
+}
+
+@media (min-width: 940px) {
+  .game-in-progress-popup {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 30;
+    display: flex;
+    width: 320px;
+    padding: 12px 14px;
+    border: 1px solid var(--site-border, rgba(0, 0, 0, 0.12));
+    border-left: 4px solid var(--site-accent);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  }
+
+  .game-in-progress-popup .landing-gip-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .landing-game-in-progress:not(.game-in-progress-popup) {
+    display: none;
+  }
+}

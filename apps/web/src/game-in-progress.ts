@@ -258,3 +258,77 @@ export function hydratePlayMenuGamesInProgress(
 ): void {
   void loadGamesInProgress().then((games) => appendPlayMenuGamesInProgress(panel, games, options));
 }
+
+// The desktop popup: the same card, fixed in the page's bottom-right corner on
+// every page but a game room, so the way back is in view without opening a
+// menu. Hidden on narrow screens (CSS), where the homepage card and the phone
+// menu carry it. Its close button hides the games it showed until a new one
+// starts; the Play menu keeps them.
+const POPUP_ID = 'game-in-progress-popup';
+const DISMISSED_KEY = 'mistboard.gameInProgress.dismissed';
+const MAX_DISMISSED = 20;
+
+export function dismissedGameRoomIds(storage: Storage | null = browserStorage()): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(DISMISSED_KEY) ?? '[]');
+    return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberDismissed(roomIds: readonly string[], storage: Storage | null): void {
+  if (!storage) return;
+  const kept = [...roomIds, ...dismissedGameRoomIds(storage)];
+  try {
+    storage.setItem(DISMISSED_KEY, JSON.stringify([...new Set(kept)].slice(0, MAX_DISMISSED)));
+  } catch {
+    // Storage full or blocked: the popup just comes back next page.
+  }
+}
+
+/** Builds the popup, or null when it has nothing to show on this page. */
+export function buildGameInProgressPopup(
+  games: readonly GameInProgress[],
+  options: { pathname?: string; storage?: Storage | null } = {},
+): HTMLElement | null {
+  const pathname = options.pathname ?? window.location.pathname;
+  if (roomIdFromPath(pathname)) return null;
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const dismissed = dismissedGameRoomIds(storage);
+  const shown = gamesToOffer(games, pathname)
+    .filter((game) => !dismissed.has(game.roomId))
+    // A game waiting on the player's move leads.
+    .sort((a, b) => Number(b.yourTurn) - Number(a.yourTurn));
+  if (shown.length === 0) return null;
+  const popup = document.createElement('aside');
+  popup.id = POPUP_ID;
+  popup.className = 'landing-game-in-progress game-in-progress-popup';
+  renderGameInProgress(popup, shown, pathname);
+  const locale = currentLocale();
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'game-in-progress-popup-close';
+  close.textContent = '×';
+  close.setAttribute('aria-label', t('live.inProgress.dismiss', {}, locale));
+  close.title = t('live.inProgress.dismiss', {}, locale);
+  close.addEventListener('click', () => {
+    rememberDismissed(
+      shown.map((game) => game.roomId),
+      storage,
+    );
+    popup.remove();
+  });
+  popup.querySelector('.landing-gip-head')?.append(close);
+  return popup;
+}
+
+/** Adds the popup to the page once per page load. */
+export function mountGameInProgressPopup(): void {
+  if (document.getElementById(POPUP_ID) || roomIdFromPath(window.location.pathname)) return;
+  void loadGamesInProgress().then((games) => {
+    if (document.getElementById(POPUP_ID)) return;
+    const popup = buildGameInProgressPopup(games);
+    if (popup) document.body.append(popup);
+  });
+}
