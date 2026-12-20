@@ -679,7 +679,7 @@ export const EN_CONTENT = {
     'We decide how ratings are calculated and what they mean. We may set, adjust, recompute, void, or reset any rating or the ladder itself, and change how the system works, at any time. A rating is a measurement we publish, not something you own.',
   'terms.fairPlayHeading': 'Fair play',
   'terms.fairPlayBody':
-    "Human accounts are for human play. A game played from a human account, rated or casual, gets no help from an engine, another person or any outside tool, and no account may manipulate its own or anyone else's rating. Bots play only from accounts we have approved and labelled as bots; to run one, contact us first. We decide what crosses the line, and we may remove ratings and restrict or close accounts when it does.",
+    "Human accounts are for human play. A game played from a human account, rated or casual, gets no help from an engine, another person or any outside tool, and no account may manipulate its own or anyone else's rating. This covers puzzles, Storm, Streak and achievements too: no program may play, solve or act for a human account. Bots play only from accounts we have approved and labelled as bots; to run one, contact us first. We decide what crosses the line, and we may remove ratings and restrict or close accounts when it does.",
   'terms.integrityHeading': 'Integrity data',
   'terms.integrityPrefix':
     'We collect and analyze game and account data to protect the integrity of rated play. How we investigate, and what we do about it, is our call. See ',
