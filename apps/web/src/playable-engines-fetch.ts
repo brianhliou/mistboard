@@ -25,6 +25,15 @@ export interface PlayableEnginesResponse {
 
 let requestSeq = 0;
 let appliedSeq = 0;
+// The main bot roster (`engines`): what every variant without a tenant roster
+// offers, Fog Chess among them. The homepage reads it from the response; a page
+// that opens the Play dialog in place reads it here.
+let playableEngines: WebTenantEngineOption[] = [];
+
+/** The last main roster loaded, or [] before any load succeeded. */
+export function loadedPlayableEngines(): WebTenantEngineOption[] {
+  return playableEngines;
+}
 
 /** One request. Resolves the response body on success (applying its rosters
  *  unless a newer answer already landed), or null on any failure, leaving the
@@ -46,6 +55,7 @@ export async function fetchPlayableEngines(): Promise<PlayableEnginesResponse | 
     setFFQBanqiEngineOptions(data.ffqBanqiEngines ?? []);
     setJungleFlipEngineOptions(data.jungleFlipEngines ?? []);
     setJungleEngineOptions(data.jungleEngines ?? []);
+    if (data.engines && data.engines.length > 0) playableEngines = data.engines;
   }
   return data;
 }
@@ -99,4 +109,5 @@ export function loadRuntimeEngineRosters(): Promise<void> {
 /** Drops the shared in-flight load (a test that left a request hanging). */
 export function resetRuntimeEngineRosterLoadForTests(): void {
   rosterLoad = null;
+  playableEngines = [];
 }
