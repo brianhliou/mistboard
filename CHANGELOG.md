@@ -15,6 +15,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- When you leave an unfinished game, a Game in progress card on the homepage, in the Play menu and in a desktop popup takes you back to it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - After a win over a bot, the homepage offers the next level and opens the game setup on that bot ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The strongest bot levels think longer in rapid and classical games, up to 10 seconds a move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Go 9x9 level 8 plays with a stronger 9x9 network and thinks longer in long games ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -84,6 +85,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Go analysis shows the engine's line as numbered stones on the board ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- Go and Chinese checkers analysis searches for the whole time you pick, with an unlimited setting, as MistyGo and MistyChineseCheckers ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Banqi reviews add a short engine note when a move fell 2 or more points short of the engine's best ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The Banqi review's move list ends level with the chat ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The Three Kingdoms Banqi analysis board runs an engine in your browser ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
@@ -184,6 +187,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- A study arrow drawn on the best move no longer stacks a second arrow on top of it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- Starting a game shows a short Loading game line instead of connection details ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- Three Kingdoms Banqi and Fanfanqi no longer show as unavailable in the Play menu after a dropped connection ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - The Jungle KataGo bot no longer gives up a won position to avoid a repeat ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
 - A Gomoku bot whose engine stalls while starting now retries on a fresh engine instead of ending the game ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
 - Live games no longer pause for up to two seconds every half hour while the sitemaps rebuild ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))

@@ -92,7 +92,7 @@ import {
 import { variantDiagramGlides } from './board-anim.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
-import { ffqBanqiOffered, loadFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantNameKeyForSpecId } from './game-display.js';
 import {
   homeArticleThumbSrc,
@@ -101,6 +101,7 @@ import {
 } from './home-article-thumb.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { loadRuntimeEngineRosters } from './playable-engines-fetch.js';
 import { prependTitleBadge } from './player-titles.js';
 import { hasLikelyVariantGrant, variantGrantsResolvedEvent } from './signed-in-state.js';
 import {
@@ -108,10 +109,7 @@ import {
   readStoredXiangqiPieceSet,
   xiangqiAppearanceChangedEvent,
 } from './theme.js';
-import {
-  loadThreeKingdomsBanqiEngineOptions,
-  threeKingdomsBanqiOffered,
-} from './three-kingdoms-banqi-access.js';
+import { threeKingdomsBanqiOffered } from './three-kingdoms-banqi-access.js';
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
@@ -3222,13 +3220,13 @@ function buildRulesPlayCta(
   // game: the prerendered page and a slow connection then see the same row the
   // roster produces, and only the first button's target changes when the bot
   // is there. A roster with no bot collapses the row to the friend link alone.
-  const loadRoster = rosterSettled
-    ? null
-    : gameSpecId === 'three-kingdoms-banqi' && threeKingdomsBanqiOffered()
-      ? loadThreeKingdomsBanqiEngineOptions
-      : gameSpecId === 'ffq-banqi' && ffqBanqiOffered()
-        ? loadFFQBanqiEngineOptions
-        : null;
+  // A failed load is not kept: the next render of this page fetches again.
+  const loadRoster =
+    !rosterSettled &&
+    ((gameSpecId === 'three-kingdoms-banqi' && threeKingdomsBanqiOffered()) ||
+      (gameSpecId === 'ffq-banqi' && ffqBanqiOffered()))
+      ? loadRuntimeEngineRosters
+      : null;
   const hasBot = variantSupportsPve(gameSpecId);
   const rosterPending = loadRoster !== null && !hasBot;
 

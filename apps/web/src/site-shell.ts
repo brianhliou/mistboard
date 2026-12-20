@@ -109,7 +109,13 @@ export function buildNav(locale: Locale = currentLocale()): HTMLElement {
   const [play, puzzles, watch] = primaryNavItems();
   // Play title links to the lobby; the dropdown adds Correspondence (and repeats
   // the lobby, for touch devices where the first tap opens the panel).
-  links.append(navMenu('nav.play', playNavItems(), locale, play?.href ?? '/'));
+  const playMenu = navMenu('nav.play', playNavItems(), locale, play?.href ?? '/');
+  links.append(playMenu);
+  // Game in progress (#1456): the viewer's unfinished live games join the
+  // dropdown once a single request answers; nothing is asked of a visitor with
+  // no seat and no sign-in, so the prerendered nav never carries them.
+  const playPanel = playMenu.querySelector<HTMLElement>('.site-nav-menu-panel');
+  if (playPanel) hydrateGamesInProgressMenu(playPanel, 'site-nav-link', locale, true);
   // Puzzles title links to the trainer; the dropdown adds Puzzle Themes and Streak.
   links.append(navMenu('nav.puzzles', puzzleNavItems(), locale, puzzles?.href ?? '/puzzles'));
   // Rules are the Learn landing and lead its dropdown; the interactive xiangqi
@@ -781,6 +787,36 @@ function pathMatchesNavItem(path: string, href: string): boolean {
   );
 }
 
+// Loads the Game in progress module only when there is something to ask
+// about: a signed-in viewer, or a seat token this browser holds.
+// The desktop nav also mounts the bottom-right popup (once per page).
+function hydrateGamesInProgressMenu(
+  panel: HTMLElement,
+  linkClass: string,
+  locale: Locale,
+  withPopup = false,
+): void {
+  if (!isLikelySignedIn() && !hasStoredSeatToken()) return;
+  void import('./game-in-progress.js')
+    .then((module) => {
+      module.hydratePlayMenuGamesInProgress(panel, { linkClass, locale });
+      if (withPopup) module.mountGameInProgressPopup();
+    })
+    .catch(() => {});
+}
+
+function hasStoredSeatToken(): boolean {
+  try {
+    const storage = window.localStorage;
+    for (let index = 0; index < storage.length; index += 1) {
+      if (storage.key(index)?.startsWith('mistboard.seatToken.')) return true;
+    }
+  } catch {
+    // Storage blocked: nothing stored to ask about.
+  }
+  return false;
+}
+
 function currentPath(): string {
   return window.location.pathname.replace(/\/+$/, '') || '/';
 }
@@ -940,6 +976,8 @@ function buildSiteMenu(locale: Locale): {
     heading.textContent = t(section.labelKey, {}, locale);
     group.append(heading);
     for (const item of items) group.append(siteMenuLink(item, locale, path));
+    if (section.labelKey === 'nav.play')
+      hydrateGamesInProgressMenu(group, 'site-menu-link', locale);
     sectionsView.append(group);
   }
 

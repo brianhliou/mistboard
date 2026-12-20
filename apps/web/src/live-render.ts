@@ -22,6 +22,14 @@ import {
 } from './analytics.js';
 import { chessgroundAnimation } from './board-anim.js';
 import { renderCorrespondenceRoom } from './correspondence-room.js';
+import {
+  gameLoadingLabel,
+  gameLoadingPhase,
+  gameLoadingStage,
+  noteLoadingStage,
+  steadyLoadingPhase,
+  syncLoadingReveal,
+} from './game-loading.js';
 import { setReplayAnalysisHref } from './game-table.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import {
@@ -75,6 +83,7 @@ import {
   boardStatusTone,
   connectionNoticeMode,
   modeLabel,
+  preBoardLoading,
   reasonPhraseLabel,
   rejectedInviteHeading,
   rejectedSignInHref,
@@ -302,6 +311,12 @@ function renderActionStatus(view: PlayerView | null): void {
     refs.actionSection.hidden = true;
     return;
   }
+  // Before the first board the overlay on the board says "Loading game"; a
+  // second card here would only repeat it.
+  if (preBoardLoading(view)) {
+    refs.actionSection.hidden = true;
+    return;
+  }
   // A finished or aborted game says so in the result block at the end of the
   // move list; the notice would repeat it between the list and the actions.
   // A dropped socket does not bring it back (the game is over and reconnects on
@@ -333,10 +348,13 @@ function renderActionStatus(view: PlayerView | null): void {
 
   const title = document.createElement('strong');
   title.textContent = actionTitle(view);
-  const body = document.createElement('span');
-  body.textContent = actionBody(view);
   notice.append(title);
-  notice.append(body);
+  const bodyText = actionBody(view);
+  if (bodyText) {
+    const body = document.createElement('span');
+    body.textContent = bodyText;
+    notice.append(body);
+  }
 
   if (
     showBanner &&
@@ -558,10 +576,11 @@ function modeDetailEntry(): [string, string] | null {
 
 function connectionDetailLabel(): string | null {
   switch (liveState.connectionState) {
+    // First load: the board overlay already says "Loading game".
     case 'connecting':
-      return t('live.statusConnecting');
+      return null;
     case 'reconnecting':
-      return t('live.connReconnectingAttempt', { attempt: liveState.reconnectAttempt });
+      return t('live.statusReconnecting');
     case 'disconnected':
       return t('live.connDisconnected');
     case 'displaced':
@@ -914,16 +933,25 @@ function roomMetaHtml(): string {
 function renderBoardStatus(view: PlayerView | null): void {
   refs.boardStatus.hidden = view !== null;
   refs.boardStatus.dataset.tone = boardStatusTone();
+  const phase = steadyLoadingPhase(
+    refs.boardStatus,
+    gameLoadingPhase(liveState.connectionState, view !== null),
+  );
   const label = refs.boardStatus.querySelector<HTMLParagraphElement>('[data-board-status-label]');
-  if (label) label.textContent = boardStatusLabel();
+  if (label) label.textContent = phase ? gameLoadingLabel(phase) : boardStatusLabel();
   const spinner = refs.boardStatus.querySelector<HTMLSpanElement>('[data-board-status-spinner]');
-  if (spinner) {
-    const showSpinner =
-      liveState.connectionState === 'connecting' ||
-      liveState.connectionState === 'reconnecting' ||
-      liveState.connectionState === 'disconnected';
-    spinner.hidden = !showSpinner;
-  }
+  if (spinner) spinner.hidden = phase === null;
+  // A load shows its line only past the reveal delay; a refusal at once.
+  syncLoadingReveal(refs.boardStatus, view !== null ? 'off' : phase ? 'delayed' : 'now');
+  noteLoadingStage(
+    refs.boardStatus,
+    phase
+      ? gameLoadingStage(liveState.connectionState, {
+          hasClientId: Boolean(liveState.clientId),
+          reconnectAttempt: liveState.reconnectAttempt,
+        })
+      : null,
+  );
 }
 
 // ── Small utilities ───────────────────────────────────────────────────────────
