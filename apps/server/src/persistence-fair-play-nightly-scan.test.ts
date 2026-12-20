@@ -229,11 +229,19 @@ definePersistenceTests('fair-play nightly scan', () => {
       `INSERT INTO player_reports (id, reporter_id, reported_id, reason, details)
        VALUES ('fpn_person', 'fpn_reader', 'fpn_bot', 'cheat', 'Moves instantly every time.')`,
     );
-    // Once a person dismisses a scan report, a later finding files again.
-    await db.query(
-      `UPDATE player_reports SET status = 'dismissed', closed_at = now() WHERE id = $1`,
-      [fast.id],
-    );
+    // A dismissed scan report mutes that signal for the account for a week.
+    await db.query(`UPDATE player_reports SET status = 'dismissed', closed_at = $2 WHERE id = $1`, [
+      fast.id,
+      new Date(NOW.getTime() - 6 * 86_400_000),
+    ]);
+    const muted = await runFairPlayNightlyScan(deps, { now: NOW, dryRun: false });
+    assert.equal(muted.filed, 0);
+    assert.equal(muted.alreadyOpen, 3);
+    // Past the week, a later finding files again.
+    await db.query(`UPDATE player_reports SET closed_at = $2 WHERE id = $1`, [
+      fast.id,
+      new Date(NOW.getTime() - 8 * 86_400_000),
+    ]);
     const third = await runFairPlayNightlyScan(deps, { now: NOW, dryRun: false });
     assert.equal(third.filed, 1);
     assert.equal(third.alreadyOpen, 2);

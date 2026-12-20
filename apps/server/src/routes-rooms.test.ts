@@ -22,7 +22,7 @@ import { InternalEngineClientError } from './internal-engine-client.js';
 import { JIEQI_DEFAULT_ENGINE_ID } from './jieqi-engine.js';
 import { logger } from './obs.js';
 import { currentRoomPairing } from './room-pairing.js';
-import { resolveBotRoomRequest, tryHandle } from './routes/rooms.js';
+import { refusesSecondBotGame, resolveBotRoomRequest, tryHandle } from './routes/rooms.js';
 // The multi-variant resolve tests exercise Misty's banqi entry, which needs
 // the banqi tenant registered (isBotSpecPlayable reads the launch flag through
 // the tenant registry; the flag itself is read lazily per request).
@@ -573,6 +573,44 @@ test('a second live bot game from the same guest browser is refused with the gam
   await tryHandle(ctx, jsonPost({ mode: 'pve', variant: 'dark-chess' }), anonymous, '/api/rooms');
   assert.equal(anonymous.status, 201, anonymous.body);
   assert.deepEqual(created, ['pvp', 'pve', 'pve']);
+});
+
+test('a stats-excluded (test) account may run a second bot game; a counted account may not (#1459)', async () => {
+  const ctx: HttpApiContext = { ...createContext({}), databaseRequired: false };
+  ctx.rooms.set(
+    'bot-live',
+    liveBotRoom('bot-live', 'device-acct-1', {
+      seatTokens: { white: { deviceId: 'device-acct-1', revokedAt: null, userId: 'u-tester' } },
+    } as Partial<Room>),
+  );
+  const body = { mode: 'pve', variant: 'dark-chess' };
+  const account = (statsExcludedAt: Date | null) =>
+    ({ id: 'u-tester', statsExcludedAt }) as unknown as Parameters<typeof refusesSecondBotGame>[4];
+
+  const counted = captureResponse();
+  assert.equal(
+    await refusesSecondBotGame(
+      ctx,
+      withDevice(jsonPost(body), 'device-acct-2'),
+      counted,
+      body,
+      account(null),
+    ),
+    true,
+  );
+  assert.equal(counted.status, 409);
+
+  const tester = captureResponse();
+  assert.equal(
+    await refusesSecondBotGame(
+      ctx,
+      withDevice(jsonPost(body), 'device-acct-2'),
+      tester,
+      body,
+      account(new Date('2026-01-01T00:00:00Z')),
+    ),
+    false,
+  );
 });
 
 test('a finished, paused or correspondence bot game does not block a new one (#1459)', async () => {

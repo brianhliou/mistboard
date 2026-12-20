@@ -133,15 +133,33 @@ export type ScanReportInput = {
 /**
  * Files a nightly scan finding (#1459) into the review queue as a 'cheat'
  * report with no reporter, so the queue's engine check opens beside it. False
- * when the account already has an open report for this signal or is gone: the
- * scan never stacks a second open report on the first.
+ * when the account already has an open report for this signal, had one
+ * dismissed in the last SCAN_DISMISS_MUTE_DAYS, or is gone: the scan never
+ * stacks a second open report on the first, and a dismissal mutes that signal
+ * for the account for a week (decided 2026-12-20).
  */
+export const SCAN_DISMISS_MUTE_DAYS = 7;
+
 export async function createScanReport(input: ScanReportInput): Promise<boolean> {
   const { rowCount } = await getPool().query(
     `INSERT INTO player_reports (id, reporter_id, reported_id, reason, signal, details, game_ids, created_at)
-     SELECT $1, NULL, u.id, 'cheat', $3, $4, $5, $6 FROM users u WHERE u.id = $2
+     SELECT $1, NULL, u.id, 'cheat', $3, $4, $5, $6 FROM users u
+     WHERE u.id = $2
+       AND NOT EXISTS (
+         SELECT 1 FROM player_reports d
+         WHERE d.reported_id = u.id AND d.signal = $3 AND d.status = 'dismissed'
+           AND d.closed_at > $6::timestamptz - make_interval(days => $7)
+       )
      ON CONFLICT (reported_id, signal) WHERE status = 'open' AND signal IS NOT NULL DO NOTHING`,
-    [input.id, input.reportedId, input.signal, input.details, input.gameIds, input.now],
+    [
+      input.id,
+      input.reportedId,
+      input.signal,
+      input.details,
+      input.gameIds,
+      input.now,
+      SCAN_DISMISS_MUTE_DAYS,
+    ],
   );
   return (rowCount ?? 0) > 0;
 }

@@ -343,6 +343,9 @@ export async function refusesSecondBotGame(
   const pve = body.mode === 'pve' || (body.mode === undefined && body.botId !== undefined);
   if (!pve || isInternalBanqiCanaryRequest(body)) return false;
   const user = account === undefined ? await currentAccountUser(request) : account;
+  // Operating and test accounts (stats-excluded) may run several boards at
+  // once to test them (decided 2026-12-20).
+  if (persistence.isStatsExcluded(user)) return false;
   const game = findLiveBotGame(ctx, liveGameIdentityForRequest(request, user));
   if (!game) return false;
   writeJson(response, 409, {
