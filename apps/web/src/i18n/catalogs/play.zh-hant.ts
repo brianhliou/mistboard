@@ -700,6 +700,7 @@ export const ZH_HANT_PLAY = {
   'live.inProgress.resumeButton': '繼續',
   'live.inProgress.dismiss': '隱藏',
   'live.inProgress.notNow': '以後再說',
+  'live.inProgress.botLimit': '同一時間只能和機器人下一盤棋。請先下完這一盤，或認輸。',
   'correspondence.cancel': '取消',
   'correspondence.playsColor': '執{color}',
   'correspondence.eitherColor': '任意一方',

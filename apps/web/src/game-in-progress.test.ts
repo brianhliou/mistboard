@@ -2,16 +2,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   appendPlayMenuGamesInProgress,
+  buildBotGameInProgressDialog,
   buildGameInProgressDialog,
   buildGameInProgressPopup,
   type GameInProgress,
   gamesInProgressUrl,
   gamesToOffer,
   loadGamesInProgress,
+  readBotGameInProgress,
   renderGameInProgress,
   resetGamesInProgressCache,
   roomIdFromPath,
   sanitizeGamesInProgress,
+  showBotGameInProgressIfRefused,
   storedGuestSeats,
   takeGameInProgressAnnouncement,
 } from './game-in-progress.js';
@@ -292,5 +295,69 @@ describe('game in progress centered ask', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(second.isConnected).toBe(false);
     expect(closed).toBe(2);
+  });
+});
+
+// One bot game at a time (#1459): a refused create shows the game in progress.
+describe('bot game in progress refusal', () => {
+  const botGame = game({
+    roomId: 'bot-live',
+    url: '/room/bot-live',
+    opponents: [{ name: 'Misty', isEngine: true, botId: 'misty' }],
+  });
+  const refusal = (body: unknown, status = 409) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('reads the game from a 409 bot_game_in_progress and leaves the body readable', async () => {
+    const response = refusal({ error: 'bot_game_in_progress', roomId: 'bot-live', game: botGame });
+    expect(await readBotGameInProgress(response)).toEqual(botGame);
+    expect(((await response.json()) as { error: string }).error).toBe('bot_game_in_progress');
+  });
+
+  it('ignores every other answer and a malformed game', async () => {
+    expect(await readBotGameInProgress(refusal({ error: 'engine_busy' }))).toBeNull();
+    expect(
+      await readBotGameInProgress(refusal({ error: 'bot_game_in_progress', game: botGame }, 400)),
+    ).toBeNull();
+    expect(
+      await readBotGameInProgress(
+        refusal({ error: 'bot_game_in_progress', game: { ...botGame, url: 'https://evil.test' } }),
+      ),
+    ).toBeNull();
+    expect(await showBotGameInProgressIfRefused(refusal({ error: 'engine_busy' }))).toBe(false);
+    expect(document.querySelector('.gip-dialog-overlay')).toBeNull();
+  });
+
+  it('shows the one-game line and a Resume link, even on that game page', async () => {
+    window.history.replaceState(null, '', '/room/bot-live');
+    const shown = await showBotGameInProgressIfRefused(
+      refusal({ error: 'bot_game_in_progress', game: botGame }),
+    );
+    expect(shown).toBe(true);
+    const overlay = document.querySelector('.gip-dialog-overlay');
+    expect(overlay?.classList.contains('gip-dialog-overlay--refusal')).toBe(true);
+    expect(overlay?.querySelector('.gip-dialog-lead')?.textContent).toBe(
+      'You can play one bot game at a time. Finish this one first, or resign it.',
+    );
+    expect(
+      overlay?.querySelector<HTMLAnchorElement>('.landing-gip-game')?.getAttribute('href'),
+    ).toBe('/room/bot-live');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('closes on Not now', () => {
+    let closed = 0;
+    const overlay = buildBotGameInProgressDialog(botGame, { onClose: () => closed++ });
+    document.body.append(overlay);
+    overlay.querySelector<HTMLButtonElement>('.gip-dialog-not-now')?.click();
+    expect(overlay.isConnected).toBe(false);
+    expect(closed).toBe(1);
   });
 });

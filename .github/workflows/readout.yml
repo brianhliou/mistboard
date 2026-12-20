@@ -238,6 +238,42 @@ jobs:
             mistboard-readout.md
           retention-days: 90
 
+      # Nightly fair-play scan (#1459): files the last 24 hours' machine-play
+      # findings into the admin reports queue for a person to judge. It never
+      # locks an account or changes a rating. Runs even when the readout step
+      # failed. The repo is public, so this log carries counts only.
+      - name: Fair-play scan
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v9
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        with:
+          script: |
+            const audience = 'https://mistboard.com/api/admin/readouts';
+            const oidc = await core.getIDToken(audience);
+            const response = await fetch('https://mistboard.com/api/admin/readouts/fair-play-scan', {
+              method: 'POST',
+              headers: {
+                authorization: `Bearer ${oidc}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ dryRun: process.env.DRY_RUN === 'true' }),
+              signal: AbortSignal.timeout(180_000),
+            });
+            if (!response.ok) {
+              throw new Error(`fair-play scan endpoint failed with HTTP ${response.status}`);
+            }
+            const result = await response.json();
+            const found = result.found ?? {};
+            core.info(
+              `fair-play scan ${result.dryRun ? '(dry run) ' : ''}` +
+                `seats=${Number(result.seats) || 0} accounts=${Number(result.accounts) || 0} ` +
+                `overlapping_games=${Number(found.overlapping_games) || 0} ` +
+                `fast_moves=${Number(found.fast_moves) || 0} ` +
+                `fast_puzzles=${Number(found.fast_puzzles) || 0} ` +
+                `filed=${Number(result.filed) || 0} already_open=${Number(result.alreadyOpen) || 0}`,
+            );
+
   notify-failure:
     needs: [readout]
     if: always() && needs.readout.result == 'failure'

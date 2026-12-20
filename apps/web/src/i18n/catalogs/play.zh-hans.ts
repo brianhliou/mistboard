@@ -700,6 +700,7 @@ export const ZH_HANS_PLAY = {
   'live.inProgress.resumeButton': '继续',
   'live.inProgress.dismiss': '隐藏',
   'live.inProgress.notNow': '以后再说',
+  'live.inProgress.botLimit': '同一时间只能和机器人下一盘棋。请先下完这一盘，或认输。',
   'correspondence.cancel': '取消',
   'correspondence.playsColor': '执{color}',
   'correspondence.eitherColor': '任意一方',

@@ -202,3 +202,14 @@
 .gip-dialog .landing-gip-game:focus:not(:focus-visible) {
   outline: none;
 }
+
+.gip-dialog-lead {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.gip-dialog-overlay--refusal {
+  z-index: 70;
+}

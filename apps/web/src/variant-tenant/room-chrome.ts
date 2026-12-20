@@ -31,6 +31,7 @@ import {
   GAME_ACTION_ICON_FLAG,
 } from '../game-action-icons.js';
 import { variantDisplayLabel } from '../game-display.js';
+import { showBotGameInProgressIfRefused } from '../game-in-progress.js';
 import {
   gameLoadingLabel,
   gameLoadingPhase,
@@ -1146,6 +1147,12 @@ export function createTenantRoomChrome<C extends string>(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
+      // One bot game at a time (#1459): the ask links the game in progress.
+      if (!response.ok && (await showBotGameInProgressIfRefused(response))) {
+        playAgainStatus = 'idle';
+        renderRoomActions();
+        return;
+      }
       if (!response.ok) throw new Error(`play-again failed: ${response.status}`);
       const data = (await response.json()) as { url?: string };
       if (!data.url) throw new Error('play-again did not return a URL');

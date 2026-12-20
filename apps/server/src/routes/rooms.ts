@@ -17,8 +17,11 @@ import { isFFQBanqiRequest } from './../ffq-banqi-access.js';
 import { firstPartyBotEngineFor, firstPartyBotForId } from './../first-party-bots.js';
 import { gateGameSpecRequest } from './../game-spec-request-gate.js';
 import { InternalEngineClientError } from './../internal-engine-client.js';
+import { INTERNAL_BANQI_ENGINE_ID } from '../internal-engine-test.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from '../jungle-engine.js';
 import { JUNGLE_FLIP_PLAYABLE_ENGINES, jungleFlipEngineAvailable } from '../jungle-flip-engine.js';
+import { liveGameIdentityForRequest } from '../live-game-admission.js';
+import { findLiveBotGame } from '../my-live-games.js';
 import * as persistence from './../persistence.js';
 import { createWithPairing } from './../room-pairing.js';
 import { isJunglePlayableEngineClientId } from '../server-jungle-engine.js';
@@ -55,6 +58,7 @@ export async function tryHandle(
         writeJson(response, gate.httpStatus, { error: gate.error });
         return true;
       }
+      if (await refusesSecondBotGame(ctx, request, response, rawBody, account)) return true;
       if (registration) {
         // A PvP room made here is a friend link (#1229); a bot room drops it.
         await createWithPairing('friend-link', () =>
@@ -81,6 +85,10 @@ export async function tryHandle(
       );
       return true;
     }
+    // One live bot game at a time (#1459), for every variant: checked here,
+    // after correspondence (never counted) and before any tenant or the chess
+    // path, so no create route can skip it.
+    if (await refusesSecondBotGame(ctx, request, response, body)) return true;
     // Variant tenants claim their create requests via the registry; each
     // tenant's handler owns its flag/rated/engine gates and error strings.
     // A registry miss falls through to the chess path below. The requester's
@@ -311,6 +319,53 @@ export async function tryHandle(
   }
 
   return false;
+}
+
+/**
+ * Refuses a timed bot game while the requester already has one unfinished
+ * (#1459): 409 `bot_game_in_progress` with the game in progress, the same
+ * entry the Game in progress card shows, so the client can link to it.
+ *
+ * Exempt: requests that are not PvE (friend rooms, correspondence, which is
+ * claimed before this), the admin-only internal Banqi engine canary
+ * (`internalEngineTest`), and a request with no identity at all (no account,
+ * no browser id: the release smokes and engine probes). Engine matches and
+ * EvE never come through this route; they run in the worker. A PvP game in
+ * progress does not block a bot game.
+ */
+export async function refusesSecondBotGame(
+  ctx: HttpApiContext,
+  request: IncomingMessage,
+  response: ServerResponse,
+  body: Record<string, unknown>,
+  account?: Awaited<ReturnType<typeof currentAccountUser>>,
+): Promise<boolean> {
+  const pve = body.mode === 'pve' || (body.mode === undefined && body.botId !== undefined);
+  if (!pve || isInternalBanqiCanaryRequest(body)) return false;
+  const user = account === undefined ? await currentAccountUser(request) : account;
+  // Operating and test accounts (stats-excluded) may run several boards at
+  // once to test them (decided 2026-12-20).
+  if (persistence.isStatsExcluded(user)) return false;
+  const game = findLiveBotGame(ctx, liveGameIdentityForRequest(request, user));
+  if (!game) return false;
+  writeJson(response, 409, {
+    error: 'bot_game_in_progress',
+    roomId: game.roomId,
+    url: game.url,
+    game,
+  });
+  return true;
+}
+
+// Exactly the shape the Banqi route sends down its admin-only canary path
+// (banqi-rooms.ts handleBanqiCreate), so the exemption cannot be borrowed by a
+// request some other route would treat as an ordinary bot game.
+function isInternalBanqiCanaryRequest(body: Record<string, unknown>): boolean {
+  return (
+    body.gameSpecId === 'banqi' &&
+    body.engineId === INTERNAL_BANQI_ENGINE_ID &&
+    body.internalEngineTest === true
+  );
 }
 
 export async function resolveBotRoomRequest(

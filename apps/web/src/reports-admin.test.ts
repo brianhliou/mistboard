@@ -168,6 +168,23 @@ describe('reports admin page', () => {
     expect(second?.textContent).toContain('already marked for cheating 2026-12-01');
   });
 
+  it('names the nightly scan and its signal as the source of a scan report', async () => {
+    const scanReport = {
+      ...cheatReport,
+      id: 'report_scan',
+      reporterHandle: null,
+      signal: 'fast_moves',
+      details: 'Nightly scan: median think time 150 ms over 60 of its own moves in 2 games.',
+    };
+    const { root } = await mount({
+      'GET /api/admin/reports?status=open': () =>
+        json({ total: 1, players: [{ ...bob, reports: [scanReport] }] }),
+    });
+    const [group] = groups(root);
+    expect(group?.textContent).toContain('Cheating · from the nightly scan (fast moves)');
+    expect(group?.textContent).not.toContain('a deleted account');
+  });
+
   it('shows what a reporter wrote as plain text', async () => {
     const { root } = await mount({});
     const details = root.querySelector('.reports-admin-details');

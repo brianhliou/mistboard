@@ -41,7 +41,12 @@ import {
   trackCorrespondenceSeekPosted,
 } from './analytics.js';
 import { loginHrefWithReferrer } from './auth-redirect.js';
-import { type BotPlayRequest, bindBotPlayControl, createBotGame } from './bot-play.js';
+import {
+  type BotPlayRequest,
+  bindBotPlayControl,
+  createBotGame,
+  isBotGameInProgressError,
+} from './bot-play.js';
 import { targetedChallengeRequestBody } from './challenge-model.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import {
@@ -63,6 +68,7 @@ import { correspondenceEnabled, goEnabled } from './feature-flags.js';
 import { ffqBanqiRosterPending } from './ffq-banqi-access.js';
 import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
+import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
@@ -4626,6 +4632,21 @@ async function createRoomFromPlay(
         navigateFromSetup(data.url);
         return;
       }
+      // One bot game at a time (#1459): the ask links the game in progress, and
+      // the setup stays as it was for after.
+      if (mode === 'pve' && (await showBotGameInProgressIfRefused(response))) {
+        cancelSlowNotice();
+        track('room_create_failed', {
+          mode,
+          gameSpecId: setup.gameSpecId,
+          reason: 'bot_game_in_progress',
+        });
+        if (status?.isConnected) status.textContent = '';
+        setButtonLabel(button, originalText);
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        return;
+      }
       const failure = await readRoomCreationFailure(response);
       if (mode === 'pve' && failure.error === 'engine_busy' && status?.isConnected) {
         cancelSlowNotice();
@@ -5097,8 +5118,9 @@ export function joinLobbyFromPlay(
           noteInAppRoomEntry(url);
           window.location.href = url;
         },
-        () => {
+        (err: unknown) => {
           playButton.disabled = false;
+          if (isBotGameInProgressError(err)) return;
           status.textContent = t('lobby.botStartFailed', {}, locale);
         },
       );
