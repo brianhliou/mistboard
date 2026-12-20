@@ -21,7 +21,7 @@ import { INTERNAL_BANQI_ENGINE_ID } from '../internal-engine-test.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from '../jungle-engine.js';
 import { JUNGLE_FLIP_PLAYABLE_ENGINES, jungleFlipEngineAvailable } from '../jungle-flip-engine.js';
 import { liveGameIdentityForRequest } from '../live-game-admission.js';
-import { findLiveBotGame } from '../my-live-games.js';
+import { findLiveBotGame, unjoinedBotRoom } from '../my-live-games.js';
 import * as persistence from './../persistence.js';
 import { createWithPairing } from './../room-pairing.js';
 import { isJunglePlayableEngineClientId } from '../server-jungle-engine.js';
@@ -346,15 +346,68 @@ export async function refusesSecondBotGame(
   // Operating and test accounts (stats-excluded) may run several boards at
   // once to test them (decided 2026-12-20).
   if (persistence.isStatsExcluded(user)) return false;
-  const game = findLiveBotGame(ctx, liveGameIdentityForRequest(request, user));
-  if (!game) return false;
-  writeJson(response, 409, {
-    error: 'bot_game_in_progress',
-    roomId: game.roomId,
-    url: game.url,
-    game,
-  });
-  return true;
+  const identity = liveGameIdentityForRequest(request, user);
+  const keys = [
+    identity.userId ? `u:${identity.userId}` : null,
+    identity.deviceId ? `d:${identity.deviceId}` : null,
+  ].filter((key): key is string => key !== null);
+  const now = Date.now();
+  const game = findLiveBotGame(ctx, identity, now) ?? pendingBotRoomFor(ctx, keys, now);
+  if (game) {
+    writeJson(response, 409, {
+      error: 'bot_game_in_progress',
+      roomId: game.roomId,
+      url: game.url,
+      game,
+    });
+    return true;
+  }
+  rememberCreatedBotRoom(response, keys);
+  return false;
+}
+
+// The bot room each identity created last, for PENDING_BOT_ROOM_MS or until a
+// player joins it (#1459). Rooms live in this process's memory, so this does
+// too.
+const PENDING_BOT_ROOM_MS = 2 * 60_000;
+const pendingBotRooms = new Map<string, { roomId: string; at: number }>();
+
+function pendingBotRoomFor(ctx: HttpApiContext, keys: readonly string[], now: number) {
+  for (const key of keys) {
+    const pending = pendingBotRooms.get(key);
+    if (!pending) continue;
+    const game =
+      now - pending.at <= PENDING_BOT_ROOM_MS ? unjoinedBotRoom(ctx, pending.roomId) : null;
+    if (game) return game;
+    pendingBotRooms.delete(key);
+  }
+  return null;
+}
+
+/** Records the room id a 201 create answer names, under each identity key. */
+function rememberCreatedBotRoom(response: ServerResponse, keys: readonly string[]): void {
+  if (keys.length === 0) return;
+  const end = response.end.bind(response) as (...args: unknown[]) => ServerResponse;
+  response.end = ((...args: unknown[]) => {
+    const [chunk] = args;
+    if (response.statusCode === 201 && (typeof chunk === 'string' || Buffer.isBuffer(chunk))) {
+      try {
+        const roomId = (JSON.parse(String(chunk)) as { roomId?: unknown }).roomId;
+        if (typeof roomId === 'string') {
+          const at = Date.now();
+          if (pendingBotRooms.size > 10_000) {
+            for (const [key, entry] of pendingBotRooms) {
+              if (at - entry.at > PENDING_BOT_ROOM_MS) pendingBotRooms.delete(key);
+            }
+          }
+          for (const key of keys) pendingBotRooms.set(key, { roomId, at });
+        }
+      } catch {
+        // Not a JSON create answer: nothing to remember.
+      }
+    }
+    return end(...args);
+  }) as ServerResponse['end'];
 }
 
 // Exactly the shape the Banqi route sends down its admin-only canary path

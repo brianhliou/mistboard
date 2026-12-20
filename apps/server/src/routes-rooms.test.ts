@@ -339,8 +339,11 @@ function captureResponse(): ServerResponse & ResponseCapture {
     body: '',
     headers: {} as Record<string, string | string[]>,
     status: null as number | null,
+    // Like a real ServerResponse, writeHead sets statusCode.
+    statusCode: 200,
     writeHead(status: number, headers?: Record<string, string | string[]>) {
       capture.status = status;
+      capture.statusCode = status;
       capture.headers = headers ?? {};
       return capture;
     },
@@ -573,6 +576,41 @@ test('a second live bot game from the same guest browser is refused with the gam
   await tryHandle(ctx, jsonPost({ mode: 'pve', variant: 'dark-chess' }), anonymous, '/api/rooms');
   assert.equal(anonymous.status, 201, anonymous.body);
   assert.deepEqual(created, ['pvp', 'pve', 'pve']);
+});
+
+test('creating bot rooms first and joining them later is refused at the second create (#1459)', async () => {
+  let ctx: HttpApiContext;
+  let made = 0;
+  const base = createContext({
+    createRoom: async () => {
+      made += 1;
+      // Open and unjoined: no seat token yet, as right after the create answer.
+      const room = liveBotRoom(`made-${made}`, 'unused', { seatTokens: {} } as Partial<Room>);
+      ctx.rooms.set(room.id, room);
+      return room;
+    },
+  });
+  ctx = { ...base, databaseRequired: false };
+  const post = (device: string) =>
+    withDevice(jsonPost({ mode: 'pve', variant: 'dark-chess' }), device);
+
+  const first = captureResponse();
+  await tryHandle(ctx, post('device-burst-1'), first, '/api/rooms');
+  assert.equal(first.status, 201, first.body);
+  const second = captureResponse();
+  await tryHandle(ctx, post('device-burst-1'), second, '/api/rooms');
+  assert.equal(second.status, 409, second.body);
+  assert.equal(JSON.parse(second.body).roomId, 'made-1');
+  // Another browser is not affected.
+  const other = captureResponse();
+  await tryHandle(ctx, post('device-burst-2'), other, '/api/rooms');
+  assert.equal(other.status, 201, other.body);
+  // Once the first room ends, the next create goes through.
+  ctx.rooms.delete('made-1');
+  const after = captureResponse();
+  await tryHandle(ctx, post('device-burst-1'), after, '/api/rooms');
+  assert.equal(after.status, 201, after.body);
+  assert.equal(made, 3);
 });
 
 test('a stats-excluded (test) account may run a second bot game; a counted account may not (#1459)', async () => {
