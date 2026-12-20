@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { XiangqiMove } from '@mistboard/game';
 import { getPool, isInitialized } from './persistence-db.js';
+import { answeredAtHumanPace } from './persistence-puzzle-quality.js';
 
 // Fixed rungs, independent of the solver's rating. Pick the nearest available
 // rating at each rung, never going backwards or repeating a puzzle. Sparse
@@ -69,7 +70,20 @@ export type StreakState = {
   finished: boolean;
   moves: XiangqiMove[];
   results: StreakResult[];
+  // Server time the run was served, and the highest score reached while its
+  // answers averaged a human pace (#1457). A best reads pacedScore; runs
+  // started before these fields count their score.
+  servedAt?: number;
+  pacedScore?: number;
 };
+
+// Called by the route after each answer (a solve, a miss or the skip).
+export function noteStreakPace(state: StreakState, now: number): void {
+  if (state.servedAt === undefined) return;
+  if (answeredAtHumanPace(state.servedAt, state.results.length, now)) {
+    state.pacedScore = state.score;
+  }
+}
 export type StreakRun = { id: string; userId: string | null; version: number; state: StreakState };
 
 // The persistence-off development server still supports anonymous runs. Prod
@@ -77,12 +91,25 @@ export type StreakRun = { id: string; userId: string | null; version: number; st
 // overlapping clicks/retries count at most once, also across server processes.
 const memoryRuns = new Map<string, StreakRun>();
 
-export async function startPuzzleStreak(ids: string[], userId: string | null): Promise<StreakRun> {
+export async function startPuzzleStreak(
+  ids: string[],
+  userId: string | null,
+  now = Date.now(),
+): Promise<StreakRun> {
   const run: StreakRun = {
     id: randomUUID(),
     userId,
     version: 0,
-    state: { ids, score: 0, skipUsed: false, finished: ids.length === 0, moves: [], results: [] },
+    state: {
+      ids,
+      score: 0,
+      skipUsed: false,
+      finished: ids.length === 0,
+      moves: [],
+      results: [],
+      servedAt: now,
+      pacedScore: 0,
+    },
   };
   if (isInitialized()) {
     await getPool().query(
@@ -139,16 +166,22 @@ export async function recentStreakPuzzleIds(userId: string | null, runs = 5): Pr
   return new Set(result.rows.map((row) => row.id));
 }
 
+// A run's best-eligible score in SQL: the paced score, or the score of a run
+// from before #1457. The profile reads bests through the same expression.
+export const STREAK_BEST_SCORE_SQL = `COALESCE((state->>'pacedScore')::integer, (state->>'score')::integer)`;
+
 export async function bestPuzzleStreak(userId: string | null): Promise<number | null> {
   if (!userId) return null;
   if (!isInitialized()) {
     return Math.max(
       0,
-      ...[...memoryRuns.values()].filter((r) => r.userId === userId).map((r) => r.state.score),
+      ...[...memoryRuns.values()]
+        .filter((r) => r.userId === userId)
+        .map((r) => r.state.pacedScore ?? r.state.score),
     );
   }
   const result = await getPool().query<{ best: number }>(
-    `SELECT COALESCE(MAX((state->>'score')::integer), 0) AS best
+    `SELECT COALESCE(MAX(${STREAK_BEST_SCORE_SQL}), 0) AS best
      FROM puzzle_streak_runs WHERE user_id = $1`,
     [userId],
   );

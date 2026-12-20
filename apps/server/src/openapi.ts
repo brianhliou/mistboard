@@ -238,6 +238,20 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             description: 'The variant’s full game state at the puzzle start.',
           },
           sourceGame: { type: 'object', description: 'Attribution for mined puzzles.' },
+        },
+      },
+    ],
+    description:
+      'Storm, Streak and the daily slot leave out the solution; it is revealed by a solving action.',
+  };
+  // Every route whose response carries a `solution` is rate limited; a test
+  // walks this document to hold that (routes-puzzles-solution-limits.test.ts).
+  const puzzleDetailWithSolution: Schema = {
+    allOf: [
+      ref('PuzzleDetail'),
+      {
+        type: 'object',
+        properties: {
           solution: {
             type: 'array',
             items: { type: 'object' },
@@ -247,8 +261,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         },
       },
     ],
-    description:
-      'Storm, Streak and the daily slot leave out the solution; it is revealed by a solving action.',
+    description: 'A puzzle with its solution, as `/api/puzzles/{id}` serves it.',
   };
 
   const studySummary: Schema = {
@@ -1337,7 +1350,8 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         summary: 'One puzzle',
         parameters: [pathParam('id', 'A puzzle id, or its short code.')],
         responses: {
-          '200': OK({ type: 'object', properties: { puzzle: ref('PuzzleDetail') } }),
+          '200': OK({ type: 'object', properties: { puzzle: ref('PuzzleDetailWithSolution') } }),
+          '429': ERROR_RESPONSE('`rate_limited`'),
           '404': NOT_FOUND,
         },
       },
@@ -1872,6 +1886,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         LeaderboardEntry: leaderboardEntry,
         PuzzleSummary: puzzleSummary,
         PuzzleDetail: puzzleDetail,
+        PuzzleDetailWithSolution: puzzleDetailWithSolution,
         StudySummary: studySummary,
         Chapter: chapter,
         ExplorerMove: explorerMove,

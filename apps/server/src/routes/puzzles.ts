@@ -22,7 +22,7 @@ import {
   type XiangqiTrainingTagId,
 } from '@mistboard/game';
 import { currentAccountUser } from '../account-session.js';
-import { createAuthRateLimiter } from '../auth-rate-limit.js';
+import { type AuthRateLimiter, createAuthRateLimiter } from '../auth-rate-limit.js';
 import { isPlayDisabled, isInitialized as persistenceInitialized } from '../persistence.js';
 import { getHistoricalXiangqiPuzzleSourceGame } from '../persistence-historical-xiangqi.js';
 import {
@@ -42,6 +42,7 @@ import {
   listFailedPuzzleAttempts,
   listPuzzleAttemptHistory,
   listPuzzleRatingSummaries,
+  type PuzzleRatingWithheld,
   parsePuzzleHistoryCursor,
   recordPuzzleAttempt,
 } from '../persistence-puzzle-ratings.js';
@@ -84,6 +85,7 @@ import {
 import {
   bestPuzzleStreak,
   loadPuzzleStreak,
+  noteStreakPace,
   orderedPuzzleRamp,
   recentStreakPuzzleIds,
   type StreakRun,
@@ -107,6 +109,38 @@ const puzzleQualityRateLimiter = createAuthRateLimiter(300, 60_000);
 const streakStartRateLimiter = createAuthRateLimiter(30, 60_000);
 const streakMoveRateLimiter = createAuthRateLimiter(300, 60_000);
 const puzzleReportRateLimiter = createAuthRateLimiter(10, 60_000);
+// The routes that carry a solution or move a rating (#1457): the detail (which
+// holds the line since #1401), the attempt (the page posts one per solver
+// move) and the reveal. Per account at one request a second, several times a
+// fast solver's pace; per IP higher, so a school or a shared network is not
+// one player. Keyed per instance, like every limiter here: the hourly cap on
+// rated attempts (persistence-puzzle-ratings.ts) is the durable bound.
+const PUZZLE_SOLVING_PER_ACCOUNT_PER_MINUTE = 60;
+const PUZZLE_SOLVING_PER_IP_PER_MINUTE = 300;
+const puzzleDetailIpRateLimiter = createAuthRateLimiter(PUZZLE_SOLVING_PER_IP_PER_MINUTE, 60_000);
+const puzzleDetailAccountRateLimiter = createAuthRateLimiter(
+  PUZZLE_SOLVING_PER_ACCOUNT_PER_MINUTE,
+  60_000,
+);
+const puzzleAttemptIpRateLimiter = createAuthRateLimiter(PUZZLE_SOLVING_PER_IP_PER_MINUTE, 60_000);
+const puzzleAttemptAccountRateLimiter = createAuthRateLimiter(
+  PUZZLE_SOLVING_PER_ACCOUNT_PER_MINUTE,
+  60_000,
+);
+
+// One request against a per-IP and, when signed in, a per-account budget.
+// Both are charged so a signed-in script cannot rotate addresses past the
+// account budget, nor sign out to escape it on one address.
+async function solvingRateLimited(
+  request: IncomingMessage,
+  ipLimiter: AuthRateLimiter,
+  accountLimiter: AuthRateLimiter,
+): Promise<boolean> {
+  const ipAllowed = ipLimiter.check(clientIpForRateLimit(request));
+  const user = persistenceInitialized() ? await currentAccountUser(request) : null;
+  const accountAllowed = user ? accountLimiter.check(user.id) : true;
+  return !ipAllowed || !accountAllowed;
+}
 
 // The public puzzle surface spans the Jungle registry and the standard-xiangqi
 // registry. Fortress Xiangqi's registry was deleted with the variant
@@ -466,6 +500,7 @@ export async function tryHandle(
       }
     }
     state.finished ||= state.results.length >= state.ids.length;
+    noteStreakPace(state, Date.now());
     if (!(await savePuzzleStreak(run))) {
       writeJson(response, 409, { error: 'streak_action_unavailable' });
       return true;
@@ -827,6 +862,12 @@ export async function tryHandle(
   if (attemptMatch) {
     if (!requireMethod(request, response, 'POST')) return true;
     if (await refusedForPlayLock(request, response)) return true;
+    if (
+      await solvingRateLimited(request, puzzleAttemptIpRateLimiter, puzzleAttemptAccountRateLimiter)
+    ) {
+      writeJson(response, 429, { error: 'rate_limited' });
+      return true;
+    }
     const puzzle = await puzzleById(decodeURIComponent(attemptMatch[1]!));
     if (!puzzle) {
       writeJson(response, 404, { error: 'not_found' });
@@ -895,6 +936,12 @@ export async function tryHandle(
   if (revealMatch) {
     if (!requireMethod(request, response, 'POST')) return true;
     if (await refusedForPlayLock(request, response)) return true;
+    if (
+      await solvingRateLimited(request, puzzleAttemptIpRateLimiter, puzzleAttemptAccountRateLimiter)
+    ) {
+      writeJson(response, 429, { error: 'rate_limited' });
+      return true;
+    }
     const puzzle = await puzzleById(decodeURIComponent(revealMatch[1]!));
     if (!puzzle) {
       writeJson(response, 404, { error: 'not_found' });
@@ -907,7 +954,9 @@ export async function tryHandle(
       return true;
     }
     const rated = body.rated !== false;
-    const rating = await recordOutcomeRating(request, puzzle, false, rated);
+    // The session id lets the pace rules see when the puzzle was opened; a
+    // reveal is a failure, so it cannot mark anything repaired.
+    const rating = await recordOutcomeRating(request, puzzle, false, rated, qualitySessionId);
     if (body.mode === 'hint') {
       const move = puzzleNextMove(puzzle, parsePlayedPlyCount(body.playedPlyCount));
       if (
@@ -940,6 +989,12 @@ export async function tryHandle(
   const detailMatch = pathname.match(/^\/api\/puzzles\/([^/]+)$/);
   if (!detailMatch) return false;
   if (!requireMethod(request, response, 'GET')) return true;
+  if (
+    await solvingRateLimited(request, puzzleDetailIpRateLimiter, puzzleDetailAccountRateLimiter)
+  ) {
+    writeJson(response, 429, { error: 'rate_limited' });
+    return true;
+  }
 
   const puzzle = await puzzleById(decodeURIComponent(detailMatch[1]!));
   if (!puzzle) {
@@ -1089,6 +1144,9 @@ type PuzzleAttemptRating = {
   ratingChanged: boolean;
   firstAttempt: boolean;
   repairedAt: string | null;
+  // A rated attempt the pace rules recorded unrated (#1457): answered under
+  // two seconds after opening, or past the account's hourly cap.
+  ratingWithheld?: PuzzleRatingWithheld;
 };
 
 // true = solved, false = a genuine wrong answer, null = not a terminal outcome
@@ -1171,6 +1229,7 @@ async function recordOutcomeRating(
       puzzle.solution.length,
       (await getPuzzleStore()).difficultyById.get(puzzle.id),
     ),
+    enforcePace: true,
   });
   if (!result) return null;
   return {
@@ -1180,6 +1239,7 @@ async function recordOutcomeRating(
     ratingChanged: result.ratingChanged,
     firstAttempt: result.firstAttempt,
     repairedAt: result.repairedAt,
+    ...(result.ratingWithheld ? { ratingWithheld: result.ratingWithheld } : {}),
   };
 }
 

@@ -10,6 +10,7 @@ import type pg from 'pg';
 import { emitAchievementTrigger } from './achievement-triggers.js';
 import { type Glicko2, isProvisional } from './glicko.js';
 import { getPool, isInitialized, withTransaction } from './persistence-db.js';
+import { MIN_HUMAN_SESSION_SECONDS } from './persistence-puzzle-quality.js';
 import {
   newPlayerPuzzleRating,
   type PuzzleDashboardResults,
@@ -93,11 +94,25 @@ export type RecordPuzzleAttemptInput = {
   // the failure and completed without a wrong move, hint or solution reveal.
   // Without that evidence a repeat solve cannot mark a failure repaired.
   qualitySessionId?: string | null;
+  // The attempt route's pace rules (#1457): a rated solve answered under
+  // MIN_HUMAN_SESSION_SECONDS after the server saw the puzzle opened, or any
+  // rated attempt past RATED_ATTEMPTS_PER_HOUR in the account's last rolling
+  // hour, is recorded unrated. Off for direct callers (tests, backfills) that book on purpose.
+  enforcePace?: boolean;
 };
+
+/** Rated puzzle attempts one account may book in a rolling hour (#1457). */
+export const RATED_ATTEMPTS_PER_HOUR = 100;
+
+/** Why a rated attempt was recorded unrated: too fast, or over the hourly cap. */
+export type PuzzleRatingWithheld = 'too-fast' | 'hourly-cap';
 
 export type RecordPuzzleAttemptResult = {
   firstAttempt: boolean;
   ratingChanged: boolean;
+  // Set when the player asked for a rated attempt and the pace rules recorded
+  // it unrated; absent otherwise.
+  ratingWithheld?: PuzzleRatingWithheld;
   userRating: number;
   userRatingDelta: number;
   provisional: boolean;
@@ -352,9 +367,14 @@ export async function recordPuzzleAttempt(
   input: RecordPuzzleAttemptInput,
 ): Promise<RecordPuzzleAttemptResult | null> {
   if (!isInitialized()) return null;
-  const { userId, puzzleId, variant, solved, rated, seedRating, qualitySessionId } = input;
+  const { userId, puzzleId, variant, solved, seedRating, qualitySessionId } = input;
 
   const result = await withTransaction(async (client) => {
+    const withheld =
+      input.rated && input.enforcePace
+        ? await paceWithholdsRating(client, userId, puzzleId, solved, qualitySessionId ?? null)
+        : null;
+    const rated = input.rated && withheld === null;
     const user = await lockUserRating(client, userId, variant);
     const puzzle = await lockPuzzleRating(client, puzzleId, variant, seedRating);
 
@@ -411,6 +431,7 @@ export async function recordPuzzleAttempt(
     return {
       firstAttempt: true,
       ratingChanged: rated,
+      ...(withheld ? { ratingWithheld: withheld } : {}),
       userRating: after,
       userRatingDelta: rated ? after - before : 0,
       provisional: isProvisional(change.user.rd),
@@ -422,6 +443,48 @@ export async function recordPuzzleAttempt(
     emitAchievementTrigger({ trigger: 'puzzle_attempt', userIds: [userId] });
   }
   return result;
+}
+
+// The pace rules (#1457), read inside the attempt's transaction. The floor
+// withholds only a solve: a fast miss or reveal still books its loss, so
+// answering wrong at once cannot become a free skip past a hard puzzle. A per-account
+// advisory lock serializes one account's attempts across variants (the rating
+// row locks are per variant), so parallel requests cannot all read 99 and
+// book the hundredth together. Both rules read server-side facts only: the
+// time the server recorded the puzzle's quality session opening (the page's
+// `view` event, or the first move when no view was sent), and the account's
+// own rated rows in puzzle_attempts, which survive restarts and are shared by
+// every instance. An attempt with no session the server saw open has no start
+// time, so it counts as too fast. The floor reuses the quality report's
+// MIN_HUMAN_SESSION_SECONDS so the two agree on what a human session is.
+async function paceWithholdsRating(
+  client: pg.PoolClient,
+  userId: string,
+  puzzleId: string,
+  solved: boolean,
+  qualitySessionId: string | null,
+): Promise<PuzzleRatingWithheld | null> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+    `puzzle-rated-attempts:${userId}`,
+  ]);
+  const opened =
+    solved && qualitySessionId
+      ? await client.query<{ seconds: number }>(
+          `SELECT EXTRACT(epoch FROM (now() - viewed_at))::float8 AS seconds
+         FROM puzzle_quality_sessions
+         WHERE puzzle_id = $1 AND session_id = $2::uuid
+           AND (user_id IS NULL OR user_id = $3)`,
+          [puzzleId, qualitySessionId, userId],
+        )
+      : null;
+  const seconds = opened?.rows[0]?.seconds;
+  if (solved && (seconds === undefined || seconds < MIN_HUMAN_SESSION_SECONDS)) return 'too-fast';
+  const { rows } = await client.query<{ rated: number }>(
+    `SELECT count(*)::int AS rated FROM puzzle_attempts
+     WHERE user_id = $1 AND rated AND created_at > now() - interval '1 hour'`,
+    [userId],
+  );
+  return (rows[0]?.rated ?? 0) >= RATED_ATTEMPTS_PER_HOUR ? 'hourly-cap' : null;
 }
 
 // Seed the row if absent (so FOR UPDATE has something to lock and concurrent
