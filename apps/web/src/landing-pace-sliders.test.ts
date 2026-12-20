@@ -95,9 +95,14 @@ describe('custom time in the Play a game window', () => {
       })),
     );
     vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
-    fetchSpy = vi.fn(async (input: RequestInfo | URL) =>
-      String(input) === '/api/rooms' ? json({ url: '/room/custom' }, 201) : json({}, 404),
-    );
+    fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/rooms') return json({ url: '/room/custom' }, 201);
+      // A Fog bot game resolves its bot from the roster before it posts.
+      if (String(input) === '/api/engines/playable') {
+        return json({ engines: [{ id: 'python-v2-v1.6', name: 'Misty 1.6', kind: 'container' }] });
+      }
+      return json({}, 404);
+    });
     vi.stubGlobal('fetch', fetchSpy);
     setRoomNavigator(() => {});
     setResolvedSignedIn(true);
@@ -149,7 +154,10 @@ describe('custom time in the Play a game window', () => {
   };
   const start = async () => {
     one<HTMLButtonElement>('button.landing-setup-start').click();
-    await flush();
+    // A Fog bot game waits for the bot roster before it posts (fog-pending-engine).
+    await vi.waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([url]) => String(url) === '/api/rooms')).toBe(true),
+    );
     const [, init] = fetchSpy.mock.calls.find(([url]) => String(url) === '/api/rooms')!;
     return JSON.parse(String((init as RequestInit).body));
   };

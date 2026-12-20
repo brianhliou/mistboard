@@ -13,7 +13,7 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   chinese-checkers classical close closure club coaches complete config confirm correspondence
   crazyhouse-xiangqi crosstable current daily dark-xiangqi dashboard data decisions decline
   deploys display-preferences duck-xiangqi email engine-monthly engines eve-games events
-  explorer export export.json export.pgn failed fair-play favorite favorites feedback
+  explorer export export.json export.pgn failed fair-play fair-play-scan favorite favorites feedback
   ffq-banqi finished flagged fog fog-xiangqi follow followers following fortress-xiangqi forum
   friends
   from-game game game-data game-moves games generate go gomoku heartbeat hide historical-xiangqi
