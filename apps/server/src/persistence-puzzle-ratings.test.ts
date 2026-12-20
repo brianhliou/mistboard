@@ -8,10 +8,11 @@ import {
   listAttemptedPuzzleIds,
   listFailedPuzzleAttempts,
   listPuzzleAttemptHistory,
+  RATED_ATTEMPTS_PER_HOUR,
   recordPuzzleAttempt,
 } from './persistence-puzzle-ratings.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
-import { seedPuzzleRating } from './puzzle-rating.js';
+import { newPlayerPuzzleRating, seedPuzzleRating } from './puzzle-rating.js';
 import { getPuzzleStore } from './puzzle-store.js';
 
 definePersistenceTests('puzzle-ratings', () => {
@@ -407,5 +408,150 @@ definePersistenceTests('puzzle-ratings', () => {
     );
     assert.deepEqual(await listFailedPuzzleAttempts('queue-user', { repaired: true }), []);
     assert.deepEqual(await listFailedPuzzleAttempts('queue-user', { variant: 'banqi' }), []);
+  });
+
+  // #1457: the pace rules the attempt route turns on. A visit's start is the
+  // server's viewed_at, so the tests open a visit and move that time back.
+  type Seeded = { id: string; variant: string };
+  const openVisit = async (userId: string, puzzle: Seeded, secondsAgo: number): Promise<string> => {
+    const sessionId = randomUUID();
+    const puzzleId = puzzle.id;
+    await recordPuzzleQualityEvent({
+      puzzleId,
+      sessionId,
+      variant: puzzle.variant,
+      event: 'view',
+      player: { userId, deviceId: null },
+    });
+    await getPool().query(
+      `UPDATE puzzle_quality_sessions
+       SET viewed_at = now() - make_interval(secs => $3)
+       WHERE puzzle_id = $1 AND session_id = $2::uuid`,
+      [puzzleId, sessionId, secondsAgo],
+    );
+    return sessionId;
+  };
+  // The cap counts across variants, so the larger tests draw from every
+  // seed puzzle (the seed has fewer than a hundred in any one variant).
+  const seedPuzzles = async (count: number): Promise<Seeded[]> => {
+    const puzzles = (await getPuzzleStore()).puzzles;
+    assert.ok(puzzles.length >= count, `need ${count} seed puzzles, have ${puzzles.length}`);
+    return puzzles.slice(0, count).map(({ id, variant }) => ({ id, variant }));
+  };
+  const paced = (userId: string, puzzle: Seeded, solved: boolean, sessionId?: string) =>
+    recordPuzzleAttempt({
+      userId,
+      puzzleId: puzzle.id,
+      variant: puzzle.variant,
+      solved,
+      rated: true,
+      seedRating: seedPuzzleRating(3),
+      enforcePace: true,
+      ...(sessionId ? { qualitySessionId: sessionId } : {}),
+    });
+
+  test('a solve under two seconds from opening is recorded but moves no rating (#1457)', async () => {
+    const [fast, slow, unseen] = await seedPuzzles(3);
+    await mkUser('pace-floor', 'pace-floor');
+    const seed = seedPuzzleRating(3);
+
+    const quick = await paced('pace-floor', fast!, true, await openVisit('pace-floor', fast!, 0.5));
+    assert.equal(quick?.firstAttempt, true);
+    assert.equal(quick?.ratingChanged, false);
+    assert.equal(quick?.ratingWithheld, 'too-fast');
+    assert.equal(quick?.userRatingDelta, 0);
+    const quickRow = await getPool().query(
+      `SELECT solved, rated FROM puzzle_attempts WHERE user_id = $1 AND puzzle_id = $2`,
+      ['pace-floor', fast!.id],
+    );
+    assert.deepEqual(quickRow.rows, [{ solved: true, rated: false }]);
+    assert.equal((await getPuzzleRating(fast!.id))?.rating, seed.rating);
+    const untouched = await getUserPuzzleRating('pace-floor', fast!.variant);
+    assert.equal(untouched?.solved, 1);
+    assert.equal(untouched?.glicko.rating, newPlayerPuzzleRating().rating);
+
+    // No visit the server saw open is no start time: unrated too.
+    const blind = await paced('pace-floor', unseen!, true);
+    assert.equal(blind?.ratingWithheld, 'too-fast');
+    assert.equal(blind?.ratingChanged, false);
+
+    const steady = await paced('pace-floor', slow!, true, await openVisit('pace-floor', slow!, 3));
+    assert.equal(steady?.ratingChanged, true);
+    assert.equal(steady?.ratingWithheld, undefined);
+    assert.ok((steady?.userRatingDelta ?? 0) > 0);
+    assert.ok(((await getPuzzleRating(slow!.id))?.rating ?? Infinity) < seed.rating);
+  });
+
+  test('a fast miss still books its loss under the floor (#1457)', async () => {
+    const [puzzle] = await seedPuzzles(1);
+    await mkUser('pace-miss', 'pace-miss');
+    const miss = await paced(
+      'pace-miss',
+      puzzle!,
+      false,
+      await openVisit('pace-miss', puzzle!, 0.2),
+    );
+    assert.equal(miss?.ratingChanged, true);
+    assert.ok((miss?.userRatingDelta ?? 0) < 0);
+  });
+
+  test('past the hourly cap rated attempts are recorded unrated (#1457)', async () => {
+    const puzzles = await seedPuzzles(RATED_ATTEMPTS_PER_HOUR + 2);
+    await mkUser('pace-cap', 'pace-cap');
+    const seed = seedPuzzleRating(3);
+    const changed: boolean[] = [];
+    for (const puzzle of puzzles.slice(0, RATED_ATTEMPTS_PER_HOUR + 1)) {
+      const result = await paced('pace-cap', puzzle, true, await openVisit('pace-cap', puzzle, 5));
+      changed.push(result?.ratingChanged ?? false);
+      if (!result?.ratingChanged) assert.equal(result?.ratingWithheld, 'hourly-cap');
+    }
+    assert.equal(changed.filter(Boolean).length, RATED_ATTEMPTS_PER_HOUR);
+    assert.equal(changed.at(-1), false);
+    const capped = puzzles[RATED_ATTEMPTS_PER_HOUR]!;
+    assert.equal((await getPuzzleRating(capped.id))?.rating, seed.rating);
+    assert.ok(((await getPuzzleRating(puzzles[0]!.id))?.rating ?? Infinity) < seed.rating);
+    const booked = await getPool().query(
+      `SELECT count(*)::int AS attempts, count(*) FILTER (WHERE rated)::int AS rated
+       FROM puzzle_attempts WHERE user_id = $1`,
+      ['pace-cap'],
+    );
+    assert.deepEqual(booked.rows[0], {
+      attempts: RATED_ATTEMPTS_PER_HOUR + 1,
+      rated: RATED_ATTEMPTS_PER_HOUR,
+    });
+
+    // The window rolls: rated attempts older than an hour free the cap.
+    await getPool().query(
+      `UPDATE puzzle_attempts SET created_at = created_at - interval '61 minutes'
+       WHERE user_id = $1`,
+      ['pace-cap'],
+    );
+    const last = puzzles[RATED_ATTEMPTS_PER_HOUR + 1]!;
+    const after = await paced('pace-cap', last, true, await openVisit('pace-cap', last, 5));
+    assert.equal(after?.ratingChanged, true);
+  });
+
+  test('concurrent attempts cannot book past the hourly cap together (#1457)', async () => {
+    const puzzles = await seedPuzzles(RATED_ATTEMPTS_PER_HOUR + 10);
+    await mkUser('pace-race', 'pace-race');
+    const sessions = await Promise.all(puzzles.map((p) => openVisit('pace-race', p, 5)));
+    const results = await Promise.all(
+      puzzles.map((p, i) => paced('pace-race', p, true, sessions[i])),
+    );
+    assert.equal(results.filter((r) => r?.ratingChanged).length, RATED_ATTEMPTS_PER_HOUR);
+  });
+
+  test('direct callers without the pace rules still rate fast attempts', async () => {
+    const [puzzle] = await seedPuzzles(1);
+    await mkUser('pace-off', 'pace-off');
+    const result = await recordPuzzleAttempt({
+      userId: 'pace-off',
+      puzzleId: puzzle!.id,
+      variant: 'xiangqi',
+      solved: true,
+      rated: true,
+      seedRating: seedPuzzleRating(3),
+    });
+    assert.equal(result?.ratingChanged, true);
   });
 });

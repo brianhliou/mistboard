@@ -204,6 +204,15 @@ async function ensureSession(
  */
 export const MIN_HUMAN_SESSION_SECONDS = 2;
 
+/**
+ * Whether a timed run's answers average at least MIN_HUMAN_SESSION_SECONDS
+ * since the server served its first puzzle (#1457). Storm and Streak keep the
+ * score reached at this pace as the one a best may record.
+ */
+export function answeredAtHumanPace(servedAtMs: number, answers: number, nowMs: number): boolean {
+  return nowMs - servedAtMs >= answers * MIN_HUMAN_SESSION_SECONDS * 1000;
+}
+
 export async function listPuzzleQualityAggregates(
   db: Queryable,
   variant: string,
