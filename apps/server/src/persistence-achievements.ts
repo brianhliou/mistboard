@@ -80,6 +80,11 @@ export type EvaluateAchievementsInput = {
   userIds: readonly string[] | null;
   // Derive and compare, write nothing.
   dryRun?: boolean;
+  // Leave these rooms out of every game fact and count, as if never played.
+  excludeRoomIds?: readonly string[];
+  // Treat these award ids as not held by the requested accounts, so the
+  // result says whether they would be awarded again (a dry run only).
+  notHeld?: readonly string[];
 };
 
 type FactRow = { user_id: string; source_id: string; at: Date };
@@ -87,17 +92,24 @@ type FactRow = { user_id: string; source_id: string; at: Date };
 // Each fact is the account's earliest qualifying event of its kind, one row per
 // account (DISTINCT ON). $1 is the account filter: an id array, or NULL for all.
 // Joining users keeps it to accounts that still exist (the ledger's FK).
-const GAME_SEAT = `game_participants p
+// `excluded` names the parameter holding rooms to leave out (an empty array in
+// normal runs; the games reset's preview passes the rooms it would delete,
+// account-games-reset.ts).
+function gameSeat(excluded: string): string {
+  return `game_participants p
      JOIN users u ON u.id = p.subject_id
      JOIN games g ON g.room_id = p.game_id
      WHERE p.subject_type = 'user'
        AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
+       AND NOT (g.room_id = ANY(${excluded}::text[]))
        AND ${playedHumanGame('g')}`;
+}
 
+// Game facts take the excluded rooms as $2.
 function firstGameSql(extra = ''): string {
   return `SELECT DISTINCT ON (p.subject_id)
        p.subject_id AS user_id, g.room_id AS source_id, g.ended_at AS at
-     FROM ${GAME_SEAT}
+     FROM ${gameSeat('$2')}
        ${extra}
      ORDER BY p.subject_id, g.ended_at, g.room_id`;
 }
@@ -120,7 +132,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
       ),
     },
     // A permanent record of beating the fog bots. Deliberately independent
-    // of GAME_SEAT / playedHumanGame: retirement must not erase eligibility.
+    // of gameSeat / playedHumanGame: retirement must not erase eligibility.
     firstFogChessMistyWin: {
       sourceKind: 'game',
       sql: `SELECT DISTINCT ON (p.subject_id)
@@ -131,6 +143,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
          JOIN game_participants b ON b.game_id = g.room_id AND b.color <> p.color
          WHERE p.subject_type = 'user'
            AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
+           AND NOT (g.room_id = ANY($2::text[]))
            AND ${countedHumanGame('g')}
            AND g.mode = 'pve' AND g.variant = 'dark-chess'
            AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
@@ -149,6 +162,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
          JOIN game_participants b ON b.game_id = g.room_id AND b.color <> p.color
          WHERE p.subject_type = 'user'
            AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
+           AND NOT (g.room_id = ANY($2::text[]))
            AND ${countedHumanGame('g')}
            AND g.mode = 'pve' AND g.variant = 'dark-xiangqi'
            AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
@@ -185,7 +199,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
 // Each query numbers the account's qualifying events oldest first and returns
 // the row at each requested threshold ($2) plus the last row, whose n is the
 // total; so one pass gives both the count and the event that reached each
-// level. $1 is the account filter, as for facts.
+// level. $1 is the account filter, as for facts; $3 the excluded rooms.
 type CounterRow = { user_id: string; source_id: string; at: Date; n: string; total: string };
 
 const COUNTER_QUERIES: Record<
@@ -200,22 +214,27 @@ const COUNTER_QUERIES: Record<
          SELECT p.subject_id AS user_id, g.room_id AS source_id, g.ended_at AS at,
            ROW_NUMBER() OVER (PARTITION BY p.subject_id ORDER BY g.ended_at, g.room_id) AS n,
            COUNT(*) OVER (PARTITION BY p.subject_id) AS total
-         FROM ${GAME_SEAT}
+         FROM ${gameSeat('$3')}
            AND ${seatWonGame('p', 'g')}
        ) numbered
        WHERE n = ANY($2::int[]) OR n = total`,
   },
 };
 
+// Rooms a derivation leaves out, as if they had never been played.
+export type DeriveOptions = { excludeRoomIds?: readonly string[] };
+
 export async function deriveAchievementCounts(
   counters: ReadonlyMap<AchievementCounterKey, readonly number[]>,
   userIds: readonly string[] | null,
+  options: DeriveOptions = {},
 ): Promise<Map<string, AchievementCounts>> {
   const counts = new Map<string, AchievementCounts>();
   const ids = userIds ? [...userIds] : null;
+  const excluded = [...(options.excludeRoomIds ?? [])];
   for (const [key, thresholds] of counters) {
     const query = COUNTER_QUERIES[key];
-    const { rows } = await getPool().query<CounterRow>(query.sql, [ids, [...thresholds]]);
+    const { rows } = await getPool().query<CounterRow>(query.sql, [ids, [...thresholds], excluded]);
     for (const row of rows) {
       const entry = counts.get(row.user_id) ?? {};
       const counter: AchievementCount = entry[key] ?? { count: Number(row.total), reached: {} };
@@ -251,7 +270,7 @@ type BotLadderWinRow = {
 export async function deriveBotLadderWins(
   families: readonly AchievementFamilyDefinition[],
   userIds: readonly string[] | null,
-  options: { since?: Date | string } = {},
+  options: { since?: Date | string } & DeriveOptions = {},
 ): Promise<Map<string, AchievementBotLadderWins>> {
   const ladders = families
     .filter((family) => family.kind === 'bot-ladder')
@@ -277,6 +296,7 @@ export async function deriveBotLadderWins(
      JOIN game_participants b ON b.game_id = g.room_id AND b.color <> p.color
      WHERE p.subject_type = 'user'
        AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
+       AND NOT (g.room_id = ANY($4::text[]))
        AND ${playedHumanGame('g')}
        AND g.mode = 'pve'
        AND g.variant = ANY($2::text[])
@@ -284,7 +304,7 @@ export async function deriveBotLadderWins(
        AND ${seatWonGame('p', 'g')}
        AND ${botSeat('b')}
      ORDER BY p.subject_id, g.ended_at, g.room_id`,
-    [ids, variants, since],
+    [ids, variants, since, [...(options.excludeRoomIds ?? [])]],
   );
   for (const row of rows) {
     const matched = matchBotLadderParticipant({
@@ -311,12 +331,16 @@ export async function deriveBotLadderWins(
 export async function deriveAchievementFacts(
   keys: readonly AchievementFactKey[],
   userIds: readonly string[] | null,
+  options: DeriveOptions = {},
 ): Promise<Map<string, AchievementFacts>> {
   const facts = new Map<string, AchievementFacts>();
   const ids = userIds ? [...userIds] : null;
+  const excluded = [...(options.excludeRoomIds ?? [])];
   for (const key of keys) {
     const query = FACT_QUERIES[key];
-    const { rows } = await getPool().query<FactRow>(query.sql, [ids]);
+    // Only the game facts read the excluded rooms ($2).
+    const params = query.sourceKind === 'game' ? [ids, excluded] : [ids];
+    const { rows } = await getPool().query<FactRow>(query.sql, params);
     for (const row of rows) {
       const fact: AchievementFact = {
         at: row.at,
@@ -389,7 +413,14 @@ export async function evaluateAchievements(
   let families: readonly AchievementFamilyDefinition[] = achievementFamiliesForTrigger(
     input.trigger,
   );
+  if (input.notHeld?.length && (!userIds || !input.dryRun)) {
+    throw new Error('notHeld needs named accounts and a dry run');
+  }
   const held = await heldAchievementKeys(userIds);
+  for (const userId of userIds ?? []) {
+    for (const id of input.notHeld ?? []) held.delete(`${userId}\u0000${id}`);
+  }
+  const derive: DeriveOptions = { excludeRoomIds: input.excludeRoomIds ?? [] };
   // Live path: skip the queries for what every target already holds (for a
   // family, its top level).
   if (userIds) {
@@ -405,13 +436,13 @@ export async function evaluateAchievements(
   const botLadderFamilies = families.filter((family) => family.kind === 'bot-ladder');
   const [facts, counts, botLadderWins] = await Promise.all([
     definitions.length > 0
-      ? deriveAchievementFacts(achievementFactsFor(definitions), userIds)
+      ? deriveAchievementFacts(achievementFactsFor(definitions), userIds, derive)
       : new Map<string, AchievementFacts>(),
     counterFamilies.length > 0
-      ? deriveAchievementCounts(achievementCountersFor(counterFamilies), userIds)
+      ? deriveAchievementCounts(achievementCountersFor(counterFamilies), userIds, derive)
       : new Map<string, AchievementCounts>(),
     botLadderFamilies.length > 0
-      ? deriveBotLadderWins(botLadderFamilies, userIds)
+      ? deriveBotLadderWins(botLadderFamilies, userIds, derive)
       : new Map<string, AchievementBotLadderWins>(),
   ]);
   const qualified: Record<string, number> = {};
