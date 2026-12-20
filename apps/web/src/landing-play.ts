@@ -4636,11 +4636,8 @@ async function createRoomFromPlay(
       // the setup stays as it was for after.
       if (mode === 'pve' && (await showBotGameInProgressIfRefused(response))) {
         cancelSlowNotice();
-        track('room_create_failed', {
-          mode,
-          gameSpecId: setup.gameSpecId,
-          reason: 'bot_game_in_progress',
-        });
+        // A working limit, not a failure: kept out of room_create_failed.
+        track('bot_game_in_progress_shown', { mode, gameSpecId: setup.gameSpecId });
         if (status?.isConnected) status.textContent = '';
         setButtonLabel(button, originalText);
         button.disabled = false;

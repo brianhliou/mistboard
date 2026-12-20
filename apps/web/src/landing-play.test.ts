@@ -793,6 +793,42 @@ describe('landing play panel', () => {
         expect.objectContaining({ mode: 'pve', reason: 'engine_unavailable' }),
       );
     });
+
+    // #1459: the one-game refusal is a working limit, not a failure, so it stays
+    // out of the room_create_failed alert and has an event of its own.
+    it('a refused second bot game is not reported as a failed start', async () => {
+      const analytics = await import('./analytics.js');
+      const track = vi.spyOn(analytics, 'track');
+      track.mockClear();
+      const run = await startBotGame(async () =>
+        jsonResponse(
+          {
+            error: 'bot_game_in_progress',
+            roomId: 'bot-live',
+            url: '/room/bot-live',
+            game: {
+              gameSpecId: 'xiangqi',
+              opponents: [{ botId: 'misty', isEngine: true, name: 'Misty' }],
+              roomId: 'bot-live',
+              url: '/room/bot-live',
+              yourTurn: true,
+            },
+          },
+          { status: 409 },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      run.observer.disconnect();
+      for (const node of document.querySelectorAll('dialog, .game-in-progress-ask')) node.remove();
+
+      expect(run.navigated).toEqual([]);
+      expect(run.start.disabled).toBe(false);
+      expect(track).not.toHaveBeenCalledWith('room_create_failed', expect.anything());
+      expect(track).toHaveBeenCalledWith(
+        'bot_game_in_progress_shown',
+        expect.objectContaining({ mode: 'pve' }),
+      );
+    });
   });
 
   // A rules-page CTA names no side, and landing on second means the board moves
