@@ -92,7 +92,7 @@ import {
 } from './landing-pace-sliders.js';
 import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js';
-import { loadRuntimeEngineRosters } from './playable-engines-fetch.js';
+import { loadedPlayableEngines, loadRuntimeEngineRosters } from './playable-engines-fetch.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
 import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
@@ -4598,7 +4598,11 @@ async function createRoomFromPlay(
     // Any game this page starts ends the seeks it has open (lobby-seek-registry).
     const withdrawing = withdrawLobbySeeks();
     if (withdrawing) await withdrawing;
-    const requestBody = roomCreationRequestBody(mode, setup, engineId);
+    const requestBody = roomCreationRequestBody(
+      mode,
+      setup,
+      mode === 'pve' ? await resolvePendingEngineId(engineId, setup.gameSpecId) : engineId,
+    );
     while (true) {
       const response = await postThroughRestart(
         '/api/rooms',
@@ -4658,6 +4662,20 @@ async function createRoomFromPlay(
   } finally {
     cancelSlowNotice();
   }
+}
+
+// The Play dialog opened in place (a rules page or article link) can still hold
+// the placeholder bot at Start, which the server refuses as invalid_engine. Wait
+// for the roster and send the bot the homepage would have picked: the first of
+// the main roster, for a variant with no roster of its own.
+async function resolvePendingEngineId(
+  engineId: string | undefined,
+  gameSpecId: GameSpecId,
+): Promise<string | undefined> {
+  if (engineId !== PENDING_ENGINE_ID) return engineId;
+  if (webVariantTenantForSpecId(gameSpecId)?.landing?.engineOptions !== undefined) return engineId;
+  if (loadedPlayableEngines().length === 0) await loadRuntimeEngineRosters();
+  return loadedPlayableEngines()[0]?.id ?? engineId;
 }
 
 export function roomCreationRequestBody(
