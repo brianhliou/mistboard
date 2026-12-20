@@ -474,6 +474,8 @@ export const EN_PLAY = {
   'live.inProgress.resumeButton': 'Resume',
   'live.inProgress.dismiss': 'Hide',
   'live.inProgress.notNow': 'Not now',
+  'live.inProgress.botLimit':
+    'You can play one bot game at a time. Finish this one first, or resign it.',
   'correspondence.cancel': 'Cancel',
   'correspondence.playsColor': 'Plays {color}',
   'correspondence.eitherColor': 'Either color',

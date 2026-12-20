@@ -20,6 +20,7 @@ import {
 import { track } from './analytics.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { variantDisplayLabel } from './game-display.js';
+import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { recordGuestBotLadderWin } from './guest-bot-ladder.js';
 import { t } from './i18n/catalog.js';
 import { rememberFinishedGame } from './last-finished-game.js';
@@ -239,6 +240,12 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
     input.onChange();
     try {
       const response = await input.postRoom(body);
+      // One bot game at a time (#1459): the ask links the game in progress.
+      if (!response.ok && (await showBotGameInProgressIfRefused(response))) {
+        challengeStatus = 'idle';
+        input.onChange();
+        return;
+      }
       if (!response.ok) throw new Error(`next-bot challenge failed: ${response.status}`);
       const data = (await response.json()) as { url?: string };
       if (!data.url) throw new Error('next-bot challenge did not return a URL');

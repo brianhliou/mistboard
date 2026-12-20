@@ -4,6 +4,7 @@ import test, { beforeEach } from 'node:test';
 import { FFQ_BANQI_SPEC_ID } from '@mistboard/game';
 import {
   collectGamesInProgress,
+  findLiveBotGame,
   type GameInProgress,
   MAX_GUEST_ROOMS,
   parseGuestSeats,
@@ -58,6 +59,7 @@ const SECRET = 'SECRET-PIECE-DATA';
 
 type SeatToken = {
   userId?: string | null;
+  deviceId?: string | null;
   userHandle?: string | null;
   userDisplayName?: string | null;
   revokedAt?: Date | null;
@@ -370,3 +372,65 @@ async function get(
   assert.equal(handled, true);
   return capture;
 }
+
+// One live bot game at a time (#1459): the lookup the room create route asks.
+function botRoom(
+  id: string,
+  token: SeatToken,
+  extra: Partial<Parameters<typeof tenantRoom>[0]> = {},
+) {
+  return tenantRoom({
+    gameSpecId: 'banqi',
+    id,
+    seats: { red: 'client-a', black: `${ENGINE_PREFIX}L3` },
+    seatTokens: { red: token },
+    ...extra,
+  });
+}
+
+test('findLiveBotGame: an account or guest browser with a live bot game gets that game', () => {
+  botRoom('gpb_bot', { userId: 'user-a', deviceId: 'device-aaaa1' });
+  tenantRoom({
+    gameSpecId: 'jieqi',
+    id: 'gpj_guest',
+    seats: { red: 'client-g', black: `${ENGINE_PREFIX}L1` },
+    seatTokens: { red: { deviceId: 'device-guest1' } },
+  });
+  const ctx = context();
+
+  assert.equal(findLiveBotGame(ctx, { userId: 'user-a', deviceId: null }, NOW)?.roomId, 'gpb_bot');
+  const guest = findLiveBotGame(ctx, { userId: null, deviceId: 'device-guest1' }, NOW);
+  assert.equal(guest?.roomId, 'gpj_guest');
+  assert.equal(guest?.url, '/room/gpj_guest');
+  // A signed-in requester is matched by account, never by a browser id it shares.
+  assert.equal(findLiveBotGame(ctx, { userId: 'user-z', deviceId: 'device-guest1' }, NOW), null);
+  assert.equal(findLiveBotGame(ctx, { userId: null, deviceId: 'device-other' }, NOW), null);
+  assert.equal(findLiveBotGame(ctx, { userId: null, deviceId: null }, NOW), null);
+});
+
+test('findLiveBotGame: PvP, correspondence, finished, paused and stale bot games do not count', () => {
+  // PvP against another person (default fixture seats are two humans).
+  tenantRoom({ gameSpecId: 'banqi', id: 'gpb_pvp' });
+  botRoom('gpb_corr', { userId: 'user-a' }, { timeControl: CORR_TC });
+  botRoom('gpb_done', { userId: 'user-a' }, { status: 'finished' });
+  botRoom('gpb_paused', { userId: 'user-a' }, { paused: true });
+  botRoom('gpb_stale', { userId: 'user-a' }, { lastEventAt: NOW - RESUME_WINDOW_MS - 1 });
+  assert.equal(
+    findLiveBotGame(
+      context([chessRoom({ id: 'chess-pvp', turn: 'white' })]),
+      { userId: 'user-a' },
+      NOW,
+    ),
+    null,
+  );
+});
+
+test('findLiveBotGame: an engine-only room (EvE) has no human seat to match', () => {
+  tenantRoom({
+    gameSpecId: 'banqi',
+    id: 'gpb_eve',
+    seats: { red: `${ENGINE_PREFIX}L1`, black: `${ENGINE_PREFIX}L2` },
+    seatTokens: {},
+  });
+  assert.equal(findLiveBotGame(context(), { userId: null, deviceId: 'device-aaaa1' }, NOW), null);
+});

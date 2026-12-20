@@ -1,6 +1,7 @@
 import type { Color, PlayerView } from '@mistboard/game';
 import { isAllowedEngineTimeControl } from '@mistboard/game/time-controls';
 import { buildFriendLinkBlock, friendInviteLink } from './friend-link-block.js';
+import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { t } from './i18n/catalog.js';
 import type { LiveRefs } from './live-state.js';
 import { liveState } from './live-state.js';
@@ -197,6 +198,12 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    // One bot game at a time (#1459): the ask links the game in progress.
+    if (!response.ok && (await showBotGameInProgressIfRefused(response))) {
+      playAgainStatus = 'idle';
+      renderRoomActions(refs, deps);
+      return;
+    }
     if (!response.ok) throw new Error(`room creation failed: ${response.status}`);
     const data = (await response.json()) as { url?: string };
     if (!data.url) throw new Error('room creation response missing url');

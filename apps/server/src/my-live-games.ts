@@ -94,6 +94,7 @@ type SeatEntry = {
   name: string | null;
   botId: string | null;
   userId: string | null;
+  deviceId: string | null;
 };
 
 type Candidate = {
@@ -105,6 +106,7 @@ type Candidate = {
 
 type SeatTokenLike = {
   userId?: string | null;
+  deviceId?: string | null;
   userHandle?: string | null;
   userDisplayName?: string | null;
   revokedAt?: Date | null;
@@ -163,6 +165,7 @@ function seatEntry(args: {
       handle ??
       (args.isEngine ? liveSeatEngineName(args.clientId, args.pveBotId, args.engineName) : null),
     userId: token?.userId ?? null,
+    deviceId: token?.deviceId ?? null,
   };
 }
 
@@ -327,4 +330,34 @@ export function collectGamesInProgress(
     games.push(game);
   }
   return games;
+}
+
+/**
+ * The requester's unfinished live game against a bot, if any (#1459): one bot
+ * game at a time per account, or per guest browser when signed out. Same
+ * rooms as the Game in progress card (live clock, playing, within
+ * RESUME_WINDOW_MS, no release smoke or internal engine test), narrowed to
+ * games whose every opponent is a server engine, so the refusal points at a
+ * game the card also offers. A signed-in requester is matched by account only;
+ * a signed-out one by the browser id its seats recorded (the attribution
+ * LiveGameAdmission uses). EvE has no human seat and never matches.
+ */
+export function findLiveBotGame(
+  ctx: HttpApiContext,
+  identity: { userId?: string | null; deviceId?: string | null },
+  now = Date.now(),
+): GameInProgress | null {
+  const userId = identity.userId ?? null;
+  const deviceId = identity.deviceId ?? null;
+  if (!userId && !deviceId) return null;
+  const mine = (entry: SeatEntry): boolean =>
+    !entry.isEngine && (userId ? entry.userId === userId : entry.deviceId === deviceId);
+  for (const candidate of allCandidates(ctx, now)) {
+    for (const [color, entry] of candidate.seats) {
+      if (!mine(entry)) continue;
+      const game = entryFor(candidate, color);
+      if (game?.opponents.every((opponent) => opponent.isEngine)) return game;
+    }
+  }
+  return null;
 }

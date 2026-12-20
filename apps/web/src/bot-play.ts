@@ -1,3 +1,4 @@
+import { BOT_GAME_IN_PROGRESS_ERROR, showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { rememberBotRoomRequest, rememberPveEngine } from './pve-memory.js';
@@ -44,11 +45,25 @@ export async function createBotGame(request: BotPlayRequest): Promise<string> {
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  // One bot game at a time (#1459): the ask links the game in progress.
+  if (!response.ok && (await showBotGameInProgressIfRefused(response)))
+    throw botGameInProgressError();
   if (!response.ok) throw new Error(`bot_room_create_failed_${response.status}`);
   const data = (await response.json()) as { url?: string };
   if (!data.url) throw new Error('bot_room_create_missing_url');
   rememberBotRoomRequest(body);
   return data.url;
+}
+
+function botGameInProgressError(): Error {
+  const err = new Error(BOT_GAME_IN_PROGRESS_ERROR);
+  err.name = BOT_GAME_IN_PROGRESS_ERROR;
+  return err;
+}
+
+/** True for the refusal createBotGame throws after showing its own ask. */
+export function isBotGameInProgressError(err: unknown): boolean {
+  return err instanceof Error && err.name === BOT_GAME_IN_PROGRESS_ERROR;
 }
 
 /** Wire a button (or row) to start a bot game on click: disables while the
@@ -113,8 +128,13 @@ export function bindBotPlayControl(
         noteInAppRoomEntry(url);
         window.location.href = url;
       },
-      () => {
+      (err: unknown) => {
         pending = false;
+        // The refusal already explains itself in its ask; no error flash.
+        if (isBotGameInProgressError(err)) {
+          setState('idle');
+          return;
+        }
         setState('error');
         window.setTimeout(() => {
           if (!pending) setState('idle');

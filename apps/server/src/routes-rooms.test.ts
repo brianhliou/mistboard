@@ -489,6 +489,155 @@ test('a fog PvE create that names no side seats the human as White', async () =>
   assert.deepEqual(engineSeats, ['black', 'white']);
 });
 
+// One live bot game at a time per account or guest browser (#1459). A second
+// timed bot game is refused with the game in progress, so the client can link
+// to it; friend rooms, the admin Banqi canary and requests with no identity
+// (release smokes, engine probes) are untouched.
+function liveBotRoom(id: string, deviceId: string, overrides: Partial<Room> = {}): Room {
+  const at = Date.now() - 1_000;
+  return {
+    ...roomFixture({ id, mode: 'pve', variant: 'dark-chess' }),
+    events: [{ type: 'move-played', at }],
+    mode: 'pve',
+    projection: {
+      state: { status: { type: 'playing', turn: 'white' } },
+      seats: { white: 'client-human-1', black: 'python-v2-v1.6' },
+    },
+    seatTokens: { white: { deviceId, revokedAt: null, userId: null } },
+    timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+    ...overrides,
+  } as unknown as Room;
+}
+
+function withDevice(request: IncomingMessage, deviceId: string): IncomingMessage {
+  request.headers['x-mistboard-device-id'] = deviceId;
+  return request;
+}
+
+test('a second live bot game from the same guest browser is refused with the game in progress (#1459)', async () => {
+  const created: string[] = [];
+  const base = createContext({
+    createRoom: async (mode, variant) => {
+      created.push(mode);
+      return roomFixture({ id: `new-${created.length}`, mode, variant });
+    },
+  });
+  const ctx: HttpApiContext = { ...base, databaseRequired: false };
+  ctx.rooms.set('bot-live', liveBotRoom('bot-live', 'device-guest-1'));
+
+  const refused = captureResponse();
+  await tryHandle(
+    ctx,
+    withDevice(jsonPost({ mode: 'pve', variant: 'dark-chess' }), 'device-guest-1'),
+    refused,
+    '/api/rooms',
+  );
+  assert.equal(refused.status, 409, refused.body);
+  const body = JSON.parse(refused.body) as Record<string, unknown>;
+  assert.equal(body.error, 'bot_game_in_progress');
+  assert.equal(body.roomId, 'bot-live');
+  assert.equal(body.url, '/room/bot-live');
+  // Only the card entry rides along: no seat tokens, device ids or board.
+  assert.ok(!refused.body.includes('device-guest-1'), refused.body);
+  assert.ok(!refused.body.includes('"state"'), refused.body);
+
+  // The same refusal for a bot game in another variant (the tenant routes).
+  const tenant = captureResponse();
+  await tryHandle(
+    ctx,
+    withDevice(jsonPost({ mode: 'pve', gameSpecId: 'banqi' }), 'device-guest-1'),
+    tenant,
+    '/api/rooms',
+  );
+  assert.equal(tenant.status, 409, tenant.body);
+
+  // A friend room is never blocked, and another browser starts its bot game.
+  const friend = captureResponse();
+  await tryHandle(
+    ctx,
+    withDevice(jsonPost({ mode: 'pvp', variant: 'dark-chess' }), 'device-guest-1'),
+    friend,
+    '/api/rooms',
+  );
+  assert.equal(friend.status, 201, friend.body);
+  const other = captureResponse();
+  await tryHandle(
+    ctx,
+    withDevice(jsonPost({ mode: 'pve', variant: 'dark-chess' }), 'device-guest-2'),
+    other,
+    '/api/rooms',
+  );
+  assert.equal(other.status, 201, other.body);
+  // No identity at all (release smokes, engine probes): not limited.
+  const anonymous = captureResponse();
+  await tryHandle(ctx, jsonPost({ mode: 'pve', variant: 'dark-chess' }), anonymous, '/api/rooms');
+  assert.equal(anonymous.status, 201, anonymous.body);
+  assert.deepEqual(created, ['pvp', 'pve', 'pve']);
+});
+
+test('a finished, paused or correspondence bot game does not block a new one (#1459)', async () => {
+  for (const [label, overrides] of [
+    [
+      'finished',
+      {
+        projection: {
+          state: { status: { type: 'finished', result: 'white' } },
+          seats: { white: 'client-human-1', black: 'python-v2-v1.6' },
+        },
+      },
+    ],
+    [
+      'paused',
+      {
+        projection: {
+          paused: true,
+          state: { status: { type: 'playing', turn: 'white' } },
+          seats: { white: 'client-human-1', black: 'python-v2-v1.6' },
+        },
+      },
+    ],
+    ['correspondence', { timeControl: { initialMs: 86_400_000, incrementMs: 0, daysPerMove: 1 } }],
+  ] as const) {
+    const ctx: HttpApiContext = { ...createContext(), databaseRequired: false };
+    ctx.rooms.set(
+      'bot-old',
+      liveBotRoom('bot-old', 'device-guest-1', overrides as unknown as Partial<Room>),
+    );
+    const response = captureResponse();
+    await tryHandle(
+      ctx,
+      withDevice(jsonPost({ mode: 'pve', variant: 'dark-chess' }), 'device-guest-1'),
+      response,
+      '/api/rooms',
+    );
+    assert.equal(response.status, 201, `${label}: ${response.body}`);
+  }
+});
+
+test('the admin Banqi engine canary is exempt from the one-bot-game limit (#1459)', async () => {
+  const ctx: HttpApiContext = { ...createContext(), databaseRequired: false };
+  ctx.rooms.set('bot-live', liveBotRoom('bot-live', 'device-guest-1'));
+  const response = captureResponse();
+  await tryHandle(
+    ctx,
+    withDevice(
+      jsonPost({
+        engineId: 'private-banqi-worker',
+        gameSpecId: 'banqi',
+        internalEngineTest: true,
+        mode: 'pve',
+      }),
+      'device-guest-1',
+    ),
+    response,
+    '/api/rooms',
+  );
+  // Not the limit's 409: the canary path answers for itself (admin_required
+  // for this signed-out request).
+  assert.notEqual(response.status, 409, response.body);
+  assert.match(response.body, /admin_required/);
+});
+
 // Custom time (#1375): a casual Fog Chess friend game takes any pace in the room
 // clock range. A bot game takes only 5+5 and 10+5 (#1431, decided 2026-12-14):
 // the bot holds an engine seat for the whole game, so a custom pace, 15+10 or

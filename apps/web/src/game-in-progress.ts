@@ -351,6 +351,15 @@ export function buildGameInProgressDialog(
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const shown = popupGames(games, pathname, storage);
   if (shown.length === 0) return null;
+  return gameInProgressDialogShell(shown, { onClose: options.onClose, pathname });
+}
+
+// The centered panel both asks share: the card's rows, an optional lead line
+// under the heading, and "Not now" (or Escape, or a click outside) to close.
+function gameInProgressDialogShell(
+  games: readonly GameInProgress[],
+  options: { pathname: string; lead?: string; onClose?: () => void },
+): HTMLElement {
   const locale = currentLocale();
   const overlay = document.createElement('div');
   overlay.className = 'gip-dialog-overlay';
@@ -358,11 +367,20 @@ export function buildGameInProgressDialog(
   panel.className = 'landing-game-in-progress gip-dialog';
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
-  renderGameInProgress(panel, shown, pathname);
+  renderGameInProgress(panel, games, options.pathname);
   const head = panel.querySelector<HTMLElement>('.landing-gip-head');
   if (head) {
     head.id = 'gip-dialog-heading';
     panel.setAttribute('aria-labelledby', head.id);
+  }
+  if (options.lead) {
+    const lead = document.createElement('p');
+    lead.className = 'gip-dialog-lead';
+    lead.id = 'gip-dialog-lead';
+    lead.textContent = options.lead;
+    panel.setAttribute('aria-describedby', lead.id);
+    if (head) head.after(lead);
+    else panel.prepend(lead);
   }
   const notNow = document.createElement('button');
   notNow.type = 'button';
@@ -384,6 +402,65 @@ export function buildGameInProgressDialog(
   });
   document.addEventListener('keydown', onKey);
   return overlay;
+}
+
+/** The stable code the room create route answers a second bot game with (#1459). */
+export const BOT_GAME_IN_PROGRESS_ERROR = 'bot_game_in_progress';
+
+/**
+ * The live bot game a refused create names (409 `bot_game_in_progress`), or
+ * null for any other answer. Reads a clone, so the caller can still read the
+ * body for its own error handling.
+ */
+export async function readBotGameInProgress(response: Response): Promise<GameInProgress | null> {
+  if (response.status !== 409) return null;
+  try {
+    const body = (await response.clone().json()) as { error?: unknown; game?: unknown } | null;
+    if (body?.error !== BOT_GAME_IN_PROGRESS_ERROR) return null;
+    return sanitizeGamesInProgress({ games: [body.game] })[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The centered ask for a refused bot game: one bot game at a time, with the
+ * game in progress to resume. Shown even on that game's own page, since the
+ * player asked for a new game there.
+ */
+export function buildBotGameInProgressDialog(
+  game: GameInProgress,
+  options: { onClose?: () => void } = {},
+): HTMLElement {
+  const overlay = gameInProgressDialogShell([game], {
+    lead: t('live.inProgress.botLimit', {}, currentLocale()),
+    onClose: options.onClose,
+    pathname: '/',
+  });
+  // Above the setup panel it answers, which shares the base layer.
+  overlay.classList.add('gip-dialog-overlay--refusal');
+  return overlay;
+}
+
+/**
+ * When `response` refuses a second bot game, shows the ask and resolves true;
+ * the caller then stops its create flow (no retry, no generic error).
+ */
+export async function showBotGameInProgressIfRefused(
+  response: Response,
+  options: { onClose?: () => void } = {},
+): Promise<boolean> {
+  const game = await readBotGameInProgress(response);
+  if (!game) return false;
+  document.querySelector('.gip-dialog-overlay')?.remove();
+  const dialog = buildBotGameInProgressDialog(game, options);
+  document.body.append(dialog);
+  const focus: FocusOptions & { focusVisible?: boolean } = {
+    preventScroll: true,
+    focusVisible: false,
+  };
+  dialog.querySelector<HTMLElement>('.landing-gip-game')?.focus(focus);
+  return true;
 }
 
 /** True when a game here has not had its centered ask yet; records that it has. */
