@@ -21,6 +21,10 @@ export const CLOSED_REPORTS_MAX = 100;
 
 export type ReportOutcome = 'dismissed' | 'handled' | 'marked';
 
+/** What tripped a nightly scan report (#1459, migration 241). */
+export const SCAN_SIGNALS = ['overlapping_games', 'fast_moves', 'fast_puzzles'] as const;
+export type ScanSignal = (typeof SCAN_SIGNALS)[number];
+
 export type PlayerReportGame = { id: string; variant: string | null };
 
 export type PlayerReport = {
@@ -31,6 +35,8 @@ export type PlayerReport = {
   reportedHandle: string;
   reportedMarkedAt: Date | null;
   reason: ReportReason;
+  // Set on a report the nightly scan filed; such a report has no reporter.
+  signal: ScanSignal | null;
   details: string;
   games: PlayerReportGame[];
   status: 'open' | ReportOutcome;
@@ -115,6 +121,31 @@ export async function createPlayerReport(
   }
 }
 
+export type ScanReportInput = {
+  id: string;
+  reportedId: string;
+  signal: ScanSignal;
+  details: string;
+  gameIds: readonly string[];
+  now: Date;
+};
+
+/**
+ * Files a nightly scan finding (#1459) into the review queue as a 'cheat'
+ * report with no reporter, so the queue's engine check opens beside it. False
+ * when the account already has an open report for this signal or is gone: the
+ * scan never stacks a second open report on the first.
+ */
+export async function createScanReport(input: ScanReportInput): Promise<boolean> {
+  const { rowCount } = await getPool().query(
+    `INSERT INTO player_reports (id, reporter_id, reported_id, reason, signal, details, game_ids, created_at)
+     SELECT $1, NULL, u.id, 'cheat', $3, $4, $5, $6 FROM users u WHERE u.id = $2
+     ON CONFLICT (reported_id, signal) WHERE status = 'open' AND signal IS NOT NULL DO NOTHING`,
+    [input.id, input.reportedId, input.signal, input.details, input.gameIds, input.now],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
 type PlayerReportRow = {
   id: string;
   reporter_handle: string | null;
@@ -122,6 +153,7 @@ type PlayerReportRow = {
   reported_handle: string;
   reported_marked_at: Date | null;
   reason: ReportReason;
+  signal: ScanSignal | null;
   details: string;
   games: PlayerReportGame[];
   status: PlayerReport['status'];
@@ -142,7 +174,7 @@ export async function listPlayerReports(
     `SELECT r.id, reporter.handle AS reporter_handle, r.reported_id,
             reported.handle AS reported_handle,
             reported.fair_play_marked_at AS reported_marked_at,
-            r.reason, r.details, r.status, closer.handle AS closed_by_handle,
+            r.reason, r.signal, r.details, r.status, closer.handle AS closed_by_handle,
             r.closed_at, r.created_at,
             (SELECT COALESCE(
                json_agg(json_build_object('id', link.id, 'variant', g.variant) ORDER BY link.n),
@@ -261,6 +293,7 @@ function reportFromRow(row: PlayerReportRow): PlayerReport {
     reportedHandle: row.reported_handle,
     reportedMarkedAt: row.reported_marked_at,
     reason: row.reason,
+    signal: row.signal,
     details: row.details,
     games: row.games,
     status: row.status,

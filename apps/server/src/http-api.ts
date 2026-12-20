@@ -36,6 +36,7 @@ import * as duckXiangqiGamesRoute from './routes/duck-xiangqi-games.js';
 import * as enginesRoute from './routes/engines.js';
 import * as fairPlayAdminRoute from './routes/fair-play-admin.js';
 import * as fairPlayFlaggedRoute from './routes/fair-play-flagged.js';
+import * as fairPlayScanRoute from './routes/fair-play-scan.js';
 import * as feedbackRoute from './routes/feedback.js';
 import * as ffqBanqiGamesRoute from './routes/ffq-banqi-games.js';
 import * as fortressXiangqiGamesRoute from './routes/fortress-xiangqi-games.js';
@@ -126,6 +127,7 @@ export const routes: RouteModule[] = [
   metaRoute,
   puzzlesRoute,
   readoutsRoute,
+  fairPlayScanRoute,
   roomsRoute,
   friendInviteRoute,
   // Ahead of every games route: /api/admin/games/:id/artifacts is variant-agnostic
