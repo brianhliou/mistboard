@@ -342,6 +342,91 @@ export function collectGamesInProgress(
  * a signed-out one by the browser id its seats recorded (the attribution
  * LiveGameAdmission uses). EvE has no human seat and never matches.
  */
+/**
+ * A bot room that is still open and that no person has joined yet (#1459), or
+ * null. A room created over the API counts as a live game only once a player
+ * takes its seat, so the one-bot-game limit also remembers the room a request
+ * just made and looks it up here: creating several rooms first and joining
+ * them all afterwards is refused the same way.
+ */
+export function unjoinedBotRoom(ctx: HttpApiContext, roomId: string): GameInProgress | null {
+  type Open = {
+    status?: { type: string };
+    seatTokens?: Record<string, SeatTokenLike | undefined>;
+    gameSpecId: string;
+    engines: SeatEntry[];
+  };
+  let open: Open | null = null;
+  const chess = ctx.rooms.get(roomId);
+  if (chess) {
+    if (chess.mode !== 'pve') return null;
+    const engines: SeatEntry[] = [];
+    for (const clientId of Object.values(chess.projection.seats)) {
+      if (!clientId || !isServerEngineClient(clientId)) continue;
+      engines.push(
+        seatEntry({
+          clientId,
+          engineName: () => clientId,
+          isEngine: true,
+          pveBotId: chess.pveBotId,
+          token: undefined,
+        }),
+      );
+    }
+    open = {
+      engines,
+      gameSpecId: chess.gameSpecId,
+      seatTokens: chess.seatTokens as Record<string, SeatTokenLike | undefined>,
+      status: chess.projection.state.status,
+    };
+  } else {
+    for (const registration of registeredVariantTenants()) {
+      if (!registration.enabled()) continue;
+      const original = registration.rooms.get(roomId);
+      if (!original) continue;
+      const room = registration.publicRoom?.(original) ?? original;
+      const isEngine = registration.isEngineClientId ?? isServerEngineClient;
+      const engines: SeatEntry[] = [];
+      for (const clientId of Object.values(room.projection?.seats ?? {})) {
+        if (!clientId || !isEngine(clientId)) continue;
+        engines.push(
+          seatEntry({
+            clientId,
+            engineName: () => registration.engineDisplayName?.(clientId) ?? clientId,
+            isEngine: true,
+            pveBotId: original.pveBotId,
+            token: undefined,
+          }),
+        );
+      }
+      open = {
+        engines,
+        gameSpecId: registration.gameSpecId,
+        seatTokens: original.seatTokens as Record<string, SeatTokenLike | undefined> | undefined,
+        status: room.projection?.state.status,
+      };
+      break;
+    }
+  }
+  if (open?.status?.type !== 'playing') return null;
+  const joined = Object.values(open.seatTokens ?? {}).some(
+    (token) => token && !token.revokedAt && (token.userId || token.deviceId),
+  );
+  if (joined) return null;
+  const opponents: GameInProgressOpponent[] = open.engines.map((entry) => ({
+    botId: entry.botId,
+    isEngine: true,
+    name: entry.name,
+  }));
+  return {
+    gameSpecId: open.gameSpecId,
+    opponents,
+    roomId,
+    url: `/room/${encodeURIComponent(roomId)}`,
+    yourTurn: false,
+  };
+}
+
 export function findLiveBotGame(
   ctx: HttpApiContext,
   identity: { userId?: string | null; deviceId?: string | null },
