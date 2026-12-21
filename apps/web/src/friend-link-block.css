@@ -1,5 +1,104 @@
-/* The creator's waiting state in a live friend room (#1436): the instruction,
-   the link as text, then Copy link and (where the browser has one) Share. */
+/* The creator's waiting state in a live friend room (#1436, #1462): one card
+   over the board (heading, instruction, the link as text, Copy link and,
+   where the browser has one, Share, the QR code, Notify me), and an Invite
+   button on the board that brings it back once closed. Nothing of it sits in
+   the side column, so the column keeps its height when the friend joins
+   (decided 2026-12-21). */
+
+/* Over the board's stage (position: relative in styles.css), above the board
+   status and paused overlays. A size container, so the QR code can take what
+   room the board leaves it: the layer's size comes from the stage, never from
+   its content, so the containment changes nothing outside it. */
+.friend-invite-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 8px;
+  background: rgb(0 0 0 / 28%);
+  container-type: size;
+}
+
+.friend-invite-layer[hidden] {
+  display: none;
+}
+
+.friend-invite-card {
+  --friend-invite-qr: min(200px, calc(100cqh - 288px), calc(100cqw - 56px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
+  border-radius: 12px;
+  background: var(--site-panel, #fff);
+  color: var(--site-text, inherit);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 30%);
+  animation: friend-invite-in 140ms ease-out;
+}
+
+@keyframes friend-invite-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-invite-card {
+    animation: none;
+  }
+}
+
+.friend-invite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.friend-invite-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.friend-invite-card .friend-invite-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--site-muted, inherit);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.friend-invite-card .friend-invite-close:hover {
+  color: inherit;
+  background: var(--site-panel-soft, rgb(0 0 0 / 6%));
+}
+
+.friend-link-instruction {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 .friend-link-block {
   display: flex;
   flex-direction: column;
@@ -7,15 +106,11 @@
   min-width: 0;
 }
 
-.friend-link-instruction {
-  margin: 0;
-  line-height: 1.4;
-}
-
 .friend-link-url {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  height: 32px;
   padding: 6px 8px;
   border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
   border-radius: 6px;
@@ -28,71 +123,32 @@
 
 .friend-link-buttons {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-/* Beats the boxed table's compact 30px room buttons: these are the page's
-   main action while the creator waits, and a thumb target on a phone. */
-.room-actions .friend-link-block .friend-link-buttons > button {
+.friend-link-buttons > button {
   flex: 1 1 0;
-  width: auto;
   min-width: 0;
-  min-height: 44px;
-  padding: 8px 14px;
+  min-height: 40px;
+  padding: 6px 14px;
   font-size: 15px;
 }
 
-/* Quiet: the page's main action is sending the link, not this. The attribute
-   lifts it over the room-action button rules (.round-table__box .room-actions
-   button), which would make it a 30px bordered box. A text button centred
-   under the Copy link / Share row, still a 44px target. */
-.friend-link-block .friend-link-notify[data-friend-link-notify] {
-  display: inline-block;
-  align-self: center;
-  width: auto;
-  min-width: 0;
-  min-height: 44px;
-  margin: 0 auto;
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  color: var(--site-muted, inherit);
-  font: inherit;
-  font-size: 14px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.friend-link-block .friend-link-notify[data-friend-link-notify]:hover {
-  color: inherit;
-}
-
-.friend-link-block .friend-link-notify[data-friend-link-notify][hidden] {
-  display: none;
-}
-
-/* The invite link as a QR code (#1462). Dark modules on the code's own white
-   square (quiet zone included) in both themes, so a camera always has the
-   contrast. In the block on a large screen (FRIEND_QR_INLINE_QUERY in
-   friend-link-block.ts); everywhere else the QR code button opens it over the
-   page, so the block never grows under the board. */
-.friend-link-block .friend-link-qr {
-  display: none;
-}
-
-.friend-link-qr,
-.friend-qr-figure {
+/* The invite link as a QR code: dark modules on the code's own white square
+   (quiet zone included) in both themes, so a camera always has the contrast.
+   200px on a desktop board; on a phone, as large as the board leaves room
+   for, never under 96px (the card scrolls first). */
+.friend-invite-qr {
+  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
 }
 
 .friend-qr-frame {
-  width: 180px;
-  height: 180px;
+  width: max(96px, var(--friend-invite-qr, 200px));
+  height: max(96px, var(--friend-invite-qr, 200px));
   background: #fff;
 }
 
@@ -110,124 +166,74 @@
   color: var(--site-muted, inherit);
 }
 
-@media (min-width: 601px) and (min-height: 880px) {
-  .friend-link-block .friend-link-qr {
-    display: flex;
-  }
-
-  .friend-link-block .friend-link-buttons > .friend-link-qr-toggle {
-    display: none;
-  }
-}
-
-.friend-qr-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgb(0 0 0 / 60%);
-}
-
-.friend-qr-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  background: #fff;
-  color: #1b1b1b;
-}
-
-.friend-qr-figure {
-  display: flex;
-}
-
-.friend-qr-figure .friend-qr-frame {
-  width: min(78vw, 320px);
-  height: min(78vw, 320px);
-}
-
-.friend-qr-figure .friend-qr-caption {
-  font-size: 15px;
-  color: #1b1b1b;
-}
-
-.friend-qr-card .friend-qr-close {
-  min-width: 120px;
-  min-height: 44px;
-  padding: 8px 20px;
-  border: 1px solid rgb(0 0 0 / 25%);
-  border-radius: 8px;
-  background: #fff;
-  color: #1b1b1b;
+/* Quiet: the card's main action is sending the link, not this. A text
+   button centred under the code, still a 40px target. */
+.friend-invite-card .friend-link-notify[data-friend-link-notify] {
+  display: inline-block;
+  align-self: center;
+  width: auto;
+  min-width: 0;
+  min-height: 40px;
+  margin: -4px auto -6px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--site-muted, inherit);
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-/* Phone room: the block takes a full line of its own under the notice, with
-   the page's side gutter, and the board's height budget gives up its fixed
-   height (4px margin, 8px padding, 32px link, 8px gap, 44px buttons) so the
-   move bar still ends the screen. */
-@media (max-width: 600px) {
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden]) > .room-actions > .friend-link-block
-  ) {
-    --phone-room-invite: 96px;
-  }
-
-  /* The Fog Chess shell has no status notice, so its block carries the
-     instruction itself: two 20px lines and an 8px gap more. */
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden]) > .room-actions > .friend-link-block > .friend-link-instruction
-  ) {
-    --phone-room-invite: 144px;
-  }
-
-  /* The notify button's line: 44px and the 8px gap above it. */
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden])
-      > .room-actions
-      > .friend-link-block
-      > .friend-link-notify:not([hidden])
-  ) {
-    --phone-room-invite: 148px;
-  }
-
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden]) > .room-actions > .friend-link-block > .friend-link-instruction
-  ):has(.friend-link-block > .friend-link-notify:not([hidden])) {
-    --phone-room-invite: 196px;
-  }
-
-  .live-review__cluster .friend-link-block .friend-link-instruction {
-    line-height: 20px;
-    min-height: 40px;
-  }
-
-  .live-review__cluster .friend-link-block .friend-link-url {
-    box-sizing: border-box;
-    height: 32px;
-  }
-
-  .live-review__cluster .round-table__row:has(> .room-actions > .friend-link-block) {
-    flex: 0 0 100%;
-    box-sizing: border-box;
-    margin: 4px 0 0;
-    padding: 4px 12px;
-  }
+.friend-invite-card .friend-link-notify[data-friend-link-notify]:hover {
+  color: inherit;
 }
 
-/* Wider screens: the rail's empty moves list gives up its reserved 72px
-   while the link waits (no move can exist yet), so the taller block does
-   not push the rail past the board at 1280x720. */
-@media (min-width: 601px) {
-  .live-review__cluster:has(.round-table__row:not([hidden]) > .room-actions > .friend-link-block)
-    .game-table-moves {
-    min-height: 0;
+.friend-invite-card .friend-link-notify[data-friend-link-notify][hidden] {
+  display: none;
+}
+
+/* The way back to a closed card: a small pill at the board's top centre,
+   over the far side's back rank, where nothing can move yet. */
+.friend-invite-reopen {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 6;
+  transform: translateX(-50%);
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 16px;
+  border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
+  border-radius: 999px;
+  background: var(--site-panel, #fff);
+  color: var(--site-text, inherit);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 25%);
+  cursor: pointer;
+}
+
+.friend-invite-reopen[hidden] {
+  display: none;
+}
+
+/* Phone: tighter card, so the code keeps more of a 390px board. */
+@media (max-width: 600px) {
+  .friend-invite-layer {
+    padding: 6px;
+  }
+
+  .friend-invite-card {
+    --friend-invite-qr: min(200px, calc(100cqh - 252px), calc(100cqw - 44px));
+    gap: 6px;
+    padding: 8px 12px 10px;
+  }
+
+  .friend-link-instruction {
+    font-size: 13px;
+    line-height: 1.35;
   }
 }

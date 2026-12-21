@@ -393,7 +393,10 @@ describe('tenant live-client core', () => {
         state: view({ moveNumber: 1 }),
       });
       expect(panelText(h).status).toContain('Send this link to your friend.');
-      expect(panelText(h).actions).toContain('Copy link');
+      // The link is on the invite card over the board, not in the column (#1462).
+      const stage = h.refs().board.closest<HTMLElement>('.board-stage');
+      expect(stage?.querySelector('[data-friend-invite-card]')?.textContent).toContain('Copy link');
+      expect(panelText(h).actions).not.toMatch(/Copy (invite|link)/);
 
       // The friend sits down, then their tab drops: the seat is held.
       h.feedSnapshot({
@@ -404,6 +407,7 @@ describe('tenant live-client core', () => {
       });
       expect(panelText(h).status).not.toMatch(/Invite opponent|Send this link/);
       expect(panelText(h).actions).not.toMatch(/Copy (invite|link)/);
+      expect(stage?.querySelector('[data-friend-invite-card]')).toBeNull();
     });
 
     it('shows no invite in a rated lobby pairing', () => {

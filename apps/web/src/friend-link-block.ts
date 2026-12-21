@@ -4,14 +4,19 @@ import { t } from './i18n/catalog.js';
 import { pageNotificationsSupported } from './live-tab-alerts.js';
 import { tagShareUrl } from './share-link-tags.js';
 
-// The creator's waiting state in a live friend room (#1436), on phone and
-// desktop, in the tenant rooms and the Fog Chess shell: one instruction line,
-// the link itself as text (selectable, so a browser with no clipboard still
-// gets it), Copy link, and Share only where the browser has a share sheet
-// (as on the challenge card, challenge-accept.ts), and the link as a QR code
-// for a friend in the same room (#1462). Under them, "Notify me when
+// The creator's waiting state in a live friend room (#1436, #1462), in the
+// tenant rooms and the Fog Chess shell: one card over the board with a short
+// heading, the instruction, the link itself as text (selectable, so a browser
+// with no clipboard still gets it), Copy link, Share only where the browser
+// has a share sheet (as on the challenge card, challenge-accept.ts), and the
+// link as a QR code for a friend in the same room. Under them, "Notify me when
 // they join" while the browser has not been asked yet: pressing it is the only
 // thing that asks for notification permission (live-tab-alerts.ts sends them).
+//
+// Decided 2026-12-21: the invite sits over the board, not in the side column,
+// so the column keeps one height from the room's first frame to its last. The
+// card opens by itself once per room, can be closed (Close, Escape, a click
+// outside it), and an Invite button on the board brings it back.
 
 export function friendInviteLink(href: string = window.location.href): string {
   return tagShareUrl(href, 'invite');
@@ -39,28 +44,16 @@ export function friendInviteQrLink(href: string): string {
   return parsed.href;
 }
 
-// Where the QR shows in the block itself: a screen wide enough for the rail
-// and tall enough that the rail still fits beside the board with the code in
-// it (measured: 1440x900 fits with 18px to spare, 1280x800 runs 74px over,
-// so 1280x800 and 1366x768 laptops get the button). Anywhere
-// else (every phone) a QR code button opens it over the page, so the block
-// never pushes the board. friend-link-block.css uses the same query.
-export const FRIEND_QR_INLINE_QUERY = '(min-width: 601px) and (min-height: 880px)';
-
-// The encoder (about 6 KB) loads with the first block, not with the room.
+// The encoder (about 6 KB) loads with the first card, not with the room.
 let qrModule: Promise<typeof import('./qr-code.js')> | null = null;
 const loadQr = () => {
   qrModule ??= import('./qr-code.js');
   return qrModule;
 };
 
-function qrInline(win: Window = window): boolean {
-  return typeof win.matchMedia === 'function' && win.matchMedia(FRIEND_QR_INLINE_QUERY).matches;
-}
-
-function buildQrFigure(qrUrl: string, className: string): HTMLElement {
+function buildQrFigure(qrUrl: string): HTMLElement {
   const figure = document.createElement('figure');
-  figure.className = className;
+  figure.className = 'friend-invite-qr';
   figure.setAttribute('data-friend-qr', '');
   const frame = document.createElement('div');
   frame.className = 'friend-qr-frame';
@@ -72,43 +65,6 @@ function buildQrFigure(qrUrl: string, className: string): HTMLElement {
     frame.append(qrSvg(encodeQr(qrUrl, 'M'), t('live.friendQrLabel')));
   });
   return figure;
-}
-
-/** The QR over the page, from the QR code button. Escape, Close or a tap
- *  outside the card closes it and gives focus back to the button. */
-export function openFriendQrOverlay(qrUrl: string, opener?: HTMLElement): HTMLElement {
-  document.querySelector('.friend-qr-overlay')?.remove();
-  const overlay = document.createElement('div');
-  overlay.className = 'friend-qr-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', t('live.friendQrShow'));
-  const card = document.createElement('div');
-  card.className = 'friend-qr-card';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'friend-qr-close';
-  close.textContent = t('live.friendQrClose');
-  card.append(buildQrFigure(qrUrl, 'friend-qr-figure'), close);
-  overlay.append(card);
-
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') dismiss();
-  };
-  const dismiss = () => {
-    document.removeEventListener('keydown', onKey);
-    overlay.remove();
-    opener?.focus();
-  };
-  close.addEventListener('click', dismiss);
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) dismiss();
-  });
-  document.addEventListener('keydown', onKey);
-  document.body.append(overlay);
-  close.focus();
-  track('friend_invite_qr_shown', { surface: 'overlay' });
-  return overlay;
 }
 
 function copyText(url: string, done: (copied: boolean) => void): Promise<void> {
@@ -163,20 +119,12 @@ export function buildFriendNotifyButton(win: Window = window): HTMLButtonElement
 }
 
 /**
- * The waiting block. `instruction: false` leaves the instruction line to a
- * notice that already shows it (the tenant room's status notice).
+ * The link, Copy link and Share: the part of the card a test can build alone.
  */
-export function buildFriendLinkBlock(
-  url: string = friendInviteLink(),
-  options: { instruction?: boolean } = {},
-): HTMLElement {
+export function buildFriendLinkBlock(url: string = friendInviteLink()): HTMLElement {
   const block = document.createElement('div');
   block.className = 'friend-link-block';
   block.setAttribute('data-friend-link', '');
-
-  const instruction = document.createElement('p');
-  instruction.className = 'friend-link-instruction';
-  instruction.textContent = t('live.friendLinkInstruction');
 
   const link = document.createElement('input');
   link.type = 'text';
@@ -187,13 +135,11 @@ export function buildFriendLinkBlock(
   link.addEventListener('focus', () => link.select());
 
   const buttons = document.createElement('div');
-  // Not a .room-actions-row: the phone room reads a row of buttons there as
-  // its one-button waiting band (title, button beside it, body hidden), which
-  // left the link 165px wide and hid the instruction.
   buttons.className = 'friend-link-buttons';
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'primary';
+  copy.setAttribute('data-friend-link-copy', '');
   copy.textContent = t('live.copyLink');
   const doCopy = () =>
     copyText(url, (copied) => {
@@ -224,42 +170,196 @@ export function buildFriendLinkBlock(
     buttons.append(share);
   }
 
-  // The QR code (#1462): in the block on a large screen, behind this button
-  // everywhere else (CSS shows one or the other by FRIEND_QR_INLINE_QUERY).
-  const qrUrl = friendInviteQrLink(url);
-  const qrButton = document.createElement('button');
-  qrButton.type = 'button';
-  qrButton.className = 'friend-link-qr-toggle';
-  qrButton.textContent = t('live.friendQrButton');
-  qrButton.setAttribute('aria-label', t('live.friendQrShow'));
-  qrButton.setAttribute('aria-haspopup', 'dialog');
-  qrButton.addEventListener('click', () => {
-    openFriendQrOverlay(qrUrl, qrButton);
-  });
-  buttons.append(qrButton);
-  const inlineQr = buildQrFigure(qrUrl, 'friend-link-qr');
+  block.append(link, buttons);
+  return block;
+}
 
-  // Reported once per block when the inline code is on screen; the overlay
-  // reports each opening itself.
-  let inlineReported = false;
-  const reportInline = () => {
-    if (inlineReported || !qrInline()) return;
-    inlineReported = true;
-    void loadQr().then(() => track('friend_invite_qr_shown', { surface: 'inline' }));
+const DISMISSED_KEY_PREFIX = 'mistboard:friend-invite-dismissed:';
+
+function dismissedHere(room: string): boolean {
+  try {
+    return window.sessionStorage.getItem(DISMISSED_KEY_PREFIX + room) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberDismissed(room: string): void {
+  try {
+    window.sessionStorage.setItem(DISMISSED_KEY_PREFIX + room, '1');
+  } catch {
+    // Private mode without storage: the card pops again on a reload, no more.
+  }
+}
+
+export type FriendInviteCardState = {
+  /** The creator of a live friend room is waiting for the friend. */
+  open: boolean;
+  room: string;
+  /** The board's stage, positioned, which the card and its button sit over. */
+  host: HTMLElement | null;
+  url?: string;
+};
+
+export type FriendInviteCard = {
+  sync(state: FriendInviteCardState): void;
+  /** For tests and the shells: whether the card itself is on screen. */
+  shown(): boolean;
+};
+
+let cardIds = 0;
+
+/**
+ * One per room shell. `sync` runs on every render: it builds the card the
+ * first time the invite opens, moves it if the board's stage was rebuilt, and
+ * removes it (card and Invite button) the moment the invite closes, which is
+ * the friend sitting down.
+ */
+export function createFriendInviteCard(): FriendInviteCard {
+  let current: {
+    room: string;
+    layer: HTMLElement;
+    card: HTMLElement;
+    reopen: HTMLButtonElement;
+    copy: HTMLButtonElement | null;
+  } | null = null;
+  // Rooms whose card already opened by itself: a friend whose tab drops
+  // before the first move brings back the Invite button, not the card.
+  const autoOpened = new Set<string>();
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && current && !current.layer.hidden) {
+      event.preventDefault();
+      dismiss(true);
+    }
   };
-  reportInline();
-  if (!inlineReported && typeof window.matchMedia === 'function') {
-    const query = window.matchMedia(FRIEND_QR_INLINE_QUERY);
-    const onChange = () => {
-      reportInline();
-      if (inlineReported) query.removeEventListener?.('change', onChange);
-    };
-    query.addEventListener?.('change', onChange);
+  // A click anywhere outside the card closes it, the board and the side
+  // column included; the column's own controls (abort, leave) still act.
+  const onPointer = (event: Event) => {
+    if (!current || current.layer.hidden) return;
+    const target = event.target as Node | null;
+    if (target && (current.card.contains(target) || current.reopen.contains(target))) return;
+    dismiss(false);
+  };
+
+  function listen(on: boolean): void {
+    if (on) {
+      document.addEventListener('keydown', onKey);
+      document.addEventListener('pointerdown', onPointer, true);
+    } else {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer, true);
+    }
   }
 
-  if (options.instruction !== false) block.append(instruction);
-  block.append(link, buttons, inlineQr);
-  const notify = buildFriendNotifyButton();
-  if (notify) block.append(notify);
-  return block;
+  function show(focus: boolean): void {
+    if (!current) return;
+    current.layer.hidden = false;
+    current.reopen.hidden = true;
+    current.reopen.setAttribute('aria-expanded', 'true');
+    listen(true);
+    if (focus) current.copy?.focus({ preventScroll: true });
+    // Each showing: the code is always in the card.
+    track('friend_invite_qr_shown', { surface: 'card' });
+  }
+
+  function dismiss(returnFocus: boolean): void {
+    if (!current) return;
+    current.layer.hidden = true;
+    current.reopen.hidden = false;
+    current.reopen.setAttribute('aria-expanded', 'false');
+    listen(false);
+    rememberDismissed(current.room);
+    if (returnFocus) current.reopen.focus({ preventScroll: true });
+  }
+
+  function teardown(): void {
+    if (!current) return;
+    listen(false);
+    current.layer.remove();
+    current.reopen.remove();
+    current = null;
+  }
+
+  function build(room: string, url: string): NonNullable<typeof current> {
+    const titleId = `friend-invite-title-${++cardIds}`;
+    const layer = document.createElement('div');
+    layer.className = 'friend-invite-layer';
+    layer.hidden = true;
+
+    const card = document.createElement('section');
+    card.className = 'friend-invite-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-labelledby', titleId);
+    card.setAttribute('data-friend-invite-card', '');
+
+    const head = document.createElement('div');
+    head.className = 'friend-invite-head';
+    const title = document.createElement('h2');
+    title.className = 'friend-invite-title';
+    title.id = titleId;
+    title.textContent = t('live.friendInviteTitle');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'friend-invite-close';
+    close.setAttribute('aria-label', t('live.friendQrClose'));
+    close.textContent = '\u00d7';
+    close.addEventListener('click', () => dismiss(true));
+    head.append(title, close);
+
+    const instruction = document.createElement('p');
+    instruction.className = 'friend-link-instruction';
+    instruction.textContent = t('live.friendLinkInstruction');
+
+    const block = buildFriendLinkBlock(url);
+    card.append(head, instruction, block, buildQrFigure(friendInviteQrLink(url)));
+    const notify = buildFriendNotifyButton();
+    if (notify) card.append(notify);
+    layer.append(card);
+
+    const reopen = document.createElement('button');
+    reopen.type = 'button';
+    reopen.className = 'friend-invite-reopen';
+    reopen.setAttribute('data-friend-invite-reopen', '');
+    reopen.setAttribute('aria-haspopup', 'dialog');
+    reopen.setAttribute('aria-expanded', 'false');
+    reopen.setAttribute('aria-label', t('live.friendInviteReopenLabel'));
+    reopen.textContent = t('live.friendInviteReopen');
+    reopen.hidden = true;
+    reopen.addEventListener('click', () => show(true));
+
+    return {
+      room,
+      layer,
+      card,
+      reopen,
+      copy: block.querySelector<HTMLButtonElement>('[data-friend-link-copy]'),
+    };
+  }
+
+  return {
+    sync({ open, room, host, url }) {
+      if (!open || !host) {
+        teardown();
+        return;
+      }
+      if (current && current.room !== room) teardown();
+      if (!current) {
+        current = build(room, url ?? friendInviteLink());
+        host.append(current.layer, current.reopen);
+        if (!autoOpened.has(room) && !dismissedHere(room)) {
+          autoOpened.add(room);
+          show(true);
+        } else {
+          current.reopen.hidden = false;
+        }
+        return;
+      }
+      // The stage was rebuilt under us (a shell re-render): follow it.
+      if (current.layer.parentElement !== host) host.append(current.layer, current.reopen);
+    },
+    shown() {
+      return current !== null && !current.layer.hidden;
+    },
+  };
 }

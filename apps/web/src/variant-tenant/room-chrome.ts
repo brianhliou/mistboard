@@ -24,7 +24,7 @@ import { loginHrefForCurrentPage } from '../auth-redirect.js';
 import { applyClockEmphasis, setClockFace } from '../clock-emphasis.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
-import { buildFriendLinkBlock, friendInviteLink } from '../friend-link-block.js';
+import { createFriendInviteCard, friendInviteLink } from '../friend-link-block.js';
 import {
   GAME_ACTION_ICON_CHECK,
   GAME_ACTION_ICON_CROSS,
@@ -935,10 +935,21 @@ export function createTenantRoomChrome<C extends string>(
 
   // A live room's invite window, which only a friend-link room opens: lobby
   // rooms never do, and rematch and challenge rooms seat both players up front.
-  // The creator sees the friend-link waiting block (#1436) in place of the
-  // older "Invite opponent" notice and Copy invite button, which correspondence
-  // invites keep.
-  let friendLinkBlock: HTMLElement | null = null;
+  // The creator sees the invite card over the board (#1436, #1462) in place of
+  // the older "Invite opponent" notice and Copy invite button, which
+  // correspondence invites keep. Kept across renders so a pong or a presence
+  // frame does not reset "Link copied" or reopen a card the player closed.
+  const friendInviteCard = createFriendInviteCard();
+
+  function syncFriendInviteCard(): void {
+    const open = refs !== null && !ctx.recording?.() && liveFriendInviteOpen();
+    friendInviteCard.sync({
+      open,
+      room: ctx.room(),
+      host: open ? (refs?.board.closest<HTMLElement>('.board-stage') ?? null) : null,
+      ...(open ? { url: friendInviteLink() } : {}),
+    });
+  }
 
   function liveFriendInviteOpen(): boolean {
     return inviteWindowOpen() && !isCorrespondence();
@@ -949,6 +960,7 @@ export function createTenantRoomChrome<C extends string>(
   }
 
   function renderRoomActions(): void {
+    syncFriendInviteCard();
     if (!refs) return;
     const row = document.createElement('div');
     row.className = 'room-actions-row';
@@ -1038,13 +1050,9 @@ export function createTenantRoomChrome<C extends string>(
     // for the whole game (Brian's playtest, 2026-10-02).
     if (!inviteWindowOpen()) return;
 
-    if (liveFriendInviteOpen()) {
-      // Kept across renders so a pong or a presence frame does not reset the
-      // "Link copied" label or the link's selection.
-      friendLinkBlock ??= buildFriendLinkBlock(friendInviteLink(), { instruction: false });
-      refs.roomActions.append(friendLinkBlock);
-      return;
-    }
+    // The invite card is over the board (syncFriendInviteCard); the column
+    // keeps nothing for it, so it does not change height when the friend sits.
+    if (liveFriendInviteOpen()) return;
     row.append(copyInviteButton());
     refs.roomActions.append(row);
   }

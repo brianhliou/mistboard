@@ -14,6 +14,7 @@ import {
 import {
   buildFriendLinkBlock,
   buildFriendNotifyButton,
+  createFriendInviteCard,
   friendInviteLink,
   friendInviteQrLink,
 } from './friend-link-block.js';
@@ -288,18 +289,12 @@ describe('the Join panel', () => {
 });
 
 describe('buildFriendLinkBlock', () => {
-  it('shows the instruction, the link and Copy link, and Share only with a share sheet', () => {
+  it('shows the link and Copy link, and Share only with a share sheet', () => {
     removeNotification();
     const url = 'https://mistboard.com/room/xq_1?utm_source=share';
     const plain = buildFriendLinkBlock(url);
-    expect(plain.textContent).toContain(
-      'Send this link to your friend. The game starts when they join.',
-    );
     expect(plain.querySelector<HTMLInputElement>('.friend-link-url')?.value).toBe(url);
-    expect([...plain.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-      'Copy link',
-      'QR code',
-    ]);
+    expect([...plain.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link']);
 
     Object.defineProperty(navigator, 'share', {
       configurable: true,
@@ -310,32 +305,47 @@ describe('buildFriendLinkBlock', () => {
     expect([...sharing.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Copy link',
       'Share',
-      'QR code',
     ]);
   });
 });
 
-// #1462: the invite link as a QR code, tagged apart from the sent link.
-describe('the invite QR code', () => {
+// #1462: the invite is one card over the board, never in the side column
+// (decided 2026-12-21), with the link as a QR code tagged apart from the sent
+// link.
+describe('the invite card over the board', () => {
   const ROOM_URL = 'https://mistboard.com/room/xq_b7e6dbaf-2132-44b0-8248-77330744dc5f';
   const QR_URL = `${ROOM_URL}?utm_source=qr&utm_medium=qr&utm_campaign=friend-invite`;
+  let stage: HTMLElement;
+  let column: HTMLButtonElement;
 
-  const stubMatchMedia = (matches: boolean) => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: vi.fn((query: string) => ({
-        matches,
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })),
-    });
-  };
+  beforeEach(() => {
+    removeNotification();
+    track.mockClear();
+    stage = document.createElement('div');
+    stage.className = 'board-stage';
+    column = document.createElement('button');
+    column.textContent = 'Abort';
+    document.body.append(stage, column);
+  });
 
   afterEach(() => {
-    Reflect.deleteProperty(window, 'matchMedia');
-    document.querySelector('.friend-qr-overlay')?.remove();
+    stage.remove();
+    column.remove();
   });
+
+  const cardIn = (host: HTMLElement) =>
+    host.querySelector<HTMLElement>('[data-friend-invite-card]');
+  const reopenIn = (host: HTMLElement) =>
+    host.querySelector<HTMLButtonElement>('[data-friend-invite-reopen]');
+  const cardOnScreen = (host: HTMLElement) => {
+    const card = cardIn(host);
+    return card !== null && !(card.parentElement as HTMLElement).hidden;
+  };
+  const openFor = (
+    invite: ReturnType<typeof createFriendInviteCard>,
+    room = 'xq_card1',
+    host: HTMLElement | null = stage,
+  ) => invite.sync({ open: true, room, host, url: friendInviteLink(ROOM_URL) });
 
   it('carries the room link with the qr campaign in place of the share tags', () => {
     expect(friendInviteQrLink(friendInviteLink(`${ROOM_URL}?moves=1`))).toBe(
@@ -347,60 +357,142 @@ describe('the invite QR code', () => {
     expect(friendInviteQrLink(`${ROOM_URL}?utm_content=x&utm_term=y`)).toBe(QR_URL);
   });
 
-  it('draws the code of the qr link in the block, and reports it once when it is on screen', async () => {
-    track.mockClear();
-    stubMatchMedia(true);
-    const block = buildFriendLinkBlock(friendInviteLink(ROOM_URL));
+  it('opens by itself over the board with the heading, link, Copy link and QR code', async () => {
+    const invite = createFriendInviteCard();
+    openFor(invite);
+    const card = cardIn(stage);
+    expect(card?.getAttribute('role')).toBe('dialog');
+    const title = card?.querySelector('h2');
+    expect(title?.textContent).toBe('Invite a friend');
+    expect(card?.getAttribute('aria-labelledby')).toBe(title?.id);
+    expect(card?.textContent).toContain(
+      'Send this link to your friend. The game starts when they join.',
+    );
+    expect(card?.querySelector<HTMLInputElement>('.friend-link-url')?.value).toBe(
+      friendInviteLink(ROOM_URL),
+    );
+    expect(cardOnScreen(stage)).toBe(true);
+    expect(invite.shown()).toBe(true);
+    expect(reopenIn(stage)?.hidden).toBe(true);
+    // Focus moves into the card, onto its main action.
+    expect(document.activeElement?.textContent).toBe('Copy link');
+
     const svg = await vi.waitFor(() => {
-      const found = block.querySelector('.friend-link-qr svg');
+      const found = card?.querySelector('.friend-invite-qr svg');
       if (!found) throw new Error('no QR yet');
       return found;
     });
-    expect(svg.getAttribute('aria-label')).toBe('QR code of the invite link');
     expect(svg.outerHTML).toBe(
       qrSvg(encodeQr(QR_URL, 'M'), 'QR code of the invite link').outerHTML,
     );
-    expect(block.querySelector('.friend-link-qr figcaption')?.textContent).toBe(
+    expect(card?.querySelector('.friend-invite-qr figcaption')?.textContent).toBe(
       'Your friend can scan this to join.',
     );
     await vi.waitFor(() => expect(track).toHaveBeenCalled());
-    expect(track.mock.calls).toEqual([['friend_invite_qr_shown', { surface: 'inline' }]]);
+    expect(track.mock.calls).toEqual([['friend_invite_qr_shown', { surface: 'card' }]]);
   });
 
-  it('keeps the code behind the QR code button on a phone, and reports each opening', async () => {
-    track.mockClear();
-    stubMatchMedia(false);
-    const block = buildFriendLinkBlock(friendInviteLink(ROOM_URL));
-    document.body.append(block);
-    await settled(Promise.resolve());
-    expect(track).not.toHaveBeenCalled();
-
-    const button = [...block.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent === 'QR code',
-    );
-    expect(button?.getAttribute('aria-label')).toBe('Show QR code');
-    button?.click();
-    const overlay = document.querySelector('.friend-qr-overlay');
-    expect(overlay?.getAttribute('role')).toBe('dialog');
-    const svg = await vi.waitFor(() => {
-      const found = overlay?.querySelector('svg');
-      if (!found) throw new Error('no QR yet');
-      return found;
+  it('keeps Share to a browser with a share sheet', () => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: vi.fn(async () => {}),
     });
-    expect(svg.outerHTML).toBe(
-      qrSvg(encodeQr(QR_URL, 'M'), 'QR code of the invite link').outerHTML,
-    );
-    expect(track.mock.calls).toEqual([['friend_invite_qr_shown', { surface: 'overlay' }]]);
+    const invite = createFriendInviteCard();
+    openFor(invite);
+    Reflect.deleteProperty(navigator, 'share');
+    expect(
+      [...(cardIn(stage)?.querySelectorAll('.friend-link-buttons button') ?? [])].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(['Copy link', 'Share']);
+  });
 
+  it('closes on Close, Escape and a click outside, and the Invite button brings it back', async () => {
+    const invite = createFriendInviteCard();
+    openFor(invite);
+    const reopen = reopenIn(stage);
+    expect(reopen?.textContent).toBe('Invite');
+    expect(reopen?.getAttribute('aria-label')).toBe('Show the invite link and QR code');
+
+    cardIn(stage)?.querySelector<HTMLButtonElement>('.friend-invite-close')?.click();
+    expect(cardOnScreen(stage)).toBe(false);
+    expect(reopen?.hidden).toBe(false);
+    expect(document.activeElement).toBe(reopen);
+
+    reopen?.click();
+    expect(cardOnScreen(stage)).toBe(true);
+    expect(document.activeElement?.textContent).toBe('Copy link');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(document.querySelector('.friend-qr-overlay')).toBeNull();
-    expect(document.activeElement).toBe(button);
+    expect(cardOnScreen(stage)).toBe(false);
+    expect(document.activeElement).toBe(reopen);
 
-    button?.click();
-    document.querySelector<HTMLButtonElement>('.friend-qr-close')?.click();
-    expect(document.querySelector('.friend-qr-overlay')).toBeNull();
-    expect(track).toHaveBeenCalledTimes(2);
-    block.remove();
+    reopen?.click();
+    // A press inside the card leaves it open; one in the side column closes it.
+    cardIn(stage)?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(cardOnScreen(stage)).toBe(true);
+    column.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(cardOnScreen(stage)).toBe(false);
+
+    // Each showing reports the code on screen.
+    await vi.waitFor(() => expect(track).toHaveBeenCalledTimes(3));
+    expect(new Set(track.mock.calls.map((call) => call[1].surface))).toEqual(new Set(['card']));
+  });
+
+  it('does not pop again on a reload of a room where it was closed', () => {
+    const first = createFriendInviteCard();
+    openFor(first);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    first.sync({ open: false, room: 'xq_card1', host: null });
+
+    // A reload: a fresh shell, the same tab and room.
+    const reloaded = createFriendInviteCard();
+    openFor(reloaded);
+    expect(cardOnScreen(stage)).toBe(false);
+    expect(reopenIn(stage)?.hidden).toBe(false);
+
+    // Another room still opens by itself.
+    reloaded.sync({ open: false, room: 'xq_card1', host: null });
+    openFor(reloaded, 'xq_card2');
+    expect(cardOnScreen(stage)).toBe(true);
+  });
+
+  it('goes away, card and button, the moment the friend sits, and a dropped friend brings back only the button', () => {
+    const invite = createFriendInviteCard();
+    openFor(invite);
+    expect(stage.children.length).toBe(2);
+    invite.sync({ open: false, room: 'xq_card1', host: stage });
+    expect(stage.children.length).toBe(0);
+    expect(invite.shown()).toBe(false);
+
+    // Escape after it is gone does nothing (the listener left with it).
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    openFor(invite);
+    expect(cardOnScreen(stage)).toBe(false);
+    expect(reopenIn(stage)?.hidden).toBe(false);
+  });
+
+  it('keeps one card across renders, and follows a rebuilt board stage', () => {
+    const invite = createFriendInviteCard();
+    openFor(invite);
+    const card = cardIn(stage);
+    openFor(invite);
+    expect(cardIn(stage)).toBe(card);
+    const rebuilt = document.createElement('div');
+    document.body.append(rebuilt);
+    openFor(invite, 'xq_card1', rebuilt);
+    expect(cardIn(rebuilt)).toBe(card);
+    expect(reopenIn(rebuilt)).not.toBeNull();
+    rebuilt.remove();
+  });
+
+  it('keeps the QR code inside the card and nothing for it in the side column', () => {
+    const css = readFileSync(resolve(__dirname, 'friend-link-block.css'), 'utf8');
+    expect(css).not.toContain('--phone-room-invite');
+    expect(css).not.toContain('.room-actions');
+    expect(readFileSync(resolve(__dirname, 'live-review.css'), 'utf8')).not.toContain(
+      '--phone-room-invite',
+    );
   });
 });
 
@@ -413,8 +505,14 @@ describe('Notify me when they join', () => {
     installNotification('denied');
     expect(buildFriendNotifyButton()).toBeNull();
     installNotification('default');
-    const block = buildFriendLinkBlock('https://mistboard.com/room/xq_1');
-    expect(block.querySelector('[data-friend-link-notify]')?.textContent).toBe(
+    const stage = document.createElement('div');
+    createFriendInviteCard().sync({
+      open: true,
+      room: 'xq_notify1',
+      host: stage,
+      url: 'https://mistboard.com/room/xq_1',
+    });
+    expect(stage.querySelector('[data-friend-link-notify]')?.textContent).toBe(
       'Notify me when they join',
     );
   });
@@ -430,10 +528,9 @@ describe('Notify me when they join', () => {
 
   it('asks for permission on the press and never before, then goes away', async () => {
     const fake = installNotification('default', 'granted');
-    const block = buildFriendLinkBlock('https://mistboard.com/room/xq_1');
-    document.body.append(block);
+    const button = buildFriendNotifyButton();
+    if (button) document.body.append(button);
     expect(fake.requestPermission).not.toHaveBeenCalled();
-    const button = block.querySelector<HTMLButtonElement>('[data-friend-link-notify]');
     button?.click();
     expect(fake.requestPermission).toHaveBeenCalledTimes(1);
     await settled(Promise.resolve());
