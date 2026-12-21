@@ -1,7 +1,19 @@
-import { resetAccountPuzzleRuns } from './account-puzzle-reset.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { resetAccountPuzzleRuns, voidAccountPuzzleAttempts } from './account-puzzle-reset.js';
+import {
+  appendResetLog,
+  readResetLog,
+  recomputeCovers,
+  refuseLoggedRepeat,
+  resetLogKey,
+  voidLogRecord,
+} from './account-puzzle-reset-log.js';
 import { createUser } from './persistence.js';
 import { getPool } from './persistence-db.js';
-import { getUserProfileByHandle } from './persistence-profiles.js';
+import { getUserProfileActivity } from './persistence-profile-activity.js';
+import { getUserProfileByHandle, getUserPuzzleRatingHistory } from './persistence-profiles.js';
 import { recordPuzzleAttempt } from './persistence-puzzle-ratings.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 import { newPlayerPuzzleRating, seedPuzzleRating } from './puzzle-rating.js';
@@ -236,8 +248,10 @@ definePersistenceTests('account puzzle reset (#1457)', () => {
     assert.ok(Math.abs(bot.rating - atCutoff.rating) <= 0.5, `rating ${bot.rating}`);
     assert.ok(Math.abs(bot.rd - atCutoff.rd) < 1, `rd ${bot.rd} vs ${atCutoff.rd}`);
     assert.ok(Math.abs(bot.volatility - atCutoff.volatility) < 1e-4, 'volatility');
-    assert.equal(bot.attempts, botBefore.attempts, 'attempt count kept');
-    assert.equal(bot.solved, botBefore.solved, 'solved count kept');
+    // Step 4: the six rated solves from the cut-off on come off the counts.
+    assert.equal(report.attempts.voided.length, 6);
+    assert.equal(bot.attempts, botBefore.attempts - 6, 'attempt count');
+    assert.equal(bot.solved, botBefore.solved - 6, 'solved count');
 
     const read = await readers('rp-bot', 'rp-bot');
     assert.deepEqual(read, {
@@ -282,7 +296,13 @@ definePersistenceTests('account puzzle reset (#1457)', () => {
       ).rows,
       otherRunsBefore,
     );
-    assert.deepEqual(await table('puzzle_attempts', 'user_id, puzzle_id'), attemptsBefore);
+    // Attempt rows stay; only the bot's from the cut-off on lose `rated`.
+    assert.deepEqual(
+      await table('puzzle_attempts', 'user_id, puzzle_id'),
+      attemptsBefore.map((row) =>
+        row.user_id === 'rp-bot' && row.created_at >= SINCE ? { ...row, rated: false } : row,
+      ),
+    );
     assert.deepEqual(await table('puzzle_ratings', 'puzzle_id'), puzzleRatingsBefore);
 
     // A second run finds nothing left to take off.
@@ -290,6 +310,7 @@ definePersistenceTests('account puzzle reset (#1457)', () => {
     assert.equal(again.storm.runs.length, 0);
     assert.equal(again.streak.runs.length, 0);
     assert.equal(again.storm.days.length, 0);
+    assert.equal(again.attempts.voided.length, 0);
     assert.equal(again.storm.bestBefore, 40);
     assert.equal(again.streak.bestBefore, 20);
   });
@@ -306,7 +327,224 @@ definePersistenceTests('account puzzle reset (#1457)', () => {
     const fresh = (await userRating('rp-fresh'))[0]!;
     assert.equal(fresh.rating, newPlayerPuzzleRating().rating);
     assert.equal(fresh.rd, newPlayerPuzzleRating().rd);
-    assert.equal(fresh.attempts, 2, 'attempts kept');
+    assert.equal(fresh.attempts, 0, 'both attempts were from the cut-off on');
+  });
+
+  // The void step alone, as for an account reset before it existed. Planted:
+  // a rated attempt one second before the cut-off, another account's rated
+  // attempt inside the window, and an attempt in the window already unrated
+  // (the pace rules), which must not come off the counts a second time.
+  async function voidFixture() {
+    const { variant } = await fixture();
+    const store = await getPuzzleStore();
+    const spare = store.puzzles.filter((p) => p.variant === variant).slice(10, 12);
+    assert.equal(spare.length, 2, 'need two more seed puzzles');
+    const book = async (
+      puzzle: (typeof spare)[number],
+      solved: boolean,
+      rated: boolean,
+      at: Date,
+    ) => {
+      await recordPuzzleAttempt({
+        userId: 'rp-bot',
+        puzzleId: puzzle.id,
+        variant,
+        solved,
+        rated,
+        seedRating: seedPuzzleRating(puzzle.solution.length, store.difficultyById.get(puzzle.id)),
+      });
+      await getPool().query(
+        'UPDATE puzzle_attempts SET created_at = $2 WHERE user_id = $1 AND puzzle_id = $3',
+        ['rp-bot', at, puzzle.id],
+      );
+    };
+    const justBefore = new Date(SINCE.getTime() - 1000);
+    await book(spare[0]!, true, true, justBefore);
+    await book(spare[1]!, false, false, new Date('2026-12-14T07:00:00Z'));
+    return { variant, justBefore, justBeforeId: spare[0]!.id, unratedId: spare[1]!.id };
+  }
+  const counters = async (userId: string) =>
+    (
+      await getPool().query(
+        `SELECT variant, attempts, solved, last_rated_at FROM user_puzzle_ratings
+         WHERE user_id = $1 ORDER BY variant`,
+        [userId],
+      )
+    ).rows;
+  const ratedOf = async (userId: string, puzzleId: string) =>
+    (
+      await getPool().query(
+        'SELECT rated FROM puzzle_attempts WHERE user_id = $1 AND puzzle_id = $2',
+        [userId, puzzleId],
+      )
+    ).rows[0]?.rated;
+
+  test('the void step drops the window from the profile chart, feed and counts, and nothing else', async () => {
+    const { justBefore, justBeforeId, unratedId } = await voidFixture();
+    const attemptsBefore = await table('puzzle_attempts', 'user_id, puzzle_id');
+    const ratingsBefore = await table('user_puzzle_ratings', 'user_id, variant');
+    const puzzleRatingsBefore = await table('puzzle_ratings', 'puzzle_id');
+    const botBefore = (await userRating('rp-bot'))[0]!;
+    const chartBefore = (await getUserPuzzleRatingHistory('rp-bot'))!;
+    assert.ok(
+      chartBefore.some((p) => new Date(p.createdAt) >= SINCE),
+      'the run is on the chart',
+    );
+
+    // Dry run: what would flip, by UTC day, and the counters; writes nothing.
+    const dry = await voidAccountPuzzleAttempts({ user: '@rp-bot', since: SINCE });
+    assert.equal(dry.applied, false);
+    assert.equal(dry.attempts.voided.length, 6);
+    assert.deepEqual(dry.attempts.days, [
+      { day: '2026-12-13', solved: 3, failed: 0 },
+      { day: '2026-12-15', solved: 3, failed: 0 },
+    ]);
+    assert.equal(dry.attempts.counters.length, 1);
+    const plan = dry.attempts.counters[0]!;
+    assert.deepEqual(
+      [plan.before.attempts, plan.before.solved],
+      [botBefore.attempts, botBefore.solved],
+    );
+    assert.deepEqual(
+      [plan.after.attempts, plan.after.solved],
+      [botBefore.attempts - 6, botBefore.solved - 6],
+    );
+    assert.equal(new Date(plan.after.lastRatedAt!).getTime(), justBefore.getTime());
+    assert.deepEqual(await table('puzzle_attempts', 'user_id, puzzle_id'), attemptsBefore);
+    assert.deepEqual(await table('user_puzzle_ratings', 'user_id, variant'), ratingsBefore);
+
+    const report = await voidAccountPuzzleAttempts({ user: 'rp-bot', since: SINCE, apply: true });
+    assert.equal(report.applied, true);
+    assert.deepEqual(report.attempts, dry.attempts);
+
+    // Planted: neither the attempt a second before the cut-off nor the other
+    // account's attempt inside the window may flip; the unrated one stays so.
+    assert.equal(await ratedOf('rp-bot', justBeforeId), true, 'one second before since');
+    const other = (
+      await getPool().query(`SELECT rated FROM puzzle_attempts WHERE user_id = 'rp-other'`)
+    ).rows;
+    assert.ok(other.length > 0 && other.every((r) => r.rated === true), 'other account in window');
+    assert.equal(await ratedOf('rp-bot', unratedId), false);
+    assert.deepEqual(
+      await table('puzzle_attempts', 'user_id, puzzle_id'),
+      attemptsBefore.map((row) =>
+        row.user_id === 'rp-bot' && row.created_at >= SINCE ? { ...row, rated: false } : row,
+      ),
+      'only the window flips',
+    );
+
+    // Readers: the chart and the feed end before the cut-off; earlier points
+    // are as they were.
+    const chart = (await getUserPuzzleRatingHistory('rp-bot'))!;
+    assert.deepEqual(
+      chart,
+      chartBefore.filter((p) => new Date(p.createdAt) < SINCE),
+    );
+    const activity = (await getUserProfileActivity('rp-bot', null, { timeZone: 'UTC' }))!;
+    const puzzleDays = activity.days.filter((d) => d.puzzles.length > 0).map((d) => d.day);
+    assert.deepEqual(puzzleDays, ['2026-12-12', '2026-12-11', '2026-12-10']);
+    assert.deepEqual(
+      activity.days.find((d) => d.day === '2026-12-12')!.puzzles.map((p) => [p.solved, p.failed]),
+      [[1, 0]],
+      'the attempt just before the cut-off stays in the feed',
+    );
+
+    // Counters drop by exactly the voided rows; ratings and other accounts stay.
+    const bot = (await userRating('rp-bot'))[0]!;
+    assert.equal(bot.attempts, botBefore.attempts - 6);
+    assert.equal(bot.solved, botBefore.solved - 6);
+    assert.deepEqual(
+      [bot.rating, bot.rd, bot.volatility],
+      [botBefore.rating, botBefore.rd, botBefore.volatility],
+    );
+    const botCounters = (await counters('rp-bot'))[0]!;
+    assert.equal(botCounters.last_rated_at.getTime(), justBefore.getTime());
+    const afterRatings = await table('user_puzzle_ratings', 'user_id, variant');
+    assert.deepEqual(
+      afterRatings.filter((r) => r.user_id !== 'rp-bot'),
+      ratingsBefore.filter((r) => r.user_id !== 'rp-bot'),
+    );
+    assert.deepEqual(await table('puzzle_ratings', 'puzzle_id'), puzzleRatingsBefore);
+  });
+
+  test('the void log refuses a repeat apply, and its record restores the state before', async () => {
+    await voidFixture();
+    const attemptsBefore = await table('puzzle_attempts', 'user_id, puzzle_id');
+    const ratingsBefore = await table('user_puzzle_ratings', 'user_id, variant');
+    // last_rated_at to the microsecond, finer than the Date the table read holds.
+    const exactLastRated = async () =>
+      (
+        await getPool().query(
+          `SELECT user_id, variant, to_char(last_rated_at, 'YYYY-MM-DD HH24:MI:SS.US') AS t
+           FROM user_puzzle_ratings ORDER BY user_id, variant`,
+        )
+      ).rows;
+    const lastRatedBefore = await exactLastRated();
+    const dir = mkdtempSync(join(tmpdir(), 'puzzle-reset-log-'));
+    const log = join(dir, 'account-puzzle-reset.jsonl');
+    try {
+      // The full reset logged before the void step existed: a different key.
+      appendResetLog(log, { key: resetLogKey('rp-bot', SINCE.toISOString(), 'reset') });
+      const key = resetLogKey('rp-bot', SINCE.toISOString(), 'void-attempts');
+      refuseLoggedRepeat(log, key);
+
+      const report = await voidAccountPuzzleAttempts({ user: 'rp-bot', since: SINCE, apply: true });
+      const record = voidLogRecord(report, '2026-12-21T00:00:00.000Z');
+      appendResetLog(log, record);
+      assert.throws(() => refuseLoggedRepeat(log, key), /already applied/);
+      assert.throws(
+        () => refuseLoggedRepeat(log, resetLogKey('rp-bot', SINCE.toISOString(), 'reset')),
+        /already applied/,
+      );
+
+      // The record: every flipped attempt's id and the counters before and after.
+      const logged = readResetLog(log).at(-1)!;
+      assert.equal(logged.key, key);
+      const voided = logged.voidedAttempts as { puzzleId: string }[];
+      assert.equal(voided.length, 6);
+      const flipped = attemptsBefore.filter((r) => r.user_id === 'rp-bot' && r.created_at >= SINCE);
+      assert.deepEqual(
+        voided.map((a) => a.puzzleId).sort(),
+        flipped
+          .filter((r) => r.rated)
+          .map((r) => r.puzzle_id)
+          .sort(),
+      );
+      const recorded = logged.attemptCounters as {
+        variant: string;
+        before: { attempts: number; solved: number; lastRatedAt: string | null };
+      }[];
+
+      // The tool has no undo command; writing the record back by hand must
+      // give the rows and counters as they were.
+      await getPool().query(
+        `UPDATE puzzle_attempts SET rated = true WHERE user_id = $1 AND puzzle_id = ANY($2::text[])`,
+        [logged.userId, voided.map((a) => a.puzzleId)],
+      );
+      for (const c of recorded) {
+        await getPool().query(
+          `UPDATE user_puzzle_ratings SET attempts = $3, solved = $4, last_rated_at = $5
+           WHERE user_id = $1 AND variant = $2`,
+          [logged.userId, c.variant, c.before.attempts, c.before.solved, c.before.lastRatedAt],
+        );
+      }
+      assert.deepEqual(await table('puzzle_attempts', 'user_id, puzzle_id'), attemptsBefore);
+      assert.deepEqual(await table('user_puzzle_ratings', 'user_id, variant'), ratingsBefore);
+      assert.deepEqual(await exactLastRated(), lastRatedBefore);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the recompute check passes only a run that covers the account from the cut-off', () => {
+    const at = (since: string | null, ids = ['rp-bot']) => ({ excludedUserIds: ids, since });
+    assert.equal(recomputeCovers([at('2026-12-12T12:00:00.000Z')], 'rp-bot', SINCE), true);
+    assert.equal(recomputeCovers([at('2026-12-01T00:00:00.000Z')], 'rp-bot', SINCE), true);
+    assert.equal(recomputeCovers([at(null)], 'rp-bot', SINCE), true);
+    // Planted misses: a later cut-off, another account, no log.
+    assert.equal(recomputeCovers([at('2026-12-12T12:00:01.000Z')], 'rp-bot', SINCE), false);
+    assert.equal(recomputeCovers([at(null, ['rp-other'])], 'rp-bot', SINCE), false);
+    assert.equal(recomputeCovers([], 'rp-bot', SINCE), false);
   });
 
   test('an unknown account is refused', async () => {
