@@ -2646,6 +2646,52 @@ a.puzzle-tag--link:hover {
     text-align: left;
   }
 
+  /* Report stays in sight on the phone after a finish (#1464): the end of the
+     30px session row under the prompt strip, so the board never moves. After
+     a thumbs down the reasons take the whole row and scroll sideways. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips > .puzzle-report {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 0;
+    margin-left: auto;
+    padding: 0 0 0 8px;
+  }
+
+  .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
+    min-height: 24px;
+    padding: 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-session-chips:has(> .puzzle-report--quick) > :not(.puzzle-report) {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips > .puzzle-report--quick {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  /* Sized so the four English reasons fit a 390px phone without scrolling. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report--quick) {
+    padding-inline: 8px;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+    min-height: 24px;
+    padding: 2px 4px;
+  }
+
   /* Stacked, the trainer panel sizes to its content; hold about its painted
      height while it loads so what follows starts where it will stay. */
   .puzzle-board-panel--pending .puzzle-side-panel {
@@ -3226,6 +3272,49 @@ a.puzzle-tag--link:hover {
   padding: 6px 0;
   font: inherit;
   font-size: 13px;
+}
+/* After a thumbs down (#1464) the four reasons take the Report link's row,
+   one tap each, so the panel keeps its height: one line that scrolls sideways
+   if a language runs long, never a second row. */
+.puzzle-report-quick {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 40px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Its width never widens the panel's column. */
+  contain: inline-size;
+}
+
+.puzzle-report-quick-reason {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--site-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-report-quick-reason:hover:not(:disabled) {
+  border-color: var(--site-muted);
+}
+
+.puzzle-report-quick-reason:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* The phone's copy, at the end of the session row; desktop has the panel's. */
+.puzzle-session-chips > .puzzle-report {
+  display: none;
 }
 /* Report dialog: the confirm dialog's shell and tokens (panel, border, radius,
    shadow, backdrop), the four reasons as radio cards, an optional note, and a

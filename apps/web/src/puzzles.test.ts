@@ -3329,6 +3329,51 @@ describe('standard xiangqi puzzles', () => {
     expect(chip?.dataset.outcome).toBe('failed');
   });
 
+  // #1464: on a phone the panel's Report is hidden, so the session row under
+  // the prompt strip carries one once the puzzle is over, solved or revealed.
+  it('puts a Report entry in the session row after a solve and after View solution', async () => {
+    signInForPuzzleHelp();
+    const solvedPuzzle = minedByPlyCount(3);
+    const revealedPuzzle = minedByPlyCount(5);
+    const base = xiangqiFetchMock([solvedPuzzle, revealedPuzzle]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input) === `/api/puzzles/${revealedPuzzle.id}/reveal`
+          ? json({ solution: revealedPuzzle.solution })
+          : base(input, init),
+      ),
+    );
+    const phoneEntry = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>(
+        '.puzzle-session-chips > .puzzle-report[data-report-placement="phone"]',
+      );
+
+    const solvedRoot = document.createElement('div');
+    document.body.append(solvedRoot);
+    await mountPuzzles(solvedRoot, solvedPuzzle.id);
+    expect(phoneEntry(solvedRoot)).toBeNull();
+    const solver = solverMovesOf(solvedPuzzle);
+    await clickMove(solvedRoot, solver[0]!);
+    await vi.waitFor(() => expect(solvedRoot.textContent).toContain('Correct.'));
+    expect(phoneEntry(solvedRoot)).toBeNull();
+    await clickMove(solvedRoot, solver[1]!);
+    await vi.waitFor(() => expect(solvedRoot.textContent).toContain('Success!'));
+    expect(phoneEntry(solvedRoot)?.textContent).toBe('Report a problem');
+    solvedRoot.remove();
+
+    const revealedRoot = document.createElement('div');
+    document.body.append(revealedRoot);
+    await mountPuzzles(revealedRoot, revealedPuzzle.id);
+    expect(phoneEntry(revealedRoot)).toBeNull();
+    revealedRoot.querySelector<HTMLButtonElement>('[data-puzzle-reveal]')?.click();
+    confirmPuzzleHelpDialog();
+    await vi.waitFor(() =>
+      expect(revealedRoot.querySelector('.puzzle-revealed-panel')).not.toBeNull(),
+    );
+    expect(phoneEntry(revealedRoot)?.textContent).toBe('Report a problem');
+  });
+
   it('a solution still playing back stops once the same puzzle is reopened', async () => {
     signInForPuzzleHelp();
     // 10-31 CI: the reveal playback only checked the board's puzzle id, so after

@@ -11,7 +11,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { track } from '../analytics.js';
 import { parsePracticePositionParams } from '../practice-position-params.js';
 import type { PuzzleSession } from './adapter.js';
-import { feedbackPanel, puzzlePlayPosition, REPORT_THANKS_MS } from './detail-panels.js';
+import {
+  feedbackPanel,
+  puzzlePlayPosition,
+  puzzleReportSlot,
+  REPORT_THANKS_MS,
+} from './detail-panels.js';
 import { moveListPanel } from './move-list.js';
 
 vi.mock('../analytics.js', () => ({ track: vi.fn() }));
@@ -202,7 +207,6 @@ describe('puzzle panel review', () => {
     vi.unstubAllGlobals();
     el.remove();
   });
-
   it.each(['red', 'black'] as const)('groups failed %s tries as numbered variations', (side) => {
     const session = materialSession(side);
     const from = side === 'red' ? 'a1' : 'a10';
@@ -220,6 +224,189 @@ describe('puzzle panel review', () => {
     ).toEqual([side === 'black' ? '1…' : '1.', side === 'black' ? '1…' : '1.']);
     expect(groups[0]!.querySelectorAll('.puzzle-move-cell--wrong')).toHaveLength(2);
     expect(groups[0]!.querySelector('.puzzle-move-number')).toBeNull();
+  });
+});
+
+// #1464: a thumbs down offers the report reasons in place, one tap each.
+describe('puzzle report after a thumbs down', () => {
+  // A trainer that re-renders on a vote, as the page does.
+  function liveTrainer(session: PuzzleSession) {
+    const host = document.createElement('div');
+    const onVote = vi.fn();
+    const render = () => {
+      host.replaceChildren(
+        feedbackPanel(
+          session,
+          {
+            index: 0,
+            total: 2,
+            hasPrevious: false,
+            hasNext: true,
+            goPrevious: vi.fn(),
+            goNext: vi.fn(),
+          },
+          render,
+          { onHint: vi.fn(), onReveal: vi.fn(), onVote },
+          session.state,
+        ),
+      );
+    };
+    render();
+    document.body.append(host);
+    return { host, onVote };
+  }
+  const vote = (host: HTMLElement, kind: 'up' | 'down') =>
+    host.querySelector<HTMLButtonElement>(`.puzzle-vote-button--${kind}`)!.click();
+  const reasons = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLButtonElement>('.puzzle-report-quick-reason')].map(
+      (button) => button.textContent,
+    );
+  const opened = () =>
+    vi.mocked(track).mock.calls.filter(([name]) => name === 'puzzle_report_opened');
+  const reportFetch = (status = 201) => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+        return new Response('{}', { status });
+      }),
+    );
+    return sent;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('shows the reasons after a thumbs down, in place of the Report link', () => {
+    const { host, onVote } = liveTrainer(materialSession());
+    expect(reasons(host)).toEqual([]);
+    vote(host, 'down');
+    expect(onVote).toHaveBeenCalledWith('down');
+    const slot = host.querySelector('.puzzle-solved-panel > .puzzle-report')!;
+    expect(reasons(host)).toEqual([
+      'Wrong solution',
+      'A second winning move',
+      'Wrong theme',
+      'Other',
+    ]);
+    expect(slot.querySelector('.puzzle-report-link')).toBeNull();
+    expect(host.querySelector('.puzzle-vote-prompt')?.textContent).toBe(
+      'What is wrong with this puzzle?',
+    );
+    // Taking the thumb back puts the link back.
+    vote(host, 'down');
+    expect(reasons(host)).toEqual([]);
+    expect(host.querySelector('.puzzle-report-link')?.textContent).toBe('Report a problem');
+  });
+
+  it('shows nothing new after a thumbs up', () => {
+    const { host, onVote } = liveTrainer(materialSession());
+    vote(host, 'up');
+    expect(onVote).toHaveBeenCalledWith('up');
+    expect(reasons(host)).toEqual([]);
+    expect(host.querySelector('.puzzle-report-link')?.textContent).toBe('Report a problem');
+    expect(host.querySelector('.puzzle-vote-prompt')?.textContent).toBe('Thanks for the feedback!');
+    expect(opened()).toEqual([]);
+  });
+
+  it('sends one tap through the report route and says it was sent', async () => {
+    const sent = reportFetch();
+    const session = materialSession();
+    const { host } = liveTrainer(session);
+    vote(host, 'down');
+    host
+      .querySelector<HTMLButtonElement>(
+        '.puzzle-report-quick-reason[data-report-reason="wrong-theme"]',
+      )!
+      .click();
+    await vi.waitFor(() =>
+      expect(host.querySelector('.puzzle-report-link')?.textContent).toBe(
+        'Report sent. Thank you.',
+      ),
+    );
+    // The same request the dialog sends: reason, device and moves, no note.
+    expect(sent).toEqual([
+      {
+        url: `/api/puzzles/${session.puzzle.id}/report`,
+        body: {
+          reason: 'wrong-theme',
+          deviceId: expect.any(String),
+          moves: [{ from: 'a1', to: 'a10' }],
+        },
+      },
+    ]);
+    const link = host.querySelector<HTMLButtonElement>('.puzzle-report-link')!;
+    expect(link.disabled).toBe(true);
+    expect(link.getAttribute('role')).toBe('status');
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(host.querySelector('.puzzle-vote-prompt')?.textContent).toBe('Thanks for the feedback!');
+    // Still a vote: the thumb stays down, and a re-render keeps it sent.
+    expect(session.vote).toBe('down');
+    vote(host, 'up');
+    vote(host, 'down');
+    expect(reasons(host)).toEqual([]);
+    expect(host.querySelector('.puzzle-report-link')?.textContent).toBe('Report sent. Thank you.');
+  });
+
+  it('falls back to the dialog with the error when a one-tap send fails', async () => {
+    const sent = reportFetch(500);
+    const { host } = liveTrainer(materialSession());
+    vote(host, 'down');
+    host
+      .querySelector<HTMLButtonElement>('.puzzle-report-quick-reason[data-report-reason="other"]')!
+      .click();
+    await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    expect(sent).toHaveLength(1);
+    expect(dialog.querySelector('.puzzle-report-error')?.textContent).toBe(
+      'Could not send the report. Please try again.',
+    );
+    expect(dialog.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe(
+      'other',
+    );
+    dialog.close();
+  });
+
+  it('counts each showing of the reasons once, by where it came from', () => {
+    const session = materialSession();
+    const { host } = liveTrainer(session);
+    host.querySelector<HTMLButtonElement>('.puzzle-report-link')!.click();
+    expect(opened()).toEqual([
+      ['puzzle_report_opened', { puzzle_id: session.puzzle.id, source: 'control' }],
+    ]);
+    document.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+
+    const phone = puzzleReportSlot(session, 'phone');
+    host.append(phone);
+    phone.querySelector<HTMLButtonElement>('.puzzle-report-link')!.click();
+    expect(opened().at(-1)).toEqual([
+      'puzzle_report_opened',
+      { puzzle_id: session.puzzle.id, source: 'phone_panel' },
+    ]);
+    document.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+
+    vote(host, 'down');
+    expect(opened().at(-1)).toEqual([
+      'puzzle_report_opened',
+      { puzzle_id: session.puzzle.id, source: 'thumbs_down' },
+    ]);
+    // Re-renders while the reasons stay up are the same showing.
+    expect(opened()).toHaveLength(3);
+    vote(host, 'up');
+    expect(opened()).toHaveLength(3);
+  });
+
+  it('offers the reasons in the phone row too, once the thumb is down', () => {
+    const session = materialSession();
+    const { host } = liveTrainer(session);
+    vote(host, 'down');
+    const phone = puzzleReportSlot(session, 'phone');
+    expect(phone.dataset.reportPlacement).toBe('phone');
+    expect(phone.querySelectorAll('.puzzle-report-quick-reason')).toHaveLength(4);
+    expect(host.querySelectorAll('.puzzle-report-quick-reason')).toHaveLength(4);
   });
 });
 

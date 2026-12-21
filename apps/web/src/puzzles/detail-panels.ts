@@ -143,7 +143,7 @@ function revealedPanel(
 
   panel.append(title, cont);
   panel.append(solvedFeedback(session, renderSession, assist));
-  panel.append(puzzleReportControl(session));
+  panel.append(puzzleReportSlot(session));
   return panel;
 }
 
@@ -174,7 +174,7 @@ function solvedPanel(
 
   panel.append(title, cont);
   panel.append(solvedFeedback(session, renderSession, assist));
-  panel.append(puzzleReportControl(session));
+  panel.append(puzzleReportSlot(session));
   return panel;
 }
 
@@ -189,7 +189,13 @@ function solvedFeedback(
   // renderPuzzleDetail), so the old disabled "analysis board" stub is gone.
   const prompt = document.createElement('span');
   prompt.className = 'puzzle-vote-prompt';
-  prompt.textContent = session.vote ? t('puzzle.voteThanks') : t('puzzle.votePrompt');
+  // After a thumbs down the reasons sit on the next row; the prompt asks for one.
+  prompt.textContent =
+    session.vote === 'down' && !reportStateFor(session).sent
+      ? t('puzzle.reportReasonPrompt')
+      : session.vote
+        ? t('puzzle.voteThanks')
+        : t('puzzle.votePrompt');
   const votes = document.createElement('div');
   votes.className = 'puzzle-vote-actions';
   votes.append(
@@ -255,60 +261,223 @@ const REPORT_NOTE_MAX = 500;
 export const REPORT_THANKS_MS = 1800;
 let reportDialogCount = 0;
 
-const reportStates = new WeakMap<
-  PuzzleSession,
-  {
-    pending: boolean;
-    sent: boolean;
-    reason: string;
-    note: string;
-    dialog?: HTMLDialogElement;
-    trigger?: HTMLButtonElement;
-    home?: HTMLElement;
-    closeOnNavigation?: () => void;
-  }
->();
+/** Where a Report entry sits: in the solved panel (desktop, and lent to the
+ *  phone menu), or in the phone's session row under the prompt strip. */
+export type PuzzleReportPlacement = 'panel' | 'phone';
 
-function puzzleReportControl(session: PuzzleSession): HTMLElement {
+type ReportState = {
+  pending: boolean;
+  sent: boolean;
+  reason: string;
+  note: string;
+  dialog?: ReportDialog;
+  /** The placement whose link opened the dialog; focus returns there. */
+  openedFrom?: PuzzleReportPlacement;
+  /** The latest rendered slot of each placement. A re-render replaces it. */
+  slots: Map<PuzzleReportPlacement, HTMLElement>;
+  closeOnNavigation?: () => void;
+};
+
+type ReportDialog = {
+  dialog: HTMLDialogElement;
+  form: HTMLFormElement;
+  status: HTMLElement;
+};
+
+const reportStates = new WeakMap<PuzzleSession, ReportState>();
+
+function reportStateFor(session: PuzzleSession): ReportState {
   let state = reportStates.get(session);
   if (!state) {
-    state = { pending: false, sent: false, reason: 'wrong-solution', note: '' };
+    state = { pending: false, sent: false, reason: 'wrong-solution', note: '', slots: new Map() };
     reportStates.set(session, state);
   }
-  const reportState = state;
-  const details = document.createElement('div');
-  details.className = 'puzzle-report';
-  const link = document.createElement('button');
-  link.type = 'button';
-  link.className = 'puzzle-report-link';
-  link.textContent = reportState.sent ? t('puzzle.reportSent') : t('puzzle.reportProblem');
-  details.append(link);
-  reportState.trigger = link;
-  reportState.home = details;
-  if (reportState.sent) {
-    // An open thank-you closes itself; it never comes back into the trainer.
-    link.disabled = true;
-    return details;
-  }
-  const open = (): void => {
-    const dialog = reportState.dialog!;
-    // Solution playback rebuilds the trainer. Keep an open form outside that
-    // subtree so its focus, pending send and error feedback survive each ply.
-    document.body.append(dialog);
-    dialog.showModal();
-    window.addEventListener('popstate', closeOnNavigation);
-  };
-  reportState.closeOnNavigation ??= () => reportState.dialog?.close();
-  const closeOnNavigation = reportState.closeOnNavigation;
-  link.addEventListener('click', open);
-  if (reportState.dialog) {
-    if (!reportState.dialog.open) details.append(reportState.dialog);
-    return details;
-  }
+  return state;
+}
 
+/** One showing of the report reasons, by how the player got there. */
+function trackReportOpened(
+  session: PuzzleSession,
+  source: 'control' | 'thumbs_down' | 'phone_panel',
+): void {
+  track('puzzle_report_opened', { puzzle_id: session.puzzle.id, source });
+}
+
+/**
+ * The Report entry. After a thumbs down it offers the four reasons in place,
+ * one tap each, on the row the link holds, so the panel keeps its height; once
+ * a report is sent it says so and stays disabled.
+ */
+export function puzzleReportSlot(
+  session: PuzzleSession,
+  placement: PuzzleReportPlacement = 'panel',
+): HTMLElement {
+  const state = reportStateFor(session);
+  const slot = document.createElement('div');
+  slot.className = 'puzzle-report';
+  slot.dataset.reportPlacement = placement;
+  state.slots.set(placement, slot);
+  fillReportSlot(slot, session, state, placement);
+  // The dialog is built with the panel's entry and rests under it while it
+  // is closed, as it always did.
+  if (placement === 'panel' && !state.sent) {
+    state.dialog ??= buildReportDialog(session, state);
+    if (!state.dialog.dialog.open) slot.append(state.dialog.dialog);
+  }
+  return slot;
+}
+
+function fillReportSlot(
+  slot: HTMLElement,
+  session: PuzzleSession,
+  state: ReportState,
+  placement: PuzzleReportPlacement,
+): void {
+  const keep = state.dialog && slot.contains(state.dialog.dialog) ? state.dialog.dialog : null;
+  slot.replaceChildren();
+  slot.classList.toggle('puzzle-report--quick', !state.sent && session.vote === 'down');
+  if (!state.sent && session.vote === 'down') {
+    slot.append(quickReasons(session, state));
+  } else {
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'puzzle-report-link';
+    link.textContent = state.sent ? t('puzzle.reportSent') : t('puzzle.reportProblem');
+    if (state.sent) {
+      // An open thank-you closes itself; it never comes back into the trainer.
+      link.disabled = true;
+      link.setAttribute('role', 'status');
+    } else {
+      link.addEventListener('click', () => {
+        trackReportOpened(session, placement === 'phone' ? 'phone_panel' : 'control');
+        openReportDialog(session, state, placement);
+      });
+    }
+    slot.append(link);
+  }
+  if (keep && !state.sent) slot.append(keep);
+}
+
+function quickReasons(session: PuzzleSession, state: ReportState): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'puzzle-report-quick';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', t('puzzle.reportReasonPrompt'));
+  for (const [value, labelKey, hintKey] of REPORT_REASONS) {
+    const reason = document.createElement('button');
+    reason.type = 'button';
+    reason.className = 'puzzle-report-quick-reason';
+    reason.dataset.reportReason = value;
+    reason.textContent = t(labelKey);
+    reason.title = t(hintKey);
+    reason.disabled = state.pending;
+    reason.addEventListener('click', async () => {
+      if (state.pending || state.sent) return;
+      state.reason = value;
+      for (const button of group.querySelectorAll('button')) button.disabled = true;
+      const ok = await sendPuzzleReport(session, state);
+      if (ok) return;
+      for (const button of group.querySelectorAll('button')) button.disabled = false;
+      // The dialog carries the failure, the chosen reason and a Send to retry.
+      openReportDialog(session, state, 'panel', t('puzzle.reportFailed'));
+    });
+    group.append(reason);
+  }
+  return group;
+}
+
+/** Repaint every live Report entry for this session (after a send). */
+function refreshReportSlots(session: PuzzleSession, state: ReportState): void {
+  // Each placement's latest render; a re-render has already replaced the rest.
+  for (const [placement, slot] of state.slots) {
+    // The vote row's prompt asked for a reason; it has one now.
+    const prompt = slot.parentElement?.querySelector('.puzzle-vote-prompt');
+    if (prompt && session.vote) prompt.textContent = t('puzzle.voteThanks');
+    const link = slot.querySelector<HTMLButtonElement>(':scope > .puzzle-report-link');
+    if (!link) {
+      fillReportSlot(slot, session, state, placement);
+      continue;
+    }
+    // The link that opened the dialog keeps its node, so focus can rest on it.
+    link.textContent = t('puzzle.reportSent');
+    link.setAttribute('role', 'status');
+    link.disabled = true;
+  }
+}
+
+function reportSlotLink(
+  state: ReportState,
+  placement: PuzzleReportPlacement | undefined,
+): HTMLButtonElement | null {
+  const slot = placement ? state.slots.get(placement) : undefined;
+  return slot?.isConnected
+    ? slot.querySelector<HTMLButtonElement>(':scope > .puzzle-report-link')
+    : null;
+}
+
+/**
+ * The one report request, shared by the dialog's Send and the one-tap
+ * reasons. It carries the reason, the device and the moves the player made,
+ * plus the note when there is one; nothing else.
+ */
+async function sendPuzzleReport(session: PuzzleSession, state: ReportState): Promise<boolean> {
+  if (state.pending || state.sent) return state.sent;
+  state.pending = true;
+  // Revealing plays the answer over a rejected move. Preserve that actual
+  // try, so the report's position and move still explain a second answer.
+  const wrong = session.wrongTries?.slice(-1)[0] ?? session.wrongMove;
+  const moves = wrong
+    ? [...session.solverMoves.slice(0, Math.floor(wrong.ply / 2)), wrong.move]
+    : [...session.solverMoves];
+  const noteText = state.note.trim();
+  try {
+    const response = await fetch(`/api/puzzles/${encodeURIComponent(session.puzzle.id)}/report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reason: state.reason,
+        deviceId: deviceIdForBrowser() ?? session.qualitySessionId,
+        moves,
+        ...(noteText ? { note: noteText } : {}),
+      }),
+    });
+    if (!response.ok) throw new Error('report failed');
+    state.sent = true;
+    refreshReportSlots(session, state);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    state.pending = false;
+  }
+}
+
+function openReportDialog(
+  session: PuzzleSession,
+  state: ReportState,
+  placement: PuzzleReportPlacement,
+  error = '',
+): void {
+  state.dialog ??= buildReportDialog(session, state);
+  const handles = state.dialog;
+  state.openedFrom = placement;
+  for (const input of handles.form.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+    input.checked = input.value === state.reason;
+  }
+  handles.status.textContent = error;
+  if (handles.dialog.open) return;
+  // Solution playback rebuilds the trainer. Keep an open form outside that
+  // subtree so its focus, pending send and error feedback survive each ply.
+  document.body.append(handles.dialog);
+  handles.dialog.showModal();
+  window.addEventListener('popstate', state.closeOnNavigation!);
+}
+
+function buildReportDialog(session: PuzzleSession, reportState: ReportState): ReportDialog {
+  reportState.closeOnNavigation ??= () => reportState.dialog?.dialog.close();
+  const closeOnNavigation = reportState.closeOnNavigation;
   const id = `puzzle-report-${++reportDialogCount}`;
   const dialog = document.createElement('dialog');
-  reportState.dialog = dialog;
   dialog.className = 'puzzle-report-dialog';
   dialog.setAttribute('aria-labelledby', `${id}-title`);
   // The sheet carries the padding, so a click that lands on the dialog
@@ -381,8 +550,7 @@ function puzzleReportControl(session: PuzzleSession): HTMLElement {
   const send = document.createElement('button');
   send.type = 'submit';
   send.className = 'puzzle-report-send';
-  send.textContent = reportState.pending ? t('puzzle.reportSending') : t('puzzle.reportSend');
-  send.disabled = reportState.pending;
+  send.textContent = t('puzzle.reportSend');
   actions.append(close, send);
   form.append(reasons, noteField, status, actions);
 
@@ -405,11 +573,11 @@ function puzzleReportControl(session: PuzzleSession): HTMLElement {
   dialog.addEventListener('close', () => {
     clearTimeout(thanksTimer);
     window.removeEventListener('popstate', closeOnNavigation);
-    if (!reportState.sent && reportState.home?.isConnected) reportState.home.append(dialog);
+    const home = reportState.slots.get('panel');
+    if (!reportState.sent && home?.isConnected) home.append(dialog);
     else dialog.remove();
-    reportState.trigger?.focus({ preventScroll: true });
+    reportSlotLink(reportState, reportState.openedFrom)?.focus({ preventScroll: true });
   });
-  details.append(dialog);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (reportState.pending || reportState.sent) return;
@@ -417,47 +585,23 @@ function puzzleReportControl(session: PuzzleSession): HTMLElement {
     // listener only keeps the state in step for a re-render.
     const checked = form.querySelector<HTMLInputElement>('input[type="radio"]:checked');
     if (checked) reportState.reason = checked.value;
-    reportState.pending = true;
     send.disabled = true;
     send.textContent = t('puzzle.reportSending');
     status.textContent = '';
-    // Revealing plays the answer over a rejected move. Preserve that actual
-    // try, so the report's position and move still explain a second answer.
-    const wrong = session.wrongTries?.slice(-1)[0] ?? session.wrongMove;
-    const moves = wrong
-      ? [...session.solverMoves.slice(0, Math.floor(wrong.ply / 2)), wrong.move]
-      : [...session.solverMoves];
-    const noteText = reportState.note.trim();
-    try {
-      const response = await fetch(`/api/puzzles/${encodeURIComponent(session.puzzle.id)}/report`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          reason: reportState.reason,
-          deviceId: deviceIdForBrowser() ?? session.qualitySessionId,
-          moves,
-          ...(noteText ? { note: noteText } : {}),
-        }),
-      });
-      if (!response.ok) throw new Error('report failed');
-      reportState.sent = true;
-      reportState.trigger!.textContent = t('puzzle.reportSent');
-      reportState.trigger!.setAttribute('role', 'status');
-      reportState.trigger!.disabled = true;
-      // Say thanks in place, then get out of the way.
-      form.hidden = true;
-      done.hidden = false;
-      if (dialog.open) thanksTimer = setTimeout(() => dialog.close(), REPORT_THANKS_MS);
-      else dialog.remove();
-    } catch {
+    const ok = await sendPuzzleReport(session, reportState);
+    send.disabled = reportState.sent;
+    send.textContent = t('puzzle.reportSend');
+    if (!ok) {
       status.textContent = t('puzzle.reportFailed');
-    } finally {
-      reportState.pending = false;
-      send.disabled = reportState.sent;
-      send.textContent = t('puzzle.reportSend');
+      return;
     }
+    // Say thanks in place, then get out of the way.
+    form.hidden = true;
+    done.hidden = false;
+    if (dialog.open) thanksTimer = setTimeout(() => dialog.close(), REPORT_THANKS_MS);
+    else dialog.remove();
   });
-  return details;
+  return { dialog, form, status };
 }
 
 // The thumb vote records a like/dislike and shows in-place feedback (the chosen
@@ -483,6 +627,10 @@ function puzzleVoteButton(
     // buttons reflect the new state (and the prompt updates).
     session.vote = session.vote === kind ? null : kind;
     assist.onVote(session.vote);
+    // A thumbs down alone is still a vote; it also shows the report reasons.
+    if (session.vote === 'down' && !reportStateFor(session).sent) {
+      trackReportOpened(session, 'thumbs_down');
+    }
     renderSession();
   });
   return button;
