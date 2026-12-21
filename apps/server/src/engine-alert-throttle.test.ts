@@ -13,7 +13,8 @@ process.env.MISTBOARD_ALERT_EMAIL_FROM = 'ops@example.test';
 process.env.MISTBOARD_ALERT_EMAIL_TO = 'oncall@example.test';
 process.env.MISTBOARD_ALERT_EMAIL_MIN_INTERVAL_MS = '600000';
 
-const { sendEngineAlertNotification } = await import('./engine-alert-email.js');
+const { alertEmailIntervalMs, sendEngineAlertNotification, WARNING_ALERT_EMAIL_COOLDOWN_MS } =
+  await import('./engine-alert-email.js');
 
 function captureSends(): { bodies: string[]; fetchImpl: typeof fetch } {
   const bodies: string[] = [];
@@ -73,4 +74,79 @@ test('one room retrying is still throttled, and the next email carries the count
   assert.equal(after.status, 'sent');
   assert.equal(bodies.length, 2);
   assert.match(String(bodies[1]), /suppressed_since_last_email: 4/);
+});
+
+// #1471: loop-lag and slow-API warnings sent about 110 mails in four days, many
+// ten minutes apart. A warning now mails at most once per kind per hour.
+const MINUTE = 60_000;
+const loopLag = (severity: 'warning' | 'critical') =>
+  ({ severity, alert_kind: 'infra', loop_lag_p99_ms: 900, loop_lag_limit_ms: 400 }) as const;
+
+test('a warning mails once per kind per hour, and the next mail counts the held ones', async () => {
+  const { bodies, fetchImpl } = captureSends();
+  const t0 = Date.parse('2026-12-18T04:00:00.000Z');
+  const send = (atMs: number) =>
+    sendEngineAlertNotification(loopLag('warning'), { fetchImpl, nowMs: atMs });
+
+  assert.equal((await send(t0)).status, 'sent');
+  // Past the old ten-minute interval but inside the hour: held, not mailed.
+  assert.deepEqual(await send(t0 + 11 * MINUTE), { status: 'throttled', suppressed: 1 });
+  assert.deepEqual(await send(t0 + 35 * MINUTE), { status: 'throttled', suppressed: 2 });
+  assert.deepEqual(await send(t0 + 59 * MINUTE), { status: 'throttled', suppressed: 3 });
+  assert.equal(bodies.length, 1, 'one mail inside the hour');
+
+  // A warning of another kind keeps its own hour.
+  const slowApi = { severity: 'warning', alert_kind: 'http_api_p95', api_requests: 200 } as const;
+  assert.equal(
+    (await sendEngineAlertNotification(slowApi, { fetchImpl, nowMs: t0 + 20 * MINUTE })).status,
+    'sent',
+  );
+
+  const after = await send(t0 + 61 * MINUTE);
+  assert.equal(after.status, 'sent');
+  assert.equal(bodies.length, 3);
+  assert.match(String(bodies[2]), /suppressed_since_last_email: 3/);
+  assert.match(String(bodies[2]), /WARNING infra alert/);
+});
+
+test('a critical alert inside the warning hour is still mailed', async () => {
+  const { bodies, fetchImpl } = captureSends();
+  const t0 = Date.parse('2026-12-19T04:00:00.000Z');
+  assert.equal(
+    (await sendEngineAlertNotification(loopLag('warning'), { fetchImpl, nowMs: t0 })).status,
+    'sent',
+  );
+  assert.equal(
+    (
+      await sendEngineAlertNotification(loopLag('critical'), {
+        fetchImpl,
+        nowMs: t0 + 5 * MINUTE,
+      })
+    ).status,
+    'sent',
+  );
+  // The hourly cooldown never holds a critical: a second one 20 minutes on mails.
+  assert.equal(
+    (
+      await sendEngineAlertNotification(loopLag('critical'), {
+        fetchImpl,
+        nowMs: t0 + 25 * MINUTE,
+      })
+    ).status,
+    'sent',
+  );
+  assert.equal(bodies.length, 3);
+  assert.match(String(bodies[1]), /CRITICAL infra alert/);
+});
+
+test('the cooldown is an hour for warnings only', () => {
+  const limits = { minIntervalMs: 10 * MINUTE, warningCooldownMs: WARNING_ALERT_EMAIL_COOLDOWN_MS };
+  assert.equal(WARNING_ALERT_EMAIL_COOLDOWN_MS, 60 * MINUTE);
+  assert.equal(alertEmailIntervalMs(loopLag('warning'), limits), 60 * MINUTE);
+  assert.equal(alertEmailIntervalMs(loopLag('critical'), limits), 10 * MINUTE);
+  // A longer configured interval is never shortened by the cooldown.
+  assert.equal(
+    alertEmailIntervalMs(loopLag('warning'), { ...limits, minIntervalMs: 90 * MINUTE }),
+    90 * MINUTE,
+  );
 });

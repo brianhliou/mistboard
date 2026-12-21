@@ -341,6 +341,8 @@ export function trackHttpRequest(
   const end = inFlightWork.startHttp(request.method ?? 'OTHER', request.url ?? '/');
   // Grouped now: a route may rewrite request.url before it answers.
   const group = httpRouteGroup(request.method, request.url ?? '/');
+  // The slow-API alert names routes by pattern, never by raw path (#1471).
+  const route = group === 'api' ? httpRoutePattern(request.url ?? '/') : undefined;
   let counted = false;
   const settle = (finished: boolean) => {
     end();
@@ -352,6 +354,7 @@ export function trackHttpRequest(
       group,
       httpStatusClass(response.statusCode, finished),
       performance.now() - startedAt,
+      route,
     );
   };
   const onFinish = () => settle(true);
@@ -1225,7 +1228,7 @@ export function startObservability(
     const http = httpCounters.snapshot(now);
     for (const httpAlert of [
       httpServerErrorAlert(http.window, httpLimits),
-      httpApiLatencyAlert(http.window, httpLimits),
+      httpApiLatencyAlert(http.window, httpLimits, () => httpCounters.slowestApiRoutes()),
     ]) {
       if (!httpAlert) continue;
       logger.warn({ kind: 'http_alert', ...httpAlert }, 'http alert');

@@ -35,7 +35,31 @@ const alertEmailMinIntervalMs = parsePositiveInt(
   process.env.MISTBOARD_ALERT_EMAIL_MIN_INTERVAL_MS,
   10 * 60 * 1000,
 );
-type ThrottleBucket = { lastEmailAtMs: number; suppressed: number };
+// A warning mails at most once per kind per hour (#1471): between 2026-12-17
+// and 12-21 the loop-lag and slow-API warnings sent about 110 mails, many ten
+// minutes apart. Held warnings are still logged by the caller, and the next mail
+// carries their count. Critical alerts keep the short interval above and are
+// never held by this cooldown. In memory only: a restart resets it.
+export const WARNING_ALERT_EMAIL_COOLDOWN_MS = 60 * 60 * 1000;
+const warningAlertEmailCooldownMs = parsePositiveInt(
+  process.env.MISTBOARD_ALERT_EMAIL_WARNING_COOLDOWN_MS,
+  WARNING_ALERT_EMAIL_COOLDOWN_MS,
+);
+
+/** How long one mail of this alert holds the next of its bucket. */
+export function alertEmailIntervalMs(
+  alert: EngineAlertEmailPayload,
+  limits: { minIntervalMs: number; warningCooldownMs: number } = {
+    minIntervalMs: alertEmailMinIntervalMs,
+    warningCooldownMs: warningAlertEmailCooldownMs,
+  },
+): number {
+  return alert.severity === 'warning'
+    ? Math.max(limits.minIntervalMs, limits.warningCooldownMs)
+    : limits.minIntervalMs;
+}
+
+type ThrottleBucket = { lastEmailAtMs: number; intervalMs: number; suppressed: number };
 const throttleBuckets = new Map<string, ThrottleBucket>();
 
 // The key includes a room id (below), so without a bound these accumulate one entry
@@ -45,7 +69,7 @@ const MAX_THROTTLE_BUCKETS = 500;
 
 function pruneThrottleBuckets(nowMs: number): void {
   for (const [key, bucket] of throttleBuckets) {
-    const expired = nowMs - bucket.lastEmailAtMs >= alertEmailMinIntervalMs;
+    const expired = nowMs - bucket.lastEmailAtMs >= bucket.intervalMs;
     if (expired && bucket.suppressed === 0) throttleBuckets.delete(key);
   }
   // Backstop: a pathological spread of one-off bursts can still hold entries open.
@@ -90,14 +114,18 @@ export async function sendEngineAlertNotification(
   const nowMs = options.nowMs ?? Date.now();
   const throttleKey = alertThrottleKey(alert);
   const bucket = throttleBuckets.get(throttleKey);
-  if (bucket && nowMs - bucket.lastEmailAtMs < alertEmailMinIntervalMs) {
+  if (bucket && nowMs - bucket.lastEmailAtMs < bucket.intervalMs) {
     if (options.countSuppressed !== false) bucket.suppressed += 1;
     return { status: 'throttled', suppressed: bucket.suppressed };
   }
   // Carry the burst forward: an email that says nothing about the ones it stands in
   // for reads as a single isolated failure.
   const suppressed = bucket?.suppressed ?? 0;
-  throttleBuckets.set(throttleKey, { lastEmailAtMs: nowMs, suppressed: 0 });
+  throttleBuckets.set(throttleKey, {
+    lastEmailAtMs: nowMs,
+    intervalMs: alertEmailIntervalMs(alert),
+    suppressed: 0,
+  });
   pruneThrottleBuckets(nowMs);
   const outgoing: EngineAlertEmailPayload =
     suppressed > 0 ? { ...alert, suppressed_since_last_email: suppressed } : alert;
