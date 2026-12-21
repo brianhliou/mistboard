@@ -136,8 +136,8 @@
 
 /* The invite link as a QR code: dark modules on the code's own white square
    (quiet zone included) in both themes, so a camera always has the contrast.
-   200px on a desktop board; on a phone, as large as the board leaves room
-   for, never under 96px (the card scrolls first). */
+   200px on a desktop board, less when the board is short, never under 96px
+   (the card scrolls first); 136px in the phone sheet below. */
 .friend-invite-qr {
   display: flex;
   flex-direction: column;
@@ -211,24 +211,82 @@
   display: none;
 }
 
-/* Phone: tighter card, so the code keeps more of a 390px board. */
+/* Phone: a short sheet at the bottom of the screen, just above the room's
+   bottom bar, so the board stays in view (decided 2026-12-21; a card centred
+   over a 390px board covered most of it). The code on the left; Copy link,
+   Share and Notify me stacked to its right; the caption one line under them.
+   The instruction and the link as text stay out: Copy link and Share carry
+   the link here. No dimming. With a mouse and the code not shown, the actions
+   take the full width with "Show QR code" among them. */
 @media (max-width: 600px) {
   .friend-invite-layer {
-    padding: 6px;
+    position: fixed;
+    inset: auto 8px calc(var(--phone-room-bar, 48px) + 8px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    display: block;
+    padding: 0;
+    background: none;
+    container-type: normal;
   }
 
   .friend-invite-card {
-    --friend-invite-qr: min(200px, calc(100cqh - 252px), calc(100cqw - 44px));
-    gap: 6px;
-    padding: 8px 12px 10px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 0;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 8px 12px 8px;
+    box-shadow: 0 -4px 24px rgb(0 0 0 / 30%);
   }
 
-  .friend-invite-card[data-qr-on-demand] {
-    --friend-invite-qr: min(200px, calc(100cqh - 288px), calc(100cqw - 44px));
+  .friend-invite-head,
+  .friend-invite-card .friend-qr-caption {
+    grid-column: 1 / -1;
   }
 
-  .friend-link-instruction {
-    font-size: 13px;
-    line-height: 1.35;
+  .friend-invite-card .friend-link-instruction,
+  .friend-invite-card .friend-link-url {
+    display: none;
+  }
+
+  /* Their children join the card's grid. */
+  .friend-invite-card .friend-link-block,
+  .friend-invite-card .friend-link-buttons,
+  .friend-invite-card .friend-invite-qr-region:not([hidden]),
+  .friend-invite-card .friend-invite-qr {
+    display: contents;
+  }
+
+  .friend-invite-card .friend-link-buttons > button,
+  .friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle],
+  .friend-invite-card .friend-link-notify[data-friend-link-notify] {
+    grid-column: 2;
+  }
+
+  .friend-invite-card .friend-qr-frame {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    width: 136px;
+    height: 136px;
+    margin-right: 12px;
+  }
+
+  /* "Show QR code" is a fourth row beside the code. */
+  .friend-invite-card[data-qr-on-demand] .friend-qr-frame {
+    grid-row: 2 / span 4;
+  }
+
+  .friend-invite-card .friend-qr-caption {
+    order: 1;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle],
+  .friend-invite-card .friend-link-notify[data-friend-link-notify] {
+    justify-self: center;
+    margin: 0;
   }
 }
