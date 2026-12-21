@@ -15,6 +15,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- You can have one bot game going at a time, and starting another takes you back to it ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - When you leave an unfinished game, a Game in progress card on the homepage, in the Play menu and in a desktop popup takes you back to it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - After a win over a bot, the homepage offers the next level and opens the game setup on that bot ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The strongest bot levels think longer in rapid and classical games, up to 10 seconds a move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -57,6 +58,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- Puzzle ratings, Storm and Streak bests now count only answers at a human pace, and rated puzzles are capped at 100 an hour ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Studies drop the accuracy and mistake counts, and Banqi study chapters show the engine's grade on each move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The study description under the board is labelled About this study, and a long move note on a phone ends on a whole line with an ellipsis ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - A puzzle move gets its tick or cross the moment you play it, instead of after the server answers ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -85,6 +87,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Go analysis runs KataGo in your browser, with up to five lines ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Go analysis shows the engine's line as numbered stones on the board ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Go and Chinese checkers analysis searches for the whole time you pick, with an unlimited setting, as MistyGo and MistyChineseCheckers ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Banqi reviews add a short engine note when a move fell 2 or more points short of the engine's best ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -187,6 +190,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Playing the bot from a rules page or article now starts the game instead of failing, as it did on Fog Chess ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - A study arrow drawn on the best move no longer stacks a second arrow on top of it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Starting a game shows a short Loading game line instead of connection details ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Three Kingdoms Banqi and Fanfanqi no longer show as unavailable in the Play menu after a dropped connection ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
@@ -280,6 +284,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- A nightly fair-play scan files reports for an admin to review ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Engine test matches in every variant end in a draw at the move cap, and capped games are finalized and readable ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Pages leave the server compressed, about 8x smaller before they reach Cloudflare ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Study analysis covers chapters that start from a set-up position ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
