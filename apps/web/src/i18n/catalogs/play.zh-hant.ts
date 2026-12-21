@@ -1041,7 +1041,6 @@ export const ZH_HANT_PLAY = {
   'lobby.panelOpenCasualGames': '公開休閒對局',
   'lobby.panelOpenRatedGames': '公開計分對局',
   'lobby.panelStartOne': '發起對局',
-  'lobby.panelVersus': '{variant} 對 {opponent}',
   'lobby.panelAnonymous': '匿名',
   'lobby.panelYours': '你的',
   'lobby.panelPaceLive': '即時',

@@ -1139,7 +1139,6 @@ export const EN_PLAY = {
   'lobby.panelOpenCasualGames': 'Open casual games',
   'lobby.panelOpenRatedGames': 'Open rated games',
   'lobby.panelStartOne': 'Start one',
-  'lobby.panelVersus': '{variant} vs {opponent}',
   'lobby.panelAnonymous': 'Anonymous',
   'lobby.panelYours': 'Yours',
   'lobby.panelPaceLive': 'Live',
