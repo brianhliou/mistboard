@@ -1917,7 +1917,7 @@ export function openPlayDeepLinkFromSearch(
         source: 'deep-link',
         mode: 'pvp',
         modeSwitcher: true,
-        // Friend games rate like Find opponent (lichess-style challenges).
+        // Friend games can be rated like Find opponent, but open casual (#1462).
         ratedDisabled: !isRatedModeEnabled(),
         ...initialSetup,
         ...(correspondenceDays !== null
@@ -2029,7 +2029,7 @@ export function openFriendSetupDialog(engines: PlayableEngine[], locale: Locale)
     locale,
     mode: 'pvp',
     modeSwitcher: true,
-    // Friend games rate like Find opponent, as on the deep link.
+    // Friend games can be rated like Find opponent, but open casual (#1462).
     ratedDisabled: !isRatedModeEnabled(),
     source: 'panel-invite-friend',
   });
@@ -2106,11 +2106,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const storedPreference = loadSetupPreference(choice.mode);
   const wantsCorrespondence = choice.initialTimeMode === 'correspondence';
   // Opening on the correspondence segment starts casual; Rated stays one click away
-  // where the variant can be rated by correspondence.
+  // where the variant can be rated by correspondence. A friend game starts casual
+  // every time too, whatever the player picked last (#1462, decided 2026-12-21):
+  // a rated room makes a guest who scans the invite sign in before they can sit
+  // down. Only an explicit ask (a ?rated=1 link, a sign-in that keeps a Rated
+  // pick) opens it rated; Find opponent keeps its sticky pick.
   let rated =
     choice.mode === 'pve' || choice.ratedDisabled
       ? false
-      : wantsCorrespondence
+      : wantsCorrespondence || choice.mode === 'pvp'
         ? choice.initialRated === true
         : (choice.initialRated ?? (isLikelySignedIn() && (storedPreference.rated ?? true)));
   const publicVariantOptions = enabledLandingVariantGameSpecs(choice.mode, locale);
@@ -3251,8 +3255,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // Casual or Rated, for a game against a person. Bot games never rate, so the
   // bot flow has no game type row at all (#1334, decided 2026-12-15); the
   // player's rated pick for people is stored per mode and untouched by it.
-  // Friend games rate like Find opponent (lichess-style challenges).
-  // Each unavailable case names its own reason.
+  // Friend games can be rated like Find opponent (lichess-style challenges),
+  // but open casual every time (#1462). Each unavailable case names its own reason.
   const ratingSection = buildRatedToggleSection(
     () => rated,
     (v) => {

@@ -8,12 +8,107 @@ import { tagShareUrl } from './share-link-tags.js';
 // desktop, in the tenant rooms and the Fog Chess shell: one instruction line,
 // the link itself as text (selectable, so a browser with no clipboard still
 // gets it), Copy link, and Share only where the browser has a share sheet
-// (as on the challenge card, challenge-accept.ts). Under them, "Notify me when
+// (as on the challenge card, challenge-accept.ts), and the link as a QR code
+// for a friend in the same room (#1462). Under them, "Notify me when
 // they join" while the browser has not been asked yet: pressing it is the only
 // thing that asks for notification permission (live-tab-alerts.ts sends them).
 
 export function friendInviteLink(href: string = window.location.href): string {
   return tagShareUrl(href, 'invite');
+}
+
+// The QR code (#1462) carries the same room link with its own campaign tags,
+// so a join from a scanned code counts apart from a sent link.
+export const FRIEND_QR_UTM = {
+  utm_source: 'qr',
+  utm_medium: 'qr',
+  utm_campaign: 'friend-invite',
+} as const;
+
+export function friendInviteQrLink(href: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(href, window.location.origin);
+  } catch {
+    return href;
+  }
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (key.startsWith('utm_')) parsed.searchParams.delete(key);
+  }
+  for (const [key, value] of Object.entries(FRIEND_QR_UTM)) parsed.searchParams.set(key, value);
+  return parsed.href;
+}
+
+// Where the QR shows in the block itself: a screen wide enough for the rail
+// and tall enough that the rail still fits beside the board with the code in
+// it (measured: 1440x900 fits with 18px to spare, 1280x800 runs 74px over,
+// so 1280x800 and 1366x768 laptops get the button). Anywhere
+// else (every phone) a QR code button opens it over the page, so the block
+// never pushes the board. friend-link-block.css uses the same query.
+export const FRIEND_QR_INLINE_QUERY = '(min-width: 601px) and (min-height: 880px)';
+
+// The encoder (about 6 KB) loads with the first block, not with the room.
+let qrModule: Promise<typeof import('./qr-code.js')> | null = null;
+const loadQr = () => {
+  qrModule ??= import('./qr-code.js');
+  return qrModule;
+};
+
+function qrInline(win: Window = window): boolean {
+  return typeof win.matchMedia === 'function' && win.matchMedia(FRIEND_QR_INLINE_QUERY).matches;
+}
+
+function buildQrFigure(qrUrl: string, className: string): HTMLElement {
+  const figure = document.createElement('figure');
+  figure.className = className;
+  figure.setAttribute('data-friend-qr', '');
+  const frame = document.createElement('div');
+  frame.className = 'friend-qr-frame';
+  const caption = document.createElement('figcaption');
+  caption.className = 'friend-qr-caption';
+  caption.textContent = t('live.friendQrCaption');
+  figure.append(frame, caption);
+  void loadQr().then(({ encodeQr, qrSvg }) => {
+    frame.append(qrSvg(encodeQr(qrUrl, 'M'), t('live.friendQrLabel')));
+  });
+  return figure;
+}
+
+/** The QR over the page, from the QR code button. Escape, Close or a tap
+ *  outside the card closes it and gives focus back to the button. */
+export function openFriendQrOverlay(qrUrl: string, opener?: HTMLElement): HTMLElement {
+  document.querySelector('.friend-qr-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'friend-qr-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', t('live.friendQrShow'));
+  const card = document.createElement('div');
+  card.className = 'friend-qr-card';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'friend-qr-close';
+  close.textContent = t('live.friendQrClose');
+  card.append(buildQrFigure(qrUrl, 'friend-qr-figure'), close);
+  overlay.append(card);
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') dismiss();
+  };
+  const dismiss = () => {
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+    opener?.focus();
+  };
+  close.addEventListener('click', dismiss);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) dismiss();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.append(overlay);
+  close.focus();
+  track('friend_invite_qr_shown', { surface: 'overlay' });
+  return overlay;
 }
 
 function copyText(url: string, done: (copied: boolean) => void): Promise<void> {
@@ -129,8 +224,41 @@ export function buildFriendLinkBlock(
     buttons.append(share);
   }
 
+  // The QR code (#1462): in the block on a large screen, behind this button
+  // everywhere else (CSS shows one or the other by FRIEND_QR_INLINE_QUERY).
+  const qrUrl = friendInviteQrLink(url);
+  const qrButton = document.createElement('button');
+  qrButton.type = 'button';
+  qrButton.className = 'friend-link-qr-toggle';
+  qrButton.textContent = t('live.friendQrButton');
+  qrButton.setAttribute('aria-label', t('live.friendQrShow'));
+  qrButton.setAttribute('aria-haspopup', 'dialog');
+  qrButton.addEventListener('click', () => {
+    openFriendQrOverlay(qrUrl, qrButton);
+  });
+  buttons.append(qrButton);
+  const inlineQr = buildQrFigure(qrUrl, 'friend-link-qr');
+
+  // Reported once per block when the inline code is on screen; the overlay
+  // reports each opening itself.
+  let inlineReported = false;
+  const reportInline = () => {
+    if (inlineReported || !qrInline()) return;
+    inlineReported = true;
+    void loadQr().then(() => track('friend_invite_qr_shown', { surface: 'inline' }));
+  };
+  reportInline();
+  if (!inlineReported && typeof window.matchMedia === 'function') {
+    const query = window.matchMedia(FRIEND_QR_INLINE_QUERY);
+    const onChange = () => {
+      reportInline();
+      if (inlineReported) query.removeEventListener?.('change', onChange);
+    };
+    query.addEventListener?.('change', onChange);
+  }
+
   if (options.instruction !== false) block.append(instruction);
-  block.append(link, buttons);
+  block.append(link, buttons, inlineQr);
   const notify = buildFriendNotifyButton();
   if (notify) block.append(notify);
   return block;

@@ -11,7 +11,13 @@ import {
   friendInviteJoinerSide,
   parseFriendInvite,
 } from './friend-invite-gate.js';
-import { buildFriendLinkBlock, buildFriendNotifyButton } from './friend-link-block.js';
+import {
+  buildFriendLinkBlock,
+  buildFriendNotifyButton,
+  friendInviteLink,
+  friendInviteQrLink,
+} from './friend-link-block.js';
+import { encodeQr, qrSvg } from './qr-code.js';
 import { noteInAppRoomEntry } from './room-entry.js';
 
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
@@ -290,8 +296,10 @@ describe('buildFriendLinkBlock', () => {
       'Send this link to your friend. The game starts when they join.',
     );
     expect(plain.querySelector<HTMLInputElement>('.friend-link-url')?.value).toBe(url);
-    expect([...plain.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link']);
-    expect(plain.innerHTML).not.toMatch(/qr/i);
+    expect([...plain.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Copy link',
+      'QR code',
+    ]);
 
     Object.defineProperty(navigator, 'share', {
       configurable: true,
@@ -302,7 +310,97 @@ describe('buildFriendLinkBlock', () => {
     expect([...sharing.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Copy link',
       'Share',
+      'QR code',
     ]);
+  });
+});
+
+// #1462: the invite link as a QR code, tagged apart from the sent link.
+describe('the invite QR code', () => {
+  const ROOM_URL = 'https://mistboard.com/room/xq_b7e6dbaf-2132-44b0-8248-77330744dc5f';
+  const QR_URL = `${ROOM_URL}?utm_source=qr&utm_medium=qr&utm_campaign=friend-invite`;
+
+  const stubMatchMedia = (matches: boolean) => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+  };
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia');
+    document.querySelector('.friend-qr-overlay')?.remove();
+  });
+
+  it('carries the room link with the qr campaign in place of the share tags', () => {
+    expect(friendInviteQrLink(friendInviteLink(`${ROOM_URL}?moves=1`))).toBe(
+      `${ROOM_URL}?moves=1&utm_source=qr&utm_medium=qr&utm_campaign=friend-invite`,
+    );
+    expect(
+      friendInviteQrLink(`${ROOM_URL}?utm_source=share&utm_medium=referral&utm_campaign=invite`),
+    ).toBe(QR_URL);
+    expect(friendInviteQrLink(`${ROOM_URL}?utm_content=x&utm_term=y`)).toBe(QR_URL);
+  });
+
+  it('draws the code of the qr link in the block, and reports it once when it is on screen', async () => {
+    track.mockClear();
+    stubMatchMedia(true);
+    const block = buildFriendLinkBlock(friendInviteLink(ROOM_URL));
+    const svg = await vi.waitFor(() => {
+      const found = block.querySelector('.friend-link-qr svg');
+      if (!found) throw new Error('no QR yet');
+      return found;
+    });
+    expect(svg.getAttribute('aria-label')).toBe('QR code of the invite link');
+    expect(svg.outerHTML).toBe(
+      qrSvg(encodeQr(QR_URL, 'M'), 'QR code of the invite link').outerHTML,
+    );
+    expect(block.querySelector('.friend-link-qr figcaption')?.textContent).toBe(
+      'Your friend can scan this to join.',
+    );
+    await vi.waitFor(() => expect(track).toHaveBeenCalled());
+    expect(track.mock.calls).toEqual([['friend_invite_qr_shown', { surface: 'inline' }]]);
+  });
+
+  it('keeps the code behind the QR code button on a phone, and reports each opening', async () => {
+    track.mockClear();
+    stubMatchMedia(false);
+    const block = buildFriendLinkBlock(friendInviteLink(ROOM_URL));
+    document.body.append(block);
+    await settled(Promise.resolve());
+    expect(track).not.toHaveBeenCalled();
+
+    const button = [...block.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent === 'QR code',
+    );
+    expect(button?.getAttribute('aria-label')).toBe('Show QR code');
+    button?.click();
+    const overlay = document.querySelector('.friend-qr-overlay');
+    expect(overlay?.getAttribute('role')).toBe('dialog');
+    const svg = await vi.waitFor(() => {
+      const found = overlay?.querySelector('svg');
+      if (!found) throw new Error('no QR yet');
+      return found;
+    });
+    expect(svg.outerHTML).toBe(
+      qrSvg(encodeQr(QR_URL, 'M'), 'QR code of the invite link').outerHTML,
+    );
+    expect(track.mock.calls).toEqual([['friend_invite_qr_shown', { surface: 'overlay' }]]);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.querySelector('.friend-qr-overlay')).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    button?.click();
+    document.querySelector<HTMLButtonElement>('.friend-qr-close')?.click();
+    expect(document.querySelector('.friend-qr-overlay')).toBeNull();
+    expect(track).toHaveBeenCalledTimes(2);
+    block.remove();
   });
 });
 

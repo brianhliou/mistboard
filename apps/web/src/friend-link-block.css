@@ -73,6 +73,102 @@
   display: none;
 }
 
+/* The invite link as a QR code (#1462). Dark modules on the code's own white
+   square (quiet zone included) in both themes, so a camera always has the
+   contrast. In the block on a large screen (FRIEND_QR_INLINE_QUERY in
+   friend-link-block.ts); everywhere else the QR code button opens it over the
+   page, so the block never grows under the board. */
+.friend-link-block .friend-link-qr {
+  display: none;
+}
+
+.friend-link-qr,
+.friend-qr-figure {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.friend-qr-frame {
+  width: 180px;
+  height: 180px;
+  background: #fff;
+}
+
+.friend-qr-frame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.friend-qr-caption {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--site-muted, inherit);
+}
+
+@media (min-width: 601px) and (min-height: 880px) {
+  .friend-link-block .friend-link-qr {
+    display: flex;
+  }
+
+  .friend-link-block .friend-link-buttons > .friend-link-qr-toggle {
+    display: none;
+  }
+}
+
+.friend-qr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 60%);
+}
+
+.friend-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff;
+  color: #1b1b1b;
+}
+
+.friend-qr-figure {
+  display: flex;
+}
+
+.friend-qr-figure .friend-qr-frame {
+  width: min(78vw, 320px);
+  height: min(78vw, 320px);
+}
+
+.friend-qr-figure .friend-qr-caption {
+  font-size: 15px;
+  color: #1b1b1b;
+}
+
+.friend-qr-card .friend-qr-close {
+  min-width: 120px;
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1px solid rgb(0 0 0 / 25%);
+  border-radius: 8px;
+  background: #fff;
+  color: #1b1b1b;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
 /* Phone room: the block takes a full line of its own under the notice, with
    the page's side gutter, and the board's height budget gives up its fixed
    height (4px margin, 8px padding, 32px link, 8px gap, 44px buttons) so the
