@@ -906,6 +906,8 @@ export const EN_PLAY = {
   'live.friendQrCaption': 'Your friend can scan this to join.',
   'live.friendQrLabel': 'QR code of the invite link',
   'live.friendQrClose': 'Close',
+  'live.friendQrShow': 'Show QR code',
+  'live.friendQrHide': 'Hide QR code',
   'live.tabAlertFriendJoined': 'Your friend joined',
   'live.tabAlertOpponentJoined': 'Opponent joined',
   'live.roomAbortedBody': 'This game ended before both sides completed their first move.',

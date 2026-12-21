@@ -17,6 +17,7 @@ import {
   createFriendInviteCard,
   friendInviteLink,
   friendInviteQrLink,
+  friendQrOnDemand,
 } from './friend-link-block.js';
 import { encodeQr, qrSvg } from './qr-code.js';
 import { noteInAppRoomEntry } from './room-entry.js';
@@ -26,6 +27,13 @@ vi.mock('./analytics.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./analytics.js')>()),
   track,
 }));
+
+// The encoder, watched: a mouse's card must not generate the code before
+// "Show QR code" is pressed.
+vi.mock('./qr-code.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./qr-code.js')>();
+  return { ...actual, encodeQr: vi.fn(actual.encodeQr) };
+});
 
 vi.mock('./start-position-board.js', () => ({
   renderStartPositionSvg: () => Promise.resolve(null),
@@ -355,6 +363,16 @@ describe('the invite card over the board', () => {
     host: HTMLElement | null = stage,
   ) => invite.sync({ open: true, room, host, url: friendInviteLink(ROOM_URL) });
 
+  // Decided 2026-12-21: the code is for phones. A mouse gets it on demand.
+  const pointerWindow = (mouse: boolean) =>
+    ({
+      matchMedia: (query: string) => ({
+        matches: query === '(hover: hover) and (pointer: fine)' ? mouse : !mouse,
+        media: query,
+      }),
+    }) as unknown as Window;
+  const qrShownCalls = () => track.mock.calls.filter(([name]) => name === 'friend_invite_qr_shown');
+
   it('carries the room link with the qr campaign in place of the share tags', () => {
     expect(friendInviteQrLink(friendInviteLink(`${ROOM_URL}?moves=1`))).toBe(
       `${ROOM_URL}?moves=1&utm_source=qr&utm_medium=qr&utm_campaign=friend-invite`,
@@ -366,7 +384,7 @@ describe('the invite card over the board', () => {
   });
 
   it('opens by itself over the board with the heading, link, Copy link and QR code', async () => {
-    const invite = createFriendInviteCard();
+    const invite = createFriendInviteCard(pointerWindow(false));
     openFor(invite);
     const card = cardIn(stage);
     expect(card?.getAttribute('role')).toBe('dialog');
@@ -399,7 +417,9 @@ describe('the invite card over the board', () => {
       'Your friend can scan this to join.',
     );
     await vi.waitFor(() => expect(track).toHaveBeenCalled());
-    expect(track.mock.calls).toEqual([['friend_invite_qr_shown', { surface: 'card' }]]);
+    expect(track.mock.calls).toEqual([
+      ['friend_invite_qr_shown', { surface: 'card', trigger: 'auto' }],
+    ]);
   });
 
   it('keeps Share to a browser with a share sheet', () => {
@@ -418,7 +438,7 @@ describe('the invite card over the board', () => {
   });
 
   it('closes on Close, Escape and a click outside, and Show invite in the notice brings it back', async () => {
-    const invite = createFriendInviteCard();
+    const invite = createFriendInviteCard(pointerWindow(false));
     openFor(invite);
     placeReopen(invite);
     const reopen = reopenIn(notice);
@@ -458,6 +478,7 @@ describe('the invite card over the board', () => {
     // Each showing reports the code on screen.
     await vi.waitFor(() => expect(track).toHaveBeenCalledTimes(3));
     expect(new Set(track.mock.calls.map((call) => call[1].surface))).toEqual(new Set(['card']));
+    expect(new Set(track.mock.calls.map((call) => call[1].trigger))).toEqual(new Set(['auto']));
   });
 
   it('does not pop again on a reload of a room where it was closed', () => {
@@ -532,6 +553,91 @@ describe('the invite card over the board', () => {
     expect(cardIn(rebuilt)).toBe(card);
     expect(rebuilt.children.length).toBe(1);
     rebuilt.remove();
+  });
+
+  it('reads a mouse from hover and a fine pointer, and keeps the code in view without media queries', () => {
+    expect(friendQrOnDemand(pointerWindow(true))).toBe(true);
+    expect(friendQrOnDemand(pointerWindow(false))).toBe(false);
+    expect(friendQrOnDemand({} as Window)).toBe(false);
+  });
+
+  it('on touch shows the code with the card, and no Show QR code button', async () => {
+    const invite = createFriendInviteCard(pointerWindow(false));
+    openFor(invite);
+    const card = cardIn(stage);
+    expect(card?.querySelector('[data-friend-qr-toggle]')).toBeNull();
+    expect(card?.hasAttribute('data-qr-on-demand')).toBe(false);
+    await vi.waitFor(() => expect(card?.querySelector('.friend-invite-qr svg')).not.toBeNull());
+    expect(qrShownCalls()).toEqual([
+      ['friend_invite_qr_shown', { surface: 'card', trigger: 'auto' }],
+    ]);
+  });
+
+  it('with a mouse opens without the code and generates it only on Show QR code', async () => {
+    vi.mocked(encodeQr).mockClear();
+    const invite = createFriendInviteCard(pointerWindow(true));
+    openFor(invite);
+    placeReopen(invite);
+    const card = cardIn(stage) as HTMLElement;
+    expect(cardOnScreen(stage)).toBe(true);
+    expect(card.querySelector('[data-friend-qr]')).toBeNull();
+    const toggle = card.querySelector<HTMLButtonElement>('[data-friend-qr-toggle]');
+    expect(toggle?.textContent).toBe('Show QR code');
+    expect(toggle?.type).toBe('button');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    const region = document.getElementById(toggle?.getAttribute('aria-controls') ?? '');
+    expect(region).not.toBeNull();
+    expect(card.contains(region)).toBe(true);
+    expect(region?.hidden).toBe(true);
+    // Under the Copy link row, above Notify me.
+    expect(toggle?.previousElementSibling?.hasAttribute('data-friend-link')).toBe(true);
+    // Nothing generated and nothing counted while the code is out of view.
+    await new Promise((done) => setTimeout(done, 20));
+    expect(encodeQr).not.toHaveBeenCalled();
+    expect(qrShownCalls()).toEqual([]);
+
+    toggle?.click();
+    expect(region?.hidden).toBe(false);
+    expect(toggle?.textContent).toBe('Hide QR code');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    const svg = await vi.waitFor(() => {
+      const found = region?.querySelector('.friend-invite-qr svg');
+      if (!found) throw new Error('no QR yet');
+      return found;
+    });
+    expect(svg.outerHTML).toBe(
+      qrSvg(encodeQr(QR_URL, 'M'), 'QR code of the invite link').outerHTML,
+    );
+    expect(region?.querySelector('figcaption')?.textContent).toBe(
+      'Your friend can scan this to join.',
+    );
+    expect(qrShownCalls()).toEqual([
+      ['friend_invite_qr_shown', { surface: 'card', trigger: 'button' }],
+    ]);
+
+    // Pressing the button is inside the card: it stays open.
+    toggle?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    toggle?.click();
+    expect(cardOnScreen(stage)).toBe(true);
+    expect(region?.hidden).toBe(true);
+    expect(toggle?.textContent).toBe('Show QR code');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+
+    // Shown again: counted again, with no second generation.
+    toggle?.click();
+    expect(qrShownCalls()).toHaveLength(2);
+    // Closing and reopening the card starts with the code hidden again, and
+    // the card's own showing does not count the code.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    reopenIn(notice)?.click();
+    expect(cardOnScreen(stage)).toBe(true);
+    expect(region?.hidden).toBe(true);
+    expect(toggle?.textContent).toBe('Show QR code');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(qrShownCalls()).toHaveLength(2);
+    expect(qrShownCalls().map(([, props]) => props.trigger)).toEqual(['button', 'button']);
+    // One encode for the card (the comparison above made the other).
+    expect(vi.mocked(encodeQr).mock.calls.filter(([text]) => text === QR_URL)).toHaveLength(2);
   });
 
   it('keeps the QR code inside the card and nothing for it in the side column', () => {

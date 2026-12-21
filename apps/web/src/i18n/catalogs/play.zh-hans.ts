@@ -814,6 +814,8 @@ export const ZH_HANS_PLAY = {
   'live.friendQrCaption': '好友扫描二维码即可加入。',
   'live.friendQrLabel': '邀请链接的二维码',
   'live.friendQrClose': '关闭',
+  'live.friendQrShow': '显示二维码',
+  'live.friendQrHide': '隐藏二维码',
   'live.tabAlertFriendJoined': '你的好友已加入',
   'live.tabAlertOpponentJoined': '对手已加入',
   'live.roomAbortedBody': '双方走完第一步之前，本局已结束。',

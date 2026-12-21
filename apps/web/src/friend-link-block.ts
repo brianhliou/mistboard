@@ -21,6 +21,11 @@ import { tagShareUrl } from './share-link-tags.js';
 // the notice (where the card's instruction would otherwise be repeated), and
 // stays there the whole time the seat is open, so closing the card moves
 // nothing.
+//
+// Decided 2026-12-21: the QR code is for a friend's phone held up to another
+// phone. On a touch device the card shows it at once; with a mouse the card
+// opens without it and "Show QR code" generates and shows it on demand. Each
+// showing of the card starts with the code hidden again on a mouse.
 
 export function friendInviteLink(href: string = window.location.href): string {
   return tagShareUrl(href, 'invite');
@@ -48,7 +53,7 @@ export function friendInviteQrLink(href: string): string {
   return parsed.href;
 }
 
-// The encoder (about 6 KB) loads with the first card, not with the room.
+// The encoder (about 6 KB) loads with the first code shown, not with the room.
 let qrModule: Promise<typeof import('./qr-code.js')> | null = null;
 const loadQr = () => {
   qrModule ??= import('./qr-code.js');
@@ -69,6 +74,22 @@ function buildQrFigure(qrUrl: string): HTMLElement {
     frame.append(qrSvg(encodeQr(qrUrl, 'M'), t('live.friendQrLabel')));
   });
   return figure;
+}
+
+/**
+ * A mouse (a pointer that hovers and is fine): the QR code waits for "Show QR
+ * code". A browser with no media queries keeps the code in view, as on touch.
+ */
+export function friendQrOnDemand(win: Window = window): boolean {
+  if (typeof win.matchMedia !== 'function') return false;
+  return win.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+/** How the code came into view: with the card (touch) or on the button (mouse). */
+export type FriendInviteQrTrigger = 'auto' | 'button';
+
+function trackQrShown(trigger: FriendInviteQrTrigger): void {
+  track('friend_invite_qr_shown', { surface: 'card', trigger });
 }
 
 function copyText(url: string, done: (copied: boolean) => void): Promise<void> {
@@ -229,12 +250,21 @@ let cardIds = 0;
  * first time the invite opens, moves it if the board's stage was rebuilt, and
  * removes it the moment the invite closes, which is the friend sitting down.
  */
-export function createFriendInviteCard(): FriendInviteCard {
+type QrOnDemand = {
+  toggle: HTMLButtonElement;
+  /** Holds the code once generated; hidden until "Show QR code". */
+  region: HTMLElement;
+  url: string;
+};
+
+export function createFriendInviteCard(win: Window = window): FriendInviteCard {
   let current: {
     room: string;
     layer: HTMLElement;
     card: HTMLElement;
     copy: HTMLButtonElement | null;
+    /** Null on touch, where the code is in the card from the start. */
+    qr: QrOnDemand | null;
   } | null = null;
   // Built on first use and kept: the shells re-append it on every notice.
   let reopenRow: HTMLElement | null = null;
@@ -275,13 +305,33 @@ export function createFriendInviteCard(): FriendInviteCard {
     reopen?.setAttribute('aria-expanded', 'true');
     listen(true);
     if (focus) current.copy?.focus({ preventScroll: true });
-    // Each showing: the code is always in the card.
-    if (!wasShown) track('friend_invite_qr_shown', { surface: 'card' });
+    // On touch the code comes with each showing of the card; with a mouse it
+    // counts only when "Show QR code" puts it in view.
+    if (!wasShown && !current.qr) trackQrShown('auto');
+  }
+
+  function setQrVisible(qr: QrOnDemand, visible: boolean): void {
+    qr.region.hidden = !visible;
+    qr.toggle.setAttribute('aria-expanded', String(visible));
+    qr.toggle.textContent = t(visible ? 'live.friendQrHide' : 'live.friendQrShow');
+  }
+
+  function toggleQr(qr: QrOnDemand): void {
+    if (!qr.region.hidden) {
+      setQrVisible(qr, false);
+      return;
+    }
+    // Generated on the first press, never before it.
+    if (!qr.region.firstChild) qr.region.append(buildQrFigure(qr.url));
+    setQrVisible(qr, true);
+    trackQrShown('button');
   }
 
   function dismiss(returnFocus: boolean): void {
     if (!current) return;
     current.layer.hidden = true;
+    // The next showing starts with the code hidden again.
+    if (current.qr) setQrVisible(current.qr, false);
     reopen?.setAttribute('aria-expanded', 'false');
     listen(false);
     rememberDismissed(current.room);
@@ -344,7 +394,28 @@ export function createFriendInviteCard(): FriendInviteCard {
     instruction.textContent = t('live.friendLinkInstruction');
 
     const block = buildFriendLinkBlock(url);
-    card.append(head, instruction, block, buildQrFigure(friendInviteQrLink(url)));
+    card.append(head, instruction, block);
+    const qrUrl = friendInviteQrLink(url);
+    let qr: QrOnDemand | null = null;
+    if (friendQrOnDemand(win)) {
+      const region = document.createElement('div');
+      region.className = 'friend-invite-qr-region';
+      region.id = `friend-invite-qr-${cardIds}`;
+      region.hidden = true;
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'friend-invite-qr-toggle';
+      toggle.setAttribute('data-friend-qr-toggle', '');
+      toggle.setAttribute('aria-controls', region.id);
+      qr = { toggle, region, url: qrUrl };
+      const onDemand = qr;
+      toggle.addEventListener('click', () => toggleQr(onDemand));
+      setQrVisible(qr, false);
+      card.setAttribute('data-qr-on-demand', '');
+      card.append(toggle, region);
+    } else {
+      card.append(buildQrFigure(qrUrl));
+    }
     const notify = buildFriendNotifyButton();
     if (notify) card.append(notify);
     layer.append(card);
@@ -354,6 +425,7 @@ export function createFriendInviteCard(): FriendInviteCard {
       layer,
       card,
       copy: block.querySelector<HTMLButtonElement>('[data-friend-link-copy]'),
+      qr,
     };
   }
 

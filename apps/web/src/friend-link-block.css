@@ -166,8 +166,19 @@
   color: var(--site-muted, inherit);
 }
 
-/* Quiet: the card's main action is sending the link, not this. A text
-   button centred under the code, still a 40px target. */
+/* With a mouse the code waits for "Show QR code" (decided 2026-12-21), one
+   more quiet row in the card: the code's budget gives that row back. */
+.friend-invite-card[data-qr-on-demand] {
+  --friend-invite-qr: min(200px, calc(100cqh - 324px), calc(100cqw - 56px));
+}
+
+.friend-invite-qr-region[hidden] {
+  display: none;
+}
+
+/* Quiet: the card's main action is sending the link, not these. Text
+   buttons centred in the card, still 40px targets. */
+.friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle],
 .friend-invite-card .friend-link-notify[data-friend-link-notify] {
   display: inline-block;
   align-self: center;
@@ -186,6 +197,12 @@
   cursor: pointer;
 }
 
+/* Two quiet rows in a row: their 40px targets meet, never overlap. */
+.friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle] {
+  margin: -4px auto;
+}
+
+.friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle]:hover,
 .friend-invite-card .friend-link-notify[data-friend-link-notify]:hover {
   color: inherit;
 }
@@ -204,6 +221,10 @@
     --friend-invite-qr: min(200px, calc(100cqh - 252px), calc(100cqw - 44px));
     gap: 6px;
     padding: 8px 12px 10px;
+  }
+
+  .friend-invite-card[data-qr-on-demand] {
+    --friend-invite-qr: min(200px, calc(100cqh - 288px), calc(100cqw - 44px));
   }
 
   .friend-link-instruction {

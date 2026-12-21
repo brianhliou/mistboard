@@ -814,6 +814,8 @@ export const ZH_HANT_PLAY = {
   'live.friendQrCaption': '好友掃描 QR 碼即可加入。',
   'live.friendQrLabel': '邀請連結的 QR 碼',
   'live.friendQrClose': '關閉',
+  'live.friendQrShow': '顯示 QR 碼',
+  'live.friendQrHide': '隱藏 QR 碼',
   'live.tabAlertFriendJoined': '你的好友已加入',
   'live.tabAlertOpponentJoined': '對手已加入',
   'live.roomAbortedBody': '雙方走完第一步之前，本局已結束。',
