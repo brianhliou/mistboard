@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getBuildInfo } from '../build-info.js';
 import { missingEngineBinaries } from '../engine-boot-check.js';
@@ -23,7 +24,7 @@ import { buildReadoutSummary } from '../readout-email-render.js';
 import { defaultXiangqiBroadcastFetch } from '../xiangqi-broadcast-fetch.js';
 import { type HttpApiContext, isHttpAdminSession, readJsonBody, writeJson } from './lib.js';
 
-type ReadoutRouteDependencies = {
+export type ReadoutRouteDependencies = {
   verifyToken: MistboardReadoutTokenVerifier;
   generate: typeof generateMistboardReadout;
   latest: typeof latestMistboardReadout;
@@ -49,8 +50,11 @@ const defaultDependencies: ReadoutRouteDependencies = {
   missingEngines: missingEngineBinaries,
 };
 
+const READOUT_JOB_STATUS_PATH = '/api/admin/readouts/generate/status';
+
 const READOUT_PATHS = [
   '/api/admin/readouts/generate',
+  READOUT_JOB_STATUS_PATH,
   '/api/admin/readouts/latest',
   '/api/admin/readouts/history',
   '/api/admin/readouts/snapshot',
@@ -63,24 +67,45 @@ function broadcastViewersRuntime(ctx: HttpApiContext): { broadcastViewersPeak?: 
   return stats ? { broadcastViewersPeak: stats.peakToday } : {};
 }
 
-export async function readoutGenerateForApi(
-  ctx: HttpApiContext,
+type ReadoutGenerateRequest = { trigger: MistboardReadoutTrigger; dryRun: boolean; now: Date };
+
+async function parseGenerateRequest(
   body: Record<string, unknown>,
-  deps: ReadoutRouteDependencies = defaultDependencies,
-): Promise<{ status: number; payload: Record<string, unknown> }> {
+  deps: ReadoutRouteDependencies,
+): Promise<ReadoutGenerateRequest | { error: 'invalid_trigger' | 'invalid_dry_run' }> {
   const now = deps.now();
   const trigger =
     body.trigger === undefined || body.trigger === 'auto'
       ? await deps.autoTrigger(now)
       : parseTrigger(body.trigger);
-  if (!trigger) return { status: 400, payload: { error: 'invalid_trigger' } };
+  if (!trigger) return { error: 'invalid_trigger' };
   if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') {
-    return { status: 400, payload: { error: 'invalid_dry_run' } };
+    return { error: 'invalid_dry_run' };
   }
+  return { trigger, dryRun: body.dryRun === true, now };
+}
+
+/** The whole readout in one response. Kept for callers that can wait; the
+ *  scheduled workflow sends `async: true` and polls instead (#1455). */
+export async function readoutGenerateForApi(
+  ctx: HttpApiContext,
+  body: Record<string, unknown>,
+  deps: ReadoutRouteDependencies = defaultDependencies,
+): Promise<{ status: number; payload: Record<string, unknown> }> {
+  const request = await parseGenerateRequest(body, deps);
+  if ('error' in request) return { status: 400, payload: { error: request.error } };
+  return { status: 200, payload: await runReadoutGeneration(ctx, request, deps) };
+}
+
+async function runReadoutGeneration(
+  ctx: HttpApiContext,
+  { trigger, dryRun, now }: ReadoutGenerateRequest,
+  deps: ReadoutRouteDependencies,
+): Promise<Record<string, unknown>> {
   const result = await deps.generate({
     trigger,
     now,
-    dryRun: body.dryRun === true,
+    dryRun,
     dpxqIndexFetch: defaultXiangqiBroadcastFetch,
     runtime: {
       revision: getBuildInfo().revision,
@@ -99,22 +124,126 @@ export async function readoutGenerateForApi(
       report: result.report,
       reused: result.reused,
       previousAlertKey: result.previousAlertKey,
-      dryRun: body.dryRun === true,
+      dryRun,
     })
     .catch(() => ({ send: false, reason: 'delivery-failed' as const }));
   return {
-    status: 200,
-    payload: {
-      report: result.report,
-      markdown: renderMistboardReadoutMarkdown(result.report),
-      reused: result.reused,
-      emailed: emailed.send,
-      // Unlike the legacy emailed flag, this explicit contract is only set
-      // after the provider accepts the message. Older servers omit it, so the
-      // workflow keeps its GitHub fallback during a rolling deployment.
-      emailDelivery: { accepted: emailed.send, reason: emailed.reason },
-    },
+    report: result.report,
+    markdown: renderMistboardReadoutMarkdown(result.report),
+    reused: result.reused,
+    emailed: emailed.send,
+    // Unlike the legacy emailed flag, this explicit contract is only set
+    // after the provider accepts the message. Older servers omit it, so the
+    // workflow keeps its GitHub fallback during a rolling deployment.
+    emailDelivery: { accepted: emailed.send, reason: emailed.reason },
   };
+}
+
+// Background generation (#1455). A full readout takes a minute or more, and
+// Cloudflare drops an origin response after about 100 s (HTTP 524), so the
+// workflow asks for a job, gets 202 at once and polls the status path.
+//
+// Jobs live in this process only: the web service is one instance and the run
+// is daily. A restart mid-run loses the job (its poll gets 404) and rolls back
+// the snapshot transaction, so nothing half-written is left; the workflow then
+// asks once more. Two snapshots for one trigger and day are prevented twice:
+// here a second ask while one is running joins it, and in the database the
+// generation lock plus the snapshot key turn any later ask into a reuse.
+type ReadoutJob = {
+  id: string;
+  key: string;
+  trigger: MistboardReadoutTrigger;
+  dryRun: boolean;
+  status: 'running' | 'done' | 'failed';
+  startedAt: Date;
+  finishedAt: Date | null;
+  result: Record<string, unknown> | null;
+  /** Settles when the job does; never rejects. */
+  settled: Promise<void>;
+};
+
+export type ReadoutJobRegistry = Map<string, ReadoutJob>;
+
+export function createReadoutJobRegistry(): ReadoutJobRegistry {
+  return new Map();
+}
+
+const readoutJobs = createReadoutJobRegistry();
+const FINISHED_JOB_RETENTION_MS = 6 * 60 * 60 * 1000;
+
+function readoutJobView(job: ReadoutJob): Record<string, unknown> {
+  return {
+    jobId: job.id,
+    status: job.status,
+    trigger: job.trigger,
+    dryRun: job.dryRun,
+    startedAt: job.startedAt.toISOString(),
+    finishedAt: job.finishedAt?.toISOString() ?? null,
+    ...(job.status === 'done' ? job.result : {}),
+    ...(job.status === 'failed' ? { error: 'readout_generation_failed' } : {}),
+  };
+}
+
+export async function startReadoutJob(
+  ctx: HttpApiContext,
+  body: Record<string, unknown>,
+  deps: ReadoutRouteDependencies = defaultDependencies,
+  registry: ReadoutJobRegistry = readoutJobs,
+): Promise<{ status: number; payload: Record<string, unknown>; settled?: Promise<void> }> {
+  const request = await parseGenerateRequest(body, deps);
+  if ('error' in request) return { status: 400, payload: { error: request.error } };
+  for (const [id, job] of registry) {
+    if (
+      job.finishedAt &&
+      request.now.getTime() - job.finishedAt.getTime() > FINISHED_JOB_RETENTION_MS
+    )
+      registry.delete(id);
+  }
+  const key = `${request.trigger}:${request.dryRun ? 'dry-run' : 'store'}`;
+  const running = [...registry.values()].find((job) => job.key === key && job.status === 'running');
+  if (running) {
+    return {
+      status: 202,
+      payload: { ...readoutJobView(running), joined: true },
+      settled: running.settled,
+    };
+  }
+  const job: ReadoutJob = {
+    id: `readout_job_${randomUUID()}`,
+    key,
+    trigger: request.trigger,
+    dryRun: request.dryRun,
+    status: 'running',
+    startedAt: request.now,
+    finishedAt: null,
+    result: null,
+    settled: Promise.resolve(),
+  };
+  registry.set(job.id, job);
+  job.settled = runReadoutGeneration(ctx, request, deps).then(
+    (result) => {
+      job.status = 'done';
+      job.result = result;
+      job.finishedAt = deps.now();
+    },
+    (error: unknown) => {
+      job.status = 'failed';
+      job.finishedAt = deps.now();
+      console.warn(
+        `[readout] background generation ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    },
+  );
+  return { status: 202, payload: { ...readoutJobView(job), joined: false }, settled: job.settled };
+}
+
+export function readoutJobStatusForApi(
+  id: string,
+  registry: ReadoutJobRegistry = readoutJobs,
+): { status: number; payload: Record<string, unknown> } {
+  const job = registry.get(id);
+  if (!job) return { status: 404, payload: { error: 'job_not_found' } };
+  return { status: 200, payload: readoutJobView(job) };
 }
 
 export async function tryHandle(
@@ -164,6 +293,16 @@ export async function tryHandle(
         : null;
   if (trigger === null) {
     writeJson(response, 400, { error: 'invalid_trigger' }, { 'cache-control': 'no-store' });
+    return true;
+  }
+  if (pathname === READOUT_JOB_STATUS_PATH) {
+    const id = parsedUrl.searchParams.get('id') ?? '';
+    if (!/^readout_job_[a-zA-Z0-9-]{1,64}$/.test(id)) {
+      writeJson(response, 400, { error: 'invalid_job_id' }, { 'cache-control': 'no-store' });
+      return true;
+    }
+    const result = readoutJobStatusForApi(id);
+    writeJson(response, result.status, result.payload, { 'cache-control': 'no-store' });
     return true;
   }
   if (pathname.endsWith('/snapshot')) {
@@ -223,7 +362,10 @@ export async function tryHandle(
     return true;
   }
   try {
-    const result = await readoutGenerateForApi(ctx, body);
+    const result =
+      body.async === true
+        ? await startReadoutJob(ctx, body)
+        : await readoutGenerateForApi(ctx, body);
     writeJson(response, result.status, result.payload, { 'cache-control': 'no-store' });
   } catch {
     writeJson(
