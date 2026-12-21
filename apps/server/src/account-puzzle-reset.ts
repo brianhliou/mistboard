@@ -1,6 +1,6 @@
 // Reset one account's puzzle standing to what it was before a cut-off (#1457).
 //
-// Three things move, and nothing else:
+// Four things move, and nothing else:
 //
 // 1. user_puzzle_ratings rating, rating_deviation and volatility, per variant
 //    the account rated a puzzle in on or after `since`. The rating goes back to
@@ -15,7 +15,7 @@
 //    trajectory, so this account meets each puzzle as it stood then rather
 //    than as it stands now. An account with no rated attempt before `since`
 //    goes back to newPlayerPuzzleRating. attempts, solved and last_rated_at
-//    stay.
+//    move in step 4.
 // 2. Puzzle Storm: the per-day best rows (puzzle_storm_bests, what the Storm
 //    page and the profile read) of each day with a run on or after `since` are
 //    rebuilt from the runs that started before `since`, or removed when none
@@ -26,15 +26,28 @@
 //    best gets the same pacedScore 0, finished true and bestVoided note, so the
 //    expression reads 0 for it. finished keeps a voided run from being resumed
 //    and posting again.
+// 4. Attempts: the account's rated puzzle_attempts rows on or after `since`
+//    become rated = false, the flag the pace rules already write for an
+//    attempt kept on record that does not count. The rows stay (outcome,
+//    recorded ratings, repair), so the owner's private history and the solve
+//    streak still see them; every rated-only reader drops them: the profile's
+//    puzzle rating chart (getUserPuzzleRatingHistory), the profile activity
+//    feed, the puzzle rating replays. user_puzzle_ratings attempts and solved
+//    go down by what those rows added (recordPuzzleAttempt adds 1 and solved ?
+//    1 : 0 for every first attempt), and last_rated_at goes back to the newest
+//    rated attempt left (NULL when none is). voidAccountPuzzleAttempts runs
+//    this step alone, for an account reset before the step existed.
 //
-// Attempt rows (so the profile's puzzle rating chart and puzzle history),
-// solved counts, puzzle ratings (scripts/recompute-puzzle-ratings.mjs), games
-// and game ratings are not touched.
+// Take the account's effect off puzzle ratings first
+// (scripts/recompute-puzzle-ratings.mjs): its replay reads rated attempts
+// only, so after step 4 it no longer sees these. Games and game ratings are
+// not touched.
 //
 // There is no puzzle-rating, Storm or Streak leaderboard: the readers are the
-// profile (persistence-profiles.ts), the Storm best (bestPuzzleStorm) and the
-// Streak best (bestPuzzleStreak). The report carries what each read before and
-// after so a dry run shows the 1000s going.
+// profile (persistence-profiles.ts, persistence-profile-activity.ts), the
+// Storm best (bestPuzzleStorm) and the Streak best (bestPuzzleStreak). The
+// report carries what each read before and after so a dry run shows the 1000s
+// going.
 
 import type pg from 'pg';
 import type { Glicko2 } from './glicko.js';
@@ -91,6 +104,36 @@ export type StormDayReset = {
   after: number | null;
 };
 
+export type VoidedAttempt = {
+  /** With the account, the row's key: puzzle_attempts (user_id, puzzle_id). */
+  puzzleId: string;
+  variant: string;
+  createdAt: string;
+  solved: boolean;
+};
+
+export type AttemptCounters = {
+  attempts: number;
+  solved: number;
+  /** Exact to the microsecond, so an undo writes back the same instant. */
+  lastRatedAt: string | null;
+};
+
+export type AttemptCounterReset = {
+  variant: string;
+  before: AttemptCounters;
+  after: AttemptCounters;
+};
+
+export type AttemptVoid = {
+  /** Rated attempts on or after `since` that become rated = false. */
+  voided: VoidedAttempt[];
+  /** The same, counted per UTC day. */
+  days: { day: string; solved: number; failed: number }[];
+  /** One entry per variant with a voided attempt. */
+  counters: AttemptCounterReset[];
+};
+
 export type AccountPuzzleResetReport = {
   applied: boolean;
   userId: string;
@@ -99,6 +142,15 @@ export type AccountPuzzleResetReport = {
   ratings: PuzzleRatingReset[];
   storm: { bestBefore: number; bestAfter: number; days: StormDayReset[]; runs: VoidedRun[] };
   streak: { bestBefore: number; bestAfter: number; runs: VoidedRun[] };
+  attempts: AttemptVoid;
+};
+
+export type AccountPuzzleAttemptVoidReport = {
+  applied: boolean;
+  userId: string;
+  handle: string;
+  since: string;
+  attempts: AttemptVoid;
 };
 
 async function resolveAccount(db: Queryable, ref: string): Promise<{ id: string; handle: string }> {
@@ -223,6 +275,154 @@ async function opponentsBefore(
     puzzles.set(row.puzzle_id, change.puzzle);
   }
   return met;
+}
+
+const UTC_MICROS = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
+
+// Step 4, read side: the rated attempts on or after the cut-off and the
+// counters they added to (recordPuzzleAttempt: attempts + 1, solved + 1 when
+// solved, last_rated_at = now() when rated).
+async function computeAttemptVoid(
+  db: Queryable,
+  userId: string,
+  since: Date,
+  lock: boolean,
+): Promise<AttemptVoid> {
+  const forUpdate = lock ? ' FOR UPDATE' : '';
+  const { rows } = await db.query<{
+    puzzle_id: string;
+    variant: string;
+    solved: boolean;
+    created_at: string;
+    day: string;
+  }>(
+    `SELECT puzzle_id, variant, solved,
+            to_char(created_at AT TIME ZONE 'UTC', ${UTC_MICROS}) AS created_at,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
+     FROM puzzle_attempts
+     WHERE user_id = $1 AND created_at >= $2 AND rated
+     ORDER BY puzzle_attempts.created_at, puzzle_id${forUpdate}`,
+    [userId, since],
+  );
+  const voided: VoidedAttempt[] = rows.map((row) => ({
+    puzzleId: row.puzzle_id,
+    variant: row.variant,
+    createdAt: row.created_at,
+    solved: row.solved,
+  }));
+  const days = new Map<string, { day: string; solved: number; failed: number }>();
+  for (const row of rows) {
+    const day = days.get(row.day) ?? { day: row.day, solved: 0, failed: 0 };
+    if (row.solved) day.solved++;
+    else day.failed++;
+    days.set(row.day, day);
+  }
+
+  const variants = [...new Set(voided.map((a) => a.variant))];
+  const counters: AttemptCounterReset[] = [];
+  if (variants.length) {
+    const { rows: counterRows } = await db.query<{
+      variant: string;
+      attempts: number;
+      solved: number;
+      last_rated_at: string | null;
+    }>(
+      `SELECT variant, attempts, solved,
+              to_char(last_rated_at AT TIME ZONE 'UTC', ${UTC_MICROS}) AS last_rated_at
+       FROM user_puzzle_ratings
+       WHERE user_id = $1 AND variant = ANY($2::text[])
+       ORDER BY variant${forUpdate}`,
+      [userId, variants],
+    );
+    // Every rated attempt from the cut-off on is voided, so what is left is
+    // the rated attempts before it.
+    const { rows: keptRows } = await db.query<{ variant: string; newest: string }>(
+      `SELECT variant, to_char(MAX(created_at) AT TIME ZONE 'UTC', ${UTC_MICROS}) AS newest
+       FROM puzzle_attempts
+       WHERE user_id = $1 AND variant = ANY($2::text[]) AND rated AND created_at < $3
+       GROUP BY variant`,
+      [userId, variants, since],
+    );
+    const newestKept = new Map(keptRows.map((row) => [row.variant, row.newest]));
+    for (const row of counterRows) {
+      const mine = voided.filter((a) => a.variant === row.variant);
+      const before: AttemptCounters = {
+        attempts: Number(row.attempts),
+        solved: Number(row.solved),
+        lastRatedAt: row.last_rated_at,
+      };
+      counters.push({
+        variant: row.variant,
+        before,
+        after: {
+          attempts: Math.max(0, before.attempts - mine.length),
+          solved: Math.max(0, before.solved - mine.filter((a) => a.solved).length),
+          lastRatedAt: newestKept.get(row.variant) ?? null,
+        },
+      });
+    }
+  }
+  return { voided, days: [...days.values()], counters };
+}
+
+// Step 4, write side, inside the caller's transaction.
+async function applyAttemptVoid(
+  client: pg.PoolClient,
+  userId: string,
+  plan: AttemptVoid,
+): Promise<void> {
+  if (plan.voided.length === 0) return;
+  const flipped = await client.query(
+    `UPDATE puzzle_attempts SET rated = false
+     WHERE user_id = $1 AND puzzle_id = ANY($2::text[]) AND rated`,
+    [userId, plan.voided.map((a) => a.puzzleId)],
+  );
+  if (flipped.rowCount !== plan.voided.length) {
+    throw new Error(`expected to void ${plan.voided.length} attempts, matched ${flipped.rowCount}`);
+  }
+  for (const c of plan.counters) {
+    await client.query(
+      `UPDATE user_puzzle_ratings
+       SET attempts = $3, solved = $4, last_rated_at = $5::timestamptz
+       WHERE user_id = $1 AND variant = $2`,
+      [userId, c.variant, c.after.attempts, c.after.solved, c.after.lastRatedAt],
+    );
+  }
+}
+
+// The attempt route takes this lock before booking a paced rated attempt, and
+// every attempt locks the rating row; both hold the account still.
+async function lockAccount(client: pg.PoolClient, ref: string): Promise<void> {
+  const account = await resolveAccount(client, ref);
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+    `puzzle-rated-attempts:${account.id}`,
+  ]);
+}
+
+/**
+ * Step 4 alone: for an account whose reset ran before the step existed. Dry
+ * run unless `apply`.
+ */
+export async function voidAccountPuzzleAttempts(
+  options: Pick<AccountPuzzleResetOptions, 'user' | 'since' | 'apply'>,
+): Promise<AccountPuzzleAttemptVoidReport> {
+  if (Number.isNaN(options.since.getTime())) throw new Error('since is not a date');
+  const run = async (db: Queryable, lock: boolean) => {
+    const account = await resolveAccount(db, options.user);
+    return {
+      userId: account.id,
+      handle: account.handle,
+      since: options.since.toISOString(),
+      attempts: await computeAttemptVoid(db, account.id, options.since, lock),
+    };
+  };
+  if (!options.apply) return { ...(await run(getPool(), false)), applied: false };
+  return withTransaction(async (client) => {
+    await lockAccount(client, options.user);
+    const report = await run(client, true);
+    await applyAttemptVoid(client, report.userId, report.attempts);
+    return { ...report, applied: true };
+  });
 }
 
 async function computeReset(
@@ -373,6 +573,7 @@ async function computeReset(
       bestAfter: Number(streakBest[0]?.after ?? 0),
       runs: streakRuns,
     },
+    attempts: await computeAttemptVoid(db, account.id, since, lock),
   };
 }
 
@@ -383,12 +584,9 @@ export async function resetAccountPuzzleRuns(
     return { ...(await computeReset(getPool(), options, false)), applied: false };
   }
   return withTransaction(async (client) => {
-    // The attempt route takes this lock before booking a paced rated attempt,
-    // and every attempt locks the rating row; both hold the account still.
-    const account = await resolveAccount(client, options.user);
-    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
-      `puzzle-rated-attempts:${account.id}`,
-    ]);
+    await lockAccount(client, options.user);
+    // Everything is read before anything is written: step 1 reads the rated
+    // attempts that step 4 then voids.
     const report = await computeReset(client, options, true);
     for (const r of report.ratings) {
       await client.query(
@@ -432,6 +630,7 @@ export async function resetAccountPuzzleRuns(
         );
       }
     }
+    await applyAttemptVoid(client, report.userId, report.attempts);
     return { ...report, applied: true };
   });
 }
