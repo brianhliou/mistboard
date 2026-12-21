@@ -1,5 +1,12 @@
-837d2e4
+e77f99c
 # ^ The mistboard-engine commit the prod build checks out (railpack build step).
+# Cachebust catch-up (2026-12-20): the 837d2e4 pin moved this file but not the
+# railpack.json cachebust line, so deploy-engine-worker refused it. e77f99c is
+# engine main: a macOS-only build fix (justfile recipe plus a Mach-O padding
+# script for local maturin builds); the Linux image never runs it.
+# LIVE-MOVE RISK: none beyond 837d2e4's.
+# Rollback target: 0750da9 (the last pin actually deployed to engine-worker).
+#
 # Fog commit-guard workers (2026-12-16, mistboard-engine#52): 9019a67 ports
 # Misty PR 19, which spreads the fog commit guard over N worker processes when
 # FOW_GUARD_WORKERS is set (about 192 MB per engine process at N=4; on any
