@@ -319,22 +319,170 @@ describe('homepage play panel', () => {
       );
     });
 
-    it('gives one of the eight rows to Play again, so the card keeps its height', () => {
-      offerDefaults();
-      localStorage.setItem(
-        'mistboard:last-bot-game',
-        JSON.stringify({
-          gameSpecId: 'jieqi',
-          botId: 'pikafish-jieqi-level-5',
-          timeControl: { initialMs: 300_000, incrementMs: 5_000 },
-        }),
-      );
-      const board = buildPlayPanel('en', { hydrate: false });
-      expect(board.querySelectorAll('.pp-features > .pp-feature-again')).toHaveLength(1);
-      expect(botSpecs(board)).toHaveLength(8);
-      const visible = botSpecs(board, true);
-      expect(visible).toHaveLength(7);
-      expect(visible).toEqual(botSpecs(board).slice(0, 7));
+    // #1461: Play again marks the last game's row instead of adding a row
+    // above it that repeated the same game and pushed the eighth one off.
+    describe('Play again on the last game row (#1461)', () => {
+      const lastBotGame = (gameSpecId: string, botId: string, initialMs = 300_000) =>
+        localStorage.setItem(
+          'mistboard:last-bot-game',
+          JSON.stringify({ gameSpecId, botId, timeControl: { initialMs, incrementMs: 5_000 } }),
+        );
+      const againRows = (board: HTMLElement) =>
+        [...board.querySelectorAll<HTMLElement>('.pp-row-again')].map((el) => el.dataset.gameSpec);
+
+      it('keeps all eight game rows and adds no row of its own', () => {
+        offerDefaults();
+        lastBotGame('jieqi', 'pikafish-jieqi-level-5');
+        localStorage.setItem('mistboard:recent-played-variants', JSON.stringify(['jieqi']));
+        const board = buildPlayPanel('en', { hydrate: false });
+        expect(board.querySelector('.pp-features')?.childElementCount).toBe(0);
+        expect(board.querySelector('.pp-feature')).toBeNull();
+        expect(botSpecs(board)).toHaveLength(8);
+        expect(botSpecs(board, true)).toHaveLength(8);
+        expect(againRows(board)).toEqual(['jieqi']);
+      });
+
+      it('marks row one and opens its steppers on the last bot and pace, over the stored pick', () => {
+        offerDefaults();
+        localStorage.setItem(
+          'mistboard.playPanel.v1',
+          JSON.stringify({ bots: { jieqi: { botId: 'pikafish-level-2', tc: '10m5' } } }),
+        );
+        lastBotGame('jieqi', 'pikafish-jieqi-level-5');
+        localStorage.setItem(
+          'mistboard:recent-played-variants',
+          JSON.stringify(['xiangqi', 'jieqi']),
+        );
+        const board = buildPlayPanel('en', { hydrate: false });
+        const first = board.querySelector<HTMLElement>('.pp-row-bot')!;
+        expect(first.dataset.gameSpec).toBe('jieqi');
+        expect(first.classList.contains('pp-row-again')).toBe(true);
+        const name = first.querySelector('.pp-name')!;
+        expect(name.firstElementChild?.className).toBe('pp-kicker');
+        expect(name.firstElementChild?.textContent).toBe('Play again');
+        expect(name.querySelector('.pp-name-label')?.textContent).toBe('Jieqi');
+        expect(first.querySelector('.pp-step-level .pp-step-main')?.textContent).toBe('Pikafish');
+        expect(stepValue(first, 'level')).toBe('Level 5');
+        expect(stepValue(first, 'clock')).toBe('5+5');
+        // Only the last game's row is marked.
+        expect(againRows(board)).toEqual(['jieqi']);
+        // The stored pick is left as it was until the player steps the row.
+        expect(JSON.parse(localStorage.getItem('mistboard.playPanel.v1')!).bots.jieqi).toEqual({
+          botId: 'pikafish-level-2',
+          tc: '10m5',
+        });
+      });
+
+      it.each([
+        ['zh-Hans', '再来一局'],
+        ['zh-Hant', '再來一局'],
+      ] as const)('says Play again in %s on the marked row', (locale, kicker) => {
+        lastBotGame('jieqi', 'pikafish-jieqi-level-5');
+        const board = buildPlayPanel(locale, { hydrate: false });
+        expect(board.querySelector('.pp-row-again .pp-kicker')?.textContent).toBe(kicker);
+      });
+
+      it('puts the last game first even when the recent list does not name it', () => {
+        expect(panelBotPaces('jungle-flip').ids).toContain('5m5');
+        lastBotGame('jungle-flip', 'misty-jungle-flip-level-6');
+        localStorage.setItem(
+          'mistboard:recent-played-variants',
+          JSON.stringify(['banqi', 'xiangqi']),
+        );
+        const board = buildPlayPanel('en', { hydrate: false });
+        const specs = botSpecs(board, true);
+        expect(specs.slice(0, 3)).toEqual(['jungle-flip', 'banqi', 'xiangqi']);
+        expect(specs).toHaveLength(Math.min(HOME_GAME_ROWS, botSpecs(board).length));
+        expect(againRows(board)).toEqual(['jungle-flip']);
+        expect(stepValue(row(board, 'jungle-flip'), 'level')).toBe('Level 6');
+        expect(stepValue(row(board, 'jungle-flip'), 'clock')).toBe('5+5');
+      });
+
+      it('marks nothing and keeps the usual order for a pace the panel no longer offers', () => {
+        offerDefaults();
+        const fresh = botSpecs(buildPlayPanel('en', { hydrate: false }));
+        // 7+0 has no panel preset, so the last game cannot be started again as it was.
+        localStorage.setItem(
+          'mistboard:last-bot-game',
+          JSON.stringify({
+            gameSpecId: 'banqi',
+            botId: 'misty-banqi-level-5',
+            timeControl: { initialMs: 420_000, incrementMs: 0 },
+          }),
+        );
+        const board = buildPlayPanel('en', { hydrate: false });
+        expect(againRows(board)).toEqual([]);
+        expect(board.querySelector('.pp-kicker')).toBeNull();
+        expect(botSpecs(board)).toEqual(fresh);
+        expect(botSpecs(board, true)).toHaveLength(8);
+      });
+
+      it('still gives a waiting player one of the eight rows', async () => {
+        offerDefaults();
+        vi.useFakeTimers();
+        lastBotGame('jieqi', 'pikafish-jieqi-level-5');
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (input: string) =>
+            input === '/api/lobby'
+              ? Response.json({
+                  requests: [
+                    {
+                      gameSpecId: 'xiangqi',
+                      rated: false,
+                      timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+                      waitingMs: 14_000,
+                    },
+                  ],
+                })
+              : Response.json({}),
+          ),
+        );
+        const board = buildPlayPanel('en');
+        document.body.append(board);
+        await vi.advanceTimersByTimeAsync(0);
+        await flush();
+        expect(board.querySelectorAll('.pp-features > .pp-feature-waiting')).toHaveLength(1);
+        expect(botSpecs(board)).toHaveLength(8);
+        const visible = botSpecs(board, true);
+        expect(visible).toHaveLength(7);
+        expect(visible).toEqual(botSpecs(board).slice(0, 7));
+        expect(visible[0]).toBe('jieqi');
+        expect(againRows(board)).toEqual(['jieqi']);
+        board.remove();
+        await vi.advanceTimersByTimeAsync(3_000);
+      });
+
+      it('reports Play again while the row shows the last game, and a row start once stepped', async () => {
+        lastBotGame('jieqi', 'pikafish-jieqi-level-5');
+        const fetchSpy = vi.fn(async () =>
+          Response.json({ url: '/jieqi/room-1' }, { status: 201 }),
+        );
+        vi.stubGlobal('fetch', fetchSpy);
+        const source = () =>
+          JSON.parse(sessionStorage.getItem('mistboard.gameStartSource') ?? '{}').source;
+
+        const board = buildPlayPanel('en', { hydrate: false });
+        document.body.append(board);
+        row(board, 'jieqi').querySelector<HTMLButtonElement>('.pp-act')!.click();
+        await flush();
+        expect(source()).toBe('panel-play-again');
+
+        sessionStorage.clear();
+        const stepped = buildPlayPanel('en', { hydrate: false });
+        document.body.replaceChildren(stepped);
+        const jieqi = row(stepped, 'jieqi');
+        clickNext(jieqi, 'level');
+        expect(stepValue(jieqi, 'level')).toBe('Level 6');
+        jieqi.querySelector<HTMLButtonElement>('.pp-act')!.click();
+        await flush();
+        expect(source()).toBe('panel-bot');
+        const bodies = (fetchSpy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) =>
+          JSON.parse(String(init.body)),
+        );
+        expect(bodies[0]).toMatchObject({ botId: 'pikafish-level-5', gameSpecId: 'jieqi' });
+        expect(bodies[1]).toMatchObject({ botId: 'pikafish-level-6', gameSpecId: 'jieqi' });
+      });
     });
 
     it.each([
@@ -786,8 +934,10 @@ describe('homepage play panel', () => {
     ]);
     const returning = buildPlayPanel('en', { hydrate: false });
     expect(stepValue(row(returning, 'three-kingdoms-banqi'), 'level')).toBe('Level 5');
-    expect(returning.querySelector('.pp-feature-again')?.textContent).toContain('Misty Level 5');
-    returning.querySelector<HTMLButtonElement>('.pp-feature-again .pp-act')!.click();
+    expect(returning.querySelector<HTMLElement>('.pp-row-again')?.dataset.gameSpec).toBe(
+      'three-kingdoms-banqi',
+    );
+    returning.querySelector<HTMLButtonElement>('.pp-row-again .pp-act')!.click();
     await flush();
     expect(requests()[1]).toEqual(requests()[0]);
     clickNext(row(returning, 'three-kingdoms-banqi'), 'level', 10);
@@ -968,7 +1118,7 @@ describe('homepage play panel', () => {
       document.body.append(board);
       await flush();
       expect(board.querySelector(`[data-game-spec="${spec}"]`)).toBeNull();
-      expect(board.querySelector('.pp-feature-again')).toBeNull();
+      expect(board.querySelector('.pp-row-again')).toBeNull();
       expect(board.querySelector('.pp-feature-waiting')).toBeNull();
       expect(board.querySelector<HTMLElement>('.pp-badge')?.hidden).toBe(true);
       board.remove();
@@ -1151,8 +1301,8 @@ describe('homepage play panel', () => {
       expect(JSON.parse(localStorage.getItem('mistboard:last-bot-game')!).botId).toBe(engineId);
       const returning = buildPlayPanel('en', { hydrate: false });
       expect(stepValue(row(returning, spec), 'level')).toBe('Level 5');
-      expect(returning.querySelector('.pp-feature-again')?.textContent).toContain('Misty Level 5');
-      returning.querySelector<HTMLButtonElement>('.pp-feature-again .pp-act')!.click();
+      expect(returning.querySelector<HTMLElement>('.pp-row-again')?.dataset.gameSpec).toBe(spec);
+      returning.querySelector<HTMLButtonElement>('.pp-row-again .pp-act')!.click();
       await flush();
       expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body)).engineId).toBe(engineId);
     },
@@ -1548,12 +1698,14 @@ describe('homepage play panel', () => {
     vi.stubGlobal('fetch', fetchSpy);
     const board = buildPlayPanel('en', { hydrate: false });
     document.body.append(board);
-    const again = board.querySelector('.pp-feature-again');
-    expect(again?.textContent).toContain('Pikafish Level 5');
-    expect(again?.textContent).not.toContain('Duck');
-    expect(again?.textContent).toContain('5+5');
+    const again = board.querySelectorAll<HTMLElement>('.pp-row-again');
+    expect(again).toHaveLength(1);
+    expect(again[0]!.dataset.gameSpec).toBe('jieqi');
+    expect(again[0]!.querySelector('.pp-step-level .pp-step-main')?.textContent).toBe('Pikafish');
+    expect(stepValue(again[0]!, 'level')).toBe('Level 5');
+    expect(stepValue(again[0]!, 'clock')).toBe('5+5');
 
-    board.querySelector<HTMLButtonElement>('.pp-feature-again .pp-act')!.click();
+    again[0]!.querySelector<HTMLButtonElement>('.pp-act')!.click();
     await flush();
     const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({
@@ -1562,6 +1714,9 @@ describe('homepage play panel', () => {
       gameSpecId: 'jieqi',
       timeControl: { initialMs: 300_000, incrementMs: 5_000 },
     });
+    expect(JSON.parse(sessionStorage.getItem('mistboard.gameStartSource') ?? '{}').source).toBe(
+      'panel-play-again',
+    );
   });
 
   it('offers no Play again for a last game at a pace the panel has no preset for', () => {
@@ -1574,22 +1729,23 @@ describe('homepage play panel', () => {
       }),
     );
     const board = buildPlayPanel('en', { hydrate: false });
-    expect(board.querySelector('.pp-feature-again')).toBeNull();
+    expect(board.querySelector('.pp-row-again')).toBeNull();
   });
 
-  it('offers Play again for the last bot game, and keeps the picked level', () => {
+  it('marks the row of the panel-only last bot record kept before the shared one', () => {
     localStorage.setItem(
       'mistboard.playPanel.v1',
       JSON.stringify({
         last: { gameSpecId: 'jieqi', botId: 'pikafish-level-5', tc: '10m5' },
-        bots: { jieqi: { botId: 'pikafish-level-5', tc: '10m5' } },
+        bots: { jieqi: { botId: 'pikafish-level-3', tc: '5m5' } },
       }),
     );
     const board = buildPlayPanel('en', { hydrate: false });
-    const again = board.querySelector('.pp-feature-again');
-    expect(again?.textContent).toContain('Play again');
-    expect(again?.textContent).toContain('Pikafish Level 5');
-    expect(stepValue(row(board, 'jieqi'), 'level')).toBe('Level 5');
+    const again = board.querySelector<HTMLElement>('.pp-row-again');
+    expect(again?.dataset.gameSpec).toBe('jieqi');
+    expect(again?.querySelector('.pp-kicker')?.textContent).toBe('Play again');
+    expect(stepValue(again!, 'level')).toBe('Level 5');
+    expect(stepValue(again!, 'clock')).toBe('10+5');
   });
 
   it('shows a waiting player on top and counts open games on the person tab', async () => {
@@ -2477,7 +2633,7 @@ describe('homepage play panel', () => {
       document.body.append(board);
       await seek(board);
 
-      board.querySelector<HTMLButtonElement>('.pp-feature-again .pp-act')!.click();
+      board.querySelector<HTMLButtonElement>('.pp-row-again .pp-act')!.click();
       await settle();
 
       const del = net.index('/api/lobby/t1', 'DELETE');

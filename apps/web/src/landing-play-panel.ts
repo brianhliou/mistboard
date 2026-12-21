@@ -45,6 +45,7 @@ import {
   ffqBanqiOffered,
   setFFQBanqiEngineOptions,
 } from './ffq-banqi-access.js';
+import type { GameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import { isPlainLinkClick, openInlineSignIn } from './inline-sign-in.js';
@@ -221,7 +222,7 @@ function writeStored(patch: (state: StoredPanel) => void): void {
   }
 }
 
-/** The game the Play again row offers: the last bot game this device started
+/** The game the Play again row marks: the last bot game this device started
  *  anywhere on the site, at a pace the panel has a preset for; else the record
  *  the panel kept before every start path wrote the shared one. */
 export function playAgainPick(
@@ -367,8 +368,9 @@ export function orderPanelSpecs(specs: readonly string[]): string[] {
 }
 
 /** How many game rows the Play the computer tab shows (decided 2026-12-11).
- *  A Play again or "A player is waiting" row takes one of them, so the card
- *  keeps one height; every other game is one click away under All games. */
+ *  An "A player is waiting" row takes one of them, so the card keeps one
+ *  height; every other game is one click away under All games. Play again is
+ *  not a row of its own: it marks the last game's row (#1461). */
 export const HOME_GAME_ROWS = 8;
 
 /** The computer tab's default rows, in order (decided 2026-12-13, from new
@@ -960,7 +962,27 @@ export function buildPlayPanel(
       return false;
     return ladderFor(gameSpecId).length > 0 && panelBotPaces(gameSpecId).ids.length > 0;
   };
-  // Eight rows, recent games first (decided 2026-12-11). A feature row above
+  // The last bot game, when its row can start it again as it was: the variant
+  // has a row, its bot is on that row's ladder and its pace is one the row
+  // steps through. Its row leads the list and carries Play again (#1461).
+  const playAgainTarget = (): {
+    gameSpecId: LandingGameSpecId;
+    botId: string;
+    tc: TimeControlId;
+  } | null => {
+    const last = playAgainPick(lastBotGame(), readStored().last);
+    if (!last) return null;
+    const gameSpecId = last.gameSpecId as LandingGameSpecId;
+    if (!variants.some((v) => v.gameSpecId === gameSpecId) || !botRowOffered(gameSpecId))
+      return null;
+    if (landingBotLadderIndex(ladderFor(gameSpecId), last.botId) < 0) return null;
+    if (!panelBotPaces(gameSpecId).ids.includes(last.tc)) return null;
+    return { gameSpecId, botId: last.botId, tc: last.tc };
+  };
+  // Rows whose steppers the player moved in this panel: the Play again row
+  // stops snapping back to the last game once its own steppers are touched.
+  const steppedRows = new Set<string>();
+  // Eight rows, recent games first (decided 2026-12-11). A waiting row above
   // takes the last one's place, so the list never pushes the card taller.
   const fitBotRows = (): void => {
     const room = Math.max(0, HOME_GAME_ROWS - featureSlot.childElementCount);
@@ -972,12 +994,17 @@ export function buildPlayPanel(
     botRows.replaceChildren();
     playingEls.clear();
     const offered = ordered().filter(botRowOffered);
-    for (const id of homeComputerRows(offered, recentlyPlayed)) {
+    const again = playAgainTarget();
+    // The last bot game and the recent list are separate records, so the
+    // last game is put first here rather than trusted to lead `recent`.
+    const recent = again ? [again.gameSpecId, ...recentlyPlayed] : recentlyPlayed;
+    for (const id of homeComputerRows(offered, recent)) {
       const gameSpecId = id as LandingGameSpecId;
       const rosterPending = gameSpecId === FFQ_BANQI_SPEC_ID && ffqRowPending();
       const ladder = ladderFor(gameSpecId);
       const paces = panelBotPaces(gameSpecId);
       const label = labelFor(gameSpecId);
+      const isAgain = again?.gameSpecId === gameSpecId;
       let state = botState.get(gameSpecId);
       // A ladder that grew when the roster arrived re-resolves the pick from
       // what is stored now, so a remembered KataGo comes back once it is offered.
@@ -1001,19 +1028,39 @@ export function buildPlayPanel(
             rememberedJieqiBotId: rememberedPveEngine(gameSpecId),
           })?.botId,
         );
-        const at = [fromPanel, fromMemory, setupDefault, policy, 0].find((i) => i >= 0) ?? 0;
-        const tc =
+        let at = [fromPanel, fromMemory, setupDefault, policy, 0].find((i) => i >= 0) ?? 0;
+        let tc =
           state?.tc ?? (saved?.tc && paces.ids.includes(saved.tc) ? saved.tc : paces.defaultId);
+        // The Play again row opens on the last game's bot and pace, over the
+        // panel's own pick for the variant, until the player steps it.
+        if (again && isAgain && !steppedRows.has(gameSpecId)) {
+          at = landingBotLadderIndex(ladder, again.botId);
+          tc = again.tc;
+        }
         state = { ladder, at, tc };
         botState.set(gameSpecId, state);
       }
       const current = state;
+      // Play on the Play again row reports as Play again while its steppers
+      // still show the last game; stepped away, it is an ordinary row start.
+      const showsLastGame = (): boolean =>
+        !!again &&
+        isAgain &&
+        current.at === landingBotLadderIndex(current.ladder, again.botId) &&
+        current.tc === again.tc;
 
       const row = document.createElement('div');
-      row.className = 'pp-row pp-row-bot';
+      row.className = isAgain ? 'pp-row pp-row-bot pp-row-again' : 'pp-row pp-row-bot';
       row.dataset.gameSpec = gameSpecId;
 
       const name = gameName(gameSpecId, label);
+      if (isAgain) {
+        // The kicker takes the count's line, so the row keeps its height.
+        const kicker = document.createElement('span');
+        kicker.className = 'pp-kicker';
+        kicker.textContent = t('lobby.panelPlayAgain', {}, locale);
+        name.prepend(kicker);
+      }
       // The live count sits on its own line under the label: inline, a long
       // name (Crazyhouse Xiangqi) ellipsised it out of sight.
       const playing = document.createElement('em');
@@ -1054,6 +1101,7 @@ export function buildPlayPanel(
         },
         onChange: (i) => {
           current.at = i;
+          steppedRows.add(gameSpecId);
           save();
         },
         prevLabel: t('lobby.panelEasier', {}, locale),
@@ -1066,6 +1114,7 @@ export function buildPlayPanel(
         render: (i) => ({ text: compactLabel(paces.ids[i]!) }),
         onChange: (i) => {
           current.tc = paces.ids[i]!;
+          steppedRows.add(gameSpecId);
           save();
         },
         prevLabel: t('lobby.panelFaster', {}, locale),
@@ -1074,11 +1123,21 @@ export function buildPlayPanel(
 
       const play = button('pp-act', `▶ ${t('lobby.panelPlay', {}, locale)}`);
       play.setAttribute('aria-label', `${t('play.playEngine', {}, locale)}: ${label}`);
-      bindBotPlayControl(play, () => botRequest(gameSpecId), {
+      // bindBotPlayControl reads `source` once the room exists, after it has
+      // asked for the request, so the request callback can settle it.
+      const playOpts: { pendingLabel: string; errorLabel: string; source: GameStartSource } = {
         pendingLabel: t('lobby.botStarting', {}, locale),
         errorLabel: t('lobby.botStartFailed', {}, locale),
         source: 'panel-bot',
-      });
+      };
+      bindBotPlayControl(
+        play,
+        () => {
+          playOpts.source = showsLastGame() ? 'panel-play-again' : 'panel-bot';
+          return botRequest(gameSpecId);
+        },
+        playOpts,
+      );
       if (rosterPending) {
         play.disabled = true;
         ffqPendingPlay = play;
@@ -1101,7 +1160,6 @@ export function buildPlayPanel(
   };
 
   const featureRow = (opts: {
-    kind: 'again' | 'waiting';
     gameSpecId: string;
     kicker: string;
     title: string;
@@ -1109,7 +1167,7 @@ export function buildPlayPanel(
     action: HTMLButtonElement;
   }): HTMLElement => {
     const row = document.createElement('div');
-    row.className = `pp-feature pp-feature-${opts.kind}`;
+    row.className = 'pp-feature pp-feature-waiting';
     const text = document.createElement('div');
     text.className = 'pp-feature-text';
     const kicker = document.createElement('span');
@@ -1140,51 +1198,10 @@ export function buildPlayPanel(
     ),
   });
 
+  // The one row above the game list: a player waiting for an opponent. Play
+  // again has no row here; it marks the last game's row (renderBotRows).
   const renderFeatures = (): void => {
     const rows: HTMLElement[] = [];
-    const last = playAgainPick(lastBotGame(), readStored().last);
-    const lastLadder = last ? ladderFor(last.gameSpecId) : [];
-    const lastRung = last ? lastLadder[landingBotLadderIndex(lastLadder, last.botId)] : undefined;
-    const lastPaces = last ? panelBotPaces(last.gameSpecId as LandingGameSpecId).ids : [];
-    if (
-      last &&
-      lastRung &&
-      lastPaces.includes(last.tc) &&
-      variants.some((v) => v.gameSpecId === last.gameSpecId)
-    ) {
-      const again = button('pp-act', `▶ ${t('lobby.panelPlay', {}, locale)}`);
-      const preset = LANDING_TIME_PRESETS.find((p) => p.id === last.tc);
-      bindBotPlayControl(
-        again,
-        () => ({
-          ...lastRung,
-          gameSpecId: last.gameSpecId,
-          ...(preset
-            ? { timeControl: { initialMs: preset.initialMs, incrementMs: preset.incrementMs } }
-            : {}),
-          preferredColor: 'random',
-        }),
-        {
-          pendingLabel: t('lobby.botStarting', {}, locale),
-          errorLabel: t('lobby.botStartFailed', {}, locale),
-          source: 'panel-play-again',
-        },
-      );
-      rows.push(
-        featureRow({
-          kind: 'again',
-          gameSpecId: last.gameSpecId,
-          kicker: t('lobby.panelPlayAgain', {}, locale),
-          title: t(
-            'lobby.panelVersus',
-            { variant: labelFor(last.gameSpecId), opponent: lastRung.name },
-            locale,
-          ),
-          detail: compactLabel(last.tc),
-          action: again,
-        }),
-      );
-    }
     const waiting = visibleRequests()[0];
     if (waiting) {
       rows.push(waitingFeature(waiting));
@@ -1294,7 +1311,6 @@ export function buildPlayPanel(
     const modeLabel =
       request.rated === false ? t('play.casual', {}, locale) : t('play.rated', {}, locale);
     return featureRow({
-      kind: 'waiting',
       gameSpecId,
       kicker: t('lobby.panelPlayerWaiting', {}, locale),
       title: `${labelFor(gameSpecId)} · ${clock}`,

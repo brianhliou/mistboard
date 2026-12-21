@@ -335,6 +335,21 @@
   display: none;
 }
 
+/* The last bot game's row carries Play again (#1461): the accent ground and a
+   kicker over the name. The kicker takes the "N playing" line, so the row
+   holds two lines like every other row and keeps its height. */
+.pp-row.pp-row-again {
+  background: var(--site-accent-soft);
+}
+
+.pp-row-again .pp-kicker {
+  line-height: 1.45;
+}
+
+.pp-row-again .pp-playing {
+  display: none;
+}
+
 /* ── Stepper ── */
 .pp-step {
   display: flex;
@@ -561,10 +576,6 @@
   column-gap: 12px;
   padding: 7px var(--pp-pad);
   border-bottom: 1px solid var(--site-border-soft);
-}
-
-.pp-feature-again {
-  background: var(--site-accent-soft);
 }
 
 .pp-feature-waiting {
@@ -946,8 +957,8 @@
 }
 
 /* Three-column hero: the computer tab holds eight game rows and the All
-   games row under them (decided 2026-12-11; ten rows before, #1016). A Play
-   again or waiting row takes one of the eight (landing-play-panel.ts), so the
+   games row under them (decided 2026-12-11; ten rows before, #1016). A
+   waiting row takes one of the eight (landing-play-panel.ts), so the
    card is one height whatever the list holds. The shared card's floor plus
    the in-flow tab strip sets the grid row's minimum, which the side rails
    stretch to (landing.css). */
@@ -982,8 +993,8 @@
     max-height: calc(var(--pp-row-min) + 4px);
   }
 
-  /* A Play again or waiting row stands in for a game row at a game row's
-     height, so swapping one in never moves the card's edge. */
+  /* A waiting row stands in for a game row at a game row's height, so
+     swapping one in never moves the card's edge. */
   .landing-demo .pp-view-computer .pp-feature {
     box-sizing: border-box;
     height: var(--pp-row-min);

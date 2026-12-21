@@ -1041,7 +1041,6 @@ export const ZH_HANS_PLAY = {
   'lobby.panelOpenCasualGames': '公开休闲对局',
   'lobby.panelOpenRatedGames': '公开计分对局',
   'lobby.panelStartOne': '发起对局',
-  'lobby.panelVersus': '{variant} 对 {opponent}',
   'lobby.panelAnonymous': '匿名',
   'lobby.panelYours': '你的',
   'lobby.panelPaceLive': '实时',
