@@ -1,6 +1,10 @@
 import type { Color, PlayerView } from '@mistboard/game';
 import { isAllowedEngineTimeControl } from '@mistboard/game/time-controls';
-import { createFriendInviteCard, friendInviteLink } from './friend-link-block.js';
+import {
+  createFriendInviteCard,
+  type FriendInviteCard,
+  friendInviteLink,
+} from './friend-link-block.js';
 import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { t } from './i18n/catalog.js';
 import type { LiveRefs } from './live-state.js';
@@ -107,7 +111,7 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
 // the invite card over the board. This shell's payload carries no seat map (a
 // guest seat has no display name), so "not arrived" reads as "nobody named
 // holds the other seat, it is not connected, and nobody has moved"; a guest
-// friend whose tab drops before the first move brings the Invite button back.
+// friend whose tab drops before the first move brings "Show invite" back.
 export function liveFriendInviteOpen(view: PlayerView | null): boolean {
   if (view?.status.type !== 'playing' || view.lastMove) return false;
   if (liveState.roomMode !== 'pvp' || liveState.pairing !== 'friend-link') return false;
@@ -121,6 +125,11 @@ export function liveFriendInviteOpen(view: PlayerView | null): boolean {
 // One card per page, kept across renders so a presence frame does not reset
 // "Link copied" or reopen a card the player closed.
 const friendInviteCard = createFriendInviteCard();
+
+// The room's waiting notice (live-render.ts) carries the card's "Show invite".
+export function liveFriendInviteCard(): FriendInviteCard {
+  return friendInviteCard;
+}
 
 function syncFriendInviteCard(refs: RoomActionRefs, view: PlayerView | null): void {
   const open = liveFriendInviteOpen(view);

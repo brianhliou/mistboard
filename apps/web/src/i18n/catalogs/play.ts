@@ -898,10 +898,11 @@ export const EN_PLAY = {
   'live.friendInviteYouPlay': 'You play {side}',
   'live.friendNotifyButton': 'Notify me when they join',
   // The invite card over the board (#1462): the link, its QR code for a
-  // friend in the same room, and the control that brings the card back.
+  // friend in the same room, and the control in the waiting notice that
+  // brings the card back.
   'live.friendInviteTitle': 'Invite a friend',
-  'live.friendInviteReopen': 'Invite',
-  'live.friendInviteReopenLabel': 'Show the invite link and QR code',
+  'live.friendInviteReopen': 'Show invite',
+  'live.friendInviteReopenLabel': 'Show invite link and QR code',
   'live.friendQrCaption': 'Your friend can scan this to join.',
   'live.friendQrLabel': 'QR code of the invite link',
   'live.friendQrClose': 'Close',

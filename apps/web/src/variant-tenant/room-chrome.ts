@@ -939,10 +939,16 @@ export function createTenantRoomChrome<C extends string>(
   // the older "Invite opponent" notice and Copy invite button, which
   // correspondence invites keep. Kept across renders so a pong or a presence
   // frame does not reset "Link copied" or reopen a card the player closed.
+  // The waiting notice carries "Show invite" in place of the card's
+  // instruction, so nothing but the open card sits over the board.
   const friendInviteCard = createFriendInviteCard();
 
+  function friendInviteCardOpen(): boolean {
+    return refs !== null && !ctx.recording?.() && liveFriendInviteOpen();
+  }
+
   function syncFriendInviteCard(): void {
-    const open = refs !== null && !ctx.recording?.() && liveFriendInviteOpen();
+    const open = friendInviteCardOpen();
     friendInviteCard.sync({
       open,
       room: ctx.room(),
@@ -1179,6 +1185,7 @@ export function createTenantRoomChrome<C extends string>(
 
   function renderActionStatus(): void {
     if (!refs) return;
+    const restoreReopenFocus = friendInviteCard.keepReopenFocus();
     refs.actionStatus.replaceChildren();
     refs.actionSection.hidden = false;
     const view = ctx.view();
@@ -1251,8 +1258,16 @@ export function createTenantRoomChrome<C extends string>(
       notice.classList.add('room-invite-notice');
       notice.append(buildRoomInviteBoard(invite.gameSpecId));
     }
-    const bodyText = actionBody(view);
-    if (bodyText) notice.append(noticeBody(bodyText));
+    // The creator of a friend room: "Show invite" opens the card over the
+    // board, and stands where its instruction would only repeat the card's.
+    // It stays while the seat is open, card open or closed, so closing the
+    // card moves nothing.
+    if (friendInviteCardOpen()) {
+      notice.append(friendInviteCard.reopenControl());
+    } else {
+      const bodyText = actionBody(view);
+      if (bodyText) notice.append(noticeBody(bodyText));
+    }
     // An account-gated seat (rated, correspondence): the guest gets a way in.
     // The login href carries this room as the auth referrer, so signing in
     // brings them straight back here and the reconnect seats them.
@@ -1290,6 +1305,7 @@ export function createTenantRoomChrome<C extends string>(
       notice.append(playHere);
     }
     refs.actionStatus.append(notice);
+    restoreReopenFocus();
   }
 
   function actionTone(view: TenantWebView<C> | null): 'danger' | 'default' | 'pending' | 'success' {

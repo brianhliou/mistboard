@@ -809,7 +809,7 @@ export const ZH_HANT_PLAY = {
   'live.friendInviteYouPlay': '你執{side}',
   'live.friendNotifyButton': '好友加入時通知我',
   'live.friendInviteTitle': '邀請好友',
-  'live.friendInviteReopen': '邀請',
+  'live.friendInviteReopen': '顯示邀請',
   'live.friendInviteReopenLabel': '顯示邀請連結和 QR 碼',
   'live.friendQrCaption': '好友掃描 QR 碼即可加入。',
   'live.friendQrLabel': '邀請連結的 QR 碼',

@@ -16,7 +16,11 @@ import { tagShareUrl } from './share-link-tags.js';
 // Decided 2026-12-21: the invite sits over the board, not in the side column,
 // so the column keeps one height from the room's first frame to its last. The
 // card opens by itself once per room, can be closed (Close, Escape, a click
-// outside it), and an Invite button on the board brings it back.
+// outside it), and "Show invite" in the room's waiting notice brings it back.
+// Nothing but the open card sits over the board: the reopen control lives in
+// the notice (where the card's instruction would otherwise be repeated), and
+// stays there the whole time the seat is open, so closing the card moves
+// nothing.
 
 export function friendInviteLink(href: string = window.location.href): string {
   return tagShareUrl(href, 'invite');
@@ -205,6 +209,17 @@ export type FriendInviteCard = {
   sync(state: FriendInviteCardState): void;
   /** For tests and the shells: whether the card itself is on screen. */
   shown(): boolean;
+  /**
+   * "Show invite", for the shell's waiting notice while the invite is open:
+   * one element per shell, kept across renders, wrapped in a span so it takes
+   * the notice body's place (and its phone band).
+   */
+  reopenControl(): HTMLElement;
+  /**
+   * Call before the notice is rebuilt: the returned function puts focus back
+   * on "Show invite" if it had it, once the rebuilt notice holds it again.
+   */
+  keepReopenFocus(): () => void;
 };
 
 let cardIds = 0;
@@ -212,19 +227,20 @@ let cardIds = 0;
 /**
  * One per room shell. `sync` runs on every render: it builds the card the
  * first time the invite opens, moves it if the board's stage was rebuilt, and
- * removes it (card and Invite button) the moment the invite closes, which is
- * the friend sitting down.
+ * removes it the moment the invite closes, which is the friend sitting down.
  */
 export function createFriendInviteCard(): FriendInviteCard {
   let current: {
     room: string;
     layer: HTMLElement;
     card: HTMLElement;
-    reopen: HTMLButtonElement;
     copy: HTMLButtonElement | null;
   } | null = null;
+  // Built on first use and kept: the shells re-append it on every notice.
+  let reopenRow: HTMLElement | null = null;
+  let reopen: HTMLButtonElement | null = null;
   // Rooms whose card already opened by itself: a friend whose tab drops
-  // before the first move brings back the Invite button, not the card.
+  // before the first move brings back "Show invite", not the card.
   const autoOpened = new Set<string>();
 
   const onKey = (event: KeyboardEvent) => {
@@ -238,7 +254,7 @@ export function createFriendInviteCard(): FriendInviteCard {
   const onPointer = (event: Event) => {
     if (!current || current.layer.hidden) return;
     const target = event.target as Node | null;
-    if (target && (current.card.contains(target) || current.reopen.contains(target))) return;
+    if (target && (current.card.contains(target) || reopen?.contains(target))) return;
     dismiss(false);
   };
 
@@ -254,31 +270,47 @@ export function createFriendInviteCard(): FriendInviteCard {
 
   function show(focus: boolean): void {
     if (!current) return;
+    const wasShown = !current.layer.hidden;
     current.layer.hidden = false;
-    current.reopen.hidden = true;
-    current.reopen.setAttribute('aria-expanded', 'true');
+    reopen?.setAttribute('aria-expanded', 'true');
     listen(true);
     if (focus) current.copy?.focus({ preventScroll: true });
     // Each showing: the code is always in the card.
-    track('friend_invite_qr_shown', { surface: 'card' });
+    if (!wasShown) track('friend_invite_qr_shown', { surface: 'card' });
   }
 
   function dismiss(returnFocus: boolean): void {
     if (!current) return;
     current.layer.hidden = true;
-    current.reopen.hidden = false;
-    current.reopen.setAttribute('aria-expanded', 'false');
+    reopen?.setAttribute('aria-expanded', 'false');
     listen(false);
     rememberDismissed(current.room);
-    if (returnFocus) current.reopen.focus({ preventScroll: true });
+    if (returnFocus && reopen?.isConnected) reopen.focus({ preventScroll: true });
   }
 
   function teardown(): void {
     if (!current) return;
     listen(false);
     current.layer.remove();
-    current.reopen.remove();
+    reopen?.setAttribute('aria-expanded', 'false');
     current = null;
+  }
+
+  function reopenButton(): HTMLButtonElement {
+    if (reopen) return reopen;
+    reopenRow = document.createElement('span');
+    reopenRow.className = 'friend-invite-reopen-row';
+    reopen = document.createElement('button');
+    reopen.type = 'button';
+    reopen.className = 'friend-invite-reopen';
+    reopen.setAttribute('data-friend-invite-reopen', '');
+    reopen.setAttribute('aria-haspopup', 'dialog');
+    reopen.setAttribute('aria-expanded', String(current !== null && !current.layer.hidden));
+    reopen.setAttribute('aria-label', t('live.friendInviteReopenLabel'));
+    reopen.textContent = t('live.friendInviteReopen');
+    reopen.addEventListener('click', () => show(true));
+    reopenRow.append(reopen);
+    return reopen;
   }
 
   function build(room: string, url: string): NonNullable<typeof current> {
@@ -317,22 +349,10 @@ export function createFriendInviteCard(): FriendInviteCard {
     if (notify) card.append(notify);
     layer.append(card);
 
-    const reopen = document.createElement('button');
-    reopen.type = 'button';
-    reopen.className = 'friend-invite-reopen';
-    reopen.setAttribute('data-friend-invite-reopen', '');
-    reopen.setAttribute('aria-haspopup', 'dialog');
-    reopen.setAttribute('aria-expanded', 'false');
-    reopen.setAttribute('aria-label', t('live.friendInviteReopenLabel'));
-    reopen.textContent = t('live.friendInviteReopen');
-    reopen.hidden = true;
-    reopen.addEventListener('click', () => show(true));
-
     return {
       room,
       layer,
       card,
-      reopen,
       copy: block.querySelector<HTMLButtonElement>('[data-friend-link-copy]'),
     };
   }
@@ -346,20 +366,31 @@ export function createFriendInviteCard(): FriendInviteCard {
       if (current && current.room !== room) teardown();
       if (!current) {
         current = build(room, url ?? friendInviteLink());
-        host.append(current.layer, current.reopen);
+        host.append(current.layer);
         if (!autoOpened.has(room) && !dismissedHere(room)) {
           autoOpened.add(room);
           show(true);
-        } else {
-          current.reopen.hidden = false;
         }
         return;
       }
       // The stage was rebuilt under us (a shell re-render): follow it.
-      if (current.layer.parentElement !== host) host.append(current.layer, current.reopen);
+      if (current.layer.parentElement !== host) host.append(current.layer);
     },
     shown() {
       return current !== null && !current.layer.hidden;
+    },
+    reopenControl() {
+      reopenButton();
+      return reopenRow as HTMLElement;
+    },
+    keepReopenFocus() {
+      const button = reopen;
+      if (!button || button.ownerDocument.activeElement !== button) return () => {};
+      return () => {
+        if (button.isConnected && button.ownerDocument.activeElement !== button) {
+          button.focus({ preventScroll: true });
+        }
+      };
     },
   };
 }

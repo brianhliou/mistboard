@@ -363,9 +363,13 @@ describe('tenant room chrome action status', () => {
     });
     chrome.renderActionStatus();
     expect(refs.actionSection.hidden).toBe(false);
-    // A live friend room (#1436): the friend-link instruction, not the older copy.
+    // A live friend room (#1436, #1462): "Show invite" opens the invite card,
+    // whose instruction the notice does not repeat.
     expect(refs.actionStatus.textContent).toContain('Waiting for opponent');
-    expect(refs.actionStatus.textContent).toContain('Send this link to your friend.');
+    expect(refs.actionStatus.querySelector('[data-friend-invite-reopen]')?.textContent).toBe(
+      'Show invite',
+    );
+    expect(refs.actionStatus.textContent).not.toContain('Send this link to your friend.');
   });
 
   it('does not read a connected engine seat as a missing opponent', () => {
@@ -998,16 +1002,40 @@ describe('tenant room chrome meta and invite emphasis', () => {
     expect(waiting.refs.actionStatus.textContent).not.toContain('Invite opponent');
     expect(waiting.refs.roomActions.textContent).not.toContain('Copy invite');
     expect(waiting.refs.actionStatus.textContent).not.toMatch(/\u2014/);
+    // Nothing but the card sits over the board; Show invite is in the notice,
+    // in place of the instruction the card already gives.
+    expect(stage.querySelector('[data-friend-invite-reopen]')).toBeNull();
+    const reopen = waiting.refs.actionStatus.querySelector<HTMLButtonElement>(
+      '.action-notice [data-friend-invite-reopen]',
+    );
+    expect(reopen?.textContent).toBe('Show invite');
+    expect(reopen?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(waiting.refs.actionStatus.textContent).not.toContain('Send this link');
     // The same card survives a re-render (a pong, a presence frame).
     waiting.chrome.renderRoomActions();
     expect(stage.querySelector('[data-friend-invite-card]')).toBe(card);
 
-    // The friend sits: the card and its Invite button go with the invite.
+    // Closing the card moves nothing: the notice is the same, button included,
+    // and focus returns to it, also across a re-render of the notice.
+    document.body.append(waiting.refs.actionStatus);
+    const before = waiting.refs.actionStatus.innerHTML.replace(/aria-expanded="\w+"/, '');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(card?.parentElement?.hidden).toBe(true);
+    waiting.chrome.renderActionStatus();
+    waiting.chrome.renderRoomActions();
+    expect(waiting.refs.actionStatus.innerHTML.replace(/aria-expanded="\w+"/, '')).toBe(before);
+    expect(document.activeElement).toBe(reopen);
+    reopen?.click();
+    expect(card?.parentElement?.hidden).toBe(false);
+
+    // The friend sits: the card and Show invite go with the invite.
     waitingOverrides.seats = { white: 'c-white', red: 'c-red' };
     waiting.chrome.renderRoomActions();
+    waiting.chrome.renderActionStatus();
     expect(stage.querySelector('[data-friend-invite-card]')).toBeNull();
-    expect(stage.querySelector('[data-friend-invite-reopen]')).toBeNull();
+    expect(document.querySelector('[data-friend-invite-reopen]')).toBeNull();
     stage.remove();
+    waiting.refs.actionStatus.remove();
 
     // Both players in: the invite has nothing left to do (Brian's playtest,
     // 2026-10-02: it sat in the column for the whole game).
@@ -1318,9 +1346,10 @@ describe('tenant room chrome lobby rooms', () => {
     const stage = boardStage(refs);
     chrome.renderActionStatus();
     chrome.renderRoomActions();
-    expect(refs.actionStatus.textContent).toContain('Send this link to your friend.');
-    // The link is on the invite card over the board (#1462).
+    expect(refs.actionStatus.textContent).toContain('Show invite');
+    // The link and its instruction are on the invite card over the board (#1462).
     expect(stage.textContent).toContain('Copy link');
+    expect(stage.textContent).toContain('Send this link to your friend.');
   });
 
   // A correspondence opponent is offline between moves; a seated one is not

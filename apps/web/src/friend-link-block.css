@@ -194,32 +194,6 @@
   display: none;
 }
 
-/* The way back to a closed card: a small pill at the board's top centre,
-   over the far side's back rank, where nothing can move yet. */
-.friend-invite-reopen {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 6;
-  transform: translateX(-50%);
-  min-width: 0;
-  min-height: 36px;
-  padding: 4px 16px;
-  border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
-  border-radius: 999px;
-  background: var(--site-panel, #fff);
-  color: var(--site-text, inherit);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 25%);
-  cursor: pointer;
-}
-
-.friend-invite-reopen[hidden] {
-  display: none;
-}
-
 /* Phone: tighter card, so the code keeps more of a 390px board. */
 @media (max-width: 600px) {
   .friend-invite-layer {

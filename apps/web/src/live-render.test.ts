@@ -160,6 +160,62 @@ describe('a seat another device took (chess stack)', () => {
   });
 });
 
+// #1462: the creator of a Fog Chess friend room gets "Waiting for opponent"
+// with Show invite in the notice, and the invite card over the board; nothing
+// else sits over the board, and both go when the friend arrives.
+describe('a friend room waiting for the friend (chess stack)', () => {
+  it('puts Show invite in the waiting notice and the card over the board', () => {
+    setPostHogInstance({ capture: vi.fn(), identify: vi.fn(), reset: vi.fn() });
+    const root = document.createElement('div');
+    document.body.append(root);
+    const saved = {
+      roomMode: liveState.roomMode,
+      connectedSeats: liveState.connectedSeats,
+      seatDisplayNames: liveState.seatDisplayNames,
+    };
+    liveState.gameSpecId = 'dark-chess';
+    liveState.room = 'fog-friend-room';
+    liveState.roomMode = 'pvp';
+    liveState.pairing = 'friend-link';
+    liveState.seat = 'white';
+    liveState.seatDisplayNames = {};
+    liveState.connectedSeats = { white: true };
+    liveState.events = [];
+    liveState.state = makeView({ id: 'fog-friend-room-game', board: initialBoard });
+    liveState.connectionState = 'connected';
+    initRender(root, { sendSocket: () => true, reconnectNow: () => {}, reclaimSeat: () => {} });
+    render();
+
+    const notice = root.querySelector<HTMLElement>('[data-action-section] .action-notice');
+    expect(notice?.textContent).toContain('Waiting for opponent');
+    const reopen = notice?.querySelector<HTMLButtonElement>('[data-friend-invite-reopen]');
+    expect(reopen?.textContent).toBe('Show invite');
+    expect(notice?.textContent).not.toContain('Send this link');
+    const stage = root.querySelector<HTMLElement>('.board-stage');
+    const card = stage?.querySelector<HTMLElement>('[data-friend-invite-card]');
+    expect(card?.textContent).toContain('Send this link to your friend.');
+    expect(stage?.querySelector('[data-friend-invite-reopen]')).toBeNull();
+
+    // Closed, the notice stays as it was and Show invite brings the card back.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(card?.parentElement?.hidden).toBe(true);
+    render();
+    expect(root.querySelector('[data-friend-invite-reopen]')).toBe(reopen);
+    expect(document.activeElement).toBe(reopen);
+    reopen?.click();
+    expect(card?.parentElement?.hidden).toBe(false);
+
+    // The friend arrives: card and Show invite go.
+    liveState.connectedSeats = { white: true, black: true };
+    render();
+    expect(root.querySelector('[data-friend-invite-card]')).toBeNull();
+    expect(root.querySelector('[data-friend-invite-reopen]')).toBeNull();
+
+    Object.assign(liveState, saved);
+    root.remove();
+  });
+});
+
 // ── boardFen ──────────────────────────────────────────────────────────────────
 
 describe('boardFen', () => {

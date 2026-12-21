@@ -809,7 +809,7 @@ export const ZH_HANS_PLAY = {
   'live.friendInviteYouPlay': '你执{side}',
   'live.friendNotifyButton': '好友加入时通知我',
   'live.friendInviteTitle': '邀请好友',
-  'live.friendInviteReopen': '邀请',
+  'live.friendInviteReopen': '显示邀请',
   'live.friendInviteReopenLabel': '显示邀请链接和二维码',
   'live.friendQrCaption': '好友扫描二维码即可加入。',
   'live.friendQrLabel': '邀请链接的二维码',

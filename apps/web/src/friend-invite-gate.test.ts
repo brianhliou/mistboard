@@ -317,6 +317,8 @@ describe('the invite card over the board', () => {
   const QR_URL = `${ROOM_URL}?utm_source=qr&utm_medium=qr&utm_campaign=friend-invite`;
   let stage: HTMLElement;
   let column: HTMLButtonElement;
+  // The shell's waiting notice, which holds "Show invite".
+  let notice: HTMLElement;
 
   beforeEach(() => {
     removeNotification();
@@ -325,18 +327,24 @@ describe('the invite card over the board', () => {
     stage.className = 'board-stage';
     column = document.createElement('button');
     column.textContent = 'Abort';
-    document.body.append(stage, column);
+    notice = document.createElement('div');
+    notice.className = 'action-notice';
+    document.body.append(stage, column, notice);
   });
 
   afterEach(() => {
     stage.remove();
     column.remove();
+    notice.remove();
   });
 
   const cardIn = (host: HTMLElement) =>
     host.querySelector<HTMLElement>('[data-friend-invite-card]');
   const reopenIn = (host: HTMLElement) =>
     host.querySelector<HTMLButtonElement>('[data-friend-invite-reopen]');
+  // What a shell does on each render while the invite is open.
+  const placeReopen = (invite: ReturnType<typeof createFriendInviteCard>) =>
+    notice.replaceChildren(invite.reopenControl());
   const cardOnScreen = (host: HTMLElement) => {
     const card = cardIn(host);
     return card !== null && !(card.parentElement as HTMLElement).hidden;
@@ -373,7 +381,9 @@ describe('the invite card over the board', () => {
     );
     expect(cardOnScreen(stage)).toBe(true);
     expect(invite.shown()).toBe(true);
-    expect(reopenIn(stage)?.hidden).toBe(true);
+    // Nothing but the card sits over the board.
+    expect(stage.children.length).toBe(1);
+    expect(reopenIn(stage)).toBeNull();
     // Focus moves into the card, onto its main action.
     expect(document.activeElement?.textContent).toBe('Copy link');
 
@@ -407,16 +417,24 @@ describe('the invite card over the board', () => {
     ).toEqual(['Copy link', 'Share']);
   });
 
-  it('closes on Close, Escape and a click outside, and the Invite button brings it back', async () => {
+  it('closes on Close, Escape and a click outside, and Show invite in the notice brings it back', async () => {
     const invite = createFriendInviteCard();
     openFor(invite);
-    const reopen = reopenIn(stage);
-    expect(reopen?.textContent).toBe('Invite');
-    expect(reopen?.getAttribute('aria-label')).toBe('Show the invite link and QR code');
+    placeReopen(invite);
+    const reopen = reopenIn(notice);
+    expect(reopen?.textContent).toBe('Show invite');
+    expect(reopen?.getAttribute('aria-label')).toBe('Show invite link and QR code');
+    expect(reopen?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(reopen?.getAttribute('aria-expanded')).toBe('true');
+    // A body span, so it takes the instruction's place (and its phone band).
+    expect(reopen?.parentElement?.tagName).toBe('SPAN');
 
     cardIn(stage)?.querySelector<HTMLButtonElement>('.friend-invite-close')?.click();
     expect(cardOnScreen(stage)).toBe(false);
+    // Closing the card moves nothing: the button stays where it was.
+    expect(reopenIn(notice)).toBe(reopen);
     expect(reopen?.hidden).toBe(false);
+    expect(reopen?.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(reopen);
 
     reopen?.click();
@@ -427,9 +445,13 @@ describe('the invite card over the board', () => {
     expect(document.activeElement).toBe(reopen);
 
     reopen?.click();
-    // A press inside the card leaves it open; one in the side column closes it.
+    // A press inside the card or on Show invite leaves it open; one elsewhere
+    // in the side column closes it.
     cardIn(stage)?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopen?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(cardOnScreen(stage)).toBe(true);
+    // Pressing Show invite while the card is open does not count a showing.
+    reopen?.click();
     column.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(cardOnScreen(stage)).toBe(false);
 
@@ -448,7 +470,7 @@ describe('the invite card over the board', () => {
     const reloaded = createFriendInviteCard();
     openFor(reloaded);
     expect(cardOnScreen(stage)).toBe(false);
-    expect(reopenIn(stage)?.hidden).toBe(false);
+    expect(reopenIn(stage)).toBeNull();
 
     // Another room still opens by itself.
     reloaded.sync({ open: false, room: 'xq_card1', host: null });
@@ -456,20 +478,46 @@ describe('the invite card over the board', () => {
     expect(cardOnScreen(stage)).toBe(true);
   });
 
-  it('goes away, card and button, the moment the friend sits, and a dropped friend brings back only the button', () => {
+  it('goes away the moment the friend sits, and a dropped friend does not pop it again', () => {
     const invite = createFriendInviteCard();
     openFor(invite);
-    expect(stage.children.length).toBe(2);
+    expect(stage.children.length).toBe(1);
     invite.sync({ open: false, room: 'xq_card1', host: stage });
     expect(stage.children.length).toBe(0);
     expect(invite.shown()).toBe(false);
+    expect(invite.reopenControl().querySelector('button')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
 
     // Escape after it is gone does nothing (the listener left with it).
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
     openFor(invite);
     expect(cardOnScreen(stage)).toBe(false);
-    expect(reopenIn(stage)?.hidden).toBe(false);
+    placeReopen(invite);
+    reopenIn(notice)?.click();
+    expect(cardOnScreen(stage)).toBe(true);
+  });
+
+  it('keeps focus on Show invite across a rebuild of the notice', () => {
+    const invite = createFriendInviteCard();
+    openFor(invite);
+    placeReopen(invite);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const reopen = reopenIn(notice);
+    expect(document.activeElement).toBe(reopen);
+    const restore = invite.keepReopenFocus();
+    notice.replaceChildren();
+    placeReopen(invite);
+    restore();
+    expect(document.activeElement).toBe(reopen);
+    // Without focus there is nothing to restore.
+    column.focus();
+    const none = invite.keepReopenFocus();
+    notice.replaceChildren();
+    placeReopen(invite);
+    none();
+    expect(document.activeElement).toBe(column);
   });
 
   it('keeps one card across renders, and follows a rebuilt board stage', () => {
@@ -482,7 +530,7 @@ describe('the invite card over the board', () => {
     document.body.append(rebuilt);
     openFor(invite, 'xq_card1', rebuilt);
     expect(cardIn(rebuilt)).toBe(card);
-    expect(reopenIn(rebuilt)).not.toBeNull();
+    expect(rebuilt.children.length).toBe(1);
     rebuilt.remove();
   });
 
@@ -490,6 +538,8 @@ describe('the invite card over the board', () => {
     const css = readFileSync(resolve(__dirname, 'friend-link-block.css'), 'utf8');
     expect(css).not.toContain('--phone-room-invite');
     expect(css).not.toContain('.room-actions');
+    // No pill over the board: the reopen control is the notice's own button.
+    expect(css).not.toContain('.friend-invite-reopen');
     expect(readFileSync(resolve(__dirname, 'live-review.css'), 'utf8')).not.toContain(
       '--phone-room-invite',
     );
