@@ -328,7 +328,7 @@ function rejectionReasonCode(reason: unknown): string {
  *     server's view returns on a 'move-rejected' (or the tenant's own refusal,
  *     `isRefusal`), the status leaving playing, the socket not connected, a new
  *     server position that is not this move, or OWN_MOVE_TIMEOUT_MS with no
- *     answer. The echo of a move already shown neither animates again nor arms
+ *     answer, which also redials a socket still reading connected. The echo of a move already shown neither animates again nor arms
  *     the finishing glide. `predict` reads only the view the server sent this
  *     seat and returns null for a move whose result the mover cannot know (a
  *     flip, a reveal): that move waits for the server, as before. `moveOf`
@@ -568,13 +568,28 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
         if (ownMove !== entry) return;
         dropOwnMove();
         // No answer at all: the server dropped the move, or the reply is
-        // stuck behind a socket that has not noticed it is dead.
+        // stuck behind a socket that has not noticed it is dead. The server
+        // answers a move it accepts at once, before any bot reply, so a
+        // socket that still reads connected is treated as dead (#1469): it
+        // is closed and redialed through the socket client's own reconnect,
+        // whose hello resyncs the room. Kept on, every later move timed out
+        // the same way. The move is not resent; the player plays it again on
+        // the resynced board. Once per timeout, and never for a game that
+        // stopped or a socket already down or redialing.
+        const view = state.view;
+        const forcedReconnect =
+          connection() === 'connected' &&
+          view !== null &&
+          view.id === entry.gameId &&
+          view.status.type === 'playing';
         track('move_timed_out', {
           ...(maybeGameSpecAnalyticsProps(config.gameSpecId) ?? {}),
           gameSpecId: config.gameSpecId,
           timeoutMs: OWN_MOVE_TIMEOUT_MS,
           connection: connection(),
+          forcedReconnect,
         });
+        if (forcedReconnect) socket?.reconnectNow();
         renderAll();
       }, OWN_MOVE_TIMEOUT_MS),
     };
