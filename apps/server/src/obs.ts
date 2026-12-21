@@ -18,7 +18,11 @@ import {
 } from 'node:perf_hooks';
 import pino, { type Logger } from 'pino';
 import { DailyRttAccumulator, normalizeLatencyRegion } from './daily-rtt.js';
-import { type EngineAlertEmailPayload, sendEngineAlertNotification } from './engine-alert-email.js';
+import {
+  ALERT_LOG_KINDS,
+  type EngineAlertEmailPayload,
+  sendEngineAlertNotification,
+} from './engine-alert-email.js';
 import { isTimeoutish, type KnownEngineFailure } from './engine-known-failures.js';
 import {
   type HttpCounters,
@@ -1167,12 +1171,12 @@ export function startObservability(
     const engineAlert = engineAlertFields(engine);
     if (engineAlert) {
       const logAlert = engineAlert.severity === 'critical' ? logger.error : logger.warn;
-      logAlert.call(logger, { kind: 'engine_alert', ...engineAlert }, 'engine alert');
+      logAlert.call(logger, { kind: ALERT_LOG_KINDS.engine, ...engineAlert }, 'engine alert');
       notify(engineAlert);
     }
     const spikeAlert = knownFailureSpikeAlert(engine);
     if (spikeAlert) {
-      logger.warn({ kind: 'engine_alert', ...spikeAlert }, 'engine alert');
+      logger.warn({ kind: ALERT_LOG_KINDS.engine, ...spikeAlert }, 'engine alert');
       notify(spikeAlert);
     }
 
@@ -1220,7 +1224,7 @@ export function startObservability(
     }
     if (infraAlert) {
       const logAlert = infraAlert.severity === 'critical' ? logger.error : logger.warn;
-      logAlert.call(logger, { kind: 'infra_alert', ...infraAlert }, 'infra alert');
+      logAlert.call(logger, { kind: ALERT_LOG_KINDS.infra, ...infraAlert }, 'infra alert');
       notify(infraAlert);
     }
 
@@ -1231,7 +1235,7 @@ export function startObservability(
       httpApiLatencyAlert(http.window, httpLimits, () => httpCounters.slowestApiRoutes()),
     ]) {
       if (!httpAlert) continue;
-      logger.warn({ kind: 'http_alert', ...httpAlert }, 'http alert');
+      logger.warn({ kind: ALERT_LOG_KINDS.http, ...httpAlert }, 'http alert');
       notify(httpAlert);
     }
 

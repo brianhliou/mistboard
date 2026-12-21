@@ -121,11 +121,15 @@ export async function sendEngineAlertNotification(
   // Carry the burst forward: an email that says nothing about the ones it stands in
   // for reads as a single isolated failure.
   const suppressed = bucket?.suppressed ?? 0;
-  throttleBuckets.set(throttleKey, {
+  // While the mail is in flight, and after it fails, the bucket holds only the short
+  // interval, so a failing provider is not retried on every tick. The warning hour
+  // starts only once a mail is delivered: a failed send must not silence the kind.
+  const held: ThrottleBucket = {
     lastEmailAtMs: nowMs,
-    intervalMs: alertEmailIntervalMs(alert),
+    intervalMs: alertEmailMinIntervalMs,
     suppressed: 0,
-  });
+  };
+  throttleBuckets.set(throttleKey, held);
   pruneThrottleBuckets(nowMs);
   const outgoing: EngineAlertEmailPayload =
     suppressed > 0 ? { ...alert, suppressed_since_last_email: suppressed } : alert;
@@ -141,7 +145,12 @@ export async function sendEngineAlertNotification(
     },
     { fetchImpl: options.fetchImpl },
   );
-  if (result.ok) return { status: 'sent' };
+  if (result.ok) {
+    held.intervalMs = alertEmailIntervalMs(alert);
+    return { status: 'sent' };
+  }
+  // Nobody read the count this mail carried; the next mail still owes it.
+  held.suppressed += suppressed;
   return {
     status: 'failed',
     ...(result.statusCode !== undefined ? { statusCode: result.statusCode } : {}),
@@ -154,6 +163,34 @@ export function engineAlertEmailSubject(
   serviceName = currentServiceName(),
 ): string {
   return `[Mistboard] ${alert.severity.toUpperCase()} ${alertKindOf(alert)} alert (${serviceName})`;
+}
+
+/**
+ * The `kind` of the log lines the metrics tick writes for its alerts (obs.ts). Those
+ * lines carry the alert's own kind in `alert_kind`, so a search needs both.
+ */
+export const ALERT_LOG_KINDS = {
+  engine: 'engine_alert',
+  infra: 'infra_alert',
+  http: 'http_alert',
+} as const;
+
+const alertLogKindByAlertKind: Record<string, string> = {
+  engine: ALERT_LOG_KINDS.engine,
+  engine_known_failure_spike: ALERT_LOG_KINDS.engine,
+  infra: ALERT_LOG_KINDS.infra,
+  http_5xx_rate: ALERT_LOG_KINDS.http,
+  http_api_p95: ALERT_LOG_KINDS.http,
+};
+
+/** The production log search that finds this alert's log line. */
+export function alertLogSearch(alert: EngineAlertEmailPayload): string {
+  const alertKind = alertKindOf(alert);
+  const logKind = alertLogKindByAlertKind[alertKind];
+  if (!logKind) return `kind="${alertKind}"`;
+  return typeof alert.alert_kind === 'string'
+    ? `kind="${logKind}" alert_kind="${alert.alert_kind}"`
+    : `kind="${logKind}"`;
 }
 
 export function engineAlertEmailText(
@@ -180,9 +217,9 @@ export function engineAlertEmailText(
     ...fieldLines,
     '',
     'Suggested checks:',
-    // Name the kind the SERVER actually logs. "engine_alert" matches nothing in the
-    // logs, so the one instruction the email gives you is a dead end.
-    `- Search production logs for kind="${alertKindOf(alert)}"${
+    // Name the kind the SERVER actually logs. A search for a kind no log line
+    // carries matches nothing, so the one instruction the email gives is a dead end.
+    `- Search production logs for ${alertLogSearch(alert)}${
       typeof alert.room_id === 'string' ? ` room_id="${alert.room_id}"` : ''
     }.`,
     '- Run the production engine playout smoke from apps/server/README.md.',

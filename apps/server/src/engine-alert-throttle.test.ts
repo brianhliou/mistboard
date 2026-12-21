@@ -139,6 +139,37 @@ test('a critical alert inside the warning hour is still mailed', async () => {
   assert.match(String(bodies[1]), /CRITICAL infra alert/);
 });
 
+test('a failed warning mail does not start the hour; the next alert tries again', async () => {
+  const attempts: string[] = [];
+  let failNext = true;
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    attempts.push(String(init?.body ?? ''));
+    if (failNext) {
+      failNext = false;
+      return new Response('{"message":"provider down"}', { status: 503 });
+    }
+    return new Response('{}', { status: 200 });
+  }) as unknown as typeof fetch;
+  const slowApi = {
+    severity: 'warning',
+    alert_kind: 'http_api_p95',
+    pool: 'failing-provider',
+  } as const;
+  const t0 = Date.parse('2026-12-20T04:00:00.000Z');
+  const send = (atMs: number) => sendEngineAlertNotification(slowApi, { fetchImpl, nowMs: atMs });
+
+  assert.equal((await send(t0)).status, 'failed');
+  // The short interval still guards a failing provider from a retry every tick.
+  assert.deepEqual(await send(t0 + 5 * MINUTE), { status: 'throttled', suppressed: 1 });
+  // Inside the hour but past the short interval: a second send attempt.
+  assert.equal((await send(t0 + 15 * MINUTE)).status, 'sent');
+  assert.equal(attempts.length, 2);
+  assert.match(String(attempts[1]), /suppressed_since_last_email: 1/);
+  // A delivered mail does start the hour.
+  assert.deepEqual(await send(t0 + 40 * MINUTE), { status: 'throttled', suppressed: 1 });
+  assert.equal(attempts.length, 2);
+});
+
 test('the cooldown is an hour for warnings only', () => {
   const limits = { minIntervalMs: 10 * MINUTE, warningCooldownMs: WARNING_ALERT_EMAIL_COOLDOWN_MS };
   assert.equal(WARNING_ALERT_EMAIL_COOLDOWN_MS, 60 * MINUTE);
