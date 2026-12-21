@@ -42,24 +42,74 @@ jobs:
           script: |
             const fs = require('fs');
             const audience = 'https://mistboard.com/api/admin/readouts';
-            const oidc = await core.getIDToken(audience);
-            const response = await fetch('https://mistboard.com/api/admin/readouts/generate', {
-              method: 'POST',
-              headers: {
-                authorization: `Bearer ${oidc}`,
-                'content-type': 'application/json',
-              },
-              body: JSON.stringify({
-                trigger: process.env.REQUESTED_TRIGGER,
-                dryRun: process.env.DRY_RUN === 'true',
-              }),
-              // Includes the bounded 90s weekly content collector before DB work.
-              signal: AbortSignal.timeout(180_000),
+            // A readout takes a minute or more and Cloudflare drops an origin
+            // response after about 100 s (HTTP 524, #1455), so no request here
+            // waits on the work: the server answers 202 with a job id at once
+            // and the job is polled. A fresh token per request, since the run
+            // can outlive one.
+            const base = 'https://mistboard.com/api/admin/readouts';
+            const headers = async () => ({
+              authorization: `Bearer ${await core.getIDToken(audience)}`,
+              'content-type': 'application/json',
             });
-            if (!response.ok) {
-              throw new Error(`readout endpoint failed with HTTP ${response.status}`);
+            const start = async () => {
+              const response = await fetch(`${base}/generate`, {
+                method: 'POST',
+                headers: await headers(),
+                body: JSON.stringify({
+                  trigger: process.env.REQUESTED_TRIGGER,
+                  dryRun: process.env.DRY_RUN === 'true',
+                  async: true,
+                }),
+                signal: AbortSignal.timeout(30_000),
+              });
+              if (response.status !== 200 && response.status !== 202) {
+                throw new Error(`readout endpoint failed with HTTP ${response.status}`);
+              }
+              return { status: response.status, body: await response.json() };
+            };
+            const deadline = Date.now() + 10 * 60_000;
+            let started = await start();
+            let restarted = false;
+            // A server without the job path answers the whole readout with 200.
+            let payload = started.status === 200 ? started.body : null;
+            while (!payload) {
+              if (Date.now() > deadline) {
+                throw new Error(`readout job ${started.body.jobId} still running after 10 minutes`);
+              }
+              await new Promise((resolve) => setTimeout(resolve, 10_000));
+              let response;
+              try {
+                response = await fetch(
+                  `${base}/generate/status?id=${encodeURIComponent(started.body.jobId)}`,
+                  { headers: await headers(), signal: AbortSignal.timeout(30_000) },
+                );
+              } catch (error) {
+                core.info(`readout status poll failed (${error.message}); retrying`);
+                continue;
+              }
+              if (response.status === 404 && !restarted) {
+                // The job was lost to a restart, which rolls back its snapshot.
+                // Ask once more: a stored snapshot comes back as a reuse.
+                core.info('readout job not found; starting it once more');
+                restarted = true;
+                started = await start();
+                if (started.status === 200) payload = started.body;
+                continue;
+              }
+              if (response.status >= 500) {
+                core.info(`readout status poll got HTTP ${response.status}; retrying`);
+                continue;
+              }
+              if (!response.ok) {
+                throw new Error(`readout status endpoint failed with HTTP ${response.status}`);
+              }
+              const job = await response.json();
+              if (job.status === 'failed') {
+                throw new Error(`readout job ${job.jobId} failed: ${job.error}`);
+              }
+              if (job.status === 'done') payload = job;
             }
-            const payload = await response.json();
             const report = payload.report;
             const markdown = payload.markdown;
             // Version is a FLOOR, not a pin, and the assertions below name the
@@ -258,7 +308,8 @@ jobs:
                 'content-type': 'application/json',
               },
               body: JSON.stringify({ dryRun: process.env.DRY_RUN === 'true' }),
-              signal: AbortSignal.timeout(180_000),
+              // Seconds of work (24 hours of seats), so it stays one request.
+              signal: AbortSignal.timeout(30_000),
             });
             if (!response.ok) {
               throw new Error(`fair-play scan endpoint failed with HTTP ${response.status}`);

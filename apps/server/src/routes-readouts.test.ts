@@ -3,7 +3,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
 import { buildMistboardReadout } from './mistboard-readout.js';
 import type { HttpApiContext } from './routes/lib.js';
-import { readoutGenerateForApi, tryHandle } from './routes/readouts.js';
+import {
+  createReadoutJobRegistry,
+  type ReadoutRouteDependencies,
+  readoutGenerateForApi,
+  readoutJobStatusForApi,
+  startReadoutJob,
+  tryHandle,
+} from './routes/readouts.js';
 
 type ResponseCapture = { body: string; headers: Record<string, string>; status: number | null };
 
@@ -255,6 +262,7 @@ test('all snapshot reads remain admin-gated in production, including lookup by i
       'latest?trigger=weekly',
       'history?trigger=weekly',
       'snapshot?id=readout_hidden',
+      'generate/status?id=readout_job_hidden',
     ]) {
       const url = new URL(`http://localhost/api/admin/readouts/${suffix}`);
       const response = captureResponse();
@@ -274,4 +282,133 @@ test('all snapshot reads remain admin-gated in production, including lookup by i
     if (before === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = before;
   }
+});
+
+// #1455: Cloudflare drops an origin response after about 100 s (HTTP 524), and a
+// full readout can take longer, so the workflow starts a job and polls it.
+function jobDeps(generate: () => Promise<{ snapshotId: string; reused?: boolean }>) {
+  const now = new Date('2026-12-19T20:20:13Z');
+  let calls = 0;
+  const deps: ReadoutRouteDependencies = {
+    now: () => now,
+    autoTrigger: async () => 'daily' as const,
+    verifyToken: async () => ({}),
+    generate: async (input) => {
+      calls += 1;
+      const { snapshotId, reused = false } = await generate();
+      return {
+        report: buildMistboardReadout({
+          snapshotId,
+          trigger: 'daily',
+          now,
+          runtime: input.runtime,
+          facts: { product: null, puzzles: null, mining: null, engines: null },
+        }),
+        reused,
+        previousAlertKey: null,
+      };
+    },
+    latest: async () => null,
+    list: async () => [],
+    email: async () => ({ send: true as const, reason: 'daily-alert' as const }),
+    missingEngines: () => [],
+  };
+  return { deps, calls: () => calls };
+}
+
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test('an async readout answers 202 before generation finishes, then reports done with the payload', async () => {
+  const gate = deferred();
+  const { deps } = jobDeps(async () => {
+    await gate.promise;
+    return { snapshotId: 'readout_async' };
+  });
+  const registry = createReadoutJobRegistry();
+  const started = await startReadoutJob(ctx, { trigger: 'auto', async: true }, deps, registry);
+  assert.equal(started.status, 202);
+  assert.equal(started.payload.status, 'running');
+  assert.equal(started.payload.trigger, 'daily');
+  const jobId = started.payload.jobId as string;
+  assert.match(jobId, /^readout_job_/);
+  assert.equal(readoutJobStatusForApi(jobId, registry).payload.status, 'running');
+
+  gate.resolve();
+  await started.settled;
+  const done = readoutJobStatusForApi(jobId, registry);
+  assert.equal(done.status, 200);
+  assert.equal(done.payload.status, 'done');
+  // The same fields the synchronous answer carries, so the workflow routes it unchanged.
+  assert.equal((done.payload.report as { snapshotId: string }).snapshotId, 'readout_async');
+  assert.match(done.payload.markdown as string, /Mistboard Readout/);
+  assert.equal(done.payload.reused, false);
+  assert.deepEqual(done.payload.emailDelivery, { accepted: true, reason: 'daily-alert' });
+});
+
+test('an async readout that throws reports failed, with no internals in the payload', async () => {
+  const { deps } = jobDeps(async () => {
+    throw new Error('connection terminated: secret detail');
+  });
+  const registry = createReadoutJobRegistry();
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try {
+    const started = await startReadoutJob(ctx, { trigger: 'daily' }, deps, registry);
+    await started.settled;
+    const failed = readoutJobStatusForApi(started.payload.jobId as string, registry);
+    assert.equal(failed.status, 200);
+    assert.equal(failed.payload.status, 'failed');
+    assert.equal(failed.payload.error, 'readout_generation_failed');
+    assert.doesNotMatch(JSON.stringify(failed.payload), /secret detail/);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('a second ask while a readout is running joins it instead of generating again', async () => {
+  const gate = deferred();
+  const tracked = jobDeps(async () => {
+    await gate.promise;
+    return { snapshotId: 'readout_once' };
+  });
+  const registry = createReadoutJobRegistry();
+  const first = await startReadoutJob(ctx, { trigger: 'daily' }, tracked.deps, registry);
+  const retry = await startReadoutJob(ctx, { trigger: 'auto' }, tracked.deps, registry);
+  assert.equal(retry.status, 202);
+  assert.equal(retry.payload.jobId, first.payload.jobId);
+  assert.equal(retry.payload.joined, true);
+  // A dry run is a different job: it stores nothing, so it never joins a stored run.
+  const dry = await startReadoutJob(
+    ctx,
+    { trigger: 'daily', dryRun: true },
+    tracked.deps,
+    registry,
+  );
+  assert.notEqual(dry.payload.jobId, first.payload.jobId);
+  gate.resolve();
+  await Promise.all([first.settled, dry.settled]);
+  assert.equal(tracked.calls(), 2);
+});
+
+test('an async readout validates its input before starting, and an unknown job is 404', async () => {
+  const { deps, calls } = jobDeps(async () => ({ snapshotId: 'never' }));
+  const registry = createReadoutJobRegistry();
+  assert.deepEqual(await startReadoutJob(ctx, { trigger: 'pilot-run-override' }, deps, registry), {
+    status: 400,
+    payload: { error: 'invalid_trigger' },
+  });
+  assert.equal(calls(), 0);
+  assert.equal(registry.size, 0);
+  assert.deepEqual(readoutJobStatusForApi('readout_job_missing', registry), {
+    status: 404,
+    payload: { error: 'job_not_found' },
+  });
 });
