@@ -289,4 +289,12 @@
     justify-self: center;
     margin: 0;
   }
+
+  /* While the sheet is up, the "Waiting for opponent" notice holding its
+     Show invite control would show a strip above the sheet's top edge. Keyed
+     to the control's own open state, so every room that mounts it gets this;
+     the notice keeps its box, so nothing moves when the sheet closes. */
+  .action-notice:has([data-friend-invite-reopen][aria-expanded="true"]) {
+    visibility: hidden;
+  }
 }

@@ -650,6 +650,18 @@ describe('the invite card over the board', () => {
       '--phone-room-invite',
     );
   });
+
+  it('hides the waiting notice behind the phone sheet only while the sheet is open', () => {
+    const css = readFileSync(resolve(__dirname, 'friend-link-block.css'), 'utf8');
+    const phone = css.slice(css.indexOf('@media (max-width: 600px)'));
+    const rule = phone.match(
+      /\.action-notice:has\(\[data-friend-invite-reopen\]\[aria-expanded=["']true["']\]\)\s*\{([^}]*)\}/,
+    );
+    // Keeps its box (visibility, not display), so closing the sheet moves nothing.
+    expect(rule?.[1]).toContain('visibility: hidden');
+    expect(rule?.[1]).not.toContain('display');
+    expect(css.slice(0, css.indexOf('@media (max-width: 600px)'))).not.toContain('.action-notice');
+  });
 });
 
 describe('Notify me when they join', () => {
