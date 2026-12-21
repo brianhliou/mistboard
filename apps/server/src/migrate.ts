@@ -46,6 +46,12 @@ export function assertUniqueMigrationPrefixes(files: readonly string[]): void {
   }
 }
 
+// A file whose first line is this marker runs outside the batch transaction,
+// one `;`-terminated statement at a time (a `;` may only end a statement), so
+// it can hold CREATE INDEX CONCURRENTLY. It is recorded after its last
+// statement, so write it to be safe to rerun from the top.
+export const NO_TRANSACTION_MARKER = '-- migrate:no-transaction';
+
 export async function runMigrations(
   client: pg.Client | pg.PoolClient,
   migrationsDir?: string,
@@ -53,9 +59,30 @@ export async function runMigrations(
   const dir = migrationsDir ?? defaultMigrationsDir();
   const newlyApplied: string[] = [];
 
+  // A session lock outlives the COMMIT before a no-transaction file. Polled,
+  // not blocking: a session waiting inside pg_advisory_lock holds a snapshot
+  // that CREATE INDEX CONCURRENTLY would wait on while we hold the lock.
+  const tryLock = 'SELECT pg_try_advisory_lock(hashtext($1)) AS ok';
+  while (!(await client.query<{ ok: boolean }>(tryLock, [MIGRATIONS_LOCK_KEY])).rows[0]?.ok) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  try {
+    await runLocked(client, dir, newlyApplied);
+  } finally {
+    await client
+      .query('SELECT pg_advisory_unlock(hashtext($1))', [MIGRATIONS_LOCK_KEY])
+      .catch(() => {});
+  }
+  return newlyApplied;
+}
+
+async function runLocked(
+  client: pg.Client | pg.PoolClient,
+  dir: string,
+  newlyApplied: string[],
+): Promise<void> {
   await client.query('BEGIN');
   try {
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [MIGRATIONS_LOCK_KEY]);
     await client.query(`
       CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (
         name       TEXT        PRIMARY KEY,
@@ -72,17 +99,23 @@ export async function runMigrations(
     for (const file of files) {
       if (appliedSet.has(file)) continue;
       const sql = await readFile(join(dir, file), 'utf-8');
-      await client.query(sql);
+      const outsideTransaction = sql.startsWith(NO_TRANSACTION_MARKER);
+      if (outsideTransaction) {
+        await client.query('COMMIT');
+        for (const statement of sql.split(/;\s*$/m)) {
+          if (statement.replace(/--.*$/gm, '').trim()) await client.query(statement);
+        }
+      } else await client.query(sql);
       await client.query(`INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`, [file]);
+      if (outsideTransaction) await client.query('BEGIN');
       newlyApplied.push(file);
     }
     await client.query('COMMIT');
   } catch (err) {
+    // Outside a transaction (a failed no-transaction file) this only warns.
     await client.query('ROLLBACK');
     throw err;
   }
-
-  return newlyApplied;
 }
 
 function defaultMigrationsDir(): string {
