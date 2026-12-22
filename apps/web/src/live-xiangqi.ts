@@ -34,6 +34,13 @@ import { finishBadgesForResult, generalSquareOn } from './live-finish-badges.js'
 import { playSound } from './live-sound.js';
 import type { LiveRefs } from './live-state.js';
 import {
+  createXiangqiCheckBubble,
+  type XiangqiCheckBubble,
+  type XiangqiCheckNotice,
+  xiangqiCheckNoticeForMove,
+  xiangqiCheckNoticeForTap,
+} from './live-xiangqi-check-bubble.js';
+import {
   createXiangqiRepetitionPrompt,
   xiangqiRepetitionLossForMove,
 } from './live-xiangqi-repetition-warning.js';
@@ -97,6 +104,8 @@ let draggingFrom: XiangqiSquare | null = null;
 let annotations: BoardAnnotations | null = null;
 // The confirm prompt before a move that loses by perpetual check or chase.
 let repetitionPrompt: ReturnType<typeof createXiangqiRepetitionPrompt> | null = null;
+// The board bubble saying why the check rule refuses a move (#1468).
+let checkBubble: XiangqiCheckBubble | null = null;
 
 // ── Shared tenant room chrome config ─────────────────────────────────────────
 
@@ -201,6 +210,7 @@ const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, X
     pveEngineId = null;
     selectedSquare = null;
     draggingFrom = null;
+    checkBubble?.clear();
   },
   renderBoard,
   renderExtras: renderCaptureStrips,
@@ -243,6 +253,7 @@ const client = createTenantLiveClient<XiangqiColor, StandardXiangqiPlayerView, X
   setup: (ctx) => {
     core = ctx;
     repetitionPrompt = createXiangqiRepetitionPrompt(() => ctx.renderAll());
+    checkBubble = createXiangqiCheckBubble(ctx.refs.board);
     installXiangqiBoardInteraction(ctx.refs);
     installSelectionClickAway({
       roots: () => [core?.refs.board],
@@ -334,6 +345,7 @@ function renderBoard(liveRefs: LiveRefs, view: StandardXiangqiPlayerView | null)
   liveRefs.board.className = 'board xiangqi-live-board';
   liveRefs.board.setAttribute('aria-label', 'Xiangqi board');
   if (!view) {
+    checkBubble?.clear();
     liveRefs.board.replaceChildren();
     return;
   }
@@ -351,6 +363,34 @@ function renderBoard(liveRefs: LiveRefs, view: StandardXiangqiPlayerView | null)
   });
   // Click + drag are delegated to the persistent board container once at mount
   // (installXiangqiBoardInteraction), so they survive these innerHTML re-renders.
+  // The check bubble is only for the seat's own live turn; a move, a scrub or
+  // the game's end takes it down.
+  if (core?.canActNow()) checkBubble?.sync();
+  else checkBubble?.clear();
+}
+
+/** The check-rule notice for a tap, read before the tap changes the selection. */
+function tapCheckNotice(
+  view: StandardXiangqiPlayerView,
+  square: XiangqiSquare,
+): XiangqiCheckNotice | null {
+  if (!core?.canActNow() || core.connection() !== 'connected') return null;
+  return xiangqiCheckNoticeForTap(view, core.state.seat, selectedSquare, square);
+}
+
+/** The check-rule notice for a drop that played nothing: the refused point, or
+ *  the dragged piece itself when it has no legal move. */
+function dropCheckNotice(
+  view: StandardXiangqiPlayerView,
+  from: XiangqiSquare,
+  to: XiangqiSquare | null,
+): XiangqiCheckNotice | null {
+  if (!core?.canActNow() || core.connection() !== 'connected') return null;
+  const seat = core.state.seat;
+  return (
+    (to ? xiangqiCheckNoticeForMove(view, seat, from, to) : null) ??
+    xiangqiCheckNoticeForTap(view, seat, null, from)
+  );
 }
 
 // ── Interaction ──────────────────────────────────────────────────────────────
@@ -436,8 +476,12 @@ function installXiangqiBoardInteraction(liveRefs: LiveRefs): void {
     onSquareClick: (square) => {
       const view = core?.state.view;
       if (!view) return;
+      // Any tap is the next interaction: the last notice goes first.
+      checkBubble?.clear();
+      const notice = tapCheckNotice(view, square as XiangqiSquare);
       if (handleSquareClick(view, square as XiangqiSquare)) core?.renderAll();
       else renderBoard(liveRefs, core?.displayedView() ?? view);
+      if (notice) checkBubble?.show(notice);
     },
     canDragFrom: (square) => canDragXiangqiPiece(square as XiangqiSquare),
     ghostHtml: (square) => {
@@ -449,6 +493,7 @@ function installXiangqiBoardInteraction(liveRefs: LiveRefs): void {
       );
     },
     onDragStart: (from) => {
+      checkBubble?.clear();
       selectedSquare = from as XiangqiSquare;
       draggingFrom = from as XiangqiSquare;
       const view = core?.displayedView();
@@ -481,8 +526,10 @@ function dropXiangqiPiece(liveRefs: LiveRefs, from: XiangqiSquare, to: XiangqiSq
     core.renderAll();
     return;
   }
+  const notice = !move && view ? dropCheckNotice(view, from, to) : null;
   const shown = core?.displayedView();
   if (shown) renderBoard(liveRefs, shown);
+  if (notice) checkBubble?.show(notice);
 }
 
 // ── Notation + replay capture key ────────────────────────────────────────────
