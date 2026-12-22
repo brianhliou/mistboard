@@ -185,7 +185,9 @@ export function isDarkXiangqiEngineClientId(clientId: string | undefined): clien
   return KNOWN_ENGINES[clientId]?.gameSpecId === 'dark-xiangqi';
 }
 
-export const DARK_XIANGQI_DEFAULT_ENGINE_ID: EngineId = 'python-fdx-v1.2';
+// v1.4 (#1346): v1.2 plus the commit-guard general-danger chain. v1.2 and v1.3
+// stay registered so their games keep resolving.
+export const DARK_XIANGQI_DEFAULT_ENGINE_ID: EngineId = 'python-fdx-v1.4';
 
 const PYTHON_ENGINES: Record<string, EngineDefinition> = {
   'python-tier1-v0.9.5': {
@@ -650,6 +652,32 @@ const PYTHON_ENGINES: Record<string, EngineDefinition> = {
       'guard traded the general for a piece). Same search, same time bound, same ' +
       'eval. A new id rather than an edit to v1.2, for the same reason v1.2 was: ' +
       'configHash is persisted into eve_games play signatures.',
+  },
+  'python-fdx-v1.4': {
+    id: 'python-fdx-v1.4',
+    engineId: 'v2',
+    engineName: 'Misty DXQ',
+    name: 'Misty DXQ 1.4',
+    kind: 'container',
+    gameSpecId: 'dark-xiangqi',
+    configHash: 'fdx-v1.4-guarded-timed-i32-20m-gsafe-chain',
+    playSignature: 'fdx-v1.4-guarded-timed-i32-20m-gsafe-chain',
+    config: {
+      kind: 'python-subprocess',
+      strategy: 'v2-xiangqi',
+      version: '1.4',
+      config: 'fdx-guarded-timed-i32-20m-gsafe-chain-pikafish-d1',
+      config_hash: 'guarded-timed-i32-20m-gsafe-chain',
+      engine_pin: 'fdx-v1.4-local',
+    },
+    livePolicy: { timeoutMs: 60_000 },
+    notes:
+      'Misty DXQ 1.4 — v1.3 with the invariant in chain form. In v1.3 a guard that ' +
+      'put the search pick back always passed, so the material guard could restore ' +
+      'a move the royal guard had just left for general danger. In v1.4 a move a ' +
+      'general-safety guard has left may not come back, and the material guard ' +
+      'chooses only among moves no more dangerous to the general than the safest ' +
+      'one held so far. Same search, same time bound, same eval.',
   },
   'python-tier1-v0.9.1': {
     id: 'python-tier1-v0.9.1',

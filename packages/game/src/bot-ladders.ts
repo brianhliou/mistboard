@@ -213,10 +213,10 @@ export const BOT_LADDERS: readonly BotLadderDefinition[] = [
   ]),
   buildLadder(DARK_XIANGQI_SPEC_ID, [
     {
-      engineId: 'python-fdx-v1.2',
+      engineId: 'python-fdx-v1.4',
       name: 'Misty',
       shortLabel: 'Misty',
-      extraEngineIds: ['python-fdx-v1.1', 'python-fdx-v1.0'],
+      extraEngineIds: ['python-fdx-v1.3', 'python-fdx-v1.2', 'python-fdx-v1.1', 'python-fdx-v1.0'],
       matchEngineIdPrefixes: ['python-fdx-'],
       matchBotIds: ['misty'],
     },
