@@ -2646,6 +2646,77 @@ a.puzzle-tag--link:hover {
     text-align: left;
   }
 
+  /* Report stays in sight on the phone after a finish (#1464): the end of the
+     session row under the prompt strip. The row is the page's last, so it
+     grows downward for full-height tap targets and nothing above it moves:
+     the Report link is 40px tall, and after a thumbs down the four reasons
+     are a 2x2 grid of 40px pills. Portrait narrows this to the spare height
+     below (the portrait block). The chips keep their place at the row's top. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report) {
+    align-items: flex-start;
+    height: auto;
+    min-height: 30px;
+  }
+
+  .puzzles-shell
+    .puzzle-board-panel
+    > .puzzle-session-chips:has(> .puzzle-report)
+    > :not(.puzzle-report) {
+    margin-top: 3px;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips > .puzzle-report {
+    display: flex;
+    flex: none;
+    align-self: stretch;
+    align-items: stretch;
+    min-height: 0;
+    margin-left: auto;
+    padding: 0 0 0 8px;
+  }
+
+  .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
+    min-height: 40px;
+    padding: 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-session-chips:has(> .puzzle-report--quick) > :not(.puzzle-report) {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report--quick) {
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips > .puzzle-report--quick {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  /* Equal halves, so no reason sits off screen behind a sideways scroll. */
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 8px;
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+  }
+
   /* Stacked, the trainer panel sizes to its content; hold about its painted
      height while it loads so what follows starts where it will stay. */
   .puzzle-board-panel--pending .puzzle-side-panel {
@@ -2800,6 +2871,64 @@ a.puzzle-tag--link:hover {
   .puzzles-shell .puzzle-board-panel > .puzzle-session-chips {
     flex: none;
     margin-block: 0;
+  }
+
+  /* Report's row (#1464) keeps its 30px in the budget and grows only into the
+     height left below a full board: the board's grow outweighs the row's, so
+     the row gets what the board's cap leaves, never board height. Its reasons
+     are a 2x2 grid when that height holds two 40px rows and one sideways line
+     as tall as the row when it does not (390x664 has 18px spare, 320x568 none). */
+  .puzzles-shell:has(.puzzle-session-chips > .puzzle-report) .puzzle-board {
+    flex-grow: 100000;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report) {
+    flex: 1 0 30px;
+    min-height: 0;
+    max-height: 40px;
+    container: puzzle-session-row / size;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report--quick) {
+    max-height: 94px;
+    padding-block: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
+    min-height: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+    flex: none;
+    align-self: center;
+    height: 100%;
+    min-height: 0;
+    max-height: 40px;
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+
+  @container puzzle-session-row (min-height: 94px) {
+    .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+      display: grid;
+      gap: 6px;
+      padding-block: 4px;
+      overflow: visible;
+    }
+
+    .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+      min-height: 40px;
+      padding: 0 8px;
+      font-size: 13px;
+    }
   }
 
   /* Streak's shell scrolls on desktop (its summary card can be long); with a
@@ -3226,6 +3355,49 @@ a.puzzle-tag--link:hover {
   padding: 6px 0;
   font: inherit;
   font-size: 13px;
+}
+/* After a thumbs down (#1464) the four reasons take the Report link's row,
+   one tap each, so the panel keeps its height: one line that scrolls sideways
+   if a language runs long, never a second row. */
+.puzzle-report-quick {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 40px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Its width never widens the panel's column. */
+  contain: inline-size;
+}
+
+.puzzle-report-quick-reason {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--site-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-report-quick-reason:hover:not(:disabled) {
+  border-color: var(--site-muted);
+}
+
+.puzzle-report-quick-reason:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* The phone's copy, at the end of the session row; desktop has the panel's. */
+.puzzle-session-chips > .puzzle-report {
+  display: none;
 }
 /* Report dialog: the confirm dialog's shell and tokens (panel, border, radius,
    shadow, backdrop), the four reasons as radio cards, an optional note, and a

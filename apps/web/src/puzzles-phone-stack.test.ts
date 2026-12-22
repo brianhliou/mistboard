@@ -219,6 +219,37 @@ describe('puzzle phone first screen', () => {
     expect(desktop).toMatch(/\.puzzle-session-chips \{ order: 4; grid-column: 2;/);
   });
 
+  // #1464: Report and its four reasons sit in that row. One tap sends a reason,
+  // so each target is 40px tall: the row grows downward into the height a
+  // full board leaves (never into the board's: the board's grow outweighs
+  // it), a 2x2 grid where two 40px rows fit and one line where they do not.
+  // Measured at 390x844, 390x664 and 320x568: board, arrows, strip and prompt
+  // keep their boxes before and after a thumbs down.
+  it('gives the report link and reasons 40px tap targets without moving the board', () => {
+    expect(phoneBlock).toMatch(
+      /\.puzzles-shell \.puzzle-session-chips > \.puzzle-report > \.puzzle-report-link \{ min-height: 40px;/,
+    );
+    expect(phoneBlock).toMatch(
+      /\.puzzles-shell \.puzzle-session-chips \.puzzle-report-quick \{ display: grid;[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+    );
+    expect(phoneBlock).toMatch(
+      /\.puzzles-shell \.puzzle-session-chips \.puzzle-report-quick-reason \{[^}]*min-height: 40px;/,
+    );
+    expect(portraitBlock).toContain(
+      '.puzzles-shell:has(.puzzle-session-chips > .puzzle-report) .puzzle-board { flex-grow: 100000; }',
+    );
+    expect(portraitBlock).toMatch(
+      /\.puzzle-session-chips:has\(> \.puzzle-report\) \{ flex: 1 0 30px; min-height: 0; max-height: 40px; container: puzzle-session-row \/ size; \}/,
+    );
+    expect(portraitBlock).toMatch(
+      /@container puzzle-session-row \(min-height: 94px\) \{ \.puzzles-shell \.puzzle-session-chips \.puzzle-report-quick \{ display: grid;/,
+    );
+    // The one-line fallback is as tall as the row, up to 40px.
+    expect(portraitBlock).toMatch(
+      /\.puzzle-report-quick-reason \{ flex: none; align-self: center; height: 100%; min-height: 0; max-height: 40px;/,
+    );
+  });
+
   // Streak is the same one screen: its shell scrolled (overflow: auto) where
   // the trainer's is clipped, the one layout difference between the modes.
   it('gives the streak board the trainer shell in portrait', () => {

@@ -63,7 +63,7 @@ import {
   submitPuzzleAttempt,
   type UserPuzzleRating,
 } from './puzzles/api.js';
-import { feedbackPanel, puzzlePlayPosition } from './puzzles/detail-panels.js';
+import { feedbackPanel, puzzlePlayPosition, puzzleReportSlot } from './puzzles/detail-panels.js';
 import { explorationState, exploreMove } from './puzzles/exploration.js';
 import { gradePuzzleLocally, isInstantVerdict, sameVerdict } from './puzzles/local-grade.js';
 import { keepActivePuzzleMoveInView, moveListPanel } from './puzzles/move-list.js';
@@ -531,6 +531,9 @@ export async function mountPuzzles(
       selectedId: session.puzzle.id,
       onCurrent: () => returnToFrontier(true),
     });
+    // Phones keep Report in sight after a finish, at the end of this row
+    // under the prompt strip, which holds its height in every state (#1464).
+    if (isPuzzleComplete(session)) chips.append(puzzleReportSlot(session, 'phone'));
     detail.querySelector('.puzzle-board-panel')?.append(chips);
     // The row scrolls sideways once it is full; keep the puzzle in play in view.
     scrollChipIntoRow(chips);
