@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { RAPFI_LEVELS, RAPFI_STRONGEST } from '@mistboard/game';
+import { botLadderForGameSpec, RAPFI_LEVELS, RAPFI_STRONGEST } from '@mistboard/game';
 import {
   DARK_XIANGQI_DEFAULT_ENGINE_ID,
   isDarkXiangqiEngineClientId,
@@ -13,6 +13,7 @@ import {
   playableLiveEngines,
   upsertBuiltinEngineVersions,
 } from './engine-registry.js';
+import { firstPartyBotEngineFor } from './first-party-bots.js';
 import { gomokuTenant, isGomokuEngineClientId } from './gomoku-tenant.js';
 
 test('playable live engine client ids = the single streamlined PVE engine (Misty)', () => {
@@ -46,11 +47,52 @@ test('playable live engine client ids exclude hidden, retired, EvE aliases, and 
 
 test('Dark Xiangqi has a dedicated local engine that stays out of the chess PvE picker', () => {
   const engine = loadEngine(DARK_XIANGQI_DEFAULT_ENGINE_ID);
-  assert.equal(engine.id, 'python-fdx-v1.2');
-  assert.equal(engine.name, 'Misty DXQ 1.2');
+  assert.equal(engine.id, 'python-fdx-v1.4');
+  assert.equal(engine.name, 'Misty DXQ 1.4');
   assert.equal(engine.gameSpecId, 'dark-xiangqi');
   assert.equal(isDarkXiangqiEngineClientId(engine.id), true);
   assert.equal(isPlayableLiveEngineClientId(engine.id), false);
+});
+
+// #1346, game dxq_1d6e48b8 ply 12: on python-fdx-v1.2 the material guard swapped
+// the search's safe general move for one that lost the general in 1 of 37
+// belief worlds. v1.3 refused any guard switch that raised general danger above
+// the search pick, but let the material guard restore a move the royal guard
+// had just left. v1.4's bundle (guarded-timed-i32-20m-gsafe-chain) closes that;
+// mistboard-engine tests/test_xiangqi_guard_general_invariant.py pins both
+// positions. A new Fog Xiangqi bot game must never start on an earlier build.
+test('every new Fog Xiangqi bot game starts on a general-safe build (#1346)', () => {
+  const buildsBeforeTheFix = new Set([
+    'python-fdx-v1.0',
+    'python-fdx-v1.1',
+    'python-fdx-v1.2',
+    'python-fdx-v1.3',
+  ]);
+  const picks = {
+    'route default': DARK_XIANGQI_DEFAULT_ENGINE_ID,
+    "Misty's dark-xiangqi engine": firstPartyBotEngineFor('misty', 'dark-xiangqi'),
+    'bot ladder rung': botLadderForGameSpec('dark-xiangqi')?.rungs[0]?.engineId,
+  };
+  for (const [site, engineId] of Object.entries(picks)) {
+    assert.ok(engineId, site);
+    assert.equal(engineId, DARK_XIANGQI_DEFAULT_ENGINE_ID, `${site} disagrees with the default`);
+    assert.equal(
+      buildsBeforeTheFix.has(engineId),
+      false,
+      `${site} is ${engineId}, a build from before the #1346 fix`,
+    );
+    const engine = loadEngine(engineId);
+    assert.equal(engine.gameSpecId, 'dark-xiangqi', site);
+    assert.ok(
+      engine.config.kind === 'python-subprocess' &&
+        engine.config.config_hash?.includes('gsafe-chain'),
+      `${site} (${engineId}) does not name the general-safe engine bundle`,
+    );
+  }
+  // The superseded builds stay registered, so their games keep resolving.
+  for (const engineId of buildsBeforeTheFix) {
+    assert.equal(isDarkXiangqiEngineClientId(engineId), true, engineId);
+  }
 });
 
 test('standard Xiangqi Pikafish tiers are first-class reproducible engine versions', () => {

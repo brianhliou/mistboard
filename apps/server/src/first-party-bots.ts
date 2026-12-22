@@ -180,7 +180,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     displayName: 'Misty',
     engines: {
       'dark-chess': MISTY_DARK_CHESS_ACTIVE_ENGINE_ID,
-      'dark-xiangqi': 'python-fdx-v1.2',
+      'dark-xiangqi': 'python-fdx-v1.4',
       banqi: 'misty-banqi',
       jungle: 'misty-jungle-level-2',
       'jungle-flip': 'misty-jungle-flip',
@@ -205,6 +205,8 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
       // a dark-xiangqi engine, so a room on any of them still attributes to her.
       'python-fdx-v1.0',
       'python-fdx-v1.1',
+      'python-fdx-v1.2',
+      'python-fdx-v1.3',
       'misty-jungle-level-1',
       'misty-jungle-level-3',
       ...BANQI_PLAYABLE_ENGINES.filter((tier) => tier.id !== 'misty-banqi').map((tier) => tier.id),

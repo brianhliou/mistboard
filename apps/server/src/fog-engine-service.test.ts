@@ -148,7 +148,7 @@ test('with MISTBOARD_PYTHON_POOL_SIZE unset, boot still starts every Python pool
   }
   assert.deepEqual(
     started.map((entry) => entry.engineId).sort(),
-    ['python-fdx-v1.2', 'python-v2-v1.6'],
+    ['python-fdx-v1.4', 'python-v2-v1.6'],
     'both fog engines (Fog Chess Misty and Fog Xiangqi) warm at boot',
   );
   for (const entry of started) assert.equal(entry.defaultSize, engineServicePoolSize());
