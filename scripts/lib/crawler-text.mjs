@@ -1,8 +1,16 @@
 import { Window } from 'happy-dom';
 
+// happy-dom 21 drops everything after a <style> inside an inline <svg>: the
+// Go board diagrams carry an empty one, so /rules/go read as its first section
+// and failed the render audit while browsers and crawlers saw the whole page
+// (#1474). A style element holds no readable text, so it goes before parsing.
+// `[^<]*` keeps the match inside one element; CSS here never contains `<`.
+const STYLE_ELEMENT = /<style\b[^>]*>[^<]*<\/style\s*>/giu;
+
 // A parser Window per document keeps happy-dom 21 from retaining earlier pages.
 // The returned DOM stays readable after closing its inert browsing context.
 export function crawlerDocument(html) {
+  html = html.replace(STYLE_ELEMENT, '');
   const window = new Window({
     settings: {
       disableJavaScriptEvaluation: true,

@@ -38,7 +38,9 @@
 // bodies for players, broadcasts and studies carry none, so counting the whole
 // <body> failed any such page with under about 550 characters of its own text
 // (2026-12-15: about 363 of 463 failures). The 150-character raw floor still
-// reads the whole server body.
+// reads the whole server body. The move lists of embedded game widgets are
+// left out of both sides too (MOVE_LIST_SELECTOR), and a few routes carry
+// their own ratio floor or none (ratioFloor, each with its reason; #1474).
 //
 // Exit 1 when any page fails; warnings (a rendered title that differs from
 // the server's) never fail the run.
@@ -69,6 +71,15 @@ const HOME_PATHS = new Set(['/', '/zh-hans', '/zh-hant']);
 // header, nav or footer: pages draw their own (a player's board head, the
 // broadcast rail, an article header), and that text is the page's content.
 export const SITE_CHROME_SELECTOR = '.site-nav,#site-menu,.landing-footer';
+// Move lists the board widgets draw beside a game: an article's embedded
+// replay (.xq-replay-moves) and the review rail of studies and TV
+// (.review-move-list, engine marks and comments included). They are notation
+// for the board, drawn from the game record, not the page's prose; counted,
+// one annotated game put an article's ratio at 0.27 on zh pages, where every
+// move is ideographs (#1474). The prose around them still counts.
+export const MOVE_LIST_SELECTOR = '.xq-replay-moves,.review-move-list';
+// What the ratio leaves out of both sides.
+export const NOT_CONTENT_SELECTOR = `${SITE_CHROME_SELECTOR},${MOVE_LIST_SELECTOR}`;
 
 /**
  * A document's readable text, whole and without the site chrome. Runs in the
@@ -182,7 +193,7 @@ export function serverHtmlFacts(html) {
   const imgsMissingAlt = [...html.matchAll(/<img\b[^>]*>/gi)].filter(
     (m) => !/\salt\s*=/i.test(m[0]),
   ).length;
-  const texts = documentTexts(SITE_CHROME_SELECTOR, crawlerDocument(html));
+  const texts = documentTexts(NOT_CONTENT_SELECTOR, crawlerDocument(html));
   return {
     rawChars: crawlerCharCount(texts.bodyText),
     rawContentChars: crawlerCharCount(texts.contentText),
@@ -250,13 +261,46 @@ export function htmlLangFailures(serverLang, renderedLang) {
 const SERVER_RENDERED_PAGE =
   /^(?:\/zh-han[st])?\/(?:broadcast\/xiangqi(?:\/|$)|players(?:\/|$)|study(?:\/|$))/;
 
+// The analysis board (/analysis/<variant>) is a tool: the board is the page,
+// drawn in the browser, and its server HTML is a title and a line of intro
+// (114 to 204 characters). Every locale's copy failed the raw floor or the
+// ratio on every run from 2026-09-28 (#1474). Exempt from both content checks;
+// canonical, meta, lang and render checks still apply.
+const ANALYSIS_BOARD_PAGE = /^(?:\/zh-han[st])?\/analysis(?:\/[^/]+)?\/?$/;
+
+// Per-route floors for the raw/rendered ratio, each for text the client draws
+// by design and the server does not send. Every other page is held to 0.5.
+const RATIO_FLOORS = [
+  // Live lists: the games in progress, the TV board and its channels, recent
+  // finished games, the ladders and who is online. They change with every game
+  // and are fetched on each load; a crawler snapshot of them is stale at once.
+  { pattern: /^(?:\/zh-han[st])?\/(?:games|games\/search|watch|player)$/, floor: 0 },
+  // The forum index: the server sends the categories with their last post; the
+  // topic feed under them is fetched on load and moves with every post.
+  { pattern: /^(?:\/zh-han[st])?\/forum$/, floor: 0 },
+  // A broadcast event page: the server names every round and player once; the
+  // client adds the latest round's board grid, a rail of recent boards (the
+  // same names again, per board) and a team filter. Measured 0.43 to 0.48 on
+  // 2026-12-21; an event page that loses its round or player list still fails.
+  { pattern: /^(?:\/zh-han[st])?\/broadcast\/xiangqi\/[^/]+$/, floor: 0.3 },
+];
+
+/** The raw/rendered floor for a path; null when the ratio does not apply. */
+export function ratioFloor(pathname) {
+  const path = pathname.replace(/(.)\/+$/, '$1');
+  if (ANALYSIS_BOARD_PAGE.test(path)) return null;
+  return RATIO_FLOORS.find(({ pattern }) => pattern.test(path))?.floor ?? 0.5;
+}
+
 /** Failures for a 200 response's server HTML; empty when it is fine. */
 export function serverHtmlFailures(pathname, facts) {
   if (facts.noindex) return [];
   const failures = [];
   if (!facts.canonical) failures.push('missing canonical');
   if (facts.canonicalCount > 1) failures.push(`multiple canonicals: ${facts.canonicalCount}`);
-  if (facts.rawChars < 150) failures.push(`raw body ${facts.rawChars} < 150 chars`);
+  if (facts.rawChars < 150 && !ANALYSIS_BOARD_PAGE.test(pathname)) {
+    failures.push(`raw body ${facts.rawChars} < 150 chars`);
+  }
   if (!SERVER_RENDERED_PAGE.test(pathname)) return failures;
   if (!facts.prerendered && !facts.canonical) {
     failures.push('empty shell: no server-rendered body and no canonical');
@@ -409,7 +453,7 @@ async function auditUrlOnce(browser, url, args, { fetchImpl }) {
     const texts = rendered.evaluateError
       ? {}
       : await page
-          .evaluate(documentTexts, SITE_CHROME_SELECTOR)
+          .evaluate(documentTexts, NOT_CONTENT_SELECTOR)
           .catch((err) => ({ evaluateError: err.message }));
     if (texts.evaluateError) rendered.evaluateError = texts.evaluateError;
 
@@ -426,9 +470,10 @@ async function auditUrlOnce(browser, url, args, { fetchImpl }) {
       navigations,
     });
     const ratio = server.rawContentChars / renderedContentChars;
-    if (!server.noindex && renderedContentChars > 0 && ratio < 0.5) {
+    const floor = ratioFloor(new URL(url).pathname);
+    if (!server.noindex && floor !== null && renderedContentChars > 0 && ratio < floor) {
       result.failures.push(
-        `raw/rendered ${ratio.toFixed(3)} < 0.5 (${server.rawContentChars}/${renderedContentChars} content chars)`,
+        `raw/rendered ${ratio.toFixed(3)} < ${floor} (${server.rawContentChars}/${renderedContentChars} content chars)`,
       );
     }
     if (navigations > 2) result.failures.push(`reload loop: ${navigations} document navigations`);
