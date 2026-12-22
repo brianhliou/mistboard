@@ -5,6 +5,7 @@ import {
   auditUrl,
   documentTexts,
   htmlLangFailures,
+  ratioFloor,
   SITE_CHROME_SELECTOR,
   serverHtmlFacts,
   serverHtmlFailures,
@@ -607,4 +608,121 @@ test('the raw floor still reads the whole server body, chrome included', () => {
   assert.ok(facts.rawChars >= 150);
   assert.ok(facts.rawContentChars < 150);
   assert.deepEqual(serverHtmlFailures('/players/gui-dan', facts), []);
+});
+
+// What /zh-hant/analysis/banqi served on 2026-12-21: a title and one line.
+const THIN = (path) =>
+  `<html lang="en"><head><title>Analysis board | Mistboard</title><link rel="canonical" href="https://mistboard.com${path}"></head><body><div id="app"><h1>Banqi analysis board</h1><p>Set up a position.</p></div></body></html>`;
+
+test('the analysis board is exempt from the raw floor; a thin page on any other route still fails', () => {
+  for (const path of ['/analysis/banqi', '/zh-hans/analysis/go', '/zh-hant/analysis/jieqi/']) {
+    const facts = serverHtmlFacts(THIN(path));
+    assert.ok(facts.rawChars < 150);
+    assert.deepEqual(serverHtmlFailures(path, facts), [], path);
+    // The exemption covers content only: a missing canonical still fails.
+    const bare = serverHtmlFacts(THIN(path).replace(/<link rel="canonical"[^>]*>/, ''));
+    assert.deepEqual(serverHtmlFailures(path, bare), ['missing canonical'], path);
+  }
+  // Planted: the same thin body anywhere else.
+  for (const path of [
+    '/rules/banqi',
+    '/faq',
+    '/zh-hans/blog/analysis',
+    '/analysis/banqi/x',
+    '/vs/analysis',
+  ]) {
+    const facts = serverHtmlFacts(THIN(path));
+    assert.deepEqual(
+      serverHtmlFailures(path, facts),
+      [`raw body ${facts.rawChars} < 150 chars`],
+      path,
+    );
+  }
+});
+
+test('ratio floors: analysis exempt, live lists and event pages allowed, everything else 0.5', () => {
+  assert.equal(ratioFloor('/analysis/banqi'), null);
+  assert.equal(ratioFloor('/zh-hant/analysis/three-kingdoms-banqi'), null);
+  for (const path of ['/games', '/games/search', '/watch', '/player', '/forum', '/zh-hans/forum/'])
+    assert.equal(ratioFloor(path), 0, path);
+  assert.equal(ratioFloor('/broadcast/xiangqi/2026-xiangqi-league'), 0.3);
+  for (const path of [
+    '/blog/meng-fanrui',
+    '/rules/go',
+    '/study/7GwurHAw',
+    '/forum/general-games-discussion',
+    '/games/abc123',
+    '/players/wang-tianyi',
+    '/broadcast/xiangqi/2026-xiangqi-league/round/r01',
+  ])
+    assert.equal(ratioFloor(path), 0.5, path);
+});
+
+async function ratioAudit(url, raw, rendered) {
+  const { browser } = auditBrowser({
+    rendered: { html: `<body><div id="app">${rendered}</div></body>` },
+  });
+  return auditUrl(browser, url, AUDIT_ARGS, {
+    fetchImpl: async () =>
+      new Response(
+        `<html lang="en"><head><title>Flip Jungle Rules | Mistboard</title><link rel="canonical" href="${url}"></head><body><div id="app">${raw}</div></body></html>`,
+      ),
+    wait: async () => {},
+  });
+}
+
+const PROSE = `<h1>Flip Jungle Rules</h1><p>${'Readable rules prose for the page. '.repeat(12)}</p>`;
+const ratioFailure = (result) => result.failures.find((f) => f.startsWith('raw/rendered '));
+
+test('the analysis board passes a client-drawn page; the same page elsewhere fails the ratio', async () => {
+  const tool = `${PROSE}<div>${'Board controls and position editor. '.repeat(40)}</div>`;
+  const analysis = await ratioAudit('https://mistboard.com/analysis/jungle-flip', PROSE, tool);
+  assert.equal(ratioFailure(analysis), undefined);
+  // Planted: the same gap on a rules page.
+  const rules = await ratioAudit('https://mistboard.com/rules/jungle-flip', PROSE, tool);
+  assert.match(ratioFailure(rules), /< 0\.5/);
+});
+
+test('an event page is held to its own floor, not exempt', async () => {
+  const url = 'https://mistboard.com/broadcast/xiangqi/2026-xiangqi-league';
+  const rail = (n) => `<aside>${'GM Zhang Bin vs NM Jin Bo 1-0. '.repeat(n)}</aside>`;
+  assert.equal(ratioFailure(await ratioAudit(url, PROSE, `${PROSE}${rail(15)}`)), undefined);
+  // Planted: an event page whose server copy lost its round and player lists.
+  assert.match(ratioFailure(await ratioAudit(url, PROSE, `${PROSE}${rail(40)}`)), /< 0\.3/);
+});
+
+const REPLAY_MOVES = `<ol class="xq-replay-moves">${'<li><span>12.</span><button><span>Che3</span></button><button><span>Hg8</span></button><span>Variation</span></li>'.repeat(80)}</ol>`;
+const REVIEW_MOVES = `<section class="review-move-list"><ol>${'<li><button>F5 W 56%</button><button>D5</button></li><li>失准。最佳是 E3。</li>'.repeat(40)}</ol></section>`;
+
+test('a game widget move list is not counted as page text on either side', async () => {
+  const url = 'https://mistboard.com/blog/meng-fanrui';
+  for (const moves of [REPLAY_MOVES, REVIEW_MOVES]) {
+    const result = await ratioAudit(url, PROSE, `${PROSE}<figure>${moves}</figure>`);
+    assert.equal(ratioFailure(result), undefined);
+    assert.equal(result.rawContentChars, result.renderedContentChars);
+    // The raw floor reads the whole body, move lists included.
+    assert.ok(result.renderedChars > 2 * result.rawChars);
+  }
+  // Planted: the article's prose is missing from the server HTML, move list or not.
+  const lost = await ratioAudit(
+    url,
+    `<h1>Flip Jungle Rules</h1>${REPLAY_MOVES}`,
+    `${PROSE}${REPLAY_MOVES}`,
+  );
+  assert.match(ratioFailure(lost), /< 0\.5/);
+});
+
+test('a <style> inside an inline svg does not hide the text after it', () => {
+  // Planted: /rules/go on 2026-12-21. Its Go board diagrams carry an empty
+  // <style>, and happy-dom dropped every section after the first diagram, so
+  // the audit read 1,731 of the page's 6,433 characters.
+  const after = 'Forbidden moves. You may not place a stone that would have no liberties.';
+  for (const style of ['<style></style>', '<style>.stone{fill:#000}</style>']) {
+    const facts = serverHtmlFacts(
+      `<html><head><style>body{margin:0}</style><link rel="canonical" href="https://mistboard.com/rules/go"></head><body><div id="app"><h1>Go rules</h1><figure><svg viewBox="0 0 10 10"><title>Go board</title>${style}</svg></figure><p>${after}</p></div></body></html>`,
+    );
+    // textContent joins the h1 and the paragraph with no space between them.
+    assert.equal(facts.rawContentChars, `Go rules${after}`.length, style);
+    assert.equal(facts.canonical, 'https://mistboard.com/rules/go');
+  }
 });
