@@ -6,8 +6,9 @@
 // dominated by those upgrades and the poll routes, so it cannot alert; these
 // counters can, because the poll routes have a group of their own.
 //
-// Labels are fixed words only: a group, a status class. No path, id or query
-// leaves this file.
+// Labels are fixed words only: a group, a status class, and for the api group
+// the caller's route pattern ('/api/games/:id', built from literal route words
+// by obs.ts httpRoutePattern). No raw path, id or query leaves this file.
 import type { EngineAlertEmailPayload } from './engine-alert-email.js';
 
 export const HTTP_ROUTE_GROUPS = ['static', 'page', 'api', 'heartbeat'] as const;
@@ -54,6 +55,13 @@ export function httpStatusClass(statusCode: number, finished: boolean): HttpStat
 // One tick keeps at most this many latency samples per group; past it, a
 // reservoir keeps an even sample, so a flood cannot grow memory.
 const MAX_LATENCY_SAMPLES_PER_TICK = 2_048;
+// The slow-API alert names its routes (#1471). Each api route keeps a smaller
+// sample per tick, and a tick holds a bounded number of routes; the rest share
+// one label, so neither an id-heavy flood nor a long window grows memory.
+const MAX_ROUTE_SAMPLES_PER_TICK = 256;
+const MAX_API_ROUTES_PER_TICK = 200;
+export const API_ROUTE_OVERFLOW_LABEL = '/api/:other';
+export const API_P95_ALERT_MAX_ROUTES = 5;
 
 // The alerts judge a rolling window of ticks, not one 5 s tick: one slow
 // request in a quiet tick is not an incident.
@@ -121,18 +129,30 @@ export type HttpAlertWindow = {
   apiAtOrOverP95Limit: number;
 };
 
+/** One api route pattern over the alert window, as the slow-API alert reports it. */
+export type HttpApiRouteStats = {
+  route: string;
+  requests: number;
+  atOrOverLimit: number;
+  p95Ms: number;
+};
+
+type RouteTick = { requests: number; slow: number; samples: number[] };
+
 type WindowTick = {
   at: number;
   responses: number;
   serverErrors: number;
   apiRequests: number;
   apiSlow: number;
+  apiRoutes: Map<string, RouteTick>;
 };
 
 export class HttpCounters {
   private groups = new Map<HttpRouteGroup, GroupTick>();
   private window: WindowTick[] = [];
   private tickApiSlow = 0;
+  private tickApiRoutes = new Map<string, RouteTick>();
   private readonly random: () => number;
   apiSlowMs: number;
 
@@ -141,7 +161,13 @@ export class HttpCounters {
     this.random = options.random ?? Math.random;
   }
 
-  record(group: HttpRouteGroup, statusClass: HttpStatusClass, latencyMs: number): void {
+  /** `route` is a route pattern, never a raw path; only the api group keeps it. */
+  record(
+    group: HttpRouteGroup,
+    statusClass: HttpStatusClass,
+    latencyMs: number,
+    route?: string,
+  ): void {
     let tick = this.groups.get(group);
     if (!tick) {
       tick = { byClass: emptyClasses(), samples: [], seen: 0 };
@@ -155,9 +181,66 @@ export class HttpCounters {
       const slot = Math.floor(this.random() * tick.seen);
       if (slot < MAX_LATENCY_SAMPLES_PER_TICK) tick.samples[slot] = latencyMs;
     }
-    if (group === 'api' && this.apiSlowMs > 0 && latencyMs >= this.apiSlowMs) {
-      this.tickApiSlow += 1;
+    const slow = this.apiSlowMs > 0 && latencyMs >= this.apiSlowMs;
+    if (group === 'api' && slow) this.tickApiSlow += 1;
+    if (group === 'api' && route !== undefined) this.recordApiRoute(route, latencyMs, slow);
+  }
+
+  private recordApiRoute(route: string, latencyMs: number, slow: boolean): void {
+    let key = route;
+    if (!this.tickApiRoutes.has(key) && this.tickApiRoutes.size >= MAX_API_ROUTES_PER_TICK) {
+      key = API_ROUTE_OVERFLOW_LABEL;
     }
+    let tick = this.tickApiRoutes.get(key);
+    if (!tick) {
+      tick = { requests: 0, slow: 0, samples: [] };
+      this.tickApiRoutes.set(key, tick);
+    }
+    tick.requests += 1;
+    if (slow) tick.slow += 1;
+    if (tick.samples.length < MAX_ROUTE_SAMPLES_PER_TICK) tick.samples.push(latencyMs);
+    else {
+      const slot = Math.floor(this.random() * tick.requests);
+      if (slot < MAX_ROUTE_SAMPLES_PER_TICK) tick.samples[slot] = latencyMs;
+    }
+  }
+
+  /**
+   * The api routes over the window, those with the most requests at or over
+   * the limit first, then by p95. Read only when the slow-API alert fires.
+   */
+  slowestApiRoutes(limit = API_P95_ALERT_MAX_ROUTES): HttpApiRouteStats[] {
+    const merged = new Map<string, { requests: number; slow: number; samples: number[] }>();
+    for (const tick of this.window) {
+      for (const [route, stats] of tick.apiRoutes) {
+        let into = merged.get(route);
+        if (!into) {
+          into = { requests: 0, slow: 0, samples: [] };
+          merged.set(route, into);
+        }
+        into.requests += stats.requests;
+        into.slow += stats.slow;
+        for (const sample of stats.samples) into.samples.push(sample);
+      }
+    }
+    const routes: HttpApiRouteStats[] = [];
+    for (const [route, stats] of merged) {
+      const sorted = stats.samples.sort((a, b) => a - b);
+      routes.push({
+        route,
+        requests: stats.requests,
+        atOrOverLimit: stats.slow,
+        p95Ms: Math.round(nearestRank(sorted, 0.95)),
+      });
+    }
+    routes.sort(
+      (a, b) =>
+        b.atOrOverLimit - a.atOrOverLimit ||
+        b.p95Ms - a.p95Ms ||
+        b.requests - a.requests ||
+        a.route.localeCompare(b.route),
+    );
+    return routes.slice(0, Math.max(0, limit));
   }
 
   /** Ends the tick: its per-group stats, and the rolling window the alerts read. */
@@ -188,12 +271,14 @@ export class HttpCounters {
       serverErrors: HTTP_ROUTE_GROUPS.reduce((sum, g) => sum + groups[g].byClass['5xx'], 0),
       apiRequests: api.requests - api.byClass.aborted,
       apiSlow: this.tickApiSlow,
+      apiRoutes: this.tickApiRoutes,
     });
     while (this.window.length > 0 && this.window[0]!.at <= now - HTTP_ALERT_WINDOW_MS) {
       this.window.shift();
     }
     this.groups.clear();
     this.tickApiSlow = 0;
+    this.tickApiRoutes = new Map();
     const window: HttpAlertWindow = {
       windowMs: HTTP_ALERT_WINDOW_MS,
       responses: 0,
@@ -259,13 +344,14 @@ export function httpServerErrorAlert(
 export function httpApiLatencyAlert(
   window: HttpAlertWindow,
   limits: HttpAlertLimits = httpAlertLimits(),
+  slowestRoutes: () => HttpApiRouteStats[] = () => [],
 ): EngineAlertEmailPayload | null {
   if (limits.apiP95Ms <= 0) return null;
   const n = window.apiRequests;
   if (n === 0 || n < limits.apiP95MinRequests) return null;
   const needed = n - Math.ceil(n * 0.95) + 1;
   if (window.apiAtOrOverP95Limit < needed) return null;
-  return {
+  const alert: EngineAlertEmailPayload = {
     severity: 'warning',
     alert_kind: API_P95_ALERT_KIND,
     window_minutes: Math.round(window.windowMs / 60_000),
@@ -273,6 +359,17 @@ export function httpApiLatencyAlert(
     api_requests_at_or_over_limit: window.apiAtOrOverP95Limit,
     api_p95_limit_ms: limits.apiP95Ms,
   };
+  // Name the routes behind it (#1471): the mail is useless without them.
+  const routes = slowestRoutes().slice(0, API_P95_ALERT_MAX_ROUTES);
+  routes.forEach((stats, i) => {
+    alert[`slow_route_${i + 1}`] = slowRouteLine(stats);
+  });
+  return alert;
+}
+
+/** One route as the alert mail and log line print it. */
+export function slowRouteLine(stats: HttpApiRouteStats): string {
+  return `${stats.route} requests=${stats.requests} at_or_over_limit=${stats.atOrOverLimit} p95_ms=${stats.p95Ms}`;
 }
 
 function emptyClasses(): Record<HttpStatusClass, number> {
