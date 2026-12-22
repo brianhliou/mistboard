@@ -59,7 +59,7 @@ const tenant: WebVariantTenant<TColor> = {
 };
 
 let enabledFlag = true;
-let harnessConnection: 'connected' | 'disconnected' = 'connected';
+let harnessConnection: 'connected' | 'disconnected' | 'reconnecting' = 'connected';
 
 function isTestMoveEvent(event: TenantLiveEvent): event is TenantMovePlayed<TColor, TMove> {
   return event.type === 'move-played';
@@ -85,6 +85,8 @@ type Harness = {
   sent: unknown[];
   boardRenders: Array<TView | null>;
   refs(): LiveRefs;
+  /** How many times the client asked its socket to redial (reconnectNow). */
+  reconnects(): number;
 };
 
 function createHarness(
@@ -98,6 +100,7 @@ function createHarness(
   const sent: unknown[] = [];
   const boardRenders: Array<TView | null> = [];
   let liveRefs: LiveRefs | null = null;
+  let reconnects = 0;
 
   const client = createTenantLiveClient<TColor, TView, TMove>({
     tenant,
@@ -128,7 +131,10 @@ function createHarness(
       return {
         connect: () => {},
         close: () => {},
-        reconnectNow: () => {},
+        reconnectNow: () => {
+          reconnects += 1;
+          harnessConnection = 'reconnecting';
+        },
         reclaim: () => {},
         send: (payload: unknown) => {
           sent.push(payload);
@@ -168,6 +174,7 @@ function createHarness(
       if (!liveRefs) throw new Error('renderBoard never ran');
       return liveRefs;
     },
+    reconnects: () => reconnects,
     feedHello: (frame) => {
       options.applyHello(base({ type: 'hello', ...frame }));
       options.render();
@@ -1762,6 +1769,45 @@ describe('own move at the click (ownMove instant)', () => {
     expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
   });
 
+  // #1469: a socket that reads connected but carries no answer is dead; kept
+  // on, every later move timed out the same way.
+  it('redials the socket once when the move times out, without resending it', () => {
+    vi.useFakeTimers();
+    const { h, play } = instant();
+    play();
+    vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS - 1);
+    expect(h.reconnects()).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(h.reconnects()).toBe(1);
+    vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS * 3);
+    expect(h.reconnects()).toBe(1);
+    expect(h.sent).toEqual([{ type: 'move', from: 'a1', to: 'a2' }]);
+    // The hello on the new socket resyncs the room; the player moves again.
+    harnessConnection = 'connected';
+    h.feedHello({ state: start, events: [] });
+    expect(h.boardRenders.at(-1)?.squares).toEqual(start.squares);
+    expect(play()).toBe(true);
+    expect(h.sent).toHaveLength(2);
+  });
+
+  it('does not redial for a game that has ended or a socket already redialing', () => {
+    vi.useFakeTimers();
+    const ended = instant();
+    ended.play();
+    ended.h.client.state.view = {
+      ...start,
+      status: { type: 'finished', winner: 'blue', reason: 'timeout' },
+    } as unknown as TView;
+    vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS);
+    expect(ended.h.reconnects()).toBe(0);
+
+    const redialing = instant();
+    redialing.play();
+    harnessConnection = 'reconnecting';
+    vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS);
+    expect(redialing.h.reconnects()).toBe(0);
+  });
+
   it('puts the server board back when the socket drops', () => {
     const { h, play } = instant();
     play();
@@ -1875,7 +1921,12 @@ describe('own move at the click (ownMove instant)', () => {
       play();
       vi.advanceTimersByTime(OWN_MOVE_TIMEOUT_MS);
       expect(named('move_timed_out')).toEqual([
-        expect.objectContaining({ gameSpecId: 'testline', timeoutMs: OWN_MOVE_TIMEOUT_MS }),
+        expect.objectContaining({
+          gameSpecId: 'testline',
+          timeoutMs: OWN_MOVE_TIMEOUT_MS,
+          connection: 'connected',
+          forcedReconnect: true,
+        }),
       ]);
       noMoveOrBoard();
     });
