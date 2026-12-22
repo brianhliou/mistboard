@@ -142,6 +142,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- On the desktop home page, the last game's own row now carries Play again with its bot and pace, so all eight games stay listed ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
 - Eight blog posts show a new picture card, seven of them in place of their text card ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - On a phone, the sign-in page puts the email box first, with what an account keeps for you under it ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Homepage article titles keep one size and wrap to two lines, the two-column layout holds down to 720px wide, and narrower windows get the phone layout ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
@@ -190,6 +191,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The daily operating readout no longer fails when generation runs past the CDN's 100 second limit ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
 - Playing the bot from a rules page or article now starts the game instead of failing, as it did on Fog Chess ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - A study arrow drawn on the best move no longer stacks a second arrow on top of it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Starting a game shows a short Loading game line instead of connection details ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
