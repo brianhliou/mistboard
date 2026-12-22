@@ -69,10 +69,11 @@ export function puzzleDifficultyAvailability(
 // 2026-08-23 and the cap covered 12% of it, so a visitor hit repeats after 200
 // puzzles with ~1,400 untouched.
 //
-// Each entry is an id plus a timestamp, roughly 55 bytes of JSON, so 5,000
-// entries is about 275KB against a 5MB origin budget. Revisit if the corpus
-// approaches this number; the full cleared corpus tops out near 3,700 puzzles.
-const SEEN_PUZZLES_CAP = 5_000;
+// Each entry is a mined id (about 40 characters) plus a millisecond timestamp,
+// about 57 bytes of JSON, so 20,000 entries is about 1.1MB against a 5MB origin
+// budget. The cap was 5,000 until the live set reached 5,828 on 2026-12-21
+// (#1460); revisit when the live set passes about 15,000.
+const SEEN_PUZZLES_CAP = 20_000;
 
 export function loadSolvedPuzzleIds(): Set<string> {
   try {
