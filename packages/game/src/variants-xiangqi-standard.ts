@@ -530,6 +530,75 @@ export function standardXiangqiCheckedGeneral(
   return isStandardXiangqiGeneralInCheckOnBoard(board, color) ? general : null;
 }
 
+// ── Why a move is refused (the board's explanation bubble) ──────────────────
+
+/**
+ * Why the check rule refuses a move its piece's own movement allows:
+ * - 'in-check': the general is in check now and the move does not stop it;
+ * - 'generals-facing': the move would leave the two generals facing each other
+ *   on an open file;
+ * - 'exposes-general': the move would leave the mover's general in check.
+ */
+export type StandardXiangqiCheckRefusal = 'in-check' | 'generals-facing' | 'exposes-general';
+
+/**
+ * The reason a piece of the side to move cannot go where its movement rule
+ * lets it, read from the board alone (open information, so a client view is
+ * enough). With `to`, judges that one destination; without it, judges the
+ * piece as a whole and answers only when it has moves by its movement rule
+ * and none of them is legal. Returns null when the move (or some move of the
+ * piece) is legal, when the piece has no move by its movement rule at all
+ * (blocked in), when the piece is not the side to move's, or when the board
+ * is not a valid playing position. States the rule only: it never says which
+ * piece gives the check or what to play instead.
+ */
+export function standardXiangqiCheckRefusal(
+  board: XiangqiBoard,
+  turn: XiangqiColor,
+  from: XiangqiSquare,
+  to?: XiangqiSquare,
+): StandardXiangqiCheckRefusal | null {
+  const parsed = EoXiangqi.fromSetup({
+    board: boardToEoBoard(board),
+    turn,
+    halfmoves: 0,
+    fullmoves: 1,
+  });
+  if (!parsed.isOk) return null;
+  const position = parsed.unwrap();
+  const fromEo = eoParseSquare(from);
+  if (fromEo === undefined) return null;
+  const piece = position.board.get(fromEo);
+  if (!piece || piece.color !== turn) return null;
+  const pseudo = position.pseudoDests(piece, fromEo);
+  const inCheck = position.isCheck();
+  // One pseudo-legal destination: null when legal, else the rule it breaks.
+  const judge = (toEo: EoSquare): StandardXiangqiCheckRefusal | null => {
+    const after = position.clone();
+    after.board.take(fromEo);
+    after.board.set(toEo, piece);
+    const facing = after.isFacingKings();
+    const check = after.isCheck();
+    if (!facing && !check) return null;
+    if (inCheck) return 'in-check';
+    return facing ? 'generals-facing' : 'exposes-general';
+  };
+  if (to !== undefined) {
+    const toEo = eoParseSquare(to);
+    if (toEo === undefined || !pseudo.has(toEo)) return null;
+    return judge(toEo);
+  }
+  let reason: StandardXiangqiCheckRefusal | null = null;
+  for (const toEo of pseudo) {
+    const refused = judge(toEo);
+    if (refused === null) return null;
+    // A check outranks facing generals: it is the rule the player more often
+    // has not seen. Facing alone is named only when every move breaks it.
+    if (reason === null || refused !== 'generals-facing') reason = refused;
+  }
+  return reason;
+}
+
 function generalSquareOf(board: XiangqiBoard, color: XiangqiColor): XiangqiSquare | null {
   for (const [square, piece] of Object.entries(board)) {
     if (piece?.color === color && piece.role === 'general') return square as XiangqiSquare;

@@ -1120,6 +1120,17 @@ export const EN_PLAY = {
     '{color}’s general can be taken or blown up next move. A repeated check like this loses.',
   'live.banqiChaseForbidden':
     'Perpetual chase (長捉): this move would repeat the position a third time. Play another move.',
+  // Why the check rule refuses a xiangqi move (#1468): states the rule only,
+  // never the attacking piece or a better move.
+  'live.checkRefusal.pieceExposes':
+    'This piece cannot move: any move would leave your general in check.',
+  'live.checkRefusal.pieceFacing':
+    'This piece cannot move: the two generals would face each other on an open file.',
+  'live.checkRefusal.pieceInCheck': 'Your general is in check, and this piece cannot stop it.',
+  'live.checkRefusal.moveExposes': 'That move would leave your general in check.',
+  'live.checkRefusal.moveFacing':
+    'That move would leave the two generals facing each other on an open file.',
+  'live.checkRefusal.moveInCheck': 'Your general is in check, and that move does not stop it.',
   'live.tk.points': '{count} pts',
   'live.tk.captured': 'Captured',
   'live.tk.none': 'None',
@@ -1576,6 +1587,12 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'live.atomicCheckYour',
   'live.atomicCheckColor',
   'live.banqiChaseForbidden',
+  'live.checkRefusal.pieceExposes',
+  'live.checkRefusal.pieceFacing',
+  'live.checkRefusal.pieceInCheck',
+  'live.checkRefusal.moveExposes',
+  'live.checkRefusal.moveFacing',
+  'live.checkRefusal.moveInCheck',
   'live.ffq.chaseForbidden',
   'live.tk.points',
   'live.tk.captured',
