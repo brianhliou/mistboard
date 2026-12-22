@@ -2878,7 +2878,7 @@ a.puzzle-tag--link:hover {
      the row gets what the board's cap leaves, never board height. Its reasons
      are a 2x2 grid when that height holds two 40px rows and one sideways line
      as tall as the row when it does not (390x664 has 18px spare, 320x568 none). */
-  .puzzles-shell:has(.puzzle-session-chips > .puzzle-report) .puzzle-board {
+  .puzzles-shell .puzzle-board:has(~ .puzzle-session-chips > .puzzle-report) {
     flex-grow: 100000;
   }
 

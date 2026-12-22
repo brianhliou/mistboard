@@ -236,7 +236,7 @@ describe('puzzle phone first screen', () => {
       /\.puzzles-shell \.puzzle-session-chips \.puzzle-report-quick-reason \{[^}]*min-height: 40px;/,
     );
     expect(portraitBlock).toContain(
-      '.puzzles-shell:has(.puzzle-session-chips > .puzzle-report) .puzzle-board { flex-grow: 100000; }',
+      '.puzzles-shell .puzzle-board:has(~ .puzzle-session-chips > .puzzle-report) { flex-grow: 100000; }',
     );
     expect(portraitBlock).toMatch(
       /\.puzzle-session-chips:has\(> \.puzzle-report\) \{ flex: 1 0 30px; min-height: 0; max-height: 40px; container: puzzle-session-row \/ size; \}/,

@@ -569,7 +569,9 @@ describe('article public listing gates', () => {
   it('localizes Traditional Chinese article chrome and content links', () => {
     vi.stubEnv('DEV', false);
 
-    const home = buildHomeArticleCards(50, 'zh-Hant', NO_AGE_CUT);
+    // A limit above the article count: a fixed 50 dropped the oldest post from
+    // the row the day the 51st article went public (2026-12-22).
+    const home = buildHomeArticleCards(1000, 'zh-Hant', NO_AGE_CUT);
     expect(home?.getAttribute('aria-label')).toBe('網誌');
     expect(home?.querySelector('.landing-carousel-nav-prev')?.getAttribute('aria-label')).toBe(
       '上一組文章',
