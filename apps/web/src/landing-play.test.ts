@@ -2154,9 +2154,15 @@ describe('landing play panel', () => {
     );
     expect(rated?.textContent).toBe('Rated');
     expect(rated?.disabled).toBe(false);
-    // Like Find opponent (and lichess challenges): a signed-in player starts on Rated,
-    // and Rated narrows the clocks to the rated ones.
-    expect(rated?.getAttribute('aria-checked')).toBe('true');
+    // A friend game starts casual (#1462); Rated is one explicit click, and it
+    // narrows the clocks to the rated ones.
+    expect(rated?.getAttribute('aria-checked')).toBe('false');
+    clickModalButton('Rated');
+    expect(
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .find((button) => button.textContent?.startsWith('Rated'))
+        ?.getAttribute('aria-checked'),
+    ).toBe('true');
     expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalTimeControl('3 + 2');
@@ -2199,6 +2205,49 @@ describe('landing play panel', () => {
       gameSpecId: 'banqi',
       rated: false,
     });
+  });
+
+  // #1462 (decided 2026-12-21): a guest who scans a friend invite must not land
+  // on a sign-in wall, so a friend game starts casual every time, even for a
+  // signed-in player whose last friend and lobby picks were Rated. Find
+  // opponent keeps its sticky pick.
+  it('starts a friend game casual over a stored Rated pick, and Find opponent stays rated', async () => {
+    setRatedModeEnabled(true);
+    setResolvedSignedIn(true);
+    window.localStorage.setItem(
+      'mistboard:setup:pvp',
+      JSON.stringify({ gameSpecId: 'xiangqi', rated: true }),
+    );
+    window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/api/rooms') return jsonResponse({ url: '/room/xq_friend' });
+      return jsonResponse({ playing: 0, online: 0, requests: [] });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    setRoomNavigator(() => {});
+    const panel = buildLandingPlayPanel([]);
+    document.body.append(panel);
+    const ratedChecked = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .find((button) => button.textContent?.startsWith('Rated'))
+        ?.getAttribute('aria-checked');
+
+    openPlaySetup(panel, 'Find opponent');
+    expect(ratedChecked()).toBe('true');
+
+    openPlaySetup(panel, 'Challenge a friend');
+    expect(ratedChecked()).toBe('false');
+    [...document.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent === 'Create room')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(roomPostBody(fetchSpy)).toMatchObject({ mode: 'pvp', rated: false });
+
+    // The deep link opens the same way.
+    document.querySelector('.landing-setup-overlay')?.remove();
+    window.history.replaceState(null, '', '/?play=friend&variant=xiangqi');
+    maybeOpenPlayDeepLink([]);
+    expect(ratedChecked()).toBe('false');
   });
 
   it('asks a signed-out player to sign in for a rated friend game', () => {

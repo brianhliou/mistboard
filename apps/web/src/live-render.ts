@@ -64,6 +64,8 @@ import {
   resetReplayState,
 } from './live-replay.js';
 import {
+  liveFriendInviteCard,
+  liveFriendInviteOpen,
   renderRoomActions as renderRoomActionRows,
   shouldShowPostGameRoomActions as shouldShowPostGameRoomActionRows,
 } from './live-room-actions.js';
@@ -297,6 +299,7 @@ export function seatOwnMoveCount(events: readonly GameEvent[], seat: unknown): n
 }
 
 function renderActionStatus(view: PlayerView | null): void {
+  const restoreReopenFocus = liveFriendInviteCard().keepReopenFocus();
   refs.actionStatus.replaceChildren();
   refs.actionSection.hidden = false;
   renderResult(view);
@@ -307,6 +310,20 @@ function renderActionStatus(view: PlayerView | null): void {
   // a sub-second blip never pops (and re-collapses) the panel. See
   // connectionNoticeMode().
   const showBanner = connectionNoticeMode() === 'banner';
+  // The creator of a friend room while the seat is open (#1462): "Waiting for
+  // opponent" and "Show invite", which opens the invite card over the board.
+  // It stays, card open or closed, so closing the card moves nothing; the
+  // card holds the instruction, so the notice does not repeat it.
+  if (!showBanner && isLive() && liveFriendInviteOpen(view)) {
+    const notice = document.createElement('div');
+    notice.className = 'action-notice default';
+    const title = document.createElement('strong');
+    title.textContent = t('live.statusWaitingForOpponent');
+    notice.append(title, liveFriendInviteCard().reopenControl());
+    refs.actionStatus.append(notice);
+    restoreReopenFocus();
+    return;
+  }
   if (view?.status.type === 'playing' && isLive() && isColor(liveState.seat) && !showBanner) {
     refs.actionSection.hidden = true;
     return;

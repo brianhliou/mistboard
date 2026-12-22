@@ -773,7 +773,6 @@
       var(--phone-room-band) -
       var(--phone-room-bar) -
       var(--phone-room-extra, 0px) -
-      var(--phone-room-invite, 0px) -
       var(--phone-room-notice, 0px) -
       var(--phone-room-safe-bottom, 0px) -
       var(--uni-board-chrome-h, 0px)
@@ -1208,6 +1207,12 @@
     overflow: hidden;
     font-size: 12px;
     line-height: 1.3;
+  }
+
+  /* A span that holds a button (the friend room's "Show invite", #1462) has
+     no text to clamp: unclipped, so the button's focus ring shows whole. */
+  .live-review__cluster .action-notice:has(> span:last-child) > span:has(> button) {
+    overflow: visible;
   }
 
   .live-review__cluster .round-table__row:has(> .room-actions) {

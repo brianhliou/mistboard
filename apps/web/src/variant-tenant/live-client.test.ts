@@ -392,8 +392,16 @@ describe('tenant live-client core', () => {
         timeControl: { initialMs: 300_000, incrementMs: 5_000 },
         state: view({ moveNumber: 1 }),
       });
-      expect(panelText(h).status).toContain('Send this link to your friend.');
-      expect(panelText(h).actions).toContain('Copy link');
+      // The notice offers Show invite; the instruction and the link are on the
+      // invite card over the board, not in the column (#1462).
+      expect(panelText(h).status).toContain('Show invite');
+      expect(panelText(h).status).not.toContain('Send this link');
+      const stage = h.refs().board.closest<HTMLElement>('.board-stage');
+      const card = stage?.querySelector('[data-friend-invite-card]');
+      expect(card?.textContent).toContain('Copy link');
+      expect(card?.textContent).toContain('Send this link to your friend.');
+      expect(stage?.querySelector('[data-friend-invite-reopen]')).toBeNull();
+      expect(panelText(h).actions).not.toMatch(/Copy (invite|link)/);
 
       // The friend sits down, then their tab drops: the seat is held.
       h.feedSnapshot({
@@ -402,8 +410,9 @@ describe('tenant live-client core', () => {
         connectedSeats: { red: true, blue: false },
         state: view({ moveNumber: 1 }),
       });
-      expect(panelText(h).status).not.toMatch(/Invite opponent|Send this link/);
+      expect(panelText(h).status).not.toMatch(/Invite opponent|Send this link|Show invite/);
       expect(panelText(h).actions).not.toMatch(/Copy (invite|link)/);
+      expect(stage?.querySelector('[data-friend-invite-card]')).toBeNull();
     });
 
     it('shows no invite in a rated lobby pairing', () => {

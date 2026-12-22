@@ -1917,7 +1917,7 @@ export function openPlayDeepLinkFromSearch(
         source: 'deep-link',
         mode: 'pvp',
         modeSwitcher: true,
-        // Friend games rate like Find opponent (lichess-style challenges).
+        // Friend games can be rated like Find opponent, but open casual (#1462).
         ratedDisabled: !isRatedModeEnabled(),
         ...initialSetup,
         ...(correspondenceDays !== null
@@ -2029,7 +2029,7 @@ export function openFriendSetupDialog(engines: PlayableEngine[], locale: Locale)
     locale,
     mode: 'pvp',
     modeSwitcher: true,
-    // Friend games rate like Find opponent, as on the deep link.
+    // Friend games can be rated like Find opponent, but open casual (#1462).
     ratedDisabled: !isRatedModeEnabled(),
     source: 'panel-invite-friend',
   });
@@ -2106,13 +2106,24 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const storedPreference = loadSetupPreference(choice.mode);
   const wantsCorrespondence = choice.initialTimeMode === 'correspondence';
   // Opening on the correspondence segment starts casual; Rated stays one click away
-  // where the variant can be rated by correspondence.
+  // where the variant can be rated by correspondence. A friend link room starts
+  // casual every time too, whatever the player picked last (#1462, decided
+  // 2026-12-21): a rated room makes a guest who scans the invite sign in before
+  // they can sit down. Only an explicit ask (a ?rated=1 link, a sign-in that
+  // keeps a Rated pick) opens it rated. A challenge sent to a named player and
+  // Find opponent keep the sticky pick (syncLinkRoomRated below).
+  const stickyRated =
+    choice.initialRated ?? (isLikelySignedIn() && (storedPreference.rated ?? true));
+  const linkRoomRated = choice.initialRated === true;
   let rated =
     choice.mode === 'pve' || choice.ratedDisabled
       ? false
-      : wantsCorrespondence
-        ? choice.initialRated === true
-        : (choice.initialRated ?? (isLikelySignedIn() && (storedPreference.rated ?? true)));
+      : wantsCorrespondence || choice.mode === 'pvp'
+        ? linkRoomRated
+        : stickyRated;
+  // Set by a click on Casual or Rated in this dialog: from then on the player's
+  // own pick stands, whichever way the challenge is sent.
+  let ratedPickedHere = false;
   const publicVariantOptions = enabledLandingVariantGameSpecs(choice.mode, locale);
   const initialGameSpecId =
     choice.initialGameSpecId && landingModeAllowed(choice.initialGameSpecId, choice.mode)
@@ -2283,11 +2294,27 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // Naming a player sends a live friend challenge, which needs the variant's
   // lobby. Go's lobby opens only with its build flag (#1231); with the
   // switch off an admin shares the room between people by link.
+  // Send a link: casual unless asked for; send to a named player: the sticky
+  // pick, as on main before #1462. A Casual or Rated click in this dialog wins.
+  // Ready once the rating row exists; the send-to row starts on the link, which
+  // is where `rated` already starts.
+  let linkRoomRatedReady = false;
+  function syncLinkRoomRated(): void {
+    if (!linkRoomRatedReady || ratedPickedHere) return;
+    if (choice.mode !== 'pvp' || choice.ratedDisabled || wantsCorrespondence) return;
+    const next = challengePlayer.choosingPlayer() ? stickyRated : linkRoomRated;
+    if (next === rated) return;
+    rated = next;
+    syncRatedToggle();
+    // Rated narrows the clocks to the rated ones.
+    syncTimeControls();
+  }
   const challengeOffered = (): boolean =>
     choice.mode === 'pvp' && !isGuest() && (selectedGameSpecId !== GO_SPEC_ID || goEnabled());
   const challengePlayer = buildLandingChallengePlayer({
     locale,
     onChange: () => {
+      syncLinkRoomRated();
       // A challenge to a named player takes presets only.
       syncCustomTime();
       syncSetupAccordion();
@@ -3139,6 +3166,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         (preset) =>
           preset.initialMs === custom.initialMs && preset.incrementMs === custom.incrementMs,
       );
+    // A link room's casual start is a default, not a pick: it must not wipe the
+    // sticky Rated that a named challenge opens on next time (#1462).
+    const linkRoomDefault =
+      choice.mode === 'pvp' && !challengePlayer.choosingPlayer() && !ratedPickedHere;
     storeSetupPreference(
       choice.mode,
       setup,
@@ -3146,6 +3177,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       selectedEngineId,
       colorIsExplicit,
       customPreset ? undefined : (custom ?? undefined),
+      { keepStoredRated: linkRoomDefault },
     );
     if (choice.mode === 'pvp' && challengePlayer.choosingPlayer()) {
       void liveChallenge.send({
@@ -3251,12 +3283,13 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // Casual or Rated, for a game against a person. Bot games never rate, so the
   // bot flow has no game type row at all (#1334, decided 2026-12-15); the
   // player's rated pick for people is stored per mode and untouched by it.
-  // Friend games rate like Find opponent (lichess-style challenges).
-  // Each unavailable case names its own reason.
+  // Friend games can be rated like Find opponent (lichess-style challenges),
+  // but open casual every time (#1462). Each unavailable case names its own reason.
   const ratingSection = buildRatedToggleSection(
     () => rated,
     (v) => {
       rated = v;
+      ratedPickedHere = true;
     },
     () => {
       if (choice.ratedDisabled) {
@@ -3334,6 +3367,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     ratingSection.section.style.display = hide ? 'none' : '';
   };
   syncRatedToggle();
+  linkRoomRatedReady = true;
 
   // Color picker shows for PvE and Challenge-a-friend. Hidden for casual/rated
   // lobby matchmaking — color is server-assigned there so the pool stays unified.
@@ -4335,14 +4369,17 @@ function storeSetupPreference(
   engineId: string | undefined,
   colorIsExplicit: boolean,
   customTime?: CustomPace,
+  options: { keepStoredRated?: boolean } = {},
 ): void {
   // Merge into the existing per-variant engine map so persisting one variant's
   // pick never drops another variant's remembered engine.
-  const engineIdByGameSpec = { ...(loadSetupPreference(mode).engineIdByGameSpec ?? {}) };
+  const previous = loadSetupPreference(mode);
+  const engineIdByGameSpec = { ...(previous.engineIdByGameSpec ?? {}) };
   if (mode === 'pve' && engineId) engineIdByGameSpec[setup.gameSpecId] = engineId;
   const preference: LandingSetupPreference = {
     gameSpecId: setup.gameSpecId,
-    rated: setup.rated,
+    // Left as it was when the rated value is a default rather than a pick.
+    rated: options.keepStoredRated ? previous.rated : setup.rated,
     timePresetId,
   };
   if (customTime) preference.customTime = customTime;
