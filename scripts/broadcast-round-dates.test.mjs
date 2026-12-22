@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { roundDateFindings } from './broadcast-round-dates.mjs';
+import { getJson, roundDateFindings } from './broadcast-round-dates.mjs';
 
 test('a round with games and no date is caught; dated and empty rounds pass', () => {
   const findings = roundDateFindings('2026-xiangqi-league', [
@@ -34,4 +34,66 @@ test('a seed on another day than the games is reported, compared in their own of
     findings.map((f) => [f.kind, f.roundId]),
     [['seed-day', 'r02']],
   );
+});
+
+/** A fetch that answers from a script of [status, retryAfter?] pairs, then 200. */
+function scriptedFetch(script) {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const [status, retryAfter] = script[calls.length - 1] ?? [200];
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: (name) => (name === 'retry-after' ? (retryAfter ?? null) : null) },
+      json: async () => ({ rounds: [] }),
+    };
+  };
+  return { fetchImpl, calls };
+}
+
+test('a read refused with 429 is tried again and answers (#1473)', async () => {
+  // Planted: the refusal every weekly run met from 2026-12-01.
+  const { fetchImpl, calls } = scriptedFetch([[429], [503]]);
+  const slept = [];
+  const body = await getJson('https://example.test/api/xiangqi/broadcasts/t', {
+    fetchImpl,
+    sleep: async (ms) => slept.push(ms),
+    log: () => {},
+  });
+  assert.deepEqual(body, { rounds: [] });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(slept, [1_000, 2_000]);
+});
+
+test('Retry-After in seconds sets the pause, capped at a minute', async () => {
+  const { fetchImpl } = scriptedFetch([
+    [429, '3'],
+    [429, '600'],
+  ]);
+  const slept = [];
+  await getJson('https://example.test/x', {
+    fetchImpl,
+    sleep: async (ms) => slept.push(ms),
+    log: () => {},
+  });
+  assert.deepEqual(slept, [3_000, 60_000]);
+});
+
+test('a read refused on every try fails with its status and URL', async () => {
+  const { fetchImpl, calls } = scriptedFetch(Array.from({ length: 10 }, () => [429]));
+  await assert.rejects(
+    getJson('https://example.test/x', { fetchImpl, sleep: async () => {}, log: () => {} }),
+    /^Error: 429 https:\/\/example\.test\/x$/,
+  );
+  assert.equal(calls.length, 6);
+});
+
+test('a missing tour is an answer, not a slow server: no second try', async () => {
+  const { fetchImpl, calls } = scriptedFetch([[404]]);
+  await assert.rejects(
+    getJson('https://example.test/x', { fetchImpl, sleep: async () => {}, log: () => {} }),
+    /404/,
+  );
+  assert.equal(calls.length, 1);
 });
