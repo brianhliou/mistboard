@@ -136,6 +136,62 @@ describe('seen-set capacity', () => {
     expect(reloaded.has('puzzle-0')).toBe(true);
     expect(reloaded.has(`puzzle-${CORPUS - 1}`)).toBe(true);
   });
+
+  // #1460: the live set passed the old 5,000 cap on 2026-12-21 (5,828) and
+  // will pass 7,000. Ids are shaped like the mined ones (about 40 characters)
+  // so the stored size is the one a phone pays.
+  it.each([5_828, 7_500])(
+    'keeps all %i seen puzzles and serves only unseen ones first',
+    (seenCount) => {
+      const store = new Map<string, string>();
+      vi.stubGlobal('window', {
+        localStorage: {
+          getItem: (key: string) => store.get(key) ?? null,
+          setItem: (key: string, value: string) => void store.set(key, value),
+        },
+      });
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const id = (index: number) =>
+        `xq-mined-hxq_${index.toString(16).padStart(24, '0')}-${index % 100}`;
+      const UNSEEN = 40;
+      const corpus = Array.from({ length: seenCount + UNSEEN }, (_, index) =>
+        puzzle(id(index), 1500, 'fork'),
+      );
+      const seen = new Map<string, number>();
+      for (let index = 0; index < seenCount; index += 1) {
+        seen.set(id(index), 1_766_300_000_000 + index);
+      }
+      saveSeenPuzzles(seen);
+
+      const reloaded = loadSeenPuzzles();
+      expect(reloaded.size).toBe(seenCount);
+      expect(reloaded.has(id(0))).toBe(true);
+      const firstServed = rotatePuzzleOrder(corpus, reloaded).slice(0, UNSEEN);
+      expect(firstServed.filter((entry) => reloaded.has(entry.id))).toEqual([]);
+      // About 57 bytes an entry.
+      expect(store.get('mistboard:puzzles:seen')!.length).toBeLessThan(seenCount * 60);
+    },
+  );
+
+  it('bounds the stored list at 20,000 entries, about 1.2MB', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => void store.set(key, value),
+      },
+    });
+    const seen = new Map<string, number>();
+    for (let index = 0; index < 20_500; index += 1) {
+      seen.set(`xq-mined-hxq_${index.toString(16).padStart(24, '0')}-${index % 100}`, index);
+    }
+    saveSeenPuzzles(seen);
+    const reloaded = loadSeenPuzzles();
+    expect(reloaded.size).toBe(20_000);
+    // The oldest entries go first.
+    expect(Math.min(...reloaded.values())).toBe(500);
+    expect(store.get('mistboard:puzzles:seen')!.length).toBeLessThan(1_200_000);
+  });
 });
 
 describe('bounded explore', () => {
