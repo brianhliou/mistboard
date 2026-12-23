@@ -73,9 +73,82 @@ const storedTour = {
   updatedAt: new Date(1_000),
 };
 
+type IndexBatchReads = Pick<
+  XiangqiBroadcastApiPersistence,
+  | 'listXiangqiBroadcastRoundsForTours'
+  | 'listXiangqiBroadcastIndexBoards'
+  | 'listXiangqiBroadcastBoardMoves'
+  | 'listLatestXiangqiBroadcastSyncLogs'
+>;
+
+/** The index's batch reads answered from a fake's per-tour and per-round
+ *  reads, so a test that overrides `listXiangqiBroadcastBoards` (say) moves
+ *  the index too. */
+function indexBatchReadsFrom(
+  fake: Omit<XiangqiBroadcastApiPersistence, keyof IndexBatchReads>,
+): IndexBatchReads {
+  const allBoards = async () => {
+    const tours = await fake.listXiangqiBroadcastTours({ includeUnlisted: true });
+    const rounds = (
+      await Promise.all(tours.map((tour) => fake.listXiangqiBroadcastRounds(tour.slug)))
+    ).flat();
+    return (
+      await Promise.all(rounds.map((round) => fake.listXiangqiBroadcastBoards(round.id)))
+    ).flat();
+  };
+  return {
+    listXiangqiBroadcastRoundsForTours: async (slugs) =>
+      new Map(
+        await Promise.all(
+          slugs.map(async (slug) => [slug, await fake.listXiangqiBroadcastRounds(slug)] as const),
+        ),
+      ),
+    listXiangqiBroadcastIndexBoards: async (slugs) => {
+      const byRound = new Map<string, Omit<StoredXiangqiBroadcastBoard, 'moves'>[]>();
+      for (const slug of slugs) {
+        for (const round of await fake.listXiangqiBroadcastRounds(slug)) {
+          const boards = await fake.listXiangqiBroadcastBoards(round.id);
+          byRound.set(
+            round.id,
+            boards.map(({ moves: _moves, ...rest }) => rest),
+          );
+        }
+      }
+      return byRound;
+    },
+    listXiangqiBroadcastBoardMoves: async (ids) => {
+      const wanted = new Set(ids);
+      return new Map(
+        (await allBoards())
+          .filter((stored) => wanted.has(stored.id))
+          .map((stored) => [stored.id, stored.moves] as const),
+      );
+    },
+    listLatestXiangqiBroadcastSyncLogs: async (slugs) => {
+      const latest = new Map<
+        string,
+        { severity: 'info' | 'warning' | 'error'; kind: string; createdAt: Date }
+      >();
+      for (const slug of slugs) {
+        const log = (await fake.listXiangqiBroadcastSyncLogs({ tourSlug: slug }))[0];
+        if (log)
+          latest.set(slug, { severity: log.severity, kind: log.kind, createdAt: log.createdAt });
+      }
+      return latest;
+    },
+  };
+}
+
 function deps(
   overrides: Partial<XiangqiBroadcastApiPersistence> = {},
 ): XiangqiBroadcastApiPersistence {
+  const fake = perItemDeps(overrides);
+  return { ...indexBatchReadsFrom(fake), ...fake };
+}
+
+function perItemDeps(
+  overrides: Partial<XiangqiBroadcastApiPersistence>,
+): Omit<XiangqiBroadcastApiPersistence, keyof IndexBatchReads> & Partial<IndexBatchReads> {
   return {
     listXiangqiBroadcastTours: async () => [storedTour],
     getXiangqiBroadcastTour: async (slug) => (slug === tour.slug ? storedTour : null),
