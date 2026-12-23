@@ -15,6 +15,7 @@ import {
   type MistboardReadoutPlay,
   type MistboardReadoutProduct,
   type MistboardReadoutRuntime,
+  type MistboardReadoutV1,
   readoutPeriods,
   readoutSnapshotKey,
   renderBotTiming,
@@ -427,8 +428,178 @@ test('a changed puzzle set alerts again while an unchanged set stays quiet', () 
   const first = reportWith(facts('puzzle-one'));
   const same = reportWith(facts('puzzle-one'), first);
   const changed = reportWith(facts('puzzle-two'), first);
-  assert.equal(first.alertKey, same.alertKey);
+  assert.deepEqual(outlierCodes(first), ['puzzle-outlier-set-changed']);
+  assert.deepEqual(outlierCodes(same), []);
+  assert.deepEqual(outlierCodes(changed), ['puzzle-outlier-set-changed']);
   assert.notEqual(first.alertKey, changed.alertKey);
+});
+
+// Retry-heavy outliers, one per entry; `reveals: 10` adds the high-reveal flag.
+function outlierFacts(
+  ...puzzles: Array<{ puzzleId: string; sessions?: number; reveals?: number }>
+): MistboardReadoutFacts {
+  return {
+    ...emptyFacts,
+    puzzles: buildElephantChessPuzzleQualityReport({
+      aggregates: puzzles.map(({ puzzleId, sessions = 20, reveals = 0 }) =>
+        qualityAggregate({
+          puzzleId,
+          sessions,
+          starts: 20,
+          reveals,
+          wrongAttempts: 60,
+          countedRetryStarts: 20,
+          countedRetryWrongAttempts: 60,
+          countedRetryPlayers: 12,
+        }),
+      ),
+      pilotRunId: ELEPHANTCHESS_PILOT_RUN_ID,
+    }),
+  };
+}
+
+function dailyReport(
+  day: string,
+  facts: MistboardReadoutFacts,
+  previousReport: MistboardReadoutV1 | null = null,
+): MistboardReadoutV1 {
+  return buildMistboardReadout({
+    snapshotId: `readout_${day}`,
+    trigger: 'daily',
+    now: new Date(`${day}T17:23:00Z`),
+    runtime,
+    facts,
+    previousReport,
+  });
+}
+
+function outlierCodes(report: MistboardReadoutV1): string[] {
+  return report.actions
+    .map((action) => action.code)
+    .filter((code) => code === 'puzzle-outlier-set-changed' || code === 'puzzle-outliers-resolved');
+}
+
+test('an unchanged outlier set raises no action on the second day, even when its order moves', () => {
+  const dayOne = dailyReport(
+    '2026-12-20',
+    outlierFacts({ puzzleId: 'xq-a', sessions: 30 }, { puzzleId: 'xq-b', sessions: 20 }),
+  );
+  assert.deepEqual(outlierCodes(dayOne), ['puzzle-outlier-set-changed']);
+  assert.equal(dayOne.verdict, 'action');
+
+  // More sessions on xq-b reorders the quality report's list; the set is the same.
+  const dayTwo = dailyReport(
+    '2026-12-21',
+    outlierFacts({ puzzleId: 'xq-a', sessions: 30 }, { puzzleId: 'xq-b', sessions: 40 }),
+    dayOne,
+  );
+  assert.deepEqual(
+    dayTwo.puzzles?.outliers.map((outlier) => outlier.puzzleId),
+    ['xq-b', 'xq-a'],
+  );
+  assert.deepEqual(outlierCodes(dayTwo), []);
+  assert.equal(dayTwo.verdict, 'healthy');
+  assert.equal(
+    decideReadoutEmail({
+      report: dayTwo,
+      reused: false,
+      previousAlertKey: dayOne.alertKey,
+      enabled: true,
+    }).send,
+    false,
+  );
+  assert.equal(dayTwo.puzzleOutliersSeen, dayOne.puzzleOutliersSeen);
+});
+
+test('an outlier set that gains, loses or reflags a puzzle raises the action that day', () => {
+  const base = dailyReport('2026-12-20', outlierFacts({ puzzleId: 'xq-a' }, { puzzleId: 'xq-b' }));
+  const steady = dailyReport(
+    '2026-12-21',
+    outlierFacts({ puzzleId: 'xq-a' }, { puzzleId: 'xq-b' }),
+    base,
+  );
+  const added = dailyReport(
+    '2026-12-22',
+    outlierFacts({ puzzleId: 'xq-a' }, { puzzleId: 'xq-b' }, { puzzleId: 'xq-c' }),
+    steady,
+  );
+  const removed = dailyReport('2026-12-22', outlierFacts({ puzzleId: 'xq-a' }), steady);
+  const reflagged = dailyReport(
+    '2026-12-22',
+    outlierFacts({ puzzleId: 'xq-a', reveals: 10 }, { puzzleId: 'xq-b' }),
+    steady,
+  );
+  for (const report of [added, removed, reflagged]) {
+    assert.deepEqual(outlierCodes(report), ['puzzle-outlier-set-changed']);
+    assert.equal(report.verdict, 'action');
+    assert.notEqual(report.alertKey, steady.alertKey);
+  }
+  const keys = [base, added, removed, reflagged].map(
+    (report) =>
+      report.actions.find((action) => action.code === 'puzzle-outlier-set-changed')?.dedupeKey,
+  );
+  assert.equal(new Set(keys).size, 4);
+});
+
+test('the first report after the edge rule lands stays quiet on a set already reported', () => {
+  // A snapshot written before 2026-12-22: no carried fingerprint, and its
+  // action keyed on the old order-sensitive hash.
+  const stored = dailyReport(
+    '2026-12-21',
+    outlierFacts({ puzzleId: 'xq-a', sessions: 30 }, { puzzleId: 'xq-b', sessions: 20 }),
+  );
+  delete stored.puzzleOutliersSeen;
+  stored.actions = stored.actions.map((action) =>
+    action.code === 'puzzle-outlier-set-changed'
+      ? { ...action, dedupeKey: 'puzzle-outliers:0123456789abcdef' }
+      : action,
+  );
+  const today = dailyReport(
+    '2026-12-22',
+    outlierFacts({ puzzleId: 'xq-a', sessions: 31 }, { puzzleId: 'xq-b', sessions: 45 }),
+    stored,
+  );
+  assert.deepEqual(outlierCodes(today), []);
+  assert.equal(today.verdict, 'healthy');
+});
+
+test('a set that clears after an unchanged day resolves once', () => {
+  const reported = dailyReport('2026-12-20', outlierFacts({ puzzleId: 'xq-a' }));
+  const unchanged = dailyReport('2026-12-21', outlierFacts({ puzzleId: 'xq-a' }), reported);
+  assert.deepEqual(outlierCodes(unchanged), []);
+  const cleared = dailyReport('2026-12-22', outlierFacts(), unchanged);
+  assert.deepEqual(outlierCodes(cleared), ['puzzle-outliers-resolved']);
+  const resolved = cleared.actions.find((action) => action.code === 'puzzle-outliers-resolved');
+  assert.equal(resolved?.ownerIssue, 156);
+  assert.equal(resolved?.dedupeKey, `puzzle-outliers-resolved:${reported.puzzleOutliersSeen}`);
+  const after = dailyReport('2026-12-23', outlierFacts(), cleared);
+  assert.deepEqual(outlierCodes(after), []);
+});
+
+test('the outlier set keeps its edge across a failed puzzle collector', () => {
+  const reported = dailyReport('2026-12-20', outlierFacts({ puzzleId: 'xq-a' }));
+  const blind = dailyReport(
+    '2026-12-21',
+    {
+      ...emptyFacts,
+      puzzles: null,
+      collectorErrors: [{ section: 'puzzles', code: 'collector_failed' }],
+    },
+    reported,
+  );
+  assert.deepEqual(outlierCodes(blind), []);
+  assert.equal(blind.puzzleOutliersSeen, reported.puzzleOutliersSeen);
+  assert.deepEqual(
+    outlierCodes(dailyReport('2026-12-22', outlierFacts({ puzzleId: 'xq-a' }), blind)),
+    [],
+  );
+  assert.deepEqual(
+    outlierCodes(dailyReport('2026-12-22', outlierFacts({ puzzleId: 'xq-b' }), blind)),
+    ['puzzle-outlier-set-changed'],
+  );
+  assert.deepEqual(outlierCodes(dailyReport('2026-12-22', outlierFacts(), blind)), [
+    'puzzle-outliers-resolved',
+  ]);
 });
 
 test('collector failure produces unknown rather than healthy', () => {
