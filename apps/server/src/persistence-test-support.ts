@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import nodeTest, { after, before, beforeEach } from 'node:test';
 import pg from 'pg';
+import { clearBotDirectoryCache } from './bot-directory-cache.js';
 import { runMigrations } from './migrate.js';
 import { close, init, isInitialized } from './persistence.js';
 import { testDatabaseUrlFromEnv } from './test-database-url.js';
@@ -39,6 +40,9 @@ export function definePersistenceTests(area: string, registerTests: () => void):
   });
 
   beforeEach(async () => {
+    // In-memory read caches over the tables truncated below start empty too, so
+    // no test reads another test's rows.
+    clearBotDirectoryCache();
     if (!isInitialized()) return;
     const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
     await client.connect();
