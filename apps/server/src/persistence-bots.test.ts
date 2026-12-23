@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { gameSpecForId } from '@mistboard/game';
 import './gomoku-registration.js';
+import { clearBotDirectoryCache } from './bot-directory-cache.js';
 import { listBotRatingSnapshots, promoteBotRatingSnapshots } from './bot-rating-snapshots.js';
 import { mistyLevelForEngine } from './first-party-bots.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from './jungle-engine.js';
@@ -363,6 +364,8 @@ definePersistenceTests('bot profiles', () => {
           ?.visibility,
         'unlisted',
       );
+      // A deploy restarts the server, which empties the directory cache.
+      clearBotDirectoryCache();
       const response = await routeGet('/api/bots');
       assert.equal(response.status, 200);
       const bots = JSON.parse(response.body).bots;
@@ -1196,6 +1199,21 @@ definePersistenceTests('bot profiles', () => {
     assert.equal(profile?.games[0]?.participants[1]?.subjectId, 'test-bot');
 
     assert.equal(await getPublicBotProfile('private-bot'), null);
+  });
+
+  test('/api/bots serves its directory from the minute cache (#1475)', async () => {
+    await insertBotProfile('route-bot', 'Route Bot', 'public');
+    const ids = async () =>
+      (JSON.parse((await routeGet('/api/bots')).body) as { bots: Array<{ id: string }> }).bots.map(
+        (bot) => bot.id,
+      );
+    assert.deepEqual(await ids(), ['route-bot']);
+    // A bot listed after the first read waits for the cache window, not the
+    // next request: the directory query is not rerun per call.
+    await insertBotProfile('late-bot', 'Late Bot', 'public');
+    assert.deepEqual(await ids(), ['route-bot']);
+    clearBotDirectoryCache();
+    assert.deepEqual(await ids(), ['late-bot', 'route-bot']);
   });
 
   test('bot API routes expose public directory and profile payloads', async () => {
