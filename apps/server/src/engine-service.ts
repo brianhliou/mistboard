@@ -1,7 +1,10 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { EngineTurnRequest, EngineTurnResponse, Move, Square } from '@mistboard/game';
-import { runDarkChessAnalysisJob } from './dark-chess-analysis-job.js';
+import {
+  type DarkChessAnalysisJobOptions,
+  runDarkChessAnalysisJob,
+} from './dark-chess-analysis-job.js';
 import {
   classifyKnownEngineFailure,
   isTimeoutish,
@@ -17,6 +20,14 @@ const RESERVATIONS_PATH = '/internal/engine/reservations';
 const ENGINE_TURN_PATH = '/internal/engine/turn';
 const ENGINE_OBSERVE_PATH = '/internal/engine/observe';
 const ENGINE_ANALYZE_PATH = '/internal/engine/analyze';
+const ENGINE_ANALYZE_JOBS_PATH = '/internal/engine/analyze/jobs';
+// A finished analysis waits this long for the web service to read it. The web
+// side reads every couple of seconds, so this only covers a slow reader.
+const ANALYSIS_JOB_RETENTION_MS = 10 * 60 * 1000;
+// Finished analyses kept at once (a document is per-ply rows for both seats),
+// and jobs held in all. Analyses run one at a time, so a held job is queued.
+const MAX_FINISHED_ANALYSIS_JOBS = 4;
+const MAX_ANALYSIS_JOBS = 16;
 const MAX_BODY_BYTES = 1_000_000;
 const DEFAULT_ENGINE_SERVICE_POOL_SIZE = 4;
 const DEFAULT_ENGINE_SERVICE_TIMEOUT_MS = 15_000;
@@ -39,7 +50,14 @@ export type EngineHttpService = {
   port: number;
 };
 
+export type EngineAnalysisRunner = (
+  publication: unknown,
+  options: DarkChessAnalysisJobOptions,
+) => Promise<unknown>;
+
 export type EngineHttpServiceOptions = {
+  /** Runs one post-game analysis. Defaults to the engine repo's analyzer. */
+  analysisRunner?: EngineAnalysisRunner;
   handler?: EngineTurnHandler;
   /**
    * Extra fields for the unauthenticated /health body (the fog engine service
@@ -70,9 +88,13 @@ export async function startEngineHttpService(
       choosePythonEngineTurn(request, watchdogTimeoutMs, computeBudgetMs, poolSize));
   const token = (options.token ?? process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN ?? '').trim() || null;
   const lifecycle = { draining: false };
+  const analysisJobs = new EngineAnalysisJobStore();
+  const analysisRunner = options.analysisRunner ?? runDarkChessAnalysisJob;
 
   const server = createServer((req, res) => {
     void handleRequest(req, res, {
+      analysisJobs,
+      analysisRunner,
       handler,
       healthDetails: options.healthDetails,
       limiter,
@@ -211,6 +233,8 @@ async function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
   context: {
+    analysisJobs: EngineAnalysisJobStore;
+    analysisRunner: EngineAnalysisRunner;
     handler: EngineTurnHandler;
     healthDetails?: () => Record<string, unknown>;
     limiter: AsyncLimiter;
@@ -303,47 +327,40 @@ async function handleRequest(
   }
 
   if (req.method === 'POST' && url.pathname === ENGINE_ANALYZE_PATH) {
-    // Post-game fog analysis: spawn the engine repo's analyze_job.py with the
-    // finished game's publication payload. Serialized to one job at a time
-    // inside runDarkChessAnalysisJob so live-move compute is never starved by
-    // more than one analysis process. Long-running by design — the web side
-    // calls with a generous timeout and its own job queue in front.
-    // Refuse while a live game holds a seat. An analysis peaks around 10 GiB for
-    // ~2 minutes (measured: 53-ply human game at production parity) on the SAME
-    // box that serves live bot moves, and this host runs THP `always` with
-    // compaction failing most of the time — the conditions that made jieqi's
-    // spawn-per-move stall for seconds. Live latency wins; analysis is offline,
-    // async and cached, so it can wait. 503 is the retryable answer, and the
-    // caller's job queue surfaces it rather than burning the request.
-    context.reservations.pruneExpired();
-    const activeSeats = context.reservations.activeCount();
-    if (activeSeats > 0) {
-      logger.info(
-        { kind: 'engine_analysis_deferred', active_seats: activeSeats },
-        'analysis refused while live engine seats are held',
-      );
-      writeJson(res, 503, { error: 'engine_busy', activeSeats });
+    // Post-game fog analysis in one request: the reply is the document, minutes
+    // later. Kept for a web service that predates the job routes below; a
+    // current one starts a job and reads it back (#1478).
+    if (refuseAnalysisWhileSeatsHeld(res, context.reservations)) return;
+    const { publication, options } = analysisRequestFrom(await readJson(req));
+    const doc = await context.analysisRunner(publication, options);
+    writeJson(res, 200, doc as Record<string, unknown>);
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === ENGINE_ANALYZE_JOBS_PATH) {
+    // The same analysis as a job: answer at once with an id, and let the web
+    // service read the state with short requests. No request stays open for
+    // the length of the run, so a front door that wants the first response
+    // byte within a fixed time cannot cut a long analysis off.
+    if (refuseAnalysisWhileSeatsHeld(res, context.reservations)) return;
+    const { publication, options } = analysisRequestFrom(await readJson(req));
+    const jobId = context.analysisJobs.start(() => context.analysisRunner(publication, options));
+    if (!jobId) {
+      writeJson(res, 429, { error: 'analysis_jobs_full' });
       return;
     }
-    const body = await readJson(req);
-    const publication = body.publication;
-    if (!publication || typeof publication !== 'object') {
-      throw new HttpError(400, 'invalid analysis request');
+    writeJson(res, 202, { jobId, status: 'running' });
+    return;
+  }
+
+  const analysisJobMatch = url.pathname.match(/^\/internal\/engine\/analyze\/jobs\/([^/]+)$/);
+  if (req.method === 'GET' && analysisJobMatch) {
+    const job = context.analysisJobs.get(decodeURIComponent(analysisJobMatch[1]!));
+    if (!job) {
+      writeJson(res, 404, { error: 'analysis_job_not_found' });
+      return;
     }
-    const options = (body.options ?? {}) as Record<string, unknown>;
-    const doc = await runDarkChessAnalysisJob(publication, {
-      sfDepth: typeof options.sfDepth === 'number' ? options.sfDepth : undefined,
-      iterations: typeof options.iterations === 'number' ? options.iterations : undefined,
-      iSample: typeof options.iSample === 'number' ? options.iSample : undefined,
-      timeBudgetSeconds:
-        typeof options.timeBudgetSeconds === 'number' ? options.timeBudgetSeconds : undefined,
-      seat:
-        options.seat === 'white' || options.seat === 'black' || options.seat === 'both'
-          ? options.seat
-          : undefined,
-      search: typeof options.search === 'boolean' ? options.search : undefined,
-    });
-    writeJson(res, 200, doc as Record<string, unknown>);
+    writeJson(res, 200, job);
     return;
   }
 
@@ -492,6 +509,139 @@ async function handleRequest(
   // A turn that finishes during a drain closes its socket, so the close does
   // not wait out the keep-alive timeout on a connection no one will reuse.
   writeJson(res, 200, response, { close: context.lifecycle.draining });
+}
+
+/**
+ * Refuse an analysis while a live game holds a seat. An analysis peaks around
+ * 10 GiB for ~2 minutes (measured: 53-ply human game at production parity) on
+ * the SAME box that serves live bot moves, and this host runs THP `always` with
+ * compaction failing most of the time: the conditions that made jieqi's
+ * spawn-per-move stall for seconds. Live latency wins; analysis is offline,
+ * async and cached, so it can wait. 503 is the retryable answer, and the
+ * caller's job queue surfaces it rather than burning the request.
+ */
+function refuseAnalysisWhileSeatsHeld(
+  res: ServerResponse,
+  reservations: EngineReservationStore,
+): boolean {
+  reservations.pruneExpired();
+  const activeSeats = reservations.activeCount();
+  if (activeSeats === 0) return false;
+  logger.info(
+    { kind: 'engine_analysis_deferred', active_seats: activeSeats },
+    'analysis refused while live engine seats are held',
+  );
+  writeJson(res, 503, { error: 'engine_busy', activeSeats });
+  return true;
+}
+
+function analysisRequestFrom(body: Record<string, unknown>): {
+  options: DarkChessAnalysisJobOptions;
+  publication: object;
+} {
+  const publication = body.publication;
+  if (!publication || typeof publication !== 'object') {
+    throw new HttpError(400, 'invalid analysis request');
+  }
+  const options = (body.options ?? {}) as Record<string, unknown>;
+  return {
+    publication,
+    options: {
+      sfDepth: typeof options.sfDepth === 'number' ? options.sfDepth : undefined,
+      iterations: typeof options.iterations === 'number' ? options.iterations : undefined,
+      iSample: typeof options.iSample === 'number' ? options.iSample : undefined,
+      timeBudgetSeconds:
+        typeof options.timeBudgetSeconds === 'number' ? options.timeBudgetSeconds : undefined,
+      seat:
+        options.seat === 'white' || options.seat === 'black' || options.seat === 'both'
+          ? options.seat
+          : undefined,
+      search: typeof options.search === 'boolean' ? options.search : undefined,
+    },
+  };
+}
+
+type EngineAnalysisJobState =
+  | { status: 'running' }
+  | { status: 'done'; document: unknown }
+  | {
+      status: 'failed';
+      /** What the one-request route would have answered with. */
+      httpStatus: number;
+      error: string;
+      known_failure?: string;
+    };
+
+/**
+ * Analysis jobs of this process, in memory. A restart forgets them: the web
+ * service then reads 404 for its job and reports the analysis failed, as it
+ * did when a restart cut the one long request.
+ */
+class EngineAnalysisJobStore {
+  private readonly jobs = new Map<
+    string,
+    { finishedAt: number | null; state: EngineAnalysisJobState }
+  >();
+
+  /** Start `run` and return its job id, or null when no slot is free. */
+  start(run: () => Promise<unknown>): string | null {
+    this.prune();
+    if (this.jobs.size >= MAX_ANALYSIS_JOBS) return null;
+    const jobId = randomUUID();
+    const job: { finishedAt: number | null; state: EngineAnalysisJobState } = {
+      finishedAt: null,
+      state: { status: 'running' },
+    };
+    this.jobs.set(jobId, job);
+    void run().then(
+      (document) => {
+        job.state = { status: 'done', document };
+        job.finishedAt = Date.now();
+        this.prune();
+      },
+      (err: unknown) => {
+        const httpStatus = err instanceof HttpError ? err.status : 500;
+        const message = err instanceof Error ? err.message : String(err);
+        logger.error(
+          { kind: 'engine_analysis_job_failed', status: httpStatus, error: message },
+          'engine analysis job failed',
+        );
+        const knownFailure = knownEngineFailureOf(err);
+        job.state = {
+          status: 'failed',
+          httpStatus,
+          error: httpStatus === 500 ? 'internal_error' : message,
+          ...(knownFailure ? { known_failure: knownFailure } : {}),
+        };
+        job.finishedAt = Date.now();
+        this.prune();
+      },
+    );
+    return jobId;
+  }
+
+  get(jobId: string): EngineAnalysisJobState | null {
+    this.prune();
+    return this.jobs.get(jobId)?.state ?? null;
+  }
+
+  /** Drop finished jobs past their retention, then the oldest over the cap. */
+  private prune(): void {
+    const now = Date.now();
+    const finished: Array<[string, number]> = [];
+    for (const [jobId, job] of this.jobs) {
+      if (job.finishedAt === null) continue;
+      if (now - job.finishedAt > ANALYSIS_JOB_RETENTION_MS) this.jobs.delete(jobId);
+      else finished.push([jobId, job.finishedAt]);
+    }
+    finished.sort((left, right) => left[1] - right[1]);
+    for (const [jobId] of finished.slice(
+      0,
+      Math.max(0, finished.length - MAX_FINISHED_ANALYSIS_JOBS),
+    )) {
+      this.jobs.delete(jobId);
+    }
+  }
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
