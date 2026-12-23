@@ -81,6 +81,19 @@ export type XiangqiBroadcastApiPersistence = {
   listXiangqiBroadcastSyncLogs(
     input: Parameters<typeof persistence.listXiangqiBroadcastSyncLogs>[0],
   ): ReturnType<typeof persistence.listXiangqiBroadcastSyncLogs>;
+  // The public index's batch reads (#1477): each covers every listed tour.
+  listXiangqiBroadcastRoundsForTours(
+    tourSlugs: readonly string[],
+  ): ReturnType<typeof persistence.listXiangqiBroadcastRoundsForTours>;
+  listXiangqiBroadcastIndexBoards(
+    tourSlugs: readonly string[],
+  ): ReturnType<typeof persistence.listXiangqiBroadcastIndexBoards>;
+  listXiangqiBroadcastBoardMoves(
+    boardIds: readonly string[],
+  ): ReturnType<typeof persistence.listXiangqiBroadcastBoardMoves>;
+  listLatestXiangqiBroadcastSyncLogs(
+    tourSlugs: readonly string[],
+  ): ReturnType<typeof persistence.listLatestXiangqiBroadcastSyncLogs>;
   recordXiangqiBroadcastSyncLog(
     input: Parameters<typeof persistence.recordXiangqiBroadcastSyncLog>[0],
   ): ReturnType<typeof persistence.recordXiangqiBroadcastSyncLog>;
@@ -97,6 +110,14 @@ const livePersistence: XiangqiBroadcastApiPersistence = {
   listXiangqiBroadcastBoards: (roundId) => persistence.listXiangqiBroadcastBoards(roundId),
   getXiangqiBroadcastBoard: (boardId) => persistence.getXiangqiBroadcastBoard(boardId),
   listXiangqiBroadcastSyncLogs: (input) => persistence.listXiangqiBroadcastSyncLogs(input),
+  listXiangqiBroadcastRoundsForTours: (tourSlugs) =>
+    persistence.listXiangqiBroadcastRoundsForTours(tourSlugs),
+  listXiangqiBroadcastIndexBoards: (tourSlugs) =>
+    persistence.listXiangqiBroadcastIndexBoards(tourSlugs),
+  listXiangqiBroadcastBoardMoves: (boardIds) =>
+    persistence.listXiangqiBroadcastBoardMoves(boardIds),
+  listLatestXiangqiBroadcastSyncLogs: (tourSlugs) =>
+    persistence.listLatestXiangqiBroadcastSyncLogs(tourSlugs),
   recordXiangqiBroadcastSyncLog: (input) => persistence.recordXiangqiBroadcastSyncLog(input),
   setXiangqiBroadcastTourSchedule: (slug, schedule) =>
     persistence.setXiangqiBroadcastTourSchedule(slug, schedule),
@@ -146,52 +167,65 @@ type SourceHealth = {
   };
 };
 
+// One rebuild is five queries whatever the number of tours, rounds or boards
+// (#1477): it used to read each round's boards whole and each tour's whole sync
+// log, ~1,000 queries and ~100 MB a rebuild, holding the pool while it ran.
+// Boards come without their move lists; only each tour's featured board, whose
+// final position the thumbnail shows, has its moves read.
 export async function xiangqiBroadcastIndexForApi(
   deps: XiangqiBroadcastApiPersistence = livePersistence,
 ) {
   const tours = (await deps.listXiangqiBroadcastTours()).filter((tour) => tour.listed);
-  const entries = await Promise.all(
-    tours.map(async (tour) => {
-      const [rounds, syncLogs] = await Promise.all([
-        deps.listXiangqiBroadcastRounds(tour.slug),
-        deps.listXiangqiBroadcastSyncLogs({ tourSlug: tour.slug }),
-      ]);
-      const boardsByRound = await Promise.all(
-        rounds.map((round) => deps.listXiangqiBroadcastBoards(round.id)),
-      );
-      const boards = boardsByRound.flat();
-      return {
-        tour,
-        roundCount: rounds.length,
-        boardCount: boards.length,
-        liveBoardCount: boards.filter((board) => board.status === 'live').length,
-        completeBoardCount: boards.filter((board) => board.status === 'complete').length,
-        // Finished games someone can replay. A source can publish results and
-        // never the moves (dpxq's 2026 women's league: six results, zero
-        // plies), and the homepage must not count those as games to watch.
-        recordedBoardCount: boards.filter(
-          (board) => board.status === 'complete' && board.plyCount > 0,
-        ).length,
-        scheduledBoardCount: boards.filter((board) => board.status === 'scheduled').length,
-        totalPlies: boards.reduce((sum, board) => sum + board.plyCount, 0),
-        updatedAt: latestDate([
-          tour.updatedAt,
-          ...rounds.map((round) => round.updatedAt),
-          ...boards.map((board) => board.updatedAt),
-        ]),
-        featuredBoard: featuredXiangqiBroadcastBoard(boards),
-        ...indexRoundStatus(rounds, boardsByRound),
-        players: indexPlayers(boards),
-        lastSyncLog: syncLogs[0]
-          ? {
-              severity: syncLogs[0].severity,
-              kind: syncLogs[0].kind,
-              createdAt: syncLogs[0].createdAt,
-            }
-          : null,
-      };
-    }),
+  const slugs = tours.map((tour) => tour.slug);
+  const [roundsByTour, boardsByRoundId, latestLogs] = await Promise.all([
+    deps.listXiangqiBroadcastRoundsForTours(slugs),
+    deps.listXiangqiBroadcastIndexBoards(slugs),
+    deps.listLatestXiangqiBroadcastSyncLogs(slugs),
+  ]);
+  const summaries = tours.map((tour) => {
+    const rounds = roundsByTour.get(tour.slug) ?? [];
+    const boardsByRound = rounds.map((round) => boardsByRoundId.get(round.id) ?? []);
+    const boards = boardsByRound.flat();
+    return { tour, rounds, boardsByRound, boards, featured: featuredXiangqiBroadcastPick(boards) };
+  });
+  const featuredMoves = await deps.listXiangqiBroadcastBoardMoves(
+    summaries.flatMap(({ featured }) => (featured ? [featured.id] : [])),
   );
+  const entries = summaries.map(({ tour, rounds, boardsByRound, boards, featured }) => {
+    const lastSyncLog = latestLogs.get(tour.slug);
+    return {
+      tour,
+      roundCount: rounds.length,
+      boardCount: boards.length,
+      liveBoardCount: boards.filter((board) => board.status === 'live').length,
+      completeBoardCount: boards.filter((board) => board.status === 'complete').length,
+      // Finished games someone can replay. A source can publish results and
+      // never the moves (dpxq's 2026 women's league: six results, zero
+      // plies), and the homepage must not count those as games to watch.
+      recordedBoardCount: boards.filter(
+        (board) => board.status === 'complete' && board.plyCount > 0,
+      ).length,
+      scheduledBoardCount: boards.filter((board) => board.status === 'scheduled').length,
+      totalPlies: boards.reduce((sum, board) => sum + board.plyCount, 0),
+      updatedAt: latestDate([
+        tour.updatedAt,
+        ...rounds.map((round) => round.updatedAt),
+        ...boards.map((board) => board.updatedAt),
+      ]),
+      featuredBoard: featured
+        ? featuredXiangqiBroadcastBoard(featured, featuredMoves.get(featured.id) ?? [])
+        : null,
+      ...indexRoundStatus(rounds, boardsByRound),
+      players: indexPlayers(boards),
+      lastSyncLog: lastSyncLog
+        ? {
+            severity: lastSyncLog.severity,
+            kind: lastSyncLog.kind,
+            createdAt: lastSyncLog.createdAt,
+          }
+        : null,
+    };
+  });
   return { tours: entries };
 }
 
@@ -212,7 +246,7 @@ type IndexRound = {
  */
 function indexRoundStatus(
   rounds: readonly persistence.StoredXiangqiBroadcastRound[],
-  boardsByRound: readonly (readonly persistence.StoredXiangqiBroadcastBoard[])[],
+  boardsByRound: readonly (readonly persistence.XiangqiBroadcastIndexBoard[])[],
 ): { latestRound: IndexRound | null; nextRound: IndexRound | null } {
   const now = Date.now();
   const ordered = rounds
@@ -254,7 +288,7 @@ function indexRoundStatus(
 // name, capped so a big open cannot bloat the index.
 const INDEX_PLAYER_CAP = 96;
 
-function indexPlayers(boards: readonly persistence.StoredXiangqiBroadcastBoard[]) {
+function indexPlayers(boards: readonly persistence.XiangqiBroadcastIndexBoard[]) {
   const seen = new Map<string, { name: string; nameEn?: string; title?: string }>();
   for (const board of boards) {
     for (const player of [board.red, board.black]) {
@@ -273,7 +307,9 @@ function indexPlayers(boards: readonly persistence.StoredXiangqiBroadcastBoard[]
 // updated live board, else the latest complete one. The final position is
 // replayed server-side so the payload carries a single compact view instead of
 // the board's whole move list.
-function featuredXiangqiBroadcastBoard(boards: persistence.StoredXiangqiBroadcastBoard[]) {
+function featuredXiangqiBroadcastPick(
+  boards: readonly persistence.XiangqiBroadcastIndexBoard[],
+): persistence.XiangqiBroadcastIndexBoard | null {
   const live = boards.filter((board) => board.status === 'live');
   const complete = boards.filter((board) => board.status === 'complete');
   // A game with moves over a results-only board, whose thumbnail would be
@@ -281,9 +317,15 @@ function featuredXiangqiBroadcastBoard(boards: persistence.StoredXiangqiBroadcas
   const played = complete.filter((board) => board.plyCount > 0);
   const pool = live.length > 0 ? live : played.length > 0 ? played : complete;
   if (pool.length === 0) return null;
-  const pick = pool.reduce((best, board) =>
+  return pool.reduce((best, board) =>
     board.updatedAt.getTime() > best.updatedAt.getTime() ? board : best,
   );
+}
+
+function featuredXiangqiBroadcastBoard(
+  pick: persistence.XiangqiBroadcastIndexBoard,
+  moves: persistence.StoredXiangqiBroadcastBoard['moves'],
+) {
   return {
     id: pick.id,
     roundId: pick.roundId,
@@ -294,7 +336,7 @@ function featuredXiangqiBroadcastBoard(boards: persistence.StoredXiangqiBroadcas
     result: pick.result,
     plyCount: pick.plyCount,
     updatedAt: pick.updatedAt,
-    view: finalXiangqiBoardView(pick),
+    view: finalXiangqiBoardView({ ...pick, moves }),
   };
 }
 

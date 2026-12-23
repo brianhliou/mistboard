@@ -1158,6 +1158,123 @@ export async function listXiangqiBroadcastBoards(
   return rows.map(boardFromRow);
 }
 
+/** A board as the public index reads it: every stored field but the move list. */
+export type XiangqiBroadcastIndexBoard = Omit<StoredXiangqiBroadcastBoard, 'moves'>;
+
+/** The newest sync log of a tour, as the public index shows it. */
+export type XiangqiBroadcastLatestSyncLog = Pick<
+  XiangqiBroadcastSyncLog,
+  'severity' | 'kind' | 'createdAt'
+>;
+
+function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const list = grouped.get(id);
+    if (list) list.push(row);
+    else grouped.set(id, [row]);
+  }
+  return grouped;
+}
+
+// The public index reads every listed tour at once (#1477): one query per
+// read below, not one per tour or round, so a rebuild holds one pool
+// connection for a few queries instead of ~1,000.
+
+/** Rounds of the given tours keyed by tour slug, each list in
+ *  `listXiangqiBroadcastRounds` order. */
+export async function listXiangqiBroadcastRoundsForTours(
+  tourSlugs: readonly string[],
+): Promise<Map<string, StoredXiangqiBroadcastRound[]>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<RoundRow>(
+    `SELECT * FROM xiangqi_broadcast_rounds
+      WHERE tour_slug = ANY($1::text[])
+      ORDER BY tour_slug, starts_at NULLS LAST, id`,
+    [tourSlugs],
+  );
+  const grouped = groupBy(rows, (row) => row.tour_slug);
+  return new Map([...grouped].map(([slug, list]) => [slug, list.map(roundFromRow)]));
+}
+
+/** Boards of every round of the given tours keyed by round id, each list in
+ *  `listXiangqiBroadcastBoards` order, without the move list: the `moves`
+ *  column is not read and `payload.moves` is dropped in SQL. */
+export async function listXiangqiBroadcastIndexBoards(
+  tourSlugs: readonly string[],
+): Promise<Map<string, XiangqiBroadcastIndexBoard[]>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<Omit<BoardRow, 'moves'>>(
+    `SELECT b.id, b.round_id, b.ply_count, b.final_status, b.created_at, b.updated_at,
+            b.payload - 'moves' AS payload
+       FROM xiangqi_broadcast_boards b
+      WHERE b.round_id IN (
+              SELECT r.id FROM xiangqi_broadcast_rounds r WHERE r.tour_slug = ANY($1::text[]))
+      ORDER BY b.round_id, b.board_number, b.id`,
+    [tourSlugs],
+  );
+  const grouped = groupBy(rows, (row) => row.round_id);
+  return new Map(
+    [...grouped].map(([roundId, list]) => [
+      roundId,
+      list.map(
+        (row): XiangqiBroadcastIndexBoard => ({
+          ...(row.payload as Omit<XiangqiBroadcastBoard, 'moves'>),
+          plyCount: row.ply_count,
+          finalStatus: row.final_status,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }),
+      ),
+    ]),
+  );
+}
+
+/** The stored move list (`payload.moves`, what `boardFromRow` serves) of each
+ *  given board; a board that no longer exists is absent. */
+export async function listXiangqiBroadcastBoardMoves(
+  boardIds: readonly string[],
+): Promise<Map<string, XiangqiMove[]>> {
+  if (boardIds.length === 0) return new Map();
+  const { rows } = await getPool().query<{ id: string; moves: XiangqiMove[] | null }>(
+    `SELECT id, payload->'moves' AS moves FROM xiangqi_broadcast_boards WHERE id = ANY($1::text[])`,
+    [boardIds],
+  );
+  return new Map(rows.map((row) => [row.id, row.moves ?? []]));
+}
+
+/** The newest sync log of each given tour, in `listXiangqiBroadcastSyncLogs`
+ *  order (`created_at DESC, id DESC`); a tour with no logs is absent. Reads
+ *  one row per tour through `xiangqi_broadcast_sync_logs_tour_latest_idx`. */
+export async function listLatestXiangqiBroadcastSyncLogs(
+  tourSlugs: readonly string[],
+): Promise<Map<string, XiangqiBroadcastLatestSyncLog>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<{
+    slug: string;
+    severity: XiangqiBroadcastSyncLogSeverity;
+    kind: string;
+    created_at: Date;
+  }>(
+    `SELECT t.slug, l.severity, l.kind, l.created_at
+       FROM unnest($1::text[]) AS t(slug)
+       JOIN LATERAL (
+              SELECT severity, kind, created_at
+                FROM xiangqi_broadcast_sync_logs
+               WHERE tour_slug = t.slug
+               ORDER BY created_at DESC, id DESC
+               LIMIT 1) l ON true`,
+    [tourSlugs],
+  );
+  return new Map(
+    rows.map((row) => [
+      row.slug,
+      { severity: row.severity, kind: row.kind, createdAt: row.created_at },
+    ]),
+  );
+}
+
 // The WHERE half of the completed-board search, shared by the page query and its
 // count so a "showing 20 of N" readout can never describe a different slice than
 // the rows above it.
