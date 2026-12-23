@@ -960,7 +960,6 @@ function writeSseEvent<T>(
   response.write(`data: ${JSON.stringify(envelope)}\n\n`);
 }
 
-// Exported for the viewer-census test; the routes below are its only callers.
 /** A stream asked for on a round or game that can no longer change (a final
  *  payload, #1479): 204 with no body. An EventSource stops reconnecting on a
  *  204, so an old tab of an archived round stops asking too, where a held
@@ -971,6 +970,7 @@ function answerFinalStream(response: ServerResponse): void {
   response.end();
 }
 
+// Exported for the viewer-census test; the routes below are its only callers.
 export function streamSnapshotEvents<T>(
   request: IncomingMessage,
   response: ServerResponse,
