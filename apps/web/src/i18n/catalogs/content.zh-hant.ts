@@ -136,6 +136,7 @@ export const ZH_HANT_CONTENT = {
   'rules.allRules': '全部規則',
   'rules.kind': '規則',
   'rules.navigation': '規則導覽',
+  'rules.recommendedStudies': '推薦研習',
   'rules.translateIssue': '看到翻譯問題？',
   'rules.translateIssueLink': '告訴我們',
   'news.heading': '新聞',

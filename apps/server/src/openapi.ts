@@ -1410,6 +1410,11 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             { type: 'string' },
             'Case-insensitive name substring; surrounding whitespace is trimmed, blank is ignored.',
           ),
+          query(
+            'variant',
+            { type: 'string' },
+            'A game spec id, such as `banqi`. Keeps only studies whose every chapter is that game; an unknown id is rejected.',
+          ),
         ],
         responses: {
           '200': OK({
@@ -1419,6 +1424,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
               hasMore: { type: 'boolean' },
             },
           }),
+          '400': ERROR_RESPONSE('`invalid_variant`'),
           '503': PERSISTENCE,
         },
       },

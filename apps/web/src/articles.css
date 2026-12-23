@@ -1131,6 +1131,17 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   font-weight: 600;
 }
 
+/* A rules page's Recommended studies (#1480, rules-studies.ts): the /study
+   cards in the same framed panel /study puts them in, so their gridlines meet
+   its edge. The grid's 300px minimum stacks them in one column on a phone. */
+.article-rules-studies {
+  margin: 0 0 14px;
+  border: 1px solid var(--site-border-soft);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  overflow: hidden;
+}
+
 .article-paragraph {
   margin: 0 0 14px;
   color: var(--site-heading);

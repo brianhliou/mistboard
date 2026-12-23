@@ -1492,7 +1492,12 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
 
   const usedIds = new Set<string>();
   let headingIndex = 0;
-  for (const section of article.sections) {
+  const studiesSlot = rulesStudiesSlot(article, base, locale);
+  const studiesAt = studiesSlot ? rulesStudiesSlotIndex(article.sections) : -1;
+  // The section's heading id (RULES_STUDIES_HEADING_ID), kept from the page's own.
+  if (studiesSlot) usedIds.add('recommended-studies');
+  for (const [sectionIndex, section] of article.sections.entries()) {
+    if (studiesSlot && sectionIndex === studiesAt) body.append(studiesSlot);
     const h2 = document.createElement('h2');
     h2.className = 'article-section-heading';
     h2.textContent = section.heading;
@@ -1524,6 +1529,7 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
       body.append(node);
     }
   }
+  if (studiesSlot && studiesAt === article.sections.length) body.append(studiesSlot);
 
   // The variant rail lists the registered rules pages. An unregistered page
   // (its caller has checked it may be shown) joins the rail on its own page
@@ -1550,6 +1556,37 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
   if (article.contactNote) main.append(articleContactNote(article.slug, locale));
 
   return main;
+}
+
+// The rules page's Recommended studies section (#1480) is fetched after the
+// page mounts (rules-studies.ts fills this slot), so the page leaves a hidden,
+// empty slot where it goes: before the Common questions section, else before
+// the closing play section, else last. The slot takes no space and has no
+// heading, so a game with no recommended study shows nothing.
+function rulesStudiesSlot(article: Article, base: Article, locale: Locale): HTMLElement | null {
+  if (article.kind !== 'rules') return null;
+  const gameSpecId = base.gameSpecId ?? gameSpecIdFromRulesSlug(base.slug);
+  if (!gameSpecId) return null;
+  const slot = document.createElement('div');
+  // RULES_STUDIES_SLOT_CLASS in rules-studies.ts, spelled out so this module
+  // does not pull the study cards into every article.
+  slot.className = 'article-rules-studies-slot';
+  slot.hidden = true;
+  slot.dataset.gameSpecId = gameSpecId;
+  slot.dataset.heading = t('rules.recommendedStudies', {}, locale);
+  return slot;
+}
+
+function rulesStudiesSlotIndex(sections: readonly ArticleSection[]): number {
+  const faq = sections.findIndex((section) =>
+    (section.blocks ?? []).some((block) => block.kind === 'faq'),
+  );
+  if (faq >= 0) return faq;
+  const last = sections.at(-1);
+  const closing =
+    last?.blocks?.some((block) => block.kind === 'cta') &&
+    last.blocks.every((block) => block.kind === 'cta' || block.kind === 'paragraph');
+  return closing ? sections.length - 1 : sections.length;
 }
 
 // Blog posts used to end at the last section: no footer (the site footer is
