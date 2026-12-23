@@ -470,6 +470,10 @@ export type MistboardReadoutV1 = {
   // Preserve the edge baseline when the engine collector temporarily fails.
   staleBotRatingsSeen?: string[];
   heldBotRatingsSeen?: string[];
+  // Fingerprint of the last observed puzzle outlier set (null: observed empty),
+  // carried across a failed puzzle collector so the set's edge survives it.
+  // Absent on snapshots from before 2026-12-22; those fall back to `puzzles`.
+  puzzleOutliersSeen?: string | null;
   milestones?: ReadoutMilestones;
   milestoneTotalsSeen?: MilestoneTotals;
   milestoneHeadsUpsSeen?: string[];
@@ -625,6 +629,9 @@ export function buildMistboardReadout(input: {
       input.previousReport?.heldBotRatingsSeen ??
       input.previousReport?.engines?.heldRatings?.map(heldBotRatingKey) ??
       [],
+    puzzleOutliersSeen: input.facts.puzzles
+      ? puzzleOutlierFingerprint(input.facts.puzzles.outliers)
+      : previousPuzzleOutlierFingerprint(input.previousReport ?? null),
     broadcasts: input.facts.broadcasts ?? null,
     feedback: input.facts.feedback ?? null,
     deploys: input.facts.deploys ?? null,
@@ -693,40 +700,58 @@ function buildActions(
       text: 'ElephantChess puzzle quality crossed 1,000 meaningful starts. Review the gate before expanding the corpus.',
     });
   }
-  if (quality && quality.outliers.length > 0) {
-    const outlierFingerprint = createHash('sha256')
-      .update(
-        JSON.stringify(
-          quality.outliers.map((outlier) => ({
-            puzzleId: outlier.puzzleId,
-            flags: [...outlier.flags].sort(),
-          })),
-        ),
-      )
-      .digest('hex')
-      .slice(0, 16);
-    actions.push({
-      code: 'puzzle-outlier-set-changed',
-      severity: 'action',
-      dedupeKey: `puzzle-outliers:${outlierFingerprint}`,
-      ownerIssue: ELEPHANTCHESS_QUALITY_ISSUE,
-      text: `${quality.outliers.length} sample-qualified ElephantChess puzzle outlier${quality.outliers.length === 1 ? '' : 's'} need review.`,
-    });
-  } else if (quality) {
-    const previousOutliers = previousReport?.actions.find(
-      (action) => action.code === 'puzzle-outlier-set-changed',
-    );
-    if (previousOutliers) {
+  // The outlier set is a level too: a reviewed set that stays live stays in
+  // the list. Emitting it on the level raised the same ACTION every day, so
+  // it fires only when the set differs from the previous report's. The set
+  // itself stays in the puzzle section of every report.
+  if (quality) {
+    const current = puzzleOutlierFingerprint(quality.outliers);
+    const previous = previousPuzzleOutlierFingerprint(previousReport);
+    // No previous report at all: announce. A previous report that saw no
+    // puzzles says nothing about the set, so stay quiet (as checkpoints do).
+    const changed = previousReport === null || (previous !== undefined && previous !== current);
+    if (current !== null && changed) {
+      actions.push({
+        code: 'puzzle-outlier-set-changed',
+        severity: 'action',
+        dedupeKey: `puzzle-outliers:${current}`,
+        ownerIssue: ELEPHANTCHESS_QUALITY_ISSUE,
+        text: `${quality.outliers.length} sample-qualified ElephantChess puzzle outlier${quality.outliers.length === 1 ? '' : 's'} need review.`,
+      });
+    } else if (current === null && typeof previous === 'string') {
       actions.push({
         code: 'puzzle-outliers-resolved',
         severity: 'watch',
-        dedupeKey: `puzzle-outliers-resolved:${previousOutliers.dedupeKey.split(':').at(-1)}`,
+        dedupeKey: `puzzle-outliers-resolved:${previous}`,
         ownerIssue: ELEPHANTCHESS_QUALITY_ISSUE,
         text: 'The previously qualified ElephantChess puzzle outlier set has cleared.',
       });
     }
   }
   return actions;
+}
+
+// The set's identity: puzzle ids and their sorted flags, in id order. The
+// quality report orders outliers by sample size, which grows daily, so a
+// fingerprint taken in that order moved while the set stood still.
+function puzzleOutlierFingerprint(
+  outliers: ElephantChessPuzzleQualityReport['outliers'],
+): string | null {
+  if (outliers.length === 0) return null;
+  const set = outliers
+    .map((outlier) => ({ puzzleId: outlier.puzzleId, flags: [...outlier.flags].sort() }))
+    .sort((left, right) => left.puzzleId.localeCompare(right.puzzleId));
+  return createHash('sha256').update(JSON.stringify(set)).digest('hex').slice(0, 16);
+}
+
+// null: the previous report saw an empty set. undefined: it has no baseline
+// (no report, or its puzzle collector failed before the carried field existed).
+function previousPuzzleOutlierFingerprint(
+  previousReport: MistboardReadoutV1 | null,
+): string | null | undefined {
+  if (!previousReport) return undefined;
+  if (previousReport.puzzles) return puzzleOutlierFingerprint(previousReport.puzzles.outliers);
+  return previousReport.puzzleOutliersSeen;
 }
 
 // A previous report whose collector failed says nothing about the level, so
