@@ -1142,6 +1142,12 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   overflow: hidden;
 }
 
+/* One or three studies would leave an empty cell beside the last card in the
+   two-column grid, so an odd last card takes the whole row. */
+.article-rules-studies .study-index__grid > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .article-paragraph {
   margin: 0 0 14px;
   color: var(--site-heading);
