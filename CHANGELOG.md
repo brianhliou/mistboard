@@ -15,6 +15,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Inviting a friend opens a card over the board with the link and a QR code, and friend rooms start casual ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- In xiangqi, a piece that cannot move because the move would leave your general in check now says why in a bubble on the board ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - You can have one bot game going at a time, and starting another takes you back to it ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - When you leave an unfinished game, a Game in progress card on the homepage, in the Play menu and in a desktop popup takes you back to it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - After a win over a bot, the homepage offers the next level and opens the game setup on that bot ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -58,6 +60,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- A thumbs down on a puzzle now offers the report reasons in one tap, and phones keep Report a problem under the board after a finish ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - Puzzle ratings, Storm and Streak bests now count only answers at a human pace, and rated puzzles are capped at 100 an hour ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Studies drop the accuracy and mistake counts, and Banqi study chapters show the engine's grade on each move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The study description under the board is labelled About this study, and a long move note on a phone ends on a whole line with an ellipsis ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -191,6 +194,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- A move that gets no answer from the server now reconnects, so later moves no longer fail the same way ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- The Fog Xiangqi bot no longer brings back a general move it had just rejected as unsafe ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- Puzzles you have already seen no longer come back early once you pass 5,000 puzzles in one browser ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - The daily operating readout no longer fails when generation runs past the CDN's 100 second limit ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
 - Playing the bot from a rules page or article now starts the game instead of failing, as it did on Fog Chess ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - A study arrow drawn on the best move no longer stacks a second arrow on top of it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
