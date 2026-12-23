@@ -15,7 +15,9 @@ import {
   seedBroadcastDiscoveryFixture,
 } from '../broadcast-discovery-test-support.js';
 import type { StoredXiangqiBroadcastBoard } from '../persistence.js';
+import { getPool } from '../persistence-db.js';
 import { definePersistenceTests } from '../persistence-test-support.js';
+import { importXiangqiBroadcastPack } from '../persistence-xiangqi-broadcasts.js';
 import { staleWhileRevalidate } from '../stale-while-revalidate.js';
 import { broadcastLiveEvaluator } from '../xiangqi-broadcast-live-eval.js';
 import {
@@ -286,6 +288,115 @@ definePersistenceTests('broadcast direct API discovery', () => {
       assert.ok(response.body.includes(hidden.slug), path);
     }
   });
+
+  test('a settled round and its finished games answer 204; anything live still streams (#1479)', async (t) => {
+    t.mock.method(broadcastLiveEvaluator, 'cached', () => null);
+    const fixture = broadcastDiscoveryFixture();
+    const slug = '2020-settled-fixture-cup';
+    const settledTour = {
+      ...fixture.tours[0]!,
+      slug,
+      startsAt: '2020-01-01T00:00:00Z',
+      endsAt: '2020-01-05T00:00:00Z',
+    };
+    // Round 1 still has a live board (a record the source never closed); round
+    // 2 is all complete.
+    const settledRounds = [1, 2].map((n) => ({
+      ...fixture.rounds[0]!,
+      id: `${slug}-r0${n}`,
+      tourSlug: slug,
+    }));
+    const template = fixture.boards.filter((entry) => entry.roundId === fixture.rounds[0]!.id);
+    const settledBoards = [
+      ...template.map((entry) => ({
+        ...entry,
+        id: `${slug}-r01-${entry.sourceBoardId}`,
+        tourSlug: slug,
+        roundId: settledRounds[0]!.id,
+      })),
+      {
+        ...template.find((entry) => entry.status === 'complete')!,
+        id: `${slug}-r02-complete`,
+        sourceBoardId: 'r02-complete',
+        tourSlug: slug,
+        roundId: settledRounds[1]!.id,
+      },
+    ];
+    await importXiangqiBroadcastPack({
+      tour: settledTour,
+      rounds: settledRounds,
+      boards: settledBoards,
+    });
+    await getPool().query(
+      `UPDATE xiangqi_broadcast_tours SET created_at = '2020-01-01T00:00:00Z' WHERE slug = $1`,
+      [slug],
+    );
+    const expected: [string, number][] = [
+      [`/api/xiangqi/broadcasts/${slug}/rounds/${slug}-r02/events`, 204],
+      [`/api/xiangqi/broadcasts/boards/${slug}-r02-complete/events`, 204],
+      [`/api/xiangqi/broadcasts/boards/${slug}-r01-complete/events`, 204],
+      [`/api/xiangqi/broadcasts/${slug}/rounds/${slug}-r01/events`, 200],
+      [`/api/xiangqi/broadcasts/boards/${slug}-r01-live/events`, 200],
+    ];
+    for (const [path, status] of expected) {
+      const response = captureResponse();
+      const emitter = new EventEmitter();
+      const request = Object.assign(emitter, { method: 'GET', headers: {}, socket: {} });
+      assert.equal(
+        await tryHandle(
+          emptyCtx(),
+          request as IncomingMessage,
+          response,
+          path,
+          new URL(path, 'http://test.local'),
+        ),
+        true,
+      );
+      emitter.emit('close');
+      assert.equal(response.statusCode, status, path);
+      if (status === 204) assert.equal(response.body, '', path);
+      else assert.match(response.headers['content-type'] as string, /text\/event-stream/, path);
+    }
+  });
+});
+
+test('a settled event says its finished round and game are final; live or forced-on ones are not (#1479)', async () => {
+  // The fixture event ended 2025-09-27 and was seeded at the epoch: its late
+  // tail's sixty-day cap is long past, and its one board is complete.
+  assert.equal((await xiangqiBroadcastRoundForApi(tour.slug, board.roundId, deps()))?.final, true);
+  assert.equal((await xiangqiBroadcastBoardForApi(board.id, deps()))?.final, true);
+
+  const liveBoard: StoredXiangqiBroadcastBoard = { ...storedBoard, status: 'live', result: '*' };
+  let tourReads = 0;
+  const live = deps({
+    listXiangqiBroadcastBoards: async (roundId) => (roundId === board.roundId ? [liveBoard] : []),
+    getXiangqiBroadcastBoard: async (boardId) => (boardId === board.id ? liveBoard : null),
+    getXiangqiBroadcastTour: async (slug) => {
+      tourReads += 1;
+      return slug === tour.slug ? storedTour : null;
+    },
+  });
+  assert.equal((await xiangqiBroadcastRoundForApi(tour.slug, board.roundId, live))?.final, false);
+  tourReads = 0;
+  assert.equal((await xiangqiBroadcastBoardForApi(board.id, live))?.final, false);
+  assert.equal(tourReads, 0, 'a live game reads what it did before');
+
+  const recentEnd = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  for (const [label, override] of [
+    ['an operator forced polling on', { pollMode: 'on' as const }],
+    ['the event ended yesterday', { endsAt: recentEnd }],
+    ['the event is undated', { startsAt: undefined, endsAt: undefined }],
+  ] as const) {
+    const persistence = deps({
+      getXiangqiBroadcastTour: async () => ({ ...storedTour, ...override }),
+    });
+    assert.equal(
+      (await xiangqiBroadcastRoundForApi(tour.slug, board.roundId, persistence))?.final,
+      false,
+      label,
+    );
+    assert.equal((await xiangqiBroadcastBoardForApi(board.id, persistence))?.final, false, label);
+  }
 });
 
 test('broadcast index API summarizes tournaments and sync status', async () => {

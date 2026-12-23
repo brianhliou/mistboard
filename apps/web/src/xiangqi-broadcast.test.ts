@@ -2501,3 +2501,88 @@ describe('board page layout over the review shell', () => {
     expect(classWeight(lines)).toBeGreaterThan(classWeight('.xqb-engine-lines'));
   });
 });
+
+describe('finished rounds open no live-update stream (#1479)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function countEventSources(): string[] {
+    const opened: string[] = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        constructor(url: string) {
+          opened.push(String(url));
+        }
+        addEventListener(): void {}
+        close(): void {}
+      },
+    );
+    return opened;
+  }
+
+  const MOVES: XiangqiMove[] = [
+    { from: 'b3', to: 'e3' },
+    { from: 'h10', to: 'g8' },
+  ];
+  const replay = buildXiangqiReplayFromMoves(MOVES);
+  const boardResponse = (final: boolean) => ({
+    board: {
+      id: 't-r-b1',
+      tourSlug: 't',
+      roundId: 'r',
+      sourceBoardId: 'b1',
+      boardNumber: 1,
+      red: { name: '程宇东', nameEn: 'Cheng Yudong' },
+      black: { name: '顾博文', nameEn: 'Gu Bowen' },
+      status: 'complete',
+      result: '0-1',
+      plyCount: MOVES.length,
+      moves: MOVES,
+    },
+    state: { status: { type: 'finished', winner: 'black', reason: 'resignation' }, moveNumber: 2 },
+    timeline: timelineFrom(MOVES),
+    view: replay.views[replay.maxPly]!,
+    views: { truth: replay.views[replay.maxPly]! },
+    history: { truth: replay.views.map((view, ply) => ({ ply, view })) },
+    final,
+  });
+
+  it('a round page streams only when the server says the round can still change', async () => {
+    for (const [final, expected] of [
+      [true, 0],
+      [false, 1],
+      [undefined, 1],
+    ] as const) {
+      const opened = countEventSources();
+      stubFetchJson(() => ({ ...ROUND, ...(final === undefined ? {} : { final }) }));
+      await mountXiangqiBroadcastRound(document.createElement('div'), 't', 'r');
+      expect(opened.length, `final=${final}`).toBe(expected);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a game page streams neither the game nor its round once both are final', async () => {
+    const cases = [
+      { board: true, round: true, streams: [] as string[] },
+      { board: true, round: false, streams: ['/rounds/'] },
+      { board: false, round: false, streams: ['/boards/', '/rounds/'] },
+    ];
+    for (const entry of cases) {
+      const opened = countEventSources();
+      stubFetchJson((url) =>
+        url.includes('/api/xiangqi/broadcasts/boards/')
+          ? boardResponse(entry.board)
+          : { ...ROUND, final: entry.round },
+      );
+      await mountXiangqiBroadcastBoard(document.createElement('div'), 't-r-b1');
+      expect(
+        entry.streams.map((part) => opened.some((url) => url.includes(part))),
+        JSON.stringify(entry),
+      ).toEqual(entry.streams.map(() => true));
+      expect(opened.length, JSON.stringify(entry)).toBe(entry.streams.length);
+      vi.unstubAllGlobals();
+    }
+  });
+});

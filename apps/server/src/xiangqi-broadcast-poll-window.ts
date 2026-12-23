@@ -87,6 +87,45 @@ export type XiangqiBroadcastPollState = {
   afterEvent: boolean;
 };
 
+/** Whether nothing will change a tour's games on its own any more: the late
+ *  tail's hard cap has passed (sixty days after the event's end, or after a
+ *  backfill's creation) and no operator has forced polling on. Whatever its
+ *  boards say, the scheduler cannot poll it again. An undated tour is never
+ *  settled, since `auto` may yet poll it once dated. A settled round's pages
+ *  open no live-update stream (#1479); an operator's later import or Poll
+ *  shows on the next page load. */
+export function xiangqiBroadcastTourSettled(
+  input: {
+    pollMode: XiangqiBroadcastPollMode;
+    startsAt?: string | null | undefined;
+    endsAt?: string | null | undefined;
+    createdAt?: string | Date | null | undefined;
+  },
+  now: number,
+): boolean {
+  if (input.pollMode === 'on') return false;
+  const windowEnd = parsedMs(input.endsAt) ?? parsedMs(input.startsAt);
+  if (windowEnd === null) return false;
+  const created =
+    input.createdAt instanceof Date ? input.createdAt.getTime() : parsedMs(input.createdAt);
+  const tailFrom = created !== null && created > windowEnd ? created : windowEnd;
+  return now > tailFrom + XIANGQI_BROADCAST_POLL_LATE_CAP_MS;
+}
+
+/** A round whose games can no longer change: its tour is settled and every
+ *  one of its boards is complete. A round with no boards is not final. */
+export function xiangqiBroadcastRoundFinal(
+  tour: Parameters<typeof xiangqiBroadcastTourSettled>[0],
+  boards: readonly { status: string }[],
+  now: number,
+): boolean {
+  return (
+    boards.length > 0 &&
+    boards.every((board) => board.status === 'complete') &&
+    xiangqiBroadcastTourSettled(tour, now)
+  );
+}
+
 export function isXiangqiBroadcastPollMode(value: unknown): value is XiangqiBroadcastPollMode {
   return (
     typeof value === 'string' && (XIANGQI_BROADCAST_POLL_MODES as readonly string[]).includes(value)

@@ -19,6 +19,7 @@
 import { boardTextParts } from './board-text-body.js';
 import type { BoardLocale } from './board-text-copy.js';
 import {
+  broadcastBoardShareMeta,
   broadcastBoardTitle,
   broadcastPageMeta,
   broadcastRoundTitle,
@@ -34,6 +35,7 @@ import { cachedPlayers, playerHref } from './player-pages.js';
 import { EVENT_NAME_STEPS, fitTitle } from './seo-title-fit.js';
 import { escapeHtml } from './study-page-body.js';
 import { roundNumberFromRoundId } from './xiangqi-broadcast-discovery.js';
+import { xiangqiBroadcastTourSettled } from './xiangqi-broadcast-poll-window.js';
 import { isDpxqBroadcastBoard } from './xiangqi-broadcast-source-origin.js';
 
 export type BroadcastPageMeta = {
@@ -469,6 +471,14 @@ export type BroadcastPageSources = {
     description: string;
     imagePath?: string;
   } | null>;
+  /** A game page's share meta from the rows the page already read; without
+   *  it the page keeps its fallback copy. Live wiring builds what shareMeta
+   *  would, minus its second read of the board, event and rounds (#1479). */
+  boardShareMeta?(
+    board: StoredXiangqiBroadcastBoard,
+    round: StoredXiangqiBroadcastRound | null,
+    tour: StoredXiangqiBroadcastTour | null,
+  ): { title: string; description: string; imagePath?: string };
 };
 
 async function boardsOf(
@@ -575,7 +585,7 @@ export async function broadcastPageFor(
       const rounds = tour ? await sources.listRounds(tour.slug) : [];
       const round = rounds.find((entry) => entry.id === board.roundId) ?? null;
       const urlPath = boardHref(board.id);
-      const share = await sources.shareMeta(urlPath).catch(() => null);
+      const share = sources.boardShareMeta?.(board, round, tour) ?? null;
       return {
         meta: {
           title: share?.title ?? broadcastBoardTitle(board, null, null),
@@ -610,14 +620,89 @@ async function livePlayerSlugs(): Promise<ReadonlyMap<string, string>> {
   return slugs;
 }
 
-export const liveBroadcastSources: BroadcastPageSources = {
-  listTours: () => persistence.listXiangqiBroadcastTours(),
+/** Settled events' event and round rows, for the crawler pages (#1479).
+ *  Crawlers walk the game pages of archived events (17,864 requests for
+ *  10,232 game pages in one day on prod, most of them once), so a per-game
+ *  cache would not pay; their events repeat, and each page read its event and
+ *  its rounds again. An event is kept only once it is settled
+ *  (xiangqiBroadcastTourSettled): nothing changes its rows on its own any
+ *  more. A live or upcoming event is never kept and reads as before. Bounded
+ *  by count (least recently used goes first), and an entry is dropped after
+ *  `ttlMs` so an operator's rename shows within minutes. No boards or moves
+ *  are kept. */
+export function settledTourRowCache(
+  reads: Pick<BroadcastPageSources, 'getTour' | 'listRounds'>,
+  options: { limit?: number; ttlMs?: number; now?: () => number } = {},
+): Pick<BroadcastPageSources, 'getTour' | 'listRounds'> & { size(): number } {
+  const limit = options.limit ?? 48;
+  const ttlMs = options.ttlMs ?? 10 * 60_000;
+  const now = options.now ?? Date.now;
+  type Entry = {
+    at: number;
+    tour: StoredXiangqiBroadcastTour;
+    rounds: Promise<StoredXiangqiBroadcastRound[]> | null;
+  };
+  const entries = new Map<string, Entry>();
+  // A burst of pages of one event on a cold cache reads its row once.
+  const pendingTours = new Map<string, Promise<StoredXiangqiBroadcastTour | null>>();
+  const fresh = (slug: string): Entry | null => {
+    const entry = entries.get(slug);
+    if (!entry) return null;
+    entries.delete(slug);
+    if (now() - entry.at > ttlMs) return null;
+    entries.set(slug, entry);
+    return entry;
+  };
+  return {
+    size: () => entries.size,
+    async getTour(slug) {
+      const cached = fresh(slug);
+      if (cached) return cached.tour;
+      const pending = pendingTours.get(slug);
+      if (pending) return pending;
+      const read = reads.getTour(slug).then((tour) => {
+        if (tour && xiangqiBroadcastTourSettled(tour, now())) {
+          entries.set(slug, { at: now(), tour, rounds: null });
+          while (entries.size > limit) entries.delete(entries.keys().next().value!);
+        }
+        return tour;
+      });
+      pendingTours.set(slug, read);
+      try {
+        return await read;
+      } finally {
+        pendingTours.delete(slug);
+      }
+    },
+    async listRounds(slug) {
+      const cached = fresh(slug);
+      if (!cached) return reads.listRounds(slug);
+      if (!cached.rounds) {
+        const rounds = reads.listRounds(slug);
+        cached.rounds = rounds;
+        rounds.catch(() => {
+          if (cached.rounds === rounds) cached.rounds = null;
+        });
+      }
+      return cached.rounds;
+    },
+  };
+}
+
+const settledTourRows = settledTourRowCache({
   getTour: (slug) => persistence.getXiangqiBroadcastTour(slug),
   listRounds: (slug) => persistence.listXiangqiBroadcastRounds(slug),
+});
+
+export const liveBroadcastSources: BroadcastPageSources = {
+  listTours: () => persistence.listXiangqiBroadcastTours(),
+  getTour: settledTourRows.getTour,
+  listRounds: settledTourRows.listRounds,
   listBoards: (roundId) => persistence.listXiangqiBroadcastBoards(roundId),
   getBoard: (boardId) => persistence.getXiangqiBroadcastBoard(boardId),
   playerSlugs: livePlayerSlugs,
   shareMeta: (pathname) => broadcastPageMeta(pathname),
+  boardShareMeta: (board, round, tour) => broadcastBoardShareMeta(board, round, tour),
 };
 
 // The index reads every round's boards; a crawler walking the sitemap should
