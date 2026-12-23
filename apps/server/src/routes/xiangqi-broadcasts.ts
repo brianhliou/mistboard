@@ -25,6 +25,8 @@ import {
   type XiangqiBroadcastPollMode,
   type XiangqiBroadcastPollState,
   xiangqiBroadcastPollState,
+  xiangqiBroadcastRoundFinal,
+  xiangqiBroadcastTourSettled,
 } from '../xiangqi-broadcast-poll-window.js';
 import {
   pollXiangqiBroadcastSourceOnce,
@@ -673,6 +675,9 @@ export async function xiangqiBroadcastRoundForApi(
     tour,
     round,
     boards,
+    // Nothing will change this round's games on its own any more: its page
+    // opens no live-update stream, and the stream route answers 204 (#1479).
+    final: xiangqiBroadcastRoundFinal(tour, storedBoards, Date.now()),
     rounds: rounds.map((entry, index) => ({
       ...entry,
       ...roundBoardStats(entry, boardsByRound[index] ?? []),
@@ -778,7 +783,13 @@ export async function xiangqiBroadcastBoardForApi(
   // Only a live board carries the server eval: a finished one is a review
   // page with its own engine, and a scheduled one has no position yet.
   const evaluation = board.status === 'live' ? liveEval(board.id, board.plyCount) : null;
-  return { ...replay, ...(evaluation ? { liveEval: evaluation } : {}) };
+  // A complete game of a settled event can no longer change: the page opens
+  // no stream for it (#1479). Only a complete board reads its tour, so a live
+  // or scheduled board costs what it did.
+  const tour =
+    board.status === 'complete' ? await deps.getXiangqiBroadcastTour(board.tourSlug) : null;
+  const final = tour ? xiangqiBroadcastTourSettled(tour, Date.now()) : false;
+  return { ...replay, final, ...(evaluation ? { liveEval: evaluation } : {}) };
 }
 
 export async function xiangqiBroadcastBoardStreamForApi(
@@ -947,6 +958,16 @@ function writeSseEvent<T>(
 ): void {
   response.write(`event: ${event}\n`);
   response.write(`data: ${JSON.stringify(envelope)}\n\n`);
+}
+
+/** A stream asked for on a round or game that can no longer change (a final
+ *  payload, #1479): 204 with no body. An EventSource stops reconnecting on a
+ *  204, so an old tab of an archived round stops asking too, where a held
+ *  stream re-read the whole round every poll for as long as the tab stayed
+ *  open. */
+function answerFinalStream(response: ServerResponse): void {
+  response.writeHead(204, { 'cache-control': 'no-store' });
+  response.end();
 }
 
 // Exported for the viewer-census test; the routes below are its only callers.
@@ -1135,6 +1156,10 @@ export async function tryHandle(
       writeJson(response, 404, { error: 'not_found' });
       return true;
     }
+    if (initial.payload.final) {
+      answerFinalStream(response);
+      return true;
+    }
     // A viewer who arrives between polls still gets a number: the scheduler
     // only evaluates when a poll changes a board, so an uncached live head is
     // searched on stream open and the stream pushes it when the cache fills.
@@ -1257,6 +1282,10 @@ export async function tryHandle(
     const initial = await xiangqiBroadcastRoundStreamForApi(tourSlug, roundId);
     if (!initial) {
       writeJson(response, 404, { error: 'not_found' });
+      return true;
+    }
+    if (initial.payload.final) {
+      answerFinalStream(response);
       return true;
     }
     streamSnapshotEvents(request, response, {

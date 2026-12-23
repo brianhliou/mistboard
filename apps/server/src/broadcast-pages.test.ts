@@ -10,6 +10,7 @@ import {
   broadcastPageFor,
   broadcastUrlLocale,
   parseBroadcastRoute,
+  settledTourRowCache,
 } from './broadcast-pages.js';
 import type {
   StoredXiangqiBroadcastBoard,
@@ -320,4 +321,128 @@ test('bodies escape names and carry no source URLs', async () => {
     assert.ok(!body.includes('—'), 'no em dashes in English copy');
   }
   assert.match(pages[3]!.body!, /A &amp; B &lt;i&gt;/);
+});
+
+test('a game page builds its share meta from the rows it read, never reading them again (#1479)', async () => {
+  let shareMetaReads = 0;
+  const page = await broadcastPageFor(
+    '/broadcast/xiangqi/board/2026-wuyang-cup-2026-wuyang-cup-r01-b1',
+    sources({
+      shareMeta: async () => {
+        shareMetaReads += 1;
+        return null;
+      },
+      boardShareMeta: (entry, entryRound, entryTour) => ({
+        title: `${entry.id} | ${entryRound?.nameEn} | ${entryTour?.nameEn}`,
+        description: 'Shared description',
+        imagePath: '/og/broadcast/board/x.png',
+      }),
+    }),
+  );
+  assert.equal(shareMetaReads, 0);
+  assert.equal(
+    page?.meta?.title,
+    '2026-wuyang-cup-2026-wuyang-cup-r01-b1 | Round 1 | 32nd Five Rams Cup',
+  );
+  assert.equal(page?.meta?.imagePath, '/og/broadcast/board/x.png');
+});
+
+/** Event rows as stored, with a count of every read the pages make. */
+function countedTourReads(stored: StoredXiangqiBroadcastTour[]) {
+  const reads = { getTour: 0, listRounds: 0 };
+  return {
+    reads,
+    getTour: async (slug: string) => {
+      reads.getTour += 1;
+      return stored.find((entry) => entry.slug === slug) ?? null;
+    },
+    listRounds: async (slug: string) => {
+      reads.listRounds += 1;
+      return slug === tour.slug ? rounds : [];
+    },
+  };
+}
+
+// The fixture event ended 2026-10-08 and was created before that: settled
+// sixty days after its end, live before.
+const settledAt = () => Date.parse('2027-01-01T00:00:00Z');
+
+test('pages of a settled event read its event and rounds once; a live event reads every time (#1479)', async () => {
+  const counted = countedTourReads([tour]);
+  const cache = settledTourRowCache(counted, { now: settledAt });
+  const page = sources({ getTour: cache.getTour, listRounds: cache.listRounds });
+  const paths = [
+    '/broadcast/xiangqi/board/2026-wuyang-cup-2026-wuyang-cup-r01-b1',
+    '/broadcast/xiangqi/board/2026-wuyang-cup-2026-wuyang-cup-r01-b2',
+    '/broadcast/xiangqi/board/2026-wuyang-cup-2026-wuyang-cup-r02-b1',
+  ];
+  const first = await Promise.all(paths.map((path) => broadcastPageFor(path, sources())));
+  const cached = await Promise.all(paths.map((path) => broadcastPageFor(path, page)));
+  assert.deepEqual(cached, first, 'the cached rows render the same pages');
+  assert.deepEqual(counted.reads, { getTour: 1, listRounds: 1 });
+
+  for (const [label, live, now] of [
+    ['the event is still inside its late tail', tour, () => Date.parse('2026-10-20T00:00:00Z')],
+    ['an operator forced polling on', { ...tour, pollMode: 'on' as const }, settledAt],
+  ] as const) {
+    const liveReads = countedTourReads([live]);
+    const liveCache = settledTourRowCache(liveReads, { now });
+    for (const path of paths) {
+      await broadcastPageFor(
+        path,
+        sources({ getTour: liveCache.getTour, listRounds: liveCache.listRounds }),
+      );
+    }
+    assert.deepEqual(liveReads.reads, { getTour: 3, listRounds: 3 }, label);
+    assert.equal(liveCache.size(), 0, label);
+  }
+});
+
+test('the settled-event cache stays inside its bound, drops the least recently used, and expires (#1479)', async () => {
+  const stored = ['a', 'b', 'c'].map((slug) => ({ ...tour, slug }));
+  const counted = countedTourReads(stored);
+  let clock = settledAt();
+  const cache = settledTourRowCache(counted, { limit: 2, ttlMs: 60_000, now: () => clock });
+  await cache.getTour('a');
+  await cache.getTour('b');
+  await cache.getTour('a'); // a is now the most recently used
+  await cache.getTour('c'); // evicts b
+  assert.equal(cache.size(), 2);
+  assert.equal(counted.reads.getTour, 3);
+  await cache.getTour('a');
+  await cache.getTour('c');
+  assert.equal(counted.reads.getTour, 3, 'a and c are kept');
+  await cache.getTour('b');
+  assert.equal(counted.reads.getTour, 4, 'b was dropped');
+  assert.equal(cache.size(), 2);
+
+  clock += 60_001;
+  await cache.getTour('b');
+  assert.equal(counted.reads.getTour, 5, 'an expired entry is read again');
+  assert.equal(await cache.getTour('missing'), null);
+  assert.equal(cache.size(), 2, 'an unknown event is not kept');
+});
+
+test('the settled-event cache coalesces a cold burst and does not keep a failed rounds read (#1479)', async () => {
+  const counted = countedTourReads([tour]);
+  const cache = settledTourRowCache(counted, { now: settledAt });
+  await Promise.all([1, 2, 3].map(() => cache.getTour(tour.slug)));
+  assert.equal(counted.reads.getTour, 1);
+
+  let fail = true;
+  const flaky = settledTourRowCache(
+    {
+      getTour: counted.getTour,
+      listRounds: async (slug) => {
+        if (fail) throw new Error('pool exhausted');
+        return counted.listRounds(slug);
+      },
+    },
+    { now: settledAt },
+  );
+  await flaky.getTour(tour.slug);
+  await assert.rejects(flaky.listRounds(tour.slug), /pool exhausted/);
+  await Promise.resolve();
+  fail = false;
+  assert.deepEqual(await flaky.listRounds(tour.slug), rounds);
 });

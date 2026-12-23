@@ -214,6 +214,26 @@ function imagePath(boardId: string, plies: number): string {
   return `/og/broadcast/board/${encodeURIComponent(boardId)}.png?v=${BROADCAST_OG_IMAGE_VERSION}&p=${plies}`;
 }
 
+/** A game page's share meta from the board, round and event already read:
+ *  the crawler page (broadcast-pages.ts) builds it from its own reads rather
+ *  than reading the three rows a second time. */
+export function broadcastBoardShareMeta(
+  board: Parameters<typeof broadcastBoardDescription>[0] & {
+    id: string;
+    red: Named;
+    black: Named;
+    moves: readonly unknown[];
+  },
+  round: Named | null | undefined,
+  tour: Named | null | undefined,
+): { title: string; description: string; imagePath: string } {
+  return {
+    title: broadcastBoardTitle(board, round, tour),
+    description: broadcastBoardDescription(board, round, tour),
+    imagePath: imagePath(board.id, board.moves.length),
+  };
+}
+
 /** Meta for a broadcast game, round or event page, or null when the path is
  *  not one or names nothing stored. */
 export async function broadcastPageMeta(pathname: string): Promise<TenantGamePageMeta | null> {
@@ -225,12 +245,7 @@ export async function broadcastPageMeta(pathname: string): Promise<TenantGamePag
     const tour = await persistence.getXiangqiBroadcastTour(board.tourSlug);
     const rounds = tour ? await persistence.listXiangqiBroadcastRounds(tour.slug) : [];
     const round = rounds.find((entry) => entry.id === board.roundId);
-    return {
-      title: broadcastBoardTitle(board, round, tour),
-      description: broadcastBoardDescription(board, round, tour),
-      urlPath: pathname,
-      imagePath: imagePath(board.id, board.moves.length),
-    };
+    return { ...broadcastBoardShareMeta(board, round, tour), urlPath: pathname };
   }
   const roundMatch = ROUND_ROUTE.exec(pathname);
   const tourMatch = roundMatch ? null : TOUR_ROUTE.exec(pathname);
