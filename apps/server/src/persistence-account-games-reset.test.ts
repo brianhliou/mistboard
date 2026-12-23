@@ -8,7 +8,7 @@
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resetAccountGames } from './account-games-reset.js';
+import { resetAccountGames, restoreAccountGames } from './account-games-reset.js';
 import { createUser, evaluateAchievements } from './persistence.js';
 import { getPool } from './persistence-db.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
@@ -396,6 +396,114 @@ definePersistenceTests('account games reset (#1458)', () => {
     await assert.rejects(
       resetAccountGames({ user: '@gracct', since: UNTIL, until: SINCE }),
       /until must be after since/,
+    );
+  });
+
+  // Restore (#1481). Rows are compared as JSON, so at the millisecond
+  // precision the backup keeps; a column that differs below that is not seen.
+  const roomRows = async (roomId: string) => {
+    const out: Record<string, unknown> = {};
+    for (const [table, where, order] of [
+      ['games', 'room_id = $1', 'room_id'],
+      ['game_participants', 'game_id = $1', 'color'],
+      ['events', 'room_id = $1', 'seq'],
+      ['room_seat_tokens', 'room_id = $1', 'seat'],
+      ['game_analysis', 'room_id = $1', 'engine_id'],
+      ['chat_lines', `room IN ('game:' || $1, 'player:' || $1)`, 'id'],
+      ['room_lifecycle_audit', 'room_id = $1', 'kind'],
+      ['game_favorites', 'game_id = $1', 'user_id'],
+    ] as const) {
+      const { rows } = await q(`SELECT * FROM ${table} WHERE ${where} ORDER BY ${order}`, [roomId]);
+      out[table] = JSON.parse(JSON.stringify(rows));
+    }
+    return out;
+  };
+
+  const resetFixture = async () => {
+    await fixture();
+    const dir = mkdtempSync(join(tmpdir(), 'games-reset-'));
+    const before = await roomRows('win_01');
+    const reset = await resetAccountGames({
+      user: 'gracct@example.com',
+      since: SINCE,
+      until: UNTIL,
+      apply: true,
+      dir,
+    });
+    assert.ok(reset.backupPath);
+    return { dir, before, backupPath: reset.backupPath as string };
+  };
+
+  test('restore puts one room back row for row and leaves the rest removed', async () => {
+    const { dir, before, backupPath } = await resetFixture();
+    assert.equal((await roomRowCounts('win_01')).games, 0);
+
+    const report = await restoreAccountGames({
+      backupPath,
+      roomIds: ['win_01'],
+      apply: true,
+      dir,
+    });
+    assert.equal(report.applied, true);
+    assert.equal(report.userId, TARGET);
+    assert.equal(report.rows.games, 1);
+    assert.equal(report.rows.game_participants, 2);
+    assert.equal(report.rows.chat_lines, 2);
+    assert.deepEqual(await roomRows('win_01'), before);
+    assert.equal(report.after?.games, report.before.games + 1);
+    assert.ok(Array.isArray(report.awarded));
+
+    // Every other window room stays removed.
+    const { rows: others } = await q(
+      `SELECT room_id FROM games WHERE room_id = ANY($1::text[]) ORDER BY room_id`,
+      [['win_02', 'win_12', 'aborted_1', 'loss_1', 'engine_1']],
+    );
+    assert.deepEqual(others, []);
+    assert.equal((await roomRowCounts('win_02')).game_participants, 0);
+
+    const log = readFileSync(join(dir, 'restored.jsonl'), 'utf8').trim().split('\n');
+    assert.equal(log.length, 1);
+    assert.deepEqual(JSON.parse(log[0]!).roomIds, ['win_01']);
+
+    // Planted failure: a second restore of the same room is refused.
+    await assert.rejects(
+      restoreAccountGames({ backupPath, roomIds: ['win_01'], apply: true, dir }),
+      /already present: win_01/,
+    );
+    assert.deepEqual(await roomRows('win_01'), before);
+  });
+
+  test('restore dry run writes nothing, and a room outside the backup is refused', async () => {
+    const { dir, backupPath } = await resetFixture();
+    const report = await restoreAccountGames({ backupPath, roomIds: ['win_01'], dir });
+    assert.equal(report.applied, false);
+    assert.equal(report.rows.games, 1);
+    assert.equal(report.rows.events, 1);
+    assert.equal(report.awarded, undefined);
+    assert.deepEqual(await roomRowCounts('win_01'), {
+      games: 0,
+      game_participants: 0,
+      events: 0,
+      room_seat_tokens: 0,
+      game_analysis: 0,
+      chat_lines: 0,
+      room_lifecycle_audit: 0,
+      game_favorites: 0,
+    });
+    assert.equal(readdirSync(dir).includes('restored.jsonl'), false);
+
+    // Planted failures: pvp_in was never removed, so it is not in the backup;
+    // one bad id stops the whole run, the good room included.
+    for (const apply of [false, true]) {
+      await assert.rejects(
+        restoreAccountGames({ backupPath, roomIds: ['win_01', 'pvp_in'], apply, dir }),
+        /not in this backup: pvp_in/,
+      );
+    }
+    assert.equal((await roomRowCounts('win_01')).games, 0);
+    await assert.rejects(
+      restoreAccountGames({ backupPath, roomIds: [], dir }),
+      /at least one room/,
     );
   });
 });

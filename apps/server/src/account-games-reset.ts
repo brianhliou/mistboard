@@ -507,3 +507,240 @@ export async function resetAccountGames(
     after: await countAccount(getPool(), report.userId),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Restore (#1481): put named rooms back from a reset's backup file.
+//
+// For a game the reset removed that turns out to have been played by hand.
+// Every backed-up row keyed to the named rooms goes back in one transaction,
+// parents first (the reverse of ROOM_TABLES), each table's row count checked
+// against the backup. engine_game_tasks rows were unlinked, not deleted, so
+// they are linked again. A room that is not in the backup, or that exists
+// again, stops the run before anything is written; so does a backup column the
+// table no longer has. Achievement rows are not copied back: after the commit
+// the normal derivation runs for the account, so the restored games earn what
+// they earn, dated at their real source.
+//
+// The backup is JSON, so a timestamp comes back at millisecond precision.
+
+export type AccountGamesRestoreOptions = {
+  /** A backup file written by resetAccountGames. */
+  backupPath: string;
+  /** The rooms to put back; each must be in the backup. */
+  roomIds: readonly string[];
+  /** Insert in one transaction, then re-derive achievements. Default: dry run. */
+  apply?: boolean;
+  /** Where the restored log goes. Default DEFAULT_GAMES_RESET_DIR. */
+  dir?: string;
+};
+
+export type AccountGamesRestoreReport = {
+  userId: string;
+  handle: string;
+  backupPath: string;
+  roomIds: string[];
+  /** Rows per table that the backup holds for the rooms. */
+  rows: Record<string, number>;
+  applied: boolean;
+  /** What the derivation wrote after the restore; only when applied. */
+  awarded?: AwardRow[];
+  before: { games: number; achievements: number };
+  after?: { games: number; achievements: number };
+};
+
+type BackupFile = {
+  userId: string;
+  rooms: Array<{ roomId: string }>;
+  tables: Record<string, Array<Record<string, unknown>>>;
+};
+
+type ColumnMeta = { dataType: string; generated: boolean; identityAlways: boolean };
+
+async function tableColumns(db: Queryable, table: string): Promise<Map<string, ColumnMeta>> {
+  const { rows } = await db.query<{
+    column_name: string;
+    data_type: string;
+    is_generated: string;
+    identity_generation: string | null;
+  }>(
+    `SELECT column_name, data_type, is_generated, identity_generation
+       FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = $1`,
+    [table],
+  );
+  return new Map(
+    rows.map((r) => [
+      r.column_name,
+      {
+        dataType: r.data_type,
+        generated: r.is_generated === 'ALWAYS',
+        identityAlways: r.identity_generation === 'ALWAYS',
+      },
+    ]),
+  );
+}
+
+/** A backed-up value in the form the driver needs for its column type. */
+function restoredValue(value: unknown, meta: ColumnMeta): unknown {
+  if (value === null || value === undefined) return null;
+  // The driver would send a JS array to a json column as a Postgres array.
+  if (meta.dataType === 'json' || meta.dataType === 'jsonb') return JSON.stringify(value);
+  if (meta.dataType === 'bytea' && typeof value === 'object') {
+    const buffer = value as { type?: string; data?: number[] };
+    if (buffer.type === 'Buffer' && Array.isArray(buffer.data)) return Buffer.from(buffer.data);
+  }
+  return value;
+}
+
+async function insertBackedUpRows(
+  client: Queryable,
+  table: string,
+  rows: ReadonlyArray<Record<string, unknown>>,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  const columns = await tableColumns(client, table);
+  let inserted = 0;
+  for (const row of rows) {
+    const names: string[] = [];
+    const values: unknown[] = [];
+    let overriding = false;
+    for (const [name, value] of Object.entries(row)) {
+      const meta = columns.get(name);
+      if (!meta) throw new Error(`${table}.${name} is in the backup but not in the table`);
+      if (meta.generated) continue;
+      if (meta.identityAlways) overriding = true;
+      names.push(name);
+      values.push(restoredValue(value, meta));
+    }
+    const result = await client.query(
+      `INSERT INTO ${table} (${names.map((n) => `"${n}"`).join(', ')})
+       ${overriding ? 'OVERRIDING SYSTEM VALUE' : ''}
+       VALUES (${names.map((_, i) => `$${i + 1}`).join(', ')})`,
+      values,
+    );
+    inserted += result.rowCount ?? 0;
+  }
+  return inserted;
+}
+
+function restoredLogPath(dir: string): string {
+  return join(dir, 'restored.jsonl');
+}
+
+export async function restoreAccountGames(
+  options: AccountGamesRestoreOptions,
+): Promise<AccountGamesRestoreReport> {
+  const roomIds = [...new Set(options.roomIds)];
+  if (roomIds.length === 0) throw new Error('name at least one room to restore');
+  const backup = JSON.parse(readFileSync(options.backupPath, 'utf8')) as BackupFile;
+  if (!backup.userId || !Array.isArray(backup.rooms) || !backup.tables) {
+    throw new Error(`${options.backupPath} is not an account games reset backup`);
+  }
+  const backedUp = new Set(backup.rooms.map((r) => r.roomId));
+  const missing = roomIds.filter((id) => !backedUp.has(id));
+  if (missing.length > 0) throw new Error(`not in this backup: ${missing.join(', ')}`);
+
+  // The backup's rows for these rooms, per table, parents first.
+  const rooms = new Set(roomIds);
+  const chatKeys = new Set(roomIds.flatMap((id) => [`game:${id}`, `player:${id}`]));
+  const parentsFirst = [...ROOM_TABLES].reverse();
+  const selected: Record<string, Array<Record<string, unknown>>> = {};
+  for (const t of parentsFirst) {
+    const all = backup.tables[t.table] ?? [];
+    if (t.table === 'chat_reports') {
+      const lineIds = new Set((selected.chat_lines ?? []).map((line) => line.id));
+      selected[t.table] = all.filter((r) => lineIds.has(r.line_id));
+      continue;
+    }
+    const column = t.keys === 'chat' ? 'room' : /^(\w+) = ANY\(/.exec(t.where)?.[1];
+    if (!column) throw new Error(`${t.table}: no room column to restore by`);
+    const keys = t.keys === 'chat' ? chatKeys : rooms;
+    selected[t.table] = all.filter((r) => keys.has(r[column] as string));
+  }
+  const rows = Object.fromEntries(Object.entries(selected).map(([t, r]) => [t, r.length]));
+  for (const id of roomIds) {
+    if (!selected.games?.some((g) => g.room_id === id)) {
+      throw new Error(`the backup lists ${id} but holds no games row for it`);
+    }
+  }
+
+  const check = async (db: Queryable) => {
+    const account = await resolveAccount(db, backup.userId);
+    const { rows: present } = await db.query<{ room_id: string }>(
+      'SELECT room_id FROM games WHERE room_id = ANY($1::text[])',
+      [roomIds],
+    );
+    if (present.length > 0) {
+      throw new Error(`already present: ${present.map((r) => r.room_id).join(', ')}`);
+    }
+    return account;
+  };
+
+  const base = { backupPath: options.backupPath, roomIds, rows };
+  if (!options.apply) {
+    const account = await check(getPool());
+    return {
+      ...base,
+      userId: account.id,
+      handle: account.handle,
+      applied: false,
+      before: await countAccount(getPool(), account.id),
+    };
+  }
+
+  const { account, before } = await withTransaction(async (client) => {
+    const account = await check(client);
+    const before = await countAccount(client, account.id);
+    for (const t of parentsFirst) {
+      const wanted = selected[t.table] ?? [];
+      let touched = 0;
+      if (t.unlink) {
+        for (const row of wanted) {
+          const result = await client.query(
+            `UPDATE ${t.table} SET ${t.unlink} = $1 WHERE id = $2 AND ${t.unlink} IS NULL`,
+            [row[t.unlink], row.id],
+          );
+          touched += result.rowCount ?? 0;
+        }
+      } else {
+        touched = await insertBackedUpRows(client, t.table, wanted);
+      }
+      if (touched !== wanted.length) {
+        throw new Error(
+          `${t.table}: expected ${wanted.length} rows, touched ${touched}; rolled back`,
+        );
+      }
+    }
+    return { account, before };
+  });
+
+  const dir = options.dir ?? DEFAULT_GAMES_RESET_DIR;
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(
+    restoredLogPath(dir),
+    `${JSON.stringify({
+      restoredAt: new Date().toISOString(),
+      backupPath: options.backupPath,
+      userId: account.id,
+      handle: account.handle,
+      roomIds,
+      rows,
+    })}\n`,
+  );
+
+  const evaluation = await evaluateAchievements({ userIds: [account.id] });
+  return {
+    ...base,
+    userId: account.id,
+    handle: account.handle,
+    applied: true,
+    awarded: evaluation.newAwards.map((a) => ({
+      achievementId: a.achievementId,
+      awardedAt: a.awardedAt.toISOString(),
+      sourceKind: a.sourceKind,
+      sourceId: a.sourceId,
+    })),
+    before,
+    after: await countAccount(getPool(), account.id),
+  };
+}
