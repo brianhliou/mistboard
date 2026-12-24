@@ -52,7 +52,7 @@ export function renderRulesStudies(slot: HTMLElement, studies: readonly StudySum
   section.className = 'article-rules-studies';
   const grid = document.createElement('ul');
   grid.className = 'study-index__grid';
-  for (const study of studies) grid.append(studyCard(study, { body: 'description' }));
+  for (const study of studies) grid.append(studyCard(study));
   section.append(grid);
 
   // The table of contents lists the page's h2s in order: the new entry goes

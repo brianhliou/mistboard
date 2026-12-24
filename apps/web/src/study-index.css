@@ -184,7 +184,8 @@ a.study-index__rail-tab.is-active:hover {
   margin: 0 -1px -1px 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  /* min(): a 320px phone has less than 300px for a card inside a rules page. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
 /* Cards in one grid row share its height, and no more than the row's tallest
@@ -255,13 +256,9 @@ a.study-index__rail-tab.is-active:hover {
   min-width: 0;
 }
 
-/* Up to two lines: a longer title ends in an ellipsis (the full name is the
-   element's title). */
+/* The whole title, however many lines it takes: the subgrid head row keeps the
+   cards beside it level. */
 .study-index__name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   font-weight: 700;
   font-size: 1rem;
   line-height: 1.3;
@@ -301,23 +298,6 @@ a.study-index__rail-tab.is-active:hover {
   align-content: flex-start;
   gap: 0.1rem 0.85rem;
   min-width: 0;
-}
-
-/* The author's description in place of the chapter names (the rules pages'
-   Recommended studies cards, study-card.ts), under the same hairline and cut
-   at three lines. */
-.study-index__description {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  margin: 0.7rem 0 0;
-  padding: 0.55rem 0 0;
-  border-top: 1px solid color-mix(in srgb, var(--site-border-soft) 70%, transparent);
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: var(--site-text);
-  overflow-wrap: anywhere;
 }
 
 .study-index__chapter {
