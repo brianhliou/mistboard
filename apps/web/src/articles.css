@@ -1142,6 +1142,12 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   overflow: hidden;
 }
 
+/* The frame is two cards wide: a lone or last odd card takes the whole row, so
+   the frame never shows an empty half. */
+.article-rules-studies .study-index__grid > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .article-paragraph {
   margin: 0 0 14px;
   color: var(--site-heading);
