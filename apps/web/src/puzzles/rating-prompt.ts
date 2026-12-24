@@ -2,10 +2,11 @@ import { track } from '../analytics.js';
 import { loginHrefForCurrentPage, registerHrefForCurrentPage } from '../auth-redirect.js';
 import { t } from '../i18n/catalog.js';
 import { isLikelySignedIn } from '../signed-in-state.js';
-import { importGuestPuzzles } from './api.js';
+import { importGuestPuzzles, type UserPuzzleRating } from './api.js';
 import {
   clearGuestPuzzles,
   dismissRatingPrompt,
+  type GuestPuzzle,
   isRatingPromptDismissed,
   loadGuestPuzzles,
 } from './storage.js';
@@ -28,22 +29,12 @@ const countedAppearances = new Set<string>();
  */
 export function guestRatingPrompt(appearance: string): HTMLElement | null {
   if (isLikelySignedIn() || isRatingPromptDismissed()) return null;
-  const solved = loadGuestPuzzles().filter((puzzle) => puzzle.solved);
-  if (solved.length < RATING_PROMPT_MIN_SOLVES) return null;
-  const hardest = Math.max(...solved.map((puzzle) => puzzle.rating));
-
-  // The slot holds the card's place in the layout; on a phone it has no height,
-  // so the card never moves the board.
-  const slot = document.createElement('div');
-  slot.className = 'puzzle-rating-prompt-slot';
-  const card = document.createElement('section');
-  card.className = 'puzzle-rating-prompt';
-  card.setAttribute('aria-label', t('puzzle.ratingPromptRegister'));
-
-  const tiles = document.createElement('div');
-  tiles.className = 'puzzle-rating-prompt-tiles';
-  tiles.append(
-    tile(String(Math.round(hardest)), t('puzzle.ratingPromptHardest')),
+  const guestPuzzles = loadGuestPuzzles();
+  const solves = guestPuzzles.filter((puzzle) => puzzle.solved).length;
+  if (solves < RATING_PROMPT_MIN_SOLVES) return null;
+  const { slot, card } = ratingCard(
+    t('puzzle.ratingPromptRegister'),
+    hardestSolve(guestPuzzles),
     tile('?', t('puzzle.ratingPromptYours'), 'puzzle-rating-prompt-tile--yours'),
   );
 
@@ -77,13 +68,59 @@ export function guestRatingPrompt(appearance: string): HTMLElement | null {
   });
   foot.append(have, dismiss);
 
-  card.append(tiles, register, foot);
-  slot.append(card);
+  card.append(register, foot);
   if (!countedAppearances.has(appearance)) {
     countedAppearances.add(appearance);
     track('signin_prompt_shown', { prompt: PROMPT });
   }
   return slot;
+}
+
+/**
+ * The same card once the account exists, with the rating where the "?" was.
+ * Phones show a rating nowhere else on this page, so without it a player who
+ * registered for one lands back and sees nothing.
+ */
+export function newRatingCard(rating: UserPuzzleRating, hardest: number | null): HTMLElement {
+  const { slot, card } = ratingCard(
+    t('puzzle.ratingPromptYours'),
+    hardest,
+    tile(
+      `${rating.rating}${rating.provisional ? '?' : ''}`,
+      t('puzzle.ratingPromptYours'),
+      'puzzle-rating-prompt-tile--known',
+    ),
+  );
+  card.classList.add('puzzle-rating-prompt--known');
+  return slot;
+}
+
+function hardestSolve(puzzles: readonly GuestPuzzle[]): number | null {
+  const ratings = puzzles.filter((puzzle) => puzzle.solved).map((puzzle) => puzzle.rating);
+  return ratings.length > 0 ? Math.max(...ratings) : null;
+}
+
+// The slot holds the card's place in the layout; on a phone it has no height,
+// so the card never moves the board.
+function ratingCard(
+  label: string,
+  hardest: number | null,
+  yours: HTMLElement,
+): { slot: HTMLElement; card: HTMLElement } {
+  const slot = document.createElement('div');
+  slot.className = 'puzzle-rating-prompt-slot';
+  const card = document.createElement('section');
+  card.className = 'puzzle-rating-prompt';
+  card.setAttribute('aria-label', label);
+  const tiles = document.createElement('div');
+  tiles.className = 'puzzle-rating-prompt-tiles';
+  if (hardest !== null) {
+    tiles.append(tile(String(Math.round(hardest)), t('puzzle.ratingPromptHardest')));
+  }
+  tiles.append(yours);
+  card.append(tiles);
+  slot.append(card);
+  return { slot, card };
 }
 
 function tile(value: string, label: string, modifier = ''): HTMLElement {
@@ -101,10 +138,14 @@ function tile(value: string, label: string, modifier = ''): HTMLElement {
  * Signed in, with puzzles this browser finished as a guest in the last day:
  * have the server count them toward the account. Resolves once that is done,
  * failed, or has taken too long, so a caller can read the rating after it and
- * the page always opens. `onLate` runs if puzzles land after the wait ended.
+ * the page always opens. `onImported` runs when puzzles were counted, with the
+ * hardest one solved; `late` says the wait had already ended.
  */
-export async function bringGuestPuzzles(onLate: () => void): Promise<void> {
-  if (!isLikelySignedIn() || loadGuestPuzzles().length === 0) return;
+export async function bringGuestPuzzles(
+  onImported: (hardest: number | null, late: boolean) => void,
+): Promise<void> {
+  const guestPuzzles = loadGuestPuzzles();
+  if (!isLikelySignedIn() || guestPuzzles.length === 0) return;
   let waiting = true;
   const imported = importGuestPuzzles().then((result) => {
     // No answer keeps the list, so the next visit asks again.
@@ -112,7 +153,7 @@ export async function bringGuestPuzzles(onLate: () => void): Promise<void> {
     clearGuestPuzzles();
     if (result.solved + result.missed === 0) return;
     track('guest_puzzles_imported', { solved: result.solved, missed: result.missed });
-    if (!waiting) onLate();
+    onImported(hardestSolve(guestPuzzles), !waiting);
   });
   await Promise.race([
     imported,

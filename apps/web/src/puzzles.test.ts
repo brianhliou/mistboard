@@ -1901,6 +1901,31 @@ describe('puzzles route', () => {
       expect(window.localStorage.getItem(GUEST_KEY)).toBeNull();
     });
 
+    it('moves a player back from Register past the puzzle they just solved', async () => {
+      for (const [counted, landsOn] of [
+        [5, BLACK_MATE.id],
+        [0, RED_MATE.id],
+      ] as const) {
+        window.history.replaceState(null, '', `/puzzles/${RED_MATE.id}`);
+        stubWindowLocalStorage(
+          memoryStorage({
+            [GUEST_KEY]: earlier(5),
+            'mistboard:puzzles:solved': JSON.stringify([RED_MATE.id]),
+            'mistboard:puzzles:seen': JSON.stringify({ [RED_MATE.id]: 1 }),
+          }),
+        );
+        writeSignedInHint(true);
+        vi.stubGlobal(
+          'fetch',
+          fetchFor([RED_MATE, BLACK_MATE], () => json({ solved: counted, missed: 0 })),
+        );
+        const root = document.createElement('div');
+        await mountPuzzles(root, RED_MATE.id);
+        expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(landsOn);
+        expect(root.querySelector('.puzzle-rating-prompt') !== null).toBe(counted > 0);
+      }
+    });
+
     it('asks for the guest puzzles before it reads the rating, and opens if that fails', async () => {
       for (const status of [200, 500]) {
         stubWindowLocalStorage(memoryStorage({ [GUEST_KEY]: earlier(5) }));
@@ -1928,6 +1953,12 @@ describe('puzzles route', () => {
         );
         expect(root.querySelector('.puzzle-board')).not.toBeNull();
         expect(root.textContent).toContain('1720');
+        // The rating takes the question mark's place until this puzzle is decided.
+        const tiles = [...root.querySelectorAll('.puzzle-rating-prompt-tile strong')];
+        expect(tiles.map((el) => el.textContent)).toEqual(status === 200 ? ['1204', '1720?'] : []);
+        await solveLine(root, RED_MATE);
+        await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+        expect(root.querySelector('.puzzle-rating-prompt')).toBeNull();
         // A failure keeps the list for the next visit.
         expect(window.localStorage.getItem(GUEST_KEY) === null).toBe(status === 200);
       }

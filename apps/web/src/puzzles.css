@@ -368,6 +368,19 @@ button.puzzle-streak-chip:focus-visible {
   color: var(--site-accent);
 }
 
+.puzzle-rating-prompt-tile--known {
+  border-color: var(--site-accent);
+}
+
+.puzzle-rating-prompt-tile--known strong {
+  color: var(--site-accent);
+}
+
+/* No solve to show beside it: the rating takes the row. */
+.puzzle-rating-prompt-tile:only-child {
+  grid-column: 1 / -1;
+}
+
 .puzzle-rating-prompt a.puzzle-rating-prompt-register {
   display: flex;
   align-items: center;
@@ -1998,6 +2011,10 @@ a.puzzle-tag--link:hover {
     grid-row: 1 / span 2;
   }
 
+  .puzzle-rating-prompt--known > .puzzle-rating-prompt-tiles {
+    grid-column: 1 / -1;
+  }
+
   .puzzle-rating-prompt > a.puzzle-rating-prompt-register {
     margin-top: 0;
   }
@@ -3043,6 +3060,11 @@ a.puzzle-tag--link:hover {
 
   .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
     margin-block: 0 12px;
+  }
+
+  /* No Report button in the row above to keep the card off the puzzle ticks. */
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt--known {
+    margin-top: 8px;
   }
 
   /* Report's row (#1464) keeps its 30px in the budget and grows only into the

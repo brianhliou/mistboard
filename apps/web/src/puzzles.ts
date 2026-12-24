@@ -69,7 +69,7 @@ import { gradePuzzleLocally, isInstantVerdict, sameVerdict } from './puzzles/loc
 import { keepActivePuzzleMoveInView, moveListPanel } from './puzzles/move-list.js';
 import { puzzlePhoneMenuHead, puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import { type QueuePanelProps, renderQueuePanel } from './puzzles/queue-panel.js';
-import { bringGuestPuzzles, guestRatingPrompt } from './puzzles/rating-prompt.js';
+import { bringGuestPuzzles, guestRatingPrompt, newRatingCard } from './puzzles/rating-prompt.js';
 import {
   allPuzzleBoardAdapters,
   type PuzzleVariant,
@@ -296,6 +296,9 @@ export async function mountPuzzles(
   let autoNext = loadAutoNextEnabled();
   let ratedEnabled = loadRatedEnabled();
   let userRating: UserPuzzleRating | null = null;
+  // Set when this visit counted guest puzzles toward the account: the new
+  // rating is shown under the first puzzle, until that puzzle is decided.
+  let guestImport: { hardest: number | null; puzzleId: string | null } | null = null;
   let ratingDelta: number | null = null;
   let autoNextTimer: number | null = null;
   let loadToken = 0;
@@ -552,6 +555,12 @@ export async function mountPuzzles(
       const prompt = guestRatingPrompt(shown.qualitySessionId);
       if (prompt) boardPanel?.append(prompt);
     }
+    if (guestImport && userRating && userRating.attempts > 0 && !shown.practice) {
+      guestImport.puzzleId ??= shown.puzzle.id;
+      if (guestImport.puzzleId === shown.puzzle.id && !shown.failed && !isPuzzleComplete(shown)) {
+        boardPanel?.append(newRatingCard(userRating, guestImport.hardest));
+      }
+    }
     // The row scrolls sideways once it is full; keep the puzzle in play in view.
     scrollChipIntoRow(chips);
     renderControls();
@@ -694,7 +703,10 @@ export async function mountPuzzles(
   renderPendingBoard(detail, t('puzzle.loading'));
   // Before anything reads the rating: a new account's first visit counts the
   // puzzles this browser solved and missed signed out.
-  await bringGuestPuzzles(() => void refreshUserRating());
+  await bringGuestPuzzles((hardest, late) => {
+    guestImport = { hardest, puzzleId: null };
+    if (late) void refreshUserRating();
+  });
   // First load needs the list, the player's rating (it orders the queue) and
   // the first puzzle. The rating and a linked puzzle do not depend on the list,
   // so they are asked for beside it rather than one round trip after another.
@@ -702,7 +714,9 @@ export async function mountPuzzles(
     PUZZLE_VARIANT_FILTERS.map((variant) => [variant, fetchUserPuzzleRating(variant)] as const),
   );
   // Read once per page load, so it is taken here and used below.
-  const firstMountReload = selectedId ? isFirstMountReload() : false;
+  // Coming back from Register or sign-in counts as one: the link names the
+  // puzzle the player finished just before.
+  const firstMountReload = selectedId ? isFirstMountReload() || guestImport !== null : false;
   // Not when the link can still be turned away: a player set only opens its own
   // puzzles, and a reload past a puzzle finished here opens the next one.
   if (initialPuzzleId && !playerFilter && !(firstMountReload && solvedIds.has(initialPuzzleId))) {

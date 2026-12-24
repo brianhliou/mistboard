@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPostHogInstance } from '../analytics.js';
 import { writeSignedInHint } from '../signed-in-state.js';
-import { bringGuestPuzzles, guestRatingPrompt } from './rating-prompt.js';
+import { bringGuestPuzzles, guestRatingPrompt, newRatingCard } from './rating-prompt.js';
 import { loadGuestPuzzles, recordGuestPuzzle } from './storage.js';
 
 // This test environment has no localStorage of its own.
@@ -135,6 +135,25 @@ describe('the rating card', () => {
   });
 });
 
+describe('the card once the account has a rating', () => {
+  const rating = { rating: 2235, provisional: true } as Parameters<typeof newRatingCard>[0];
+  const tiles = (card: HTMLElement) =>
+    [...card.querySelectorAll('.puzzle-rating-prompt-tile')].map((el) => el.textContent);
+
+  it('puts the rating where the question mark was and asks for nothing', () => {
+    const card = newRatingCard(rating, 2615);
+    expect(tiles(card)).toEqual(['2615Hardest you solved', '2235?Your rating']);
+    expect(card.querySelector('a, button')).toBeNull();
+    expect(events()).toEqual([]);
+  });
+
+  it('shows the rating alone when every guest puzzle was missed', () => {
+    expect(tiles(newRatingCard({ ...rating, provisional: false }, null))).toEqual([
+      '2235Your rating',
+    ]);
+  });
+});
+
 describe('bringing guest puzzles into an account', () => {
   const answer = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -161,14 +180,14 @@ describe('bringing guest puzzles into an account', () => {
     vi.stubGlobal('fetch', fetchMock);
     solve(5);
     writeSignedInHint(true);
-    const onLate = vi.fn();
-    await bringGuestPuzzles(onLate);
+    const onImported = vi.fn();
+    await bringGuestPuzzles(onImported);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/puzzles/guest-import');
     expect(Object.keys(JSON.parse(String(init?.body)))).toEqual(['deviceId']);
     expect(loadGuestPuzzles()).toEqual([]);
-    expect(onLate).not.toHaveBeenCalled();
+    expect(onImported.mock.calls).toEqual([[1440, false]]);
     expect(events()).toEqual([
       ['guest_puzzles_imported', expect.objectContaining({ solved: 5, missed: 1 })],
     ]);
@@ -181,7 +200,9 @@ describe('bringing guest puzzles into an account', () => {
     );
     solve(5);
     writeSignedInHint(true);
-    await bringGuestPuzzles(vi.fn());
+    const onImported = vi.fn();
+    await bringGuestPuzzles(onImported);
+    expect(onImported).not.toHaveBeenCalled();
     expect(events()).toEqual([]);
     expect(loadGuestPuzzles()).toEqual([]);
   });
@@ -218,6 +239,6 @@ describe('bringing guest puzzles into an account', () => {
     await waited;
     expect(onLate).not.toHaveBeenCalled();
     respond(answer({ solved: 5, missed: 0 }));
-    await vi.waitFor(() => expect(onLate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(onLate.mock.calls).toEqual([[1440, true]]));
   });
 });
