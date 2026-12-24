@@ -35,6 +35,11 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-24 (rebirthfox333's banqi study) ── 研习 follows 'Open the study'; 暗棋 and 第 8 级 follow the earlier banqi items.
+  'Why @rebirthfox333 opens banqi on b2 or g3 and not in the centre.':
+    '为什么 @rebirthfox333 下暗棋第一手翻 b2 或 g3，而不翻中间。',
+  'A high-ranking piece turned up in the centre can be hit by a cannon from three squares. On b2 or g3 it is two. His study explains a whole game against Misty Level 8 this way, move by move. He wrote it in Chinese, and the site shows an English translation.':
+    '在中间翻出的等级高的棋子，有三个格子上的炮可以打到它；在 b2 或 g3，只有两个。他的研习用这个思路，逐步讲解了一整盘对 Misty 第 8 级的对局。原文是中文，网站同时提供英文翻译。',
   // ── 2026-12-22 (the perpetual check and chase post) ── 长将 / 长捉 / 重复局面 follow the xiangqi-perpetual-check-and-chase article strings.
   'In xiangqi, the side that checks or chases forever loses.':
     '在象棋里，无休止地将军或捉子的一方判负。',
@@ -698,6 +703,11 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-24 ──
+  'Why @rebirthfox333 opens banqi on b2 or g3 and not in the centre.':
+    '為什麼 @rebirthfox333 下暗棋第一手翻 b2 或 g3，而不翻中間。',
+  'A high-ranking piece turned up in the centre can be hit by a cannon from three squares. On b2 or g3 it is two. His study explains a whole game against Misty Level 8 this way, move by move. He wrote it in Chinese, and the site shows an English translation.':
+    '在中間翻出的等級高的棋子，有三個格子上的炮可以打到它；在 b2 或 g3，只有兩個。他的研習用這個思路，逐步講解了一整盤對 Misty 第 8 級的對局。原文是中文，網站同時提供英文翻譯。',
   // ── 2026-12-22 ──
   'In xiangqi, the side that checks or chases forever loses.':
     '在象棋裡，無休止地將軍或捉子的一方判負。',
