@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { gameSpecForId } from '@mistboard/game';
 import './gomoku-registration.js';
 import { clearBotDirectoryCache } from './bot-directory-cache.js';
+import { loadBotRatingPins, stampBotRatingSourceRef } from './bot-rating-provenance.js';
 import { listBotRatingSnapshots, promoteBotRatingSnapshots } from './bot-rating-snapshots.js';
 import { mistyLevelForEngine } from './first-party-bots.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from './jungle-engine.js';
@@ -1199,6 +1200,49 @@ definePersistenceTests('bot profiles', () => {
     assert.equal(profile?.games[0]?.participants[1]?.subjectId, 'test-bot');
 
     assert.equal(await getPublicBotProfile('private-bot'), null);
+  });
+
+  test('a rating from a level’s old search stays off the public pages until re-measured (#1434)', async () => {
+    const botId = 'fairy-stockfish-level-2';
+    const rate = (gameSpecId: string, rating: number, sourceRef: string, day: number) =>
+      insertBotRatingSnapshot(botId, {
+        rating,
+        ratingDeviation: 40,
+        games: 36,
+        source: 'eve-anchor',
+        sourceRef,
+        published: true,
+        createdAt: new Date(Date.UTC(2026, 8, day)),
+        gameSpecId,
+      });
+    const read = async () => {
+      const listed = (await listPublicBots()).find((bot) => bot.id === botId);
+      const profile = await getPublicBotProfile(botId);
+      assert.deepEqual(listed?.ratings, profile?.ratings);
+      assert.deepEqual(listed?.rating, profile?.rating);
+      return {
+        rating: profile?.rating?.rating ?? null,
+        ratings: profile?.ratings.map((rating) => [rating.gameSpecId, rating.rating]),
+      };
+    };
+    await insertBotProfile(botId, 'Fairy-Stockfish level 2', 'public', {
+      gameSpecId: 'xiangqi',
+      supportedGameSpecIds: ['xiangqi', 'duck-xiangqi'],
+    });
+    await rate('xiangqi', 1713, 'eve-anchor-2026-09-02', 2);
+    await rate('duck-xiangqi', 1724, 'eve-anchor-2026-09-02', 2);
+    // The duck number stays on its own row and never becomes the headline.
+    assert.deepEqual(await read(), { rating: null, ratings: [['duck-xiangqi', 1724]] });
+
+    const pins = loadBotRatingPins(['fairy-stockfish-xiangqi-level-2']);
+    await rate('xiangqi', 1790, stampBotRatingSourceRef('calibration', pins), 3);
+    assert.deepEqual(await read(), {
+      rating: 1790,
+      ratings: [
+        ['duck-xiangqi', 1724],
+        ['xiangqi', 1790],
+      ],
+    });
   });
 
   test('/api/bots serves its directory from the minute cache (#1475)', async () => {

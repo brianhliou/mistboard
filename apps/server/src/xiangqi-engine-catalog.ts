@@ -1,10 +1,10 @@
 import type { EngineClock } from './engine-time-budget.js';
 import type { UciEval } from './uci-engine-harness.js';
 import {
-  XIANGQI_FSF_ENGINE_VERSION,
   XIANGQI_FSF_PLAYABLE_ENGINES,
   type XiangqiFsfEngineTier,
   xiangqiFsfEngineTierFor,
+  xiangqiFsfEngineVersion,
   xiangqiFsfLiveEngineMove,
 } from './xiangqi-fsf-engine.js';
 import {
@@ -93,7 +93,8 @@ export function xiangqiEngineDisplayName(engineId: string): string {
 }
 
 export function xiangqiEngineVersion(clientId: string | undefined): string | null {
-  if (xiangqiFsfEngineTierFor(clientId)) return XIANGQI_FSF_ENGINE_VERSION;
+  const fsfTier = xiangqiFsfEngineTierFor(clientId);
+  if (fsfTier) return xiangqiFsfEngineVersion(fsfTier);
   if (isXiangqiRandomEngine(clientId)) return XIANGQI_RANDOM_ENGINE_VERSION;
   if (isXiangqiWorstEngine(clientId)) return XIANGQI_WORST_ENGINE_VERSION;
   return isPikafishXiangqiEngineClientId(clientId) ? XIANGQI_ENGINE_VERSION : null;

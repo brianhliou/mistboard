@@ -15,6 +15,7 @@ import {
 } from './engine-registry.js';
 import { firstPartyBotEngineFor } from './first-party-bots.js';
 import { gomokuTenant, isGomokuEngineClientId } from './gomoku-tenant.js';
+import { XIANGQI_FSF_ENGINE_REF } from './xiangqi-fsf-engine.js';
 
 test('playable live engine client ids = the single streamlined PVE engine (Misty)', () => {
   // Streamlined release (2026-06-02): only the latest Misty is player-facing.
@@ -142,6 +143,28 @@ test('standard Xiangqi FSF ladder preserves the PlayStrategy weakening parameter
   );
   assert.match(level1.configHash, /^fsf-xiangqi-0\.2\.2-[0-9a-f]{8}-skill--9-depth-5$/);
   assert.equal(level8.configHash, level8.playSignature);
+});
+
+test('only level 2 of the standard Xiangqi FSF ladder changed identity (#1434)', () => {
+  const build = `fsf-xiangqi-0.2.2-${XIANGQI_FSF_ENGINE_REF}`;
+  const levels = Array.from({ length: 8 }, (_, index) =>
+    loadEngine(`fairy-stockfish-xiangqi-level-${index + 1}`),
+  );
+  assert.deepEqual(
+    levels.map((engine) => engine.configHash),
+    [
+      `${build}-skill--9-depth-5`,
+      // Skill -5 until 2026-12-23.
+      `${build}-skill--3-depth-5`,
+      `${build}-skill--1-depth-5`,
+      `${build}-skill-3-depth-5`,
+      `${build}-skill-7-depth-5`,
+      `${build}-skill-11-depth-8`,
+      `${build}-skill-16-depth-13`,
+      `${build}-skill-20-nodes-1000000-xiangqi-c07e94a5c7cb`,
+    ],
+  );
+  for (const engine of levels) assert.equal(engine.configHash, engine.playSignature);
 });
 
 test('native Rapfi catalogue preserves eight numbered identities with Level 8 sharing strongest', () => {
