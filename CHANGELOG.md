@@ -194,6 +194,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The bots list and the /bots page load quickly again, because the bot directory is now read from a one minute cache ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- Pages no longer stall for several seconds while the broadcast list refreshes ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- Reviews of longer Fog of War games no longer fail ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- Finished broadcast rounds no longer keep a live-update connection open, and their game pages load with fewer database reads ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
 - A move that gets no answer from the server now reconnects, so later moves no longer fail the same way ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - The Fog Xiangqi bot no longer brings back a general move it had just rejected as unsafe ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - Puzzles you have already seen no longer come back early once you pass 5,000 puzzles in one browser ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
