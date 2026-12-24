@@ -388,14 +388,18 @@ export function enqueueAnalysisJob(args: {
   return { ok: true, job };
 }
 
-/** Wire shape for the poll endpoint. `result` only on done; `error` only on failed. */
+/** Wire shape for the poll endpoint. `result` only on done; `error` only on failed;
+ *  `progress` only while pending, and only when this process counts the positions. */
 export function analysisJobStatusBody(job: AnalysisJob): Record<string, unknown> {
   if (job.status === 'done') return { status: 'done', result: job.result };
   if (job.status === 'failed') return { status: 'failed', error: job.error ?? 'analysis_failed' };
   return {
     status: 'pending',
     state: job.startedAt === null ? 'queued' : 'running',
-    progress: { ...job.progress },
+    // Nothing in this process counts the positions of a remote job, so its count
+    // would read 0 of N until it finished and look stuck (#1482). Leave it out:
+    // the page then shows its label without a count.
+    ...(laneFor(job.variant) === 'remote' ? {} : { progress: { ...job.progress } }),
   };
 }
 
