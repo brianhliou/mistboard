@@ -982,6 +982,8 @@ export function mountGuestNotificationBell(nav: HTMLElement): void {
   const account = scope.querySelector<HTMLElement>('[data-account-nav], [data-account-slot]');
   if (account) account.before(control);
   else utilities.append(control);
+  // The phone bar has no room for the wordmark beside this bell (site-shell.css).
+  scope.classList.add('site-nav--guest-bell');
   ensureDismiss();
   applyGuestPanel(control);
 }
@@ -999,6 +1001,9 @@ export function refreshGuestNotificationBells(): void {
 
 export function clearGuestNotificationBells(): void {
   for (const el of document.querySelectorAll('[data-guest-notification-nav]')) el.remove();
+  for (const nav of document.querySelectorAll('.site-nav--guest-bell')) {
+    nav.classList.remove('site-nav--guest-bell');
+  }
 }
 
 function applyGuestPanel(control: HTMLElement): void {

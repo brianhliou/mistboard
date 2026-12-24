@@ -184,7 +184,8 @@ a.study-index__rail-tab.is-active:hover {
   margin: 0 -1px -1px 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  /* min(): a 320px phone has less than 300px for a card inside a rules page. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
 /* Cards in one grid row share its height, and no more than the row's tallest

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { loadArticleI18n } from './article-i18n-runtime.js';
 import { buildArticlePage } from './articles.js';
@@ -168,4 +170,15 @@ describe('Recommended studies on a rules page', () => {
       'Further reading',
     ]);
   });
+});
+
+// A fixed 300px card made every rules page with studies scroll sideways at 320px.
+it('lets a study card shrink below 300px on the smallest phones', () => {
+  const css = readFileSync(
+    ['src/study-index.css', 'apps/web/src/study-index.css']
+      .map((candidate) => resolve(process.cwd(), candidate))
+      .find((candidate) => existsSync(candidate)) as string,
+    'utf8',
+  );
+  expect(css).toContain('repeat(auto-fill, minmax(min(100%, 300px), 1fr))');
 });

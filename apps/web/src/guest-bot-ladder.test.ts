@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   clearGuestBotLadderUnlocks,
@@ -72,6 +74,30 @@ describe('guest bot ladder (session only)', () => {
     expect(readGuestBotLadderUnlocks()).toEqual([]);
     window.sessionStorage.setItem(KEY, '{not json');
     expect(readGuestBotLadderUnlocks()).toEqual([]);
+  });
+
+  // At 390px the bar needs 425px with the bell, the wordmark and "Sign in", and
+  // the overflow widened every page. No layout under jsdom, so the class and the
+  // rule it switches on are asserted.
+  it('marks the bar while the guest bell shows, so phones drop the wordmark', () => {
+    const nav = siteNav();
+    mountGuestNotificationBell(nav);
+    expect(nav.classList.contains('site-nav--guest-bell')).toBe(false);
+    recordGuestBotLadderWin('xiangqi', 'fairy-stockfish-xiangqi-level-2', 1000);
+    refreshGuestNotificationBells();
+    expect(nav.classList.contains('site-nav--guest-bell')).toBe(true);
+    clearGuestNotificationBells();
+    expect(nav.classList.contains('site-nav--guest-bell')).toBe(false);
+
+    const css = readFileSync(
+      ['src/site-shell.css', 'apps/web/src/site-shell.css']
+        .map((candidate) => resolve(process.cwd(), candidate))
+        .find((candidate) => existsSync(candidate)) as string,
+      'utf8',
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 479px\) \{\s*\.site-nav\.site-nav--guest-bell \.site-nav-brand \.site-nav-brand-name \{\s*display: none;/,
+    );
   });
 
   it('shows no guest bell until a ladder win, then a trophy row, the next bot and sign-in', () => {
