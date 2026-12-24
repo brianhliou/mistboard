@@ -140,7 +140,7 @@
     "updatedAt": "2026-12-16"
   },
   "jieqi": {
-    "hash": "f8e11754a41da470",
+    "hash": "f62aed88686d22a7",
     "updatedAt": "2026-11-27"
   },
   "jieqi-bot-wins": {
@@ -148,11 +148,11 @@
     "updatedAt": null
   },
   "jieqi-openings": {
-    "hash": "cb469fa80835ea4c",
+    "hash": "b89ee68fdbef6299",
     "updatedAt": null
   },
   "jieqi-platform": {
-    "hash": "a1a4a3f6b245c0c1",
+    "hash": "75feef04db13a199",
     "updatedAt": "2026-11-13"
   },
   "jieqi-puzzle-search": {

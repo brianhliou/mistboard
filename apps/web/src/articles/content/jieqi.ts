@@ -9,9 +9,10 @@ export const jieqiArticle: Article = {
   kind: 'rules',
   playableOnMistboard: true,
   title: 'Jieqi Rules (Reveal Xiangqi)',
+  seoTitle: 'Jieqi Rules: How to Play Hidden-Piece Xiangqi',
   tagline: 'Xiangqi with every piece but the general face-down.',
   summary:
-    'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.',
+    'How to play jieqi (cờ úp in Vietnamese), Chinese chess with the pieces face-down: setup, first moves, reveals, captures and draws, with diagrams and a sample game.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-06-15',
@@ -27,7 +28,7 @@ export const jieqiArticle: Article = {
   intro: [
     {
       kind: 'paragraph',
-      text: 'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first.',
+      text: 'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first. [Jieqi on Mistboard](/blog/jieqi-platform) has a finished game with its review.',
     },
   ],
   sections: [
@@ -191,7 +192,7 @@ export const jieqiArticle: Article = {
         } as ArticleBlock,
         {
           kind: 'paragraph',
-          text: 'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.',
+          text: 'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it. [How strong players open](/blog/jieqi-openings) ranks five first moves.',
         },
       ],
     },
@@ -245,7 +246,7 @@ export const jieqiArticle: Article = {
     },
     playClosing({
       heading: 'Play on Mistboard',
-      lead: 'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a move-by-move review, and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.',
+      lead: 'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a [move-by-move review](/blog/jieqi-platform), and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.',
       playLabel: 'Play a bot',
       playHref: '/?play=computer&gameSpecId=jieqi',
       layout: 'single-row',
