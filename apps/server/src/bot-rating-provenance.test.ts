@@ -7,6 +7,7 @@ import {
   collectStaleBotRatings,
   findStaleBotRatings,
   loadBotRatingPins,
+  ratingFromOldSearch,
   readBotRatingStamp,
   stampBotRatingSourceRef,
 } from './bot-rating-provenance.js';
@@ -324,4 +325,48 @@ test('FFQ level 7 stamps its search, so a rating from the 50k-node search reads 
     findStaleBotRatings([{ ...row, engineId: l6, sourceRef: noPolicy }], current),
     [],
   );
+});
+
+test('Xiangqi level 2 stamps its search, so a rating from skill -5 reads stale (#1434)', () => {
+  const l2 = 'fairy-stockfish-xiangqi-level-2';
+  const l1 = 'fairy-stockfish-xiangqi-level-1';
+  const current = loadBotRatingPins([l2, l1]);
+  const policy = current.policies?.[l2];
+  assert.match(policy ?? '', /-skill--3-depth-5$/);
+  assert.deepEqual(current.policies, { [l2]: policy });
+  const sourceRef = stampBotRatingSourceRef('xiangqi-calibration', current);
+  const noPolicy = stampBotRatingSourceRef('xiangqi-calibration', {
+    ...current,
+    policies: undefined,
+  });
+  const oldSearch = stampBotRatingSourceRef('xiangqi-calibration', {
+    ...current,
+    policies: { [l2]: policy!.replace('skill--3', 'skill--5') },
+  });
+  const row = { ...snapshot, botId: 'fairy-stockfish-level-2', engineId: l2, sourceRef };
+  const l1Row = { ...row, botId: 'fairy-stockfish-level-1', engineId: l1 };
+  assert.deepEqual(findStaleBotRatings([row, l1Row], current), []);
+  assert.equal(readBotRatingStamp(noPolicy, l2), null);
+  assert.equal(findStaleBotRatings([{ ...row, sourceRef: noPolicy }], current).length, 1);
+  assert.equal(findStaleBotRatings([{ ...row, sourceRef: oldSearch }], current).length, 1);
+  assert.deepEqual(findStaleBotRatings([{ ...l1Row, sourceRef: noPolicy }], current), []);
+
+  // What the public pages leave out: only level 2's own xiangqi rating, and
+  // only while it comes from the old search.
+  assert.equal(ratingFromOldSearch(row), false);
+  for (const old of [noPolicy, oldSearch, 'eve-anchor-2026-09-02', null]) {
+    assert.equal(ratingFromOldSearch({ ...row, sourceRef: old }), true, String(old));
+    assert.equal(ratingFromOldSearch({ ...l1Row, sourceRef: old }), false, String(old));
+    assert.equal(
+      ratingFromOldSearch({ ...row, gameSpecId: 'duck-xiangqi', sourceRef: old }),
+      false,
+      String(old),
+    );
+  }
+  // A moved build recipe alone keeps the number up.
+  const movedRecipe = stampBotRatingSourceRef('xiangqi-calibration', {
+    ...current,
+    recipe: 'engines-000000000000',
+  });
+  assert.equal(ratingFromOldSearch({ ...row, sourceRef: movedRecipe }), false);
 });
