@@ -496,8 +496,25 @@ function mountArticleContent(modules: ArticleModules, page: HTMLElement): () => 
     ...modules.articles.mountPendingWidgets(el),
     ...modules.articles.mountArticleThumbnails(el),
   ]);
-  const stopEnhancements = modules.articles.mountArticleEnhancements(page);
+  let stopEnhancements = modules.articles.mountArticleEnhancements(page);
+  // A rules page's Recommended studies section (#1480) arrives after the page:
+  // once it is drawn, the table-of-contents tracking re-mounts to include its
+  // heading. The study cards load only on a page that has the slot.
+  let live = true;
+  let stopStudies = (): void => {};
+  if (page.querySelector('.article-rules-studies-slot')) {
+    void import('./rules-studies.js').then(({ mountRulesStudies }) => {
+      if (!live) return;
+      stopStudies = mountRulesStudies(page, () => {
+        if (!live) return;
+        stopEnhancements();
+        stopEnhancements = modules.articles.mountArticleEnhancements(page);
+      });
+    });
+  }
   return () => {
+    live = false;
+    stopStudies();
     stopEnhancements();
     for (const controller of controllers) controller.destroy();
   };

@@ -303,6 +303,23 @@ a.study-index__rail-tab.is-active:hover {
   min-width: 0;
 }
 
+/* The author's description in place of the chapter names (the rules pages'
+   Recommended studies cards, study-card.ts), under the same hairline and cut
+   at three lines. */
+.study-index__description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 0.7rem 0 0;
+  padding: 0.55rem 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--site-border-soft) 70%, transparent);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--site-text);
+  overflow-wrap: anywhere;
+}
+
 .study-index__chapter {
   position: relative;
   flex: 0 1 auto;

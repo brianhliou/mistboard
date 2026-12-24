@@ -5,7 +5,7 @@
 //
 //   POST   /api/studies                       create (auth) — study + first chapter
 //   GET    /api/studies/mine                  list the signed-in owner's studies
-//   GET    /api/studies/staff                 list staff-curated public studies
+//   GET    /api/studies/staff                 list staff-curated public studies (?variant=<game>)
 //   GET    /api/studies/classical             list the classical collections, in reading order
 //   GET    /api/studies/:id                   read (public/unlisted: anyone; private: owner)
 //   PATCH  /api/studies/:id                   update name/description/visibility (owner)
@@ -27,6 +27,7 @@ import {
   FLAG_GATED_STUDY_SPEC_IDS,
   initialStartFen,
   isAdminOnlyStudySpecId,
+  isGameSpecId,
   isStudyEligibleSpecId,
   parsePracticeGoal,
   startIsDealt,
@@ -453,11 +454,19 @@ export async function tryHandle(
   // ── Recommended (formerly Staff picks): curated public studies ──
   if (pathname === '/api/studies/staff') {
     if (!requireMethod(request, response, 'GET')) return true;
-    if (!requirePersistence(response)) return true;
     const params = new URL(request.url ?? '', 'http://localhost').searchParams;
+    // ?variant keeps the picks whose every chapter is that game (a rules page's
+    // section, #1480). Fail closed: an unknown id is refused, never mapped to
+    // another game or read as "no filter".
+    const variant = params.get('variant') ?? undefined;
+    if (variant !== undefined && !isGameSpecId(variant)) {
+      writeJson(response, 400, { error: 'invalid_variant' });
+      return true;
+    }
+    if (!requirePersistence(response)) return true;
     const access = await listAccessFor(request);
     const page = await pageOf(
-      (limit, q, offset) => persistence.listFeaturedStudies(limit, q, offset, access),
+      (limit, q, offset) => persistence.listFeaturedStudies(limit, q, offset, access, variant),
       params,
       30,
     );

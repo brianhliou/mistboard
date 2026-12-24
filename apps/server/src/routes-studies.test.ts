@@ -271,6 +271,45 @@ test('study decision reads omit disabled luck and preserve the stored row for re
   assert.deepEqual(await read(), enabled);
 });
 
+test('the Recommended list filters by game, and an unknown game is refused before any read', async (t) => {
+  init('postgres://mistboard@127.0.0.1:9/never');
+  t.after(close);
+  setAdminOnlyStudyGateForTests(async () => false);
+  t.after(() => setAdminOnlyStudyGateForTests(null));
+  const calls: { sql: string; values: unknown[] }[] = [];
+  t.mock.method(getPool(), 'query', async (sql: string, values: unknown[] = []) => {
+    calls.push({ sql, values });
+    return { rows: [] };
+  });
+  const get = async (url: string) => {
+    const response = captureResponse();
+    const path = url.split('?')[0]!;
+    await tryHandle({}, { method: 'GET', url, headers: {} } as IncomingMessage, response, path);
+    return response;
+  };
+
+  for (const bad of ['not-a-game', '', 'XIANGQI']) {
+    const refused = await get(`/api/studies/staff?variant=${encodeURIComponent(bad)}`);
+    assert.equal(refused.status, 400, `variant=${bad}`);
+    assert.deepEqual(JSON.parse(refused.body), { error: 'invalid_variant' });
+  }
+  assert.equal(calls.length, 0, 'an unknown game reads nothing');
+
+  const filtered = await get('/api/studies/staff?variant=banqi&limit=3');
+  assert.equal(filtered.status, 200);
+  const list = calls.find((call) => call.sql.includes('featured_at IS NOT NULL'));
+  assert.ok(list, 'the staff list query ran');
+  assert.ok(list.values.includes('banqi'), 'the game is a bound parameter');
+  assert.match(list.sql, /NOT EXISTS \(SELECT 1 FROM study_chapters vc/);
+
+  calls.length = 0;
+  const unfiltered = await get('/api/studies/staff');
+  assert.equal(unfiltered.status, 200);
+  const all = calls.find((call) => call.sql.includes('featured_at IS NOT NULL'));
+  assert.ok(all);
+  assert.doesNotMatch(all.sql, /study_chapters vc/, 'no filter without ?variant');
+});
+
 test('Recommended curation rejects a non-admin before reading persistence', async () => {
   const previousNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';

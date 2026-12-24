@@ -381,6 +381,43 @@ definePersistenceTests('studies', () => {
     );
   });
 
+  test('the Recommended list keeps only studies whose every chapter is the given game', async () => {
+    const owner = await makeUser('featured-variant');
+    const emptyRoot = { version: 1, root: { children: [] } };
+    const pick = async (name: string, variants: string[]) => {
+      const [first, ...rest] = variants;
+      const study = await createStudy({
+        ownerId: owner.id,
+        name,
+        description: '',
+        visibility: 'public',
+        chapter: { name: 'One', variant: first!, orientation: 'red', root: emptyRoot },
+      });
+      assert.ok(study);
+      for (const [index, variant] of rest.entries()) {
+        const added = await addChapter(study.id, owner.id, {
+          name: `More ${index}`,
+          variant,
+          orientation: 'red',
+          root: emptyRoot,
+        });
+        assert.ok(added.ok);
+      }
+      assert.ok((await setStudyFeatured(study.id, true)).ok);
+      return study.id;
+    };
+    const banqiOnly = await pick('Filter banqi pick', ['banqi', 'banqi']);
+    const xiangqiOnly = await pick('Filter xiangqi pick', ['xiangqi']);
+    const mixed = await pick('Filter mixed pick', ['banqi', 'xiangqi']);
+
+    const ids = async (variant?: string) =>
+      (await listFeaturedStudies(30, 'filter', 0, undefined, variant)).map((entry) => entry.id);
+    assert.deepEqual(await ids('banqi'), [banqiOnly]);
+    assert.deepEqual(await ids('xiangqi'), [xiangqiOnly]);
+    assert.deepEqual(await ids('jieqi'), []);
+    assert.deepEqual((await ids()).sort(), [banqiOnly, xiangqiOnly, mixed].sort());
+  });
+
   test('lists the classical collections as full public cards in reading order, paged', async () => {
     const mistboard = await createUser({
       id: 'user_study_classical_mistboard',

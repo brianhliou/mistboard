@@ -1131,6 +1131,30 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   font-weight: 600;
 }
 
+/* Recommended studies on a rules page (#1480, rules-studies.ts): each study
+   is its own framed card, two to a row on desktop and one on a phone (the
+   grid's 300px minimum). Separate cards, not /study's shared panel, so one
+   study or an odd last one sits at half width with no empty framed cell
+   beside it. */
+.article-rules-studies {
+  margin: 0 0 14px;
+}
+
+.article-rules-studies .study-index__grid {
+  margin: 0;
+  gap: 12px;
+}
+
+.article-rules-studies .study-index__grid .study-index__card {
+  border: 1px solid var(--site-border-soft);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+}
+
+.article-rules-studies .study-index__grid .study-index__card:hover {
+  background: var(--site-accent-soft);
+}
+
 .article-paragraph {
   margin: 0 0 14px;
   color: var(--site-heading);
