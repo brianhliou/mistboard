@@ -382,8 +382,12 @@ describe('Gomoku finished-game review', () => {
 
   it('shows signed-out viewers the shared sign-in link without requesting a sweep', async () => {
     const { root, fetchSpy } = await mount(fixture(), 200, false, undefined, { signedIn: false });
-    const request = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse')!;
-    expect(request.textContent).toBe('Sign in to request analysis');
+    const request = await vi.waitFor(() => {
+      const link = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse');
+      if (!link) throw new Error('no sign-in link yet');
+      return link;
+    });
+    expect(request.textContent).toBe('Sign in to see this for your game');
     expect(request.pathname).toBe('/account');
     expect(root.querySelector('.engine-panel')).not.toBeNull();
     expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);

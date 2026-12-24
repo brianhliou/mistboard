@@ -93,9 +93,11 @@ describe('Flip Jungle postgame page', () => {
     expect(current?.querySelector('.review-move-list__san')?.textContent).toBe('a1(r)');
     // Server-side computer analysis underboard is wired: a signed-out visitor sees the
     // sign-in CTA (the account-gated compute button) rather than nothing.
-    const analyseButton = root.querySelector<HTMLButtonElement>('.xiangqi-review__analyse');
-    expect(analyseButton).not.toBeNull();
-    expect(analyseButton?.textContent).toContain('Sign in to request analysis');
+    await vi.waitFor(() =>
+      expect(root.querySelector('.xiangqi-review__analyse')?.textContent).toContain(
+        'Sign in to see this for your game',
+      ),
+    );
     // #1363: the server copies this game's dealt start into a new study.
     const menu = [...root.querySelectorAll('.move-nav-menu__item')].map((item) =>
       item.textContent?.trim(),

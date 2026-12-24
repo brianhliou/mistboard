@@ -564,8 +564,13 @@ describe('Chinese checkers finished-game page', () => {
 
   it('offers a request on a miss', async () => {
     const { root } = await mount(fixture());
-    expect(root.querySelector('.xiangqi-review__analyse')).not.toBeNull();
-    expect(root.querySelector('.advantage-chart__line')).toBeNull();
+    await vi.waitFor(() => expect(root.querySelector('.xiangqi-review__analyse')).not.toBeNull());
+    // The only curve is the signed-out example's, never one of this game.
+    expect(
+      [...root.querySelectorAll('.advantage-chart__line')].filter(
+        (line) => !line.closest('.review-example-analysis'),
+      ),
+    ).toEqual([]);
   });
 
   // A finished game becomes a study chapter (#1232): the review menu's "Add to
