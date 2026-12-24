@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadArticleI18n } from './article-i18n-runtime.js';
 import { buildArticlePage } from './articles.js';
 import { mountRulesStudies, RULES_STUDIES_HEADING_ID, rulesStudiesUrl } from './rules-studies.js';
-import type { StudySummary } from './study-card.js';
+import { type StudySummary, studyCard } from './study-card.js';
 
 // A rules page lists up to three Recommended studies of its own game, between
 // its last content section and Common questions (#1480). With none, the page
@@ -60,10 +60,11 @@ describe('Recommended studies on a rules page', () => {
   it('draws the cards, heading and contents entry when the game has studies', async () => {
     const page = buildArticlePage('banqi');
     document.body.append(page);
-    const fetchImpl = respond([
+    const studies = [
       study('s-new', 'Banqi openings', 'How to open a banqi game.'),
       study('s-old', 'Banqi endings', ''),
-    ]);
+    ];
+    const fetchImpl = respond(studies);
     const onRendered = vi.fn();
     mountRulesStudies(page, onRendered, fetchImpl as unknown as typeof fetch);
     await settle();
@@ -85,12 +86,12 @@ describe('Recommended studies on a rules page', () => {
     expect(cards.map((c) => c.getAttribute('href'))).toEqual(['/study/s-new', '/study/s-old']);
     expect(cards[0]!.textContent).toContain('Banqi openings');
     expect(cards[0]!.textContent).toContain('An Author');
-    expect(cards[0]!.querySelector('.study-index__description')?.textContent).toBe(
-      'How to open a banqi game.',
-    );
-    // No description: the card falls back to its chapter names.
-    expect(cards[1]!.querySelector('.study-index__description')).toBeNull();
-    expect(cards[1]!.textContent).toContain('Opening');
+    // The card is /study's own: chapter names under the title, no description.
+    for (const [i, summary] of studies.entries()) {
+      expect(cards[i]!.parentElement!.outerHTML).toBe(studyCard(summary).outerHTML);
+      expect(cards[i]!.querySelector('.study-index__chapters')?.textContent).toContain('Opening');
+    }
+    expect(cards[0]!.textContent).not.toContain('How to open a banqi game.');
 
     const toc = tocTexts(page);
     expect(toc[toc.indexOf('Recommended studies') + 1]).toBe('Common questions');

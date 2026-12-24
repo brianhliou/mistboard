@@ -9,7 +9,7 @@ import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, localizedHref } from './i18n/locale.js';
 import type { PlayerTitle } from './player-titles.js';
 import { decorateNameEl, nameDecorationTarget } from './profile-link.js';
-import { localizedStudyDescription, localizedStudyName } from './study-i18n.js';
+import { localizedStudyName } from './study-i18n.js';
 import { buildStudyThumbnail, type StudyPreviewBoard } from './study-thumbnails.js';
 
 export type StudyVisibility = 'private' | 'unlisted' | 'public';
@@ -73,35 +73,17 @@ const VISIBILITY_KEYS: Record<StudyVisibility, I18nKey> = {
   public: 'study.visibilityPublic',
 };
 
-export type StudyCardOptions = {
-  /** Under the head, the author's description of the study (in the reader's
-   *  language, through the study's own i18n) instead of its chapter names. A
-   *  study with no description falls back to the chapter names. The rules
-   *  pages' Recommended studies section (#1480) shows this; /study does not. */
-  body?: 'chapters' | 'description';
-};
-
-/** One study card, as on /study: a list item holding a link to the study. */
-export function studyCard(study: StudySummary, options: StudyCardOptions = {}): HTMLElement {
+/** One study card, the same on /study and on a rules page: a list item holding
+ *  a link to the study. */
+export function studyCard(study: StudySummary): HTMLElement {
   const item = document.createElement('li');
   const link = document.createElement('a');
   link.className = 'study-index__card';
   link.href = localizedHref(`/study/${study.id}`);
 
-  const description =
-    options.body === 'description'
-      ? localizedStudyDescription(study.description ?? '', study.i18n).trim()
-      : '';
-  link.append(cardHead(study), description ? descriptionBody(description) : chapterPreview(study));
+  link.append(cardHead(study), chapterPreview(study));
   item.append(link);
   return item;
-}
-
-function descriptionBody(text: string): HTMLElement {
-  const body = document.createElement('p');
-  body.className = 'study-index__description';
-  body.textContent = text;
-  return body;
 }
 
 function cardHead(study: StudySummary): HTMLElement {
@@ -120,8 +102,6 @@ function cardHead(study: StudySummary): HTMLElement {
   const name = document.createElement('span');
   name.className = 'study-index__name';
   name.textContent = localizedStudyName(study.name, study.i18n);
-  // The title is clamped to two lines; the full name stays a hover away.
-  name.title = name.textContent;
 
   const meta = document.createElement('span');
   meta.className = 'study-index__meta';

@@ -50,8 +50,8 @@ const baseAnnouncements: Announcement[] = [
   {
     date: '2026-12-24',
     kind: 'update',
-    headline: 'Why @rebirthfox333 opens banqi on b2 or g3 and not in the centre.',
-    body: 'A high-ranking piece turned up in the centre can be hit by a cannon from three squares. On b2 or g3 it is two. His study explains a whole game against Misty Level 8 this way, move by move. He wrote it in Chinese, and the site shows an English translation.',
+    headline: '@rebirthfox333 explains a whole banqi game against Misty Level 8.',
+    body: 'The study goes move by move, and the idea running through it is control of the centre. It was written in Chinese, and the site shows an English translation.',
     href: '/study/S9ttVSXo',
     cta: 'Open the study',
   },
