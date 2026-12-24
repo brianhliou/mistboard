@@ -1593,6 +1593,12 @@ const STUDY_LOCALE_BY_SLUG = {
   'zh-hant': 'zh-Hant',
 } as const;
 
+/** One study render per turn of the event loop (#1470). Requests whose database
+ *  reads land together used to render back to back in one turn, and live games
+ *  waited for all of them; now moves and clocks run between two renders. */
+const studyRenderTurns = serialQueue();
+const nextLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 export async function serveStudyPage(params: {
   studyId: string;
   /** Present on a chapter permalink (/study/:id/:chapterId). An unknown id falls
@@ -1621,6 +1627,7 @@ export async function serveStudyPage(params: {
   // An admin-only variant's study (#628) gets the bare shell: its meta and
   // card would publish it to crawlers, which are never admins.
   if (study && study.visibility === 'public' && !studyHiddenFromCrawlers(study)) {
+    await studyRenderTurns(nextLoopTurn);
     const chapter = params.chapterId
       ? study.chapters.find((c) => c.id === params.chapterId)
       : undefined;

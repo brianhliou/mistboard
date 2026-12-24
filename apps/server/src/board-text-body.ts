@@ -22,7 +22,16 @@ export type BoardTextParams = {
 };
 
 type Line = { labels: string[]; fen: string | null };
+
+/** One replayed position: its state, the label of the move into it, and the
+ *  positions already replayed from it, keyed by move token. */
+type ReplayedPosition = { state: unknown; label: string; next: Map<string, ReplayedPosition> };
+type ReplayedMoves = Map<string, ReplayedPosition>;
+
+/** Plays `tokens` from `initial`, taking every position already in `replayed`
+ *  from there. States are immutable, so lines may share them. */
 function replay<S, M>(
+  replayed: ReplayedMoves,
   initial: S,
   tokens: readonly string[],
   parse: (token: string) => M | null,
@@ -31,14 +40,21 @@ function replay<S, M>(
   label: (state: S, move: M, after: S) => string,
 ): Line {
   let state = initial;
+  let known = replayed;
   const labels: string[] = [];
   for (const token of tokens) {
-    const move = parse(token);
-    if (!move) break;
-    const after = apply(state, move);
-    if (after === state) break;
-    labels.push(label(state, move, after));
-    state = after;
+    let position = known.get(token);
+    if (!position) {
+      const move = parse(token);
+      if (!move) break;
+      const after = apply(state, move);
+      if (after === state) break;
+      position = { state: after, label: label(state, move, after), next: new Map() };
+      known.set(token, position);
+    }
+    labels.push(position.label);
+    state = position.state as S;
+    known = position.next;
   }
   return { labels, fen: encode(state) };
 }
@@ -54,8 +70,24 @@ function start<S>(
   return parsed.state;
 }
 
-/** Never serialize a supplied FEN verbatim: dealt FENs contain hidden identities. */
 export function boardTextLine(params: BoardTextParams): Line {
+  return lineAfter(params, new Map());
+}
+
+/** A formatter for many lines of one game tree (a mainline and its variations).
+ *  A line continues from the longest start it shares with an earlier one, so a
+ *  tree costs one replayed ply per move, not one whole game per variation
+ *  (#1470: a variation 50 moves in replayed those 50 moves again). The positions
+ *  live as long as the returned function; hold it for one render only. */
+export function boardTextLines(
+  params: Omit<BoardTextParams, 'moves'>,
+): (moves: readonly string[]) => Line {
+  const replayed: ReplayedMoves = new Map();
+  return (moves) => lineAfter({ ...params, moves }, replayed);
+}
+
+/** Never serialize a supplied FEN verbatim: dealt FENs contain hidden identities. */
+function lineAfter(params: BoardTextParams, replayed: ReplayedMoves): Line {
   const { variant, moves, fen, locale } = params;
   const style: game.XiangqiNotationStyle =
     locale === 'en'
@@ -68,6 +100,7 @@ export function boardTextLine(params: BoardTextParams): Line {
     switch (variant) {
       case 'xiangqi':
         return replay(
+          replayed,
           start(fen, game.parseStandardXiangqiFen, () => game.createInitialXiangqiState('crawler')),
           moves,
           game.fsfUciToXiangqiSquares,
@@ -78,6 +111,7 @@ export function boardTextLine(params: BoardTextParams): Line {
       case 'dark-xiangqi':
         if (!params.publicStudy) return { labels: [], fen: null };
         return replay(
+          replayed,
           start(
             fen,
             (f) => game.parseStandardXiangqiFen(f, 'crawler', { allowExposedGeneral: true }),
@@ -92,6 +126,7 @@ export function boardTextLine(params: BoardTextParams): Line {
       case 'dark-chess':
         if (!params.publicStudy) return { labels: [], fen: null };
         return replay(
+          replayed,
           start(fen, game.parseDarkChessFen, () =>
             game.darkChessVariant.createInitialState('crawler'),
           ),
@@ -103,6 +138,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'jungle':
         return replay(
+          replayed,
           start(fen, game.parseJungleFen, () => game.createInitialJungleState('crawler')),
           moves,
           (t) => pair(t, game.ALL_JUNGLE_SQUARES),
@@ -113,6 +149,7 @@ export function boardTextLine(params: BoardTextParams): Line {
       case 'jieqi': {
         if (!fen || fen.trim().split(/\s+/).length !== 6) return { labels: [], fen: null };
         return replay(
+          replayed,
           start(fen, game.parseJieqiFen, () => {
             throw new Error('Missing deal');
           }),
@@ -126,6 +163,7 @@ export function boardTextLine(params: BoardTextParams): Line {
       case 'banqi':
         if (!fen || fen.trim().split(/\s+/).length !== 6) return { labels: [], fen: null };
         return replay(
+          replayed,
           start(fen, game.parseBanqiFen, () => {
             throw new Error('Missing deal');
           }),
@@ -138,6 +176,7 @@ export function boardTextLine(params: BoardTextParams): Line {
       case 'jungle-flip':
         if (!fen || fen.trim().split(/\s+/).length !== 6) return { labels: [], fen: null };
         return replay(
+          replayed,
           start(fen, game.parseJungleFlipFen, () => {
             throw new Error('Missing deal');
           }),
@@ -150,6 +189,7 @@ export function boardTextLine(params: BoardTextParams): Line {
       case 'three-kingdoms-banqi':
         if (!fen || fen.trim().split(/\s+/).length !== 6) return { labels: [], fen: null };
         return replay(
+          replayed,
           start(fen, game.parseThreeKingdomsBanqiFen, () => {
             throw new Error('Missing deal');
           }),
@@ -161,6 +201,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'fortress-xiangqi':
         return replay(
+          replayed,
           start(fen, game.parseFortressXiangqiFen, () =>
             game.createInitialFortressXiangqiState('crawler'),
           ),
@@ -175,6 +216,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'crazyhouse-xiangqi':
         return replay(
+          replayed,
           start(fen, game.parseCrazyhouseXiangqiFen, () =>
             game.createInitialCrazyhouseXiangqiState('crawler'),
           ),
@@ -189,6 +231,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'duck-xiangqi':
         return replay(
+          replayed,
           start(fen, game.parseDuckXiangqiFen, () => game.createInitialDuckXiangqiState('crawler')),
           moves,
           duckTurn,
@@ -198,6 +241,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'atomic-xiangqi':
         return replay(
+          replayed,
           (fen
             ? game.atomicXiangqiStateFromFen(fen, 'crawler')
             : game.createInitialAtomicXiangqiState('crawler')) ??
@@ -212,6 +256,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'chess':
         return replay(
+          replayed,
           start(fen, game.parseStandardChessFen, () =>
             game.standardChessVariant.createInitialState('crawler'),
           ),
@@ -223,6 +268,7 @@ export function boardTextLine(params: BoardTextParams): Line {
         );
       case 'gomoku':
         return replay(
+          replayed,
           start(fen, game.parseGomokuFen, () => game.createGomokuRoomState('crawler')),
           moves,
           game.parseGomokuMove,

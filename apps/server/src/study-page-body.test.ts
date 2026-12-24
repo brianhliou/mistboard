@@ -389,6 +389,33 @@ test('the opened chapter prints each variation after the move it replaces', () =
   );
 });
 
+// #1470: a variation replayed the game from move one, so twenty variations late
+// in a game cost twenty games and one study page held the event loop.
+test('an opened chapter replays each move of its tree once', (t) => {
+  const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
+  const plies = 40;
+  let node: Record<string, unknown> | null = null;
+  for (let i = plies; i >= 1; i -= 1) {
+    const next: Record<string, unknown>[] = node ? [node] : [];
+    // From ply 21 on, every White move has a two-move alternative.
+    if (i >= 20 && i < plies && i % 2 === 0) {
+      next.push({ uci: 'a2a3', children: [{ uci: 'a7a6', children: [] }] });
+    }
+    node = { uci: shuffle[(i - 1) % 4], children: next };
+  }
+  const variations = 10;
+  const applied = t.mock.method(game.standardChessVariant, 'applyMove');
+  const html = renderStudyBody({
+    study: study({
+      chapters: [chapter({ variant: 'chess', root: { version: 1, root: { children: [node] } } })],
+    }),
+    locale: 'en',
+    localePath: '',
+  });
+  assert.equal(html.match(/<p>a3 a6<\/p>/g)?.length, variations);
+  assert.equal(applied.mock.callCount(), plies + variations * 2);
+});
+
 test('a huge opened chapter is bounded', () => {
   const big = 'y'.repeat(2_000);
   const cycle = ['h3e3', 'h10g8', 'e3h3', 'g8h10'];

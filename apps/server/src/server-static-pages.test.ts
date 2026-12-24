@@ -3266,6 +3266,104 @@ function studyFixture() {
   } as unknown as StudyWithChapters;
 }
 
+// #1470: fifteen study requests whose reads landed together rendered in one loop
+// turn and held live games for over a second.
+test('study renders that become ready together each take their own loop turn', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+
+  let turn = 0;
+  let counting = true;
+  const tick = () => {
+    turn += 1;
+    if (counting) setImmediate(tick);
+  };
+  setImmediate(tick);
+
+  // Every read resolves at once, after all the requests are waiting on it.
+  let release = () => {};
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const total = 6;
+  let waiting = 0;
+  const renderTurns: Set<number>[] = [];
+  const getStudy = async () => {
+    const turns = new Set<number>();
+    renderTurns.push(turns);
+    waiting += 1;
+    if (waiting === total) release();
+    await ready;
+    const study = studyFixture();
+    const { chapters } = study;
+    // The body reads the chapters while it renders; the gate before it does too.
+    Object.defineProperty(study, 'chapters', {
+      get: () => {
+        turns.add(turn);
+        return chapters;
+      },
+    });
+    return study;
+  };
+  const slugs = ['en', 'zh-hans', 'zh-hant'] as const;
+  const responses = Array.from({ length: total }, () => captureResponse());
+  await Promise.all(
+    responses.map((response, i) =>
+      serveStudyPage({
+        studyId: 'S1',
+        localeSlug: slugs[i % 3],
+        response,
+        staticDir,
+        publicHost: 'https://mistboard.com',
+        getStudy,
+      }),
+    ),
+  );
+  counting = false;
+
+  const rendered = renderTurns.map((turns) => Math.max(...turns));
+  assert.equal(new Set(rendered).size, total, `renders ran in turns ${rendered.join(', ')}`);
+  for (const response of responses) assert.match(response.body, /Compositions/);
+});
+
+test('a study page follows an edit and a visibility change on the next request', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  // Same id and same updatedAt throughout: several chapter writers never move
+  // the study's own timestamp, so it cannot be what tells a page it is stale.
+  let current: StudyWithChapters | null = studyFixture();
+  const get = async () => {
+    const response = captureResponse();
+    await serveStudyPage({
+      studyId: 'S1',
+      response,
+      staticDir,
+      publicHost: 'https://mistboard.com',
+      getStudy: async () => current,
+    });
+    return response.body;
+  };
+  assert.match(await get(), /Classical compositions\./);
+
+  current = { ...studyFixture(), description: 'Rewritten blurb.' };
+  const edited = await get();
+  assert.match(edited, /Rewritten blurb\./);
+  assert.doesNotMatch(edited, /Classical compositions\./);
+
+  current = { ...studyFixture(), visibility: 'private' };
+  const closed = await get();
+  assert.match(closed, /noindex/);
+  assert.doesNotMatch(closed, /Compositions|compositions/);
+
+  current = { ...studyFixture(), visibility: 'unlisted' };
+  const unlisted = await get();
+  assert.match(unlisted, /noindex/);
+  assert.match(unlisted, /<div id="app"><\/div>/, 'an unlisted study serves no body');
+
+  current = null;
+  assert.doesNotMatch(await get(), /Compositions|compositions/);
+});
+
 test('a chapter page canonicalises to its study root in the same locale, and is not noindexed', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
