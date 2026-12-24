@@ -544,9 +544,12 @@ a.puzzle-streak-chip:focus-visible {
   color: #e5222c;
 }
 
+/* Dark text on the pale tint: the accent fill's white text is for a revealed
+   move, which keeps that fill. */
 .puzzle-move-list
-  .puzzle-move-cell--right.puzzle-move-cell--active:not(.puzzle-move-cell--revealed) {
+.puzzle-move-cell--right.puzzle-move-cell--active:not(.puzzle-move-cell--revealed) {
   background: color-mix(in srgb, #00ad40 22%, transparent);
+  color: var(--site-text);
 }
 
 .puzzle-move-variation {
