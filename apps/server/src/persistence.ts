@@ -730,6 +730,7 @@ export {
   listXiangqiBroadcastSyncLogs,
   listXiangqiBroadcastTourSourcesOn,
   listXiangqiBroadcastTours,
+  listXiangqiBroadcastTourVersions,
   nextUnanalysedXiangqiBroadcastBoard,
   queryCompletedXiangqiBroadcastBoards,
   recordXiangqiBroadcastSyncLog,

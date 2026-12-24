@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { broadcastRecordsCredit, xiangqiBroadcastRoundStart } from '@mistboard/game';
 import { clientIpForRateLimit, createAuthRateLimiter } from '../auth-rate-limit.js';
 import { observeBackgroundJob } from '../obs.js';
@@ -83,7 +84,10 @@ export type XiangqiBroadcastApiPersistence = {
   listXiangqiBroadcastSyncLogs(
     input: Parameters<typeof persistence.listXiangqiBroadcastSyncLogs>[0],
   ): ReturnType<typeof persistence.listXiangqiBroadcastSyncLogs>;
-  // The public index's batch reads (#1477): each covers every listed tour.
+  // The public index's batch reads (#1477): each covers every tour given.
+  listXiangqiBroadcastTourVersions(
+    tourSlugs: readonly string[],
+  ): ReturnType<typeof persistence.listXiangqiBroadcastTourVersions>;
   listXiangqiBroadcastRoundsForTours(
     tourSlugs: readonly string[],
   ): ReturnType<typeof persistence.listXiangqiBroadcastRoundsForTours>;
@@ -112,6 +116,8 @@ const livePersistence: XiangqiBroadcastApiPersistence = {
   listXiangqiBroadcastBoards: (roundId) => persistence.listXiangqiBroadcastBoards(roundId),
   getXiangqiBroadcastBoard: (boardId) => persistence.getXiangqiBroadcastBoard(boardId),
   listXiangqiBroadcastSyncLogs: (input) => persistence.listXiangqiBroadcastSyncLogs(input),
+  listXiangqiBroadcastTourVersions: (tourSlugs) =>
+    persistence.listXiangqiBroadcastTourVersions(tourSlugs),
   listXiangqiBroadcastRoundsForTours: (tourSlugs) =>
     persistence.listXiangqiBroadcastRoundsForTours(tourSlugs),
   listXiangqiBroadcastIndexBoards: (tourSlugs) =>
@@ -169,66 +175,143 @@ type SourceHealth = {
   };
 };
 
-// One rebuild is five queries whatever the number of tours, rounds or boards
-// (#1477): it used to read each round's boards whole and each tour's whole sync
-// log, ~1,000 queries and ~100 MB a rebuild, holding the pool while it ran.
-// Boards come without their move lists; only each tour's featured board, whose
-// final position the thumbnail shows, has its moves read.
+/** What the index says about one tour that only its rounds and boards decide. */
+type XiangqiBroadcastTourSummary = Omit<ReturnType<typeof countIndexBoards>, 'updatedAt'> & {
+  roundCount: number;
+  /** Newest write to a round or board; the tour row's own is read each time. */
+  updatedAt: Date | null;
+  featuredBoard: ReturnType<typeof featuredXiangqiBroadcastBoard> | null;
+  latestRound: IndexRound | null;
+  /** Seeded rounds with no games, in round order; the clock picks the next one. */
+  upcomingRounds: { startsAtMs: number; round: IndexRound }[];
+  players: ReturnType<typeof indexPlayers>;
+};
+
+/**
+ * Reads the public index, keeping the summary of each tour between reads
+ * (#1477). Summarising a tour replays its featured game to the final position,
+ * about 3.5 ms each: doing every tour on every read held the event loop for
+ * half a second, over tours that had not changed in months. A read now asks
+ * the database for each tour's version and reads the rounds and boards of only
+ * the tours whose version moved; with none, it is three small queries. The
+ * tour row, its newest sync log and the next round are read or picked fresh.
+ *
+ * Reads must not overlap: the cache behind the route runs one at a time.
+ */
+export function createXiangqiBroadcastIndexReader(
+  deps: XiangqiBroadcastApiPersistence = livePersistence,
+) {
+  let kept = new Map<string, { version: string; summary: XiangqiBroadcastTourSummary }>();
+  return async () => {
+    const tours = (await deps.listXiangqiBroadcastTours()).filter((tour) => tour.listed);
+    const slugs = tours.map((tour) => tour.slug);
+    // Versions come before the rows they stand for: a write in between leaves
+    // an old version on newer rows, and the next read summarises them again.
+    const [versions, latestLogs] = await Promise.all([
+      deps.listXiangqiBroadcastTourVersions(slugs),
+      deps.listLatestXiangqiBroadcastSyncLogs(slugs),
+    ]);
+    const next: typeof kept = new Map();
+    const changed: string[] = [];
+    for (const slug of slugs) {
+      const known = kept.get(slug);
+      if (known && known.version === (versions.get(slug) ?? '')) next.set(slug, known);
+      else changed.push(slug);
+    }
+    for await (const [slug, summary] of summarizeXiangqiBroadcastTours(changed, deps)) {
+      next.set(slug, { version: versions.get(slug) ?? '', summary });
+    }
+    kept = next;
+
+    const now = Date.now();
+    const entries = tours.map((tour) => {
+      const { updatedAt, featuredBoard, latestRound, upcomingRounds, players, ...counts } =
+        next.get(tour.slug)!.summary;
+      const lastSyncLog = latestLogs.get(tour.slug);
+      return {
+        tour,
+        ...counts,
+        updatedAt: latestDate(updatedAt ? [tour.updatedAt, updatedAt] : [tour.updatedAt]),
+        featuredBoard,
+        latestRound,
+        nextRound: upcomingRounds.find((entry) => entry.startsAtMs > now)?.round ?? null,
+        players,
+        lastSyncLog: lastSyncLog
+          ? {
+              severity: lastSyncLog.severity,
+              kind: lastSyncLog.kind,
+              createdAt: lastSyncLog.createdAt,
+            }
+          : null,
+      };
+    });
+    return { tours: entries };
+  };
+}
+
+/** The index with nothing kept from an earlier read. */
 export async function xiangqiBroadcastIndexForApi(
   deps: XiangqiBroadcastApiPersistence = livePersistence,
 ) {
-  const tours = (await deps.listXiangqiBroadcastTours()).filter((tour) => tour.listed);
-  const slugs = tours.map((tour) => tour.slug);
-  const [roundsByTour, boardsByRoundId, latestLogs] = await Promise.all([
+  return await createXiangqiBroadcastIndexReader(deps)();
+}
+
+// Three queries whatever the number of tours. The first read of a process
+// summarises every tour, so the loop is given back after each one.
+async function* summarizeXiangqiBroadcastTours(
+  slugs: readonly string[],
+  deps: XiangqiBroadcastApiPersistence,
+): AsyncGenerator<[slug: string, summary: XiangqiBroadcastTourSummary]> {
+  if (slugs.length === 0) return;
+  const [roundsByTour, boardsByRoundId] = await Promise.all([
     deps.listXiangqiBroadcastRoundsForTours(slugs),
     deps.listXiangqiBroadcastIndexBoards(slugs),
-    deps.listLatestXiangqiBroadcastSyncLogs(slugs),
   ]);
-  const summaries = tours.map((tour) => {
-    const rounds = roundsByTour.get(tour.slug) ?? [];
+  const picks = slugs.map((slug) => {
+    const rounds = roundsByTour.get(slug) ?? [];
     const boardsByRound = rounds.map((round) => boardsByRoundId.get(round.id) ?? []);
     const boards = boardsByRound.flat();
-    return { tour, rounds, boardsByRound, boards, featured: featuredXiangqiBroadcastPick(boards) };
+    return { slug, rounds, boardsByRound, boards, featured: featuredXiangqiBroadcastPick(boards) };
   });
   const featuredMoves = await deps.listXiangqiBroadcastBoardMoves(
-    summaries.flatMap(({ featured }) => (featured ? [featured.id] : [])),
+    picks.flatMap(({ featured }) => (featured ? [featured.id] : [])),
   );
-  const entries = summaries.map(({ tour, rounds, boardsByRound, boards, featured }) => {
-    const lastSyncLog = latestLogs.get(tour.slug);
-    return {
-      tour,
-      roundCount: rounds.length,
-      boardCount: boards.length,
-      liveBoardCount: boards.filter((board) => board.status === 'live').length,
-      completeBoardCount: boards.filter((board) => board.status === 'complete').length,
-      // Finished games someone can replay. A source can publish results and
-      // never the moves (dpxq's 2026 women's league: six results, zero
-      // plies), and the homepage must not count those as games to watch.
-      recordedBoardCount: boards.filter(
-        (board) => board.status === 'complete' && board.plyCount > 0,
-      ).length,
-      scheduledBoardCount: boards.filter((board) => board.status === 'scheduled').length,
-      totalPlies: boards.reduce((sum, board) => sum + board.plyCount, 0),
-      updatedAt: latestDate([
-        tour.updatedAt,
-        ...rounds.map((round) => round.updatedAt),
-        ...boards.map((board) => board.updatedAt),
-      ]),
-      featuredBoard: featured
-        ? featuredXiangqiBroadcastBoard(featured, featuredMoves.get(featured.id) ?? [])
-        : null,
-      ...indexRoundStatus(rounds, boardsByRound),
-      players: indexPlayers(boards),
-      lastSyncLog: lastSyncLog
-        ? {
-            severity: lastSyncLog.severity,
-            kind: lastSyncLog.kind,
-            createdAt: lastSyncLog.createdAt,
-          }
-        : null,
-    };
-  });
-  return { tours: entries };
+  for (const { slug, rounds, boardsByRound, boards, featured } of picks) {
+    const counts = countIndexBoards(boards);
+    yield [
+      slug,
+      {
+        roundCount: rounds.length,
+        ...counts,
+        updatedAt: latestDate([
+          ...rounds.map((round) => round.updatedAt),
+          ...(counts.updatedAt ? [counts.updatedAt] : []),
+        ]),
+        featuredBoard: featured
+          ? featuredXiangqiBroadcastBoard(featured, featuredMoves.get(featured.id) ?? [])
+          : null,
+        ...indexRoundStatus(rounds, boardsByRound),
+        players: indexPlayers(boards),
+      },
+    ];
+    await yieldToEventLoop();
+  }
+}
+
+function countIndexBoards(boards: readonly persistence.XiangqiBroadcastIndexBoard[]) {
+  return {
+    boardCount: boards.length,
+    liveBoardCount: boards.filter((board) => board.status === 'live').length,
+    completeBoardCount: boards.filter((board) => board.status === 'complete').length,
+    // Finished games someone can replay. A source can publish results and
+    // never the moves (dpxq's 2026 women's league: six results, zero
+    // plies), and the homepage must not count those as games to watch.
+    recordedBoardCount: boards.filter((board) => board.status === 'complete' && board.plyCount > 0)
+      .length,
+    scheduledBoardCount: boards.filter((board) => board.status === 'scheduled').length,
+    totalPlies: boards.reduce((sum, board) => sum + board.plyCount, 0),
+    updatedAt: latestDate(boards.map((board) => board.updatedAt)),
+  };
 }
 
 type IndexRound = {
@@ -242,15 +325,15 @@ type IndexRound = {
 
 /**
  * The index card's status line, lichess's "Round 8 · in 11 hours": the latest
- * round that has games, and the next round seeded with a start in the future
- * and no games yet. Rounds are ordered by their number (`<slug>-rNN`), since a
- * round the source named but nobody scheduled has no start to sort by.
+ * round that has games, and the rounds seeded with a start and no games yet, of
+ * which the first still in the future is the next one. Rounds are ordered by
+ * their number (`<slug>-rNN`), since a round the source named but nobody
+ * scheduled has no start to sort by.
  */
 function indexRoundStatus(
   rounds: readonly persistence.StoredXiangqiBroadcastRound[],
   boardsByRound: readonly (readonly persistence.XiangqiBroadcastIndexBoard[])[],
-): { latestRound: IndexRound | null; nextRound: IndexRound | null } {
-  const now = Date.now();
+): Pick<XiangqiBroadcastTourSummary, 'latestRound' | 'upcomingRounds'> {
   const ordered = rounds
     .map((round, index) => ({ round, boards: boardsByRound[index] ?? [], index }))
     .sort(
@@ -265,7 +348,7 @@ function indexRoundStatus(
       ...(entry.round.nameEn ? { nameEn: entry.round.nameEn } : {}),
       startsAt:
         xiangqiBroadcastRoundStart(
-          entry.boards.map((board) => board.details?.playedAt),
+          entry.boards.map((board) => board.playedAt),
           entry.round.startsAt,
         ) ?? null,
       live: entry.boards.some((board) => board.status === 'live'),
@@ -273,16 +356,12 @@ function indexRoundStatus(
   };
   const withGames = ordered.filter((entry) => entry.boards.length > 0);
   const latest = withGames[withGames.length - 1];
-  const next = ordered.find(
-    (entry) =>
-      entry.boards.length === 0 &&
-      entry.round.startsAt !== undefined &&
-      Date.parse(entry.round.startsAt) > now,
-  );
-  return {
-    latestRound: latest ? summary(latest) : null,
-    nextRound: next ? summary(next) : null,
-  };
+  const upcomingRounds = ordered.flatMap((entry) => {
+    if (entry.boards.length > 0 || entry.round.startsAt === undefined) return [];
+    const startsAtMs = Date.parse(entry.round.startsAt);
+    return Number.isNaN(startsAtMs) ? [] : [{ startsAtMs, round: summary(entry) }];
+  });
+  return { latestRound: latest ? summary(latest) : null, upcomingRounds };
 }
 
 // Who played, for the card's "top players" line; the page ranks them by its
@@ -706,9 +785,9 @@ function boardEvaluation(
 
 // Live counts on a card may trail by up to 15s; a board page and its stream
 // read the boards directly, so nothing a viewer watches is stale.
+const readXiangqiBroadcastIndex = createXiangqiBroadcastIndexReader();
 const cachedXiangqiBroadcastIndex = staleWhileRevalidate(
-  () =>
-    observeBackgroundJob('xiangqi_broadcast_index_refresh', () => xiangqiBroadcastIndexForApi()),
+  () => observeBackgroundJob('xiangqi_broadcast_index_refresh', readXiangqiBroadcastIndex),
   {
     freshMs: 15_000,
     staleMs: 10 * 60_000,

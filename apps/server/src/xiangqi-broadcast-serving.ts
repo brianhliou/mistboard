@@ -49,7 +49,7 @@ function withBroadcastResult(
 // of a 500. Legal moves are dead weight on a non-interactive thumbnail, so they
 // are stripped from the shipped view.
 export function finalXiangqiBoardView(
-  board: StoredXiangqiBroadcastBoard,
+  board: Pick<StoredXiangqiBroadcastBoard, 'id' | 'moves' | 'result'>,
 ): StandardXiangqiPlayerView {
   let state = createInitialXiangqiState(board.id);
   for (const move of board.moves) {
