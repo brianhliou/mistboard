@@ -11,7 +11,11 @@ import { getPool } from '../persistence-db.js';
 import { assert, definePersistenceTests, test } from '../persistence-test-support.js';
 import { roundNumberFromRoundId } from '../xiangqi-broadcast-discovery.js';
 import { finalXiangqiBoardView } from '../xiangqi-broadcast-serving.js';
-import { xiangqiBroadcastHomeIndex, xiangqiBroadcastIndexForApi } from './xiangqi-broadcasts.js';
+import {
+  createXiangqiBroadcastIndexReader,
+  xiangqiBroadcastHomeIndex,
+  xiangqiBroadcastIndexForApi,
+} from './xiangqi-broadcasts.js';
 
 // #1477: the public index used to read every round's boards whole and every
 // tour's whole sync log, one query per round and per tour. The batch reads
@@ -371,16 +375,23 @@ async function seedIndexFixture() {
   // idx-empty has no logs.
 }
 
-async function countPoolQueries<T>(run: () => Promise<T>): Promise<{ value: T; queries: number }> {
+async function countPoolQueries<T>(
+  run: () => Promise<T>,
+): Promise<{ value: T; queries: number; rows: number }> {
   const pool = getPool();
   const original = pool.query;
   let queries = 0;
-  pool.query = ((...args: Parameters<typeof original>) => {
+  let rows = 0;
+  pool.query = (async (...args: Parameters<typeof original>) => {
     queries += 1;
-    return (original as (...a: unknown[]) => unknown).apply(pool, args);
-  }) as typeof original;
+    const result = await (
+      original as unknown as (...a: unknown[]) => Promise<{ rows: unknown[] }>
+    ).apply(pool, args);
+    rows += result.rows.length;
+    return result;
+  }) as unknown as typeof original;
   try {
-    return { value: await run(), queries };
+    return { value: await run(), queries, rows };
   } finally {
     pool.query = original;
   }
@@ -445,8 +456,93 @@ definePersistenceTests('xiangqi broadcast index batch reads', () => {
     await seedIndexFixture();
     const large = await countPoolQueries(() => xiangqiBroadcastIndexForApi());
     assert.equal(large.value.tours.length, 4);
-    // Tours, rounds, boards, latest logs, featured moves.
-    assert.ok(large.queries <= 5, `index rebuild made ${large.queries} queries`);
+    // Tours, versions, latest logs, rounds, boards, featured moves.
+    assert.ok(large.queries <= 6, `index rebuild made ${large.queries} queries`);
     assert.equal(large.queries, small.queries);
+  });
+
+  test('a read after nothing changed loads no rounds, boards or moves', async () => {
+    await seedIndexFixture();
+    const read = createXiangqiBroadcastIndexReader();
+    const first = await read();
+    const again = await countPoolQueries(read);
+    assert.equal(JSON.stringify(again.value), JSON.stringify(first));
+    assert.equal(JSON.stringify(again.value), JSON.stringify(await legacyXiangqiBroadcastIndex()));
+    // Tours, versions, latest logs: at most a row per listed tour in each.
+    assert.equal(again.queries, 3);
+    assert.ok(again.rows <= 3 * first.tours.length, `read ${again.rows} rows`);
+    // The replayed position is the kept one, not a second replay.
+    assert.equal(again.value.tours[0]?.featuredBoard, first.tours[0]?.featuredBoard);
+    assert.ok(first.tours[0]?.featuredBoard);
+  });
+
+  test('every kind of change shows in the next read, and only its tour is read again', async () => {
+    await seedIndexFixture();
+    const read = createXiangqiBroadcastIndexReader();
+    let last = await read();
+    const changes: [name: string, sql: string][] = [
+      [
+        'a live board gains a move',
+        `UPDATE xiangqi_broadcast_boards
+            SET ply_count = 6, updated_at = now(),
+                payload = jsonb_set(payload, '{moves}', payload->'moves' || '[{"from":"i10","to":"i9"}]')
+          WHERE id = 'idx-open-r02-b01'`,
+      ],
+      [
+        'a write that leaves updated_at alone',
+        `UPDATE xiangqi_broadcast_boards
+            SET status = 'complete', result = '1-0',
+                payload = payload || '{"status":"complete","result":"1-0"}'
+          WHERE id = 'idx-open-r02-b01'`,
+      ],
+      [
+        'a write stamped before the newest one',
+        `UPDATE xiangqi_broadcast_boards
+            SET status = 'live', updated_at = '2026-11-01T00:00:00Z',
+                payload = payload || '{"status":"live"}'
+          WHERE id = 'idx-open-r02-b02'`,
+      ],
+      ['a board is removed', `DELETE FROM xiangqi_broadcast_boards WHERE id = 'idx-open-r02-b02'`],
+      [
+        'a round is renamed',
+        `UPDATE xiangqi_broadcast_rounds
+            SET name = 'Final', payload = jsonb_set(payload, '{name}', '"Final"')
+          WHERE id = 'idx-open-r02'`,
+      ],
+      [
+        'the next round is removed',
+        `DELETE FROM xiangqi_broadcast_rounds WHERE id = 'idx-open-r03'`,
+      ],
+    ];
+    for (const [name, sql] of changes) {
+      const changed = await getPool().query(sql);
+      assert.equal(changed.rowCount, 1, name);
+      const next = await read();
+      assert.equal(JSON.stringify(next), JSON.stringify(await legacyXiangqiBroadcastIndex()), name);
+      const entry = (index: typeof next, slug: string) =>
+        index.tours.find((candidate) => candidate.tour.slug === slug)!;
+      assert.notDeepEqual(entry(next, 'idx-open'), entry(last, 'idx-open'), name);
+      assert.equal(
+        entry(next, 'idx-results').featuredBoard,
+        entry(last, 'idx-results').featuredBoard,
+        `${name}: an unchanged tour was summarised again`,
+      );
+      last = next;
+    }
+
+    // What the versions do not cover is read every time.
+    await seedLog('idx-open', 'fetch_failed', '2026-12-09T02:00:00Z', 'error');
+    await getPool().query(
+      `UPDATE xiangqi_broadcast_tours SET listed = (slug <> 'idx-results')
+        WHERE slug IN ('idx-results', 'idx-hidden')`,
+    );
+    const next = await read();
+    assert.equal(JSON.stringify(next), JSON.stringify(await legacyXiangqiBroadcastIndex()));
+    assert.ok(next.tours.some((entry) => entry.tour.slug === 'idx-hidden'));
+    assert.ok(!next.tours.some((entry) => entry.tour.slug === 'idx-results'));
+    assert.equal(
+      next.tours.find((entry) => entry.tour.slug === 'idx-open')?.lastSyncLog?.kind,
+      'fetch_failed',
+    );
   });
 });
