@@ -18,6 +18,7 @@ import {
   type PuzzleScrub,
   puzzleEvalChip,
   puzzlePhoneMoveNav,
+  scrollChipIntoRow,
 } from './puzzles.js';
 
 // Whitespace collapsed: Biome wraps long selectors over several lines.
@@ -217,6 +218,45 @@ describe('puzzle phone first screen', () => {
     expect(portraitBlock.match(/--puzzle-stack-chrome: \d+px;/g)).toHaveLength(2);
     // Desktop keeps it under the board.
     expect(desktop).toMatch(/\.puzzle-session-chips \{ order: 4; grid-column: 2;/);
+  });
+
+  // With the rating known its badge leaves the grid, and an auto-placed caption
+  // took the free cell under it instead of its own row under the ticks.
+  it('keeps the rating chart caption in the column under the ticks', () => {
+    expect(desktop).toMatch(/\.puzzle-rating-chart-caption \{ grid-column: 1;/);
+  });
+
+  // A long visit's ticks scroll sideways. Report used to scroll away with them;
+  // it stays at the right edge, and the newest tick stops beside it, not under.
+  it('pins the report link over the end of the row and keeps the newest tick clear of it', () => {
+    expect(phoneBlock).toMatch(
+      /\.puzzle-session-chips > \.puzzle-report \{[^}]*position: sticky; right: 0;[^}]*background: var\(--site-page-floor\);/,
+    );
+    const box = (element: HTMLElement, left: number, width: number) => {
+      Object.defineProperties(element, {
+        offsetLeft: { value: left },
+        offsetWidth: { value: width },
+        clientWidth: { value: width },
+      });
+      return element;
+    };
+    for (const [pinned, scrolled] of [
+      [false, 100],
+      [true, 220],
+    ] as const) {
+      const row = box(document.createElement('div'), 0, 390);
+      const chip = box(document.createElement('a'), 460, 30);
+      chip.className = 'puzzle-chip puzzle-chip--current';
+      chip.setAttribute('aria-current', 'true');
+      row.append(chip);
+      if (pinned) {
+        const report = box(document.createElement('div'), 270, 120);
+        report.className = 'puzzle-report';
+        row.append(report);
+      }
+      scrollChipIntoRow(row);
+      expect(row.scrollLeft).toBe(scrolled);
+    }
   });
 
   // #1464: Report and its four reasons sit in that row. One tap sends a reason,

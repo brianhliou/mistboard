@@ -313,8 +313,8 @@ button.puzzle-streak-chip:focus-visible {
   font-size: 14px;
 }
 
-/* A signed-out player's fifth solve and on (rating-prompt.ts): the hardest one
-   beside the rating they do not have yet, under the session row. */
+/* A signed-out player's fifth solve and on (rating-prompt.ts): the last few
+   puzzles beside the rating they do not have yet, under the session row. */
 .puzzle-board-panel > .puzzle-rating-prompt-slot {
   order: 5;
   grid-column: 2;
@@ -330,55 +330,155 @@ button.puzzle-streak-chip:focus-visible {
   background: var(--site-panel);
 }
 
-.puzzle-rating-prompt-tiles {
+/* The last few puzzles as ticks, higher for harder, then the rating. --at is a
+   rating's place on the card's scale, 0 at the bottom and 1 at the top. */
+.puzzle-rating-chart {
+  --puzzle-chart-height: 71px;
+  --puzzle-chart-range: 35px;
+  --puzzle-chart-solved: #2b8a57;
+  --puzzle-chart-missed: #b03636;
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  column-gap: 18px;
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
   text-align: center;
 }
 
-.puzzle-rating-prompt-tile {
-  display: grid;
-  align-content: center;
+:root[data-effective-theme="dark"] .puzzle-rating-chart {
+  --puzzle-chart-solved: #2f9460;
+  --puzzle-chart-missed: #c04545;
+}
+
+.puzzle-rating-chart--known {
+  --puzzle-chart-height: 104px;
+  --puzzle-chart-range: 68px;
+}
+
+.puzzle-rating-chart-plot {
+  display: flex;
+  height: var(--puzzle-chart-height);
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--site-border);
+}
+
+.puzzle-rating-chart-puzzle {
+  --puzzle-chart-mark: var(--puzzle-chart-solved);
+  position: relative;
+  flex: 1 1 0;
   min-width: 0;
-  border: 1px solid var(--site-border);
-  border-radius: 8px;
-  padding: 6px 4px 7px;
 }
 
-.puzzle-rating-prompt-tile strong {
-  color: var(--site-heading);
-  font-size: 30px;
+.puzzle-rating-chart-puzzle--missed {
+  --puzzle-chart-mark: var(--puzzle-chart-missed);
+}
+
+.puzzle-rating-chart-puzzle::before {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(11px + var(--at) * var(--puzzle-chart-range));
+  background: var(--puzzle-chart-mark);
+  content: "";
+  opacity: 0.35;
+}
+
+.puzzle-rating-chart-mark {
+  position: absolute;
+  bottom: calc(1px + var(--at) * var(--puzzle-chart-range));
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--puzzle-chart-mark);
+}
+
+.puzzle-rating-chart-mark svg {
+  display: block;
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+/* The card's own colour behind the digits, so the rating's dashed line never
+   runs through them. */
+.puzzle-rating-chart-value {
+  position: absolute;
+  bottom: calc(22px + var(--at) * var(--puzzle-chart-range));
+  left: 50%;
+  padding-inline: 2px;
+  background: var(--site-panel);
+  color: var(--site-muted);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  line-height: 34px;
+  line-height: 14px;
+  transform: translateX(-50%);
 }
 
-.puzzle-rating-prompt-tile span {
+.puzzle-rating-chart-puzzle--hardest .puzzle-rating-chart-value {
+  color: var(--site-heading);
+  font-weight: 700;
+}
+
+/* Named, not auto-placed: with the rating's box out of the flow the caption
+   would take the free cell beside the plot and sit under the badge. */
+.puzzle-rating-chart-caption {
+  grid-column: 1;
   color: var(--site-muted);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 17px;
 }
 
-.puzzle-rating-prompt-tile--yours {
+.puzzle-rating-chart-yours {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  grid-template-rows: minmax(0, 1fr) 17px;
+  min-width: 0;
+}
+
+.puzzle-rating-chart-yours strong {
+  display: grid;
+  place-items: center;
+  margin-top: 8px;
   border: 1.5px dashed var(--site-accent);
-}
-
-.puzzle-rating-prompt-tile--yours strong {
+  border-radius: 8px;
   color: var(--site-accent);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
 }
 
-.puzzle-rating-prompt-tile--known {
-  border-color: var(--site-accent);
+.puzzle-rating-chart--known::before {
+  position: absolute;
+  top: calc(var(--puzzle-chart-height) - 12px - var(--at) * var(--puzzle-chart-range));
+  right: 76px;
+  left: 0;
+  border-top: 1px dashed var(--site-accent);
+  content: "";
 }
 
-.puzzle-rating-prompt-tile--known strong {
-  color: var(--site-accent);
+.puzzle-rating-chart--known .puzzle-rating-chart-yours {
+  position: absolute;
+  top: calc(var(--puzzle-chart-height) - 28px - var(--at) * var(--puzzle-chart-range));
+  right: 0;
+  width: 76px;
+  grid-template-rows: 32px 17px;
+  row-gap: 2px;
 }
 
-/* No solve to show beside it: the rating takes the row. */
-.puzzle-rating-prompt-tile:only-child {
-  grid-column: 1 / -1;
+.puzzle-rating-chart--known .puzzle-rating-chart-yours strong {
+  margin-top: 0;
+  border: 0;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
 }
 
 .puzzle-rating-prompt a.puzzle-rating-prompt-register {
@@ -422,6 +522,7 @@ button.puzzle-streak-chip:focus-visible {
   background: none;
   color: inherit;
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1619,6 +1720,11 @@ a.puzzle-streak-chip:focus-visible {
   line-height: 1.1;
 }
 
+/* Phones only: desktop has the rating in the left panel. */
+.puzzle-solved-rating {
+  display: none;
+}
+
 /* Prominent primary CTA in Mistboard's own accent (lichess-style bar). */
 .puzzle-continue-button {
   display: flex;
@@ -2010,11 +2116,11 @@ a.puzzle-tag--link:hover {
     column-gap: 12px;
   }
 
-  .puzzle-rating-prompt > .puzzle-rating-prompt-tiles {
+  .puzzle-rating-prompt > .puzzle-rating-chart {
     grid-row: 1 / span 2;
   }
 
-  .puzzle-rating-prompt--known > .puzzle-rating-prompt-tiles {
+  .puzzle-rating-prompt--known > .puzzle-rating-chart {
     grid-column: 1 / -1;
   }
 
@@ -2277,6 +2383,39 @@ a.puzzle-tag--link:hover {
     align-self: center;
     padding: 0 12px;
     font-size: 18px;
+  }
+
+  /* Signed in: the rating under the title, with what this puzzle did to it. */
+  .puzzles-shell .puzzle-solved-panel:has(> .puzzle-solved-rating) {
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "title vote cta play"
+      "rating vote cta play";
+  }
+
+  .puzzles-shell .puzzle-solved-panel:has(> .puzzle-solved-rating) h2 {
+    align-self: end;
+    font-size: 17px;
+    line-height: 21px;
+  }
+
+  .puzzles-shell .puzzle-solved-rating {
+    display: block;
+    grid-area: rating;
+    align-self: start;
+    padding: 0 12px;
+    color: var(--site-heading);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 19px;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-solved-rating .puzzle-rating-delta {
+    margin-left: 0;
+    font-size: inherit;
+    vertical-align: baseline;
   }
 
   .puzzles-shell .puzzle-solved-feedback {
@@ -2831,6 +2970,7 @@ a.puzzle-tag--link:hover {
     align-items: flex-start;
     height: auto;
     min-height: 30px;
+    padding-right: 0;
   }
 
   .puzzles-shell
@@ -2846,8 +2986,13 @@ a.puzzle-tag--link:hover {
     align-self: stretch;
     align-items: stretch;
     min-height: 0;
+    /* Pinned: a long visit's chips scroll past under it. */
+    position: sticky;
+    right: 0;
+    z-index: 1;
     margin-left: auto;
-    padding: 0 0 0 8px;
+    padding: 0 12px 0 8px;
+    background: var(--site-page-floor);
   }
 
   .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
@@ -3063,6 +3208,11 @@ a.puzzle-tag--link:hover {
 
   .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
     margin-block: 0 12px;
+    padding-block: 7px 8px;
+  }
+
+  .puzzle-rating-prompt a.puzzle-rating-prompt-register {
+    margin-top: 9px;
   }
 
   /* No Report button in the row above to keep the card off the puzzle ticks. */

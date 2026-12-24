@@ -1833,13 +1833,16 @@ describe('puzzles route', () => {
     const fetchFor = (
       puzzles: XiangqiPuzzle[],
       guestImport: () => Response | Promise<Response> = () => json({ solved: 0, missed: 0 }),
+      signedIn = true,
     ) =>
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url === '/api/puzzles') return json({ puzzles: puzzles.map(publicSummary) });
         if (url === '/api/puzzles/guest-import') return guestImport();
         if (url.startsWith('/api/puzzles/rating')) {
-          return json({ rating: { rating: 1720, provisional: true, solved: 5, attempts: 6 } });
+          // The server has no rating for a guest.
+          const rating = { rating: 1720, provisional: true, solved: 5, attempts: 6 };
+          return json({ rating: signedIn ? rating : null });
         }
         const puzzle = puzzles.find((entry) => url.startsWith(`/api/puzzles/${entry.id}`));
         if (!puzzle) return json({ error: 'not_found' }, 404);
@@ -1856,7 +1859,7 @@ describe('puzzles route', () => {
         [4, true],
       ] as const) {
         stubWindowLocalStorage(memoryStorage({ [GUEST_KEY]: earlier(before) }));
-        vi.stubGlobal('fetch', fetchFor([RED_MATE]));
+        vi.stubGlobal('fetch', fetchFor([RED_MATE], undefined, false));
         const root = document.createElement('div');
         await mountPuzzles(root, RED_MATE.id);
         expect(root.querySelector('.puzzle-rating-prompt')).toBeNull();
@@ -1867,7 +1870,10 @@ describe('puzzles route', () => {
         expect(card !== null).toBe(shown);
         if (!card) continue;
         expect(card.previousElementSibling?.classList.contains('puzzle-session-chips')).toBe(true);
-        expect(card.querySelector('strong')?.textContent).toBe('1500');
+        const ticks = [...card.querySelectorAll('.puzzle-rating-chart-puzzle')];
+        expect(ticks.map((el) => el.textContent)).toEqual(['1200', '1201', '1202', '1203', '1500']);
+        // The rating line is for players who have one.
+        expect(root.querySelector('.puzzle-solved-rating')).toBeNull();
       }
     });
 
@@ -1899,6 +1905,92 @@ describe('puzzles route', () => {
       await solveLine(root, RED_MATE);
       await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
       expect(window.localStorage.getItem(GUEST_KEY)).toBeNull();
+    });
+
+    it('puts the rating and its change under Success for a signed-in player', async () => {
+      stubWindowLocalStorage(memoryStorage());
+      writeSignedInHint(true);
+      const reply = fetchFor([RED_MATE]);
+      let solved = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          // The counts re-read after the solve never answers: the line must not
+          // pair the old rating with the new change meanwhile.
+          if (solved && url.startsWith('/api/puzzles/rating'))
+            return new Promise<Response>(() => {});
+          if (!url.endsWith('/attempt')) return reply(input, init);
+          const attempt = attemptStandardXiangqiPuzzleLine(RED_MATE, movesOf(init));
+          if (!attempt.ok || !attempt.complete) return json({ attempt });
+          solved = true;
+          return json({
+            attempt,
+            rating: {
+              userRating: 1768,
+              delta: 48,
+              provisional: true,
+              ratingChanged: true,
+              firstAttempt: true,
+            },
+          });
+        }),
+      );
+      const root = document.createElement('div');
+      await mountPuzzles(root, RED_MATE.id);
+      expect(root.querySelector('.puzzle-solved-rating')).toBeNull();
+      await solveLine(root, RED_MATE);
+      await vi.waitFor(() =>
+        expect(root.querySelector('.puzzle-solved-rating')?.textContent).toBe('1768? +48'),
+      );
+      const line = root.querySelector('.puzzle-solved-rating')!;
+      expect(line.previousElementSibling?.textContent).toBe('Success!');
+      expect(root.querySelectorAll('.puzzle-solved-rating')).toHaveLength(1);
+      expect(line.querySelector('.puzzle-rating-delta--up')).not.toBeNull();
+    });
+
+    // The miss is booked at the hint, the solve after it moves nothing: the line
+    // under Success still says what the puzzle cost.
+    it('keeps the drop from a hint when the puzzle is then finished', async () => {
+      stubWindowLocalStorage(memoryStorage());
+      writeSignedInHint(true);
+      const reply = fetchFor([RED_MATE]);
+      let booked = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.startsWith('/api/puzzles/rating') && booked)
+            return new Promise<Response>(() => {});
+          const hinted = url.endsWith('/reveal');
+          if (!hinted && !url.endsWith('/attempt')) return reply(input, init);
+          const attempt = hinted ? null : attemptStandardXiangqiPuzzleLine(RED_MATE, movesOf(init));
+          if (attempt && !(attempt.ok && attempt.complete)) return json({ attempt });
+          const first = !booked;
+          booked = true;
+          const rating = {
+            userRating: 1680,
+            delta: first ? -40 : 0,
+            provisional: true,
+            ratingChanged: first,
+            firstAttempt: first,
+          };
+          return json(attempt ? { attempt, rating } : { move: RED_MATE.solution[0], rating });
+        }),
+      );
+      const root = document.createElement('div');
+      await mountPuzzles(root, RED_MATE.id);
+      root.querySelector<HTMLButtonElement>('[data-puzzle-hint]')!.click();
+      confirmPuzzleHelpDialog();
+      await vi.waitFor(() => expect(root.textContent).toContain('1680? -40'));
+      // The hint picked the piece up; put it down so the line is played whole.
+      root
+        .querySelector<SVGGElement>(`[data-square="${RED_MATE.solution[0]!.from}"]`)
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await solveLine(root, RED_MATE);
+      await vi.waitFor(() =>
+        expect(root.querySelector('.puzzle-solved-rating')?.textContent).toBe('1680? -40'),
+      );
     });
 
     it('moves a player back from Register past the puzzle they just solved', async () => {
@@ -1954,8 +2046,13 @@ describe('puzzles route', () => {
         expect(root.querySelector('.puzzle-board')).not.toBeNull();
         expect(root.textContent).toContain('1720');
         // The rating takes the question mark's place until this puzzle is decided.
-        const tiles = [...root.querySelectorAll('.puzzle-rating-prompt-tile strong')];
-        expect(tiles.map((el) => el.textContent)).toEqual(status === 200 ? ['1204', '1720?'] : []);
+        const chart = root.querySelector('.puzzle-rating-chart');
+        expect(chart?.querySelectorAll('.puzzle-rating-chart-puzzle').length).toBe(
+          status === 200 ? 5 : undefined,
+        );
+        expect(chart?.querySelector('strong')?.textContent).toBe(
+          status === 200 ? '1720?' : undefined,
+        );
         await solveLine(root, RED_MATE);
         await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
         expect(root.querySelector('.puzzle-rating-prompt')).toBeNull();

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPostHogInstance } from '../analytics.js';
 import { writeSignedInHint } from '../signed-in-state.js';
 import { bringGuestPuzzles, guestRatingPrompt, newRatingCard } from './rating-prompt.js';
-import { loadGuestPuzzles, recordGuestPuzzle } from './storage.js';
+import { type GuestPuzzle, loadGuestPuzzles, recordGuestPuzzle } from './storage.js';
 
 // This test environment has no localStorage of its own.
 function memoryStorage(): Storage {
@@ -37,6 +37,22 @@ function solve(count: number, at = Date.now(), from = 0): void {
   }
 }
 
+// What the chart says, left to right: "1440 solved", bold ones starred, and
+// each tick's height.
+const ticks = (card: HTMLElement) =>
+  [...card.querySelectorAll<HTMLElement>('.puzzle-rating-chart-puzzle')].map((column) => {
+    const mark = column.querySelector('.puzzle-rating-chart-mark')!;
+    const hardest = column.classList.contains('puzzle-rating-chart-puzzle--hardest') ? '*' : '';
+    return `${column.textContent}${hardest} ${mark.getAttribute('aria-label')}`;
+  });
+const heights = (card: HTMLElement) =>
+  [...card.querySelectorAll<HTMLElement>('.puzzle-rating-chart-puzzle')].map((column) =>
+    Number(column.style.getPropertyValue('--at')),
+  );
+const yours = (card: HTMLElement) => card.querySelector('.puzzle-rating-chart-yours')?.textContent;
+const caption = (card: HTMLElement) =>
+  card.querySelector('.puzzle-rating-chart > .puzzle-rating-chart-caption')?.textContent;
+
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage());
   window.history.replaceState(null, '', '/puzzles/xq-1');
@@ -58,17 +74,42 @@ describe('the rating card', () => {
     expect(draw()).toBeNull();
     solve(1, Date.now(), 4);
     const card = draw()!;
-    expect(
-      [...card.querySelectorAll('.puzzle-rating-prompt-tile')].map((el) => el.textContent),
-    ).toEqual(['1440Hardest you solved', '?Your rating']);
+    expect(yours(card)).toBe('?Your rating');
   });
 
-  it('counts only the last 24 hours, for the card and for the hardest solve', () => {
+  it('draws the last five puzzles in order, higher for harder, misses included', () => {
+    solve(5);
+    recordGuestPuzzle({ id: 'missed', rating: 1900, solved: false });
+    recordGuestPuzzle({ id: 'last', rating: 1500, solved: true });
+    const card = draw()!;
+    expect(ticks(card)).toEqual([
+      '1420 solved',
+      '1430 solved',
+      '1440 solved',
+      '1900 failed',
+      '1500* solved',
+    ]);
+    expect(caption(card)).toBe('Your last 5 puzzles');
+    const [first, , , missed, last] = heights(card);
+    expect(first).toBe(0);
+    expect(missed).toBe(1);
+    expect(last).toBeCloseTo(80 / 480, 2);
+  });
+
+  it('does not stretch near-equal puzzles over the whole height', () => {
+    for (let index = 0; index < 5; index += 1) {
+      recordGuestPuzzle({ id: `same-${index}`, rating: 1500, solved: true });
+    }
+    expect(heights(draw()!)).toEqual([0.5, 0.5, 0.5, 0.5, 0.5]);
+  });
+
+  it('counts only the last 24 hours, for the card and for its ticks', () => {
     recordGuestPuzzle({ id: 'yesterday', rating: 2500, solved: true }, Date.now() - DAY - 1);
     solve(4);
     expect(draw()).toBeNull();
     solve(1, Date.now(), 4);
-    expect(draw()?.querySelector('strong')?.textContent).toBe('1440');
+    expect(ticks(draw()!)).toHaveLength(5);
+    expect(draw()?.textContent).not.toContain('2500');
   });
 
   it('is never shown to a signed-in player', () => {
@@ -137,20 +178,42 @@ describe('the rating card', () => {
 
 describe('the card once the account has a rating', () => {
   const rating = { rating: 2235, provisional: true } as Parameters<typeof newRatingCard>[0];
-  const tiles = (card: HTMLElement) =>
-    [...card.querySelectorAll('.puzzle-rating-prompt-tile')].map((el) => el.textContent);
+  const puzzle = (value: number, solved = true): GuestPuzzle => ({
+    id: `p-${value}`,
+    rating: value,
+    at: 0,
+    solved,
+  });
+  const ratingHeight = (card: HTMLElement) =>
+    Number(card.querySelector<HTMLElement>('.puzzle-rating-chart')!.style.getPropertyValue('--at'));
 
-  it('puts the rating where the question mark was and asks for nothing', () => {
-    const card = newRatingCard(rating, 2615);
-    expect(tiles(card)).toEqual(['2615Hardest you solved', '2235?Your rating']);
+  it('puts the rating where the question mark was, at its own height, and asks for nothing', () => {
+    const card = newRatingCard(
+      rating,
+      [1835, 2035, 2615, 2135, 1935, 2435].map((r) => puzzle(r)),
+    );
+    expect(ticks(card)).toEqual([
+      '2035 solved',
+      '2615* solved',
+      '2135 solved',
+      '1935 solved',
+      '2435 solved',
+    ]);
+    expect(yours(card)).toBe('2235?Your rating');
+    expect(ratingHeight(card)).toBeCloseTo(300 / 680, 2);
     expect(card.querySelector('a, button')).toBeNull();
     expect(events()).toEqual([]);
   });
 
-  it('shows the rating alone when every guest puzzle was missed', () => {
-    expect(tiles(newRatingCard({ ...rating, provisional: false }, null))).toEqual([
-      '2235Your rating',
-    ]);
+  it('stays on the scale above or below every puzzle, and counts fewer than five', () => {
+    const above = newRatingCard({ ...rating, provisional: false }, [puzzle(1800), puzzle(1900)]);
+    expect(yours(above)).toBe('2235Your rating');
+    expect(ratingHeight(above)).toBe(1);
+    expect(caption(above)).toBe('Your last 2 puzzles');
+    const below = newRatingCard({ ...rating, rating: 1400 }, [puzzle(1900, false)]);
+    expect(ratingHeight(below)).toBe(0);
+    expect(ticks(below)).toEqual(['1900 failed']);
+    expect(caption(below)).toBe('Your last puzzle');
   });
 });
 
@@ -187,7 +250,12 @@ describe('bringing guest puzzles into an account', () => {
     expect(url).toBe('/api/puzzles/guest-import');
     expect(Object.keys(JSON.parse(String(init?.body)))).toEqual(['deviceId']);
     expect(loadGuestPuzzles()).toEqual([]);
-    expect(onImported.mock.calls).toEqual([[1440, false]]);
+    expect(onImported).toHaveBeenCalledTimes(1);
+    const [puzzles, late] = onImported.mock.calls[0]!;
+    expect(puzzles.map((entry: GuestPuzzle) => entry.rating)).toEqual([
+      1400, 1410, 1420, 1430, 1440,
+    ]);
+    expect(late).toBe(false);
     expect(events()).toEqual([
       ['guest_puzzles_imported', expect.objectContaining({ solved: 5, missed: 1 })],
     ]);
@@ -239,6 +307,8 @@ describe('bringing guest puzzles into an account', () => {
     await waited;
     expect(onLate).not.toHaveBeenCalled();
     respond(answer({ solved: 5, missed: 0 }));
-    await vi.waitFor(() => expect(onLate.mock.calls).toEqual([[1440, true]]));
+    await vi.waitFor(() => expect(onLate).toHaveBeenCalledTimes(1));
+    expect(onLate.mock.calls[0]?.[0]).toHaveLength(5);
+    expect(onLate.mock.calls[0]?.[1]).toBe(true);
   });
 });

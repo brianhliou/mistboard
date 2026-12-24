@@ -19,6 +19,7 @@ import { seatDiscEl } from '../seat-disc.js';
 import { renderVariantMarker } from '../variant-markers.js';
 import { colorLabel, type PuzzleSummary, puzzleGoalLabel, puzzleSolvePrompt } from './adapter.js';
 import type { UserPuzzleRating } from './api.js';
+import { puzzleRatingDelta, puzzleRatingText } from './rating-text.js';
 import { isPuzzleVariant, type PuzzleVariant, puzzleBoardAdapter } from './registry.js';
 import { PUZZLE_DIFFICULTIES, type PuzzleDifficulty, parsePuzzleDifficulty } from './storage.js';
 import { type PuzzleThemeSettings, puzzleThemeCard } from './themes.js';
@@ -136,13 +137,9 @@ export function renderQueuePanel(host: HTMLElement, props: QueuePanelProps): voi
     ratingSummary.className = 'puzzle-rating-summary';
     const ratingValue = document.createElement('strong');
     if (userRating) {
-      ratingValue.textContent = `${userRating.rating}${userRating.provisional ? '?' : ''}`;
-      if (ratingDelta) {
-        const delta = document.createElement('span');
-        delta.className = `puzzle-rating-delta puzzle-rating-delta--${ratingDelta > 0 ? 'up' : 'down'}`;
-        delta.textContent = ` ${ratingDelta > 0 ? '+' : ''}${ratingDelta}`;
-        ratingValue.append(delta);
-      }
+      ratingValue.textContent = puzzleRatingText(userRating);
+      const delta = puzzleRatingDelta(ratingDelta);
+      if (delta) ratingValue.append(delta);
     } else {
       // No rating yet (a guest, or no rated attempt): one quiet word beside the
       // count, not a headline number.

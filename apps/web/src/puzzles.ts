@@ -70,6 +70,7 @@ import { keepActivePuzzleMoveInView, moveListPanel } from './puzzles/move-list.j
 import { puzzlePhoneMenuHead, puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import { type QueuePanelProps, renderQueuePanel } from './puzzles/queue-panel.js';
 import { bringGuestPuzzles, guestRatingPrompt, newRatingCard } from './puzzles/rating-prompt.js';
+import { puzzleRatingDelta, puzzleRatingText } from './puzzles/rating-text.js';
 import {
   allPuzzleBoardAdapters,
   type PuzzleVariant,
@@ -81,6 +82,7 @@ import {
   puzzleResultChips,
 } from './puzzles/result-chips.js';
 import {
+  type GuestPuzzle,
   loadAutoNextEnabled,
   loadPuzzleDifficulty,
   loadRatedEnabled,
@@ -298,7 +300,7 @@ export async function mountPuzzles(
   let userRating: UserPuzzleRating | null = null;
   // Set when this visit counted guest puzzles toward the account: the new
   // rating is shown under the first puzzle, until that puzzle is decided.
-  let guestImport: { hardest: number | null; puzzleId: string | null } | null = null;
+  let guestImport: { puzzles: readonly GuestPuzzle[]; puzzleId: string | null } | null = null;
   let ratingDelta: number | null = null;
   let autoNextTimer: number | null = null;
   let loadToken = 0;
@@ -400,7 +402,18 @@ export async function mountPuzzles(
   // A rated attempt just resolved: show the delta and re-sync the authoritative
   // rating + counts from the server.
   setOnAttemptRating(async (rating) => {
-    ratingDelta = rating.ratingChanged ? rating.delta : null;
+    // Only the first try moves the rating. Finishing the puzzle after a hint or
+    // a wrong move changes nothing, and must not hide what the miss cost.
+    if (rating.ratingChanged) ratingDelta = rating.delta;
+    // The new number and its change land together, before the counts are re-read.
+    if (userRating && rating.ratingChanged) {
+      userRating = {
+        ...userRating,
+        rating: rating.userRating,
+        provisional: rating.provisional,
+      };
+      renderControls();
+    }
     const token = ++ratingToken;
     const next = await fetchUserPuzzleRating(variantFilter);
     if (token !== ratingToken) return;
@@ -484,6 +497,7 @@ export async function mountPuzzles(
       },
     };
     renderQueuePanel(controls, props);
+    showSolvedRating(detail, props);
     // The phone ☰ sheet reads the same props; repaint it if it is open.
     phoneMenu.props = props;
     phoneMenu.refresh?.();
@@ -558,7 +572,7 @@ export async function mountPuzzles(
     if (guestImport && userRating && userRating.attempts > 0 && !shown.practice) {
       guestImport.puzzleId ??= shown.puzzle.id;
       if (guestImport.puzzleId === shown.puzzle.id && !shown.failed && !isPuzzleComplete(shown)) {
-        boardPanel?.append(newRatingCard(userRating, guestImport.hardest));
+        boardPanel?.append(newRatingCard(userRating, guestImport.puzzles));
       }
     }
     // The row scrolls sideways once it is full; keep the puzzle in play in view.
@@ -703,8 +717,8 @@ export async function mountPuzzles(
   renderPendingBoard(detail, t('puzzle.loading'));
   // Before anything reads the rating: a new account's first visit counts the
   // puzzles this browser solved and missed signed out.
-  await bringGuestPuzzles((hardest, late) => {
-    guestImport = { hardest, puzzleId: null };
+  await bringGuestPuzzles((puzzles, late) => {
+    guestImport = { puzzles, puzzleId: null };
     if (late) void refreshUserRating();
   });
   // First load needs the list, the player's rating (it orders the queue) and
@@ -899,6 +913,21 @@ function createPuzzleSession(
     focusNext: false,
     vote: null,
   };
+}
+
+// The player's rating under "Success!", with what this puzzle did to it. Phones
+// only (puzzles.css): desktop has it in the left panel all along. The server's
+// answer comes after the solve is drawn, so every controls render redraws it.
+function showSolvedRating(detail: HTMLElement, props: QueuePanelProps): void {
+  const title = detail.querySelector('.puzzle-solved-panel:not(.puzzle-revealed-panel) > h2');
+  title?.parentElement?.querySelector('.puzzle-solved-rating')?.remove();
+  if (!title || !props.userRating || !props.ratedEnabled || props.practice) return;
+  const line = document.createElement('strong');
+  line.className = 'puzzle-solved-rating';
+  line.textContent = puzzleRatingText(props.userRating);
+  const delta = puzzleRatingDelta(props.ratingDelta);
+  if (delta) line.append(delta);
+  title.after(line);
 }
 
 function renderPuzzleDetail(
@@ -2811,7 +2840,9 @@ async function mountFailedPuzzleReplay(frame: ReturnType<typeof buildPuzzlesFram
 export function scrollChipIntoRow(row: HTMLElement): void {
   const current = row.querySelector<HTMLElement>('[aria-current]');
   if (!current) return;
-  const overflow = current.offsetLeft + current.offsetWidth - row.clientWidth;
+  // Report is pinned over the row's right end on phones; the chip stops beside it.
+  const pinned = row.querySelector<HTMLElement>(':scope > .puzzle-report')?.offsetWidth ?? 0;
+  const overflow = current.offsetLeft + current.offsetWidth - (row.clientWidth - pinned);
   if (overflow > row.scrollLeft) row.scrollLeft = overflow;
   else if (current.offsetLeft < row.scrollLeft) row.scrollLeft = current.offsetLeft;
 }
