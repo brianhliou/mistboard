@@ -313,6 +313,116 @@ button.puzzle-streak-chip:focus-visible {
   font-size: 14px;
 }
 
+/* A signed-out player's fifth solve and on (rating-prompt.ts): the hardest one
+   beside the rating they do not have yet, under the session row. */
+.puzzle-board-panel > .puzzle-rating-prompt-slot {
+  order: 5;
+  grid-column: 2;
+  min-width: 0;
+  padding-inline: var(--puzzle-board-inset, 0px);
+}
+
+.puzzle-rating-prompt {
+  box-sizing: border-box;
+  border: 1px solid var(--site-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--site-panel);
+}
+
+.puzzle-rating-prompt-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  text-align: center;
+}
+
+.puzzle-rating-prompt-tile {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  border: 1px solid var(--site-border);
+  border-radius: 8px;
+  padding: 6px 4px 7px;
+}
+
+.puzzle-rating-prompt-tile strong {
+  color: var(--site-heading);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 34px;
+}
+
+.puzzle-rating-prompt-tile span {
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.puzzle-rating-prompt-tile--yours {
+  border: 1.5px dashed var(--site-accent);
+}
+
+.puzzle-rating-prompt-tile--yours strong {
+  color: var(--site-accent);
+}
+
+.puzzle-rating-prompt a.puzzle-rating-prompt-register {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 10px;
+  border-radius: 8px;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.puzzle-rating-prompt a.puzzle-rating-prompt-register:hover,
+.puzzle-rating-prompt a.puzzle-rating-prompt-register:focus-visible {
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
+}
+
+.puzzle-rating-prompt-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The 20px line keeps the card's height; the padding reaches past it so each
+   is a comfortable tap. */
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin,
+.puzzle-rating-prompt-foot button.puzzle-rating-prompt-dismiss {
+  margin: -9px -6px;
+  border: 0;
+  padding: 9px 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin {
+  color: var(--site-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin:hover,
+.puzzle-rating-prompt-foot button.puzzle-rating-prompt-dismiss:hover {
+  text-decoration: underline;
+}
+
 a.puzzle-streak-chip:hover {
   filter: brightness(1.12);
 }
@@ -1848,6 +1958,51 @@ a.puzzle-tag--link:hover {
   }
 }
 
+/* The rating card gets a row of its own under the session row. The board keeps
+   its size, so the card never moves Next puzzle. It is laid out wide and short
+   to fit under the board, and the page scrolls when even that is too tall for
+   the window. */
+@media (min-width: 981px) {
+  body:has(.puzzles-shell .puzzle-rating-prompt) {
+    overflow: visible;
+  }
+
+  .puzzles-shell:has(.puzzle-rating-prompt) {
+    height: auto;
+    min-height: var(--puzzle-page-height);
+    overflow: visible;
+  }
+
+  .puzzles-layout:has(.puzzle-rating-prompt) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .puzzles-layout:has(.puzzle-rating-prompt) :is(.puzzles-sidebar, .puzzle-side-panel) {
+    grid-row: 1 / span 3;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-rating-prompt-slot {
+    grid-row: 3;
+  }
+}
+
+/* Below this the board column is phone width, and so is the card. */
+@media (min-width: 1181px) {
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  .puzzle-rating-prompt > .puzzle-rating-prompt-tiles {
+    grid-row: 1 / span 2;
+  }
+
+  .puzzle-rating-prompt > a.puzzle-rating-prompt-register {
+    margin-top: 0;
+  }
+}
+
 @media (min-width: 1500px) and (min-height: 740px) {
   .puzzles-shell:has(.puzzle-session-chips) {
     --puzzle-surface-fit: min(860px, calc(var(--puzzle-page-height) - 52px));
@@ -2871,6 +3026,23 @@ a.puzzle-tag--link:hover {
   .puzzles-shell .puzzle-board-panel > .puzzle-session-chips {
     flex: none;
     margin-block: 0;
+  }
+
+  /* The rating card takes no height of its own in the column, so the board and
+     every row above it stay exactly where they were. A tall phone (390x844)
+     shows it whole in the spare height; a shorter one scrolls to it. */
+  .puzzles-page > .puzzles-shell:has(.puzzle-rating-prompt) {
+    overflow: hidden auto;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-rating-prompt-slot {
+    flex: none;
+    height: 0;
+    padding-inline: 12px;
+  }
+
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
+    margin-block: 0 12px;
   }
 
   /* Report's row (#1464) keeps its 30px in the budget and grows only into the

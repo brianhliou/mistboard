@@ -1,17 +1,37 @@
 import { deriveXiangqiPuzzleDifficulty } from '@mistboard/game';
 import { loadSeedPuzzleRegistry } from '@mistboard/game/puzzle-seed';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { puzzleServingRating } from '../../../server/src/puzzle-rating.js';
 import type { PuzzleSummary } from './adapter.js';
 import {
+  clearGuestPuzzles,
+  dismissRatingPrompt,
+  isRatingPromptDismissed,
+  loadGuestPuzzles,
   loadPuzzleDifficulty,
   loadSeenPuzzles,
   parsePuzzleDifficulty,
   puzzleDifficultyAvailability,
+  recordGuestPuzzle,
   rotatePuzzleOrder,
   savePuzzleDifficulty,
   saveSeenPuzzles,
 } from './storage.js';
+
+// This test environment has no localStorage of its own.
+function memoryStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => Array.from(values.keys())[index] ?? null,
+    removeItem: (key) => values.delete(key),
+    setItem: (key, value) => values.set(key, value),
+  };
+}
 
 function puzzle(id: string, rating: number, theme: string): PuzzleSummary {
   return {
@@ -396,5 +416,51 @@ describe('difficulty preference', () => {
     });
     expect(loadPuzzleDifficulty()).toBe('normal');
     expect(() => savePuzzleDifficulty('harder')).not.toThrow();
+  });
+});
+
+describe('signed-out puzzles kept for the rating card', () => {
+  const HOUR = 60 * 60 * 1000;
+  const NOW = 1_800_000_000_000;
+  beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('forgets a puzzle after 24 hours', () => {
+    recordGuestPuzzle({ id: 'old', rating: 1900, solved: true }, NOW - 24 * HOUR);
+    recordGuestPuzzle({ id: 'new', rating: 1500, solved: true }, NOW - 23 * HOUR);
+    expect(loadGuestPuzzles(NOW).map((entry) => entry.id)).toEqual(['new']);
+    // The next write drops it from storage too.
+    recordGuestPuzzle({ id: 'now', rating: 1500, solved: false }, NOW);
+    expect(window.localStorage.getItem('mistboard:puzzles:guest-recent')).not.toContain('old');
+  });
+
+  it('keeps the first outcome of a puzzle', () => {
+    recordGuestPuzzle({ id: 'a', rating: 1500, solved: false }, NOW);
+    recordGuestPuzzle({ id: 'a', rating: 1500, solved: true }, NOW + 1);
+    expect(loadGuestPuzzles(NOW + 2)).toEqual([{ id: 'a', rating: 1500, solved: false, at: NOW }]);
+    clearGuestPuzzles();
+    expect(loadGuestPuzzles(NOW + 2)).toEqual([]);
+  });
+
+  it('snoozes the card for 30 days', () => {
+    expect(isRatingPromptDismissed(NOW)).toBe(false);
+    dismissRatingPrompt(NOW);
+    expect(isRatingPromptDismissed(NOW + 30 * 24 * HOUR - 1)).toBe(true);
+    expect(isRatingPromptDismissed(NOW + 30 * 24 * HOUR)).toBe(false);
+  });
+
+  it('survives storage that is broken or holds something else', () => {
+    window.localStorage.setItem('mistboard:puzzles:guest-recent', '[null,{"id":3},"x"]');
+    expect(loadGuestPuzzles(NOW)).toEqual([]);
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    expect(loadGuestPuzzles(NOW)).toEqual([]);
+    expect(isRatingPromptDismissed(NOW)).toBe(false);
+    expect(() => {
+      recordGuestPuzzle({ id: 'a', rating: 1500, solved: true }, NOW);
+      dismissRatingPrompt(NOW);
+    }).not.toThrow();
   });
 });

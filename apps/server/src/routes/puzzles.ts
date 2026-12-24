@@ -23,7 +23,11 @@ import {
 } from '@mistboard/game';
 import { currentAccountUser } from '../account-session.js';
 import { type AuthRateLimiter, createAuthRateLimiter } from '../auth-rate-limit.js';
-import { isPlayDisabled, isInitialized as persistenceInitialized } from '../persistence.js';
+import {
+  isPlayDisabled,
+  isStatsExcluded,
+  isInitialized as persistenceInitialized,
+} from '../persistence.js';
 import { getHistoricalXiangqiPuzzleSourceGame } from '../persistence-historical-xiangqi.js';
 import {
   isPuzzleQualitySessionId,
@@ -38,6 +42,7 @@ import {
   getPuzzleDashboard,
   getPuzzleRating,
   getUserPuzzleRating,
+  importGuestPuzzleAttempts,
   listAttemptedPuzzleIds,
   listFailedPuzzleAttempts,
   listPuzzleAttemptHistory,
@@ -127,6 +132,10 @@ const puzzleAttemptAccountRateLimiter = createAuthRateLimiter(
   PUZZLE_SOLVING_PER_ACCOUNT_PER_MINUTE,
   60_000,
 );
+
+// The page asks once after registering, so a few a minute is plenty.
+const guestImportIpRateLimiter = createAuthRateLimiter(20, 60_000);
+const guestImportAccountRateLimiter = createAuthRateLimiter(5, 60_000);
 
 // One request against a per-IP and, when signed in, a per-account budget.
 // Both are charged so a signed-in script cannot rotate addresses past the
@@ -641,6 +650,50 @@ export async function tryHandle(
     return true;
   }
 
+  // The puzzles this browser finished signed out in the last day, booked to the
+  // account that just signed in, when it has no puzzle rating yet. The account
+  // comes from the session cookie. The body names only the browser: outcomes
+  // and times are read from the server's own log, never sent.
+  if (pathname === '/api/puzzles/guest-import') {
+    if (!requireMethod(request, response, 'POST')) return true;
+    if (
+      await solvingRateLimited(request, guestImportIpRateLimiter, guestImportAccountRateLimiter)
+    ) {
+      writeJson(response, 429, { error: 'rate_limited' });
+      return true;
+    }
+    const user = await currentAccountUser(request);
+    if (!user) {
+      writeJson(response, 401, { error: 'not_signed_in' });
+      return true;
+    }
+    const deviceId = parsePuzzleDeviceId((await readJsonBody(request)).deviceId);
+    if (!deviceId) {
+      writeJson(response, 400, { error: 'invalid_device' });
+      return true;
+    }
+    if (isPlayDisabled(user) || isStatsExcluded(user)) {
+      writeJson(response, 200, { solved: 0, missed: 0 });
+      return true;
+    }
+    const store = await getPuzzleStore();
+    writeJson(
+      response,
+      200,
+      await importGuestPuzzleAttempts({
+        userId: user.id,
+        deviceId,
+        seedRatingFor: (puzzleId) => {
+          const puzzle = store.byId.get(puzzleId);
+          return puzzle
+            ? seedPuzzleRating(puzzle.solution.length, store.difficultyById.get(puzzleId))
+            : null;
+        },
+      }),
+    );
+    return true;
+  }
+
   // Private dashboard for the session owner, filtered like the retry queue.
   // Claim the literal before :id; account selectors in the URL are ignored.
   if (pathname === '/api/puzzles/dashboard') {
@@ -899,6 +952,7 @@ export async function tryHandle(
           sessionId: qualitySessionId,
           variant: puzzle.variant,
           event: qualityEvent,
+          attemptRated: body.rated !== false,
           player: { userId: (await currentAccountUser(request))?.id ?? null, deviceId: null },
         });
       }
@@ -969,6 +1023,7 @@ export async function tryHandle(
           sessionId: qualitySessionId,
           variant: puzzle.variant,
           event: 'hint',
+          attemptRated: rated,
         });
       }
       writeJson(response, 200, { move, ...(rating ? { rating } : {}) });
@@ -980,6 +1035,7 @@ export async function tryHandle(
         sessionId: qualitySessionId,
         variant: puzzle.variant,
         event: 'reveal',
+        attemptRated: rated,
       });
     }
     writeJson(response, 200, { solution: puzzle.solution, ...(rating ? { rating } : {}) });

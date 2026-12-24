@@ -8,8 +8,12 @@ export function loginHrefForCurrentPage(locale: Locale = currentLocale(), source
 }
 
 // Register with the same way back: account creation redirects to the referrer.
-export function registerHrefForCurrentPage(locale: Locale = currentLocale()): string {
-  return authHrefForCurrentPage('register', locale);
+export function registerHrefForCurrentPage(
+  locale: Locale = currentLocale(),
+  source?: string,
+): string {
+  const href = authHrefForCurrentPage('register', locale);
+  return source ? `${href}&source=${encodeURIComponent(source)}` : href;
 }
 
 // Sign in, then return to a given local path rather than the current URL: a
@@ -54,7 +58,9 @@ type AuthContext = { source: string; path: string };
 
 function safeAuthSource(value: unknown): string | null {
   return typeof value === 'string' &&
-    /^(nav|post-game|rated-toggle|correspondence|challenge-accept|account|route)$/.test(value)
+    /^(nav|post-game|rated-toggle|correspondence|challenge-accept|account|puzzle-rating|route)$/.test(
+      value,
+    )
     ? value
     : null;
 }

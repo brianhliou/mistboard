@@ -1819,6 +1819,121 @@ describe('puzzles route', () => {
     expect(timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   });
 
+  describe('the rating card for a signed-out player', () => {
+    const GUEST_KEY = 'mistboard:puzzles:guest-recent';
+    const earlier = (count: number) =>
+      JSON.stringify(
+        Array.from({ length: count }, (_, index) => ({
+          id: `earlier-${index}`,
+          rating: 1200 + index,
+          at: Date.now() - 60_000,
+          solved: true,
+        })),
+      );
+    const fetchFor = (
+      puzzles: XiangqiPuzzle[],
+      guestImport: () => Response | Promise<Response> = () => json({ solved: 0, missed: 0 }),
+    ) =>
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/puzzles') return json({ puzzles: puzzles.map(publicSummary) });
+        if (url === '/api/puzzles/guest-import') return guestImport();
+        if (url.startsWith('/api/puzzles/rating')) {
+          return json({ rating: { rating: 1720, provisional: true, solved: 5, attempts: 6 } });
+        }
+        const puzzle = puzzles.find((entry) => url.startsWith(`/api/puzzles/${entry.id}`));
+        if (!puzzle) return json({ error: 'not_found' }, 404);
+        if (url.endsWith('/quality')) return new Response(null, { status: 204 });
+        if (url.endsWith('/attempt')) {
+          return json({ attempt: attemptStandardXiangqiPuzzleLine(puzzle, movesOf(init)) });
+        }
+        return json({ puzzle: publicDetail(puzzle) });
+      });
+
+    it('stays away after the fourth solve and comes with the fifth, under the ticks', async () => {
+      for (const [before, shown] of [
+        [3, false],
+        [4, true],
+      ] as const) {
+        stubWindowLocalStorage(memoryStorage({ [GUEST_KEY]: earlier(before) }));
+        vi.stubGlobal('fetch', fetchFor([RED_MATE]));
+        const root = document.createElement('div');
+        await mountPuzzles(root, RED_MATE.id);
+        expect(root.querySelector('.puzzle-rating-prompt')).toBeNull();
+        await solveLine(root, RED_MATE);
+        await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+
+        const card = root.querySelector('.puzzle-rating-prompt-slot');
+        expect(card !== null).toBe(shown);
+        if (!card) continue;
+        expect(card.previousElementSibling?.classList.contains('puzzle-session-chips')).toBe(true);
+        expect(card.querySelector('strong')?.textContent).toBe('1500');
+      }
+    });
+
+    it('leaves the card out when the next puzzle comes by itself', async () => {
+      stubWindowLocalStorage(
+        memoryStorage({
+          [GUEST_KEY]: earlier(6),
+          'mistboard:puzzles:auto-next': 'true',
+          'mistboard:puzzles:seen': JSON.stringify({ [BLACK_MATE.id]: 1 }),
+        }),
+      );
+      vi.stubGlobal('fetch', fetchFor([RED_MATE, BLACK_MATE]));
+      const root = document.createElement('div');
+      await mountPuzzles(root, RED_MATE.id);
+      await solveLine(root, RED_MATE);
+      await vi.waitFor(() => expect(window.localStorage.getItem(GUEST_KEY)).toContain(RED_MATE.id));
+      expect(root.querySelector('.puzzle-rating-prompt')).toBeNull();
+      // Let the jump land, so it cannot reach into the next test.
+      await vi.waitFor(() => expect(window.location.pathname).toContain(BLACK_MATE.id));
+      await waitForLiveBoard(root);
+    });
+
+    it('keeps no guest list for a signed-in player', async () => {
+      stubWindowLocalStorage(memoryStorage());
+      writeSignedInHint(true);
+      vi.stubGlobal('fetch', fetchFor([RED_MATE]));
+      const root = document.createElement('div');
+      await mountPuzzles(root, RED_MATE.id);
+      await solveLine(root, RED_MATE);
+      await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+      expect(window.localStorage.getItem(GUEST_KEY)).toBeNull();
+    });
+
+    it('asks for the guest puzzles before it reads the rating, and opens if that fails', async () => {
+      for (const status of [200, 500]) {
+        stubWindowLocalStorage(memoryStorage({ [GUEST_KEY]: earlier(5) }));
+        writeSignedInHint(true);
+        let answered = false;
+        const fetchMock = fetchFor([RED_MATE], async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          answered = true;
+          return json({ solved: 5, missed: 1 }, status);
+        });
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).startsWith('/api/puzzles/rating')) expect(answered).toBe(true);
+            return fetchMock(input, init);
+          }),
+        );
+        const root = document.createElement('div');
+        await mountPuzzles(root, RED_MATE.id);
+        const urls = fetchMock.mock.calls.map(([input]) => String(input));
+        const importAt = urls.indexOf('/api/puzzles/guest-import');
+        expect(importAt).toBeGreaterThanOrEqual(0);
+        expect(urls.findIndex((url) => url.startsWith('/api/puzzles/rating'))).toBeGreaterThan(
+          importAt,
+        );
+        expect(root.querySelector('.puzzle-board')).not.toBeNull();
+        expect(root.textContent).toContain('1720');
+        // A failure keeps the list for the next visit.
+        expect(window.localStorage.getItem(GUEST_KEY) === null).toBe(status === 200);
+      }
+    });
+  });
+
   it('marks solved puzzles and navigates to the next puzzle', async () => {
     const redDrop = RED_MATE;
     const blackDrop = BLACK_MATE;

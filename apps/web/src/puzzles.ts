@@ -69,6 +69,7 @@ import { gradePuzzleLocally, isInstantVerdict, sameVerdict } from './puzzles/loc
 import { keepActivePuzzleMoveInView, moveListPanel } from './puzzles/move-list.js';
 import { puzzlePhoneMenuHead, puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import { type QueuePanelProps, renderQueuePanel } from './puzzles/queue-panel.js';
+import { bringGuestPuzzles, guestRatingPrompt } from './puzzles/rating-prompt.js';
 import {
   allPuzzleBoardAdapters,
   type PuzzleVariant,
@@ -86,6 +87,7 @@ import {
   loadSeenPuzzles,
   loadSolvedPuzzleIds,
   puzzleDifficultyAvailability,
+  recordGuestPuzzle,
   rotatePuzzleOrder,
   saveAutoNextEnabled,
   savePuzzleDifficulty,
@@ -531,10 +533,25 @@ export async function mountPuzzles(
       selectedId: session.puzzle.id,
       onCurrent: () => returnToFrontier(true),
     });
+    // A signed-out player's finished puzzle, for the rating card and for the
+    // account they may register next. A miss counts from the wrong move on.
+    if (!shown.practice && (shown.failed || isPuzzleComplete(shown)) && !isLikelySignedIn()) {
+      recordGuestPuzzle({
+        id: shown.puzzle.id,
+        rating: shown.puzzle.rating,
+        solved: sessionOutcome(shown) === 'solved',
+      });
+    }
     // Phones keep Report in sight after a finish, at the end of this row
     // under the prompt strip, which holds its height in every state (#1464).
     if (isPuzzleComplete(session)) chips.append(puzzleReportSlot(session, 'phone'));
-    detail.querySelector('.puzzle-board-panel')?.append(chips);
+    const boardPanel = detail.querySelector('.puzzle-board-panel');
+    boardPanel?.append(chips);
+    // Not with auto-next on: the next puzzle would take the card away at once.
+    if (shown.solved && !shown.practice && !(autoNext && navigation.hasNext)) {
+      const prompt = guestRatingPrompt(shown.qualitySessionId);
+      if (prompt) boardPanel?.append(prompt);
+    }
     // The row scrolls sideways once it is full; keep the puzzle in play in view.
     scrollChipIntoRow(chips);
     renderControls();
@@ -675,6 +692,9 @@ export async function mountPuzzles(
 
   renderStatus(controls, t('puzzle.loading'));
   renderPendingBoard(detail, t('puzzle.loading'));
+  // Before anything reads the rating: a new account's first visit counts the
+  // puzzles this browser solved and missed signed out.
+  await bringGuestPuzzles(() => void refreshUserRating());
   // First load needs the list, the player's rating (it orders the queue) and
   // the first puzzle. The rating and a linked puzzle do not depend on the list,
   // so they are asked for beside it rather than one round trip after another.
