@@ -130,7 +130,7 @@ type BackgroundJobName =
   | 'uci_session_sweep'
   | 'puzzle_snapshot_load'
   | 'sitemap_warmup'
-  | 'sitemap_section_refresh'
+  | `sitemap_section_refresh:${string}`
   | 'player_pages_refresh'
   | 'xiangqi_broadcast_index_refresh';
 

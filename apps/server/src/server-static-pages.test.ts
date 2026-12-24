@@ -18,6 +18,7 @@ import {
   broadcastSourceFixture,
 } from './broadcast-discovery-test-support.js';
 import { broadcastPageFor } from './broadcast-pages.js';
+import { inFlightWork } from './obs.js';
 import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import type { TenantGameCardStore } from './og-game-tenant.js';
 import {
@@ -4678,6 +4679,19 @@ test('a sitemap section serves its last copy while the rebuild is pending', asyn
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await read(), second, 'a failed rebuild keeps the last copy');
   assert.equal(loads, 4, 'and the next read retries it');
+});
+
+// #1447: a stall log lists the work in flight, and "a section" was not enough to act on.
+test('a sitemap rebuild is logged as work in flight under its section', async () => {
+  let work = '';
+  await sitemapSectionCache('studies', '/static-job-name', {
+    load: async () => {
+      const now = Date.now();
+      work = inFlightWork.across([{ start: now - 1, end: now + 1 }], now + 1).work;
+      return [];
+    },
+  })();
+  assert.match(work, /"name":"sitemap_section_refresh:studies"/);
 });
 
 // #1379: after a boot every section falls stale in the same half hour, and on
