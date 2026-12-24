@@ -89,6 +89,7 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import { studyMeetsSitemapFloor } from './sitemap-studies.js';
 import {
   SITEMAP_RECHECK_MS,
   type SitemapVerdictCache,
@@ -1899,6 +1900,11 @@ const liveStudySectionSources: StudySectionSources = {
   study: persistence.getStudyById,
 };
 
+const STUDY_SITEMAP_PAGES = Object.entries(STUDY_LOCALE_BY_SLUG).map(([slug, locale]) => ({
+  locale,
+  localePath: slug === 'en' ? '' : `/${slug}`,
+}));
+
 /** The studies section. A study is read and rendered only when its version
  *  moved (#1453): the summary row (the study's updated_at, its chapter count,
  *  owner and names) plus its chapters' count and latest change, which every
@@ -1918,13 +1924,8 @@ export async function studySitemapEntries(
     const listed = await walk.judge(summary.id, version, async () => {
       const study = await sources.study(summary.id);
       if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) return false;
-      const basePath = `/study/${encodeURIComponent(study.id)}`;
       // A page's head advertises the complete group; every member must have a body.
-      return Object.entries(STUDY_LOCALE_BY_SLUG).every(([slug, locale]) => {
-        const localePath = slug === 'en' ? '' : `/${slug}`;
-        const body = renderStudyBody({ study, locale, localePath });
-        return bodyMeetsSitemapFloor(`${localePath}${basePath}`, body);
-      });
+      return studyMeetsSitemapFloor(study, STUDY_SITEMAP_PAGES, yieldSlice);
     });
     if (!listed) continue;
     const basePath = `/study/${encodeURIComponent(summary.id)}`;
@@ -2047,9 +2048,10 @@ export function sitemapSectionCache(
   opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
 ): () => Promise<SitemapEntry[]> {
   const load = opts.load ?? sectionLoader(section, staticDir);
-  // A refresh outlives the request that found the copy stale (#1379).
+  // A refresh outlives the request that found the copy stale (#1379). The job
+  // names its section, so a stall logged beside it says which one ran (#1447).
   const refresh = () =>
-    oneSectionAtATime(() => observeBackgroundJob('sitemap_section_refresh', load));
+    oneSectionAtATime(() => observeBackgroundJob(`sitemap_section_refresh:${section}`, load));
   return staleWhileRevalidate(refresh, {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,
