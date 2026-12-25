@@ -15,6 +15,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Fairy-Stockfish level 2 at xiangqi plays harder, narrowing the jump to level 3 ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- On phones, Rematch always comes first after a win over a ladder bot, with the challenge to the next bot under it ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - Inviting a friend opens a card over the board with the link and a QR code, and friend rooms start casual ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - In xiangqi, a piece that cannot move because the move would leave your general in check now says why in a bubble on the board ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - You can have one bot game going at a time, and starting another takes you back to it ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
@@ -60,6 +62,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- Rules pages list up to three recommended studies of the game ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Study cards show the full title ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - A thumbs down on a puzzle now offers the report reasons in one tap, and phones keep Report a problem under the board after a finish ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
 - Puzzle ratings, Storm and Streak bests now count only answers at a human pace, and rated puzzles are capped at 100 an hour ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Studies drop the accuracy and mistake counts, and Banqi study chapters show the engine's grade on each move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -194,6 +198,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- On phones, the page no longer runs wider than the screen for signed-out players who have beaten a bot ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- A Fog of War computer analysis no longer shows a count stuck at 0 while it runs ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Opening a study with many variations no longer slows down live games on the site ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Rebuilding the study sitemap after a release no longer holds up moves in live games ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Moves in live games no longer wait up to half a second while the broadcast list refreshes ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - The bots list and the /bots page load quickly again, because the bot directory is now read from a one minute cache ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
 - Pages no longer stall for several seconds while the broadcast list refreshes ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
 - Reviews of longer Fog of War games no longer fail ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
