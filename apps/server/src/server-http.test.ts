@@ -406,6 +406,15 @@ test('robots.txt blocks downloads and embed frames, and nothing a page renders f
   assert.equal(
     text,
     [
+      'User-agent: ExaSearchBot',
+      'Allow: /',
+      'Disallow: /api/data/',
+      'Disallow: /api/games/*/export.',
+      'Disallow: /api/historical-xiangqi/games/*/export.',
+      'Disallow: /api/xiangqi/broadcasts/boards/*/export$',
+      'Disallow: /embed/',
+      'Disallow: /api/studies/',
+      '',
       'User-agent: *',
       'Allow: /',
       'Disallow: /api/data/',
@@ -450,12 +459,32 @@ test('robots.txt blocks downloads and embed frames, and nothing a page renders f
   }
 });
 
+test("Exa's crawler skips study data and keeps the pages; no other crawler is touched", () => {
+  const text = robotsTxt('mistboard.com');
+  assert.ok(robotsBlocks(text, '/api/studies/fb5Wqzbs', 'ExaSearchBot'));
+  assert.ok(!robotsBlocks(text, '/api/studies/fb5Wqzbs'));
+  for (const page of ['/', '/study/fb5Wqzbs', '/study/fb5Wqzbs/XrZ5msr8', '/blog/some-article']) {
+    assert.ok(!robotsBlocks(text, page, 'ExaSearchBot'), page);
+  }
+  // Its own group replaces the shared one, so it must repeat every shared rule.
+  const [exaGroup, starGroup] = text.split('User-agent: *');
+  const shared = [...starGroup!.matchAll(/^Disallow: (.+)$/gm)].map((m) => m[1]);
+  assert.ok(shared.length > 0);
+  for (const path of shared) assert.ok(exaGroup!.includes(`Disallow: ${path}\n`), path);
+});
+
 // The matcher the robots tests read: RFC 9309 as Google and Bing apply it.
 // `*` matches any run of characters, a closing `$` anchors the end, rules match
 // from the start of path+query, and the longest matching rule wins, Allow on a tie.
-function robotsBlocks(robots: string, pathAndQuery: string): boolean {
+// Only the group addressed to `agent` counts, as a crawler with its own group
+// ignores the `*` one.
+function robotsBlocks(robots: string, pathAndQuery: string, agent = '*'): boolean {
   let best: { length: number; allow: boolean } | null = null;
+  let inGroup = false;
   for (const line of robots.split('\n')) {
+    const group = /^User-agent:\s*(\S+)$/.exec(line);
+    if (group) inGroup = group[1] === agent;
+    if (!inGroup) continue;
     const rule = /^(Allow|Disallow):\s*(\S*)$/.exec(line);
     if (!rule?.[2]) continue;
     const pattern = rule[2];
@@ -489,10 +518,12 @@ test('robots.txt blocks no sitemap page or its locale alternates', () => {
   for (const path of [...sitemapPaths])
     for (const alternate of localeAlternates(path)) sitemapPaths.add(alternate.path);
   assert.ok(sitemapPaths.size > 50, `only ${sitemapPaths.size} sitemap paths`);
-  const blocked = [...sitemapPaths].filter((path) => robotsBlocks(text, path));
+  const blocked = [...sitemapPaths].filter(
+    (path) => robotsBlocks(text, path) || robotsBlocks(text, path, 'ExaSearchBot'),
+  );
   assert.deepEqual(blocked, []);
   // Planted: a rule over the rules pages must surface here, localized ones included.
-  const planted = text.replace('Disallow: /embed/', 'Disallow: /embed/\nDisallow: /*rules/');
+  const planted = text.replaceAll('Disallow: /embed/', 'Disallow: /embed/\nDisallow: /*rules/');
   const caught = [...sitemapPaths].filter((path) => robotsBlocks(planted, path));
   assert.ok(caught.includes('/rules/xiangqi'), 'planted rule missed /rules/xiangqi');
   assert.ok(caught.includes('/zh-hans/rules/xiangqi'), 'planted rule missed a locale alternate');

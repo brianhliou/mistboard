@@ -1040,11 +1040,22 @@ export const ROBOTS_DISALLOW: readonly string[] = [
   '/embed/',
 ];
 
+// Exa's crawler loads a study's whole JSON once for every chapter link it
+// follows: 3.9 GB of study data on 2026-12-24, one 5.2 MB study 520 times. It
+// can keep the pages, which carry their own titles and text, without the data.
+// A named group replaces `*` for its crawler, so it repeats the whole list.
+export const EXA_DISALLOW: readonly string[] = ['/api/studies/'];
+
 export function robotsTxt(publicHost: string): string {
-  return [
-    'User-agent: *',
+  const group = (agent: string, disallow: readonly string[]): string[] => [
+    `User-agent: ${agent}`,
     'Allow: /',
-    ...ROBOTS_DISALLOW.map((path) => `Disallow: ${path}`),
+    ...disallow.map((path) => `Disallow: ${path}`),
+  ];
+  return [
+    ...group('ExaSearchBot', [...ROBOTS_DISALLOW, ...EXA_DISALLOW]),
+    '',
+    ...group('*', ROBOTS_DISALLOW),
     `Sitemap: ${publicHost}/sitemap.xml`,
     '',
   ].join('\n');
