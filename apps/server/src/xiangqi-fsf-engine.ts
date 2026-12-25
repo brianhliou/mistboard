@@ -2,7 +2,9 @@
 // ladder. Unlike Pikafish, FSF exposes Stockfish's stochastic Skill
 // Level: internally it searches multiple root candidates and sometimes selects a
 // plausible suboptimal move. Levels 1-7 copy the Lichess/PlayStrategy weakening
-// profiles (skill + depth cap + short movetime) on the classical eval.
+// profiles (skill + depth cap + short movetime) on the classical eval, except
+// level 2, which plays at skill -3 instead of their -5 since 2026-12-23 (#1434):
+// it is the first bot a new player meets, and they won about nine games in ten.
 //
 // Level 8 is different in kind since 2026-09-02. Until then it was skill 20,
 // depth 22, 1 s, classical eval, 1 thread, 16 MB hash, on the generic FSF 14
@@ -89,6 +91,12 @@ export type XiangqiFsfEngineTier = {
   hashMb?: number;
   /** Load XIANGQI_FSF_NNUE_NET. Omitted/false rungs force classical eval. */
   nnue?: boolean;
+  /**
+   * Tag for a rung whose search changed under the same id and the same build.
+   * Joins the recorded engine version, so its games stay separable from the old
+   * rung's without moving the version of the rungs that did not change.
+   */
+  revision?: string;
 };
 
 const XIANGQI_FSF_ENGINE_TIERS = [
@@ -102,9 +110,10 @@ const XIANGQI_FSF_ENGINE_TIERS = [
   {
     id: 'fairy-stockfish-xiangqi-level-2',
     name: 'Fairy-Stockfish Level 2',
-    skill: -5,
+    skill: -3,
     depth: 5,
     movetimeMs: 100,
+    revision: 'minus3-20261223',
   },
   {
     id: 'fairy-stockfish-xiangqi-level-3',
@@ -182,6 +191,16 @@ const warmSessions = new UciWarmSessionCache({ name: 'xiangqi-fsf' });
 /** Point-in-time warm-session counters (spawned/reused/idle) for diagnostics. */
 export function xiangqiFsfWarmSessionStats() {
   return warmSessions.stats();
+}
+
+/**
+ * The build version recorded for a level's games: the shared version, plus the
+ * level's own revision when it has one ("0.2.2 · minus3-20261223").
+ */
+export function xiangqiFsfEngineVersion(tier: XiangqiFsfEngineTier): string {
+  return tier.revision
+    ? `${XIANGQI_FSF_ENGINE_VERSION} · ${tier.revision}`
+    : XIANGQI_FSF_ENGINE_VERSION;
 }
 
 export function xiangqiFsfEngineTierFor(engineId: string | undefined): XiangqiFsfEngineTier | null {

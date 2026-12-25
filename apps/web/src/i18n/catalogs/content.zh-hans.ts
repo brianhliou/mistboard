@@ -136,6 +136,7 @@ export const ZH_HANS_CONTENT = {
   'rules.allRules': '全部规则',
   'rules.kind': '规则',
   'rules.navigation': '规则导航',
+  'rules.recommendedStudies': '推荐研习',
   'rules.translateIssue': '看到翻译问题？',
   'rules.translateIssueLink': '告诉我们',
   'news.heading': '新闻',

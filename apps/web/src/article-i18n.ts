@@ -1357,6 +1357,9 @@ const ZH_HANS: Record<string, string> = {
   'Banqi, @brianhliou vs @rebirthfox333, annotated': '暗棋，@brianhliou 对 @rebirthfox333，附注解',
   "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.":
     '棋盘给每次翻子打两次分：一次评翻子这个选择，一次评翻出了什么（[原理见此](/blog/skill-vs-luck)）。有一次翻子对我很不利，翻出一个红炮，下一步就吃掉了我的炮。但整盘算下来，我的选择让我损失的比运气更多，而且我翻了 19 次，rebirthfox 只翻了 10 次。',
+  'rebirthfox333 has since written [a study of his own](/study/S9ttVSXo) that explains his banqi thinking move by move, starting with where he flips first.':
+    'rebirthfox333 后来自己写了[一份研究](/study/S9ttVSXo)，逐步讲解他下暗棋的思路，从第一手翻哪里讲起。',
+  'Added a link to rebirthfox333’s banqi study.': '新增指向 rebirthfox333 暗棋研究的链接。',
   'Jieqi: the chariot move and the face-down recapture': '揭棋：一步车和一次暗子回吃',
   'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.':
     '在[揭棋](/rules/jieqi)中，除将帅外的棋子都背面朝上开局，按所在原位的棋子走法行棋，走动后翻开。',
@@ -9487,6 +9490,9 @@ const ZH_HANT: Record<string, string> = {
   'Banqi, @brianhliou vs @rebirthfox333, annotated': '暗棋，@brianhliou 對 @rebirthfox333，附註解',
   "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.":
     '棋盤給每次翻子打兩次分：一次評翻子這個選擇，一次評翻出了什麼（[原理見此](/blog/skill-vs-luck)）。有一次翻子對我很不利，翻出一顆紅炮，下一步就吃掉了我的砲。但整盤算下來，我的選擇讓我損失的比運氣更多，而且我翻了 19 次，rebirthfox 只翻了 10 次。',
+  'rebirthfox333 has since written [a study of his own](/study/S9ttVSXo) that explains his banqi thinking move by move, starting with where he flips first.':
+    'rebirthfox333 後來自己寫了[一份研究](/study/S9ttVSXo)，逐步講解他下暗棋的思路，從第一手翻哪裡講起。',
+  'Added a link to rebirthfox333’s banqi study.': '新增指向 rebirthfox333 暗棋研究的連結。',
   'Jieqi: the chariot move and the face-down recapture': '揭棋：一步車和一次暗子回吃',
   'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.':
     '在[揭棋](/rules/jieqi)中，除將帥外的棋子都背面朝上開局，按所在原位的棋子走法行棋，走動後翻開。',

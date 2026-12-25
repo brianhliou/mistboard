@@ -89,6 +89,7 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import { studyMeetsSitemapFloor } from './sitemap-studies.js';
 import {
   SITEMAP_RECHECK_MS,
   type SitemapVerdictCache,
@@ -1593,6 +1594,12 @@ const STUDY_LOCALE_BY_SLUG = {
   'zh-hant': 'zh-Hant',
 } as const;
 
+/** One study render per turn of the event loop (#1470). Requests whose database
+ *  reads land together used to render back to back in one turn, and live games
+ *  waited for all of them; now moves and clocks run between two renders. */
+const studyRenderTurns = serialQueue();
+const nextLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 export async function serveStudyPage(params: {
   studyId: string;
   /** Present on a chapter permalink (/study/:id/:chapterId). An unknown id falls
@@ -1621,6 +1628,7 @@ export async function serveStudyPage(params: {
   // An admin-only variant's study (#628) gets the bare shell: its meta and
   // card would publish it to crawlers, which are never admins.
   if (study && study.visibility === 'public' && !studyHiddenFromCrawlers(study)) {
+    await studyRenderTurns(nextLoopTurn);
     const chapter = params.chapterId
       ? study.chapters.find((c) => c.id === params.chapterId)
       : undefined;
@@ -1899,6 +1907,11 @@ const liveStudySectionSources: StudySectionSources = {
   study: persistence.getStudyById,
 };
 
+const STUDY_SITEMAP_PAGES = Object.entries(STUDY_LOCALE_BY_SLUG).map(([slug, locale]) => ({
+  locale,
+  localePath: slug === 'en' ? '' : `/${slug}`,
+}));
+
 /** The studies section. A study is read and rendered only when its version
  *  moved (#1453): the summary row (the study's updated_at, its chapter count,
  *  owner and names) plus its chapters' count and latest change, which every
@@ -1918,13 +1931,8 @@ export async function studySitemapEntries(
     const listed = await walk.judge(summary.id, version, async () => {
       const study = await sources.study(summary.id);
       if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) return false;
-      const basePath = `/study/${encodeURIComponent(study.id)}`;
       // A page's head advertises the complete group; every member must have a body.
-      return Object.entries(STUDY_LOCALE_BY_SLUG).every(([slug, locale]) => {
-        const localePath = slug === 'en' ? '' : `/${slug}`;
-        const body = renderStudyBody({ study, locale, localePath });
-        return bodyMeetsSitemapFloor(`${localePath}${basePath}`, body);
-      });
+      return studyMeetsSitemapFloor(study, STUDY_SITEMAP_PAGES, yieldSlice);
     });
     if (!listed) continue;
     const basePath = `/study/${encodeURIComponent(summary.id)}`;
@@ -2047,9 +2055,10 @@ export function sitemapSectionCache(
   opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
 ): () => Promise<SitemapEntry[]> {
   const load = opts.load ?? sectionLoader(section, staticDir);
-  // A refresh outlives the request that found the copy stale (#1379).
+  // A refresh outlives the request that found the copy stale (#1379). The job
+  // names its section, so a stall logged beside it says which one ran (#1447).
   const refresh = () =>
-    oneSectionAtATime(() => observeBackgroundJob('sitemap_section_refresh', load));
+    oneSectionAtATime(() => observeBackgroundJob(`sitemap_section_refresh:${section}`, load));
   return staleWhileRevalidate(refresh, {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,

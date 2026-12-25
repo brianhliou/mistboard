@@ -1158,8 +1158,19 @@ export async function listXiangqiBroadcastBoards(
   return rows.map(boardFromRow);
 }
 
-/** A board as the public index reads it: every stored field but the move list. */
-export type XiangqiBroadcastIndexBoard = Omit<StoredXiangqiBroadcastBoard, 'moves'>;
+/** A board as the public index reads it: only the fields a tour card is built from. */
+export type XiangqiBroadcastIndexBoard = Pick<
+  StoredXiangqiBroadcastBoard,
+  | 'id'
+  | 'roundId'
+  | 'boardNumber'
+  | 'red'
+  | 'black'
+  | 'status'
+  | 'result'
+  | 'plyCount'
+  | 'updatedAt'
+> & { playedAt: string | null };
 
 /** The newest sync log of a tour, as the public index shows it. */
 export type XiangqiBroadcastLatestSyncLog = Pick<
@@ -1182,6 +1193,36 @@ function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
 // read below, not one per tour or round, so a rebuild holds one pool
 // connection for a few queries instead of ~1,000.
 
+/**
+ * A version per given tour that changes whenever one of its rounds or boards
+ * is added, changed or removed, so the index can keep the summary of a tour
+ * whose version stands. A tour with no rounds is absent.
+ *
+ * Read from each row's `xmin` (the transaction that last wrote it), not from
+ * `updated_at`: a write that forgets `updated_at` still counts, and so does
+ * one that commits after a later-stamped one, which `max(updated_at)` misses.
+ */
+export async function listXiangqiBroadcastTourVersions(
+  tourSlugs: readonly string[],
+): Promise<Map<string, string>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<{ slug: string; version: string }>(
+    `SELECT r.tour_slug AS slug,
+            concat_ws(':', count(*), sum(hashtextextended(r.id || ' ' || r.xmin::text, 0)),
+                      sum(b.boards), sum(b.version)) AS version
+       FROM xiangqi_broadcast_rounds r
+       LEFT JOIN (
+              SELECT round_id, count(*) AS boards,
+                     sum(hashtextextended(id || ' ' || xmin::text, 0)) AS version
+                FROM xiangqi_broadcast_boards
+               GROUP BY round_id) b ON b.round_id = r.id
+      WHERE r.tour_slug = ANY($1::text[])
+      GROUP BY r.tour_slug`,
+    [tourSlugs],
+  );
+  return new Map(rows.map((row) => [row.slug, row.version]));
+}
+
 /** Rounds of the given tours keyed by tour slug, each list in
  *  `listXiangqiBroadcastRounds` order. */
 export async function listXiangqiBroadcastRoundsForTours(
@@ -1199,15 +1240,26 @@ export async function listXiangqiBroadcastRoundsForTours(
 }
 
 /** Boards of every round of the given tours keyed by round id, each list in
- *  `listXiangqiBroadcastBoards` order, without the move list: the `moves`
- *  column is not read and `payload.moves` is dropped in SQL. */
+ *  `listXiangqiBroadcastBoards` order. Of the payload only the game's date
+ *  leaves the database; the rest are the columns every write keeps with it. */
 export async function listXiangqiBroadcastIndexBoards(
   tourSlugs: readonly string[],
 ): Promise<Map<string, XiangqiBroadcastIndexBoard[]>> {
   if (tourSlugs.length === 0) return new Map();
-  const { rows } = await getPool().query<Omit<BoardRow, 'moves'>>(
-    `SELECT b.id, b.round_id, b.ply_count, b.final_status, b.created_at, b.updated_at,
-            b.payload - 'moves' AS payload
+  const { rows } = await getPool().query<{
+    id: string;
+    round_id: string;
+    board_number: number;
+    red: XiangqiBroadcastPlayerTag;
+    black: XiangqiBroadcastPlayerTag;
+    status: XiangqiBroadcastBoard['status'];
+    result: XiangqiBroadcastResult;
+    played_at: string | null;
+    ply_count: number;
+    updated_at: Date;
+  }>(
+    `SELECT b.id, b.round_id, b.board_number, b.red, b.black, b.status, b.result,
+            b.payload->'details'->>'playedAt' AS played_at, b.ply_count, b.updated_at
        FROM xiangqi_broadcast_boards b
       WHERE b.round_id IN (
               SELECT r.id FROM xiangqi_broadcast_rounds r WHERE r.tour_slug = ANY($1::text[]))
@@ -1220,10 +1272,15 @@ export async function listXiangqiBroadcastIndexBoards(
       roundId,
       list.map(
         (row): XiangqiBroadcastIndexBoard => ({
-          ...(row.payload as Omit<XiangqiBroadcastBoard, 'moves'>),
+          id: row.id,
+          roundId: row.round_id,
+          boardNumber: row.board_number,
+          red: row.red,
+          black: row.black,
+          status: row.status,
+          result: row.result,
+          playedAt: row.played_at,
           plyCount: row.ply_count,
-          finalStatus: row.final_status,
-          createdAt: row.created_at,
           updatedAt: row.updated_at,
         }),
       ),

@@ -35,6 +35,11 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-24 (rebirthfox333's banqi study) ── 研习 follows 'Open the study'; 暗棋 and 第 8 级 follow the earlier banqi items.
+  '@rebirthfox333 explains a whole banqi game against Misty Level 8.':
+    '@rebirthfox333 讲解一整盘对 Misty 第 8 级的暗棋。',
+  'The study goes move by move, and the idea running through it is control of the centre. It was written in Chinese, and the site shows an English translation.':
+    '这份研习逐步讲解，贯穿全局的思路是控制中心。原文是中文，网站同时提供英文翻译。',
   // ── 2026-12-22 (the perpetual check and chase post) ── 长将 / 长捉 / 重复局面 follow the xiangqi-perpetual-check-and-chase article strings.
   'In xiangqi, the side that checks or chases forever loses.':
     '在象棋里，无休止地将军或捉子的一方判负。',
@@ -698,6 +703,11 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-24 ──
+  '@rebirthfox333 explains a whole banqi game against Misty Level 8.':
+    '@rebirthfox333 講解一整盤對 Misty 第 8 級的暗棋。',
+  'The study goes move by move, and the idea running through it is control of the centre. It was written in Chinese, and the site shows an English translation.':
+    '這份研習逐步講解，貫穿全局的思路是控制中心。原文是中文，網站同時提供英文翻譯。',
   // ── 2026-12-22 ──
   'In xiangqi, the side that checks or chases forever loses.':
     '在象棋裡，無休止地將軍或捉子的一方判負。',

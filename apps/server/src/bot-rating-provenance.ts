@@ -45,9 +45,13 @@ const GO_SEARCH_POLICIES: Readonly<Partial<Record<number, string>>> = { 7: 'go-l
 /**
  * Ids whose search changed under the same id: their play signature (nodes and
  * time cap) is stamped, so a rating or calibration game from the old search
- * reads stale instead of counting for the new one.
+ * reads stale instead of counting for the new one. Xiangqi Fairy-Stockfish
+ * level 2 went from skill -5 to -3 on 2026-12-23 (#1434).
  */
-const POLICY_STAMPED_ENGINE_IDS: ReadonlySet<string> = new Set([FFQ_BANQI_FULL_LEVEL_7_ID]);
+const POLICY_STAMPED_ENGINE_IDS: ReadonlySet<string> = new Set([
+  FFQ_BANQI_FULL_LEVEL_7_ID,
+  'fairy-stockfish-xiangqi-level-2',
+]);
 
 export function requiresBotRatingPolicy(engineId: string): boolean {
   return (
@@ -209,6 +213,24 @@ export function readBotRatingStamp(
     netSha256: hash === 'none' ? null : hash,
     ...(policies.length ? { policy: policies[0]! } : {}),
   };
+}
+
+/**
+ * Whether a published rating belongs to a search its bot no longer plays with,
+ * so the public bot pages leave it out until a new measurement is imported. A
+ * moved build recipe or net does not count: those ratings stay up while the
+ * daily refresh re-measures them.
+ */
+export function ratingFromOldSearch(rating: {
+  botId: string;
+  gameSpecId: string;
+  sourceRef: string | null;
+}): boolean {
+  const engineId = firstPartyBotEngineFor(rating.botId, rating.gameSpecId);
+  if (!engineId || !POLICY_STAMPED_ENGINE_IDS.has(engineId)) return false;
+  return (
+    readBotRatingStamp(rating.sourceRef, engineId)?.policy !== loadEngine(engineId).playSignature
+  );
 }
 
 export function findStaleBotRatings(

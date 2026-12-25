@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-24',
+    kind: 'update',
+    headline: '@rebirthfox333 explains a whole banqi game against Misty Level 8.',
+    body: 'The study goes move by move, and the idea running through it is control of the centre. It was written in Chinese, and the site shows an English translation.',
+    href: '/study/S9ttVSXo',
+    cta: 'Open the study',
+  },
+  {
     date: '2026-12-22',
     kind: 'article',
     headline: 'In xiangqi, the side that checks or chases forever loses.',

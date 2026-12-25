@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadAppI18nDomains } from './i18n/catalog.js';
-import { ladderStepArm, resetLadderStepArmForTests } from './ladder-step-split.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
@@ -153,21 +152,15 @@ describe('postGameActions', () => {
   });
 });
 
-// #1432: the ladder step split. The test arm leads a win with a stronger rung
-// above with "Challenge <next bot>" (filled) and puts the rematch under it as an
-// outline; the control arm is the panel as it was.
-describe('ladder step split (#1432)', () => {
-  type Arm = 'control' | 'test';
+// A win over a ladder bot with a stronger rung above leads with the rematch and
+// puts "Challenge <next bot>" under it (#1432, decided 2026-12-23 after a split
+// test of the reverse order read flat).
+describe('bot ladder next step (#1432)', () => {
   type Outcome = 'win-next-rung' | 'win-top-rung' | 'loss' | 'draw' | 'pvp';
 
-  function pinArm(arm: Arm) {
-    resetLadderStepArmForTests();
-    ladderStepArm(() => (arm === 'test' ? 0.9 : 0.1));
-  }
-
   afterEach(() => {
-    resetLadderStepArmForTests();
     vi.restoreAllMocks();
+    window.localStorage?.removeItem('mistboard.ladderStepArm');
     document.body.replaceChildren();
   });
 
@@ -205,8 +198,7 @@ describe('ladder step split (#1432)', () => {
   const rows = (box: Element | null | undefined) =>
     [...(box?.children ?? [])].map((el) => el.className);
 
-  function render(width: number, arm: Arm, outcome: Outcome) {
-    pinArm(arm);
+  function render(width: number, outcome: Outcome) {
     const media = new EventTarget() as MediaQueryList;
     Object.defineProperty(media, 'matches', { value: width <= 600, writable: true });
     vi.spyOn(window, 'matchMedia').mockReturnValue(media);
@@ -220,134 +212,44 @@ describe('ladder step split (#1432)', () => {
     rows(host.querySelector('.postgame-sheet .postgame-actions'));
 
   const REMATCH = 'primary postgame-actions__rematch';
+  const LADDER_ROWS = ['postgame-bot-ladder', REMATCH, 'postgame-actions__next-bot'];
 
-  describe('postGameActions', () => {
-    it('leads a next-rung win with the challenge and puts the rematch under it in the test arm', () => {
-      pinArm('test');
-      const box = postGameActions(input('win-next-rung'));
-      expect(labels(box).slice(1)).toEqual([
-        'Challenge Fairy-Stockfish Level 4',
-        'Rematch',
-        'Review game',
-        'New game',
-        'Challenge a friend',
-      ]);
-      expect(rows(box).slice(0, 3)).toEqual([
-        'postgame-bot-ladder',
-        'postgame-actions__next-bot postgame-actions__next-bot--primary',
-        `${REMATCH} postgame-actions__rematch--secondary`,
-      ]);
-    });
-
-    it('keeps the control order: rematch, then the challenge', () => {
-      pinArm('control');
-      const box = postGameActions(input('win-next-rung'));
-      expect(rows(box).slice(0, 3)).toEqual([
-        'postgame-bot-ladder',
-        REMATCH,
-        'postgame-actions__next-bot',
-      ]);
-      expect(box.querySelector('[class*="--primary"], [class*="--secondary"]')).toBeNull();
-    });
-
-    it('leads with the challenge when there is no rematch', () => {
-      pinArm('test');
-      const box = postGameActions({ ...input('win-next-rung'), rematch: null });
-      expect(rows(box).slice(0, 2)).toEqual([
-        'postgame-bot-ladder',
-        'postgame-actions__next-bot postgame-actions__next-bot--primary',
-      ]);
-      const bare = postGameActions({
-        ...input('win-next-rung'),
-        rematch: null,
-        botLadderBanner: null,
-      });
-      expect(rows(bare)[0]).toBe('postgame-actions__next-bot postgame-actions__next-bot--primary');
-    });
-
-    it.each(['win-top-rung', 'loss', 'draw', 'pvp'] as const)(
-      'renders a %s the same in both arms',
-      (outcome) => {
-        pinArm('control');
-        const control = postGameActions(input(outcome)).outerHTML;
-        pinArm('test');
-        const test = postGameActions(input(outcome)).outerHTML;
-        expect(test).toBe(control);
-        expect(test).not.toContain('--secondary');
-        expect(test).not.toContain('next-bot');
-      },
-    );
-
-    it('gives a spectator only the review in the test arm', () => {
-      pinArm('test');
-      expect(labels(postGameActions(input('win-next-rung', false)))).toEqual(['Review game']);
-    });
+  it('puts the rematch first and the challenge under it', () => {
+    const box = postGameActions(input('win-next-rung'));
+    expect(rows(box).slice(0, 3)).toEqual(LADDER_ROWS);
+    expect(labels(box).slice(1)).toEqual([
+      'Rematch',
+      'Challenge Fairy-Stockfish Level 4',
+      'Review game',
+      'New game',
+      'Challenge a friend',
+    ]);
   });
 
-  describe('renderPostGameActions', () => {
-    it('keeps the desktop column as on main in the test arm (#1433)', () => {
-      const host = render(1200, 'test', 'win-next-rung');
-      expect(desktopRows(host)).toEqual(desktopRows(render(1200, 'control', 'win-next-rung')));
-      expect(host.querySelector('.postgame-actions__next-bot, .postgame-bot-ladder')).toBeNull();
-    });
+  it.each(['win-top-rung', 'loss', 'draw', 'pvp'] as const)('offers no next bot on a %s', (o) => {
+    expect(postGameActions(input(o)).querySelector('.postgame-actions__next-bot')).toBeNull();
+    expect(render(390, o).querySelector('.postgame-actions__next-bot')).toBeNull();
+  });
 
-    it('keeps the desktop column as on main in the control arm', () => {
-      const host = render(1200, 'control', 'win-next-rung');
-      expect(desktopRows(host)[0]).toBe(REMATCH);
-      expect(host.querySelector('.postgame-actions__next-bot, .postgame-bot-ladder')).toBeNull();
-    });
+  it('gives a spectator only the review', () => {
+    expect(labels(postGameActions(input('win-next-rung', false)))).toEqual(['Review game']);
+  });
 
-    it('puts the challenge above the rematch in the phone sheet in the test arm', () => {
-      const host = render(390, 'test', 'win-next-rung');
-      expect(phoneRows(host).slice(0, 4)).toEqual([
-        'postgame-bot-ladder',
-        'postgame-actions__next-bot postgame-actions__next-bot--primary',
-        `${REMATCH} postgame-actions__rematch--secondary`,
-        'postgame-actions__link postgame-actions__review',
-      ]);
-    });
+  it('keeps the phone sheet order, for a browser the test arm had claimed too', () => {
+    window.localStorage?.setItem('mistboard.ladderStepArm', 'test');
+    expect(phoneRows(render(390, 'win-next-rung')).slice(0, 3)).toEqual(LADDER_ROWS);
+  });
 
-    it('keeps the phone sheet order in the control arm', () => {
-      const host = render(390, 'control', 'win-next-rung');
-      expect(phoneRows(host).slice(0, 3)).toEqual([
-        'postgame-bot-ladder',
-        REMATCH,
-        'postgame-actions__next-bot',
-      ]);
-    });
-
-    it('drops the challenge on desktop and restores it first back on the phone', () => {
-      const host = render(390, 'test', 'win-next-rung');
-      const media = window.matchMedia('(max-width: 600px)');
-      Object.defineProperty(media, 'matches', { value: false });
-      media.dispatchEvent(new Event('change'));
-      expect(desktopRows(host)[0]).toBe(REMATCH);
-      expect(host.querySelector('.postgame-actions__next-bot')).toBeNull();
-      Object.defineProperty(media, 'matches', { value: true });
-      media.dispatchEvent(new Event('change'));
-      expect(phoneRows(host).slice(0, 3)).toEqual([
-        'postgame-bot-ladder',
-        'postgame-actions__next-bot postgame-actions__next-bot--primary',
-        `${REMATCH} postgame-actions__rematch--secondary`,
-      ]);
-    });
-
-    it.each([
-      [1200, 'win-top-rung'],
-      [1200, 'loss'],
-      [1200, 'draw'],
-      [1200, 'pvp'],
-      [390, 'win-top-rung'],
-      [390, 'loss'],
-      [390, 'draw'],
-      [390, 'pvp'],
-    ] as const)('renders a %ipx %s the same in both arms', (width, outcome) => {
-      const control = render(width, 'control', outcome).innerHTML;
-      const test = render(width, 'test', outcome).innerHTML;
-      expect(test).toBe(control);
-      expect(test).not.toContain('--secondary');
-      expect(test).not.toContain('next-bot');
-    });
+  it('drops the challenge on desktop and restores it under the rematch on the phone', () => {
+    const host = render(390, 'win-next-rung');
+    const media = window.matchMedia('(max-width: 600px)');
+    Object.defineProperty(media, 'matches', { value: false });
+    media.dispatchEvent(new Event('change'));
+    expect(desktopRows(host)[0]).toBe(REMATCH);
+    expect(host.querySelector('.postgame-actions__next-bot, .postgame-bot-ladder')).toBeNull();
+    Object.defineProperty(media, 'matches', { value: true });
+    media.dispatchEvent(new Event('change'));
+    expect(phoneRows(host).slice(0, 3)).toEqual(LADDER_ROWS);
   });
 });
 

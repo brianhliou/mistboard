@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { SITEMAP_SLICE_MS } from './loop-yield.js';
 import type { PublicStudySummary, StudyWithChapters } from './persistence.js';
 import type { XiangqiPlayerRecord } from './persistence-xiangqi-players.js';
 import { playerPageFor, teamHref } from './player-pages.js';
@@ -287,6 +288,100 @@ test('a study sitemap refresh reads and renders only the studies whose version m
   chapterVersions = new Map(chapterVersions).set('S2', '1:2026-12-02T00:00:00.000Z');
   assert.deepEqual(await studySitemapEntries(verdicts, sources), first);
   assert.deepEqual(read, ['S2']);
+});
+
+type MoveNode = { uci: string; annotations?: unknown; children: MoveNode[] };
+
+/** One study whose opened chapter holds a legal line with a variation. */
+function studyWithMoves(description: string, line: MoveNode[]): StudyWithChapters {
+  const study = studyRecord(studySummary('S1', new Date('2026-12-01T00:00:00Z')));
+  const chapter = study.chapters[0]!;
+  return {
+    ...study,
+    description,
+    chapters: [{ ...chapter, root: { version: 1, root: { children: line } } as never }],
+  };
+}
+
+function oneStudySources(study: StudyWithChapters): StudySectionSources {
+  return {
+    studies: async () => [studySummary(study.id, study.updatedAt)],
+    chapterVersions: async () => new Map([[study.id, '1']]),
+    study: async () => study,
+  };
+}
+
+const PROSE = 'Classical compositions from the old manuals, set out move by move. '.repeat(8);
+
+// #1447: labelling the opened chapter replays the game once per variation, up
+// to 0.2 s a language on prod-sized studies, and the entry needs none of it.
+test('a study whose prose meets the floor is listed without replaying its moves', async () => {
+  let moveReads = 0;
+  const node = (uci: string, children: MoveNode[] = []): MoveNode => ({
+    get uci() {
+      moveReads += 1;
+      return uci;
+    },
+    children,
+  });
+  const line = [node('h3e3', [node('h10g8')]), node('b3e3')];
+  const rich = await studySitemapEntries(
+    sitemapVerdictCache<boolean>(),
+    oneStudySources(studyWithMoves(PROSE, line)),
+  );
+  assert.equal(rich.length, 3);
+  assert.equal(moveReads, 0);
+});
+
+test('a study short on prose is still judged on its full page', async () => {
+  const comment = { comments: [{ text: PROSE.slice(0, 270) }] };
+  const list = (study: StudyWithChapters) =>
+    studySitemapEntries(sitemapVerdictCache<boolean>(), oneStudySources(study));
+  const annotated = [
+    {
+      uci: 'h3e3',
+      annotations: comment,
+      children: [{ uci: 'h10g8', annotations: comment, children: [] }],
+    },
+  ];
+  assert.equal((await list(studyWithMoves('', annotated))).length, 3);
+  assert.equal((await list(studyWithMoves('', [{ uci: 'h3e3', children: [] }]))).length, 0);
+});
+
+test('no two language renders of a study share a loop turn once a slice is spent', async (t) => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  let turn = 0;
+  let ticking = true;
+  const tick = () => {
+    turn += 1;
+    if (ticking) setImmediate(tick);
+  };
+  setImmediate(tick);
+  // Each language's render reads its own name overlay and costs over a slice.
+  const turns = new Map<string, Set<number>>();
+  const i18n = new Proxy<Record<string, unknown>>(
+    {},
+    {
+      get: (_target, locale) => {
+        clock += SITEMAP_SLICE_MS;
+        turns.set(String(locale), (turns.get(String(locale)) ?? new Set()).add(turn));
+        return undefined;
+      },
+    },
+  );
+  const study = studyWithMoves(PROSE, []);
+  const sources: StudySectionSources = {
+    ...oneStudySources(study),
+    study: async () => ({ ...study, i18n }) as StudyWithChapters,
+  };
+  const entries = await studySitemapEntries(sitemapVerdictCache<boolean>(), sources);
+  ticking = false;
+  assert.equal(entries.length, 3);
+  assert.deepEqual([...turns.keys()], ['en', 'zh-Hans', 'zh-Hant']);
+  const used = [...turns.values()].map((seen) => [...seen]);
+  assert.ok(used.every((seen) => seen.length === 1));
+  assert.equal(new Set(used.flat()).size, 3);
 });
 
 test('a broadcast sitemap refresh renders only the pages of an event that changed', async () => {

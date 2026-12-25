@@ -1131,6 +1131,23 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   font-weight: 600;
 }
 
+/* Recommended studies on a rules page (#1480, rules-studies.ts): /study's card
+   table in /study's panel, two cards to a row on desktop and one on a phone.
+   overflow:hidden tucks the table's trailing hairlines under the frame. */
+.article-rules-studies {
+  margin: 0 0 14px;
+  border: 1px solid var(--site-border-soft);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  overflow: hidden;
+}
+
+/* The frame is two cards wide: a lone or last odd card takes the whole row, so
+   the frame never shows an empty half. */
+.article-rules-studies .study-index__grid > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .article-paragraph {
   margin: 0 0 14px;
   color: var(--site-heading);

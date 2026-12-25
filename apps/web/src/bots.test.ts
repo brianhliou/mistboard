@@ -1485,6 +1485,31 @@ describe('bot pages', () => {
     );
   });
 
+  it("opens on the default game when its rating is withheld, never on another game's (#1434)", async () => {
+    window.history.replaceState(null, '', '/bot/fairy-stockfish-level-2');
+    const bot = ladderBot(2, {
+      defaultGameSpecId: 'xiangqi',
+      supportedGameSpecIds: ['duck-xiangqi', 'xiangqi'],
+      playOptions: [
+        { gameSpecId: 'xiangqi', engineId: 'fairy-stockfish-xiangqi-level-2', playable: true },
+        {
+          gameSpecId: 'duck-xiangqi',
+          engineId: 'fairy-stockfish-duck-xiangqi-level-2',
+          playable: true,
+        },
+      ],
+      rating: null,
+      ratings: [ratingSnapshot({ gameSpecId: 'duck-xiangqi', rating: 1724 })],
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ bot }));
+    const root = document.createElement('div');
+    const { mountBotProfile } = await import('./bots.js');
+    await mountBotProfile(root, String(bot.id));
+
+    expect(new URL(window.location.href).searchParams.get('game')).toBe('xiangqi');
+    expect(root.querySelector('.bot-rating-spotlight .profile-chart-value')?.textContent).toBe('—');
+  });
+
   it('marks unplayable variants on the profile and posts the row variant on Play', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
