@@ -57,7 +57,7 @@ export type PracticeExactResult = 'win' | 'draw' | 'loss';
 export type PracticeTablebaseOutcome = 'keepsWin' | 'holdsDraw' | 'throwsWin' | 'loses';
 
 export type PracticePhase =
-  /** Waiting on the engine (opening evaluation, or the defender thinking). */
+  /** Waiting on the engine (grading a move, or the defender thinking). */
   | 'thinking'
   /** The learner is on the move. */
   | 'play'
@@ -76,8 +76,15 @@ export interface PracticeView {
   verdict: PracticeVerdict | null;
   /** Win% from the learner's POV at the current position; null before the first eval. */
   winPercent: number | null;
-  /** Whether the board should accept a move from the learner. */
+  /** Whether the board should accept a move from the learner. True from the
+   *  start of an exercise that opens on the learner, before the engine has
+   *  answered: they may move while it is still being downloaded. */
   awaitingMove: boolean;
+  /** Whether asking for a hint would show one (the engine has named a move). */
+  hintAvailable: boolean;
+  /** The engine failed to load or stopped answering. Whatever was waiting on it
+   *  is kept, and `resumeEngine()` asks again. */
+  engineFailed: boolean;
   /**
    * The line played so far, in board notation, learner and defender alternating.
    * A practice exercise has no move list of its own the way a study chapter
@@ -124,6 +131,9 @@ export interface PracticeConfig<M, T> {
    * confidently wrong verdict rather than an uncertain one.
    */
   evaluate(truth: T): Promise<PracticeEval>;
+  /** Notified when `evaluate` rejects and the run is now waiting for
+   *  `resumeEngine()`, so a surface can say so and offer it. */
+  onEngineFailed?(): void;
   /**
    * Notified as each ply lands, with the position it was played FROM, BEFORE
    * the evaluation of the new position is awaited.
@@ -147,7 +157,12 @@ export interface PracticeConfig<M, T> {
 export interface PracticeSession<M, T> {
   truth(): T;
   view(): PracticeView;
-  /** Kick off the opening evaluation. Resolves once the learner may move. */
+  /**
+   * Kick off the opening evaluation. Resolves once it has landed. An exercise
+   * that opens on the learner's move accepts that move at once, without it: the
+   * engine can take minutes to download on a slow connection, and a board that
+   * ignores the learner until then looks broken.
+   */
   start(): Promise<void>;
   /**
    * The learner attempts a move.
@@ -162,6 +177,9 @@ export interface PracticeSession<M, T> {
   retry(): void;
   /** Restart from the exercise's start position. */
   reset(): Promise<void>;
+  /** Ask the engine again after `view().engineFailed`, picking up where it
+   *  failed: a move already played is graded and answered, not lost. */
+  resumeEngine(): void;
   /**
    * Every position of the line played so far: index 0 is the start, index i
    * the position after `view().moves[i - 1]`. Lets a surface step back through
@@ -184,6 +202,9 @@ interface Frame<T> {
   /** Settles once a pending exact result (`exactLater`) has been folded into
    *  `evaluation.exact`; null when nothing is pending. */
   exactReady?: Promise<void> | null;
+  /** Settles once the opening evaluation has landed, for a learner who moved
+   *  before it; null when this position's evaluation is not pending. */
+  ready?: Promise<void> | null;
 }
 
 export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): PracticeSession<M, T> {
@@ -201,6 +222,11 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
   let hintLevel = 0;
   let graded: PracticeView['graded'] = null;
   let tablebaseOutcome: PracticeTablebaseOutcome | null = null;
+  /** Counts starts. An async chain that began before a reset compares its own
+   *  number and stops, so a late engine answer cannot write into the new run. */
+  let run = 0;
+  let engineFailed = false;
+  let wakeEngine: (() => void) | null = null;
 
   /** Flip a side-to-move-POV evaluation into the learner's POV. */
   function toLearnerPov(raw: PracticeEval, truth: T): PracticeEval {
@@ -214,8 +240,38 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     };
   }
 
-  async function evaluateInto(target: Frame<T>): Promise<void> {
-    const { exactLater, ...raw } = await config.evaluate(target.truth);
+  /** The engine's answer, asking again on each `resumeEngine()` after a failure.
+   *  Null when the run it was asked for has been reset meanwhile. */
+  async function askEngine(truth: T, mine: number): Promise<PracticeEval | null> {
+    for (;;) {
+      try {
+        const answer = await config.evaluate(truth);
+        return run === mine ? answer : null;
+      } catch (error) {
+        if (run !== mine) return null;
+        console.warn('practice: the engine did not answer', error);
+        const resumed = new Promise<void>((resolve) => {
+          wakeEngine = resolve;
+        });
+        engineFailed = true;
+        config.onEngineFailed?.();
+        await resumed;
+        if (run !== mine) return null;
+      }
+    }
+  }
+
+  function resumeEngine(): void {
+    engineFailed = false;
+    const wake = wakeEngine;
+    wakeEngine = null;
+    wake?.();
+  }
+
+  async function evaluateInto(target: Frame<T>, mine: number): Promise<void> {
+    const answer = await askEngine(target.truth, mine);
+    if (answer === null) return;
+    const { exactLater, ...raw } = answer;
     const evaluation = toLearnerPov(raw, target.truth);
     target.evaluation = evaluation;
     target.exactReady = null;
@@ -258,12 +314,15 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
    * The exact result only enters the goal check as "an exact draw is level", so
    * a pending one is waited for only when that could change the outcome; any
    * other time the learner gets the board before the tablebase answers.
+   * Also true when the position is no longer the current one (a reset, or a
+   * learner who moved meanwhile): the caller has nothing left to do either way.
    */
-  async function settle(): Promise<boolean> {
+  async function settle(mine: number): Promise<boolean> {
     const current = frame;
     if (current.exactReady && adjudicate(false) !== adjudicate(true)) {
       await exactSettled(current);
     }
+    if (run !== mine || frame !== current) return true;
     const outcome = adjudicate();
     if (outcome === 'success') {
       phase = 'success';
@@ -277,7 +336,8 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
   }
 
   /** Play the defender's reply. Returns true when the run ended instead. */
-  async function playDefender(): Promise<boolean> {
+  async function playDefender(mine: number): Promise<boolean> {
+    if (run !== mine) return true;
     // The defender only moves when the game is still running and it is not the
     // learner's turn.
     const mover = config.sideToMove(frame.truth);
@@ -306,8 +366,8 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       line: [...frame.line, replied],
     };
     config.onMovePlayed?.(reply, parent, 'defender');
-    await evaluateInto(frame);
-    return false;
+    await evaluateInto(frame, mine);
+    return run !== mine;
   }
 
   /** Hold the defender's reply until `minReplyDelayMs` after the learner moved. */
@@ -317,13 +377,27 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
   }
 
   async function start(): Promise<void> {
-    phase = 'thinking';
-    await evaluateInto(frame);
-    // An exercise may open on the defender's move.
-    if (config.sideToMove(frame.truth) !== config.learner) {
-      if (await playDefender()) return;
+    run += 1;
+    const mine = run;
+    // Let go of a chain still waiting on a failed engine; it sees the new run
+    // number and stops.
+    resumeEngine();
+    const opening = frame;
+    if (config.sideToMove(opening.truth) === config.learner) {
+      phase = 'play';
+      opening.ready = evaluateInto(opening, mine);
+      await opening.ready;
+      opening.ready = null;
+      // The position may already meet the goal. Once the learner has moved, that
+      // move is what gets graded, and settle() leaves it alone.
+      if (run === mine && frame === opening) await settle(mine);
+      return;
     }
-    if (await settle()) return;
+    // An exercise may open on the defender's move, which needs the engine.
+    phase = 'thinking';
+    await evaluateInto(opening, mine);
+    if (await playDefender(mine)) return;
+    if (await settle(mine)) return;
     phase = 'play';
   }
 
@@ -332,10 +406,8 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     if (config.sideToMove(frame.truth) !== config.learner) return 'invalid';
     if (!config.isLegal(frame.truth, move)) return 'invalid';
 
+    const mine = run;
     const before = frame;
-    const winBefore =
-      before.evaluation === null ? null : winPercent(before.evaluation.cp, before.evaluation.mate);
-
     phase = 'thinking';
     hintLevel = 0;
     const played = config.applyMove(before.truth, move);
@@ -350,12 +422,21 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     // let go of the piece.
     config.onMovePlayed?.(move, before.truth, 'learner');
     const movedAt = Date.now();
-    await evaluateInto(frame);
+    // The learner may have moved before the opening evaluation landed. It comes
+    // first: the grade compares against it, and the engine runs one search at a
+    // time, so asking about the new position now would cancel it.
+    if (before.ready) await before.ready;
+    if (run !== mine) return 'invalid';
+    await evaluateInto(frame, mine);
+    if (run !== mine) return 'invalid';
     // The grade reads an exact result on both sides of the move; the learner was
     // handed the board without waiting for the one before it, so it is awaited
     // here, after their move is already on the board.
     await Promise.all([exactSettled(before), exactSettled(frame)]);
+    if (run !== mine) return 'invalid';
 
+    const winBefore =
+      before.evaluation === null ? null : winPercent(before.evaluation.cp, before.evaluation.mate);
     const winAfter =
       frame.evaluation === null ? null : winPercent(frame.evaluation.cp, frame.evaluation.mate);
 
@@ -391,10 +472,10 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       }
       // Kept the win or held the draw: a pass, whatever the curve made of it.
       verdict = 'good';
-      if (await settle()) return verdict;
+      if (await settle(mine)) return verdict;
       await replyPause(movedAt);
-      if (await playDefender()) return verdict;
-      if (await settle()) return verdict;
+      if (await playDefender(mine)) return verdict;
+      if (await settle(mine)) return verdict;
       phase = 'play';
       return verdict;
     }
@@ -421,11 +502,11 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     // position routinely produces a double-digit drop that means nothing here.
     if (verdict === 'mistake' || verdict === 'blunder') verdict = 'inaccuracy';
 
-    if (await settle()) return verdict;
+    if (await settle(mine)) return verdict;
 
     await replyPause(movedAt);
-    if (await playDefender()) return verdict;
-    if (await settle()) return verdict;
+    if (await playDefender(mine)) return verdict;
+    if (await settle(mine)) return verdict;
     phase = 'play';
     return verdict;
   }
@@ -476,6 +557,8 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       winPercent:
         frame.evaluation === null ? null : winPercent(frame.evaluation.cp, frame.evaluation.mate),
       awaitingMove: phase === 'play',
+      hintAvailable: phase === 'play' && best !== null,
+      engineFailed,
       moves: frame.moves,
       hint: hintView,
       graded,
@@ -491,6 +574,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     hint,
     retry,
     reset,
+    resumeEngine,
     line: () => frame.line,
   };
 }
