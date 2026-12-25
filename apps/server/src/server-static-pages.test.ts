@@ -1524,11 +1524,6 @@ test('the correspondence page serves all three locales, each distinct and cross-
 
 for (const [pathname, title, description] of [
   [
-    '/play',
-    'Play Chinese Chess (Xiangqi) and Variants | Mistboard',
-    'Play xiangqi (Chinese chess) and its variants online. Challenge a friend, find an opponent, or play against the computer. Free, in your browser.',
-  ],
-  [
     '/practice/position',
     'Play Out a Xiangqi Position | Mistboard',
     'Practise a xiangqi (Chinese chess) position against the engine. Set up a position in the board editor, then play it out to practise winning or holding a draw.',
@@ -1636,6 +1631,10 @@ const SITEMAP_ROUTES_WITH_OWN_RENDERER = new Set([
   '/rules',
   '/zh-hans/rules',
   '/zh-hant/rules',
+  // The play pages, likewise: the build bakes each game's head with its board
+  // (apps/web/src/play/play-prerender.ts), and play-copy.test.ts there holds
+  // the 48 titles distinct and to length.
+  ...SITEMAP_STATIC_ROUTES.filter((route) => /^(?:\/zh-han[st])?\/play(?:\/|$)/.test(route)),
 ]);
 
 // The old version of this test hand-listed four routes while claiming "every",

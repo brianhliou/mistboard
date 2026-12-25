@@ -26,6 +26,10 @@ const ALLOWED = new Set([
   'apps/web/src/club-washington-page.ts',
   'apps/web/src/article-i18n.ts',
   'apps/web/src/articles/site-author.ts',
+  // Designer credits on the play pages of the variants designed here.
+  'apps/web/src/play/copy/crazyhouse-xiangqi.ts',
+  'apps/web/src/play/copy/duck-xiangqi.ts',
+  'apps/web/src/play/copy/fog-xiangqi.ts',
   // History: 225 set the account's display name, 239 set it back.
   'apps/server/migrations/225_consolidate_brian_accounts.sql',
   'apps/server/migrations/239_host_account_name_is_handle.sql',

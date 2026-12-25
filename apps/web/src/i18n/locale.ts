@@ -347,6 +347,9 @@ function isContentPath(pathname: string): boolean {
     pathname.startsWith('/blog/') ||
     pathname === '/learn/xiangqi' ||
     pathname === '/practice' ||
+    // 揭棋在线玩: the play pages and their index (packages/game play-pages.ts).
+    pathname === '/play' ||
+    pathname.startsWith('/play/') ||
     // 象棋人机对战: the bot directory has Chinese URLs, so a link or the
     // language switcher on it lands a Chinese reader on /zh-hans/bots.
     pathname === '/bots' ||

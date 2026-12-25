@@ -37,6 +37,7 @@ import { landingPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
 import './articles.css';
 import './hover-grammar.css';
+import { playPageForGameSpec } from '@mistboard/game/play-pages';
 import { trackArticleDecisionFrame } from './article-embed-engagement.js';
 import type { ArticleLang } from './article-i18n.js';
 import {
@@ -92,7 +93,6 @@ import {
 import { variantDiagramGlides } from './board-anim.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
-import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantNameKeyForSpecId } from './game-display.js';
 import {
   homeArticleThumbSrc,
@@ -101,7 +101,7 @@ import {
 } from './home-article-thumb.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
-import { loadRuntimeEngineRosters } from './playable-engines-fetch.js';
+import { playPageHref } from './play/play-links.js';
 import { prependTitleBadge } from './player-titles.js';
 import { hasLikelyVariantGrant, variantGrantsResolvedEvent } from './signed-in-state.js';
 import {
@@ -109,7 +109,6 @@ import {
   readStoredXiangqiPieceSet,
   xiangqiAppearanceChangedEvent,
 } from './theme.js';
-import { threeKingdomsBanqiOffered } from './three-kingdoms-banqi-access.js';
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
@@ -3226,17 +3225,16 @@ function ctaKindForHref(href: string): 'play' | 'nav' {
  *  variant again from scratch. The play CTA was an authored body block, so it
  *  was present only where someone had remembered to add one.
  *
- *  Whether a bot is offered comes from `variantSupportsPve`, the same helper the
- *  play dialog uses, so this row can never advertise an opponent the dialog then
- *  fails to provide. Variants with no bot get the friend link alone rather than
- *  a dead "play the computer".
+ *  The first button opens the game's own page (/play/<game>), with the board
+ *  on it. A game without one gets the play dialog when `variantSupportsPve`,
+ *  the helper the dialog uses, says it has a bot; with no bot it gets the
+ *  friend link alone rather than a dead "play the computer".
  */
 function buildRulesPlayCta(
   slug: string,
   title: string,
   locale: Locale,
   playButtons?: 'computer-and-friend',
-  rosterSettled = false,
 ): HTMLElement | null {
   const gameSpecId = gameSpecIdFromRulesSlug(slug);
   if (!gameSpecId) return null;
@@ -3251,31 +3249,17 @@ function buildRulesPlayCta(
   const row = document.createElement('div');
   row.className = 'article-cta-row article-play-cta';
 
-  // TK's and Fanfanqi's bots come from the server's playable roster, which
-  // only the landing page loads, so this page fetches it. Until it answers the
-  // row already has its two-button shape, the first button opening a friend
-  // game: the prerendered page and a slow connection then see the same row the
-  // roster produces, and only the first button's target changes when the bot
-  // is there. A roster with no bot collapses the row to the friend link alone.
-  // A failed load is not kept: the next render of this page fetches again.
-  const loadRoster =
-    !rosterSettled &&
-    ((gameSpecId === 'three-kingdoms-banqi' && threeKingdomsBanqiOffered()) ||
-      (gameSpecId === 'ffq-banqi' && ffqBanqiOffered()))
-      ? loadRuntimeEngineRosters
-      : null;
-  const hasBot = variantSupportsPve(gameSpecId);
-  const rosterPending = loadRoster !== null && !hasBot;
+  const hasBot = playPageForGameSpec(gameSpecId) !== null || variantSupportsPve(gameSpecId);
 
   const buttons: { label: string; href: string; emphasis: 'primary' | 'secondary' }[] = [];
   const spec = encodeURIComponent(gameSpecId);
-  if (hasBot || rosterPending) {
+  if (hasBot) {
     buttons.push({
       label:
-        playButtons === 'computer-and-friend' && hasBot
+        playButtons === 'computer-and-friend'
           ? t('articles.playVsComputer', {}, locale)
           : t('articles.playThisGame', { game }, locale),
-      href: hasBot ? `/?play=computer&gameSpecId=${spec}` : `/?play=friend&gameSpecId=${spec}`,
+      href: playPageHref(`/?play=computer&gameSpecId=${spec}`, locale),
       emphasis: 'primary',
     });
     buttons.push({
@@ -3307,13 +3291,6 @@ function buildRulesPlayCta(
       });
     });
     row.append(a);
-  }
-  if (rosterPending && loadRoster) {
-    void loadRoster().then(() => {
-      if (!row.isConnected) return;
-      const fresh = buildRulesPlayCta(slug, title, locale, playButtons, true);
-      if (fresh) row.replaceWith(fresh);
-    });
   }
   return row;
 }
@@ -3366,9 +3343,10 @@ function renderCtaBlock(block: CtaBlock): HTMLElement {
   for (const btn of buttons) {
     if (pointsAtHiddenArticle(btn.href)) continue;
     if (gated.includes(btn)) continue;
+    const href = playPageHref(btn.href, currentLocale());
     const a = document.createElement('a');
     a.className = `article-cta article-cta-${btn.emphasis ?? 'primary'}`;
-    a.href = btn.href;
+    a.href = href;
     a.textContent = btn.label;
     if (btn.external) {
       a.target = '_blank';
@@ -3387,7 +3365,7 @@ function renderCtaBlock(block: CtaBlock): HTMLElement {
       track('article_cta_clicked', {
         slug: currentArticleSlug(),
         label: btn.label,
-        href: btn.href,
+        href,
         emphasis: btn.emphasis ?? 'primary',
         kind: ctaKindForHref(btn.href),
       });
@@ -3467,7 +3445,7 @@ function appendRichText(el: HTMLElement, text: string): void {
       const linkText = match[3]!;
       const href = match[4]!;
       const a = document.createElement('a');
-      a.href = href;
+      a.href = playPageHref(href, currentLocale());
       a.textContent = linkText;
       if (/^https?:\/\//.test(href)) {
         a.target = '_blank';

@@ -19,7 +19,7 @@ export type BotPlayTarget =
 export type BotPlayRequest = BotPlayTarget & {
   gameSpecId: string;
   timeControl?: { initialMs: number; incrementMs: number };
-  preferredColor?: 'random' | 'white' | 'black' | 'red';
+  preferredColor?: 'random' | 'white' | 'black' | 'red' | 'blue';
 };
 
 export async function createBotGame(request: BotPlayRequest): Promise<string> {

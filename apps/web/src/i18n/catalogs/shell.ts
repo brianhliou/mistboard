@@ -28,6 +28,7 @@ export const EN_SHELL = {
   'nav.watch': 'Watch',
   'nav.correspondence': 'Correspondence',
   'nav.createGame': 'Create a game',
+  'nav.playComputer': 'Play the computer',
   'nav.broadcasts': 'Broadcasts',
   'nav.import': 'Import game',
   'nav.gamesSearch': 'Advanced search',

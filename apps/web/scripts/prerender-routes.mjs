@@ -17,7 +17,8 @@ export function expandPrerenderRoutes(table, catalogs) {
       // its copy in every locale, so a zh page never falls back to English.
       const metaByLocale =
         variant && variant !== 'xiangqi' ? row.metaByVariant?.[variant] : row.metaByLocale;
-      if (variant && variant !== 'xiangqi' && locales.length > 1)
+      // A row with a headExport asks its module for the words instead.
+      if (variant && variant !== 'xiangqi' && locales.length > 1 && !row.headExport)
         for (const locale of locales)
           if (!metaByLocale?.[locale])
             throw new Error(`Missing prerender meta for ${variant} in ${locale}`);

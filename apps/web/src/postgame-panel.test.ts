@@ -265,6 +265,13 @@ describe('abortedGameActions', () => {
     expect(abortedGameActions(undefined, 'pve')).toBeNull();
     expect(abortedGameActions('not-a-variant', 'pve')).toBeNull();
   });
+
+  it('starts the next game on the play page the last one was on', () => {
+    window.history.replaceState(null, '', '/zh-hans/play/xiangqi?room=xq_1');
+    const link = abortedGameActions('xiangqi', 'pve')?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/zh-hans/play/xiangqi');
+    window.history.replaceState(null, '', '/');
+  });
 });
 
 describe('renderGameResult', () => {

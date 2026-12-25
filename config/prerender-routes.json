@@ -877,5 +877,30 @@
     "locales": ["en"],
     "title": "Xiangqi Streamers | Mistboard",
     "description": "Stream xiangqi or its variants with Mistboard. Bring an idea, prepare games and studies, and work directly with us as our tools for creators develop."
+  },
+  {
+    "route": "/play",
+    "module": "src/play/play-prerender.ts",
+    "export": "renderPlayIndexForPrerender",
+    "file": "play.html",
+    "locales": ["en", "zh-Hans", "zh-Hant"],
+    "classes": "play-route",
+    "existing": true,
+    "headExport": "playIndexHead",
+    "assets": ["src/play/play-index.ts"]
+  },
+  {
+    "route": "/play/:variant",
+    "module": "src/play/play-prerender.ts",
+    "export": "renderPlayPageForPrerender",
+    "file": "play-:variant.html",
+    "locales": ["en", "zh-Hans", "zh-Hant"],
+    "variants": "play",
+    "localizedVariants": "play",
+    "classes": "play-route",
+    "existing": true,
+    "headExport": "playPageHead",
+    "modulesExport": "playPageModules",
+    "assets": ["src/play/play-page.ts"]
   }
 ]

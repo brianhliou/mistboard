@@ -3,6 +3,7 @@ import { maybeGameSpecForId } from '@mistboard/game/game-specs';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref, stripLocalePrefix } from './i18n/locale.js';
+import { playPageRoomId } from './room-url.js';
 import { isLikelySignedIn, isSignedIn } from './signed-in-state.js';
 
 // "Game in progress" (#1456): the viewer's unfinished live games (real time or
@@ -131,12 +132,17 @@ export function roomIdFromPath(pathname: string): string | null {
   }
 }
 
+/** The room a play page has open, which its path does not name. */
+function openPlayPageRoom(): string | null {
+  return typeof window === 'undefined' ? null : playPageRoomId(window.location);
+}
+
 /** Every game except the one on the current page. */
 export function gamesToOffer(
   games: readonly GameInProgress[],
   pathname = typeof window === 'undefined' ? '/' : window.location.pathname,
 ): GameInProgress[] {
-  const here = roomIdFromPath(pathname);
+  const here = roomIdFromPath(pathname) ?? openPlayPageRoom();
   return games.filter((game) => game.roomId !== here);
 }
 
@@ -483,7 +489,8 @@ export function takeGameInProgressAnnouncement(
 
 /** Adds the centered ask, or else the corner popup, once per page load. */
 export function mountGameInProgressPopup(): void {
-  if (document.getElementById(POPUP_ID) || roomIdFromPath(window.location.pathname)) return;
+  if (document.getElementById(POPUP_ID)) return;
+  if (roomIdFromPath(window.location.pathname) || openPlayPageRoom()) return;
   void loadGamesInProgress().then((games) => {
     if (document.getElementById(POPUP_ID) || document.querySelector('.gip-dialog-overlay')) return;
     const mountCorner = () => {

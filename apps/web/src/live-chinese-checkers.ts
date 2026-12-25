@@ -54,6 +54,7 @@ import './live-chinese-checkers.css';
 import './live-xiangqi.css';
 import type { LiveRefs } from './live-state.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -555,6 +556,16 @@ const client = createTenantLiveClient<
     maybeShowDeadlineNotice();
   },
   resetSounds: resetChineseCheckersSoundState,
+  onRoomAdopted: (view) => {
+    if (view) {
+      const key = positionKey(view);
+      if (ownMove) ownMove.key = key;
+      if (selectionKey) selectionKey = key;
+    } else {
+      dropOwnMove();
+      sentMove = null;
+    }
+  },
   resetState: () => {
     roomMode = 'pvp';
     pveEngineId = null;
@@ -898,6 +909,6 @@ const client = createTenantLiveClient<
   },
 });
 
-export function bootstrapChineseCheckersLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapChineseCheckersLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }

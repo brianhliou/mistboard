@@ -153,11 +153,6 @@ const XIANGQI_EDITOR_EN = {
 };
 
 export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
-  '/play': {
-    title: 'Play Chinese Chess (Xiangqi) and Variants | Mistboard',
-    description:
-      'Play xiangqi (Chinese chess) and its variants online. Challenge a friend, find an opponent, or play against the computer. Free, in your browser.',
-  },
   // Public practice tool: preview the tool, never the URL's position or hints.
   '/practice/position': {
     title: 'Play Out a Xiangqi Position | Mistboard',
@@ -1241,10 +1236,6 @@ async function puzzleRoutePage(
 
 function queryFreeCanonicalPath(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  // /play mounts the home lobby and replaces its URL with / on the client, but
-  // it is noindex (isNoindexRoute), so it carries no canonical: noindex plus a
-  // canonical to another page is a conflicting pair, and a crawler may carry
-  // the noindex over to the homepage.
   return QUERY_FREE_CANONICAL_ROUTES.has(normalized) ? normalized : null;
 }
 

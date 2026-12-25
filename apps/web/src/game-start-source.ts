@@ -17,7 +17,8 @@ export type GameStartSource =
   | 'lobby-seek'
   | 'quick-pair'
   | 'setup-dialog'
-  | 'engine-offer';
+  | 'engine-offer'
+  | 'play-page';
 
 const KEY = 'mistboard.gameStartSource';
 // Long enough for a slow room create and a matchmaking wait to land; short

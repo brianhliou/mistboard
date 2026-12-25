@@ -87,6 +87,7 @@ export type TenantWebView<C extends string> = {
 };
 
 import { noteInAppRoomEntry } from '../room-entry.js';
+import { nextRoomHref } from '../room-url.js';
 import {
   clockRemainingMs,
   createClockDisplayTime,
@@ -1149,7 +1150,7 @@ export function createTenantRoomChrome<C extends string>(
     if (playAgainStatus === 'creating') return;
     if (playAgainUrl) {
       noteInAppRoomEntry(playAgainUrl);
-      window.location.assign(playAgainUrl);
+      window.location.assign(nextRoomHref(playAgainUrl));
       return;
     }
     playAgainStatus = 'creating';
@@ -1175,7 +1176,7 @@ export function createTenantRoomChrome<C extends string>(
       playAgainStatus = 'idle';
       renderRoomActions();
       noteInAppRoomEntry(data.url);
-      window.location.assign(data.url);
+      window.location.assign(nextRoomHref(data.url));
     } catch (err) {
       console.warn(err);
       playAgainStatus = 'failed';

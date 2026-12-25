@@ -14,17 +14,22 @@
 import { promises as fs } from 'node:fs';
 import { join, relative } from 'node:path';
 
-/** Classes (`.x`) and ids (`#x`) a selector list requires, one array per
- *  comma-separated selector. Pseudo-class arguments (`:not(.x)`, `:is(.a, .b)`)
- *  are dropped: a negated or alternative class is not a requirement. A `:has()`
- *  with one alternative is kept: its classes must be on the page to match. */
+/** Classes (`.x`), ids (`#x`) and attributes (`[x]`) a selector list requires,
+ *  one array per comma-separated selector. Pseudo-class arguments (`:not(.x)`, `:is(.a, .b)`)
+ *  are dropped: a negated class is not a requirement. A `:has()` with one
+ *  alternative is kept: its classes must be on the page to match. An `:is()` is
+ *  read as the selectors it stands for, one per alternative. */
 export function selectorClassSets(selectorList) {
   const out = [];
-  for (const raw of splitTopLevel(selectorList)) {
+  for (const raw of splitTopLevel(selectorList).flatMap(expandIs)) {
     const trimmed = raw.trim();
     const sel = stripPseudoArguments(trimmed);
     if (!sel) continue;
     const classes = [...sel.matchAll(/([.#])(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1] + m[2]);
+    for (const [, name] of stripPseudoArguments(trimmed, { attributes: true }).matchAll(
+      /\[(data-[\w-]+)/g,
+    ))
+      classes.push(`[${name}]`);
     for (const arg of hasArguments(trimmed)) {
       const alternatives = selectorClassSets(arg);
       if (alternatives.length === 1) classes.push(...alternatives[0]);
@@ -32,6 +37,27 @@ export function selectorClassSets(selectorList) {
     out.push(classes);
   }
   return out;
+}
+
+/** `:is(.a, .b) .c` as `.a .c` and `.b .c`. Only a selector's own `:is()`, not
+ *  one inside another pseudo-class. */
+function expandIs(sel) {
+  let depth = 0;
+  for (let i = 0; i < sel.length; i++) {
+    if (sel[i] === '(') depth++;
+    else if (sel[i] === ')') depth--;
+    else if (depth === 0 && sel.startsWith(':is(', i)) {
+      let end = i + 4;
+      for (let inner = 1; end < sel.length && inner > 0; end++) {
+        if (sel[end] === '(') inner++;
+        else if (sel[end] === ')') inner--;
+      }
+      return splitTopLevel(sel.slice(i + 4, end - 1)).flatMap((alternative) =>
+        expandIs(`${sel.slice(0, i)}${alternative.trim()}${sel.slice(end)}`),
+      );
+    }
+  }
+  return [sel];
 }
 
 /** The argument of each top-level `:has(...)` in one selector. */
@@ -74,7 +100,7 @@ function splitTopLevel(list) {
   return parts;
 }
 
-function stripPseudoArguments(sel) {
+function stripPseudoArguments(sel, { attributes = false } = {}) {
   let out = '';
   let depth = 0;
   for (const ch of sel) {
@@ -83,7 +109,7 @@ function stripPseudoArguments(sel) {
     if (ch === ')') depth--;
   }
   // Attribute selectors can hold dots in their values (`[href$=".pdf"]`).
-  return out.replace(/\[[^\]]*\]/g, '');
+  return attributes ? out : out.replace(/\[[^\]]*\]/g, '');
 }
 
 /** Every selector in a stylesheet that names a class or id, with what it needs.
@@ -102,14 +128,27 @@ export function stylesheetSelectors(css) {
   return out;
 }
 
-/** Classes (`.x`) and ids (`#x`) an HTML fragment's elements carry. */
+/** Classes (`.x`), ids (`#x`) and data attributes (`[data-x]`) an HTML
+ *  fragment's elements carry. */
 export function markupClasses(html) {
   const used = new Set();
   for (const m of html.matchAll(/\bclass="([^"]*)"/g)) {
     for (const c of m[1].split(/\s+/)) if (c) used.add(`.${c}`);
   }
   for (const m of html.matchAll(/\bid="([^"]+)"/g)) used.add(`#${m[1]}`);
+  for (const m of html.matchAll(/\s(data-[\w-]+)/g)) used.add(`[${m[1]}]`);
   return used;
+}
+
+/** Each selector of a list, without the spacing a minifier drops. The lists
+ *  themselves do not compare: a minifier joins rules with the same body. */
+function plainSelectors(selectorList) {
+  return splitTopLevel(selectorList).map((selector) =>
+    selector
+      .trim()
+      .replace(/\s*([>+~])\s*/g, '$1')
+      .replace(/\s+/g, ' '),
+  );
 }
 
 /** Stylesheet hrefs a page links, relative to the site root. */
@@ -123,18 +162,25 @@ export function linkedStylesheets(html) {
  * Rules from stylesheets a page does not link that would style its markup.
  * `stylesheets` maps a root-relative href (`assets/x-123.css`) to its selectors
  * (from stylesheetSelectors). Returns one entry per unlinked stylesheet, with up
- * to `limit` of the selectors that match.
+ * to `limit` of the selectors that match. A rule the page also carries in a
+ * <style> of its own is not missing.
  */
 export function unlinkedMatchingRules(pageHtml, stylesheets, { limit = 3 } = {}) {
   const linked = new Set(linkedStylesheets(pageHtml));
   const app = pageHtml.match(/<div id="app"[\s\S]*$/)?.[0] ?? pageHtml;
   const used = markupClasses(app);
+  const own = new Set(
+    [...pageHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+      .flatMap(([, css]) => stylesheetSelectors(css))
+      .flatMap(({ selector }) => plainSelectors(selector)),
+  );
   const misses = [];
   for (const [href, selectors] of stylesheets) {
     if (linked.has(href)) continue;
     const matching = [];
     for (const { selector, classes } of selectors) {
       if (classes.every((c) => used.has(c))) {
+        if (plainSelectors(selector).every((one) => own.has(one))) continue;
         if (!matching.includes(selector)) matching.push(selector);
         if (matching.length >= limit) break;
       }
