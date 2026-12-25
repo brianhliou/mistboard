@@ -563,6 +563,10 @@ export const ZH_HANS_REVIEW = {
   'replay.analysingReveals': '正在分析揭子…',
   'replay.analysisFailed': '分析失败，请重试',
   'replay.signInToRequestAnalysis': '登录后请求引擎分析',
+  'replay.signInToSeeAnalysis': '登录后查看你这盘棋的分析',
+  'replay.exampleAnalysisTitle': '示例：另一盘对局',
+  'replay.exampleAnalysisChart':
+    '示例对局的优势曲线：开始时双方均势，随后红方领先，第 22 回合优势缩小，终局时红方大优。',
   'replay.originEvent': '赛事：{event}',
   'replay.originCredit': '{work}，作者 {authors}',
   'replay.originPermission': '，经作者许可在此对弈',

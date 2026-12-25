@@ -507,7 +507,9 @@ export function mountNotificationBell(nav: HTMLElement): void {
   if (sources.length === 0) return;
   const utilities = nav.querySelector<HTMLElement>('.site-nav-utilities');
   if (!utilities) return;
-  if (utilities.querySelector('[data-notification-nav]')) return;
+  // Through the nav, not the utilities: site-shell can move the account
+  // container, and the bell with it, up onto the bar (placeNavAccount).
+  if (nav.querySelector('[data-notification-nav]')) return;
 
   const control = document.createElement('div');
   control.className = 'notif-nav';

@@ -308,6 +308,10 @@ export const EN_REVIEW = {
   'replay.analysingReveals': 'Analysing reveals…',
   'replay.analysisFailed': 'Analysis failed, retry',
   'replay.signInToRequestAnalysis': 'Sign in to request analysis',
+  'replay.signInToSeeAnalysis': 'Sign in to see this for your game',
+  'replay.exampleAnalysisTitle': 'Example from another game',
+  'replay.exampleAnalysisChart':
+    'Advantage chart from the example game: level at first, then Red pulls ahead, slips back at move 22 and ends well ahead.',
   'replay.originEvent': 'Event: {event}',
   'replay.originCredit': '{work} by {authors}',
   'replay.originPermission': ', played here with their permission',

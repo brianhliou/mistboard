@@ -563,6 +563,10 @@ export const ZH_HANT_REVIEW = {
   'replay.analysingReveals': '正在分析揭子…',
   'replay.analysisFailed': '分析失敗，請重試',
   'replay.signInToRequestAnalysis': '登入後請求引擎分析',
+  'replay.signInToSeeAnalysis': '登入後查看你這盤棋的分析',
+  'replay.exampleAnalysisTitle': '範例：另一盤對局',
+  'replay.exampleAnalysisChart':
+    '範例對局的優勢曲線：開始時雙方均勢，隨後紅方領先，第 22 回合優勢縮小，終局時紅方大優。',
   'replay.originEvent': '賽事：{event}',
   'replay.originCredit': '{work}，作者 {authors}',
   'replay.originPermission': '，經作者許可在此對弈',

@@ -54,7 +54,8 @@ describe('analysis request sign-in on a finished game (#1321)', () => {
     });
     await settle();
     const link = () => root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse');
-    expect(link()?.textContent).toBe('Sign in to request analysis');
+    await vi.waitFor(() => expect(link()).not.toBeNull());
+    expect(link()?.textContent).toBe('Sign in to see this for your game');
 
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
     link()!.dispatchEvent(click);
