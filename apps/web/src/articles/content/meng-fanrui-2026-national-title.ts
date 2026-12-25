@@ -120,6 +120,9 @@ export const mengFanrui2026NationalTitleArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-04',
+  updatedAt: '2026-12-26',
+  updateNote:
+    'Corrected one judgement: move 26 of the second semifinal game made Meng clearly better, not winning.',
   contactNote: true,
   thumbnail: MENG_FANRUI_2026_TITLE_CARD.thumbnail,
   audience:
@@ -235,7 +238,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: 'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.',
+          text: 'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng was clearly better after move 26 and gave most of it back on the next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.',
         },
         {
           kind: 'xq-replay',
