@@ -16,7 +16,7 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   explorer export export.json export.pgn failed fair-play fair-play-scan favorite favorites feedback
   ffq-banqi finished flagged fog fog-xiangqi follow followers following fortress-xiangqi forum
   friends
-  from-game game game-data game-moves games generate go gomoku heartbeat hide historical-xiangqi
+  from-game game game-data game-moves games generate go gomoku guest-import heartbeat hide historical-xiangqi
   history host import in-progress inbox incoming invite jieqi jobs json jungle jungle-flip latest
   latest-posts leaderboard lifecycle live live-invites live-stats lobby logout mark me mine
   moderation monthly my-request notifications oembed online online-following openapi.json

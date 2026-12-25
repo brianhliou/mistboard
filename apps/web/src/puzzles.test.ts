@@ -4739,6 +4739,9 @@ describe('puzzles prerender shell', () => {
     expect(baked.length).toBeGreaterThan(4);
     expect(frameSkeleton(root)).toEqual(baked);
     expect(render().querySelector('.puzzles-sidebar .puzzles-intro')).not.toBeNull();
+    // The list request goes out a tick after the mount returns; let it reach the
+    // stub, or it escapes to the network once the stub is gone.
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/puzzles'));
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
   });
@@ -4758,6 +4761,9 @@ describe('puzzles prerender shell', () => {
     expect(detail?.querySelector(':scope > .puzzles-status')).toBeNull();
     expect(detail?.querySelector('.puzzle-board > .puzzle-xiangqi-board')).not.toBeNull();
     expect(detail?.querySelector('.puzzle-side-panel .puzzles-status')).not.toBeNull();
+    // The list request goes out a tick after the mount returns; let it reach the
+    // stub, or it escapes to the network once the stub is gone.
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/puzzles'));
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
   });
