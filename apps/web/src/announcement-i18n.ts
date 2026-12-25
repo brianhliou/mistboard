@@ -35,6 +35,12 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-26 (the play pages) ── 走一步就开始 and 不用注册 follow the play pages' own copy.
+  'Every game now has its own page: open it and make a move.':
+    '每种棋都有了自己的页面：打开就能走第一步。',
+  'Fifteen games, from xiangqi and jieqi to Go and gomoku. Each page opens on the board with the computer ready, and you need no account to play.':
+    '一共十五种，从象棋、揭棋到围棋、五子棋。每个页面打开就是棋盘，电脑已经准备好，不用注册就能下。',
+  'Pick a game': '选一种棋',
   // ── 2026-12-24 (rebirthfox333's banqi study) ── 研习 follows 'Open the study'; 暗棋 and 第 8 级 follow the earlier banqi items.
   '@rebirthfox333 explains a whole banqi game against Misty Level 8.':
     '@rebirthfox333 讲解一整盘对 Misty 第 8 级的暗棋。',
@@ -703,6 +709,12 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-26 ──
+  'Every game now has its own page: open it and make a move.':
+    '每種棋都有了自己的頁面：打開就能走第一步。',
+  'Fifteen games, from xiangqi and jieqi to Go and gomoku. Each page opens on the board with the computer ready, and you need no account to play.':
+    '一共十五種，從象棋、揭棋到圍棋、五子棋。每個頁面打開就是棋盤，電腦已經準備好，不用註冊就能下。',
+  'Pick a game': '選一種棋',
   // ── 2026-12-24 ──
   '@rebirthfox333 explains a whole banqi game against Misty Level 8.':
     '@rebirthfox333 講解一整盤對 Misty 第 8 級的暗棋。',

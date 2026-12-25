@@ -48,6 +48,15 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-26',
+    kind: 'update',
+    headline: 'Every game now has its own page: open it and make a move.',
+    body: 'Fifteen games, from xiangqi and jieqi to Go and gomoku. Each page opens on the board with the computer ready, and you need no account to play.',
+    href: '/play',
+    cta: 'Pick a game',
+    rowLinksToHref: true,
+  },
+  {
     date: '2026-12-24',
     kind: 'update',
     headline: '@rebirthfox333 explains a whole banqi game against Misty Level 8.',
