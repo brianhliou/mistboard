@@ -103,20 +103,20 @@ export const MENG_FANRUI_2026_TITLE_CARD: ArticlePictureCard = {
   ),
 };
 
-export const TAIWAN_CHAMPION_2026_CARD: ArticlePictureCard = {
-  slug: 'taiwan-champion-2026-final',
+export const TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD: ArticlePictureCard = {
+  slug: 'taiwan-xiangqi-championship-2026',
   type: 'player-or-game',
   template: 'tilted board',
   // Game 2 before Red's 33rd move, the post's first board; the arrow is the
   // chariot move that gave the win away.
   thumbnail: svg(() =>
     tiltedBoardCardSvg({
-      id: 'taiwan-champion-2026-tilt',
+      id: 'taiwan-championship-2026-tilt',
       palette: PICTURE_PALETTES.teal,
       state: TAIWAN_GAME_2_STATE,
       crop: { files: [2, 8], ranks: [3, 7] },
       arrows: [{ from: 'g7', to: 'h7' }],
-      ariaLabel: "The second game of the 2026 Taiwan Champion final, with an arrow on the chariot move that let Chen Kuo Hsin's win go",
+      ariaLabel: "The second game of the 2026 Taiwan Xiangqi Championship final, with an arrow on the chariot move that let Chen Kuo Hsin's win go",
     }),
   ),
 };
@@ -482,7 +482,7 @@ export const PIKAFISH_CARD: ArticlePictureCard = {
 
 export const ARTICLE_PICTURE_CARDS: readonly ArticlePictureCard[] = [
   MENG_FANRUI_2026_TITLE_CARD,
-  TAIWAN_CHAMPION_2026_CARD,
+  TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD,
   XIANGQI_CHAMPIONS_CARD,
   AB_JCHESS_VS_JQE_CARD,
   FLIP_JUNGLE_SKILL_CEILING_CARD,

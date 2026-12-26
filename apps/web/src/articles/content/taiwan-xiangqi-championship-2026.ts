@@ -1,8 +1,8 @@
 import type { XiangqiReplaySpec } from '../../xiangqi-replay.js';
-import { TAIWAN_CHAMPION_2026_CARD } from '../article-picture-cards.js';
+import { TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
-// DRAFT. The final of the 2026 Taiwan Champion tournament (fourth edition),
+// DRAFT. The final of the 2026 Taiwan Xiangqi Championship (fourth edition),
 // Chen Kuo Hsin against Zhuang Wen-ru, six games on 2026-08-31. The moves are
 // the ones in the study, read from videos; the channels are credited in the
 // source note. Turning points are Pikafish's (pikafish.ref, CC0 net) at 5M nodes
@@ -13,7 +13,14 @@ import type { Article } from '../types.js';
 // Sources, all read 2026-12-25:
 // - Ten invited eight-dan players, fourth edition, 29 to 31 August, Keelung:
 //   https://www.lifetoutiao.news/351703/ (2026-08-23).
-// - A third title brings ninth dan; Chen holds two, the second Taiwan Champion
+// - Highest-level event, no new ninth dan since Wu Guilin died, three titles:
+//   https://art.ltn.com.tw/article/breakingnews/5546313 (2026-08-20).
+// - Founded 2023 in Wu Guilin's memory (died May 2022, ninth dan); 2023 final:
+//   https://news.ltn.com.tw/news/life/breakingnews/4403340. Level after six, two
+//   rapid and two blitz: https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313.
+// - 2024 champion and runner-up, Chen and Wu teammates (team second):
+//   https://twpowernews.com/news_pagein.php?n_id=280972.
+// - A third title brings ninth dan; Chen holds two, the second championship
 //   and the Formosa championship, and the paper counts both:
 //   the Yahoo News Taiwan report of 2026-08-20 linked in the intro.
 // - Two points a win: https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313
@@ -26,7 +33,7 @@ import type { Article } from '../types.js';
 // numbers are not the game's and the prose uses none of them.
 
 const STUDY = 'rsTsFsvB';
-const EVENT = '2026 Taiwan Champion final';
+const EVENT = '2026 Taiwan Xiangqi Championship final';
 
 const GAME_2: XiangqiReplaySpec = {
   iccs: 'h2e2 h9g7 h0g2 b9c7 i0h0 i9h9 c3c4 g6g5 b0c2 b7b3 c2d4 b3g3 a0b0 a9b9 b2b6 g5g4 f0e1 h7h4 e3e4 h9h5 g2e3 g7f5 d4c2 f5e3 c2e3 g4f4 e4e5 e6e5 h0h4 h5h4 e3f5 c9e7 f5h4 f4g4 h4i6 b9b8 b0b3 e5e4 g0i2 g3e3 i2g4 b8g8 g4i2 f9e8 b6b4 g8g3 b3d3 g3i3 i6g7 i3h3 e0f0 h3f3 e2f2 f3g3 g7f5 e3f3 f0e0 g3h3 b4e4 c7e6 d3d6 e6f4 d6g6 g9i7 g6h6 f3f5 h6f6 f5f2 f6f4 h3h0 e1f0 f2b2 i2g4 h0h6 e4e1 b2b8 g4e2 i7g9 f4f3 b8a8 f3g3 h6f6 e1b1 e8f9 b1b9 e7c9 g3g9 a8a3 g9g3 a3a5 g3e3 f9e8 e2g0 f6f8 e3e6 e9f9 d0e1 f8f5 e6e8 a5a0 e1d0 f5d5 f0e1 d5g5 e8d8 g5g0 e1f0 g0f0 e0e1 f0d0 d8d9 d0d9 b9d9 c9a7 d9a9 a0a5',
@@ -70,46 +77,70 @@ const GAMES: [string, string, string, string, Tone][] = [
   [game('Game 6', 'lH4zKlgx'), 'Red', '7-5', 'Won', WON],
 ];
 
-export const taiwanChampion2026FinalArticle: Article = {
-  slug: 'taiwan-champion-2026-final',
+export const taiwanXiangqiChampionship2026Article: Article = {
+  slug: 'taiwan-xiangqi-championship-2026',
   kind: 'article',
   publisher: 'mistboard',
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   homeRow: 'deep-dives',
-  title: 'How Chen Kuo Hsin won the 2026 Taiwan Champion final',
-  cardTitle: 'Taiwan Champion 2026',
-  seoTitle: '2026 Taiwan Champion xiangqi final: all six games',
+  title: 'How the 2026 Taiwan Xiangqi Championship was won',
+  cardTitle: 'Taiwan Championship 2026',
+  seoTitle: '2026 Taiwan Xiangqi Championship final: all six games',
   summary:
-    'Chen Kuo Hsin and Zhuang Wen-ru drew five games in one day, and Chen won the sixth and the 2026 Taiwan Champion title. All six games, with the moves that decided them.',
+    'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.',
   showSummaryOnPage: false,
   status: 'draft',
   updatedAt: '2026-12-26',
   contactNote: true,
-  thumbnail: TAIWAN_CHAMPION_2026_CARD.thumbnail,
+  thumbnail: TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD.thumbnail,
   audience:
-    'English-speaking xiangqi and chess players who want to know how the 2026 Taiwan Champion final was won, and which of its six games to look at.',
+    'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.',
   readNext: ['meng-fanrui-2026-national-title'],
   tldr: [
-    'Chen Kuo Hsin beat Zhuang Wen-ru in the sixth game of the final, after five draws on the same day.',
+    'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.',
+    "It is Chen's third major title. By the event's rules three bring promotion to ninth dan, a grade no active player in Taiwan has held since Wu Guilin died in 2022.",
     'In five of the six games one player had a real chance to win. Four of those chances were lost.',
-    'Chen was winning game two for 20 moves, until one chariot move gave it back.',
   ],
   intro: [
     {
       kind: 'paragraph',
-      text: 'Taiwan Champion is a xiangqi tournament for ten invited players, held this year for the fourth time. The last two play a match of up to six games for the title. A chess player will know the idea from the world championship, which is also settled by a match.',
+      text: "The Taiwan Xiangqi Championship is [the highest-level xiangqi event in Taiwan](https://art.ltn.com.tw/article/breakingnews/5546313), as one newspaper there puts it. Ten of the strongest players were invited this year, and the last two played a match of up to six games for the title. It was Chen Kuo Hsin against Zhuang Wen-ru, on 31 August in the port city of Keelung.",
     },
     {
       kind: 'paragraph',
-      text: "This year that match was Chen Kuo Hsin against Zhuang Wen-ru, played on 31 August in Keelung, in the north of Taiwan. Chen had won the event once before, and the Formosa championship once. Under the event's rules a third such title brings promotion to ninth dan, the highest grade, and both of those count, [a newspaper wrote before it began](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html).",
+      text: 'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since.',
     },
     {
       kind: 'paragraph',
-      text: 'Zhuang had already stopped Chen once. A year earlier they met in the semifinal of the same event, and [Zhuang won three games in a row](https://focusnews.com.tw/2025/09/663364/).',
+      text: "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).",
     },
   ],
   sections: [
+    {
+      heading: 'Four championships so far',
+      blocks: [
+        {
+          kind: 'table',
+          headers: ['Year', 'Champion', 'Runner-up'],
+          rows: [
+            ['2023', 'Ge Jen-yi', 'Chen Kuo Hsin'],
+            ['2024', 'Chen Kuo Hsin', 'Yang Chung Yu'],
+            ['2025', 'Ge Jen-yi', 'Zhuang Wen-ru'],
+            ['2026', '**Chen Kuo Hsin**', 'Zhuang Wen-ru'],
+          ],
+          compact: true,
+        },
+        {
+          kind: 'paragraph',
+          text: 'Chen has played in three of the four finals. The first was level after six games, and [it took four faster ones](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313) before Ge won.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'Zhuang first played in 2025, and [beat Chen in the semifinal with three wins in a row](https://focusnews.com.tw/2025/09/663364/) before losing the final. The 2026 final was their rematch.',
+        },
+      ],
+    },
     {
       heading: 'How the final works',
       blocks: [
@@ -227,12 +258,12 @@ export const taiwanChampion2026FinalArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: "By that newspaper's count this is the third title Chen needed for ninth dan. We have not found a report of the promotion, so we can't say whether it has been made.",
+          text: "Chen has now won this championship twice and, by the newspapers' count, has the three titles that ninth dan requires. We have not found a report of the promotion, so we can't say whether it has been made.",
         },
         {
           kind: 'note',
           label: 'Where the games come from',
-          text: `The moves were read by Mistboard from videos on two YouTube channels. 愛昱 (Ai Yu) filmed ${video('game 1', '5di4DbAk6ZY')}. 北辰胤 (Beichen Yin) filmed games ${video('2', 'GWyuQtmTHEM')}, ${video('3', 'HLiPXafLqR4')}, ${video('4', 'q57jY1nQHa8')}, ${video('5', 'KA6FZ1W7DCE')} and ${video('6', 'E3qzh2LLSqg')}. The opening of game 2 comes from [unchange's commentary](https://www.youtube.com/watch?v=XzQbShIxi28). The video of game 3 starts after the opening, so its record does too. The rules of the final are from reports on earlier editions, and the running score in this year's videos fits them. The analysis in the study is from the Pikafish engine.`,
+          text: `The moves were read by Mistboard from videos on two YouTube channels. 愛昱 (Ai Yu) filmed ${video('game 1', '5di4DbAk6ZY')}. 北辰胤 (Beichen Yin) filmed games ${video('2', 'GWyuQtmTHEM')}, ${video('3', 'HLiPXafLqR4')}, ${video('4', 'q57jY1nQHa8')}, ${video('5', 'KA6FZ1W7DCE')} and ${video('6', 'E3qzh2LLSqg')}. The opening of game 2 comes from [unchange's commentary](https://www.youtube.com/watch?v=XzQbShIxi28). The video of game 3 starts after the opening, so its record does too. The rules of the final are from reports on earlier editions, and the running score in this year's videos fits them. The event's Chinese name means the Taiwan xiangqi king tournament; Championship is our translation. The analysis in the study is from the Pikafish engine.`,
         },
         {
           kind: 'cta',

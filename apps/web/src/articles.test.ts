@@ -266,8 +266,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
-      // The 2026 Taiwan Champion final, a draft dated 2026-12-26, first on a dev pair.
-      '/blog/taiwan-champion-2026-final',
+      // The 2026 Taiwan Xiangqi Championship final, a draft dated 2026-12-26, first on a dev pair.
+      '/blog/taiwan-xiangqi-championship-2026',
       // The perpetual check and chase rules, scheduled for Tuesday 2026-12-22.
       '/blog/xiangqi-perpetual-check-and-chase',
       // The Misty memory engineering post, a draft with a placeholder date of 2026-12-31.
@@ -720,8 +720,8 @@ describe('article public listing gates', () => {
 
     // No age cut on this row, so this holds whatever the date.
     expect(hrefs).toEqual([
-      // The 2026 Taiwan Champion final, a draft dated 2026-12-26, first on a dev pair.
-      '/blog/taiwan-champion-2026-final',
+      // The 2026 Taiwan Xiangqi Championship final, a draft dated 2026-12-26, first on a dev pair.
+      '/blog/taiwan-xiangqi-championship-2026',
       // A draft dated 2026-12-02.
       '/blog/meng-fanrui-2026-national-title',
       '/blog/one-opponent-four-variants',

@@ -100,7 +100,7 @@ import { generalBlunderChallengeArticle } from './articles/content/general-blund
 import { longestForcedMatesXiangqiArticle } from './articles/content/longest-forced-mates-xiangqi.js';
 import { mengFanruiArticle } from './articles/content/meng-fanrui.js';
 import { mengFanrui2026NationalTitleArticle } from './articles/content/meng-fanrui-2026-national-title.js';
-import { taiwanChampion2026FinalArticle } from './articles/content/taiwan-champion-2026-final.js';
+import { taiwanXiangqiChampionship2026Article } from './articles/content/taiwan-xiangqi-championship-2026.js';
 import { manhPhonDueCoTuongArticle } from './articles/content/manh-phon-due-co-tuong.js';
 import { yinShengArticle } from './articles/content/yin-sheng.js';
 import { caoYanleiArticle } from './articles/content/cao-yanlei.js';
@@ -113,7 +113,7 @@ import { tangDanArticle } from './articles/content/tang-dan.js';
 import articleSnapshotFog from './article-snapshot-fog.json' with { type: 'json' };
 
 export const articles: Article[] = [
-  taiwanChampion2026FinalArticle,
+  taiwanXiangqiChampionship2026Article,
   mengFanrui2026NationalTitleArticle,
   mengFanruiArticle,
   manhPhonDueCoTuongArticle,
