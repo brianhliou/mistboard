@@ -1,6 +1,5 @@
-import type { Locale } from '../../i18n/locale.js';
 import type { XiangqiReplaySpec } from '../../xiangqi-replay.js';
-import { textCard } from '../text-card.js';
+import { TAIWAN_CHAMPION_2026_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
 // DRAFT. The final of the 2026 Taiwan Champion tournament (fourth edition),
@@ -14,7 +13,8 @@ import type { Article } from '../types.js';
 // Sources, all read 2026-12-25:
 // - Ten invited eight-dan players, fourth edition, 29 to 31 August, Keelung:
 //   https://www.lifetoutiao.news/351703/ (2026-08-23).
-// - A third title brings ninth dan; Chen holds two:
+// - A third title brings ninth dan; Chen holds two, the second Taiwan Champion
+//   and the Formosa championship, and the paper counts both:
 //   the Yahoo News Taiwan report of 2026-08-20 linked in the intro.
 // - Two points a win: https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313
 //   (2023). First to seven, faster games after a level six, 30 minutes plus 10
@@ -52,19 +52,6 @@ const GAME_6: XiangqiReplaySpec = {
   resultText: '1-0',
 };
 
-const THUMB = (locale: Locale): string =>
-  textCard(
-    {
-      palette: 'xiangqi',
-      eyebrow: 'XIANGQI',
-      lead: 'TAIWAN CHAMPION',
-      tagline: 'THE FINAL IN SIX GAMES',
-      footer: 'KEELUNG 2026',
-      ariaLabel: 'A card reading Taiwan Champion, the final in six games, Keelung 2026',
-    },
-    locale,
-  );
-
 const game = (label: string, chapter: string): string => `[${label}](/study/${STUDY}/${chapter})`;
 const video = (label: string, id: string): string =>
   `[${label}](https://www.youtube.com/watch?v=${id})`;
@@ -99,7 +86,7 @@ export const taiwanChampion2026FinalArticle: Article = {
   status: 'draft',
   updatedAt: '2026-12-26',
   contactNote: true,
-  thumbnail: { kind: 'svg', svg: THUMB },
+  thumbnail: TAIWAN_CHAMPION_2026_CARD.thumbnail,
   audience:
     'English-speaking xiangqi and chess players who want to know how the 2026 Taiwan Champion final was won, and which of its six games to look at.',
   readNext: ['meng-fanrui-2026-national-title'],
@@ -115,7 +102,7 @@ export const taiwanChampion2026FinalArticle: Article = {
     },
     {
       kind: 'paragraph',
-      text: "This year that match was Chen Kuo Hsin against Zhuang Wen-ru, played on 31 August in Keelung, in the north of Taiwan. For Chen it was a chance at a third title. Under the event's rules a third title brings promotion to ninth dan, the highest grade, [a newspaper wrote before it began](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html).",
+      text: "This year that match was Chen Kuo Hsin against Zhuang Wen-ru, played on 31 August in Keelung, in the north of Taiwan. Chen had won the event once before, and the Formosa championship once. Under the event's rules a third such title brings promotion to ninth dan, the highest grade, and both of those count, [a newspaper wrote before it began](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html).",
     },
     {
       kind: 'paragraph',
@@ -242,11 +229,11 @@ export const taiwanChampion2026FinalArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: "Zhuang had chances in three games and Chen in two. Zhuang's in games four and five lasted a single move. Chen's in game two lasted 20 moves and still got away. In game six Chen let the lead shrink twice more, and this time Zhuang did not find the way back.",
+          text: "Zhuang had chances in three games and Chen in two. Zhuang's in games four and five lasted a single move. Chen's in game two lasted 20 moves and still got away. In game six Chen let the lead shrink twice, and this time Zhuang did not find the way back.",
         },
         {
           kind: 'paragraph',
-          text: "By that newspaper's count this is Chen's third title, the one that brings ninth dan. We have not found a report of the promotion, so we can't say whether it has been made.",
+          text: "By that newspaper's count this is the third title Chen needed for ninth dan. We have not found a report of the promotion, so we can't say whether it has been made.",
         },
         {
           kind: 'note',
