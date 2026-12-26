@@ -15,6 +15,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Every game has its own page at /play, with the board ready: make a move and the game starts ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
 - Fairy-Stockfish level 2 at xiangqi plays harder, narrowing the jump to level 3 ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - On phones, Rematch always comes first after a win over a ladder bot, with the challenge to the next bot under it ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - Inviting a friend opens a card over the board with the link and a QR code, and friend rooms start casual ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
@@ -62,6 +63,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The Pikafish guide and the play-online guide carry Fairy-Stockfish level 2's new rating, 1732 ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
 - After five puzzles solved signed out, a card shows your latest ones by difficulty, and a new account's rating counts the puzzles from the last day ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - Rules pages list up to three recommended studies of the game ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - Study cards show the full title ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
@@ -200,6 +202,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The homepage's games in play count matches the games page, so an invite nobody has joined is not counted ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
 - Practice lessons accept your first move while the engine is still downloading, and offer a retry if it fails to load ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - The last move of a solved puzzle is readable in light theme ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - Finishing a puzzle after a hint keeps showing the rating it cost ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
@@ -311,6 +314,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- API responses are compressed, and Exa's crawler no longer downloads study data ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
 - A nightly fair-play scan files reports for an admin to review ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Engine test matches in every variant end in a draw at the move cap, and capped games are finalized and readable ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Pages leave the server compressed, about 8x smaller before they reach Cloudflare ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
