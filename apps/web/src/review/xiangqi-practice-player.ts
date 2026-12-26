@@ -30,6 +30,7 @@ import { initLiveSound, playSound } from '../live-sound.js';
 import { soundForOwnXiangqiMove } from '../live-xiangqi-sound.js';
 import { animateXiangqiBoardMove, createXiangqiInteractiveBoard } from '../xiangqi-board.js';
 import { renderXiangqiPiece } from '../xiangqi-pieces.js';
+import type { CevalLoadProgress } from './engine/ceval-types.js';
 import { fitGamebookToViewport } from './gamebook-fit.js';
 import {
   createPracticeSession,
@@ -55,6 +56,11 @@ export interface XiangqiPracticeOptions {
   orientation: XiangqiColor;
   /** Evaluate a position (side-to-move POV). Injected so tests can script it. */
   evaluate: (truth: XiangqiGameState) => Promise<PracticeEval>;
+  /** Replace the engine behind `evaluate` before it is asked again. A load that
+   *  failed stays failed, so without this a retry would fail the same way. */
+  restartEngine?: () => void;
+  /** Subscribe to the engine's download, null once it is over. */
+  onEngineLoadProgress?: (listener: (progress: CevalLoadProgress | null) => void) => void;
   title?: string;
   summary?: string;
   /** Optional left-rail element (chapter tabs, etc.). */
@@ -102,7 +108,8 @@ export interface XiangqiPracticeOptions {
 export interface XiangqiPracticeHandle {
   /** Current runner view, for tests and for callers that report progress. */
   view(): PracticeView;
-  /** Resolves once the opening evaluation has landed and the learner may move. */
+  /** Resolves once the opening evaluation has landed. The learner may move
+   *  before that; see `PracticeSession.start`. */
   ready(): Promise<void>;
   /** Play a move as the learner, as though dragged on the board. */
   play(move: { from: string; to: string }): Promise<void>;
@@ -172,6 +179,7 @@ export function mountXiangqiPractice(
         viewing = null;
         render({ glide: by === 'defender' });
       },
+      onEngineFailed: () => renderPanel(),
     }),
   );
 
@@ -214,7 +222,17 @@ export function mountXiangqiPractice(
   const boardEl = document.createElement('div');
   boardEl.className = 'gamebook__board xiangqi-live-board';
   boardEl.setAttribute('aria-label', t('practice.boardLabel'));
-  boardFrame.append(boardEl);
+  // Over the board, where the learner is looking: why nothing is happening, and
+  // the way out of it. On a phone the coach panel is below the fold.
+  const engineNotice = document.createElement('div');
+  engineNotice.className = 'practice__engine-notice';
+  engineNotice.setAttribute('role', 'status');
+  engineNotice.hidden = true;
+  const engineNoticeText = document.createElement('p');
+  engineNoticeText.className = 'practice__engine-notice-text';
+  const engineRetryBtn = button(t('practice.engineRetry'), 'gamebook__btn gamebook__btn--primary');
+  engineNotice.append(engineNoticeText, engineRetryBtn);
+  boardFrame.append(boardEl, engineNotice);
   boardCol.append(boardFrame);
 
   const brief = document.createElement('div');
@@ -340,6 +358,8 @@ export function mountXiangqiPractice(
   // Reentrancy guard: the engine is async, so without this a fast second drag
   // could open a new attempt while the first is still resolving.
   let busy = false;
+  // How far the engine's download is, while there is one.
+  let engineLoad: CevalLoadProgress | null = null;
   // One report per mount: a learner who solves, restarts and solves again has
   // not solved a second exercise.
   let reportedSolved = false;
@@ -404,19 +424,20 @@ export function mountXiangqiPractice(
   nextBtn.addEventListener('click', () => {
     opts.onNext?.();
   });
+  engineRetryBtn.addEventListener('click', () => {
+    opts.restartEngine?.();
+    session.resumeEngine();
+    renderPanel();
+  });
   restartBtn.addEventListener('click', () => {
     viewing = null;
-    busy = true;
     // reset() replaces the line before its first await, so paint the fresh start
     // position now. `painted` indexes the painted line; left on the old one, a
     // defender's opening reply read it as a step back and projected past the
     // end of the new line (#1365).
     const resetting = session.reset();
     render();
-    void resetting.finally(() => {
-      busy = false;
-      render();
-    });
+    void resetting.then(openingLanded);
   });
 
   /** What the coach says about the move just graded. */
@@ -445,6 +466,28 @@ export function mountXiangqiPractice(
     }
   }
 
+  /** The opening evaluation is in. On an exercise the learner opens, the board
+   *  has been theirs all along, so it is left alone: repainting it would drop a
+   *  piece they are in the middle of dragging. */
+  function openingLanded(): void {
+    if (session.view().phase === 'play' && painted === shownIndex()) renderPanel();
+    else render();
+  }
+
+  /** Whether the learner is being held for the engine. */
+  function waiting(view: PracticeView): boolean {
+    return busy || view.phase === 'thinking';
+  }
+
+  function thinkingLine(): string {
+    if (!engineLoad) return t('practice.thinking');
+    // Some servers send no length; then there is no "of" to give.
+    const mb = (bytes: number): string => (bytes / 1_000_000).toFixed(1);
+    return engineLoad.total > 0
+      ? t('practice.engineLoading', { loaded: mb(engineLoad.loaded), total: mb(engineLoad.total) })
+      : t('practice.engineLoadingUnknown');
+  }
+
   function render(paint: { glide?: boolean } = {}): void {
     const view = session.view();
     const line = session.line();
@@ -462,9 +505,6 @@ export function mountXiangqiPractice(
     }
     painted = shown;
     wrap.classList.toggle('practice--browsing', browsing());
-    const state = busy ? 'thinking' : view.phase;
-    coach.dataset.state = state;
-    side.dataset.state = state;
 
     // Hints are DRAWN, the way lila does them: first click rings the square to
     // move from, second draws the whole move. Naming squares in prose would make
@@ -505,6 +545,17 @@ export function mountXiangqiPractice(
       }
     }
 
+    renderPanel();
+  }
+
+  /** Everything but the board. */
+  function renderPanel(): void {
+    const view = session.view();
+    const shown = shownIndex();
+    const state = view.engineFailed ? 'stalled' : waiting(view) ? 'thinking' : view.phase;
+    coach.dataset.state = state;
+    side.dataset.state = state;
+
     // Report the solve once, the first time this run reaches it. Guarded rather
     // than fired from the success branch of attempt(), because render() also
     // runs on retry and restart and would otherwise re-report.
@@ -540,8 +591,14 @@ export function mountXiangqiPractice(
     }
     lastPhase = view.phase;
 
-    if (state === 'thinking') {
-      feedback.textContent = t('practice.thinking');
+    engineNotice.hidden = !(state === 'stalled' || (state === 'thinking' && engineLoad !== null));
+    engineRetryBtn.hidden = state !== 'stalled';
+    if (state === 'stalled') {
+      feedback.textContent = t('practice.engineFailed');
+      engineNoticeText.textContent = t('practice.engineFailed');
+    } else if (state === 'thinking') {
+      feedback.textContent = thinkingLine();
+      engineNoticeText.textContent = thinkingLine();
     } else if (view.phase === 'failed') {
       feedback.textContent = verdictLine(view);
     } else if (view.phase === 'success') {
@@ -559,7 +616,7 @@ export function mountXiangqiPractice(
     nextStepBtn.disabled = !browsing();
     stepper.hidden = view.moves.length === 0;
 
-    hintBtn.hidden = view.phase !== 'play' || busy;
+    hintBtn.hidden = !view.hintAvailable || busy;
     retryBtn.hidden = view.phase !== 'failed';
     // Restart stays available for the whole run, not only at the end: a learner
     // who has wandered into a lost-but-not-yet-failed position should not have
@@ -620,8 +677,14 @@ export function mountXiangqiPractice(
 
   root.replaceChildren(...chrome, wrap);
   fitGamebookToViewport(wrap);
+  opts.onEngineLoadProgress?.((progress) => {
+    engineLoad = progress;
+    // Per chunk, so only while someone is waiting to read it.
+    if (waiting(session.view())) renderPanel();
+  });
+  // start() opens the board before its first await, so paint after calling it.
+  const started = session.start().then(openingLanded);
   render();
-  const started = session.start().then(() => render());
 
   return {
     view: () => session.view(),

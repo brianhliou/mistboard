@@ -25,6 +25,7 @@ import { analysisJobFailure, analysisJobLabel } from './analysis-job-status.js';
 import './analysis-job-status.css';
 import './review-import-panel.css';
 import { winPercent, winPercentK } from '@mistboard/game';
+import { track } from '../analytics.js';
 import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
 import { pieceAnimationDurationMs } from '../board-anim.js';
 import { glideChangedPieces, snapshotPieceSlots } from '../board-diff-glide.js';
@@ -3665,10 +3666,26 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     error?: unknown,
     pending = false,
     runFailed = false,
+    example?: HTMLElement | null,
   ): void {
     if (mountAbort.signal.aborted) return;
     if (mainlineLen < 1) {
       setAnalysisContent(null);
+      return;
+    }
+    // A signed-out viewer of a game known to have no analysis sees an example of
+    // one above the link. The two arrive together, so the link never moves under
+    // the pointer; if the example cannot load, the link stands alone as before.
+    if (source.requestHref && !pending && !error && example === undefined) {
+      void import('./example-analysis.js')
+        .then(({ createExampleAnalysis }) => createExampleAnalysis())
+        .catch(() => null)
+        .then((el) => {
+          if (mountAbort.signal.aborted) return;
+          if (el) track('signin_prompt_shown', { prompt: 'example-analysis' });
+          renderAnalysisRequest(source, undefined, false, false, el);
+          scaffold.refit();
+        });
       return;
     }
     // A signed-out viewer (requestHref set) cannot run analysis, so a failed
@@ -3692,7 +3709,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // A run that failed says so; a failed read of saved work only offers a retry.
     label.textContent = failed
       ? t(runFailed ? 'replay.analysisFailed' : 'replay.analysisRetry')
-      : source.requestLabel;
+      : example
+        ? t('replay.signInToSeeAnalysis')
+        : source.requestLabel;
     control.replaceChildren(icon, label);
     analysisControl = control;
     analysisLabel = label;
@@ -3701,6 +3720,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       // Sign in over the finished game (#1321); on success the link turns into
       // the request button in place, so the review, its move and its board stay.
       control.addEventListener('click', (event) => {
+        if (example) track('signin_prompt_clicked', { prompt: 'example-analysis' });
         if (!isPlainLinkClick(event)) return;
         event.preventDefault();
         openInlineSignIn({
@@ -3770,7 +3790,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       note.textContent = analysisJobFailure(error);
       box.append(note);
     }
-    setAnalysisContent({ kind: 'request', el: box });
+    if (!example) {
+      setAnalysisContent({ kind: 'request', el: box });
+      return;
+    }
+    // Beside the live region, not in it: the example is not a status to announce.
+    const prompt = document.createElement('div');
+    prompt.className = 'review-analysis-request';
+    prompt.append(example, box);
+    setAnalysisContent({ kind: 'request', el: prompt });
   }
 
   function showDecisionStatus(status: AnalysisJobStatus): void {

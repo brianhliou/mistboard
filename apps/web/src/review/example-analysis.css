@@ -1,0 +1,106 @@
+/* The example a signed-out viewer sees above the sign-in button. See
+   review/example-analysis.ts. Phone and desktop share one element (it moves
+   between the strip and the underboard tab), so everything that differs between
+   them is decided here at 600px. */
+
+.review-example-analysis {
+  /* A xiangqi game on any variant's page: drop the page's own dark-seat ink
+     (jungle Blue, gomoku White) so the area falls back to the family's Black. */
+  --seat-dark-ink: initial;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 26px;
+  overflow: hidden;
+  border: 1px solid var(--site-border);
+  border-radius: 8px;
+  background: var(--site-panel);
+  color: var(--site-text);
+  text-align: left;
+}
+.review-example-analysis__title {
+  margin: 0;
+  padding: 7px 12px;
+  background: var(--site-page-top);
+  color: var(--ink-on-white);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+}
+/* The cream bar has to stand off the card in both themes: the white chip's cream
+   on the dark field, the page's deeper cream on light's white. */
+:root[data-effective-theme="dark"] .review-example-analysis {
+  background: var(--site-bg);
+}
+:root[data-effective-theme="dark"] .review-example-analysis__title {
+  background: var(--ink-white-chip);
+}
+/* A picture of a chart: no scrub, no hover readout. */
+.review-example-analysis__chart {
+  margin: 8px 12px 0;
+  pointer-events: none;
+}
+.review-example-analysis .review-example-analysis__chart .advantage-chart__svg {
+  height: 84px;
+}
+.review-example-analysis .review-example-analysis__chart .advantage-chart__area--black {
+  stroke: none;
+}
+.review-example-analysis__note {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.review-example-analysis__score {
+  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.review-example-analysis__table {
+  width: calc(100% - 24px);
+  margin: 0 12px 10px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.review-example-analysis__table th,
+.review-example-analysis__table td {
+  padding: 2px 0;
+  font-weight: 400;
+  text-align: right;
+}
+.review-example-analysis__table thead th {
+  color: var(--site-muted);
+  font-size: 13px;
+}
+.review-example-analysis__table tbody th {
+  text-align: left;
+}
+
+/* The underboard tabs share one short height and scroll past it. This body
+   grows instead; the other tabs keep the shared height. */
+.review-underboard-panel .review-underboard-panel__body:has(.review-example-analysis) {
+  max-height: none;
+  overflow: visible;
+}
+
+@media (max-width: 600px) {
+  .review-example-analysis__title {
+    padding-block: 3px;
+  }
+  .review-example-analysis__chart {
+    margin-top: 6px;
+  }
+  .review-example-analysis .review-example-analysis__chart .advantage-chart__svg {
+    height: 46px;
+  }
+  .review-example-analysis__note {
+    padding-block: 5px;
+  }
+  .review-example-analysis__table {
+    display: none;
+  }
+  .review-phone-analysis .review-example-analysis {
+    margin: 4px 0 8px;
+  }
+}

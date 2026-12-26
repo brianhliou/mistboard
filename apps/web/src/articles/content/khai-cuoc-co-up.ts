@@ -34,7 +34,7 @@ export const KHAI_CUOC_CO_UP_VI: Record<string, string> = {
     'Người chơi cờ úp giỏi tin gì về khai cuộc',
   'Jieqi Opening Theory: The First Move, Ranked':
     'Lý thuyết khai cuộc cờ úp: xếp hạng nước đi đầu tiên',
-  'Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.':
+  'Five jieqi first moves ranked by an experienced player, the odds on what a face-down piece turns out to be, and when to stop flipping, with Chinese forum sources.':
     'Cờ úp không có sách khai cuộc. Nó chỉ có một cuộc tranh luận về nước đi đầu tiên, chạy nhiều năm trên các diễn đàn Trung Quốc giữa những người chơi hàng nghìn ván, chưa từng được viết ra bằng tiếng Anh hay tiếng Việt. Vì sao một quân úp là quyền chọn dùng đúng một lần mà bạn có thể phí đi, năm khai cuộc được xếp hạng, và thế tiến tốt đặt lên bàn cân với pháo qua sông trên cả sáu khả năng lật.',
   'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who have never seen this material because it has only ever existed in Chinese.':
     'Người chơi cờ úp và cờ tướng muốn biết nước đi đầu tiên đáng giá bao nhiêu, và những người đọc tiếng Việt chưa từng thấy tài liệu này vì nó chỉ từng tồn tại bằng tiếng Trung.',
@@ -42,7 +42,7 @@ export const KHAI_CUOC_CO_UP_VI: Record<string, string> = {
   // Intro
   'Jieqi has no opening book. No catalog of variations, no agreed piece-value table, nothing to memorize. One of the strongest players who writes about the game, a level-two Chinese xiangqi player claiming 90% over three thousand games, started the missing book and got one chapter in.':
     'Cờ úp không có sách khai cuộc. Không danh mục biến, không bảng giá trị quân được thống nhất, không có gì để học thuộc. Một trong những người chơi mạnh nhất từng viết về môn này, một kỳ thủ cờ tướng cấp hai người Trung Quốc tự nhận thắng 90% qua hơn ba nghìn ván, đã bắt tay viết cuốn sách còn thiếu đó và dừng lại sau đúng một chương.',
-  'What exists is an argument about the first move, running on Chinese forums for years, never written down in English. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
+  'What exists is an argument about the first move that has run on Chinese forums for years. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
     'Cái đang tồn tại là một cuộc tranh luận về nước đi đầu tiên, kéo dài nhiều năm trên các diễn đàn Trung Quốc, chưa từng được viết ra bằng tiếng Anh hay tiếng Việt. Bài này là cuộc tranh luận đó, nguồn để ở cuối trang. Hãy đọc nó như điều những người chơi mạnh tin là đúng: chưa phần nào được đo đạc.',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
     'Mọi quân trừ hai tướng đều bắt đầu úp và đã xáo. Không bên nào biết quân của chính mình.',

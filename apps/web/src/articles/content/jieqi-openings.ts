@@ -16,7 +16,7 @@ export const jieqiOpeningsArticle: Article = {
   cardTitle: 'How Strong Players Open Jieqi',
   seoTitle: 'Jieqi Opening Theory: The First Move, Ranked',
   summary:
-    'Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.',
+    'Five jieqi first moves ranked by an experienced player, the odds on what a face-down piece turns out to be, and when to stop flipping, with Chinese forum sources.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-09-04',
@@ -32,7 +32,7 @@ export const jieqiOpeningsArticle: Article = {
     {
       kind: 'paragraph',
       text:
-        'What exists is an argument about the first move, running on Chinese forums for years, never written down in English. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.',
+        'What exists is an argument about the first move that has run on Chinese forums for years. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.',
     },
     {
       kind: 'raw-svg',

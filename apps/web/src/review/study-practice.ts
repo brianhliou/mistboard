@@ -12,9 +12,7 @@ import { track } from '../analytics.js';
 import { loginHrefForCurrentPage } from '../auth-redirect.js';
 import { isLikelySignedIn } from '../signed-in-state.js';
 import { displayComment } from '../study-i18n.js';
-import { createCeval } from './engine/ceval.js';
-import type { PracticeEval } from './practice-play.js';
-import { evaluateXiangqiForPractice } from './xiangqi-practice.js';
+import { createXiangqiPracticeEngine } from './xiangqi-practice-engine.js';
 import { mountXiangqiPractice, type XiangqiPracticeHandle } from './xiangqi-practice-player.js';
 
 export interface PracticeChapterInput {
@@ -92,9 +90,10 @@ export function mountPracticeChapter(
   const { state } = practiceStartPosition(opts.chapter);
   // One engine for the whole exercise: creating it per move would pay the WASM
   // load on every ply, and the practice depth is the same every time.
-  const ceval = createCeval('xiangqi');
-  const evaluate = (truth: XiangqiGameState): Promise<PracticeEval> =>
-    evaluateXiangqiForPractice(ceval, truth);
+  const engine = createXiangqiPracticeEngine({
+    ...(opts.studyId === undefined ? {} : { studyId: opts.studyId }),
+    ...(opts.chapterId === undefined ? {} : { chapterId: opts.chapterId }),
+  });
 
   // Two events, low volume, one per mount. `practice_started` is the denominator
   // the #358 gate reads; without it a completion count cannot tell "nobody
@@ -110,7 +109,9 @@ export function mountPracticeChapter(
     initialTruth: state,
     goal: opts.goal,
     orientation: practiceOrientation(opts.chapter),
-    evaluate,
+    evaluate: engine.evaluate,
+    restartEngine: engine.restart,
+    onEngineLoadProgress: engine.onLoadProgress,
     ...(opts.title === undefined ? {} : { title: opts.title }),
     ...(opts.summary === undefined ? {} : { summary: opts.summary }),
     ...(opts.aside === undefined ? {} : { aside: opts.aside }),

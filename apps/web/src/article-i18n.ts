@@ -1491,7 +1491,7 @@ const ZH_HANS: Record<string, string> = {
     '走完这一步就翻开，之后按真实身份走。士可以出九宫，象可以过河。',
   'Checkmate wins, and so does leaving your opponent with no legal move.':
     '将死对方获胜，让对方无棋可走也获胜。',
-  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first.':
+  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first. [Jieqi on Mistboard](/blog/jieqi-platform) has a finished game with its review.':
     '揭棋就是把棋子打乱、背面朝上来下的象棋。每个子在哪里、是哪一方的，都看得见；它是什么子，要等它走了才知道。红方先走。',
   'WHAT YOU SEE': '你看到的',
   'WHAT EACH POINT MOVES AS': '每个位置怎么走',
@@ -1561,7 +1561,7 @@ const ZH_HANS: Record<string, string> = {
     'jqe 执红对 AB-JChess，选自双方十月的 600 盘对抗。这张棋盘把黑方放在下方。红方前 11 回合吃掉六个子，但黑方有两个暗子在第 11 和第 13 回合翻出车。第 23 回合，红方翻开帅旁的子，翻出的是兵，黑方双车在第 25 回合将死红方。标记是 AB-JChess 的评分，翻子旁的骰子评的是这次翻子的运气。',
   'Jieqi: jqe against AB-JChess, Black mates on move 25':
     '揭棋：jqe 对 AB-JChess，黑方第 25 回合将死',
-  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.':
+  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it. [How strong players open](/blog/jieqi-openings) ranks five first moves.':
     '想看更多好棋，[对抗赛文章](/blog/ab-jchess-vs-jqe)另外讲解了六盘，[战胜我们揭棋电脑的 14 盘棋](/blog/jieqi-bot-wins)则展示了玩家如何赢过它。',
   'Can I look at or flip my own face-down pieces without moving them?':
     '可以不走子，先看或翻开自己的暗子吗？',
@@ -1574,7 +1574,7 @@ const ZH_HANS: Record<string, string> = {
     '不算。无棋可走的一方判负，即使将帅没有被将军。',
   'Here. Play a bot starts a game at the level you choose; Play a friend makes an invite link. No account is needed, and finished games get a move-by-move review.':
     '就在这里。“与电脑对弈”按你选的等级开局；“和朋友下”生成邀请链接。无需账号，结束的对局可以逐步复盘。',
-  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a move-by-move review, and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
+  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a [move-by-move review](/blog/jieqi-platform), and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
     '在这里下揭棋无需账号。电脑永远看不到你的暗子，每盘结束的对局都有逐步复盘；八个皮卡鱼等级之上是 [AB-JChess](/blog/ab-jchess)，本站最强的揭棋电脑。',
   'About jieqi': '关于揭棋',
   "**It began in Guangzhou in the 1980s,** by [Chinese Wikipedia's account](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B), when two brothers brought the hidden pieces of a military board game into xiangqi. It spread through Guangdong, Hong Kong and Macau.":
@@ -4568,7 +4568,9 @@ const ZH_HANS: Record<string, string> = {
   'The 4×4 flip version of Jungle Chess, also called flip Dou Shou Qi or flip animal chess. Every animal starts face-down. Each turn you flip one or move one, and equal ranks trade off the board.':
     '翻翻兽棋规则：斗兽棋的 4×4 翻面版本，所有动物开局都背面朝上。每回合翻开一枚或走动一枚，按大小顺序吃子，等级相同的双方同归于尽、一起离场。规则简单、变化多，可在 Mistboard 免费在线和电脑或朋友对弈，无需注册账号。',
   'Jieqi Rules (Reveal Xiangqi)': '揭棋规则：玩法详解与免费在线对弈',
-  'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.':
+  // seoTitle: the zh <title> keeps the wording of the title above.
+  'Jieqi Rules: How to Play Hidden-Piece Xiangqi': '揭棋规则：玩法详解与免费在线对弈',
+  'How to play jieqi (cờ úp in Vietnamese), Chinese chess with the pieces face-down: setup, first moves, reveals, captures and draws, with diagrams and a sample game.':
     '揭棋规则详解：揭棋是暗子玩法的中国象棋变体，除将帅外的棋子开局都背面朝上。暗子第一步按所在位置原本棋子的走法行棋，走完即翻开，此后按真实身份行棋。学会后可在 Mistboard 免费和电脑或朋友下揭棋，无需注册。',
   'Banqi, also called Chinese dark chess or blind chess, is played face-down on half a xiangqi board. Pieces capture by rank, except that the soldier takes the general and the cannon jumps a screen to take anything.':
     '暗棋怎么玩？三十二枚象棋棋子盖着铺满半张棋盘，轮到你就翻一枚或走一格。大小顺序是将、士、象、车、马、炮、兵，兵能吃将，炮隔一子吃子不看大小。可以连吃吗？看图解答。采用台湾标准暗棋，免注册直接在线对弈。',
@@ -5280,11 +5282,11 @@ const ZH_HANS: Record<string, string> = {
     '想知道第一步值多少的揭棋和象棋棋手，以及从未接触过这些内容的英文读者：这些材料此前只存在于中文之中。',
   'What Strong Jieqi Players Believe About the Opening': '高手眼中的揭棋开局',
   'Jieqi Opening Theory: The First Move, Ranked': '揭棋开局：第一步怎么走，附排序',
-  'Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.':
+  'Five jieqi first moves ranked by an experienced player, the odds on what a face-down piece turns out to be, and when to stop flipping, with Chinese forum sources.':
     '揭棋没有开局谱。它有的是一场关于第一步的争论，在中文论坛上持续多年，参与者都是对局上千盘的棋手，却从未有人用英文写下来。为什么一枚暗子是只能用一次的权利、五种开局的排序，以及仙人指路与过河炮在六种翻出结果下的逐一比较。',
   'Jieqi has no opening book. No catalog of variations, no agreed piece-value table, nothing to memorize. One of the strongest players who writes about the game, a level-two Chinese xiangqi player claiming 90% over three thousand games, started the missing book and got one chapter in.':
     '揭棋没有开局谱。没有变例目录，没有公认的子力价值表，没有需要背的东西。在撰文讨论揭棋的棋手中实力最强的几位之一，一位自称三千盘胜率九成的中国象棋二级棋士，动手写了那本缺失的书，写完第一章就停了。',
-  'What exists is an argument about the first move, running on Chinese forums for years, never written down in English. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
+  'What exists is an argument about the first move that has run on Chinese forums for years. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
     '真正存在的是一场关于第一步的争论，在中文论坛上持续多年，从未有人用英文写下来。以下就是这场争论，出处列在文末。请把它当作高手们的看法：其中没有一条经过实测。',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
     '除双方将帅外，所有棋子开局时都是打乱后反扣的。双方都不知道自己的棋子是什么。',
@@ -5858,7 +5860,7 @@ const ZH_HANS: Record<string, string> = {
   'The same Jieqi review on a phone, with move-quality and reveal-luck annotations.':
     '手机上的同一盘揭棋复盘，显示着法质量和揭子运气注解。',
   'Sign in to request; available to all to read': '登录后请求，任何人都可查看',
-  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its square, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
+  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its point, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
     '除了将帅之外，每个子都翻扣的象棋。暗子第一步按它所在位置原本的棋子走，随后翻开，此后按揭出的真实身份行棋。越南语也称 cờ úp。',
   'Yes. Mistboard offers a range of bot strengths, from beginner levels to strong engines. Start with Level 1, then choose a harder opponent as you improve.':
     '可以。Mistboard 提供从入门等级到强力引擎的多种难度。先从 1 级开始，进步后再选择更难的对手。',
@@ -5870,7 +5872,7 @@ const ZH_HANS: Record<string, string> = {
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
   // any later English edit orphans a key here and fails the coverage test.
-  'Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.':
+  'Play jieqi, Chinese chess with the pieces face-down, against a bot or a friend. Free, no account. The review afterwards separates your choices from your luck.':
     '在 Mistboard 免费下揭棋：和揭棋AI（皮卡鱼、AB-JChess）或朋友在线对弈，不用注册账号。下完可以复盘，分析会把你自己的选择和翻子的运气分开计算，让你知道输赢是因为着法还是运气。电脑分多个难度，新手也能上手。',
   'Play the engine': '和引擎下',
   'Play a friend': '和朋友下',
@@ -9624,7 +9626,7 @@ const ZH_HANT: Record<string, string> = {
     '走完這一步就翻開，之後按真實身分走。士可以出九宮，象可以過河。',
   'Checkmate wins, and so does leaving your opponent with no legal move.':
     '將死對方獲勝，讓對方無棋可走也獲勝。',
-  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first.':
+  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first. [Jieqi on Mistboard](/blog/jieqi-platform) has a finished game with its review.':
     '揭棋就是把棋子打亂、背面朝上來下的象棋。每顆子在哪裡、是哪一方的，都看得見；它是什麼子，要等它走了才知道。紅方先走。',
   'WHAT YOU SEE': '你看到的',
   'WHAT EACH POINT MOVES AS': '每個位置怎麼走',
@@ -9694,7 +9696,7 @@ const ZH_HANT: Record<string, string> = {
     'jqe 執紅對 AB-JChess，選自雙方十月的 600 盤對抗。這張棋盤把黑方放在下方。紅方前 11 回合吃掉六顆子，但黑方有兩顆暗子在第 11 和第 13 回合翻出車。第 23 回合，紅方翻開帥旁的子，翻出的是兵，黑方雙車在第 25 回合將死紅方。標記是 AB-JChess 的評分，翻子旁的骰子評的是這次翻子的運氣。',
   'Jieqi: jqe against AB-JChess, Black mates on move 25':
     '揭棋：jqe 對 AB-JChess，黑方第 25 回合將死',
-  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.':
+  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it. [How strong players open](/blog/jieqi-openings) ranks five first moves.':
     '想看更多好棋，[對抗賽文章](/blog/ab-jchess-vs-jqe)另外講解了六盤，[戰勝我們揭棋電腦的 14 盤棋](/blog/jieqi-bot-wins)則展示了玩家如何贏過它。',
   'Can I look at or flip my own face-down pieces without moving them?':
     '可以不走子，先看或翻開自己的暗子嗎？',
@@ -9707,7 +9709,7 @@ const ZH_HANT: Record<string, string> = {
     '不算。無棋可走的一方判負，即使將帥沒有被將軍。',
   'Here. Play a bot starts a game at the level you choose; Play a friend makes an invite link. No account is needed, and finished games get a move-by-move review.':
     '就在這裡。「與電腦對弈」按你選的等級開局；「和朋友下」產生邀請連結。無需帳號，結束的對局可以逐步覆盤。',
-  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a move-by-move review, and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
+  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a [move-by-move review](/blog/jieqi-platform), and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
     '在這裡下揭棋無需帳號。電腦永遠看不到你的暗子，每盤結束的對局都有逐步覆盤；八個皮卡魚等級之上是 [AB-JChess](/blog/ab-jchess)，本站最強的揭棋電腦。',
   'About jieqi': '關於揭棋',
   "**It began in Guangzhou in the 1980s,** by [Chinese Wikipedia's account](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B), when two brothers brought the hidden pieces of a military board game into xiangqi. It spread through Guangdong, Hong Kong and Macau.":
@@ -13072,6 +13074,8 @@ const ZH_HANT: Record<string, string> = {
   'The 4×4 flip version of Jungle Chess, also called flip Dou Shou Qi or flip animal chess. Every animal starts face-down. Each turn you flip one or move one, and equal ranks trade off the board.':
     '翻翻獸棋規則：鬥獸棋的 4×4 翻面版本，所有動物開局都背面朝上。每回合翻開一枚或走動一枚，依大小順序吃子，等級相同的雙方同歸於盡、一起離場。規則簡單、變化多，可在 Mistboard 免費線上和電腦或朋友對弈，不必註冊帳號。',
   'Jieqi Rules (Reveal Xiangqi)': '揭棋規則：玩法詳解與免費線上對弈',
+  // seoTitle: the zh <title> keeps the wording of the title above.
+  'Jieqi Rules: How to Play Hidden-Piece Xiangqi': '揭棋規則：玩法詳解與免費線上對弈',
   'Ranks and captures': '等級與吃子',
   'How the animals move': '動物如何移動',
   Rat: '鼠',
@@ -13681,11 +13685,11 @@ const ZH_HANT: Record<string, string> = {
     '想知道第一步值多少的揭棋和象棋棋手，以及從未接觸過這些內容的英文讀者：這些材料此前只存在於中文之中。',
   'What Strong Jieqi Players Believe About the Opening': '高手眼中的揭棋開局',
   'Jieqi Opening Theory: The First Move, Ranked': '揭棋開局：第一步怎麼走，附排序',
-  'Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.':
+  'Five jieqi first moves ranked by an experienced player, the odds on what a face-down piece turns out to be, and when to stop flipping, with Chinese forum sources.':
     '揭棋沒有開局譜。它有的是一場關於第一步的爭論，在中文論壇上持續多年，參與者都是對局上千盤的棋手，卻從未有人用英文寫下來。為什麼一枚暗子是只能用一次的權利、五種開局的排序，以及仙人指路與過河炮在六種翻出結果下的逐一比較。',
   'Jieqi has no opening book. No catalog of variations, no agreed piece-value table, nothing to memorize. One of the strongest players who writes about the game, a level-two Chinese xiangqi player claiming 90% over three thousand games, started the missing book and got one chapter in.':
     '揭棋沒有開局譜。沒有變例目錄，沒有公認的子力價值表，沒有需要背的東西。在撰文討論揭棋的棋手中實力最強的幾位之一，一位自稱三千盤勝率九成的象棋二級棋士，動手寫了那本缺失的書，寫完第一章就停了。',
-  'What exists is an argument about the first move, running on Chinese forums for years, never written down in English. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
+  'What exists is an argument about the first move that has run on Chinese forums for years. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
     '真正存在的是一場關於第一步的爭論，在中文論壇上持續多年，從未有人用英文寫下來。以下就是這場爭論，出處列在文末。請把它當作高手們的看法：其中沒有一條經過實測。',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
     '除雙方將帥外，所有棋子開局時都是打亂後反扣的。雙方都不知道自己的棋子是什麼。',
@@ -14053,7 +14057,7 @@ const ZH_HANT: Record<string, string> = {
   'The same Jieqi review on a phone, with move-quality and reveal-luck annotations.':
     '手機上的同一盤揭棋復盤，顯示著法質量和揭子運氣註解。',
   'Sign in to request; available to all to read': '登錄後請求，任何人都可查看',
-  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its square, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
+  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its point, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
     '除了將帥之外，每個子都翻扣的象棋。暗子第一步按它所在位置原本的棋子走，隨後翻開，此後按揭出的真實身分行棋。越南語也稱 cờ úp。',
   'Yes. Mistboard offers a range of bot strengths, from beginner levels to strong engines. Start with Level 1, then choose a harder opponent as you improve.':
     '可以。Mistboard 提供從入門等級到強力引擎的多種難度。先從 1 級開始，進步後再選擇更難的對手。',
@@ -14065,7 +14069,7 @@ const ZH_HANT: Record<string, string> = {
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
   // any later English edit orphans a key here and fails the coverage test.
-  'Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.':
+  'Play jieqi, Chinese chess with the pieces face-down, against a bot or a friend. Free, no account. The review afterwards separates your choices from your luck.':
     '在 Mistboard 免費下揭棋：和揭棋AI（皮卡魚、AB-JChess）或朋友線上對弈，不用註冊帳號。下完可以複盤，分析會把你自己的選擇和翻子的運氣分開計算，讓你知道輸贏是因為著法還是運氣。電腦分成多個難度，新手也能上手。',
   'Play the engine': '和引擎下',
   'Play a friend': '和朋友下',
@@ -14976,7 +14980,7 @@ const ZH_HANT: Record<string, string> = {
   'What other names does Jungle Chess have?': '鬥獸棋的英文怎麼說？',
   // Overrides for every zh-Hans key that fell through to Simplified on the zh-Hant pages (2026-09-17). OpenCC s2twp, then 炮→砲 and 機器人→電腦 to match the rest of this table; prose re-read by hand.
   'The rat takes the elephant.': '鼠吃掉象。',
-  'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.':
+  'How to play jieqi (cờ úp in Vietnamese), Chinese chess with the pieces face-down: setup, first moves, reveals, captures and draws, with diagrams and a sample game.':
     '揭棋規則詳解：揭棋是暗子玩法的象棋變體，除將帥外的棋子開局都背面朝上。暗子第一步依所在位置原本棋子的走法行棋，走完即翻開，之後依真實身分行棋。學會後可在 Mistboard 免費和電腦或朋友下揭棋，免註冊。',
   'Banqi, also called Chinese dark chess or blind chess, is played face-down on half a xiangqi board. Pieces capture by rank, except that the soldier takes the general and the cannon jumps a screen to take anything.':
     '暗棋規則一次看懂：大小順序是將、士、象、車、馬、炮、兵，只能吃同級或更小的子；兵能吃將，將卻不能吃兵；炮隔一子可吃任何翻開的敵子。標準暗棋不能連吃，台灣常見的連吃玩法另有說明。免註冊，直接和電腦對弈。',

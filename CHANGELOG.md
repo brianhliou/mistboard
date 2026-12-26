@@ -62,6 +62,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- After five puzzles solved signed out, a card shows your latest ones by difficulty, and a new account's rating counts the puzzles from the last day ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - Rules pages list up to three recommended studies of the game ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - Study cards show the full title ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - A thumbs down on a puzzle now offers the report reasons in one tap, and phones keep Report a problem under the board after a finish ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
@@ -94,6 +95,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Signed-out players see an example analysis above the sign-in button on a finished game with no analysis yet ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - Go analysis runs KataGo in your browser, with up to five lines ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Go analysis shows the engine's line as numbered stones on the board ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Go and Chinese checkers analysis searches for the whole time you pick, with an unlimited setting, as MistyGo and MistyChineseCheckers ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
@@ -198,6 +200,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Practice lessons accept your first move while the engine is still downloading, and offer a retry if it fails to load ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- The last move of a solved puzzle is readable in light theme ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- Finishing a puzzle after a hint keeps showing the rating it cost ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- Signing in on a phone or tablet no longer shows two bells and pushes the account button off the screen ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - On phones, the page no longer runs wider than the screen for signed-out players who have beaten a bot ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - A Fog of War computer analysis no longer shows a count stuck at 0 while it runs ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - Opening a study with many variations no longer slows down live games on the site ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))

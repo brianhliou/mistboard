@@ -452,7 +452,7 @@
   "jieqi": {
     "title": "Jieqi Rules (Reveal Xiangqi)",
     "kind": "rules",
-    "description": "Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.",
+    "description": "How to play jieqi (cờ úp in Vietnamese), Chinese chess with the pieces face-down: setup, first moves, reveals, captures and draws, with diagrams and a sample game.",
     "status": "published",
     "publishedAt": "2026-06-15",
     "liveAt": 1781539200000,
@@ -476,7 +476,7 @@
   "jieqi-openings": {
     "title": "What Strong Jieqi Players Believe About the Opening",
     "kind": "article",
-    "description": "Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.",
+    "description": "Five jieqi first moves ranked by an experienced player, the odds on what a face-down piece turns out to be, and when to stop flipping, with Chinese forum sources.",
     "status": "published",
     "publishedAt": "2026-09-04",
     "liveAt": 1788537600000,
@@ -488,7 +488,7 @@
   "jieqi-platform": {
     "title": "Jieqi on Mistboard",
     "kind": "article",
-    "description": "Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.",
+    "description": "Play jieqi, Chinese chess with the pieces face-down, against a bot or a friend. Free, no account. The review afterwards separates your choices from your luck.",
     "status": "published",
     "publishedAt": "2026-09-03",
     "liveAt": 1788451200000,

@@ -16,7 +16,7 @@ export const jieqiPlatformArticle: Article = {
   title: 'Jieqi on Mistboard',
   seoTitle: 'Play Jieqi Online, with Engine Analysis',
   summary:
-    'Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.',
+    'Play jieqi, Chinese chess with the pieces face-down, against a bot or a friend. Free, no account. The review afterwards separates your choices from your luck.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-09-03',
@@ -223,7 +223,7 @@ export const jieqiPlatformArticle: Article = {
             {
               question: 'What is jieqi?',
               answer:
-                'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its square, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.',
+                'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its point, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.',
             },
             {
               question: 'How is jieqi different from xiangqi?',
