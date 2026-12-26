@@ -59,6 +59,9 @@ export const LOW_CLOCK = {
  *   two minimum stages; it has no cheaper move.
  * - KataGo Go: one evaluation of level 1's human-style net, whatever the search
  *   cap. Prod, 1,077 level 1 moves to 2026-12-26: 240 ms p50, 364 p95, so 360.
+ * - Xiangqi Mahjong: its search takes no time limit. 12 ms mean, 83 p99 and 94 at
+ *   most over 758 decisions on the dev Mac (2026-12-26); 140 leaves the server
+ *   ten times the mean and covers its slowest here.
  */
 export const LOW_CLOCK_OVERHEAD_MS = {
   warmUci: 25,
@@ -66,6 +69,7 @@ export const LOW_CLOCK_OVERHEAD_MS = {
   rapfi: 60,
   katagoJungle: 850,
   katagoGo: 360,
+  xmj: 140,
 } as const;
 
 const FRESH_MISTY_VARIANTS: ReadonlySet<string> = new Set([
@@ -94,6 +98,7 @@ export function lowClockMoveCostMs(variant: string | undefined, engineId?: strin
   if (engineId?.startsWith('katago-')) overheadMs = LOW_CLOCK_OVERHEAD_MS.katagoJungle;
   else if (variant === 'gomoku') overheadMs = LOW_CLOCK_OVERHEAD_MS.rapfi;
   else if (variant === 'go') overheadMs = LOW_CLOCK_OVERHEAD_MS.katagoGo;
+  else if (variant === 'xiangqi-mahjong') overheadMs = LOW_CLOCK_OVERHEAD_MS.xmj;
   else if (variant !== undefined && FRESH_MISTY_VARIANTS.has(variant)) {
     overheadMs = LOW_CLOCK_OVERHEAD_MS.freshMisty;
   }

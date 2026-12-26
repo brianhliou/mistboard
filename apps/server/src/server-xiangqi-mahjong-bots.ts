@@ -22,8 +22,10 @@ import {
   xmjSeatMayAct,
   xmjViewFor,
 } from '@mistboard/game';
+import { turnAllowanceMs } from './engine-low-clock.js';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
+import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
 import type { TenantRuntimeRoom } from './variant-tenant/tenant.js';
 import { xmjBotSearchWorker } from './xiangqi-mahjong-bot-search-worker.js';
 
@@ -43,8 +45,12 @@ export function isXmjBotClientId(clientId: string | undefined): boolean {
   return clientId === XMJ_BOT_CLIENT_ID || clientId === XMJ_LEGACY_BOT_CLIENT_ID;
 }
 
-/** Well inside the claim window, so the bot never lets one time out. */
-const BOT_THINK_MS = 700;
+/**
+ * The wait before a discard, so a human sees the table settle first. The search
+ * runs inside it (mean 12 ms, 94 ms at most over 758 decisions on the dev Mac,
+ * 2026-12-26), so the wait is nearly all of what a move costs.
+ */
+export const XMJ_BOT_THINK_MS = 700;
 /** The runtime fires a pending action this long after its deadline (lifecycle.ts). */
 const RUNTIME_SETTLE_LAG_MS = 25;
 
@@ -53,11 +59,43 @@ const RUNTIME_SETTLE_LAG_MS = 25;
  * claim pause ends, at the moment the runtime would pass for a seat with
  * nothing to claim, so a bot's claim, its pass and its empty hand all settle
  * the window at the same time.
+ *
+ * On its own clock it waits no longer than the turn's share of that clock
+ * (turnAllowanceMs, the rule every other bot's reply is held to), so the wait
+ * shrinks as the clock runs down (#1485). The share never goes under one
+ * cheapest move, which is longer than the search: the wait is read off the
+ * clock alone, and never shows how hard the bot found its own hand.
  */
-export function xmjBotDelayMs(state: XmjRoomState, now: number): number {
+export function xmjBotDelayMs(
+  state: XmjRoomState,
+  now: number,
+  clock: XmjBotClock | null = null,
+): number {
   const earliest = xmjClaimAnswerEarliestAt(state);
-  if (earliest === null) return BOT_THINK_MS;
-  return Math.max(0, earliest - now) + RUNTIME_SETTLE_LAG_MS;
+  if (earliest !== null) return Math.max(0, earliest - now) + RUNTIME_SETTLE_LAG_MS;
+  if (clock === null) return XMJ_BOT_THINK_MS;
+  const shareMs = turnAllowanceMs({
+    variant: 'xiangqi-mahjong',
+    // A match keeps no ply count, so the bot saves for a long one throughout.
+    ply: 0,
+    legalCount: 0,
+    ...clock,
+  });
+  return Math.round(Math.min(XMJ_BOT_THINK_MS, shareMs));
+}
+
+/** The bot's clock while it is the one running. */
+export type XmjBotClock = { remainingMs: number; incrementMs: number; initialMs: number };
+
+/** Null when the bot's wait costs it nothing: untimed, or the clock is not on it. */
+function xmjBotClock(room: XmjRuntimeRoomForBots, seat: XmjSeat, now: number): XmjBotClock | null {
+  const clock = room.projection.clock;
+  if (!clock || clock.activeColor !== seat || room.projection.state.correspondence) return null;
+  return {
+    remainingMs: tenantClockRemainingMs(clock, seat, now),
+    incrementMs: clock.incrementMs,
+    initialMs: clock.initialMs,
+  };
 }
 
 type XmjRuntimeRoomForBots = TenantRuntimeRoom<
@@ -137,7 +175,8 @@ export function scheduleXmjBotMove(
   const ready = botSeats(room).find((seat) => botMayAct(state, seat));
   if (!ready) return;
 
-  const delay = xmjBotDelayMs(state, Date.now());
+  const now = Date.now();
+  const delay = xmjBotDelayMs(state, now, xmjBotClock(room, ready, now));
   // Search during the display pause. Catch immediately, including queue/startup
   // failures, so a rejection cannot go unhandled while the timer is waiting.
   const decision = xmjBotMoveAsync(state, ready).then(

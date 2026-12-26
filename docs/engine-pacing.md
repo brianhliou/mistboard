@@ -15,7 +15,9 @@ xiangqi, jieqi, Banqi, Jungle and Flip Jungle (#1063), plus Duck Xiangqi,
 Crazyhouse Xiangqi, Three Kingdoms Banqi and Gomoku (#1064), Fanfanqi
 banqi (`ffq-banqi`), Chinese checkers (#1232) and Go. Fortress has a
 median but is not wired into pacing. Fog/dark chess, Fog Xiangqi and
-xiangqi-mahjong have no median and are never paced.
+xiangqi-mahjong have no median and are never paced. Xiangqi Mahjong waits a flat
+700 ms before a discard instead, cut to the turn's share of its clock
+(`xmjBotDelayMs`, #1485), so it plays out a match at 0.5+0.
 Correspondence and engine-vs-engine turns never receive a hold or pacing reserve.
 
 ## Calibration provenance
