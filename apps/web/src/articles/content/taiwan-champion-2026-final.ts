@@ -210,13 +210,7 @@ export const taiwanChampion2026FinalArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: "Two moves later Chen's other cannon went wrong as well, and the board below is where that led. The engine finds a cannon move here for Zhuang, and with it a draw is the likely result. Zhuang moved the general one point to the side instead, and after that the engine finds no defence.",
-        },
-        {
-          kind: 'xq-replay',
-          study: `${STUDY}/lH4zKlgx`,
-          spec: { ...GAME_6, startPly: 57, perspective: 'red' },
-          caption: "Game 6. Zhuang has Black. The position before Black's 29th move.",
+          text: "Two moves later Chen's other cannon went wrong as well. Step the board on to Black's 29th move. The engine finds a cannon move there for Zhuang, and with it a draw is the likely result. Zhuang moved the general one point to the side instead, and after that the engine finds no defence.",
         },
         {
           kind: 'paragraph',
