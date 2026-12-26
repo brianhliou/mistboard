@@ -3847,7 +3847,7 @@ function addSetupOptionHint(button: HTMLButtonElement, label: string, hint: stri
   button.replaceChildren(main, detail);
 }
 
-function localizeSetupLabel(label: string, locale: Locale): string {
+export function localizeSetupLabel(label: string, locale: Locale): string {
   switch (label) {
     case 'White':
       return t('setup.white', {}, locale);
@@ -3855,6 +3855,12 @@ function localizeSetupLabel(label: string, locale: Locale): string {
       return t('setup.black', {}, locale);
     case 'Red':
       return t('setup.red', {}, locale);
+    case 'Blue':
+      return t('setup.blue', {}, locale);
+    case 'East':
+      return t('live.seatEast', {}, locale);
+    case 'South':
+      return t('live.seatSouth', {}, locale);
     case 'Random':
       return t('setup.random', {}, locale);
     case 'First':
