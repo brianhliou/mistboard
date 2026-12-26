@@ -30,6 +30,7 @@ export function openingFrame(
   opening: PlayOpening,
   bot: LandingBotRung,
   pace: Pace,
+  viewer: { name: string; handle: string } | null = null,
 ): TenantSocketFrame {
   const at = Date.now();
   const botSeat = otherSeat(opening);
@@ -53,8 +54,12 @@ export function openingFrame(
     events: [],
     // Both seats taken: an empty one reads as a friend still to be invited.
     seats: { [opening.seat]: OPENING_VIEW_ID, [botSeat]: bot.engineId ?? bot.botId ?? bot.name },
-    seatDisplayNames: { [botSeat]: bot.name },
-    seatProfiles: bot.botId ? { [botSeat]: { botId: bot.botId } } : {},
+    // A signed-in visitor sits down under the name the room will give them.
+    seatDisplayNames: { [botSeat]: bot.name, ...(viewer && { [opening.seat]: viewer.name }) },
+    seatProfiles: {
+      ...(bot.botId && { [botSeat]: { botId: bot.botId } }),
+      ...(viewer && { [opening.seat]: { handle: viewer.handle } }),
+    },
     timeControl: pace,
     roomMode: 'pve',
     pveEngineId: bot.engineId ?? null,

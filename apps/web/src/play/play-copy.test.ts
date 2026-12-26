@@ -5,7 +5,7 @@ import { landingBotLadder } from '../landing-bot-policy.js';
 import { seoMetaLengthProblems } from '../seo-meta-length.js';
 import { loadPlayCopy } from './play-assets.js';
 import { startingRung } from './play-bots.js';
-import type { PlayCopy } from './play-copy.js';
+import { type PlayCopy, taglineFor } from './play-copy.js';
 import { PLAY_INDEX_COPY } from './play-index-copy.js';
 
 const pages: { path: string; page: PlayPage; locale: string; copy: PlayCopy }[] = [];
@@ -133,5 +133,20 @@ describe('the words of the play pages', () => {
       description: '',
     };
     expect(levelClaims(copy)).toEqual({ counts: [8, 7], upTo: [6], starts: [9, 3] });
+  });
+});
+
+describe('the line under the heading', () => {
+  const lines = [
+    ...pages.map(({ path, copy }) => [path, copy.tagline] as const),
+    ...SUPPORTED_LOCALES.map(
+      (locale) => [`/play ${locale}`, PLAY_INDEX_COPY[locale].tagline] as const,
+    ),
+  ];
+  it.each(lines)('%s does not tell an account holder they need no account', (_, tagline) => {
+    const line = taglineFor(tagline, true);
+    expect(line).not.toMatch(/sign-up|注册|註冊/);
+    expect(line.length).toBeGreaterThan(5);
+    expect(taglineFor(tagline, false)).toBe(tagline);
   });
 });

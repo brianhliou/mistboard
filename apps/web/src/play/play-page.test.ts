@@ -7,6 +7,7 @@ import {
   landingBotLadder,
   pveEngineIdForRememberedPick,
 } from '../landing-bot-policy.js';
+import { setResolvedSignedIn, setResolvedViewerHandle } from '../signed-in-state.js';
 import { rulesSlugForGameSpec } from '../variant-public-surfaces.js';
 import { webVariantTenantForSpecId } from '../variant-tenant/registry.js';
 import { loadPlayOpening } from './play-assets.js';
@@ -40,6 +41,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setResolvedViewerHandle(undefined);
+  setResolvedSignedIn(undefined);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   document.body.replaceChildren();
@@ -164,6 +167,18 @@ describe('a play page', () => {
       expect(html).toContain('play-about');
     },
   );
+
+  it('seats an account under its own name before the first move', async () => {
+    const root = await mounted('xiangqi');
+    expect(root.textContent).toContain('You');
+    expect(root.querySelector('.play-panel__head p')!.textContent).toMatch(/no sign-up/);
+    setResolvedViewerHandle('ada', 'Ada L');
+    setResolvedSignedIn(true);
+    expect(root.textContent).toContain('Ada L');
+    expect(root.querySelector('.play-panel__head p')!.textContent).toBe(
+      'Chinese chess against the computer.',
+    );
+  });
 
   it('keeps its words and says so when the game is switched off', async () => {
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');

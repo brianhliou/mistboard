@@ -2,8 +2,10 @@ import './play-page.css';
 import { PLAY_PAGES, type PlayPageSlug } from '@mistboard/game/play-pages';
 import { variantDisplayLabel } from '../game-display.js';
 import { currentLocale, type Locale, localizedHref } from '../i18n/locale.js';
+import { isLikelySignedIn } from '../signed-in-state.js';
 import { buildHomeFooter, buildNav } from '../site-shell.js';
 import { isVariantMarkerId, renderVariantMarker } from '../variant-markers.js';
+import { taglineFor } from './play-copy.js';
 import { PLAY_INDEX_COPY } from './play-index-copy.js';
 import { PLAY_ROUTE_CLASS, playDestination } from './play-parts.js';
 
@@ -23,7 +25,7 @@ function buildPlayIndex(locale: Locale): HTMLElement {
   const h1 = document.createElement('h1');
   h1.textContent = copy.h1;
   const tagline = document.createElement('p');
-  tagline.textContent = copy.tagline;
+  tagline.textContent = taglineFor(copy.tagline, isLikelySignedIn());
   head.append(h1, tagline);
   main.append(head);
 

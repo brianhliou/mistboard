@@ -12,7 +12,12 @@ import { currentLocale, type Locale, localizedHref } from '../i18n/locale.js';
 import type { LandingBotRung } from '../landing-bot-policy.js';
 import { rememberPveEngine } from '../pve-memory.js';
 import { playPageRoomId, roomIdFromPath } from '../room-url.js';
-import { isLikelySignedIn } from '../signed-in-state.js';
+import {
+  isLikelySignedIn,
+  resolvedViewerHandle,
+  resolvedViewerName,
+  signedInResolvedEvent,
+} from '../signed-in-state.js';
 import { buildHomeFooter, buildNav } from '../site-shell.js';
 import { isVariantMarkerId, renderVariantMarker } from '../variant-markers.js';
 import type {
@@ -24,7 +29,7 @@ import { webVariantTenantForSpecId } from '../variant-tenant/registry.js';
 import { openingFrame, otherSeat, type Pace, type PlayOpening } from './opening-frame.js';
 import { loadPlayCopy, loadPlayOpening } from './play-assets.js';
 import { firstLadder, rungIndex, rungTarget, servedLadder, startingRung } from './play-bots.js';
-import type { PlayCopy } from './play-copy.js';
+import { type PlayCopy, taglineFor } from './play-copy.js';
 import { askedLevel } from './play-links.js';
 import { PLAY_ROUTE_CLASS, playDestination } from './play-parts.js';
 import { playPageIsOn } from './play-switch.js';
@@ -119,10 +124,20 @@ function startOnBoard(
   let handle: PageRoomHandle | null = null;
   const room = playPageRoomId(window.location);
   let openRoomId = room;
+  const frame = () => {
+    const viewer = { handle: resolvedViewerHandle(), name: resolvedViewerName() };
+    const known =
+      viewer.handle && viewer.name ? (viewer as { handle: string; name: string }) : null;
+    return openingFrame(gameSpecId, opening, ladder[rung]!, paceMs, known);
+  };
   const seatBot = (at: number): void => {
     rung = at;
-    handle?.setOpening(openingFrame(gameSpecId, opening, ladder[rung]!, paceMs));
+    handle?.setOpening(frame());
   };
+  // Who is visiting is known a moment after the board: their seat takes the name.
+  window.addEventListener(signedInResolvedEvent, () => {
+    if (resolvedViewerName() && !handle?.started()) handle?.setOpening(frame());
+  });
 
   const panel = buildPanel(page, table, locale, {
     ladder,
@@ -142,7 +157,7 @@ function startOnBoard(
   bootstrap({
     root: table,
     room,
-    opening: openingFrame(gameSpecId, opening, ladder[rung]!, paceMs),
+    opening: frame(),
     openRoom: async () => {
       panel.show('opening');
       const url = await createGame(page, ladder[rung]!, paceMs, {
@@ -318,7 +333,11 @@ function buildPanel(
   const h1 = document.createElement('h1');
   h1.textContent = table.dataset.heading ?? '';
   const tagline = document.createElement('p');
-  tagline.textContent = table.dataset.tagline ?? '';
+  const setTagline = (): void => {
+    tagline.textContent = taglineFor(table.dataset.tagline ?? '', isLikelySignedIn());
+  };
+  setTagline();
+  window.addEventListener(signedInResolvedEvent, setTagline);
   head.append(h1, tagline);
 
   const setup = document.createElement('div');

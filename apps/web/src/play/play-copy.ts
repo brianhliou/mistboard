@@ -26,3 +26,12 @@ export type PlayCopy = {
 };
 
 export type PlayPageCopy = Readonly<Record<Locale, PlayCopy>>;
+
+/** The sentence that says no account is needed, in each language's own words. */
+const NO_SIGN_UP = / ?Free, no sign-up\.$|免费，不用注册[^。]*。$|免費，不用註冊[^。]*。$/;
+
+/** The line under the heading, for this visitor: an account holder is not told
+ *  that they need no account. */
+export function taglineFor(tagline: string, signedIn: boolean): string {
+  return signedIn ? tagline.replace(NO_SIGN_UP, '') : tagline;
+}
