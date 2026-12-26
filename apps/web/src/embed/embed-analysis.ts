@@ -28,7 +28,7 @@ import {
 } from '@mistboard/game';
 import type { JieqiReplayLine } from '../jieqi-replay-board.js';
 import { jieqiPieceGhostSvg } from '../live-jieqi-render.js';
-import type { ReplayBoardOverlay } from '../replay.js';
+import type { ReplayBoardOverlay, ReplayBoardRing } from '../replay.js';
 import {
   type AnalysisMark,
   analysisMarks,
@@ -47,6 +47,7 @@ import {
 import {
   betterMoveArrowsWithParser,
   mergePlayedPoorMoveArrows,
+  mergePlayedPoorMoveMarkers,
   parseFortressEngineMove,
   playedPoorMoveArrow,
 } from '../review/engine/engine-arrows.js';
@@ -100,6 +101,8 @@ export type EmbedAnalysisVariant = {
   parseMove: ParseEngineMove;
   /** Whether the board draws the better move. False where the review draws none either. */
   arrows: boolean;
+  /** The better move is a point, ringed as the review rings it. */
+  rings?: boolean;
   /** Public pool-mean decisions carry scalar luck without a flip-only popup. */
   scalarLuck?: boolean;
   /** The cached decision-vs-luck layer, for the chance variants. Never computes. */
@@ -135,6 +138,7 @@ export const EMBED_ANALYSIS_VARIANTS: Readonly<Record<GameSpecId, EmbedAnalysisV
     formatBestMove: (best) => best,
     parseMove: (best) => (/^[A-HJ-T][1-9]\d?$/.test(best) ? { to: best } : null),
     arrows: false,
+    rings: true,
   },
   // Chinese checkers: the stored analysis the finished-game review grades and charts. A
   // best move is two hole names ("m4-k8"), the arrow the review draws.
@@ -397,7 +401,7 @@ export async function loadEmbedAnalysis(
 /** The score-sheet annotations and board overlay for a set of marks (exported for tests). */
 export function embedAnalysisFromMarks(
   marks: ReadonlyMap<number, AnalysisMark>,
-  variant: Pick<EmbedAnalysisVariant, 'arrows' | 'parseMove'>,
+  variant: Pick<EmbedAnalysisVariant, 'arrows' | 'rings' | 'parseMove'>,
   played: readonly PlayedSquares[] = [],
 ): EmbedAnalysis {
   const annotations = new Map<number, EmbedMoveAnnotation>();
@@ -423,6 +427,16 @@ export function embedAnalysisFromMarks(
         ? playedPoorMoveArrow({ from: nextMove.from, to: nextMove.to }, nextJudgment)
         : [];
     const arrows = mergePlayedPoorMoveArrows(poorArrows, bestArrows);
+    const better = variant.rings ? betterFromPly(marks, ply) : null;
+    const point = better?.kind === 'move' ? variant.parseMove(better.uci)?.to : undefined;
+    const rings = point
+      ? mergePlayedPoorMoveMarkers<ReplayBoardRing>(
+          nextMove?.to && nextJudgment
+            ? [{ square: nextMove.to, kind: 'played', judgment: nextJudgment }]
+            : [],
+          [{ square: point, kind: 'best' }],
+        )
+      : [];
     // The badge sits where the move landed (a reveal's or a flip's square too). A variant
     // that will not draw best moves still shows the verdict on the move played.
     const badge = judgmentBadgeAtPly(marks, ply);
@@ -432,7 +446,7 @@ export function embedAnalysisFromMarks(
       badge && square && tone
         ? [{ square, kind: 'glyph', text: badge.text, className: `xq-marker--${tone}` }]
         : [];
-    return { arrows, glyphs };
+    return { arrows, glyphs, ...(rings.length ? { rings } : {}) };
   };
   return { annotations, overlayAtPly, bestMoves };
 }

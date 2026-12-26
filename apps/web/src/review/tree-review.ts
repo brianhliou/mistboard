@@ -82,6 +82,7 @@ import { choiceGapText } from './choice-gap.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
 import {
+  isPlayedPoorJudgment,
   mergePlayedPoorMoveArrows,
   mergePlayedPoorMoveMarkers,
   type PlayedPoorJudgment,
@@ -1477,7 +1478,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const next = mainlineNodes()[node.ply + 1];
     const judgment = analysisMarkByPly.get(node.ply + 1)?.grade?.judgment;
     if (!next?.move || !judgment) return null;
-    return { move: next.move, judgment };
+    // The colour of the mark the list shows, which an author's own "?!" replaces.
+    const shown = annotationByPathKey.get(pathKey(tree.pathTo(next)))?.suffixClass;
+    return { move: next.move, judgment: isPlayedPoorJudgment(shown) ? shown : judgment };
   }
   /** The engine-off better-move ink for a page with no local engine: the same
    *  marked move an engine page draws while its engine is off. */

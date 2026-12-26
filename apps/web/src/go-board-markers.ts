@@ -1,5 +1,5 @@
 // Review marks on the shared Go board (packages/board-render go-board.ts): the
-// move-judgment badge, drawn rings and the engine's best point. The board
+// move-judgment badge, drawn rings, the engine's best point and the played one. The board
 // itself is renderGoBoardSvg; this only adds a pointer-transparent layer of
 // marks before the SVG closes, so the live room's board stays untouched.
 
@@ -17,12 +17,14 @@ import {
   type GoState,
   playGoMove,
 } from '@mistboard/game';
+import { type PlayedPointMark, playedPointRingAttributes } from './review/engine/engine-arrows.js';
 import type { MoveGlyphTone } from './review/move-glyph.js';
 import { svgBoardGlyphMarker } from './svg-board-marker.js';
 import './board-glyph-marker.css';
 
 export type GoBoardMarker =
   | { kind: 'circle' | 'best'; point: number }
+  | (PlayedPointMark & { point: number })
   | { kind: 'glyph'; point: number; text: string; tone: MoveGlyphTone }
   // The engine's line, played out from the shown position by goLineStones.
   | { kind: 'pv'; moves: readonly GoMove[] }
@@ -101,10 +103,12 @@ export function goMarkerLayer(
       );
       continue;
     }
+    const ink =
+      marker.kind === 'played'
+        ? playedPointRingAttributes(marker.judgment)
+        : `stroke="${marker.kind === 'best' ? 'var(--site-brand-accent,#2f7d68)' : '#2f7d68'}" opacity="0.85"`;
     rings.push(
-      `<circle class="go-ring go-ring--${marker.kind}" data-go-ring="${marker.point}" cx="${x}" cy="${y}" r="15.5" fill="none" stroke="${
-        marker.kind === 'best' ? 'var(--site-brand-accent,#2f7d68)' : '#2f7d68'
-      }" stroke-width="2.4" opacity="0.85"/>`,
+      `<circle class="go-ring go-ring--${marker.kind}" data-go-ring="${marker.point}" cx="${x}" cy="${y}" r="15.5" fill="none" stroke-width="2.4" ${ink}/>`,
     );
   }
   return `<g class="go-review-marks" pointer-events="none" aria-hidden="true">${stones.join('')}${rings.join('')}${glyphs.join('')}</g>`;

@@ -267,6 +267,38 @@ describe('stored best-move arrows on the review board (engine off)', () => {
     expect(arrowLayer(root)).toContain('xq-arrow--draw');
     expect(arrowLayer(root)).toContain('xq-arrow--best');
   });
+
+  it("the played move takes the colour of the author's mark, not of the grade it replaced", async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountXiangqiReview(root, {
+      ariaLabel: 'Review',
+      title: 'Review',
+      summary: '',
+      moves: PLAYED,
+      initialTree: {
+        version: 1,
+        root: {
+          children: [
+            {
+              uci: 'b3e3',
+              annotations: { glyphs: [6] },
+              children: [{ uci: 'h8e8', children: [] }],
+            },
+          ],
+        },
+      },
+      analysis: {
+        requestLabel: 'Analyse',
+        fetchCached: async () => ANALYSIS,
+        run: async () => ANALYSIS,
+      },
+    });
+    await settle();
+    key('Home');
+    expect(arrowLayer(root)).toContain('xq-arrow--played-inaccuracy');
+    expect(arrowLayer(root)).not.toContain('xq-arrow--played-blunder');
+  });
 });
 
 describe('a reveal blunder: ranked alternatives before it, the badge on it (jieqi, engine off)', () => {

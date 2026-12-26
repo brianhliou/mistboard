@@ -142,6 +142,37 @@ describe('Go watch replay', () => {
     expect(handle.moveEntries?.().map((entry) => entry.ply)).toEqual([1, 2, 3, 4]);
   });
 
+  it("draws the embed's rings and verdict badge on the ply they belong to", async () => {
+    const { root, handle } = await mount(fixture().payload);
+    handle.setBoardOverlay?.((ply) => ({
+      arrows: [],
+      glyphs:
+        ply === 1
+          ? [{ square: 'B1', kind: 'glyph', text: '??', className: 'xq-marker--blunder' }]
+          : [],
+      ...(ply === 0
+        ? {
+            rings: [
+              { square: 'B1', kind: 'played', judgment: 'blunder' },
+              { square: 'E5', kind: 'best' },
+            ],
+          }
+        : {}),
+    }));
+    const rings = () =>
+      [...root.querySelectorAll('.go-ring')].map((el) => [
+        el.getAttribute('class'),
+        Number(el.getAttribute('data-go-ring')),
+      ]);
+    expect(rings()).toEqual([
+      ['go-ring go-ring--played', at(1, 0)],
+      ['go-ring go-ring--best', at(4, 4)],
+    ]);
+    handle.jumpToPly?.(1);
+    expect(rings()).toEqual([]);
+    expect(root.querySelector('.go-glyph .xq-marker--blunder')).not.toBeNull();
+  });
+
   it('turns only the seat rows over with the flip', async () => {
     const { payload } = fixture();
     const plain = await mount(payload, { compact: true });

@@ -140,6 +140,8 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     storedBest: {
       bestMoveMarker: (best) => bestPointMarker(best, size),
     },
+    playedPoorMoveMarker: (move, judgment) =>
+      move.type === 'place' ? [{ kind: 'played', point: move.point, judgment }] : [],
     moveGlyphMarker: (move, glyph) =>
       move.type === 'place'
         ? { kind: 'glyph', point: move.point, text: glyph.text, tone: glyph.tone }
