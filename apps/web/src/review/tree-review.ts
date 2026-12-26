@@ -82,6 +82,11 @@ import { choiceGapText } from './choice-gap.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
 import {
+  mergePlayedPoorMoveArrows,
+  mergePlayedPoorMoveMarkers,
+  type PlayedPoorJudgment,
+} from './engine/engine-arrows.js';
+import {
   createEnginePanel,
   type EnginePanelEval,
   type EnginePvLine,
@@ -464,6 +469,13 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   shapeToArrow(shape: NodeShape): Arrow;
   /** A user-drawn annotation circle shape → board marker. */
   shapeToMarker(shape: NodeShape): Marker;
+  /** Played poor-move arrow for a mainline move judged inaccuracy/mistake/blunder,
+   *  painted underneath the engine/stored best-move arrow on the position the move
+   *  was played from. Omit for variants that draw no best-move arrows. */
+  playedPoorMoveArrow?(move: Move, judgment: PlayedPoorJudgment): Arrow[];
+  /** Played poor-move point marker for moves without travel (drops, flips),
+   *  paired with playedPoorMoveArrow. */
+  playedPoorMoveMarker?(move: Move, judgment: PlayedPoorJudgment): Marker[];
   /** Badge for the move-annotation glyph on `move`'s destination point (the
    *  '??' / '?' / '?!' the move list shows for the same move, plus user NAGs).
    *  The variant owns this because only it can turn its Move into a square.
@@ -1344,6 +1356,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // on the board. Never engineLines, so Space, retro and the phone row never
   // treat them as a move to play here.
   let threatLines: CevalLine[] | null = null;
+  let threatActive = false;
   // The analysis page's phone chrome; built after the controls, but the engine
   // callbacks below reach it, so it is declared with the engine state.
   let phoneBar: AnalysisPhoneBar | null = null;
@@ -1380,34 +1393,70 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const phone = (phoneBar || reviewEngine) && window.matchMedia?.('(max-width: 600px)').matches;
     return phone ? lines.slice(0, 1) : [...lines];
   }
-  // Engine PV / analysis-best arrows for the current node (transient, derived).
-  function engineArrows(): Arrow[] {
+  // Engine PV / analysis-best arrows and markers for the current node (transient, derived),
+  // with the played poor-move arrow/marker painted underneath when the next mainline move
+  // was judged poor and the board is drawing its better move.
+  function engineOverlays(): { arrows: Arrow[]; markers: Marker[] } {
     const engine = presentation.engine;
-    if (!engine) return storedBestOverlays().arrows;
-    if (!engineOverlaysSupported || !showEngineArrows) return [];
-    if (retro?.hideEngineOutput()) return [];
-    if (threatLines?.length && engine.threat) return engine.threat.arrowsFromLines(threatLines);
-    if (engineLines?.length && engine.engineArrowsFromLines) {
-      return engine.engineArrowsFromLines(overlayLines(engineLines));
-    }
-    if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis && engine.bestMoveArrow) {
-      const node = currentNode();
-      if (mainlineNodes()[node.ply] === node) {
-        const best = gameAnalysis.evals.find((entry) => entry.ply === node.ply)?.best;
-        return engine.bestMoveArrow(best);
+    const none: { arrows: Arrow[]; markers: Marker[] } = { arrows: [], markers: [] };
+    let base: { arrows: Arrow[]; markers: Marker[] };
+    if (!engine) {
+      base = storedBestOverlays();
+    } else {
+      if (!engineOverlaysSupported || !showEngineArrows) return none;
+      if (retro?.hideEngineOutput()) return none;
+      if (threatActive || (threatLines?.length && engine.threat)) {
+        return threatLines?.length && engine.threat
+          ? { arrows: engine.threat.arrowsFromLines(threatLines), markers: [] }
+          : none;
+      }
+      base = none;
+      if (engineLines?.length) {
+        base = {
+          arrows: engine.engineArrowsFromLines
+            ? engine.engineArrowsFromLines(overlayLines(engineLines))
+            : [],
+          markers: engine.engineMarkersFromLines
+            ? engine.engineMarkersFromLines(overlayLines(engineLines))
+            : [],
+        };
+      } else if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis) {
+        const node = currentNode();
+        if (mainlineNodes()[node.ply] === node) {
+          const best = gameAnalysis.evals.find((entry) => entry.ply === node.ply)?.best;
+          base = {
+            arrows: engine.bestMoveArrow ? engine.bestMoveArrow(best) : [],
+            markers: engine.bestMoveMarker ? engine.bestMoveMarker(best) : [],
+          };
+        }
+      } else if (!engineOn && engine.showStoredBestWhenOff !== false) {
+        const better = markedBetter();
+        if (better) {
+          const top = better.kind === 'move' ? better.uci : better.moves[0]?.uci;
+          base = {
+            arrows:
+              better.kind === 'candidates' && engine.candidateArrows
+                ? engine.candidateArrows(better.moves)
+                : engine.bestMoveArrow
+                  ? engine.bestMoveArrow(top)
+                  : [],
+            markers:
+              better.kind === 'move' && engine.bestMoveMarker
+                ? engine.bestMoveMarker(better.uci)
+                : [],
+          };
+        }
       }
     }
-    if (!engineOn && engine.showStoredBestWhenOff !== false) {
-      const better = markedBetter();
-      if (!better) return [];
-      // A chance ply's ranked set, weighted; without that hook, its top move alone.
-      if (better.kind === 'candidates' && engine.candidateArrows) {
-        return engine.candidateArrows(better.moves);
-      }
-      const top = better.kind === 'move' ? better.uci : better.moves[0]?.uci;
-      return engine.bestMoveArrow ? engine.bestMoveArrow(top) : [];
-    }
-    return [];
+    if (base.arrows.length === 0 && base.markers.length === 0) return base;
+    const poor = markedPoorNext();
+    if (!poor) return base;
+    const poorArrows = presentation.playedPoorMoveArrow?.(poor.move, poor.judgment) ?? [];
+    const poorMarkers = presentation.playedPoorMoveMarker?.(poor.move, poor.judgment) ?? [];
+    return {
+      arrows: mergePlayedPoorMoveArrows(poorArrows, base.arrows),
+      markers: mergePlayedPoorMoveMarkers(poorMarkers, base.markers),
+    };
   }
   /** The better move(s) the stored analysis names FROM the current position: the
    *  alternatives to the next mainline move, when that move was judged and retro is not
@@ -1418,6 +1467,17 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (mainlineNodes()[node.ply] !== node) return null;
     if (retro?.hidesPly(node.ply + 1)) return null;
     return betterFromPly(analysisMarkByPly, node.ply);
+  }
+  /** The played poor mainline move FROM the current position (ply + 1), when that move
+   *  was judged poor and the board is allowed to show its better move (not hidden by
+   *  retro, not withheld by quoteEvalBestMove: false). */
+  function markedPoorNext(): { move: Move; judgment: PlayedPoorJudgment } | null {
+    if (!markedBetter()) return null;
+    const node = currentNode();
+    const next = mainlineNodes()[node.ply + 1];
+    const judgment = analysisMarkByPly.get(node.ply + 1)?.grade?.judgment;
+    if (!next?.move || !judgment) return null;
+    return { move: next.move, judgment };
   }
   /** The engine-off better-move ink for a page with no local engine: the same
    *  marked move an engine page draws while its engine is off. */
@@ -1435,29 +1495,6 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       arrows: stored.bestMoveArrow?.(top) ?? [],
       markers: better.kind === 'move' ? (stored.bestMoveMarker?.(better.uci) ?? []) : [],
     };
-  }
-  function engineMarkers(): Marker[] {
-    const engine = presentation.engine;
-    if (!engine) return storedBestOverlays().markers;
-    if (!engineOverlaysSupported || !showEngineArrows) return [];
-    if (retro?.hideEngineOutput()) return [];
-    if (engineLines?.length && engine.engineMarkersFromLines) {
-      return engine.engineMarkersFromLines(overlayLines(engineLines));
-    }
-    if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis && engine.bestMoveMarker) {
-      const node = currentNode();
-      if (mainlineNodes()[node.ply] === node) {
-        const best = gameAnalysis.evals.find((entry) => entry.ply === node.ply)?.best;
-        return engine.bestMoveMarker(best);
-      }
-    }
-    // Engine off: a judged move whose better move has no travel (a flip, a drop) gets
-    // the ring. Only a single best move: a chance ply's ranked set is drawn as arrows.
-    if (!engineOn && engine.showStoredBestWhenOff !== false && engine.bestMoveMarker) {
-      const better = markedBetter();
-      if (better?.kind === 'move') return engine.bestMoveMarker(better.uci);
-    }
-    return [];
   }
   // The move-list annotation map (glyph suffix / eval / advice per node), kept so
   // the board badge can read the SAME entry the list renders instead of deriving
@@ -1550,7 +1587,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const drawn = new Set(
       shapes.filter((s) => s.kind === 'arrow').map((s) => `${s.orig}>${s.dest ?? s.orig}`),
     );
-    const derived = engineArrows().filter((arrow) => {
+    const engine = engineOverlays();
+    const derived = engine.arrows.filter((arrow) => {
       const ends = arrowEnds(arrow);
       return !ends || !drawn.has(`${ends.from}>${ends.to}`);
     });
@@ -1559,7 +1597,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // annotation they just made should not be hidden by a derived badge.
     // Luck under the glyph: when a reveal carries both, the verdict badge stays on top.
     interactive.setMarkers([
-      ...engineMarkers(),
+      ...engine.markers,
       ...luckMarkers(),
       ...glyphMarkers(),
       ...shapes.filter((s) => s.kind === 'circle').map(presentation.shapeToMarker),
@@ -1606,6 +1644,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           evalBar,
           onLines: (lines, meta) => {
             const threat = meta?.threat === true;
+            threatActive = threat;
             engineLines = !threat && lines?.length ? lines : null;
             threatLines = threat && lines?.length ? lines : null;
             // The retro grader reads the same stream the panel renders; it may
@@ -1619,6 +1658,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           onEval: recordLocalEval,
           onToggle: (on) => {
             engineOn = on;
+            if (!on) threatActive = false;
             config.localEngine?.onToggle(on);
             phoneBar?.setEngineOn(on);
             reviewEngine?.setOn(on);

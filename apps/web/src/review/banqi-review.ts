@@ -38,6 +38,8 @@ import {
   bestMoveMarkerWithParser,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
 } from './engine/engine-arrows.js';
 import { withFaceDownReview } from './face-down-faces.js';
 import { banqiLuckDetail, banqiLuckPieceSvg } from './flip-luck.js';
@@ -161,6 +163,8 @@ function makeBanqiPresentation(
       className: `xq-shape--${s.brush}`,
     }),
     firstSeatInk: (view) => view.firstColor,
+    playedPoorMoveArrow,
+    playedPoorMoveMarker,
     seatCaptures: (host, view, _rootView, owner) => {
       if (owner !== 'red' && owner !== 'black') return;
       fillCapturedPoolWith(host, view.captured, owner, banqiPieceGhostSvg);

@@ -327,6 +327,42 @@
   stroke: #b91c1c;
 }
 
+/* Played poor-move arrows and rings (underneath the best-move arrow, at the
+   move's verdict colour from board-glyph-marker.css; ENGINE_POOR_INK in
+   engine-arrows.ts, which a test keeps equal to these rules). */
+.xq-arrow--played-inaccuracy {
+  fill: #c29100;
+  stroke: #c29100;
+}
+
+.xq-arrow--played-mistake {
+  fill: #eb7500;
+  stroke: #eb7500;
+}
+
+.xq-arrow--played-blunder {
+  fill: #e5222c;
+  stroke: #e5222c;
+}
+
+.xq-marker.engine-marker--played-inaccuracy {
+  fill: none;
+  stroke: #c29100;
+  stroke-opacity: 0.7;
+}
+
+.xq-marker.engine-marker--played-mistake {
+  fill: none;
+  stroke: #eb7500;
+  stroke-opacity: 0.7;
+}
+
+.xq-marker.engine-marker--played-blunder {
+  fill: none;
+  stroke: #e5222c;
+  stroke-opacity: 0.7;
+}
+
 /* Jungle and Flip Jungle are the only boards painted from photographic PNG
    terrain (jungle-render / jungle-flip-render), so the palette tuned against the
    tan xiangqi/fortress boards washes out on them. Deepen the hues and raise the
@@ -347,6 +383,14 @@
 .jungle-flip-board-arrows .xq-arrow--alt {
   fill: #262626;
   stroke: #262626;
+}
+.jungle-board-arrows .xq-arrow--played-inaccuracy,
+.jungle-board-arrows .xq-arrow--played-mistake,
+.jungle-board-arrows .xq-arrow--played-blunder,
+.jungle-flip-board-arrows .xq-arrow--played-inaccuracy,
+.jungle-flip-board-arrows .xq-arrow--played-mistake,
+.jungle-flip-board-arrows .xq-arrow--played-blunder {
+  opacity: 0.5;
 }
 
 /* The move-judgment badge moved to board-glyph-marker.css (2026-08-22) when every

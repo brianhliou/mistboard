@@ -40,7 +40,8 @@ export type StudyTreeNode = {
   children?: StudyTreeNode[];
   annotations?: {
     glyphs?: number[];
-    comments?: { text?: string }[];
+    /** `i18n`: the comment in other languages (study-i18n.ts CommentI18n). */
+    comments?: { text?: string; i18n?: unknown }[];
   };
 };
 
@@ -50,6 +51,8 @@ export type StudyChapterPayload = {
   /** The chapter has stored engine analysis (GET …/chapters/:cid/analysis). */
   hasAnalysis?: boolean;
   name?: string;
+  /** The name and tags in other languages (study-i18n.ts). */
+  i18n?: unknown;
   variant?: string;
   orientation?: 'red' | 'black' | string;
   tags?: Record<string, string | undefined>;

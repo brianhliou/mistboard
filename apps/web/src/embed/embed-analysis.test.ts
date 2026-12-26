@@ -109,10 +109,16 @@ describe('loadEmbedAnalysis', () => {
       suffixClass: 'blunder',
       note: 'Blunder. e2-d1 was best.',
     });
-    // Ply 26, the position the reveal was played from: the best move blue, the
-    // runner-ups grey, best last so it paints on top; no badge.
+    // Ply 26, the position the reveal was played from: the played blunder first
+    // (underneath), then the runner-ups grey, and the best move last on top; no badge.
     const before = loaded?.overlayAtPly(26);
-    expect(before?.arrows.map((a) => `${a.from}-${a.to}`)).toEqual(['e2-d3', 'e2-f3', 'e2-d1']);
+    expect(before?.arrows.map((a) => `${a.from}-${a.to}`)).toEqual([
+      'b3-d3',
+      'e2-d3',
+      'e2-f3',
+      'e2-d1',
+    ]);
+    expect(before?.arrows[0]?.className).toBe('xq-arrow--played-blunder');
     expect(before?.arrows.at(-1)?.className).toBe('xq-arrow--best');
     expect(before?.glyphs).toEqual([]);
     // Ply 27, the blunder's own position: the ?? badge where the piece landed, and no
@@ -162,9 +168,10 @@ describe('loadEmbedAnalysis', () => {
       suffixClass: 'blunder',
       note: 'Blunder. b3-e3 was best.',
     });
-    // The best move on the position it could have been played from; the badge on the
-    // blunder's landing square.
+    // The played blunder underneath the best move on the position it could have
+    // been played from; the badge on the blunder's landing square.
     expect(other?.overlayAtPly(0).arrows).toEqual([
+      expect.objectContaining({ from: 'h3', to: 'e3', className: 'xq-arrow--played-blunder' }),
       expect.objectContaining({ from: 'b3', to: 'e3', className: 'xq-arrow--best' }),
     ]);
     expect(other?.overlayAtPly(1)).toEqual({
@@ -232,6 +239,7 @@ describe('loadEmbedAnalysis', () => {
     // Blue played the engine's own move: no mark.
     expect(loaded?.annotations.has(2)).toBe(false);
     expect(loaded?.overlayAtPly(0).arrows).toEqual([
+      expect.objectContaining({ from: 'd4', to: 'e5', className: 'xq-arrow--played-blunder' }),
       expect.objectContaining({ from: 'e4', to: 'e6', className: 'xq-arrow--best' }),
     ]);
   });
@@ -365,7 +373,8 @@ it('maps FFQ engine coordinates, public capture grades and pool-mean luck using 
     luck: 12,
   });
   expect(loaded?.overlayAtPly(0).arrows).toEqual([
-    expect.objectContaining({ from: 'a2', to: 'a3' }),
+    expect.objectContaining({ from: 'b3', to: 'b1', className: 'xq-arrow--played-blunder' }),
+    expect.objectContaining({ from: 'a2', to: 'a3', className: 'xq-arrow--best' }),
   ]);
   expect(loaded?.overlayAtPly(1).glyphs).toEqual([
     expect.objectContaining({ square: 'b1', text: '??' }),
@@ -374,4 +383,40 @@ it('maps FFQ engine coordinates, public capture grades and pool-mean luck using 
   for (const bad of ['a8b0', 'e0a0', '@a0:G', 'c1a1x:g'])
     expect(embedAnalysisVariant('ffq-banqi')?.parseMove(bad)).toBeNull();
   expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+});
+
+it('styles inaccuracy, mistake, and blunder played arrows and suppresses duplicates in embeds', async () => {
+  // ply 1: inaccuracy (~7% win drop), ply 2: mistake (~15% win drop), ply 3: blunder (~30% win drop)
+  stubApi({
+    '/api/xiangqi/games/xq_grades/analysis': {
+      engineId: 'test',
+      depth: 12,
+      plies: [
+        { ply: 0, cp: 0, mate: null, best: 'h3e3' },
+        { ply: 1, cp: -90, mate: null, best: 'h8e8' },
+        { ply: 2, cp: 50, mate: null, best: 'b1c3' },
+        { ply: 3, cp: -300, mate: null, best: 'b8c8' },
+      ],
+    },
+  });
+  const loaded = await loadEmbedAnalysis('xiangqi', 'xq_grades', {
+    playedMoves: async () => [
+      { ply: 1, from: 'b3', to: 'e3' },
+      { ply: 2, from: 'b8', to: 'e8' },
+      { ply: 3, from: 'h1', to: 'g3' },
+    ],
+    events: async () => [],
+  });
+  expect(loaded?.overlayAtPly(0).arrows.map((a) => `${a.from}-${a.to}:${a.className}`)).toEqual([
+    'b3-e3:xq-arrow--played-inaccuracy',
+    'h3-e3:xq-arrow--best',
+  ]);
+  expect(loaded?.overlayAtPly(1).arrows.map((a) => `${a.from}-${a.to}:${a.className}`)).toEqual([
+    'b8-e8:xq-arrow--played-mistake',
+    'h8-e8:xq-arrow--best',
+  ]);
+  expect(loaded?.overlayAtPly(2).arrows.map((a) => `${a.from}-${a.to}:${a.className}`)).toEqual([
+    'h1-g3:xq-arrow--played-blunder',
+    'b1-c3:xq-arrow--best',
+  ]);
 });
