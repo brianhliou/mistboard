@@ -330,9 +330,9 @@ describe('homepage play panel', () => {
       const againRows = (board: HTMLElement) =>
         [...board.querySelectorAll<HTMLElement>('.pp-row-again')].map((el) => el.dataset.gameSpec);
 
-      // #1484: the top Chinese checkers level takes about 2 s a move whatever the
-      // clock says, so the server refuses it 1+1.
-      it('takes a clock the picked level cannot play off the row', () => {
+      // #1485: the top Chinese checkers level sizes its search by its clock, so it
+      // plays 1+1 as the levels below it do.
+      it('keeps 1+1 on the row when the top level is picked', () => {
         vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
         offerDefaults();
         localStorage.setItem(
@@ -345,8 +345,6 @@ describe('homepage play panel', () => {
         );
         const board = buildPlayPanel('en', { hydrate: false });
         const checkers = row(board, 'chinese-checkers');
-        const faster = () =>
-          checkers.querySelector<HTMLButtonElement>('.pp-step-clock .pp-step-btn')!;
         expect([stepValue(checkers, 'level'), stepValue(checkers, 'clock')]).toEqual([
           'Level 6',
           '1+1',
@@ -354,17 +352,13 @@ describe('homepage play panel', () => {
         clickNext(checkers, 'level');
         expect([stepValue(checkers, 'level'), stepValue(checkers, 'clock')]).toEqual([
           'Level 7',
-          '3+2',
+          '1+1',
         ]);
-        expect(faster().disabled).toBe(true);
         const stored = JSON.parse(localStorage.getItem('mistboard.playPanel.v1') ?? '{}');
         expect(stored.bots['chinese-checkers']).toEqual({
           botId: 'chinese-checkers-level-7',
-          tc: '3m2',
+          tc: '1m1',
         });
-        // Back on Level 6 the row offers 1+1 again.
-        checkers.querySelector<HTMLButtonElement>('.pp-step-level .pp-step-btn')!.click();
-        expect(faster().disabled).toBe(false);
       });
 
       it('keeps all eight game rows and adds no row of its own', () => {

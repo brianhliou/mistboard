@@ -48,18 +48,24 @@ const ENGINE_MOVE_COSTS: readonly EngineMoveCostEntry[] = [
   // Rapfi, started for each move with its net: 40 ms search and 60 ms around it
   // (measured 2026-12-13, engine-low-clock.ts).
   { engines: /^rapfi-(level-\d+|strongest)$/, fastestMs: 100 },
-  // Go: the network's answer, 240 ms p50 and 364 p95 at level 1 (prod, 1,077
-  // moves to 2026-12-26); prod replies sit at 352 to 355 ms. 122 moves is half
-  // the 243 plies the bot's own playouts allow a 9x9 game (go-bot.ts, 3 plies a
-  // point); the longest live game had 87 bot moves.
-  { engines: /^go-bot-level-\d+$/, fastestMs: 360, moves: 122 },
-  // Chinese checkers searches a fixed number of positions a level, whatever the
-  // clock says, and a game is drawn at 400 plies, 200 a side. Timed 2026-12-26
-  // on the dev Mac over full games: levels 1 to 5 under 4 ms, level 6 at most
-  // 29, given about four times that for the server. Level 7 (and 8, the same
-  // search) reached its 2 s backstop on most moves there, so that is its cost.
-  { engines: /^chinese-checkers-level-[1-6]$/, fastestMs: 125, moves: 200 },
-  { engines: /^chinese-checkers-level-[78]$/, fastestMs: 2_025, moves: 200 },
+  // Go: the network's answer. What a whole game costs follows the mean, and the
+  // full searches of levels 1 to 6 average 131 to 255 ms in prod (2,198 moves,
+  // 12-14 to 12-26; levels 1 to 3, 240 or under). With the clock nearly out they
+  // stop at a few visits: on the dev Mac levels 1 to 5 fall from 283 to 195 ms,
+  // level 7 from 759 to 62. 122 moves is half the 243 plies the bot's own
+  // playouts allow a 9x9 game (go-bot.ts, 3 plies a point); the longest live game
+  // had 87 bot moves.
+  { engines: /^go-bot-level-[1-7]$/, fastestMs: 240, moves: 122 },
+  // Level 8's larger net answers in 161 ms on a quiet dev Mac with its clock
+  // nearly out; prod takes three times as long a visit (33 ms against 11), and no
+  // prod game has run it that low yet, so three times that.
+  { engines: /^go-bot-level-8$/, fastestMs: 480, moves: 122 },
+  // Chinese checkers caps each search at the turn's share of its clock
+  // (chineseCheckersSearchMs), and a game is drawn at 400 plies, 200 a side.
+  // Timed 2026-12-26 on the dev Mac over full games: levels 1 to 5 under 4 ms,
+  // level 6 at most 29, given about four times that for the server. Levels 7 and
+  // 8 search until that cap, 10 ms at the least.
+  { engines: /^chinese-checkers-level-\d+$/, fastestMs: 125, moves: 200 },
   // Warm sessions, one search a move: 25 to 35 ms in prod. A home panel ladder
   // names these by bot (fairy-stockfish-level-4), whatever the variant.
   { engines: /^(pikafish|fairy-stockfish)(-[a-z-]+)?(-level-\d+)?$/, fastestMs: 35 },

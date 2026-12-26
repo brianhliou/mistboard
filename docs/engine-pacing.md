@@ -68,10 +68,11 @@ Go's loop (`server-go-bots.ts`) keeps its own turn ticket and engine timer, so t
 hold sits on that timer: a resign, an abort or cleanup drops it with the turn. The
 bot ends its search on visits, usually in well under half a second, so nearly all
 of the reply is hold. A pass, and a position whose win rate is past 99% either
-way, get the short beat. Marking dead stones is not paced. Go's cheapest move is
-one evaluation of level 1's net whatever the search cap (240 ms median, 364 ms p95
-over 1,077 live moves), which sets its low-clock overhead; under 20 such moves of
-clock (7.4 s) nothing is held. The low-clock reserve covers 100 bot moves rather than
+way, get the short beat. Marking dead stones is not paced. Go's cheapest move is a
+few visits of its net whatever the search cap: 240 ms at levels 1 to 7 (the mean of
+the full searches at levels 1 to 3, over 2,063 live moves) and an estimated 480 ms
+on level 8's larger net. That sets its low-clock overhead; under 20 such moves of
+clock (4.8 s, 9.6 s at level 8) nothing is held. The low-clock reserve covers 100 bot moves rather than
 300: the longest of 47 live bot games ran 173 plies.
 
 ## Fanfanqi banqi

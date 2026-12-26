@@ -476,7 +476,7 @@ describe('custom time in the Play a game window', () => {
       expect([shown(), reason()]).toEqual(['1+0', '']);
     });
 
-    it('drops a preset the bot cannot play, and offers it to the levels that can', () => {
+    it('keeps every preset for the top Chinese checkers level (#1485)', () => {
       vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
       open('pve', {
         initialGameSpecId: 'chinese-checkers' as 'dark-chess',
@@ -485,11 +485,8 @@ describe('custom time in the Play a game window', () => {
       option('1 + 1').click();
       expect(option('1 + 1').getAttribute('aria-checked')).toBe('true');
       pickBot('chinese-checkers-level-7');
-      expect(option('1 + 1').hidden).toBe(true);
-      expect(option('1 + 1').getAttribute('aria-checked')).toBe('false');
-      expect(option('3 + 2').hidden).toBe(false);
-      pickBot('chinese-checkers-level-6');
       expect(option('1 + 1').hidden).toBe(false);
+      expect(option('1 + 1').getAttribute('aria-checked')).toBe('true');
     });
 
     it('names the bot, the seconds and the clock in each language', async () => {
@@ -500,14 +497,11 @@ describe('custom time in the Play a game window', () => {
       expect(said('en')).toBe(KATAGO_REASON);
       expect(said('zh-Hans')).toBe('基本用时少于5分钟时，KataGo每步至少需要加1秒。');
       expect(said('zh-Hant')).toBe('基本用時少於5分鐘時，KataGo每步至少需要加1秒。');
-      // Two seconds, not "2 second", for a bot that needs them.
-      const slow = {
-        gameSpecId: 'chinese-checkers',
-        engineId: 'chinese-checkers-level-7',
-        name: 'Level 7',
-      };
+      // Five seconds, not "5 second", for a bot that needs them: a Fog bot's
+      // cost, asked of a game with no presets-only rule of its own.
+      const slow = { gameSpecId: 'jungle', engineId: 'python-v2-v1.6', name: 'Slow bot' };
       expect(botPaceFloor(slow, 60_000, 'en')?.reason).toBe(
-        'Level 7 needs at least 2 seconds a move on clocks under 4 minutes.',
+        'Slow bot needs at least 5 seconds a move on clocks under 10 minutes.',
       );
     });
   });

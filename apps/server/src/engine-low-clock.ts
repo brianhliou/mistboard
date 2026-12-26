@@ -57,8 +57,9 @@ export const LOW_CLOCK = {
  *   `timeout_turn` through `gomokuLiveEngineMove`, so 60 (RAPFI_MOVE_OVERHEAD_MS).
  * - KataGo Jungle on the loaded process: KATAGO_JUNGLE_MIN_MOVE_MS (850), its
  *   two minimum stages; it has no cheaper move.
- * - KataGo Go: one evaluation of level 1's human-style net, whatever the search
- *   cap. Prod, 1,077 level 1 moves to 2026-12-26: 240 ms p50, 364 p95, so 360.
+ * - KataGo Go: a few visits of its net, whatever the search cap. Prod's full
+ *   searches average 240 ms at levels 1 to 3 (2,063 moves to 2026-12-26), so 230;
+ *   level 8's larger net is timed at 480 (engine-move-cost.ts), so 470.
  * - Xiangqi Mahjong: its search takes no time limit. 12 ms mean, 83 p99 and 94 at
  *   most over 758 decisions on the dev Mac (2026-12-26); 140 leaves the server
  *   ten times the mean and covers its slowest here.
@@ -68,7 +69,8 @@ export const LOW_CLOCK_OVERHEAD_MS = {
   freshMisty: 30,
   rapfi: 60,
   katagoJungle: 850,
-  katagoGo: 360,
+  katagoGo: 230,
+  katagoGoTop: 470,
   xmj: 140,
 } as const;
 
@@ -97,8 +99,12 @@ export function lowClockMoveCostMs(variant: string | undefined, engineId?: strin
   let overheadMs: number = LOW_CLOCK_OVERHEAD_MS.warmUci;
   if (engineId?.startsWith('katago-')) overheadMs = LOW_CLOCK_OVERHEAD_MS.katagoJungle;
   else if (variant === 'gomoku') overheadMs = LOW_CLOCK_OVERHEAD_MS.rapfi;
-  else if (variant === 'go') overheadMs = LOW_CLOCK_OVERHEAD_MS.katagoGo;
-  else if (variant === 'xiangqi-mahjong') overheadMs = LOW_CLOCK_OVERHEAD_MS.xmj;
+  else if (variant === 'go') {
+    overheadMs =
+      engineId === 'go-bot-level-8'
+        ? LOW_CLOCK_OVERHEAD_MS.katagoGoTop
+        : LOW_CLOCK_OVERHEAD_MS.katagoGo;
+  } else if (variant === 'xiangqi-mahjong') overheadMs = LOW_CLOCK_OVERHEAD_MS.xmj;
   else if (variant !== undefined && FRESH_MISTY_VARIANTS.has(variant)) {
     overheadMs = LOW_CLOCK_OVERHEAD_MS.freshMisty;
   }
