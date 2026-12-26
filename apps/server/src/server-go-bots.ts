@@ -8,7 +8,8 @@
  * fails closed: a level KataGo
  * cannot play ends the game as an engine failure (goKatagoFailureEvent), never
  * with a weaker move. Each search is sized from the bot's own clock
- * (goBotMoveBudget), so a short game never flags. This module owns when the bot acts and what it does in scoring: it accepts a
+ * (goBotMoveBudget), and the reply is then held like every other bot's
+ * (goBotReplyPace), so a short game never flags. This module owns when the bot acts and what it does in scoring: it accepts a
  * dead-stone set that counts no worse for it than its own estimate, and
  * resumes play otherwise, so marking a living bot group dead gets it played
  * out rather than agreed. Before any pass of its own it reads the dead stones
@@ -28,6 +29,7 @@ import {
   type GoRoomState,
   type GoScore,
   type GoState,
+  getGoLegalPoints,
   goBotLevelForEngineId,
   goBotSeed,
   goKatagoEligible,
@@ -39,6 +41,7 @@ import {
   scoreGo,
 } from '@mistboard/game';
 import { botEngineVersion } from './bot-engine-versions.js';
+import { PACING, type ReplyPace, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
@@ -210,6 +213,8 @@ export function goBotDecisionPayload(input: {
   size: GoState['size'];
   record: GoBotMoveRecord;
   played: string | null;
+  /** How long the reply was held once the move was found. */
+  pace?: ReplyPace;
 }): Record<string, unknown> {
   const { record } = input;
   const { info } = record.decision;
@@ -250,7 +255,51 @@ export function goBotDecisionPayload(input: {
     search_reason: info.reason,
     resigned: record.decision.resign,
     limit_ms: record.budget.limitMs,
+    ...(input.pace ? replyPacePayload(input.pace) : {}),
   };
+}
+
+/** Win rate past which a 9x9 game is decided: the reply waits only the short beat. */
+const DECIDED_WIN_RATE = 0.99;
+
+/**
+ * How long to hold a found move, on the pacing every other bot shares (#1062).
+ * A pass and a decided game get the short beat: there is nothing to think about.
+ * The search ends on visits in a fraction of a second at most levels, so without
+ * this the bot's stone landed about 0.35 s after the player's.
+ */
+export function goBotReplyPace(input: {
+  room: { id: string; seats: Partial<Record<GoColor, string | null>> };
+  state: GoRoomState;
+  engineId: string;
+  clock: GoBotClock;
+  decision: GoBotDecision;
+  /** Wall time since the bot came on move. */
+  computeMs: number;
+  enabled?: boolean;
+}): ReplyPace {
+  const { room, state, clock, decision } = input;
+  const { winRate } = decision.info;
+  const decided =
+    decision.move.type === 'pass' || winRate >= DECIDED_WIN_RATE || winRate <= 1 - DECIDED_WIN_RATE;
+  return replyPace({
+    variant: 'go',
+    engineId: input.engineId,
+    initialMs: clock.initialMs,
+    correspondence: clock.correspondence,
+    roomId: room.id,
+    ply: state.go.moves.length,
+    legalCount: getGoLegalPoints(state.go).length,
+    cp: decided ? PACING.decisiveCp : null,
+    mate: null,
+    remainingMs: clock.remainingMs,
+    incrementMs: clock.incrementMs,
+    computeMs: input.computeMs,
+    engineVsEngine: (['black', 'white'] as const).every(
+      (seat) => goBotLevelForEngineId(room.seats[seat] ?? undefined) !== null,
+    ),
+    ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+  });
 }
 
 /** The bot's clock as the move starts: null remaining when untimed. */
@@ -373,6 +422,7 @@ async function decide(
   proposal: readonly number[] | null,
   clock: GoBotClock,
   engineId: string,
+  deps: { provider?: GoKatagoProvider | null } = {},
 ): Promise<BotChoice> {
   if (state.go.phase === 'scoring') {
     const move = goBotScoringMove(state, seat, proposal);
@@ -391,7 +441,7 @@ async function decide(
           GO_KATAGO_WARM_WAIT_MS,
           Math.max(0, (clock.remainingMs - BOT_CLOCK_RESERVE_MS) / 2),
         );
-  await warmGoKatago(level, undefined, warmWaitMs);
+  await warmGoKatago(level, deps.provider, warmWaitMs);
   const waitedMs = Date.now() - startedAt;
   const budget = goBotMoveBudget(clock, {
     roomId: state.id,
@@ -408,7 +458,7 @@ async function decide(
       timeMs: budget.searchMs,
       limitMs: budget.limitMs,
     },
-    { roomId: state.id },
+    { roomId: state.id, ...deps },
   );
   const record: GoBotMoveRecord = {
     decision,
@@ -459,22 +509,27 @@ export function scheduleGoBotMove(
   const proposal = state.go.phase === 'scoring' ? goStampedProposal(room.events) : null;
   const engineId = room.projection.seats[seat] ?? '';
   const clock = goBotClock(room, seat);
+  const onMoveAt = Date.now();
   const { holdMs } = goBotMoveBudget(clock, {
     roomId: room.id,
     ply: state.go.moves.length,
     engineId,
     level,
   });
-  const decision = decide(state, seat, level, proposal, clock, engineId).then(
+  const decision = decide(state, seat, level, proposal, clock, engineId, deps).then(
     (choice) => ({ ...choice, error: null }),
     (error: Error) => ({ action: null, record: null, error }),
   );
+  const current = () =>
+    scheduledSearches.get(room) === ticket &&
+    room.projection.state === state &&
+    !room.stopping &&
+    botSeat(room)?.seat === seat;
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void (async () => {
       const result = await decision;
-      if (scheduledSearches.get(room) !== ticket || room.projection.state !== state) return;
-      if (room.stopping || botSeat(room)?.seat !== seat) return;
+      if (!current()) return;
       if (result.error instanceof GoKatagoUnavailableError) {
         // Fail closed (decided 2026-12-13): no weaker stand-in for a KataGo level.
         reportEngineTrouble({
@@ -509,6 +564,28 @@ export function scheduleGoBotMove(
           })()
         : result.action;
       if (action === null) return;
+      let pace: ReplyPace | undefined;
+      if (result.record && action.kind === 'move') {
+        pace = goBotReplyPace({
+          room: { id: room.id, seats: room.projection.seats },
+          state,
+          engineId,
+          clock,
+          decision: result.record.decision,
+          computeMs: Date.now() - onMoveAt,
+        });
+        // The hold sits on the room's engine timer, so whatever stops or
+        // replaces the bot's turn (a resign, an abort, cleanup) drops it too.
+        const { waitMs } = pace;
+        if (waitMs > 0) {
+          await new Promise<void>((resolve) => {
+            room.engineTimer = setTimeout(resolve, waitMs);
+            room.engineTimer.unref();
+          });
+          room.engineTimer = null;
+          if (!current()) return;
+        }
+      }
       // Queued before the append: a move that ends the game flushes the queue.
       if (result.record) {
         const played =
@@ -525,6 +602,7 @@ export function scheduleGoBotMove(
             size: state.go.size,
             record: result.record,
             played,
+            ...(pace ? { pace } : {}),
           }),
         );
       }
