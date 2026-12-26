@@ -204,6 +204,34 @@ describe('setup dialog on a phone', () => {
     expect(html.classList.contains('landing-setup-open')).toBe(false);
   });
 
+  it.each([
+    ['phone', true],
+    ['desktop', false],
+  ])('keeps Tab inside the setup dialog on %s (#1343)', (_name, phone) => {
+    stubViewport(phone);
+    openPlay(mountPanel(), 'pvp');
+    const close = document.querySelector<HTMLButtonElement>('.landing-setup-close')!;
+    const start = document.querySelector<HTMLButtonElement>('button.landing-setup-start')!;
+    const tab = (shiftKey: boolean) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(document.activeElement).toBe(dialog());
+    expect(tab(true)).toBe(true);
+    expect(document.activeElement).toBe(start);
+    expect(tab(false)).toBe(true);
+    expect(document.activeElement).toBe(close);
+    expect(tab(true)).toBe(true);
+    expect(document.activeElement).toBe(start);
+  });
+
   it('keeps the centred dialog and the variant grid on desktop', () => {
     stubViewport(false);
     const panel = mountPanel();
