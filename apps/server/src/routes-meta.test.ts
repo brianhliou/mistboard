@@ -17,7 +17,7 @@ const fakeTenantRooms = new Map<string, TenantManagedRoom>();
 let fakeTenantActiveGames = 0;
 registerVariantTenant({
   kind: 'test-tenant',
-  gameSpecId: 'test-tenant-spec',
+  gameSpecId: 'xiangqi',
   roomIdPrefix: 'ttest_',
   enabled: () => true,
   rooms: fakeTenantRooms,
@@ -32,7 +32,10 @@ function tenantRoom(
   return {
     id,
     clients: clients.map((c) => ({ socket: { close() {}, send() {} }, ...c })),
-    projection: { state: { status: { type: status } } },
+    projection: {
+      state: { status: { type: status } },
+      seats: { red: 'seat-red', black: 'seat-black' },
+    },
     pendingWrites: Promise.resolve(),
   };
 }
@@ -68,7 +71,9 @@ function getRequest(): IncomingMessage {
 }
 
 // Only the bits the live-stats handler reads: a connection identity (id +
-// optional userId), a seat, and the room's playing status.
+// optional userId), a seat, and the room's playing status. Both seats are filled
+// unless a test says otherwise: a room with an empty one is not a game in play.
+const BOTH_SEATS = { white: 'seat-white', black: 'seat-black' };
 function client(id: string, userId: string | null = null, seat = 'spectator'): Client {
   return { id, userId, seat } as unknown as Client;
 }
@@ -76,8 +81,16 @@ function client(id: string, userId: string | null = null, seat = 'spectator'): C
 function room(status: 'playing' | 'waiting', clients: Client[], mode: Room['mode'] = 'pvp'): Room {
   return {
     clients: new Set(clients),
+    events: [],
+    gameSpecId: 'dark-chess',
     mode,
-    projection: { variant: 'dark-chess', state: { status: { type: status } } },
+    projection: {
+      seats:
+        mode === 'eve' ? { white: 'python-misty-a', black: 'python-misty-b' } : { ...BOTH_SEATS },
+      variant: 'dark-chess',
+      state: { status: { type: status } },
+    },
+    seatTokens: {},
   } as unknown as Room;
 }
 
@@ -138,17 +151,16 @@ test('live-stats dedupes anonymous connections by per-room client id', async () 
   assert.equal(stats.online, 2);
 });
 
-test('live-stats counts EvE games in the playing tally alongside PvP/PvE', async () => {
-  // "games in play" is an activity count, not a "humans playing now" count, so
-  // engine-vs-engine games count as live games too. A spectator watching the EvE
-  // game is a real human and counts as online.
+test('live-stats counts PvP and PvE games, and leaves engine-only rooms out as /games does', async () => {
+  // The number links to /games, which never lists an all-engine room. A
+  // spectator watching one is a real human and still counts as online.
   const rooms = new Map<string, Room>([
     ['pvp', room('playing', [client('a', 'u1'), client('b', 'u2')], 'pvp')],
     ['pve', room('playing', [client('c', 'u3')], 'pve')],
     ['eve', room('playing', [client('spectator', 'u4')], 'eve')],
   ]);
   const stats = await liveStats(rooms);
-  assert.equal(stats.playing, 3); // pvp + pve + eve
+  assert.equal(stats.playing, 2); // pvp + pve
   assert.equal(stats.online, 4); // every connected human, spectator included
 });
 
@@ -171,10 +183,13 @@ function agedRoom(
     : null;
   return {
     clients: new Set<Client>(),
+    gameSpecId: 'dark-chess',
     mode: 'pvp',
     events: [{ at: Date.now() - lastEventAgoMs }],
+    seatTokens: {},
     timeControl,
     projection: {
+      seats: { ...BOTH_SEATS },
       paused: options.paused ?? false,
       state: { status: { type: 'playing' } },
       timeControl,
@@ -190,13 +205,20 @@ function rapidRoom(lastMoveAgoMs: number): Room {
   const timeControl = { initialMs: 600_000, incrementMs: 5_000 };
   return {
     clients: new Set<Client>(),
+    gameSpecId: 'dark-chess',
     mode: 'pve',
     events: [
       { type: 'move-played', at: now - lastMoveAgoMs },
       { type: 'client-joined', at: now - 30_000 },
     ],
+    seatTokens: {},
     timeControl,
-    projection: { paused: false, state: { status: { type: 'playing' } }, timeControl },
+    projection: {
+      paused: false,
+      seats: { ...BOTH_SEATS },
+      state: { status: { type: 'playing' } },
+      timeControl,
+    },
   } as unknown as Room;
 }
 
@@ -271,9 +293,9 @@ test('live-stats playingBySpec counts seated people in in-play rooms, per spec',
   fakeTenantRooms.set('ttest_3', tenantRoom('ttest_3', [], 'playing'));
   const stats = await liveStats(rooms);
   // pvp 2 + guest-pve 1; the tenant room has one seated player.
-  assert.deepEqual(stats.playingBySpec, { 'dark-chess': 3, 'test-tenant-spec': 1 });
-  // The headline count is unchanged: every in-play room, EvE included.
-  assert.equal(stats.playing, 6);
+  assert.deepEqual(stats.playingBySpec, { 'dark-chess': 3, xiangqi: 1 });
+  // The headline count is games, not people: 2 legacy rooms and 3 tenant ones.
+  assert.equal(stats.playing, 5);
 });
 
 test('live-stats playingBySpec counts two guests in one game as 2 and two tabs on one seat once', async () => {
@@ -291,7 +313,7 @@ test('live-stats playingBySpec counts two guests in one game as 2 and two tabs o
     ),
   );
   const stats = await liveStats(new Map<string, Room>());
-  assert.deepEqual(stats.playingBySpec, { 'test-tenant-spec': 2 });
+  assert.deepEqual(stats.playingBySpec, { xiangqi: 2 });
 });
 
 test('live-stats playingBySpec leaves out paused rooms and omits zero entries', async () => {

@@ -15,10 +15,11 @@ import type { Article } from '../types.js';
 // standalone section of its own, by decision 2026-11-10. No Elo gap is stated.
 // Measured ratings from /api/bots (anchored at random-legal = 1500).
 // Xiangqi: 2026-09-02 EvE ladder (n = 36 games per bot; Pikafish rated before
-// moving to the CC0 net in November 2026).
+// moving to the CC0 net in November 2026). Level 2 was measured again on
+// 2026-12-24 (n = 36), after it was made stronger.
 const XIANGQI_LADDER: readonly (LadderBar & { engineId: string })[] = [
   { label: 'Fairy-Stockfish Level 1', rating: 1637, uncertainty: 76, engineId: 'fairy-stockfish-xiangqi-level-1' },
-  { label: 'Fairy-Stockfish Level 2', rating: 1713, uncertainty: 71, engineId: 'fairy-stockfish-xiangqi-level-2' },
+  { label: 'Fairy-Stockfish Level 2', rating: 1732, uncertainty: 69, engineId: 'fairy-stockfish-xiangqi-level-2' },
   { label: 'Fairy-Stockfish Level 3', rating: 1815, uncertainty: 67, engineId: 'fairy-stockfish-xiangqi-level-3' },
   { label: 'Fairy-Stockfish Level 4', rating: 1922, uncertainty: 66, engineId: 'fairy-stockfish-xiangqi-level-4' },
   { label: 'Fairy-Stockfish Level 5', rating: 1964, uncertainty: 66, engineId: 'fairy-stockfish-xiangqi-level-5' },
@@ -84,9 +85,8 @@ export const pikafishArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-09-22',
-  updatedAt: '2026-11-29',
-  updateNote:
-    'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.',
+  updatedAt: '2026-12-26',
+  updateNote: 'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.',
   audience: 'Xiangqi players looking for somewhere to play or analyze with Pikafish.',
   thumbnail: PIKAFISH_CARD.thumbnail,
   tldr: [
@@ -153,7 +153,7 @@ export const pikafishArticle: Article = {
             `[Play](/?play=computer&gameSpecId=xiangqi&engineId=${bot.engineId})`,
           ]),
           caption:
-            'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.',
+            'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.',
         },
       ],
     },

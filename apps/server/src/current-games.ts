@@ -152,9 +152,7 @@ export function isStaleLiveGame(
 }
 
 // The same check from a room, which also knows whether the player to move is
-// still there. The homepage "N games in play" (live-room-stats.ts) calls it
-// too, so the count drops exactly the rooms this page drops and the number
-// matches the list it links to.
+// still there. live-room-stats.ts calls it too, for who is playing right now.
 export function isStaleLiveRoom(
   room: DeployGateRoom,
   timeControl:
@@ -191,17 +189,13 @@ export async function hydrateCorrespondenceRooms(ctx: HttpApiContext): Promise<D
     );
     return byRoom;
   }
-  const liveIds = new Set<string>(ctx.rooms.keys());
-  for (const registration of registeredVariantTenants()) {
-    for (const id of registration.rooms.keys()) liveIds.add(id);
-  }
+  const liveIds = inMemoryRoomIds(ctx);
   await Promise.all(
     rows.map(async (row) => {
       byRoom.set(row.roomId, { seat: row.seat, dueAt: row.dueAt });
       if (liveIds.has(row.roomId)) return;
-      const registration = variantTenantForRoomId(row.roomId);
-      if (!registration?.enabled()) return;
-      if (!listedOnSurface(registration.gameSpecId)) return;
+      const registration = listedTenantForRoom(row.roomId);
+      if (!registration) return;
       try {
         await registration.getOrLoadRoom(row.roomId);
       } catch (err) {
@@ -217,6 +211,40 @@ export async function hydrateCorrespondenceRooms(ctx: HttpApiContext): Promise<D
     }),
   );
   return byRoom;
+}
+
+function inMemoryRoomIds(ctx: HttpApiContext): Set<string> {
+  const ids = new Set<string>(ctx.rooms.keys());
+  for (const registration of registeredVariantTenants()) {
+    for (const id of registration.rooms.keys()) ids.add(id);
+  }
+  return ids;
+}
+
+function listedTenantForRoom(roomId: string): VariantTenantRegistration | null {
+  const registration = variantTenantForRoomId(roomId);
+  if (!registration?.enabled()) return null;
+  return listedOnSurface(registration.gameSpecId) ? registration : null;
+}
+
+// The homepage "N games in play": how many games this page lists. It counts the
+// list itself instead of repeating the rules, because a second copy of them kept
+// drifting (paused rooms, abandoned rooms, then invites nobody had joined).
+//
+// `correspondenceRoomIds` is the active correspondence index. This page loads
+// those rooms into memory to draw them; the count is polled by every homepage
+// visitor, so a room not in memory is counted from the index without loading it.
+// A room in memory is judged by the list alone, whatever the index says.
+export function countCurrentGames(
+  ctx: HttpApiContext,
+  now = Date.now(),
+  correspondenceRoomIds: readonly string[] = [],
+): number {
+  const inMemory = inMemoryRoomIds(ctx);
+  const unloaded = correspondenceRoomIds.filter(
+    (roomId) => !inMemory.has(roomId) && listedTenantForRoom(roomId) !== null,
+  );
+  return collectCurrentGames(ctx, now).length + unloaded.length;
 }
 
 export function collectCurrentGames(

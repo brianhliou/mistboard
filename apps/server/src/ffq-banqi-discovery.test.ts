@@ -8,7 +8,7 @@ import {
   type FFQBanqiMove,
   gameSpecForId,
 } from '@mistboard/game';
-import { collectCurrentGames } from './current-games.js';
+import { collectCurrentGames, countCurrentGames } from './current-games.js';
 import { ffqBanqiEnabled } from './feature-flags.js';
 import { ffqBanqiRooms } from './ffq-banqi-registration.js';
 import { type FFQBanqiEvent, ffqBanqiTenant } from './ffq-banqi-tenant.js';
@@ -134,7 +134,11 @@ test('FFQ stays off current games, TV and presence Watch links with an enabled t
   assert.deepEqual(games, []);
   assert.deepEqual(candidates, []);
   const stats = collectLiveRoomStats(ctx, now);
-  assert.equal(stats.playing, 0, 'playtest rooms do not inflate public activity totals');
+  assert.equal(
+    countCurrentGames(ctx, now),
+    0,
+    'playtest rooms do not inflate public activity totals',
+  );
   assert.equal(stats.playingBySpec[FFQ_BANQI_SPEC_ID], undefined);
   assert.equal(stats.playingRoomByUserId.size, 0);
   assert.equal(stats.onlineIdentities.has('u:admin-red'), true, 'online presence is retained');
@@ -358,7 +362,7 @@ test('launched FFQ discovery lists correspondence while live TV stays masked and
   assert.equal(collectCurrentGames(ctx, now)[0]?.roomId, ROOM);
   assert.equal(collectCurrentGames(ctx, now)[0]?.timeClass, 'correspondence');
   assert.deepEqual(collectLiveTvCandidates(ctx, now), []);
-  assert.equal(collectLiveRoomStats(ctx, now).playing, 1);
+  assert.equal(countCurrentGames(ctx, now), 1);
   assert.deepEqual(
     await filterReplayableGames([{ ...rows[0]!, timeControl: { daysPerMove: 3 } }], deps),
     [{ ...rows[0]!, timeControl: { daysPerMove: 3 } }],

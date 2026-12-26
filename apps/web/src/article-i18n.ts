@@ -938,7 +938,7 @@ const ZH_HANS: Record<string, string> = {
     '到目前为止，这里已经下了超过 20,000 盘棋。我们正为接下来的一百万盘做准备。',
   'Random legal moves = 1500': '随机合法着法 = 1500',
   'Xiangqi: 1 1637': '象棋：一级 1637',
-  'Xiangqi: 2 1713': '象棋：二级 1713',
+  'Xiangqi: 2 1732': '象棋：二级 1732',
   'Xiangqi: 3 1815': '象棋：三级 1815',
   'Xiangqi: 4 1922': '象棋：四级 1922',
   'Xiangqi: 5 1964': '象棋：五级 1964',
@@ -3584,8 +3584,8 @@ const ZH_HANS: Record<string, string> = {
     '第一盘快棋前 22 回合均势。随后曹岩磊三个回合内两次走错，先是一步炮，再是一步车，执黑的孟繁睿没有给他扳回的机会。第二盘快棋孟繁睿同样获胜。',
   "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
     '四分之一决赛第 3 盘，快棋。孟繁睿执黑。红方第 23 回合之前的局面。',
-  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
-    '半决赛第一盘，程宇东下和。第二盘并不顺利。孟繁睿在第 26 回合取得胜势，下一步就把大部分优势还了回去。此后十个回合，棋局一直接近均势。随后程宇东平车一步，引擎在这之后找不到防守办法。孟繁睿进入决赛。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng was clearly better after move 26 and gave most of it back on the next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半决赛第一盘，程宇东下和。第二盘并不顺利。孟繁睿在第 26 回合取得明显优势，下一步就还回去大半。此后十个回合，棋局一直接近均势。随后程宇东平车一步，引擎在这之后找不到防守办法。孟繁睿进入决赛。',
   "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
     '半决赛第 2 盘。孟繁睿执红。黑方第 37 回合之前的局面。',
   'The final: behind again': '决赛：再次落后',
@@ -6862,8 +6862,10 @@ const ZH_HANS: Record<string, string> = {
     '暗子是一次性的选择权：在车位上它只在这一步是车，之后就是它真正的身份。不要把这一步用在无足轻重的事上。高手会先挺兵再翻炮，抢着翻出真车，翻出三个大子之后就不再翻。这些都还没有被测量过；本站的开局文章把这场争论连同出处写了下来。',
   // pikafish (2026-09-21, updated 2026-11-29, machine-drafted, not native-reviewed). Mainland wording on purpose: 在线, 网页版, 人机, 账号, 服务器 are the words the Bing corpus uses.
   'Pikafish on Mistboard': '皮卡鱼象棋：在线对弈与分析',
-  'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.':
-    '补充完整的 Fairy-Stockfish 与揭棋皮卡鱼等级分阶梯、双引擎评估对局示例、页内开局设置和更多常见问题。',
+  'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.':
+    '重新测定了 Fairy-Stockfish 二级，等级分由 1713 变为 1732。',
+  'Corrected one judgement: move 26 of the second semifinal game made Meng clearly better, not winning.':
+    '更正一处判断：半决赛第二盘第 26 回合后，孟繁睿是明显占优，而不是胜势。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
     '皮卡鱼象棋在线：免费人机对弈与局面分析',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
@@ -6918,8 +6920,8 @@ const ZH_HANS: Record<string, string> = {
     '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)',
   '[Play](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)':
     '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)',
-  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
-    '2026 年 9 月实测（基准：随机合法着法 = 1500）。皮卡鱼以每步 300 万节点测得，测于 2026 年 11 月改用 CC0 神经网络之前。',
+  'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    '2026 年 9 月实测，二级于 12 月重新测定（基准：随机合法着法 = 1500）。皮卡鱼以每步 300 万节点测得，测于 2026 年 11 月改用 CC0 神经网络之前。',
   'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish 八级 vs. 皮卡鱼',
   'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
     '皮卡鱼（红方，300 万节点）对阵 Fairy-Stockfish 八级（黑方，100 万节点），按 Mistboard 在线配置、均使用 CC0 象棋神经网络，顺炮开局。黑方在第 21 回合失误，红方在第 111 步将死；两个引擎分别评估了每一个局面。',
@@ -9073,7 +9075,7 @@ const ZH_HANT: Record<string, string> = {
     '到目前為止，這裡已經下了超過 20,000 盤棋。我們正為接下來的一百萬盤做準備。',
   'Random legal moves = 1500': '隨機合法著法 = 1500',
   'Xiangqi: 1 1637': '象棋：一級 1637',
-  'Xiangqi: 2 1713': '象棋：二級 1713',
+  'Xiangqi: 2 1732': '象棋：二級 1732',
   'Xiangqi: 3 1815': '象棋：三級 1815',
   'Xiangqi: 4 1922': '象棋：四級 1922',
   'Xiangqi: 5 1964': '象棋：五級 1964',
@@ -11909,8 +11911,8 @@ const ZH_HANT: Record<string, string> = {
     '第一盤快棋前 22 回合均勢。隨後曹岩磊三個回合內兩次走錯，先是一步炮，再是一步車，執黑的孟繁睿沒有給他扳回的機會。第二盤快棋孟繁睿同樣獲勝。',
   "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
     '四分之一決賽第 3 盤，快棋。孟繁睿執黑。紅方第 23 回合之前的局面。',
-  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
-    '半決賽第一盤，程宇東下和。第二盤並不順利。孟繁睿在第 26 回合取得勝勢，下一步就把大部分優勢還了回去。此後十個回合，棋局一直接近均勢。隨後程宇東平車一步，引擎在這之後找不到防守辦法。孟繁睿進入決賽。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng was clearly better after move 26 and gave most of it back on the next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半決賽第一盤，程宇東下和。第二盤並不順利。孟繁睿在第 26 回合取得明顯優勢，下一步就還回去大半。此後十個回合，棋局一直接近均勢。隨後程宇東平車一步，引擎在這之後找不到防守辦法。孟繁睿進入決賽。',
   "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
     '半決賽第 2 盤。孟繁睿執紅。黑方第 37 回合之前的局面。',
   'The final: behind again': '決賽：再次落後',
@@ -15041,8 +15043,10 @@ const ZH_HANT: Record<string, string> = {
     '暗子是一次性的選擇權：在車位上它只在這一步是車，之後就是它真正的身分。不要把這一步用在無足輕重的事上。高手會先挺兵再翻砲，搶著翻出真車，翻出三個大子之後就不再翻。這些都還沒有被測量過；本站的開局文章把這場爭論連同出處寫了下來。',
   // pikafish (updated 2026-11-29): Taiwan forms (線上, 網頁, 帳號, 伺服器, 等級, 選單, 資料, 覆盤, 建置, 專案, 原始碼).
   'Pikafish on Mistboard': '皮卡魚象棋：線上對弈與分析',
-  'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.':
-    '補充完整的 Fairy-Stockfish 與揭棋皮卡魚等級分階梯、雙引擎評估對局示例、頁內開局設定和更多常見問題。',
+  'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.':
+    '重新測定了 Fairy-Stockfish 二級，等級分由 1713 變為 1732。',
+  'Corrected one judgement: move 26 of the second semifinal game made Meng clearly better, not winning.':
+    '更正一處判斷：半決賽第二盤第 26 回合後，孟繁睿是明顯占優，而不是勝勢。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
     '皮卡魚象棋線上：免費人機對弈與局面分析',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
@@ -15097,8 +15101,8 @@ const ZH_HANT: Record<string, string> = {
     '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)',
   '[Play](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)':
     '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)',
-  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
-    '2026 年 9 月實測（基準：隨機合法著法 = 1500）。皮卡魚以每步 300 萬節點測得，測於 2026 年 11 月改用 CC0 神經網路之前。',
+  'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    '2026 年 9 月實測，二級於 12 月重新測定（基準：隨機合法著法 = 1500）。皮卡魚以每步 300 萬節點測得，測於 2026 年 11 月改用 CC0 神經網路之前。',
   'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish 八級 vs. 皮卡魚',
   'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
     '皮卡魚（紅方，300 萬節點）對陣 Fairy-Stockfish 八級（黑方，100 萬節點），按 Mistboard 線上設定、均使用 CC0 象棋神經網路，順砲開局。黑方在第 21 回合失誤，紅方在第 111 步將死；兩個引擎分別評估了每一個局面。',

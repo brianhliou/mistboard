@@ -83,8 +83,8 @@ export const XADREZ_CHINES_CONTRA_O_COMPUTADOR_PT: Record<string, string> = {
     'No servidor, o Pikafish examina três milhões de posições por lance. Abaixo dele ficam oito níveis do Fairy-Stockfish, de 1637 no nível 1 até 2304 no nível 8 (NNUE, um milhão de nós). Cada rating vem de partidas entre motores no Mistboard, ancoradas em 1500 para lances legais aleatórios.',
   'Teal bars: Fairy-Stockfish Levels 1 to 8. Amber bar: Pikafish. Whiskers mark rating uncertainty.':
     'Barras verde-azuladas: Fairy-Stockfish, níveis 1 a 8. Barra âmbar: Pikafish. As hastes marcam a incerteza do rating.',
-  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
-    'Medido em setembro de 2026 (âncora: lances legais aleatórios = 1500). O Pikafish foi avaliado com 3 milhões de nós antes de passar para a rede CC0 em novembro de 2026.',
+  'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    'Medido em setembro de 2026, com o nível 2 medido de novo em dezembro (âncora: lances legais aleatórios = 1500). O Pikafish foi avaliado com 3 milhões de nós antes de passar para a rede CC0 em novembro de 2026.',
   Opponent: 'Adversário',
   Start: 'Jogar',
 
@@ -181,8 +181,8 @@ export const xadrezChinesContraOComputadorArticle = deriveTranslation(pikafishAr
   dict: XADREZ_CHINES_CONTRA_O_COMPUTADOR_PT,
   overrides: {
     publishedAt: '2026-12-05',
-    // A new page: the source's update note describes an edit this page never had.
-    updatedAt: undefined,
-    updateNote: undefined,
+    updatedAt: '2026-12-26',
+    updateNote:
+      'O nível 2 do Fairy-Stockfish foi medido de novo: seu rating passou de 1713 para 1732.',
   },
 });

@@ -1,5 +1,7 @@
 // Shared one-pass scan over every live room, feeding the presence surfaces
-// (/api/players/online, /api/live-stats, /api/relations/online-following).
+// (/api/players/online, /api/live-stats, /api/relations/online-following). The
+// "games in play" number is not one of them: it is countCurrentGames, the length
+// of the /games list.
 //
 // "online" counts distinct humans connected, not distinct sockets. A signed-in
 // user spanning several tabs/rooms/devices shares one userId, so collapse on
@@ -15,19 +17,9 @@ import { registeredVariantTenants } from './variant-tenant/registry.js';
 import { isUnlistedPlaytestGame, listedOnSurface } from './watch-channels.js';
 
 export interface LiveRoomStats {
-  // Games genuinely in play, per the shared isGameInPlay predicate — NOT the
-  // size of playingRoomIds below. A room stays `status: 'playing'` while paused
-  // and while abandoned (the reapers cannot claim every abandoned room; see
-  // variant-tenant/reaper-coverage.test.ts), so counting raw status advertised
-  // dead rooms on the landing page: prod showed "7 games in play" against 0
-  // players online and nothing featurable on TV.
-  // A live room also drops out once its last move is older than its time
-  // class's window (isStaleLiveRoom, the rule /games lists by), so the count
-  // matches the page it links to. FFQ playtests never enter this public count.
-  // Before that, abandoned rapid games stayed in
-  // the count for up to 10 minutes after /games had dropped them at 5.
-  playing: number;
-  // Per game spec id: people seated in rooms counted in `playing` above, one per
+  // Per game spec id: people seated in rooms genuinely in play (isGameInPlay, and
+  // not stale by isStaleLiveRoom: a room keeps `status: 'playing'` while paused
+  // and while abandoned, and the reapers cannot claim every one of those), one per
   // occupied seat (several tabs on one seat count once), so a game between two
   // guests reads "2 playing" and a game against a bot "1". Spectators never
   // count. The homepage's "N playing" per variant reads it, so an
@@ -36,11 +28,6 @@ export interface LiveRoomStats {
   // absent. Legacy rooms key on the projection's variant id, which is the game
   // spec id ('dark-chess'); tenant rooms on the tenant's gameSpecId.
   playingBySpec: Record<string, number>;
-  // Room ids of every room whose status is 'playing', INCLUDING the paused and
-  // abandoned ones excluded from `playing` above. This is a dedupe key, not a
-  // count: callers fold in durable sources (e.g. active correspondence games)
-  // and must not re-add a room that is already represented here.
-  playingRoomIds: Set<string>;
   onlineIdentities: Set<string>;
   playingUserIds: Set<string>;
   // Seated human -> the room a spectator can open to watch them (the friends
@@ -87,9 +74,7 @@ export function collectLiveRoomStats(
     }
     linkedRoomGames.set(roomId, game);
   };
-  const playingRoomIds = new Set<string>();
   const playingBySpec: Record<string, number> = {};
-  let playing = 0;
   const countSpec = (specId: string, seats: number) => {
     if (seats > 0) playingBySpec[specId] = (playingBySpec[specId] ?? 0) + seats;
   };
@@ -100,17 +85,10 @@ export function collectLiveRoomStats(
       timeControl: room.timeControl,
     });
     const roomPlaying = room.projection.state.status.type === 'playing';
-    // EvE (engine-vs-engine) counts as a game in play: this is an activity
-    // count, not a "humans playing now" count. playingUserIds below still
-    // tracks only seated humans, for presence.
-    let inPlay = false;
-    if (roomPlaying) {
-      playingRoomIds.add(roomId);
-      inPlay =
-        isGameInPlay(room, nowMs) &&
-        !isStaleLiveRoom(room, room.timeControl, room.events ?? [], nowMs);
-      if (inPlay && discoverable) playing += 1;
-    }
+    const inPlay =
+      roomPlaying &&
+      isGameInPlay(room, nowMs) &&
+      !isStaleLiveRoom(room, room.timeControl, room.events ?? [], nowMs);
     const seated = new Set<string>();
     for (const client of room.clients) {
       onlineIdentities.add(client.userId ? `u:${client.userId}` : `c:${client.id}`);
@@ -136,19 +114,15 @@ export function collectLiveRoomStats(
         timeControl: room.projection?.timeControl,
       });
       const roomPlaying = room.projection?.state.status.type === 'playing';
-      let inPlay = false;
-      if (roomPlaying) {
-        playingRoomIds.add(roomId);
-        inPlay =
-          isGameInPlay(room as DeployGateRoom, nowMs) &&
-          !isStaleLiveRoom(
-            room as DeployGateRoom,
-            room.projection?.timeControl,
-            room.events ?? [],
-            nowMs,
-          );
-        if (inPlay && discoverable) playing += 1;
-      }
+      const inPlay =
+        roomPlaying &&
+        isGameInPlay(room as DeployGateRoom, nowMs) &&
+        !isStaleLiveRoom(
+          room as DeployGateRoom,
+          room.projection?.timeControl,
+          room.events ?? [],
+          nowMs,
+        );
       const seated = new Set<string>();
       for (const client of room.clients) {
         if (client.seat && client.seat !== 'spectator') seated.add(String(client.seat));
@@ -179,9 +153,7 @@ export function collectLiveRoomStats(
     if (identity.startsWith('c:')) anonymousOnline += 1;
   }
   return {
-    playing,
     playingBySpec,
-    playingRoomIds,
     onlineIdentities,
     playingUserIds,
     playingRoomByUserId,

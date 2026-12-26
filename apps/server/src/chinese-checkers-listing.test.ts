@@ -21,10 +21,9 @@ import {
 } from '@mistboard/game';
 import { chineseCheckersRooms } from './chinese-checkers-registration.js';
 import { type ChineseCheckersEvent, chineseCheckersTenant } from './chinese-checkers-tenant.js';
-import { collectCurrentGames } from './current-games.js';
+import { collectCurrentGames, countCurrentGames } from './current-games.js';
 import { firstPartyBotForEngine } from './first-party-bots.js';
 import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './game-data-files.js';
-import { collectLiveRoomStats } from './live-room-stats.js';
 import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { profileActivitySpecIds, profileListedHiddenSpecs } from './persistence-profiles.js';
 import { isPublicRatingPool, parseRatingVariant, privateRatingPoolsFor } from './rating-buckets.js';
@@ -141,7 +140,7 @@ test('chinese checkers listing: a live game has a TV channel and is on /games an
     collectCurrentGames(ctx, now).map((game) => game.roomId),
     [ROOM_ID],
   );
-  assert.equal(collectLiveRoomStats(ctx, now).playing, 1);
+  assert.equal(countCurrentGames(ctx, now), 1);
   await whileHidden(() => {
     assert.equal(
       listWatchChannels().some((channel) =>
@@ -151,7 +150,7 @@ test('chinese checkers listing: a live game has a TV channel and is on /games an
       'planted: no channel while hidden',
     );
     assert.deepEqual(collectCurrentGames(ctx, now), [], 'planted: off /games while hidden');
-    assert.equal(collectLiveRoomStats(ctx, now).playing, 0, 'planted: uncounted while hidden');
+    assert.equal(countCurrentGames(ctx, now), 0, 'planted: uncounted while hidden');
   });
 });
 
@@ -274,7 +273,7 @@ test('chinese checkers listing: a live and a finished game between people are li
   ];
   const listed = async () => ({
     current: collectCurrentGames(ctx, now).map((game) => game.roomId),
-    playing: collectLiveRoomStats(ctx, now).playing,
+    playing: countCurrentGames(ctx, now),
     replayable: (await filterReplayableGames(rows, deps)).map((row) => row.roomId),
     profile: (await markUnavailableGames(rows, deps)).map((row) => row.roomId),
   });
