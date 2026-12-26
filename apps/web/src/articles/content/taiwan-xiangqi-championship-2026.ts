@@ -159,6 +159,10 @@ export const taiwanXiangqiChampionship2026Article: Article = {
       heading: 'The six games',
       blocks: [
         {
+          kind: 'paragraph',
+          text: "All six games were played in one day at Qing'an Temple, in Keelung.",
+        },
+        {
           kind: 'table',
           headers: ['Game', 'Chen had', 'Score', 'Result'],
           rows: GAMES.map(([g, colour, score, result]) => [g, colour, score, result]),
