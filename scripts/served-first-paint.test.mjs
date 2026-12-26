@@ -6,6 +6,7 @@ import {
   INDEX_PATHS,
   paintsBareCopy,
   routeShape,
+  samplePlayers,
 } from './served-first-paint.mjs';
 
 const page = (app) =>
@@ -94,4 +95,38 @@ test('first-paint samples cover the unsitemapped board templates and reject a mi
     () => boardPageSamples({ ...samples, games: [{ kind: 'mistboard', id: 'live' }] }),
     /needs a public/,
   );
+});
+
+const ladders = (players) => {
+  const requested = [];
+  const fetchJson = async (path) => {
+    requested.push(path);
+    const timeClass = new URL(path, 'http://ladder.test').searchParams.get('timeClass') ?? 'blitz';
+    return {
+      leaderboard: players[timeClass] ?? [],
+      bucket: { variant: 'xiangqi', timeClass },
+      timeClasses: ['bullet', 'blitz', 'rapid'],
+    };
+  };
+  return { fetchJson, requested };
+};
+
+test('the profile sample comes from the default ladder when it has a player', async () => {
+  const { fetchJson, requested } = ladders({ blitz: [{ handle: 'blitz-player' }] });
+  assert.deepEqual(await samplePlayers(fetchJson), [{ handle: 'blitz-player' }]);
+  assert.deepEqual(requested, ['/api/leaderboard?variant=xiangqi&limit=1']);
+});
+
+test('an empty default ladder falls back to another time class (#979)', async () => {
+  const { fetchJson, requested } = ladders({ rapid: [{ handle: 'rapid-player' }] });
+  assert.deepEqual(await samplePlayers(fetchJson), [{ handle: 'rapid-player' }]);
+  assert.deepEqual(requested, [
+    '/api/leaderboard?variant=xiangqi&limit=1',
+    '/api/leaderboard?variant=xiangqi&limit=1&timeClass=bullet',
+    '/api/leaderboard?variant=xiangqi&limit=1&timeClass=rapid',
+  ]);
+});
+
+test('no player on any ladder leaves the profile sample empty', async () => {
+  assert.deepEqual(await samplePlayers(ladders({}).fetchJson), []);
 });
