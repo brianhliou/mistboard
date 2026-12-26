@@ -190,7 +190,7 @@ test('overlapping processes and repeated invite sweeps persist one abort and res
     assert.equal(seq, stored.length);
     stored.push(event);
   };
-  persistence.loadRoomEvents = async () => stored;
+  persistence.loadRoomEventLog = async () => stored;
   persistence.loadRoomSeatTokens = async () => ({});
   const sweep = (room: (typeof rooms)[number]) =>
     sweepTenantRoomDeadline(darkChessTenant, room, {

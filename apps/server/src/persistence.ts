@@ -328,6 +328,7 @@ export {
   listRoomLifecycleAuditByKinds,
   listStalePausedTenantRoomIds,
   loadRoom,
+  loadRoomEventLog,
   loadRoomEvents,
   loadRoomsEvents,
   loadRoomsFirstMoves,
@@ -335,6 +336,7 @@ export {
   recordGameDebugArtifact,
   recordGameStart,
   recordRoomLifecycleAudit,
+  undoRoomMoves,
 } from './persistence-game-lifecycle.js';
 export type {
   CompletedGameFilters,

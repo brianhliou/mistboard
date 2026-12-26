@@ -17,6 +17,7 @@ import { liveAnalysisProgressStore, resolveCachedComputation } from './../game-a
 import { isVacuousAnalysis, VacuousAnalysisError } from './../game-analysis-sweep.js';
 import * as persistence from './../persistence.js';
 import { LIVE_ENGINE_DECISION_ARTIFACT_TYPE } from './../persistence-game-lifecycle.js';
+import { standingGame } from '../standing-game.js';
 import { buildTenantGameSummary } from './../variant-tenant/events.js';
 import {
   applyTenantEvent,
@@ -384,7 +385,8 @@ async function xiangqiLiveWatchPayload(roomId: string): Promise<Record<string, u
   const projection = room.projection;
   if (projection.state.status.type !== 'playing') return null;
   if (!isTenantEventLog(xiangqiTenant, room.events, roomId)) return null;
-  const timeline = xiangqiPostgameTimeline(room.events);
+  const standing = standingGame(room.events);
+  const timeline = xiangqiPostgameTimeline(standing);
   const isEngine = xiangqiTenant.engine?.isEngineClientId ?? (() => false);
   const hasEngineSeat = Object.values(projection.seats).some((clientId) => isEngine(clientId));
   const view = getStandardXiangqiPlayerView(projection.state, 'red');
@@ -412,7 +414,7 @@ async function xiangqiLiveWatchPayload(roomId: string): Promise<Record<string, u
     timeline,
     view,
     views: { truth: view },
-    history: xiangqiPostgameHistory(room.events),
+    history: xiangqiPostgameHistory(standing),
   };
 }
 
@@ -428,7 +430,7 @@ function xiangqiPostgameFromLiveRoom(
   const summary = buildTenantGameSummary(xiangqiTenant, room);
   return {
     game: recentGameRecordFromSummary(room.id, summary),
-    events: room.events,
+    events: standingGame(room.events),
   };
 }
 

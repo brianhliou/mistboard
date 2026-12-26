@@ -59,7 +59,7 @@ async function hydrateTenantRoom<
 ): Promise<TenantRuntimeRoom<Kind, C, M, State, Spec> | null> {
   let events: persistence.PersistedRoomEvent[] | null = null;
   try {
-    events = await persistence.loadRoomEvents<persistence.PersistedRoomEvent>(roomId);
+    events = await persistence.loadRoomEventLog<persistence.PersistedRoomEvent>(roomId);
   } catch (err) {
     recordTenantPersistenceError(tenant, roomId, -1, 'load-room', err as Error);
     return null;

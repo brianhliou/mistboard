@@ -29,6 +29,7 @@ import {
   GAME_ACTION_ICON_CHECK,
   GAME_ACTION_ICON_CROSS,
   GAME_ACTION_ICON_FLAG,
+  GAME_ACTION_ICON_UNDO,
 } from '../game-action-icons.js';
 import { variantDisplayLabel } from '../game-display.js';
 import { showBotGameInProgressIfRefused } from '../game-in-progress.js';
@@ -40,6 +41,7 @@ import {
   steadyLoadingPhase,
   syncLoadingReveal,
 } from '../game-loading.js';
+import { setNewGameHandler } from '../game-table.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
@@ -48,6 +50,7 @@ import { createPostGameBotLadderController } from '../postgame-bot-ladder.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
+  newOpponentHref,
   renderGameResult,
   renderPostGameActions,
   resultScore,
@@ -149,6 +152,9 @@ export type WebVariantTenant<C extends string> = {
   // never does. The server test 'every two-seat tenant finishes a draw' names
   // the server-side exceptions, so the two stay in step.
   drawOffers?: false;
+  // Optional: a bot game's own controls, Undo in the action row and New game in
+  // the bar menu. The server tenant must set rules.undoAgainstBot.
+  undoAgainstBot?: true;
   // Optional: the tenant's own controls in the game-controls row, asked on
   // every render. A 'slot' takes the draw control's place, before Resign (and
   // beside Abort before move two): Go's Pass. A 'panel' replaces the whole row
@@ -313,6 +319,10 @@ export type TenantChromeContext<C extends string> = {
   // it may offer again after a decline (#530). Optional so a test ctx may omit them.
   drawOffer?(): C | null;
   drawOfferCooldown?(): number;
+  // Whether the server would take this seat's last move back now.
+  canUndo?(): boolean;
+  /** A move was taken back in this game. */
+  usedUndo?(): boolean;
   // Optional suffix on the meta panel's Variant row (e.g. a time-control
   // label: "Jieqi · 5+5").
   variantDetail?(): string | null;
@@ -346,8 +356,8 @@ export type TenantRoomChrome = {
 };
 
 // The actions the row asks about before sending (#530).
-type ConfirmAction = 'resign' | 'abort' | 'draw';
-const CONFIRM_PAYLOAD: Record<ConfirmAction, { type: string }> = {
+type ConfirmAction = 'resign' | 'abort' | 'draw' | 'new-game';
+const CONFIRM_PAYLOAD: Record<Exclude<ConfirmAction, 'new-game'>, { type: string }> = {
   resign: { type: 'resign' },
   abort: { type: 'abort' },
   draw: { type: 'draw:offer' },
@@ -356,11 +366,13 @@ const CONFIRM_PROMPT: Record<ConfirmAction, I18nKey> = {
   resign: 'live.resignTitle',
   abort: 'live.abortTitle',
   draw: 'live.offerDrawConfirm',
+  'new-game': 'live.newGameConfirm',
 };
 const CONFIRM_LABEL: Record<ConfirmAction, I18nKey> = {
   resign: 'live.resign',
   abort: 'live.abort',
   draw: 'live.offerDraw',
+  'new-game': 'live.newGame',
 };
 // Offer draw is the half point, as on lichess: a glyph, not a drawn mark.
 const DRAW_GLYPH = '<span class="game-controls__glyph" aria-hidden="true">½</span>';
@@ -386,6 +398,8 @@ export function createTenantRoomChrome<C extends string>(
   // The in-place question the player opened on the action row, and the
   // control to focus after the next rebuild of that row.
   let pendingConfirm: ConfirmAction | null = null;
+  // Where New game goes once the server has ended this one.
+  let leavingFor: string | null = null;
   let focusNext: string | null = null;
   const botLadder = createPostGameBotLadderController();
 
@@ -1004,6 +1018,7 @@ export function createTenantRoomChrome<C extends string>(
         seated,
         playerWon: seated && view.status.winner !== null && view.status.winner === seat,
         engineId: ctx.pveEngineId?.() ?? null,
+        usedUndo: ctx.usedUndo?.() === true,
         buildChallengeBody: (nextEngineId) => ({
           ...playAgainBody(),
           mode: 'pve',
@@ -1508,6 +1523,21 @@ export function createTenantRoomChrome<C extends string>(
     refs.gameControls.replaceChildren();
     refs.gameControlsSection.hidden = true;
     const view = ctx.view();
+    const newGameHref =
+      tenant.undoAgainstBot && ctx.roomMode() === 'pve' && seatColor() !== null
+        ? newOpponentHref(tenantSpecId(), 'pve')
+        : null;
+    // The game New game was asked from is over: on to the next one.
+    if (leavingFor !== null && view && view.status.type !== 'playing') {
+      window.location.assign(leavingFor);
+      return;
+    }
+    setNewGameHandler(
+      refs.gameControls,
+      newGameHref !== null && view?.status.type === 'playing' && mayEnd(view)
+        ? () => ask('new-game')
+        : null,
+    );
     if (view?.status.type !== 'playing' || seatColor() === null) {
       pendingConfirm = null;
       return;
@@ -1583,6 +1613,8 @@ export function createTenantRoomChrome<C extends string>(
       }
     } else {
       children.push(...slot);
+      const undo = undoControl();
+      if (undo) children.push(undo);
       const drawEl = drawControl(draw);
       if (drawEl) children.push(drawEl);
       children.push(
@@ -1606,12 +1638,42 @@ export function createTenantRoomChrome<C extends string>(
   // once when the player turned confirmations off.
   function ask(action: ConfirmAction): void {
     if (!readAccountPreferences().confirmGameActions) {
-      sendSocket(CONFIRM_PAYLOAD[action]);
+      act(action);
       return;
     }
     pendingConfirm = action;
     focusNext = 'confirm-yes';
     renderGameControls();
+  }
+
+  // Before both sides have moved a game is aborted, and only by the side on move.
+  function mayEnd(view: TenantWebView<C>): boolean {
+    if (view.status.type !== 'playing') return false;
+    return view.moveNumber >= 2 || view.status.turn === ctx.seat();
+  }
+
+  function act(action: ConfirmAction): void {
+    if (action !== 'new-game') {
+      sendSocket(CONFIRM_PAYLOAD[action]);
+      return;
+    }
+    // One bot game at a time, so this one ends first: aborted before both sides
+    // have moved, resigned after. The page leaves when the server says it is over.
+    const view = ctx.view();
+    const abort = view?.status.type === 'playing' && view.moveNumber < 2;
+    if (!sendSocket({ type: abort ? 'abort' : 'resign' })) return;
+    leavingFor = newOpponentHref(tenantSpecId(), 'pve');
+  }
+
+  // Taking a move back costs nothing and is asked for often: no question first.
+  function undoControl(): HTMLElement | null {
+    if (!tenant.undoAgainstBot || ctx.roomMode() !== 'pve') return null;
+    return actionButton(
+      'undo',
+      t('live.undo'),
+      GAME_ACTION_ICON_UNDO,
+      ctx.canUndo?.() ? () => sendSocket({ type: 'undo' }) : null,
+    );
   }
 
   function confirmQuestion(action: ConfirmAction): HTMLElement {
@@ -1628,7 +1690,7 @@ export function createTenantRoomChrome<C extends string>(
         action: 'confirm-yes',
         label: t(CONFIRM_LABEL[action]),
         onClick: () => {
-          sendSocket(CONFIRM_PAYLOAD[action]);
+          act(action);
           close(null);
         },
       },

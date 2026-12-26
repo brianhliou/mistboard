@@ -52,6 +52,7 @@ import {
   notRetiredVariant,
   playedHumanGame,
   seatWonGame,
+  usedUndo,
 } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
 
@@ -266,7 +267,7 @@ type BotLadderWinRow = {
 // Completed PvE wins against ladder bots for the requested bot-ladder families,
 // starting fresh from BOT_LADDER_LAUNCH_AT (decided 2026-12-07: no historical
 // backfill). Matches game_participants rows (engine_id or legacy subject_id)
-// through the shared bot-ladder definitions.
+// through the shared bot-ladder definitions. A win after an undo earns no rung.
 export async function deriveBotLadderWins(
   families: readonly AchievementFamilyDefinition[],
   userIds: readonly string[] | null,
@@ -303,6 +304,7 @@ export async function deriveBotLadderWins(
        AND g.ended_at >= $3::timestamptz
        AND ${seatWonGame('p', 'g')}
        AND ${botSeat('b')}
+       AND NOT ${usedUndo('g')}
      ORDER BY p.subject_id, g.ended_at, g.room_id`,
     [ids, variants, since, [...(options.excludeRoomIds ?? [])]],
   );
