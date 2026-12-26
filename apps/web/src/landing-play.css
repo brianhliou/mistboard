@@ -2365,7 +2365,7 @@ html.landing-setup-open body {
   --pace-thumb-hit: 28px;
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 72px;
-  gap: 18px;
+  gap: 0 18px;
   align-items: center;
   min-height: 46px;
 }
@@ -2504,10 +2504,25 @@ html.landing-setup-open body {
   white-space: nowrap;
 }
 
+/* Why the seconds slider will not go lower: a full line under the sliders, which
+   takes no room while it is empty. */
+.landing-pace-floor {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.landing-pace-floor:not(:empty) {
+  margin-top: 8px;
+}
+
 /* The phone sheet says the speed in the row's hint line instead. */
 .landing-setup-sheet .landing-pace-sliders {
   grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
+  gap: 0 12px;
 }
 
 .landing-setup-sheet .landing-pace-speed {

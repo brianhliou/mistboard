@@ -15,6 +15,7 @@
 import { MAHJONG_SPEC_ID, type RoomTimeControl } from '@mistboard/game';
 import type { MahjongSeat } from '@mistboard/mahjong';
 import type { DrainCreate } from '../deploy-gate.js';
+import { MAHJONG_BOT_ID } from '../server-mahjong-bots.js';
 import { createTenantRoomsRoute } from './../variant-tenant/rooms-route.js';
 
 export type MahjongCreateContext = {
@@ -42,7 +43,7 @@ const mahjongRoute = createTenantRoomsRoute<
   // The server seats three bots on every room, so 'pvp' and 'pve' name the same
   // thing here and both are accepted. An engineId is refused: there is no
   // ladder to pick from.
-  engine: { kind: 'always-seated' },
+  engine: { kind: 'always-seated', engineId: MAHJONG_BOT_ID },
   // Unrated, and not close to being otherwise: the faan values have never been
   // checked by anybody who plays the game, so a rating built on them would be
   // measuring the wrong thing precisely. The route needs no rated policy for

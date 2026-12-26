@@ -147,6 +147,13 @@ export function pveEngineIdForRememberedPick(gameSpecId: string, id: string): st
   return level ? `pikafish-jieqi-level-${level}` : id;
 }
 
+/** The engine a ladder rung seats, which is what its clocks depend on (#1484). */
+export function rungEngineId(gameSpecId: string, rung: LandingBotRung): string | undefined {
+  return (
+    rung.engineId ?? (rung.botId ? pveEngineIdForRememberedPick(gameSpecId, rung.botId) : undefined)
+  );
+}
+
 export type LandingBotOfferContext = {
   /** The xiangqi engine this device last started a bot game against, if any. */
   rememberedXiangqiBotId?: string | null;
