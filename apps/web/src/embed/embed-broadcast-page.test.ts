@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { studyChapterToReplaySpec } from '../study-chapter-spec.js';
-import { broadcastChapter, broadcastLine } from './embed-broadcast-page.js';
+import { broadcastChapter, broadcastLine, mountEmbedBroadcast } from './embed-broadcast-page.js';
 
 describe('broadcast embed', () => {
   it("carries the game's moves, English names, event and round to the card", () => {
@@ -91,5 +91,55 @@ describe('broadcast embed', () => {
     const spec = studyChapterToReplaySpec(broadcastChapter(line, null));
     expect(spec?.iccs).toBe('h2e2');
     expect(Object.keys(spec?.annotations?.byPly ?? {})).toHaveLength(0);
+  });
+
+  it('sets a judged move, faded, against the better move the engine names', async () => {
+    const side = (name: string) => ({ name });
+    const moves = [
+      ['h3', 'e3'],
+      ['h10', 'g8'],
+    ];
+    const bodies: Record<string, unknown> = {
+      '/api/xiangqi/broadcasts/boards/b1': {
+        board: {
+          id: 'b1',
+          tourSlug: 't',
+          roundId: 'r',
+          red: side('A'),
+          black: side('B'),
+          result: '1-0',
+          status: 'complete',
+        },
+        timeline: moves.map(([from, to], i) => ({ ply: i + 1, move: { from, to } })),
+      },
+      '/api/xiangqi-broadcasts/games/b1/analysis': {
+        engineId: 'pikafish',
+        depth: 20,
+        plies: [
+          { ply: 0, cp: 30, mate: null, best: 'h3e3' },
+          { ply: 1, cp: 30, mate: null, best: 'b8e8', pv: ['b8e8', 'b1c3'] },
+          { ply: 2, cp: 900, mate: null, best: 'h1g3' },
+        ],
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const body = bodies[url];
+        return body ? Response.json(body) : new Response(null, { status: 404 });
+      }),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedBroadcast(root, { boardId: 'b1' }, { startPly: 1 });
+    const arrows = () =>
+      [...root.querySelectorAll('.xq-arrow--draw')].map(
+        (el) => /xq-shape--(\S+)/.exec(el.getAttribute('class') ?? '')?.[1],
+      );
+    expect(arrows()).toEqual(['played-blunder', 'green']);
+    root.querySelector<HTMLButtonElement>('[data-ply="2"]')!.click();
+    expect(arrows()).toEqual([]);
+    root.remove();
+    vi.unstubAllGlobals();
   });
 });

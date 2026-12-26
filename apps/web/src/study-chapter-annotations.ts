@@ -6,6 +6,7 @@
 // embed bundle loads it.
 
 import { ASSESSMENT_GLYPH } from './assessment-glyphs.js';
+import type { PlayedPoorJudgment } from './review/engine/engine-arrows.js';
 import type { StudyChapterPayload, StudyTreeNode } from './study-chapter-spec.js';
 
 /** NAG codes as the study stores them, to the glyph the board and sheet show. */
@@ -91,29 +92,62 @@ const PLAYED_BRUSH: Record<string, string> = {
   '??': 'played-blunder',
 };
 
+/** The verdict in that brush, for a point board, which draws the move as a ring. */
+export function playedBrushJudgment(brush: string): PlayedPoorJudgment | null {
+  const verdict = /^played-(inaccuracy|mistake|blunder)$/.exec(brush)?.[1];
+  return (verdict as PlayedPoorJudgment | undefined) ?? null;
+}
+
+const glyphOf = (node: StudyTreeNode): string | undefined =>
+  (node.annotations?.glyphs ?? []).map((code) => NAG_GLYPH[code]).find(Boolean);
+const faulted = (node: StudyTreeNode): boolean => PLAYED_BRUSH[glyphOf(node) ?? ''] !== undefined;
+
+/** Boards whose moves are points, not travels: the better move is a ring there. */
+const POINT_VARIANTS: ReadonlySet<string> = new Set(['go', 'gomoku']);
+
+/** A move as a shape to draw: its two squares (Chinese checkers writes a hyphen
+ *  between them), or its point on a point board. Null for what neither can
+ *  show: a flip, a drop, a pass. */
+function moveEnds(
+  uci: string | undefined,
+  points: boolean,
+): { orig: string; dest?: string } | null {
+  if (points) return uci && /^[a-z]\d{1,2}$/i.test(uci) ? { orig: uci } : null;
+  const [, orig, dest] = /^([a-z]\d{1,2})-?([a-z]\d{1,2})(?!\d)/.exec(uci ?? '') ?? [];
+  return orig && dest && orig !== dest ? { orig, dest } : null;
+}
+
 /**
- * The move a chapter faults, drawn faded under the better move's arrow, as game
- * review draws it (playedPoorMoveArrow): the two moves side by side on the
- * position they were chosen from. Only where the chapter draws a better move,
- * since a lone arrow there would read as the recommendation. Added here, not in
- * a board, so every variant's study embed gets it. A flip or a drop has no
- * travel to draw.
+ * The move a chapter faults, drawn faded under the better move, as game review
+ * draws it (playedPoorMoveArrow): the two moves side by side on the position
+ * they were chosen from. The better move is the arrow the chapter draws there,
+ * else the first move of its sideline from there. With neither, nothing: a lone
+ * played move would read as the recommendation. Added here, not in a board, so
+ * every variant's study embed gets it.
  */
 function withPlayedMoves(
   shapes: Record<number, ChapterShape[]>,
   moves: readonly string[],
   glyphs: Readonly<Record<number, string>>,
+  better: Readonly<Record<number, string>>,
+  points: boolean,
 ): void {
-  for (const [ply, glyph] of Object.entries(glyphs)) {
+  for (const [key, glyph] of Object.entries(glyphs)) {
+    const ply = Number(key);
     const brush = PLAYED_BRUSH[glyph];
-    const drawn = shapes[Number(ply) - 1];
-    const ends = /^([a-z]\d{1,2})([a-z]\d{1,2})(?!\d)/.exec(moves[Number(ply) - 1] ?? '');
-    if (!brush || !ends || !drawn?.some((s) => s.dest && s.dest !== s.orig)) continue;
-    const [, orig, dest] = ends;
-    if (!orig || !dest || orig === dest) continue;
-    if (drawn.some((s) => s.orig === orig && s.dest === dest)) continue;
-    // First, so the better move's arrow paints over it.
-    shapes[Number(ply) - 1] = [{ orig, dest, brush }, ...drawn];
+    if (!brush) continue;
+    const played = moveEnds(moves[ply - 1], points);
+    let drawn = shapes[ply - 1] ?? [];
+    const has = (move: { orig: string; dest?: string }) =>
+      drawn.some((s) => s.orig === move.orig && s.dest === move.dest);
+    if (!drawn.some((s) => s.dest && s.dest !== s.orig)) {
+      const best = moveEnds(better[ply], points);
+      if (!best || (played?.orig === best.orig && played.dest === best.dest)) continue;
+      if (!has(best)) drawn = [...drawn, { ...best, brush: 'green' }];
+    }
+    // First, so the better move paints over it.
+    if (played && !has(played)) drawn = [{ ...played, brush }, ...drawn];
+    if (drawn.length) shapes[ply - 1] = drawn;
   }
 }
 
@@ -125,6 +159,7 @@ export function chapterAnnotations(chapter: StudyChapterPayload): ChapterAnnotat
   const lines: Record<number, ChapterSideline> = {};
   const shapes: Record<number, ChapterShape[]> = {};
   const branches: Record<number, ChapterSideline[]> = {};
+  const better: Record<number, string> = {};
   let node: StudyTreeNode | undefined = chapter.root?.root;
   const rootShapes = shapesOf(node);
   if (rootShapes.length) shapes[0] = rootShapes;
@@ -133,7 +168,7 @@ export function chapterAnnotations(chapter: StudyChapterPayload): ChapterAnnotat
     if (!played?.uci) break;
     moves.push(played.uci);
     const ply = moves.length;
-    const glyph = (played.annotations?.glyphs ?? []).map((code) => NAG_GLYPH[code]).find(Boolean);
+    const glyph = glyphOf(played);
     if (glyph) glyphs[ply] = glyph;
     const note = played.annotations?.comments?.[0]?.text;
     if (note) notes[ply] = note;
@@ -143,15 +178,23 @@ export function chapterAnnotations(chapter: StudyChapterPayload): ChapterAnnotat
     if (assessedCode !== undefined) assessments[ply] = ASSESSMENT_GLYPH[assessedCode];
     const drawn = shapesOf(played);
     if (drawn.length) shapes[ply] = drawn;
-    const siblings = node.children
-      .slice(1)
-      .filter((child) => child.uci)
-      .map((child) => chapterSideline(child));
+    const alternatives = node.children.slice(1).filter((child) => child.uci);
+    const first = alternatives[0];
+    // A sideline the chapter faults as well is no better move.
+    if (first?.uci && !faulted(first)) better[ply] = first.uci;
+    const siblings = alternatives.map((child) => chapterSideline(child));
     if (siblings[0]) lines[ply] = siblings[0];
     if (siblings.length > 1 || siblings[0]?.replies) branches[ply] = siblings;
     node = played;
   }
-  withPlayedMoves(shapes, moves, glyphs);
+  // The duck board draws its sideline's move itself, with the duck's square.
+  withPlayedMoves(
+    shapes,
+    moves,
+    glyphs,
+    chapter.variant === 'duck-xiangqi' ? {} : better,
+    POINT_VARIANTS.has(chapter.variant ?? ''),
+  );
   return {
     moves,
     glyphs,

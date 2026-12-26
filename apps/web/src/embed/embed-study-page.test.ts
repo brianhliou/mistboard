@@ -1433,6 +1433,56 @@ describe('mountEmbedStudy', () => {
     expect(root.textContent).toContain('Go Bot Level 7');
   });
 
+  it.each([
+    { hideSolution: false, rings: [39, 60] },
+    { hideSolution: true, rings: [] },
+  ])(
+    "rings one better point, the author's, on a Go position the analysis judged too (hidden: $hideSolution)",
+    async ({ hideSolution, rings }) => {
+      const chapter = {
+        id: 'GoAuthor',
+        variant: 'go',
+        hasAnalysis: true,
+        root: {
+          root: {
+            children: [{ uci: 'D5', annotations: { glyphs: [4] } }, { uci: 'G7' }],
+          },
+        },
+      };
+      const analysis = {
+        engineId: 'katago-go9-analysis@test',
+        depth: 1000,
+        rootFen: null,
+        moves: ['D5'],
+        plies: [
+          { ply: 0, cp: 0, mate: null, best: 'C3', pv: ['C3'], scoreLead: 0 },
+          { ply: 1, cp: -900, mate: null, best: 'pass', pv: ['pass'], scoreLead: -20 },
+        ],
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) =>
+          Response.json(
+            String(input).endsWith('/analysis')
+              ? analysis
+              : { study: { id: 's' }, chapters: [chapter] },
+          ),
+        ),
+      );
+      const root = document.createElement('div');
+      document.body.append(root);
+      await mountEmbedStudy(
+        root,
+        { studyId: 's', chapterId: 'GoAuthor' },
+        { startPly: 0, hideSolution },
+      );
+      expect(
+        [...root.querySelectorAll('.go-ring')].map((el) => Number(el.getAttribute('data-go-ring'))),
+      ).toEqual(rings);
+      root.remove();
+    },
+  );
+
   it("rings the engine's better point and plays its line from a Go chapter's stored analysis (#1231)", async () => {
     // Black E5, White D5 (a blunder: KataGo preferred C3, then G7 D4), both pass.
     const E5 = 40;
@@ -1490,6 +1540,16 @@ describe('mountEmbedStudy', () => {
     // The position D5 was played from carries the ring on C3.
     expect(board()?.dataset.ply).toBe('1');
     expect(rings()).toEqual([C3]);
+    // D5 = 39, the point played, faded under it.
+    expect(
+      [...(board()?.querySelectorAll('.go-ring') ?? [])].map((el) => [
+        el.getAttribute('class'),
+        Number(el.getAttribute('data-go-ring')),
+      ]),
+    ).toEqual([
+      ['go-ring go-ring--played', 39],
+      ['go-ring go-ring--best', C3],
+    ]);
     // The engine's line hangs off D5 as a branch, every move clickable.
     const branch = [...root.querySelectorAll<HTMLElement>('.review-move-list__branch')].find(
       (b) => b.dataset.atPly === '2',

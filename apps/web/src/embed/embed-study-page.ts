@@ -71,7 +71,7 @@ import { parseGoDeadTag } from '../review/go-tree-adapter.js';
 import { hoverArrowStyle } from '../review/hover-arrow.js';
 import { fetchStudyChapterAnalysis } from '../review/study-analysis.js';
 import { fetchStudyChapterDecisions } from '../review/study-decisions.js';
-import { chapterAnnotations } from '../study-chapter-annotations.js';
+import { chapterAnnotations, playedBrushJudgment } from '../study-chapter-annotations.js';
 import { displayEventName } from '../study-chapter-games.js';
 import { type StudyChapterPayload, studyChapterToReplaySpec } from '../study-chapter-spec.js';
 import { localizedChapter, localizedStudyName } from '../study-i18n.js';
@@ -708,7 +708,14 @@ async function mountGoEmbed(
   const line = replayGoLine(parsed.state, moves);
   // The stored analysis's lines and rings, as the study page shows them; a
   // sideline the chapter's author wrote keeps its move.
-  const engine = options.analysis ? goStoredEngineLines(options.analysis, line) : null;
+  const engine = options.analysis ? goStoredEngineLines(options.analysis, line, glyphs) : null;
+  // One better point per position: where the author's sideline gave it, not the
+  // analysis's as well.
+  for (const [at, drawn] of Object.entries(shapes)) {
+    if (!drawn.some((shape) => playedBrushJudgment(shape.brush))) continue;
+    delete engine?.bestPoints[Number(at)];
+    delete engine?.playedPoints[Number(at)];
+  }
   const tags = chapter.tags ?? {};
   const dead = parseGoDeadTag(tags.dead, parsed.state.size);
   const final = line.states.at(-1)!;
@@ -754,7 +761,7 @@ async function mountGoEmbed(
           assessments,
           shapes,
           lines: { ...engine?.lines, ...lines },
-          ...(engine ? { bestPoints: engine.bestPoints } : {}),
+          ...(engine ? { bestPoints: engine.bestPoints, playedPoints: engine.playedPoints } : {}),
         },
         dead,
       ),

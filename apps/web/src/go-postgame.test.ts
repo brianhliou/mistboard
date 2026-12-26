@@ -338,11 +338,19 @@ describe('Go postgame review', () => {
       [...root.querySelectorAll<HTMLElement>('.review-move-list__san')]
         .find((el) => el.textContent?.startsWith(san))
         ?.click();
+    const playedAt = () =>
+      [...root.querySelectorAll('.go-ring--played')].map((el) => [
+        Number(el.getAttribute('data-go-ring')),
+        el.getAttribute('stroke'),
+      ]);
     goTo('E5');
     expect(ringAt()).toEqual([C3]);
+    // Under it, D5 itself, in the blunder's colour.
+    expect(playedAt()).toEqual([[D5, '#e5222c']]);
     // The judged move's own position carries its badge, not the ring.
     goTo('D5');
     expect(ringAt()).toEqual([]);
+    expect(playedAt()).toEqual([]);
     expect(root.querySelector('.go-glyph')).not.toBeNull();
     // The engine's line hangs off E5 as a branch: C3 G7, clickable and playable.
     const sans = [...root.querySelectorAll('.review-move-list__san')].map((el) => el.textContent);

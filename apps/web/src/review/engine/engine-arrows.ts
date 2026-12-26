@@ -357,6 +357,10 @@ export const ENGINE_POOR_INK: Readonly<Record<PlayedPoorJudgment, string>> = {
   blunder: '#e5222c',
 };
 
+export function isPlayedPoorJudgment(verdict: string | undefined): verdict is PlayedPoorJudgment {
+  return verdict !== undefined && verdict in ENGINE_POOR_INK;
+}
+
 /** Played poor move: softer opacity (matching ALT_OPACITY) and a slightly
  *  thinner shaft than BEST_STYLE, painted underneath the best-move arrow so
  *  the green best-move arrow always layers cleanly on top. */
@@ -420,6 +424,14 @@ export function playedPoorMoveMarker<Square extends string>(
   return playedPoorMoveOverlays(move, judgment).markers;
 }
 
+/** The point boards' (Go, Gomoku) form of the played poor move: a ring on the
+ *  point played, in the played arrow's ink and fade. */
+export type PlayedPointMark = { kind: 'played'; judgment: PlayedPoorJudgment };
+
+export function playedPointRingAttributes(judgment: PlayedPoorJudgment): string {
+  return `stroke="${ENGINE_POOR_INK[judgment]}" opacity="${PLAYED_POOR_STYLE.opacity}"`;
+}
+
 type ArrowEndpoints = { from: string; to: string; className?: string };
 type MarkerSquare = { square: string; className?: string };
 
@@ -436,10 +448,12 @@ function asArrowEndpoints(arrow: unknown): ArrowEndpoints | null {
 
 function asMarkerSquare(marker: unknown): MarkerSquare | null {
   if (typeof marker !== 'object' || marker === null) return null;
-  const candidate = marker as { square?: unknown; className?: unknown };
-  if (typeof candidate.square !== 'string') return null;
+  // A Go marker names its place by point number instead.
+  const candidate = marker as { square?: unknown; point?: unknown; className?: unknown };
+  const square = candidate.square ?? candidate.point;
+  if (typeof square !== 'string' && typeof square !== 'number') return null;
   return {
-    square: candidate.square,
+    square: String(square),
     className: typeof candidate.className === 'string' ? candidate.className : undefined,
   };
 }
@@ -492,7 +506,7 @@ export function mergePlayedPoorMoveArrows<Arrow>(
   return [...keptPoor, ...filteredBest];
 }
 
-/** Layer played poor-move markers (flips/drops) underneath engine/stored
+/** Layer played poor-move markers (flips/drops/placed stones) underneath engine/stored
  *  markers, skipping any marker on a square already ringed by the engine. */
 export function mergePlayedPoorMoveMarkers<Marker>(
   poorMarkers: readonly Marker[],

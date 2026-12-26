@@ -262,7 +262,9 @@ export function mountJieqiReplayBoard(
         ? ((options.openingArrowMove ? tokenToMove(options.openingArrowMove) : null) ??
           played[index])
         : undefined;
-    if (next) drawn.arrows.push(nextMoveArrow(next));
+    // The chapter may have drawn that move already (a faulted one, faded).
+    if (next && !drawn.arrows.some((a) => a.from === next.from && a.to === next.to))
+      drawn.arrows.push(nextMoveArrow(next));
     const last = index > 0 ? (played[index - 1] ?? null) : null;
     const luck = luckDetail(index);
     frame.innerHTML = renderJieqiBoardSvg(

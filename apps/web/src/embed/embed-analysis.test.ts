@@ -207,11 +207,37 @@ describe('loadEmbedAnalysis', () => {
     });
     expect(loaded?.annotations.has(2)).toBe(false);
     expect(loaded?.bestMoves.get(1)).toBe('E5');
-    // The review rings the better point instead of drawing an arrow: the badge only.
-    expect(loaded?.overlayAtPly(0)).toEqual({ arrows: [], glyphs: [] });
+    // The review rings the better point instead of drawing an arrow, over the one played.
+    expect(loaded?.overlayAtPly(0)).toEqual({
+      arrows: [],
+      glyphs: [],
+      rings: [
+        { square: 'D4', kind: 'played', judgment: 'blunder' },
+        { square: 'E5', kind: 'best' },
+      ],
+    });
+    expect(loaded?.overlayAtPly(1).rings).toBeUndefined();
     expect(loaded?.overlayAtPly(1).glyphs).toEqual([
       { square: 'D4', kind: 'glyph', text: '??', className: 'xq-marker--blunder' },
     ]);
+  });
+
+  it('rings only the better point when the judged Go move was a pass', async () => {
+    stubApi({
+      '/api/go/games/go_2/analysis': {
+        engineId: 'katago-go-analysis@1+net+v100+threads2',
+        depth: 0,
+        plies: [
+          { ply: 0, cp: 600, mate: null, best: 'E5', scoreLead: 5 },
+          { ply: 1, cp: -600, mate: null, best: 'pass', scoreLead: -10 },
+        ],
+      },
+    });
+    const loaded = await loadEmbedAnalysis('go', 'go_2', {
+      playedMoves: async () => [{ ply: 1 }],
+      events: async () => [],
+    });
+    expect(loaded?.overlayAtPly(0).rings).toEqual([{ square: 'E5', kind: 'best' }]);
   });
 
   it('marks a Chinese checkers game from its stored analysis, both holes matched', async () => {
