@@ -38,6 +38,7 @@ import {
   videoDisplayCopy,
   videoKey,
 } from './videos-data.js';
+import { YOUTUBE_BLOCKED_IN } from './viewer-geo.js';
 
 // jsdom reports an English navigator locale, so a bare mount lands on the
 // English shelf. The page opens on a featured pick and topic rows; tests that
@@ -384,15 +385,14 @@ describe('country routing', () => {
     expect(html).toContain('landing-play');
   });
 
-  it('keeps /videos on an empty SPA shell with only modulepreload hints before JS mounts', () => {
+  // The markup of those copies is checked in prerender-pages.test.ts.
+  it('declares a baked /videos copy for every country that blocks YouTube', () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const shell = readFileSync(resolve(here, '../index.html'), 'utf8');
-    const prerender = readFileSync(resolve(here, '../scripts/prerender-articles.mjs'), 'utf8');
-    expect(shell).toContain('<div id="app"></div>');
-    expect(shell).not.toMatch(/videos-card|youtube\.com|youtu\.be/i);
-    expect(prerender).toContain("{ pattern: '^/videos$', module: 'src/videos.ts' }");
-    expect(prerender).not.toMatch(/ssrLoadModule\([^)]*videos\.ts/);
-    expect(prerender).not.toContain('videos.html');
+    const table: { route: string; countries?: string[] }[] = JSON.parse(
+      readFileSync(resolve(here, '../../../config/prerender-routes.json'), 'utf8'),
+    );
+    const videos = table.find((row) => row.route === '/videos');
+    expect(videos?.countries).toEqual(YOUTUBE_BLOCKED_IN);
   });
 });
 
