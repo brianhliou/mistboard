@@ -42,6 +42,8 @@ import {
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
   parseFortressEngineMove,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
 } from './engine/engine-arrows.js';
 import { fortressXiangqiTreeAdapter } from './fortress-xiangqi-tree-adapter.js';
 import type { NodeShape } from './game-tree.js';
@@ -120,6 +122,10 @@ const fortressPresentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  playedPoorMoveArrow: (move, judgment) =>
+    playedPoorMoveArrow(isFortressXiangqiDropMove(move) ? { to: move.to } : move, judgment),
+  playedPoorMoveMarker: (move, judgment) =>
+    playedPoorMoveMarker(isFortressXiangqiDropMove(move) ? { to: move.to } : move, judgment),
   // Judgment badge on the square the move landed on, so the board states the
   // same verdict the move list does (lila pins its glyphs the same way). A drop
   // has no `from`, but it still HAS a destination, so both union members work.

@@ -46,7 +46,9 @@ import {
 } from '../review/dark-chess-decisions.js';
 import {
   betterMoveArrowsWithParser,
+  mergePlayedPoorMoveArrows,
   parseFortressEngineMove,
+  playedPoorMoveArrow,
 } from '../review/engine/engine-arrows.js';
 import {
   fetchCachedFFQBanqiDecisions,
@@ -409,15 +411,22 @@ export function embedAnalysisFromMarks(
       ...(mark.comment ? { note: mark.comment } : {}),
     });
   }
-  const landedOn = new Map(played.map((move) => [move.ply, move.to]));
+  const playedByPly = new Map(played.map((move) => [move.ply, move]));
   const overlayAtPly = (ply: number): ReplayBoardOverlay => {
-    const arrows = variant.arrows
+    const bestArrows = variant.arrows
       ? betterMoveArrowsWithParser(betterFromPly(marks, ply), variant.parseMove)
       : [];
+    const nextMove = playedByPly.get(ply + 1);
+    const nextJudgment = marks.get(ply + 1)?.grade?.judgment;
+    const poorArrows =
+      bestArrows.length > 0 && nextMove?.to && nextJudgment
+        ? playedPoorMoveArrow({ from: nextMove.from, to: nextMove.to }, nextJudgment)
+        : [];
+    const arrows = mergePlayedPoorMoveArrows(poorArrows, bestArrows);
     // The badge sits where the move landed (a reveal's or a flip's square too). A variant
     // that will not draw best moves still shows the verdict on the move played.
     const badge = judgmentBadgeAtPly(marks, ply);
-    const square = landedOn.get(ply);
+    const square = playedByPly.get(ply)?.to;
     const tone = badge ? moveGlyphTone(badge.text, badge.suffixClass) : null;
     const glyphs: SvgBoardSquareGlyph[] =
       badge && square && tone

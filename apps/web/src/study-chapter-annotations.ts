@@ -84,6 +84,39 @@ function shapesOf(node: StudyTreeNode | undefined): ChapterShape[] {
     .map((s) => ({ orig: s.orig, ...(s.dest ? { dest: s.dest } : {}), brush: s.brush ?? 'green' }));
 }
 
+/** The brush of a faulted move's own arrow (board-annotations.css). */
+const PLAYED_BRUSH: Record<string, string> = {
+  '?!': 'played-inaccuracy',
+  '?': 'played-mistake',
+  '??': 'played-blunder',
+};
+
+/**
+ * The move a chapter faults, drawn faded under the better move's arrow, as game
+ * review draws it (playedPoorMoveArrow): the two moves side by side on the
+ * position they were chosen from. Only where the chapter draws a better move,
+ * since a lone arrow there would read as the recommendation. Added here, not in
+ * a board, so every variant's study embed gets it. A flip or a drop has no
+ * travel to draw.
+ */
+function withPlayedMoves(
+  shapes: Record<number, ChapterShape[]>,
+  moves: readonly string[],
+  glyphs: Readonly<Record<number, string>>,
+): void {
+  for (const [ply, glyph] of Object.entries(glyphs)) {
+    const brush = PLAYED_BRUSH[glyph];
+    const drawn = shapes[Number(ply) - 1];
+    const ends = /^([a-z]\d{1,2})([a-z]\d{1,2})(?!\d)/.exec(moves[Number(ply) - 1] ?? '');
+    if (!brush || !ends || !drawn?.some((s) => s.dest && s.dest !== s.orig)) continue;
+    const [, orig, dest] = ends;
+    if (!orig || !dest || orig === dest) continue;
+    if (drawn.some((s) => s.orig === orig && s.dest === dest)) continue;
+    // First, so the better move's arrow paints over it.
+    shapes[Number(ply) - 1] = [{ orig, dest, brush }, ...drawn];
+  }
+}
+
 export function chapterAnnotations(chapter: StudyChapterPayload): ChapterAnnotations {
   const moves: string[] = [];
   const glyphs: Record<number, string> = {};
@@ -118,6 +151,7 @@ export function chapterAnnotations(chapter: StudyChapterPayload): ChapterAnnotat
     if (siblings.length > 1 || siblings[0]?.replies) branches[ply] = siblings;
     node = played;
   }
+  withPlayedMoves(shapes, moves, glyphs);
   return {
     moves,
     glyphs,

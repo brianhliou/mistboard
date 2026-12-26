@@ -121,6 +121,49 @@ export function localizedCommentText(
   return isNonEmpty(value) ? value : base;
 }
 
+type CommentedNode = {
+  children?: CommentedNode[];
+  annotations?: { comments?: { text?: string; i18n?: unknown }[] };
+};
+
+/** A chapter with its name, tags and comments in a locale's words, for a board
+ *  that only reads a chapter (an embed). READ paths only: the base text is gone
+ *  from the copy, so saving it would overwrite the original. */
+export function localizedChapter<
+  T extends {
+    name?: string;
+    i18n?: unknown;
+    tags?: Record<string, string | undefined>;
+    root?: { root?: CommentedNode };
+  },
+>(chapter: T, locale: Locale = currentLocale()): T {
+  const root = chapter.root?.root;
+  return {
+    ...chapter,
+    ...(chapter.name ? { name: localizedStudyName(chapter.name, chapter.i18n, locale) } : {}),
+    ...(chapter.tags ? { tags: localizedChapterTags(chapter.tags, chapter.i18n, locale) } : {}),
+    ...(root ? { root: { ...chapter.root, root: localizedNode(root, locale) } } : {}),
+  };
+}
+
+function localizedNode(node: CommentedNode, locale: Locale): CommentedNode {
+  const comments = node.annotations?.comments;
+  return {
+    ...node,
+    ...(comments
+      ? {
+          annotations: {
+            ...node.annotations,
+            comments: comments.map((c) =>
+              c.text ? { ...c, text: localizedCommentText(c.text, c.i18n, locale) } : c,
+            ),
+          },
+        }
+      : {}),
+    ...(node.children ? { children: node.children.map((c) => localizedNode(c, locale)) } : {}),
+  };
+}
+
 /** A lesson node's hint or wrong-move text for a locale, falling back to the
  *  base text. A translation never shows where the base field is empty, so a
  *  cleared hint stays cleared in every language. READ paths only. */

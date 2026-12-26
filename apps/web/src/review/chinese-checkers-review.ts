@@ -31,6 +31,7 @@ import type { CevalLine } from './engine/ceval.js';
 import {
   bestMoveArrowWithParser,
   engineArrowsFromLinesWithParser,
+  playedPoorMoveArrow,
 } from './engine/engine-arrows.js';
 import { chineseCheckersAdvantageSymbol, formatChineseCheckersEval } from './engine/eval-format.js';
 import {
@@ -228,6 +229,8 @@ export function mountChineseCheckersReview(
       text: glyph.text,
       className: `xq-marker--${glyph.tone}`,
     }),
+    playedPoorMoveArrow: (move, judgment) =>
+      playedPoorMoveArrow(engineMoveHoles(formatChineseCheckersMove(move)), judgment),
   };
   // The review's two slots are named red and black; the second one plays Blue,
   // so every slot-painted surface (strips, move-time bars and totals) says so.

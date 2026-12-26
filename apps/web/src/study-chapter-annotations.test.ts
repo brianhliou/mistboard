@@ -78,3 +78,46 @@ test('one sideline retains the exact legacy shared and xiangqi output', () => {
     1: { line: 'b0c2 h9g7', lineEval: '±', lineNote: 'Horse' },
   });
 });
+
+/** One faulted reply, with the shapes drawn on the position it was played in. */
+function faulted(uci: string, nag: number, shapes: object[]): StudyChapterPayload {
+  return {
+    id: 'faulted',
+    root: {
+      root: {
+        children: [
+          {
+            uci: 'h3e3',
+            annotations: { shapes } as never,
+            children: [{ uci, annotations: { glyphs: [nag] } }],
+          },
+        ],
+      },
+    },
+  };
+}
+
+test('draws a faulted move faded under the better move, in its verdict colour', () => {
+  const green = { orig: 'h10', dest: 'g8', brush: 'green' };
+  for (const [nag, brush] of [
+    [6, 'played-inaccuracy'],
+    [2, 'played-mistake'],
+    [4, 'played-blunder'],
+  ] as const) {
+    expect(chapterAnnotations(faulted('b10c8', nag, [green])).shapes[1]).toEqual([
+      { orig: 'b10', dest: 'c8', brush },
+      green,
+    ]);
+  }
+});
+
+test('leaves the drawing alone when there is nothing to set the played move against', () => {
+  const green = { orig: 'h10', dest: 'g8', brush: 'green' };
+  const ring = { orig: 'h10', brush: 'green' };
+  // A good move, no better move drawn, the move itself already drawn, a drop.
+  expect(chapterAnnotations(faulted('b10c8', 1, [green])).shapes[1]).toEqual([green]);
+  expect(chapterAnnotations(faulted('b10c8', 4, [])).shapes[1]).toBeUndefined();
+  expect(chapterAnnotations(faulted('b10c8', 4, [ring])).shapes[1]).toEqual([ring]);
+  expect(chapterAnnotations(faulted('h10g8', 4, [green])).shapes[1]).toEqual([green]);
+  expect(chapterAnnotations(faulted('N@c8', 4, [green])).shapes[1]).toEqual([green]);
+});

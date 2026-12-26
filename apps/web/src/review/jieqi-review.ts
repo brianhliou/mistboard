@@ -31,6 +31,7 @@ import {
   bestMoveArrowWithParser,
   candidateArrowsWithParser,
   engineArrowsFromLinesWithParser,
+  playedPoorMoveArrow,
 } from './engine/engine-arrows.js';
 import { withFaceDownReview } from './face-down-faces.js';
 import type { NodeShape, VariantTreeAdapter } from './game-tree.js';
@@ -162,6 +163,7 @@ function makeJieqiPresentation(
       className: `xq-arrow--draw xq-shape--${s.brush}`,
     }),
     shapeToMarker: (s: NodeShape) => s,
+    playedPoorMoveArrow,
     seatCaptures: (host, view, _rootView, owner) => {
       if (owner !== 'red' && owner !== 'black') return;
       const top = document.createElement('div');

@@ -35,6 +35,8 @@ import {
   bestMoveMarkerWithParser,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
 } from './engine/engine-arrows.js';
 import { withFaceDownReview } from './face-down-faces.js';
 import { jungleFlipLuckDetail, jungleFlipLuckPieceSvg } from './flip-luck.js';
@@ -141,6 +143,8 @@ function makeJungleFlipPresentation(
     firstSeatInk: (view) => view.firstColor,
     // The Jungle family brands its navy ink "Blue" (internal ink id stays 'black').
     seatInkLabel: (ink) => (ink === 'black' ? t('setup.blue') : null),
+    playedPoorMoveArrow,
+    playedPoorMoveMarker,
     seatCaptures: (host, view, _rootView, owner) => {
       if (owner !== 'red' && owner !== 'black') return;
       fillCapturedPoolWith(host, view.captured, owner, jungleFlipPieceGhostSvg);
