@@ -83,6 +83,46 @@ describe('prerender CSS coverage', () => {
     expect(linkedStylesheets(page(['assets/x.css'], ''))).toEqual(['assets/x.css']);
   });
 
+  it('counts a data attribute as required, so a rule for a review-only state skips a live board', () => {
+    // The play pages bake a live room; `.review-shell[data-phone-notes]` styles
+    // only a finished game, and read without its attribute it claimed them all.
+    expect(selectorClassSets('.shell[data-phone-notes] .moves')).toEqual([
+      ['.shell', '.moves', '[data-phone-notes]'],
+    ]);
+    expect(selectorClassSets('.row:not([data-over])')).toEqual([['.row']]);
+    const review = new Map([
+      ['assets/review-f.css', stylesheetSelectors('.shell[data-phone-notes] .moves{height:0}')],
+    ]);
+    expect(
+      unlinkedMatchingRules(page([], '<div class="shell"><ol class="moves"></ol></div>'), review),
+    ).toEqual([]);
+    // Planted failure: the same rule on a page that carries the attribute.
+    expect(
+      unlinkedMatchingRules(
+        page([], '<div class="shell" data-phone-notes="open"><ol class="moves"></ol></div>'),
+        review,
+      ).map((miss) => miss.stylesheet),
+    ).toEqual(['assets/review-f.css']);
+  });
+
+  it('reads :is() as the selectors it stands for', () => {
+    // `.table:is(.table--a, .table--b) .seat` styles two games' tables. Dropped
+    // as an argument, it claimed every table on the site.
+    expect(selectorClassSets('.table:is(.table--a, .table--b) .seat')).toEqual([
+      ['.table', '.table--a', '.seat'],
+      ['.table', '.table--b', '.seat'],
+    ]);
+    const games = new Map([
+      ['assets/a-g.css', stylesheetSelectors('.table:is(.table--a, .table--b) .seat{gap:0}')],
+    ]);
+    const table = (name: string) =>
+      page([], `<div class="table ${name}"><p class="seat"></p></div>`);
+    expect(unlinkedMatchingRules(table('table--c'), games)).toEqual([]);
+    // Planted failure: either alternative on its own still counts.
+    for (const name of ['table--a', 'table--b'])
+      expect(unlinkedMatchingRules(table(name), games)).toHaveLength(1);
+  });
+
   it('flags a page that leaves out the stylesheet of the chunk that renders it', () => {
     const misses = unlinkedMatchingRules(page(['assets/index-a.css'], ARTICLE_MARKUP), sheets);
     expect(misses.map((m) => m.stylesheet)).toEqual([
@@ -90,6 +130,25 @@ describe('prerender CSS coverage', () => {
       'assets/board-annotations-c.css',
     ]);
     expect(misses[0]!.selectors).toEqual(['.article-page', '.articles-route .article-sheet']);
+  });
+
+  it('takes a rule the page carries in its own <style> as styled', () => {
+    const own = (css: string) =>
+      page(['assets/index-a.css'], `<style>${css}</style><main class="article-page"></main>`);
+    const grid = new Map([
+      ['assets/articles-b.css', stylesheetSelectors('.article-page{display:grid}')],
+    ]);
+    expect(unlinkedMatchingRules(own('.article-page { display: grid; }'), grid)).toEqual([]);
+    // A minifier joins two rules with one body into a list the source never had.
+    const joined = new Map([
+      ['assets/articles-b.css', stylesheetSelectors('.article-page,.article-sheet{gap:0}')],
+    ]);
+    expect(
+      unlinkedMatchingRules(own('.article-page { gap: 0; } .article-sheet { gap: 0; }'), joined),
+    ).toEqual([]);
+    expect(unlinkedMatchingRules(own('.article-sheet { gap: 0; }'), joined)).toHaveLength(1);
+    // Planted failure: a <style> with other rules covers nothing.
+    expect(unlinkedMatchingRules(own('.article-sheet { gap: 0; }'), grid)).toHaveLength(1);
   });
 
   it('passes a page that links them, whatever unrelated sheets exist', () => {

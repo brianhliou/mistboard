@@ -61,6 +61,7 @@ import {
   installBoardAnnotations,
 } from './variant-tenant/board-annotations.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -333,8 +334,8 @@ const client = createTenantLiveClient<JieqiColor, JieqiWireView, JieqiMove>({
   },
 });
 
-export function bootstrapJieqiLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapJieqiLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 /** The frame's check marks, or none when absent or malformed. */

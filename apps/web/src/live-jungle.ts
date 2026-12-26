@@ -40,6 +40,7 @@ import {
   installBoardAnnotations,
 } from './variant-tenant/board-annotations.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -273,8 +274,8 @@ function viewAfterOwnJungleMove(view: JungleWireView, payload: unknown): JungleW
   return next === state ? null : getJunglePlayerView(next, view.perspective);
 }
 
-export function bootstrapJungleLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapJungleLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────

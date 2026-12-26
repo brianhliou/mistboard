@@ -1,0 +1,84 @@
+{
+  "seat": "red",
+  "colors": ["black", "red"],
+  "extras": {
+    "liveHistory": [
+      {
+        "ply": 0,
+        "view": {
+          "id": "play-page",
+          "perspective": "red",
+          "board": {
+            "a1": { "faceDown": true },
+            "b1": { "faceDown": true },
+            "c1": { "faceDown": true },
+            "d1": { "faceDown": true },
+            "a2": { "faceDown": true },
+            "b2": { "faceDown": true },
+            "c2": { "faceDown": true },
+            "d2": { "faceDown": true },
+            "a3": { "faceDown": true },
+            "b3": { "faceDown": true },
+            "c3": { "faceDown": true },
+            "d3": { "faceDown": true },
+            "a4": { "faceDown": true },
+            "b4": { "faceDown": true },
+            "c4": { "faceDown": true },
+            "d4": { "faceDown": true }
+          },
+          "legalMoves": [],
+          "captured": [],
+          "status": { "type": "playing", "turn": "red" },
+          "ply": 0,
+          "firstColor": null,
+          "moveNumber": 1
+        }
+      }
+    ]
+  },
+  "state": {
+    "id": "play-page",
+    "perspective": "red",
+    "board": {
+      "a1": { "faceDown": true },
+      "b1": { "faceDown": true },
+      "c1": { "faceDown": true },
+      "d1": { "faceDown": true },
+      "a2": { "faceDown": true },
+      "b2": { "faceDown": true },
+      "c2": { "faceDown": true },
+      "d2": { "faceDown": true },
+      "a3": { "faceDown": true },
+      "b3": { "faceDown": true },
+      "c3": { "faceDown": true },
+      "d3": { "faceDown": true },
+      "a4": { "faceDown": true },
+      "b4": { "faceDown": true },
+      "c4": { "faceDown": true },
+      "d4": { "faceDown": true }
+    },
+    "legalMoves": [
+      { "from": "a1", "to": "a1" },
+      { "from": "b1", "to": "b1" },
+      { "from": "c1", "to": "c1" },
+      { "from": "d1", "to": "d1" },
+      { "from": "a2", "to": "a2" },
+      { "from": "b2", "to": "b2" },
+      { "from": "c2", "to": "c2" },
+      { "from": "d2", "to": "d2" },
+      { "from": "a3", "to": "a3" },
+      { "from": "b3", "to": "b3" },
+      { "from": "c3", "to": "c3" },
+      { "from": "d3", "to": "d3" },
+      { "from": "a4", "to": "a4" },
+      { "from": "b4", "to": "b4" },
+      { "from": "c4", "to": "c4" },
+      { "from": "d4", "to": "d4" }
+    ],
+    "captured": [],
+    "status": { "type": "playing", "turn": "red" },
+    "ply": 0,
+    "firstColor": null,
+    "moveNumber": 1
+  }
+}

@@ -17,6 +17,7 @@ import { rememberBotRoomRequest } from './pve-memory.js';
 import { rematchControls } from './rematch-controls.js';
 import { postThroughRestart } from './room-create-retry.js';
 import { noteInAppRoomEntry } from './room-entry.js';
+import { nextRoomHref } from './room-url.js';
 import { tagShareUrl } from './share-link-tags.js';
 import { isColor, oppositeColor } from './web-utils.js';
 
@@ -203,7 +204,7 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
   if (playAgainStatus === 'creating') return;
   if (playAgainUrl?.room === liveState.room) {
     noteInAppRoomEntry(playAgainUrl.url);
-    window.location.assign(playAgainUrl.url);
+    window.location.assign(nextRoomHref(playAgainUrl.url));
     return;
   }
   const body = buildPlayAgainRoomRequestBody();
@@ -230,7 +231,7 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
     playAgainStatus = 'idle';
     renderRoomActions(refs, deps);
     noteInAppRoomEntry(data.url);
-    window.location.assign(data.url);
+    window.location.assign(nextRoomHref(data.url));
   } catch (err) {
     console.warn(err);
     playAgainStatus = 'failed';

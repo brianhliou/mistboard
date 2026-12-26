@@ -18,6 +18,18 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     { sentence: '翻翻棋最多允許連續捉子四次。這步棋會是第五次。請走別的著法。', count: 1 },
     { sentence: "'variant.ffqBanqi.name': '翻翻棋',", count: 1 },
   ],
+  // Fanfanqi's own play page, and its name in the list of games.
+  'apps/web/src/play/copy/fanfanqi.ts': [
+    { sentence: '翻翻棋在线玩', count: 2 },
+    { sentence: '打开网页就能和电脑下翻翻棋', count: 1 },
+    { sentence: '翻翻棋線上玩', count: 2 },
+    { sentence: '打開網頁就能和電腦下翻翻棋', count: 1 },
+    { sentence: '翻翻棋比的是血量', count: 2 },
+  ],
+  'apps/web/src/play/play-index-copy.ts': [
+    { sentence: '暗棋、翻翻棋、三国暗棋', count: 1 },
+    { sentence: '揭棋、翻翻棋、三國暗棋', count: 1 },
+  ],
   'apps/web/src/articles/content/fanfanqi.ts': [
     { sentence: 'Fanfanqi (翻翻棋, “flip-flip chess”)', count: 1 },
   ],

@@ -16,6 +16,7 @@ import {
   type XmjSeat,
   xmjPendingAction,
 } from '@mistboard/game';
+import { PLAY_PAGE_SLUGS } from '@mistboard/game/play-pages';
 import { crawlerFixtureSources } from './crawler-content-fixtures.js';
 import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
 import {
@@ -546,7 +547,6 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/forum/reports',
   '/broadcast/xiangqi/ops',
   '/practice/position',
-  '/play',
   '/account',
   '/account/settings',
   '/account/settings/profile',
@@ -588,6 +588,23 @@ test('no noindex route is advertised in the sitemap', () => {
       false,
       `sitemap advertises ${route}, but isNoindexRoute() marks it noindex`,
     );
+  }
+});
+
+// The play pages are search landing pages: each game's own URL, in three
+// languages, admitted, indexable and in the sitemap. /play was a noindex alias
+// of the home lobby until 2026-12-25.
+test('every play page answers, stays indexable and is in the sitemap', () => {
+  for (const locale of ['', '/zh-hans', '/zh-hant']) {
+    for (const page of ['', ...PLAY_PAGE_SLUGS.map((slug) => `/${slug}`)]) {
+      const route = `${locale}/play${page}`;
+      assert.equal(isClientRoute(route), true, route);
+      assert.equal(isNoindexRoute(route), false, route);
+      assert.ok(SITEMAP_STATIC_ROUTES.includes(route), route);
+    }
+  }
+  for (const route of ['/play/chess', '/play/dark-chess', '/zh/play', '/play/go/x']) {
+    assert.equal(isClientRoute(route), false, route);
   }
 });
 
@@ -675,7 +692,6 @@ test('admin preview noindex policy matches only admin shells and preserves publi
     '/broadcast/xiangqi/ops',
     '/forum/reports',
     '/practice/position',
-    '/play',
   ]) {
     assert.equal(isClientRoute(route), true, route);
     assert.equal(isNoindexRoute(route), true, route);

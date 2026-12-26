@@ -54,6 +54,12 @@ import { announceLiveRoomSeat } from '../review/spectator-chat.js';
 import { roomIdFromPath } from '../room-url.js';
 import { syncMoveListScroll } from './chrome-dom.js';
 import {
+  createDeferredSocketClient,
+  type DeferredSocketClient,
+  type PageRoomStatus,
+  type TenantPageRoom,
+} from './deferred-room.js';
+import {
   createTenantReplayController,
   type TenantReplayController,
   type TenantReplaySnapshot,
@@ -391,6 +397,13 @@ export type TenantLiveClientConfig<C extends string, V extends TenantWebView<C>,
   onEventApplied?(): void;
   onServerMessage?(message: { type: string; [key: string]: unknown }): void;
   onRematchState?(message: Record<string, unknown>): void;
+  /**
+   * A play page's room just opened on the position already on the board (its
+   * view, with the room's own id), or could not be opened (null). Only for a
+   * tenant that keeps its own drawn-ahead move keyed by the view: re-key it to
+   * this view, or drop it.
+   */
+  onRoomAdopted?(view: V | null): void;
   /** Reset tenant sound state at bootstrap (initLiveSound/resetLiveSoundState already run). */
   resetSounds?(): void;
   /** Reset tenant module state (selection, pending promotion...) at bootstrap. */
@@ -442,8 +455,9 @@ export type TenantRecording<C extends string, V> = {
 };
 
 export type TenantLiveClient<C extends string, V> = {
-  /** Connect to the room in the URL, or play back a finished match read-only. */
-  bootstrap(recording?: TenantRecording<C, V>): void;
+  /** Connect to the room in the URL, play back a finished match read-only, or
+   *  run a play page's board, whose room opens at the first touch. */
+  bootstrap(start?: TenantRecording<C, V> | TenantPageRoom): void;
   state: TenantLiveState<C, V>;
   renderAll(): void;
   send(payload: unknown): boolean;
@@ -522,11 +536,13 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     baseKey: string;
     view: V;
     sentAt: number;
-    timer: ReturnType<typeof setTimeout>;
+    // Null on a play page until its room is open: the wait is for the server's
+    // answer, and there is no server room to answer yet (adoptOwnMove).
+    timer: ReturnType<typeof setTimeout> | null;
   } | null = null;
 
   function dropOwnMove(): void {
-    if (ownMove) clearTimeout(ownMove.timer);
+    if (ownMove?.timer) clearTimeout(ownMove.timer);
     ownMove = null;
   }
 
@@ -548,6 +564,37 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     return ownMove.view;
   }
 
+  function ownMoveTimedOut(entry: NonNullable<typeof ownMove>): () => void {
+    return () => {
+      if (ownMove !== entry) return;
+      dropOwnMove();
+      // No answer at all: the server dropped the move, or the reply is
+      // stuck behind a socket that has not noticed it is dead. The server
+      // answers a move it accepts at once, before any bot reply, so a
+      // socket that still reads connected is treated as dead (#1469): it
+      // is closed and redialed through the socket client's own reconnect,
+      // whose hello resyncs the room. Kept on, every later move timed out
+      // the same way. The move is not resent; the player plays it again on
+      // the resynced board. Once per timeout, and never for a game that
+      // stopped or a socket already down or redialing.
+      const view = state.view;
+      const forcedReconnect =
+        connection() === 'connected' &&
+        view !== null &&
+        view.id === entry.gameId &&
+        view.status.type === 'playing';
+      track('move_timed_out', {
+        ...(maybeGameSpecAnalyticsProps(config.gameSpecId) ?? {}),
+        gameSpecId: config.gameSpecId,
+        timeoutMs: OWN_MOVE_TIMEOUT_MS,
+        connection: connection(),
+        forcedReconnect,
+      });
+      if (forcedReconnect) socket?.reconnectNow();
+      renderAll();
+    };
+  }
+
   function startOwnMove(base: V, payload: unknown): void {
     const own = config.ownMove;
     if (own.mode !== 'instant') return;
@@ -558,41 +605,14 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       predicted = null;
     }
     if (!predicted) return;
-    const baseKey = config.replayCapture.positionKey(base);
-    const entry = {
+    const entry: NonNullable<typeof ownMove> = {
       gameId: base.id,
-      baseKey,
+      baseKey: config.replayCapture.positionKey(base),
       view: predicted,
       sentAt: Date.now(),
-      timer: setTimeout(() => {
-        if (ownMove !== entry) return;
-        dropOwnMove();
-        // No answer at all: the server dropped the move, or the reply is
-        // stuck behind a socket that has not noticed it is dead. The server
-        // answers a move it accepts at once, before any bot reply, so a
-        // socket that still reads connected is treated as dead (#1469): it
-        // is closed and redialed through the socket client's own reconnect,
-        // whose hello resyncs the room. Kept on, every later move timed out
-        // the same way. The move is not resent; the player plays it again on
-        // the resynced board. Once per timeout, and never for a game that
-        // stopped or a socket already down or redialing.
-        const view = state.view;
-        const forcedReconnect =
-          connection() === 'connected' &&
-          view !== null &&
-          view.id === entry.gameId &&
-          view.status.type === 'playing';
-        track('move_timed_out', {
-          ...(maybeGameSpecAnalyticsProps(config.gameSpecId) ?? {}),
-          gameSpecId: config.gameSpecId,
-          timeoutMs: OWN_MOVE_TIMEOUT_MS,
-          connection: connection(),
-          forcedReconnect,
-        });
-        if (forcedReconnect) socket?.reconnectNow();
-        renderAll();
-      }, OWN_MOVE_TIMEOUT_MS),
+      timer: null,
     };
+    if (!awaitingRoom) entry.timer = setTimeout(ownMoveTimedOut(entry), OWN_MOVE_TIMEOUT_MS);
     ownMove = entry;
     const seat = state.seat;
     const move = own.moveOf?.(payload, predicted) ?? null;
@@ -859,16 +879,115 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     return live ? { kind: 'live', ...live } : null;
   }
 
+  // ── Play page ──────────────────────────────────────────────────────────────
+
+  // The play page this client is mounted on, if any, and whether its board is
+  // still the opening position with no room behind it (deferred-room.ts). While
+  // it is, nothing that means "a game" may fire: no lifecycle events, no start
+  // sound, no tab alerts.
+  let pageRoom: TenantPageRoom | null = null;
+  let awaitingRoom = false;
+  // Set between the room opening and its first hello being applied.
+  let adoptingRoom = false;
+  let reportedPageStatus = '';
+
+  function ownMoveCount(): number {
+    // From the event log the server sent this seat, so a click the server
+    // rejected never counts. A seat always receives its own moves, fog included.
+    const seat = state.seat;
+    return state.events.filter(
+      (event) =>
+        moveList.isMoveEvent(event) &&
+        event.color === seat &&
+        (moveList.playedByPlayer?.(event.move) ?? true),
+    ).length;
+  }
+
+  function reportPageStatus(view: V | null): void {
+    if (!pageRoom?.onStatus || awaitingRoom || !view || !tenant.isColor(state.seat)) return;
+    const status = view.status.type as PageRoomStatus;
+    const moves = ownMoveCount();
+    const key = `${view.id}:${status}:${moves}`;
+    if (key === reportedPageStatus) return;
+    reportedPageStatus = key;
+    pageRoom.onStatus(status, moves);
+  }
+
+  /** The real room answered: the own move drawn on the opening position now
+   *  waits on this room's server, on the same position. */
+  function adoptOwnMove(): void {
+    const view = state.view;
+    if (!view) return;
+    if (ownMove && !ownMove.timer) {
+      ownMove.gameId = view.id;
+      ownMove.baseKey = config.replayCapture.positionKey(view);
+      ownMove.sentAt = Date.now();
+      ownMove.timer = setTimeout(ownMoveTimedOut(ownMove), OWN_MOVE_TIMEOUT_MS);
+    }
+    config.onRoomAdopted?.(view);
+  }
+
+  function deferredSocket(page: TenantPageRoom): {
+    create: (options: TenantSocketClientOptions) => TenantSocketClient;
+    get: () => DeferredSocketClient | null;
+  } {
+    let deferred: DeferredSocketClient | null = null;
+    return {
+      create: (options) => {
+        deferred = createDeferredSocketClient(
+          options,
+          page,
+          config.socketFactory ?? createTenantSocketClient,
+          {
+            onRoomOpen: (roomId) => {
+              awaitingRoom = false;
+              adoptingRoom = true;
+              state.room = roomId;
+              page.onRoomOpen?.(roomId);
+            },
+            onOpenFailed: (error) => {
+              dropOwnMove();
+              config.onRoomAdopted?.(null);
+              page.onOpenFailed?.(error);
+            },
+          },
+        );
+        return deferred;
+      },
+      get: () => deferred,
+    };
+  }
+
+  // A room is opened by a touch that means to play: a press of the mouse, a
+  // tap. A finger that lands on the board to scroll the page opens nothing.
+  function openRoomOnTouch(board: HTMLElement, open: () => void): void {
+    board.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.pointerType === 'mouse' && event.button === 0) open();
+      },
+      { capture: true },
+    );
+    board.addEventListener('click', open, { capture: true });
+  }
+
   // ── Bootstrap ──────────────────────────────────────────────────────────────
 
-  function bootstrap(playback?: TenantRecording<C, V>): void {
-    const app = playback?.root ?? document.querySelector<HTMLDivElement>('#app');
+  function bootstrap(start?: TenantRecording<C, V> | TenantPageRoom): void {
+    const page = start && 'openRoom' in start ? start : null;
+    const playback = start && !('openRoom' in start) ? start : null;
+    const app = start?.root ?? document.querySelector<HTMLDivElement>('#app');
     if (!app) throw new Error('missing #app');
-    recording = playback ?? null;
+    recording = playback;
+    pageRoom = page;
+    awaitingRoom = page !== null && page.room === null;
+    adoptingRoom = false;
+    reportedPageStatus = '';
 
     const params = new URLSearchParams(window.location.search);
     const room =
       playback?.room ??
+      (page ? (page.room ?? '') : null) ??
       roomIdFromPath(window.location.pathname) ??
       params.get('room') ??
       config.defaultRoomId;
@@ -912,7 +1031,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       );
     }
 
-    refs = createLiveLayout(app, { debugRequested: false, roomId: room });
+    refs = createLiveLayout(app, { debugRequested: false, roomId: room, embedded: page !== null });
     const boardStage = refs.board.closest<HTMLElement>('.board-stage');
     if (!boardStage) throw new Error('missing board stage');
     lifecycleEffects = createLiveLifecycleEffects(boardStage);
@@ -937,16 +1056,21 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       orientation,
     });
 
+    const deferred = page && awaitingRoom ? deferredSocket(page) : null;
     const createSocket = playback
       ? (options: TenantSocketClientOptions) => recordingSource(options, playback.frame)
-      : (config.socketFactory ?? createTenantSocketClient);
+      : (deferred?.create ?? config.socketFactory ?? createTenantSocketClient);
     socket = createSocket({
       room,
       gameSpecId: () => config.gameSpecId,
       applyHello: (frame) => {
         applyFrame(frame as TenantLiveFrame<C, V>);
+        if (adoptingRoom) {
+          adoptingRoom = false;
+          adoptOwnMove();
+        }
         rebuildReplayHistory(frame as TenantLiveFrame<C, V>);
-        announceLiveRoomSeat(room, tenant.isColor(state.seat));
+        if (!awaitingRoom) announceLiveRoomSeat(state.room, tenant.isColor(state.seat));
       },
       applySnapshot: (frame) => {
         holdUntilDrawn();
@@ -996,8 +1120,21 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       dialing.connect();
       dialing.startPing();
     };
-    if (playback) dial();
+    if (playback || deferred) dial();
     else void awaitFriendInviteJoin(room).then(dial);
+    if (page) {
+      const opener = deferred?.get() ?? null;
+      if (opener) openRoomOnTouch(refs.board, () => opener.open());
+      page.onReady?.({
+        open: () => opener?.open(),
+        setOpening: (frame) => opener?.setOpening(frame),
+        started: () => opener?.started() ?? true,
+        abandonUntouched: () => {
+          if (awaitingRoom || state.view?.status.type !== 'playing') return;
+          if (tenant.isColor(state.seat) && ownMoveCount() === 0) send({ type: 'abort' });
+        },
+      });
+    }
     const initialPly = playback?.initialPly;
     if (typeof initialPly === 'number' && initialPly < replay.latestPly()) {
       replay.jumpToPly(Math.max(0, initialPly));
@@ -1074,12 +1211,16 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     const view = state.view;
     captureReplayView(view);
     const displayed = displayedView();
-    const lifecycleEffect = updateLifecycleEffects(view);
+    // The opening position of a play page is no game yet.
+    const lifecycleEffect = awaitingRoom ? null : updateLifecycleEffects(view);
     // The game-start sound for every tenant rides the same frame as the start
     // pulse, so a new variant on this client sounds its start with no wiring.
     maybePlayGameStartSound(lifecycleEffect, view?.id);
-    trackGameLifecycle(view);
-    updateTabAlerts(view);
+    if (!awaitingRoom) {
+      trackGameLifecycle(view);
+      updateTabAlerts(view);
+      reportPageStatus(view);
+    }
     // Drain the animation channel on EVERY render (even disabled/hook-less
     // paths) so nothing stale carries into a later, unrelated render.
     const pendingAnimation = consumePendingAnimation(lastDisplayedView);
@@ -1199,15 +1340,6 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
       days_per_move: state.timeControl?.daysPerMove ?? null,
     };
     const status = view.status;
-    // From the event log the server sent this seat, so a click the server
-    // rejected never counts. A seat always receives its own moves, fog included.
-    const seat = state.seat;
-    const ownMoveCount = state.events.filter(
-      (event) =>
-        moveList.isMoveEvent(event) &&
-        event.color === seat &&
-        (moveList.playedByPlayer?.(event.move) ?? true),
-    ).length;
     lifecycleTracker.update({
       statusType: lifecycleStatusType(status.type),
       baseProps,
@@ -1218,7 +1350,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
           : status.type === 'aborted'
             ? { winner: null, reason: status.reason, moveNumber: view.moveNumber }
             : null,
-      ownMoveCount,
+      ownMoveCount: ownMoveCount(),
       moveNumber: view.moveNumber,
     });
   }

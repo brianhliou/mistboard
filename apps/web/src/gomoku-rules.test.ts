@@ -41,7 +41,7 @@ describe('public Gomoku rules page', () => {
     const row = [...page.querySelectorAll('.article-cta-row')].at(-1)!;
     const buttons = [...row.querySelectorAll('a.article-cta')];
     expect(buttons.map((button) => [button.textContent, button.getAttribute('href')])).toEqual([
-      ['Play Gomoku', '/?play=computer&gameSpecId=gomoku'],
+      ['Play Gomoku', '/play/gomoku'],
       ['Play a friend', '/?play=friend&gameSpecId=gomoku'],
     ]);
     expect(buttons[0].classList.contains('article-cta-primary')).toBe(true);

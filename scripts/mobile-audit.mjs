@@ -162,7 +162,8 @@ export const PAGES = [
   { name: 'feed', template: 'feed', path: '/feed' },
   { name: 'correspondence', template: 'correspondence', path: '/correspondence' },
   { name: 'games-search', template: 'games', path: '/games/search' },
-  { name: 'play', template: 'play/room', path: '/play' },
+  { name: 'play', template: 'play', path: '/play' },
+  { name: 'play-game', template: 'play/room', path: '/play/jieqi', board: true },
   { name: 'blog-index', template: 'article', path: '/blog' },
   // Added 2026-10-17 for the one-page sheet: menu destinations with no rank
   // in the 10-14 pageview list.

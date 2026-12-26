@@ -1,0 +1,145 @@
+{
+  "seat": "red",
+  "colors": ["black", "red"],
+  "extras": {
+    "liveHistory": [
+      {
+        "ply": 0,
+        "view": {
+          "id": "play-page",
+          "perspective": "red",
+          "board": [
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true },
+            { "faceDown": true }
+          ],
+          "captured": [],
+          "pool": {
+            "red": {
+              "general": 1,
+              "advisor": 2,
+              "elephant": 2,
+              "chariot": 2,
+              "horse": 2,
+              "cannon": 2,
+              "soldier": 5
+            },
+            "black": {
+              "general": 1,
+              "advisor": 2,
+              "elephant": 2,
+              "chariot": 2,
+              "horse": 2,
+              "cannon": 2,
+              "soldier": 5
+            }
+          },
+          "unknownCaptured": { "red": 0, "black": 0 },
+          "status": { "type": "playing", "turn": "red" },
+          "ply": 0,
+          "moveNumber": 1,
+          "hp": { "red": 60, "black": 60 },
+          "noProgressClock": 0,
+          "chaseCounts": { "red": 0, "black": 0 },
+          "legalMoves": []
+        }
+      }
+    ]
+  },
+  "state": {
+    "id": "play-page",
+    "perspective": "red",
+    "board": [
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true },
+      { "faceDown": true }
+    ],
+    "captured": [],
+    "pool": {
+      "red": {
+        "general": 1,
+        "advisor": 2,
+        "elephant": 2,
+        "chariot": 2,
+        "horse": 2,
+        "cannon": 2,
+        "soldier": 5
+      },
+      "black": {
+        "general": 1,
+        "advisor": 2,
+        "elephant": 2,
+        "chariot": 2,
+        "horse": 2,
+        "cannon": 2,
+        "soldier": 5
+      }
+    },
+    "unknownCaptured": { "red": 0, "black": 0 },
+    "status": { "type": "playing", "turn": "red" },
+    "ply": 0,
+    "moveNumber": 1,
+    "hp": { "red": 60, "black": 60 },
+    "noProgressClock": 0,
+    "chaseCounts": { "red": 0, "black": 0 },
+    "legalMoves": []
+  }
+}

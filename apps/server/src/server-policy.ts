@@ -11,6 +11,7 @@ import {
   type VisibilityRulesId,
   xiangqiEndgamePracticeRouteFromPath,
 } from '@mistboard/game';
+import { isPlayIndexPath, playPageFromPath } from '@mistboard/game/play-pages';
 
 // Visibility rule: a finished game is public via replay endpoints; a LIVE game
 // is observable only when its spec hides nothing (liveObservePolicy === 'open').
@@ -548,7 +549,13 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/rules'),
   exact('/zh-hans/rules'),
   exact('/zh-hant/rules'),
-  exact('/play'),
+  // /play lists the games; /play/<game> is one of them, ready to play. Both
+  // answer in all three languages, and an unknown game under /play is a 404.
+  {
+    id: 'play',
+    test: (path) =>
+      !path.endsWith('/') && (isPlayIndexPath(path) || playPageFromPath(path) !== null),
+  },
   exact('/watch'),
   exact('/videos'),
   exact('/zh-hans/videos'),
@@ -862,8 +869,7 @@ export function isNoFollowRoute(pathname: string): boolean {
     normalized === '/database' ||
     normalized === '/forum/reports' ||
     normalized === '/broadcast/xiangqi/ops' ||
-    normalized === '/practice/position' ||
-    normalized === '/play'
+    normalized === '/practice/position'
   );
 }
 

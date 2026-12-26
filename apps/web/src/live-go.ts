@@ -54,6 +54,7 @@ import {
 } from './live-go-sound.js';
 import type { LiveRefs } from './live-state.js';
 import './live-xiangqi.css';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -613,6 +614,16 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
     core?.renderAll();
     showBubble(point, reason);
   },
+  onRoomAdopted: (view) => {
+    if (!view) {
+      dropOwnMove();
+      return;
+    }
+    // The same position under the room's own id: the stone waiting to be
+    // confirmed on a phone stays where it was put.
+    positionKey = viewPositionKey(view);
+    if (ownMove) ownMove.key = positionKey;
+  },
   resetState: () => {
     roomMode = 'pvp';
     pveEngineId = null;
@@ -741,6 +752,6 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
   },
 });
 
-export function bootstrapGoLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapGoLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }

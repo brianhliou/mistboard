@@ -6,6 +6,7 @@
 // phraseKey names a catalog key, or file#body-key for page-local copy/fixtures
 // that do not live in the shared catalog (checked against that source in tests).
 // Existing gaps belong to #956; fixes remove their own knownGap entries.
+import { PLAY_PAGE_SLUGS } from '@mistboard/game/play-pages';
 import { LOCALIZED_ANALYSIS_SLUGS, LOCALIZED_EDITOR_SLUGS } from './server-policy.js';
 
 export type CrawlerContentEntry = {
@@ -89,10 +90,6 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
   {
     routeId: '/practice/position',
     path: '/practice/position',
-  },
-  {
-    routeId: '/play',
-    path: '/play',
   },
   {
     routeId: '/ops',
@@ -1918,10 +1915,41 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   },
   ...launchedAnalysisBoardEntries(),
   ...launchedEditorBoardEntries(),
+  ...playPageEntries(),
 ];
 
 // The launched board editors other than xiangqi (spelled out above), each in its
 // three URL languages, driven by the launched list like the analysis boards.
+// The games index at /play and a page per game, in three languages. Each page
+// carries its own rules and questions beside the board, so none may go thin.
+function playPageEntries(): CrawlerContentEntry[] {
+  const headings = { en: 'Flip games', 'zh-hans': '翻子类', 'zh-hant': '翻子類' } as const;
+  const questions = {
+    en: 'Do I need an account?',
+    'zh-hans': '需要注册吗？',
+    'zh-hant': '需要註冊嗎？',
+  } as const;
+  return ['', ...PLAY_PAGE_SLUGS.map((slug) => `/${slug}`)].flatMap((page) =>
+    (['en', 'zh-hans', 'zh-hant'] as const).map(
+      (locale): CrawlerContentEntry => ({
+        routeId: 'play',
+        path: `${locale === 'en' ? '' : `/${locale}`}/play${page}`,
+        minChars: page ? 1000 : 500,
+        phrase: (page ? questions : headings)[locale],
+        phraseKey: page
+          ? 'play.page.accountQ'
+          : 'apps/web/src/play/play-index-copy.ts#groups.heading',
+        locale,
+        h1: true,
+        canonical: true,
+        hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+        source: 'prerender',
+        baselineChars: 0,
+      }),
+    ),
+  );
+}
+
 function launchedEditorBoardEntries(): CrawlerContentEntry[] {
   const phrases = { en: 'Start position', 'zh-hans': '初始局面', 'zh-hant': '初始局面' } as const;
   return LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>

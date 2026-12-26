@@ -33,7 +33,7 @@ export function sitemapConformanceFailures(
 
 export const SITEMAP_STATIC_ROUTES: readonly string[] = CRAWLER_CONTENT_MANIFEST.filter(
   (entry) =>
-    (['root', 'analysis', 'editor', 'localized-board'].includes(entry.routeId) ||
+    (['root', 'play', 'analysis', 'editor', 'localized-board'].includes(entry.routeId) ||
       CLIENT_ROUTE_PATTERNS.some((row) => row.id === entry.path && row.test(entry.path))) &&
     // These directories belong to their existing sitemap sections.
     entry.path !== '/players' &&

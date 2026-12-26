@@ -20,6 +20,7 @@ import {
   resetGomokuSoundState,
 } from './live-gomoku-sound.js';
 import type { LiveRefs } from './live-state.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -294,8 +295,8 @@ const client = createTenantLiveClient<GomokuColor, GomokuPlayerView, GomokuMove>
   },
 });
 
-export function bootstrapGomokuLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapGomokuLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 export function bootstrapGomokuRecording(

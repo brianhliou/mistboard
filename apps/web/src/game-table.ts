@@ -1,4 +1,6 @@
 import './game-shell.css';
+// The table always carries a .hidden-pool slot; this is what hides an empty one.
+import './hidden-pool-panel.css';
 import { t } from './i18n/catalog.js';
 import { createMoveNavBar, syncMoveNavMenu } from './move-nav-bar.js';
 import {

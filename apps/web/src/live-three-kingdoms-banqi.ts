@@ -62,6 +62,7 @@ import {
 } from './three-kingdoms-banqi-diagrams.js';
 import { tkMovesLeftLine, tkPointsTag } from './three-kingdoms-banqi-score.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -330,8 +331,8 @@ const client = createTenantLiveClient<
   },
 });
 
-export function bootstrapThreeKingdomsBanqiLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapThreeKingdomsBanqiLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 // ── Notation ──────────────────────────────────────────────────────────────────

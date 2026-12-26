@@ -844,7 +844,7 @@ describe('site shell phone menu', () => {
       [...(play?.querySelectorAll<HTMLAnchorElement>('.site-menu-link') ?? [])].map((a) =>
         a.getAttribute('href'),
       ),
-    ).toEqual(['/?play=lobby', '/correspondence']);
+    ).toEqual(['/?play=lobby', '/play', '/correspondence']);
     expect(
       [...(sections[1]?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href')),
     ).toEqual([

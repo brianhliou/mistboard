@@ -38,6 +38,7 @@ import {
   rivalryHref,
   rivalryViewerLine,
 } from './rivalry-link.js';
+import { playPagePath } from './room-url.js';
 
 export type GameResultLines = {
   /** '1-0' / '0-1' / '½-½' for two-seat games; null where a score means nothing. */
@@ -469,6 +470,9 @@ export function abortedGameActions(
 function newOpponentHref(variant: string | undefined, mode: string): string | null {
   if (mode !== 'pve' && mode !== 'pvp') return null;
   if (!variant || !landingPlayDeepLinkAccepts(variant, mode)) return null;
+  // On a play page the next game against the computer starts on that page.
+  const page = mode === 'pve' ? playPagePath(window.location) : null;
+  if (page) return page;
   const play = mode === 'pve' ? 'computer' : 'lobby';
   return localizedHref(`/?play=${play}&variant=${encodeURIComponent(variant)}`);
 }

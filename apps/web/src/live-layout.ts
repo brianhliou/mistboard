@@ -51,7 +51,12 @@ export function setLiveLayoutGameSpec(target: HTMLElement, gameSpecId: string | 
 // Static room chrome only. Live game decisions stay in live-render.ts.
 export function createLiveLayout(
   target: HTMLDivElement,
-  options: { debugRequested: boolean; roomId: string },
+  options: {
+    debugRequested: boolean;
+    roomId: string;
+    /** Inside a page that owns the nav and the left panel (/play/<game>). */
+    embedded?: boolean;
+  },
 ): LiveRefs {
   target.innerHTML = `
     <main class="shell${options.debugRequested ? ' debug-shell' : ''}">
@@ -70,10 +75,11 @@ export function createLiveLayout(
       <section class="play-grid">
         <div class="review-shell__cluster live-review__cluster">
           <aside class="side-panel meta-panel review-shell__rail review-shell__left" aria-label="Game info">
-            <section class="panel-section">
+            ${options.embedded ? '<div data-page-panel></div>' : ''}
+            <section class="panel-section"${options.embedded ? ' hidden' : ''}>
               <div data-game-info></div>
             </section>
-            <div data-live-room-chat></div>
+            ${options.embedded ? '' : '<div data-live-room-chat></div>'}
           </aside>
           <div class="review-shell__center">
           <div class="board-shell">
@@ -112,20 +118,24 @@ export function createLiveLayout(
   const gameTable = createGameTable();
   gameTableHost.append(gameTable.el);
 
-  const chatHost = target.querySelector<HTMLElement>('[data-live-room-chat]');
-  if (!chatHost) throw new Error('missing live room chat host');
-  chatHost.replaceWith(buildLiveRoomChat(options.roomId));
+  // A play page has no chat (a bot answers none) and keeps its own panel in the
+  // left rail, on phones too, so the room's info sheet stays out of it.
+  if (!options.embedded) {
+    const chatHost = target.querySelector<HTMLElement>('[data-live-room-chat]');
+    if (!chatHost) throw new Error('missing live room chat host');
+    chatHost.replaceWith(buildLiveRoomChat(options.roomId));
 
-  const cluster = target.querySelector<HTMLElement>('.live-review__cluster');
-  const metaPanel = target.querySelector<HTMLElement>('.meta-panel');
-  if (cluster && metaPanel) attachRoomInfoSheet(cluster, metaPanel, gameTable.refs.gameControls);
+    const cluster = target.querySelector<HTMLElement>('.live-review__cluster');
+    const metaPanel = target.querySelector<HTMLElement>('.meta-panel');
+    if (cluster && metaPanel) attachRoomInfoSheet(cluster, metaPanel, gameTable.refs.gameControls);
+  }
 
   // The room rides the shared site nav (brand + Watch/Leaderboard + Learn +
   // account), prepended as an element so its dropdown and mobile toggle wire
   // up; account-nav.ts hydrates it via its body MutationObserver like every
   // other page. Previously this was a hand-rolled static string that drifted
   // (no Learn menu, no mobile toggle) — converging keeps one nav source.
-  target.prepend(buildNav());
+  if (!options.embedded) target.prepend(buildNav());
 
   // Board zoom: restore the user's persisted scale and hang the drag grip off
   // the board-stage corner (board-stage width == board width in the room).

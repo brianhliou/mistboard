@@ -144,6 +144,9 @@ describe('Pikafish search intent', () => {
       expect(article.summary).toContain(download);
     });
 
+    // The game's own page; its language follows the address, English here.
+    const play = '/play/xiangqi';
+
     it(`${lang}: puts the easier levels, the analysis board and the editor in the intro, and ends on play buttons`, () => {
       const page = buildArticlePage('pikafish', lang);
       const intro = page.querySelector('.article-intro');
@@ -151,16 +154,14 @@ describe('Pikafish search intent', () => {
         a.getAttribute('href'),
       );
       for (const level of [1, 4, 8]) {
-        expect(hrefs).toContain(
-          `/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-${level}`,
-        );
+        expect(hrefs).toContain(`${play}?engineId=fairy-stockfish-xiangqi-level-${level}`);
       }
-      expect(hrefs).toContain('/?play=computer&gameSpecId=xiangqi');
+      expect(hrefs).toContain(play);
       expect(hrefs).toContain('/editor/xiangqi');
       expect(hrefs.filter((href) => href === '/analysis/xiangqi').length).toBeGreaterThanOrEqual(2);
       const ctas = [...page.querySelectorAll<HTMLAnchorElement>('.article-cta')];
       expect(ctas.slice(-2).map((a) => a.getAttribute('href'))).toEqual([
-        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
+        `${play}?engineId=pikafish-xiangqi-level-8`,
         '/analysis/xiangqi',
       ]);
     });
@@ -169,7 +170,7 @@ describe('Pikafish search intent', () => {
       const intro = buildArticlePage('pikafish', lang).querySelector('.article-intro');
       const buttons = [...(intro?.querySelectorAll<HTMLAnchorElement>('.article-cta') ?? [])];
       expect(buttons.map((button) => button.getAttribute('href'))).toEqual([
-        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
+        `${play}?engineId=pikafish-xiangqi-level-8`,
         '/analysis/xiangqi',
       ]);
       const official = intro?.querySelector<HTMLAnchorElement>(
@@ -836,7 +837,7 @@ describe('article public listing gates', () => {
     }));
 
     expect(links).toContainEqual({
-      href: '/?play=computer&gameSpecId=dark-chess',
+      href: '/play/fog-chess',
       text: 'Play vs computer',
     });
     expect(links).not.toContainEqual({
@@ -1066,7 +1067,7 @@ describe('rules variant sidebar', () => {
     }
     // Fortress points its reader at the nearest live game instead.
     const fortress = buildArticlePage('fortress-xiangqi');
-    expect(fortress.querySelector('a[href*="gameSpecId=crazyhouse-xiangqi"]')).not.toBeNull();
+    expect(fortress.querySelector('a[href="/play/crazyhouse-xiangqi"]')).not.toBeNull();
   });
 
   // Launched for search 2026-10-25 (#678): indexable, on the rules index and

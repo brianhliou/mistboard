@@ -533,6 +533,56 @@ describe('Go live room', () => {
   });
 });
 
+describe('Go on its play page', () => {
+  it('keeps the stone waiting for its confirm while the room opens under it', async () => {
+    phone(true);
+    const opening = createGoRoomState('play-page');
+    const hello = (id: string, state = createGoRoomState(id)): TenantSocketFrame =>
+      ({
+        type: 'hello',
+        seat: 'black',
+        seats: { black: 'me', white: 'go-bot-level-1' },
+        state: getGoPlayerView(state, 'black'),
+        events: [],
+        timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+        roomMode: 'pve',
+        pveEngineId: 'go-bot-level-1',
+      }) as unknown as TenantSocketFrame;
+    document.body.innerHTML = '<main id="page"></main>';
+    window.history.replaceState(null, '', '/play/go');
+    socket.sent = [];
+    socket.options = null;
+    vi.resetModules();
+    const openRoom = vi.fn(async () => ROOM);
+    const { bootstrapGoLiveRoom } = await import('./live-go.js');
+    bootstrapGoLiveRoom({
+      root: document.querySelector<HTMLDivElement>('#page') as HTMLDivElement,
+      room: null,
+      opening: hello('play-page', opening),
+      openRoom,
+    });
+    expect(openRoom).not.toHaveBeenCalled();
+    expect(socket.options).toBeNull();
+
+    // The first touch puts the stone down and opens the room behind it.
+    document
+      .querySelector(`[data-go-point="${E5}"]`)
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    tap(E5);
+    expect(openRoom).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(socket.options).not.toBeNull());
+    const live = socket.options as unknown as TenantSocketClientOptions;
+    live.applyHello(hello(ROOM));
+    live.render();
+
+    expect(moves()).toEqual([]);
+    expect(controls()?.querySelector('[data-go-confirm]')).not.toBeNull();
+    press('[data-go-confirm]');
+    expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
+    expect(openRoom).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Go live room: rules link', () => {
   const rulesLink = () =>
     document.querySelector<HTMLAnchorElement>('a.game-meta-card__variant-link');

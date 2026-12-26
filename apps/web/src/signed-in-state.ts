@@ -43,13 +43,24 @@ export function setResolvedSignedIn(value: boolean | undefined): void {
 // unresolved), for a surface that reads something from the viewer's side (the
 // hover card's rivalry line) without importing account-nav.
 let resolvedViewer: string | null | undefined;
+let resolvedViewerSeatName: string | null = null;
 
-export function setResolvedViewerHandle(handle: string | null | undefined): void {
+/** Set before setResolvedSignedIn, whose event sends listeners to read it. */
+export function setResolvedViewerHandle(
+  handle: string | null | undefined,
+  displayName?: string | null,
+): void {
   resolvedViewer = handle;
+  resolvedViewerSeatName = displayName ?? handle ?? null;
 }
 
 export function resolvedViewerHandle(): string | null {
   return resolvedViewer ?? null;
+}
+
+/** What a room calls this account's seat: its display name, else its handle. */
+export function resolvedViewerName(): string | null {
+  return resolvedViewerSeatName;
 }
 
 /** Confirmed auth only: persisted first-paint hints do not authorize requests. */

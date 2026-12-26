@@ -20,6 +20,7 @@ const rows = expandPrerenderRoutes(table, {
   analysisLocalized: ['xiangqi', 'banqi'],
   editor: ['xiangqi', 'banqi', 'fortress-xiangqi'],
   editorLocalized: ['xiangqi', 'banqi'],
+  play: ['xiangqi', 'banqi'],
 });
 
 test('every table route has exactly one server lookup and the reverse', async () => {
@@ -36,6 +37,10 @@ test('every table route has exactly one server lookup and the reverse', async ()
   assert.equal(server.has('/zh-hans/analysis/fortress-xiangqi'), false);
   assert.equal(server.get('/zh-hans/editor/banqi').file, 'zh-hans/editor-banqi.html');
   assert.equal(server.has('/zh-hant/editor/fortress-xiangqi'), false);
+  // Every play page has its zh files, and so has the index above them.
+  assert.equal(server.get('/play/banqi').file, 'play-banqi.html');
+  assert.equal(server.get('/zh-hans/play/banqi').file, 'zh-hans/play-banqi.html');
+  assert.equal(server.get('/zh-hant/play').file, 'zh-hant/play.html');
   assert.equal(server.has('/about/deep-link'), false);
   // Planted failures: route collisions and escaping dist must fail closed.
   assert.throws(() => prerenderRouteManifest([...rows, rows[0]]), /Duplicate/);
@@ -54,6 +59,7 @@ test('a variant board with its own meta keeps it; the rest fall back to the cata
     analysisLocalized: ['xiangqi', 'jieqi', 'banqi'],
     editor: ['xiangqi'],
     editorLocalized: ['xiangqi'],
+    play: ['xiangqi'],
   }).filter(({ route }) => route.includes('/analysis/'));
   const meta = (route) => boards.find((row) => row.route === route)?.metaByLocale;
   const jieqi = meta('/analysis/jieqi')?.en;

@@ -5,13 +5,8 @@ import { threeKingdomsBanqiArticle } from './articles/content/three-kingdoms-ban
 import { articleDiagramLabels } from './articles/svg-labels.js';
 import { buildArticlePage } from './articles.js';
 import type { Article } from './articles-data.js';
-import { resetRuntimeEngineRosterLoadForTests } from './playable-engines-fetch.js';
-import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 
 afterEach(() => {
-  // A test that leaves a request hanging must not hand it to the next one.
-  resetRuntimeEngineRosterLoadForTests();
-  setThreeKingdomsBanqiEngineOptions([]);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
@@ -24,79 +19,18 @@ function playButtons(page: HTMLElement): (string | null)[][][] {
 }
 
 describe('Three Kingdoms Banqi rules page buttons', () => {
-  // The row has its two-button shape before the roster answers, so a slow
-  // connection never sees "Play a friend" arrive and push the row; no button
-  // offers the computer until the server lists a tier.
-  it('renders both buttons before the roster answers, neither offering the bot', () => {
+  // The game's page asks the server which bots it can seat; this one does not,
+  // so its buttons are final from the first paint and in the baked page.
+  it('opens the game page and a friend game from both rows, without asking for bots', () => {
     vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => new Promise<Response>(() => {})),
-    );
-    setThreeKingdomsBanqiEngineOptions([]);
-    const pending = [
-      ['Play Three Kingdoms Banqi', '/?play=friend&gameSpecId=three-kingdoms-banqi'],
-      ['Play a friend', '/?play=friend&gameSpecId=three-kingdoms-banqi'],
-    ];
-    expect(playButtons(buildArticlePage('three-kingdoms-banqi'))).toEqual([pending, pending]);
-  });
-
-  it('offers no bot in either row when the roster lists none', async () => {
-    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json({ engines: [], threeKingdomsBanqiEngines: [] })),
-    );
-    setThreeKingdomsBanqiEngineOptions([]);
-    const friendOnly = [
-      ['Play Three Kingdoms Banqi', '/?play=friend&gameSpecId=three-kingdoms-banqi'],
-    ];
-    const page = buildArticlePage('three-kingdoms-banqi');
-    document.body.append(page);
-    await vi.waitFor(() => expect(playButtons(page)).toEqual([friendOnly, friendOnly]));
-  });
-
-  it('offers the bot in both rows once the server reports an available tier', () => {
-    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
-    setThreeKingdomsBanqiEngineOptions([
-      { id: 'misty-three-kingdoms-banqi', name: 'Misty', familyName: 'Misty', kind: 'container' },
-    ]);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
     const both = [
-      ['Play Three Kingdoms Banqi', '/?play=computer&gameSpecId=three-kingdoms-banqi'],
+      ['Play Three Kingdoms Banqi', '/play/three-kingdoms-banqi'],
       ['Play a friend', '/?play=friend&gameSpecId=three-kingdoms-banqi'],
     ];
     expect(playButtons(buildArticlePage('three-kingdoms-banqi'))).toEqual([both, both]);
-  });
-
-  // A reader who lands on the rules page from search never loaded the landing,
-  // which is where the roster used to be fetched; both rows showed no bot.
-  it('loads the roster itself and redraws both rows with the bot', async () => {
-    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
-    setThreeKingdomsBanqiEngineOptions([]);
-    const fetchMock = vi.fn(async () =>
-      Response.json({
-        engines: [],
-        threeKingdomsBanqiEngines: [
-          {
-            id: 'misty-three-kingdoms-banqi',
-            name: 'Misty',
-            familyName: 'Misty',
-            kind: 'container',
-          },
-        ],
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    const page = buildArticlePage('three-kingdoms-banqi');
-    document.body.append(page);
-    await vi.waitFor(() =>
-      expect(playButtons(page).map((row) => row[0]?.[1])).toEqual([
-        '/?play=computer&gameSpecId=three-kingdoms-banqi',
-        '/?play=computer&gameSpecId=three-kingdoms-banqi',
-      ]),
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(playButtons(page).map((row) => row.length)).toEqual([2, 2]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

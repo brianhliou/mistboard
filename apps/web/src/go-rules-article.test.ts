@@ -321,12 +321,14 @@ describe('Go rules page render', () => {
       expect(page.querySelector('h1')?.textContent).toBe('How to play Go');
       expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
       const hrefs = [
-        ...page.querySelectorAll<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]'),
+        ...page.querySelectorAll<HTMLAnchorElement>(
+          'a.article-cta[href="/play/go"], a.article-cta[href*="gameSpecId=go"]',
+        ),
       ].map((a) => a.getAttribute('href'));
       expect(hrefs, flag).toEqual([
-        '/?play=computer&gameSpecId=go',
+        '/play/go',
         '/?play=friend&gameSpecId=go',
-        '/?play=computer&gameSpecId=go',
+        '/play/go',
         '/?play=friend&gameSpecId=go',
       ]);
       expect(page.querySelector('.article-cta-playtest-note')).toBeNull();

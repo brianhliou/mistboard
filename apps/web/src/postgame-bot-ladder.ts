@@ -26,6 +26,7 @@ import { t } from './i18n/catalog.js';
 import { rememberFinishedGame } from './last-finished-game.js';
 import { refreshGuestNotificationBells, refreshNotifications } from './notification-nav.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
+import { nextRoomHref } from './room-url.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildUiIcon } from './ui-icon.js';
 import { isVariantMarkerId, renderVariantMarker } from './variant-markers.js';
@@ -231,7 +232,7 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
       challengeUrl.roomId === input.roomId &&
       challengeUrl.engineId === next.engineId
     ) {
-      window.location.assign(challengeUrl.url);
+      window.location.assign(nextRoomHref(challengeUrl.url));
       return;
     }
     const body = input.buildChallengeBody(next.engineId);
@@ -259,7 +260,7 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
       challengeUrl = { roomId: input.roomId, engineId: next.engineId, url: data.url };
       challengeStatus = 'idle';
       input.onChange();
-      window.location.assign(data.url);
+      window.location.assign(nextRoomHref(data.url));
     } catch (err) {
       console.warn(err);
       challengeStatus = 'failed';

@@ -33,6 +33,12 @@ New variants run on a shared, generic live-room runtime rather than bespoke serv
 
 Per-seat redaction is tenant policy: fog tenants strip hidden positions per seat, hidden-identity tenants (Jieqi, Banqi) strip the server-secret deal and unrevealed piece identities, and open-information tenants pass state through untouched.
 
+### Play pages
+
+`/play/<game>` shows a game's board before any room exists. The page mounts the same live-room client as `/room/<id>`, handed an opening position (`TenantPageRoom` in `apps/web/src/variant-tenant/deferred-room.ts`) in place of a room id; the first touch creates the room, and a move made before the room answers is sent behind its first hello. A visitor who only looks creates nothing on the server.
+
+To give a game its page: add its slug to `packages/game/src/play-pages.ts`, its words in each language to `apps/web/src/play/copy/<slug>.ts`, and its opening to `apps/web/src/play/openings/<gameSpecId>.json`. `apps/server/src/play-openings.test.ts` compares each opening with a new room, and `apps/web/src/play/play-page.test.ts` fails when a public game with a computer opponent has no page.
+
 ## Fail-closed variant dispatch
 
 Dispatch on a game-spec id never falls back: an unknown id throws or rejects rather than mapping onto another variant's behavior. The server request gate is an exhaustive allowlist, so adding a variant id fails the build until the gate explicitly admits it. Registry-driven conformance tests pin the dispatch surfaces: `apps/web/src/variant-registry-sync.test.ts` (client routes and web/server tenant parity), `apps/web/src/variant-conformance.test.ts` (the create flow), and `apps/server/src/game-spec-request-gate.test.ts` (the gate itself).
