@@ -36,6 +36,8 @@ export const ARTICLE_LANG_PREFIX: Record<ArticleLang, string> = {
 // contract. A partial dictionary may exist while work is in progress, but it
 // is never a promise that the public article is localized.
 export const TRANSLATED_ARTICLE_SLUGS = [
+  // taiwan-xiangqi-championship-2026: Machine-drafted 2026-12-26, not native-reviewed, from the English signed off that day.
+  'taiwan-xiangqi-championship-2026',
   // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
   'xiangqi-perpetual-check-and-chase',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day.
@@ -3496,6 +3498,108 @@ const ZH_HANS: Record<string, string> = {
   // meng-fanrui-2026-national-title (zh-Hans), machine-drafted 2026-12-02, not
   // native-reviewed. Names follow meng-fanrui and the 01xq records (杨辉, 陆伟韬);
   // rounds follow the player pages (十六强, 八强, 慢棋, 快棋, 超快棋).
+  // taiwan-xiangqi-championship-2026: machine-drafted 2026-12-26, not native-reviewed.
+  'How the 2026 Taiwan Xiangqi Championship was won': '2026 台湾象棋棋王赛：冠军是怎样决出的',
+  'Taiwan Championship 2026': '2026 台湾象棋棋王赛',
+  '2026 Taiwan Xiangqi Championship final: all six games': '2026 台湾象棋棋王赛决赛：全部六局棋谱',
+  'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.':
+    '2026 台湾象棋棋王赛决赛五局和棋，下到第六局，陈国兴战胜庄文濡夺冠。本文收录全部六局，标出决定胜负的着法。',
+  'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.':
+    '说英语的象棋和国际象棋棋友：想知道台湾象棋棋王赛是什么比赛、2026 年的决赛怎样分出胜负、六局里该看哪几局。',
+  'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.':
+    '陈国兴夺得 2026 台湾象棋棋王赛冠军。决赛同一天内先下和五局，第六局战胜庄文濡。',
+  "It is Chen's third major title. By the event's rules three bring promotion to ninth dan, a grade no active player in Taiwan has held since Wu Guilin died in 2022.":
+    '这是陈国兴的第三个棋王头衔。按赛事章程，三次封王即可晋升九段。自吴贵临 2022 年去世后，台湾再没有现役九段棋手。',
+  'In five of the six games one player had a real chance to win. Four of those chances were lost.':
+    '六局中有五局，一方出现过真正的取胜机会。其中四次机会没有把握住。',
+  'The Taiwan Xiangqi Championship is [the highest-level xiangqi event in Taiwan](https://art.ltn.com.tw/article/breakingnews/5546313), as one newspaper there puts it. Ten of the strongest players were invited this year, and the last two played a match of up to six games for the title. It was Chen Kuo Hsin against Zhuang Wen-ru, on 31 August in the port city of Keelung.':
+    '台湾象棋棋王赛，用当地一家报纸的话说，是[全台湾规格最高的象棋赛事](https://art.ltn.com.tw/article/breakingnews/5546313)。今年邀请了十位顶尖棋手，最后两人以最多六局的对抗争夺冠军。8 月 31 日，陈国兴和庄文濡在港口城市基隆进行了这场决赛。',
+  'Zhuang Wen-ru and Chen Kuo Hsin seated at a xiangqi board, with an arbiter behind them.':
+    '庄文濡和陈国兴坐在象棋棋盘两侧，身后站着一位裁判。',
+  'Zhuang Wen-ru and Chen Kuo Hsin at the board in the 2026 Taiwan Xiangqi Championship final.':
+    '2026 台湾象棋棋王赛决赛中，庄文濡和陈国兴对局。',
+  'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.':
+    '决赛第五局，基隆。左为庄文濡，执红；右为陈国兴。',
+  '北辰胤 (Beichen Yin)': '北辰胤',
+  'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since.':
+    '赛事始于 2023 年，[为纪念前一年去世的吴贵临](https://news.ltn.com.tw/news/life/breakingnews/4403340)而办。吴贵临[二十年间是大陆之外最强的棋手](/blog/xiangqi-world-championship)，段位是最高的九段。此后台湾再没有现役九段棋手。',
+  "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).":
+    '按赛事章程，三次封王的棋手晋升九段，而[陈国兴来到基隆时已有两冠](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html)：2024 年的这项赛事，以及另一项 Formosa 棋王赛。陈国兴和吴贵临曾是队友，两人所在的台湾队[在世界锦标赛上获得过亚军](https://twpowernews.com/news_pagein.php?n_id=280972)。',
+  'Four championships so far': '至今四届',
+  'Runner-up': '亚军',
+  'Ge Jen-yi': '葛振衣',
+  'Chen Kuo Hsin': '陈国兴',
+  '**Chen Kuo Hsin**': '**陈国兴**',
+  'Yang Chung Yu': '杨宗谕',
+  'Zhuang Wen-ru': '庄文濡',
+  'Chen has played in three of the four finals. The first was level after six games, and [it took four faster ones](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313) before Ge won.':
+    '四届决赛，陈国兴打了三届。第一届六局战平，[又加赛四局更快的棋](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313)，葛振衣才获胜。',
+  'Zhuang first played in 2025, and [beat Chen in the semifinal with three wins in a row](https://focusnews.com.tw/2025/09/663364/) before losing the final. The 2026 final was their rematch.':
+    '庄文濡 2025 年首次参赛，[半决赛连胜三局淘汰陈国兴](https://focusnews.com.tw/2025/09/663364/)，随后决赛失利。2026 年的决赛是两人再度交锋。',
+  'How the final works': '决赛怎么打',
+  'Each player has Red three times. Red moves first, like White in chess.':
+    '双方各执红三次。红方先走，相当于国际象棋的白方。',
+  'Each player gets **30 minutes** a game, plus 10 seconds a move.':
+    '每局每方 **30 分钟**，每步加 10 秒。',
+  'A win is worth **two points** and a draw is worth one.': '胜一局得**两分**，和一局得一分。',
+  'The first to **seven points** is champion. If six games leave it level, they play faster games until someone wins.':
+    '先得**七分**者夺冠。六局战平则加赛更快的棋，直到分出胜负。',
+  'The six games': '六局棋',
+  "The event was held in the cultural hall of Qing'an Temple, in Keelung. All six games of the final were played on its last day.":
+    '赛事在基隆庆安宫的文化馆举行。决赛六局都在最后一天下完。',
+  "The gate of Qing'an Temple in Keelung, with dragons along its tiled roofs.":
+    '基隆庆安宫的山门，琉璃瓦屋脊上饰有飞龙。',
+  "The gate of Qing'an Temple.": '庆安宫山门。',
+  'lienyuan lee, CC BY 3.0, cropped': 'lienyuan lee，CC BY 3.0，有裁切',
+  'Chen had': '陈国兴执',
+  '[Game 1](/study/rsTsFsvB/fyb2SvkL)': '[第一局](/study/rsTsFsvB/fyb2SvkL)',
+  '[Game 2](/study/rsTsFsvB/XcuVeirP)': '[第二局](/study/rsTsFsvB/XcuVeirP)',
+  '[Game 3](/study/rsTsFsvB/AdPe3sFF)': '[第三局](/study/rsTsFsvB/AdPe3sFF)',
+  '[Game 4](/study/rsTsFsvB/NYSAFG7O)': '[第四局](/study/rsTsFsvB/NYSAFG7O)',
+  '[Game 5](/study/rsTsFsvB/5DkxNQBm)': '[第五局](/study/rsTsFsvB/5DkxNQBm)',
+  '[Game 6](/study/rsTsFsvB/lH4zKlgx)': '[第六局](/study/rsTsFsvB/lH4zKlgx)',
+  "The score is in points, with Chen's first. After five draws it was 5-5, so a win in game six would end the match and a draw would send it to faster games. Each game in the table opens in a study, where you can play through it with an engine's analysis.":
+    '比分是积分，陈国兴在前。五局和棋后是 5-5，第六局分出胜负比赛就结束，下和则要加赛快棋。表中每一局都能在研究里打开，带着引擎分析逐步回放。',
+  'The table makes the first five games look quiet. Game one was. In each of the next four, one player got a real chance to win and did not take it.':
+    '从表上看，前五局似乎很平静。第一局确实如此。接下来的四局，每局都有一方得到真正的取胜机会，却没有抓住。',
+  'Game two: Chen lets a win go': '第二局：陈国兴放走胜局',
+  'Chen had Red. Zhuang made two mistakes in a row, on moves 11 and 12, and from there Chen was winning. By move 17 Chen was a cannon up for two soldiers. On move 33 it was still a won game.':
+    '陈国兴执红。庄文濡在第 11、12 回合连续走错两步，此后陈国兴已是胜势。到第 17 回合，陈国兴多一炮、少两兵。直到第 33 回合，仍是赢棋。',
+  "The board below is the position before that move. Chen moved the chariot one point to the right, offering to trade it for Zhuang's. Zhuang took a horse with the cannon instead. Chen could not take the cannon back without losing the chariot.":
+    '下面的棋盘是这一步之前的局面。陈国兴把车向右平一路，邀兑庄文濡的车。庄文濡没有兑车，而是用炮吃马。陈国兴若吃回这只炮，就要丢车。',
+  "Game 2. Chen has Red. The position before Red's 33rd move.":
+    '第二局。陈国兴执红。红方第 33 回合之前的局面。',
+  'The engine finds that every other reply loses for Zhuang. This one made the game level, and it was drawn 25 moves later.':
+    '引擎认为庄文濡的其他应着全都会输。这一步让局面回到均势，25 回合后和棋。',
+  "Games three to five: Zhuang's chances": '第三至第五局：庄文濡的机会',
+  'After that it was Zhuang who had the chances, one in each of the next three games. In [game three](/study/rsTsFsvB/AdPe3sFF) Zhuang was clearly better soon after the opening, and then two moves with the same soldier let Chen level it.':
+    '此后有机会的是庄文濡，接下来三局各有一次。[第三局](/study/rsTsFsvB/AdPe3sFF)开局后不久，庄文濡已明显占优，随后两次走动同一个卒，让陈国兴扳回均势。',
+  "Game four turned on a single moment, the one on the board below. Chen's chariot has just offered a trade. The engine takes the trade or jumps the horse forward, and either way Zhuang is clearly better. Zhuang moved the chariot aside instead, and the game was level again.":
+    '第四局的关键只在一个瞬间，就是下面棋盘上的局面。陈国兴的车刚刚邀兑。引擎的选择是兑车或者进马，两种走法庄文濡都明显占优。庄文濡却把车避开，局面又回到均势。',
+  "Game 4. Zhuang has Red. The position before Red's 13th move.":
+    '第四局。庄文濡执红。红方第 13 回合之前的局面。',
+  "[Game five](/study/rsTsFsvB/5DkxNQBm) went the same way. Chen slipped on move 16, Zhuang's next move let the chance go, and the game was drawn.":
+    '[第五局](/study/rsTsFsvB/5DkxNQBm)也是如此。陈国兴第 16 回合失误，庄文濡下一步就放走了机会，最终和棋。',
+  'Game six: the chance that was taken': '第六局：抓住的机会',
+  'Game six was close to level for 16 moves. Then Zhuang took a horse with a horse, and Chen took back. It looks like an even trade. The engine takes a soldier with a cannon instead, and stays level. After the trade Chen had the better position for the rest of the game.':
+    '第六局前 16 回合接近均势。随后庄文濡用马吃马，陈国兴吃回，看上去是等价交换。引擎会改用炮吃兵，保持均势。兑马之后，陈国兴一直占优到终局。',
+  "Game 6. Zhuang has Black. The position before Black's 17th move.":
+    '第六局。庄文濡执黑。黑方第 17 回合之前的局面。',
+  "Zhuang still had two ways back. On move 26 Chen moved a cannon to the corner and most of the lead was gone, but Zhuang's reply gave it back at once.":
+    '庄文濡仍有两次翻身的机会。第 26 回合陈国兴把炮平到边角，优势大半消失，但庄文濡的应着马上又把它还了回去。',
+  "Two moves later Chen's other cannon went wrong as well. Step the board on to Black's 29th move. The engine finds a cannon move there for Zhuang, and with it a draw is the likely result. Zhuang moved the general one point to the side instead, and after that the engine finds no defence.":
+    '两回合后，陈国兴的另一只炮也走错了。把棋盘走到黑方第 29 回合：引擎在这里为庄文濡找到一步炮，走出来很可能是和棋。庄文濡却把将平了一步，此后引擎找不到防守办法。',
+  "Zhuang played on until Chen's 41st move and then resigned.":
+    '庄文濡坚持到陈国兴走出第 41 回合，随后认输。',
+  'What the six games show': '六局棋说明了什么',
+  "Zhuang had chances in three games and Chen in two. Zhuang's in games four and five lasted a single move. Chen's in game two lasted 20 moves and still got away. In game six Chen let the lead shrink twice, and this time Zhuang did not find the way back.":
+    '庄文濡在三局中有机会，陈国兴在两局中有机会。庄文濡在第四、第五局的机会只有一步棋的时间。陈国兴在第二局的机会持续了 20 回合，仍然溜走。第六局陈国兴两次让优势缩小，这一次庄文濡没有找到翻身的路。',
+  "Chen has now won this championship twice and, by the newspapers' count, has the three titles that ninth dan requires. We have not found a report of the promotion, so we can't say whether it has been made.":
+    '至此，陈国兴两次夺得这项赛事的冠军，按报纸的算法，已经集齐晋升九段所需的三个头衔。我们没有找到晋升的报道，所以无法断定是否已经升段。',
+  "The moves were read by Mistboard from videos on two YouTube channels. 愛昱 (Ai Yu) filmed [game 1](https://www.youtube.com/watch?v=5di4DbAk6ZY). 北辰胤 (Beichen Yin) filmed games [2](https://www.youtube.com/watch?v=GWyuQtmTHEM), [3](https://www.youtube.com/watch?v=HLiPXafLqR4), [4](https://www.youtube.com/watch?v=q57jY1nQHa8), [5](https://www.youtube.com/watch?v=KA6FZ1W7DCE) and [6](https://www.youtube.com/watch?v=E3qzh2LLSqg). The opening of game 2 comes from [unchange's commentary](https://www.youtube.com/watch?v=XzQbShIxi28). The video of game 3 starts after the opening, so its record does too. The rules of the final are from reports on earlier editions, and the running score in this year's videos fits them. The event's Chinese name means the Taiwan xiangqi king tournament; Championship is our translation. The analysis in the study is from the Pikafish engine.":
+    '棋谱由 Mistboard 从两个 YouTube 频道的视频中整理。爱昱拍摄了[第一局](https://www.youtube.com/watch?v=5di4DbAk6ZY)，北辰胤拍摄了第[二](https://www.youtube.com/watch?v=GWyuQtmTHEM)、[三](https://www.youtube.com/watch?v=HLiPXafLqR4)、[四](https://www.youtube.com/watch?v=q57jY1nQHa8)、[五](https://www.youtube.com/watch?v=KA6FZ1W7DCE)、[六](https://www.youtube.com/watch?v=E3qzh2LLSqg)局。第二局的开局取自 [unchange 的讲解](https://www.youtube.com/watch?v=XzQbShIxi28)。第三局的视频从开局之后才开始，棋谱也是如此。决赛规则出自往届报道，与今年视频中的实时比分相符。本文英文版把台湾象棋棋王赛译作 Championship（锦标赛），这是我们的译法。研究中的分析来自 Pikafish 引擎。',
+  'Learn the rules': '学习规则',
+  '2026 Taiwan Xiangqi Championship final': '2026 台湾象棋棋王赛决赛',
   "How Meng Fanrui, 18, won China's national xiangqi title":
     '18 岁的孟繁睿如何夺得全国象棋个人赛冠军',
   'How Meng Fanrui won the title': '孟繁睿如何夺得全国个人赛冠军',
@@ -11821,6 +11925,108 @@ const ZH_HANT: Record<string, string> = {
     '戴眼鏡、身穿黑色外套的孟繁睿坐在棋盤前。',
   // meng-fanrui-2026-national-title (zh-Hant), machine-drafted 2026-12-02, not
   // native-reviewed. Chess is 西洋棋, as elsewhere in zh-Hant.
+  // taiwan-xiangqi-championship-2026: machine-drafted 2026-12-26, not native-reviewed.
+  'How the 2026 Taiwan Xiangqi Championship was won': '2026 台灣象棋棋王賽：冠軍是怎樣決出的',
+  'Taiwan Championship 2026': '2026 台灣象棋棋王賽',
+  '2026 Taiwan Xiangqi Championship final: all six games': '2026 台灣象棋棋王賽決賽：全部六局棋譜',
+  'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.':
+    '2026 台灣象棋棋王賽決賽五局和棋，下到第六局，陳國興戰勝莊文濡奪冠。本文收錄全部六局，標出決定勝負的著法。',
+  'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.':
+    '說英語的象棋和西洋棋棋友：想知道台灣象棋棋王賽是什麼比賽、2026 年的決賽怎樣分出勝負、六局裡該看哪幾局。',
+  'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.':
+    '陳國興奪得 2026 台灣象棋棋王賽冠軍。決賽同一天內先下和五局，第六局戰勝莊文濡。',
+  "It is Chen's third major title. By the event's rules three bring promotion to ninth dan, a grade no active player in Taiwan has held since Wu Guilin died in 2022.":
+    '這是陳國興的第三個棋王頭銜。按賽事章程，三次封王即可晉升九段。自吳貴臨 2022 年去世後，台灣再沒有現役九段棋手。',
+  'In five of the six games one player had a real chance to win. Four of those chances were lost.':
+    '六局中有五局，一方出現過真正的取勝機會。其中四次機會沒有把握住。',
+  'The Taiwan Xiangqi Championship is [the highest-level xiangqi event in Taiwan](https://art.ltn.com.tw/article/breakingnews/5546313), as one newspaper there puts it. Ten of the strongest players were invited this year, and the last two played a match of up to six games for the title. It was Chen Kuo Hsin against Zhuang Wen-ru, on 31 August in the port city of Keelung.':
+    '台灣象棋棋王賽，用當地一家報紙的話說，是[全台規格最高的象棋賽事](https://art.ltn.com.tw/article/breakingnews/5546313)。今年邀請了十位頂尖棋手，最後兩人以最多六局的對抗爭奪冠軍。8 月 31 日，陳國興和莊文濡在港口城市基隆進行了這場決賽。',
+  'Zhuang Wen-ru and Chen Kuo Hsin seated at a xiangqi board, with an arbiter behind them.':
+    '莊文濡和陳國興坐在象棋棋盤兩側，身後站著一位裁判。',
+  'Zhuang Wen-ru and Chen Kuo Hsin at the board in the 2026 Taiwan Xiangqi Championship final.':
+    '2026 台灣象棋棋王賽決賽中，莊文濡和陳國興對局。',
+  'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.':
+    '決賽第五局，基隆。左為莊文濡，執紅；右為陳國興。',
+  '北辰胤 (Beichen Yin)': '北辰胤',
+  'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since.':
+    '賽事始於 2023 年，[為紀念前一年去世的吳貴臨](https://news.ltn.com.tw/news/life/breakingnews/4403340)而辦。吳貴臨[二十年間是大陸之外最強的棋手](/blog/xiangqi-world-championship)，段位是最高的九段。此後台灣再沒有現役九段棋手。',
+  "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).":
+    '按賽事章程，三次封王的棋手晉升九段，而[陳國興來到基隆時已有兩冠](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html)：2024 年的這項賽事，以及另一項 Formosa 棋王賽。陳國興和吳貴臨曾是隊友，兩人所在的台灣隊[在世界錦標賽上獲得過亞軍](https://twpowernews.com/news_pagein.php?n_id=280972)。',
+  'Four championships so far': '至今四屆',
+  'Runner-up': '亞軍',
+  'Ge Jen-yi': '葛振衣',
+  'Chen Kuo Hsin': '陳國興',
+  '**Chen Kuo Hsin**': '**陳國興**',
+  'Yang Chung Yu': '楊宗諭',
+  'Zhuang Wen-ru': '莊文濡',
+  'Chen has played in three of the four finals. The first was level after six games, and [it took four faster ones](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313) before Ge won.':
+    '四屆決賽，陳國興打了三屆。第一屆六局戰平，[又加賽四局更快的棋](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313)，葛振衣才獲勝。',
+  'Zhuang first played in 2025, and [beat Chen in the semifinal with three wins in a row](https://focusnews.com.tw/2025/09/663364/) before losing the final. The 2026 final was their rematch.':
+    '莊文濡 2025 年首次參賽，[準決賽連勝三局淘汰陳國興](https://focusnews.com.tw/2025/09/663364/)，隨後決賽失利。2026 年的決賽是兩人再度交鋒。',
+  'How the final works': '決賽怎麼打',
+  'Each player has Red three times. Red moves first, like White in chess.':
+    '雙方各執紅三次。紅方先走，相當於西洋棋的白方。',
+  'Each player gets **30 minutes** a game, plus 10 seconds a move.':
+    '每局每方 **30 分鐘**，每步加 10 秒。',
+  'A win is worth **two points** and a draw is worth one.': '勝一局得**兩分**，和一局得一分。',
+  'The first to **seven points** is champion. If six games leave it level, they play faster games until someone wins.':
+    '先得**七分**者奪冠。六局戰平則加賽更快的棋，直到分出勝負。',
+  'The six games': '六局棋',
+  "The event was held in the cultural hall of Qing'an Temple, in Keelung. All six games of the final were played on its last day.":
+    '賽事在基隆慶安宮的文化館舉行。決賽六局都在最後一天下完。',
+  "The gate of Qing'an Temple in Keelung, with dragons along its tiled roofs.":
+    '基隆慶安宮的山門，琉璃瓦屋脊上飾有飛龍。',
+  "The gate of Qing'an Temple.": '慶安宮山門。',
+  'lienyuan lee, CC BY 3.0, cropped': 'lienyuan lee，CC BY 3.0，有裁切',
+  'Chen had': '陳國興執',
+  '[Game 1](/study/rsTsFsvB/fyb2SvkL)': '[第一局](/study/rsTsFsvB/fyb2SvkL)',
+  '[Game 2](/study/rsTsFsvB/XcuVeirP)': '[第二局](/study/rsTsFsvB/XcuVeirP)',
+  '[Game 3](/study/rsTsFsvB/AdPe3sFF)': '[第三局](/study/rsTsFsvB/AdPe3sFF)',
+  '[Game 4](/study/rsTsFsvB/NYSAFG7O)': '[第四局](/study/rsTsFsvB/NYSAFG7O)',
+  '[Game 5](/study/rsTsFsvB/5DkxNQBm)': '[第五局](/study/rsTsFsvB/5DkxNQBm)',
+  '[Game 6](/study/rsTsFsvB/lH4zKlgx)': '[第六局](/study/rsTsFsvB/lH4zKlgx)',
+  "The score is in points, with Chen's first. After five draws it was 5-5, so a win in game six would end the match and a draw would send it to faster games. Each game in the table opens in a study, where you can play through it with an engine's analysis.":
+    '比分是積分，陳國興在前。五局和棋後是 5-5，第六局分出勝負比賽就結束，下和則要加賽快棋。表中每一局都能在研究裡打開，帶著引擎分析逐步回放。',
+  'The table makes the first five games look quiet. Game one was. In each of the next four, one player got a real chance to win and did not take it.':
+    '從表上看，前五局似乎很平靜。第一局確實如此。接下來的四局，每局都有一方得到真正的取勝機會，卻沒有抓住。',
+  'Game two: Chen lets a win go': '第二局：陳國興放走勝局',
+  'Chen had Red. Zhuang made two mistakes in a row, on moves 11 and 12, and from there Chen was winning. By move 17 Chen was a cannon up for two soldiers. On move 33 it was still a won game.':
+    '陳國興執紅。莊文濡在第 11、12 回合連續走錯兩步，此後陳國興已是勝勢。到第 17 回合，陳國興多一炮、少兩兵。直到第 33 回合，仍是贏棋。',
+  "The board below is the position before that move. Chen moved the chariot one point to the right, offering to trade it for Zhuang's. Zhuang took a horse with the cannon instead. Chen could not take the cannon back without losing the chariot.":
+    '下面的棋盤是這一步之前的局面。陳國興把車向右平一路，邀兌莊文濡的車。莊文濡沒有兌車，而是用炮吃馬。陳國興若吃回這隻炮，就要丟車。',
+  "Game 2. Chen has Red. The position before Red's 33rd move.":
+    '第二局。陳國興執紅。紅方第 33 回合之前的局面。',
+  'The engine finds that every other reply loses for Zhuang. This one made the game level, and it was drawn 25 moves later.':
+    '引擎認為莊文濡的其他應著全都會輸。這一步讓局面回到均勢，25 回合後和棋。',
+  "Games three to five: Zhuang's chances": '第三至第五局：莊文濡的機會',
+  'After that it was Zhuang who had the chances, one in each of the next three games. In [game three](/study/rsTsFsvB/AdPe3sFF) Zhuang was clearly better soon after the opening, and then two moves with the same soldier let Chen level it.':
+    '此後有機會的是莊文濡，接下來三局各有一次。[第三局](/study/rsTsFsvB/AdPe3sFF)開局後不久，莊文濡已明顯占優，隨後兩次走動同一個卒，讓陳國興扳回均勢。',
+  "Game four turned on a single moment, the one on the board below. Chen's chariot has just offered a trade. The engine takes the trade or jumps the horse forward, and either way Zhuang is clearly better. Zhuang moved the chariot aside instead, and the game was level again.":
+    '第四局的關鍵只在一個瞬間，就是下面棋盤上的局面。陳國興的車剛剛邀兌。引擎的選擇是兌車或者進馬，兩種走法莊文濡都明顯占優。莊文濡卻把車避開，局面又回到均勢。',
+  "Game 4. Zhuang has Red. The position before Red's 13th move.":
+    '第四局。莊文濡執紅。紅方第 13 回合之前的局面。',
+  "[Game five](/study/rsTsFsvB/5DkxNQBm) went the same way. Chen slipped on move 16, Zhuang's next move let the chance go, and the game was drawn.":
+    '[第五局](/study/rsTsFsvB/5DkxNQBm)也是如此。陳國興第 16 回合失誤，莊文濡下一步就放走了機會，最終和棋。',
+  'Game six: the chance that was taken': '第六局：抓住的機會',
+  'Game six was close to level for 16 moves. Then Zhuang took a horse with a horse, and Chen took back. It looks like an even trade. The engine takes a soldier with a cannon instead, and stays level. After the trade Chen had the better position for the rest of the game.':
+    '第六局前 16 回合接近均勢。隨後莊文濡用馬吃馬，陳國興吃回，看上去是等價交換。引擎會改用炮吃兵，保持均勢。兌馬之後，陳國興一直占優到終局。',
+  "Game 6. Zhuang has Black. The position before Black's 17th move.":
+    '第六局。莊文濡執黑。黑方第 17 回合之前的局面。',
+  "Zhuang still had two ways back. On move 26 Chen moved a cannon to the corner and most of the lead was gone, but Zhuang's reply gave it back at once.":
+    '莊文濡仍有兩次翻身的機會。第 26 回合陳國興把炮平到邊角，優勢大半消失，但莊文濡的應著馬上又把它還了回去。',
+  "Two moves later Chen's other cannon went wrong as well. Step the board on to Black's 29th move. The engine finds a cannon move there for Zhuang, and with it a draw is the likely result. Zhuang moved the general one point to the side instead, and after that the engine finds no defence.":
+    '兩回合後，陳國興的另一隻炮也走錯了。把棋盤走到黑方第 29 回合：引擎在這裡為莊文濡找到一步炮，走出來很可能是和棋。莊文濡卻把將平了一步，此後引擎找不到防守辦法。',
+  "Zhuang played on until Chen's 41st move and then resigned.":
+    '莊文濡堅持到陳國興走出第 41 回合，隨後認輸。',
+  'What the six games show': '六局棋說明了什麼',
+  "Zhuang had chances in three games and Chen in two. Zhuang's in games four and five lasted a single move. Chen's in game two lasted 20 moves and still got away. In game six Chen let the lead shrink twice, and this time Zhuang did not find the way back.":
+    '莊文濡在三局中有機會，陳國興在兩局中有機會。莊文濡在第四、第五局的機會只有一步棋的時間。陳國興在第二局的機會持續了 20 回合，仍然溜走。第六局陳國興兩次讓優勢縮小，這一次莊文濡沒有找到翻身的路。',
+  "Chen has now won this championship twice and, by the newspapers' count, has the three titles that ninth dan requires. We have not found a report of the promotion, so we can't say whether it has been made.":
+    '至此，陳國興兩次奪得這項賽事的冠軍，按報紙的算法，已經集齊晉升九段所需的三個頭銜。我們沒有找到晉升的報導，所以無法斷定是否已經升段。',
+  "The moves were read by Mistboard from videos on two YouTube channels. 愛昱 (Ai Yu) filmed [game 1](https://www.youtube.com/watch?v=5di4DbAk6ZY). 北辰胤 (Beichen Yin) filmed games [2](https://www.youtube.com/watch?v=GWyuQtmTHEM), [3](https://www.youtube.com/watch?v=HLiPXafLqR4), [4](https://www.youtube.com/watch?v=q57jY1nQHa8), [5](https://www.youtube.com/watch?v=KA6FZ1W7DCE) and [6](https://www.youtube.com/watch?v=E3qzh2LLSqg). The opening of game 2 comes from [unchange's commentary](https://www.youtube.com/watch?v=XzQbShIxi28). The video of game 3 starts after the opening, so its record does too. The rules of the final are from reports on earlier editions, and the running score in this year's videos fits them. The event's Chinese name means the Taiwan xiangqi king tournament; Championship is our translation. The analysis in the study is from the Pikafish engine.":
+    '棋譜由 Mistboard 從兩個 YouTube 頻道的影片中整理。愛昱拍攝了[第一局](https://www.youtube.com/watch?v=5di4DbAk6ZY)，北辰胤拍攝了第[二](https://www.youtube.com/watch?v=GWyuQtmTHEM)、[三](https://www.youtube.com/watch?v=HLiPXafLqR4)、[四](https://www.youtube.com/watch?v=q57jY1nQHa8)、[五](https://www.youtube.com/watch?v=KA6FZ1W7DCE)、[六](https://www.youtube.com/watch?v=E3qzh2LLSqg)局。第二局的開局取自 [unchange 的講解](https://www.youtube.com/watch?v=XzQbShIxi28)。第三局的影片從開局之後才開始，棋譜也是如此。決賽規則出自往屆報導，與今年影片中的即時比分相符。本文英文版把台灣象棋棋王賽譯作 Championship（錦標賽），這是我們的譯法。研究中的分析來自 Pikafish 引擎。',
+  'Learn the rules': '學習規則',
+  '2026 Taiwan Xiangqi Championship final': '2026 台灣象棋棋王賽決賽',
   "How Meng Fanrui, 18, won China's national xiangqi title":
     '18 歲的孟繁睿如何奪得全國象棋個人賽冠軍',
   'How Meng Fanrui won the title': '孟繁睿如何奪得全國個人賽冠軍',
@@ -16553,6 +16759,8 @@ const ARTICLE_SCOPED_DICTS: Record<
     go: goRulesDictionary('zh-Hans'),
     // The game table's result column: the global Lost is a loss of material.
     'meng-fanrui-2026-national-title': { Lost: '负' },
+    // Points after each game; the global Score is a scoring rate.
+    'taiwan-xiangqi-championship-2026': { Score: '比分' },
     // The xiangqi rules page heads each piece with its red name and the black
     // one in brackets; the bare global names (将, 卒) stay for diagram labels.
     xiangqi: {
@@ -16567,6 +16775,8 @@ const ARTICLE_SCOPED_DICTS: Record<
     'chinese-checkers': chineseCheckersRulesDictionary('zh-Hant'),
     go: goRulesDictionary('zh-Hant'),
     'meng-fanrui-2026-national-title': { Lost: '負' },
+    // Points after each game; the global Score is a scoring rate.
+    'taiwan-xiangqi-championship-2026': { Score: '比分' },
     xiangqi: {
       General: '帥（將）',
       Advisor: '仕（士）',

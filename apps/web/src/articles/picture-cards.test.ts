@@ -127,9 +127,9 @@ describe('article picture cards', () => {
     await loadArticleI18n('zh-Hant');
   });
 
-  it('cover sixteen articles across the article types', () => {
-    expect(ARTICLE_PICTURE_CARDS).toHaveLength(16);
-    expect(new Set(ARTICLE_PICTURE_CARDS.map((p) => p.slug)).size).toBe(16);
+  it('cover fifteen articles across the article types', () => {
+    expect(ARTICLE_PICTURE_CARDS).toHaveLength(15);
+    expect(new Set(ARTICLE_PICTURE_CARDS.map((p) => p.slug)).size).toBe(15);
     expect(new Set(ARTICLE_PICTURE_CARDS.map((p) => p.type)).size).toBeGreaterThanOrEqual(5);
   });
 

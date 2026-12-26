@@ -893,7 +893,13 @@
     "title": "How the 2026 Taiwan Xiangqi Championship was won",
     "kind": "article",
     "description": "The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.",
-    "status": "draft"
+    "status": "published",
+    "publishedAt": "2026-12-29",
+    "liveAt": 1798560000000,
+    "zhTitles": {
+      "zh-hans": "2026 台湾象棋棋王赛：冠军是怎样决出的",
+      "zh-hant": "2026 台灣象棋棋王賽：冠軍是怎樣決出的"
+    }
   },
   "tan-cuoc-co-tuong": {
     "title": "Tàn cuộc cờ tướng cơ bản: thế nào thắng, thế nào hòa",

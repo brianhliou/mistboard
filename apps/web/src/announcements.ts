@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-29',
+    kind: 'article',
+    headline: 'How the 2026 Taiwan Xiangqi Championship was won.',
+    body: "The final went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru for the title. The article goes through the moves that decided it, and a study holds all six games with the engine's lines.",
+    href: '/blog/taiwan-xiangqi-championship-2026',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-12-24',
     kind: 'update',
     headline: '@rebirthfox333 explains a whole banqi game against Misty Level 8.',

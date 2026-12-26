@@ -1,11 +1,10 @@
-// Picture cards: the index-card thumbnails of these posts, one template per
+// Picture cards: the index-card thumbnails of sixteen posts, one template per
 // kind of article (picture-cards.ts, photo-board-card.ts). Each post's
 // `thumbnail` is the card exported here; they live in one module, not in the
 // posts, so the tests can walk all of them, and so a card can read its post's
 // data file without the post importing itself.
 //
 // Every number here comes from the post's own data or text.
-import { parseStandardXiangqiFen } from '@mistboard/game';
 import type { Locale } from '../i18n/locale.js';
 import { JIEQI_SIX_FLIPS_BOARD, xqStaticView, xqVisionDemoState } from './diagrams.js';
 import matchJson from './content/ab-jchess-vs-jqe-match.json' with { type: 'json' };
@@ -32,13 +31,6 @@ export type ArticlePictureCard = {
 const svg = (draw: (locale: Locale) => string): ArticleThumbnail => ({ kind: 'svg', svg: draw });
 
 const MATCH = matchJson.total;
-
-const TAIWAN_GAME_2 = parseStandardXiangqiFen(
-  '3ak4/4a4/4b3b/p1p3R2/5N3/2P1Cn3/P4c1r1/5C2B/4A4/2BAK4 w - - 0 33',
-  'taiwan-champion-2026-game-2',
-);
-if (!TAIWAN_GAME_2.ok) throw new Error(TAIWAN_GAME_2.error);
-const TAIWAN_GAME_2_STATE = TAIWAN_GAME_2.state;
 
 const nf = new Intl.NumberFormat('en-US');
 
@@ -100,24 +92,6 @@ export const MENG_FANRUI_2026_TITLE_CARD: ArticlePictureCard = {
       },
       locale,
     ),
-  ),
-};
-
-export const TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD: ArticlePictureCard = {
-  slug: 'taiwan-xiangqi-championship-2026',
-  type: 'player-or-game',
-  template: 'tilted board',
-  // Game 2 before Red's 33rd move, the post's first board; the arrow is the
-  // chariot move that gave the win away.
-  thumbnail: svg(() =>
-    tiltedBoardCardSvg({
-      id: 'taiwan-championship-2026-tilt',
-      palette: PICTURE_PALETTES.teal,
-      state: TAIWAN_GAME_2_STATE,
-      crop: { files: [2, 8], ranks: [3, 7] },
-      arrows: [{ from: 'g7', to: 'h7' }],
-      ariaLabel: "The second game of the 2026 Taiwan Xiangqi Championship final, with an arrow on the chariot move that let Chen Kuo Hsin's win go",
-    }),
   ),
 };
 
@@ -482,7 +456,6 @@ export const PIKAFISH_CARD: ArticlePictureCard = {
 
 export const ARTICLE_PICTURE_CARDS: readonly ArticlePictureCard[] = [
   MENG_FANRUI_2026_TITLE_CARD,
-  TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD,
   XIANGQI_CHAMPIONS_CARD,
   AB_JCHESS_VS_JQE_CARD,
   FLIP_JUNGLE_SKILL_CEILING_CARD,

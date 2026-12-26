@@ -1,8 +1,7 @@
 import type { XiangqiReplaySpec } from '../../xiangqi-replay.js';
-import { TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD } from '../article-picture-cards.js';
 import type { Article } from '../types.js';
 
-// DRAFT. The final of the 2026 Taiwan Xiangqi Championship (fourth edition),
+// The final of the 2026 Taiwan Xiangqi Championship (fourth edition),
 // Chen Kuo Hsin against Zhuang Wen-ru, six games on 2026-08-31. The moves are
 // the ones in the study, read from videos; the channels are credited in the
 // source note. Turning points are Pikafish's (pikafish.ref, CC0 net) at 5M nodes
@@ -22,12 +21,15 @@ import type { Article } from '../types.js';
 //   https://twpowernews.com/news_pagein.php?n_id=280972.
 // - A third title brings ninth dan; Chen holds two, the second championship
 //   and the Formosa championship, and the paper counts both:
-//   the Yahoo News Taiwan report of 2026-08-20 linked in the intro.
+//   the Yahoo News Taiwan report of 2026-08-20 linked in the intro. It also
+//   gives the venue, the temple's cultural hall (慶安宮文化館), 29 to 31 August.
 // - Two points a win: https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313
 //   (2023). First to seven, faster games after a level six, 30 minutes plus 10
 //   seconds, and the 2025 semifinal: https://focusnews.com.tw/2025/09/663364/.
 //   Both describe earlier editions. The 2026 time control is on the videos, and
 //   the running scores in their titles fit two points a win.
+// Photos: game five is a frame of the channel's own thumbnail for the video,
+// credited to it; the temple gate is from Wikimedia Commons (CC BY 3.0, cropped).
 // Left out because no source settles it: the 2026 prize as paid, and whether the
 // ninth dan was awarded. Game 3's video starts after the opening, so its move
 // numbers are not the game's and the prose uses none of them.
@@ -90,10 +92,15 @@ export const taiwanXiangqiChampionship2026Article: Article = {
   summary:
     'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.',
   showSummaryOnPage: false,
-  status: 'draft',
-  updatedAt: '2026-12-26',
+  status: 'published',
+  updatedAt: '2026-12-29',
+  publishedAt: '2026-12-29',
   contactNote: true,
-  thumbnail: TAIWAN_XIANGQI_CHAMPIONSHIP_2026_CARD.thumbnail,
+  thumbnail: {
+    kind: 'image',
+    src: '/article-thumbs/taiwan-championship-2026-card.jpg',
+    alt: 'Zhuang Wen-ru and Chen Kuo Hsin at the board in the 2026 Taiwan Xiangqi Championship final.',
+  },
   audience:
     'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.',
   readNext: ['meng-fanrui-2026-national-title'],
@@ -106,6 +113,16 @@ export const taiwanXiangqiChampionship2026Article: Article = {
     {
       kind: 'paragraph',
       text: "The Taiwan Xiangqi Championship is [the highest-level xiangqi event in Taiwan](https://art.ltn.com.tw/article/breakingnews/5546313), as one newspaper there puts it. Ten of the strongest players were invited this year, and the last two played a match of up to six games for the title. It was Chen Kuo Hsin against Zhuang Wen-ru, on 31 August in the port city of Keelung.",
+    },
+    {
+      kind: 'image-figure',
+      src: '/article-thumbs/taiwan-championship-2026.jpg',
+      alt: 'Zhuang Wen-ru and Chen Kuo Hsin seated at a xiangqi board, with an arbiter behind them.',
+      caption: 'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.',
+      credit: {
+        text: '北辰胤 (Beichen Yin)',
+        href: 'https://www.youtube.com/watch?v=KA6FZ1W7DCE',
+      },
     },
     {
       kind: 'paragraph',
@@ -160,7 +177,17 @@ export const taiwanXiangqiChampionship2026Article: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: "All six games were played in one day at Qing'an Temple, in Keelung.",
+          text: "The event was held in the cultural hall of Qing'an Temple, in Keelung. All six games of the final were played on its last day.",
+        },
+        {
+          kind: 'image-figure',
+          src: '/article-thumbs/qingan-temple-keelung.jpg',
+          alt: "The gate of Qing'an Temple in Keelung, with dragons along its tiled roofs.",
+          caption: "The gate of Qing'an Temple.",
+          credit: {
+            text: 'lienyuan lee, CC BY 3.0, cropped',
+            href: 'https://commons.wikimedia.org/wiki/File:Qingangong_Temple,_Keelung_%E5%9F%BA%E9%9A%86%E6%85%B6%E5%AE%89%E5%AE%AE_-_panoramio.jpg',
+          },
         },
         {
           kind: 'table',
@@ -185,7 +212,7 @@ export const taiwanXiangqiChampionship2026Article: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Chen had Red. Zhuang made two mistakes in a row, on moves 11 and 12, and from there Chen was winning. By move 17 Chen was a cannon up for two pawns. On move 33 it was still a won game.',
+          text: 'Chen had Red. Zhuang made two mistakes in a row, on moves 11 and 12, and from there Chen was winning. By move 17 Chen was a cannon up for two soldiers. On move 33 it was still a won game.',
         },
         {
           kind: 'paragraph',
@@ -231,7 +258,7 @@ export const taiwanXiangqiChampionship2026Article: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Game six was close to level for 16 moves. Then Zhuang took a horse with a horse, and Chen took back. It looks like an even trade. The engine takes a pawn with a cannon instead, and stays level. After the trade Chen had the better position for the rest of the game.',
+          text: 'Game six was close to level for 16 moves. Then Zhuang took a horse with a horse, and Chen took back. It looks like an even trade. The engine takes a soldier with a cannon instead, and stays level. After the trade Chen had the better position for the rest of the game.',
         },
         {
           kind: 'xq-replay',
