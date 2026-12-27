@@ -5,13 +5,18 @@
 // pages and the server's crawler bodies, redirects and sitemap all read this
 // one list. No DOM here.
 //
-// What merges: a place's own side, under the place name, its sports bureau,
-// board games centre, chess academy or xiangqi association; and a national or
-// city federation's numbered sides (德国一队). Each pair was checked against the
-// 2026 team events: no two names here are separate sides in one event.
-// What stays apart: a sponsored or private club (上海金外滩, 杭州环境集团,
-// 浙江民泰银行, 广东东湖棋院, 龙江体彩), which can sit beside the place's own side
-// in the same event. A name on neither side of that line is left alone.
+// What merges: a name joins a team only when the relayed events show both are
+// one side. The same player appears under both names in one year, and the two
+// names never played each other. Such names are mostly a place's sports bureau,
+// board games centre or chess academy. Every name below passed that check
+// against all relayed events on 2026-12-27. Redirects are permanent, so a new
+// name needs the same evidence first.
+// What stays apart: two names that met in an event, whatever they look like. A
+// federation can enter several sides: 德国一队 and 德国二队, 马来西亚一队 and
+// 马来西亚二队, 纽约 and 纽约2 each met in 2026. A sponsored or private club
+// (上海金外滩, 杭州环境集团, 浙江民泰银行, 广东东湖棋院, 龙江体彩) stays apart too,
+// because it can sit beside the place's own side. A name without the evidence
+// (安徽省棋院, 广州棋院队, 杭州市棋类协会) keeps its own page.
 //
 // Event rows keep the name the source printed; only the team is merged.
 
@@ -29,13 +34,6 @@ type TeamAlias = {
 };
 
 export const PLAYER_TEAM_ALIASES: readonly TeamAlias[] = [
-  {
-    key: 'anhui',
-    name: '安徽',
-    nameEn: 'Anhui',
-    aliases: ['安徽省棋院'],
-    oldKeys: ['anhui-chess-academy'],
-  },
   {
     key: 'beijing',
     name: '北京',
@@ -56,25 +54,11 @@ export const PLAYER_TEAM_ALIASES: readonly TeamAlias[] = [
     ],
   },
   {
-    key: 'chongqing',
-    name: '重庆',
-    nameEn: 'Chongqing',
-    aliases: ['重庆市棋牌运动管理中心（重庆星源玻璃队）'],
-    oldKeys: ['chongqing-board-games-centre-chongqing-xingyuan-glass-team'],
-  },
-  {
     key: 'east-malaysia',
     name: '东马来西亚',
     nameEn: 'East Malaysia',
     aliases: ['东马'],
     oldKeys: ['east-malaysia-laixiya'],
-  },
-  {
-    key: 'germany',
-    name: '德国',
-    nameEn: 'Germany',
-    aliases: ['德国一队', '德国二队'],
-    oldKeys: ['germany-yi-team', 'germany-second-team'],
   },
   {
     key: 'guangdong',
@@ -84,22 +68,11 @@ export const PLAYER_TEAM_ALIASES: readonly TeamAlias[] = [
     oldKeys: ['guangdong-xiangqi-association', 'guangdong-ersha-sports-training-centre'],
   },
   {
-    key: 'guangzhou',
-    name: '广州',
-    nameEn: 'Guangzhou',
-    aliases: ['广州棋院队'],
-    oldKeys: ['guangzhou-chess-academy-team'],
-  },
-  {
     key: 'hangzhou',
     name: '杭州',
     nameEn: 'Hangzhou',
-    aliases: ['杭州市棋类协会', '杭州市棋类协会队', '杭州市智力运动队'],
-    oldKeys: [
-      'hangzhou-chess-association',
-      'hangzhou-chess-association-team',
-      'hangzhou-mind-sports-team',
-    ],
+    aliases: ['杭州市智力运动队'],
+    oldKeys: ['hangzhou-mind-sports-team'],
   },
   {
     key: 'hebei',
@@ -133,8 +106,8 @@ export const PLAYER_TEAM_ALIASES: readonly TeamAlias[] = [
     key: 'hubei',
     name: '湖北',
     nameEn: 'Hubei',
-    aliases: ['湖北省象棋协会', '湖北省体育局棋牌运动管理中心'],
-    oldKeys: ['hubei-xiangqi-association', 'hubei-sports-bureau-board-games-centre'],
+    aliases: ['湖北省体育局棋牌运动管理中心'],
+    oldKeys: ['hubei-sports-bureau-board-games-centre'],
   },
   {
     key: 'jiangsu',
@@ -158,32 +131,11 @@ export const PLAYER_TEAM_ALIASES: readonly TeamAlias[] = [
     oldKeys: ['jilin-board-games-centre'],
   },
   {
-    key: 'malaysia',
-    name: '马来西亚',
-    nameEn: 'Malaysia',
-    aliases: ['马来西亚一队', '马来西亚二队'],
-    oldKeys: ['malaysia-yi-team', 'malaysia-second-team'],
-  },
-  {
-    key: 'new-york',
-    name: '纽约',
-    nameEn: 'New York',
-    aliases: ['纽约2'],
-    oldKeys: ['new-york-2'],
-  },
-  {
     key: 'russia',
     name: '俄罗斯',
     nameEn: 'Russia',
     aliases: ['俄罗斯一队'],
     oldKeys: ['russia-yi-team'],
-  },
-  {
-    key: 'shaanxi',
-    name: '陕西',
-    nameEn: 'Shaanxi',
-    aliases: ['陕西省社会体育运动发展中心'],
-    oldKeys: ['shaanxi-sports-development-centre'],
   },
   {
     key: 'shandong',

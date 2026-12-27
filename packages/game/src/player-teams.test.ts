@@ -5,6 +5,50 @@ import { PLAYER_TEAM_ALIASES, playerTeamOf, renamedPlayerTeamKey } from './playe
 const keyOf = (federation: string, federationEn: string | null = null) =>
   playerTeamOf({ federation, federationEn })?.key;
 
+// Sides of one federation that played each other in 2026: Germany and Malaysia
+// at the World Open, New York at the North American Championship.
+const SIDES_THAT_MET = [
+  [
+    ['德国', 'Germany'],
+    ['德国一队', 'Germany Yi Team'],
+    ['德国二队', 'Germany Second Team'],
+  ],
+  [
+    ['马来西亚', 'Malaysia'],
+    ['马来西亚一队', 'Malaysia Yi Team'],
+    ['马来西亚二队', 'Malaysia Second Team'],
+  ],
+  [
+    ['纽约', 'New York'],
+    ['纽约2', 'New York 2'],
+  ],
+] as const;
+
+// Names once on the merge list and taken off it, with the page key each keeps:
+// the sides above, and names no relayed event shows to be the place's own side.
+const KEPT_APART = [
+  ['德国一队', 'Germany Yi Team', 'germany-yi-team'],
+  ['德国二队', 'Germany Second Team', 'germany-second-team'],
+  ['马来西亚一队', 'Malaysia Yi Team', 'malaysia-yi-team'],
+  ['马来西亚二队', 'Malaysia Second Team', 'malaysia-second-team'],
+  ['纽约2', 'New York 2', 'new-york-2'],
+  ['杭州市棋类协会', 'Hangzhou Chess Association', 'hangzhou-chess-association'],
+  ['杭州市棋类协会队', 'Hangzhou Chess Association Team', 'hangzhou-chess-association-team'],
+  [
+    '重庆市棋牌运动管理中心（重庆星源玻璃队）',
+    'Chongqing Board Games Centre (Chongqing Xingyuan Glass Team)',
+    'chongqing-board-games-centre-chongqing-xingyuan-glass-team',
+  ],
+  [
+    '陕西省社会体育运动发展中心',
+    'Shaanxi Sports Development Centre',
+    'shaanxi-sports-development-centre',
+  ],
+  ['广州棋院队', 'Guangzhou Chess Academy Team', 'guangzhou-chess-academy-team'],
+  ['安徽省棋院', 'Anhui Chess Academy', 'anhui-chess-academy'],
+  ['湖北省象棋协会', 'Hubei Xiangqi Association', 'hubei-xiangqi-association'],
+] as const;
+
 describe('player teams', () => {
   it('puts the names a source prints for one side on one team', () => {
     for (const [federation, federationEn] of [
@@ -46,6 +90,30 @@ describe('player teams', () => {
       keyOf('浙江民泰银行象棋队', 'Zhejiang Mintai Bank Xiangqi Team'),
       'zhejiang-mintai-bank-xiangqi-team',
     );
+  });
+
+  it('keeps sides of one federation that met in an event on separate teams', () => {
+    for (const sides of SIDES_THAT_MET) {
+      const keys = sides.map(([federation, federationEn]) => keyOf(federation, federationEn));
+      assert.equal(
+        new Set(keys).size,
+        sides.length,
+        `one page for ${sides.join(' and ')}: ${keys}`,
+      );
+    }
+  });
+
+  it('leaves a name taken off the merge list on its own page, redirecting nowhere', () => {
+    assert.equal(KEPT_APART.length, 12);
+    for (const [federation, federationEn, key] of KEPT_APART) {
+      assert.deepEqual(playerTeamOf({ federation, federationEn }), {
+        key,
+        name: federation,
+        nameEn: federationEn,
+      });
+      assert.equal(keyOf(federation), federation);
+      assert.equal(renamedPlayerTeamKey(key), null, `${key} redirects`);
+    }
   });
 
   it('keeps Taiwan one team, named by locale, and leaves unknown teams as they are', () => {
