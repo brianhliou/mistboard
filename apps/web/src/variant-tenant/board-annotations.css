@@ -29,3 +29,22 @@
 .xq-marker.xq-shape--orange {
   fill: none;
 }
+/* The move a study chapter faults, under the better move's arrow
+ * (study-chapter-annotations.ts): the review's verdict colours and fade
+ * (ENGINE_POOR_INK and PLAYED_POOR_STYLE in review/engine/engine-arrows.ts,
+ * which a test keeps equal to these rules). */
+.xq-arrow--draw.xq-shape--played-inaccuracy {
+  fill: #c29100;
+  stroke: #c29100;
+  opacity: 0.35;
+}
+.xq-arrow--draw.xq-shape--played-mistake {
+  fill: #eb7500;
+  stroke: #eb7500;
+  opacity: 0.35;
+}
+.xq-arrow--draw.xq-shape--played-blunder {
+  fill: #e5222c;
+  stroke: #e5222c;
+  opacity: 0.35;
+}

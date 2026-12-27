@@ -14,7 +14,11 @@ import { animateChessBoardMove } from '../dark-chess-render.js';
 import { createDarkChessInteractiveBoard } from '../dark-chess-tree-board.js';
 import { chessTreeAdapter } from './chess-tree-adapter.js';
 import { formatDarkChessMove } from './dark-chess-review.js';
-import { engineArrowsFromLinesWithParser } from './engine/engine-arrows.js';
+import {
+  bestMoveArrowWithParser,
+  engineArrowsFromLinesWithParser,
+  playedPoorMoveArrow,
+} from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import {
   mountTreeReview,
@@ -48,10 +52,7 @@ const chessPresentation: TreePresentation<
     formatPvMove: formatDarkChessMove,
     // MultiPV lines as arrows, the shared weight-by-gap rule (engine-arrows.ts).
     engineArrowsFromLines: (lines) => engineArrowsFromLinesWithParser(lines, chessUciSquares),
-    bestMoveArrow: (uci): ChessBoardArrow[] => {
-      const move = uci ? chessUciSquares(uci) : null;
-      return move ? [{ ...move, className: 'xq-arrow--best' }] : [];
-    },
+    bestMoveArrow: (uci): ChessBoardArrow[] => bestMoveArrowWithParser(uci, chessUciSquares),
   },
   fen: darkChessFen,
   formatBestMove: formatDarkChessMove,
@@ -78,6 +79,7 @@ const chessPresentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  playedPoorMoveArrow,
   // The badge rides the square the piece landed on: a verdict on the move.
   moveGlyphMarker: (move: Move, glyph): ChessBoardMarker => ({
     square: move.to,

@@ -47,7 +47,11 @@ import {
 import { xiangqiBoardAspect } from '../xiangqi-board-aspect.js';
 import { xiangqiNotationChangedEvent } from '../xiangqi-notation.js';
 import { atomicXiangqiTreeAdapter } from './atomic-xiangqi-tree-adapter.js';
-import { bestMoveArrow, engineArrowsFromLines } from './engine/engine-arrows.js';
+import {
+  bestMoveArrow,
+  engineArrowsFromLines,
+  playedPoorMoveArrow,
+} from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import {
   mountTreeReview,
@@ -168,6 +172,7 @@ const atomicXiangqiPresentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  playedPoorMoveArrow,
   moveGlyphMarker: (move: AtomicXiangqiMove, glyph): XiangqiBoardMarker => ({
     square: move.to,
     kind: 'glyph',

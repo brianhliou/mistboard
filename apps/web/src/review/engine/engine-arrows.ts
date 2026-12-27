@@ -18,6 +18,7 @@ import {
   fsfUciToFortressXiangqiMove,
   fsfUciToXiangqiSquares,
   isFortressXiangqiDropMove,
+  type MoveJudgment,
   winPercent,
 } from '@mistboard/game';
 import type { FortressXiangqiBoardArrow } from '../../fortress-xiangqi-render.js';
@@ -342,4 +343,185 @@ export function parseFortressEngineMove(
   const move = fsfUciToFortressXiangqiMove(uci);
   if (!move) return null;
   return isFortressXiangqiDropMove(move) ? { to: move.to } : move;
+}
+
+export type PlayedPoorJudgment = Exclude<MoveJudgment, null>;
+
+/** Played poor-move inks: the same verdict palette as board-glyph-marker.css
+ *  and review/move-list.css, so the board arrow and the badge never disagree.
+ *  live-xiangqi.css paints `.xq-arrow--played-*` and `.engine-marker--played-*`
+ *  with these same colours (engine-arrows.test.ts holds the two in step). */
+export const ENGINE_POOR_INK: Readonly<Record<PlayedPoorJudgment, string>> = {
+  inaccuracy: '#c29100',
+  mistake: '#eb7500',
+  blunder: '#e5222c',
+};
+
+export function isPlayedPoorJudgment(verdict: string | undefined): verdict is PlayedPoorJudgment {
+  return verdict !== undefined && verdict in ENGINE_POOR_INK;
+}
+
+/** Played poor move: softer opacity (matching ALT_OPACITY) and a slightly
+ *  thinner shaft than BEST_STYLE, painted underneath the best-move arrow so
+ *  the green best-move arrow always layers cleanly on top. */
+export const PLAYED_POOR_STYLE = { opacity: ALT_OPACITY, width: 11, head: 'large' } as const;
+
+const PLAYED_POOR_MARKER_STYLE = { opacity: 0.7, width: 6 } as const;
+
+export type PlayedMoveSquares<Square extends string = string> = {
+  from?: Square;
+  to: Square;
+};
+
+/** Played poor-move overlays: a verdict-coloured arrow for travel moves, or a
+ *  subtle ring for flips/drops without travel. Empty when move or judgment is
+ *  missing. */
+export function playedPoorMoveOverlays<Square extends string>(
+  move: PlayedMoveSquares<Square> | null | undefined,
+  judgment: MoveJudgment | null | undefined,
+): EngineBoardOverlays<Square> {
+  if (!move || !judgment) return { arrows: [], markers: [] };
+  const color = ENGINE_POOR_INK[judgment];
+  if (move.from && move.from !== move.to) {
+    return {
+      arrows: [
+        {
+          from: move.from,
+          to: move.to,
+          ...PLAYED_POOR_STYLE,
+          color,
+          className: `xq-arrow--played-${judgment}`,
+        },
+      ],
+      markers: [],
+    };
+  }
+  return {
+    arrows: [],
+    markers: [
+      {
+        square: move.to,
+        kind: 'circle',
+        className: `engine-marker--played-${judgment}`,
+        color,
+        ...PLAYED_POOR_MARKER_STYLE,
+      },
+    ],
+  };
+}
+
+export function playedPoorMoveArrow<Square extends string>(
+  move: PlayedMoveSquares<Square> | null | undefined,
+  judgment: MoveJudgment | null | undefined,
+): EngineBoardArrow<Square>[] {
+  return playedPoorMoveOverlays(move, judgment).arrows;
+}
+
+export function playedPoorMoveMarker<Square extends string>(
+  move: PlayedMoveSquares<Square> | null | undefined,
+  judgment: MoveJudgment | null | undefined,
+): EngineBoardMarker<Square>[] {
+  return playedPoorMoveOverlays(move, judgment).markers;
+}
+
+/** The point boards' (Go, Gomoku) form of the played poor move: a ring on the
+ *  point played, in the played arrow's ink and fade. */
+export type PlayedPointMark = { kind: 'played'; judgment: PlayedPoorJudgment };
+
+export function playedPointRingAttributes(judgment: PlayedPoorJudgment): string {
+  return `stroke="${ENGINE_POOR_INK[judgment]}" opacity="${PLAYED_POOR_STYLE.opacity}"`;
+}
+
+type ArrowEndpoints = { from: string; to: string; className?: string };
+type MarkerSquare = { square: string; className?: string };
+
+function asArrowEndpoints(arrow: unknown): ArrowEndpoints | null {
+  if (typeof arrow !== 'object' || arrow === null) return null;
+  const candidate = arrow as { from?: unknown; to?: unknown; className?: unknown };
+  if (typeof candidate.from !== 'string' || typeof candidate.to !== 'string') return null;
+  return {
+    from: candidate.from,
+    to: candidate.to,
+    className: typeof candidate.className === 'string' ? candidate.className : undefined,
+  };
+}
+
+function asMarkerSquare(marker: unknown): MarkerSquare | null {
+  if (typeof marker !== 'object' || marker === null) return null;
+  // A Go marker names its place by point number instead.
+  const candidate = marker as { square?: unknown; point?: unknown; className?: unknown };
+  const square = candidate.square ?? candidate.point;
+  if (typeof square !== 'string' && typeof square !== 'number') return null;
+  return {
+    square: String(square),
+    className: typeof candidate.className === 'string' ? candidate.className : undefined,
+  };
+}
+
+function isBestArrowClass(className: string | undefined): boolean {
+  if (!className) return false;
+  return className.split(/\s+/).some((cls) => cls === 'xq-arrow--best' || cls === 'xq-arrow--pv1');
+}
+
+function isAltArrowClass(className: string | undefined): boolean {
+  if (!className) return false;
+  return className.split(/\s+/).includes('xq-arrow--alt');
+}
+
+/**
+ * Layer played poor-move arrows underneath the engine/stored best-move arrows:
+ *  - paint order: played poor-move arrows FIRST so the best-move arrow always
+ *    layers cleanly on top;
+ *  - never draw a duplicate arrow when the played move has the exact same
+ *    `(from, to)` as the drawn best move (`xq-arrow--best` / `xq-arrow--pv1`);
+ *  - if a MultiPV `xq-arrow--alt` shares the exact same `(from, to)` as a kept
+ *    played poor-move arrow, drop the colliding alternate so the two translucent
+ *    shafts do not stack.
+ */
+export function mergePlayedPoorMoveArrows<Arrow>(
+  poorArrows: readonly Arrow[],
+  bestArrows: readonly Arrow[],
+): Arrow[] {
+  if (poorArrows.length === 0) return [...bestArrows];
+  const keptPoor = poorArrows.filter((poor) => {
+    const p = asArrowEndpoints(poor);
+    if (!p) return true;
+    return !bestArrows.some((best) => {
+      const b = asArrowEndpoints(best);
+      return b !== null && b.from === p.from && b.to === p.to && isBestArrowClass(b.className);
+    });
+  });
+  if (keptPoor.length === 0) return [...bestArrows];
+  const keptKeys = new Set(
+    keptPoor.flatMap((poor) => {
+      const p = asArrowEndpoints(poor);
+      return p ? [`${p.from}->${p.to}`] : [];
+    }),
+  );
+  const filteredBest = bestArrows.filter((best) => {
+    const b = asArrowEndpoints(best);
+    if (!b || !isAltArrowClass(b.className)) return true;
+    return !keptKeys.has(`${b.from}->${b.to}`);
+  });
+  return [...keptPoor, ...filteredBest];
+}
+
+/** Layer played poor-move markers (flips/drops/placed stones) underneath engine/stored
+ *  markers, skipping any marker on a square already ringed by the engine. */
+export function mergePlayedPoorMoveMarkers<Marker>(
+  poorMarkers: readonly Marker[],
+  bestMarkers: readonly Marker[],
+): Marker[] {
+  if (poorMarkers.length === 0) return [...bestMarkers];
+  const occupied = new Set(
+    bestMarkers.flatMap((marker) => {
+      const m = asMarkerSquare(marker);
+      return m ? [m.square] : [];
+    }),
+  );
+  const keptPoor = poorMarkers.filter((poor) => {
+    const p = asMarkerSquare(poor);
+    return !p || !occupied.has(p.square);
+  });
+  return [...keptPoor, ...bestMarkers];
 }

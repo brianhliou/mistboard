@@ -10,6 +10,7 @@ import {
   installGoBoardCss,
 } from './go-board-markers.js';
 import { t } from './i18n/catalog.js';
+import { isPlayedPoorJudgment, mergePlayedPoorMoveMarkers } from './review/engine/engine-arrows.js';
 import { advantageSymbol } from './review/engine/eval-format.js';
 import type { GameAnalysis } from './review/game-analysis.js';
 import { goScoringView } from './review/go-tree-adapter.js';
@@ -18,13 +19,15 @@ import {
   type ChapterShape,
   type ChapterSideline,
   GLYPH_SUFFIX_CLASS,
+  playedBrushJudgment,
 } from './study-chapter-annotations.js';
 
 /** A chapter's annotations as the embed card shows them (gomoku-replay-board.ts
  *  has the same shape): glyphs on the sheet and as a badge on the stone,
  *  comments under their moves, verdicts in the sheet's eval slot, the first
  *  sideline per move (steppable on the board), the drawn rings, and the stored
- *  analysis's better point ringed before a judged move. */
+ *  analysis's better point ringed before a judged move, the point played there
+ *  in a faded ring under it. */
 export type GoReplayAnnotations = {
   glyphs?: Record<number, string>;
   notes?: Record<number, string>;
@@ -35,7 +38,11 @@ export type GoReplayAnnotations = {
   shapes?: Record<number, ChapterShape[]>;
   /** The engine's better point on the position after `ply` mainline moves. */
   bestPoints?: Record<number, number>;
+  /** The judged point played instead, keyed as bestPoints. */
+  playedPoints?: Record<number, PlayedPoint>;
 };
+
+type PlayedPoint = Extract<GoBoardMarker, { kind: 'played' }>;
 
 /** The longest engine line the embed hangs off a judged move. */
 const MAX_ENGINE_LINE_MOVES = 12;
@@ -83,16 +90,18 @@ export function goReplayFrame(line: GoReplayLine, ply: number, dead: readonly nu
  *  injectBestLines and the stored-best ring), for the embed: at every judged
  *  move, the engine's line from the position it was played in, as that move's
  *  sideline, closed by the verdict the line reaches; and the line's first point
- *  ringed on that position. A line that opens with the move played is no
+ *  ringed on that position, with the point played. A line that opens with the move played is no
  *  alternative, and a pass has no point to ring. */
 export function goStoredEngineLines(
   analysis: Pick<GameAnalysis, 'moves' | 'evals'>,
   line: GoReplayLine,
-): { lines: Record<number, ChapterSideline>; bestPoints: Record<number, number> } {
+  glyphs: Readonly<Record<number, string>> = {},
+): Required<Pick<GoReplayAnnotations, 'lines' | 'bestPoints' | 'playedPoints'>> {
   const size = line.states[0]!.size;
   const evalByPly = new Map(analysis.evals.map((entry) => [entry.ply, entry]));
   const lines: Record<number, ChapterSideline> = {};
   const bestPoints: Record<number, number> = {};
+  const playedPoints: Record<number, PlayedPoint> = {};
   for (const move of analysis.moves) {
     if (!move.judgment) continue;
     const played = line.played[move.ply - 1];
@@ -101,14 +110,25 @@ export function goStoredEngineLines(
     const pv = before.pv?.length ? before.pv : before.best ? [before.best] : [];
     const first = pv[0] ? parseGoMove(pv[0], size) : null;
     if (!first || formatGoMove(first, size) === formatGoMove(played, size)) continue;
-    if (first.type === 'place') bestPoints[move.ply - 1] = first.point;
+    if (first.type === 'place') {
+      bestPoints[move.ply - 1] = first.point;
+      if (played.type === 'place') {
+        // The colour of the mark the sheet shows: the author's, when there is one.
+        const shown = GLYPH_SUFFIX_CLASS[glyphs[move.ply] ?? ''];
+        playedPoints[move.ply - 1] = {
+          kind: 'played',
+          point: played.point,
+          judgment: isPlayedPoorJudgment(shown) ? shown : move.judgment,
+        };
+      }
+    }
     const verdict = advantageSymbol(before.cp, before.mate);
     lines[move.ply] = {
       moves: pv.slice(0, MAX_ENGINE_LINE_MOVES),
       ...(verdict ? { verdict } : {}),
     };
   }
-  return { lines, bestPoints };
+  return { lines, bestPoints, playedPoints };
 }
 
 /** A drawn shape is a ring on its first point, as the review board draws it
@@ -119,7 +139,13 @@ function shapeMarkers(
 ): GoBoardMarker[] {
   return (shapes ?? []).flatMap((shape) => {
     const move = parseGoMove(shape.orig, size);
-    return move?.type === 'place' ? [{ kind: 'circle' as const, point: move.point }] : [];
+    if (move?.type !== 'place') return [];
+    const judgment = playedBrushJudgment(shape.brush);
+    return [
+      judgment
+        ? { kind: 'played', point: move.point, judgment }
+        : { kind: 'circle', point: move.point },
+    ];
   });
 }
 
@@ -175,9 +201,12 @@ export function mountGoReplayBoard(
       return;
     }
     const best = notes.bestPoints?.[ply];
+    const poor = notes.playedPoints?.[ply];
     frame.innerHTML = goBoardSvgWithMarkers(goReplayFrame(line, ply, dead), options(), [
-      ...shapeMarkers(notes.shapes?.[ply], size),
-      ...(best === undefined ? [] : [{ kind: 'best' as const, point: best }]),
+      ...mergePlayedPoorMoveMarkers<GoBoardMarker>(poor ? [poor] : [], [
+        ...shapeMarkers(notes.shapes?.[ply], size),
+        ...(best === undefined ? [] : [{ kind: 'best' as const, point: best }]),
+      ]),
       ...glyphMarker(ply > 0 ? line.played[ply - 1] : undefined, notes.glyphs?.[ply]),
     ]);
     frame.dataset.ply = String(ply);

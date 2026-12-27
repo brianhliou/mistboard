@@ -80,7 +80,11 @@ import {
 import { xiangqiBoardAspect } from '../xiangqi-board-aspect.js';
 import { xiangqiNotationChangedEvent } from '../xiangqi-notation.js';
 import { duckXiangqiTreeAdapter, parseDuckXiangqiTurnToken } from './duck-xiangqi-tree-adapter.js';
-import { bestMoveArrowWithParser, bestMoveMarkerWithParser } from './engine/engine-arrows.js';
+import {
+  bestMoveArrowWithParser,
+  bestMoveMarkerWithParser,
+  playedPoorMoveArrow,
+} from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import {
   mountTreeReview,
@@ -396,6 +400,8 @@ const duckXiangqiPresentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  playedPoorMoveArrow: (turn, judgment) =>
+    playedPoorMoveArrow<DuckXiangqiSquare>({ from: turn.from, to: turn.to }, judgment),
   // Judgment badge on the point the PIECE landed on, not the duck's: the verdict
   // grades the move, and the move list says the same thing on the same ply.
   moveGlyphMarker: (turn: DuckXiangqiTurn, glyph): XiangqiBoardMarker => ({

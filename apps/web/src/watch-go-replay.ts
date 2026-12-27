@@ -8,7 +8,6 @@
 // dead stones and territory on the final position. Perfect information: every
 // position is the whole board, the same for any watcher. The board has no
 // bottom, so a flip turns the seat rows over and leaves the stones alone.
-import { renderGoBoardSvg } from '@mistboard/board-render';
 import {
   compactPaceLabel,
   createGoState,
@@ -19,20 +18,26 @@ import {
   type GoColor,
   type GoMoveRecord,
   type GoState,
+  parseGoPoint,
   playGoMove,
   resumeGoPlay,
 } from '@mistboard/game';
 import { terminationLabel } from './game-display.js';
-import { installGoBoardCss } from './go-board-markers.js';
+import {
+  type GoBoardMarker,
+  goBoardSvgWithMarkers,
+  installGoBoardCss,
+} from './go-board-markers.js';
 import './go-live.css';
 import { t } from './i18n/catalog.js';
 import { currentLocale } from './i18n/locale.js';
 import { seatNameEl } from './profile-link.js';
 import { anchorForPly, offsetsFromTimestamps, positionAt } from './recorded-playback.js';
-import type { ReplayClockReadout, ReplayHandle } from './replay.js';
+import type { ReplayBoardOverlay, ReplayClockReadout, ReplayHandle } from './replay.js';
 import { createPane } from './replay-board.js';
 import { createGameHeaderStrip } from './replay-meta.js';
 import { goScoringView } from './review/go-tree-adapter.js';
+import type { MoveGlyphTone } from './review/move-glyph.js';
 import { seatDiscEl } from './seat-disc.js';
 import {
   clockRemainingMs,
@@ -143,6 +148,7 @@ export async function mountGoWatchReplay(
   let airStart = options.airStartMs;
   let lastNotified = '';
   let endFired = false;
+  let overlayAtPly: ((ply: number) => ReplayBoardOverlay) | null = null;
   let controls: {
     first: HTMLButtonElement;
     prev: HTMLButtonElement;
@@ -249,11 +255,29 @@ export async function mountGoWatchReplay(
     }
   };
 
+  /** The caller's rings and verdict badge on the shown position. */
+  const overlayMarkers = (boardSize: GoBoardSize): GoBoardMarker[] => {
+    const overlay = overlayAtPly?.(ply);
+    if (!overlay) return [];
+    const marks: GoBoardMarker[] = [];
+    for (const { square, ...ring } of overlay.rings ?? []) {
+      const point = parseGoPoint(square, boardSize);
+      if (point !== null) marks.push({ ...ring, point });
+    }
+    for (const glyph of overlay.glyphs) {
+      const point = parseGoPoint(glyph.square, boardSize);
+      if (point === null || glyph.kind !== 'glyph') continue;
+      const tone = glyph.className.replace('xq-marker--', '') as MoveGlyphTone;
+      marks.push({ kind: 'glyph', point, text: glyph.text, tone });
+    }
+    return marks;
+  };
+
   const render = (): void => {
     const current = position();
     if (!payload || !current || destroyed) return;
     const last = current.moves.at(-1);
-    pane.boardEl.innerHTML = renderGoBoardSvg(
+    pane.boardEl.innerHTML = goBoardSvgWithMarkers(
       {
         size: current.size,
         board: current.board,
@@ -261,6 +285,7 @@ export async function mountGoWatchReplay(
         scoring: atEnd() && payload.go.score ? goScoringView(current, payload.go.dead ?? []) : null,
       },
       { includeStyle: false, label: t('live.goBoard', {}, locale) },
+      overlayMarkers(current.size),
     );
     paintClocks();
     progress.textContent = atEnd()
@@ -571,6 +596,10 @@ export async function mountGoWatchReplay(
     updateLoopPool: () => {},
     jumpToPly,
     plyCount: maxPly,
+    setBoardOverlay: (next) => {
+      overlayAtPly = next;
+      render();
+    },
     moveEntries: () =>
       moves().map((move, index) => ({ ply: index + 1, label: formatGoMove(move, size()) })),
     playedMoves: () =>

@@ -3,6 +3,7 @@
 // uses this one). Copy rides per stepper family: the intro line names who moves
 // first and the mover labels match that family's sides.
 import type { ArticleLang } from './article-i18n.js';
+import { currentLocale, type Locale } from './i18n/locale.js';
 
 export type ReplayStepperFamily = 'xiangqi' | 'chess' | 'jieqi';
 
@@ -250,6 +251,12 @@ const FAMILIES: Record<ReplayStepperFamily, Record<ArticleLang | 'en', FamilyStr
     },
   },
 };
+
+/** The article language for the page's interface language, for a board drawn
+ *  outside an article (a study embed), which is handed no language of its own. */
+export function pageArticleLang(locale: Locale = currentLocale()): ArticleLang | undefined {
+  return locale === 'en' ? undefined : locale;
+}
 
 export function replayStepperCopy(
   lang: ArticleLang | undefined,

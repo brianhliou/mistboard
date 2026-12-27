@@ -1,6 +1,7 @@
 import { createGoState, type GoMove, type GoState, playGoMove } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { goBoardSvgWithMarkers, goLineStones } from './go-board-markers.js';
+import { ENGINE_POOR_INK } from './review/engine/engine-arrows.js';
 
 // 9x9 points are row-major from the bottom left: A1 = 0, B1 = 1, A2 = 9, E5 = 40.
 const A1 = 0;
@@ -81,5 +82,22 @@ describe('Go engine line stones', () => {
     expect(goBoardSvgWithMarkers(view, { coordinates: true }, markers)).not.toContain(
       'data-go-line',
     );
+  });
+});
+
+describe('the point played instead of the better one', () => {
+  it('is a faded ring in the verdict colour', () => {
+    const state = play([]);
+    for (const judgment of ['inaccuracy', 'mistake', 'blunder'] as const) {
+      const host = document.createElement('div');
+      host.innerHTML = goBoardSvgWithMarkers(
+        { size: 9, board: state.board, lastMove: null, scoring: null },
+        { includeStyle: false, label: 'Go' },
+        [{ kind: 'played', point: E5, judgment }],
+      );
+      const ring = host.querySelector(`.go-ring--played[data-go-ring="${E5}"]`);
+      expect(ring?.getAttribute('stroke')).toBe(ENGINE_POOR_INK[judgment]);
+      expect(ring?.getAttribute('opacity')).toBe('0.35');
+    }
   });
 });

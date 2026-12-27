@@ -89,6 +89,7 @@ import {
   type WallClockReplayLoop,
   type WallClockReplayPosition,
 } from './replay-wall-clock.js';
+import type { PlayedPointMark } from './review/engine/engine-arrows.js';
 import type { MoveList, MoveListEntry } from './review/move-list.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SvgBoardSquareArrow, SvgBoardSquareGlyph } from './svg-board-arrow.js';
@@ -328,7 +329,12 @@ export type ReplayBoardOverlay = {
     | SvgBoardSquareGlyph
     | { square: string; kind: 'luck'; luck: { luck: number } }
   )[];
+  /** A point board's (Go) form of the arrows: the better point, and under it the
+   *  one played instead. */
+  rings?: readonly ReplayBoardRing[];
 };
+
+export type ReplayBoardRing = { square: string } & ({ kind: 'best' } | PlayedPointMark);
 
 /** A per-ply clock snapshot, keyed by move order rather than colour so it carries across
  *  variants (red/white both being "first"). /watch seats the second mover above the board

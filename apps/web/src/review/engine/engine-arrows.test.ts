@@ -14,10 +14,17 @@ import {
   candidateArrowsWithParser,
   ENGINE_ALT_INK,
   ENGINE_BEST_INK,
+  ENGINE_POOR_INK,
   ENGINE_THREAT_INK,
   engineArrowsFromLines,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
+  mergePlayedPoorMoveArrows,
+  mergePlayedPoorMoveMarkers,
+  PLAYED_POOR_STYLE,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
+  playedPoorMoveOverlays,
   SHOW_PV1_REPLY_SEGMENT,
 } from './engine-arrows.js';
 
@@ -334,5 +341,122 @@ describe('rank legibility (#1277)', () => {
     const threat = rule('.xq-arrow--threat');
     expect(threat).toContain(`fill: ${ENGINE_THREAT_INK};`);
     expect(threat).toContain(`stroke: ${ENGINE_THREAT_INK};`);
+    // Played poor-move arrows and rings match the verdict badge palette.
+    const glyphCss = readFileSync(resolve(here, '../../board-glyph-marker.css'), 'utf8');
+    const studyCss = readFileSync(
+      resolve(here, '../../variant-tenant/board-annotations.css'),
+      'utf8',
+    );
+    for (const judgment of ['inaccuracy', 'mistake', 'blunder'] as const) {
+      const ink = ENGINE_POOR_INK[judgment];
+      const arrowRule = rule(`.xq-arrow--played-${judgment}`);
+      expect(arrowRule).toContain(`fill: ${ink};`);
+      expect(arrowRule).toContain(`stroke: ${ink};`);
+      expect(rule(`.xq-marker.engine-marker--played-${judgment}`)).toContain(`stroke: ${ink};`);
+      // A study chapter's faulted move wears the same ink and fade.
+      const study = studyCss.match(
+        new RegExp(`\\.xq-arrow--draw\\.xq-shape--played-${judgment} \\{([^}]*)\\}`),
+      )?.[1];
+      expect(study).toContain(`fill: ${ink};`);
+      expect(study).toContain(`stroke: ${ink};`);
+      expect(study).toContain(`opacity: ${PLAYED_POOR_STYLE.opacity};`);
+      expect(glyphCss).toContain(`.xq-marker--${judgment} .xq-marker__disc {\n  fill: ${ink};\n}`);
+    }
+  });
+});
+
+describe('played poor-move arrows and markers', () => {
+  it.each([
+    ['inaccuracy', '#c29100'],
+    ['mistake', '#eb7500'],
+    ['blunder', '#e5222c'],
+  ] as const)(
+    'styles %s travel moves with softer opacity and thinner shaft than BEST_STYLE',
+    (judgment, color) => {
+      expect(playedPoorMoveArrow({ from: 'b3', to: 'e3' }, judgment)).toEqual([
+        {
+          from: 'b3',
+          to: 'e3',
+          ...PLAYED_POOR_STYLE,
+          color,
+          className: `xq-arrow--played-${judgment}`,
+        },
+      ]);
+      expect(PLAYED_POOR_STYLE.opacity).toBe(0.35);
+      expect(PLAYED_POOR_STYLE.width).toBe(11);
+      expect(PLAYED_POOR_STYLE.width).toBeLessThan(BEST_STYLE.width);
+      expect(PLAYED_POOR_STYLE.head).toBe('large');
+    },
+  );
+
+  it('renders a circle marker instead of a zero-length arrow for flips and drops', () => {
+    const flip = playedPoorMoveOverlays({ from: 'a1', to: 'a1' }, 'mistake');
+    expect(flip.arrows).toEqual([]);
+    expect(flip.markers).toEqual([
+      expect.objectContaining({
+        square: 'a1',
+        kind: 'circle',
+        color: ENGINE_POOR_INK.mistake,
+        className: 'engine-marker--played-mistake',
+      }),
+    ]);
+
+    const drop = playedPoorMoveOverlays({ to: 'e5' }, 'blunder');
+    expect(drop.arrows).toEqual([]);
+    expect(drop.markers).toEqual([
+      expect.objectContaining({
+        square: 'e5',
+        kind: 'circle',
+        color: ENGINE_POOR_INK.blunder,
+        className: 'engine-marker--played-blunder',
+      }),
+    ]);
+    expect(playedPoorMoveArrow(null, 'blunder')).toEqual([]);
+    expect(playedPoorMoveMarker({ from: 'b3', to: 'e3' }, null)).toEqual([]);
+  });
+
+  it('merges poor-move arrows BEFORE best/MultiPV arrows and suppresses duplicates with best/pv1', () => {
+    const poor = playedPoorMoveArrow({ from: 'b3', to: 'e3' }, 'blunder');
+    const best = bestMoveArrow('h3e3');
+    const merged = mergePlayedPoorMoveArrows(poor, best);
+    expect(merged.map((a) => a.className)).toEqual(['xq-arrow--played-blunder', 'xq-arrow--best']);
+
+    // Duplicate of drawn best move (e.g., same piece move in Duck Xiangqi or PV1 == played): suppressed.
+    expect(
+      mergePlayedPoorMoveArrows(
+        playedPoorMoveArrow({ from: 'h3', to: 'e3' }, 'blunder'),
+        bestMoveArrow('h3e3'),
+      ).map((a) => a.className),
+    ).toEqual(['xq-arrow--best']);
+
+    const livePv = engineArrowsFromLines([line(1, ['h3e3'], 40), line(2, ['b3e3'], 10)]);
+    // Played inaccuracy matches PV2 (alt): keeps verdict arrow, drops colliding grey alt, PV1 on top.
+    const mergedLive = mergePlayedPoorMoveArrows(
+      playedPoorMoveArrow({ from: 'b3', to: 'e3' }, 'inaccuracy'),
+      livePv,
+    );
+    expect(mergedLive.map((a) => `${a.from}-${a.to}:${a.className}`)).toEqual([
+      'b3-e3:xq-arrow--played-inaccuracy',
+      'h3-e3:xq-arrow--pv1',
+    ]);
+  });
+
+  it('merges poor-move markers underneath engine markers and skips duplicate squares', () => {
+    const poor = playedPoorMoveMarker({ to: 'a1' }, 'mistake');
+    const bestOther = bestMoveMarkerWithParser('b2b2', (uci) => ({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+    }));
+    expect(
+      mergePlayedPoorMoveMarkers(poor, bestOther).map((m) => `${m.square}:${m.className}`),
+    ).toEqual(['a1:engine-marker--played-mistake', 'b2:engine-marker--best']);
+
+    const bestSame = bestMoveMarkerWithParser('a1a1', (uci) => ({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+    }));
+    expect(
+      mergePlayedPoorMoveMarkers(poor, bestSame).map((m) => `${m.square}:${m.className}`),
+    ).toEqual(['a1:engine-marker--best']);
   });
 });
