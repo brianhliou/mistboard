@@ -13,7 +13,7 @@ describe('contact page', () => {
 
     expect(view.el.querySelector('.site-section-heading')?.textContent).toBe('聯絡');
     expect(view.el.querySelector('.contact-intro')?.textContent).toBe(
-      '這是直接聯絡 Mistboard 營運者的私人管道。Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。想收到回覆的話，可以留下信箱。',
+      'Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。訊息會進入 Mistboard 的共用收件匣，網站管理員都可以查看和回覆。想收到回覆的話，可以留下信箱。',
     );
     const forumLink = view.el.querySelector<HTMLAnchorElement>('.contact-forum-note a');
     expect(forumLink?.getAttribute('href')).toBe('/forum');
@@ -54,6 +54,22 @@ describe('contact page', () => {
 
     view.applyAuth({ email: 'host@example.com', handle: 'brianhliou' });
     expect(button()?.hidden).toBe(true);
+  });
+
+  it('keeps the chat and the site inbox under separate headings', () => {
+    const view = buildContact(null, false, 'en');
+    const order = [
+      ...view.el.querySelectorAll('.contact-channel-heading, .message-host, .contact-form'),
+    ].map((el) => (el.matches('h2') ? el.textContent : el.className));
+    expect(order).toEqual([
+      'Message Brian directly',
+      'message-host',
+      'Write to the site',
+      'contact-form',
+    ]);
+    expect(view.el.querySelector('.contact-intro')?.textContent).toContain(
+      'any site admin may read and answer',
+    );
   });
 
   it('localizes successful submit status', async () => {

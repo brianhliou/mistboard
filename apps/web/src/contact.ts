@@ -42,6 +42,16 @@ function readablePath(path: string): string {
   }
 }
 
+function channelHeading(
+  key: 'contact.directHeading' | 'contact.siteHeading',
+  locale: Locale,
+): HTMLElement {
+  const heading = document.createElement('h2');
+  heading.className = 'contact-channel-heading';
+  heading.textContent = t(key, {}, locale);
+  return heading;
+}
+
 export function buildContact(
   initialUser: AuthUser | null,
   initialSignedInHint: boolean,
@@ -67,7 +77,7 @@ export function buildContact(
   intro.className = 'contact-intro';
   intro.textContent = initialSignedIn ? introUser : introAnon;
 
-  // Public questions go to the forum; this page is the private lane only.
+  // Public questions go to the forum; this page is for writing to one side.
   const forumNote = document.createElement('p');
   forumNote.className = 'contact-forum-note';
   const forumLink = document.createElement('a');
@@ -275,12 +285,16 @@ export function buildContact(
 
   // The form sits straight on the page panel: a bordered card inside the
   // panel read as boxes in boxes.
+  // Two separate channels, each under its own heading: a chat with the author's
+  // account, and the site's inbox, which any admin may read and answer.
   section.append(
     heading,
-    intro,
     forumNote,
-    replyNote,
+    channelHeading('contact.directHeading', locale),
     host.el,
+    channelHeading('contact.siteHeading', locale),
+    intro,
+    replyNote,
     ...(aboutNote ? [aboutNote] : []),
     form,
   );

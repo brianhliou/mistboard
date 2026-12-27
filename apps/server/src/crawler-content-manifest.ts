@@ -668,9 +668,9 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/contact',
     path: '/contact',
-    minChars: 369,
+    minChars: 640,
     phrase:
-      'A private line to the person who runs Mistboard. Bugs, broken games, account or billing trouble, anything you would rather not post in public. Add an email if you want a reply.',
+      "Bugs, broken games, account or billing trouble, anything you would rather not post in public. This goes to Mistboard's shared inbox, which any site admin may read and answer. Add an email if you want a reply.",
     phraseKey: 'contact.introAnon',
     locale: 'en',
     h1: true,

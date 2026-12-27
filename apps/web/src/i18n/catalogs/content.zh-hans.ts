@@ -155,16 +155,18 @@ export const ZH_HANS_CONTENT = {
   'changelog.sentenceEnd': '。',
   'changelog.feedFooter': '每一项变更按月记录在',
   'contact.heading': '联系',
+  'contact.directHeading': '直接给 Brian 发私信',
+  'contact.siteHeading': '联系网站',
   'contact.introAnon':
-    '这是直接联系 Mistboard 运营者的私人渠道。Bug、坏掉的对局、账号或付费问题，以及任何不想公开发布的内容。想收到回复的话，可以留下邮箱。',
+    'Bug、坏掉的对局、账号或付费问题，以及任何不想公开发布的内容。消息会进入 Mistboard 的共用收件箱，网站管理员都可以查看和回复。想收到回复的话，可以留下邮箱。',
   'contact.introUser':
-    '这是直接联系 Mistboard 运营者的私人渠道。Bug、坏掉的对局、账号或付费问题，以及任何不想公开发布的内容。',
+    'Bug、坏掉的对局、账号或付费问题，以及任何不想公开发布的内容。消息会进入 Mistboard 的共用收件箱，网站管理员都可以查看和回复。',
   'contact.forumPrefix': '提问、想法，以及其他玩家也能参与讨论的话题，请发到',
   'contact.forumLink': '论坛',
   'contact.forumSuffix': '。',
   'contact.replyNote': '通常一两天内回复。',
   'contact.hostBody':
-    '也可以在 Mistboard 上直接给我发私信：提问、想法、想给我看的对局，或者只是打个招呼。',
+    '用你的 Mistboard 账号直接和我聊天，随意就好：想给我看的对局、对网站的想法，或者只是打个招呼。',
   'contact.hostMessage': '给我发私信',
   'contact.hostSignInToMessage': '登录后给我发私信',
   'contact.hostProfile': '查看我的主页',
