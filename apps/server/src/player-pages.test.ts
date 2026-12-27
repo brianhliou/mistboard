@@ -296,6 +296,37 @@ test('Taiwan is one team, and a Taiwan player is named in traditional characters
   assert.match(hongPage?.meta?.description ?? '', /^Xiangqi player for Taiwan\./);
 });
 
+// #458: a club was a team page per name its events printed.
+test('a club is one team page and one sitemap URL under every name its events print', async () => {
+  const on = (slug: string, federation: string, federationEn: string) =>
+    player({ slug, name: slug, nameEn: slug, federation, federationEn });
+  const players = [
+    on('a', '河北', 'Hebei'),
+    on('b', '河北队', 'Hebei Team'),
+    on('c', '河北省体育局棋牌运动中心', 'Hebei Sports Bureau Board Games Centre'),
+    on('d', '杭州环境集团队', 'Hangzhou Environment Group Team'),
+  ];
+  assert.deepEqual(
+    teamsOf(players).map((t) => [t.key, t.players.length, t.games]),
+    [
+      ['hebei', 3, 36],
+      ['hangzhou-environment-group-team', 1, 12],
+    ],
+  );
+  assert.deepEqual(
+    playerSitemapEntries(players)
+      .map((entry) => entry.path)
+      .filter((path) => path.startsWith('/players/teams/')),
+    ['/players/teams/hebei', '/players/teams/hangzhou-environment-group-team'],
+  );
+  const page = await playerPageFor('/players/b', {
+    listPlayers: async () => players,
+    listBoards: async () => [],
+    reference: async () => REFERENCE,
+  });
+  assert.match(page?.body ?? '', /<a href="\/players\/teams\/hebei">Hebei /);
+});
+
 test('a player off the points list falls back to the closed rating; an authored title wins', () => {
   assert.equal(
     playerDescription(YIN, REFERENCE),

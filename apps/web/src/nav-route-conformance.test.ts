@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { resolve } from 'node:path';
 import { isPlayIndexPath, playPageFromPath } from '@mistboard/game/play-pages';
+import { renamedPlayerTeamKey } from '@mistboard/game/player-teams';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analysisVariantFromPath } from './analysis-catalog.js';
 import { allAnnouncements } from './announcements.js';
@@ -103,7 +104,7 @@ function isCanonicalDestination(href: string): boolean {
   if (
     /^\/(?:zh-hans\/|zh-hant\/)?(?:leaderboard|news|challenges)$/.test(path) ||
     /^\/historical-xiangqi(?:\/games)?$/.test(path) ||
-    path === '/players/teams/chinese-taipei' ||
+    renamedPlayerTeamKey(/^\/players\/teams\/([^/]+)$/.exec(path)?.[1] ?? '') !== null ||
     path === '/metrics' ||
     path === '/readouts' ||
     url.searchParams.has('page')
