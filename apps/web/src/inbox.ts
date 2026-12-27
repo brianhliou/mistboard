@@ -51,6 +51,8 @@ const HEADER_AVATAR_PX = 36;
 
 const CONVO_POLL_MS = 4000;
 const ONLINE_POLL_MS = 30_000;
+// Matches the breakpoint in inbox.css where the page shows one pane at a time.
+const SINGLE_PANE_QUERY = '(max-width: 720px)';
 const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{1,40}$/;
 const TRASH_ICON =
   '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg>';
@@ -96,9 +98,10 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
   side.setAttribute('aria-label', t('inbox.title', {}, locale));
   const threadContent = document.createElement('div');
   threadContent.className = 'inbox-side-content';
+  let activeHandle = handle;
   const search = buildThreadSearch(locale, (query) => {
     state.query = query;
-    renderThreadContent(threadContent, handle, locale, state);
+    renderThreadContent(threadContent, activeHandle, locale, state);
   });
   side.append(search, threadContent);
 
@@ -112,7 +115,21 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
   };
 
   await Promise.all([loadThreads(state), refreshOnlinePresence(state)]);
-  renderThreadContent(threadContent, handle, locale, state);
+  // With both panes on screen, a bare /inbox opens the newest conversation. A
+  // phone shows one pane at a time, so there it stays the list, which is also
+  // where a conversation's back arrow leads.
+  if (!activeHandle && !window.matchMedia?.(SINGLE_PANE_QUERY).matches) {
+    activeHandle = state.threads[0]?.other.handle ?? null;
+    if (activeHandle) {
+      shell.classList.add('inbox-has-convo');
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `/inbox/${encodeURIComponent(activeHandle)}`,
+      );
+    }
+  }
+  renderThreadContent(threadContent, activeHandle, locale, state);
 
   const onlinePollId = window.setInterval(() => {
     if (!shell.isConnected) {
@@ -134,8 +151,8 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  if (handle) {
-    await openConversation(convo, threadContent, state, handle, locale, syncOnlinePresence);
+  if (activeHandle) {
+    await openConversation(convo, threadContent, state, activeHandle, locale, syncOnlinePresence);
   }
 }
 
