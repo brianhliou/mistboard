@@ -12,17 +12,43 @@ export type CorrespondenceEmailNotification = {
   roomIds: string[];
   // A directed challenge precedes the game: no room or seat exists yet.
   seekId?: string;
+  // Names the one email this may be, however often the sweep retries it.
+  onceKey?: string;
 };
+
+// Clear refusals by onceKey. The provider does not say whether a refused send
+// uses up its key, so the next attempt takes a new one; a timeout, a 409 or a
+// 5xx may follow an accepted email and keeps the key.
+const refusals = new Map<string, number>();
+
+function idempotencyKeyFor(onceKey: string): string {
+  const count = refusals.get(onceKey) ?? 0;
+  return count ? `${onceKey}/${count}` : onceKey;
+}
+
+function noteOutcome(onceKey: string, result: SendTransactionalEmailResult): void {
+  if (result.ok) {
+    refusals.delete(onceKey);
+    return;
+  }
+  const status = result.statusCode ?? 0;
+  if (status >= 400 && status < 500 && status !== 408 && status !== 409) {
+    refusals.set(onceKey, (refusals.get(onceKey) ?? 0) + 1);
+  }
+}
 
 /** Provider acceptance, tagged and durably correlated without blocking on an audit failure. */
 export async function sendCorrespondenceNotificationEmail(
   message: TransactionalEmail,
   notification: CorrespondenceEmailNotification,
 ): Promise<SendTransactionalEmailResult> {
+  const { onceKey } = notification;
   const result = await sendTransactionalEmail({
     ...message,
     tags: [...(message.tags ?? []), { name: 'kind', value: notification.kind }],
+    ...(onceKey ? { idempotencyKey: idempotencyKeyFor(onceKey) } : {}),
   });
+  if (onceKey) noteOutcome(onceKey, result);
   if (!result.ok) return result;
   const sentAt = new Date();
   try {

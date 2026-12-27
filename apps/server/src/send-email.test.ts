@@ -131,3 +131,13 @@ test('transactional email without configuration never calls the provider', async
     { ok: false, error: 'not_configured' },
   );
 });
+
+test('only a key already used counts as sent; a send still in progress does not', async () => {
+  const answer = (name: string) =>
+    sendTransactionalEmail(
+      { ...message, idempotencyKey: 'warning/1' },
+      { fetchImpl: async () => Response.json({ name }, { status: 409 }) },
+    );
+  assert.deepEqual(await answer('invalid_idempotent_request'), { ok: true });
+  assert.deepEqual(await answer('concurrent_idempotent_requests'), { ok: false, statusCode: 409 });
+});

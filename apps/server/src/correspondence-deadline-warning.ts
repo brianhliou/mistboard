@@ -124,6 +124,7 @@ async function sendDeadlineWarningEmail(
       kind: 'deadline-warning',
       userId: candidate.recipientUserId,
       roomIds: [candidate.roomId],
+      onceKey: `deadline-warning/${candidate.roomId}/${candidate.dueAt.getTime()}`,
     },
   );
   if (!result.ok) {

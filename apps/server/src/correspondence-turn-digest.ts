@@ -52,7 +52,7 @@ export function digestWindowStart(now: Date): Date {
 export type CorrespondenceDigestDeps = {
   enabled: boolean;
   listCandidates: typeof persistence.listCorrespondenceDigestCandidates;
-  send: (candidate: CorrespondenceDigestCandidate) => Promise<boolean>;
+  send: (candidate: CorrespondenceDigestCandidate, now: Date) => Promise<boolean>;
   markSent: (userId: string, at: Date) => Promise<void>;
 };
 
@@ -92,7 +92,7 @@ export async function sweepCorrespondenceTurnDigests(
       // Mark only after a successful send so a provider blip retries next tick.
       let acceptedAt = acceptedUnmarked.get(candidate.userId);
       if (!acceptedAt) {
-        if (!(await send(candidate))) continue;
+        if (!(await send(candidate, now))) continue;
         acceptedAt = now;
         acceptedUnmarked.set(candidate.userId, acceptedAt);
       }
@@ -118,9 +118,10 @@ export function digestEmail(candidate: CorrespondenceDigestCandidate, now: Date)
 
 async function sendCorrespondenceDigestEmail(
   candidate: CorrespondenceDigestCandidate,
+  now: Date,
 ): Promise<boolean> {
   if (!fromAddress) return false;
-  const email = digestEmail(candidate, new Date());
+  const email = digestEmail(candidate, now);
   const result = await sendCorrespondenceNotificationEmail(
     {
       from: fromAddress,
@@ -133,6 +134,7 @@ async function sendCorrespondenceDigestEmail(
       kind: 'digest',
       userId: candidate.userId,
       roomIds: candidate.games.map((game) => game.roomId),
+      onceKey: `turn-digest/${candidate.userId}/${digestWindowStart(now).getTime()}`,
     },
   );
   if (!result.ok) {
