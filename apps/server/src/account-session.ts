@@ -1,4 +1,4 @@
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { isHistoricalEmailHandle, randomFallbackHandle } from './account-identity.js';
 import { renderEmail } from './email-layout.js';
@@ -326,8 +326,30 @@ async function sendAccountEmailCode(
   return { ok: false };
 }
 
+/** For long random values (session tokens) and rate-limit keys. Never for an
+ *  emailed code: see hashEmailCode. */
 export function hashSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex');
+}
+
+export type EmailCodeKind = 'login' | 'account-closure' | 'email-change';
+
+// Drawn at process start and held only in memory. A code outlives neither its
+// ten minutes nor a restart, after which the player asks for a new one. More
+// than one web instance would need a shared key: set MISTBOARD_EMAIL_CODE_KEY.
+const emailCodeKey: string | Buffer =
+  process.env.MISTBOARD_EMAIL_CODE_KEY?.trim() || randomBytes(32);
+
+/** The stored form of an emailed code, keyed and tied to its own request. */
+export function hashEmailCode(
+  kind: EmailCodeKind,
+  challengeId: string,
+  code: string,
+  key: string | Buffer = emailCodeKey,
+): string {
+  return createHmac('sha256', key)
+    .update(JSON.stringify(['email-code.v1', kind, challengeId, code]))
+    .digest('hex');
 }
 
 // Every `mistboard_session` candidate in the request, in header order. Plural

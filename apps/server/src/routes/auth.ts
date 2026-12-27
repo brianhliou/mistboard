@@ -11,6 +11,7 @@ import {
   emailLoginCodeTtlMs,
   ensureUserForEmail,
   expiredAccountSessionCookie,
+  hashEmailCode,
   hashSecret,
   legacyHostOnlyAccountSessionEviction,
   publicUser,
@@ -195,7 +196,7 @@ export async function tryHandle(
     await persistence.createEmailLoginChallenge({
       id: loginId,
       email,
-      codeHash: hashSecret(code),
+      codeHash: hashEmailCode('login', loginId, code),
       expiresAt,
     });
     if (authEmailDeliveryEnabled) {
@@ -268,7 +269,11 @@ export async function tryHandle(
       writeJson(response, 429, { error: 'rate_limited' });
       return true;
     }
-    const challenge = await persistence.consumeEmailLoginChallenge(loginId, hashSecret(code), now);
+    const challenge = await persistence.consumeEmailLoginChallenge(
+      loginId,
+      hashEmailCode('login', loginId, code),
+      now,
+    );
     if (!challenge) {
       authCounters.recordConfirm('rejected');
       writeJson(response, 400, { error: 'invalid_login_code' });
