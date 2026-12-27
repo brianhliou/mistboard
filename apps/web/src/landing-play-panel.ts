@@ -704,17 +704,35 @@ export function buildPlayPanel(
   let corrPerRow: number | null = null;
   const fitCorrespondenceRow = (): void => {
     const grid = corrList.querySelector<HTMLElement>('.correspondence-grid');
-    const cards = grid
+    const children = grid
       ? [...grid.children].filter((el): el is HTMLElement => el instanceof HTMLElement)
       : [];
+    // With games on your move the grid opens with two headings, Your move and
+    // Open seeks (correspondence.ts): not cards, so not counted in the row.
+    const isHead = (el: HTMLElement): boolean =>
+      el.classList.contains('correspondence-section-head');
+    const cards = children.filter((el) => !isHead(el));
+    const [movesHead, seeksHead] = children.filter(isHead);
+    const moveCount = cards.filter((el) => el.classList.contains('is-your-move')).length;
     const showRow = (count: number | null): void => {
       cards.forEach((card, i) => {
         card.hidden = count !== null && i >= count;
       });
+      // Each heading spans its own cards. Open seeks goes when none shows, and
+      // Your move then takes the whole line, so no card moves up beside it.
+      const moves = count === null ? moveCount : Math.min(moveCount, count);
+      const seeksShow = seeksHead !== undefined && (count === null || moves < count);
+      if (movesHead) movesHead.style.gridColumn = `1 / ${seeksShow ? `span ${moves}` : '-1'}`;
+      if (seeksHead) {
+        seeksHead.hidden = !seeksShow;
+        seeksHead.style.gridColumn = `${moves + 1} / -1`;
+      }
     };
     const overflows = (): boolean => corrList.scrollHeight > corrList.clientHeight;
     corrList.classList.remove('is-tight');
     if (grid) grid.style.gridTemplateColumns = '';
+    // A heading still spanning the last count would add columns of its own.
+    for (const head of [movesHead, seeksHead]) if (head) head.style.gridColumn = '';
     // Unmeasured (the tab is hidden): keep the last count.
     const natural = grid ? gridColumnCount(grid) : null;
     let perRow = natural || corrPerRow;

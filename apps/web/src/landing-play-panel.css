@@ -129,8 +129,21 @@
   gap: 12px;
 }
 
+/* The cards' grid has no row gap to space a heading from them. */
+.pp-corr-list .correspondence-section-head {
+  margin-bottom: 8px;
+}
+
 .pp-corr-list .correspondence-section-head h2 {
   font-size: 1rem;
+}
+
+/* Your move and Open seeks head their own cards in the one grid: both on its
+   first row, each spanning its cards (landing-play-panel.ts), one line each. */
+.pp-corr-list .correspondence-grid > .correspondence-section-head {
+  grid-row: 1;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 /* A card here is narrower than on the page. Its terms are two lines, the game
