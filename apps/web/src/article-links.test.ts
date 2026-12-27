@@ -77,7 +77,9 @@ describe('internal article links', () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  });
+    // Renders every live article: 4 s on a laptop, past the default 15 s on a
+    // busy hosted runner (2026-12-26), and longer with each article.
+  }, 60_000);
 
   it('renders the cross-link now that both champion pages are published', () => {
     // The two champion pages point at each other. This is the live half of the
