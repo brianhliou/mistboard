@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TIME_CONTROLS } from '@mistboard/game';
-import { lowClockEmergencyMs, lowClockOverheadMs, turnAllowanceMs } from './engine-low-clock.js';
+import {
+  LOW_CLOCK,
+  lowClockEmergencyMs,
+  lowClockOverheadMs,
+  turnAllowanceMs,
+} from './engine-low-clock.js';
 import { CALIBRATION_POSITIONS, pacingCalibrationFixtures } from './engine-pacing-fixtures.js';
 import { PACING_LEGAL_MEDIANS, replyPace } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
 
 test('200 distinct legal positions per variant reproduce the committed medians', () => {
   const fixtures = pacingCalibrationFixtures();
-  assert.equal(fixtures.length, 12);
+  assert.equal(fixtures.length, 13);
   assert.deepEqual(fixtures.map((f) => f.variant).sort(), Object.keys(PACING_LEGAL_MEDIANS).sort());
   for (const { variant, positions, median } of fixtures) {
     assert.equal(positions.length, CALIBRATION_POSITIONS);
@@ -51,7 +56,7 @@ const plantedOldHold: HoldRule = (input, pace, computeMs) => {
 
 /**
  * Plays every fixture as one side's whole game (200 bot moves, 400 plies; gomoku
- * to a full board) on
+ * to a full board, 9x9 Go to the 100 its reserve covers) on
  * each clock and rule, charging search, overhead and hold. Returns the first
  * broken rule, or null:
  * - every move gets a positive search and the clock never runs out;
@@ -61,14 +66,19 @@ const plantedOldHold: HoldRule = (input, pace, computeMs) => {
  *   thinking.
  */
 function simulateHolds(hold: HoldRule): string | null {
-  const controls = [{ initialMs: 60_000, incrementMs: 0 }, ...TIME_CONTROLS];
+  const controls = [
+    { initialMs: 60_000, incrementMs: 0 },
+    { initialMs: 30_000, incrementMs: 5_000 },
+    ...TIME_CONTROLS,
+  ];
   for (const { variant, positions } of pacingCalibrationFixtures()) {
     const engineId = variant === 'jieqi' ? 'jqe-jieqi' : 'pikafish-xiangqi-level-8';
     for (const tc of controls) {
       for (const rule of ['flat', 'phase', 'native'] as const) {
         for (const side of [0, 1]) {
           let remainingMs = tc.initialMs;
-          for (let move = 0; move < positions.length; move++) {
+          const botMoves = variant === 'go' ? LOW_CLOCK.goHorizonMoves : positions.length;
+          for (let move = 0; move < botMoves; move++) {
             const ply = move * 2 + side;
             // Every gomoku move fills a point: the game ends at a full 15x15 board.
             const legalCount = variant === 'gomoku' ? 225 - ply : positions[move]!.legalCount;
@@ -102,7 +112,9 @@ function simulateHolds(hold: HoldRule): string | null {
             }
             const leftMs = remainingMs - computeMs;
             const wantsHold = pace.targetMs - computeMs >= 50 && roomMs >= 100;
-            if (leftMs >= lowClockEmergencyMs(variant, engineId) && wantsHold && waitMs === 0) {
+            // The hold stops at the band's edge, so a clock sitting on it has none to take.
+            const overBandMs = leftMs - lowClockEmergencyMs(variant, engineId);
+            if (overBandMs >= 50 && wantsHold && waitMs === 0) {
               return `${label}: no hold at ${leftMs} ms left (target ${pace.targetMs}, room ${Math.round(roomMs)})`;
             }
             remainingMs -= computeMs + overheadMs + waitMs;
