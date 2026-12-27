@@ -163,6 +163,11 @@ export const ZH_HANS_CONTENT = {
   'contact.forumLink': '论坛',
   'contact.forumSuffix': '。',
   'contact.replyNote': '通常一两天内回复。',
+  'contact.hostBody':
+    '也可以在 Mistboard 上直接给我发私信：提问、想法、想给我看的对局，或者只是打个招呼。',
+  'contact.hostMessage': '给我发私信',
+  'contact.hostSignInToMessage': '登录后给我发私信',
+  'contact.hostProfile': '查看我的主页',
   'contact.message': '消息',
   'contact.messagePlaceholder': '你想说什么？',
   'contact.emailOptional': '邮箱（可选）',

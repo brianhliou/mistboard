@@ -216,6 +216,11 @@ export const EN_CONTENT = {
   'contact.forumLink': 'forum',
   'contact.forumSuffix': '.',
   'contact.replyNote': 'Usually a reply within a day or two.',
+  'contact.hostBody':
+    'You can also message me directly on Mistboard: a question, an idea, a game you want to show me, or just hello.',
+  'contact.hostMessage': 'Message me',
+  'contact.hostSignInToMessage': 'Sign in to message me',
+  'contact.hostProfile': 'View my profile',
   'contact.message': 'Message',
   'contact.messagePlaceholder': "What's on your mind?",
   'contact.emailOptional': 'Email (optional)',

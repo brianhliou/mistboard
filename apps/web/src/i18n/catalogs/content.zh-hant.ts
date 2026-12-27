@@ -163,6 +163,11 @@ export const ZH_HANT_CONTENT = {
   'contact.forumLink': '論壇',
   'contact.forumSuffix': '。',
   'contact.replyNote': '通常一兩天內回覆。',
+  'contact.hostBody':
+    '也可以在 Mistboard 上直接給我發私訊：提問、想法、想給我看的對局，或者只是打個招呼。',
+  'contact.hostMessage': '給我發私訊',
+  'contact.hostSignInToMessage': '登入後給我發私訊',
+  'contact.hostProfile': '查看我的個人頁面',
   'contact.message': '訊息',
   'contact.messagePlaceholder': '你想說什麼？',
   'contact.emailOptional': '信箱（選填）',

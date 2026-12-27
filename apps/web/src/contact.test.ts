@@ -36,6 +36,26 @@ describe('contact page', () => {
     expect(view.el.querySelector('.contact-status')?.textContent).toBe('請輸入訊息。');
   });
 
+  it('offers a direct message to the host, asking a guest to sign in and come back', () => {
+    const view = buildContact(null, false, 'en');
+    const button = () => view.el.querySelector<HTMLAnchorElement>('.message-host-button');
+    expect(button()?.textContent).toBe('Sign in to message me');
+    const signIn = new URL(button()?.href ?? '');
+    expect(signIn.pathname).toBe('/account');
+    expect(signIn.searchParams.get('referrer')).toBe('/inbox/brianhliou');
+    expect(
+      view.el.querySelector<HTMLAnchorElement>('.message-host-profile')?.getAttribute('href'),
+    ).toBe('/@/brianhliou');
+
+    view.applyAuth({ email: 'ana@example.com', handle: 'ana' });
+    expect(button()?.textContent).toBe('Message me');
+    expect(button()?.getAttribute('href')).toBe('/inbox/brianhliou');
+    expect(button()?.hidden).toBe(false);
+
+    view.applyAuth({ email: 'host@example.com', handle: 'brianhliou' });
+    expect(button()?.hidden).toBe(true);
+  });
+
   it('localizes successful submit status', async () => {
     vi.stubGlobal(
       'fetch',

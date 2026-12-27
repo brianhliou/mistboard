@@ -12,11 +12,10 @@
 // output lands in agent transcripts, and the address is only needed when
 // Brian replies from the Workspace inbox.
 //
-// Against production, hand the connection to Railway from the linked root, so
-// the connection string never enters this process's arguments or the terminal:
+// Against production, `npm run feedback` does it all: it opens the database
+// tunnel (scripts/prod-db.mjs), so no connection string is printed or passed.
 //
-//   command railway run -s Postgres -- sh -c \
-//     'DATABASE_URL="$DATABASE_PUBLIC_URL" node scripts/feedback-inbox.mjs'
+//   npm run feedback -- --limit 5
 
 import pg from 'pg';
 import { formatInbox, listFeedback, parseInboxArgs } from './lib/feedback-inbox.mjs';
@@ -36,11 +35,7 @@ if (options.help) {
   process.exit(0);
 }
 if (!process.env.DATABASE_URL) {
-  console.error(
-    'DATABASE_URL is not set. For production, run this through Railway from the linked root:\n' +
-      '  command railway run -s Postgres -- sh -c \'DATABASE_URL="$DATABASE_PUBLIC_URL" ' +
-      "node scripts/feedback-inbox.mjs'",
-  );
+  console.error('DATABASE_URL is not set. For production: npm run feedback -- --limit 5');
   process.exit(1);
 }
 

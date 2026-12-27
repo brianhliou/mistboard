@@ -7,6 +7,7 @@
 import './contact.css';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { buildMessageHostRow } from './message-host.js';
 
 // Minimal subset of AuthUser — kept in sync with landing.ts. Promote to a
 // shared types module if a third caller appears.
@@ -81,6 +82,10 @@ export function buildContact(
   const replyNote = document.createElement('p');
   replyNote.className = 'contact-reply-note';
   replyNote.textContent = t('contact.replyNote', {}, locale);
+
+  const host = buildMessageHostRow(locale);
+  if (initialUser) host.applyViewer(initialUser);
+  else if (!initialSignedInHint) host.applyViewer(null);
 
   const form = document.createElement('form');
   form.className = 'contact-form';
@@ -202,6 +207,7 @@ export function buildContact(
   let signedIn = initialSignedIn;
 
   const applyAuth = (user: AuthUser | null): void => {
+    host.applyViewer(user);
     if (user) {
       signedIn = true;
       buildUserSlot(user);
@@ -269,6 +275,14 @@ export function buildContact(
 
   // The form sits straight on the page panel: a bordered card inside the
   // panel read as boxes in boxes.
-  section.append(heading, intro, forumNote, replyNote, ...(aboutNote ? [aboutNote] : []), form);
+  section.append(
+    heading,
+    intro,
+    forumNote,
+    replyNote,
+    host.el,
+    ...(aboutNote ? [aboutNote] : []),
+    form,
+  );
   return { el: section, applyAuth };
 }

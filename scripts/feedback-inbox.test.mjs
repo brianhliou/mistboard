@@ -59,3 +59,15 @@ test('inbox flags parse and reject bad values', () => {
   assert.throws(() => parseInboxArgs(['--limit', '0']), /whole number/);
   assert.throws(() => parseInboxArgs(['--all']), /unknown argument/);
 });
+
+test('a sender with an account shows whether the host has messaged them since', () => {
+  const account = { user_id: 'user_1', account_handle: 'ana', email: null };
+  const waiting = formatInbox([row({ ...account, messaged_at: null })], parseInboxArgs([]));
+  assert.match(waiting, /no site message since {2}https:\/\/mistboard\.com\/inbox\/ana/);
+  const sent = formatInbox(
+    [row({ ...account, messaged_at: new Date('2026-10-07T01:00:00Z') })],
+    parseInboxArgs([]),
+  );
+  assert.match(sent, /site message sent 2026-10-07T01:00:00\.000Z/);
+  assert.doesNotMatch(formatInbox([row()], parseInboxArgs([])), /site message/);
+});
