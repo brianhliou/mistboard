@@ -88,8 +88,8 @@ export type XiangqiBroadcastPollState = {
 };
 
 /** Whether nothing will change a tour's games on its own any more: the late
- *  tail's hard cap has passed (sixty days after the event's end, or after a
- *  backfill's creation) and no operator has forced polling on. Whatever its
+ *  tail's hard cap has passed (sixty days after the event's end, or after the
+ *  creation of a backfill that polls) and no operator has forced polling on. Whatever its
  *  boards say, the scheduler cannot poll it again. An undated tour is never
  *  settled, since `auto` may yet poll it once dated. A settled round's pages
  *  open no live-update stream (#1479); an operator's later import or Poll
@@ -108,7 +108,10 @@ export function xiangqiBroadcastTourSettled(
   if (windowEnd === null) return false;
   const created =
     input.createdAt instanceof Date ? input.createdAt.getTime() : parsedMs(input.createdAt);
-  const tailFrom = created !== null && created > windowEnd ? created : windowEnd;
+  // Only `auto` polls a backfill's tail; with polling off nothing is coming, so
+  // an old event is settled from the moment it is imported.
+  const backfilled = input.pollMode !== 'off' && created !== null && created > windowEnd;
+  const tailFrom = backfilled ? created : windowEnd;
   return now > tailFrom + XIANGQI_BROADCAST_POLL_LATE_CAP_MS;
 }
 
