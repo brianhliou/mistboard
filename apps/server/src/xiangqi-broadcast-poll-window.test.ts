@@ -291,6 +291,24 @@ test('a tour is settled once the late cap has passed, counted from a later backf
   );
 });
 
+test('an old event imported with polling off is settled at once, not sixty days after its import (#1479)', () => {
+  // As prod held it on 2026-12-27, when a crawl of these games opened streams.
+  const imported = {
+    pollMode: 'off' as const,
+    startsAt: '2008-10-04T00:00:00+08:00',
+    endsAt: '2008-10-06T23:59:59+08:00',
+    createdAt: '2026-11-29T02:37:54.096Z',
+  };
+  const now = Date.parse('2026-12-27T07:10:00Z');
+  assert.equal(xiangqiBroadcastTourSettled(imported, now), true);
+  assert.equal(xiangqiBroadcastRoundFinal(imported, [{ status: 'complete' }], now), true);
+  // The scheduler may still poll an `auto` import, so that one keeps its tail.
+  assert.equal(xiangqiBroadcastTourSettled({ ...imported, pollMode: 'auto' }, now), false);
+  // Off is not settled by itself: a recent event keeps its sixty days.
+  const recent = { ...imported, startsAt: '2026-12-01', endsAt: '2026-12-20' };
+  assert.equal(xiangqiBroadcastTourSettled(recent, now), false);
+});
+
 test('the scheduler never polls a settled tour, whatever its boards say (#1479)', () => {
   const endsAt = '2026-10-08T18:00:00+08:00';
   const end = Date.parse(endsAt);
