@@ -49,6 +49,7 @@ const knownClientMessageTypes = new Set([
   'draw:offer',
   'draw:accept',
   'draw:decline',
+  'undo',
 ]);
 
 export function isKnownClientMessageType(type: string): boolean {

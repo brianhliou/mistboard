@@ -99,6 +99,26 @@ describe('postgame bot-ladder congratulations and next-level nudge', () => {
     ]);
   });
 
+  it('a win after taking a move back offers the next bot and claims no level', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const result = createPostGameBotLadderController().build({
+      roomId: 'xq_undo_win',
+      variant: 'xiangqi',
+      mode: 'pve',
+      seated: true,
+      playerWon: true,
+      engineId: 'fairy-stockfish-xiangqi-level-4',
+      usedUndo: true,
+      buildChallengeBody: () => null,
+      postRoom: async () => new Response('{}'),
+      onChange: vi.fn(),
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.banner).toBeNull();
+    expect(result.guestSignInNote).toBeNull();
+    expect(result.nextBotButton?.textContent).toBe('Challenge Fairy-Stockfish Level 5 →');
+  });
+
   it('shows celebratory unlock banner for signed-in winners and refreshes notifications', async () => {
     setResolvedSignedIn(true);
     const fetchedUrls: string[] = [];

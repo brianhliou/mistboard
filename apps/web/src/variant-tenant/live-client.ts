@@ -153,6 +153,10 @@ export type TenantLiveState<C extends string, V> = {
   // again after a decline (`drawOfferCooldown`, sent only to that seat).
   drawOffer: C | null;
   drawOfferCooldown: number;
+  // The server would take this seat's last move back now (snapshot `canUndo`).
+  canUndo: boolean;
+  // A move was taken back in this game: a win in it earns no level badge.
+  usedUndo: boolean;
   // The plies at which a draw was offered (snapshot `drawOfferPlies`), for the
   // move list's "½?" mark.
   drawOfferPlies: ReadonlySet<number>;
@@ -492,6 +496,8 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     pairing: null,
     drawOffer: null,
     drawOfferCooldown: 0,
+    canUndo: false,
+    usedUndo: false,
     drawOfferPlies: new Set(),
   };
 
@@ -723,6 +729,8 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     rated: () => state.rated,
     drawOffer: () => state.drawOffer,
     drawOfferCooldown: () => state.drawOfferCooldown,
+    canUndo: () => state.canUndo && pendingOwnMove() === null,
+    usedUndo: () => state.usedUndo,
     ...(config.chrome?.variantDetail ? { variantDetail: config.chrome.variantDetail } : {}),
     recording: recordingForChrome,
   });
@@ -782,6 +790,8 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     const drawOffer = frame.drawOffer as { from?: unknown } | undefined;
     state.drawOffer =
       typeof drawOffer?.from === 'string' && tenant.isColor(drawOffer.from) ? drawOffer.from : null;
+    state.canUndo = frame.canUndo === true;
+    state.usedUndo = frame.usedUndo === true;
     state.drawOfferCooldown =
       typeof frame.drawOfferCooldown === 'number' ? frame.drawOfferCooldown : 0;
     state.drawOfferPlies = new Set(
@@ -1000,6 +1010,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     state.pairing = null;
     state.drawOffer = null;
     state.drawOfferCooldown = 0;
+    state.canUndo = false;
     state.drawOfferPlies = new Set();
     lastCapturedView = null;
     lastCapturedKey = null;

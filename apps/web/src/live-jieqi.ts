@@ -128,6 +128,7 @@ let repetitionCache: {
 } | null = null;
 
 const jieqiWebTenant: WebVariantTenant<JieqiColor> = {
+  undoAgainstBot: true,
   displayName: 'variant.jieqi.name',
   colors: ['red', 'black'],
   isColor: isJieqiColor,

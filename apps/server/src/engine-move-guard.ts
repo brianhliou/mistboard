@@ -20,17 +20,21 @@ import { getBuildInfo } from './build-info.js';
 import { type EngineAlertEmailPayload, sendEngineAlertNotification } from './engine-alert-email.js';
 import { engineCounters, logger } from './obs.js';
 
+const MOVE_PROGRESS = new Set(['move-played', 'move-undone', 'position-restored']);
+
 /**
  * Moves played so far in a tenant room. A search answers the position it was
  * asked about, so its reply is stale once this changes, even when the engine
  * is on move again. "Is it the engine's turn" alone passed a stale search
  * after the bot's other search played and the guest replied; the old move
  * was illegal, and the guard resigned the bot (2026-11-10). Seat and
- * reconnect events do not count, so they never discard a live search.
+ * reconnect events do not count, so they never discard a live search. A move
+ * taken back does, and so does taking it back: the count only ever grows, so a
+ * search from before an undo never passes for one after it.
  */
 export function playedMoveCount(events: readonly { type: string }[]): number {
   let n = 0;
-  for (const e of events) if (e.type === 'move-played') n += 1;
+  for (const e of events) if (MOVE_PROGRESS.has(e.type)) n += 1;
   return n;
 }
 

@@ -190,6 +190,27 @@ export type TenantRoomEvent<C extends string, M, Spec extends string = string> =
        *  engine and timer moves and on every event before lag compensation. */
       lagCreditMs?: number;
     }
+  // A move a player took back from a bot (undo.ts). It keeps its row, its seq and
+  // what was played, but no longer counts: everything that reads a game's moves
+  // asks for move-played, so the log always reads as the game that stands.
+  | {
+      type: 'move-undone';
+      at: number;
+      roomId: string;
+      color: C;
+      move: M;
+      clock?: TenantClockState<C>;
+      lagCreditMs?: number;
+    }
+  // The undo itself: who took back how many plies, and the clock play goes on with.
+  | {
+      type: 'position-restored';
+      at: number;
+      roomId: string;
+      color: C;
+      plies: number;
+      clock?: TenantClockState<C>;
+    }
   | { type: 'seat-resigned'; at: number; roomId: string; color: C; clock?: TenantClockState<C> }
   | {
       type: 'game-aborted';
@@ -258,6 +279,8 @@ export const TENANT_SERVER_ONLY_EVENT_TYPES: ReadonlySet<string> = new Set([
   'draw-offered',
   'draw-declined',
   'draw-agreed',
+  'move-undone',
+  'position-restored',
 ]);
 
 // Wire-side event: move-played gains its 1-based ply so clients can sequence.
@@ -542,6 +565,9 @@ export type VariantTenant<
     // no winner and reason 'agreement'. A tenant without it rejects every draw
     // event, so a table that cannot be drawn this way is never offered one.
     finishDraw?(state: State): State;
+    // Optional: a player may take moves back from a bot (undo.ts). Never against
+    // a person, and never in a rated game.
+    undoAgainstBot?: true;
     // Optional: draw at a server-imposed tournament limit, with reason
     // 'tournament-cap'. A tenant without it rejects game-tournament-capped.
     finishTournamentCap?(state: State): State;

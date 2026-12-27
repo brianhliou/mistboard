@@ -7,6 +7,7 @@ import {
   REPLAY_ICON_ANALYSIS,
   REPLAY_ICON_FLIP,
   REPLAY_ICON_INFO,
+  REPLAY_ICON_NEW_GAME,
   REPLAY_ICON_REVEAL,
 } from './replay-icons.js';
 
@@ -107,6 +108,21 @@ export function setReplayFlipHandler(anchor: HTMLElement, onFlip: (() => void) |
   if (!button) return;
   button.hidden = onFlip === null;
   button.onclick = onFlip;
+  syncMoveNavMenu(button);
+}
+
+/**
+ * Shows the bar menu's New game row while a bot game is being played, and runs
+ * `onNewGame` on press; null hides it.
+ */
+export function setNewGameHandler(anchor: HTMLElement, onNewGame: (() => void) | null): void {
+  const button = anchor
+    .closest('.game-console')
+    ?.querySelector<HTMLButtonElement>('[data-new-game]');
+  if (!button) return;
+  button.onclick = onNewGame;
+  if (button.hidden === (onNewGame === null)) return;
+  button.hidden = onNewGame === null;
   syncMoveNavMenu(button);
 }
 
@@ -219,6 +235,12 @@ export function createGameTable(opts: { navMenu?: boolean } = {}): GameTable {
         label: t('review.flipBoard'),
         icon: REPLAY_ICON_FLIP,
         dataset: { replayFlip: '' },
+        hidden: true,
+      },
+      {
+        label: t('live.newGame'),
+        icon: REPLAY_ICON_NEW_GAME,
+        dataset: { newGame: '' },
         hidden: true,
       },
       {

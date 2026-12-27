@@ -6,6 +6,7 @@ import {
   type RoomSeatTokenSeat,
   upsertRoomSeatToken,
 } from './persistence-seat-tokens.js';
+import { standingGame } from './standing-game.js';
 
 export type PersistedRoomEvent = {
   type: string;
@@ -304,7 +305,16 @@ export async function loadRoom(roomId: string): Promise<GameEvent[] | null> {
   return loadRoomEvents<GameEvent>(roomId);
 }
 
+/** The game as it stood, for anything that shows or studies it (standing-game.ts). */
 export async function loadRoomEvents<T extends PersistedRoomEvent>(
+  roomId: string,
+): Promise<T[] | null> {
+  const log = await loadRoomEventLog<T>(roomId);
+  return log && standingGame(log);
+}
+
+/** Every row, for a room that is going to be played on: its length is the next seq. */
+export async function loadRoomEventLog<T extends PersistedRoomEvent>(
   roomId: string,
 ): Promise<T[] | null> {
   const { rows } = await getPool().query<{ payload: T }>(
@@ -331,6 +341,7 @@ export async function loadRoomsEvents(
     if (events) events.push(row.payload);
     else byRoom.set(row.room_id, [row.payload]);
   }
+  for (const [roomId, events] of byRoom) byRoom.set(roomId, standingGame(events));
   return byRoom;
 }
 
@@ -400,6 +411,28 @@ export async function appendRoomEvent<T extends PersistedRoomEvent>(
   await (database ?? getPool()).query(
     'INSERT INTO events (room_id, seq, type, payload) VALUES ($1, $2, $3, $4)',
     [roomId, seq, event.type, event],
+  );
+}
+
+/**
+ * Append an undo and mark the moves it takes back, in one statement: a taken
+ * `seq` refuses both. The moves keep their rows; only their type changes, in the
+ * column and the payload, so a query for move-played reads the game that stands.
+ */
+export async function undoRoomMoves<T extends PersistedRoomEvent>(
+  roomId: string,
+  seq: number,
+  event: T,
+  undoneSeqs: readonly number[],
+): Promise<void> {
+  await getPool().query(
+    `WITH undone AS (
+       UPDATE events
+       SET type = 'move-undone', payload = jsonb_set(payload, '{type}', '"move-undone"')
+       WHERE room_id = $1 AND seq = ANY($5::int[]) AND type = 'move-played'
+     )
+     INSERT INTO events (room_id, seq, type, payload) VALUES ($1, $2, $3, $4)`,
+    [roomId, seq, event.type, event, [...undoneSeqs]],
   );
 }
 

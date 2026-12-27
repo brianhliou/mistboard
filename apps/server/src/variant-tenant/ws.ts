@@ -45,6 +45,7 @@ import {
   recordTenantPersistenceError,
   type TenantEventWriterContext,
   TenantRoomResyncedError,
+  undoTenantMove,
 } from './events.js';
 import {
   clearTenantResumeTimer,
@@ -619,6 +620,10 @@ export function createTenantWsRuntime<
       await handleDraw(room, client, seat, message.type);
       return;
     }
+    if (message.type === 'undo') {
+      await handleUndo(room, client, seat);
+      return;
+    }
     if (message.type !== 'move') return;
     const move = tenant.rules.moveFromMessage(message);
     if (move === null) return;
@@ -797,6 +802,31 @@ export function createTenantWsRuntime<
     }
     if (seq < 0) return;
     broadcastEventAppended(room, event, seq);
+  }
+
+  // The game got shorter, which no appended event can say: everyone gets the room
+  // whole, with the per-ply views a hidden-info board steps back through.
+  async function handleUndo(room: LiveRoom, client: LiveClient, seat: C): Promise<void> {
+    try {
+      if (!(await undoTenantMove(tenant, room, seat, eventWriterCtx))) return;
+    } catch (err) {
+      recordTenantPersistenceError(
+        tenant,
+        room.id,
+        room.events.length,
+        'position-restored',
+        err as Error,
+      );
+      client.socket.close(1011, 'persistence failure');
+      return;
+    }
+    for (const viewer of room.clients) {
+      if (viewer.displaced) continue;
+      sendPayload(viewer, {
+        ...transportSnapshotPayload(room, viewer),
+        ...tenantLiveHistoryExtras(tenant, room, viewer),
+      });
+    }
   }
 
   // `seat` is the caller's read-only-guarded color (never 'spectator').

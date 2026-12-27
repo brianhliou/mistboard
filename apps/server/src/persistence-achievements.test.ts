@@ -995,6 +995,25 @@ definePersistenceTests('achievements', () => {
         },
       ],
     });
+    // A win after taking a move back earns Bob nothing.
+    await seedGame('xq_undo', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-09T13:00:00Z',
+      seats: [
+        user('u_bob', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'fairy-stockfish-level-2',
+          engineId: 'fairy-stockfish-xiangqi-level-2',
+        },
+      ],
+    });
+    await sql(
+      `INSERT INTO events (room_id, seq, type, payload) VALUES ('xq_undo', 9, 'position-restored', '{}')`,
+    );
     // Banqi multi-level Misty uses engine_id ('misty-banqi' = Level 7).
     await seedGame('bq_l7', {
       variant: 'banqi',
@@ -1071,7 +1090,7 @@ definePersistenceTests('achievements', () => {
         (a) => a.userId === 'u_bob' && a.achievementId.startsWith('bot-ladder-'),
       ).length,
       0,
-      'off-ladder bot, loss, and ladderless variant award nothing',
+      'off-ladder bot, loss, a win after an undo, and ladderless variant award nothing',
     );
     const aliceLadders = (await ledger()).filter(
       (row) => row.user === 'u_alice' && row.id.startsWith('bot-ladder-'),
