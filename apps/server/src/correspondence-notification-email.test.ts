@@ -24,7 +24,8 @@ const candidate = {
   dueAt: new Date(now.getTime() + 3_600_000),
   recipientEmail: 'player@example.com',
   recipientUserId: 'player',
-  recipientLocale: null,
+  recipientLocale: 'en',
+  recipientLastUsedLocale: null,
   opponentName: 'Opponent',
 };
 
@@ -106,7 +107,8 @@ test('a digest correlates every included room to the same provider message', asy
       {
         userId: 'player',
         email: 'player@example.com',
-        locale: null,
+        locale: 'en',
+        lastUsedLocale: null,
         games: ['xq_a', 'xq_b'].map((roomId) => ({
           roomId,
           gameSpecId: 'xiangqi',
@@ -129,7 +131,11 @@ test('all start, challenge and result transports include notification context', 
   const { writes, sent } = capture(t);
   const deps = {
     enabled: true,
-    loadRecipient: async () => ({ email: 'player@example.com' }),
+    loadRecipient: async () => ({
+      email: 'player@example.com',
+      locale: 'en',
+      lastUsedLocale: null,
+    }),
     loadName: async () => ({ name: 'Host', handle: 'host' }),
   };
   const accepted = {

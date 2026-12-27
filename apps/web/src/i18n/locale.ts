@@ -191,6 +191,13 @@ export function currentLocale(): Locale {
   return resolveLocale().locale;
 }
 
+// Sent with the /api/auth/me request of a page load, and only there. It tells
+// the server which language the player reads the site in, for the language of
+// their email, and that they opened a page. A background poll must not send it.
+export function pageVisitHeaders(): Record<string, string> {
+  return { 'x-mistboard-page-locale': currentLocale() };
+}
+
 export function applyAccountLocalePreference(locale: string | null | undefined): boolean {
   if (!locale || localeFromPath()) return false;
   const previous = currentLocale();

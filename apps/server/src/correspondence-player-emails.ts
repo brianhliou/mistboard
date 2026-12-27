@@ -32,18 +32,18 @@ import {
   correspondenceHostReceiptEmail,
   correspondenceHostStartEmail,
   correspondenceJoinedStartEmail,
-  emailLocale,
   type GameOverOutcome,
   type PlayerEmail,
+  type PlayerLanguageHints,
+  playerEmailLanguage,
 } from './player-email.js';
 import { transactionalEmailConfigured } from './send-email.js';
 
 const fromAddress = process.env.MISTBOARD_AUTH_EMAIL_FROM ?? process.env.RESEND_FROM_EMAIL;
 const playerEmailsEnabled = transactionalEmailConfigured && !!fromAddress;
 
-export type PlayerEmailRecipient = {
+export type PlayerEmailRecipient = PlayerLanguageHints & {
   email: string;
-  locale?: string | null;
   turnDigest?: boolean;
 };
 
@@ -124,7 +124,7 @@ export async function sendCorrespondenceChallengeEmail(
       rated: notice.rated,
       openDays: Math.round((notice.expiresAt.getTime() - now) / DAY_MS),
     },
-    emailLocale(recipient.locale),
+    playerEmailLanguage(recipient),
   );
   return d.send(recipient.email, email, 'correspondence_challenge_email', notice.seekId, {
     kind: 'challenge',
@@ -189,7 +189,7 @@ export async function sendCorrespondenceJoinedStartEmail(
       recipientOnMove: notice.accepterOnMove,
       daysPerMove: notice.daysPerMove,
     },
-    emailLocale(recipient.locale),
+    playerEmailLanguage(recipient),
   );
   return d.send(recipient.email, email, 'correspondence_joined_email', notice.roomId, {
     kind: 'start',
@@ -237,7 +237,7 @@ export async function sendCorrespondenceHostStartEmails(
                 hostOnMove: !notice.accepterOnMove,
                 daysPerMove: notice.daysPerMove,
               },
-              emailLocale(hostRecipient.locale),
+              playerEmailLanguage(hostRecipient),
             ),
             'correspondence_host_start_email',
             notice.roomId,
@@ -258,7 +258,7 @@ export async function sendCorrespondenceHostStartEmails(
                 daysPerMove: notice.daysPerMove,
                 turnDigest: playerRecipient.turnDigest === true,
               },
-              emailLocale(playerRecipient.locale),
+              playerEmailLanguage(playerRecipient),
             ),
             'correspondence_host_receipt_email',
             notice.roomId,
@@ -359,7 +359,7 @@ export async function sendCorrespondenceGameOverEmails(
           termination: notice.termination,
           reviewPath,
         },
-        emailLocale(recipient.locale),
+        playerEmailLanguage(recipient),
       );
       return d
         .send(recipient.email, email, 'correspondence_game_over_email', notice.roomId, {

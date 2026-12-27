@@ -1,17 +1,23 @@
-import { sweepInboxEmails } from './inbox-email.js';
+import { INBOX_EMAIL_RETRY_MS, sweepInboxEmails } from './inbox-email.js';
 import { dmEmailUnsubscribe } from './inbox-email-unsubscribe.js';
 import {
   blockUser,
   createUser,
   deleteDmThreadForUser,
   dmThreadId,
+  findUserByEmail,
   getDmConversation,
+  recordAccountPageVisit,
   sendDmMessage,
   updateUserAccountPreference,
   updateUserLocale,
 } from './persistence.js';
 import { getPool } from './persistence-db.js';
-import { listInboxEmailCandidates, markInboxEmailSent } from './persistence-inbox-email.js';
+import {
+  listInboxEmailCandidates,
+  releaseInboxEmail,
+  reserveInboxEmail,
+} from './persistence-inbox-email.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 import type { TransactionalEmail } from './send-email.js';
 
@@ -48,6 +54,17 @@ async function send(
   assert.equal(result.ok, true);
 }
 
+async function reserved(userId: string, messageId: string, at: Date): Promise<boolean> {
+  return (await reserveInboxEmail(userId, messageId, at)) !== null;
+}
+
+// The player opens a page: the one thing that lets the next email through.
+async function visit(id = 'm-recipient', pageLocale: unknown = undefined) {
+  const user = await findUserByEmail(`${id}@example.com`);
+  assert.ok(user);
+  return recordAccountPageVisit(user, pageLocale);
+}
+
 async function fixture() {
   await makeUser('a-sender');
   await makeUser('m-recipient');
@@ -55,11 +72,11 @@ async function fixture() {
 }
 
 definePersistenceTests('inbox email', () => {
-  test('sender sweeps at 12h, retries failures, caps all threads, and requires new messages next day', async () => {
-    await fixture();
-    const sent: TransactionalEmail[] = [];
-    let accepted = false;
-    const deps = {
+  function sweepDeps(
+    sent: TransactionalEmail[],
+    result: () => { ok: boolean; statusCode?: number },
+  ) {
+    return {
       enabled: true,
       fromAddress: 'Mistboard <play@example.com>',
       unsubscribe: (userId: string) =>
@@ -68,32 +85,139 @@ definePersistenceTests('inbox email', () => {
         }),
       send: async (email: TransactionalEmail) => {
         sent.push(email);
-        return { ok: accepted };
+        return result();
       },
     };
-    // The real candidate query and real mark run through the sender.
+  }
+
+  test('one email, then silence through every new message until the player is back', async () => {
+    await fixture();
+    await makeUser('z-sender');
+    const sent: TransactionalEmail[] = [];
+    // The real candidate query and real reservation run through the sender.
+    const deps = sweepDeps(sent, () => ({ ok: true }));
     await sweepInboxEmails(new Date(stale.getTime() + 11 * HOUR), deps);
     assert.equal(sent.length, 0);
     await sweepInboxEmails(now, deps);
     assert.equal(sent.length, 1);
-    assert.equal((await listInboxEmailCandidates({ now })).length, 1);
-    accepted = true;
-    await sweepInboxEmails(now, deps);
-    await sweepInboxEmails(new Date(now.getTime() + 60_000), deps);
-    assert.equal(sent.length, 2, 'repeat sweeps do not resend accepted messages');
 
-    await makeUser('z-sender');
-    await send('z-sender', 'm-recipient', 'new-message', later(1));
-    await sweepInboxEmails(new Date(later(24).getTime() - 1), deps);
-    assert.equal(sent.length, 2, 'rolling daily cap spans threads and midnight');
-    await sweepInboxEmails(later(24), deps);
-    assert.equal(sent.length, 3, 'new unread message is eligible next day');
-    await sweepInboxEmails(later(48), deps);
-    assert.equal(sent.length, 3, 'older messages across both threads stay covered');
+    // Ten days of new messages from two people, swept every hour.
+    for (let hour = 1; hour <= 240; hour++) {
+      if (hour % 12 === 1)
+        await send(
+          hour % 24 === 1 ? 'a-sender' : 'z-sender',
+          'm-recipient',
+          `more-${hour}`,
+          later(hour),
+        );
+      await sweepInboxEmails(later(hour), deps);
+    }
+    assert.equal(sent.length, 1, 'no second email while the player stays away');
+
+    // A background poll keeps last_seen_at fresh and must not count as a visit.
+    await getPool().query(`UPDATE users SET last_seen_at = $1 WHERE id = 'm-recipient'`, [
+      later(240),
+    ]);
+    await sweepInboxEmails(later(241), deps);
+    assert.equal(sent.length, 1);
+
+    assert.equal(await visit(), true);
+    await sweepInboxEmails(later(242), deps);
+    assert.equal(sent.length, 2, 'a visit allows exactly one more');
+    await sweepInboxEmails(later(243), deps);
+    assert.equal(sent.length, 2);
     for (const email of sent) {
       assert.ok(!JSON.stringify(email).includes(body));
       assert.ok(!JSON.stringify(email).includes('PRIVATE MESSAGE sentinel'));
     }
+  });
+
+  test('a visit does not lift the daily cap', async () => {
+    await fixture();
+    const sent: TransactionalEmail[] = [];
+    const deps = sweepDeps(sent, () => ({ ok: true }));
+    await sweepInboxEmails(now, deps);
+    await visit();
+    await send('a-sender', 'm-recipient', 'new-message', later(1));
+    await sweepInboxEmails(new Date(later(24).getTime() - 1), deps);
+    assert.equal(sent.length, 1);
+    await sweepInboxEmails(later(24), deps);
+    assert.equal(sent.length, 2);
+  });
+
+  test('a refused email backs off for hours instead of retrying each minute', async () => {
+    await fixture();
+    const sent: TransactionalEmail[] = [];
+    let result: { ok: boolean; statusCode?: number } = { ok: false, statusCode: 422 };
+    const deps = sweepDeps(sent, () => result);
+    await sweepInboxEmails(now, deps);
+    for (let minute = 1; minute < 60; minute++)
+      await sweepInboxEmails(new Date(now.getTime() + minute * 60_000), deps);
+    await sweepInboxEmails(new Date(now.getTime() + INBOX_EMAIL_RETRY_MS - 1), deps);
+    assert.equal(sent.length, 1);
+    result = { ok: true };
+    await sweepInboxEmails(new Date(now.getTime() + INBOX_EMAIL_RETRY_MS), deps);
+    assert.equal(sent.length, 2, 'the message is still owed its one email');
+    await visit();
+    await sweepInboxEmails(later(48), deps);
+    assert.equal(sent.length, 2, 'and it gets only one');
+  });
+
+  test('an email with an unknown outcome is not sent again', async () => {
+    await fixture();
+    const sent: TransactionalEmail[] = [];
+    const deps = sweepDeps(sent, () => {
+      throw new Error('connection reset after the request was written');
+    });
+    for (let minute = 0; minute < 10; minute++)
+      await sweepInboxEmails(new Date(now.getTime() + minute * 60_000), deps);
+    assert.equal(sent.length, 1);
+  });
+
+  test('two instances reserving at once: exactly one wins', async () => {
+    await fixture();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => reserveInboxEmail('m-recipient', 'message-1', now)),
+    );
+    assert.equal(results.filter(Boolean).length, 1);
+  });
+
+  test('releasing restores what the reservation replaced, once, and only its own', async () => {
+    await fixture();
+    const state = async () =>
+      (
+        await getPool().query(
+          `SELECT inbox_email_sent_at AS sent, inbox_email_last_message_id AS id,
+                  inbox_email_last_message_at AS at, inbox_email_awaiting_visit AS waiting,
+                  inbox_email_retry_at AS retry
+           FROM users WHERE id = 'm-recipient'`,
+        )
+      ).rows[0];
+    const first = await reserveInboxEmail('m-recipient', 'message-1', now);
+    assert.ok(first);
+    assert.deepEqual(await state(), {
+      sent: now,
+      id: 'message-1',
+      at: stale,
+      waiting: true,
+      retry: null,
+    });
+    await visit();
+    await send('a-sender', 'm-recipient', 'newer', later(1));
+    const second = await reserveInboxEmail('m-recipient', 'newer', later(24));
+    assert.ok(second);
+    assert.equal(await releaseInboxEmail(first, later(30)), false, 'a stale release is a no-op');
+    assert.equal(await releaseInboxEmail(second, later(30)), true);
+    assert.deepEqual(await state(), {
+      sent: now,
+      id: 'message-1',
+      at: stale,
+      waiting: false,
+      retry: later(30),
+    });
+    assert.equal(await releaseInboxEmail(second, later(40)), false);
+    assert.equal(await reserveInboxEmail('m-recipient', 'newer', later(29)), null);
+    assert.ok(await reserveInboxEmail('m-recipient', 'newer', later(30)));
   });
 
   test('12-hour boundary is inclusive; candidates serialize metadata only, for either thread side', async () => {
@@ -102,6 +226,7 @@ definePersistenceTests('inbox email', () => {
     await makeUser('b-recipient');
     await send('z-sender', 'b-recipient', 'message-2');
     await updateUserLocale('m-recipient', 'zh-Hant', now);
+    await visit('b-recipient', 'zh-Hans');
 
     assert.deepEqual(await listInboxEmailCandidates({ now: new Date(now.getTime() - 1) }), []);
     const candidates = await listInboxEmailCandidates({ now });
@@ -110,6 +235,7 @@ definePersistenceTests('inbox email', () => {
         userId: 'b-recipient',
         email: 'b-recipient@example.com',
         locale: null,
+        lastUsedLocale: 'zh-Hans',
         threadId: dmThreadId('z-sender', 'b-recipient'),
         messageId: 'message-2',
         messageAt: stale,
@@ -120,6 +246,7 @@ definePersistenceTests('inbox email', () => {
         userId: 'm-recipient',
         email: 'm-recipient@example.com',
         locale: 'zh-Hant',
+        lastUsedLocale: null,
         threadId: dmThreadId('a-sender', 'm-recipient'),
         messageId: 'message-1',
         messageAt: stale,
@@ -221,14 +348,16 @@ definePersistenceTests('inbox email', () => {
     const candidates = await listInboxEmailCandidates({ now: new Date(now.getTime() + 1) });
     assert.equal(candidates.length, 1);
     assert.equal(candidates[0]?.messageId, 'aaa-newer');
-    assert.equal(await markInboxEmailSent('m-recipient', 'aaa-newer', later(1)), true);
+    assert.equal(await reserved('m-recipient', 'aaa-newer', later(1)), true);
+    await visit();
     // Both threads are covered, including the older thread never selected.
     assert.deepEqual(await listInboxEmailCandidates({ now: later(48) }), []);
   });
 
   test('daily cap is a rolling 24 hours per account, across threads and UTC midnight', async () => {
     await fixture();
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-1', now), true);
+    assert.equal(await reserved('m-recipient', 'message-1', now), true);
+    await visit();
     await makeUser('z-sender');
     await send('z-sender', 'm-recipient', 'message-next', later(1));
     await makeUser('other-recipient');
@@ -238,13 +367,14 @@ definePersistenceTests('inbox email', () => {
       (await listInboxEmailCandidates({ now: beforeBoundary })).map((c) => c.userId),
       ['other-recipient'],
     );
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-next', beforeBoundary), false);
+    assert.equal(await reserved('m-recipient', 'message-next', beforeBoundary), false);
     assert.deepEqual(
       (await listInboxEmailCandidates({ now: later(24) })).map((c) => c.userId),
       ['m-recipient', 'other-recipient'],
     );
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-next', later(24)), true);
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-next', later(48)), false);
+    assert.equal(await reserved('m-recipient', 'message-next', later(24)), true);
+    await visit();
+    assert.equal(await reserved('m-recipient', 'message-next', later(48)), false);
     assert.equal(
       (await listInboxEmailCandidates({ now: later(72) })).some((c) => c.userId === 'm-recipient'),
       false,
@@ -266,36 +396,40 @@ definePersistenceTests('inbox email', () => {
     await makeUser('z-sender');
     await send('z-sender', 'm-recipient', 'zzz-message', stale);
     assert.equal((await listInboxEmailCandidates({ now }))[0]?.messageId, 'zzz-message');
-    assert.equal(await markInboxEmailSent('m-recipient', 'zzz-message', now), true);
+    assert.equal(await reserved('m-recipient', 'zzz-message', now), true);
+    await visit();
     assert.deepEqual(await listInboxEmailCandidates({ now: later(24) }), []);
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-1', later(24)), false);
+    assert.equal(await reserved('m-recipient', 'message-1', later(24)), false);
     // Even deleting the selected message cannot erase the account-wide watermark.
     await getPool().query(`DELETE FROM dm_messages WHERE id = 'zzz-message'`);
     assert.deepEqual(await listInboxEmailCandidates({ now: later(48) }), []);
   });
 
-  test('marking is idempotent, rejects foreign/outgoing/missing identities, and cannot regress state', async () => {
+  test('reserving is idempotent, rejects foreign/outgoing/missing identities, and cannot regress state', async () => {
     await fixture();
     await makeUser('unrelated');
-    assert.equal(await markInboxEmailSent('unrelated', 'message-1', now), false);
-    assert.equal(await markInboxEmailSent('a-sender', 'message-1', now), false);
-    assert.equal(await markInboxEmailSent('missing', 'message-1', now), false);
-    assert.equal(await markInboxEmailSent('m-recipient', 'missing', now), false);
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-1', now), true);
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-1', now), false);
+    assert.equal(await reserved('unrelated', 'message-1', now), false);
+    assert.equal(await reserved('a-sender', 'message-1', now), false);
+    assert.equal(await reserved('missing', 'message-1', now), false);
+    assert.equal(await reserved('m-recipient', 'missing', now), false);
+    assert.equal(await reserved('m-recipient', 'message-1', now), true);
+    await visit();
+    assert.equal(await reserved('m-recipient', 'message-1', now), false);
     await send('a-sender', 'm-recipient', 'newer', later(1));
-    assert.equal(await markInboxEmailSent('m-recipient', 'newer', later(24)), true);
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-1', later(48)), false);
-    assert.equal(await markInboxEmailSent('m-recipient', 'newer', now), false);
+    assert.equal(await reserved('m-recipient', 'newer', later(24)), true);
+    await visit();
+    assert.equal(await reserved('m-recipient', 'message-1', later(48)), false);
+    assert.equal(await reserved('m-recipient', 'newer', now), false);
     assert.deepEqual(await listInboxEmailCandidates({ now: later(72) }), []);
   });
 
-  test('listing does not mark delivery; unsent candidates remain retryable', async () => {
+  test('listing does not reserve a delivery; unsent candidates remain retryable', async () => {
     await fixture();
     const candidates = await listInboxEmailCandidates({ now });
     assert.equal(candidates.length, 1);
     assert.deepEqual(await listInboxEmailCandidates({ now: later(24) }), candidates);
-    assert.equal(await markInboxEmailSent('m-recipient', 'message-1', later(24)), true);
+    assert.equal(await reserved('m-recipient', 'message-1', later(24)), true);
+    await visit();
     assert.deepEqual(await listInboxEmailCandidates({ now: later(48) }), []);
   });
 });

@@ -31,7 +31,14 @@ const DAY_MS = 24 * HOUR_MS;
 
 test('two started games get two subjects, each naming the variant and opponent', async () => {
   sent.length = 0;
-  const deps = { enabled: true, loadRecipient: async () => ({ email: 'creator@example.com' }) };
+  const deps = {
+    enabled: true,
+    loadRecipient: async () => ({
+      email: 'creator@example.com',
+      locale: 'en',
+      lastUsedLocale: null,
+    }),
+  };
   for (const [roomId, gameSpecId, accepterName] of [
     ['bq_1', 'banqi', 'rebirthfox333'],
     ['xq_2', 'xiangqi', 'countallloss'],
@@ -66,7 +73,8 @@ test('two deadline warnings get two subjects, each naming the variant and oppone
     allowanceMs: DAY_MS,
     recipientEmail: 'player@example.com',
     recipientUserId: 'u1',
-    recipientLocale: null,
+    recipientLocale: 'en',
+    recipientLastUsedLocale: null,
     opponentName,
   });
   await sweepDeadlineWarnings(now, {
@@ -91,7 +99,8 @@ test('two digests about different games get two subjects', async () => {
   const user = (userId: string, roomId: string, gameSpecId: string, opponentName: string) => ({
     userId,
     email: `${userId}@example.com`,
-    locale: null,
+    locale: 'en',
+    lastUsedLocale: null,
     games: [
       { roomId, gameSpecId, opponentName, dueAt: new Date(now.getTime() + DAY_MS), warned: false },
     ],

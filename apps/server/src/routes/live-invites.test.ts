@@ -31,6 +31,8 @@ function row(id: string): UserRow {
     title: null,
     flair: null,
     locale: null,
+    last_used_locale: null,
+    inbox_email_awaiting_visit: false,
     dm_policy: 'always',
     elo_rating: 1500,
     patron_since: null,

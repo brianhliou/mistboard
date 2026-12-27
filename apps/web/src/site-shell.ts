@@ -8,6 +8,7 @@ import {
   LOCALE_META,
   type Locale,
   localizedHref,
+  pageVisitHeaders,
   stripLocalePrefix,
 } from './i18n/locale.js';
 import {
@@ -70,7 +71,7 @@ export type AuthUser = {
 };
 
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
-  const resp = await fetch('/api/auth/me');
+  const resp = await fetch('/api/auth/me', { headers: pageVisitHeaders() });
   if (!resp.ok) throw new Error(`failed to load account: ${resp.status}`);
   const data = (await resp.json()) as { user: AuthUser | null };
   return data.user;

@@ -98,33 +98,47 @@ const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', 
 // preheader instead of running on into the wordmark and the headline.
 const PREHEADER_FILL = '&#8199;&#847;'.repeat(60);
 
-export function renderEmail(input: EmailLayoutInput): RenderedEmail {
-  return { text: renderText(input), html: renderHtml(input) };
+/**
+ * `second` is the same message in another language, for a player whose language
+ * is unknown: one email, one logo, the first message, a rule, then the second
+ * with its own button, and both footers.
+ */
+export function renderEmail(input: EmailLayoutInput, second?: EmailLayoutInput): RenderedEmail {
+  if (!second) return { text: renderText([input]), html: renderHtml([input]) };
+  // A code reads the same in both languages, so it is shown once.
+  const other = second.code === input.code ? { ...second, code: undefined } : second;
+  return { text: renderText([input, other]), html: renderHtml([input, other]) };
 }
 
-function renderText(input: EmailLayoutInput): string {
-  const blocks: string[] = [WORDMARK, input.headline];
+function renderText(sections: readonly EmailLayoutInput[]): string {
+  const footers = sections.map(({ footer }) =>
+    footer.manage
+      ? `${footer.reason}\n${footer.manage.label}: ${footer.manage.url}`
+      : footer.reason,
+  );
+  return [WORDMARK, ...sections.flatMap(textBlocks), `--\n${footers.join('\n\n')}`].join('\n\n');
+}
+
+function textBlocks(input: EmailLayoutInput): string[] {
+  const blocks: string[] = [input.headline];
   if (input.code) blocks.push(input.code);
   blocks.push(...input.paragraphs);
   if (input.items?.length) {
     blocks.push(input.items.map((item) => `- ${item.text}: ${item.url}`).join('\n'));
   }
   if (input.button) blocks.push(`${input.button.label}: ${input.button.url}`);
-  const footer = [input.footer.reason];
-  if (input.footer.manage) footer.push(`${input.footer.manage.label}: ${input.footer.manage.url}`);
-  blocks.push(`--\n${footer.join('\n')}`);
-  return blocks.join('\n\n');
+  return blocks;
 }
 
-function renderHtml(input: EmailLayoutInput): string {
-  const lang = input.lang ?? 'en';
-  const preheader = input.preheader ?? input.paragraphs[0] ?? input.headline;
-  const rows: string[] = [];
+function preheaderText(input: EmailLayoutInput): string {
+  return input.preheader ?? input.paragraphs[0] ?? input.headline;
+}
 
-  rows.push(row(brandHtml(), '0 0 24px'));
+function sectionRows(input: EmailLayoutInput, headingTag: 'h1' | 'h2'): string[] {
+  const rows: string[] = [];
   rows.push(
     row(
-      `<h1 class="mb-heading" style="margin:0;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${LIGHT.heading}">${escapeHtml(input.headline)}</h1>`,
+      `<${headingTag} class="mb-heading" style="margin:0;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${LIGHT.heading}">${escapeHtml(input.headline)}</${headingTag}>`,
       '0 0 16px',
     ),
   );
@@ -161,10 +175,39 @@ function renderHtml(input: EmailLayoutInput): string {
   if (input.button) {
     rows.push(row(buttonHtml(input.button), '12px 0 0'));
   }
+  return rows;
+}
 
+function footerHtml(input: EmailLayoutInput): string {
   const manage = input.footer.manage
     ? `<br><a class="mb-link" href="${escapeHtml(input.footer.manage.url)}" style="color:${LIGHT.link};text-decoration:underline">${escapeHtml(input.footer.manage.label)}</a>`
     : '';
+  return `${escapeHtml(input.footer.reason)}${manage}`;
+}
+
+function renderHtml(sections: readonly EmailLayoutInput[]): string {
+  const [first, second] = sections as [EmailLayoutInput, EmailLayoutInput?];
+  const lang = first.lang ?? 'en';
+  const rows = [row(brandHtml(), '0 0 24px'), ...sectionRows(first, 'h1')];
+  let title = first.headline;
+  let footer = footerHtml(first);
+  // With two languages the subject opens in the first, so the inbox preview
+  // line under it carries the second.
+  const preheader = preheaderText(second ?? first);
+  const preheaderLang = second ? ` lang="${second.lang ?? 'en'}"` : '';
+  if (second) {
+    const secondLang = second.lang ?? 'en';
+    title = `${first.headline} / ${second.headline}`;
+    rows.push(
+      row(
+        `<table role="presentation" lang="${secondLang}" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mb-item" style="padding:0 0 28px;border-top:1px solid ${LIGHT.border};font-size:0;line-height:0">&nbsp;</td></tr>
+${sectionRows(second, 'h2').join('\n')}
+</table>`,
+        '28px 0 0',
+      ),
+    );
+    footer += `<div lang="${secondLang}" style="padding:12px 0 0">${footerHtml(second)}</div>`;
+  }
 
   return `<!doctype html>
 <html lang="${lang}">
@@ -173,7 +216,7 @@ function renderHtml(input: EmailLayoutInput): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
-<title>${escapeHtml(input.headline)}</title>
+<title>${escapeHtml(title)}</title>
 <style>
 :root { color-scheme: light dark; supported-color-schemes: light dark; }
 @media (max-width: 600px) {
@@ -194,7 +237,7 @@ function renderHtml(input: EmailLayoutInput): string {
 </style>
 </head>
 <body class="mb-page" style="margin:0;padding:0;background-color:${LIGHT.page};-webkit-text-size-adjust:100%;text-size-adjust:100%">
-<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}${PREHEADER_FILL}</div>
+<div${preheaderLang} style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}${PREHEADER_FILL}</div>
 <table role="presentation" class="mb-page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${LIGHT.page}">
 <tr><td class="mb-outer" align="center" style="padding:32px 16px">
 <!--[if mso]><table role="presentation" align="center" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
@@ -204,7 +247,7 @@ function renderHtml(input: EmailLayoutInput): string {
 ${rows.join('\n')}
 </table>
 </td></tr>
-<tr><td class="mb-footer" style="padding:18px 33px 0;font-family:${FONT};font-size:13px;line-height:1.55;color:${LIGHT.muted}">${escapeHtml(input.footer.reason)}${manage}</td></tr>
+<tr><td class="mb-footer" style="padding:18px 33px 0;font-family:${FONT};font-size:13px;line-height:1.55;color:${LIGHT.muted}">${footer}</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>

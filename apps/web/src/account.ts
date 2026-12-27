@@ -1473,7 +1473,7 @@ function buildAccountAccessSettings(user: AuthUser, locale: Locale = currentLoca
         const resp = await fetch('/api/account/email/start', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email: newEmail.input.value }),
+          body: JSON.stringify({ email: newEmail.input.value, locale }),
         });
         const data = (await resp.json()) as {
           changeId?: string;
@@ -1760,7 +1760,7 @@ function buildCloseAccountSettings(user: AuthUser, locale: Locale = currentLocal
         const resp = await fetch('/api/account/closure/start', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: '{}',
+          body: JSON.stringify({ locale }),
         });
         const data = (await resp.json()) as {
           closureId?: string;
@@ -2690,7 +2690,7 @@ function buildLoginForm(
       }>('/api/auth/email/confirm', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ loginId, code: code.value }),
+        body: JSON.stringify({ loginId, code: code.value, locale }),
       });
       if (!resp.ok || !data.user) throw new Error(data.error ?? `confirm failed: ${resp.status}`);
       clearCountdown();

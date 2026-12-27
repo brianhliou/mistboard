@@ -14,6 +14,8 @@ import {
   hashEmailCode,
   hashSecret,
   legacyHostOnlyAccountSessionEviction,
+  notePageVisit,
+  pageLocaleHeader,
   publicUser,
   randomEmailLoginCode,
   sendEmailLoginCode,
@@ -76,6 +78,8 @@ export async function tryHandle(
       return true;
     }
     const { user, renewedCookie } = resolved;
+    const pageLocale = request.headers[pageLocaleHeader];
+    if (pageLocale !== undefined) await notePageVisit(user, pageLocale);
     // The allowlisted variants (139) this account can take a seat at. The
     // client paints its play menu from this, so an account is offered exactly
     // the tables the seat check would let it sit at. Admins need no store; a
@@ -299,6 +303,7 @@ export async function tryHandle(
       deviceId: parsePuzzleDeviceId(request.headers['x-mistboard-device-id']),
       createdAt: now,
     });
+    await notePageVisit(user, body.locale);
     try {
       await persistence.completeLoginEmailRequest(loginId, now);
     } catch {

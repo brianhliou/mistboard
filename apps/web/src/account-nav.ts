@@ -12,6 +12,7 @@ import {
   currentLocale,
   type Locale,
   localizedHref,
+  pageVisitHeaders,
 } from './i18n/locale.js';
 import { initializeLiveInvites, setLiveInviteUser } from './live-invites.js';
 import { clearSeatTokenForRoom, liveState } from './live-state.js';
@@ -542,7 +543,10 @@ export function loadCachedCurrentUser(): Promise<AuthUser | null> {
 }
 
 async function fetchCurrentUser(): Promise<AuthUser | null> {
-  const resp = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  const resp = await fetch('/api/auth/me', {
+    credentials: 'same-origin',
+    headers: pageVisitHeaders(),
+  });
   if (!resp.ok) return null;
   const data = (await resp.json()) as { user?: AuthUser | null };
   return data.user ?? null;

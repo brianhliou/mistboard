@@ -30,6 +30,21 @@ describe('account nav', () => {
     document.body.innerHTML = '';
   });
 
+  it('says which language the page is in when it asks who is signed in', async () => {
+    window.history.replaceState(null, '', '/zh-hant/faq');
+    const fetch = vi.fn(async () => jsonResponse({ user: null }));
+    vi.stubGlobal('fetch', fetch);
+    const { initializeAccountNav } = await import('./account-nav.js');
+    initializeAccountNav();
+    await flushDom();
+    expect(fetch.mock.calls).toEqual([
+      [
+        '/api/auth/me',
+        { credentials: 'same-origin', headers: { 'x-mistboard-page-locale': 'zh-Hant' } },
+      ],
+    ]);
+  });
+
   it('mounts the account menu when auth resolves before the nav is inserted', async () => {
     const user = testUser('misty');
     vi.stubGlobal(

@@ -1,10 +1,15 @@
 /** Unread DM notices (#913). Eligibility and delivery watermarks live in
  * persistence-inbox-email.ts; no query or renderer in this path reads DM text.
+ *
+ * One email, then silence until the player opens a page again. Each email is
+ * reserved in the database before the provider is called, so any failure after
+ * that costs at most the one email and can never repeat it.
+ *
  * Called by the correspondence deadline tick, with no separate timer. */
 import { dmEmailUnsubscribe, dmEmailUnsubscribeSecret } from './inbox-email-unsubscribe.js';
 import { logger } from './obs.js';
 import * as persistence from './persistence-inbox-email.js';
-import { emailLocale, inboxNoticeEmail } from './player-email.js';
+import { inboxNoticeEmail, playerEmailLanguage } from './player-email.js';
 import { sendTransactionalEmail, transactionalEmailConfigured } from './send-email.js';
 
 const fromAddress = process.env.MISTBOARD_AUTH_EMAIL_FROM ?? process.env.RESEND_FROM_EMAIL;
@@ -33,12 +38,23 @@ export type InboxEmailDeps = {
   listCandidates: typeof persistence.listInboxEmailCandidates;
   unsubscribe: typeof dmEmailUnsubscribe;
   send: typeof sendTransactionalEmail;
-  markSent: typeof persistence.markInboxEmailSent;
+  reserve: typeof persistence.reserveInboxEmail;
+  release: typeof persistence.releaseInboxEmail;
 };
 
-// A slow provider can outlast the minute tick. Keep one pass in flight so the
-// same unmarked candidate cannot be sent twice by overlapping ticks. Like the
-// deadline sweeper this assumes a single web instance.
+// How long a refused email waits before the next attempt. The message ages out
+// of the seven-day window, so a dead address is tried a few dozen times at most.
+export const INBOX_EMAIL_RETRY_MS = 6 * 60 * 60 * 1000;
+
+// Only a 4xx says for certain that no email went out. A timeout, a dropped
+// connection or a 5xx may follow an accepted email, so those keep the
+// reservation: missing one email is better than sending two.
+function refusedByProvider(statusCode: number | undefined): boolean {
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 408;
+}
+
+// A slow provider can outlast the minute tick. One pass in flight is enough; the
+// reservation is what stops a second email, across instances too.
 let sweeping = false;
 
 export async function sweepInboxEmails(
@@ -50,7 +66,8 @@ export async function sweepInboxEmails(
   const listCandidates = deps.listCandidates ?? persistence.listInboxEmailCandidates;
   const unsubscribe = deps.unsubscribe ?? dmEmailUnsubscribe;
   const send = deps.send ?? sendTransactionalEmail;
-  const markSent = deps.markSent ?? persistence.markInboxEmailSent;
+  const reserve = deps.reserve ?? persistence.reserveInboxEmail;
+  const release = deps.release ?? persistence.releaseInboxEmail;
 
   sweeping = true;
   try {
@@ -75,8 +92,10 @@ export async function sweepInboxEmails(
             senderName: candidate.senderName,
             unsubscribeUrl: optOut.url,
           },
-          emailLocale(candidate.locale),
+          playerEmailLanguage(candidate),
         );
+        const reservation = await reserve(candidate.userId, candidate.messageId, now);
+        if (!reservation) continue;
         const result = await send({
           from,
           to: [candidate.email],
@@ -85,20 +104,18 @@ export async function sweepInboxEmails(
           html: email.html,
           headers: optOut.headers,
         });
-        if (result.ok) {
-          // Provider acceptance is the only event that advances the cap and
-          // message watermark. A rejection stays eligible for the next tick.
-          await markSent(candidate.userId, candidate.messageId, now);
-        } else {
-          logger.error(
-            {
-              kind: 'inbox_email_send_failure',
-              user_id: candidate.userId,
-              status_code: result.statusCode,
-            },
-            'inbox email provider rejected send',
-          );
-        }
+        if (result.ok) continue;
+        const refused = refusedByProvider(result.statusCode);
+        logger.error(
+          {
+            kind: 'inbox_email_send_failure',
+            user_id: candidate.userId,
+            status_code: result.statusCode,
+            will_retry: refused,
+          },
+          'inbox email not accepted by provider',
+        );
+        if (refused) await release(reservation, new Date(now.getTime() + INBOX_EMAIL_RETRY_MS));
       } catch (err) {
         logger.error(
           {

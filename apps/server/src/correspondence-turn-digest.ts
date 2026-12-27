@@ -20,7 +20,11 @@ import { sendCorrespondenceNotificationEmail } from './correspondence-notificati
 import { logger } from './obs.js';
 import * as persistence from './persistence.js';
 import type { CorrespondenceDigestCandidate } from './persistence-correspondence-digest.js';
-import { correspondenceDigestEmail, emailLocale, type PlayerEmail } from './player-email.js';
+import {
+  correspondenceDigestEmail,
+  type PlayerEmail,
+  playerEmailLanguage,
+} from './player-email.js';
 import { transactionalEmailConfigured } from './send-email.js';
 
 const fromAddress = process.env.MISTBOARD_AUTH_EMAIL_FROM ?? process.env.RESEND_FROM_EMAIL;
@@ -52,6 +56,10 @@ export type CorrespondenceDigestDeps = {
   markSent: (userId: string, at: Date) => Promise<void>;
 };
 
+// Digests the provider accepted whose "sent" write then failed, by account. The
+// pass runs every minute, so the next ones retry the write, never the email.
+const acceptedUnmarked = new Map<string, Date>();
+
 export async function sweepCorrespondenceTurnDigests(
   now: Date,
   deps: Partial<CorrespondenceDigestDeps> = {},
@@ -82,7 +90,14 @@ export async function sweepCorrespondenceTurnDigests(
     if (candidate.games.every((game) => game.warned)) continue;
     try {
       // Mark only after a successful send so a provider blip retries next tick.
-      if (await send(candidate)) await markSent(candidate.userId, now);
+      let acceptedAt = acceptedUnmarked.get(candidate.userId);
+      if (!acceptedAt) {
+        if (!(await send(candidate))) continue;
+        acceptedAt = now;
+        acceptedUnmarked.set(candidate.userId, acceptedAt);
+      }
+      await markSent(candidate.userId, acceptedAt);
+      acceptedUnmarked.delete(candidate.userId);
     } catch (err) {
       logger.error(
         {
@@ -98,7 +113,7 @@ export async function sweepCorrespondenceTurnDigests(
 }
 
 export function digestEmail(candidate: CorrespondenceDigestCandidate, now: Date): PlayerEmail {
-  return correspondenceDigestEmail(candidate.games, now, emailLocale(candidate.locale));
+  return correspondenceDigestEmail(candidate.games, now, playerEmailLanguage(candidate));
 }
 
 async function sendCorrespondenceDigestEmail(

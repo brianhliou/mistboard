@@ -12,7 +12,7 @@ import { sendCorrespondenceNotificationEmail } from './correspondence-notificati
 import { logger } from './obs.js';
 import * as persistence from './persistence.js';
 import type { DeadlineWarningCandidate } from './persistence-room-deadlines.js';
-import { correspondenceDeadlineEmail, emailLocale } from './player-email.js';
+import { correspondenceDeadlineEmail, playerEmailLanguage } from './player-email.js';
 import { transactionalEmailConfigured } from './send-email.js';
 
 const fromAddress = process.env.MISTBOARD_AUTH_EMAIL_FROM ?? process.env.RESEND_FROM_EMAIL;
@@ -35,6 +35,11 @@ export type DeadlineWarningDeps = {
   send: (candidate: DeadlineWarningCandidate, remainingMs: number) => Promise<boolean>;
   markWarned: (roomId: string, at: Date) => Promise<void>;
 };
+
+// Warnings the provider accepted whose "warned" write then failed, by room, with
+// the deadline they were for. The pass runs every minute, so the next ones retry
+// the write, never the email.
+const acceptedUnmarked = new Map<string, number>();
 
 export async function sweepDeadlineWarnings(
   now: Date,
@@ -64,7 +69,13 @@ export async function sweepDeadlineWarnings(
     try {
       // Mark only after a successful send, so a transient email failure retries
       // next sweep instead of silently dropping the load-bearing warning.
-      if (await send(candidate, remainingMs)) await markWarned(candidate.roomId, now);
+      const deadline = candidate.dueAt.getTime();
+      if (acceptedUnmarked.get(candidate.roomId) !== deadline) {
+        if (!(await send(candidate, remainingMs))) continue;
+        acceptedUnmarked.set(candidate.roomId, deadline);
+      }
+      await markWarned(candidate.roomId, now);
+      acceptedUnmarked.delete(candidate.roomId);
     } catch (err) {
       logger.error(
         {
@@ -96,7 +107,10 @@ async function sendDeadlineWarningEmail(
       allowanceMs: candidate.allowanceMs,
       remainingMs,
     },
-    emailLocale(candidate.recipientLocale),
+    playerEmailLanguage({
+      locale: candidate.recipientLocale,
+      lastUsedLocale: candidate.recipientLastUsedLocale,
+    }),
   );
   const result = await sendCorrespondenceNotificationEmail(
     {
