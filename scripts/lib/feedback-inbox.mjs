@@ -4,6 +4,12 @@
 // The reply address prints masked unless asked: the output lands in an agent
 // transcript, which is kept for years, and the address is only needed at the
 // moment Brian replies from the Workspace inbox.
+//
+// A sender with an account can be answered by a site message, so each of those
+// rows says whether the host account has messaged them since. An email reply is
+// invisible here: "no site message since" does not mean unanswered.
+
+export const HOST_HANDLE = 'brianhliou';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -45,13 +51,22 @@ export async function listFeedback(client, options) {
   try {
     const result = await client.query(
       `SELECT f.id, f.created_at, f.path, f.message, f.email, f.user_id,
-              u.handle AS account_handle
+              u.handle AS account_handle, dm.at AS messaged_at
          FROM feedback_submissions f
          LEFT JOIN users u ON u.id = f.user_id::text
+         LEFT JOIN users host ON lower(host.handle) = $3
+         LEFT JOIN LATERAL (
+           SELECT min(m.created_at) AS at
+             FROM dm_messages m
+             JOIN dm_threads th ON th.id = m.thread_id
+            WHERE u.id IN (th.user_lo, th.user_hi)
+              AND m.sender_id = host.id
+              AND m.created_at > f.created_at
+         ) dm ON true
         WHERE ($1::date IS NULL OR f.created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC')
         ORDER BY f.created_at DESC, f.id
         LIMIT $2`,
-      [options.since, options.limit],
+      [options.since, options.limit, HOST_HANDLE],
     );
     await client.query('COMMIT');
     return result.rows;
@@ -69,6 +84,12 @@ export function presentRow(row, { showEmail = false } = {}) {
     from: row.account_handle ? `@${row.account_handle}` : row.user_id ? 'account' : 'guest',
     emailLeft: Boolean(row.email),
     email: showEmail ? (row.email ?? null) : maskEmail(row.email),
+    ...(row.account_handle
+      ? {
+          replyUrl: `https://mistboard.com/inbox/${encodeURIComponent(row.account_handle)}`,
+          messagedAt: row.messaged_at ? new Date(row.messaged_at).toISOString() : null,
+        }
+      : {}),
     message: row.message,
   };
 }
@@ -82,6 +103,11 @@ export function formatRow(presented) {
   return [
     `── ${presented.id}`,
     `   ${presented.createdAt}  ${presented.path ?? '(no path)'}  from ${presented.from}  ${reply}`,
+    ...(presented.replyUrl
+      ? [
+          `   ${presented.messagedAt ? `site message sent ${presented.messagedAt}` : 'no site message since'}  ${presented.replyUrl}`,
+        ]
+      : []),
     '',
     ...presented.message.split('\n').map((line) => `   | ${line}`),
     '',

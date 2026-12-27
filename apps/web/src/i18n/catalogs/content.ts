@@ -207,15 +207,22 @@ export const EN_CONTENT = {
   'patron.customAmountLabel': 'Amount in US dollars',
   'patron.customAmountInvalid': 'Enter a whole dollar amount from $5 to $1,000.',
   'contact.heading': 'Contact',
+  'contact.directHeading': 'Message Brian directly',
+  'contact.siteHeading': 'Write to the site',
   'contact.introAnon':
-    'A private line to the person who runs Mistboard. Bugs, broken games, account or billing trouble, anything you would rather not post in public. Add an email if you want a reply.',
+    "Bugs, broken games, account or billing trouble, anything you would rather not post in public. This goes to Mistboard's shared inbox, which any site admin may read and answer. Add an email if you want a reply.",
   'contact.introUser':
-    'A private line to the person who runs Mistboard. Bugs, broken games, account or billing trouble, anything you would rather not post in public.',
+    "Bugs, broken games, account or billing trouble, anything you would rather not post in public. This goes to Mistboard's shared inbox, which any site admin may read and answer.",
   'contact.forumPrefix':
     'Questions, ideas, and anything other players could weigh in on belong on the ',
   'contact.forumLink': 'forum',
   'contact.forumSuffix': '.',
   'contact.replyNote': 'Usually a reply within a day or two.',
+  'contact.hostBody':
+    'A chat between your Mistboard account and mine, for anything casual: a game you want to show me, a thought about the site, or just hello.',
+  'contact.hostMessage': 'Message me',
+  'contact.hostSignInToMessage': 'Sign in to message me',
+  'contact.hostProfile': 'View my profile',
   'contact.message': 'Message',
   'contact.messagePlaceholder': "What's on your mind?",
   'contact.emailOptional': 'Email (optional)',
