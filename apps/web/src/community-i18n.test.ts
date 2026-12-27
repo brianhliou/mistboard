@@ -55,6 +55,9 @@ describe.each([
             },
           ],
         });
+      // With both panes showing, a bare inbox opens its newest conversation.
+      if (url === '/api/inbox/ana')
+        return json({ other: { handle: 'ana', displayName: 'Ana' }, messages: [] });
       return json({});
     });
     const { mountInbox } = await import('./inbox.js');

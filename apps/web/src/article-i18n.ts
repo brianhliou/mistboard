@@ -3503,7 +3503,7 @@ const ZH_HANS: Record<string, string> = {
   'Taiwan Championship 2026': '2026 台湾象棋棋王赛',
   '2026 Taiwan Xiangqi Championship final: all six games': '2026 台湾象棋棋王赛决赛：全部六局棋谱',
   'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.':
-    '2026 台湾象棋棋王赛决赛五局和棋，下到第六局，陈国兴战胜庄文濡夺冠。本文收录全部六局，标出决定胜负的着法。',
+    '2026 台湾象棋棋王赛决赛同一天内先下和五局，第六局才分出胜负，陈国兴战胜庄文濡，第三次夺得棋王头衔，按赛事章程可以晋升九段。本文收录决赛全部六局棋谱，可以逐着回放，并标出决定胜负的着法，也说明该先看哪几局。',
   'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.':
     '说英语的象棋和国际象棋棋友：想知道台湾象棋棋王赛是什么比赛、2026 年的决赛怎样分出胜负、六局里该看哪几局。',
   'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.':
@@ -11932,7 +11932,7 @@ const ZH_HANT: Record<string, string> = {
   'Taiwan Championship 2026': '2026 台灣象棋棋王賽',
   '2026 Taiwan Xiangqi Championship final: all six games': '2026 台灣象棋棋王賽決賽：全部六局棋譜',
   'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.':
-    '2026 台灣象棋棋王賽決賽五局和棋，下到第六局，陳國興戰勝莊文濡奪冠。本文收錄全部六局，標出決定勝負的著法。',
+    '2026 台灣象棋棋王賽決賽同一天內先下和五局，第六局才分出勝負，陳國興戰勝莊文濡，第三次奪得棋王頭銜，按賽事章程可以晉升九段。本文收錄決賽全部六局棋譜，可以逐著回放，並標出決定勝負的著法，也說明該先看哪幾局。',
   'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.':
     '說英語的象棋和西洋棋棋友：想知道台灣象棋棋王賽是什麼比賽、2026 年的決賽怎樣分出勝負、六局裡該看哪幾局。',
   'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.':
