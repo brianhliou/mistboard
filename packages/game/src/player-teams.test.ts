@@ -10,12 +10,12 @@ const keyOf = (federation: string, federationEn: string | null = null) =>
 const SIDES_THAT_MET = [
   [
     ['德国', 'Germany'],
-    ['德国一队', 'Germany Yi Team'],
+    ['德国一队', 'Germany First Team'],
     ['德国二队', 'Germany Second Team'],
   ],
   [
     ['马来西亚', 'Malaysia'],
-    ['马来西亚一队', 'Malaysia Yi Team'],
+    ['马来西亚一队', 'Malaysia First Team'],
     ['马来西亚二队', 'Malaysia Second Team'],
   ],
   [
@@ -27,9 +27,9 @@ const SIDES_THAT_MET = [
 // Names once on the merge list and taken off it, with the page key each keeps:
 // the sides above, and names no relayed event shows to be the place's own side.
 const KEPT_APART = [
-  ['德国一队', 'Germany Yi Team', 'germany-yi-team'],
+  ['德国一队', 'Germany First Team', 'germany-first-team'],
   ['德国二队', 'Germany Second Team', 'germany-second-team'],
-  ['马来西亚一队', 'Malaysia Yi Team', 'malaysia-yi-team'],
+  ['马来西亚一队', 'Malaysia First Team', 'malaysia-first-team'],
   ['马来西亚二队', 'Malaysia Second Team', 'malaysia-second-team'],
   ['纽约2', 'New York 2', 'new-york-2'],
   ['杭州市棋类协会', 'Hangzhou Chess Association', 'hangzhou-chess-association'],
@@ -144,4 +144,14 @@ describe('player teams', () => {
       for (const key of team.oldKeys) assert.equal(renamedPlayerTeamKey(key), team.key);
     }
   });
+});
+
+it('a team page whose English name was corrected redirects, never to another redirect', () => {
+  for (const [old, now] of [
+    ['malaysia-yi-team', 'malaysia-first-team'],
+    ['germany-yi-team', 'germany'],
+  ] as const) {
+    assert.equal(renamedPlayerTeamKey(old), now);
+    assert.equal(renamedPlayerTeamKey(now), null);
+  }
 });

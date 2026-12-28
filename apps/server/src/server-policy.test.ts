@@ -988,9 +988,9 @@ test('legacyPageRedirect sends a merged team page to the one team', () => {
 // have one: these are separate sides, or not shown to be the place's own.
 test('legacyPageRedirect leaves a team page that is not a merged name where it is', () => {
   for (const key of [
-    'germany-yi-team',
+    'germany-first-team',
     'germany-second-team',
-    'malaysia-yi-team',
+    'malaysia-first-team',
     'malaysia-second-team',
     'new-york-2',
     'hangzhou-chess-association',

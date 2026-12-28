@@ -36,6 +36,7 @@ import {
   referenceTitle,
   TITLE_WORDS,
 } from './player-reference.js';
+import { PLAYER_SLUGS_MOVED_2026_12 } from './player-slugs-moved.js';
 import { playerPuzzleCount } from './puzzle-store.js';
 import { fitTitle } from './seo-title-fit.js';
 import { staleWhileRevalidate } from './stale-while-revalidate.js';
@@ -112,6 +113,7 @@ export const RENAMED_PLAYER_SLUGS: Readonly<Record<string, string>> = {
   // 范志 and 廖建国, North American players, 2026-11-18.
   'fan-zhi': 'fan-chi',
   'lien-quoc': 'lien-the-quoc',
+  ...PLAYER_SLUGS_MOVED_2026_12,
 };
 
 /** Where a renamed player's old slug now lives, or null when it still names

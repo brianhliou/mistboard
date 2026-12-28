@@ -20,6 +20,8 @@
 //
 // Event rows keep the name the source printed; only the team is merged.
 
+import { hasOwnKey } from './js-compat.js';
+
 export type PlayerTeamName = { key: string; name: string; nameEn: string | null };
 
 type TeamAlias = {
@@ -174,6 +176,13 @@ export const PLAYER_TEAM_ALIASES: readonly TeamAlias[] = [
 const TAIWAN_FEDERATION = /台湾|台灣|臺灣|台北|臺北/;
 const TAIWAN_KEY = 'taiwan';
 
+// Pages whose English name was corrected on 2026-12-29 (一队 read as "Yi Team").
+// Germany's went with it: its players' latest event names the country.
+const RENAMED_TEAM_KEYS: Readonly<Record<string, string>> = {
+  'germany-yi-team': 'germany',
+  'malaysia-yi-team': 'malaysia-first-team',
+};
+
 const BY_NAME: ReadonlyMap<string, TeamAlias> = new Map(
   PLAYER_TEAM_ALIASES.flatMap((team) =>
     [team.name, ...team.aliases].map((name): [string, TeamAlias] => [name, team]),
@@ -190,6 +199,7 @@ const BY_KEY: ReadonlyMap<string, TeamAlias> = new Map(
  *  never merged into another. */
 export function renamedPlayerTeamKey(key: string): string | null {
   if (key === 'chinese-taipei') return TAIWAN_KEY;
+  if (hasOwnKey(RENAMED_TEAM_KEYS, key)) return RENAMED_TEAM_KEYS[key]!;
   const team = BY_KEY.get(key);
   return team && team.key !== key ? team.key : null;
 }

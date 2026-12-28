@@ -158,6 +158,7 @@ test('a bye row is not a board', () => {
     <tr class="th"><td>台次</td><td>团体</td><td>姓名</td><td>结果</td><td>姓名</td><td>团体</td><td>棋谱</td></tr>
     <tr><td>1</td><td>中国</td><td>甲</td><td>2 + 0</td><td>乙</td><td>越南</td><td></td></tr>
     <tr><td>2</td><td>中国</td><td>丙</td><td></td><td>轮空</td><td></td><td></td></tr>
+    <tr><td>3</td><td>轮空</td><td>NO</td><td>0 - 2</td><td>乔·哈比卜·汉娜 Joe Habib Hanna</td><td>黎巴嫩</td><td></td></tr>
   </table>`;
   const page = parseDpxqRoundPage(html);
   assert.equal(page?.pairings.length, 1);

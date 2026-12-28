@@ -18,10 +18,12 @@ import { CXA_LISTED_PLAYERS, type CxaListedPlayer } from './cxa-listed-players.j
 import { getPool } from './persistence-db.js';
 import {
   getXiangqiBroadcastBoard,
+  NOT_A_BYE,
   type StoredXiangqiBroadcastBoard,
 } from './persistence-xiangqi-broadcasts.js';
 import { xiangqiBroadcastTourLevel } from './xiangqi-broadcast-levels.js';
 import {
+  isSharedChineseName,
   romanizeXiangqiPlayerName,
   translateXiangqiRoundLabel,
   xiangqiPlayerOwnScriptName,
@@ -118,7 +120,7 @@ const SIDES_CTE = `
   WITH listed_boards AS (
     SELECT boards.* FROM xiangqi_broadcast_boards boards
     JOIN xiangqi_broadcast_tours tours ON tours.slug = boards.tour_slug
-    WHERE tours.listed
+    WHERE tours.listed AND ${NOT_A_BYE('boards')}
   ), sides AS (
     SELECT boards.id AS board_id, boards.tour_slug, boards.round_id, boards.result,
            boards.ply_count, boards.source_url,
@@ -201,6 +203,11 @@ export function foldPlayers(
     XiangqiPlayerRecord,
     { on: string; federation: string | null; federationEn: string | null }
   >();
+  // The English name each player's page takes. Events can disagree: one has the
+  // player's own spelling (Sone Toshihiko), another the pinyin of the Chinese
+  // (Zeng Genminyan). The own spelling wins, whichever row the database returns
+  // first, because the page's address is made from it.
+  const spelling = new Map<XiangqiPlayerRecord, { own: boolean; nameEn: string }>();
   for (const row of rows) {
     const key = playerKey(row.name, row.federation);
     let player = byKey.get(key);
@@ -221,6 +228,17 @@ export function foldPlayers(
       };
       byKey.set(key, player);
     }
+    if (row.name_en) {
+      const plain = romanizeXiangqiPlayerName(row.name);
+      // A name two players share stays plain: the other one has the spelling.
+      const nameEn = isSharedChineseName(row.name) && plain ? plain : row.name_en;
+      const next = { own: nameEn !== plain, nameEn };
+      const held = spelling.get(player);
+      if (!held || (next.own && !held.own) || (next.own === held.own && nameEn < held.nameEn)) {
+        spelling.set(player, next);
+        player.nameEn = nameEn;
+      }
+    }
     const event: XiangqiPlayerEventRecord = {
       tourSlug: row.tour_slug,
       tourName: row.tour_name,
@@ -235,7 +253,9 @@ export function foldPlayers(
     };
     player.events.push(event);
     const seen = latestFederation.get(player);
-    const on = event.lastPlayedOn ?? '';
+    // The event's slug settles two on one day, so a page address made from the
+    // team never depends on the order the rows arrive in.
+    const on = `${event.lastPlayedOn ?? ''}|${row.tour_slug}`;
     if (!seen || on > seen.on) {
       latestFederation.set(player, {
         on,
@@ -273,7 +293,10 @@ export function foldPlayers(
       continue;
     }
     for (const p of group) {
-      const fed = playerSlugBase(p.federationEn, p.federation ?? '');
+      const fed = playerSlugBase(
+        latestFederation.get(p)?.federationEn ?? null,
+        latestFederation.get(p)?.federation ?? '',
+      );
       p.slug = fed && fed !== 'player' ? `${base}-${fed}` : base;
     }
   }

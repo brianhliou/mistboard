@@ -376,7 +376,15 @@ test('an unknown player or team keeps the generic meta and is noindex', async ()
 });
 
 test('a renamed player slug redirects to its corrected slug once the archive carries it', async () => {
-  assert.deepEqual(RENAMED_PLAYER_SLUGS, { 'fan-zhi': 'fan-chi', 'lien-quoc': 'lien-the-quoc' });
+  assert.equal(RENAMED_PLAYER_SLUGS['fan-zhi'], 'fan-chi');
+  assert.equal(RENAMED_PLAYER_SLUGS['lien-quoc'], 'lien-the-quoc');
+  assert.equal(RENAMED_PLAYER_SLUGS['lin-chaoxian'], 'lim-chau-sian');
+  assert.equal(RENAMED_PLAYER_SLUGS['caiweixiong-choi-wai-hung'], 'choi-wai-hung');
+  assert.equal(RENAMED_PLAYER_SLUGS['tang-dan-tang-dan'], 'tang-dan');
+  // One hop: no address redirects to one that redirects again.
+  for (const [old, now] of Object.entries(RENAMED_PLAYER_SLUGS)) {
+    assert.equal(Object.hasOwn(RENAMED_PLAYER_SLUGS, now), false, `${old} -> ${now} -> …`);
+  }
   const fanChi = player({ slug: 'fan-chi', name: '范志', nameEn: 'Fan Chi' });
   const lien = player({ slug: 'lien-the-quoc', name: '廖建国', nameEn: 'Lien The Quoc' });
   const corrected: PlayerPageSources = {
