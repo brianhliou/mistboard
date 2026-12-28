@@ -6,7 +6,7 @@ import { renderVariantMarker } from './variant-markers.js';
 import { variantMiniIdForGameSpec } from './variants.js';
 
 // A game as a small tile: its marker and a name short enough to sit under or
-// beside it. The homepage's row of games and the Play Brian window draw these.
+// beside it. The homepage's row of games draws these.
 
 /** The order games are shown as tiles (decided 2026-12-27); a game not named
  *  here follows in the site's own order. */

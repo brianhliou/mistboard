@@ -1,5 +1,5 @@
 import './play-host-dialog.css';
-import type { GameSpecId } from '@mistboard/game/game-specs';
+import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game/game-specs';
 import { track } from './analytics.js';
 import { loginHrefWithReferrer } from './auth-redirect.js';
 import { renderFirstMoveOwed } from './correspondence-first-move.js';
@@ -37,7 +37,6 @@ import { noteInAppRoomEntry } from './room-entry.js';
 import { buildSeekSidePicker } from './setup-dialog.js';
 import { buildSetupRowSection, variantCardButton } from './setup-panel-parts.js';
 import { webVariantOfferedInMenu } from './variant-tenant/registry.js';
-import { variantTileRank } from './variant-tile.js';
 
 // The Play Brian window (decided 2026-12-27): the one place a game with the
 // site's author starts from, opened by the homepage button, the offers shown
@@ -72,12 +71,16 @@ export type PlayHostDialogOptions = {
 
 export type PlayHostDialogHandle = { el: HTMLElement; close(): void };
 
-/** The games this build offers of those the host plays, in shelf order. */
+/** The games this build offers of those the host plays, in the order Play a
+ *  game lists them. */
 export function hostCardSpecIds(info: HostInfo): string[] {
   const offered = new Set(info.gameSpecIds);
   return correspondenceSpecIdsFor(webVariantOfferedInMenu)
     .filter((id) => offered.has(id))
-    .sort((a, b) => variantTileRank(a) - variantTileRank(b));
+    .sort(
+      (a, b) =>
+        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
+    );
 }
 
 /** Games that turn a face-down piece over with the first move. */

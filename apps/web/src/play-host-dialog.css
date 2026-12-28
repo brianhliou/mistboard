@@ -19,8 +19,7 @@
   overflow: hidden;
 }
 
-/* The frame: five games a row while one is picked (decided 2026-12-28), and
-   narrower for the steps that hold a board or a line. */
+/* The frame: the panel's own width while a game is picked, and narrower for the steps that hold a board or a line. */
 .play-host-dialog.landing-setup-dialog.landing-setup-dialog--open {
   display: block;
   box-sizing: border-box;
@@ -29,7 +28,7 @@
 }
 
 .play-host-dialog.landing-setup-dialog--open:is([data-step="pick"], [data-step="loading"]) {
-  width: min(100%, 680px);
+  width: min(100%, 780px);
 }
 
 .play-host-body {

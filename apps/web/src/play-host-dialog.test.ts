@@ -1,3 +1,4 @@
+import { CANONICAL_VARIANT_ORDER } from '@mistboard/game/game-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as analytics from './analytics.js';
 import type { HostInfo } from './correspondence-host.js';
@@ -191,6 +192,15 @@ describe('the Play Brian window: picking', () => {
     const cells = [...dialog().querySelectorAll<HTMLElement>('.play-host-game')];
     expect(cells.map((c) => c.dataset.gameSpec)).toEqual(hostCardSpecIds(info()));
     expect(tracked).toHaveBeenCalledWith('play_host_opened', { from: 'home-button' });
+  });
+
+  it('lists the games in the order Play a game does', async () => {
+    server(info({ gameSpecIds: ['gomoku', 'jungle', 'dark-chess', 'banqi', 'jieqi', 'xiangqi'] }));
+    await open();
+    const cells = [...dialog().querySelectorAll<HTMLElement>('.play-host-game')];
+    const shown = cells.map((c) => c.dataset.gameSpec);
+    expect(shown.length).toBeGreaterThan(3);
+    expect(shown).toEqual(CANONICAL_VARIANT_ORDER.filter((id) => shown.includes(id)));
   });
 
   it('takes the focus itself, and Shift+Tab from there stays in the window', async () => {
