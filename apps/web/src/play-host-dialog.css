@@ -19,8 +19,8 @@
   overflow: hidden;
 }
 
-/* The frame: the panel's own width while a game is picked, so the tiles make
-   two even rows, and a narrower one for the steps that hold a board or a line. */
+/* The frame: five games a row while one is picked (decided 2026-12-28), and
+   narrower for the steps that hold a board or a line. */
 .play-host-dialog.landing-setup-dialog.landing-setup-dialog--open {
   display: block;
   box-sizing: border-box;
@@ -29,13 +29,7 @@
 }
 
 .play-host-dialog.landing-setup-dialog--open:is([data-step="pick"], [data-step="loading"]) {
-  width: min(100%, 660px);
-}
-
-@media (min-width: 960px) {
-  .play-host-dialog.landing-setup-dialog--open:is([data-step="pick"], [data-step="loading"]) {
-    width: min(100%, 880px);
-  }
+  width: min(100%, 680px);
 }
 
 .play-host-body {
@@ -111,7 +105,7 @@
 }
 
 .play-host-facts li {
-  padding: 0 16px;
+  padding: 0 14px;
   color: var(--site-muted);
   font-size: 13px;
   line-height: 1.4;
@@ -131,6 +125,7 @@
 
 /* Every game shows; the window scrolls as a whole on a short screen. */
 .play-host-dialog.landing-setup-dialog .play-host-games {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   max-height: none;
   overflow: visible;
 }
