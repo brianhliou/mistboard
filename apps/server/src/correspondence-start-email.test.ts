@@ -26,7 +26,7 @@ test('sends to the seek creator, never to the accepter', async () => {
     enabled: true,
     loadRecipient: async (userId) => {
       asked.push(userId);
-      return { email: 'creator@example.com' };
+      return { email: 'creator@example.com', locale: 'en', lastUsedLocale: null };
     },
     send: async (to, n) => {
       sent.push({ to, notice: n });
@@ -61,7 +61,7 @@ test('sends nothing when email is not configured', async () => {
     enabled: false,
     loadRecipient: async () => {
       loads += 1;
-      return { email: 'creator@example.com' };
+      return { email: 'creator@example.com', locale: 'en', lastUsedLocale: null };
     },
     send: async () => true,
   });
@@ -72,7 +72,11 @@ test('sends nothing when email is not configured', async () => {
 test('reports the send result rather than assuming success', async () => {
   const ok = await sendCorrespondenceStartEmail(notice(), {
     enabled: true,
-    loadRecipient: async () => ({ email: 'creator@example.com' }),
+    loadRecipient: async () => ({
+      email: 'creator@example.com',
+      locale: 'en',
+      lastUsedLocale: null,
+    }),
     send: async () => false,
   });
   assert.equal(ok, false);
@@ -82,7 +86,11 @@ test('carries whether the creator owes the first move', async () => {
   const seen: boolean[] = [];
   const deps = {
     enabled: true,
-    loadRecipient: async () => ({ email: 'creator@example.com' }),
+    loadRecipient: async () => ({
+      email: 'creator@example.com',
+      locale: 'en',
+      lastUsedLocale: null,
+    }),
     send: async (_to: string, n: CorrespondenceStartNotice) => {
       seen.push(n.creatorOnMove);
       return true;

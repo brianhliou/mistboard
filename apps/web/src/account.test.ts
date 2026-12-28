@@ -151,6 +151,32 @@ describe('account page auth flow', () => {
     expect(window.location.pathname + window.location.search).toBe(referrer);
   });
 
+  it('confirms a sign-in with the language of the page', async () => {
+    window.history.replaceState(null, '', '/zh-hans/account?tab=login');
+    const confirmed: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/auth/me') return jsonResponse({ user: null });
+        if (String(input) === '/api/auth/email/start')
+          return jsonResponse(authStartData('login-lang', '12345678'), 202);
+        if (String(input) === '/api/auth/email/confirm') {
+          confirmed.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ user: testUser('misty'), isNewUser: false });
+        }
+        throw new Error(`unexpected fetch: ${input}`);
+      }),
+    );
+    const { mountAccount } = await import('./account.js');
+    await mountAccount(document.querySelector<HTMLElement>('#app')!);
+    document.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'player@example.com';
+    submitAccountForm();
+    await flushDom();
+    submitAccountForm();
+    await flushDom();
+    expect(confirmed).toEqual([{ loginId: 'login-lang', code: '12345678', locale: 'zh-Hans' }]);
+  });
+
   it.each([' 12345678\n', '1234 5678', 'code: 1234567890'])(
     'cleans pasted and typed login codes before keeping the first eight digits: %j',
     async (pasted) => {
@@ -1357,7 +1383,7 @@ describe('account page auth flow', () => {
     await flushDom();
 
     expect(requests).toEqual([
-      { url: '/api/account/email/start', body: { email: 'new-misty@example.com' } },
+      { url: '/api/account/email/start', body: { email: 'new-misty@example.com', locale: 'en' } },
       {
         url: '/api/account/email/confirm',
         body: { changeId: 'change-1', code: '12345678' },
@@ -1473,7 +1499,7 @@ describe('account page auth flow', () => {
     await flushDom();
 
     expect(requests).toEqual([
-      { url: '/api/account/closure/start', body: {} },
+      { url: '/api/account/closure/start', body: { locale: 'en' } },
       {
         url: '/api/account/closure/confirm',
         body: { closureId: 'closure-1', code: '87654321' },

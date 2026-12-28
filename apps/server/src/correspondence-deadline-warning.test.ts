@@ -25,7 +25,8 @@ function candidate(
     dueAt: new Date(now.getTime() + remainingMs),
     recipientEmail: `${roomId}@example.com`,
     recipientUserId: `user-${roomId}`,
-    recipientLocale: null,
+    recipientLocale: 'en',
+    recipientLastUsedLocale: null,
     opponentName: 'Opponent',
   };
 }
@@ -84,6 +85,32 @@ test('sweepDeadlineWarnings does not mark when the send fails (so it retries)', 
     },
   });
   assert.deepEqual(marked, []);
+});
+
+test('a failed warned write is retried without sending the email again', async () => {
+  const now = new Date('2026-06-12T00:00:00Z');
+  let sends = 0;
+  let marks = 0;
+  const deps = {
+    enabled: true,
+    listCandidates: async () => [candidate(now, 'stuck', DAY_MS, 4 * HOUR_MS)],
+    send: async () => {
+      sends++;
+      return true;
+    },
+    markWarned: async () => {
+      marks++;
+      if (marks < 3) throw new Error('database unavailable');
+    },
+  };
+  for (let minute = 0; minute < 3; minute++) await sweepDeadlineWarnings(now, deps);
+  assert.deepEqual([sends, marks], [1, 3]);
+  // A later turn in the same game is a new deadline and gets its own email.
+  await sweepDeadlineWarnings(now, {
+    ...deps,
+    listCandidates: async () => [candidate(now, 'stuck', DAY_MS, 5 * HOUR_MS)],
+  });
+  assert.equal(sends, 2);
 });
 
 test('sweepDeadlineWarnings is a no-op when disabled', async () => {

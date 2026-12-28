@@ -15,11 +15,16 @@
  * zh copy is machine translation (site policy since 2026-08-29) and reuses the
  * site's published terms: 通信对局, 求战, 轮到你走, 去走棋, 每步 N 天.
  * The copy carries no em dashes (site copy rule).
+ *
+ * Language: a sender passes what the account says about its language through
+ * playerEmailLanguage, never a raw users.locale. An account that has told us
+ * nothing gets one email in English and Simplified Chinese.
  */
 
 import { type GameSpecId, maybeGameSpecForId } from '@mistboard/game';
 import {
   type EmailLang,
+  type EmailLayoutInput,
   emailPublicHost,
   type RenderedEmail,
   renderEmail,
@@ -29,9 +34,66 @@ export type EmailLocale = EmailLang;
 
 export type PlayerEmail = RenderedEmail & { subject: string };
 
-// users.locale is 'en' | 'zh-Hans' | 'zh-Hant' | NULL; anything else is English.
+// A locale the page itself just posted (the sign-in form), where English is the
+// site's own default. Not for an account's stored language: a null there means
+// "unknown", not English, and goes through playerEmailLanguage
+// (player-email-language.test.ts enforces it).
 export function emailLocale(value: string | null | undefined): EmailLocale {
-  return value === 'zh-Hans' || value === 'zh-Hant' ? value : 'en';
+  return isEmailLocale(value) ? value : 'en';
+}
+
+function isEmailLocale(value: unknown): value is EmailLocale {
+  return value === 'en' || value === 'zh-Hans' || value === 'zh-Hant';
+}
+
+export type PlayerEmailLanguage = EmailLocale | 'bilingual';
+
+// Both fields are required, so a query that forgets one does not compile.
+export type PlayerLanguageHints = {
+  // users.locale: the language the player chose.
+  locale: string | null;
+  // users.last_used_locale: the language of the last page they opened.
+  lastUsedLocale: string | null;
+};
+
+/** The language of every email to an account: chosen, else last used, else both. */
+export function playerEmailLanguage(player: PlayerLanguageHints): PlayerEmailLanguage {
+  if (isEmailLocale(player.locale)) return player.locale;
+  if (isEmailLocale(player.lastUsedLocale)) return player.lastUsedLocale;
+  return 'bilingual';
+}
+
+/** For a code the player asks for on a page: that page's language comes first. */
+export function requestedEmailLanguage(
+  posted: unknown,
+  player: PlayerLanguageHints,
+): PlayerEmailLanguage {
+  return isEmailLocale(posted) ? posted : playerEmailLanguage(player);
+}
+
+export type PlayerEmailParts = {
+  subject: string;
+  layout: EmailLayoutInput;
+};
+
+/** Builds one email from per-language parts, or both languages when unknown. */
+export function composePlayerEmail(
+  language: PlayerEmailLanguage,
+  parts: (locale: EmailLocale) => PlayerEmailParts,
+  // Defaults to the two subjects side by side; a kind whose two subjects repeat
+  // the same name says it once.
+  bilingualSubject?: () => string,
+): PlayerEmail {
+  if (language !== 'bilingual') {
+    const { subject, layout } = parts(language);
+    return { subject, ...renderEmail(layout) };
+  }
+  const en = parts('en');
+  const zh = parts('zh-Hans');
+  return {
+    subject: bilingualSubject?.() ?? `${en.subject} / ${zh.subject}`,
+    ...renderEmail(en.layout, zh.layout),
+  };
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -310,6 +372,8 @@ const INBOX_COPY: Record<
   EmailLocale,
   {
     subject: (sender: string) => string;
+    // The subject without the sender, for the two-language subject.
+    short: string;
     openInbox: string;
     reason: string;
     unsubscribe: string;
@@ -317,25 +381,46 @@ const INBOX_COPY: Record<
 > = {
   en: {
     subject: (sender) => `Unread message from ${sender}`,
+    short: 'Unread message',
     openInbox: 'Open your inbox',
     reason: 'You got this email because you have an unread message on Mistboard.',
     unsubscribe: 'Unsubscribe from message emails',
   },
   'zh-Hans': {
     subject: (sender) => `${sender}发来的未读私信`,
+    short: '未读私信',
     openInbox: '打开收件箱',
     reason: '你收到这封邮件，是因为你在 Mistboard 有未读私信。',
     unsubscribe: '退订私信邮件通知',
   },
   'zh-Hant': {
     subject: (sender) => `${sender}發來的未讀私訊`,
+    short: '未讀私訊',
     openInbox: '打開收件匣',
     reason: '你收到這封電子郵件，是因為你在 Mistboard 有未讀私訊。',
     unsubscribe: '取消訂閱私訊郵件通知',
   },
 };
 
-export function inboxNoticeEmail(input: InboxNoticeEmailInput, locale: EmailLocale): PlayerEmail {
+export function inboxNoticeEmail(
+  input: InboxNoticeEmailInput,
+  language: PlayerEmailLanguage,
+): PlayerEmail {
+  return composePlayerEmail(
+    language,
+    (locale) => inboxNoticeEmailParts(input, locale),
+    () => {
+      // Both languages before the name, so a phone shows both.
+      const sender = `${input.senderName} (@${input.senderHandle})`;
+      return `${INBOX_COPY.en.short} / ${INBOX_COPY['zh-Hans'].short}: ${sender}`;
+    },
+  );
+}
+
+function inboxNoticeEmailParts(
+  input: InboxNoticeEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = INBOX_COPY[locale];
   const sender =
     locale === 'en'
@@ -344,7 +429,7 @@ export function inboxNoticeEmail(input: InboxNoticeEmailInput, locale: EmailLoca
   const subject = copy.subject(sender);
   return {
     subject,
-    ...renderEmail({
+    layout: {
       lang: locale,
       headline: subject,
       paragraphs: [],
@@ -353,7 +438,7 @@ export function inboxNoticeEmail(input: InboxNoticeEmailInput, locale: EmailLoca
         reason: copy.reason,
         manage: { label: copy.unsubscribe, url: input.unsubscribeUrl },
       },
-    }),
+    },
   };
 }
 
@@ -365,14 +450,24 @@ export type StartEmailInput = {
   daysPerMove: number;
 };
 
-export function correspondenceStartEmail(input: StartEmailInput, locale: EmailLocale): PlayerEmail {
+export function correspondenceStartEmail(
+  input: StartEmailInput,
+  language: PlayerEmailLanguage,
+): PlayerEmail {
+  return composePlayerEmail(language, (locale) => correspondenceStartEmailParts(input, locale));
+}
+
+function correspondenceStartEmailParts(
+  input: StartEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const v = variantName(input.gameSpecId, locale);
   const vp = variantName(input.gameSpecId, locale, true);
   const pace = copy.pace(input.daysPerMove);
   const opponent = input.opponentName ?? copy.someone;
   const subject = copy.start.subject(v, vp, input.opponentName, input.creatorOnMove);
-  const rendered = renderEmail({
+  const layout: EmailLayoutInput = {
     lang: locale,
     headline: copy.start.headline(v, vp, input.opponentName),
     paragraphs: input.creatorOnMove
@@ -383,8 +478,8 @@ export function correspondenceStartEmail(input: StartEmailInput, locale: EmailLo
       url: roomUrl(input.roomId),
     },
     footer: { reason: copy.start.reason, manage: manageLink(copy) },
-  });
-  return { subject, ...rendered };
+  };
+  return { subject, layout };
 }
 
 export type DeadlineEmailInput = {
@@ -397,21 +492,28 @@ export type DeadlineEmailInput = {
 
 export function correspondenceDeadlineEmail(
   input: DeadlineEmailInput,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) => correspondenceDeadlineEmailParts(input, locale));
+}
+
+function correspondenceDeadlineEmailParts(
+  input: DeadlineEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const v = variantName(input.gameSpecId, locale);
   const vp = variantName(input.gameSpecId, locale, true);
   const left = formatRemaining(input.remainingMs, locale);
   const pace = copy.pace(daysPerMoveFromAllowance(input.allowanceMs));
-  const rendered = renderEmail({
+  const layout: EmailLayoutInput = {
     lang: locale,
     headline: copy.deadline.headline(left),
     paragraphs: copy.deadline.body(vp, input.opponentName, pace, left),
     button: { label: copy.playYourMove, url: roomUrl(input.roomId) },
     footer: { reason: copy.deadline.reason, manage: manageLink(copy) },
-  });
-  return { subject: copy.deadline.subject(v, vp, input.opponentName), ...rendered };
+  };
+  return { subject: copy.deadline.subject(v, vp, input.opponentName), layout };
 }
 
 export type DigestEmailGame = {
@@ -424,8 +526,18 @@ export type DigestEmailGame = {
 export function correspondenceDigestEmail(
   games: readonly DigestEmailGame[],
   now: Date,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) =>
+    correspondenceDigestEmailParts(games, now, locale),
+  );
+}
+
+function correspondenceDigestEmailParts(
+  games: readonly DigestEmailGame[],
+  now: Date,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const first = games[0];
   const items = games.map((game) => ({
@@ -444,7 +556,7 @@ export function correspondenceDigestEmail(
         games.length - 1,
       )
     : copy.digest.headline(0);
-  const rendered = renderEmail({
+  const layout: EmailLayoutInput = {
     lang: locale,
     preheader: items.map((item) => item.text).join(' · '),
     headline: copy.digest.headline(games.length),
@@ -455,8 +567,8 @@ export function correspondenceDigestEmail(
         ? { label: copy.playYourMove, url: roomUrl(first.roomId) }
         : { label: copy.digest.allGames, url: correspondenceGamesUrl },
     footer: { reason: copy.digest.reason, manage: manageLink(copy) },
-  });
-  return { subject, ...rendered };
+  };
+  return { subject, layout };
 }
 
 // ── Challenges, starts and results (#1057) ───────────────────────────────────
@@ -755,8 +867,15 @@ function nameWithHandle(name: string, handle: string | null, locale: EmailLocale
 
 export function correspondenceChallengeEmail(
   input: ChallengeEmailInput,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) => correspondenceChallengeEmailParts(input, locale));
+}
+
+function correspondenceChallengeEmailParts(
+  input: ChallengeEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const notice = NOTICE_COPY[locale].challenge;
   const challenger = nameWithHandle(input.challengerName, input.challengerHandle, locale);
@@ -766,13 +885,13 @@ export function correspondenceChallengeEmail(
   const subject = notice.subject(challenger, v, pace);
   return {
     subject,
-    ...renderEmail({
+    layout: {
       lang: locale,
       headline: subject,
       paragraphs: notice.body(challenger, vp, pace, input.rated, Math.max(1, input.openDays)),
       button: { label: notice.button, url: challengeUrl(input.seekId) },
       footer: { reason: notice.reason, manage: manageLink(copy) },
-    }),
+    },
   };
 }
 
@@ -788,8 +907,17 @@ export type JoinedStartEmailInput = {
 /** To the player who accepted a seek or a challenge. */
 export function correspondenceJoinedStartEmail(
   input: JoinedStartEmailInput,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) =>
+    correspondenceJoinedStartEmailParts(input, locale),
+  );
+}
+
+function correspondenceJoinedStartEmailParts(
+  input: JoinedStartEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const notice = NOTICE_COPY[locale].joined;
   const v = variantName(input.gameSpecId, locale);
@@ -798,7 +926,7 @@ export function correspondenceJoinedStartEmail(
   const opponent = input.opponentName ?? copy.someone;
   return {
     subject: copy.start.subject(v, vp, input.opponentName, input.recipientOnMove),
-    ...renderEmail({
+    layout: {
       lang: locale,
       headline: copy.start.headline(v, vp, input.opponentName),
       paragraphs: input.recipientOnMove
@@ -809,7 +937,7 @@ export function correspondenceJoinedStartEmail(
         url: roomUrl(input.roomId),
       },
       footer: { reason: notice.reason, manage: manageLink(copy) },
-    }),
+    },
   };
 }
 
@@ -825,8 +953,15 @@ export type HostStartEmailInput = {
 /** To the host when a player starts a game against them (Play the host). */
 export function correspondenceHostStartEmail(
   input: HostStartEmailInput,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) => correspondenceHostStartEmailParts(input, locale));
+}
+
+function correspondenceHostStartEmailParts(
+  input: HostStartEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const notice = NOTICE_COPY[locale].host;
   const v = variantName(input.gameSpecId, locale);
@@ -838,7 +973,7 @@ export function correspondenceHostStartEmail(
   const subject = notice.subject(player, v, pace, input.hostOnMove);
   return {
     subject,
-    ...renderEmail({
+    layout: {
       lang: locale,
       headline: subject,
       paragraphs: input.hostOnMove
@@ -849,7 +984,7 @@ export function correspondenceHostStartEmail(
         url: roomUrl(input.roomId),
       },
       footer: { reason: notice.reason, manage: manageLink(copy) },
-    }),
+    },
   };
 }
 
@@ -867,8 +1002,17 @@ export type HostReceiptEmailInput = {
 /** To the player who started a game against the host: what happens next. */
 export function correspondenceHostReceiptEmail(
   input: HostReceiptEmailInput,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) =>
+    correspondenceHostReceiptEmailParts(input, locale),
+  );
+}
+
+function correspondenceHostReceiptEmailParts(
+  input: HostReceiptEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const notice = NOTICE_COPY[locale].receipt;
   const v = variantName(input.gameSpecId, locale);
@@ -879,7 +1023,7 @@ export function correspondenceHostReceiptEmail(
     : notice.waiting(input.hostName, pace, input.daysPerMove);
   return {
     subject: copy.start.subject(v, vp, input.hostName, input.playerOnMove),
-    ...renderEmail({
+    layout: {
       lang: locale,
       headline: copy.start.headline(v, vp, input.hostName),
       paragraphs: input.turnDigest ? [...paragraphs, notice.digest] : paragraphs,
@@ -888,7 +1032,7 @@ export function correspondenceHostReceiptEmail(
         url: roomUrl(input.roomId),
       },
       footer: { reason: notice.reason, manage: manageLink(copy) },
-    }),
+    },
   };
 }
 
@@ -905,8 +1049,15 @@ export type GameOverEmailInput = {
 
 export function correspondenceGameOverEmail(
   input: GameOverEmailInput,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): PlayerEmail {
+  return composePlayerEmail(language, (locale) => correspondenceGameOverEmailParts(input, locale));
+}
+
+function correspondenceGameOverEmailParts(
+  input: GameOverEmailInput,
+  locale: EmailLocale,
+): PlayerEmailParts {
   const copy = COPY[locale];
   const notice = NOTICE_COPY[locale].over;
   const subject = notice.subject(
@@ -921,7 +1072,7 @@ export function correspondenceGameOverEmail(
     : correspondencePlayAgainUrl({ roomId: input.roomId, gameSpecId: input.gameSpecId });
   return {
     subject,
-    ...renderEmail({
+    layout: {
       lang: locale,
       headline: subject,
       paragraphs: cancelled ? [notice.cancelled] : how ? [notice.ended(how)] : [],
@@ -930,6 +1081,6 @@ export function correspondenceGameOverEmail(
         ? { label: copy.start.openGame, url: roomUrl(input.roomId) }
         : { label: notice.review, url: gameReviewUrl(input.roomId, input.reviewPath) },
       footer: { reason: notice.reason, manage: manageLink(copy) },
-    }),
+    },
   };
 }

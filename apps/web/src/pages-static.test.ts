@@ -532,7 +532,10 @@ describe('static pages', () => {
     expect(contactRoot.querySelector('h1')?.textContent).toBe('Contact');
     expect(contactRoot.querySelector('form.contact-form')).not.toBeNull();
     expect(contactRoot.querySelector('.static-page-rail-link.active')?.textContent).toBe('Contact');
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', { credentials: 'same-origin' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', {
+      credentials: 'same-origin',
+      headers: { 'x-mistboard-page-locale': 'en' },
+    });
   });
 
   it('localizes Traditional Chinese FAQ page chrome', () => {

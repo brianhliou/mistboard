@@ -240,12 +240,12 @@ for (const locale of LOCALES) {
   }
 }
 
-test('all account code purposes default omitted and unsupported locales to English', () => {
+test('all account code purposes default to English', () => {
   for (const purpose of CODE_PURPOSES) {
-    const english = accountCodeEmail('01234567', purpose, 'en');
-    for (const locale of [undefined, null, 'fr', 'zh', 'zh-hans']) {
-      assert.deepEqual(accountCodeEmail('01234567', purpose, locale), english);
-    }
+    assert.deepEqual(
+      accountCodeEmail('01234567', purpose),
+      accountCodeEmail('01234567', purpose, 'en'),
+    );
   }
 });
 

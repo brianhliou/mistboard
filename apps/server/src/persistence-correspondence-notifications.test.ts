@@ -128,7 +128,8 @@ definePersistenceTests('correspondence notification ledger (#1217)', () => {
         {
           userId: first.id,
           email: 'first@example.com',
-          locale: null,
+          locale: 'en',
+          lastUsedLocale: null,
           games: rooms.map((room) => ({
             roomId: room.id,
             gameSpecId: 'xiangqi',

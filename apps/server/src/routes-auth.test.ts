@@ -410,6 +410,57 @@ definePersistenceTests('auth routes', () => {
     assert.equal(after.headers['set-cookie'], undefined);
   });
 
+  test('sign-in and page loads keep the last-used language, out of every payload', async () => {
+    const email = 'page-language@example.com';
+    const stored = async () => {
+      const user = await findUserByEmail(email);
+      return [user?.locale, user?.lastUsedLocale, user?.inboxEmailAwaitingVisit];
+    };
+    const start = captureResponse();
+    await tryHandle({}, jsonRequest({ email }, '198.51.100.60'), start, '/api/auth/email/start');
+    const { devCode, loginId } = JSON.parse(start.body);
+    const confirm = captureResponse();
+    await tryHandle(
+      {},
+      jsonRequest({ code: devCode, loginId, locale: 'zh-Hans' }, '198.51.100.60'),
+      confirm,
+      '/api/auth/email/confirm',
+    );
+    assert.equal(confirm.status, 200);
+    assert.deepEqual(await stored(), [null, 'zh-Hans', false]);
+
+    const cookie = [confirm.headers['set-cookie'] ?? []]
+      .flat()
+      .find((value) => value.startsWith('mistboard_session='))!
+      .split(';')[0]!;
+    const me = async (pageLocale?: string) => {
+      const request = getRequest(cookie);
+      if (pageLocale !== undefined) request.headers['x-mistboard-page-locale'] = pageLocale;
+      const response = captureResponse();
+      await tryHandle({}, request, response, '/api/auth/me');
+      assert.equal(response.status, 200);
+      return response.body;
+    };
+    const waiting = () =>
+      getPool().query('UPDATE users SET inbox_email_awaiting_visit = true WHERE email = $1', [
+        email,
+      ]);
+
+    const bodies = [confirm.body, await me('zh-Hant')];
+    assert.deepEqual(await stored(), [null, 'zh-Hant', false]);
+    await waiting();
+    // A background read carries no page language and is not a visit.
+    bodies.push(await me());
+    assert.deepEqual(await stored(), [null, 'zh-Hant', true]);
+    // A page in a language we do not email in is still a visit.
+    bodies.push(await me('vi'));
+    assert.deepEqual(await stored(), [null, 'zh-Hant', false]);
+    for (const body of bodies) {
+      assert.doesNotMatch(body, /lastUsedLocale|last_used_locale|awaiting/i);
+      assert.equal(JSON.parse(body).user.locale, null);
+    }
+  });
+
   test('email auth applies a durable resend cooldown per normalized email', async () => {
     const first = captureResponse();
     await tryHandle(

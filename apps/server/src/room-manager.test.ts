@@ -442,6 +442,8 @@ function makeAccount(overrides: Partial<UserAccount> = {}): UserAccount {
     title: null,
     flair: null,
     locale: null,
+    lastUsedLocale: null,
+    inboxEmailAwaitingVisit: false,
     dmPolicy: 'always',
     eloRating: 1500,
     patronSince: null,

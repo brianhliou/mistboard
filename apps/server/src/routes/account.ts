@@ -19,6 +19,7 @@ import {
 import { clientIpForRateLimit, createAuthRateLimiter } from './../auth-rate-limit.js';
 import { type FlairKey, parseFlair } from './../flair.js';
 import * as persistence from './../persistence.js';
+import { requestedEmailLanguage } from './../player-email.js';
 import { tryHandle as tryHandleBroadcastPush } from './account-broadcast-push.js';
 import { clearDataListingCache } from './data.js';
 import { readJsonBody, requireMethod, requirePersistence, writeJson } from './lib.js';
@@ -74,6 +75,7 @@ export async function tryHandle(
       writeJson(response, 503, { error: 'email_delivery_not_configured' });
       return true;
     }
+    const body = await readJsonBody(request);
     const closureId = randomUUID();
     const code = randomEmailLoginCode();
     const expiresAt = new Date(Date.now() + emailLoginCodeTtlMs);
@@ -84,7 +86,11 @@ export async function tryHandle(
       expiresAt,
     });
     if (authEmailDeliveryEnabled) {
-      const delivery = await sendAccountClosureCode(user.email, code, user.locale);
+      const delivery = await sendAccountClosureCode(
+        user.email,
+        code,
+        requestedEmailLanguage(body.locale, user),
+      );
       if (!delivery.ok) {
         await persistence.deleteAccountClosureChallenge(closureId);
         writeJson(response, 502, { error: 'email_delivery_failed' });
@@ -269,7 +275,11 @@ export async function tryHandle(
       expiresAt,
     });
     if (authEmailDeliveryEnabled) {
-      const delivery = await sendEmailChangeCode(email, code, user.locale);
+      const delivery = await sendEmailChangeCode(
+        email,
+        code,
+        requestedEmailLanguage(body.locale, user),
+      );
       if (!delivery.ok) {
         await persistence.deleteEmailChangeChallenge(changeId);
         writeJson(response, 502, { error: 'email_delivery_failed' });

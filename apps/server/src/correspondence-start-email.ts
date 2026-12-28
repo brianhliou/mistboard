@@ -20,7 +20,12 @@
 import { sendCorrespondenceNotificationEmail } from './correspondence-notification-email.js';
 import { logger } from './obs.js';
 import * as persistence from './persistence.js';
-import { correspondenceStartEmail, type EmailLocale, emailLocale } from './player-email.js';
+import {
+  correspondenceStartEmail,
+  type PlayerEmailLanguage,
+  type PlayerLanguageHints,
+  playerEmailLanguage,
+} from './player-email.js';
 import { transactionalEmailConfigured } from './send-email.js';
 
 const fromAddress = process.env.MISTBOARD_AUTH_EMAIL_FROM ?? process.env.RESEND_FROM_EMAIL;
@@ -47,8 +52,12 @@ export type CorrespondenceStartEmailDeps = {
   enabled: boolean;
   // Returns a mailbox only when the notice should be sent: the opt-out lives in
   // the query, so this module never re-derives what an unset preference means.
-  loadRecipient: (userId: string) => Promise<{ email: string; locale?: string | null } | null>;
-  send: (to: string, notice: CorrespondenceStartNotice, locale: EmailLocale) => Promise<boolean>;
+  loadRecipient: (userId: string) => Promise<({ email: string } & PlayerLanguageHints) | null>;
+  send: (
+    to: string,
+    notice: CorrespondenceStartNotice,
+    language: PlayerEmailLanguage,
+  ) => Promise<boolean>;
 };
 
 /**
@@ -83,13 +92,13 @@ export async function sendCorrespondenceStartEmail(
 
   const recipient = await loadRecipient(notice.creatorUserId);
   if (!recipient) return false;
-  return send(recipient.email, notice, emailLocale(recipient.locale));
+  return send(recipient.email, notice, playerEmailLanguage(recipient));
 }
 
 async function sendEmail(
   to: string,
   notice: CorrespondenceStartNotice,
-  locale: EmailLocale,
+  language: PlayerEmailLanguage,
 ): Promise<boolean> {
   if (!fromAddress) return false;
   const email = correspondenceStartEmail(
@@ -100,7 +109,7 @@ async function sendEmail(
       creatorOnMove: notice.creatorOnMove,
       daysPerMove: notice.daysPerMove,
     },
-    locale,
+    language,
   );
   const result = await sendCorrespondenceNotificationEmail(
     {

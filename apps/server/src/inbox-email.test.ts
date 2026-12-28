@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { InboxEmailDeps } from './inbox-email.js';
 import { dmEmailUnsubscribe, verifyDmEmailUnsubscribeToken } from './inbox-email-unsubscribe.js';
-import type { InboxEmailCandidate } from './persistence-inbox-email.js';
+import type { InboxEmailCandidate, InboxEmailReservation } from './persistence-inbox-email.js';
 import type { TransactionalEmail } from './send-email.js';
 
 // This process never has a configured provider. Each send below is injected.
 delete process.env.RESEND_API_KEY;
 delete process.env.MISTBOARD_AUTH_EMAIL_FROM;
 delete process.env.RESEND_FROM_EMAIL;
-const { inboxEmailEnabled, sweepInboxEmails } = await import('./inbox-email.js');
+const { INBOX_EMAIL_RETRY_MS, inboxEmailEnabled, sweepInboxEmails } = await import(
+  './inbox-email.js'
+);
 
 const now = new Date('2026-11-06T18:00:00Z');
 const forbidden = 'FORBIDDEN-DM-BODY-913: private words must stay in the inbox';
@@ -20,17 +22,22 @@ const unsubscribe = (userId: string) =>
     MISTBOARD_HOST: 'https://mistboard.com',
   });
 
-function candidate(userId = 'recipient', locale: string | null = null): InboxEmailCandidate {
+function candidate(userId = 'recipient', locale: string | null = 'en'): InboxEmailCandidate {
   return {
     userId,
     email: `${userId}@example.com`,
     locale,
+    lastUsedLocale: null,
     threadId: `thread_${userId}`,
     messageId: `message_${userId}`,
     messageAt: new Date(now.getTime() - 12 * 3_600_000),
     senderHandle: 'fox333',
     senderName: 'Fox Chess',
   };
+}
+
+function reservation(userId: string, messageId: string, at: Date): InboxEmailReservation {
+  return { userId, messageId, at, previous: { sentAt: null, messageId: null, messageAt: null } };
 }
 
 function deps(overrides: Partial<InboxEmailDeps> = {}): InboxEmailDeps {
@@ -43,19 +50,21 @@ function deps(overrides: Partial<InboxEmailDeps> = {}): InboxEmailDeps {
     },
     unsubscribe,
     send: async () => ({ ok: true }),
-    markSent: async () => true,
+    reserve: async (userId, messageId, at) => reservation(userId, messageId, at),
+    release: async () => true,
     ...overrides,
   };
 }
 
 test('sender passes only localized metadata, inbox and signed unsubscribe links to the provider', async () => {
   const sent: TransactionalEmail[] = [];
-  const marked: unknown[] = [];
+  const reserved: unknown[] = [];
   const candidates = [
     candidate('en', 'en'),
     candidate('hans', 'zh-Hans'),
     candidate('hant', 'zh-Hant'),
-    candidate('fallback', 'fr'),
+    { ...candidate('guess', null), lastUsedLocale: 'zh-Hans' },
+    candidate('unknown', null),
   ];
   await sweepInboxEmails(
     now,
@@ -66,18 +75,19 @@ test('sender passes only localized metadata, inbox and signed unsubscribe links 
         sent.push(email);
         return { ok: true, providerEmailId: 'accepted' };
       },
-      markSent: async (...args) => {
-        marked.push(args);
-        return true;
+      reserve: async (...args) => {
+        reserved.push(args);
+        return reservation(...args);
       },
     }),
   );
-  assert.equal(sent.length, 4);
+  const pageLang = ['en', 'zh-Hans', 'zh-Hant', 'zh-Hans', 'en'];
+  assert.equal(sent.length, 5);
   for (const [index, c] of candidates.entries()) {
     const email = sent[index]!;
     assert.equal(email.from, 'Mistboard <play@example.com>');
     assert.deepEqual(email.to, [c.email]);
-    assert.ok(email.html?.includes(`<html lang="${index === 3 ? 'en' : c.locale}">`));
+    assert.ok(email.html?.includes(`<html lang="${pageLang[index]}">`));
     assert.ok(email.subject.includes('Fox Chess'));
     assert.ok(email.subject.includes('@fox333'));
     const signed = unsubscribe(c.userId);
@@ -93,11 +103,13 @@ test('sender passes only localized metadata, inbox and signed unsubscribe links 
       assert.ok(!part.includes('\u2014'));
     }
     assert.ok(!JSON.stringify(email).includes(forbidden));
-    assert.deepEqual(marked[index], [c.userId, c.messageId, now]);
+    assert.deepEqual(reserved[index], [c.userId, c.messageId, now]);
   }
+  // No language known: one email in both, English first.
+  assert.equal(sent[4]!.subject, 'Unread message / 未读私信: Fox Chess (@fox333)');
 });
 
-test('unconfigured or disabled email never lists, sends, or marks', async () => {
+test('unconfigured or disabled email never lists, reserves, or sends', async () => {
   const calls: string[] = [];
   const forbiddenDeps = {
     listCandidates: async () => {
@@ -108,9 +120,9 @@ test('unconfigured or disabled email never lists, sends, or marks', async () => 
       calls.push('send');
       return { ok: true } as const;
     },
-    markSent: async () => {
-      calls.push('mark');
-      return true;
+    reserve: async () => {
+      calls.push('reserve');
+      return null;
     },
   };
   await sweepInboxEmails(now, forbiddenDeps);
@@ -119,31 +131,84 @@ test('unconfigured or disabled email never lists, sends, or marks', async () => 
   assert.deepEqual(calls, []);
 });
 
-test('only accepted sends are marked; rejected and thrown sends retry without stopping other accounts', async () => {
-  const marked: string[] = [];
-  let attempt = 0;
-  const options = deps({
-    listCandidates: async () => [candidate('rejected'), candidate('throws'), candidate('ok')],
-    send: async (email) => {
-      if (attempt === 0 && email.to[0] === 'rejected@example.com')
-        return { ok: false, statusCode: 429 };
-      if (attempt === 0 && email.to[0] === 'throws@example.com')
-        throw new Error('provider unavailable');
-      return { ok: true };
-    },
-    markSent: async (id) => {
-      marked.push(id);
-      return true;
-    },
-  });
-  await sweepInboxEmails(now, options);
-  assert.deepEqual(marked, ['ok']);
-  attempt++;
-  await sweepInboxEmails(now, options);
-  assert.deepEqual(marked, ['ok', 'rejected', 'throws', 'ok']);
+test('every email is reserved before the provider is called', async () => {
+  const calls: string[] = [];
+  await sweepInboxEmails(
+    now,
+    deps({
+      reserve: async (userId, messageId, at) => {
+        calls.push('reserve');
+        return reservation(userId, messageId, at);
+      },
+      send: async () => {
+        calls.push('send');
+        return { ok: true };
+      },
+      release: async () => {
+        calls.push('release');
+        return true;
+      },
+    }),
+  );
+  assert.deepEqual(calls, ['reserve', 'send']);
 });
 
-test('a slow provider is marked after acceptance and overlapping sweeps cannot duplicate it', async () => {
+test('nothing is sent when the reservation is refused or its write fails', async () => {
+  let sends = 0;
+  const send = async () => {
+    sends++;
+    return { ok: true } as const;
+  };
+  await sweepInboxEmails(now, deps({ send, reserve: async () => null }));
+  await sweepInboxEmails(
+    now,
+    deps({
+      send,
+      reserve: async () => {
+        throw new Error('database unavailable');
+      },
+    }),
+  );
+  assert.equal(sends, 0);
+});
+
+test('a refused email waits; one with an unknown outcome is never tried again', async () => {
+  const outcomes = {
+    refused: async () => ({ ok: false, statusCode: 422 }) as const,
+    limited: async () => ({ ok: false, statusCode: 429 }) as const,
+    timeout: async () => ({ ok: false, statusCode: 408 }) as const,
+    broken: async () => ({ ok: false, statusCode: 502 }) as const,
+    silent: async () => ({ ok: false }) as const,
+    throws: async () => {
+      throw new Error('connection reset');
+    },
+    accepted: async () => ({ ok: true }) as const,
+  };
+  const released: Array<[string, number]> = [];
+  const attempted: string[] = [];
+  await sweepInboxEmails(
+    now,
+    deps({
+      listCandidates: async () => Object.keys(outcomes).map((id) => candidate(id)),
+      send: async (email) => {
+        const id = email.to[0]!.split('@')[0] as keyof typeof outcomes;
+        attempted.push(id);
+        return outcomes[id]();
+      },
+      release: async (held, retryAt) => {
+        released.push([held.userId, retryAt.getTime() - now.getTime()]);
+        return true;
+      },
+    }),
+  );
+  assert.deepEqual(attempted, Object.keys(outcomes), 'one failure does not stop the others');
+  assert.deepEqual(released, [
+    ['refused', INBOX_EMAIL_RETRY_MS],
+    ['limited', INBOX_EMAIL_RETRY_MS],
+  ]);
+});
+
+test('overlapping sweeps cannot duplicate an email while the provider is slow', async () => {
   let accept!: () => void;
   const accepted = new Promise<void>((resolve) => {
     accept = resolve;
@@ -153,7 +218,6 @@ test('a slow provider is marked after acceptance and overlapping sweeps cannot d
     entered = resolve;
   });
   let sends = 0;
-  let marks = 0;
   const options = deps({
     send: async () => {
       sends++;
@@ -161,31 +225,19 @@ test('a slow provider is marked after acceptance and overlapping sweeps cannot d
       await accepted;
       return { ok: true };
     },
-    markSent: async () => {
-      marks++;
-      return true;
-    },
   });
   const first = sweepInboxEmails(now, options);
   await sending;
   try {
-    assert.equal(marks, 0);
-    await sweepInboxEmails(now, {
-      ...options,
-      send: async () => {
-        sends++;
-        return { ok: true };
-      },
-    });
+    await sweepInboxEmails(now, options);
     assert.equal(sends, 1);
   } finally {
     accept();
     await first;
   }
-  assert.equal(marks, 1);
 });
 
-test('list, signing, and marking failures are contained and later sweeps still run', async () => {
+test('list and signing failures are contained, reserve nothing, and later sweeps still run', async () => {
   await sweepInboxEmails(
     now,
     deps({
@@ -195,23 +247,26 @@ test('list, signing, and marking failures are contained and later sweeps still r
     }),
   );
   let sent = 0;
+  let reserved = 0;
   const options = deps({
     send: async () => {
       sent++;
       return { ok: true };
     },
+    reserve: async (userId, messageId, at) => {
+      reserved++;
+      return reservation(userId, messageId, at);
+    },
+  });
+  await sweepInboxEmails(now, {
+    ...options,
     unsubscribe: () => {
       throw new Error('inbox_email_unsubscribe_unconfigured');
     },
-    markSent: async () => {
-      throw new Error('database unavailable');
-    },
   });
+  assert.deepEqual([reserved, sent], [0, 0]);
   await sweepInboxEmails(now, options);
-  assert.equal(sent, 0);
-  await sweepInboxEmails(now, { ...options, unsubscribe });
-  assert.equal(sent, 1);
-  await sweepInboxEmails(now, deps());
+  assert.deepEqual([reserved, sent], [1, 1]);
 });
 
 test('DM email stays off unless MISTBOARD_DM_EMAIL_ENABLED=1, even with every secret present', () => {

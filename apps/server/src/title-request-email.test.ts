@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { TransactionalEmail } from './send-email.js';
 import {
   sendTitleDecisionEmail,
   sendTitleRequestAdminEmail,
   TITLE_EMAIL_REPLY_TO,
+  TITLE_FULL_NAMES,
   type TitleDecisionNotice,
   type TitleRequestCreatedNotice,
 } from './title-request-email.js';
@@ -107,6 +109,8 @@ const verified = {
   email: 'alice@example.com',
   emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
   handle: 'alice',
+  locale: 'en',
+  lastUsedLocale: null,
 };
 
 function decision(d: 'approved' | 'rejected', title: TitleDecisionNotice['title'] = 'xgm') {
@@ -174,4 +178,47 @@ test('no decision mail for an unverified email, a missing account, or no sender'
     send,
   });
   assert.equal(sent.length, 0);
+});
+
+test('title names match the ones the site shows, in every email language', () => {
+  for (const [locale, file] of [
+    ['en', 'community.ts'],
+    ['zh-Hans', 'community.zh-hans.ts'],
+    ['zh-Hant', 'community.zh-hant.ts'],
+  ] as const) {
+    const catalog = readFileSync(
+      new URL(`../../web/src/i18n/catalogs/${file}`, import.meta.url),
+      'utf8',
+    );
+    for (const [title, names] of Object.entries(TITLE_FULL_NAMES)) {
+      assert.ok(catalog.includes(`'title.${title}': '${names[locale]}'`), `${locale} ${title}`);
+    }
+  }
+});
+
+test('the decision follows the player language, or comes in both when it is unknown', async () => {
+  const mail = async (
+    outcome: 'approved' | 'rejected',
+    locale: string | null,
+    lastUsedLocale: string | null,
+  ) => {
+    const { sent, send } = capture();
+    await sendTitleDecisionEmail(decision(outcome), {
+      fromAddress: 'noreply@auth.mistboard.com',
+      lookupRecipient: async () => ({ ...verified, locale, lastUsedLocale }),
+      host,
+      send,
+    });
+    return sent[0]!;
+  };
+  assert.equal((await mail('approved', null, 'zh-Hans')).subject, '你的象棋特级大师头衔已通过认证');
+  assert.equal((await mail('rejected', 'zh-Hant', 'en')).subject, '你的象棋特級大師頭銜申請');
+  const both = await mail('approved', null, null);
+  assert.equal(
+    both.subject,
+    'Your Xiangqi Grandmaster title is verified / 你的象棋特级大师头衔已通过认证',
+  );
+  assert.ok(both.text.indexOf('See your profile') < both.text.indexOf('查看资料'));
+  assert.equal(both.replyTo, TITLE_EMAIL_REPLY_TO);
+  assert.doesNotMatch(both.text, /\u2014/);
 });

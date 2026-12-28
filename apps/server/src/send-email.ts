@@ -32,6 +32,9 @@ export type TransactionalEmail = {
   replyTo?: string;
   headers?: Record<string, string>;
   tags?: { name: string; value: string }[];
+  // The provider sends one email per key in 24 hours, so a retry after a lost
+  // reply cannot reach the player twice. At most 256 characters.
+  idempotencyKey?: string;
 };
 
 export type SendTransactionalEmailResult =
@@ -50,6 +53,7 @@ export async function sendTransactionalEmail(
       headers: {
         authorization: `Bearer ${resendApiKey}`,
         'content-type': 'application/json',
+        ...(message.idempotencyKey ? { 'idempotency-key': message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: senderWithDisplayName(message.from),
@@ -69,6 +73,13 @@ export async function sendTransactionalEmail(
       const id = body && typeof body === 'object' && 'id' in body ? body.id : null;
       const providerEmailId = typeof id === 'string' ? id.trim() : '';
       return { ok: true, ...(providerEmailId ? { providerEmailId } : {}) };
+    }
+    // This key already carried an email whose wording has since changed (hours
+    // left, games waiting): the first one was taken, so there is nothing to send.
+    if (message.idempotencyKey && response.status === 409) {
+      const body: unknown = await response.json().catch(() => null);
+      const name = body && typeof body === 'object' && 'name' in body ? body.name : null;
+      if (name === 'invalid_idempotent_request') return { ok: true };
     }
     return { ok: false, statusCode: response.status };
   } catch (err) {
