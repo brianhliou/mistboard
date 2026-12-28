@@ -68,6 +68,10 @@ export function isSignedIn(): boolean {
   return resolvedSignedIn === true;
 }
 
+export function isSignInResolved(): boolean {
+  return resolvedSignedIn !== undefined;
+}
+
 // Synchronous best guess used to choose the initial render shape: the resolved
 // value if auth has settled this load, else the persisted hint. Stale only in
 // edge cases (sign-out from another tab), reconciled by the auth fetch.
