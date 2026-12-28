@@ -476,6 +476,11 @@ function buildShell(subtitle: string): HTMLElement {
 function buildSection(label: string, count: number | null): HTMLElement {
   const section = document.createElement('section');
   section.className = 'correspondence-section';
+  section.append(buildSectionHead(label, count));
+  return section;
+}
+
+function buildSectionHead(label: string, count: number | null): HTMLElement {
   const head = document.createElement('div');
   head.className = 'correspondence-section-head';
   const heading = document.createElement('h2');
@@ -487,8 +492,7 @@ function buildSection(label: string, count: number | null): HTMLElement {
     n.textContent = String(count);
     head.append(n);
   }
-  section.append(head);
-  return section;
+  return head;
 }
 
 // ---- Your move / Waiting on opponent ------------------------------------------------
@@ -1177,21 +1181,24 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   const lead = ctx.leadGames;
   if (lead && lead.games.length > 0) {
     // Your games on your move lead one grid, the page's own Your move cards,
-    // and the open seeks follow them; one heading, the games'. A seek feed
-    // that failed leaves just the games.
-    const section = buildSection(t('correspondence.yourMove'), lead.games.length);
-    host.replaceChildren(...section.childNodes);
+    // and the open seeks follow them, each group under its own heading: with
+    // one heading the seeks read as games waiting on you (2026-12-27). The
+    // headings are the grid's first row; the caller lines each up with its
+    // cards (landing-play-panel.ts). A seek feed that failed leaves just the
+    // games.
     const grid = buildGrid('correspondence-seek-grid');
+    grid.append(buildSectionHead(t('correspondence.yourMove'), lead.games.length));
     for (const game of lead.games) {
       grid.append(buildInboxCard(ctx, game, lead.current.get(game.roomId), true));
     }
-    const groups = standingSeekGroups(seeks);
-    for (const seek of groups.players) grid.append(buildOpenSeekCard(ctx, host, seek));
-    if (oneSeekGrid(ctx)) {
-      for (const seek of groups.standing) grid.append(buildOpenSeekCard(ctx, host, seek));
+    if (seeks.length > 0) {
+      grid.append(buildSectionHead(t('correspondence.openSeeks'), availableSeekCount(seeks)));
     }
-    host.append(grid);
-    if (!oneSeekGrid(ctx)) appendStandingSeeks(ctx, host, groups.standing);
+    const groups = standingSeekGroups(seeks);
+    for (const seek of [...groups.players, ...groups.standing]) {
+      grid.append(buildOpenSeekCard(ctx, host, seek));
+    }
+    host.replaceChildren(grid);
     return;
   }
   // Greyed standing host seeks are shown but not counted.
@@ -1304,7 +1311,7 @@ export type SharedOpenSeek = Omit<OpenSeek, 'preferredColor' | 'createdAt'> & {
  *  Accept, or its empty line) drawn into `host` for another surface: the
  *  homepage play panel's Correspondence tab (2026-12-02). Your own seeks are
  *  left out, as on the page. With `yourMove` games, those lead the grid as the
- *  page's Your move cards, under the Your move heading. */
+ *  page's Your move cards, under their own heading. */
 export function renderSharedOpenSeeks(
   host: HTMLElement,
   feed: { status: 'ok'; seeks: readonly SharedOpenSeek[] } | { status: 'disabled' | 'error' },

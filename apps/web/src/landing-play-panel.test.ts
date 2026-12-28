@@ -3040,7 +3040,7 @@ describe('homepage play panel: Correspondence tab', () => {
       push([corrGame('later', true, 3), corrGame('theirs', false), corrGame('sooner', true, 1)]);
       const view = await openTab(board);
       const grid = view.querySelector<HTMLElement>('.pp-corr-list .correspondence-grid')!;
-      const cards = [...grid.children] as HTMLElement[];
+      const cards = [...grid.querySelectorAll<HTMLElement>('.current-game-card')];
       // One grid: two game cards, soonest deadline first, then the six seeks.
       expect(cards).toHaveLength(8);
       const games = cards.filter((el) => el.classList.contains('correspondence-game-card'));
@@ -3068,9 +3068,12 @@ describe('homepage play panel: Correspondence tab', () => {
         's0',
         's1',
       ]);
-      // One heading, the games'; one link, for the seeks left out.
-      expect(view.querySelectorAll('.correspondence-section-head')).toHaveLength(1);
-      expect(view.querySelector('.correspondence-section-head')?.textContent).toBe('Your move2');
+      // Each group has its own heading over its own cards (2026-12-27); one
+      // link, for the seeks left out.
+      const heads = [...grid.querySelectorAll<HTMLElement>('.correspondence-section-head')];
+      expect(heads.map((el) => el.textContent)).toEqual(['Your move2', 'Open seeks6']);
+      expect(heads.map((el) => el.hidden)).toEqual([false, false]);
+      expect(heads.map((el) => el.style.gridColumn)).toEqual(['1 / span 2', '3 / -1']);
       const links = [...view.querySelectorAll<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')];
       expect(links).toHaveLength(1);
       expect(links[0]!.hidden).toBe(false);
@@ -3087,9 +3090,9 @@ describe('homepage play panel: Correspondence tab', () => {
       // Games that arrive with the tab open draw in place.
       push([corrGame('g1', true)]);
       await flush();
-      const shown = [...view.querySelectorAll<HTMLElement>('.correspondence-grid > *')].filter(
-        (el) => !el.hidden,
-      );
+      const shown = [
+        ...view.querySelectorAll<HTMLElement>('.correspondence-grid > .current-game-card'),
+      ].filter((el) => !el.hidden);
       expect(shown.map((el) => el.dataset.roomId ?? el.dataset.seekId)).toEqual(['g1', 's0']);
       const link = view.querySelector<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')!;
       expect(link.hidden).toBe(false);
@@ -3099,7 +3102,9 @@ describe('homepage play panel: Correspondence tab', () => {
       // the page lists the seek too).
       push(Array.from({ length: 5 }, (_, i) => corrGame(`g${i}`, true, i + 1)));
       await flush();
-      const cards = [...view.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+      const cards = [
+        ...view.querySelectorAll<HTMLElement>('.correspondence-grid > .current-game-card'),
+      ];
       expect(cards.filter((el) => !el.hidden).map((el) => el.dataset.roomId)).toEqual([
         'g0',
         'g1',
@@ -3107,8 +3112,54 @@ describe('homepage play panel: Correspondence tab', () => {
         'g3',
       ]);
       expect(cards.filter((el) => el.classList.contains('is-seek'))).toHaveLength(1);
+      // No seek in the row, so no Open seeks heading over nothing.
+      const heads = [...view.querySelectorAll<HTMLElement>('.correspondence-section-head')];
+      expect(heads.map((el) => [el.textContent, el.hidden])).toEqual([
+        ['Your move5', false],
+        ['Open seeks1', true],
+      ]);
       expect(link.textContent).toBe('Your correspondence games →');
       expect(view.querySelector('.correspondence-quiet-panel')).toBeNull();
+    });
+
+    // 2026-12-27: the host's own standing seeks sat after their game with no
+    // label, so they read as games waiting on them. They stay, as a reminder
+    // that they are open, under Open seeks and with a greyed Yours.
+    it("shows the host's own standing seeks under Open seeks, as Yours", async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      const { feed, push } = fakeFeed();
+      const mine = ['xiangqi', 'jieqi', 'duck-xiangqi'].map((id) =>
+        seek(`host-standing:${id}`, { gameSpecId: id, isMine: true, isHostStanding: true }),
+      );
+      const board = await mountWith({ seeks: mine }, feed);
+      push([corrGame('g1', true)]);
+      const view = await openTab(board);
+      await flush();
+      const heads = [...view.querySelectorAll<HTMLElement>('.correspondence-section-head')];
+      expect(heads.map((el) => el.textContent)).toEqual(['Your move1', 'Open seeks3']);
+      expect(heads.map((el) => el.style.gridColumn)).toEqual(['1 / span 1', '2 / -1']);
+      const seeks = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+      expect(seeks.map((el) => el.hidden)).toEqual([false, false, false]);
+      for (const card of seeks) {
+        const yours = card.querySelector<HTMLButtonElement>('button.is-host-standing-mine');
+        expect(yours?.textContent).toBe('Yours');
+        expect(yours?.disabled).toBe(true);
+      }
+    });
+
+    it('with no seeks open, the Your move heading takes the whole line', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      const { feed, push } = fakeFeed();
+      const board = await mountWith({ seeks: [] }, feed);
+      push([corrGame('g1', true)]);
+      const view = await openTab(board);
+      await flush();
+      const heads = [...view.querySelectorAll<HTMLElement>('.correspondence-section-head')];
+      expect(heads.map((el) => el.textContent)).toEqual(['Your move1']);
+      // Or the one card is laid beside its heading.
+      expect(heads[0]!.style.gridColumn).toBe('1 / -1');
     });
 
     it('counts a narrower grid as fewer columns', async () => {
@@ -3180,7 +3231,9 @@ describe('homepage play panel: Correspondence tab', () => {
         const view = await openTab(board);
         await flush();
         const list = view.querySelector<HTMLElement>('.pp-corr-list')!;
-        const cards = [...list.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+        const cards = [
+          ...list.querySelectorAll<HTMLElement>('.correspondence-grid > .current-game-card'),
+        ];
         return { shown: cards.filter((el) => !el.hidden).length, list };
       };
 
