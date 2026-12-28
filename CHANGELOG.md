@@ -15,6 +15,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Xiangqi and Jieqi games against the computer have Undo, which takes back your last move and its reply in unrated games, and New game in the board menu ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- The Go computer pauses before it answers, like the other computer opponents ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - Every game has its own page at /play, with the board ready: make a move and the game starts ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
 - Fairy-Stockfish level 2 at xiangqi plays harder, narrowing the jump to level 3 ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
 - On phones, Rematch always comes first after a win over a ladder bot, with the challenge to the next bot under it ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
@@ -97,6 +99,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Review shows the wrong move that was played, faded, beside the better one, with rings instead of arrows on Go and Gomoku ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - Signed-out players see an example analysis above the sign-in button on a finished game with no analysis yet ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - Go analysis runs KataGo in your browser, with up to five lines ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Go analysis shows the engine's line as numbered stones on the board ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
@@ -130,6 +133,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- On a wide screen, the inbox opens your newest conversation ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - One Friends page for who you follow, who is online, and your record against each friend ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Two players' games against each other have their own page at /@/you/vs/them, with the score, a running chart, openings, clocks, top moments and milestones ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Friends rows, profiles, name cards and the game-end result link to your record against that player ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -153,6 +157,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The contact and about pages have a button to message Brian directly, and the contact page separates that from writing to the site ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - On the desktop home page, the last game's own row now carries Play again with its bot and pace, so all eight games stay listed ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
 - Eight blog posts show a new picture card, seven of them in place of their text card ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - On a phone, the sign-in page puts the email box first, with what an account keeps for you under it ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -202,6 +207,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The badge at the end of a Jungle game covers the whole piece ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- On desktop, the Tab key stays inside the game setup window ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - The homepage's games in play count matches the games page, so an invite nobody has joined is not counted ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
 - Practice lessons accept your first move while the engine is still downloading, and offer a retry if it fails to load ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - The last move of a solved puzzle is readable in light theme ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))

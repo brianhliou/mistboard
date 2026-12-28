@@ -97,6 +97,7 @@ export const PACING_LEGAL_MEDIANS = {
   gomoku: 187,
   'ffq-banqi': 18,
   'chinese-checkers': 48,
+  go: 47.5,
 } as const;
 
 export function botPacingEnabled(env: NodeJS.ProcessEnv, variant: string): boolean {

@@ -111,6 +111,7 @@ let checkBubble: XiangqiCheckBubble | null = null;
 // ── Shared tenant room chrome config ─────────────────────────────────────────
 
 const xiangqiWebTenant: WebVariantTenant<XiangqiColor> = {
+  undoAgainstBot: true,
   displayName: 'variant.xiangqi.name',
   colors: ['red', 'black'],
   isColor: isXiangqiColor,

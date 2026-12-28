@@ -13,6 +13,7 @@ import {
   parseGomokuMove,
 } from '@mistboard/game';
 import { boardCoordinatesEnabled } from './display-preferences.js';
+import { type PlayedPointMark, playedPointRingAttributes } from './review/engine/engine-arrows.js';
 import type { MoveGlyphTone } from './review/move-glyph.js';
 import { svgBoardGlyphMarker } from './svg-board-marker.js';
 
@@ -25,6 +26,7 @@ const FILES = 'abcdefghijklmno';
 
 export type GomokuBoardMarker =
   | { kind: 'best' | 'circle'; square: string }
+  | (PlayedPointMark & { square: string })
   | { kind: 'pv'; moves: readonly GomokuMove[] }
   | { kind: 'glyph'; square: string; text: string; tone: MoveGlyphTone };
 
@@ -118,8 +120,12 @@ export function gomokuBoardSvg(
         );
         continue;
       }
+      const ink =
+        marker.kind === 'played'
+          ? ` fill="none" stroke-width="3" ${playedPointRingAttributes(marker.judgment)}`
+          : '';
       overlays.push(
-        `<circle class="gomoku-${marker.kind}" data-square="${move.to}" cx="${x}" cy="${y}" r="15"/>`,
+        `<circle class="gomoku-${marker.kind}" data-square="${move.to}" cx="${x}" cy="${y}" r="15"${ink}/>`,
       );
     }
   }

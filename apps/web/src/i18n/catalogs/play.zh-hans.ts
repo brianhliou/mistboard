@@ -269,6 +269,8 @@ export const ZH_HANS_PLAY = {
   'live.resignBody': '你的对手将获胜。此操作无法撤销。',
   'live.abortTitle': '要中止这盘棋吗？',
   'live.abortBody': '本局将无结果结束，双方都不受影响。',
+  'live.undo': '悔棋',
+  'live.newGameConfirm': '结束这局，开始新的一局？',
   'live.offerDraw': '提和',
   'live.offerDrawConfirm': '要提和吗？',
   'live.drawOffered': '已提和',

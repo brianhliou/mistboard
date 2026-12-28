@@ -41,6 +41,8 @@ import {
   bestMoveMarkerWithParser,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
 } from './engine/engine-arrows.js';
 import { withFaceDownReview } from './face-down-faces.js';
 import { type FlipLuckDetail, flipLuckPieceSvg, publicFlipLuckDetail } from './flip-luck.js';
@@ -176,6 +178,8 @@ const presentation: TreePresentation<
     className: `xq-shape--${s.brush}`,
   }),
   firstSeatInk: (view) => view.firstColor,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
   // The pieces this seat took, then its points. `owner` is the ink of the
   // pieces in the row, so the points are the other ink's score.
   seatCaptures: (host, view, _rootView, owner) => {

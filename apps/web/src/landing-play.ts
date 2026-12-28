@@ -3253,9 +3253,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       else close();
       return;
     }
-    // The sheet is modal on a phone: Tab cycles inside it rather than walking
-    // into the page it covers.
-    if (event.key === 'Tab' && phone) {
+    if (event.key === 'Tab') {
       const focusable = [...dialog.querySelectorAll<HTMLElement>(SETUP_FOCUSABLE_SELECTOR)].filter(
         (el) => !el.closest('[hidden]'),
       );

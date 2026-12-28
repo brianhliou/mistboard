@@ -65,6 +65,7 @@ import {
   tenantSeatMayAct,
   tenantTurnOrder,
 } from './tenant.js';
+import { tenantUndoFor } from './undo.js';
 
 export type TenantRoomCreation<
   Kind extends string,
@@ -762,6 +763,12 @@ export function applyTenantEvent<
       state: nextState,
     };
   }
+  // Taken back: the log keeps the row, the game does not have the move.
+  if (event.type === 'move-undone') return projection;
+  if (event.type === 'position-restored') {
+    if (status.type !== 'playing' || projection.paused) return projection;
+    return { ...projection, clock: event.clock ?? projection.clock };
+  }
   if (event.type === 'clock-expired') {
     if (status.type !== 'playing') return projection;
     return {
@@ -1148,6 +1155,11 @@ export function tenantSnapshotPayload<
     state,
     timeControl: room.projection.timeControl,
     ...(room.projection.paused ? { paused: true } : {}),
+    ...(client.seat !== 'spectator' && tenantUndoFor(tenant, room, client.seat)
+      ? { canUndo: true }
+      : {}),
+    // A win after an undo earns no level badge, so the finish says nothing of one.
+    ...(room.events.some(({ type }) => type === 'position-restored') ? { usedUndo: true } : {}),
     // Only on lobby rooms, so every invite room's wire (and golden fixture) is
     // unchanged. Tells the client there is no invite link to share.
     ...(tenantRoomIsLobbyMatch(room) ? { lobbyMatch: true } : {}),
@@ -1612,8 +1624,18 @@ export function isTenantEvent<
   if (event.type === 'clock-expired') {
     return tenant.rules.isColor(event.color) && isTenantClockState(tenant, event.clock);
   }
-  if (event.type === 'move-played') {
+  if (event.type === 'position-restored') {
     return (
+      tenant.rules.undoAgainstBot === true &&
+      tenant.rules.isColor(event.color) &&
+      Number.isInteger(event.plies) &&
+      (event.plies as number) > 0 &&
+      (event.clock === undefined || isTenantClockState(tenant, event.clock))
+    );
+  }
+  if (event.type === 'move-played' || event.type === 'move-undone') {
+    return (
+      (event.type === 'move-played' || tenant.rules.undoAgainstBot === true) &&
       tenant.rules.isColor(event.color) &&
       tenant.rules.isMove(event.move) &&
       (event.clock === undefined || isTenantClockState(tenant, event.clock))

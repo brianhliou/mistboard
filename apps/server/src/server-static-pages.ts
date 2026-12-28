@@ -690,7 +690,7 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/contact': {
     title: 'Contact: Bugs, Accounts and Billing | Mistboard',
     description:
-      'A private line to the person who runs Mistboard: report a bug or a broken game, or raise an account or billing problem. Add an email if you want a reply.',
+      'Message Brian, who runs Mistboard, or write to the site to report a bug or a broken game, or to raise an account or billing problem.',
   },
   '/watch': {
     title: 'Watch Live Xiangqi Games | Mistboard',

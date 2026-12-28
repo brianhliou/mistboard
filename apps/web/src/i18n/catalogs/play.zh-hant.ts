@@ -269,6 +269,8 @@ export const ZH_HANT_PLAY = {
   'live.resignBody': '你的對手將獲勝。此操作無法復原。',
   'live.abortTitle': '要中止這盤棋嗎？',
   'live.abortBody': '本局將無結果結束，雙方都不受影響。',
+  'live.undo': '悔棋',
+  'live.newGameConfirm': '結束這局，開始新的一局？',
   'live.offerDraw': '提和',
   'live.offerDrawConfirm': '要提和嗎？',
   'live.drawOffered': '已提和',

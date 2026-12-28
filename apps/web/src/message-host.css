@@ -1,0 +1,58 @@
+/* A row, not a card: a bordered card inside the page panel reads as boxes in
+   boxes (the contact form's rule). */
+.message-host {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 4px 0 24px;
+}
+
+.message-host .message-host-photo {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.message-host-text {
+  min-width: 0;
+}
+
+.message-host-name {
+  color: var(--site-heading);
+}
+
+.message-host .message-host-text .message-host-body {
+  margin: 2px 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.message-host-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.message-host .message-host-actions .message-host-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--site-radius-sm);
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.message-host .message-host-actions .message-host-button[hidden] {
+  display: none;
+}
+
+.message-host .message-host-actions .message-host-profile {
+  color: var(--site-accent-strong);
+  text-decoration: underline;
+}

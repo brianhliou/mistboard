@@ -101,6 +101,7 @@ export function mountGomokuReview(root: HTMLElement, config: GomokuReviewConfig)
     // Terminal scores encode the known result, not a distance to a future five.
     moveEvalVisible: (truth) => truth.status.type === 'playing',
     formatEval: formatGomokuEvalCompact,
+    playedPoorMoveMarker: (move, judgment) => [{ kind: 'played', square: move.to, judgment }],
     moveGlyphMarker: (move, glyph) => ({
       kind: 'glyph',
       square: move.to,

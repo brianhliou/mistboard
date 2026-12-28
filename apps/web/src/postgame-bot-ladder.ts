@@ -52,6 +52,8 @@ export type PostGameBotLadderInput = {
   seated: boolean;
   playerWon: boolean;
   engineId: string | null | undefined;
+  /** A move was taken back: the win earns no rung (server: deriveBotLadderWins). */
+  usedUndo?: boolean;
   /** Builds the POST /api/rooms payload for challenging `nextEngineId`. */
   buildChallengeBody(nextEngineId: string): Record<string, unknown> | null;
   /** Sends the POST /api/rooms request (allows tenant / chess stack retry wrappers). */
@@ -280,7 +282,8 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
     if (!progression) return empty;
 
     const signedIn = isLikelySignedIn();
-    if (signedIn && checkedRoomId !== input.roomId) {
+    const earns = input.usedUndo !== true;
+    if (earns && signedIn && checkedRoomId !== input.roomId) {
       checkedRoomId = input.roomId;
       unlockedBanner = null;
       clearRetry();
@@ -318,10 +321,10 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
     // A guest's win is kept for this session only, and the nav grows a guest
     // bell pointing at the next rung (decided 2026-12-07). Recording is
     // idempotent, so rebuilding the panel does not re-raise the badge.
-    if (!signedIn && recordGuestBotLadderWin(input.variant, input.engineId)) {
+    if (!signedIn && earns && recordGuestBotLadderWin(input.variant, input.engineId)) {
       refreshGuestNotificationBells();
     }
-    const guestSignInNote = !signedIn ? buildGuestBotLadderSignInNote() : null;
+    const guestSignInNote = !signedIn && earns ? buildGuestBotLadderSignInNote() : null;
     return { banner, nextBotButton, guestSignInNote };
   }
 

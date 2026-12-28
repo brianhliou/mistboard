@@ -10,10 +10,10 @@ time is subtracted from the target; the hold consumes real bot clock time.
 `MISTBOARD_BOT_PACING=true` is the master switch.
 `MISTBOARD_BOT_PACING_VARIANTS` is a comma-separated list of exact variant ids.
 Unset paces every variant with a median; an empty list enables none. Unknown ids fail closed.
-The policy supports twelve calibrated variants. Live loops are integrated for
+The policy supports thirteen calibrated variants. Live loops are integrated for
 xiangqi, jieqi, Banqi, Jungle and Flip Jungle (#1063), plus Duck Xiangqi,
 Crazyhouse Xiangqi, Three Kingdoms Banqi and Gomoku (#1064), Fanfanqi
-banqi (`ffq-banqi`) and Chinese checkers (#1232). Fortress has a
+banqi (`ffq-banqi`), Chinese checkers (#1232) and Go. Fortress has a
 median but is not wired into pacing. Fog/dark chess, Fog Xiangqi and
 xiangqi-mahjong have no median and are never paced.
 Correspondence and engine-vs-engine turns never receive a hold or pacing reserve.
@@ -54,10 +54,23 @@ from the pinned seeds during tests; no network, database or native engine is use
 | gomoku | 200 | 187 |
 | ffq-banqi | 200 | 18 |
 | chinese-checkers | 200 | 48 |
+| go | 200 | 47.5 |
 
-The calibration test regenerates and deduplicates the corpus, checks all twelve
+The calibration test regenerates and deduplicates the corpus, checks all thirteen
 medians exactly, and checks reply-time variation. Duck counts full legal turns
 (piece move plus duck placement), matching the enumerator's decision unit.
+
+## Go
+
+Go's loop (`server-go-bots.ts`) keeps its own turn ticket and engine timer, so the
+hold sits on that timer: a resign, an abort or cleanup drops it with the turn. The
+bot ends its search on visits, usually in well under half a second, so nearly all
+of the reply is hold. A pass, and a position whose win rate is past 99% either
+way, get the short beat. Marking dead stones is not paced. Go's cheapest move is
+one evaluation of level 1's net whatever the search cap (240 ms median, 364 ms p95
+over 1,077 live moves), which sets its low-clock overhead; under 20 such moves of
+clock (7.4 s) nothing is held. The low-clock reserve covers 100 bot moves rather than
+300: the longest of 47 live bot games ran 173 plies.
 
 ## Fanfanqi banqi
 

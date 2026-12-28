@@ -301,6 +301,9 @@ const ZH_HANS: Record<string, string> = {
   'Is Jungle a draw? Help pick the rule.': '斗兽棋是和棋吗？来一起选规则。',
   'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
     '人类和我们所知最强的斗兽棋机器人 KataGo 下了 121 局，其中 19 局是和棋。文章讲述这些和棋是怎么来的，并列出四种可以采用的规则。',
+  'How the 2026 Taiwan Xiangqi Championship was won.': '2026 台湾象棋棋王赛：冠军是怎样决出的。',
+  "The final went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru for the title. The article goes through the moves that decided it, and a study holds all six games with the engine's lines.":
+    '决赛五局和棋，下到第六局，陈国兴战胜庄文濡夺冠。文章讲解决定胜负的着法，研究收录全部六局和引擎给出的变化。',
   'How Meng Fanrui won the 2026 national title.': '孟繁睿如何夺得 2026 年全国象棋个人赛冠军。',
   "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
     '18 岁的孟繁睿 11 月 29 日夺得全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘不赢就要出局。文章讲述他的五轮比赛，研习收录全部 17 盘淘汰赛对局和引擎给出的变化。',
@@ -972,6 +975,9 @@ const ZH_HANT: Record<string, string> = {
   'Is Jungle a draw? Help pick the rule.': '鬥獸棋是和棋嗎？來一起選規則。',
   'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
     '人類和我們所知最強的鬥獸棋機器人 KataGo 下了 121 局，其中 19 局是和棋。文章講述這些和棋是怎麼來的，並列出四種可以採用的規則。',
+  'How the 2026 Taiwan Xiangqi Championship was won.': '2026 台灣象棋棋王賽：冠軍是怎樣決出的。',
+  "The final went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru for the title. The article goes through the moves that decided it, and a study holds all six games with the engine's lines.":
+    '決賽五局和棋，下到第六局，陳國興戰勝莊文濡奪冠。文章講解決定勝負的著法，研究收錄全部六局和引擎給出的變化。',
   'How Meng Fanrui won the 2026 national title.': '孟繁睿如何奪得 2026 年全國象棋個人賽冠軍。',
   "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
     '18 歲的孟繁睿 11 月 29 日奪得全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤不贏就要出局。文章講述他的五輪比賽，研習收錄全部 17 盤淘汰賽對局和引擎給出的變化。',

@@ -1156,6 +1156,7 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 }
 
 .article-paragraph a,
+.article-figure-caption a,
 .article-table a {
   color: var(--site-link);
   text-decoration: none;
@@ -1163,6 +1164,7 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 }
 
 .article-paragraph a:hover,
+.article-figure-caption a:hover,
 .article-table a:hover {
   text-decoration: underline;
 }

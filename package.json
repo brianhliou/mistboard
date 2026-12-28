@@ -133,6 +133,7 @@
     "pilot:elephantchess-status": "npm run pilot:elephantchess-status --workspace @mistboard/server --",
     "pilot:elephantchess-quality": "npm run pilot:elephantchess-quality --workspace @mistboard/server --",
     "readout:mistboard": "npm run readout:mistboard --workspace @mistboard/server --",
+    "feedback": "node scripts/prod-db.mjs --read-only -- node scripts/feedback-inbox.mjs",
     "feedback:inbox": "node scripts/feedback-inbox.mjs",
     "curate:studies": "npm run curate:studies --workspace @mistboard/server --",
     "pilot:elephantchess-review:export": "npm run pilot:elephantchess-review:export --workspace @mistboard/server --",
