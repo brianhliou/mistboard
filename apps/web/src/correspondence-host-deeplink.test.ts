@@ -27,7 +27,7 @@ function info(overrides: Partial<Info> = {}): Info {
 
 const hostWindow = (): HTMLElement | null => document.querySelector('.play-host-dialog');
 const pickedGame = (): string | undefined =>
-  hostWindow()?.querySelector<HTMLElement>('.play-host-game.is-active')?.dataset.gameSpec;
+  hostWindow()?.querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec;
 function closeHostWindow(): void {
   document.querySelector<HTMLButtonElement>('.play-host-close')?.click();
 }

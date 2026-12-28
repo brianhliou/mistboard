@@ -1633,9 +1633,9 @@ describe('landing play panel', () => {
       hostButton()!.click();
       await vi.waitFor(() => expect(document.querySelector('.play-host-dialog')).not.toBeNull());
 
-      expect(startButton()).toBeNull();
+      expect(document.querySelector('.landing-setup-overlay')).toBeNull();
       const host = document.querySelector('.play-host-dialog')!;
-      expect(host.querySelector<HTMLElement>('.play-host-game.is-active')?.dataset.gameSpec).toBe(
+      expect(host.querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec).toBe(
         'jieqi',
       );
       // Nothing is asked for until the player says so there.

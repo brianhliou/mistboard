@@ -1,4 +1,7 @@
-/* The Play Brian window (play-host-dialog.ts): above the setup dialog (60) and
+/* The Play Brian window (play-host-dialog.ts). It carries the Play a game
+   panel's classes, so its palette, tiles, tracks and button come from
+   landing-play.css; here are its frame, the host's header, what the game asks,
+   and the steps after the first. The overlay sits above the setup dialog (60) and
    the site menus (100), under the inline sign-in (120), which opens over it. */
 .play-host-overlay {
   position: fixed;
@@ -16,211 +19,126 @@
   overflow: hidden;
 }
 
-.play-host-dialog {
-  position: relative;
+/* The frame: the panel's own width while a game is picked, so the tiles make
+   two even rows, and a narrower one for the steps that hold a board or a line. */
+.play-host-dialog.landing-setup-dialog.landing-setup-dialog--open {
+  display: block;
   box-sizing: border-box;
-  width: min(100%, 620px);
-  padding: 26px 28px 24px;
-  border-radius: 10px;
-  background: var(--site-panel);
-  color: var(--site-text);
-  box-shadow: 0 26px 70px rgba(10, 15, 13, 0.34);
+  width: min(100%, 560px);
+  max-height: none;
+}
+
+.play-host-dialog.landing-setup-dialog--open:is([data-step="pick"], [data-step="loading"]) {
+  width: min(100%, 660px);
+}
+
+@media (min-width: 960px) {
+  .play-host-dialog.landing-setup-dialog--open:is([data-step="pick"], [data-step="loading"]) {
+    width: min(100%, 880px);
+  }
+}
+
+.play-host-body {
+  display: grid;
+  gap: 16px;
+  padding: 24px 24px 0;
 }
 
 .play-host-dialog .play-host-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 1;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--site-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 26px;
-  line-height: 1;
+  z-index: 3;
 }
 
 .play-host-dialog .play-host-close:hover {
-  background: var(--site-brand-accent-soft);
+  background: var(--setup-tile);
 }
 
 .play-host-dialog .play-host-close:disabled {
   visibility: hidden;
 }
 
-.play-host-dialog :is(button, a):focus-visible {
-  outline: 2px solid var(--site-brand-accent);
+.play-host-dialog .play-host-action:focus-visible,
+.play-host-dialog .play-host-close:focus-visible {
+  outline: 2px solid var(--site-accent);
   outline-offset: 2px;
 }
 
 .play-host-intro {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding-right: 30px;
+  gap: 20px;
+  padding-right: 34px;
 }
 
+/* The accent ring the picked tile wears, round the person you are playing. */
 .play-host-photo {
   flex: none;
-  width: 84px;
-  height: 84px;
+  width: 72px;
+  height: 72px;
+  margin: 4px;
   border-radius: 50%;
   object-fit: cover;
+  box-shadow:
+    0 0 0 3px var(--site-panel),
+    0 0 0 4.5px var(--site-accent),
+    0 6px 18px color-mix(in srgb, var(--site-accent) 28%, transparent);
 }
 
 .play-host-dialog .play-host-title {
   margin: 0;
   color: var(--site-heading);
-  font-size: 25px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 700;
   line-height: 1.2;
 }
 
 .play-host-dialog .play-host-text {
-  margin: 6px 0 0;
-  font-size: 15px;
+  margin: 5px 0 0;
+  font-size: 14.5px;
   line-height: 1.5;
+  text-wrap: balance;
 }
 
+/* What the game asks of a player, on the panel's quiet track. */
 .play-host-facts {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  margin: 18px 0 0;
+  margin: 0;
   padding: 12px 0;
-  border-block: 1px solid var(--site-border);
+  border-radius: var(--setup-radius);
+  background: var(--setup-track);
   list-style: none;
 }
 
 .play-host-facts li {
-  padding: 0 14px;
-  border-left: 1px solid var(--site-border);
+  padding: 0 16px;
   color: var(--site-muted);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.4;
 }
 
-.play-host-facts li:first-child {
-  padding-left: 0;
-  border-left: 0;
+.play-host-facts li + li {
+  border-left: 1px solid var(--site-border);
 }
 
 .play-host-facts strong {
   display: block;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
   color: var(--site-heading);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.play-host-label {
-  margin: 20px 0 9px;
-  color: var(--site-muted);
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.play-host-games {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.play-host-dialog .play-host-game {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  min-height: 46px;
-  padding: 8px 10px;
-  border: 1px solid var(--site-border);
-  border-radius: 7px;
-  background: var(--site-panel);
-  color: var(--site-text);
-  cursor: pointer;
-  font: inherit;
   font-size: 14px;
-  line-height: 1.2;
-  text-align: left;
+  font-weight: 700;
 }
 
-.play-host-game .variant-tile-marker {
-  display: flex;
-  flex: none;
+/* Every game shows; the window scrolls as a whole on a short screen. */
+.play-host-dialog.landing-setup-dialog .play-host-games {
+  max-height: none;
+  overflow: visible;
 }
 
-/* The marker follows the name's colour, so the picked game's turns with it. */
-.play-host-dialog .variant-tile-marker .variant-marker {
-  color: inherit;
-}
-
-.play-host-game:hover {
-  border-color: var(--site-brand-accent);
-}
-
-.play-host-dialog .play-host-game.is-active {
-  border-color: var(--site-brand-accent);
-  background: var(--site-brand-accent-soft);
-  color: var(--site-brand-accent-strong);
-  /* Not bold: a wider name could wrap, and its row would grow. */
-}
-
-/* The side picker is the setup dialogs' own (setup-dialog.ts), in this
-   window's frame. */
-.play-host-dialog .play-host-sides {
-  border: 1px solid var(--site-border);
-  border-radius: 7px;
-  overflow: hidden;
-}
-
-.play-host-dialog .play-host-sides > .landing-start-option {
-  flex-direction: row;
-  gap: 8px;
-  /* One height for every game: a general's disc is 46px, a First / Second
-     number 36px, and the window must not move when the game changes. */
-  box-sizing: border-box;
-  height: 58px;
-  padding: 6px 8px;
-  background: var(--site-panel);
-  box-shadow: none;
-  color: var(--site-text);
-  font-size: 14px;
-  font-weight: 400;
-}
-
-.play-host-dialog .play-host-sides > .landing-start-option.selected {
-  background: var(--site-brand-accent-soft);
-  color: var(--site-brand-accent-strong);
-  font-weight: 600;
-}
-
-.play-host-dialog .play-host-action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 52px;
-  margin-top: 20px;
-  padding: 8px 16px;
-  border: 1px solid var(--site-brand-accent);
-  border-radius: 7px;
-  cursor: pointer;
-  font: inherit;
-  font-size: 17px;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-}
-
-.play-host-dialog .play-host-action.is-primary {
-  background: var(--site-accent-fill, var(--site-brand-accent));
-  color: var(--site-brand-on-accent);
+.play-host-dialog .play-host-actions.landing-setup-actions {
+  gap: 10px;
+  margin-inline: -24px;
+  padding: 4px 24px 22px;
 }
 
 .play-host-dialog .play-host-action.is-primary:disabled {
@@ -228,42 +146,55 @@
   opacity: 0.55;
 }
 
-.play-host-dialog .play-host-action.is-secondary {
-  background: var(--site-panel);
-  color: var(--site-brand-accent);
-}
-
-.play-host-dialog .play-host-action.is-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
-
-.play-host-dialog .play-host-action.is-secondary:hover {
-  background: var(--site-brand-accent-soft);
-}
-
-.play-host-dialog .play-host-action + .play-host-action {
-  margin-top: 12px;
+.play-host-dialog .play-host-action:is(.is-secondary, .is-quiet) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--setup-radius);
+  background: var(--setup-tile);
+  color: var(--site-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
 }
 
 .play-host-dialog .play-host-action.is-quiet {
-  min-height: 44px;
-  margin-top: 4px;
-  border-color: transparent;
   background: transparent;
-  color: var(--site-link);
-  font-size: 15px;
+  color: var(--site-accent-strong);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.play-host-dialog .play-host-action.play-host-back {
-  justify-content: flex-start;
+.play-host-dialog .play-host-action:is(.is-secondary, .is-quiet):hover {
+  background: var(--setup-tile-hover);
+}
+
+.play-host-dialog .play-host-action.is-quiet.play-host-back {
+  justify-self: start;
   width: auto;
-  margin: -10px 0 0 -8px;
-  padding: 8px;
-  font-size: 14px;
+  min-height: 40px;
+  margin: -12px 0 -10px -10px;
+  padding: 8px 10px;
+}
+
+.play-host-title + .play-host-text {
+  margin-top: -10px;
+}
+
+.play-host-intro .play-host-title + .play-host-text {
+  margin-top: 5px;
 }
 
 .play-host-dialog .play-host-status {
-  margin: 18px 0 0;
+  margin: 0;
   font-size: 15px;
   line-height: 1.5;
 }
@@ -272,12 +203,8 @@
   display: none;
 }
 
-.play-host-dialog .play-host-status + .play-host-action {
-  margin-top: 14px;
-}
-
 .play-host-progress {
-  margin: 20px 0 6px;
+  margin: 0 0 26px;
   color: var(--site-muted);
   font-size: 15px;
   text-align: center;
@@ -291,7 +218,7 @@
   width: min(100%, 420px, calc((100dvh - 250px) * 0.9));
   min-width: 240px;
   min-height: 220px;
-  margin: 16px auto 0;
+  margin: 0 auto;
 }
 
 .play-host-dialog[data-step="email"] .play-host-board {
@@ -302,75 +229,106 @@
   width: 100%;
 }
 
+/* The move step ends on its board, with no button row under it. */
+.play-host-dialog[data-step="move"] .play-host-body {
+  padding-bottom: 24px;
+}
+
+/* A phone gets the Play a game sheet: full width from the bottom edge, each
+   label over its control, the button always in view. */
 @media (max-width: 719px) {
-  .play-host-dialog {
-    padding: 22px 18px;
+  .play-host-overlay {
+    place-items: start stretch;
+    padding: 12px 0 0;
+  }
+
+  .play-host-dialog.landing-setup-dialog.landing-setup-dialog--open,
+  .play-host-dialog.landing-setup-dialog--open:is([data-step="pick"], [data-step="loading"]) {
+    --setup-side-piece: 36px;
+    --setup-side-stone: 30px;
+    width: 100%;
+    margin-top: auto;
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .play-host-body {
+    gap: 12px;
+    padding: 18px 16px 0;
   }
 
   .play-host-intro {
-    align-items: flex-start;
     gap: 14px;
+    padding-right: 26px;
   }
 
   .play-host-photo {
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
+  }
+
+  .play-host-dialog .play-host-title {
+    font-size: 20px;
+  }
+
+  .play-host-dialog .play-host-text {
+    font-size: 14px;
+    line-height: 1.42;
   }
 
   .play-host-facts {
     grid-auto-flow: row;
-    gap: 4px;
-    margin-top: 12px;
+    gap: 3px;
     padding: 9px 0;
   }
 
+  /* One line each. */
   .play-host-facts li {
-    padding: 0;
-    border-left: 0;
-    font-size: 13px;
+    padding: 0 12px;
   }
 
-  /* One line each on a phone, so the sides stay clear of the button. */
+  .play-host-facts li + li {
+    border-left: 0;
+  }
+
   .play-host-facts strong {
     display: inline;
     margin: 0 3px 0 0;
     font-size: 13px;
   }
 
-  .play-host-label {
-    margin: 14px 0 7px;
+  .play-host-dialog.landing-setup-dialog--open
+    .landing-setup-row:not([data-setup-section="variant"]) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
   }
 
-  .play-host-games {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .play-host-dialog.landing-setup-dialog .play-host-games {
+    --landing-variant-card-height: 66px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  /* Three sides across a phone: the pieces give the words their room. */
-  .play-host-dialog .play-host-sides > .landing-start-option {
-    gap: 4px;
-    height: 46px;
-    padding: 6px 2px;
-    font-size: 13px;
+  .play-host-dialog.landing-setup-dialog--open .play-host-game {
+    padding: 6px 3px;
   }
 
-  .play-host-dialog[data-step] .play-host-sides .landing-color-glyph {
-    gap: 2px;
-    height: 30px;
+  .play-host-dialog.landing-setup-dialog--open .play-host-game .landing-variant-card-thumb {
+    --landing-variant-thumb-size: 32px;
   }
 
-  .play-host-dialog[data-step] .play-host-sides .landing-color-glyph .landing-color-piece {
-    width: 28px;
-    height: 28px;
+  .play-host-game .landing-variant-card-name {
+    font-size: 11px;
   }
 
-  .play-host-dialog[data-step] .play-host-sides .random .landing-color-piece {
-    width: 20px;
-    height: 20px;
+  .play-host-dialog .play-host-actions.landing-setup-actions {
+    margin-inline: -16px;
+    padding: 8px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* On a short screen the games run past the fold; the button stays in view. */
-  .play-host-dialog[data-step="pick"] .play-host-action.is-primary {
+  .play-host-dialog[data-step="pick"] .play-host-actions {
     position: sticky;
     bottom: 0;
+    z-index: 2;
+    background: var(--site-panel);
   }
 }

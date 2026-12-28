@@ -35,8 +35,9 @@ import {
 } from './play-host-pending.js';
 import { noteInAppRoomEntry } from './room-entry.js';
 import { buildSeekSidePicker } from './setup-dialog.js';
+import { buildSetupRowSection, variantCardButton } from './setup-panel-parts.js';
 import { webVariantOfferedInMenu } from './variant-tenant/registry.js';
-import { variantTileMarker, variantTileName, variantTileRank } from './variant-tile.js';
+import { variantTileRank } from './variant-tile.js';
 
 // The Play Brian window (decided 2026-12-27): the one place a game with the
 // site's author starts from, opened by the homepage button, the offers shown
@@ -130,13 +131,16 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
   const overlay = document.createElement('div');
   overlay.className = 'play-host-overlay';
   const dialog = document.createElement('div');
-  dialog.className = 'play-host-dialog';
+  // The Play a game panel's classes: its palette, tiles, tracks and button
+  // (landing-play.css) dress this window too, so the two cannot drift apart.
+  dialog.className = 'play-host-dialog landing-setup-dialog landing-setup-dialog--open';
+  dialog.tabIndex = -1;
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'play-host-title');
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
-  closeButton.className = 'play-host-close';
+  closeButton.className = 'play-host-close landing-setup-close';
   closeButton.setAttribute('aria-label', t('correspondence.dialogClose', {}, locale));
   closeButton.textContent = '×';
   const body = document.createElement('div');
@@ -154,7 +158,9 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
     closeButton.disabled = next === 'busy';
     body.setAttribute('aria-busy', next === 'busy' || next === 'loading' ? 'true' : 'false');
     body.replaceChildren(...nodes);
-    if (!dialog.contains(document.activeElement)) closeButton.focus({ preventScroll: true });
+    // The window itself, as the Play a game panel does: Tab starts inside it, and
+    // no control wears a focus ring nobody asked for.
+    if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     return turn;
   };
 
@@ -178,7 +184,7 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
   ): HTMLButtonElement => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = `play-host-action is-${kind}`;
+    el.className = `play-host-action is-${kind}${kind === 'primary' ? ' landing-setup-start' : ''}`;
     el.textContent = text;
     el.addEventListener('click', onClick);
     return el;
@@ -190,6 +196,13 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
     el.textContent = text;
     // Leaving is an answer: the next page does not ask for the game again.
     el.addEventListener('click', clearPendingHostGame);
+    return el;
+  };
+  /** The buttons, and any line said over them, at the foot of the window. */
+  const footer = (...nodes: Node[]): HTMLElement => {
+    const el = document.createElement('div');
+    el.className = 'landing-setup-actions play-host-actions';
+    el.append(...nodes);
     return el;
   };
   const intro = (title: string, text: string): HTMLElement => {
@@ -266,25 +279,14 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
           )
         : null;
 
-    const label = document.createElement('div');
-    label.className = 'play-host-label';
-    label.id = 'play-host-games-label';
-    label.textContent = t('play.hostGame', {}, locale);
     const grid = document.createElement('div');
-    grid.className = 'play-host-games';
+    grid.className = 'landing-variant-grid play-host-games';
     grid.setAttribute('role', 'radiogroup');
-    grid.setAttribute('aria-labelledby', label.id);
+    grid.setAttribute('aria-label', t('play.hostGame', {}, locale));
     const cells = new Map<string, HTMLButtonElement>();
     for (const id of listed) {
-      const cell = document.createElement('button');
-      cell.type = 'button';
-      cell.className = 'play-host-game';
-      cell.dataset.gameSpec = id;
-      cell.setAttribute('role', 'radio');
-      const text = document.createElement('span');
-      text.textContent = variantTileName(id, locale);
-      cell.title = variantDisplayLabel(id, locale);
-      cell.append(variantTileMarker(id, 24), text);
+      const cell = variantCardButton(id as GameSpecId, variantDisplayLabel(id, locale), locale);
+      cell.classList.add('play-host-game');
       cell.addEventListener('click', () => {
         gameSpecId = id;
         sync();
@@ -293,9 +295,6 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
       cells.set(id, cell);
       grid.append(cell);
     }
-    const sideLabel = document.createElement('div');
-    sideLabel.className = 'play-host-label';
-    sideLabel.textContent = t('setup.youPlay', {}, locale);
     const sides = buildSeekSidePicker(side, () => gameSpecId ?? picked);
     sides.root.classList.add('play-host-sides');
     sides.root.addEventListener('click', () => {
@@ -310,7 +309,7 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
       const id = gameSpecId ?? picked;
       for (const [cellId, cell] of cells) {
         const on = cellId === id;
-        cell.classList.toggle('is-active', on);
+        cell.classList.toggle('selected', on);
         cell.setAttribute('aria-checked', on ? 'true' : 'false');
       }
       const movesHere = !offer.signedIn && guestMovesHere(id, side);
@@ -320,24 +319,19 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
     };
     go.disabled = refusal !== null;
     sync();
-    const nodes: Node[] = [
+    const row = (id: string, label: string, content: HTMLElement): HTMLElement =>
+      buildSetupRowSection(id, label, content, () => '').wrapper;
+    const foot = footer(status, go);
+    if (refusal !== null && !offer.isHost) {
+      go.before(linkAction(t('play.hostYourGames', {}, locale), '/correspondence'));
+    }
+    show('pick', [
       intro(title(), t('play.hostIntro', {}, locale)),
       facts(offer.signedIn),
-      label,
-      grid,
-      sideLabel,
-      sides.root,
-      status,
-      go,
-    ];
-    if (refusal !== null && !offer.isHost) {
-      nodes.splice(
-        nodes.indexOf(go),
-        0,
-        linkAction(t('play.hostYourGames', {}, locale), '/correspondence'),
-      );
-    }
-    show('pick', nodes);
+      row('variant', t('play.hostGame', {}, locale), grid),
+      row('side', t('setup.youPlay', {}, locale), sides.root),
+      foot,
+    ]);
   };
 
   // The search for a live opponent runs on while the window is only being read.
@@ -469,9 +463,10 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
       host.className = 'play-host-board';
       nodes.push(host);
     }
-    nodes.push(signIn);
+    const foot = footer(signIn);
+    nodes.push(foot);
     if (move) {
-      nodes.push(
+      foot.append(
         action('quiet', t('play.hostChangeMove', {}, locale), () => {
           clearPendingHostGame();
           move = null;
@@ -600,14 +595,14 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
     const status = typeof message === 'string' ? paragraph('play-host-status', message) : message;
     status.classList.add('is-refusal');
     status.setAttribute('role', 'alert');
-    const nodes: Node[] = [intro(title(), ''), status];
+    const foot = footer();
     if (ways.retry)
-      nodes.push(action('primary', t('setup.tryAgain', {}, locale), () => void start()));
+      foot.append(action('primary', t('setup.tryAgain', {}, locale), () => void start()));
     const free = info
       ? hostCardSpecIds(info).filter((id) => !(info?.activeSpecsWithYou ?? []).includes(id))
       : [];
     if (ways.another && free.length > 0) {
-      nodes.push(
+      foot.append(
         action('primary', t('play.hostPickAnother', {}, locale), () => {
           move = null;
           showPick();
@@ -615,15 +610,15 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
       );
     }
     if (info?.signedIn) {
-      nodes.push(linkAction(t('play.hostYourGames', {}, locale), '/correspondence'));
+      foot.append(linkAction(t('play.hostYourGames', {}, locale), '/correspondence'));
     }
-    nodes.push(
+    foot.append(
       linkAction(
         t('lobby.panelTabComputer', {}, locale),
         gameSpecId ? `/?play=computer&gameSpecId=${encodeURIComponent(gameSpecId)}` : '/',
       ),
     );
-    show('refused', nodes);
+    show('refused', [intro(title(), ''), status, foot]);
   };
 
   // ── Window behaviour ──────────────────────────────────────────────────────
@@ -657,7 +652,7 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
     const last = focusable.at(-1);
     if (!first || !last) return;
     const current = document.activeElement;
-    if (event.shiftKey && (current === first || !dialog.contains(current))) {
+    if (event.shiftKey && (current === first || current === dialog || !dialog.contains(current))) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && (current === last || !dialog.contains(current))) {

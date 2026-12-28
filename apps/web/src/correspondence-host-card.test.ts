@@ -56,7 +56,7 @@ describe('correspondence host card', () => {
     expect(card.querySelector('form, select, dialog')).toBeNull();
     card.querySelector<HTMLButtonElement>('button')!.click();
     const window_ = document.querySelector('.play-host-dialog')!;
-    expect(window_.querySelector<HTMLElement>('.play-host-game.is-active')?.dataset.gameSpec).toBe(
+    expect(window_.querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec).toBe(
       'jieqi',
     );
     closeHostWindow();

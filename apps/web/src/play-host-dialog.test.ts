@@ -187,10 +187,20 @@ describe('the Play Brian window: picking', () => {
       'Come back to move',
       'Free account needed',
     ]);
-    expect(facts.nextElementSibling?.id).toBe('play-host-games-label');
+    expect(facts.nextElementSibling?.querySelector('.play-host-games')).not.toBeNull();
     const cells = [...dialog().querySelectorAll<HTMLElement>('.play-host-game')];
     expect(cells.map((c) => c.dataset.gameSpec)).toEqual(hostCardSpecIds(info()));
     expect(tracked).toHaveBeenCalledWith('play_host_opened', { from: 'home-button' });
+  });
+
+  it('takes the focus itself, and Shift+Tab from there stays in the window', async () => {
+    server();
+    await open();
+    expect(document.activeElement).toBe(dialog());
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(dialog().querySelector(primary));
   });
 
   it('does not ask a signed-in player for an account', async () => {
@@ -205,7 +215,7 @@ describe('the Play Brian window: picking', () => {
     server();
     await open({ gameSpecId: 'jieqi' });
     const active = () =>
-      dialog().querySelector<HTMLElement>('.play-host-game.is-active')?.dataset.gameSpec;
+      dialog().querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec;
     expect(active()).toBe('jieqi');
     opened?.close();
     await open({ gameSpecId: 'not-a-variant' });
@@ -250,7 +260,9 @@ describe('the Play Brian window: picking', () => {
     server(info({ signedIn: true, activeSpecsWithYou: ['xiangqi'] }));
     await open({ gameSpecId: 'xiangqi' });
     expect(dialog().querySelector('[data-game-spec="xiangqi"]')).toBeNull();
-    expect(dialog().querySelector<HTMLElement>('.is-active')?.dataset.gameSpec).toBe('jieqi');
+    expect(dialog().querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec).toBe(
+      'jieqi',
+    );
   });
 
   it('says so when the offer has gone', async () => {
@@ -379,7 +391,8 @@ describe('the Play Brian window: a guest', () => {
   it('goes straight to the email for a game that deals its opening', async () => {
     server();
     await open({ gameSpecId: 'gomoku' });
-    const active = dialog().querySelector<HTMLElement>('.is-active')?.dataset.gameSpec;
+    const active = dialog().querySelector<HTMLElement>('.play-host-game.selected')?.dataset
+      .gameSpec;
     if (active !== 'gomoku') return expect(hostCardSpecIds(info())).not.toContain('gomoku');
     await press(primary);
     expect(step()).toBe('email');
