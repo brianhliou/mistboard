@@ -33,7 +33,7 @@ const {
   recordLoginEmailRequest,
 } = await import('./persistence.js');
 const { definePersistenceTests, test } = await import('./persistence-test-support.js');
-const { hashSecret, ensureUserForEmail, sendEmailChangeCode } = await import(
+const { hashEmailCode, hashSecret, ensureUserForEmail, sendEmailChangeCode } = await import(
   './account-session.js'
 );
 const { authCounters, logger } = await import('./obs.js');
@@ -266,7 +266,7 @@ definePersistenceTests('auth routes', () => {
       await createEmailLoginChallenge({
         id: loginId,
         email: `device-link-${index}@example.com`,
-        codeHash: hashSecret('12345678'),
+        codeHash: hashEmailCode('login', loginId, '12345678'),
         expiresAt: new Date(now.getTime() + 60000),
       });
       const response = captureResponse();
@@ -437,7 +437,7 @@ definePersistenceTests('auth routes', () => {
 
   test('a successfully issued code supersedes a previous live challenge', async () => {
     const now = new Date();
-    const oldHash = hashSecret('12345678');
+    const oldHash = hashEmailCode('login', 'route-old-code', '12345678');
     await createEmailLoginChallenge({
       id: 'route-old-code',
       email: 'supersede-route@example.com',
@@ -565,7 +565,7 @@ definePersistenceTests('auth routes', () => {
     await createEmailLoginChallenge({
       id: requestId,
       email,
-      codeHash: hashSecret('12345678'),
+      codeHash: hashEmailCode('login', requestId, '12345678'),
       expiresAt: new Date(now.getTime() + 60000),
     });
     await getPool().query(
@@ -606,7 +606,7 @@ definePersistenceTests('auth routes', () => {
         await createEmailLoginChallenge({
           id: oldId,
           email,
-          codeHash: hashSecret('12345678'),
+          codeHash: hashEmailCode('login', oldId, '12345678'),
           expiresAt: new Date(Date.now() + 60000),
         });
         const response = captureResponse();
@@ -639,7 +639,13 @@ definePersistenceTests('auth routes', () => {
         assert.equal(authCounters.totalCodesSent, before);
         assert.equal(await getEmailDeliveryAddress(email), null);
         // A failed resend must leave the earlier valid challenge usable.
-        assert.ok(await consumeEmailLoginChallenge(oldId, hashSecret('12345678'), new Date()));
+        assert.ok(
+          await consumeEmailLoginChallenge(
+            oldId,
+            hashEmailCode('login', oldId, '12345678'),
+            new Date(),
+          ),
+        );
       }
     });
 

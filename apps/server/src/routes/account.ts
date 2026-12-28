@@ -8,6 +8,7 @@ import {
   devAuthCodesEnabled,
   emailLoginCodeTtlMs,
   expiredAccountSessionCookie,
+  hashEmailCode,
   hashSecret,
   legacyHostOnlyAccountSessionEviction,
   publicUser,
@@ -79,7 +80,7 @@ export async function tryHandle(
     await persistence.createAccountClosureChallenge({
       id: closureId,
       userId: user.id,
-      codeHash: hashSecret(code),
+      codeHash: hashEmailCode('account-closure', closureId, code),
       expiresAt,
     });
     if (authEmailDeliveryEnabled) {
@@ -122,7 +123,7 @@ export async function tryHandle(
     const verified = await persistence.consumeAccountClosureChallenge(
       closureId,
       user.id,
-      hashSecret(code),
+      hashEmailCode('account-closure', closureId, code),
       now,
     );
     if (!verified) {
@@ -264,7 +265,7 @@ export async function tryHandle(
       id: changeId,
       userId: user.id,
       email,
-      codeHash: hashSecret(code),
+      codeHash: hashEmailCode('email-change', changeId, code),
       expiresAt,
     });
     if (authEmailDeliveryEnabled) {
@@ -308,7 +309,7 @@ export async function tryHandle(
     const challenge = await persistence.consumeEmailChangeChallenge(
       changeId,
       user.id,
-      hashSecret(code),
+      hashEmailCode('email-change', changeId, code),
       now,
     );
     if (!challenge) {
