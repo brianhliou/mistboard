@@ -46,6 +46,7 @@ const booleanAccountPreferenceKeys = new Set<persistence.AccountPreferenceKey>([
   'correspondenceStartEmail',
   'correspondenceTurnDigest',
   'weeklyEmail',
+  'weeklyEmailOfferDismissed',
   'forumAutoTranslate',
 ]);
 

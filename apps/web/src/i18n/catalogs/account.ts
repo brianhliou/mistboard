@@ -21,6 +21,8 @@ export const EN_ACCOUNT = {
   'account.weeklyEmailOfferAccept': 'Email me weekly',
   'account.weeklyEmailOfferRegister': 'Create an account',
   'account.weeklyEmailOfferDismiss': 'No thanks',
+  'account.weeklyEmailOfferDismissed':
+    'No problem. You can turn it on any time in Settings, under Notifications.',
   'account.weeklyEmailOfferDone':
     'The weekly email is on. You can stop it any time in your account settings.',
   'account.weeklyEmailOfferFailed': 'That did not save. Please try again.',
@@ -307,6 +309,7 @@ export const CRITICAL_ACCOUNT_I18N_KEYS = [
   'account.weeklyEmailOfferAccept',
   'account.weeklyEmailOfferRegister',
   'account.weeklyEmailOfferDismiss',
+  'account.weeklyEmailOfferDismissed',
   'account.weeklyEmailOfferDone',
   'account.weeklyEmailOfferFailed',
   'account.loading',

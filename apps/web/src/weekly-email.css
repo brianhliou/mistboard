@@ -59,6 +59,17 @@
   line-height: 1.4;
 }
 
+.weekly-email-offer--leaving {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weekly-email-offer--leaving {
+    transition: none;
+  }
+}
+
 .weekly-email-offer-text {
   flex: 1 1 240px;
   margin: 0;

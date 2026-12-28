@@ -23,6 +23,7 @@ export const ZH_HANT_ACCOUNT = {
   'account.weeklyEmailOfferAccept': '每週寄給我',
   'account.weeklyEmailOfferRegister': '註冊帳號',
   'account.weeklyEmailOfferDismiss': '不用了',
+  'account.weeklyEmailOfferDismissed': '好的。想開啟時，可以到設定的「通知」中打開。',
   'account.weeklyEmailOfferDone': '每週郵件已開啟。你隨時可以在帳號設定中停止。',
   'account.weeklyEmailOfferFailed': '未能儲存，請重試。',
   'account.broadcastPush': '直播推送',

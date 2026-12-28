@@ -201,7 +201,12 @@ definePersistenceTests('persistence weekly email', () => {
     }
     assert.deepEqual((await call('GET', 'stop')).accountPreferences, before);
     const stopped = await call('POST', 'stop');
-    assert.deepEqual(stopped.accountPreferences, { ...before, weeklyEmail: false });
+    assert.deepEqual(stopped.accountPreferences, {
+      ...before,
+      weeklyEmail: false,
+      // Someone who stopped it is not offered it again.
+      weeklyEmailOfferDismissed: true,
+    });
     // Sign-in codes go to the address itself, which is as it was.
     assert.equal(stopped.email, user.email);
     assert.deepEqual(stopped.emailVerifiedAt, user.emailVerifiedAt);

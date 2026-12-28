@@ -7,12 +7,15 @@ import {
   normalizeAccountPreferences,
   replaceAccountPreferences,
 } from './account-preferences.js';
-
+import { track } from './analytics.js';
 import { registerHrefForCurrentPage } from './auth-redirect.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
+import { noticeReadMs } from './live-banqi-chase-bubble.js';
 
 const DISMISSED_KEY = 'mistboard:weekly-email-offer-dismissed';
+// The fade in weekly-email.css.
+const LEAVING_MS = 400;
 
 export function wantsWeeklyEmail(user: Pick<AuthUser, 'accountPreferences'>): boolean {
   return normalizeAccountPreferences(user.accountPreferences).weeklyEmail;
@@ -78,7 +81,7 @@ let current: { place: string; element: HTMLElement } | null = null;
 /**
  * A line with one button that turns the weekly email on and says so in place.
  * Null when there is nothing to offer: already on, no verified address, or
- * dismissed on this device. A signed-out reader (`user` null) gets a link to
+ * dismissed, on this device or on this account. A signed-out reader (`user` null) gets a link to
  * register when `signedOut` is 'register', and nothing otherwise.
  *
  * `place` names one spot on one page, such as a solved puzzle.
@@ -88,8 +91,11 @@ export function weeklyEmailOffer(
   place: string,
   { signedOut = 'none' }: { signedOut?: 'none' | 'register' } = {},
 ): HTMLElement | null {
-  if (offerDismissed()) return null;
   if (current?.place === place) return current.element;
+  if (offerDismissed()) return null;
+  if (user && normalizeAccountPreferences(user.accountPreferences).weeklyEmailOfferDismissed) {
+    return null;
+  }
   if (user ? !user.emailVerified || wantsWeeklyEmail(user) : signedOut === 'none') return null;
 
   const offer = document.createElement('section');
@@ -111,15 +117,36 @@ export function weeklyEmailOffer(
     } catch {
       // Without storage it goes for now and may come back.
     }
-    current = null;
-    // The host may have wrapped it; an event lets it take its wrapper away.
-    offer.dispatchEvent(new CustomEvent('weekly-email-offer-closed', { bubbles: true }));
-    offer.remove();
+    track('weekly_email_offer', { action: 'dismissed' });
+    if (user) rememberDismissal();
+    actions.remove();
+    text.textContent = t('account.weeklyEmailOfferDismissed');
+    // Says where to find it later, for as long as it takes to read, then goes.
+    window.setTimeout(() => {
+      offer.classList.add('weekly-email-offer--leaving');
+      window.setTimeout(() => {
+        if (current?.element === offer) current = null;
+        // The host may have wrapped it; an event lets it take its wrapper away.
+        offer.dispatchEvent(new CustomEvent('weekly-email-offer-closed', { bubbles: true }));
+        offer.remove();
+      }, LEAVING_MS);
+    }, noticeReadMs(text.textContent));
   });
   actions.append(user ? acceptButton(user, text, actions) : registerLink(), dismiss);
   offer.append(text, actions);
   current = { place, element: offer };
   return offer;
+}
+
+// Kept on the account too, so a "No thanks" on a laptop holds on a phone. If
+// the save fails this device still remembers.
+function rememberDismissal(): void {
+  void fetch('/api/account/preferences', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    keepalive: true,
+    body: JSON.stringify({ weeklyEmailOfferDismissed: true }),
+  }).catch(() => undefined);
 }
 
 function acceptButton(user: AuthUser, text: HTMLElement, actions: HTMLElement): HTMLElement {
@@ -135,6 +162,7 @@ function acceptButton(user: AuthUser, text: HTMLElement, actions: HTMLElement): 
       text.textContent = t('account.weeklyEmailOfferDone');
       actions.remove();
       setAccountNavUser(saved);
+      track('weekly_email_offer', { action: 'accepted' });
     } catch {
       text.textContent = t('account.weeklyEmailOfferFailed');
       accept.disabled = false;

@@ -355,3 +355,42 @@ export function isRatingPromptDismissed(now = Date.now()): boolean {
     return false;
   }
 }
+
+const WEEKLY_OFFER_STORAGE_KEY = 'mistboard:weekly-email-offer-count';
+
+/** Today's solves and how often the weekly email line has been shown here. */
+export type WeeklyOfferCount = {
+  day: string;
+  solves: number;
+  shownToday: boolean;
+  shownDays: number;
+};
+
+export function loadWeeklyOfferCount(now = new Date()): WeeklyOfferCount {
+  const day = now.toDateString();
+  let stored: Partial<WeeklyOfferCount> = {};
+  try {
+    const raw = window.localStorage?.getItem(WEEKLY_OFFER_STORAGE_KEY);
+    stored = (raw && (JSON.parse(raw) as Partial<WeeklyOfferCount> | null)) || {};
+  } catch {
+    // Unreadable counts as never shown.
+  }
+  const shownDays = Number(stored.shownDays) || 0;
+  if (stored.day !== day) return { day, solves: 0, shownToday: false, shownDays };
+  return {
+    day,
+    solves: Number(stored.solves) || 0,
+    shownToday: stored.shownToday === true,
+    shownDays,
+  };
+}
+
+/** False when this browser keeps nothing. */
+export function saveWeeklyOfferCount(count: WeeklyOfferCount): boolean {
+  try {
+    window.localStorage.setItem(WEEKLY_OFFER_STORAGE_KEY, JSON.stringify(count));
+    return true;
+  } catch {
+    return false;
+  }
+}

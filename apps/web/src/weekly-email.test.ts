@@ -71,6 +71,7 @@ describe('weekly email', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
     document.body.innerHTML = '';
   });
 
@@ -129,14 +130,32 @@ describe('weekly email', () => {
     await vi.waitFor(() => expect(bodies).toHaveLength(2));
   });
 
-  it('stays away on this device once dismissed', () => {
-    const offer = weeklyEmailOffer(user(false), spot())!;
+  it('says where to find it once dismissed, then goes, for good on the account', () => {
+    vi.useFakeTimers();
+    const bodies = stubSave(saved);
+    const here = spot();
+    const offer = weeklyEmailOffer(user(), here)!;
     document.body.append(offer);
     offer.querySelector<HTMLButtonElement>('.weekly-email-offer-dismiss')!.click();
+    expect(text(offer)).toBe(t('account.weeklyEmailOfferDismissed'));
+    expect(offer.querySelector('button')).toBeNull();
+    expect(bodies).toEqual([{ weeklyEmailOfferDismissed: true }]);
+    // A page rebuild keeps the note; nothing else is offered meanwhile.
+    expect(weeklyEmailOffer(user(), here)).toBe(offer);
+    vi.advanceTimersByTime(5900);
+    expect(document.querySelector('.weekly-email-offer')).toBe(offer);
+    vi.advanceTimersByTime(3000);
     expect(document.querySelector('.weekly-email-offer')).toBeNull();
+    expect(weeklyEmailOffer(user(), here)).toBeNull();
     expect(window.localStorage.getItem(DISMISSED_KEY)).toBe('1');
     expect(weeklyEmailOffer(user(false), spot())).toBeNull();
     expect(weeklyEmailOffer(null, spot(), { signedOut: 'register' })).toBeNull();
+  });
+
+  it('is not offered on another device after a "No thanks" on the account', () => {
+    const player = user();
+    player.accountPreferences = normalizeAccountPreferences({ weeklyEmailOfferDismissed: true });
+    expect(weeklyEmailOffer(player, spot())).toBeNull();
   });
 
   it('gives a signed-out reader a way to register and come back, where asked to', () => {

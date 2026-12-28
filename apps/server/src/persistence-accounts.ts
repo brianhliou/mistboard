@@ -43,6 +43,7 @@ export type AccountPreferenceKey =
   | 'correspondenceStartEmail'
   | 'correspondenceTurnDigest'
   | 'weeklyEmail'
+  | 'weeklyEmailOfferDismissed'
   | 'forumAutoTranslate';
 export type AccountPreferences = {
   clockTenths: ClockTenthsPreference;
@@ -72,6 +73,8 @@ export type AccountPreferences = {
   // The weekly email (weekly-email.ts). The one opt-in here: off until the
   // player ticks it, and off wherever nothing is stored.
   weeklyEmail: boolean;
+  /** Said no to the on-page offer: it is never shown again, on any device. */
+  weeklyEmailOfferDismissed: boolean;
   // Forum lists and topics open in the reader's locale when the translation
   // cache already has the text; off means the author's words with a Translate
   // button, as before the cache was read on page loads.
@@ -96,6 +99,7 @@ export const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
   correspondenceStartEmail: true,
   correspondenceTurnDigest: true,
   weeklyEmail: false,
+  weeklyEmailOfferDismissed: false,
   forumAutoTranslate: true,
 };
 
@@ -531,6 +535,12 @@ function accountPreferencesFromJson(value: unknown): AccountPreferences {
       DEFAULT_ACCOUNT_PREFERENCES.correspondenceTurnDigest,
     ),
     weeklyEmail: booleanOrDefault(parsed.weeklyEmail, DEFAULT_ACCOUNT_PREFERENCES.weeklyEmail),
+    // A stored `false` is a player who turned the email off, by any route: do
+    // not offer it to them again.
+    weeklyEmailOfferDismissed: booleanOrDefault(
+      parsed.weeklyEmailOfferDismissed,
+      parsed.weeklyEmail === false,
+    ),
     forumAutoTranslate: booleanOrDefault(
       parsed.forumAutoTranslate,
       DEFAULT_ACCOUNT_PREFERENCES.forumAutoTranslate,

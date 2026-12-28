@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPostHogInstance } from '../analytics.js';
 import { writeSignedInHint } from '../signed-in-state.js';
-import { bringGuestPuzzles, guestRatingPrompt, newRatingCard } from './rating-prompt.js';
+import {
+  bringGuestPuzzles,
+  guestRatingPrompt,
+  newRatingCard,
+  weeklyEmailCard,
+} from './rating-prompt.js';
 import { type GuestPuzzle, loadGuestPuzzles, recordGuestPuzzle } from './storage.js';
 
 // This test environment has no localStorage of its own.
@@ -310,5 +315,58 @@ describe('bringing guest puzzles into an account', () => {
     await vi.waitFor(() => expect(onLate).toHaveBeenCalledTimes(1));
     expect(onLate.mock.calls[0]?.[0]).toHaveLength(5);
     expect(onLate.mock.calls[0]?.[1]).toBe(true);
+  });
+});
+
+describe('the weekly email line', () => {
+  const at = (day: number) => new Date(2027, 0, day, 12);
+  const solves = (count: number) =>
+    Array.from({ length: count }, () => weeklyEmailCard(`weekly-${++appearance}`) !== null);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    writeSignedInHint(true);
+    window.localStorage.setItem(
+      'mb_cached_user',
+      JSON.stringify({ id: 'u1', emailVerified: true }),
+    );
+  });
+
+  it('comes on the third solve of a day, once, and on three days at most', () => {
+    vi.setSystemTime(at(1));
+    expect(solves(6)).toEqual([false, false, true, false, false, false]);
+    vi.setSystemTime(at(2));
+    expect(solves(4)).toEqual([false, false, true, false]);
+    vi.setSystemTime(at(3));
+    expect(solves(2)).toEqual([false, false]);
+    vi.setSystemTime(at(4));
+    expect(solves(3)).toEqual([false, false, true]);
+    vi.setSystemTime(at(5));
+    expect(solves(6)).not.toContain(true);
+  });
+
+  it('stays with its puzzle when the page rebuilds, and counts that puzzle once', () => {
+    vi.setSystemTime(at(1));
+    for (let index = 0; index < 5; index += 1) expect(weeklyEmailCard('same')).toBeNull();
+    solves(1);
+    const third = `weekly-${++appearance}`;
+    expect(weeklyEmailCard(third)).not.toBeNull();
+    expect(weeklyEmailCard(third)).not.toBeNull();
+    expect(capture.mock.calls.filter(([name]) => name === 'weekly_email_offer')).toEqual([
+      ['weekly_email_offer', { action: 'shown' }],
+    ]);
+  });
+
+  it('is never shown where it could not be kept rare', () => {
+    vi.setSystemTime(at(1));
+    window.localStorage.setItem = () => {
+      throw new Error('full');
+    };
+    expect(solves(5)).not.toContain(true);
+  });
+
+  it('is not for a signed-out visitor', () => {
+    writeSignedInHint(false);
+    expect(solves(5)).not.toContain(true);
   });
 });

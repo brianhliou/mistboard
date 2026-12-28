@@ -12,6 +12,8 @@ import {
   type GuestPuzzle,
   isRatingPromptDismissed,
   loadGuestPuzzles,
+  loadWeeklyOfferCount,
+  saveWeeklyOfferCount,
 } from './storage.js';
 
 // Solves in the last day before the card appears.
@@ -26,6 +28,10 @@ const ICON_SOLVED =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.5l3 3 6-7"/></svg>';
 const ICON_MISSED =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8"/></svg>';
+// The weekly email line comes after this many solves in one day, once a day, on
+// this many days at most.
+export const WEEKLY_OFFER_MIN_SOLVES = 3;
+export const WEEKLY_OFFER_MAX_DAYS = 3;
 // How long the page waits for the import before opening without it.
 const IMPORT_WAIT_MS = 4000;
 
@@ -86,12 +92,18 @@ export function guestRatingPrompt(appearance: string): HTMLElement | null {
 
 /**
  * The signed-in player's line in the same place: the weekly email, for those
- * with a verified address who do not get it and have not turned it away.
+ * with a verified address who do not get it and have not turned it away. Kept
+ * rare: see WEEKLY_OFFER_MIN_SOLVES. `appearance` names the solved puzzle.
  */
 export function weeklyEmailCard(appearance: string): HTMLElement | null {
   const user = isLikelySignedIn() ? readCachedUser() : null;
-  const offer = user && weeklyEmailOffer(user, `puzzle:${appearance}`);
+  if (!user || !weeklyOfferDue(appearance)) return null;
+  const offer = weeklyEmailOffer(user, `puzzle:${appearance}`);
   if (!offer) return null;
+  if (!countedAppearances.has(appearance)) {
+    countedAppearances.add(appearance);
+    track('weekly_email_offer', { action: 'shown' });
+  }
   const slot = document.createElement('div');
   slot.className = 'puzzle-rating-prompt-slot';
   const card = document.createElement('div');
@@ -100,6 +112,29 @@ export function weeklyEmailCard(appearance: string): HTMLElement | null {
   slot.append(card);
   slot.addEventListener('weekly-email-offer-closed', () => slot.remove());
   return slot;
+}
+
+// The puzzle the line was drawn under, so a rebuild of the panels keeps it.
+let weeklyOfferAppearance: string | null = null;
+let lastCountedSolve: string | null = null;
+
+function weeklyOfferDue(appearance: string): boolean {
+  if (appearance === weeklyOfferAppearance) return true;
+  if (appearance === lastCountedSolve) return false;
+  lastCountedSolve = appearance;
+  const count = loadWeeklyOfferCount();
+  count.solves += 1;
+  const due =
+    count.solves >= WEEKLY_OFFER_MIN_SOLVES &&
+    !count.shownToday &&
+    count.shownDays < WEEKLY_OFFER_MAX_DAYS;
+  if (due) {
+    count.shownToday = true;
+    count.shownDays += 1;
+    weeklyOfferAppearance = appearance;
+  }
+  // Without storage it cannot be kept rare, so it is not shown.
+  return saveWeeklyOfferCount(count) && due;
 }
 
 /**

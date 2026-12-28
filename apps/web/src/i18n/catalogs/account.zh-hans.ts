@@ -23,6 +23,7 @@ export const ZH_HANS_ACCOUNT = {
   'account.weeklyEmailOfferAccept': '每周发给我',
   'account.weeklyEmailOfferRegister': '注册账号',
   'account.weeklyEmailOfferDismiss': '不用了',
+  'account.weeklyEmailOfferDismissed': '好的。想开启时，可以到设置的“通知”中打开。',
   'account.weeklyEmailOfferDone': '每周邮件已开启。你随时可以在账号设置中停止。',
   'account.weeklyEmailOfferFailed': '未能保存，请重试。',
   'account.broadcastPush': '直播推送',
