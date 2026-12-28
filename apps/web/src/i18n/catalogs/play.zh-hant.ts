@@ -154,6 +154,8 @@ export const ZH_HANT_PLAY = {
   'setup.customMinutes': '分鐘',
   'setup.customSeconds': '每步加秒',
   'setup.customBack': '返回預設',
+  'setup.botNeedsSeconds': '{bot}每步至少需要加{seconds}。',
+  'setup.botNeedsSecondsUnder': '基本用時少於{minutes}時，{bot}每步至少需要加{seconds}。',
   'setup.dayUnits': '每步天數',
   'setup.color': '顏色',
   'setup.moveOrder': '行棋順序',

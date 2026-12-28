@@ -13,7 +13,12 @@
  * capture, and sounds stay tenant-owned.
  */
 
-import { compactPaceLabel } from '@mistboard/game';
+import {
+  compactPaceLabel,
+  isAllowedEngineTimeControl,
+  playableEngineTimeControl,
+  type RoomTimeControl,
+} from '@mistboard/game';
 import '../game-shell.css';
 import {
   readAccountPreferences,
@@ -1019,11 +1024,11 @@ export function createTenantRoomChrome<C extends string>(
         playerWon: seated && view.status.winner !== null && view.status.winner === seat,
         engineId: ctx.pveEngineId?.() ?? null,
         usedUndo: ctx.usedUndo?.() === true,
-        buildChallengeBody: (nextEngineId) => ({
-          ...playAgainBody(),
-          mode: 'pve',
-          engineId: nextEngineId,
-        }),
+        buildChallengeBody: (nextEngineId) =>
+          withPlayableClock(
+            { ...playAgainBody(), mode: 'pve', engineId: nextEngineId },
+            nextEngineId,
+          ),
         postRoom: (body) =>
           postWithBrowserIdentity('/api/rooms', {
             method: 'POST',
@@ -1155,7 +1160,8 @@ export function createTenantRoomChrome<C extends string>(
   // flip variants they are move order, so this alternates who opens. A table
   // of four (mahjong) keeps the tenant's own body.
   function playAgainBody(): Record<string, unknown> {
-    const body = withRoomBot(ctx.playAgainRequestBody(), ctx.pveEngineId?.() ?? null);
+    const engineId = ctx.pveEngineId?.() ?? null;
+    const body = withPlayableClock(withRoomBot(ctx.playAgainRequestBody(), engineId), engineId);
     const seat = seatColor();
     if (seat === null || tenant.colors.length !== 2) return body;
     return { ...body, preferredColor: tenant.oppositeColor(seat) };
@@ -1959,4 +1965,22 @@ export function withRoomBot(
   if (body.mode !== 'pve' || !pveEngineId) return body;
   if (typeof body.botId === 'string' || typeof body.engineId === 'string') return body;
   return { ...body, engineId: pveEngineId };
+}
+
+/** A bot game made from a finished one keeps its clock, unless the bot it seats
+ *  cannot play that clock out: an old game from before the rule (KataGo at 1+0),
+ *  or a next level that needs longer a move than this one. The server would
+ *  refuse it (#1484), so the seconds a move go up to the least that is enough. */
+export function withPlayableClock(
+  body: Record<string, unknown>,
+  pveEngineId: string | null,
+): Record<string, unknown> {
+  const timeControl = body.timeControl as RoomTimeControl | undefined;
+  const engineId = typeof body.engineId === 'string' ? body.engineId : pveEngineId;
+  if (body.mode !== 'pve' || !timeControl || typeof body.gameSpecId !== 'string') return body;
+  if (isAllowedEngineTimeControl(body.gameSpecId, timeControl, engineId)) return body;
+  return {
+    ...body,
+    timeControl: playableEngineTimeControl(body.gameSpecId, timeControl, engineId),
+  };
 }

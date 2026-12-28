@@ -91,6 +91,7 @@ import {
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
 import { buildLandingNextLevel } from './landing-next-level.js';
 import {
+  botPaceFloor,
   buildPaceSliders,
   type CustomPace,
   normalizeStoredCustomPace,
@@ -298,9 +299,15 @@ export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) 
 // rejects against. The fog bots play 5+5 and 10+5 only: their per-move floor
 // outruns a 2s increment (#283), and a Fog bot holds an engine seat for the
 // whole game, so long games are out too (#1431); see that policy for the detail.
-function engineCanPlayPreset(gameSpecId: LandingGameSpecId, id: LandingTimePresetId): boolean {
+// Naming the bot also drops a clock that one bot cannot play a whole game on
+// (#1484).
+function engineCanPlayPreset(
+  gameSpecId: LandingGameSpecId,
+  id: LandingTimePresetId,
+  engineId: string | undefined,
+): boolean {
   const preset = LANDING_TIME_PRESETS.find((candidate) => candidate.id === id);
-  return preset !== undefined && isAllowedEngineTimeControl(gameSpecId, preset);
+  return preset !== undefined && isAllowedEngineTimeControl(gameSpecId, preset, engineId);
 }
 
 // The pace the picker preselects when the player has no stored choice: bot
@@ -327,6 +334,7 @@ export function allowedTimePresetIds(
   gameSpecId: LandingGameSpecId,
   rated: boolean,
   mode: LandingPlayMode,
+  engineId?: string,
 ): ReadonlySet<LandingTimePresetId> {
   const tenantLanding = webVariantTenantForSpecId(gameSpecId)?.landing;
   // The no-tenant-config fallback is fog chess. Its PvE takes 5+5 and 10+5 only
@@ -337,7 +345,7 @@ export function allowedTimePresetIds(
   const paced =
     mode === 'pve'
       ? new Set<LandingTimePresetId>(
-          [...offered].filter((id) => engineCanPlayPreset(gameSpecId, id)),
+          [...offered].filter((id) => engineCanPlayPreset(gameSpecId, id, engineId)),
         )
       : offered;
   if (!rated) return paced;
@@ -2237,6 +2245,9 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let syncColorPreferenceControls = () => {};
   let syncSetupAccordion = () => {};
   let syncCustomTime = () => {};
+  // The bot decides which clocks a bot game may take (#1484), so picking another
+  // one re-scopes the Time row. Assigned once that row exists.
+  let syncPaceForBot = () => {};
   let syncAccountRequirement = () => {};
   let accountRequiredByServer = false;
   const isGuest = () => accountRequiredByServer || !isLikelySignedIn();
@@ -2603,6 +2614,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
           (engineId, gameSpecId) => {
             selectedEngineId = engineId;
             engineByGameSpec.set(gameSpecId, engineId);
+            syncPaceForBot();
             syncSetupAccordion();
             openNextSetupSection('engine');
           },
@@ -2683,6 +2695,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const paceSliders = buildPaceSliders({
     locale,
     initial: customTime ?? presetPace(),
+    floor: (initialMs) => {
+      if (choice.mode !== 'pve') return null;
+      const engineId = engineByGameSpec.get(selectedGameSpecId);
+      return botPaceFloor(
+        { gameSpecId: selectedGameSpecId, engineId, name: engineSummary() },
+        initialMs,
+        locale,
+      );
+    },
     onChange: () => {
       customTime = paceSliders.pace();
       syncCustomTime();
@@ -2763,6 +2784,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     presetGroup.hidden = corrActive || custom;
     paceSliders.element.hidden = !custom;
     customButton.hidden = !customAvailable();
+    // The bot may have changed since the sliders last moved.
+    paceSliders.refresh();
     const timeHint = timeSection
       .closest('[data-setup-section="time"]')
       ?.querySelector<HTMLSpanElement>('.landing-setup-row-hint');
@@ -2843,7 +2866,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     challengePlayer.setRealtime(!corrActive);
     syncCustomTime();
 
-    const allowed = allowedTimePresetIds(selectedGameSpecId, rated, choice.mode);
+    const allowed = allowedTimePresetIds(
+      selectedGameSpecId,
+      rated,
+      choice.mode,
+      engineByGameSpec.get(selectedGameSpecId),
+    );
     // An untouched preset follows the selected variant; a chosen one sticks.
     if (!presetIsExplicit) selectedPreset = defaultPresetForMode(selectedGameSpecId, choice.mode);
     // Fall back INSIDE the allowed set: the default is the first choice, but
@@ -2875,6 +2903,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     syncAccountRequirement();
   };
   syncTimeControls();
+  syncPaceForBot = syncTimeControls;
   const correspondenceAccountNotice = document.createElement('p');
   correspondenceAccountNotice.className =
     'landing-setup-account-notice landing-setup-correspondence-notice';
@@ -3488,7 +3517,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         ? t('play.opponentFriend', {}, locale)
         : t('play.opponentLobby', {}, locale);
   const variantSummary = () => variantLabelForGameSpec(selectedGameSpecId, locale);
-  const engineSummary = () => {
+  // A declaration, so the sliders built above can name the bot.
+  function engineSummary(): string {
     const availableEngines =
       webVariantTenantForSpecId(selectedGameSpecId)?.landing?.engineOptions ??
       (choice.engines && choice.engines.length > 0 ? choice.engines : fallbackPlayableEngines());
@@ -3498,7 +3528,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     return picked.levelLabelKey
       ? `${picked.familyName} ${t(picked.levelLabelKey, {}, locale)}`
       : localizedBotName(picked.name, locale);
-  };
+  }
   const colorSummary = () => {
     const color = choice.mode === 'lobby' ? hostColor : preferredColor;
     if (color === 'random') return t('setup.random', {}, locale);
@@ -3834,7 +3864,7 @@ function addSetupOptionHint(button: HTMLButtonElement, label: string, hint: stri
   button.replaceChildren(main, detail);
 }
 
-function localizeSetupLabel(label: string, locale: Locale): string {
+export function localizeSetupLabel(label: string, locale: Locale): string {
   switch (label) {
     case 'White':
       return t('setup.white', {}, locale);
@@ -3842,6 +3872,12 @@ function localizeSetupLabel(label: string, locale: Locale): string {
       return t('setup.black', {}, locale);
     case 'Red':
       return t('setup.red', {}, locale);
+    case 'Blue':
+      return t('setup.blue', {}, locale);
+    case 'East':
+      return t('live.seatEast', {}, locale);
+    case 'South':
+      return t('live.seatSouth', {}, locale);
     case 'Random':
       return t('setup.random', {}, locale);
     case 'First':
@@ -5145,7 +5181,18 @@ export function joinLobbyFromPlay(
   // honor it (isAllowedEngineTimeControl). Re-pace the room to the bot default
   // here rather than let the offer become the back door that reintroduces the
   // flag — the seek itself keeps waiting at whatever pace the player picked.
-  const engineTimeControl = isAllowedEngineTimeControl(setup.gameSpecId, setup.timeControl)
+  const offeredBot = opts?.botFallback;
+  const offeredEngineId =
+    engineId ??
+    offeredBot?.engineId ??
+    (offeredBot?.botId
+      ? pveEngineIdForRememberedPick(setup.gameSpecId, offeredBot.botId)
+      : undefined);
+  const engineTimeControl = isAllowedEngineTimeControl(
+    setup.gameSpecId,
+    setup.timeControl,
+    offeredEngineId,
+  )
     ? undefined
     : defaultEngineTimeControl(setup.gameSpecId);
   const engineSetup: LandingRoomSetup = engineTimeControl

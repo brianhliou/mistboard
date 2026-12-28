@@ -3,6 +3,7 @@
 // rating buckets, UI pickers, server allowlists, and analytics all derive
 // from this list.
 
+import { engineAffordsClock, engineMoveCost } from './engine-move-cost.js';
 import type { RoomTimeControl } from './events.js';
 import {
   ATOMIC_XIANGQI_SPEC_ID,
@@ -125,6 +126,20 @@ export const LIVE_PACE_MIN_INITIAL_MS = 10_000;
 export const LIVE_PACE_MAX_INITIAL_MS = 60 * 60 * 1000;
 export const LIVE_PACE_MAX_INCREMENT_MS = 30_000;
 
+// One slider step per entry, so the spacing is even under the thumb while the
+// times are fine at the short end and coarse at the long end: 1 to 60 minutes is
+// one drag, and the first five minutes get as much room as the last half hour.
+// Every entry is a time people play. Both lists hold every preset's numbers,
+// because the sliders open on the pace that was picked, and both stay inside the
+// live clock range above.
+export const CUSTOM_INITIAL_STEPS_MS: readonly number[] = [
+  0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 45, 60,
+].map((minutes) => minutes * 60_000);
+
+export const CUSTOM_INCREMENT_STEPS_MS: readonly number[] = [
+  0, 1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30,
+].map((seconds) => seconds * 1_000);
+
 /** A live pace inside the room clock range that matches no preset (#1398). */
 export function isCustomLivePace(
   initialMs: number | null | undefined,
@@ -151,14 +166,15 @@ export function isCustomLivePace(
 // strictly safer than 5+5 and was refused only because the rule named one pace.
 //
 // PvE only, and per game spec: the floor belongs to the engine, not to the
-// variant, so human games keep every pace their landing config offers, and
-// bots with bounded per-move cost (Fairy-Stockfish, Pikafish, the banqi and
-// jungle engines) are absent from this map and accept all of them.
+// variant, so human games keep every pace their landing config offers. The
+// other bots are held to the clocks they can play out one engine at a time
+// (engine-move-cost.ts, #1484), and most of them take every clock.
 //
 // One source for both sides: the web picker narrows to this (landing-play.ts
 // allowedTimePresetIds) and each create route rejects against it (routes/
-// rooms.ts for fog chess, routes/dark-xiangqi-rooms.ts for fog xiangqi), so a
-// hand-crafted POST cannot start a pace the picker refuses.
+// rooms.ts for fog chess, routes/dark-xiangqi-rooms.ts for fog xiangqi,
+// variant-tenant/rooms-route.ts for every other variant), so a hand-crafted
+// POST cannot start a pace the picker refuses.
 //
 // A floored variant MUST still offer some pace that clears the floor, or the
 // picker narrows to an empty set while the create route rejects everything,
@@ -296,21 +312,78 @@ export function engineTimeControlIds(
 }
 
 /**
- * Whether an engine game for this spec may run at this pace. Unfloored specs
- * accept anything (their own variant allowlist still applies); a floored spec
- * accepts a pace whose increment clears its floor and, where the spec names
- * its presets (the Fog bots), only one of those presets, never a custom pace.
- * Correspondence is out of scope — no engine plays it.
+ * Whether an engine game for this spec may run at this pace. A floored spec (the
+ * Fog bots) accepts a pace whose increment clears its floor and, where the spec
+ * names its presets, only one of those presets, never a custom pace. Naming the
+ * engine also holds the pace to a clock that engine can play a whole game on
+ * (engine-move-cost.ts): KataGo Jungle takes 1+1 and 5+0, not 1+0. An engine
+ * with no measured cost is not held to one; a test keeps every playable bot
+ * measured. Correspondence is out of scope: no engine plays it.
  */
 export function isAllowedEngineTimeControl(
   gameSpecId: GameSpecId | string,
   tc: Pick<RoomTimeControl, 'initialMs' | 'incrementMs'>,
+  engineId?: string | null,
 ): boolean {
   if (tc.incrementMs < engineMinIncrementMs(gameSpecId)) return false;
   const presets = engineTimeControlIds(gameSpecId);
-  if (presets === null) return true;
-  const preset = findTimeControl(tc.initialMs, tc.incrementMs);
-  return preset !== null && presets.includes(preset.id);
+  if (presets !== null) {
+    const preset = findTimeControl(tc.initialMs, tc.incrementMs);
+    if (preset === null || !presets.includes(preset.id)) return false;
+  }
+  const cost = engineId ? engineMoveCost(engineId) : null;
+  return cost === null || engineAffordsClock(cost, tc);
+}
+
+export type EngineIncrementFloor = {
+  /** The smallest increment step the engine can play this starting clock with. */
+  incrementMs: number;
+  /** The first starting clock step where a smaller increment is enough too, if any. */
+  untilInitialMs: number | null;
+};
+
+/**
+ * The least seconds a move the custom sliders may show for this engine at this
+ * starting clock, and the clock from which it may go lower; null when the engine
+ * plays the clock with nothing added.
+ */
+export function engineIncrementFloor(
+  gameSpecId: GameSpecId | string,
+  engineId: string | null | undefined,
+  initialMs: number,
+): EngineIncrementFloor | null {
+  const plays = (startMs: number, incrementMs: number): boolean =>
+    isAllowedEngineTimeControl(gameSpecId, { initialMs: startMs, incrementMs }, engineId);
+  const at = CUSTOM_INCREMENT_STEPS_MS.findIndex((incrementMs) => plays(initialMs, incrementMs));
+  if (at <= 0) return null;
+  const below = CUSTOM_INCREMENT_STEPS_MS[at - 1]!;
+  const until = CUSTOM_INITIAL_STEPS_MS.find(
+    (startMs) => startMs > initialMs && plays(startMs, below),
+  );
+  return { incrementMs: CUSTOM_INCREMENT_STEPS_MS[at]!, untilInitialMs: until ?? null };
+}
+
+/**
+ * The pace nearest to this one that the engine can play: the pace itself, else
+ * the same starting clock with the smallest increment step that is enough, else
+ * the bot default (the Fog bots, which take named presets only). For a game that
+ * carries a clock over from somewhere else: a rematch, the next bot up.
+ */
+export function playableEngineTimeControl(
+  gameSpecId: GameSpecId | string,
+  tc: Pick<RoomTimeControl, 'initialMs' | 'incrementMs'>,
+  engineId: string | null | undefined,
+): { initialMs: number; incrementMs: number } {
+  const { initialMs, incrementMs } = tc;
+  if (isAllowedEngineTimeControl(gameSpecId, tc, engineId)) return { initialMs, incrementMs };
+  const raised = CUSTOM_INCREMENT_STEPS_MS.find(
+    (step) =>
+      step > incrementMs &&
+      isAllowedEngineTimeControl(gameSpecId, { initialMs, incrementMs: step }, engineId),
+  );
+  if (raised !== undefined) return { initialMs, incrementMs: raised };
+  const fallback = defaultEngineTimeControl(gameSpecId);
+  return { initialMs: fallback.initialMs, incrementMs: fallback.incrementMs };
 }
 
 export function findTimeControl(

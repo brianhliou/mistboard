@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TIME_CONTROLS } from '@mistboard/game';
+import {
+  CUSTOM_INCREMENT_STEPS_MS,
+  CUSTOM_INITIAL_STEPS_MS,
+  isAllowedEngineTimeControl,
+  TIME_CONTROLS,
+} from '@mistboard/game';
 import {
   KATAGO_JUNGLE_COLD_MIN_MOVE_MS,
   KATAGO_JUNGLE_MIN_MOVE_MS,
@@ -11,15 +16,27 @@ import {
 } from './jungle-katago-engine.js';
 import { clockCoverageViolations, KATAGO_JUNGLE_MODE_FLOORS } from './jungle-katago-time.js';
 
+// The presets, and the custom clocks (#1375) the seat is offered (#1484).
+const OFFERED_CLOCKS = [
+  ...TIME_CONTROLS,
+  ...CUSTOM_INITIAL_STEPS_MS.flatMap((initialMs) =>
+    CUSTOM_INCREMENT_STEPS_MS.map((incrementMs) => ({
+      id: `${initialMs / 60_000}+${incrementMs / 1_000}`,
+      initialMs,
+      incrementMs,
+    })),
+  ).filter((clock) => isAllowedEngineTimeControl('jungle', clock, 'katago-jungle')),
+];
+
 test('every offered time control is covered by the seat on its loaded process', () => {
-  assert.deepEqual(clockCoverageViolations(KATAGO_JUNGLE_MODE_FLOORS, TIME_CONTROLS), []);
+  assert.deepEqual(clockCoverageViolations(KATAGO_JUNGLE_MODE_FLOORS, OFFERED_CLOCKS), []);
   // The stages are wall-time bounds the engine keeps itself; what prod can stretch
   // is the overhead around them. Doubled, every pace is still covered.
   const doubled = KATAGO_JUNGLE_MODE_FLOORS.map((mode) => ({
     ...mode,
     floorMs: mode.floorMs + KATAGO_JUNGLE_WARM_OVERHEAD_MS,
   }));
-  assert.deepEqual(clockCoverageViolations(doubled, TIME_CONTROLS), []);
+  assert.deepEqual(clockCoverageViolations(doubled, OFFERED_CLOCKS), []);
   // No mode cheaper than KataGo itself: the seat has no fallback engine.
   assert.deepEqual(
     KATAGO_JUNGLE_MODE_FLOORS.map((mode) => mode.id),

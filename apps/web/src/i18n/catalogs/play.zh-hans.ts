@@ -154,6 +154,8 @@ export const ZH_HANS_PLAY = {
   'setup.customMinutes': '分钟',
   'setup.customSeconds': '每步加秒',
   'setup.customBack': '返回预设',
+  'setup.botNeedsSeconds': '{bot}每步至少需要加{seconds}。',
+  'setup.botNeedsSecondsUnder': '基本用时少于{minutes}时，{bot}每步至少需要加{seconds}。',
   'setup.dayUnits': '每步天数',
   'setup.color': '颜色',
   'setup.moveOrder': '行棋顺序',

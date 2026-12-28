@@ -1,6 +1,8 @@
 import { TIME_CONTROLS } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensureLocaleCatalog } from './i18n/catalog.js';
 import {
+  botPaceFloor,
   CUSTOM_INCREMENT_STEPS_MS,
   CUSTOM_INITIAL_STEPS_MS,
   normalizeStoredCustomPace,
@@ -13,12 +15,15 @@ import {
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 import { landingPhoneMediaQuery } from './site-shell.js';
+import { jungleEngineOptions, setJungleEngineOptions } from './variant-tenant/registry.js';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
   });
+// The bots the server says it can seat in Jungle.
+const JUNGLE_ROSTER = jungleEngineOptions(null);
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('custom pace steps', () => {
@@ -99,7 +104,10 @@ describe('custom time in the Play a game window', () => {
       if (String(input) === '/api/rooms') return json({ url: '/room/custom' }, 201);
       // A Fog bot game resolves its bot from the roster before it posts.
       if (String(input) === '/api/engines/playable') {
-        return json({ engines: [{ id: 'python-v2-v1.6', name: 'Misty 1.6', kind: 'container' }] });
+        return json({
+          engines: [{ id: 'python-v2-v1.6', name: 'Misty 1.6', kind: 'container' }],
+          jungleEngines: JUNGLE_ROSTER,
+        });
       }
       return json({}, 404);
     });
@@ -379,5 +387,128 @@ describe('custom time in the Play a game window', () => {
     expect(one('.landing-correspondence-presets').hidden).toBe(false);
     one<HTMLButtonElement>('.landing-time-mode button:first-child').click();
     expect(sliders().hidden).toBe(false);
+  });
+
+  // #1484: KataGo Jungle's cheapest move takes about 0.75 s, so at 1+0 it loses
+  // on time. The server refuses that game (its bot-clock-floor.test.ts), and the
+  // window never offers it.
+  describe('against a bot that needs time for each move', () => {
+    const KATAGO = 'katago-jungle';
+    const MISTY = 'misty-jungle-level-2';
+    const jungle = (engineId: string, mode: 'pve' | 'pvp' = 'pve') =>
+      open(mode, {
+        initialGameSpecId: 'jungle' as 'dark-chess',
+        initialEngineId: engineId,
+      });
+    const pickBot = (engineId: string) => {
+      const select = one<HTMLSelectElement>('.landing-engine-select');
+      select.value = engineId;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const shown = () => {
+      const [m, s] = inputs();
+      const minutes = CUSTOM_INITIAL_STEPS_MS[Number(m.value)]! / 60_000;
+      return `${minutes}+${CUSTOM_INCREMENT_STEPS_MS[Number(s.value)]! / 1_000}`;
+    };
+    const reason = () => one('.landing-pace-floor').textContent;
+    beforeEach(() => setJungleEngineOptions(JUNGLE_ROSTER));
+    const KATAGO_REASON = 'KataGo needs at least 1 second a move on clocks under 5 minutes.';
+
+    it('never starts KataGo Jungle at 1+0', async () => {
+      jungle(KATAGO);
+      custom().click();
+      slide(1, 0);
+      expect(await start()).toMatchObject({
+        engineId: KATAGO,
+        timeControl: { initialMs: 60_000, incrementMs: 1_000 },
+      });
+    });
+
+    it('moves the seconds up to the least that is enough, and says why', () => {
+      jungle(KATAGO);
+      custom().click();
+      slide(5, 0);
+      expect([shown(), reason()]).toEqual(['5+0', '']);
+      slide(1, 0);
+      expect([shown(), reason()]).toEqual(['1+1', KATAGO_REASON]);
+      // It says so on the slider itself, and aloud when it changes.
+      const line = one('.landing-pace-floor');
+      expect(line.getAttribute('role')).toBe('status');
+      expect(inputs()[1].getAttribute('aria-describedby')).toBe(line.id);
+      expect(inputs()[1].getAttribute('aria-valuetext')).toMatch(/^1, /);
+      // Above the floor there is nothing to explain.
+      slide(1, 5);
+      expect([shown(), reason()]).toEqual(['1+5', '']);
+      slide(4, 0);
+      expect([shown(), reason()]).toEqual(['4+1', KATAGO_REASON]);
+    });
+
+    it('follows the bot when it is changed after the clock', async () => {
+      jungle(MISTY);
+      custom().click();
+      slide(1, 0);
+      expect([shown(), reason()]).toEqual(['1+0', '']);
+      pickBot(KATAGO);
+      expect([shown(), reason()]).toEqual(['1+1', KATAGO_REASON]);
+      pickBot(MISTY);
+      expect(reason()).toBe('');
+      slide(1, 0);
+      expect(shown()).toBe('1+0');
+      expect((await start()).timeControl).toEqual({ initialMs: 60_000, incrementMs: 0 });
+    });
+
+    it('raises a remembered 1+0 when the window opens on that bot', async () => {
+      jungle(MISTY);
+      custom().click();
+      slide(1, 0);
+      await start();
+      fetchSpy.mockClear();
+      jungle(KATAGO);
+      expect(sliders().hidden).toBe(false);
+      expect([shown(), reason()]).toEqual(['1+1', KATAGO_REASON]);
+      expect((await start()).timeControl).toEqual({ initialMs: 60_000, incrementMs: 1_000 });
+    });
+
+    it('leaves a game between people alone', () => {
+      jungle(KATAGO, 'pvp');
+      custom().click();
+      slide(1, 0);
+      expect([shown(), reason()]).toEqual(['1+0', '']);
+    });
+
+    it('drops a preset the bot cannot play, and offers it to the levels that can', () => {
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+      open('pve', {
+        initialGameSpecId: 'chinese-checkers' as 'dark-chess',
+        initialEngineId: 'chinese-checkers-level-6',
+      });
+      option('1 + 1').click();
+      expect(option('1 + 1').getAttribute('aria-checked')).toBe('true');
+      pickBot('chinese-checkers-level-7');
+      expect(option('1 + 1').hidden).toBe(true);
+      expect(option('1 + 1').getAttribute('aria-checked')).toBe('false');
+      expect(option('3 + 2').hidden).toBe(false);
+      pickBot('chinese-checkers-level-6');
+      expect(option('1 + 1').hidden).toBe(false);
+    });
+
+    it('names the bot, the seconds and the clock in each language', async () => {
+      await Promise.all([ensureLocaleCatalog('zh-Hans'), ensureLocaleCatalog('zh-Hant')]);
+      const katago = { gameSpecId: 'jungle', engineId: KATAGO, name: 'KataGo' };
+      const said = (locale: 'en' | 'zh-Hans' | 'zh-Hant') =>
+        botPaceFloor(katago, 60_000, locale)?.reason;
+      expect(said('en')).toBe(KATAGO_REASON);
+      expect(said('zh-Hans')).toBe('基本用时少于5分钟时，KataGo每步至少需要加1秒。');
+      expect(said('zh-Hant')).toBe('基本用時少於5分鐘時，KataGo每步至少需要加1秒。');
+      // Two seconds, not "2 second", for a bot that needs them.
+      const slow = {
+        gameSpecId: 'chinese-checkers',
+        engineId: 'chinese-checkers-level-7',
+        name: 'Level 7',
+      };
+      expect(botPaceFloor(slow, 60_000, 'en')?.reason).toBe(
+        'Level 7 needs at least 2 seconds a move on clocks under 4 minutes.',
+      );
+    });
   });
 });
