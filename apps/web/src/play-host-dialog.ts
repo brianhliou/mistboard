@@ -209,6 +209,31 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
   };
   const title = (): string => t('correspondence.hostPlay', { name: name() }, locale);
 
+  /** What a player takes on, said before the game is picked: days between
+   *  moves, coming back for each one, and an account if they have none. */
+  const facts = (signedIn: boolean): HTMLElement => {
+    const list = document.createElement('ul');
+    list.className = 'play-host-facts';
+    const rows = [
+      [pace(), t('play.hostFactPace', {}, locale)],
+      [t('play.hostFactReturnTitle', {}, locale), t('play.hostFactReturn', {}, locale)],
+    ];
+    if (!signedIn) {
+      rows.push([
+        t('play.hostFactAccountTitle', {}, locale),
+        t('play.hostFactAccount', {}, locale),
+      ]);
+    }
+    for (const [head, text] of rows) {
+      const row = document.createElement('li');
+      const strong = document.createElement('strong');
+      strong.textContent = head!;
+      row.append(strong, ' ', text!);
+      list.append(row);
+    }
+    return list;
+  };
+
   const showLoading = (): void => {
     show('loading', [intro(title(), t('play.hostIntro', {}, locale))]);
   };
@@ -281,7 +306,6 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
     const status = paragraph('play-host-status', refusal ?? note ?? '');
     status.setAttribute('role', 'status');
     status.hidden = !(refusal ?? note);
-    const fine = paragraph('play-host-fine', '');
     const sync = (): void => {
       const id = gameSpecId ?? picked;
       for (const [cellId, cell] of cells) {
@@ -293,30 +317,25 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
       go.textContent = movesHere
         ? t('play.hostMakeFirstMove', {}, locale)
         : t('play.hostStart', {}, locale);
-      fine.textContent = t(
-        offer.signedIn
-          ? 'play.hostFineSignedIn'
-          : movesHere
-            ? 'play.hostFineMove'
-            : 'play.hostFineEmail',
-        { pace: pace() },
-        locale,
-      );
     };
     go.disabled = refusal !== null;
     sync();
     const nodes: Node[] = [
       intro(title(), t('play.hostIntro', {}, locale)),
+      facts(offer.signedIn),
       label,
       grid,
       sideLabel,
       sides.root,
       status,
       go,
-      fine,
     ];
     if (refusal !== null && !offer.isHost) {
-      nodes.splice(6, 0, linkAction(t('play.hostYourGames', {}, locale), '/correspondence'));
+      nodes.splice(
+        nodes.indexOf(go),
+        0,
+        linkAction(t('play.hostYourGames', {}, locale), '/correspondence'),
+      );
     }
     show('pick', nodes);
   };

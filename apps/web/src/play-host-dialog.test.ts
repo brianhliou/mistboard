@@ -177,12 +177,28 @@ describe('the Play Brian window: picking', () => {
     await open();
     expect(dialog().querySelector('h2')?.textContent).toBe('Play Brian');
     expect(dialog().textContent).toContain(
-      "I built Mistboard, and I play the people who use it. Make your first move now and I'll answer when I'm next on.",
+      "I built Mistboard, and I play the people who use it. It's a correspondence game, so I'll answer when I'm next on.",
     );
-    expect(dialog().querySelector('.play-host-fine')?.textContent).toContain('3 days per move');
+    // Said above the games, not under the button: the pace, coming back for each
+    // move, and the account a guest will need.
+    const facts = dialog().querySelector('.play-host-facts')!;
+    expect([...facts.querySelectorAll('strong')].map((el) => el.textContent)).toEqual([
+      '3 days per move',
+      'Come back to move',
+      'Free account needed',
+    ]);
+    expect(facts.nextElementSibling?.id).toBe('play-host-games-label');
     const cells = [...dialog().querySelectorAll<HTMLElement>('.play-host-game')];
     expect(cells.map((c) => c.dataset.gameSpec)).toEqual(hostCardSpecIds(info()));
     expect(tracked).toHaveBeenCalledWith('play_host_opened', { from: 'home-button' });
+  });
+
+  it('does not ask a signed-in player for an account', async () => {
+    server(info({ signedIn: true }));
+    await open();
+    const facts = dialog().querySelector('.play-host-facts')!;
+    expect(facts.querySelectorAll('li')).toHaveLength(2);
+    expect(facts.textContent).not.toContain('account');
   });
 
   it('opens on the game it was asked for, and never maps an unknown one', async () => {

@@ -87,6 +87,37 @@
   line-height: 1.5;
 }
 
+.play-host-facts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 18px 0 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--site-border);
+  list-style: none;
+}
+
+.play-host-facts li {
+  padding: 0 14px;
+  border-left: 1px solid var(--site-border);
+  color: var(--site-muted);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.play-host-facts li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.play-host-facts strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--site-heading);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .play-host-label {
   margin: 20px 0 9px;
   color: var(--site-muted);
@@ -136,7 +167,7 @@
   border-color: var(--site-brand-accent);
   background: var(--site-brand-accent-soft);
   color: var(--site-brand-accent-strong);
-  font-weight: 600;
+  /* Not bold: a wider name could wrap, and its row would grow. */
 }
 
 /* The side picker is the setup dialogs' own (setup-dialog.ts), in this
@@ -150,7 +181,10 @@
 .play-host-dialog .play-host-sides > .landing-start-option {
   flex-direction: row;
   gap: 8px;
-  min-height: 46px;
+  /* One height for every game: a general's disc is 46px, a First / Second
+     number 36px, and the window must not move when the game changes. */
+  box-sizing: border-box;
+  height: 58px;
   padding: 6px 8px;
   background: var(--site-panel);
   box-shadow: none;
@@ -228,14 +262,6 @@
   font-size: 14px;
 }
 
-.play-host-dialog .play-host-fine {
-  margin: 12px 0 0;
-  color: var(--site-muted);
-  font-size: 13px;
-  line-height: 1.45;
-  text-align: center;
-}
-
 .play-host-dialog .play-host-status {
   margin: 18px 0 0;
   font-size: 15px;
@@ -291,14 +317,39 @@
     height: 64px;
   }
 
+  .play-host-facts {
+    grid-auto-flow: row;
+    gap: 4px;
+    margin-top: 12px;
+    padding: 9px 0;
+  }
+
+  .play-host-facts li {
+    padding: 0;
+    border-left: 0;
+    font-size: 13px;
+  }
+
+  /* One line each on a phone, so the sides stay clear of the button. */
+  .play-host-facts strong {
+    display: inline;
+    margin: 0 3px 0 0;
+    font-size: 13px;
+  }
+
+  .play-host-label {
+    margin: 14px 0 7px;
+  }
+
   .play-host-games {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   /* Three sides across a phone: the pieces give the words their room. */
   .play-host-dialog .play-host-sides > .landing-start-option {
-    gap: 6px;
-    padding: 6px 4px;
+    gap: 4px;
+    height: 46px;
+    padding: 6px 2px;
     font-size: 13px;
   }
 
