@@ -8,12 +8,14 @@ import {
   applyStandardXiangqiMove,
   createInitialXiangqiState,
   getStandardXiangqiLegalMoves,
+  parseStandardXiangqiFen,
   type XiangqiGameState,
   type XiangqiMove,
 } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { createGameTree, ROOT_PATH } from './game-tree.js';
 import { createGamebookSession, type GamebookConfig } from './gamebook-play.js';
+import { deserializeTree, type SerializedNode } from './tree-serialize.js';
 import { xiangqiTreeAdapter } from './xiangqi-tree-adapter.js';
 
 function build() {
@@ -96,5 +98,32 @@ it('settles an opponent-first tree onto the learner with the recorded last move,
     expect(view.status).toMatchObject({ type: 'playing', turn: 'black' });
     expect(view.lastMove).toMatchObject(m1);
     session.reset();
+  }
+});
+
+// Either soldier mates on f10. The lesson has to pick one as its line.
+it('accepts an authored alternative to the finishing move, and no other side line', () => {
+  const step = (uci: string, ...children: SerializedNode[]): SerializedNode => ({ uci, children });
+  const rootFen = '3ak4/4aPP2/b8/9/9/9/9/9/9/4K4 r - - 0 1';
+  const root = parseStandardXiangqiFen(rootFen);
+  if (!root.ok) throw new Error(root.error);
+  const line = step('g9g10', step('a8c6', step('g10f10'), step('f9f10')));
+  const serialized = {
+    version: 1 as const,
+    rootFen,
+    root: { children: [line, step('f9f10', step('e9f10'))] },
+  };
+  for (const last of ['g10f10', 'f9f10']) {
+    const session = createGamebookSession(
+      deserializeTree(xiangqiTreeAdapter, serialized, root.state),
+      config(),
+    );
+    const move = (uci: string) => session.node().children.find((c) => c.id === uci)!.move!;
+    expect(session.attempt(move('f9f10'))).toBe('bad');
+    expect(session.attempt(move('g9g10'))).toBe('good');
+    const finish = move(last);
+    expect(session.attempt(finish)).toBe('good');
+    expect(session.node().move).toEqual(finish);
+    expect(session.view().feedback).toBe('end');
   }
 });

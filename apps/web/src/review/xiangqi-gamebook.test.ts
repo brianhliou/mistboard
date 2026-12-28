@@ -22,7 +22,7 @@ import { LOCALE_STORAGE_KEY, setStoredLocale } from '../i18n/locale.js';
 import { playSound } from '../live-sound.js';
 import * as board from '../xiangqi-board.js';
 import { createGameTree } from './game-tree.js';
-import { serializeTree } from './tree-serialize.js';
+import { type SerializedNode, serializeTree } from './tree-serialize.js';
 import { mountXiangqiGamebook } from './xiangqi-gamebook.js';
 import { xiangqiTreeAdapter } from './xiangqi-tree-adapter.js';
 
@@ -545,6 +545,29 @@ test.each([
   expect(host.querySelector('.gamebook__coach')?.firstElementChild?.className).toBe(
     'gamebook__prompt',
   );
+});
+
+test('finishing with the other mating move shows that move and its note', () => {
+  const step = (uci: string, ...children: SerializedNode[]): SerializedNode => ({ uci, children });
+  const rootFen = '3ak4/4aPP2/b8/9/9/9/9/9/9/4K4 r - - 0 1';
+  const root = parseStandardXiangqiFen(rootFen);
+  if (!root.ok) throw new Error(root.error);
+  const note = { comments: [{ text: 'Either soldier mates.' }] };
+  const other = { ...step('f9f10'), annotations: note };
+  const host = document.createElement('div');
+  mountXiangqiGamebook(host, {
+    tree: {
+      version: 1,
+      rootFen,
+      root: { children: [step('g9g10', step('a8c6', step('g10f10'), other))] },
+    },
+    orientation: 'red',
+  });
+  play(host, xiangqiTreeAdapter.fromUci('g9g10', root.state)!);
+  play(host, xiangqiTreeAdapter.fromUci('f9f10', root.state)!);
+  expect(state(host)).toBe('end');
+  expect(host.textContent).toContain('Either soldier mates.');
+  expect(host.querySelectorAll('.gamebook__moves .review-move-list__san')).toHaveLength(3);
 });
 
 test('a chapter change cancels the pending auto-move paint and sound', () => {

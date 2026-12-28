@@ -119,9 +119,16 @@ function mainlinePlies(root: unknown): number {
 // catching it needs a threshold loose enough to also drop legitimately distinct
 // chapter prose. This track was burned in July by silent content loss that every
 // gate approved; a little duplication is the cheaper error.
-function mainlineComments(root: unknown, locale: StudyPageLocale, limit: number): string[] {
+//
+// A gamebook or practice chapter is a drill: its moves and the comments on them
+// are the answer, so only the prompt on the starting position is printed.
+function mainlineComments(
+  chapter: Pick<StudyChapterRecord, 'root' | 'gamebook' | 'practice'>,
+  locale: StudyPageLocale,
+  limit: number,
+): string[] {
   const out: string[] = [];
-  let node = treeRoot(root);
+  let node: SerializedNodeish | null | undefined = treeRoot(chapter.root);
   while (node && out.length < limit) {
     const comments = node.annotations?.comments;
     if (Array.isArray(comments)) {
@@ -131,9 +138,14 @@ function mainlineComments(root: unknown, locale: StudyPageLocale, limit: number)
         if (text) out.push(text);
       }
     }
-    node = nodeChildren(node)[0];
+    node = isDrill(chapter) ? null : nodeChildren(node)[0];
   }
   return out;
+}
+
+/** Played by the reader, so its line must not be readable before they find it. */
+function isDrill(chapter: Pick<StudyChapterRecord, 'gamebook' | 'practice'>): boolean {
+  return chapter.gamebook || chapter.practice;
 }
 
 function commentText(raw: unknown, locale: StudyPageLocale): string | null {
@@ -169,7 +181,7 @@ function chapterListItem(
   const parts = [`<a href="${escapeHtml(href)}">${escapeHtml(name)}</a>`];
   if (plies > 0) parts.push(`<span>${escapeHtml(LABELS[locale].moves(plies))}</span>`);
   if (params.withComments) {
-    for (const comment of mainlineComments(chapter.root, locale, MAX_COMMENTS_PER_CHAPTER)) {
+    for (const comment of mainlineComments(chapter, locale, MAX_COMMENTS_PER_CHAPTER)) {
       parts.push(`<p>${escapeHtml(comment)}</p>`);
     }
   }
@@ -363,7 +375,7 @@ function openedChapterSection(chapter: StudyChapterRecord, locale: StudyPageLoca
   };
   const intro = root ? takeComment(tree, root) : null;
   if (intro) parts.push(`<p>${escapeHtml(intro)}</p>`);
-  if (!chapter.gamebook && !chapter.practice) {
+  if (!isDrill(chapter)) {
     const tags = localizedTags(chapter, locale);
     parts.push(
       boardTextFacts({
@@ -680,7 +692,7 @@ export function chapterPageMeta(params: {
   const copy = META_COPY[locale];
   const chapterName = localizedField(chapter.name, chapter.i18n, locale, 'name').trim();
   const studyName = localizedField(study.name, study.i18n, locale, 'name').trim();
-  const comment = mainlineComments(chapter.root, locale, 1)[0];
+  const comment = mainlineComments(chapter, locale, 1)[0];
   const plies = mainlinePlies(chapter.root);
   const chapters = sortedChapters(study);
   const title = chapterTitle(
@@ -767,19 +779,21 @@ function renderChapterBody(params: {
     `<p><a href="${escapeHtml(studyHref)}">${escapeHtml(studyName)}</a></p>`,
   ];
   if (plies > 0) parts.push(`<p>${escapeHtml(LABELS[locale].moves(plies))}</p>`);
-  for (const comment of mainlineComments(chapter.root, locale, MAX_CHAPTER_PAGE_COMMENTS)) {
+  for (const comment of mainlineComments(chapter, locale, MAX_CHAPTER_PAGE_COMMENTS)) {
     parts.push(`<p>${escapeHtml(comment)}</p>`);
   }
-  parts.push(
-    boardTextParts({
-      variant: chapter.variant,
-      publicStudy: true,
-      heading: chapterName,
-      moves: serializedTreeMainline(chapter.root),
-      fen: serializedTreeRootFen(chapter.root),
-      locale,
-    }),
-  );
+  if (!isDrill(chapter)) {
+    parts.push(
+      boardTextParts({
+        variant: chapter.variant,
+        publicStudy: true,
+        heading: chapterName,
+        moves: serializedTreeMainline(chapter.root),
+        fen: serializedTreeRootFen(chapter.root),
+        locale,
+      }),
+    );
+  }
   return `<main>${parts.join('')}</main>`;
 }
 

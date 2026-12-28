@@ -1,0 +1,1207 @@
+{
+  "about": "Classical xiangqi compositions for the opt-in weekly email, in sending order. `fen`, `solution` and the texts are authored; `defences` and `verification` are written by scripts/weekly-problems/check.mjs --write and engine-check.mjs --write. Moves use files a-i and ranks 1-10.",
+  "problems": [
+    {
+      "order": 1,
+      "id": "eyes-on-the-flooding-current",
+      "mateIn": 3,
+      "title": {
+        "en": "Eyes on the Flooding Current",
+        "zh-Hans": "目视横流",
+        "zh-Hant": "目視橫流"
+      },
+      "book": {
+        "name": "Elegant Pastime Manual",
+        "original": "適情雅趣",
+        "originalSimplified": "适情雅趣",
+        "year": 1570,
+        "period": "Ming dynasty",
+        "number": 13,
+        "note": "The Ming dating is on the volume pages; 1570 is on the audit study (dMzqT71w)."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/dMzqT71w/JZyeS641",
+        "sameDiagram": ["https://mistboard.com/study/0Qi14WbN/Duf3WOti"],
+        "recordedLine": ["g8e8", "c6e8", "d9e9", "e10e9", "c1c9"]
+      },
+      "fen": "4k4/3P2P2/b2N2R2/7r1/2b6/9/9/3n5/4p3r/2R2K3 r - - 0 1",
+      "solution": ["g8e8", "c6e8", "d9e9", "e10e9", "c1c9"],
+      "fun": {
+        "en": "Black is one move from winning, so Red has no time to spare.",
+        "zh-Hans": "黑方只差一步就能取胜，红方没有一步棋可以浪费。",
+        "zh-Hant": "黑方只差一步就能取勝，紅方沒有一步棋可以浪費。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Give up a big piece where the elephant has to take it.",
+            "zh-Hans": "弃一个大子，逼黑象来吃。",
+            "zh-Hant": "棄一個大子，逼黑象來吃。"
+          },
+          {
+            "en": "Offer something smaller this time, right beside the general.",
+            "zh-Hans": "这次弃一个小子，就弃在将的身边。",
+            "zh-Hant": "這次棄一個小子，就棄在將的身邊。"
+          },
+          {
+            "en": "The chariot still at home has an open file.",
+            "zh-Hans": "留在底线的那只车，前面是一条通路。",
+            "zh-Hant": "留在底線的那隻車，前面是一條通路。"
+          }
+        ],
+        "success": {
+          "en": "The chariot draws the elephant to e8, the soldier draws the general to e9, and the other chariot mates on c9. If the general steps to d10 instead of taking the soldier, the horse mates on b9.",
+          "zh-Hans": "弃车引象，弃兵引将，最后另一只车沉到将的横线上成杀。黑将若不吃兵而平移躲开，则由马成杀。",
+          "zh-Hant": "棄車引象，棄兵引將，最後另一隻車沉到將的橫線上成殺。黑將若不吃兵而平移躲開，則由馬成殺。"
+        }
+      },
+      "pieces": 13,
+      "matingPieces": ["chariot", "horse"],
+      "defences": [
+        {
+          "reply": "c6e8",
+          "answer": "d9e9",
+          "next": [
+            {
+              "reply": "e10e9",
+              "answer": "c1c9"
+            },
+            {
+              "reply": "e10d10",
+              "answer": "d8b9"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 32,
+            "checks": 4,
+            "quiet": 28
+          },
+          "onlyFirstMove": "g8e8",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "g8e8",
+            "mate": 3
+          },
+          "second": {
+            "move": "d9c9",
+            "mate": -10
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 2,
+      "id": "the-oriole-leaves-the-valley",
+      "mateIn": 2,
+      "title": {
+        "en": "The Oriole Leaves the Valley",
+        "zh-Hans": "黄鹂出谷",
+        "zh-Hant": "黃鸝出谷"
+      },
+      "book": {
+        "name": "Dream of Divine Strategy",
+        "original": "夢入神機",
+        "originalSimplified": "梦入神机",
+        "year": null,
+        "period": "Ming dynasty",
+        "number": 42,
+        "note": "The study page says the date is not fixed by the source."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/SsKhaRTs/SzNrnyfj",
+        "recordedLine": ["e9f9", "f10e10", "f9g9", "e10f10", "g9g10", "f10f9", "f8d9"]
+      },
+      "fen": "5kc1c/1C2P4/b4N3/4P4/9/9/9/9/4p3r/2RK5 r - - 0 1",
+      "solution": ["c1c10", "g10c10", "f8h9"],
+      "fun": {
+        "en": "Black threatens mate on the next move, but Red needs only two.",
+        "zh-Hans": "黑方下一步就要成杀，而红方只需两步。",
+        "zh-Hant": "黑方下一步就要成殺，而紅方只需兩步。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "One black cannon holds the position together. Make it leave.",
+            "zh-Hans": "黑方全靠一只炮守住局面，想办法把它引开。",
+            "zh-Hant": "黑方全靠一隻炮守住局面，想辦法把它引開。"
+          },
+          {
+            "en": "The cannon has gone, and the horse has a check.",
+            "zh-Hans": "炮已离位，该马将军了。",
+            "zh-Hant": "炮已離位，該馬將軍了。"
+          }
+        ],
+        "success": {
+          "en": "The chariot check drags the cannon from g10 to c10, and the horse mates on h9. The line recorded with this problem mates in four; this is quicker.",
+          "zh-Hans": "沉车将军，逼黑炮离开原位来吃车，红马随即成杀。此局所记原谱着法四步成杀，这里只用两步。",
+          "zh-Hant": "沉車將軍，逼黑炮離開原位來吃車，紅馬隨即成殺。此局所記原譜著法四步成殺，這裡只用兩步。"
+        }
+      },
+      "pieces": 12,
+      "matingPieces": ["horse"],
+      "defences": [
+        {
+          "reply": "g10c10",
+          "answer": "f8h9"
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 37,
+            "checks": 4,
+            "quiet": 33
+          },
+          "onlyFirstMove": "c1c10",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "c1c10",
+            "mate": 2
+          },
+          "second": {
+            "move": "e9f9",
+            "mate": 4
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 3,
+      "id": "meeting-peril-yielding-life",
+      "mateIn": 3,
+      "title": {
+        "en": "Meeting Peril, Yielding Life",
+        "zh-Hans": "见危致命",
+        "zh-Hant": "見危致命"
+      },
+      "book": {
+        "name": "Elegant Pastime Manual",
+        "original": "適情雅趣",
+        "originalSimplified": "适情雅趣",
+        "year": 1570,
+        "period": "Ming dynasty",
+        "number": 66,
+        "note": "The Ming dating is on the volume pages; 1570 is on the audit study (dMzqT71w)."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/0Qi14WbN/IWmygJzY",
+        "recordedLine": ["d9d10", "e9d10", "b8e8", "c10e8", "b9d8"]
+      },
+      "fen": "1rbak3r/1N1Ra4/cR2b1N2/9/9/9/9/9/5p3/4K4 r - - 0 1",
+      "solution": ["d9d10", "e9d10", "b8e8", "c10e8", "b9d8"],
+      "fun": {
+        "en": "Black has both chariots left and is ready to mate on the next move.",
+        "zh-Hans": "黑方双车俱在，下一步就要成杀。",
+        "zh-Hant": "黑方雙車俱在，下一步就要成殺。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "The advisors are the wall. Pay whatever it takes to break it.",
+            "zh-Hans": "双士就是城墙，不惜代价打破它。",
+            "zh-Hant": "雙士就是城牆，不惜代價打破它。"
+          },
+          {
+            "en": "Be just as generous with the next piece.",
+            "zh-Hans": "下一个子也照样舍得。",
+            "zh-Hant": "下一個子也照樣捨得。"
+          },
+          {
+            "en": "The horse is closer than it looks.",
+            "zh-Hans": "马离将其实很近。",
+            "zh-Hant": "馬離將其實很近。"
+          }
+        ],
+        "success": {
+          "en": "Both chariots go, one for the advisor on d10 and one for the elephant on e8, and the horse mates on d8. If Black puts the advisor back on e9 instead of taking the second chariot, that chariot captures it with mate.",
+          "zh-Hans": "两只车先后弃掉，一只破士，一只破象，最后由马成杀。黑方若不吃第二只车而退士遮挡，车吃士也是杀棋。",
+          "zh-Hant": "兩隻車先後棄掉，一隻破士，一隻破象，最後由馬成殺。黑方若不吃第二隻車而退士遮擋，車吃士也是殺棋。"
+        }
+      },
+      "pieces": 14,
+      "matingPieces": ["horse", "chariot"],
+      "defences": [
+        {
+          "reply": "e9d10",
+          "answer": "b8e8",
+          "next": [
+            {
+              "reply": "c10e8",
+              "answer": "b9d8"
+            },
+            {
+              "reply": "d10e9",
+              "answer": "e8e9"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 33,
+            "checks": 2,
+            "quiet": 31
+          },
+          "onlyFirstMove": "d9d10",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "d9d10",
+            "mate": 3
+          },
+          "second": {
+            "move": "e1d1",
+            "mate": -7
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 4,
+      "id": "cannon-and-two-soldiers-beat-two-elephants",
+      "mateIn": 2,
+      "title": {
+        "en": "Cannon and Two Soldiers Beat Two Elephants",
+        "zh-Hans": "炮双兵胜双象",
+        "zh-Hant": "炮雙兵勝雙象"
+      },
+      "book": {
+        "name": "Secret in the Tangerine",
+        "original": "橘中秘",
+        "originalSimplified": "橘中秘",
+        "year": 1632,
+        "period": "Ming dynasty",
+        "number": 84
+      },
+      "source": {
+        "url": "https://mistboard.com/study/9IIMlPp1/BU8cjuui",
+        "recordedLine": ["f1e1"]
+      },
+      "fen": "2b1C1b2/3PP4/3k5/9/9/9/9/9/9/5K3 r - - 0 1",
+      "solution": ["f1e1", "g10e8", "e10d10"],
+      "fun": {
+        "en": "Only seven pieces, and the winning move is probably the last one you will look at.",
+        "zh-Hans": "盘上只有七个子，制胜的一着却很可能是您最后才想到的。",
+        "zh-Hant": "盤上只有七個子，制勝的一著卻很可能是您最後才想到的。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Black's general has one way out. Which piece can close it from far away?",
+            "zh-Hans": "黑将只有一条出路，哪个子能在远处把它堵死？",
+            "zh-Hant": "黑將只有一條出路，哪個子能在遠處把它堵死？"
+          },
+          {
+            "en": "Now the cannon only needs a check.",
+            "zh-Hans": "现在只差一步炮将军了。",
+            "zh-Hant": "現在只差一步炮將軍了。"
+          }
+        ],
+        "success": {
+          "en": "The general steps to e1 and shuts the middle file. Black has only elephant moves, and after any of them the cannon mates on d10.",
+          "zh-Hans": "帅平中路，不动声色地封住中线。黑方只剩象可走，无论走哪一步，红炮平移都是杀棋。",
+          "zh-Hant": "帥平中路，不動聲色地封住中線。黑方只剩象可走，無論走哪一步，紅炮平移都是殺棋。"
+        }
+      },
+      "pieces": 7,
+      "matingPieces": ["cannon"],
+      "defences": [
+        {
+          "reply": "c10a8",
+          "answer": "e10d10"
+        },
+        {
+          "reply": "g10i8",
+          "answer": "e10d10"
+        },
+        {
+          "reply": "g10e8",
+          "answer": "e10d10"
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 7,
+            "checks": 1,
+            "quiet": 6
+          },
+          "onlyFirstMove": "f1e1",
+          "firstMoveIsCheck": false,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "f1e1",
+            "mate": 2
+          },
+          "second": {
+            "move": "f1f2",
+            "mate": 3
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 5,
+      "id": "living-or-dead-unburdened",
+      "mateIn": 3,
+      "title": {
+        "en": "Living or Dead, Unburdened",
+        "zh-Hans": "存没无累",
+        "zh-Hant": "存沒無累"
+      },
+      "book": {
+        "name": "Dream of Divine Strategy",
+        "original": "夢入神機",
+        "originalSimplified": "梦入神机",
+        "year": null,
+        "period": "Ming dynasty",
+        "number": 3,
+        "note": "The study page says the date is not fixed by the source."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/SsKhaRTs/cA55aLDW",
+        "recordedLine": ["d10c8", "c2c10", "a4a10", "c10c9", "b8c10"]
+      },
+      "fen": "2RNk4/9/1N7/9/1n7/9/C7r/9/2c1p4/2c2K3 r - - 0 1",
+      "solution": ["d10c8", "c2c10", "a4a10", "c10c9", "b8c10"],
+      "fun": {
+        "en": "Black has two different mates ready, so Red has to win first.",
+        "zh-Hans": "黑方已有两种杀着在手，红方必须抢先取胜。",
+        "zh-Hant": "黑方已有兩種殺著在手，紅方必須搶先取勝。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Moving one piece can let another one give check.",
+            "zh-Hans": "走开一个子，可以让另一个子将军。",
+            "zh-Hant": "走開一個子，可以讓另一個子將軍。"
+          },
+          {
+            "en": "Your cannon needs something to jump over, and Black has just supplied it.",
+            "zh-Hans": "红炮需要炮架，黑方刚刚送来一个。",
+            "zh-Hant": "紅炮需要炮架，黑方剛剛送來一個。"
+          },
+          {
+            "en": "Give the cannon a new piece to jump over.",
+            "zh-Hans": "再给红炮换一个炮架。",
+            "zh-Hant": "再給紅炮換一個炮架。"
+          }
+        ],
+        "success": {
+          "en": "The horse steps aside so the chariot gives check, and Black's cannon has to take the chariot. Red's cannon uses it as a screen, and when it runs, the other horse lands on c10 and becomes the screen itself.",
+          "zh-Hans": "马一让开，车就将军，黑炮只能吃车。红炮沉底，正好以这只黑炮为架；黑炮一走，另一只马跳回来自己当炮架，成杀。",
+          "zh-Hant": "馬一讓開，車就將軍，黑炮只能吃車。紅炮沉底，正好以這隻黑炮為架；黑炮一走，另一隻馬跳回來自己當炮架，成殺。"
+        }
+      },
+      "pieces": 11,
+      "matingPieces": ["horse"],
+      "defences": [
+        {
+          "reply": "c2c10",
+          "answer": "a4a10",
+          "next": [
+            {
+              "reply": "c10c9",
+              "answer": "b8c10"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 33,
+            "checks": 2,
+            "quiet": 31
+          },
+          "onlyFirstMove": "d10c8",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "d10c8",
+            "mate": 3
+          },
+          "second": {
+            "move": "d10e8",
+            "mate": -8
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 6,
+      "id": "feigning-defeat-to-lure-the-enemy",
+      "mateIn": 2,
+      "title": {
+        "en": "Feigning Defeat to Lure the Enemy",
+        "zh-Hans": "诈败诱敌",
+        "zh-Hant": "詐敗誘敵"
+      },
+      "book": {
+        "name": "Hundred Variations Manual",
+        "original": "百變象棋譜",
+        "originalSimplified": "百变象棋谱",
+        "year": null,
+        "period": null,
+        "number": 16,
+        "note": "The study page says the records name neither a compiler nor a printing date.",
+        "alsoIn": "Wondrous Variations Manual (神妙變化象棋譜), Part 1, no. 14"
+      },
+      "source": {
+        "url": "https://mistboard.com/study/cDfjZ8G3/orYpTtat",
+        "sameDiagram": ["https://mistboard.com/study/CPHh692F/27QPoUcq"],
+        "recordedLine": [
+          "g5g10",
+          "e8g10",
+          "e3d3",
+          "c3d3",
+          "i5d5",
+          "b6d5",
+          "b1b10",
+          "a8b10",
+          "c7b9",
+          "d10d9",
+          "d7d8"
+        ]
+      },
+      "fen": "3k2b2/9/n3b4/2NP5/1n7/6R1C/9/2p1C4/3p1p1p1/1R2K4 r - - 0 1",
+      "solution": ["i5i10", "g10i8", "g5g10"],
+      "fun": {
+        "en": "The solution recorded with this problem takes six moves. Two are enough.",
+        "zh-Hans": "此局所记的原谱着法要走六步，其实两步就够了。",
+        "zh-Hant": "此局所記的原譜著法要走六步，其實兩步就夠了。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Check from as far away as you can.",
+            "zh-Hans": "从最远的地方将军。",
+            "zh-Hant": "從最遠的地方將軍。"
+          },
+          {
+            "en": "The elephant has left a door open.",
+            "zh-Hans": "象一走开，就留下了一道门。",
+            "zh-Hant": "象一走開，就留下了一道門。"
+          }
+        ],
+        "success": {
+          "en": "The cannon checks from the corner with the elephant as its screen. All Black can do is move the elephant away, and that opens g10 to the chariot.",
+          "zh-Hans": "炮沉底线，以黑象为架将军。黑方只能把象走开，这就给红车让出了沉底成杀的位置。",
+          "zh-Hant": "炮沉底線，以黑象為架將軍。黑方只能把象走開，這就給紅車讓出了沉底成殺的位置。"
+        }
+      },
+      "pieces": 16,
+      "matingPieces": ["chariot"],
+      "defences": [
+        {
+          "reply": "g10i8",
+          "answer": "g5g10"
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 52,
+            "checks": 4,
+            "quiet": 48
+          },
+          "onlyFirstMove": "i5i10",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "i5i10",
+            "mate": 2
+          },
+          "second": {
+            "move": "c7b9",
+            "mate": 5
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 7,
+      "id": "two-places-one-concern",
+      "mateIn": 3,
+      "title": {
+        "en": "Two Places, One Concern",
+        "zh-Hans": "两地关心",
+        "zh-Hant": "兩地關心"
+      },
+      "book": {
+        "name": "Elegant Pastime Manual",
+        "original": "適情雅趣",
+        "originalSimplified": "适情雅趣",
+        "year": 1570,
+        "period": "Ming dynasty",
+        "number": 192,
+        "note": "The Ming dating is on the volume pages; 1570 is on the audit study (dMzqT71w)."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/zCAq5DRL/TpmNjPJS",
+        "recordedLine": ["i9g10", "h2h10", "f9e9", "d10e9", "g10f8"]
+      },
+      "fen": "2bak3C/4aP2N/4b4/5C3/9/9/9/3p5/4p2r1/3K5 r - - 0 1",
+      "solution": ["i9g10", "h2h10", "f9e9", "d10e9", "g10f8"],
+      "fun": {
+        "en": "Black can answer the first move in two ways, and each needs a different finish.",
+        "zh-Hans": "第一着之后，黑方有两种应法，红方各有不同的杀法。",
+        "zh-Hant": "第一著之後，黑方有兩種應法，紅方各有不同的殺法。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "The cannon in the corner needs a piece to jump over.",
+            "zh-Hans": "角上的炮还缺一个炮架。",
+            "zh-Hant": "角上的炮還缺一個炮架。"
+          },
+          {
+            "en": "The soldier is standing right beside an advisor.",
+            "zh-Hans": "兵的旁边就是士。",
+            "zh-Hant": "兵的旁邊就是士。"
+          },
+          {
+            "en": "Find the horse move that lets the cannon join in.",
+            "zh-Hans": "让马跳开，炮也能一起将军。",
+            "zh-Hant": "讓馬跳開，炮也能一起將軍。"
+          }
+        ],
+        "success": {
+          "en": "The horse makes itself the screen for the corner cannon. Once the chariot blocks, the soldier takes the advisor and the horse jumps to f8, where it and the cannon attack together. If Black meets the first check with the advisor on f10, the other cannon checks from e7 and the horse mates on h8.",
+          "zh-Hans": "马先给角上的炮当炮架。黑车回防之后，兵吃士，马再跳开，马炮同时将军成杀。黑方若第一步改为支士，则另一只炮平中将军，马换一个位置成杀。",
+          "zh-Hant": "馬先給角上的炮當炮架。黑車回防之後，兵吃士，馬再跳開，馬炮同時將軍成殺。黑方若第一步改為支士，則另一隻炮平中將軍，馬換一個位置成殺。"
+        }
+      },
+      "pieces": 13,
+      "matingPieces": ["horse"],
+      "defences": [
+        {
+          "reply": "h2h10",
+          "answer": "f9e9",
+          "next": [
+            {
+              "reply": "d10e9",
+              "answer": "g10f8"
+            },
+            {
+              "reply": "e10f10",
+              "answer": "g10f8"
+            }
+          ]
+        },
+        {
+          "reply": "e9f10",
+          "answer": "f7e7",
+          "next": [
+            {
+              "reply": "e8g6",
+              "answer": "g10h8"
+            },
+            {
+              "reply": "e8c6",
+              "answer": "g10h8"
+            },
+            {
+              "reply": "d10e9",
+              "answer": "g10h8"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 25,
+            "checks": 3,
+            "quiet": 22
+          },
+          "onlyFirstMove": "i9g10",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "i9g10",
+            "mate": 3
+          },
+          "second": {
+            "move": "f9f10",
+            "mate": -5
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 8,
+      "id": "from-within-answering-without",
+      "mateIn": 3,
+      "title": {
+        "en": "From Within, Answering Without",
+        "zh-Hans": "由中应外",
+        "zh-Hant": "由中應外"
+      },
+      "book": {
+        "name": "Dream of Divine Strategy",
+        "original": "夢入神機",
+        "originalSimplified": "梦入神机",
+        "year": null,
+        "period": "Ming dynasty",
+        "number": 1,
+        "note": "The study page says the date is not fixed by the source."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/SsKhaRTs/BB7AbZu9",
+        "recordedLine": ["d9e9", "e10f10", "e9e10", "f10e10", "c10d8"]
+      },
+      "fen": "1RN1k4/3P3rC/6n2/9/9/9/9/4p4/3p5/c1rAK4 r - - 0 1",
+      "solution": ["d9e9", "e10f10", "e9e10", "f10e10", "c10d8"],
+      "fun": {
+        "en": "Black can answer the first move in four ways, and none of them helps.",
+        "zh-Hans": "第一着之后，黑方有四种应法，却没有一种守得住。",
+        "zh-Hant": "第一著之後，黑方有四種應法，卻沒有一種守得住。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Start with the smallest piece.",
+            "zh-Hans": "从最小的子开始。",
+            "zh-Hant": "從最小的子開始。"
+          },
+          {
+            "en": "The same piece has one more step in it.",
+            "zh-Hans": "还是这个子，再走一步。",
+            "zh-Hant": "還是這個子，再走一步。"
+          },
+          {
+            "en": "One jump, and two pieces attack at once.",
+            "zh-Hans": "跳一步，两个子同时将军。",
+            "zh-Hant": "跳一步，兩個子同時將軍。"
+          }
+        ],
+        "success": {
+          "en": "The soldier gives itself up in the middle, and the horse jumps to d8, so the horse and the chariot behind it check together. The same jump mates if Black takes the soldier on e9 at once, or tries the other side of the palace.",
+          "zh-Hans": "兵在中路舍身，马随即跳出，马与身后的车同时将军成杀。黑方若第一步就吃兵，或把将躲到另一侧，也逃不过同一步马。",
+          "zh-Hant": "兵在中路捨身，馬隨即跳出，馬與身後的車同時將軍成殺。黑方若第一步就吃兵，或把將躲到另一側，也逃不過同一步馬。"
+        }
+      },
+      "pieces": 13,
+      "matingPieces": ["horse"],
+      "defences": [
+        {
+          "reply": "g8e9",
+          "answer": "c10d8"
+        },
+        {
+          "reply": "h9e9",
+          "answer": "c10d8"
+        },
+        {
+          "reply": "e10f10",
+          "answer": "e9e10",
+          "next": [
+            {
+              "reply": "f10e10",
+              "answer": "c10d8"
+            }
+          ]
+        },
+        {
+          "reply": "e10d10",
+          "answer": "e9e10",
+          "next": [
+            {
+              "reply": "d10e10",
+              "answer": "c10d8"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 26,
+            "checks": 5,
+            "quiet": 21
+          },
+          "onlyFirstMove": "d9e9",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "d9e9",
+            "mate": 3
+          },
+          "second": {
+            "move": "d9d10",
+            "mate": -4
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 9,
+      "id": "consoling-the-officers-and-men",
+      "mateIn": 3,
+      "title": {
+        "en": "Consoling the Officers and Men",
+        "zh-Hans": "劳问将士",
+        "zh-Hant": "勞問將士"
+      },
+      "book": {
+        "name": "Elegant Pastime Manual",
+        "original": "適情雅趣",
+        "originalSimplified": "适情雅趣",
+        "year": 1570,
+        "period": "Ming dynasty",
+        "number": 191,
+        "note": "The Ming dating is on the volume pages; 1570 is on the audit study (dMzqT71w)."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/zCAq5DRL/JHOpsXHv",
+        "recordedLine": [
+          "g7g10",
+          "f10e9",
+          "c9c10",
+          "d10d9",
+          "h7d7",
+          "b7d7",
+          "c10c9",
+          "d9d10",
+          "c9e9"
+        ]
+      },
+      "fen": "3k1a3/1NR2n3/3a5/1r4CC1/2b6/9/9/9/1c1p3r1/4K4 r - - 0 1",
+      "solution": ["g7g10", "f10e9", "h7d7", "b7d7", "c9e9"],
+      "fun": {
+        "en": "Red has ten different checks here, and only one of them mates in three.",
+        "zh-Hans": "红方有十种将军的走法，只有一种能三步成杀。",
+        "zh-Hant": "紅方有十種將軍的走法，只有一種能三步成殺。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Start with a cannon, and use an advisor as the screen.",
+            "zh-Hans": "先动炮，用黑士当炮架。",
+            "zh-Hant": "先動炮，用黑士當炮架。"
+          },
+          {
+            "en": "Offer the other cannon where the chariot can take it.",
+            "zh-Hans": "把另一只炮送到黑车口中。",
+            "zh-Hant": "把另一隻炮送到黑車口中。"
+          },
+          {
+            "en": "One of your pieces is standing in the way of your horse.",
+            "zh-Hans": "您自己的一个子正绊着马腿。",
+            "zh-Hant": "您自己的一個子正絆著馬腿。"
+          }
+        ],
+        "success": {
+          "en": "One cannon checks from g10 and the other is given up on d7. Then the chariot takes the advisor on e9, and by leaving c9 it frees the horse to give check. If the general goes to e10 instead of the chariot capturing, the chariot mates on c10. The line recorded with this problem takes five moves.",
+          "zh-Hans": "一炮沉底将军，另一炮弃给黑车，然后红车吃士。车一离开，马腿不再被绊，由马将军成杀。黑方若不吃炮而出将，则车沉底成杀。此局所记原谱着法要走五步。",
+          "zh-Hant": "一炮沉底將軍，另一炮棄給黑車，然後紅車吃士。車一離開，馬腿不再被絆，由馬將軍成殺。黑方若不吃炮而出將，則車沉底成殺。此局所記原譜著法要走五步。"
+        }
+      },
+      "pieces": 14,
+      "matingPieces": ["chariot"],
+      "defences": [
+        {
+          "reply": "f10e9",
+          "answer": "h7d7",
+          "next": [
+            {
+              "reply": "b7d7",
+              "answer": "c9e9"
+            },
+            {
+              "reply": "d10e10",
+              "answer": "c9c10"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 32,
+            "checks": 10,
+            "quiet": 22
+          },
+          "onlyFirstMove": "g7g10",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "g7g10",
+            "mate": 3
+          },
+          "second": {
+            "move": "c9c10",
+            "mate": 5
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 10,
+      "id": "two-low-soldiers-beat-two-advisors-and-an-elephant",
+      "mateIn": 2,
+      "title": {
+        "en": "Two Low Soldiers Beat Two Advisors and an Elephant",
+        "zh-Hans": "双低兵胜单缺象",
+        "zh-Hant": "雙低兵勝單缺象"
+      },
+      "book": {
+        "name": "Secret in the Tangerine",
+        "original": "橘中秘",
+        "originalSimplified": "橘中秘",
+        "year": 1632,
+        "period": "Ming dynasty",
+        "number": 96
+      },
+      "source": {
+        "url": "https://mistboard.com/study/9IIMlPp1/AzmQbNCp",
+        "recordedLine": ["g9g10", "a8c6", "g10f10"]
+      },
+      "fen": "3ak4/4aPP2/b8/9/9/9/9/9/9/4K4 r - - 0 1",
+      "solution": ["g9g10", "a8c6", "g10f10"],
+      "fun": {
+        "en": "Red has nothing left but two soldiers and the general, and that is enough.",
+        "zh-Hans": "红方只剩双兵和帅，却已经够用。",
+        "zh-Hant": "紅方只剩雙兵和帥，卻已經夠用。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "There are two checks on the board. Play neither of them.",
+            "zh-Hans": "盘上有两种将军的走法，都不要走。",
+            "zh-Hant": "盤上有兩種將軍的走法，都不要走。"
+          },
+          {
+            "en": "Put a soldier right beside the general.",
+            "zh-Hans": "把兵走到将的身边。",
+            "zh-Hant": "把兵走到將的身邊。"
+          }
+        ],
+        "success": {
+          "en": "The soldier slips onto the back rank, and Black has only elephant moves left. Either soldier can then mate on f10, so both answers count.",
+          "zh-Hans": "兵悄悄沉到底线，黑方只剩象可走。接着无论用哪个兵走到将的身边都是杀棋，两种走法都算对。",
+          "zh-Hant": "兵悄悄沉到底線，黑方只剩象可走。接著無論用哪個兵走到將的身邊都是殺棋，兩種走法都算對。"
+        }
+      },
+      "pieces": 7,
+      "matingPieces": ["soldier"],
+      "defences": [
+        {
+          "reply": "a8c10",
+          "answer": "f9f10",
+          "alsoMates": ["g10f10"]
+        },
+        {
+          "reply": "a8c6",
+          "answer": "f9f10",
+          "alsoMates": ["g10f10"]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 7,
+            "checks": 2,
+            "quiet": 5
+          },
+          "onlyFirstMove": "g9g10",
+          "firstMoveIsCheck": false,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [
+            {
+              "after": ["g9g10", "a8c10"],
+              "moves": ["f9f10", "g10f10"]
+            },
+            {
+              "after": ["g9g10", "a8c6"],
+              "moves": ["f9f10", "g10f10"]
+            }
+          ],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "g9g10",
+            "mate": 2
+          },
+          "second": {
+            "move": "e1e2",
+            "mate": 4
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 11,
+      "id": "standing-in-the-middle-turning-back-disaster",
+      "mateIn": 3,
+      "title": {
+        "en": "Standing in the Middle, Turning Back Disaster",
+        "zh-Hans": "居中反祸",
+        "zh-Hant": "居中反禍"
+      },
+      "book": {
+        "name": "Elegant Pastime Manual",
+        "original": "適情雅趣",
+        "originalSimplified": "适情雅趣",
+        "year": 1570,
+        "period": "Ming dynasty",
+        "number": 234,
+        "note": "The Ming dating is on the volume pages; 1570 is on the audit study (dMzqT71w)."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/zCAq5DRL/SACGPv92",
+        "recordedLine": ["g5g10", "d10d9", "f9e9", "d9e9", "g10g9", "e9e10", "b1b10"]
+      },
+      "fen": "2bk5/r3aR3/n1r1b4/9/9/6R2/9/3n5/4p4/1C3K3 r - - 0 1",
+      "solution": ["b1b10", "d10d9", "f9e9", "d9e9", "g5g9"],
+      "fun": {
+        "en": "Four red pieces against nine, and Black is about to mate.",
+        "zh-Hans": "红方四子对黑方九子，而且黑方马上就要成杀。",
+        "zh-Hant": "紅方四子對黑方九子，而且黑方馬上就要成殺。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "Use the piece with the whole file in front of it.",
+            "zh-Hans": "用前面整条直线都通畅的那个子。",
+            "zh-Hant": "用前面整條直線都通暢的那個子。"
+          },
+          {
+            "en": "An advisor is worth a chariot here.",
+            "zh-Hans": "这里，用一只车换一个士也值得。",
+            "zh-Hant": "這裡，用一隻車換一個士也值得。"
+          },
+          {
+            "en": "The other chariot can reach the general in one move.",
+            "zh-Hans": "另一只车一步就能将军。",
+            "zh-Hant": "另一隻車一步就能將軍。"
+          }
+        ],
+        "success": {
+          "en": "The cannon checks from b10 and keeps the back rank covered. One chariot goes for the advisor on e9, and the other mates on g9. If the general steps to d8 instead of taking, that chariot mates on d5. The line recorded with this problem starts with a chariot and takes four moves.",
+          "zh-Hans": "炮沉底将军，同时控制底线。一只车换士，另一只车随即成杀。黑将若不吃车而下移，这只车改从直线上成杀。此局所记原谱着法由车开始，要走四步。",
+          "zh-Hant": "炮沉底將軍，同時控制底線。一隻車換士，另一隻車隨即成殺。黑將若不吃車而下移，這隻車改從直線上成殺。此局所記原譜著法由車開始，要走四步。"
+        }
+      },
+      "pieces": 13,
+      "matingPieces": ["chariot"],
+      "defences": [
+        {
+          "reply": "d10d9",
+          "answer": "f9e9",
+          "next": [
+            {
+              "reply": "d9d8",
+              "answer": "g5d5"
+            },
+            {
+              "reply": "d9e9",
+              "answer": "g5g9"
+            }
+          ]
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 42,
+            "checks": 5,
+            "quiet": 37
+          },
+          "onlyFirstMove": "b1b10",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "b1b10",
+            "mate": 3
+          },
+          "second": {
+            "move": "g5g10",
+            "mate": 4
+          },
+          "agrees": true
+        }
+      }
+    },
+    {
+      "order": 12,
+      "id": "the-fowler-spares-the-roosting-bird",
+      "mateIn": 3,
+      "title": {
+        "en": "The Fowler Spares the Roosting Bird",
+        "zh-Hans": "弋不射宿",
+        "zh-Hant": "弋不射宿"
+      },
+      "book": {
+        "name": "Dream of Divine Strategy",
+        "original": "夢入神機",
+        "originalSimplified": "梦入神机",
+        "year": null,
+        "period": "Ming dynasty",
+        "number": 2,
+        "note": "The study page says the date is not fixed by the source."
+      },
+      "source": {
+        "url": "https://mistboard.com/study/SsKhaRTs/uXFxtrVs",
+        "recordedLine": ["h8e8", "e9g8", "h7g9", "b9g9", "d9e9"]
+      },
+      "fen": "3akab2/Rc1Pn4/7C1/6pN1/1r7/9/9/9/2pC5/3K2B1r r - - 0 1",
+      "solution": ["h8e8", "e9g8", "h7g9", "b9g9", "d9e9"],
+      "fun": {
+        "en": "Black has ten pieces to seven and two ways to mate on the next move.",
+        "zh-Hans": "黑方十子对七子，而且下一步有两种杀法。",
+        "zh-Hant": "黑方十子對七子，而且下一步有兩種殺法。"
+      },
+      "lesson": {
+        "hints": [
+          {
+            "en": "One of your cannons wants the middle file.",
+            "zh-Hans": "有一只炮应该到中路去。",
+            "zh-Hant": "有一隻炮應該到中路去。"
+          },
+          {
+            "en": "The horse has a check. Do not worry about losing it.",
+            "zh-Hans": "马可以将军，不要怕丢马。",
+            "zh-Hant": "馬可以將軍，不要怕丟馬。"
+          },
+          {
+            "en": "Let the smallest piece finish the job.",
+            "zh-Hans": "让最小的子来收尾。",
+            "zh-Hant": "讓最小的子來收尾。"
+          }
+        ],
+        "success": {
+          "en": "The cannon checks from e8, the horse is given up on g9, and the soldier mates on e9. The chariot on a9 guards it, now that Black's cannon has left b9. If the elephant takes the cannon on e8, the horse mates on g9 at once.",
+          "zh-Hans": "炮平中将军，弃马引开黑炮，兵随即冲到将前成杀：黑炮一走，横线畅通，红车正好保护着兵。黑方若用象吃炮，则马直接成杀。",
+          "zh-Hant": "炮平中將軍，棄馬引開黑炮，兵隨即衝到將前成殺：黑炮一走，橫線暢通，紅車正好保護著兵。黑方若用象吃炮，則馬直接成殺。"
+        }
+      },
+      "pieces": 17,
+      "matingPieces": ["soldier", "horse"],
+      "defences": [
+        {
+          "reply": "e9g8",
+          "answer": "h7g9",
+          "next": [
+            {
+              "reply": "b9g9",
+              "answer": "d9e9"
+            }
+          ]
+        },
+        {
+          "reply": "g10e8",
+          "answer": "h7g9"
+        }
+      ],
+      "verification": {
+        "exact": {
+          "method": "Exhaustive full-width search: every legal first move, quiet moves and captures as well as checks, against every reply.",
+          "firstMovesTried": {
+            "total": 38,
+            "checks": 4,
+            "quiet": 34
+          },
+          "onlyFirstMove": "h8e8",
+          "firstMoveIsCheck": true,
+          "fasterMate": false,
+          "choiceOnlyAtLastMove": [],
+          "endsIn": "checkmate in every line"
+        },
+        "engine": {
+          "engine": "Pikafish, net xiangqi-c07e94a5c7cb.nnue, 2000000 nodes, one thread",
+          "best": {
+            "move": "h8e8",
+            "mate": 3
+          },
+          "second": {
+            "move": "d9d10",
+            "mate": -6
+          },
+          "agrees": true
+        }
+      }
+    }
+  ]
+}

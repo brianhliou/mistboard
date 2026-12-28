@@ -359,6 +359,31 @@ test('a gamebook or practice first chapter keeps its line out of the hub body', 
   }
 });
 
+test('a drill chapter shows no moves or later comments on its own page, in the list or in its meta', () => {
+  const root = annotatedXiangqi({ 0: { text: 'Find the win.' }, 1: { text: 'The cannon wins.' } });
+  for (const flags of [{ gamebook: true }, { practice: true, practiceGoal: 'win' }]) {
+    const drill = chapter({ id: 'ch2', ordinal: 1, name: 'Drill', root, ...flags });
+    const s = study({ chapters: [chapter(), drill] });
+    const page = renderStudyBody({ study: s, chapter: drill, locale: 'en', localePath: '' });
+    const hub = renderStudyBody({ study: s, locale: 'en', localePath: '' });
+    const meta = chapterPageMeta({ study: s, chapter: drill, locale: 'en' });
+    for (const text of [page, hub, meta.description]) {
+      assert.match(text, /Find the win\./);
+      assert.doesNotMatch(text, /The cannon wins|Che3/);
+    }
+  }
+  // The same chapter read, not played, still prints both.
+  const read = chapter({ root });
+  const open = renderStudyBody({
+    study: study({ chapters: [read] }),
+    chapter: read,
+    locale: 'en',
+    localePath: '',
+  });
+  assert.match(open, /The cannon wins/);
+  assert.match(open, /Che3/);
+});
+
 test('the opened chapter prints each variation after the move it replaces', () => {
   const root = {
     version: 1,
