@@ -362,7 +362,7 @@ describe('landing shell', () => {
       vi.stubGlobal('fetch', fetchSpy);
       const shell = document.createElement('div');
       shell.innerHTML = renderLandingPageForPrerender(readFileSync('index.html', 'utf8'), 'en');
-      for (const selector of ['.pp-row-bot', '.pp-person-rows .pp-tile']) {
+      for (const selector of ['.pp-row-bot', '.ppn-game[data-game-spec]']) {
         const specs = [...shell.querySelectorAll<HTMLElement>(selector)].map(
           (el) => el.dataset.gameSpec,
         );
@@ -373,10 +373,7 @@ describe('landing shell', () => {
           expect(specs).toHaveLength(8);
           expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'gomoku']);
         } else {
-          expect(specs.at(-1)).toBe('gomoku');
-          if (flag === 'true') {
-            expect(specs.indexOf('three-kingdoms-banqi')).toBe(specs.indexOf('banqi') + 1);
-          }
+          expect(specs.slice(0, 3)).toEqual(['xiangqi', 'jieqi', 'gomoku']);
         }
         for (const spec of ['dark-xiangqi', 'dark-chess', 'ffq-banqi']) {
           expect(specs).not.toContain(spec);
@@ -623,14 +620,14 @@ describe('landing shell', () => {
   });
 
   it('keeps the Your move card under Play on a phone and leaves desktop to the panel tab', () => {
-    // 2026-11-11: desktop lists these games in the Play panel (its
-    // Correspondence tab since 2026-12-02), so the rail card is phone-only there; the phone home has no panel and
-    // keeps the card at every width.
+    // 2026-11-11: desktop lists these games in the Play panel (on Play a
+    // person since 2026-12-27), so the rail card is phone-only there; the phone
+    // home has no panel and keeps the card at every width.
     const desktop = buildLandingStage(fallbackPlayableEngines(), {
       skipLiveWidgets: true,
       phone: false,
     }).el;
-    expect(desktop.querySelector('.landing-lobby-panel .pp-tab-corr')).not.toBeNull();
+    expect(desktop.querySelector('.landing-lobby-panel .pp-view-person')).not.toBeNull();
     expect(
       desktop
         .querySelector('.landing-play-stack .landing-corr-moves')
@@ -713,16 +710,9 @@ describe('homepage band layout (CSS)', () => {
   });
 
   it('fits Play a person without a scrollbar', () => {
-    // 2026-10-27: the person tab must not scroll. Since the shared pace bar
-    // (2026-11-11) the tiles sit in a grid that flexes into the height left
-    // under the open games, rows from their content up to 46px.
-    const panel = readFileSync('src/landing-play-panel.css', 'utf8');
-    expect(panel).toMatch(
-      /\.pp-person-rows \{\s*flex: 1 1 auto;\s*min-height: 0;\s*grid-auto-rows: minmax\(min-content, 46px\);/,
-    );
-    // One control row (2026-11-17) and a note that never wraps.
-    expect(panel).not.toMatch(/\.pp-control\b/);
-    expect(panel).toMatch(/\.pp-note \{[^}]*white-space: nowrap;/);
+    // 2026-10-27: the person tab must not scroll.
+    const person = readFileSync('src/landing-play-person.css', 'utf8');
+    expect(person).not.toMatch(/overflow(-y)?: (auto|scroll)/);
   });
 
   it('puts the deep-dives row above the blog row at every width', () => {

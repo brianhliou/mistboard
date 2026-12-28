@@ -21,9 +21,8 @@
 // (Accept goes through sign-in to the seek's /challenge page), and sign in /
 // create an account. Correspondence needs an account; that stays.
 // "Play the host" (2026-10-23): a card under Start a game, shown only while
-// GET /api/correspondence/host says the host is on. Signed in it is a variant,
-// a side and one button that starts a casual game against the site owner at
-// once; signed out it is the same offer with a sign-in link.
+// GET /api/correspondence/host says the host is on. Its button opens the Play
+// Brian window (play-host-dialog.ts), signed in or out.
 //
 // Data: GET /api/correspondence/games (the inbox), GET /api/correspondence/seeks
 // (the public board), GET /api/correspondence/seeks/mine (your challenges),
@@ -41,31 +40,26 @@
 // end, so the card shows exactly what /games shows (hidden pieces stay hidden).
 //
 // Pure logic (grouping, urgency, tiles, seek filter, request body) lives in
-// correspondence-model.ts. Browsing seeks also stays on the homepage lobby's
-// Correspondence tab; this page shows the same feed.
+// correspondence-model.ts. Browsing seeks also stays on the homepage
+// panel's Correspondence view; this page shows the same feed.
 
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import {
   buildHostPhoto,
   fetchHostInfo,
-  HOST_NAME,
+  HOST_GAME_PARAM,
+  HOST_PLAY_PARAM,
   type HostDeepLink,
   type HostInfo,
-  hostDeepLinkGame,
-  hostDeepLinkPath,
+  hostFirstName,
   hostRefusalText,
   parseHostDeepLink,
-  startHostGame,
 } from './correspondence-host.js';
 import './current-games.css';
 import './account-profile.css';
 import './landing-play.css';
 import './correspondence.css';
-import {
-  canonicalVariantOrderIndex,
-  DAYS_PER_MOVE_OPTIONS,
-  type GameSpecId,
-} from '@mistboard/game';
+import { DAYS_PER_MOVE_OPTIONS, type GameSpecId } from '@mistboard/game';
 import { trackCorrespondenceSeekPosted } from './analytics.js';
 import { loginHrefForCurrentPage, loginHrefWithReferrer } from './auth-redirect.js';
 import { openChallengeDialog } from './challenge-dialog.js';
@@ -75,7 +69,6 @@ import {
   type CorrespondenceGame,
   type CorrespondenceGamesResponse,
   correspondenceInProgress,
-  correspondenceSpecIdsFor,
   deadlineRemainingMs,
   deadlineUrgency,
   type InboxBoardSide,
@@ -135,6 +128,7 @@ import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/l
 import { isPlainLinkClick, openInlineSignIn } from './inline-sign-in.js';
 import type { DarkXiangqiWireView } from './live-dark-xiangqi.js';
 import { refreshNotifications } from './notification-nav.js';
+import { openPlayHostDialog, resumePlayHostGame } from './play-host-dialog.js';
 import { appendWithNameNode, playerNameEl, profileTargetFor } from './profile-link.js';
 import { profileGameUnavailableTag, profileResultTone } from './profile-ui.js';
 import type { ReplayHandle } from './replay.js';
@@ -149,12 +143,9 @@ import { buildSeekCard } from './seek-card.js';
 import {
   buildCorrespondenceTerms,
   buildOptionGroup,
-  buildSeekSidePicker,
-  buildSeekVariantPicker,
   buildSetupActions,
   buildSetupDialog,
   buildSetupPanel,
-  seekSideLabel,
 } from './setup-dialog.js';
 import { buildSetupRowSection, startOptionButton } from './setup-panel-parts.js';
 import { tagShareUrl } from './share-link-tags.js';
@@ -169,28 +160,14 @@ const TICK_MS = 30_000;
 // (notification-nav.ts).
 const INCOMING_ANCHOR = 'incoming';
 
-type OpenSeeksFeed = { status: 'ok'; seeks: OpenSeek[] } | { status: 'disabled' | 'error' };
+export type OpenSeeksFeed = { status: 'ok'; seeks: OpenSeek[] } | { status: 'disabled' | 'error' };
 
 export type PageContext = {
   signedIn: boolean;
   isConnected: () => boolean;
   handles: ReplayHandle[];
   tickers: Array<(now: number) => void>;
-  /** Which surface the seek cards' Accept reports (analytics); the page's own by default. */
-  seekSurface?: CorrespondenceSeekSurface;
-  /** Games on your move drawn ahead of the seeks in one grid (the homepage tab). */
-  leadGames?: SharedYourMove;
 };
-
-/** Your games on your move, with the public feed's boards, for another surface. */
-export type SharedYourMove = {
-  games: readonly CorrespondenceGame[];
-  current: ReadonlyMap<string, CurrentGame>;
-};
-
-/** The analytics surface of the page's seek flow: the page itself, or the
- *  homepage play panel's Correspondence tab, which draws the same pieces. */
-export type CorrespondenceSeekSurface = 'correspondence' | 'home';
 
 // Sign in without leaving /correspondence (#1321): a success draws the page
 // again for the signed-in player in place, a cancel leaves it as it was. Set
@@ -231,9 +208,10 @@ export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   ]);
   if (generation !== pageGeneration) return;
 
-  // ?play=host[&game=<id>]: read on every draw, so the pick survives the
-  // inline sign-in's redraw (the address does not change).
-  const hostLink = parseHostDeepLink(location.search);
+  // A game with the host asked for in this tab and not finished (a reload on
+  // the way through signing in) comes back before any link does.
+  const resumed = hostInfo !== null && resumePlayHostGame() !== null;
+  const hostLink = resumed ? null : parseHostDeepLink(location.search);
   const ctx: PageContext = {
     signedIn: gamesResp?.status !== 401,
     isConnected: () => root.isConnected && generation === pageGeneration,
@@ -428,14 +406,13 @@ function buildSignedIn(
         if (seekLauncher.tile.isConnected) seekLauncher.open();
       });
     } else if (hostLauncher && hostInfo && hostLink) {
-      // ?play=host: point at the tile; with a game the host offers, open its
-      // form with that game picked. A tile whose button is off (you are the
-      // host, or the host is full) only gets pointed at.
+      // ?play=host: point at the tile and open the window, with the link's game
+      // picked if the host plays it. A tile whose button is off (you are the
+      // host, or the host is full) only gets pointed at: it says why.
       spotlightHostCard(hostLauncher.tile);
-      const game = hostDeepLinkGame(hostLink.gameSpecId, hostCardSpecIds(hostInfo));
-      if (game && !hostLauncher.button.disabled) {
+      if (!hostLauncher.button.disabled) {
         requestAnimationFrame(() => {
-          if (hostLauncher.tile.isConnected) hostLauncher.open();
+          if (hostLauncher.tile.isConnected) openLinkedHostDialog(hostInfo, hostLink);
         });
       }
     }
@@ -787,7 +764,6 @@ function startTicking(ctx: PageContext): void {
 export function buildStartForm(
   onChanged: () => void,
   prefill: StartFormPrefill | null = null,
-  options: { surface?: CorrespondenceSeekSurface } = {},
 ): HTMLElement {
   const locale = currentLocale();
   const { panel, form } = buildSetupPanel(t('correspondence.startGame'));
@@ -882,7 +858,7 @@ export function buildStartForm(
             daysPerMove,
             gameSpecId: currentVariant,
             kind: seekKind,
-            surface: options.surface ?? 'correspondence',
+            surface: 'correspondence',
           });
         }
         // A link lands on its challenge page, where the share link and copy
@@ -930,25 +906,12 @@ function postErrorText(code: string | undefined, limit: number | undefined): str
 // ---------------------------------------------------------------------------
 
 export { fetchHostInfo, type HostInfo } from './correspondence-host.js';
+export { hostCardSpecIds } from './play-host-dialog.js';
 
 export type HostCardOptions = {
-  // Test seam; defaults to a full navigation.
-  navigate?: (url: string) => void;
-  /** A variant asked for by a ?play=host&game= link; used only when the card offers it. */
+  /** A variant asked for by a ?play=host&game= link; used only when the host plays it. */
   preselect?: string | null;
 };
-
-/** The host's variants this build offers, in the canonical shelf order Post a
- *  seek and Play a game use: the card's picker, and what a link may preselect. */
-export function hostCardSpecIds(info: HostInfo): string[] {
-  const offered = new Set(info.gameSpecIds);
-  return correspondenceSpecIdsFor(webVariantOfferedInMenu)
-    .filter((id) => offered.has(id))
-    .sort(
-      (a, b) =>
-        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
-    );
-}
 
 const SPOTLIGHT_MS = 2400;
 
@@ -964,187 +927,42 @@ export function spotlightHostCard(card: HTMLElement): void {
   });
 }
 
+/** The signed-out page's offer to play the host. Its button opens the Play
+ *  Brian window (play-host-dialog.ts), where the game, the side and a guest's
+ *  first move are picked. */
 export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HTMLElement {
-  const navigate =
-    options.navigate ??
-    ((url: string) => {
-      window.location.href = url;
-    });
-  const name = HOST_NAME;
   const panel = document.createElement('section');
   panel.className = 'correspondence-panel correspondence-start correspondence-host';
   const heading = document.createElement('h2');
-  heading.textContent = t('correspondence.hostTitle', { name });
+  heading.textContent = t('correspondence.hostTitle', { name: hostFirstName(info) });
   const body = document.createElement('p');
   body.className = 'correspondence-hint';
-  body.textContent = t('correspondence.hostBody', { days: info.daysPerMove });
+  body.textContent = t('play.hostIntro');
   const text = document.createElement('div');
   text.className = 'correspondence-host-text';
   text.append(heading, body);
   const intro = document.createElement('div');
   intro.className = 'correspondence-host-intro';
   intro.append(buildHostPhoto(), text);
-  panel.append(intro);
-
-  // The server's list is what the host plays; drop anything this build does not
-  // offer, in the canonical shelf order Post a seek and Play a game use.
-  const specIds = hostCardSpecIds(info);
-  // A linked game the host does not offer is ignored: the card is as it was.
-  const linkedGame = hostDeepLinkGame(options.preselect, specIds);
-  if (!info.signedIn) {
-    // Signing in here asks for the host (#1355): the way back is the ?play=host
-    // link with the game the form would start on, so the signed-in draw reopens
-    // the host form as the deep link does, inline or after a full-page sign-in.
-    const resumePath = hostDeepLinkPath(linkedGame ?? specIds[0] ?? null);
-    const signIn = document.createElement('a');
-    signIn.className = 'correspondence-btn correspondence-host-signin';
-    signIn.href = loginHrefWithReferrer(resumePath);
-    signIn.textContent = linkedGame
-      ? t('correspondence.hostSignInVariant', { variant: variantDisplayLabel(linkedGame) })
-      : t('correspondence.hostSignIn');
-    signInOnThisPage(signIn, () => history.replaceState(history.state, '', resumePath));
-    panel.append(signIn);
-    return panel;
-  }
-  if (info.isHost) {
-    const note = document.createElement('p');
-    note.className = 'correspondence-quiet';
-    note.textContent = t('correspondence.hostIsYou');
-    panel.append(note);
-    return panel;
-  }
-
-  // The variants this player has no game with the host in yet; the picker
-  // offers those, or every variant when all are taken (the status says why).
-  const activeSpecs = new Set(info.activeSpecsWithYou ?? []);
-  const availableSpecIds = specIds.filter((id) => !activeSpecs.has(id));
-  const formSpecIds = availableSpecIds.length > 0 ? availableSpecIds : specIds;
-  if (specIds.length === 0) return panel;
-
-  // The form is the shared setup dialog's (setup-dialog.ts: the Play a game
-  // panel's rows, tiles and side pieces), with the opponent and the days
-  // already set by the host.
-  panel.classList.add('correspondence-seek', 'landing-setup-dialog--open');
-  intro.classList.add('landing-setup-header');
-  heading.classList.add('landing-setup-title');
-  const actions = buildSetupActions(t('correspondence.hostPlay', { name }));
-  const { submit, status, showStatus } = actions;
-  const form = document.createElement('form');
-  form.className = 'correspondence-seek-form';
-  form.noValidate = true;
-  let hostCapped = info.canPlay === false || availableSpecIds.length === 0;
-  const syncSubmitForVariant = () => {
-    if (hostCapped) return;
-    const active = activeSpecs.has(variant.value());
-    submit.disabled = active;
-    if (active) {
-      showStatus(
-        hostRefusalText('host_spec_active', info, undefined, undefined, variant.value()),
-        false,
-      );
-    } else {
-      status.hidden = true;
-    }
-  };
-  const formGame = hostDeepLinkGame(linkedGame, formSpecIds);
-  const variant = buildSeekVariantPicker(
-    formSpecIds,
-    formGame ?? formSpecIds[0] ?? 'xiangqi',
-    currentLocale(),
-    () => {
-      side.relabel();
-      syncSubmitForVariant();
-    },
-  );
-  const side = buildSeekSidePicker('random', () => variant.value());
-  // The days are the host's: said as text where Post a seek asks, not a choice.
-  const daysText =
-    info.daysPerMove === 1
-      ? t('games.oneDayPerMove')
-      : t('games.daysPerMove', { count: info.daysPerMove });
-  const days = document.createElement('span');
-  days.className = 'correspondence-host-days';
-  days.textContent = daysText;
-  const rows = {
-    variant: buildSetupRowSection('variant', t('correspondence.variantLabel'), variant.root, () =>
-      variantDisplayLabel(variant.value()),
-    ),
-    days: buildSetupRowSection('time', t('setup.timeControl'), days, () => daysText),
-    side: buildSetupRowSection('side', t('setup.youPlay'), side.root, () =>
-      seekSideLabel(side.value(), variant.value()),
-    ),
-  };
-  rows.variant.wrapper.hidden = formSpecIds.length < 2;
-  if (hostCapped) {
-    submit.disabled = true;
-    showStatus(
-      hostRefusalText(
-        info.reason ?? (availableSpecIds.length === 0 ? 'host_spec_active' : undefined),
-        info,
-        undefined,
-      ),
-      false,
-    );
-  }
-
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (submit.disabled) return;
-    submit.disabled = true;
-    status.hidden = true;
-    void startHostGame(info, { gameSpecId: variant.value(), side: side.value() }).then(
-      (outcome) => {
-        switch (outcome.kind) {
-          case 'started':
-            navigate(outcome.url);
-            return;
-          case 'sign-in':
-            // The session lapsed: sign in over the card, then press Play again.
-            openInlineSignIn({
-              source: 'correspondence',
-              fallbackHref: loginHrefForCurrentPage(),
-              onSignedIn: () => {
-                submit.disabled = false;
-              },
-              onCancel: () => {
-                submit.disabled = false;
-              },
-            });
-            return;
-          case 'first-move-owed':
-            renderFirstMoveOwed(status, outcome.failure);
-            submit.disabled = false;
-            status.classList.add('is-error');
-            return;
-          case 'refused':
-            if (outcome.error === 'host_spec_active') {
-              activeSpecs.add(outcome.gameSpecId ?? variant.value());
-              if (specIds.every((id) => activeSpecs.has(id))) hostCapped = true;
-              submit.disabled = true;
-            } else {
-              if (outcome.capped) hostCapped = true;
-              submit.disabled = outcome.capped;
-            }
-            showStatus(outcome.message, true);
-        }
-      },
-    );
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'correspondence-btn correspondence-host-signin';
+  play.textContent = t('play.hostMakeFirstMove');
+  play.addEventListener('click', () => {
+    openPlayHostDialog({ from: 'correspondence', info, gameSpecId: options.preselect });
   });
-
-  const accordion = document.createElement('div');
-  accordion.className = 'landing-setup-accordion';
-  accordion.append(rows.variant.wrapper, rows.days.wrapper, rows.side.wrapper);
-  // A casual game with the host: the pace and the reminder email, not "Miss one
-  // and you lose" (a miss still loses; the deadline email warns first).
-  const deadline = buildCorrespondenceDeadlineNotice(info.daysPerMove);
-  deadline.textContent = t(
-    info.daysPerMove === 1 ? 'correspondence.hostDeadlineDay' : 'correspondence.hostDeadline',
-    { days: info.daysPerMove },
-  );
-  actions.root.prepend(deadline);
-  form.append(accordion, actions.root);
-  panel.append(form);
+  panel.append(intro, play);
   return panel;
+}
+
+/** ?play=host[&game=<id>] opens the window once; the ask leaves the address, so
+ *  a reload or a closed window does not bring it back. */
+function openLinkedHostDialog(info: HostInfo, link: HostDeepLink): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(HOST_PLAY_PARAM);
+  url.searchParams.delete(HOST_GAME_PARAM);
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  openPlayHostDialog({ from: 'link', info, gameSpecId: link.gameSpecId });
 }
 
 // ---------------------------------------------------------------------------
@@ -1176,31 +994,8 @@ export async function fetchCurrentGames(): Promise<Map<string, CurrentGame>> {
   return indexByRoom(await fetchCurrentList());
 }
 
-function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFeed): void {
+export function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFeed): void {
   const seeks = feed.status === 'ok' ? othersSeeks(feed.seeks) : [];
-  const lead = ctx.leadGames;
-  if (lead && lead.games.length > 0) {
-    // Your games on your move lead one grid, the page's own Your move cards,
-    // and the open seeks follow them, each group under its own heading: with
-    // one heading the seeks read as games waiting on you (2026-12-27). The
-    // headings are the grid's first row; the caller lines each up with its
-    // cards (landing-play-panel.ts). A seek feed that failed leaves just the
-    // games.
-    const grid = buildGrid('correspondence-seek-grid');
-    grid.append(buildSectionHead(t('correspondence.yourMove'), lead.games.length));
-    for (const game of lead.games) {
-      grid.append(buildInboxCard(ctx, game, lead.current.get(game.roomId), true));
-    }
-    if (seeks.length > 0) {
-      grid.append(buildSectionHead(t('correspondence.openSeeks'), availableSeekCount(seeks)));
-    }
-    const groups = standingSeekGroups(seeks);
-    for (const seek of [...groups.players, ...groups.standing]) {
-      grid.append(buildOpenSeekCard(ctx, host, seek));
-    }
-    host.replaceChildren(grid);
-    return;
-  }
   // Greyed standing host seeks are shown but not counted.
   const available = availableSeekCount(seeks);
   const section = buildSection(
@@ -1229,14 +1024,6 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   // same frame as the games in progress, rather than a text row. Seeks players
   // posted come first; the host's standing seeks follow under their own label.
   const groups = standingSeekGroups(seeks);
-  if (oneSeekGrid(ctx)) {
-    const grid = buildGrid('correspondence-seek-grid');
-    for (const seek of [...groups.players, ...groups.standing]) {
-      grid.append(buildOpenSeekCard(ctx, host, seek));
-    }
-    host.append(grid);
-    return;
-  }
   // With standing seeks listed, the player seeks get their own label too, so
   // Open seeks reads as one section with two groups: From players, then Always
   // open (decided 2026-12-16). With no player seeks, the label says so, unless
@@ -1273,15 +1060,6 @@ function buildSeekGroupHead(title: string, body: string | null): HTMLElement {
   return head;
 }
 
-// The homepage tab shows a single row of cards (landing-play-panel.ts
-// fitCorrespondenceRow), so a second grid under it is cut off by the panel.
-// There the standing seeks follow the player seeks in the same grid, with no
-// Always open label (fixed 2026-12-16); the /correspondence page keeps the
-// label.
-function oneSeekGrid(ctx: PageContext): boolean {
-  return ctx.seekSurface === 'home';
-}
-
 // The host's standing seeks, after the seeks players posted, under a quiet
 // label that reads them as the fallback they are: not dimmed, since greyed on
 // this page means "you can't take this" (decided 2026-12-13). The label shows
@@ -1295,68 +1073,6 @@ function appendStandingSeeks(ctx: PageContext, host: HTMLElement, standing: Open
   const grid = buildGrid('correspondence-seek-grid is-standing');
   for (const seek of standing) grid.append(buildOpenSeekCard(ctx, host, seek));
   host.append(head, grid);
-}
-
-const sharedHandles = new WeakMap<HTMLElement, ReplayHandle[]>();
-
-/** A seek row from GET /api/correspondence/seeks as another surface typed it
- *  (landing-play.ts LobbyCorrespondenceSeek): the same rows, with the side and
- *  age optional. */
-export type SharedOpenSeek = Omit<OpenSeek, 'preferredColor' | 'createdAt'> & {
-  preferredColor?: SeekPreferredColor;
-  createdAt?: string;
-};
-
-/** The page's Open seeks section (its heading and count, the seek cards with
- *  Accept, or its empty line) drawn into `host` for another surface: the
- *  homepage play panel's Correspondence tab (2026-12-02). Your own seeks are
- *  left out, as on the page. With `yourMove` games, those lead the grid as the
- *  page's Your move cards, under their own heading. */
-export function renderSharedOpenSeeks(
-  host: HTMLElement,
-  feed: { status: 'ok'; seeks: readonly SharedOpenSeek[] } | { status: 'disabled' | 'error' },
-  options: {
-    signedIn: boolean;
-    surface?: CorrespondenceSeekSurface;
-    yourMove?: SharedYourMove;
-  },
-): void {
-  // A repaint replaces the cards; their live boards go with them.
-  for (const handle of sharedHandles.get(host) ?? []) handle.destroy();
-  const ctx: PageContext = {
-    signedIn: options.signedIn,
-    seekSurface: options.surface,
-    isConnected: () => host.isConnected,
-    handles: [],
-    tickers: [],
-    leadGames: options.yourMove,
-  };
-  sharedHandles.set(host, ctx.handles);
-  if (feed.status === 'disabled' && (options.yourMove?.games.length ?? 0) > 0) {
-    renderOpenSeeks(ctx, host, { status: 'error' });
-    return;
-  }
-  if (feed.status === 'disabled') {
-    const soon = document.createElement('p');
-    soon.className = 'correspondence-panel correspondence-quiet-panel';
-    soon.textContent = t('lobby.corrComingSoon');
-    host.replaceChildren(soon);
-    return;
-  }
-  renderOpenSeeks(
-    ctx,
-    host,
-    feed.status === 'ok'
-      ? {
-          status: 'ok',
-          seeks: feed.seeks.map((seek) => ({
-            ...seek,
-            preferredColor: seek.preferredColor ?? 'random',
-            createdAt: seek.createdAt ?? '',
-          })),
-        }
-      : feed,
-  );
 }
 
 function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek): HTMLElement {
@@ -1392,7 +1108,7 @@ function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek):
     seek,
     signedIn: ctx.signedIn,
     status: error,
-    surface: ctx.seekSurface ?? 'correspondence',
+    surface: 'correspondence',
   });
   // Accept sits in your seat under the board; a picked side turns the board to
   // it, and the seat discs say the colours (seek-card.ts).
@@ -1993,25 +1709,14 @@ export type Launcher = {
   close: () => void;
 };
 
-/** The Post a seek tile and its dialog (the start form). The page's create
- *  card, and since 2026-12-02 the homepage play panel's Correspondence tab,
- *  which takes the button and dialog out of the tile: one flow on both. */
+/** The Post a seek tile and its dialog (the start form). */
 export function buildSeekLauncher(
-  options: {
-    onPosted?: (launcher: Launcher) => void;
-    prefill?: StartFormPrefill | null;
-    /** The analytics surface a post reports; the page's own by default. */
-    surface?: CorrespondenceSeekSurface;
-  } = {},
+  options: { onPosted?: (launcher: Launcher) => void; prefill?: StartFormPrefill | null } = {},
 ): Launcher {
   let launcher: Launcher | null = null;
-  const startForm = buildStartForm(
-    () => {
-      if (launcher) options.onPosted?.(launcher);
-    },
-    options.prefill ?? null,
-    { surface: options.surface },
-  );
+  const startForm = buildStartForm(() => {
+    if (launcher) options.onPosted?.(launcher);
+  }, options.prefill ?? null);
   const formHeading = startForm.querySelector('h2');
   if (formHeading) formHeading.textContent = t('correspondence.seekTileTitle');
   const formStatus = startForm.querySelector<HTMLElement>('.correspondence-form-status');
@@ -2028,18 +1733,18 @@ export function buildSeekLauncher(
   return launcher;
 }
 
-function buildLauncher(opts: {
+type LauncherTileOptions = {
   title: string;
   body: string;
   buttonLabel: string;
-  panel: HTMLElement;
   photo?: boolean;
   disabled?: boolean;
   /** Post a seek is the page's primary action, Play the host the secondary
    *  one (correspondence.css draws the difference). */
   emphasis: 'primary' | 'secondary';
-  onOpen?: () => void;
-}): Launcher {
+};
+
+function buildLauncherTile(opts: LauncherTileOptions): Pick<Launcher, 'tile' | 'button'> {
   const tile = document.createElement('section');
   tile.className = `correspondence-panel correspondence-launcher is-${opts.emphasis}`;
   if (opts.disabled === true) tile.classList.add('is-disabled');
@@ -2058,7 +1763,14 @@ function buildLauncher(opts: {
     opts.emphasis === 'primary' ? 'correspondence-btn' : 'correspondence-btn is-secondary';
   button.textContent = opts.buttonLabel;
   button.disabled = opts.disabled === true;
+  tile.append(text, button);
+  return { tile, button };
+}
 
+function buildLauncher(
+  opts: LauncherTileOptions & { panel: HTMLElement; onOpen?: () => void },
+): Launcher {
+  const { tile, button } = buildLauncherTile(opts);
   // The dialog lives inside the tile, so it goes when the page re-renders, and
   // closing it keeps the form's choices for the next open. Its frame is the
   // shared setup dialog's (setup-dialog.ts), as the profile's Challenge uses.
@@ -2069,30 +1781,34 @@ function buildLauncher(opts: {
     setup.open();
   };
   button.addEventListener('click', open);
-  tile.append(text, button, dialog);
+  tile.append(dialog);
   return { tile, button, dialog, open, close };
 }
 
 // The host tile says why it cannot start a game (caps, or you are the host)
-// on the tile itself, with its button off, rather than inside the dialog.
+// on the tile itself, with its button off. Its button opens the Play Brian
+// window, the same one the homepage opens.
 export function buildHostLauncher(
   info: HostInfo,
-  options: Pick<HostCardOptions, 'preselect'> = {},
-): Launcher {
-  const name = HOST_NAME;
+  options: HostCardOptions = {},
+): Pick<Launcher, 'tile' | 'button' | 'open'> {
   let body = t('correspondence.hostTileBody', { days: info.daysPerMove });
   if (info.isHost) body = t('correspondence.hostIsYou');
   else if (info.canPlay === false)
     body = hostRefusalText(info.reason ?? undefined, info, undefined);
-  return buildLauncher({
-    title: t('correspondence.hostPlay', { name }),
+  const { tile, button } = buildLauncherTile({
+    title: t('correspondence.hostPlay', { name: hostFirstName(info) }),
     body,
     buttonLabel: t('correspondence.hostTileButton'),
-    panel: buildHostCard(info, { preselect: options.preselect }),
     photo: true,
     disabled: info.isHost === true || info.canPlay === false,
     emphasis: 'secondary',
   });
+  const open = (): void => {
+    openPlayHostDialog({ from: 'correspondence', info, gameSpecId: options.preselect });
+  };
+  button.addEventListener('click', open);
+  return { tile, button, open };
 }
 
 // ---------------------------------------------------------------------------
@@ -2121,7 +1837,12 @@ function buildSignedOut(
   if (hostInfo) {
     const card = buildHostCard(hostInfo, { preselect: hostLink?.gameSpecId });
     offers.append(card);
-    if (hostLink) spotlightHostCard(card);
+    if (hostLink) {
+      spotlightHostCard(card);
+      requestAnimationFrame(() => {
+        if (card.isConnected) openLinkedHostDialog(hostInfo, hostLink);
+      });
+    }
   }
   if (offers.firstChild) shell.append(offers);
 

@@ -79,6 +79,8 @@ import { homepageShowcaseGames, pickHeroPovForGame } from './landing-showcase.js
 import { homepageTvAdmits, type LandingTvMode, mountLandingTv } from './landing-tv.js';
 import { trackShowcaseBoardAspect } from './landing-tv-board-aspect.js';
 import { fetchLiveStats } from './live-stats-client.js';
+import { buildPlayHostSlot } from './play-host-button.js';
+import { readPendingHostGame } from './play-host-pending.js';
 import { fetchPlayableEngines, retryWithBackoff } from './playable-engines-fetch.js';
 import { participantNameDecoration } from './profile-link.js';
 import type { GameMeta } from './replay.js';
@@ -902,7 +904,7 @@ export function buildLandingStage(
   const lobbyPanel = document.createElement('section');
   lobbyPanel.className = 'landing-lobby-panel';
   // One load of the player's correspondence games on their move feeds both the
-  // phone card under Play and the desktop panel's Your move tab.
+  // phone card under Play and the desktop panel's Play a person tab.
   const yourMove = createYourMoveFeed({ hydrate: !opts.skipLiveWidgets });
   // The bot-first play panel (#491) is the default; `?hero=lobby` brings the
   // lichess-shaped tabs back on a device (playPanelEnabled).
@@ -934,7 +936,7 @@ export function buildLandingStage(
   // prerendered shell carries the same frames, hydration skipped.
   // A signed-in player's correspondence games on their move sit under the Play
   // button (#1058); the row stays hidden for everyone else. Where the Play
-  // panel lists them (its Your move tab), the card shows only at phone width.
+  // panel lists them (in Play a person), the card shows only at phone width.
   // Phone only: Play again under Play a game (#1437), re-resolved once the
   // engine roster answers (applyEngines), since some rungs are gated on it.
   const phonePlayAgainSlot = document.createElement('div');
@@ -946,6 +948,7 @@ export function buildLandingStage(
   if (phone && !opts.skipLiveWidgets) paintPhonePlayAgain(engines, false);
   playStack.append(
     playPanel,
+    buildPlayHostSlot({ locale, hydrate: !opts.skipLiveWidgets }),
     ...(phone ? [phonePlayAgainSlot] : []),
     buildLandingGameInProgress({ hydrate: !opts.skipLiveWidgets }),
     buildLandingIncomingChallenges({ hydrate: !opts.skipLiveWidgets }),
@@ -1129,6 +1132,14 @@ export function buildLandingStage(
         }
         puzzleEl = fresh;
       });
+  }
+
+  // A game with the host that a reload or a sign-in interrupted on this page
+  // (play-host-dialog.ts keeps it for this tab) opens its window again.
+  if (!opts.skipLiveWidgets && readPendingHostGame()) {
+    void import('./play-host-dialog.js')
+      .then((module) => module.resumePlayHostGame({ locale }))
+      .catch((err) => console.warn(err));
   }
 
   // Swap the play panel in place once the real playable engines arrive (the shell

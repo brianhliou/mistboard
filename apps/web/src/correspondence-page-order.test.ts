@@ -164,7 +164,7 @@ describe('correspondence page order (#1058)', () => {
     const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
     expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual([
       'Post a seek',
-      'Play Brian H. Liou',
+      'Play Brian',
     ]);
     expect(tiles[0]?.classList.contains('is-primary')).toBe(true);
     expect(tiles[1]?.classList.contains('is-secondary')).toBe(true);
@@ -186,7 +186,7 @@ describe('correspondence page order (#1058)', () => {
     const tiles = [...root.querySelectorAll<HTMLElement>('.correspondence-launchers > section')];
     expect(tiles.map((tile) => tile.querySelector('h2')?.textContent)).toEqual([
       'Post a seek',
-      'Play Brian H. Liou',
+      'Play Brian',
     ]);
     const play = tiles[1];
     expect(play?.classList.contains('is-disabled')).toBe(true);

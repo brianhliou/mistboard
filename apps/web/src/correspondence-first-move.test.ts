@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openChallengeDialog } from './challenge-dialog.js';
-import { buildHostCard, buildStartForm } from './correspondence.js';
+import { buildStartForm } from './correspondence.js';
 import { renderFirstMoveOwed } from './correspondence-first-move.js';
 import { postCorrespondenceSeekFromPlay } from './landing-play.js';
+import { openPlayHostDialog } from './play-host-dialog.js';
 import { buildSeekAcceptAction } from './seek-accept.js';
 
 const failure = { error: 'first_move_owed', roomId: 'xq_owed', opponentName: 'Lee' };
@@ -56,15 +57,17 @@ describe('first move owed message', () => {
         document.body.append(root);
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
       } else if (surface === 'host') {
-        root = buildHostCard({
-          host: { handle: 'host', displayName: 'Host' },
-          daysPerMove: 2,
-          gameSpecIds: ['xiangqi'],
-          limits: { perPlayer: 2, total: 15 },
-          signedIn: true,
-        });
-        document.body.append(root);
-        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        root = openPlayHostDialog({
+          from: 'correspondence',
+          info: {
+            host: { handle: 'host', displayName: 'Host' },
+            daysPerMove: 2,
+            gameSpecIds: ['xiangqi'],
+            limits: { perPlayer: 2, total: 15 },
+            signedIn: true,
+          },
+        }).el;
+        root.querySelector<HTMLButtonElement>('.play-host-action.is-primary')!.click();
       } else if (surface === 'homepage') {
         root = document.createElement('div');
         const button = document.createElement('button');
