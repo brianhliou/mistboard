@@ -2133,6 +2133,116 @@ describe('landing play panel', () => {
     expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
+  describe('a setup dialog opened before the page knows the player', () => {
+    const openDeepLink = (query: string): void => {
+      window.history.replaceState(null, '', `/?${query}`);
+      maybeOpenPlayDeepLink([]);
+    };
+    const rated = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')].find((button) =>
+        button.textContent?.startsWith('Rated'),
+      );
+    const ratedPicked = () => rated()?.getAttribute('aria-checked') === 'true';
+    const ratedNotice = () =>
+      document.querySelector<HTMLElement>(
+        '[data-setup-section="gameType"] .landing-setup-account-notice',
+      );
+    const startButton = () =>
+      document.querySelector<HTMLButtonElement>('button.landing-setup-start');
+    const signInLink = () => document.querySelector<HTMLAnchorElement>('a.landing-setup-start');
+    const playerRow = () =>
+      document
+        .querySelector('[data-send-to="player"]')
+        ?.closest<HTMLElement>('.landing-setup-section');
+
+    beforeEach(() => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({}, { status: 404 })),
+      );
+    });
+
+    it('drops the guest notice once sign-in resolves', () => {
+      setRatedModeEnabled(true);
+      openDeepLink('play=friend&variant=xiangqi');
+      clickModalButton('Rated');
+      expect(ratedNotice()?.hidden).toBe(false);
+      expect(signInLink()?.hidden).toBe(false);
+      expect(playerRow()?.hidden).toBe(true);
+
+      setResolvedSignedIn(true);
+      expect(ratedNotice()?.hidden).toBe(true);
+      expect(signInLink()?.hidden).toBe(true);
+      expect(startButton()?.hidden).toBe(false);
+      expect(playerRow()?.hidden).toBe(false);
+      expect(ratedPicked()).toBe(true);
+    });
+
+    it('restores the remembered Rated choice, and keeps one made in the dialog', () => {
+      setRatedModeEnabled(true);
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+      openDeepLink('play=lobby&variant=xiangqi');
+      expect(ratedPicked()).toBe(false);
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(true);
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+
+      setResolvedSignedIn(undefined);
+      openDeepLink('play=lobby&variant=xiangqi');
+      clickModalButton('Casual');
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+    });
+
+    it('keeps a remembered Casual choice and a friend link casual', () => {
+      setRatedModeEnabled(true);
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: false }));
+      openDeepLink('play=lobby&variant=xiangqi');
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+
+      setResolvedSignedIn(undefined);
+      window.localStorage.setItem('mistboard:setup:pvp', JSON.stringify({ rated: true }));
+      openDeepLink('play=friend&variant=xiangqi');
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+    });
+
+    it('does not turn a guest dialog rated when the player signs in later', () => {
+      setRatedModeEnabled(true);
+      setResolvedSignedIn(false);
+      openDeepLink('play=lobby&variant=xiangqi');
+      expect(ratedPicked()).toBe(false);
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+    });
+
+    it('offers Rated once the server says rated play is on', () => {
+      setResolvedSignedIn(true);
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+      openDeepLink('play=lobby&variant=xiangqi');
+      expect(rated()?.textContent).toContain('coming soon');
+      expect(rated()?.disabled).toBe(true);
+
+      setRatedModeEnabled(true);
+      expect(rated()?.textContent).toBe('Rated');
+      expect(rated()?.disabled).toBe(false);
+      expect(ratedPicked()).toBe(true);
+    });
+
+    it('stops listening when the dialog closes', () => {
+      openDeepLink('play=friend&variant=xiangqi');
+      const row = rated();
+      const player = playerRow();
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+      setRatedModeEnabled(true);
+      setResolvedSignedIn(true);
+      expect(row?.disabled).toBe(true);
+      expect(player?.hidden).toBe(true);
+    });
+  });
+
   it('offers Rated on a friend game and creates the room rated', async () => {
     setRatedModeEnabled(true);
     setResolvedSignedIn(true);

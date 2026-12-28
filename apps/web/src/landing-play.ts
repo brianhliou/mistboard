@@ -101,7 +101,11 @@ import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js'
 import { loadedPlayableEngines, loadRuntimeEngineRosters } from './playable-engines-fetch.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
-import { isCorrespondenceRatedModeEnabled, isRatedModeEnabled } from './rated-flag.js';
+import {
+  isCorrespondenceRatedModeEnabled,
+  isRatedModeEnabled,
+  onRatedModeChange,
+} from './rated-flag.js';
 import { postThroughRestart, postWithBrowserIdentity } from './room-create-retry.js';
 import { noteInAppRoomEntry } from './room-entry.js';
 import { onRuntimeEngineRostersChanged } from './runtime-engine-rosters.js';
@@ -124,7 +128,7 @@ import {
   updateStartOptionButtonLabel,
   variantCardButton,
 } from './setup-panel-parts.js';
-import { isLikelySignedIn } from './signed-in-state.js';
+import { isLikelySignedIn, isSignInResolved, signedInResolvedEvent } from './signed-in-state.js';
 import { landingPhoneMediaQuery } from './site-shell.js';
 import { threeKingdomsBanqiRosterPending } from './three-kingdoms-banqi-access.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
@@ -2111,19 +2115,22 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // 2026-12-21): a rated room makes a guest who scans the invite sign in before
   // they can sit down. Only an explicit ask (a ?rated=1 link, a sign-in that
   // keeps a Rated pick) opens it rated. A challenge sent to a named player and
-  // Find opponent keep the sticky pick (syncLinkRoomRated below).
-  const stickyRated =
+  // Find opponent keep the sticky pick (syncDefaultRated below).
+  const stickyRated = () =>
     choice.initialRated ?? (isLikelySignedIn() && (storedPreference.rated ?? true));
   const linkRoomRated = choice.initialRated === true;
-  let rated =
-    choice.mode === 'pve' || choice.ratedDisabled
+  const ratedOff = () => choice.ratedDisabled === true && !isRatedModeEnabled();
+  const defaultRated = (namedPlayer: boolean) =>
+    choice.mode === 'pve' || ratedOff()
       ? false
-      : wantsCorrespondence || choice.mode === 'pvp'
+      : wantsCorrespondence || (choice.mode === 'pvp' && !namedPlayer)
         ? linkRoomRated
-        : stickyRated;
+        : stickyRated();
+  let rated = defaultRated(false);
   // Set by a click on Casual or Rated in this dialog: from then on the player's
   // own pick stands, whichever way the challenge is sent.
   let ratedPickedHere = false;
+  let awaitingSignIn = !isSignInResolved();
   const publicVariantOptions = enabledLandingVariantGameSpecs(choice.mode, locale);
   const initialGameSpecId =
     choice.initialGameSpecId && landingModeAllowed(choice.initialGameSpecId, choice.mode)
@@ -2298,11 +2305,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // pick, as on main before #1462. A Casual or Rated click in this dialog wins.
   // Ready once the rating row exists; the send-to row starts on the link, which
   // is where `rated` already starts.
-  let linkRoomRatedReady = false;
-  function syncLinkRoomRated(): void {
-    if (!linkRoomRatedReady || ratedPickedHere) return;
-    if (choice.mode !== 'pvp' || choice.ratedDisabled || wantsCorrespondence) return;
-    const next = challengePlayer.choosingPlayer() ? stickyRated : linkRoomRated;
+  let defaultRatedReady = false;
+  function syncDefaultRated(): void {
+    if (!defaultRatedReady || ratedPickedHere || startButton.hasAttribute('aria-busy')) return;
+    const next =
+      landingGameSpecCapabilities(selectedGameSpecId).supportsRated &&
+      defaultRated(challengePlayer.choosingPlayer());
     if (next === rated) return;
     rated = next;
     syncRatedToggle();
@@ -2314,7 +2322,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const challengePlayer = buildLandingChallengePlayer({
     locale,
     onChange: () => {
-      syncLinkRoomRated();
+      syncDefaultRated();
       // A challenge to a named player takes presets only.
       syncCustomTime();
       syncSetupAccordion();
@@ -3027,6 +3035,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   signInButton.addEventListener('click', (event) => {
     if (!isPlainLinkClick(event)) return;
     event.preventDefault();
+    awaitingSignIn = false;
     openInlineSignIn({
       source: selectedCorrespondenceDays !== null ? 'correspondence' : 'rated-toggle',
       fallbackHref: signInButton.href,
@@ -3148,7 +3157,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
           selectedCorrespondenceDays,
           selectedGameSpecId,
           preferredColor,
-          rated && !choice.ratedDisabled && correspondenceRatedOffered(),
+          rated && !ratedOff() && correspondenceRatedOffered(),
           locale,
           requireAccount,
           challengePlayer.choosingPlayer() ? challengePlayer.selectedHandle() : undefined,
@@ -3215,6 +3224,18 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     }
     syncGameSpecificSections();
   });
+  const onSignedInResolved = () => {
+    if (awaitingSignIn && isSignInResolved()) {
+      awaitingSignIn = false;
+      syncDefaultRated();
+    }
+    syncTimeControls();
+  };
+  window.addEventListener(signedInResolvedEvent, onSignedInResolved);
+  const stopRatedWatch = onRatedModeChange(() => {
+    syncDefaultRated();
+    syncTimeControls();
+  });
   let closed = false;
   const close = (how: SetupDialogCloseHow = 'dismissed') => {
     if (closed) return;
@@ -3230,6 +3251,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       ...gameSpecAnalyticsPropsForId(selectedGameSpecId),
     });
     stopRosterWatch();
+    window.removeEventListener(signedInResolvedEvent, onSignedInResolved);
+    stopRatedWatch();
     stopSeekPrompt();
     challengePlayer.dispose();
     liveChallenge.dispose();
@@ -3290,11 +3313,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       ratedPickedHere = true;
     },
     () => {
-      if (choice.ratedDisabled) {
-        return isRatedModeEnabled()
-          ? t('setup.ratedSignIn', {}, locale)
-          : t('setup.ratedComingSoon', {}, locale);
-      }
+      if (ratedOff()) return t('setup.ratedComingSoon', {}, locale);
       if (selectedTimeMode === 'correspondence') {
         if (correspondenceRatedOffered()) return null;
         // "Coming soon" only while rated correspondence is switched off; a variant
@@ -3365,7 +3384,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     ratingSection.section.style.display = hide ? 'none' : '';
   };
   syncRatedToggle();
-  linkRoomRatedReady = true;
+  defaultRatedReady = true;
 
   // Color picker shows for PvE and Challenge-a-friend. Hidden for casual/rated
   // lobby matchmaking — color is server-assigned there so the pool stays unified.
@@ -3461,7 +3480,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     );
   };
   const gameTypeSummary = () =>
-    rated && !choice.ratedDisabled ? t('play.rated', {}, locale) : t('play.casual', {}, locale);
+    rated && !ratedOff() ? t('play.rated', {}, locale) : t('play.casual', {}, locale);
   const opponentSummary = () =>
     choice.mode === 'pve'
       ? t('play.opponentEngine', {}, locale)
