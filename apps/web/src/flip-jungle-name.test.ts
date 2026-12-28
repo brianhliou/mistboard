@@ -33,7 +33,6 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
   'apps/web/src/articles/content/fanfanqi.ts': [
     { sentence: 'Fanfanqi (翻翻棋, “flip-flip chess”)', count: 1 },
   ],
-  'apps/web/src/articles/content/jieqi-openings.ts': [{ sentence: NOTATION_CITATION, count: 1 }],
   'apps/web/src/articles/content/khai-cuoc-co-up.ts': [
     { sentence: NOTATION_CITATION, count: 1 },
     {
