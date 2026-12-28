@@ -58,7 +58,7 @@ type AuthContext = { source: string; path: string };
 
 function safeAuthSource(value: unknown): string | null {
   return typeof value === 'string' &&
-    /^(nav|post-game|rated-toggle|correspondence|challenge-accept|account|puzzle-rating|route)$/.test(
+    /^(nav|post-game|rated-toggle|correspondence|challenge-accept|account|puzzle-rating|weekly-email|route)$/.test(
       value,
     )
     ? value

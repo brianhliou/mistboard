@@ -1907,6 +1907,33 @@ describe('puzzles route', () => {
       expect(window.localStorage.getItem(GUEST_KEY)).toBeNull();
     });
 
+    it('offers a signed-in player the weekly email in the same place, until dismissed', async () => {
+      const player = (weeklyEmail: boolean) =>
+        JSON.stringify({ id: 'u1', emailVerified: true, accountPreferences: { weeklyEmail } });
+      const solveAs = async (storage: Storage): Promise<HTMLElement> => {
+        stubWindowLocalStorage(storage);
+        writeSignedInHint(true);
+        vi.stubGlobal('fetch', fetchFor([RED_MATE]));
+        const root = document.createElement('div');
+        await mountPuzzles(root, RED_MATE.id);
+        expect(root.querySelector('.weekly-email-offer')).toBeNull();
+        await solveLine(root, RED_MATE);
+        await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+        return root;
+      };
+      const storage = memoryStorage({ mb_cached_user: player(false) });
+      const root = await solveAs(storage);
+      const slot = root.querySelector('.puzzle-rating-prompt-slot');
+      expect(slot?.querySelector('.weekly-email-offer')).not.toBeNull();
+      expect(slot?.previousElementSibling?.classList.contains('puzzle-session-chips')).toBe(true);
+      root.querySelector<HTMLButtonElement>('.weekly-email-offer-dismiss')!.click();
+      expect(root.querySelector('.puzzle-rating-prompt-slot')).toBeNull();
+
+      expect((await solveAs(storage)).querySelector('.weekly-email-offer')).toBeNull();
+      const getsIt = memoryStorage({ mb_cached_user: player(true) });
+      expect((await solveAs(getsIt)).querySelector('.weekly-email-offer')).toBeNull();
+    });
+
     it('puts the rating and its change under Success for a signed-in player', async () => {
       stubWindowLocalStorage(memoryStorage());
       writeSignedInHint(true);

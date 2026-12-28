@@ -49,7 +49,7 @@ export const INBOX_EMAIL_RETRY_MS = 6 * 60 * 60 * 1000;
 // Only a 4xx says for certain that no email went out. A timeout, a dropped
 // connection or a 5xx may follow an accepted email, so those keep the
 // reservation: missing one email is better than sending two.
-function refusedByProvider(statusCode: number | undefined): boolean {
+export function providerRefused(statusCode: number | undefined): boolean {
   return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 408;
 }
 
@@ -105,7 +105,7 @@ export async function sweepInboxEmails(
           headers: optOut.headers,
         });
         if (result.ok) continue;
-        const refused = refusedByProvider(result.statusCode);
+        const refused = providerRefused(result.statusCode);
         logger.error(
           {
             kind: 'inbox_email_send_failure',

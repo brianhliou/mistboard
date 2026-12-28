@@ -69,7 +69,12 @@ import { gradePuzzleLocally, isInstantVerdict, sameVerdict } from './puzzles/loc
 import { keepActivePuzzleMoveInView, moveListPanel } from './puzzles/move-list.js';
 import { puzzlePhoneMenuHead, puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import { type QueuePanelProps, renderQueuePanel } from './puzzles/queue-panel.js';
-import { bringGuestPuzzles, guestRatingPrompt, newRatingCard } from './puzzles/rating-prompt.js';
+import {
+  bringGuestPuzzles,
+  guestRatingPrompt,
+  newRatingCard,
+  weeklyEmailCard,
+} from './puzzles/rating-prompt.js';
 import { puzzleRatingDelta, puzzleRatingText } from './puzzles/rating-text.js';
 import {
   allPuzzleBoardAdapters,
@@ -566,7 +571,8 @@ export async function mountPuzzles(
     boardPanel?.append(chips);
     // Not with auto-next on: the next puzzle would take the card away at once.
     if (shown.solved && !shown.practice && !(autoNext && navigation.hasNext)) {
-      const prompt = guestRatingPrompt(shown.qualitySessionId);
+      const prompt =
+        guestRatingPrompt(shown.qualitySessionId) ?? weeklyEmailCard(shown.qualitySessionId);
       if (prompt) boardPanel?.append(prompt);
     }
     if (guestImport && userRating && userRating.attempts > 0 && !shown.practice) {

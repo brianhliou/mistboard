@@ -73,6 +73,7 @@ import * as studiesRoute from './routes/studies.js';
 import * as threeKingdomsBanqiGamesRoute from './routes/three-kingdoms-banqi-games.js';
 import * as titlesRoute from './routes/titles.js';
 import * as usersRoute from './routes/users.js';
+import * as weeklyEmailRoute from './routes/weekly-email.js';
 import * as xiangqiBroadcastPushRoute from './routes/xiangqi-broadcast-push.js';
 import * as xiangqiBroadcastsRoute from './routes/xiangqi-broadcasts.js';
 import * as xiangqiExplorerRoute from './routes/xiangqi-explorer.js';
@@ -122,6 +123,7 @@ export const routes: RouteModule[] = [
   clubSignupRoute,
   forumRoute,
   inboxEmailUnsubscribeRoute,
+  weeklyEmailRoute,
   inboxRoute,
   notificationsRoute,
   metaRoute,

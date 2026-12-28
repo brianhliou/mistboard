@@ -42,6 +42,7 @@ export type AccountPreferenceKey =
   | 'correspondenceDeadlineEmail'
   | 'correspondenceStartEmail'
   | 'correspondenceTurnDigest'
+  | 'weeklyEmail'
   | 'forumAutoTranslate';
 export type AccountPreferences = {
   clockTenths: ClockTenthsPreference;
@@ -68,6 +69,9 @@ export type AccountPreferences = {
   // At most one email a day listing the correspondence games waiting on your
   // move (correspondence-turn-digest.ts). Never per move.
   correspondenceTurnDigest: boolean;
+  // The weekly email (weekly-email.ts). The one opt-in here: off until the
+  // player ticks it, and off wherever nothing is stored.
+  weeklyEmail: boolean;
   // Forum lists and topics open in the reader's locale when the translation
   // cache already has the text; off means the author's words with a Translate
   // button, as before the cache was read on page loads.
@@ -91,6 +95,7 @@ export const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
   correspondenceDeadlineEmail: true,
   correspondenceStartEmail: true,
   correspondenceTurnDigest: true,
+  weeklyEmail: false,
   forumAutoTranslate: true,
 };
 
@@ -383,6 +388,17 @@ export async function userExists(userId: string): Promise<boolean> {
 // Resolve a user's id by handle (case-insensitive), or null. Directed challenges
 // address the target by handle like the rest of the social API; this maps it to
 // the id the directed-seek path expects without exposing ids to the client.
+/** What the account says about its language, for mail and the pages mail links to. */
+export async function findUserLanguageHints(
+  userId: string,
+): Promise<{ locale: string | null; lastUsedLocale: string | null } | null> {
+  const { rows } = await getPool().query<{
+    locale: string | null;
+    last_used_locale: string | null;
+  }>(`SELECT locale, last_used_locale FROM users WHERE id = $1`, [userId]);
+  return rows[0] ? { locale: rows[0].locale, lastUsedLocale: rows[0].last_used_locale } : null;
+}
+
 export async function userIdForHandle(handle: string): Promise<string | null> {
   const { rows } = await getPool().query<{ id: string }>(
     `SELECT id FROM users WHERE lower(handle) = lower($1) AND closed_at IS NULL LIMIT 1`,
@@ -514,6 +530,7 @@ function accountPreferencesFromJson(value: unknown): AccountPreferences {
       parsed.correspondenceTurnDigest,
       DEFAULT_ACCOUNT_PREFERENCES.correspondenceTurnDigest,
     ),
+    weeklyEmail: booleanOrDefault(parsed.weeklyEmail, DEFAULT_ACCOUNT_PREFERENCES.weeklyEmail),
     forumAutoTranslate: booleanOrDefault(
       parsed.forumAutoTranslate,
       DEFAULT_ACCOUNT_PREFERENCES.forumAutoTranslate,

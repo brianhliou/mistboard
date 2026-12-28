@@ -127,6 +127,7 @@ definePersistenceTests('account routes', () => {
       { correspondenceDeadlineEmail: false },
       { correspondenceStartEmail: false },
       { liveInvites: false },
+      { weeklyEmail: true },
     ]) {
       const response = captureResponse();
       const handled = await tryHandle(
@@ -157,6 +158,7 @@ definePersistenceTests('account routes', () => {
       correspondenceStartEmail: false,
       correspondenceDeadlineEmail: false,
       correspondenceTurnDigest: true,
+      weeklyEmail: true,
       forumAutoTranslate: true,
     });
   });

@@ -23,11 +23,11 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   opponents path pathname patron pgn ping play playable player players poll portal posts
   practice preferences prewake profile public public-profile puzzle-rating-history puzzles
   quality query quick-pair ramp rating rating-history readouts recent redirect reject
-  relations report reports requests resend reveal review rooms rounds schedule search seeks
+  relations report reports requests resend restart reveal review rooms rounds schedule search seeks
   seen server-status sessions sgf showcase slug snapshot staff start stats status storm
   streak stripe studies study subscribe summary switch tablebase target threads three-kingdoms-banqi
   timeout titles topics translate unread-count unsubscribe users variant-order verify
-  viewer-country vs washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(
+  viewer-country vs washington watch webhooks weekly-email xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(
     /\s+/,
   ),
 );

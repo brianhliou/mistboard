@@ -20,6 +20,8 @@ export type AccountPreferences = {
   correspondenceDeadlineEmail: boolean;
   correspondenceStartEmail: boolean;
   correspondenceTurnDigest: boolean;
+  // Opt-in, unlike every other email: false until the player ticks it.
+  weeklyEmail: boolean;
   forumAutoTranslate: boolean;
 };
 
@@ -40,6 +42,7 @@ export const defaultAccountPreferences: AccountPreferences = {
   correspondenceDeadlineEmail: true,
   correspondenceStartEmail: true,
   correspondenceTurnDigest: true,
+  weeklyEmail: false,
   forumAutoTranslate: true,
 };
 
@@ -129,6 +132,7 @@ export function normalizeAccountPreferences(value: unknown): AccountPreferences 
       parsed.correspondenceTurnDigest,
       defaultAccountPreferences.correspondenceTurnDigest,
     ),
+    weeklyEmail: booleanOrDefault(parsed.weeklyEmail, defaultAccountPreferences.weeklyEmail),
     forumAutoTranslate: booleanOrDefault(
       parsed.forumAutoTranslate,
       defaultAccountPreferences.forumAutoTranslate,

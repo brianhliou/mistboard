@@ -13,9 +13,10 @@
  *   ignores max-width;
  * - a white page around a bordered card, so a wide reading pane shows white,
  *   not a full-width tinted block;
- * - one remote image, the site's own 192px app icon at 28px, beside the text
- *   wordmark; with images blocked the wordmark still names the sender, so the
- *   icon is decorative (empty alt) and the name is not read twice;
+ * - one remote image in every email, the site's own 192px app icon at 28px,
+ *   beside the text wordmark; with images blocked the wordmark still names the
+ *   sender, so the icon is decorative (empty alt) and the name is not read
+ *   twice. Only the weekly email adds a picture, and its alt text says what it is;
  * - hex colours from the site's own tokens (apps/web/src/app-base.css; email
  *   clients handle hsl() unevenly), light by default, with a
  *   prefers-color-scheme block for Apple Mail and other clients that honour it.
@@ -32,6 +33,15 @@
 
 export type EmailLang = 'en' | 'zh-Hans' | 'zh-Hant';
 
+export type EmailImage = { url: string; alt: string; width: number };
+
+export type EmailSection = {
+  headline: string;
+  paragraphs: readonly string[];
+  image?: EmailImage;
+  button?: { label: string; url: string };
+};
+
 export type EmailLayoutInput = {
   lang?: EmailLang;
   // Inbox preview line, hidden in the body. Defaults to the first paragraph.
@@ -42,12 +52,21 @@ export type EmailLayoutInput = {
   code?: string;
   // A short list of linked lines (the daily digest's games).
   items?: readonly { text: string; url: string }[];
+  // A picture between the words and the button (the weekly email's board).
+  image?: EmailImage;
   button?: { label: string; url: string };
+  // More of the same under a rule each: the weekly email's other items.
+  sections?: readonly EmailSection[];
+  signoff?: string;
   footer: {
     // Why the recipient got this email, in one line.
     reason: string;
     // Where to turn it off. Null for mail nobody can opt out of (login codes).
     manage: { label: string; url: string } | null;
+    // What turning it off does not touch, after the link.
+    note?: string;
+    // The sender's postal address, which bulk mail has to carry.
+    address?: string;
   };
 };
 
@@ -105,16 +124,28 @@ const PREHEADER_FILL = '&#8199;&#847;'.repeat(60);
  */
 export function renderEmail(input: EmailLayoutInput, second?: EmailLayoutInput): RenderedEmail {
   if (!second) return { text: renderText([input]), html: renderHtml([input]) };
-  // A code reads the same in both languages, so it is shown once.
-  const other = second.code === input.code ? { ...second, code: undefined } : second;
+  // A code, a picture and an address read the same in both languages, so each
+  // is shown once.
+  const other: EmailLayoutInput = {
+    ...second,
+    code: second.code === input.code ? undefined : second.code,
+    image: second.image?.url === input.image?.url ? undefined : second.image,
+    footer: {
+      ...second.footer,
+      address: second.footer.address === input.footer.address ? undefined : second.footer.address,
+    },
+  };
   return { text: renderText([input, other]), html: renderHtml([input, other]) };
 }
 
 function renderText(sections: readonly EmailLayoutInput[]): string {
   const footers = sections.map(({ footer }) =>
-    footer.manage
-      ? `${footer.reason}\n${footer.manage.label}: ${footer.manage.url}`
-      : footer.reason,
+    [
+      footer.reason,
+      ...(footer.manage ? [`${footer.manage.label}: ${footer.manage.url}`] : []),
+      ...(footer.note ? [footer.note] : []),
+      ...(footer.address ? [footer.address] : []),
+    ].join('\n'),
   );
   return [WORDMARK, ...sections.flatMap(textBlocks), `--\n${footers.join('\n\n')}`].join('\n\n');
 }
@@ -126,7 +157,14 @@ function textBlocks(input: EmailLayoutInput): string[] {
   if (input.items?.length) {
     blocks.push(input.items.map((item) => `- ${item.text}: ${item.url}`).join('\n'));
   }
+  if (input.image) blocks.push(`${input.image.alt}: ${input.image.url}`);
   if (input.button) blocks.push(`${input.button.label}: ${input.button.url}`);
+  for (const section of input.sections ?? []) {
+    blocks.push(section.headline, ...section.paragraphs);
+    if (section.image) blocks.push(`${section.image.alt}: ${section.image.url}`);
+    if (section.button) blocks.push(`${section.button.label}: ${section.button.url}`);
+  }
+  if (input.signoff) blocks.push(input.signoff);
   return blocks;
 }
 
@@ -150,14 +188,7 @@ function sectionRows(input: EmailLayoutInput, headingTag: 'h1' | 'h2'): string[]
       ),
     );
   }
-  for (const paragraph of input.paragraphs) {
-    rows.push(
-      row(
-        `<p class="mb-text" style="margin:0;font-family:${FONT};font-size:16px;line-height:1.55;color:${LIGHT.text}">${escapeHtml(paragraph)}</p>`,
-        '0 0 14px',
-      ),
-    );
-  }
+  for (const paragraph of input.paragraphs) rows.push(paragraphRow(paragraph));
   if (input.items?.length) {
     const items = input.items
       .map(
@@ -172,17 +203,54 @@ function sectionRows(input: EmailLayoutInput, headingTag: 'h1' | 'h2'): string[]
       ),
     );
   }
+  if (input.image) rows.push(imageRow(input.image));
   if (input.button) {
     rows.push(row(buttonHtml(input.button), '12px 0 0'));
   }
+  for (const section of input.sections ?? []) {
+    rows.push(
+      `<tr><td style="padding:28px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mb-item" style="padding:0 0 26px;border-top:1px solid ${LIGHT.border};font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>`,
+      row(
+        `<h2 class="mb-heading" style="margin:0;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:700;color:${LIGHT.heading}">${escapeHtml(section.headline)}</h2>`,
+        '0 0 10px',
+      ),
+      ...section.paragraphs.map(paragraphRow),
+      ...(section.image ? [imageRow(section.image)] : []),
+      ...(section.button ? [row(buttonHtml(section.button), '4px 0 0')] : []),
+    );
+  }
+  if (input.signoff) {
+    rows.push(row(textHtml(input.signoff), '28px 0 0'));
+  }
   return rows;
+}
+
+function textHtml(text: string): string {
+  return `<p class="mb-text" style="margin:0;font-family:${FONT};font-size:16px;line-height:1.55;color:${LIGHT.text}">${escapeHtml(text)}</p>`;
+}
+
+function paragraphRow(text: string): string {
+  return row(textHtml(text), '0 0 14px');
+}
+
+// width is the attribute Outlook reads; every other client fits the column.
+// The alt text is styled because some clients block pictures until asked.
+function imageRow(image: EmailImage): string {
+  return row(
+    `<img src="${escapeHtml(image.url)}" width="${image.width}" alt="${escapeHtml(image.alt)}" style="display:block;width:100%;max-width:${image.width}px;height:auto;border:0;outline:none;border-radius:6px;font-family:${FONT};font-size:14px;line-height:1.5;color:${LIGHT.muted}">`,
+    '4px 0 10px',
+  );
 }
 
 function footerHtml(input: EmailLayoutInput): string {
   const manage = input.footer.manage
     ? `<br><a class="mb-link" href="${escapeHtml(input.footer.manage.url)}" style="color:${LIGHT.link};text-decoration:underline">${escapeHtml(input.footer.manage.label)}</a>`
     : '';
-  return `${escapeHtml(input.footer.reason)}${manage}`;
+  const note = input.footer.note ? `<br>${escapeHtml(input.footer.note)}` : '';
+  const address = input.footer.address
+    ? `<div style="padding:10px 0 0">${escapeHtml(input.footer.address)}</div>`
+    : '';
+  return `${escapeHtml(input.footer.reason)}${manage}${note}${address}`;
 }
 
 function renderHtml(sections: readonly EmailLayoutInput[]): string {

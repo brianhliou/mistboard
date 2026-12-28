@@ -17,6 +17,7 @@ export {
   findUserByEmail,
   findUserByHandle,
   findUserByHandleOrReservation,
+  findUserLanguageHints,
   isAccountLocale,
   isClockTenthsPreference,
   isDmPolicy,

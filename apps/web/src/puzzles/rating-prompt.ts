@@ -1,7 +1,9 @@
+import { readCachedUser } from '../account-nav.js';
 import { track } from '../analytics.js';
 import { loginHrefForCurrentPage, registerHrefForCurrentPage } from '../auth-redirect.js';
 import { t } from '../i18n/catalog.js';
 import { isLikelySignedIn } from '../signed-in-state.js';
+import { weeklyEmailOffer } from '../weekly-email.js';
 import { importGuestPuzzles, type UserPuzzleRating } from './api.js';
 import { puzzleRatingText } from './rating-text.js';
 import {
@@ -79,6 +81,24 @@ export function guestRatingPrompt(appearance: string): HTMLElement | null {
     countedAppearances.add(appearance);
     track('signin_prompt_shown', { prompt: PROMPT });
   }
+  return slot;
+}
+
+/**
+ * The signed-in player's line in the same place: the weekly email, for those
+ * with a verified address who do not get it and have not turned it away.
+ */
+export function weeklyEmailCard(appearance: string): HTMLElement | null {
+  const user = isLikelySignedIn() ? readCachedUser() : null;
+  const offer = user && weeklyEmailOffer(user, `puzzle:${appearance}`);
+  if (!offer) return null;
+  const slot = document.createElement('div');
+  slot.className = 'puzzle-rating-prompt-slot';
+  const card = document.createElement('div');
+  card.className = 'puzzle-rating-prompt puzzle-rating-prompt--offer';
+  card.append(offer);
+  slot.append(card);
+  slot.addEventListener('weekly-email-offer-closed', () => slot.remove());
   return slot;
 }
 

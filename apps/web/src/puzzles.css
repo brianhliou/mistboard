@@ -2116,6 +2116,10 @@ a.puzzle-tag--link:hover {
     column-gap: 12px;
   }
 
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt--offer {
+    display: block;
+  }
+
   .puzzle-rating-prompt > .puzzle-rating-chart {
     grid-row: 1 / span 2;
   }

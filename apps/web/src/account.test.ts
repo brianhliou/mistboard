@@ -25,6 +25,7 @@ type TestUser = {
     inboxEmail: boolean;
     correspondenceBell: boolean;
     correspondenceDeadlineEmail: boolean;
+    weeklyEmail?: boolean;
   };
   accountRole: 'player' | 'admin';
   locale: 'en' | 'zh-Hans' | 'zh-Hant' | null;
@@ -316,6 +317,156 @@ describe('account page auth flow', () => {
     document.querySelector<HTMLButtonElement>('.account-username-dismiss')!.click();
     await flushDom();
     expect(window.location.pathname).toBe('/');
+  });
+
+  // The weekly email tick box on the username step. `stored` is what the account
+  // already has; `reply` is what the server does with the save.
+  async function usernameStep(options: {
+    stored?: boolean;
+    suggestion?: boolean;
+    reply?: () => Promise<Response>;
+  }) {
+    const account = (): TestUser => {
+      const user = testUser('weekly-user');
+      if (options.stored !== undefined) user.accountPreferences.weeklyEmail = options.stored;
+      return user;
+    };
+    const saves: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: null });
+        if (url === '/api/auth/email/start')
+          return jsonResponse(authStartData('weekly-login', '12345678'), 202);
+        if (url === '/api/auth/email/confirm')
+          return jsonResponse({
+            user: account(),
+            isNewUser: !options.suggestion,
+            suggestUsername: options.suggestion,
+          });
+        if (url === '/api/account/profile') return jsonResponse({ user: account() });
+        if (url === '/api/account/preferences') {
+          const body = JSON.parse(String(init?.body));
+          saves.push(body);
+          if (options.reply) return options.reply();
+          const user = account();
+          Object.assign(user.accountPreferences, body);
+          return jsonResponse({ user });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+    const { mountAccount } = await import('./account.js');
+    await mountAccount(document.querySelector<HTMLElement>('#app')!);
+    document.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'weekly@example.com';
+    submitAccountForm();
+    await flushDom();
+    submitAccountForm();
+    await flushDom();
+    const box = document.querySelector<HTMLInputElement>('input[name="weeklyEmail"]')!;
+    return { saves, box };
+  }
+
+  it('leaves the weekly email box empty on signup, and an empty box saves nothing', async () => {
+    const { saves, box } = await usernameStep({});
+    expect(box.type).toBe('checkbox');
+    expect(box.checked).toBe(false);
+    submitAccountForm();
+    await flushDom();
+    expect(saves).toEqual([]);
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it.each(['continue', 'not now'])('saves a ticked weekly email box on %s', async (way) => {
+    const { saves, box } = await usernameStep({ suggestion: way === 'not now' });
+    box.checked = true;
+    if (way === 'not now') {
+      document.querySelector<HTMLButtonElement>('.account-username-dismiss')!.click();
+    } else submitAccountForm();
+    await flushDom();
+    expect(saves).toEqual([{ weeklyEmail: true }]);
+    expect(window.location.pathname).toBe('/');
+    const { readCachedUser } = await import('./account-nav.js');
+    expect(readCachedUser()?.accountPreferences?.weeklyEmail).toBe(true);
+  });
+
+  it('shows an account that gets the weekly email a ticked box and leaves it on', async () => {
+    const { saves, box } = await usernameStep({ stored: true, suggestion: true });
+    expect(box.checked).toBe(true);
+    document.querySelector<HTMLButtonElement>('.account-username-dismiss')!.click();
+    await flushDom();
+    expect(saves).toEqual([]);
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it.each([
+    ['a server error', async () => jsonResponse({ error: 'x' }, 500)],
+    ['no network', async () => Promise.reject(new TypeError('offline'))],
+  ])('signs in anyway when the weekly email box meets %s', async (_label, reply) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { saves, box } = await usernameStep({ reply });
+    box.checked = true;
+    submitAccountForm();
+    await flushDom();
+    expect(saves).toHaveLength(1);
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('signs in after four seconds when the weekly email save never answers', async () => {
+    const { box } = await usernameStep({ reply: () => new Promise<Response>(() => {}) });
+    vi.useFakeTimers();
+    try {
+      box.checked = true;
+      submitAccountForm();
+      await vi.advanceTimersByTimeAsync(3900);
+      expect(window.location.pathname).toBe('/account');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(window.location.pathname).toBe('/');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the weekly email its own settings row, off until asked for', async () => {
+    window.history.replaceState(null, '', '/account/settings/notifications');
+    const user = testUser('misty');
+    const saves: unknown[] = [];
+    let fail = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/auth/me') return jsonResponse({ user });
+        if (String(input) !== '/api/account/preferences') throw new Error(`unexpected ${input}`);
+        if (fail) return jsonResponse({}, 500);
+        const body = JSON.parse(String(init?.body));
+        saves.push(body);
+        Object.assign(user.accountPreferences, body);
+        return jsonResponse({ user });
+      }),
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { mountAccountSettings } = await import('./account.js');
+    await mountAccountSettings(document.querySelector<HTMLElement>('#app')!);
+    await flushDom();
+    const row = document.querySelector<HTMLElement>('.weekly-email-settings')!;
+    expect(row.closest('table')).toBeNull();
+    expect(row.querySelector('.account-preference-title')?.textContent).toBe('Weekly email');
+    const box = row.querySelector<HTMLInputElement>('input[name="weeklyEmail"]')!;
+    expect(box.checked).toBe(false);
+    for (const on of [true, false]) {
+      box.checked = on;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      await flushDom();
+    }
+    expect(saves).toEqual([{ weeklyEmail: true }, { weeklyEmail: false }]);
+    expect(row.textContent).toContain('Preference saved.');
+    expect(row.textContent).toContain('Stop it any time.');
+    fail = true;
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushDom();
+    expect(box.checked).toBe(false);
   });
 
   it.each([true, false])(

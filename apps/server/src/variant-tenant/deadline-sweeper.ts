@@ -20,6 +20,7 @@ import { sweepCorrespondenceTurnDigests } from '../correspondence-turn-digest.js
 import { sweepInboxEmails } from '../inbox-email.js';
 import { logger, observeBackgroundJob } from '../obs.js';
 import * as persistence from '../persistence.js';
+import { sweepWeeklyEmail } from '../weekly-email.js';
 import { registeredVariantTenants, variantTenantForRoomId } from './registry.js';
 
 export const DEADLINE_SWEEP_INTERVAL_MS = 60_000;
@@ -40,6 +41,9 @@ export type TenantDeadlineSweeperOptions = {
   digestTurns?: (now: Date) => Promise<void>;
   // Body-free unread DM notices, with their own rolling daily cap.
   emailInbox?: (now: Date) => Promise<void>;
+  // The weekly email. Last of every pass: it paces itself over most of a
+  // minute, and nothing with a clock on it may wait behind it.
+  emailWeekly?: (now: Date) => Promise<void>;
   // Expired-challenge reclaim pass: drops lapsed correspondence challenges
   // (private seeks past their TTL). Injectable for tests; defaults to the real
   // delete. Returns the count removed.
@@ -70,6 +74,7 @@ export function startTenantDeadlineSweeper(
   const warnDeadlines = options.warnDeadlines ?? ((at: Date) => sweepDeadlineWarnings(at));
   const digestTurns = options.digestTurns ?? ((at: Date) => sweepCorrespondenceTurnDigests(at));
   const emailInbox = options.emailInbox ?? ((at: Date) => sweepInboxEmails(at));
+  const emailWeekly = options.emailWeekly ?? ((at: Date) => sweepWeeklyEmail(at));
   const sweepExpiredSeeks =
     options.sweepExpiredSeeks ?? ((at: Date) => persistence.deleteExpiredCorrespondenceSeeks(at));
   const loadedRoomIds = options.loadedRoomIds ?? loadedCorrespondenceRoomIds;
@@ -184,6 +189,14 @@ export function startTenantDeadlineSweeper(
       logger.error(
         { kind: 'expired_seek_sweep_failure', error: (err as Error).message, at: now() },
         'expired seek sweep failure',
+      );
+    }
+    try {
+      await emailWeekly(new Date(now()));
+    } catch (err) {
+      logger.error(
+        { kind: 'weekly_email_sweep_failure', error: (err as Error).message, at: now() },
+        'weekly email sweep failure',
       );
     }
   }
