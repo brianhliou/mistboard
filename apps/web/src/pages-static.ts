@@ -26,6 +26,7 @@ import {
 import { goEnabled, gomokuEnabled, jqeEnabled } from './feature-flags.js';
 import { t } from './i18n/catalog.js';
 import { applyDocumentLocale, currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { buildMessageHostRow } from './message-host.js';
 import { prerenderCopy, prerenderMount } from './prerender-copy.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav, GITHUB_URL } from './site-shell.js';
@@ -800,6 +801,7 @@ function buildAbout(locale: Locale = currentLocale()): HTMLElement {
     oss1P,
     whoHeading,
     whoP,
+    buildMessageHostRow(locale).el,
     articlesHeading,
     articlesP,
   );

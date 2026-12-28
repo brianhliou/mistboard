@@ -68,6 +68,8 @@ import {
   bestMoveMarkerWithParser,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
 } from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import {
@@ -356,6 +358,10 @@ function crazyhouseXiangqiPresentation(): TreePresentation<
       kind: 'circle',
       className: `xq-shape--${s.brush}`,
     }),
+    playedPoorMoveArrow: (move, judgment) =>
+      playedPoorMoveArrow(isCrazyhouseXiangqiDropMove(move) ? { to: move.to } : move, judgment),
+    playedPoorMoveMarker: (move, judgment) =>
+      playedPoorMoveMarker(isCrazyhouseXiangqiDropMove(move) ? { to: move.to } : move, judgment),
     // A drop has no `from`, but it has a destination, so both union members
     // carry the badge to the point they landed on.
     moveGlyphMarker: (move: CrazyhouseXiangqiMove, glyph): XiangqiBoardMarker => ({

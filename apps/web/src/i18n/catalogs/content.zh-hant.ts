@@ -155,14 +155,21 @@ export const ZH_HANT_CONTENT = {
   'changelog.sentenceEnd': '。',
   'changelog.feedFooter': '每一項變更按月記錄在',
   'contact.heading': '聯絡',
+  'contact.directHeading': '直接給 Brian 發私訊',
+  'contact.siteHeading': '聯絡網站',
   'contact.introAnon':
-    '這是直接聯絡 Mistboard 營運者的私人管道。Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。想收到回覆的話，可以留下信箱。',
+    'Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。訊息會進入 Mistboard 的共用收件匣，網站管理員都可以查看和回覆。想收到回覆的話，可以留下信箱。',
   'contact.introUser':
-    '這是直接聯絡 Mistboard 營運者的私人管道。Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。',
+    'Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。訊息會進入 Mistboard 的共用收件匣，網站管理員都可以查看和回覆。',
   'contact.forumPrefix': '提問、想法，以及其他玩家也能參與討論的話題，請發到',
   'contact.forumLink': '論壇',
   'contact.forumSuffix': '。',
   'contact.replyNote': '通常一兩天內回覆。',
+  'contact.hostBody':
+    '用你的 Mistboard 帳號直接和我聊天，隨意就好：想給我看的對局、對網站的想法，或者只是打個招呼。',
+  'contact.hostMessage': '給我發私訊',
+  'contact.hostSignInToMessage': '登入後給我發私訊',
+  'contact.hostProfile': '查看我的個人頁面',
   'contact.message': '訊息',
   'contact.messagePlaceholder': '你想說什麼？',
   'contact.emailOptional': '信箱（選填）',

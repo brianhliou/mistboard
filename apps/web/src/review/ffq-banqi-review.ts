@@ -28,6 +28,8 @@ import {
   bestMoveMarkerWithParser,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
 } from './engine/engine-arrows.js';
 import { makeFFQBanqiAnalysisTreeAdapter } from './ffq-banqi-analysis-tree-adapter.js';
 import { formatFFQBanqiBestMove, parseFFQBanqiEngineMove } from './ffq-banqi-decisions.js';
@@ -148,6 +150,8 @@ const ffqBoardPresentation: Omit<
     kind: 'circle',
     className: `xq-shape--${shape.brush}`,
   }),
+  playedPoorMoveArrow,
+  playedPoorMoveMarker,
   moveGlyphMarker: (move, glyph) => ({
     square: move.to,
     kind: 'glyph',

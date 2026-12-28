@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeAccountPreference } from '../account-preferences.js';
 import { FLAIR_KEYS } from '../flair.js';
 import { LOADING_REVEAL_DELAY_MS } from '../game-loading.js';
+import { createGameTable } from '../game-table.js';
 import type { LiveRefs } from '../live-state.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { lastBotGame } from '../pve-memory.js';
@@ -78,6 +79,7 @@ type CtxOverrides = Partial<{
   gameSpecId: string;
   drawOffer: Color | null;
   drawOfferCooldown: number;
+  canUndo: boolean;
   sent: unknown[];
   reclaimSeat: () => void;
 }>;
@@ -114,6 +116,7 @@ function chromeHarness(
     paused: () => overrides.paused ?? false,
     drawOffer: () => overrides.drawOffer ?? null,
     drawOfferCooldown: () => overrides.drawOfferCooldown ?? 0,
+    canUndo: () => overrides.canUndo ?? false,
     ...(overrides.variantDetail !== undefined
       ? { variantDetail: () => overrides.variantDetail ?? null }
       : {}),
@@ -1533,6 +1536,109 @@ describe('tenant room chrome action row', () => {
     expect(action(refs, 'resign').title).toBe('Resign');
     expect(action(refs, 'resign').querySelector('svg')).not.toBeNull();
     expect(refs.gameControls.textContent).toBe('½');
+  });
+
+  describe('a game against the computer that allows undo', () => {
+    const withUndo: WebVariantTenant<Color> = { ...tenant, undoAgainstBot: true };
+    const botGame = {
+      view: afterMoveOne,
+      roomMode: 'pve',
+      playAgainRequestBody: { gameSpecId: 'xiangqi' },
+    };
+    const inConsole = (harness: ReturnType<typeof chromeHarness>) => {
+      const table = createGameTable();
+      table.el.append(harness.refs.gameControls);
+      document.body.append(table.el);
+      const row = table.el.querySelector<HTMLButtonElement>('[data-new-game]')!;
+      return { ...harness, row };
+    };
+
+    it('offers Undo before Resign, and takes the move back without a question', () => {
+      const sent: unknown[] = [];
+      const { chrome, refs } = chromeHarness({ ...botGame, canUndo: true, sent }, withUndo);
+      chrome.renderGameControls();
+      expect(labels(refs)).toEqual([
+        { label: 'Undo', disabled: false },
+        { label: 'Resign', disabled: false },
+      ]);
+      action(refs, 'undo').click();
+      expect(question(refs)).toBeNull();
+      expect(sent).toEqual([{ type: 'undo' }]);
+    });
+
+    it('keeps Undo in its place, off, while there is nothing to take back', () => {
+      const { chrome, refs } = chromeHarness(botGame, withUndo);
+      chrome.renderGameControls();
+      expect(labels(refs)[0]).toEqual({ label: 'Undo', disabled: true });
+    });
+
+    it('is not there against a person, or in a game that does not have it', () => {
+      for (const [overrides, room] of [
+        [{ ...botGame, roomMode: 'pvp', canUndo: true }, withUndo],
+        [{ ...botGame, canUndo: true }, tenant],
+      ] as const) {
+        const { chrome, refs, row } = inConsole(chromeHarness(overrides, room));
+        chrome.renderGameControls();
+        expect(labels(refs).map(({ label }) => label)).not.toContain('Undo');
+        expect(row.hidden).toBe(true);
+      }
+    });
+
+    it('New game asks, ends this game, and leaves once it is over', () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+      const sent: unknown[] = [];
+      const overrides: CtxOverrides = { ...botGame, sent };
+      const { chrome, refs, row } = inConsole(chromeHarness(overrides, withUndo));
+      chrome.renderGameControls();
+      expect(row.hidden).toBe(false);
+      row.click();
+      expect(question(refs)?.textContent).toBe('End this game and start a new one?');
+      expect(sent).toEqual([]);
+      action(refs, 'confirm-yes').click();
+      expect(sent).toEqual([{ type: 'resign' }]);
+      expect(assign).not.toHaveBeenCalled();
+      overrides.view = {
+        ...afterMoveOne,
+        status: { type: 'finished', winner: 'red', reason: 'resignation' },
+      };
+      chrome.renderGameControls();
+      expect(assign).toHaveBeenCalledWith('/?play=computer&variant=xiangqi');
+      assign.mockRestore();
+    });
+
+    it('New game aborts a game not yet begun, and waits while the computer opens it', () => {
+      const sent: unknown[] = [];
+      const overrides: CtxOverrides = { ...botGame, view: playingView(), sent };
+      const { chrome, refs, row } = inConsole(chromeHarness(overrides, withUndo));
+      chrome.renderGameControls();
+      row.click();
+      action(refs, 'confirm-yes').click();
+      expect(sent).toEqual([{ type: 'abort' }]);
+
+      overrides.view = playingView({ status: { type: 'playing', turn: 'red' } });
+      chrome.renderGameControls();
+      expect(row.hidden).toBe(true);
+    });
+
+    it('a finished game nobody asked to leave stays on screen', () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+      const { chrome, row } = inConsole(
+        chromeHarness(
+          {
+            ...botGame,
+            view: {
+              ...afterMoveOne,
+              status: { type: 'finished', winner: 'red', reason: 'resignation' },
+            },
+          },
+          withUndo,
+        ),
+      );
+      chrome.renderGameControls();
+      expect(assign).not.toHaveBeenCalled();
+      expect(row.hidden).toBe(true);
+      assign.mockRestore();
+    });
   });
 
   it('asks before resigning in place, focuses the check, and sends on it', () => {

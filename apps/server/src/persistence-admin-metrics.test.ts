@@ -845,6 +845,22 @@ definePersistenceTests('admin metrics', () => {
       });
       await moves(roomId, ['red', 'black', 'red']);
     }
+    // A win after an undo is a game played, and says nothing about who is stronger.
+    await insertGame({
+      roomId: 'xq-undo',
+      variant: 'xiangqi',
+      mode: 'pve',
+      endedAt: '2026-11-20T12:00:00Z',
+      result: 'red-wins',
+      participants: [
+        { color: 'red', subjectType: 'guest', subjectId: 'guest-undo' },
+        { color: 'black', subjectType: 'engine-version', subjectId: 'engine-1' },
+      ],
+    });
+    await moves('xq-undo', ['red', 'black', 'red']);
+    await getPool().query(
+      `INSERT INTO events (room_id, seq, type, payload) VALUES ('xq-undo', 9, 'position-restored', '{}')`,
+    );
     // Out of every count: the operator's game and a game older than 90 days.
     await insertGame({
       roomId: 'xq-operator',
@@ -891,7 +907,7 @@ definePersistenceTests('admin metrics', () => {
     assert.deepEqual(metrics.variantOutcomes, [
       {
         variant: 'xiangqi',
-        games: 10,
+        games: 11,
         botGames: 10,
         humanWins: 6,
         botWins: 3,

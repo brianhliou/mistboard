@@ -5,13 +5,16 @@ import {
   chineseCheckersKernelState,
   createFFQBanqiSetup,
   createThreeKingdomsBanqiSetup,
+  type GoRoomState,
   getChineseCheckersLegalMoves,
   getFFQBanqiLegalMoves,
+  getGoLegalPoints,
   getThreeKingdomsBanqiLegalMoves,
 } from '@mistboard/game';
 import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { PACING_LEGAL_MEDIANS } from './engine-reply-pacing.js';
 import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { threeKingdomsBanqiTenant } from './three-kingdoms-banqi-tenant.js';
 import { playRandomGame, VARIANTS, type VariantSpec } from './variant-postgame-fixtures.js';
 
@@ -29,7 +32,9 @@ export function pacingCalibrationFixtures() {
   // enumerate returns only a seeded search pick so the game ends with a side
   // home: one game whatever the seed, and a legal count of 1. Calibration needs
   // the full legal list and random play, so it takes the entry below instead.
-  const ownSpecs = new Set<string>([chineseCheckersTenant.gameSpecId]);
+  // Go is in VARIANTS too, with a list that leaves out a side's own eyes so a random
+  // game ends; the bot counts every legal point, so calibration does.
+  const ownSpecs = new Set<string>([chineseCheckersTenant.gameSpecId, goTenant.gameSpecId]);
   const specs: VariantSpec[] = [
     ...VARIANTS.filter(
       (spec) =>
@@ -54,6 +59,12 @@ export function pacingCalibrationFixtures() {
         getChineseCheckersLegalMoves(chineseCheckersKernelState(state)),
       makeSetup: () => chineseCheckersTenant.rules.createSetup!(),
     },
+    {
+      tenant: goTenant,
+      enumerate: (state: GoRoomState) =>
+        getGoLegalPoints(state.go).map((point) => ({ type: 'place' as const, point })),
+      makeSetup: () => goTenant.rules.createSetup!(),
+    },
   ];
   return specs.map((spec) => {
     const positions: CalibrationPosition[] = [];
@@ -74,7 +85,8 @@ export function pacingCalibrationFixtures() {
       for (let ply = 0; ply < events.length - 1; ply++) {
         const legal = spec.enumerate(state);
         const key = createHash('sha256')
-          .update(JSON.stringify([state.board, state.status.turn]))
+          // Go keeps its board inside its kernel state.
+          .update(JSON.stringify([state.board ?? state.go?.board, state.status.turn]))
           .digest('hex');
         if (!seen.has(key) && positions.length < CALIBRATION_POSITIONS) {
           seen.add(key);

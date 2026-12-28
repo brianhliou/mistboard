@@ -1567,34 +1567,53 @@ describe('Xiangqi Mahjong analysis board', () => {
     expect(root.querySelector('.review-shell')).toBeNull();
   });
 
-  it('deals one hand face up for an admin, with New deal only before the first move', async () => {
-    setResolvedAdmin(true);
-    const root = await mountAt('xiangqi-mahjong');
-    expect(root.querySelector('.xmj-table')).not.toBeNull();
-    // Both racks face up; no import panel, no hand count and no turn line.
-    expect(root.querySelectorAll('.xmj-tile--back')).toHaveLength(0);
-    expect(root.querySelector('.review-import')).toBeNull();
-    expect(root.textContent).not.toMatch(/Hand \d+ of|Your turn/);
-    const deal = root.querySelector<HTMLElement>('.xmj-analysis-deal');
-    expect(deal?.hidden).toBe(false);
-    expect(deal?.textContent).toBe('New deal');
+  // A random deal is a finished hand about once in 200 (103 of 20,000), and
+  // there the first tap only raises the tile, so the shuffle is fixed here.
+  it.each([
+    ['an ordinary hand', 1, false],
+    ['a hand that has already won', 854, true],
+  ])(
+    'deals one hand face up for an admin, with New deal only before the first move: %s',
+    async (_name, seed, won) => {
+      setResolvedAdmin(true);
+      let step = seed;
+      vi.spyOn(Math, 'random').mockImplementation(() => {
+        step = (step * 48_271) % 2_147_483_647;
+        return step / 2_147_483_647;
+      });
+      const root = await mountAt('xiangqi-mahjong');
+      expect(root.querySelector('[data-xmj-selfdraw]') !== null).toBe(won);
+      expect(root.querySelector('.xmj-table')).not.toBeNull();
+      // Both racks face up; no import panel, no hand count and no turn line.
+      expect(root.querySelectorAll('.xmj-tile--back')).toHaveLength(0);
+      expect(root.querySelector('.review-import')).toBeNull();
+      expect(root.textContent).not.toMatch(/Hand \d+ of|Your turn/);
+      const deal = root.querySelector<HTMLElement>('.xmj-analysis-deal');
+      expect(deal?.hidden).toBe(false);
+      expect(deal?.textContent).toBe('New deal');
 
-    // The dealer discards: one row in the move list, and New deal goes.
-    const acting = root
-      .querySelector<HTMLElement>('.xmj-table')
-      ?.closest<HTMLElement>('[data-xmj-acting]')?.dataset.xmjActing;
-    expect(acting === 'east' || acting === 'west').toBe(true);
-    root
-      .querySelector<HTMLElement>(`.xmj-seat[data-xmj-seat="${acting}"] [data-xmj-tile]`)!
-      .click();
-    expect(root.querySelectorAll('.review-move-list__row--single').length).toBeGreaterThan(0);
-    expect(root.querySelector('.review-move-list')?.textContent).toContain(
-      acting === 'east' ? 'East' : 'West',
-    );
-    expect(deal?.hidden).toBe(true);
-    // Nothing went into the link (slice 1 keeps no deal or moves there).
-    expect(window.location.search).toBe('');
-  });
+      // The dealer discards: one row in the move list, and New deal goes.
+      const acting = root
+        .querySelector<HTMLElement>('.xmj-table')
+        ?.closest<HTMLElement>('[data-xmj-acting]')?.dataset.xmjActing;
+      expect(acting === 'east' || acting === 'west').toBe(true);
+      root
+        .querySelector<HTMLElement>(`.xmj-seat[data-xmj-seat="${acting}"] [data-xmj-tile]`)!
+        .click();
+      const rows = () => root.querySelectorAll('.review-move-list__row--single').length;
+      if (won) {
+        expect(rows()).toBe(0);
+        root.querySelector<HTMLElement>('.xmj-tile--armed')!.click();
+      }
+      expect(rows()).toBeGreaterThan(0);
+      expect(root.querySelector('.review-move-list')?.textContent).toContain(
+        acting === 'east' ? 'East' : 'West',
+      );
+      expect(deal?.hidden).toBe(true);
+      // Nothing went into the link (slice 1 keeps no deal or moves there).
+      expect(window.location.search).toBe('');
+    },
+  );
 
   it('flips which seat sits at the foot', async () => {
     setResolvedAdmin(true);

@@ -62,7 +62,7 @@ import { mountJungleFlipReplayBoard, replayJungleFlipLine } from '../jungle-flip
 import { jungleFlipResultLabel } from '../jungle-flip-result-label.js';
 import { mountJungleReplayBoard } from '../jungle-replay-board.js';
 import type { BanqiBoardArrow } from '../live-banqi-render.js';
-import { replayStepperCopy } from '../replay-stepper-copy.js';
+import { pageArticleLang, replayStepperCopy } from '../replay-stepper-copy.js';
 import type { DecisionOverlay } from '../review/analysis-marks.js';
 import { createBanqiTablebasePanel } from '../review/banqi-tablebase-panel.js';
 import type { GameAnalysis } from '../review/game-analysis.js';
@@ -71,9 +71,10 @@ import { parseGoDeadTag } from '../review/go-tree-adapter.js';
 import { hoverArrowStyle } from '../review/hover-arrow.js';
 import { fetchStudyChapterAnalysis } from '../review/study-analysis.js';
 import { fetchStudyChapterDecisions } from '../review/study-decisions.js';
-import { chapterAnnotations } from '../study-chapter-annotations.js';
+import { chapterAnnotations, playedBrushJudgment } from '../study-chapter-annotations.js';
 import { displayEventName } from '../study-chapter-games.js';
 import { type StudyChapterPayload, studyChapterToReplaySpec } from '../study-chapter-spec.js';
+import { localizedChapter, localizedStudyName } from '../study-i18n.js';
 import {
   mountThreeKingdomsBanqiStudyReplay,
   threeKingdomsBanqiStudyLine,
@@ -99,7 +100,7 @@ import { embedScoreSeatColors, studyScoreSeatColors } from './embed-score-seat-c
 import './embed.css';
 
 type StudyPayload = {
-  study?: { id?: string; name?: string; visibility?: string };
+  study?: { id?: string; name?: string; i18n?: unknown; visibility?: string };
   chapters?: StudyChapterPayload[];
 };
 
@@ -139,17 +140,19 @@ export async function mountEmbedStudy(
     return;
   }
 
-  const chapter = (payload.chapters ?? []).find((c) => c.id === route.chapterId);
-  if (!chapter) {
+  const stored = (payload.chapters ?? []).find((c) => c.id === route.chapterId);
+  if (!stored) {
     note(root, 'This chapter is not available.');
     return;
   }
+  // Names, tags and comments in the reader's language, as on the study page.
+  const chapter = localizedChapter(stored);
   // A problem's chapter name and comments tend to say the answer ("Two checks
   // from one move"), so a hidden-solution frame is titled by the study and the
   // chapter's number until the reveal; the number keeps several frames on one
   // page apart. The tab title is only seen on a direct visit; it stays neutral.
-  const neutralTitle = payload.study?.name ?? 'Study';
-  const chapterNumber = (payload.chapters ?? []).indexOf(chapter) + 1;
+  const neutralTitle = localizedStudyName(payload.study?.name ?? 'Study', payload.study?.i18n);
+  const chapterNumber = (payload.chapters ?? []).indexOf(stored) + 1;
   const hidden = options.hideSolution === true;
   const decisions =
     !hidden && chapter.hasDecisions
@@ -353,7 +356,7 @@ export async function mountChapterEmbed(
   const isDuck = chapter.variant === 'duck-xiangqi';
   const isAtomic = chapter.variant === 'atomic-xiangqi';
   const duckAnnotations = isDuck ? chapterAnnotations(chapter) : {};
-  const copy = replayStepperCopy(undefined, 'xiangqi');
+  const copy = replayStepperCopy(pageArticleLang(), 'xiangqi');
   const xiangqiShapes = isDuck || isAtomic ? {} : { ...chapterAnnotations(chapter).shapes };
   if (options.hideSolution) delete xiangqiShapes[0];
   await mountStudyEmbedCard(root, chapter, options, {
@@ -705,7 +708,14 @@ async function mountGoEmbed(
   const line = replayGoLine(parsed.state, moves);
   // The stored analysis's lines and rings, as the study page shows them; a
   // sideline the chapter's author wrote keeps its move.
-  const engine = options.analysis ? goStoredEngineLines(options.analysis, line) : null;
+  const engine = options.analysis ? goStoredEngineLines(options.analysis, line, glyphs) : null;
+  // One better point per position: where the author's sideline gave it, not the
+  // analysis's as well.
+  for (const [at, drawn] of Object.entries(shapes)) {
+    if (!drawn.some((shape) => playedBrushJudgment(shape.brush))) continue;
+    delete engine?.bestPoints[Number(at)];
+    delete engine?.playedPoints[Number(at)];
+  }
   const tags = chapter.tags ?? {};
   const dead = parseGoDeadTag(tags.dead, parsed.state.size);
   const final = line.states.at(-1)!;
@@ -751,7 +761,7 @@ async function mountGoEmbed(
           assessments,
           shapes,
           lines: { ...engine?.lines, ...lines },
-          ...(engine ? { bestPoints: engine.bestPoints } : {}),
+          ...(engine ? { bestPoints: engine.bestPoints, playedPoints: engine.playedPoints } : {}),
         },
         dead,
       ),

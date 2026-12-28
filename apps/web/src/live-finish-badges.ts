@@ -42,6 +42,8 @@ export type FinishBadge = {
   kind: FinishBadgeKind;
   icon: FinishBadgeIcon;
   label: string;
+  /** The outline of the piece underneath: a jungle tile, else a round piece. */
+  shape?: 'tile';
 };
 
 const LOSER_ICONS: Record<string, FinishBadgeIcon> = {
@@ -105,13 +107,13 @@ export function jungleFinishBadges(result: {
 }): FinishBadge[] {
   const label = terminationLabel(result.reason, 'jungle');
   if (result.reason === 'den-entered' && result.winner !== null && result.lastMove) {
-    return [{ square: result.lastMove.to, kind: 'winner', icon: 'crown', label }];
+    return [{ square: result.lastMove.to, kind: 'winner', icon: 'crown', label, shape: 'tile' }];
   }
   if (result.reason === 'repetition') {
     const squares = [result.lastMove?.to, result.previousLastMove?.to].filter(
       (square, index, all): square is string => !!square && all.indexOf(square) === index,
     );
-    return squares.map((square) => ({ square, kind: 'draw', icon: 'draw', label }));
+    return squares.map((square) => ({ square, kind: 'draw', icon: 'draw', label, shape: 'tile' }));
   }
   return [];
 }
@@ -177,6 +179,7 @@ const ICON_SVG: Record<FinishBadgeIcon, string> = {
 function badgeElement(badge: FinishBadge): HTMLElement {
   const root = document.createElement('div');
   root.className = `finish-badge finish-badge--${badge.kind}`;
+  if (badge.shape) root.classList.add(`finish-badge--${badge.shape}`);
   root.dataset.finishSquare = badge.square;
   root.setAttribute('aria-hidden', 'true');
   const disc = document.createElement('span');

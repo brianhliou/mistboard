@@ -131,6 +131,7 @@ export const xiangqiTenant: XiangqiTenant = {
       ...state,
       status: { type: 'finished', winner, reason },
     }),
+    undoAgainstBot: true,
     finishDraw: (state) => ({
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },

@@ -467,7 +467,8 @@ export function abortedGameActions(
   return box;
 }
 
-function newOpponentHref(variant: string | undefined, mode: string): string | null {
+/** Where New game goes, or null when this game has no such place. */
+export function newOpponentHref(variant: string | undefined, mode: string): string | null {
   if (mode !== 'pve' && mode !== 'pvp') return null;
   if (!variant || !landingPlayDeepLinkAccepts(variant, mode)) return null;
   // On a play page the next game against the computer starts on that page.

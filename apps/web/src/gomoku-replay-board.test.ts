@@ -65,6 +65,25 @@ describe('Gomoku study replay board', () => {
     expect(host.querySelector('.gomoku-circle')?.getAttribute('data-square')).toBe('j10');
   });
 
+  it('rings a faulted move on its point, faded in the verdict colour', () => {
+    const { host, handle } = mount({
+      shapes: {
+        1: [
+          { orig: 'i9', brush: 'played-mistake' },
+          { orig: 'j10', brush: 'green' },
+        ],
+      },
+    });
+    handle.jumpToPly(1);
+    const ring = host.querySelector('.gomoku-played');
+    expect(ring?.getAttribute('data-square')).toBe('i9');
+    expect(ring?.getAttribute('stroke')).toBe('#eb7500');
+    expect(ring?.getAttribute('opacity')).toBe('0.35');
+    expect(host.querySelectorAll('.gomoku-circle')).toHaveLength(1);
+    handle.jumpToPly(2);
+    expect(host.querySelector('.gomoku-played')).toBeNull();
+  });
+
   it('steps a sideline from the position its move was played in, numbering on from the game', () => {
     const { handle, numbers, plies } = mount({
       lines: { 2: { moves: ['g7', 'h11'], verdict: '+−', note: 'Rapfi blocks first.' } },

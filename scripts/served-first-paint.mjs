@@ -131,10 +131,26 @@ export function boardPageSamples({ games = [], puzzles = [], players = [] }) {
   ];
 }
 
+export async function samplePlayers(fetchJson) {
+  const ladder = '/api/leaderboard?variant=xiangqi&limit=1';
+  const { leaderboard, bucket, timeClasses } = await fetchJson(ladder);
+  if (leaderboard.length > 0) return leaderboard;
+  for (const timeClass of timeClasses) {
+    if (timeClass === bucket.timeClass) continue;
+    const other = await fetchJson(`${ladder}&timeClass=${timeClass}`);
+    if (other.leaderboard.length > 0) return other.leaderboard;
+  }
+  return [];
+}
+
 async function fetchText(url) {
   const res = await fetch(url, { headers: { 'user-agent': 'mistboard-css-coverage' } });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.text();
+}
+
+async function fetchJson(path) {
+  return JSON.parse(await fetchText(`${base}${path}`));
 }
 
 async function sitemapPaths() {
@@ -158,16 +174,14 @@ async function sitemapPaths() {
   }
   // These shapes have no sitemap section yet (#959). Take public samples from
   // the same APIs the client uses; never probe private/live room state.
-  const games = JSON.parse(
-    await fetchText(`${base}/api/historical-xiangqi/games?source=archive&limit=1`),
-  );
-  const puzzles = JSON.parse(await fetchText(`${base}/api/puzzles?variant=xiangqi`));
-  const players = JSON.parse(await fetchText(`${base}/api/leaderboard?variant=xiangqi&limit=1`));
+  const games = await fetchJson('/api/historical-xiangqi/games?source=archive&limit=1');
+  const puzzles = await fetchJson('/api/puzzles?variant=xiangqi');
+  const players = await samplePlayers(fetchJson);
   out.push(
     ...boardPageSamples({
       games: games.games,
       puzzles: puzzles.puzzles,
-      players: players.leaderboard,
+      players,
     }),
   );
   return out;

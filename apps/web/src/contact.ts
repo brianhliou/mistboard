@@ -7,6 +7,7 @@
 import './contact.css';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { buildMessageHostRow } from './message-host.js';
 
 // Minimal subset of AuthUser — kept in sync with landing.ts. Promote to a
 // shared types module if a third caller appears.
@@ -41,6 +42,16 @@ function readablePath(path: string): string {
   }
 }
 
+function channelHeading(
+  key: 'contact.directHeading' | 'contact.siteHeading',
+  locale: Locale,
+): HTMLElement {
+  const heading = document.createElement('h2');
+  heading.className = 'contact-channel-heading';
+  heading.textContent = t(key, {}, locale);
+  return heading;
+}
+
 export function buildContact(
   initialUser: AuthUser | null,
   initialSignedInHint: boolean,
@@ -66,7 +77,7 @@ export function buildContact(
   intro.className = 'contact-intro';
   intro.textContent = initialSignedIn ? introUser : introAnon;
 
-  // Public questions go to the forum; this page is the private lane only.
+  // Public questions go to the forum; this page is for writing to one side.
   const forumNote = document.createElement('p');
   forumNote.className = 'contact-forum-note';
   const forumLink = document.createElement('a');
@@ -81,6 +92,10 @@ export function buildContact(
   const replyNote = document.createElement('p');
   replyNote.className = 'contact-reply-note';
   replyNote.textContent = t('contact.replyNote', {}, locale);
+
+  const host = buildMessageHostRow(locale);
+  if (initialUser) host.applyViewer(initialUser);
+  else if (!initialSignedInHint) host.applyViewer(null);
 
   const form = document.createElement('form');
   form.className = 'contact-form';
@@ -202,6 +217,7 @@ export function buildContact(
   let signedIn = initialSignedIn;
 
   const applyAuth = (user: AuthUser | null): void => {
+    host.applyViewer(user);
     if (user) {
       signedIn = true;
       buildUserSlot(user);
@@ -269,6 +285,18 @@ export function buildContact(
 
   // The form sits straight on the page panel: a bordered card inside the
   // panel read as boxes in boxes.
-  section.append(heading, intro, forumNote, replyNote, ...(aboutNote ? [aboutNote] : []), form);
+  // Two separate channels, each under its own heading: a chat with the author's
+  // account, and the site's inbox, which any admin may read and answer.
+  section.append(
+    heading,
+    forumNote,
+    channelHeading('contact.directHeading', locale),
+    host.el,
+    channelHeading('contact.siteHeading', locale),
+    intro,
+    replyNote,
+    ...(aboutNote ? [aboutNote] : []),
+    form,
+  );
   return { el: section, applyAuth };
 }

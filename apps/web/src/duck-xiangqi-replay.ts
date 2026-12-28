@@ -24,7 +24,12 @@ import {
 import type { ArticleLang } from './article-i18n.js';
 import { animateDuckXiangqiTurn, duckXiangqiBoardSvg } from './duck-xiangqi-board.js';
 import { duckXiangqiTurnLabel } from './duck-xiangqi-turn-label.js';
-import { BEST_STYLE, bestMoveArrow } from './review/engine/engine-arrows.js';
+import {
+  BEST_STYLE,
+  bestMoveArrow,
+  type PlayedPoorJudgment,
+  playedPoorMoveArrow,
+} from './review/engine/engine-arrows.js';
 import { moveGlyphTone } from './review/move-glyph.js';
 import {
   type ChapterShape,
@@ -383,6 +388,29 @@ export function mountDuckXiangqiReplayBoard(
         else {
           arrow = bestMoveArrow(`${alternative.from}${alternative.to}`)[0]!;
           arrows.push(arrow);
+        }
+        // When the mainline move from this position was judged poor, draw it
+        // underneath the better alternative (unless it shares the same squares
+        // or the chapter already drew an arrow for it).
+        const played = turns[index];
+        const nextGlyph = spec.glyphs?.[index + 1];
+        const nextJudgment: PlayedPoorJudgment | null =
+          nextGlyph === '?!'
+            ? 'inaccuracy'
+            : nextGlyph === '?'
+              ? 'mistake'
+              : nextGlyph === '??'
+                ? 'blunder'
+                : null;
+        if (
+          played &&
+          nextJudgment &&
+          (played.from !== alternative.from || played.to !== alternative.to) &&
+          !arrows.some((a) => a.from === played.from && a.to === played.to)
+        ) {
+          arrows.unshift(
+            ...playedPoorMoveArrow({ from: played.from, to: played.to }, nextJudgment),
+          );
         }
         if (alternative.duckTo) {
           ghostDuck = {

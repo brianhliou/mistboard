@@ -151,7 +151,9 @@ describe('jungleFinishBadges', () => {
   it('crowns only the animal in the den on a den entry', () => {
     expect(
       jungleFinishBadges({ winner: 'red', reason: 'den-entered', lastMove: { to: 'd9' } }),
-    ).toEqual([{ square: 'd9', kind: 'winner', icon: 'crown', label: 'Den entered' }]);
+    ).toEqual([
+      { square: 'd9', kind: 'winner', icon: 'crown', label: 'Den entered', shape: 'tile' },
+    ]);
   });
 
   it('marks the pieces of the last repeated moves on a repetition', () => {
@@ -161,9 +163,9 @@ describe('jungleFinishBadges', () => {
       lastMove: { to: 'b3' },
       previousLastMove: { to: 'f7' },
     });
-    expect(badges.map((badge) => [badge.square, badge.kind])).toEqual([
-      ['b3', 'draw'],
-      ['f7', 'draw'],
+    expect(badges.map((badge) => [badge.square, badge.kind, badge.shape])).toEqual([
+      ['b3', 'draw', 'tile'],
+      ['f7', 'draw', 'tile'],
     ]);
   });
 
@@ -303,6 +305,21 @@ describe('createLiveFinishBadges', () => {
       '96px',
       '108px',
     ]);
+  });
+
+  it('marks jungle badges as tiles, again on replay, and leaves round pieces round (#1228)', () => {
+    const { stage, badges } = setup();
+    const tiles = () => stage.querySelectorAll('.finish-badge--tile').length;
+    badges.play('game-1', played);
+    expect(tiles()).toBe(0);
+    badges.play(
+      'game-2',
+      jungleFinishBadges({ winner: 'red', reason: 'den-entered', lastMove: { to: 'd9' } }),
+    );
+    expect(tiles()).toBe(1);
+    badges.sync('game-2', false);
+    badges.sync('game-2', true);
+    expect(tiles()).toBe(1);
   });
 
   it('holds the animation back when asked', () => {

@@ -32,6 +32,7 @@ import {
 } from './../jieqi-tenant.js';
 import * as persistence from './../persistence.js';
 import type { JieqiLiveRoom } from './../server-ws-jieqi.js';
+import { standingGame } from '../standing-game.js';
 import {
   applyTenantEvent,
   isTenantEventLog,
@@ -306,10 +307,11 @@ export function jieqiLiveWatchPayloadFor(
   const projection = room.projection;
   if (projection.state.status.type !== 'playing') return null;
   if (!isTenantEventLog(jieqiTenant, room.events, roomId)) return null;
-  const timeline = jieqiPostgameTimeline(room.events);
+  const standing = standingGame(room.events);
+  const timeline = jieqiPostgameTimeline(standing);
   const isEngine = jieqiTenant.engine?.isEngineClientId ?? (() => false);
   const hasEngineSeat = Object.values(projection.seats).some((clientId) => isEngine(clientId));
-  const masked = jieqiLiveMaskedHistory(room.events);
+  const masked = jieqiLiveMaskedHistory(standing);
   return {
     game: {
       roomId,

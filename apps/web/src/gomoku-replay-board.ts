@@ -12,6 +12,7 @@ import {
   type ChapterShape,
   type ChapterSideline,
   GLYPH_SUFFIX_CLASS,
+  playedBrushJudgment,
 } from './study-chapter-annotations.js';
 import './board-glyph-marker.css';
 import './gomoku-board.css';
@@ -51,9 +52,15 @@ export function replayGomokuLine(root: GomokuRoomState, tokens: readonly string[
 }
 
 /** Gomoku moves are points, so a drawn shape is a ring on its first square, as
- *  the review board draws it (gomoku-review.ts shapeToMarker). */
+ *  the review board draws it (gomoku-review.ts shapeToMarker); a faulted move's
+ *  is faded in its verdict's colour. */
 function shapeMarkers(shapes: readonly ChapterShape[] | undefined): GomokuBoardMarker[] {
-  return (shapes ?? []).map((shape) => ({ kind: 'circle', square: shape.orig }));
+  return (shapes ?? []).map((shape) => {
+    const judgment = playedBrushJudgment(shape.brush);
+    return judgment
+      ? { kind: 'played', square: shape.orig, judgment }
+      : { kind: 'circle', square: shape.orig };
+  });
 }
 
 /** The judgment badge on the stone a move placed (gomoku-review.ts moveGlyphMarker). */

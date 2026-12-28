@@ -161,6 +161,29 @@ describe('mountEmbedLine', () => {
     host.remove();
   });
 
+  it('does not draw the opening arrow over a move the chapter already drew', () => {
+    const line = replayJieqiLine(
+      '8C/3kA4/6r2/B2N5/9/P4p2P/1A2Pn3/9/3K5/9 w R0A0C0P0N0B0r0a0c0p0n0b0 15 62 -',
+      ['i10f10', 'g8f8'],
+    );
+    if (!line) throw new Error('line did not replay');
+    const host = document.createElement('div');
+    const board = mountJieqiReplayBoard(host, line, {
+      openingArrowPly: 0,
+      shapes: {
+        0: [
+          { orig: 'i10', dest: 'f10', brush: 'played-blunder' },
+          { orig: 'i10', dest: 'i9', brush: 'green' },
+        ],
+      },
+    });
+    expect([...host.querySelectorAll('.xq-arrow')].map((el) => el.getAttribute('class'))).toEqual([
+      expect.stringContaining('xq-shape--played-blunder'),
+      expect.stringContaining('xq-shape--green'),
+    ]);
+    board.destroy();
+  });
+
   it('builds the chapter shape the study card reads: a single-child chain and the tags', () => {
     const chapter = lineToChapter(
       { variant: 'banqi' },

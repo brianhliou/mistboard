@@ -167,7 +167,7 @@ describe("a Go chapter's stored engine lines (#1231)", () => {
 
   it('rings a point, rings nothing for a pass, skips the move played and keeps 12 moves', () => {
     const long = ['G7', 'C7', 'G3', 'C3', 'D7', 'F3', 'F7', 'D3', 'E7', 'E3', 'B5', 'H5', 'B4'];
-    const { lines, bestPoints } = goStoredEngineLines(
+    const { lines, bestPoints, playedPoints } = goStoredEngineLines(
       {
         moves: [judged(2), judged(3), judged(4)],
         evals: [
@@ -187,5 +187,39 @@ describe("a Go chapter's stored engine lines (#1231)", () => {
     // The pass (ply 4): G7 ringed on the position before it, the line cut to 12.
     expect(lines[4]?.moves).toEqual(long.slice(0, 12));
     expect(bestPoints).toEqual({ 3: 60 });
+    // And the pass itself has no point to set against it.
+    expect(playedPoints).toEqual({});
+  });
+
+  it('rings the point played, faded, under the better point and on that position only', () => {
+    const stored = { moves: [judged(2)], evals: [plyEval(1, ['G7'])] };
+    const { bestPoints, playedPoints } = goStoredEngineLines(stored, line);
+    expect(playedPoints[1]?.judgment).toBe('mistake');
+    // The author's own mark is the one the sheet shows, so it sets the colour.
+    expect(goStoredEngineLines(stored, line, { 2: '?!' }).playedPoints[1]?.judgment).toBe(
+      'inaccuracy',
+    );
+    const host = document.createElement('div');
+    const handle = mountGoReplayBoard(
+      host,
+      line,
+      { onPlyChange: () => {} },
+      { bestPoints, playedPoints },
+    );
+    const rings = () =>
+      [...host.querySelectorAll('.go-ring')].map((el) => [
+        el.getAttribute('class'),
+        Number(el.getAttribute('data-go-ring')),
+      ]);
+    expect(rings()).toEqual([]);
+    handle.jumpToPly(1);
+    // D5 = 39, G7 = 60.
+    expect(rings()).toEqual([
+      ['go-ring go-ring--played', 39],
+      ['go-ring go-ring--best', 60],
+    ]);
+    handle.jumpToPly(2);
+    expect(rings()).toEqual([]);
+    handle.destroy();
   });
 });
