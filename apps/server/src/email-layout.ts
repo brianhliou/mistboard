@@ -33,9 +33,12 @@
 
 export type EmailLang = 'en' | 'zh-Hans' | 'zh-Hant';
 
-export type EmailImage = { url: string; alt: string; width: number };
+// `link`: where a click on the picture goes.
+export type EmailImage = { url: string; alt: string; width: number; link?: string };
 
 export type EmailSection = {
+  // A picture that leads the section, above its headline (an article's own).
+  hero?: EmailImage;
   headline: string;
   paragraphs: readonly string[];
   image?: EmailImage;
@@ -210,6 +213,7 @@ function sectionRows(input: EmailLayoutInput, headingTag: 'h1' | 'h2'): string[]
   for (const section of input.sections ?? []) {
     rows.push(
       `<tr><td style="padding:28px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mb-item" style="padding:0 0 26px;border-top:1px solid ${LIGHT.border};font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>`,
+      ...(section.hero ? [imageRow(section.hero, '0 0 16px')] : []),
       row(
         `<h2 class="mb-heading" style="margin:0;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:700;color:${LIGHT.heading}">${escapeHtml(section.headline)}</h2>`,
         '0 0 10px',
@@ -235,11 +239,9 @@ function paragraphRow(text: string): string {
 
 // width is the attribute Outlook reads; every other client fits the column.
 // The alt text is styled because some clients block pictures until asked.
-function imageRow(image: EmailImage): string {
-  return row(
-    `<img src="${escapeHtml(image.url)}" width="${image.width}" alt="${escapeHtml(image.alt)}" style="display:block;width:100%;max-width:${image.width}px;height:auto;border:0;outline:none;border-radius:6px;font-family:${FONT};font-size:14px;line-height:1.5;color:${LIGHT.muted}">`,
-    '4px 0 10px',
-  );
+function imageRow(image: EmailImage, padding = '4px 0 10px'): string {
+  const img = `<img src="${escapeHtml(image.url)}" width="${image.width}" alt="${escapeHtml(image.alt)}" style="display:block;width:100%;max-width:${image.width}px;height:auto;border:0;outline:none;border-radius:6px;font-family:${FONT};font-size:14px;line-height:1.5;color:${LIGHT.muted}">`;
+  return row(image.link ? `<a href="${escapeHtml(image.link)}">${img}</a>` : img, padding);
 }
 
 function footerHtml(input: EmailLayoutInput): string {

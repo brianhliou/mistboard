@@ -8,6 +8,9 @@
  * late. `id` is what stops a second copy reaching a player: never reuse or
  * change one that has gone out.
  *
+ * `trials` are rehearsals: the same email through the same path at those times,
+ * to one account (WEEKLY_EMAIL_TRIAL_HANDLE), marked as a test in the subject.
+ *
  * Links are site paths. The renderer adds the host, the language prefix and the
  * campaign tags. Pictures live in apps/web/public/weekly-email/.
  */
@@ -22,7 +25,6 @@ export type WeeklyEmailItemText = {
 export type WeeklyEmailIssueText = {
   subject: string;
   problem: WeeklyEmailItemText & { board: { path: string; alt: string } };
-  read: WeeklyEmailItemText;
   play: WeeklyEmailItemText;
 };
 
@@ -30,21 +32,26 @@ export type WeeklyEmailIssue = {
   id: string;
   sendAt: string;
   approved: boolean;
-  links: { problem: string; read: string; play: string };
+  /** Test sends of this issue, to Brian's own account only. No approval needed. */
+  trials: readonly string[];
+  /** The article's slug. Its picture, title and summary come from the article. */
+  article: string;
+  links: { problem: string; play: string };
   text: Record<EmailLang, WeeklyEmailIssueText>;
 };
 
 export const WEEKLY_EMAIL_ISSUES: readonly WeeklyEmailIssue[] = [
   {
     id: '001',
-    // Provisional. After 2026-12-29 16:00Z, when the article below goes live.
-    sendAt: '2027-01-08T16:00:00Z',
+    // Provisional: after the trials, and only on its own approval.
+    sendAt: '2027-01-15T16:00:00Z',
     approved: false,
+    trials: ['2027-01-01T01:00:00Z', '2027-01-04T01:00:00Z', '2027-01-07T01:00:00Z'],
+    article: 'taiwan-xiangqi-championship-2026',
     links: {
       // PLACEHOLDER: this study chapter shows its solution. Replace it with the
       // guess-the-move version before approving the issue.
       problem: '/study/dMzqT71w/JZyeS641',
-      read: '/blog/taiwan-xiangqi-championship-2026',
       play: '/correspondence?play=host',
     },
     text: {
@@ -60,13 +67,6 @@ export const WEEKLY_EMAIL_ISSUES: readonly WeeklyEmailIssue[] = [
             alt: 'The problem on a xiangqi board, Red to move',
           },
           button: 'Solve it',
-        },
-        read: {
-          headline: 'How the Taiwan Championship was won',
-          paragraphs: [
-            'The final had five draws in a row, then a sixth game decided the title. The article goes through the moves that settled it, and you can play through all six games.',
-          ],
-          button: 'Read the article',
         },
         play: {
           headline: 'Play me',
@@ -86,13 +86,6 @@ export const WEEKLY_EMAIL_ISSUES: readonly WeeklyEmailIssue[] = [
           board: { path: '/weekly-email/001-board-zh.png', alt: '本局棋图，红方先走' },
           button: '去解题',
         },
-        read: {
-          headline: '台湾象棋棋王赛冠军是怎样决出的',
-          paragraphs: [
-            '决赛先是连下五盘和棋，第六盘才决出冠军。文章讲解了决定胜负的着法，全部六盘棋都可以逐着回放。',
-          ],
-          button: '阅读文章',
-        },
         play: {
           headline: '和我下一盘',
           paragraphs: [
@@ -110,13 +103,6 @@ export const WEEKLY_EMAIL_ISSUES: readonly WeeklyEmailIssue[] = [
           ],
           board: { path: '/weekly-email/001-board-zh.png', alt: '本局棋圖，紅方先走' },
           button: '去解題',
-        },
-        read: {
-          headline: '台灣象棋棋王賽冠軍是怎樣決出的',
-          paragraphs: [
-            '決賽先是連下五盤和棋，第六盤才決出冠軍。文章講解了決定勝負的著法，全部六盤棋都可以逐著回放。',
-          ],
-          button: '閱讀文章',
         },
         play: {
           headline: '和我下一盤',

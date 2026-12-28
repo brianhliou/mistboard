@@ -17,11 +17,17 @@ const ELIGIBLE = `u.account_preferences->'weeklyEmail' = 'true'::jsonb
        AND u.email_verified_at IS NOT NULL AND NULLIF(btrim(u.email), '') IS NOT NULL
        AND u.play_disabled_at IS NULL AND u.closed_at IS NULL`;
 
+// A trial names one account. It must be an admin too, so a handle that ever
+// changed hands cannot receive one. NULL is everyone who asked.
+const inAudience = (param: string) =>
+  `(${param}::text IS NULL OR (u.handle = ${param} AND u.account_role = 'admin'))`;
+
 /** The next players still owed this issue, oldest account id first. */
 export async function listWeeklyEmailRecipients(query: {
   issueId: string;
   now: Date;
   limit: number;
+  onlyHandle: string | null;
 }): Promise<WeeklyEmailRecipient[]> {
   const { rows } = await getPool().query<{
     id: string;
@@ -33,10 +39,11 @@ export async function listWeeklyEmailRecipients(query: {
      FROM users u
      LEFT JOIN weekly_email_deliveries d ON d.user_id = u.id AND d.issue_id = $1
      WHERE ${ELIGIBLE}
+       AND ${inAudience('$4')}
        AND (d.user_id IS NULL OR d.retry_at <= $2::timestamptz)
      ORDER BY u.id
      LIMIT $3`,
-    [query.issueId, query.now, query.limit],
+    [query.issueId, query.now, query.limit, query.onlyHandle],
   );
   return rows.map((row) => ({
     userId: row.id,
@@ -52,14 +59,16 @@ export async function reserveWeeklyEmail(
   issueId: string,
   userId: string,
   at: Date,
+  onlyHandle: string | null,
 ): Promise<boolean> {
   const { rowCount } = await getPool().query(
     `INSERT INTO weekly_email_deliveries AS d (issue_id, user_id, reserved_at)
      SELECT $1, u.id, $3::timestamptz FROM users u WHERE u.id = $2 AND ${ELIGIBLE}
+       AND ${inAudience('$4')}
      ON CONFLICT (issue_id, user_id) DO UPDATE
        SET reserved_at = EXCLUDED.reserved_at, retry_at = NULL
        WHERE d.retry_at <= EXCLUDED.reserved_at`,
-    [issueId, userId, at],
+    [issueId, userId, at, onlyHandle],
   );
   return (rowCount ?? 0) > 0;
 }

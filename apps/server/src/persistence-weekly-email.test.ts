@@ -36,8 +36,15 @@ async function makeUser(id: string, options: { verified?: boolean; weekly?: bool
   return user;
 }
 
-async function recipients(issueId = 'one', at = now, limit = 40): Promise<string[]> {
-  return (await listWeeklyEmailRecipients({ issueId, now: at, limit })).map((r) => r.userId);
+async function recipients(
+  issueId = 'one',
+  at = now,
+  limit = 40,
+  onlyHandle: string | null = null,
+): Promise<string[]> {
+  return (await listWeeklyEmailRecipients({ issueId, now: at, limit, onlyHandle })).map(
+    (r) => r.userId,
+  );
 }
 
 function sweepDeps(sent: TransactionalEmail[]) {
@@ -45,7 +52,15 @@ function sweepDeps(sent: TransactionalEmail[]) {
     enabled: true,
     fromAddress: 'play@example.com',
     postalAddress: '1 Sample Street',
-    issues: [{ ...WEEKLY_EMAIL_ISSUES[0]!, id: 'one', approved: true, sendAt: now.toISOString() }],
+    issues: [
+      {
+        ...WEEKLY_EMAIL_ISSUES[0]!,
+        id: 'one',
+        approved: true,
+        trials: [],
+        sendAt: now.toISOString(),
+      },
+    ],
     unsubscribe: (userId: string) =>
       weeklyEmailUnsubscribe(userId, { MISTBOARD_ENGINE_SECRET: SECRET }),
     send: async (message: TransactionalEmail) => {
@@ -76,7 +91,7 @@ definePersistenceTests('persistence weekly email', () => {
       const stored = await findUserByEmail(user.email);
       assert.equal(stored?.accountPreferences.weeklyEmail, false, label);
       assert.deepEqual(await recipients(), [], label);
-      assert.equal(await reserveWeeklyEmail('one', user.id, now), false, label);
+      assert.equal(await reserveWeeklyEmail('one', user.id, now, null), false, label);
     }
     await updateUserAccountPreference(user.id, 'weeklyEmail', true, now);
     assert.deepEqual(await recipients(), [user.id]);
@@ -94,31 +109,58 @@ definePersistenceTests('persistence weekly email', () => {
     await getPool().query(`UPDATE users SET closed_at = $1 WHERE id = 'weekly-closed'`, [now]);
     assert.deepEqual(await recipients(), ['weekly-ok']);
     for (const id of ['unticked', 'unverified', 'disabled', 'closed']) {
-      assert.equal(await reserveWeeklyEmail('one', `weekly-${id}`, now), false, id);
+      assert.equal(await reserveWeeklyEmail('one', `weekly-${id}`, now, null), false, id);
     }
   });
 
   test('persistence weekly email is reserved once per player per issue, even in a race', async () => {
     await makeUser('weekly-once', { weekly: true });
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => reserveWeeklyEmail('one', 'weekly-once', now)),
+      Array.from({ length: 5 }, () => reserveWeeklyEmail('one', 'weekly-once', now, null)),
     );
     assert.equal(results.filter(Boolean).length, 1);
-    assert.equal(await reserveWeeklyEmail('one', 'weekly-once', later(47)), false);
+    assert.equal(await reserveWeeklyEmail('one', 'weekly-once', later(47), null), false);
     assert.deepEqual(await recipients('one', later(47)), []);
     assert.deepEqual(await recipients('two'), ['weekly-once']);
-    assert.equal(await reserveWeeklyEmail('two', 'weekly-once', now), true);
+    assert.equal(await reserveWeeklyEmail('two', 'weekly-once', now, null), true);
+  });
+
+  test('persistence weekly email sends a trial to one admin with the box ticked, nobody else', async () => {
+    const trial = (at = now) => recipients('one-trial-1', at, 40, 'weekly-owner');
+    await makeUser('weekly-other', { weekly: true });
+    await makeUser('weekly-owner', { weekly: true });
+    // The handle alone is not enough: an ordinary account holding it gets nothing.
+    assert.deepEqual(await trial(), []);
+    assert.equal(
+      await reserveWeeklyEmail('one-trial-1', 'weekly-owner', now, 'weekly-owner'),
+      false,
+    );
+    await getPool().query(`UPDATE users SET account_role = 'admin' WHERE id LIKE 'weekly-o%'`);
+    assert.deepEqual(await trial(), ['weekly-owner']);
+    assert.equal(
+      await reserveWeeklyEmail('one-trial-1', 'weekly-other', now, 'weekly-owner'),
+      false,
+    );
+    assert.equal(
+      await reserveWeeklyEmail('one-trial-1', 'weekly-owner', now, 'weekly-owner'),
+      true,
+    );
+    assert.deepEqual(await trial(), []);
+    // The real issue is still owed to both.
+    assert.deepEqual(await recipients('one'), ['weekly-other', 'weekly-owner']);
+    await updateUserAccountPreference('weekly-owner', 'weeklyEmail', false, now);
+    assert.deepEqual(await recipients('one-trial-2', now, 40, 'weekly-owner'), []);
   });
 
   test('persistence weekly email tries a refused address again only after its wait', async () => {
     await makeUser('weekly-refused', { weekly: true });
-    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', now), true);
+    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', now, null), true);
     await releaseWeeklyEmail('one', 'weekly-refused', later(6));
     assert.deepEqual(await recipients('one', later(5)), []);
-    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', later(5)), false);
+    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', later(5), null), false);
     assert.deepEqual(await recipients('one', later(6)), ['weekly-refused']);
-    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', later(6)), true);
-    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', later(12)), false);
+    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', later(6), null), true);
+    assert.equal(await reserveWeeklyEmail('one', 'weekly-refused', later(12), null), false);
   });
 
   test('persistence weekly email goes out once, in batches, in each language', async () => {

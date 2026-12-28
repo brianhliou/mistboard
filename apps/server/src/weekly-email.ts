@@ -8,6 +8,7 @@
  *
  * Called last by the correspondence deadline tick, with no separate timer.
  */
+import { articleForEmail } from './article-meta.js';
 import { emailActionSecret } from './email-action-token.js';
 import { type EmailLang, emailPublicHost } from './email-layout.js';
 import { providerRefused } from './inbox-email.js';
@@ -40,6 +41,8 @@ export const WEEKLY_EMAIL_RETRY_MS = 6 * 60 * 60 * 1000;
 // Too many requests, or a key or sender the provider will not take: nothing is
 // wrong with the address, so stop the pass and come back soon.
 export const WEEKLY_EMAIL_BACKOFF_MS = 5 * 60 * 1000;
+/** The one account a trial goes to, and only while it has the box ticked. */
+export const WEEKLY_EMAIL_TRIAL_HANDLE = 'brianhliou';
 const PROVIDER_CLOSED = new Set([401, 403, 429]);
 
 type Env = Record<string, string | undefined>;
@@ -68,6 +71,11 @@ export function weeklyEmailEnabled(
   );
 }
 
+const inWindow = (now: Date, time: string): boolean => {
+  const late = now.getTime() - Date.parse(time);
+  return late >= 0 && late < WEEKLY_EMAIL_WINDOW_MS;
+};
+
 /** The issue to send now: approved, due, and no more than 48 hours past due. */
 export function dueWeeklyIssue(
   now: Date,
@@ -75,14 +83,51 @@ export function dueWeeklyIssue(
 ): WeeklyEmailIssue | null {
   let due: WeeklyEmailIssue | null = null;
   for (const issue of issues) {
-    if (issue.approved !== true) continue;
-    const late = now.getTime() - Date.parse(issue.sendAt);
-    if (!(late >= 0 && late < WEEKLY_EMAIL_WINDOW_MS)) continue;
+    if (issue.approved !== true || !inWindow(now, issue.sendAt)) continue;
     // One email a week: if two are somehow due, only the newer one goes.
     if (!due || Date.parse(issue.sendAt) > Date.parse(due.sendAt)) due = issue;
   }
   return due;
 }
+
+/** One pass's work. `onlyHandle` null is everyone who asked for the email. */
+export type WeeklyEmailRun = {
+  issue: WeeklyEmailIssue;
+  /** What the delivery is recorded under. A trial has its own, so it never
+   *  uses up the real send to the same account. */
+  deliveryId: string;
+  onlyHandle: string | null;
+  subjectPrefix: string;
+};
+
+/** The real send that is due, then any trial that is. */
+export function dueWeeklyRuns(
+  now: Date,
+  issues: readonly WeeklyEmailIssue[] = WEEKLY_EMAIL_ISSUES,
+): WeeklyEmailRun[] {
+  const runs: WeeklyEmailRun[] = [];
+  const issue = dueWeeklyIssue(now, issues);
+  if (issue) runs.push({ issue, deliveryId: issue.id, onlyHandle: null, subjectPrefix: '' });
+  for (const trialled of issues) {
+    trialled.trials.forEach((time, index) => {
+      if (!inWindow(now, time)) return;
+      runs.push({
+        issue: trialled,
+        deliveryId: `${trialled.id}-trial-${index + 1}`,
+        onlyHandle: WEEKLY_EMAIL_TRIAL_HANDLE,
+        subjectPrefix: `[Test ${index + 1}] `,
+      });
+    });
+  }
+  return runs;
+}
+
+const ARTICLE_LANG = { en: 'en', 'zh-Hans': 'zh-hans', 'zh-Hant': 'zh-hant' } as const;
+const READ_BUTTON: Record<EmailLang, string> = {
+  en: 'Read the article',
+  'zh-Hans': '阅读文章',
+  'zh-Hant': '閱讀文章',
+};
 
 const FOOTER: Record<EmailLang, { reason: string; stop: string; note: string }> = {
   en: {
@@ -128,6 +173,9 @@ function weeklyEmailParts(
 ): PlayerEmailParts {
   const text = issue.text[lang];
   const footer = FOOTER[lang];
+  const article = articleForEmail(issue.article, ARTICLE_LANG[lang]);
+  if (!article) throw new Error(`weekly email ${issue.id}: no ${lang} article ${issue.article}`);
+  const articleUrl = weeklyIssueLink(issue.id, article.path, lang);
   const item = (copy: WeeklyEmailItemText, path: string) => ({
     headline: copy.headline,
     paragraphs: copy.paragraphs,
@@ -143,7 +191,20 @@ function weeklyEmailParts(
         alt: text.problem.board.alt,
         width: 340,
       },
-      sections: [item(text.read, issue.links.read), item(text.play, issue.links.play)],
+      sections: [
+        {
+          hero: {
+            url: new URL(`/thumb/article/${issue.article}.png`, emailPublicHost).href,
+            alt: article.title,
+            width: 480,
+            link: articleUrl,
+          },
+          headline: article.title,
+          paragraphs: [article.summary],
+          button: { label: READ_BUTTON[lang], url: articleUrl },
+        },
+        item(text.play, issue.links.play),
+      ],
       signoff: SIGNOFF,
       footer: {
         reason: footer.reason,
@@ -185,8 +246,8 @@ export async function sweepWeeklyEmail(
   const from = deps.fromAddress ?? configuredFrom(process.env);
   const postalAddress = deps.postalAddress ?? weeklyEmailPostalAddress();
   if (!(deps.enabled ?? enabled) || !from || !postalAddress || sweeping) return;
-  const issue = dueWeeklyIssue(now, deps.issues);
-  if (!issue) return;
+  const runs = dueWeeklyRuns(now, deps.issues);
+  if (runs.length === 0) return;
   const listRecipients = deps.listRecipients ?? persistence.listWeeklyEmailRecipients;
   const unsubscribe = deps.unsubscribe ?? weeklyEmailUnsubscribe;
   const send = deps.send ?? sendTransactionalEmail;
@@ -196,59 +257,62 @@ export async function sweepWeeklyEmail(
 
   sweeping = true;
   try {
-    const recipients = await listRecipients({
-      issueId: issue.id,
-      now,
-      limit: WEEKLY_EMAIL_BATCH,
-    });
-    for (const recipient of recipients) {
-      try {
-        const optOut = unsubscribe(recipient.userId);
-        const email = weeklyEmail(
-          issue,
-          { unsubscribeUrl: optOut.url, postalAddress },
-          playerEmailLanguage(recipient),
-        );
-        // Wait first, so the reservation's check of the preference is the last
-        // thing before the send.
-        await pause(WEEKLY_EMAIL_GAP_MS);
-        if (!(await reserve(issue.id, recipient.userId, now))) continue;
-        const result = await send({
-          from,
-          to: [recipient.email],
-          subject: email.subject,
-          text: email.text,
-          html: email.html,
-          headers: optOut.headers,
-        });
-        if (result.ok) continue;
-        const refused = providerRefused(result.statusCode);
-        const closed = PROVIDER_CLOSED.has(result.statusCode ?? 0);
-        logger.error(
-          {
-            kind: 'weekly_email_send_failure',
-            issue_id: issue.id,
-            user_id: recipient.userId,
-            status_code: result.statusCode,
-            will_retry: refused,
-          },
-          'weekly email not accepted by provider',
-        );
-        if (refused) {
-          const delay = closed ? WEEKLY_EMAIL_BACKOFF_MS : WEEKLY_EMAIL_RETRY_MS;
-          await release(issue.id, recipient.userId, new Date(now.getTime() + delay));
+    for (const { issue, deliveryId, onlyHandle, subjectPrefix } of runs) {
+      const recipients = await listRecipients({
+        issueId: deliveryId,
+        now,
+        limit: WEEKLY_EMAIL_BATCH,
+        onlyHandle,
+      });
+      for (const recipient of recipients) {
+        try {
+          const optOut = unsubscribe(recipient.userId);
+          const email = weeklyEmail(
+            issue,
+            { unsubscribeUrl: optOut.url, postalAddress },
+            playerEmailLanguage(recipient),
+          );
+          // Wait first, so the reservation's check of the preference is the last
+          // thing before the send.
+          await pause(WEEKLY_EMAIL_GAP_MS);
+          if (!(await reserve(deliveryId, recipient.userId, now, onlyHandle))) continue;
+          const result = await send({
+            from,
+            to: [recipient.email],
+            subject: `${subjectPrefix}${email.subject}`,
+            text: email.text,
+            html: email.html,
+            headers: optOut.headers,
+          });
+          if (result.ok) continue;
+          const refused = providerRefused(result.statusCode);
+          const closed = PROVIDER_CLOSED.has(result.statusCode ?? 0);
+          logger.error(
+            {
+              kind: 'weekly_email_send_failure',
+              issue_id: deliveryId,
+              user_id: recipient.userId,
+              status_code: result.statusCode,
+              will_retry: refused,
+            },
+            'weekly email not accepted by provider',
+          );
+          if (refused) {
+            const delay = closed ? WEEKLY_EMAIL_BACKOFF_MS : WEEKLY_EMAIL_RETRY_MS;
+            await release(deliveryId, recipient.userId, new Date(now.getTime() + delay));
+          }
+          if (closed) return;
+        } catch (err) {
+          logger.error(
+            {
+              kind: 'weekly_email_user_failure',
+              issue_id: deliveryId,
+              user_id: recipient.userId,
+              error: (err as Error).message,
+            },
+            'weekly email user failure',
+          );
         }
-        if (closed) return;
-      } catch (err) {
-        logger.error(
-          {
-            kind: 'weekly_email_user_failure',
-            issue_id: issue.id,
-            user_id: recipient.userId,
-            error: (err as Error).message,
-          },
-          'weekly email user failure',
-        );
       }
     }
   } finally {

@@ -29,6 +29,7 @@ export const SERVER_ARTICLE_META_COMMAND = 'npm run articles:meta';
  * published zh-Hans / zh-Hant title (the zh page's own H1) for an article whose
  * translation is published, and absent otherwise: the share card of a zh page
  * captions in the page's language (apps/server/src/og-image.ts).
+ * `zhDescriptions` is the summary the same way, for the weekly email.
  */
 export function renderServerArticleMeta(articles: readonly Article[]): string {
   const sorted = [...articles].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
@@ -42,6 +43,7 @@ export function renderServerArticleMeta(articles: readonly Article[]): string {
       publishedAt?: string;
       liveAt?: number;
       zhTitles?: { 'zh-hans': string; 'zh-hant': string };
+      zhDescriptions?: { 'zh-hans': string; 'zh-hant': string };
     }
   > = {};
   for (const article of sorted) {
@@ -58,6 +60,10 @@ export function renderServerArticleMeta(articles: readonly Article[]): string {
             zhTitles: {
               'zh-hans': translateArticleText('zh-Hans', article.title),
               'zh-hant': translateArticleText('zh-Hant', article.title),
+            },
+            zhDescriptions: {
+              'zh-hans': translateArticleText('zh-Hans', article.summary),
+              'zh-hant': translateArticleText('zh-Hant', article.summary),
             },
           }
         : {}),

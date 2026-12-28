@@ -13,14 +13,17 @@ delete process.env.MISTBOARD_AUTH_EMAIL_FROM;
 delete process.env.RESEND_FROM_EMAIL;
 const {
   dueWeeklyIssue,
+  dueWeeklyRuns,
   sweepWeeklyEmail,
   WEEKLY_EMAIL_BACKOFF_MS,
   WEEKLY_EMAIL_BATCH,
   WEEKLY_EMAIL_GAP_MS,
   WEEKLY_EMAIL_RETRY_MS,
+  WEEKLY_EMAIL_TRIAL_HANDLE,
   weeklyEmail,
   weeklyEmailEnabled,
 } = await import('./weekly-email.js');
+const { articleForEmail } = await import('./article-meta.js');
 const { WEEKLY_EMAIL_ISSUES } = await import('./weekly-email-issues.js');
 const { weeklyEmailUnsubscribe } = await import('./weekly-email-links.js');
 
@@ -41,6 +44,7 @@ function issue(overrides: Partial<WeeklyEmailIssue> = {}): WeeklyEmailIssue {
     id: 'test',
     sendAt: sendAt.toISOString(),
     approved: true,
+    trials: [],
     ...overrides,
   };
 }
@@ -242,7 +246,7 @@ test('every issue is complete in all three languages, with its pictures in the s
       const strings = [
         text.subject,
         text.problem.board.alt,
-        ...[text.problem, text.read, text.play].flatMap((item) => {
+        ...[text.problem, text.play].flatMap((item) => {
           assert.ok(item.paragraphs.length > 0);
           return [item.headline, item.button, ...item.paragraphs];
         }),
@@ -260,6 +264,81 @@ test('every issue is complete in all three languages, with its pictures in the s
 
 test('the first issue waits for approval', () => {
   assert.equal(WEEKLY_EMAIL_ISSUES[0]?.approved, false);
+});
+
+test('every issue names an article that is live, in all three languages, before its first send', () => {
+  for (const entry of WEEKLY_EMAIL_ISSUES) {
+    const first = Math.min(...[entry.sendAt, ...entry.trials].map((time) => Date.parse(time)));
+    assert.ok(Number.isFinite(first), entry.id);
+    for (const lang of ['en', 'zh-hans', 'zh-hant'] as const) {
+      const article = articleForEmail(entry.article, lang);
+      assert.ok(article, `${entry.article} ${lang}`);
+      assert.ok(article.liveAt < first, `${entry.article} is not live yet`);
+      assert.equal(/\p{Script=Han}/u.test(article.title + article.summary), lang !== 'en');
+      assert.doesNotMatch(article.title + article.summary, /—/);
+    }
+  }
+  // The check bites: unknown, and translated into nothing.
+  assert.equal(articleForEmail('no-such-article', 'en'), null);
+});
+
+test('a trial goes to one account under its own name, approved or not', async () => {
+  const trialled = issue({ approved: false, trials: [sendAt.toISOString()] });
+  assert.equal(dueWeeklyIssue(now, [trialled]), null);
+  const asked: unknown[] = [];
+  const h = harness({
+    issues: [trialled],
+    listRecipients: async (query) => {
+      asked.push(['list', query.issueId, query.onlyHandle]);
+      return [recipient('brian')];
+    },
+    reserve: async (id, _userId, _at, onlyHandle) => {
+      asked.push(['reserve', id, onlyHandle]);
+      return true;
+    },
+  });
+  await sweepWeeklyEmail(now, h.deps);
+  assert.deepEqual(asked, [
+    ['list', 'test-trial-1', WEEKLY_EMAIL_TRIAL_HANDLE],
+    ['reserve', 'test-trial-1', WEEKLY_EMAIL_TRIAL_HANDLE],
+  ]);
+  assert.equal(h.sent.length, 1);
+  assert.match(h.sent[0]!.subject, /^\[Test 1\] A mate in 3/);
+  assert.equal(dueWeeklyRuns(new Date(sendAt.getTime() + 48 * HOUR), [trialled]).length, 0);
+});
+
+test('no run reaches everyone without approval, whatever the trials say', () => {
+  for (let hour = 0; hour < 24 * 60; hour += 6) {
+    const at = new Date(Date.parse('2026-12-20T00:00:00Z') + hour * HOUR);
+    for (const run of dueWeeklyRuns(at)) {
+      assert.ok(run.issue.approved || run.onlyHandle === WEEKLY_EMAIL_TRIAL_HANDLE);
+    }
+  }
+  const real = dueWeeklyRuns(now, [issue({ trials: [sendAt.toISOString()] })]);
+  assert.deepEqual(
+    real.map((run) => [run.deliveryId, run.onlyHandle, run.subjectPrefix]),
+    [
+      ['test', null, ''],
+      ['test-trial-1', WEEKLY_EMAIL_TRIAL_HANDLE, '[Test 1] '],
+    ],
+  );
+});
+
+test('the article section leads with its own linked picture, title and summary', () => {
+  const input = { unsubscribeUrl: 'https://mistboard.com/stop', postalAddress: ADDRESS };
+  for (const lang of LANGS) {
+    const { html, text } = weeklyEmail(issue(), input, lang);
+    const article = articleForEmail(
+      'taiwan-xiangqi-championship-2026',
+      lang === 'en' ? 'en' : lang === 'zh-Hans' ? 'zh-hans' : 'zh-hant',
+    )!;
+    const picture = html.search(
+      /<a href="[^"]*\/blog\/taiwan-xiangqi-championship-2026[^"]*"><img src="https:\/\/mistboard\.com\/thumb\/article\/taiwan-xiangqi-championship-2026\.png" width="480"/,
+    );
+    assert.ok(picture > 0);
+    assert.ok(picture < html.indexOf(`>${article.title}</h2>`));
+    assert.ok(text.includes(article.title) && text.includes(article.summary));
+  }
 });
 
 test('the email carries its links, stop link, promise and address in each language', () => {
