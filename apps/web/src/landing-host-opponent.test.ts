@@ -60,26 +60,24 @@ describe('hostOfferedSpecIds', () => {
 
 describe('buildLandingHostOpponent', () => {
   const build = () => {
-    const onChange = vi.fn();
-    const row = buildLandingHostOpponent({ locale: 'en', onChange });
+    const onPlayHost = vi.fn();
+    const row = buildLandingHostOpponent({ locale: 'en', onPlayHost });
     document.body.append(row.section);
     const button = (value: string) =>
       row.section.querySelector<HTMLButtonElement>(`[data-play-with="${value}"]`)!;
-    return { row, onChange, button };
+    return { row, onPlayHost, button };
   };
 
-  it('picks the author only once his offer has loaded', () => {
-    const { row, button, onChange } = build();
-    expect(row.hostPicked()).toBe(false);
-    row.setInfo(INFO);
+  it('opens the author window only once his offer has loaded, and stays on Anyone', () => {
+    const { row, button, onPlayHost } = build();
     button('host').click();
-    expect(row.hostPicked()).toBe(true);
-    expect(row.summary()).toBe('brianhliou');
-    expect(button('host').getAttribute('aria-checked')).toBe('true');
-    expect(onChange).toHaveBeenCalled();
-    button('anyone').click();
-    expect(row.hostPicked()).toBe(false);
+    expect(onPlayHost).not.toHaveBeenCalled();
+    row.setInfo(INFO);
+    expect(button('host').textContent).toBe('brianhliou');
+    button('host').click();
+    expect(onPlayHost).toHaveBeenCalledWith(INFO);
     expect(row.summary()).toBe('Anyone');
+    expect(button('anyone').classList.contains('selected')).toBe(true);
   });
 
   it('disables the author with the reason on the control at either cap', () => {
@@ -95,16 +93,13 @@ describe('buildLandingHostOpponent', () => {
         t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
       ],
     ] as const) {
-      const { row, button } = build();
-      row.setInfo(INFO);
-      button('host').click();
+      const { row, button, onPlayHost } = build();
       row.setInfo({ ...INFO, canPlay: false, reason });
       expect(button('host').disabled).toBe(true);
       expect(button('host').textContent).toContain(short);
       expect(button('host').title).toBe(full);
-      // A capped offer falls back to an open seek.
-      expect(row.hostPicked()).toBe(false);
-      expect(button('anyone').classList.contains('selected')).toBe(true);
+      button('host').click();
+      expect(onPlayHost).not.toHaveBeenCalled();
       document.body.replaceChildren();
     }
   });

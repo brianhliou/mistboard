@@ -1,0 +1,126 @@
+/* The homepage's Play Brian button (play-host-button.ts): the same height,
+   corners and text size as Play a game above it, and its text on the same left
+   edge, but outlined, so Play a game stays the page's main button. */
+
+.play-host-slot {
+  /* Its room is held until the offer answers, so nothing under it moves. */
+  min-height: 76px;
+}
+
+.play-host-slot[hidden] {
+  display: none;
+}
+
+/* 10px under Play a game, whatever gap the stack puts between its boxes. */
+.landing-play-stack > .play-host-slot {
+  margin-top: calc(10px - clamp(12px, 1.6vw, 18px));
+}
+
+.play-host-button {
+  display: grid;
+  /* Play a game: a 1px border, 16px, a 34px icon, 14px, then its text. The
+     photo is 44px, so it starts 5px further left and its gap is 5px less. */
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 76px;
+  padding: 6px 20px 6px 12px;
+  border: 0;
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  /* A shadow, not a border: 1.5px would round to one device pixel and move the
+     text off Play a game's edge. */
+  box-shadow: inset 0 0 0 1.5px var(--site-accent);
+  color: var(--site-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.play-host-button:hover {
+  background: var(--site-accent-soft);
+}
+
+.play-host-button:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.play-host-button-photo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.play-host-button-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.play-host-button-title {
+  color: var(--site-accent);
+  font-size: clamp(19px, 1.35vw, 22px);
+  font-weight: 640;
+  line-height: 1.25;
+}
+
+.play-host-button-sub {
+  color: var(--site-muted);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+/* The phone home: Play a game's 54px, its text centred, no second line. */
+@media (max-width: 719px) {
+  .play-host-slot {
+    min-height: 54px;
+  }
+
+  .landing-demo .landing-play-stack > .play-host-slot {
+    order: 2;
+    margin-top: 0;
+  }
+
+  .play-host-button {
+    display: flex;
+    justify-content: center;
+    min-height: 54px;
+    padding: 6px 16px;
+    font-size: 18px;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform 100ms ease-out,
+      opacity 100ms ease-out;
+  }
+
+  .play-host-button:active {
+    opacity: 0.8;
+    transform: scale(0.98);
+  }
+
+  .play-host-button-photo {
+    width: 36px;
+    height: 36px;
+  }
+
+  .play-host-button-title {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .play-host-button-sub {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .play-host-button:active {
+      transform: none;
+    }
+  }
+}

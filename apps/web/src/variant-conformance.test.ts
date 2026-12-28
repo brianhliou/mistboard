@@ -395,7 +395,7 @@ describe('variant correspondence conformance', () => {
       if (tenant.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) continue;
       if (tenant.gameSpecId === FFQ_BANQI_SPEC_ID) continue;
       expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS, tenant.gameSpecId).toContain(tenant.gameSpecId);
-      const days = panelPersonPaces(tenant.gameSpecId as never, 'casual', true).filter(
+      const days = panelPersonPaces(tenant.gameSpecId as never, 'casual').filter(
         (pace) => pace.kind === 'days',
       );
       expect(days.length, `${tenant.gameSpecId}: days-per-move paces`).toBe(

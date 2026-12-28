@@ -40,6 +40,15 @@ export const HOST_NAME = 'Brian H. Liou';
 export function hostDisplayName(info: Pick<HostInfo, 'host'>): string {
   return displayLiveName(info.host.displayName, info.host.handle);
 }
+
+/** What the Play buttons call him: the first word of the account's name, or of
+ *  HOST_NAME while the account only has a handle to show. */
+export function hostFirstName(info: Pick<HostInfo, 'host'> | null): string {
+  const shown = info?.host.displayName?.trim() ?? '';
+  const full = /\s/.test(shown) ? shown : HOST_NAME;
+  return full.split(/\s+/)[0] ?? full;
+}
+
 export const HOST_PHOTO = '/brand/brian-h-liou.jpg';
 
 /** The host offer, or null while it is off (404) or unreachable. */
@@ -77,20 +86,6 @@ export function parseHostDeepLink(search: string): HostDeepLink | null {
   if (params.get(HOST_PLAY_PARAM) !== HOST_PLAY_VALUE) return null;
   const game = params.get(HOST_GAME_PARAM)?.trim();
   return { gameSpecId: game ? game : null };
-}
-
-/** The current address as a ?play=host link (other params kept), with the game
- *  set when one is given: what signing in from the host card returns to, so the
- *  signed-in draw opens the host form the way the deep link does (#1355). */
-export function hostDeepLinkPath(
-  gameSpecId: string | null,
-  at: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location,
-): string {
-  const params = new URLSearchParams(at.search);
-  params.set(HOST_PLAY_PARAM, HOST_PLAY_VALUE);
-  if (gameSpecId) params.set(HOST_GAME_PARAM, gameSpecId);
-  else params.delete(HOST_GAME_PARAM);
-  return `${at.pathname}?${params.toString()}${at.hash}`;
 }
 
 /** The link's game when it is one of the card's variants, else null. */
@@ -138,6 +133,8 @@ export function hostRefusalText(
       );
     case 'host_full':
       return t('correspondence.hostFull', { name, limit: limit ?? info.limits.total }, locale);
+    case 'cannot_challenge_self':
+      return t('correspondence.hostIsYou', {}, locale);
     case 'server_draining':
       return t('setup.serverRestartTimeout', {}, locale);
     default:
@@ -159,7 +156,7 @@ export function buildHostPhoto(
 }
 
 export type HostStartOutcome =
-  | { kind: 'started'; url: string }
+  | { kind: 'started'; url: string; roomId?: string; seat?: string }
   | { kind: 'sign-in' }
   | { kind: 'first-move-owed'; failure: FirstMoveOwedFailure }
   // A cap refusal stays refused until a game ends; anything else may pass on retry.
@@ -180,12 +177,21 @@ export async function startHostGame(
     const result = (await res.json().catch(() => null)) as
       | ({
           url?: string;
+          roomId?: string;
+          seat?: string;
           error?: string;
           limit?: number;
           gameSpecId?: string;
         } & FirstMoveOwedFailure)
       | null;
-    if (res.ok && result?.url) return { kind: 'started', url: result.url };
+    if (res.ok && result?.url) {
+      return {
+        kind: 'started',
+        url: result.url,
+        ...(result.roomId ? { roomId: result.roomId } : {}),
+        ...(result.seat ? { seat: result.seat } : {}),
+      };
+    }
     if (res.status === 401) return { kind: 'sign-in' };
     if (result?.error === 'first_move_owed' && result.roomId) {
       return { kind: 'first-move-owed', failure: result };

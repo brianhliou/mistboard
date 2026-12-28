@@ -1597,9 +1597,16 @@ html.landing-setup-open body {
   --setup-track: color-mix(in srgb, var(--site-text) 6%, var(--site-panel));
   --setup-thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.14), 0 0 0 1px var(--site-border-soft);
 }
+/* Six tiles a row at every desktop width (decided 2026-12-28; seven before):
+   three rows hold eighteen games, so the shelf can grow by three before the
+   window does. Past that the grid scrolls inside its own cap and Start stays
+   in view. */
 @media (min-width: 760px) {
   .landing-setup-dialog.landing-setup-dialog--open {
-    width: min(100%, 660px);
+    width: min(100%, 780px);
+  }
+  .landing-setup-dialog--open .landing-variant-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 .landing-setup-dialog--open .landing-setup-header {
@@ -1796,21 +1803,11 @@ html.landing-setup-open body {
 .landing-setup-dialog--open .landing-variant-card:nth-child(5) {
   border-top-right-radius: var(--setup-inner-radius);
 }
-
-/* Desktop: seven tiles a row (decided 2026-12-11), so the homepage panel's
-   All games row opens on every game at a glance. Three rows are 21 games;
-   past that the grid scrolls inside its own cap and Start stays in view. */
-@media (min-width: 960px) {
-  .landing-setup-dialog.landing-setup-dialog--open {
-    width: min(100%, 880px);
-  }
-  .landing-setup-dialog--open .landing-variant-grid {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
+@media (min-width: 760px) {
   .landing-setup-dialog--open .landing-variant-card:nth-child(5) {
     border-top-right-radius: 0;
   }
-  .landing-setup-dialog--open .landing-variant-card:nth-child(7) {
+  .landing-setup-dialog--open .landing-variant-card:nth-child(6) {
     border-top-right-radius: var(--setup-inner-radius);
   }
 }

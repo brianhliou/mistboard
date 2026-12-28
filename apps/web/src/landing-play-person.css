@@ -1,0 +1,698 @@
+/* The homepage panel's Play a person tab (landing-play-person.ts, decided
+   2026-12-27). Sizes follow the panel's own width (pp-board's container), not
+   the window: the three-column homepage squeezes it on a laptop. */
+
+.pp-view-person {
+  --ppn-pad: 18px;
+}
+
+/* ── Live or Correspondence, the clock, Casual or Rated ── */
+.ppn-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px var(--ppn-pad);
+  border-bottom: 1px solid var(--site-border-soft);
+}
+
+.ppn-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--site-border);
+  border-radius: 7px;
+  background: var(--site-panel-soft);
+}
+
+.ppn-switch-btn {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--site-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ppn-switch-btn[hidden] {
+  display: none;
+}
+
+.ppn-switch-btn:hover {
+  color: var(--site-text);
+}
+
+.ppn-switch-btn.is-active {
+  background: var(--site-panel);
+  box-shadow: 0 1px 3px var(--site-shadow);
+  color: var(--site-accent-strong);
+  font-weight: 600;
+}
+
+.ppn-terms {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--site-text);
+  font-size: 14px;
+}
+
+.ppn-terms > * + .ppn-mode::before {
+  margin-right: 8px;
+  color: var(--site-muted);
+  content: "·";
+}
+
+.ppn-pace .pp-step-value {
+  min-width: 44px;
+  color: var(--site-heading);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pp-view-person .ppn-pace .pp-step-btn {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--site-link);
+}
+
+.pp-view-person .ppn-pace .pp-step-btn:hover:not(:disabled) {
+  background-color: var(--site-accent-soft);
+}
+
+.ppn-mode select {
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ppn-your-games {
+  color: var(--site-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ppn-your-games:hover {
+  text-decoration: underline;
+}
+
+.ppn-custom {
+  padding: 10px var(--ppn-pad);
+  border-bottom: 1px solid var(--site-border-soft);
+}
+
+.ppn-custom[hidden] {
+  display: none;
+}
+
+.ppn-custom-note {
+  margin: 6px 0 0;
+  color: var(--site-muted);
+  font-size: 12.5px;
+}
+
+.ppn-custom-note[hidden] {
+  display: none;
+}
+
+.ppn-searchbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px var(--ppn-pad);
+  border-bottom: 1px solid var(--site-border-soft);
+  background: var(--site-accent-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ppn-searchbar[hidden] {
+  display: none;
+}
+
+/* ── Games waiting: yours first, then open ones ── */
+.ppn-rows {
+  border-bottom: 1px solid var(--site-border-soft);
+}
+
+.ppn-rows[hidden] {
+  display: none;
+}
+
+.ppn-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 46px;
+  padding: 4px var(--ppn-pad);
+}
+
+.ppn-row + .ppn-row {
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.pp-board .ppn-row > .pp-thumb {
+  width: 28px;
+  height: 28px;
+}
+
+.ppn-row.is-turn {
+  background: var(--site-accent-soft);
+  box-shadow: inset 3px 0 0 var(--site-accent);
+}
+
+.ppn-row.is-turn > .pp-act {
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+}
+
+.ppn-row-text > strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ppn-row-meta {
+  overflow: hidden;
+  color: var(--site-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ppn-yours {
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
+.ppn-more {
+  display: block;
+  padding: 7px var(--ppn-pad);
+  border-top: 1px solid var(--site-border-soft);
+  color: var(--site-link);
+  font-size: 13px;
+}
+
+.ppn-rows > .ppn-deadline.correspondence-deadline-notice {
+  margin: 0;
+  padding: 6px var(--ppn-pad);
+  border-top: 1px solid var(--site-border-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ── The picked game ── */
+.ppn-main {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: 24px;
+  padding: 14px var(--ppn-pad);
+}
+
+/* A search puts the row of games away; the board keeps its place. */
+.pp-view-person.is-searching .ppn-main {
+  align-items: flex-start;
+}
+
+/* One box for every game, so picking another moves nothing: a tall board
+   fills its height, a wide one its width. */
+.ppn-board {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 232px;
+  height: 258px;
+  color: var(--site-muted);
+}
+
+.ppn-board > svg {
+  display: block;
+  width: min(100%, calc(258px * var(--ppn-ratio, 0.9)));
+  height: auto;
+  border-radius: 7px;
+  box-shadow: 0 2px 10px var(--site-shadow);
+}
+
+.ppn-side {
+  flex: 1;
+  min-width: 0;
+}
+
+.ppn-title {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.pp-view-person .ppn-title .pp-name {
+  display: inline-block;
+  max-width: 100%;
+  color: inherit;
+  font-size: inherit;
+  vertical-align: top;
+}
+
+.ppn-title .pp-name-label {
+  display: block;
+  line-height: inherit;
+  white-space: normal;
+}
+
+.ppn-sub {
+  min-height: 1.45em;
+  margin: 4px 0 18px;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* The days row fits in the height the live view has, so the switch moves
+   nothing. */
+.ppn-sub.is-days {
+  margin-bottom: 10px;
+}
+
+.ppn-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.ppn-days + .ppn-actions {
+  gap: 10px;
+}
+
+.ppn-days ~ .ppn-note {
+  margin-top: 8px;
+}
+
+.ppn-btn {
+  min-height: 52px;
+  padding: 6px 16px;
+  border: 1px solid var(--site-accent);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.ppn-btn.is-filled {
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+}
+
+.ppn-btn.is-outlined {
+  background: var(--site-panel);
+  color: var(--site-accent);
+}
+
+.ppn-btn.is-filled:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.ppn-btn.is-outlined:hover:not(:disabled) {
+  background: var(--site-accent-soft);
+}
+
+.ppn-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.ppn-note {
+  margin: 10px 0 0;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ppn-note[hidden] {
+  display: none;
+}
+
+.ppn-status {
+  margin: 10px 0 0;
+  color: var(--site-danger, #c0392b);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ppn-status:empty {
+  display: none;
+}
+
+.ppn-days {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+.ppn-day {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 4px;
+  border: 1px solid var(--site-border);
+  border-radius: 6px;
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.ppn-day:hover {
+  border-color: var(--site-accent);
+}
+
+.ppn-day.is-active {
+  border-color: var(--site-accent);
+  background: var(--site-accent-soft);
+  color: var(--site-accent-strong);
+  font-weight: 600;
+}
+
+/* ── Looking for an opponent ── */
+.ppn-search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ppn-title.ppn-search-title {
+  font-size: 21px;
+}
+
+.ppn-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--site-online);
+}
+
+.ppn-cancel {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--site-border);
+  border-radius: 6px;
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ppn-cancel:hover {
+  border-color: var(--site-accent);
+}
+
+.ppn-search-line {
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ppn-wait {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 13px;
+  padding: 10px 0;
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.ppn-wait-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--site-accent);
+}
+
+.ppn-wait-icon > .ui-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.ppn-wait-photo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.ppn-wait-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.ppn-wait-text > strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ppn-wait-text > span {
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
+.ppn-wait > .ppn-wait-act {
+  min-width: 72px;
+  height: 38px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+/* ── The other games ── */
+/* Each cell is as wide as its name, so a long one stays on one line; the row
+   shares out what is left. */
+.ppn-strip {
+  display: flex;
+  gap: 4px 2px;
+  padding: 10px var(--ppn-pad);
+  border-top: 1px solid var(--site-border-soft);
+}
+
+/* Opened, a grid of seven. */
+.ppn-strip.is-open {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.ppn-strip[hidden] {
+  display: none;
+}
+
+.ppn-game {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 1px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--site-text);
+  flex: 1 1 auto;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ppn-game:hover {
+  background: var(--site-hover);
+}
+
+.ppn-game.is-active {
+  background: var(--site-accent-soft);
+  color: var(--site-accent-strong);
+  font-weight: 600;
+}
+
+.ppn-game > .variant-tile-marker,
+.ppn-game-glyph {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+/* The marker follows the name's colour, so the picked game's turns with it. */
+.pp-view-person .variant-tile-marker .variant-marker {
+  color: inherit;
+}
+
+.ppn-game-glyph {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ppn-game-name {
+  max-width: 100%;
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pp-view-person :is(button, a, select):focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+/* A squeezed panel (the three-column homepage on a small laptop, or a tablet):
+   a smaller board and tighter controls, still side by side. */
+@container pp-board (max-width: 580px) {
+  .pp-view-person {
+    --ppn-pad: 14px;
+  }
+
+  .ppn-switch-btn {
+    padding-inline: 11px;
+  }
+
+  .ppn-main {
+    gap: 16px;
+  }
+
+  .ppn-board {
+    width: 190px;
+    height: 212px;
+  }
+
+  .ppn-board > svg {
+    width: min(100%, calc(212px * var(--ppn-ratio, 0.9)));
+  }
+
+  .ppn-title {
+    font-size: 23px;
+  }
+
+  .ppn-title.ppn-search-title {
+    font-size: 18px;
+  }
+
+  /* The days line wraps here; the buttons give the line back. */
+  .ppn-days + .ppn-actions {
+    gap: 8px;
+  }
+
+  .ppn-days + .ppn-actions > .ppn-btn {
+    min-height: 46px;
+  }
+
+  .ppn-game-name {
+    font-size: 11px;
+  }
+
+  .ppn-wait {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+
+  .ppn-wait-icon,
+  .ppn-wait-photo {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Too narrow for eight names on one line: the row shows six (and the picked
+   game, wherever it stands), and All opens the rest as ever. */
+@container pp-board (max-width: 600px) {
+  .ppn-strip:not(.is-open) > .ppn-game:nth-child(n + 7):not(.is-active, .ppn-all) {
+    display: none;
+  }
+
+  .ppn-strip.is-open {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .ppn-strip.is-open .ppn-game-name {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+}
+
+@container pp-board (max-width: 440px) {
+  .ppn-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ppn-main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ppn-board {
+    align-self: center;
+  }
+}
+
+/* Two columns: the right column (with the TV) sets the card's height, well past
+   this view's own, so the games follow the board from the top, as the computer
+   tab's rows do, and the board takes some of the room. */
+@media (min-width: 641px) and (max-width: 1240px) {
+  .ppn-main {
+    flex: 0 0 auto;
+  }
+
+  .ppn-strip {
+    border-bottom: 1px solid var(--site-border);
+  }
+
+  @container pp-board (min-width: 641px) {
+    .ppn-board {
+      width: 306px;
+      height: 340px;
+    }
+
+    .ppn-board > svg {
+      width: min(100%, calc(340px * var(--ppn-ratio, 0.9)));
+    }
+  }
+}
+
+/* Touch floor (#576). */
+@media (pointer: coarse) {
+  .ppn-switch-btn,
+  .ppn-day,
+  .ppn-cancel,
+  .ppn-mode select {
+    min-height: 40px;
+  }
+
+  .ppn-wait > .ppn-wait-act {
+    height: 40px;
+  }
+}

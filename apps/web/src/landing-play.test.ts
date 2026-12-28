@@ -1570,10 +1570,10 @@ describe('landing play panel', () => {
       document.querySelector<HTMLButtonElement>('.landing-host-opponent [data-play-with="host"]');
     const startButton = () =>
       document.querySelector<HTMLButtonElement>('button.landing-setup-start');
-    const stubHost = (info: unknown, post?: () => Response) => {
+    const stubHost = (info: unknown) => {
       const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input) === '/api/correspondence/host') {
-          if (init?.method === 'POST') return post ? post() : jsonResponse({}, { status: 500 });
+          if (init?.method === 'POST') return jsonResponse({}, { status: 500 });
           return info === null ? jsonResponse({}, { status: 404 }) : jsonResponse(info);
         }
         return jsonResponse({ playing: 0, online: 0 });
@@ -1621,65 +1621,27 @@ describe('landing play panel', () => {
       }
     });
 
-    it('narrows the variants to his, fixes his days, drops Rated and starts through his endpoint', async () => {
-      setRatedModeEnabled(true, true);
-      const navigated: string[] = [];
-      setRoomNavigator((url) => {
-        navigated.push(url);
-      });
-      const fetchSpy = stubHost(HOST_INFO, () =>
-        jsonResponse({ url: '/correspondence/game_host1' }, { status: 201 }),
-      );
+    it('closes itself and opens the Play Brian window on the game picked', async () => {
+      const fetchSpy = stubHost(HOST_INFO);
       const panel = buildLandingPlayPanel([]);
       document.body.append(panel);
 
       openPlaySetup(panel, 'Find opponent');
-      selectModalVariant('dark-chess');
-      clickModalButton('Correspondence');
-      await flushPromises();
-      clickModalButton('7 days');
-      clickModalButton('brianhliou');
-
-      expect(new Set(visibleVariantPickerSpecs())).toEqual(new Set(['xiangqi', 'jieqi']));
-      expect(['xiangqi', 'jieqi']).toContain(selectedVariantSpec());
-      expect(visibleCorrespondenceOptions()).toEqual(['2 days']);
-      expect(document.querySelector<HTMLElement>('[data-setup-section="gameType"]')?.hidden).toBe(
-        true,
-      );
-      expect(document.querySelector<HTMLElement>('[data-setup-section="side"]')?.hidden).toBe(
-        false,
-      );
-      expect(startButton()?.textContent).toBe('Play brianhliou');
-
       selectModalVariant('jieqi');
-      clickModalColor('Black');
-      startButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await flushPromises();
-
-      const post = fetchSpy.mock.calls.find(
-        ([url, init]) =>
-          String(url) === '/api/correspondence/host' &&
-          (init as RequestInit | undefined)?.method === 'POST',
-      );
-      expect(post).toBeDefined();
-      expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({
-        gameSpecId: 'jieqi',
-        side: 'second',
-      });
-      expect(fetchSpy.mock.calls.some(([url]) => String(url) === '/api/correspondence/seeks')).toBe(
-        false,
-      );
-      expect(navigated).toEqual(['/correspondence/game_host1']);
-
-      // Back to Anyone: every variant and the open seek's own days return.
-      document.body.replaceChildren(panel);
-      openPlaySetup(panel, 'Find opponent');
       clickModalButton('Correspondence');
       await flushPromises();
-      clickModalButton('brianhliou');
-      clickModalButton('Anyone');
-      expect(visibleVariantPickerSpecs().length).toBeGreaterThan(2);
-      expect(visibleCorrespondenceOptions()).toEqual(['1 day', '2 days', '3 days', '7 days']);
+      hostButton()!.click();
+      await vi.waitFor(() => expect(document.querySelector('.play-host-dialog')).not.toBeNull());
+
+      expect(document.querySelector('.landing-setup-overlay')).toBeNull();
+      const host = document.querySelector('.play-host-dialog')!;
+      expect(host.querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec).toBe(
+        'jieqi',
+      );
+      // Nothing is asked for until the player says so there.
+      expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+      host.querySelector<HTMLButtonElement>('.play-host-close')!.click();
+      expect(document.querySelector('.play-host-dialog')).toBeNull();
     });
 
     it('turns his choice off with the reason on it once every variant is active with the host', async () => {
@@ -1707,26 +1669,6 @@ describe('landing play panel', () => {
           .querySelector('.landing-host-opponent [data-play-with="anyone"]')
           ?.classList.contains('selected'),
       ).toBe(true);
-    });
-
-    it('turns his choice off when a start is refused at the cap', async () => {
-      stubHost(HOST_INFO, () => jsonResponse({ error: 'host_full', limit: 15 }, { status: 409 }));
-      setRoomNavigator(() => {});
-      const panel = buildLandingPlayPanel([]);
-      document.body.append(panel);
-
-      openPlaySetup(panel, 'Find opponent');
-      clickModalButton('Correspondence');
-      await flushPromises();
-      clickModalButton('brianhliou');
-      startButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await flushPromises();
-
-      expect(document.querySelector('.landing-setup-status')?.textContent).toBe(
-        t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
-      );
-      expect(hostButton()?.disabled).toBe(true);
-      expect(hostButton()?.textContent).toContain('Full, try again in a few days');
     });
   });
 

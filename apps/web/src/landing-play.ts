@@ -49,14 +49,7 @@ import {
 } from './bot-play.js';
 import { targetedChallengeRequestBody } from './challenge-model.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
-import {
-  fetchHostInfo,
-  type HostInfo,
-  hostAvailableSpecIds,
-  hostDisplayName,
-  hostOfferedSpecIds,
-  startHostGame,
-} from './correspondence-host.js';
+import { fetchHostInfo, hostOfferedSpecIds } from './correspondence-host.js';
 import {
   availableSeeksFirst,
   correspondenceRatedAvailable,
@@ -83,11 +76,7 @@ import {
   pveEngineIdForRememberedPick,
 } from './landing-bot-policy.js';
 import { buildLandingChallengePlayer } from './landing-challenge-player.js';
-import {
-  buildLandingHostOpponent,
-  type LandingPlayWith,
-  landingHostRowVisible,
-} from './landing-host-opponent.js';
+import { buildLandingHostOpponent, landingHostRowVisible } from './landing-host-opponent.js';
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
 import { buildLandingNextLevel } from './landing-next-level.js';
 import {
@@ -98,6 +87,7 @@ import {
 } from './landing-pace-sliders.js';
 import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js';
+import { openPlayHost } from './play-host-open.js';
 import { loadedPlayableEngines, loadRuntimeEngineRosters } from './playable-engines-fetch.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
@@ -192,8 +182,6 @@ export type LandingPlayChoice = {
    * player last chose in the friend dialog.
    */
   initialColor?: LandingColorPreference;
-  /** Find opponent by correspondence opens on the site's author (`&with=host`). */
-  initialPlayWith?: LandingPlayWith;
 };
 export type LandingPlayMode = 'lobby' | 'pvp' | 'pve';
 export type LandingGameSpecId =
@@ -1889,6 +1877,15 @@ export function openPlayDeepLinkFromSearch(
 
   switch (play) {
     case 'lobby': {
+      // A game with the site's author has its own window.
+      if (params.get('with') === 'host') {
+        void openPlayHost({
+          from: 'link',
+          locale,
+          gameSpecId: params.get('gameSpecId') ?? params.get('variant'),
+        });
+        return true;
+      }
       const correspondenceDays = deepLinkCorrespondenceDays(params);
       openLandingSetupDialog({
         ...lobbySetupChoice(availableEngines, locale, 'deep-link'),
@@ -1900,7 +1897,6 @@ export function openPlayDeepLinkFromSearch(
         ...(correspondenceDays !== null
           ? { initialTimeMode: 'correspondence', initialCorrespondenceDays: correspondenceDays }
           : {}),
-        ...(params.get('with') === 'host' ? { initialPlayWith: 'host' as const } : {}),
       });
       return true;
     }
@@ -2033,6 +2029,50 @@ export function openFriendSetupDialog(engines: PlayableEngine[], locale: Locale)
     ratedDisabled: !isRatedModeEnabled(),
     source: 'panel-invite-friend',
   });
+}
+
+/** The computer setup on one game: its levels and paces. Opened from a live
+ *  search that is still waiting; the bot game it starts ends the search. */
+export function openComputerSetupDialog(
+  engines: PlayableEngine[],
+  locale: Locale,
+  gameSpecId: string,
+): void {
+  const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
+  openLandingSetupDialog({
+    engineId: availableEngines[0]?.id,
+    engines: availableEngines,
+    initialGameSpecId: parseLandingGameSpecId(gameSpecId) ?? undefined,
+    locale,
+    mode: 'pve',
+    modeSwitcher: true,
+    source: 'panel-all-games',
+  });
+}
+
+/** Make a friend game at once, on the game, pace and side already picked, and
+ *  open the room that holds its link. */
+export function inviteFriendFromPlay(
+  button: HTMLButtonElement,
+  status: HTMLElement,
+  setup: LandingRoomSetup | (Omit<LandingRoomSetup, 'timeControl'> & { daysPerMove: number }),
+  locale: Locale,
+  onAccountRequired?: () => void,
+): Promise<void> {
+  rememberGameStartSource('panel-invite');
+  if ('daysPerMove' in setup) {
+    return createCorrespondenceFromPlay(
+      button,
+      status,
+      setup.daysPerMove,
+      setup.gameSpecId,
+      setup.preferredColor,
+      setup.rated,
+      locale,
+      onAccountRequired,
+    );
+  }
+  return createRoomFromPlay(button, 'pvp', undefined, setup, status, locale);
 }
 
 /** The nav's Create a game, handled on the homepage without a reload. */
@@ -2322,51 +2362,31 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     onOpen: () => setPlayerPickerOpen(true),
     onClose: () => setPlayerPickerOpen(false),
   });
-  // Find opponent by correspondence can name the site's author instead of anyone.
+  // Find opponent by correspondence can name the site's author instead of anyone:
+  // his button closes this dialog and opens his own window on the picked game.
   // His offer loads the first time that pairing shows; until then the row stays hidden.
   const hostOpponent = buildLandingHostOpponent({
     locale,
-    ...(choice.initialPlayWith ? { initial: choice.initialPlayWith } : {}),
-    // Re-scopes the variants, pace, side and rating rows to the pick.
-    onChange: () => syncGameSpecificSections(),
+    onPlayHost: (info) => {
+      const gameSpecId = selectedGameSpecId;
+      close();
+      void openPlayHost({ from: 'setup-dialog', locale, info, gameSpecId });
+    },
   });
   let hostInfoRequested = false;
-  // Set once the side row exists (it is built after the pace controls first sync).
-  let syncHostSide: (withHost: boolean) => void = () => {};
-  // His game has its own side pick (lobby seeks have none) and fixed days; the
-  // days picked for an open seek come back when the player switches to Anyone.
-  let hostColor: LandingColorPreference = choice.initialColor ?? 'random';
-  let daysBeforeHost: number | null | undefined;
-  const hostOfferedSpecs = (): LandingGameSpecId[] => {
+  const hostRowVisible = () => {
     const info = hostOpponent.info();
-    return info
-      ? hostOfferedSpecIds(
-          info,
-          variantOptions.map((option) => option.gameSpecId),
-        )
-      : [];
-  };
-  const hostPlayableSpecs = (): LandingGameSpecId[] => {
-    const info = hostOpponent.info();
-    return info
-      ? hostAvailableSpecIds(
-          info,
-          variantOptions.map((option) => option.gameSpecId),
-        )
-      : [];
-  };
-  const hostRowVisible = () =>
-    landingHostRowVisible({
+    return landingHostRowVisible({
       mode: choice.mode,
       timeMode: selectedTimeMode,
-      info: hostOpponent.info(),
-      offeredSpecIds: hostOfferedSpecs(),
+      info,
+      offeredSpecIds: info
+        ? hostOfferedSpecIds(
+            info,
+            variantOptions.map((option) => option.gameSpecId),
+          )
+        : [],
     });
-  const hostActive = () => hostRowVisible() && hostOpponent.hostPicked();
-  // The opponent picked, by his account name like any player's.
-  const hostOpponentName = (): string => {
-    const info = hostOpponent.info();
-    return info ? hostDisplayName(info) : '';
   };
 
   // Opponent leads the setup. Each mode renders a
@@ -2718,12 +2738,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     correspondenceGroup.append(button);
     return { button, option };
   });
-  // The author's fixed pace stands in for the day chips while his game is picked.
-  const hostPaceChip = startOptionButton('', true);
-  hostPaceChip.hidden = true;
-  hostPaceChip.dataset.hostPace = 'true';
-  correspondenceGroup.append(hostPaceChip);
-
   // Which variants may be played by correspondence is a shared product list in
   // @mistboard/game (the server's fail-closed allowlist reads the same array).
   // This used to hard-code dark chess, which silently drifted when xiangqi
@@ -2737,8 +2751,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const correspondenceAvailable = () =>
     (choice.mode === 'pvp' || choice.mode === 'lobby') &&
     isCorrespondenceSpecFor(selectedGameSpecId, webVariantOfferedInMenu) &&
-    // A game with the author is always casual, so a Rated pick never hides it.
-    (!rated || correspondenceRatedOffered() || hostActive()) &&
+    (!rated || correspondenceRatedOffered()) &&
     correspondenceEnabled();
   // Assigned once the rated toggle exists (it is built after the time section), so a
   // time-mode switch re-scopes Rated for the segment it lands on.
@@ -2761,21 +2774,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     if (!timeHint) return;
     // The chips name the days, so in correspondence the hint says what a miss costs. It
     // sits under Time rather than above Start so the dialog keeps one height in both paces.
-    // A casual game with the host says the reminder instead (still true: a miss still loses).
     // The phone has no room beside the sliders for the speed, and the sliders name
     // their own units, so there the speed takes this line.
     timeHint.textContent =
       custom && phone
         ? paceSliders.speedLabel()
-        : t(
-            corrActive
-              ? hostActive()
-                ? 'correspondence.hostDeadlineShort'
-                : 'correspondence.moveDeadlineShort'
-              : 'setup.timeUnits',
-            {},
-            locale,
-          );
+        : t(corrActive ? 'correspondence.moveDeadlineShort' : 'setup.timeUnits', {}, locale);
   };
 
   const syncTimeControls = () => {
@@ -2787,41 +2791,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     if (choice.mode === 'lobby' && selectedTimeMode === 'correspondence' && !hostInfoRequested) {
       hostInfoRequested = true;
       void fetchHostInfo().then((info) => {
-        if (!closed) hostOpponent.setInfo(info);
+        if (closed) return;
+        hostOpponent.setInfo(info);
+        syncTimeControls();
       });
     }
-    // The author's game: only the variants he plays, his days, casual, a side.
     // `.landing-setup-section` is a grid, which beats `[hidden]`; hide it inline too.
     const showHostRow = hostRowVisible();
     hostOpponent.section.hidden = !showHostRow;
     hostOpponent.section.style.display = showHostRow ? '' : 'none';
-    const withHost = hostActive();
-    const hostSpecs = hostPlayableSpecs();
-    for (const tile of variantTiles) {
-      const offTheOffer = withHost && !hostSpecs.includes(tile.gameSpecId);
-      tile.el.hidden = offTheOffer;
-      // The cards are grids too, so `[hidden]` alone leaves them showing.
-      tile.el.style.display = offTheOffer ? 'none' : '';
-    }
-    if (withHost && hostSpecs.length > 0 && !hostSpecs.includes(selectedGameSpecId)) {
-      selectedGameSpecId = hostSpecs[0]!;
-      // Re-runs this sync on a variant his offer allows.
-      syncGameSpecificSections();
-      return;
-    }
-    const hostInfo = hostOpponent.info();
-    if (withHost && hostInfo) {
-      if (daysBeforeHost === undefined) daysBeforeHost = selectedCorrespondenceDays;
-      selectedCorrespondenceDays = hostInfo.daysPerMove;
-      updateStartOptionButtonLabel(hostPaceChip, dayOptionLabel(hostInfo.daysPerMove, locale));
-    } else if (daysBeforeHost !== undefined) {
-      if (selectedTimeMode === 'correspondence') {
-        selectedCorrespondenceDays = daysBeforeHost ?? DEFAULT_CORRESPONDENCE_DAYS;
-      }
-      daysBeforeHost = undefined;
-    }
-    hostPaceChip.hidden = !withHost;
-    syncHostSide(withHost);
     const corrActive = selectedTimeMode === 'correspondence';
 
     timeModeToggle.hidden = !corrAvailable;
@@ -2857,8 +2835,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       button.setAttribute('aria-checked', selected ? 'true' : 'false');
     }
     for (const { button, option } of correspondenceButtons) {
-      button.hidden = withHost;
-      const selected = corrActive && !withHost && selectedCorrespondenceDays === option.days;
+      const selected = corrActive && selectedCorrespondenceDays === option.days;
       button.classList.toggle('selected', selected);
       button.setAttribute('aria-checked', selected ? 'true' : 'false');
     }
@@ -3066,54 +3043,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     onUnavailable: () => challengePlayer.markUnavailable(),
     onSettled: () => syncAccountRequirement(),
   });
-  // A game with the author starts at once; a refusal stays in the dialog, and a cap
-  // turns his choice off with the reason on it.
-  const startHostFromPlay = async (info: HostInfo) => {
-    startButton.disabled = true;
-    startButton.setAttribute('aria-busy', 'true');
-    startButton.textContent = t('setup.creating', {}, locale);
-    status.replaceChildren();
-    const outcome = await startHostGame(
-      info,
-      { gameSpecId: selectedGameSpecId, side: correspondenceSeat(selectedGameSpecId, hostColor) },
-      locale,
-    );
-    startButton.removeAttribute('aria-busy');
-    switch (outcome.kind) {
-      case 'started':
-        navigateFromSetup(outcome.url);
-        return;
-      case 'sign-in':
-        requireAccount();
-        return;
-      case 'first-move-owed':
-        renderFirstMoveOwed(status, outcome.failure, locale);
-        break;
-      case 'refused':
-        status.textContent = outcome.message;
-        if (outcome.error === 'host_spec_active') {
-          const activeSpec = outcome.gameSpecId ?? selectedGameSpecId;
-          const nextActive = Array.from(new Set([...(info.activeSpecsWithYou ?? []), activeSpec]));
-          const remaining = hostAvailableSpecIds(
-            { ...info, activeSpecsWithYou: nextActive },
-            variantOptions.map((option) => option.gameSpecId),
-          );
-          hostOpponent.setInfo({
-            ...info,
-            activeSpecsWithYou: nextActive,
-            canPlay: remaining.length > 0,
-            reason: remaining.length > 0 ? null : 'host_spec_active',
-          });
-        } else if (outcome.capped) {
-          hostOpponent.setInfo({
-            ...info,
-            canPlay: false,
-            reason: outcome.error === 'player_limit_reached' ? 'player_limit_reached' : 'host_full',
-          });
-        }
-    }
-    syncAccountRequirement();
-  };
   startButton.addEventListener('click', () => {
     if (needsAccount() || (challengePlayer.choosingPlayer() && !challengePlayer.canSend())) return;
     if (choice.mode === 'pve') {
@@ -3121,11 +3050,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       seekPrompt.hidden = true;
     }
     rememberGameStartSource('setup-dialog');
-    const hostInfo = hostActive() ? hostOpponent.info() : null;
-    if (hostInfo) {
-      void startHostFromPlay(hostInfo);
-      return;
-    }
     if (selectedCorrespondenceDays !== null) {
       // Challenge a friend posts a link challenge (the invite link the friend
       // opens); Find opponent posts an open seek to the board (color
@@ -3322,9 +3246,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     correspondenceAccountNotice.hidden = !correspondenceNeedsAccount();
     challengePlayer.section.hidden = !challengeOffered();
     if (!startButton.hasAttribute('aria-busy')) {
-      startButton.textContent = hostActive()
-        ? t('correspondence.hostPlay', { name: hostOpponentName() }, locale)
-        : challengePlayer.choosingPlayer() && challengePlayer.selectedHandle()
+      startButton.textContent =
+        challengePlayer.choosingPlayer() && challengePlayer.selectedHandle()
           ? t('setup.sendChallengeTo', { handle: challengePlayer.selectedHandle()! }, locale)
           : playLabel;
       startButton.disabled = challengePlayer.choosingPlayer() && !challengePlayer.canSend();
@@ -3341,9 +3264,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
           mode: choice.mode === 'pvp' ? 'friend' : 'lobby',
           timePresetId: selectedPreset,
           daysPerMove: selectedCorrespondenceDays ?? undefined,
-          preferredColor: hostActive() ? hostColor : preferredColor,
+          preferredColor,
           rated,
-          ...(hostActive() ? { playWith: 'host' as const } : {}),
         },
         locale,
       ),
@@ -3356,12 +3278,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     // A correspondence game shows no Casual/Rated choice at all while rated
     // correspondence is held (server flag off). Inline display: the section's own
     // `display: grid` would defeat the hidden attribute.
-    // A game with the author is always casual, so the row goes with it, and a
-    // bot game never rates, so the bot flow never shows it (#1334).
+    // A bot game never rates, so the bot flow never shows it (#1334).
     const hide =
       choice.mode === 'pve' ||
-      (selectedTimeMode === 'correspondence' && !isCorrespondenceRatedModeEnabled()) ||
-      hostActive();
+      (selectedTimeMode === 'correspondence' && !isCorrespondenceRatedModeEnabled());
     ratingSection.section.style.display = hide ? 'none' : '';
   };
   syncRatedToggle();
@@ -3369,7 +3289,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
 
   // Color picker shows for PvE and Challenge-a-friend. Hidden for casual/rated
   // lobby matchmaking — color is server-assigned there so the pool stays unified.
-  // Find opponent shows it only for a game with the author, on its own pick.
   const colorSection =
     choice.mode === 'pve' || choice.mode === 'pvp'
       ? buildColorPreferenceSection(
@@ -3385,26 +3304,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
           },
           locale,
         )
-      : buildColorPreferenceSection(
-          () => hostColor,
-          (value) => {
-            hostColor = value;
-            syncSetupAccordion();
-          },
-          () => selectedGameSpecId,
-          (sync) => {
-            syncColorPreferenceControls = sync;
-          },
-          locale,
-        );
-  if (choice.mode === 'lobby') {
-    syncHostSide = (withHost) => {
-      const showSide =
-        withHost && !webVariantTenantForSpecId(selectedGameSpecId)?.landing?.hideColorPicker;
-      colorSection.hidden = !showSide;
-      colorSection.style.display = showSide ? '' : 'none';
-    };
-  }
+      : null;
 
   syncGameSpecificSections = () => {
     // A fog bot game is being set up: wake the fog engine while the player picks.
@@ -3423,10 +3323,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     const hideColorPicker =
       webVariantTenantForSpecId(selectedGameSpecId)?.landing?.hideColorPicker ?? false;
     if (hideColorPicker) preferredColor = 'random';
-    hostColor = hideColorPicker
-      ? 'random'
-      : coerceColorPreferenceForCapabilities(hostColor, capabilities);
-    if (choice.mode !== 'lobby') {
+    if (colorSection) {
       // `.hidden` alone won't hide it: `.landing-setup-section` sets
       // `display: grid`, which overrides the `[hidden]` attribute's
       // `display: none`. Toggle the inline display so it actually disappears.
@@ -3481,7 +3378,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       : localizedBotName(picked.name, locale);
   };
   const colorSummary = () => {
-    const color = choice.mode === 'lobby' ? hostColor : preferredColor;
+    const color = preferredColor;
     if (color === 'random') return t('setup.random', {}, locale);
     const capabilities = landingGameSpecCapabilities(selectedGameSpecId);
     if (color === capabilities.firstColor)
@@ -4010,7 +3907,6 @@ type PlayDialogSetup = {
   rated?: boolean;
   preferredColor?: LandingColorPreference;
   mode?: 'friend' | 'lobby';
-  playWith?: LandingPlayWith;
 };
 
 // The deep link that reopens the setup dialog with these picks, so signing in
@@ -4024,7 +3920,6 @@ function playSetupPath(setup: PlayDialogSetup, locale: Locale): string {
   if (setup.daysPerMove !== undefined) params.set('days', String(setup.daysPerMove));
   if (setup.rated !== undefined) params.set('rated', setup.rated ? '1' : '0');
   if (setup.preferredColor) params.set('side', setup.preferredColor);
-  if (setup.playWith === 'host') params.set('with', 'host');
   return localizedHref(`/?${params.toString()}`, locale);
 }
 
@@ -5045,6 +4940,11 @@ export function joinLobbyFromPlay(
     /** The bot the 15 s "nobody came" offer starts when no engine id is given:
      *  the homepage panel names a public bot, not an engine. */
     botFallback?: BotPlayRequest;
+    /** Nobody has come after 15 s. The caller shows its own offers in place of
+     *  the bot offer here, and the search goes on under them. `setTaking` says
+     *  whether the offer last pressed leads to a bot game, so a seek that game
+     *  ends is counted as one a bot took. */
+    onNobodyYet?: (wait: { setTaking(kind: 'bot' | null): void }) => void;
     /** This seek was withdrawn from outside (the page started another game),
      *  so the caller can put its waiting UI away. */
     onWithdrawn?: () => void;
@@ -5219,7 +5119,28 @@ export function joinLobbyFromPlay(
     offerEl = block;
   };
 
+  let taking: 'bot' | null = null;
   const scheduleEngineOffer = () => {
+    if (opts?.onNobodyYet) {
+      clearOfferTimer();
+      const nobodyYet = opts.onNobodyYet;
+      offerTimer = window.setTimeout(() => {
+        offerTimer = null;
+        if (!active) return;
+        if (hasFallback) {
+          track('lobby_engine_offer_shown', {
+            ...bucketProps,
+            waitMs: Date.now() - queueJoinedAt,
+          });
+        }
+        nobodyYet({
+          setTaking: (kind) => {
+            taking = kind;
+          },
+        });
+      }, ENGINE_OFFER_AFTER_MS);
+      return;
+    }
     if (!hasFallback) return;
     clearOfferTimer();
     offerTimer = window.setTimeout(() => {
@@ -5342,7 +5263,9 @@ export function joinLobbyFromPlay(
   const withdrawingPrior = withdrawLobbySeeks();
   unregister = registerLobbySeek(() => {
     opts?.onWithdrawn?.();
-    return cancel();
+    if (taking !== 'bot') return cancel();
+    track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
+    return cancel('bot_accepted');
   });
   starting = start().catch((err: unknown) => handleLobbyError(err, 'join'));
   return () => cancel();

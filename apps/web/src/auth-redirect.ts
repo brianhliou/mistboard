@@ -58,7 +58,7 @@ type AuthContext = { source: string; path: string };
 
 function safeAuthSource(value: unknown): string | null {
   return typeof value === 'string' &&
-    /^(nav|post-game|rated-toggle|correspondence|challenge-accept|account|puzzle-rating|weekly-email|route)$/.test(
+    /^(nav|post-game|rated-toggle|correspondence|challenge-accept|account|puzzle-rating|weekly-email|play-host|route)$/.test(
       value,
     )
     ? value
@@ -166,7 +166,7 @@ export function authContextForOpen(): AuthContext {
 
 /** The entry points that open the sign-in form in place (#1321): the form's
  *  funnel events name them as the /account page's `?source=` would. */
-export type InlineAuthSource = 'post-game' | 'rated-toggle' | 'correspondence';
+export type InlineAuthSource = 'post-game' | 'rated-toggle' | 'correspondence' | 'play-host';
 
 /** The funnel context for a sign-in form opened in place on the current page:
  *  the entry point the caller names and this page's route shape. */
