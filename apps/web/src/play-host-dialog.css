@@ -125,7 +125,6 @@
 
 /* Every game shows; the window scrolls as a whole on a short screen. */
 .play-host-dialog.landing-setup-dialog .play-host-games {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
   max-height: none;
   overflow: visible;
 }
