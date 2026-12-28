@@ -51,6 +51,7 @@ for (const locale of ['en', 'zh-Hans', 'zh-Hant', 'bilingual'] as PlayerEmailLan
         {
           unsubscribeUrl: 'https://mistboard.com/api/weekly-email/unsubscribe?t=sample',
           postalAddress: '[postal address]',
+          problemPath: '/study/sample/problem',
         },
         locale,
       ),

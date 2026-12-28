@@ -31,6 +31,7 @@ const HOUR = 60 * 60 * 1000;
 const sendAt = new Date('2026-11-06T16:00:00Z');
 const now = new Date(sendAt.getTime() + HOUR);
 const ADDRESS = '1 Sample Street, Sampletown';
+const PROBLEM = '/study/abcd1234/efgh5678';
 const ENV = {
   MISTBOARD_WEEKLY_EMAIL_ENABLED: '1',
   MISTBOARD_AUTH_EMAIL_FROM: 'play@example.com',
@@ -63,6 +64,7 @@ function harness(overrides: Partial<WeeklyEmailDeps> = {}) {
     fromAddress: 'Mistboard <play@example.com>',
     postalAddress: ADDRESS,
     issues: [issue()],
+    problemPath: async () => PROBLEM,
     listRecipients: async () => {
       events.push('list');
       return [recipient('a'), recipient('b')].filter((r) => !reserved.has(r.userId));
@@ -282,6 +284,12 @@ test('every issue names an article that is live, in all three languages, before 
   assert.equal(articleForEmail('no-such-article', 'en'), null);
 });
 
+test('nothing goes out while the problem cannot be opened', async () => {
+  const h = harness({ problemPath: async () => null });
+  await sweepWeeklyEmail(now, h.deps);
+  assert.deepEqual([h.sent.length, h.events], [0, []]);
+});
+
 test('a trial goes to one account under its own name, approved or not', async () => {
   const trialled = issue({ approved: false, trials: [sendAt.toISOString()] });
   assert.equal(dueWeeklyIssue(now, [trialled]), null);
@@ -325,7 +333,11 @@ test('no run reaches everyone without approval, whatever the trials say', () => 
 });
 
 test('the article section leads with its own linked picture, title and summary', () => {
-  const input = { unsubscribeUrl: 'https://mistboard.com/stop', postalAddress: ADDRESS };
+  const input = {
+    unsubscribeUrl: 'https://mistboard.com/stop',
+    postalAddress: ADDRESS,
+    problemPath: PROBLEM,
+  };
   for (const lang of LANGS) {
     const { html, text } = weeklyEmail(issue(), input, lang);
     const article = articleForEmail(
@@ -345,6 +357,7 @@ test('the email carries its links, stop link, promise and address in each langua
   const input = {
     unsubscribeUrl: weeklyEmailUnsubscribe('user_1', ENV).url,
     postalAddress: '<b>1 Sample</b> Street',
+    problemPath: PROBLEM,
   };
   const copy = {
     en: ['Stop the weekly email', 'Sign-in codes and emails about your own games still come.', ''],

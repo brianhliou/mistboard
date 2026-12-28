@@ -13,6 +13,7 @@ import { emailActionSecret } from './email-action-token.js';
 import { type EmailLang, emailPublicHost } from './email-layout.js';
 import { providerRefused } from './inbox-email.js';
 import { logger } from './obs.js';
+import { getStudyBySlug } from './persistence-studies.js';
 import * as persistence from './persistence-weekly-email.js';
 import {
   composePlayerEmail,
@@ -158,9 +159,28 @@ export function weeklyIssueLink(issueId: string, path: string, lang: EmailLang):
   return url.href;
 }
 
+export type WeeklyEmailInput = {
+  unsubscribeUrl: string;
+  postalAddress: string;
+  /** Site path of the issue's problem. */
+  problemPath: string;
+};
+
+/** The study the problems are played in (scripts/weekly-problems/seed.mjs). */
+const PROBLEM_STUDY_SLUG = 'weekly-problems';
+
+/** Where an issue's problem is played. Null while a reader could not open it, or
+ *  would be shown the solution. */
+export async function weeklyProblemPath(name: string): Promise<string | null> {
+  const study = await getStudyBySlug(PROBLEM_STUDY_SLUG);
+  if (!study || study.visibility === 'private') return null;
+  const chapter = study.chapters.find((entry) => entry.name === name);
+  return chapter?.gamebook ? `/study/${study.id}/${chapter.id}` : null;
+}
+
 export function weeklyEmail(
   issue: WeeklyEmailIssue,
-  input: { unsubscribeUrl: string; postalAddress: string },
+  input: WeeklyEmailInput,
   language: PlayerEmailLanguage,
 ): PlayerEmail {
   return composePlayerEmail(language, (lang) => weeklyEmailParts(issue, input, lang));
@@ -168,7 +188,7 @@ export function weeklyEmail(
 
 function weeklyEmailParts(
   issue: WeeklyEmailIssue,
-  input: { unsubscribeUrl: string; postalAddress: string },
+  input: WeeklyEmailInput,
   lang: EmailLang,
 ): PlayerEmailParts {
   const text = issue.text[lang];
@@ -185,7 +205,7 @@ function weeklyEmailParts(
     subject: text.subject,
     layout: {
       lang,
-      ...item(text.problem, issue.links.problem),
+      ...item(text.problem, input.problemPath),
       image: {
         url: new URL(text.problem.board.path, emailPublicHost).href,
         alt: text.problem.board.alt,
@@ -221,6 +241,7 @@ export type WeeklyEmailDeps = {
   fromAddress: string | undefined;
   postalAddress: string | undefined;
   issues: readonly WeeklyEmailIssue[];
+  problemPath: typeof weeklyProblemPath;
   listRecipients: typeof persistence.listWeeklyEmailRecipients;
   unsubscribe: typeof weeklyEmailUnsubscribe;
   send: typeof sendTransactionalEmail;
@@ -248,6 +269,7 @@ export async function sweepWeeklyEmail(
   if (!(deps.enabled ?? enabled) || !from || !postalAddress || sweeping) return;
   const runs = dueWeeklyRuns(now, deps.issues);
   if (runs.length === 0) return;
+  const findProblem = deps.problemPath ?? weeklyProblemPath;
   const listRecipients = deps.listRecipients ?? persistence.listWeeklyEmailRecipients;
   const unsubscribe = deps.unsubscribe ?? weeklyEmailUnsubscribe;
   const send = deps.send ?? sendTransactionalEmail;
@@ -258,6 +280,14 @@ export async function sweepWeeklyEmail(
   sweeping = true;
   try {
     for (const { issue, deliveryId, onlyHandle, subjectPrefix } of runs) {
+      const problemPath = await findProblem(issue.problem);
+      if (!problemPath) {
+        logger.error(
+          { kind: 'weekly_email_problem_missing', issue_id: deliveryId, problem: issue.problem },
+          'weekly email held: its problem cannot be opened',
+        );
+        continue;
+      }
       const recipients = await listRecipients({
         issueId: deliveryId,
         now,
@@ -269,7 +299,7 @@ export async function sweepWeeklyEmail(
           const optOut = unsubscribe(recipient.userId);
           const email = weeklyEmail(
             issue,
-            { unsubscribeUrl: optOut.url, postalAddress },
+            { unsubscribeUrl: optOut.url, postalAddress, problemPath },
             playerEmailLanguage(recipient),
           );
           // Wait first, so the reservation's check of the preference is the last

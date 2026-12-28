@@ -36,7 +36,10 @@ export type WeeklyEmailIssue = {
   trials: readonly string[];
   /** The article's slug. Its picture, title and summary come from the article. */
   article: string;
-  links: { problem: string; play: string };
+  /** Its problem: the English name of a chapter in the Weekly problems study.
+   *  The link is looked up at the send, and nothing goes out without it. */
+  problem: string;
+  links: { play: string };
   text: Record<EmailLang, WeeklyEmailIssueText>;
 };
 
@@ -48,10 +51,8 @@ export const WEEKLY_EMAIL_ISSUES: readonly WeeklyEmailIssue[] = [
     approved: false,
     trials: ['2027-01-01T01:00:00Z', '2027-01-04T01:00:00Z', '2027-01-07T01:00:00Z'],
     article: 'taiwan-xiangqi-championship-2026',
+    problem: 'Eyes on the Flooding Current',
     links: {
-      // PLACEHOLDER: this study chapter shows its solution. Replace it with the
-      // guess-the-move version before approving the issue.
-      problem: '/study/dMzqT71w/JZyeS641',
       play: '/correspondence?play=host',
     },
     text: {

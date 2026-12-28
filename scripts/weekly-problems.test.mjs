@@ -2,9 +2,10 @@
 // it on each run, and proves the prover: it must reject problems that are known
 // to be unsound, for the reason they are unsound.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getStandardXiangqiLegalMoves, parseStandardXiangqiFen } from '@mistboard/game';
-import { buildChapter, STUDY } from './weekly-problems/chapter.mjs';
+import { buildChapter, planSeed, STUDY } from './weekly-problems/chapter.mjs';
 import { checkProblem, checkTexts, loadProblems } from './weekly-problems/check.mjs';
 import {
   judge,
@@ -28,6 +29,40 @@ test('every listed problem is sound, and its stored proof is current', () => {
   }
   assert.equal(new Set(problems.map((p) => p.id)).size, 12);
   assert.equal(new Set(problems.map((p) => p.fen.split(' ')[0])).size, 12);
+});
+
+test('a seed adds the next problems only, and never shows one early', () => {
+  const titles = (plan) => plan.add.map((problem) => problem.title.en);
+  const chapter = (i, gamebook = true) => ({
+    id: `c${i}`,
+    name: problems[i].title.en,
+    gamebook,
+  });
+  assert.deepEqual(titles(planSeed(null, problems, 1)), [problems[0].title.en]);
+  assert.equal(planSeed(null, problems, 1).create, true);
+  assert.deepEqual(titles(planSeed([chapter(0)], problems, 2)), [problems[1].title.en]);
+  // Run twice: nothing to do.
+  const again = planSeed([chapter(0), chapter(1)], problems, 2);
+  assert.deepEqual([again.create, again.add, again.hide], [false, [], []]);
+  // A chapter a dead run left showing its solution is repaired.
+  assert.deepEqual(planSeed([chapter(0, false)], problems, 1).hide, ['c0']);
+  assert.throws(() => planSeed([chapter(1)], problems, 2), /chapter 1 is/);
+  for (const bad of [Number.NaN, 0, 1.5, 13]) {
+    assert.throws(() => planSeed(null, problems, bad), /--through/);
+  }
+});
+
+test("every email's problem is on the list, under that name", () => {
+  const source = readFileSync(
+    new URL('../apps/server/src/weekly-email-issues.ts', import.meta.url),
+    'utf8',
+  );
+  const named = [...source.matchAll(/^ {4}problem: '([^']+)',$/gm)].map((match) => match[1]);
+  assert.equal(named.length, [...source.matchAll(/^ {4}id: '/gm)].length);
+  assert.deepEqual(
+    named,
+    problems.slice(0, named.length).map((problem) => problem.title.en),
+  );
 });
 
 /** A listed problem with a different position or claim, everything else kept. */

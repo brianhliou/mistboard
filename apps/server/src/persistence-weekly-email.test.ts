@@ -6,6 +6,7 @@ import {
   updateUserLocale,
 } from './persistence.js';
 import { getPool } from './persistence-db.js';
+import { createStudy, setChapterGamebook, updateStudyMeta } from './persistence-studies.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 import {
   listWeeklyEmailRecipients,
@@ -14,7 +15,7 @@ import {
 } from './persistence-weekly-email.js';
 import { createWeeklyEmailRoute } from './routes/weekly-email.js';
 import type { TransactionalEmail } from './send-email.js';
-import { sweepWeeklyEmail, WEEKLY_EMAIL_RETRY_MS } from './weekly-email.js';
+import { sweepWeeklyEmail, WEEKLY_EMAIL_RETRY_MS, weeklyProblemPath } from './weekly-email.js';
 import { WEEKLY_EMAIL_ISSUES } from './weekly-email-issues.js';
 import { signWeeklyEmailToken, weeklyEmailUnsubscribe } from './weekly-email-links.js';
 
@@ -61,6 +62,7 @@ function sweepDeps(sent: TransactionalEmail[]) {
         sendAt: now.toISOString(),
       },
     ],
+    problemPath: async () => '/study/abcd1234/efgh5678',
     unsubscribe: (userId: string) =>
       weeklyEmailUnsubscribe(userId, { MISTBOARD_ENGINE_SECRET: SECRET }),
     send: async (message: TransactionalEmail) => {
@@ -150,6 +152,28 @@ definePersistenceTests('persistence weekly email', () => {
     assert.deepEqual(await recipients('one'), ['weekly-other', 'weekly-owner']);
     await updateUserAccountPreference('weekly-owner', 'weeklyEmail', false, now);
     assert.deepEqual(await recipients('one-trial-2', now, 40, 'weekly-owner'), []);
+  });
+
+  test('persistence weekly email links a problem only once a reader can open it unsolved', async () => {
+    await makeUser('weekly-a');
+    const name = 'Eyes on the Flooding Current';
+    assert.equal(await weeklyProblemPath(name), null);
+    const study = (await createStudy({
+      slug: 'weekly-problems',
+      ownerId: 'weekly-a',
+      name: 'Weekly problems',
+      description: '',
+      visibility: 'private',
+      chapter: { name, variant: 'xiangqi', orientation: 'red', root: { version: 1 } },
+    }))!;
+    const chapter = study.chapters[0]!.id;
+    await setChapterGamebook(chapter, 'weekly-a', true);
+    assert.equal(await weeklyProblemPath(name), null, 'private');
+    await updateStudyMeta(study.id, 'weekly-a', { visibility: 'public' });
+    assert.equal(await weeklyProblemPath(name), `/study/${study.id}/${chapter}`);
+    assert.equal(await weeklyProblemPath('Another problem'), null);
+    await setChapterGamebook(chapter, 'weekly-a', false);
+    assert.equal(await weeklyProblemPath(name), null, 'solution showing');
   });
 
   test('persistence weekly email tries a refused address again only after its wait', async () => {

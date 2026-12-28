@@ -157,6 +157,29 @@ export function buildChapter(problem) {
   };
 }
 
+/**
+ * What a seed run has to do so the study holds the first `through` problems.
+ * The study is public, so a problem is added in the week its email goes out and
+ * never before. `existing` is the study's chapters in order, null for no study.
+ */
+export function planSeed(existing, problems, through) {
+  if (!Number.isInteger(through) || through < 1 || through > problems.length) {
+    throw new Error(`--through must be 1 to ${problems.length}`);
+  }
+  const have = existing ?? [];
+  for (const [i, chapter] of have.entries()) {
+    if (chapter.name !== problems[i]?.title.en) {
+      throw new Error(`chapter ${i + 1} is "${chapter.name}", not "${problems[i]?.title.en}"`);
+    }
+  }
+  return {
+    create: existing === null,
+    add: problems.slice(have.length, through),
+    // A run that died half way leaves a chapter that shows its solution.
+    hide: have.filter((chapter) => !chapter.gamebook).map((chapter) => chapter.id),
+  };
+}
+
 export const STUDY = {
   slug: 'weekly-problems',
   name: 'Weekly problems',
