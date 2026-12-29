@@ -175,6 +175,27 @@ describe('Crazyhouse Xiangqi postgame review', () => {
     expect(suffixes).toContain('??');
   });
 
+  it('hangs the whole better line under a mistake, drops included', async () => {
+    const pv = ['N@e6', 'e7e6', 'h1g3', 'A@e9', 'b1c3'];
+    const root = await mounted({
+      engineId: 'fairy-stockfish-crazyhouse-xiangqi-analysis@0.1.0',
+      depth: 12,
+      plies: [
+        { ply: 0, cp: 20, mate: null, best: 'h3h10' },
+        { ply: 1, cp: 30, mate: null, best: 'i10h10' },
+        { ply: 2, cp: 10, mate: null, best: 'N@e6', pv },
+        { ply: 3, cp: -900, mate: null, best: 'C@e8' },
+        { ply: 4, cp: -900, mate: null, best: null },
+      ],
+    });
+    const line = [...root.querySelectorAll('.move-tree__variation .review-move-list__move')].map(
+      (el) => el.textContent?.trim() ?? '',
+    );
+    expect(line).toHaveLength(pv.length);
+    expect(line[0]).toContain('N@e6');
+    expect(line[3]).toContain('A@e9');
+  });
+
   it('has the local engine panel (the browser Fairy-Stockfish)', async () => {
     const root = await mounted();
     expect(root.querySelector('.engine-panel')).not.toBeNull();

@@ -227,7 +227,10 @@ export const CRAZYHOUSE_XIANGQI_ANALYSIS_DEPTH = 12;
 
 // The cache engine_id for the analysis sweep. Deliberately NOT a playable tier
 // id (those key on strength, irrelevant to a fixed-depth eval); version-suffixed
-// so an engine/.ini change invalidates the cached evals.
+// so an engine/.ini change invalidates the cached evals. Storing the engine's
+// line beside `best` (2026-12-29) did NOT bump it: the search and its scores are
+// the same, so a game analysed before keeps its analysis and still shows its
+// single better move.
 export const CRAZYHOUSE_XIANGQI_ANALYSIS_ENGINE_ID = `fairy-stockfish-crazyhouse-xiangqi-analysis@${CRAZYHOUSE_XIANGQI_FSF_ENGINE_VERSION}`;
 
 export type CrazyhouseXiangqiPositionEval = {
@@ -237,8 +240,14 @@ export type CrazyhouseXiangqiPositionEval = {
   mate: number | null;
   /** Best move in FSF UCI, the kernel's own spelling (`h3h10`, drops `N@e5`). */
   best: string | null;
+  /** The engine's line from this position, `best` first, in the same spelling and
+   *  capped. Absent when the engine reported none. */
+  pv?: string[];
   depth: number;
 };
+
+/** Stored line length cap, as on the xiangqi sweep (the review draws up to 24). */
+const ANALYSIS_PV_MAX_PLIES = 32;
 
 // Normalize a side-to-move UCI eval to RED's POV. Red moves first, so Black is
 // to move after an odd number of plies; flip the sign then. `mate 0` (side-to-
@@ -246,6 +255,7 @@ export type CrazyhouseXiangqiPositionEval = {
 // it as a decisive cp for the other side.
 function redPovEval(evaluation: UciEval, plyCount: number): CrazyhouseXiangqiPositionEval {
   const sign = plyCount % 2 === 0 ? 1 : -1;
+  const pv = evaluation.pv?.slice(0, ANALYSIS_PV_MAX_PLIES);
   if (evaluation.mate === 0) {
     return { cp: sign * -30000, mate: null, best: evaluation.best, depth: evaluation.depth };
   }
@@ -253,6 +263,7 @@ function redPovEval(evaluation: UciEval, plyCount: number): CrazyhouseXiangqiPos
     cp: evaluation.cp == null ? null : evaluation.cp * sign,
     mate: evaluation.mate == null ? null : evaluation.mate * sign,
     best: evaluation.best,
+    ...(pv?.length ? { pv } : {}),
     depth: evaluation.depth,
   };
 }

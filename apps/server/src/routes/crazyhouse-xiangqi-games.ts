@@ -21,6 +21,7 @@ import {
   getCrazyhouseXiangqiPlayerView,
   oppositeCrazyhouseXiangqiColor,
 } from '@mistboard/game';
+import { crazyhouseXiangqiPliesWithLegalPvs } from './../crazyhouse-xiangqi-analysis-pv.js';
 import {
   CRAZYHOUSE_XIANGQI_ANALYSIS_DEPTH,
   CRAZYHOUSE_XIANGQI_ANALYSIS_ENGINE_ID,
@@ -231,19 +232,24 @@ function crazyhouseXiangqiAnalysisSweep(
  * Build the Red-POV eval series for a finished game from its postgame payload.
  * Board moves become `<from><to>` and drops `<L>@<to>`, the kernel's own UCI,
  * which is also the engine's; the hands follow from the move list (see
- * crazyhouseXiangqiAnalysisPositionCommand). `analyze` is injectable for tests.
+ * crazyhouseXiangqiAnalysisPositionCommand). The engine's lines are replayed
+ * through the rules and cut where they stop being legal before anything is
+ * stored. `analyze` is injectable for tests.
  */
 export async function analyzeCrazyhouseXiangqiPostgame(
   payload: CrazyhouseXiangqiAnalysisPayload,
   analyze: (movesUci: string[]) => Promise<SweepPlyEval[]> = (movesUci) =>
     crazyhouseXiangqiAnalysisSweep(movesUci),
 ): Promise<CrazyhouseXiangqiGameAnalysis> {
-  const movesUci = payload.timeline
+  const moves = payload.timeline
     .filter((entry): entry is { type: 'move-played'; move: CrazyhouseXiangqiMove } =>
       Boolean(entry.type === 'move-played' && entry.move),
     )
-    .map((entry) => crazyhouseXiangqiMoveToUci(entry.move));
-  const plies = await analyze(movesUci);
+    .map((entry) => entry.move);
+  const plies = crazyhouseXiangqiPliesWithLegalPvs(
+    moves,
+    await analyze(moves.map(crazyhouseXiangqiMoveToUci)),
+  );
   return {
     engineId: CRAZYHOUSE_XIANGQI_ANALYSIS_ENGINE_ID,
     depth: CRAZYHOUSE_XIANGQI_ANALYSIS_DEPTH,
