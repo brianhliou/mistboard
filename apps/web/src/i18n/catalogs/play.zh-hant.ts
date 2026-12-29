@@ -322,6 +322,7 @@ export const ZH_HANT_PLAY = {
   'puzzle.confirmHelpBody': '這道題會在你的謎題等級分中算作失敗。',
   'puzzle.keepSolving': '繼續解題',
   'puzzle.skipToNext': '跳過，看下一題',
+  'puzzle.skipToNextShort': '跳過',
   'puzzle.nextPuzzle': '下一題',
   'puzzle.playPosition': '從此局面繼續下',
   'puzzle.success': '解開了！',

@@ -158,6 +158,17 @@ describe('puzzle phone first screen', () => {
     );
   });
 
+  it('shortens Skip on a narrow phone so the title keeps its room beside three buttons', () => {
+    const narrow = css.slice(css.indexOf('@media (max-width: 520px)'));
+    const narrowBlock = narrow.slice(0, narrow.indexOf('@media', 10));
+    expect(desktop).toContain('.puzzle-assist-next-label-short { display: none; }');
+    expect(narrowBlock).toContain('.puzzle-assist-next-label { display: none; }');
+    expect(narrowBlock).toContain('.puzzle-assist-next-label-short { display: inline; }');
+    expect(narrowBlock).toContain(
+      '.puzzles-shell .puzzle-assist-row:has(> .puzzle-assist-next) { max-width: 180px; }',
+    );
+  });
+
   // Brian, 2026-10-29: "I want the board big as possible filling edge to
   // edge." The prompt is one strip one button tall: the copy in the middle,
   // the buttons on its right, and solved puts title, thumbs and Next in a row.

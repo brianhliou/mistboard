@@ -322,6 +322,7 @@ export const ZH_HANS_PLAY = {
   'puzzle.confirmHelpBody': '这道题会在你的谜题等级分中算作失败。',
   'puzzle.keepSolving': '继续解题',
   'puzzle.skipToNext': '跳过，看下一题',
+  'puzzle.skipToNextShort': '跳过',
   'puzzle.nextPuzzle': '下一题',
   'puzzle.playPosition': '从此局面继续下',
   'puzzle.success': '解开了！',

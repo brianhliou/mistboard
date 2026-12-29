@@ -109,7 +109,14 @@ function assistRow(
     skip.type = 'button';
     skip.className = 'puzzle-feedback-skip puzzle-assist-next';
     skip.dataset.puzzleSkip = 'true';
-    skip.textContent = t('puzzle.skipToNext');
+    skip.setAttribute('aria-label', t('puzzle.skipToNext'));
+    const full = document.createElement('span');
+    full.className = 'puzzle-assist-next-label';
+    full.textContent = t('puzzle.skipToNext');
+    const short = document.createElement('span');
+    short.className = 'puzzle-assist-next-label-short';
+    short.textContent = t('puzzle.skipToNextShort');
+    skip.append(full, short);
     skip.addEventListener('click', navigation.goNext);
     row.append(skip);
   }
