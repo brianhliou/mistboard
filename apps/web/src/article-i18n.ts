@@ -997,8 +997,8 @@ const ZH_HANS: Record<string, string> = {
   'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.':
     '其中十九局是和棋，大多是同一局面出现三次。本文讲的就是这些和棋，以及该由哪条规则来判定它们。',
   'KataGo’s only loss was on time': 'KataGo 唯一的一次失利是超时',
-  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.':
-    '这个问题我们已经修好了。现在引擎在两步之间保持加载，最快的一步大约 0.85 秒，比每步加回的一秒还短。我们预计它不会再这样输棋。',
+  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. Since December 28 it is offered only at clocks long enough for that, so it shouldn’t lose that way again.':
+    '这个问题我们已经修好了。现在引擎在两步之间保持加载，最快的一步大约 0.85 秒，比每步加回的一秒还短。从12月28日起，只有时限足够长时才能选它，所以它应该不会再这样输棋。',
   'On the board, nobody has beaten it in these 121 games.': '在棋盘上，这 121 局里还没有人赢过它。',
   'Waiting is still the easy way to draw it': '等待仍是和它下成和棋的简单办法',
   'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.':
@@ -1021,8 +1021,8 @@ const ZH_HANS: Record<string, string> = {
     '**捉的一方必须变着。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已经这样规定：捉子的一步不能让同一局面第三次出现。象棋比赛更严格，一直捉同一个无根子的一方判负。',
   'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.':
     '在斗兽棋里，这条规则会管到对人类和棋中的 4 局捉子。这 4 局里捉的一方都是 KataGo，而我们的修复已经能在它占胜势的那 3 局里阻止它。双方等待的那些棋仍然是和棋。',
-  'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.':
-    '删去了对 Misty 的和棋和捉子的例子，它们源于我们运行 KataGo 方式上的一个错误。',
+  'Added that KataGo is now offered only at clocks long enough for its quickest move.':
+    '补充说明：现在只有时限够 KataGo 走出最快的一步时，才能选它对弈。',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 战胜 KataGomo，夺得五子棋头衔',
   'Rapfi wins the Gomoku title': 'Rapfi 夺得五子棋头衔',
@@ -9236,8 +9236,8 @@ const ZH_HANT: Record<string, string> = {
   'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.':
     '其中十九局是和棋，大多是同一局面出現三次。本文講的就是這些和棋，以及該由哪條規則來判定它們。',
   'KataGo’s only loss was on time': 'KataGo 唯一的一次失利是超時',
-  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.':
-    '這個問題我們已經修好了。現在引擎在兩步之間保持載入，最快的一步大約 0.85 秒，比每步加回的一秒還短。我們預計它不會再這樣輸棋。',
+  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. Since December 28 it is offered only at clocks long enough for that, so it shouldn’t lose that way again.':
+    '這個問題我們已經修好了。現在引擎在兩步之間保持載入，最快的一步大約 0.85 秒，比每步加回的一秒還短。從12月28日起，只有時限足夠長時才能選它，所以它應該不會再這樣輸棋。',
   'On the board, nobody has beaten it in these 121 games.': '在棋盤上，這 121 局裡還沒有人贏過它。',
   'Waiting is still the easy way to draw it': '等待仍是和它下成和棋的簡單辦法',
   'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.':
@@ -9260,8 +9260,8 @@ const ZH_HANT: Record<string, string> = {
     '**捉的一方必須變著。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已經這樣規定：捉子的一步不能讓同一局面第三次出現。象棋比賽更嚴格，一直捉同一個無根子的一方判負。',
   'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.':
     '在鬥獸棋裡，這條規則會管到對人類和棋中的 4 局捉子。這 4 局裡捉的一方都是 KataGo，而我們的修正已經能在它佔勝勢的那 3 局裡阻止它。雙方等待的那些棋仍然是和棋。',
-  'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.':
-    '刪去了對 Misty 的和棋和捉子的例子，它們源於我們執行 KataGo 方式上的一個錯誤。',
+  'Added that KataGo is now offered only at clocks long enough for its quickest move.':
+    '補充說明：現在只有時限夠 KataGo 走出最快的一步時，才能選它對弈。',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 戰勝 KataGomo，奪得五子棋頭銜',
   'Rapfi wins the Gomoku title': 'Rapfi 奪得五子棋頭銜',
