@@ -1,0 +1,64 @@
+.puzzle-rating-chart--known .puzzle-rating-chart-yours strong {
+  margin-top: 0;
+  border: 0;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-rating-prompt a.puzzle-rating-prompt-register {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 10px;
+  border-radius: 8px;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.puzzle-rating-prompt a.puzzle-rating-prompt-register:hover,
+.puzzle-rating-prompt a.puzzle-rating-prompt-register:focus-visible {
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
+}
+
+.puzzle-rating-prompt-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The 20px line keeps the card's height; the padding reaches past it so each
+   is a comfortable tap. */
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin,
+.puzzle-rating-prompt-foot button.puzzle-rating-prompt-dismiss {
+  margin: -9px -6px;
+  border: 0;
+  padding: 9px 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin {
+  color: var(--site-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin:hover,
+.puzzle-rating-prompt-foot button.puzzle-rating-prompt-dismiss:hover {
+  text-decoration: underline;
+}

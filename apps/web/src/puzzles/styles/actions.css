@@ -1,0 +1,129 @@
+/* The shared move-nav bar (puzzlePhoneMoveNav) is the stacked layout's
+   stepper only; desktop keeps .puzzle-actions. Two classes so this wins over
+   move-nav-bar.css's display: grid whatever the bundle order. */
+.puzzle-side-panel > .puzzle-move-nav {
+  display: none;
+}
+
+.puzzle-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 48px);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(10px, 1.8vw, 24px);
+  min-height: 52px;
+}
+
+.puzzle-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--site-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.puzzle-button svg {
+  display: block;
+}
+
+.puzzle-button:hover,
+.puzzle-button:focus-visible {
+  color: var(--site-heading);
+  outline: 2px solid transparent;
+}
+
+.puzzle-button:focus-visible {
+  box-shadow: 0 0 0 3px var(--site-focus, rgba(55, 136, 216, 0.22));
+}
+
+.puzzle-button:disabled {
+  color: var(--site-border);
+  cursor: default;
+}
+
+.puzzle-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+.puzzle-tag {
+  padding: 4px 8px;
+  border: 1px solid var(--site-border-soft);
+  border-radius: 999px;
+  color: var(--site-muted);
+  background: var(--site-panel-soft);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+/* A named kill pattern is the puzzle's name, not a facet: same chip, ink
+   colour, so it reads before the structural tags beside it. */
+.puzzle-tag.puzzle-tag-motif {
+  color: var(--site-text);
+  border-color: var(--site-border);
+}
+
+a.puzzle-tag--link {
+  text-decoration: none;
+}
+
+a.puzzle-tag--link:hover {
+  border-color: var(--site-accent);
+  color: var(--site-accent);
+}
+
+/* The theme box (lichess's): the heading is the way back to the themes page,
+   so it reads as a link (accent, chevron) rather than a muted footnote. */
+.puzzle-theme-card h2 {
+  font-size: 15px;
+}
+
+.puzzle-theme-card__back {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--site-link);
+  text-decoration: none;
+}
+
+.puzzle-theme-card__back:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.puzzle-theme-card__chevron {
+  font-size: 1.25em;
+  line-height: 1;
+}
+
+.puzzle-theme-card__description {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.puzzle-theme-card .puzzle-solved-themes {
+  padding-top: 10px;
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.puzzles-status {
+  color: var(--site-muted);
+  font-size: 14px;
+}

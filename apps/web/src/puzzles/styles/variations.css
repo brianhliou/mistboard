@@ -1,0 +1,94 @@
+/* The trainer ends with the board; transport controls sit beneath both. Only
+   the middle move track scrolls, including after the local engine is mounted. */
+@media (min-width: 981px) {
+  .puzzles-shell .puzzle-side-panel {
+    height: calc(var(--puzzle-board-height, var(--puzzle-surface-size)) + 52px);
+    grid-template-rows: minmax(0, 1fr) 44px;
+    overflow: visible;
+  }
+  .puzzles-shell .puzzle-side-panel > .puzzle-actions {
+    display: none;
+  }
+  .puzzles-shell .puzzle-side-panel > .puzzle-move-nav {
+    display: grid;
+    background: transparent;
+    border: 0;
+  }
+  .puzzles-shell .puzzle-move-nav > .move-nav-bar__button {
+    height: 44px;
+  }
+  .puzzles-shell .puzzle-continue-button svg {
+    width: 38px;
+    height: 38px;
+  }
+}
+.puzzle-move-variations {
+  padding: 5px 12px;
+  border-block: 1px solid var(--site-border-soft);
+  background: var(--site-panel-soft);
+  list-style: none;
+}
+.puzzle-move-variation {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 27px;
+  background: transparent;
+  font-size: 13px;
+}
+.puzzle-move-variation-number {
+  color: var(--site-muted);
+}
+.puzzle-move-variation .puzzle-move-red,
+.puzzle-move-variation .puzzle-move-black {
+  font-size: inherit;
+}
+.puzzle-move-variation .puzzle-move-mark {
+  margin-left: 2px;
+}
+.puzzle-move-item .puzzle-move-cell--right .puzzle-move-mark {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 22px;
+}
+.puzzle-move-item .puzzle-move-cell--right.puzzle-move-cell--active {
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent, #fff);
+}
+.puzzle-move-item .puzzle-move-cell--right.puzzle-move-cell--active .puzzle-move-mark {
+  color: inherit;
+}
+.puzzle-solved-feedback > .puzzle-analysis-button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.puzzle-phone-menu .puzzle-play-position {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+@media (max-width: 980px) {
+  .puzzles-shell .puzzle-move-variations {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+    border-block: 0;
+  }
+  .puzzles-shell .puzzle-move-variation {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+@media (pointer: coarse) {
+  .puzzle-move-item {
+    min-height: 40px;
+  }
+}

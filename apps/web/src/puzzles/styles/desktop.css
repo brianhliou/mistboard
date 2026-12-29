@@ -1,0 +1,151 @@
+@media (min-width: 981px) and (min-height: 740px) {
+  body:has(.puzzles-shell) {
+    overflow: hidden;
+  }
+
+  /* The session row under the board takes its height out of the board's
+     budget, so the page still fits the viewport. */
+  .puzzles-shell:has(.puzzle-session-chips) {
+    --puzzle-surface-fit: min(704px, calc(var(--puzzle-page-height) - 52px));
+  }
+
+  /* Rows hug their content, so the session row sits right under the board
+     instead of sharing the shell's spare height with the board row. */
+  .puzzles-layout {
+    align-content: start;
+  }
+}
+
+/* The left column keeps its natural height, like Lichess's, so it can run past
+   the board's bottom edge. It spans both rows so the session row still sits
+   right under the board: the second row is flexible, which keeps the spanning
+   column out of the first row's size (that row is the board's height). */
+@media (min-width: 981px) {
+  .puzzles-layout {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .puzzles-sidebar {
+    grid-row: 1 / span 2;
+  }
+
+  /* The side panel spans both rows too, so the first row is the board's own
+     height and this visit's chips sit right under the board. When the panel
+     (move list, prompt and nav) was taller than the board it set that row's
+     height and left a gap of up to ~70px above the chips. */
+  .puzzle-side-panel {
+    grid-row: 1 / span 2;
+  }
+
+  /* Both placed outright on the trainer page. A definite row puts the side
+     panel ahead of the board in auto-placement, so without the session chips
+     holding column 2 (Storm has none) the panel took the middle column and
+     the board fell to the right. The embed has its own grid and no
+     .puzzles-layout. */
+  .puzzles-layout .puzzle-board {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .puzzles-layout .puzzle-side-panel {
+    grid-column: 3;
+  }
+
+  /* One row that scrolls sideways, as on the phone: the desktop page does not
+     scroll, so a second wrapped row would run under the viewport's edge. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips {
+    grid-row: 2;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips .puzzle-streak-chip {
+    flex: none;
+  }
+}
+
+/* The rating card gets a row of its own under the session row. The board keeps
+   its size, so the card never moves Next puzzle. It is laid out wide and short
+   to fit under the board, and the page scrolls when even that is too tall for
+   the window. */
+@media (min-width: 981px) {
+  body:has(.puzzles-shell .puzzle-rating-prompt) {
+    overflow: visible;
+  }
+
+  .puzzles-shell:has(.puzzle-rating-prompt) {
+    height: auto;
+    min-height: var(--puzzle-page-height);
+    overflow: visible;
+  }
+
+  .puzzles-layout:has(.puzzle-rating-prompt) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .puzzles-layout:has(.puzzle-rating-prompt) :is(.puzzles-sidebar, .puzzle-side-panel) {
+    grid-row: 1 / span 3;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-rating-prompt-slot {
+    grid-row: 3;
+  }
+}
+
+@media (min-width: 1181px) {
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  .puzzle-rating-prompt > .puzzle-rating-chart {
+    grid-row: 1 / span 2;
+  }
+
+  .puzzle-rating-prompt--known > .puzzle-rating-chart {
+    grid-column: 1 / -1;
+  }
+
+  .puzzle-rating-prompt > a.puzzle-rating-prompt-register {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 1500px) and (min-height: 740px) {
+  .puzzles-shell:has(.puzzle-session-chips) {
+    --puzzle-surface-fit: min(860px, calc(var(--puzzle-page-height) - 52px));
+  }
+}
+
+/* Short desktop viewports (a laptop with the bookmarks bar and a banner open, a
+   half-height window): the side columns cannot fit inside the viewport-locked
+   shell, and the fallback of scrolling each column inside its own box reads as
+   broken. Below 740px (the ~640px sidebar plus nav and shell padding, with a
+   little margin) give up the no-page-scroll lock and let the page scroll, the
+   way the narrow layout below already does. The board keeps its viewport fit:
+   28px is the shell's 20px vertical padding plus the ~8px the site nav runs
+   over the flat --puzzle-nav-height constant, so the board on its own never
+   forces a page scroll. Only a column taller than the viewport does. */
+@media (min-width: 981px) and (max-height: 739px) {
+  .puzzles-shell {
+    --puzzle-surface-fit: calc(var(--puzzle-page-height) - 28px);
+    height: auto;
+    overflow: visible;
+  }
+
+  .puzzles-sidebar,
+  .puzzle-side-panel--analysis {
+    max-height: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .puzzles-layout {
+    grid-template-columns:
+      minmax(230px, 310px)
+      minmax(min(400px, var(--puzzle-board-track)), min(50vw, 620px, var(--puzzle-board-track)))
+      minmax(270px, 360px);
+  }
+}

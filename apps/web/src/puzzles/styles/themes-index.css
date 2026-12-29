@@ -1,0 +1,179 @@
+/* Puzzle Themes, lichess's training/themes: the Puzzles menu on the left and
+   the catalogue in one lifted panel, light headings, borderless rows. Compact
+   on desktop (Brian, 2026-10-29: "too spread out and spacey"): three columns
+   of short rows, the site's card type rather than display sizes. */
+.puzzle-themes-index {
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 24px 28px 28px;
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--site-shadow) 35%, transparent);
+}
+
+.puzzle-themes-index .puzzle-themes-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.puzzle-themes-group {
+  margin-top: 22px;
+}
+
+.puzzle-themes-group h2 {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  color: var(--site-muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.puzzle-themes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 2px 8px;
+}
+
+.puzzle-themes-recommended .puzzle-themes-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.puzzle-theme-entry {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.puzzle-theme-entry__link {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 140ms ease;
+}
+
+.puzzle-theme-entry__link:hover,
+.puzzle-theme-entry__link:focus-visible {
+  background: var(--site-panel-soft);
+  outline: none;
+}
+
+.puzzle-theme-entry__link:focus-visible {
+  box-shadow: 0 0 0 3px var(--site-focus);
+}
+
+.puzzle-theme-icon {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  margin-top: 1px;
+  color: color-mix(in srgb, var(--site-muted) 80%, transparent);
+}
+
+.puzzle-theme-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Generated theme art: the variant markers' mask paint, filling the icon box
+   and taking the row's colour (muted, or the accent on the recommended row). */
+.puzzle-theme-icon .variant-marker {
+  display: block;
+  --variant-marker-size: 100%;
+  --variant-marker-color: currentColor;
+}
+
+.puzzle-theme-body {
+  min-width: 0;
+}
+
+.puzzle-theme-entry h3 {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.puzzle-theme-count {
+  margin-left: 4px;
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.puzzle-theme-entry p {
+  margin: 2px 0 0;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.puzzle-themes-recommended .puzzle-theme-entry__link {
+  background: var(--site-accent-soft);
+}
+
+.puzzle-themes-recommended .puzzle-theme-entry__link:hover,
+.puzzle-themes-recommended .puzzle-theme-entry__link:focus-visible {
+  background: color-mix(in srgb, var(--site-accent) 12%, var(--site-accent-soft));
+}
+
+.puzzle-themes-recommended .puzzle-theme-icon {
+  color: var(--site-accent);
+}
+
+@media (max-width: 760px) {
+  .puzzle-themes-index {
+    padding: 20px 8px 24px;
+  }
+
+  .puzzle-themes-index .puzzle-themes-title {
+    padding: 0 10px;
+    font-size: 24px;
+  }
+
+  .puzzle-themes-group {
+    margin-top: 20px;
+  }
+
+  .puzzle-themes-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  /* The phone keeps reading sizes: 16px names, 14px glosses, 44px rows. */
+  .puzzle-theme-entry__link {
+    min-height: 44px;
+  }
+
+  .puzzle-theme-entry h3 {
+    font-size: 16px;
+  }
+
+  .puzzle-theme-entry p {
+    font-size: 14px;
+  }
+}
+
+.puzzle-empty-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.puzzle-empty-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

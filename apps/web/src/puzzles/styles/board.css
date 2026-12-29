@@ -1,0 +1,110 @@
+/* The 9x10 board's drawn width, the same ratios as .puzzle-xiangqi-board's
+   width below (320px is its min-width). */
+.puzzles-layout:has(.puzzle-xiangqi-board) {
+  --puzzle-board-track: max(320px, calc(var(--puzzle-surface-size) * 552 / 612));
+}
+
+:root[data-xiangqi-board-layout="cell"] .puzzles-layout:has(.puzzle-xiangqi-board) {
+  --puzzle-board-track: max(320px, calc(var(--puzzle-surface-size) * 540 / 612));
+}
+
+:root[data-board-coordinates="on"] .puzzles-layout:has(.puzzle-xiangqi-board) {
+  --puzzle-board-track: max(320px, calc(var(--puzzle-surface-size) * 576 / 636));
+}
+
+:root[data-board-coordinates="on"][data-xiangqi-board-layout="cell"]
+  .puzzles-layout:has(.puzzle-xiangqi-board) {
+  --puzzle-board-track: max(320px, calc(var(--puzzle-surface-size) * 564 / 636));
+}
+
+.puzzle-detail,
+.puzzle-board-panel {
+  display: contents;
+}
+
+/* Next in flight: the outgoing puzzle stays up, inert, until the next one
+   paints (holdPuzzleDetail). It dims only when the wait runs long, so a quick
+   swap does not flicker. The two wrappers are display: contents, so the dim
+   goes on the boxes inside them. */
+.puzzle-detail[aria-busy="true"] .puzzle-board,
+.puzzle-detail[aria-busy="true"] .puzzle-side-panel {
+  opacity: 0.6;
+  transition: opacity 150ms ease 250ms;
+}
+
+.puzzle-board {
+  position: relative;
+  display: grid;
+  /* One named cell so the resize grip overlays the board instead of being laid
+     out as a second grid row under it. */
+  grid-template-areas: "board";
+  order: 2;
+  justify-items: center;
+  min-width: 0;
+  line-height: 0;
+}
+
+.puzzle-board > * {
+  grid-area: board;
+}
+
+/* The grip rides the board's own bottom-right corner. The column can be wider
+   than the board (the grid track carries the height budget while the board
+   derives its width from its aspect), so anchoring to the column edge would
+   leave the grip floating beside the board. --puzzle-board-inset is half that
+   difference, measured after paint by fitPuzzleGrip(). */
+.puzzle-board > .board-resize-grip {
+  position: absolute;
+  right: var(--puzzle-board-inset, 0px);
+  bottom: 0;
+}
+
+.puzzle-board .mini-xq-board {
+  width: 100%;
+  max-width: var(--puzzle-surface-size);
+  min-width: 360px;
+  border-radius: var(--board-corner-radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+/* Jungle's 7x9 board is taller than wide, so bind it by HEIGHT — width-binding
+   (like the square xiangqi boards) would overflow the page vertically. The SVG
+   carries its own aspect ratio, so we just cap the height and let width follow. */
+.puzzle-board .jungle-live-svg {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: var(--puzzle-surface-size);
+  border-radius: var(--board-corner-radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+/* Standard xiangqi's 9x10 intersection board (552:612 viewBox, aspect-ratio via
+   .xiangqi-live-board) is slightly taller than wide, so derive its width from
+   the height budget: width <= surface * 552/612 keeps height <= surface. The
+   room board's heavy card shadow is toned down to the puzzle boards' flat one. */
+.puzzle-board .puzzle-xiangqi-board {
+  width: min(100%, calc(var(--puzzle-surface-size) * 552 / 612));
+  min-width: 320px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+:root[data-xiangqi-board-layout="cell"] .puzzle-board .puzzle-xiangqi-board {
+  width: min(100%, calc(var(--puzzle-surface-size) * 540 / 612));
+}
+
+/* Coordinates on: the label gutter reshapes the board (live-xiangqi.css). */
+:root[data-board-coordinates="on"] .puzzle-board .puzzle-xiangqi-board {
+  width: min(100%, calc(var(--puzzle-surface-size) * 576 / 636));
+}
+
+:root[data-board-coordinates="on"][data-xiangqi-board-layout="cell"]
+  .puzzle-board
+  .puzzle-xiangqi-board {
+  width: min(100%, calc(var(--puzzle-surface-size) * 564 / 636));
+}
+
+.puzzle-board-shell {
+  width: min(100%, var(--puzzle-drop-surface-size));
+  min-width: 360px;
+}

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import {
   applyStandardXiangqiMove,
@@ -30,6 +30,7 @@ import { fetchPuzzleListWithAttempts, type PuzzleAttempt } from './puzzles/api.j
 import { mountPuzzleHistory, puzzleHistorySessions, puzzleHistoryTime } from './puzzles/history.js';
 import { puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import { playerWithoutTeam } from './puzzles/queue-panel.js';
+import { puzzlesStylesheet } from './puzzles/test-stylesheet.js';
 import { loadPuzzleTheme, PUZZLE_THEME_MIN_PATTERN_COUNT } from './puzzles/themes.js';
 import {
   mountPuzzleSolver,
@@ -1509,10 +1510,7 @@ describe('puzzles route', () => {
   });
 
   it("keeps the side panel's height on the measured board height", () => {
-    const css = readFileSync(
-      ['src/puzzles.css', 'apps/web/src/puzzles.css'].find((path) => existsSync(path))!,
-      'utf8',
-    );
+    const css = puzzlesStylesheet();
     const rule = (selector: string): string =>
       css.match(new RegExp(`(?<!,)\\n${selector.replace(/[.-]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ??
       '';
@@ -1556,10 +1554,7 @@ describe('puzzles route', () => {
   });
 
   describe('desktop columns around the board', () => {
-    const css = readFileSync(
-      ['src/puzzles.css', 'apps/web/src/puzzles.css'].find((path) => existsSync(path))!,
-      'utf8',
-    );
+    const css = puzzlesStylesheet();
     const rule = (selector: string): string =>
       css.match(new RegExp(`(?<!,)\\n${selector.replace(/[.()-]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ??
       '';
