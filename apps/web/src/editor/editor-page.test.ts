@@ -601,10 +601,12 @@ describe('editor page', () => {
           (name) => under(root, name) === 'Red General' || under(root, name) === 'Black General',
         );
     // The deal is random, and about one deal in 80 turns both generals face-up;
-    // deal again until one is covered.
+    // deal again until one is covered. The editor keeps its deal in ?fen=, which
+    // the next mount would read back, so clear it first.
     let el = mount('ffq-banqi');
     for (let tries = 0; !hiddenGeneral(el) && tries < 50; tries += 1) {
       el.remove();
+      window.history.replaceState(null, '', '/');
       el = mount('ffq-banqi');
     }
     const faceUp = editorSpec('ffq-banqi').startFaceUp!;
