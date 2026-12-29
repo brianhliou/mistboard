@@ -2,9 +2,8 @@ import { JIEQI_RULES_THUMBNAIL, JIEQI_START_ROW, JIEQI_TESTED_OPENINGS } from '.
 import type { Article } from '../types.js';
 import runJson from './jieqi-openings-run.json' with { type: 'json' };
 
-// DRAFT of the rewrite for Brian's read (2026-12-28). The first version (2026-09-04)
-// reported what strong players believe; this one sets those beliefs beside 69,594
-// engine games. English only until he signs it off.
+// Rewritten 2026-12-29. The first version (2026-09-04) reported what strong players
+// believe; this one sets those beliefs beside 69,594 engine games.
 //
 // Every measured number in the prose is read from jieqi-openings-run.json, built by
 // docs-private analysis/jieqi-openings-2026-12/article_data.py from the raw games.
@@ -45,7 +44,7 @@ export const jieqiOpeningsArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-09-04',
-  updatedAt: '2026-12-28',
+  updatedAt: '2026-12-29',
   updateNote: `Rewritten around ${games} engine games. The first version reported what strong players believe.`,
   audience:
     'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who cannot read the Chinese discussions.',

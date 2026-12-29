@@ -481,8 +481,8 @@
     "publishedAt": "2026-09-04",
     "liveAt": 1788537600000,
     "zhTitles": {
-      "zh-hans": "Jieqi Openings, Tested on 69,594 Engine Games",
-      "zh-hant": "Jieqi Openings, Tested on 69,594 Engine Games"
+      "zh-hans": "揭棋开局：69,594 盘引擎对局的检验",
+      "zh-hant": "揭棋開局：69,594 盤引擎對局的檢驗"
     }
   },
   "jieqi-platform": {
@@ -570,9 +570,9 @@
     }
   },
   "khai-cuoc-co-up": {
-    "title": "Jieqi Openings, Tested on 69,594 Engine Games",
+    "title": "Khai cuộc cờ úp, kiểm chứng qua 69.594 ván engine",
     "kind": "article",
-    "description": "Seven jieqi first moves, played out by two strong engines over 69,594 games and set beside the ranking experienced Chinese players give.",
+    "description": "Bảy nước đi đầu tiên trong cờ úp, được hai engine mạnh chơi qua 69.594 ván và đặt cạnh bảng xếp hạng của những người chơi Trung Quốc giàu kinh nghiệm.",
     "status": "published",
     "publishedAt": "2026-09-04",
     "liveAt": 1788537600000
