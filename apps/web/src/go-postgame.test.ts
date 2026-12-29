@@ -19,7 +19,7 @@ function memoryStorage(): void {
 }
 
 // The start position each review's tree adapter was built from, so a test can
-// read the komi the review counts at (a Go review has no engine, so no FEN box).
+// read the komi the review counts at.
 const adapterRoots = vi.hoisted(() => [] as unknown[]);
 vi.mock('./review/go-tree-adapter.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./review/go-tree-adapter.js')>();
@@ -310,6 +310,39 @@ describe('Go postgame review', () => {
     expect(labels()).toBe('A1B2C3D4E5F6G7H8J9');
     writeDisplayPreference('boardCoordinates', false);
     expect(labels()).toBe('');
+  });
+
+  it('offers the browser engine switched off, and starts it only when the reader does', async () => {
+    const workers: string[] = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage = null;
+        onerror = null;
+        constructor(url: string | URL) {
+          workers.push(String(url));
+        }
+        postMessage(): void {}
+        addEventListener(): void {}
+        removeEventListener(): void {}
+        terminate(): void {}
+      },
+    );
+    const { root, fetchSpy } = await mount(fixture('resignation'), true);
+    const toggle = root.querySelector<HTMLButtonElement>('.engine-panel__switch');
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    const gets = () => fetchSpy.mock.calls.map(([input]) => String(input));
+    // Nothing of the engine is fetched or started for a reader who only looks.
+    expect(workers).toEqual([]);
+    expect(gets().some((url) => /katago|\.bin|\.wasm/.test(url))).toBe(false);
+    // The server analysis is still one press away.
+    await vi.waitFor(() => expect(root.textContent).toContain('Request computer analysis'));
+    toggle!.click();
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    await vi.waitFor(() => expect(workers.length).toBeGreaterThan(0));
+    // Remembered, on the same key as the analysis board.
+    expect(window.localStorage.getItem('mistboard.review.go.localEngine')).toBe('on');
   });
 
   it("rings the engine's better point on the position a judged move was played from", async () => {

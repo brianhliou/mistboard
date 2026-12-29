@@ -229,7 +229,9 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
           gameImageLink(roomId, currentLocale()),
         ]),
       ],
-      // The server analyses with KataGo on request; the page never runs an engine.
+      // KataGo in the browser, off until the reader turns it on.
+      localAnalysis: true,
+      // The whole game is analysed by the server's KataGo, on request.
       analysis: {
         requestLabel: signedIn
           ? t('replay.requestComputerAnalysis')
