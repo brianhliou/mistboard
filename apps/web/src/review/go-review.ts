@@ -15,6 +15,7 @@ import type { NodeShape } from './game-tree.js';
 import { createGoReviewBoard } from './go-review-board.js';
 import { type GoCountAt, type GoReviewView, makeGoTreeAdapter } from './go-tree-adapter.js';
 import { analysisHref } from './position-links.js';
+import { GO_RETRO_GRADING } from './retro-grading.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -161,6 +162,13 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
       move.type === 'place'
         ? { kind: 'glyph', point: move.point, text: glyph.text, tone: glyph.tone }
         : null,
+    // A placed stone has no origin, so the mistake is ringed on its point. Two
+    // passes end the play without a result: the count comes after.
+    retro: {
+      moveSquares: () => null,
+      grading: GO_RETRO_GRADING,
+      winner: () => undefined,
+    },
     boardHostClassName: 'go-review-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.goBoard'),

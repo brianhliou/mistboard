@@ -155,7 +155,7 @@ async function mount(
   status = 200,
   admin?: boolean,
   analysis?: XiangqiGameAnalysisResponse,
-  options: { signedIn?: boolean; cached?: boolean } = {},
+  options: { signedIn?: boolean; cached?: boolean; handle?: string } = {},
 ) {
   vi.resetModules();
   const { setResolvedAdmin } = await import('./signed-in-state.js');
@@ -165,6 +165,13 @@ async function mount(
   const { setPostHogInstance } = await import('./analytics.js');
   setPostHogInstance({ capture, identify: vi.fn(), reset: vi.fn() });
   const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === '/api/auth/me')
+      return Response.json({
+        user:
+          (options.signedIn ?? true)
+            ? { handle: options.handle ?? 'reader', accountRole: admin ? 'admin' : 'user' }
+            : null,
+      });
     if (String(input).includes('/analysis/jobs/'))
       return Response.json({ status: 'done', result: analysis });
     if (String(input).endsWith('/analysis'))
@@ -209,6 +216,33 @@ function restoreFromHistory() {
 }
 
 describe('Gomoku finished-game review', () => {
+  it('opens Learn on the side its reader played', async () => {
+    const payload = fixture();
+    payload.game.players = [
+      { color: 'black', name: 'Alice', kind: 'account', handle: 'alice' },
+      { color: 'white', name: 'Bob', kind: 'account', handle: 'bob' },
+    ];
+    const { root } = await mount(payload, 200, false, undefined, { cached: true, handle: 'bob' });
+    expect(root.querySelector('.analysis-summary__learn')).toBeNull();
+    window.dispatchEvent(new Event('pagehide'));
+    document.body.innerHTML = '<div id="app"></div>';
+    // White's b1 threw a level game.
+    const judged = {
+      engineId: 'rapfi-gomoku-analysis@1+test',
+      depth: 0,
+      plies: [
+        { ply: 0, cp: 0, mate: null, best: 'a1' },
+        { ply: 1, cp: 0, mate: null, best: 'h8' },
+        { ply: 2, cp: 900, mate: null, best: 'a2' },
+        { ply: 3, cp: 900, mate: null, best: 'h8' },
+      ],
+    } as XiangqiGameAnalysisResponse;
+    const own = await mount(payload, 200, false, judged, { cached: true, handle: 'bob' });
+    expect(own.root.querySelector('.analysis-summary__learn')?.textContent).toBe(
+      "Review White's mistakes",
+    );
+  });
+
   it('steps the routed review with left/right arrows after a browser-history restore', async () => {
     window.history.replaceState(null, '', `/gomoku/game/${ROOM}?ply=1`);
     const { root } = await mount(fixture());

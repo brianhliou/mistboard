@@ -1453,7 +1453,7 @@ describe('createEnginePanel threat mode (#1284)', () => {
 
       onEval.mockClear();
       last().request.onUpdate?.(update());
-      expect(onLines).toHaveBeenLastCalledWith([LINE], { threat: true });
+      expect(onLines).toHaveBeenLastCalledWith([LINE], expect.objectContaining({ threat: true }));
       // The threat score belongs to no position in the game: never kept.
       expect(onEval).not.toHaveBeenCalled();
     } finally {

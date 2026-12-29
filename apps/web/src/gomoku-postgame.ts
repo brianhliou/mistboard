@@ -5,6 +5,7 @@ import {
   type GomokuMove,
   type GomokuPlayerView,
 } from '@mistboard/game';
+import { loadCachedCurrentUser } from './account-nav.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { gomokuEnabled } from './feature-flags.js';
 import { gameOutcome, variantDisplayLabel } from './game-display.js';
@@ -26,6 +27,7 @@ import {
 } from './review/game-review-meta.js';
 import { mountGomokuReview } from './review/gomoku-review.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { retroSideForViewer } from './review/retro-side.js';
 import { downloadRow } from './review/underboard-tabs.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
@@ -93,6 +95,8 @@ export async function mountGomokuPostgame(root: HTMLElement, roomId: string): Pr
   }
   message(t('replay.loadingGame'));
   try {
+    // Who is reading decides whose mistakes Learn opens on; never a reason to fail.
+    const viewerLoad = loadCachedCurrentUser().catch(() => null);
     const response = await fetch(`/api/gomoku/games/${encodeURIComponent(roomId)}`);
     if (!response.ok) {
       message(
@@ -176,9 +180,14 @@ export async function mountGomokuPostgame(root: HTMLElement, roomId: string): Pr
         },
       );
     };
+    const viewer = await viewerLoad;
     const signedIn = isLikelySignedIn();
     root.replaceChildren(buildNav());
     const review = mountGomokuReview(root, {
+      // Open information: every reader may review either side's mistakes, starting
+      // from their own seat when they played.
+      retroSide: retroSideForViewer(postgame.game.players, viewer, 'black', 'white'),
+      retroBothSides: true,
       pageClassName: 'gomoku-review',
       ariaLabel: t('replay.postgameReview'),
       title: variant,

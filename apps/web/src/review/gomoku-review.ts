@@ -14,6 +14,7 @@ import { formatGomokuEvalCompact } from './engine/gomoku-eval-format.js';
 import type { NodeShape } from './game-tree.js';
 import { createGomokuReviewBoard } from './gomoku-review-board.js';
 import { type GomokuReviewView, makeGomokuTreeAdapter } from './gomoku-tree-adapter.js';
+import { GOMOKU_RETRO_GRADING } from './retro-grading.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -109,6 +110,12 @@ export function mountGomokuReview(root: HTMLElement, config: GomokuReviewConfig)
       tone: glyph.tone,
     }),
     formatBestMove: (uci) => uci,
+    // A placed stone has no origin, so the mistake is ringed on its point.
+    retro: {
+      moveSquares: () => null,
+      grading: GOMOKU_RETRO_GRADING,
+      winner: (view) => (view.status.type === 'finished' ? view.status.winner : undefined),
+    },
     boardHostClassName: 'gomoku-live-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.gomokuBoard'),

@@ -106,13 +106,21 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function mount(payload: unknown, admin: boolean, status = 200, analysis?: unknown) {
+async function mount(
+  payload: unknown,
+  admin: boolean,
+  status = 200,
+  analysis?: unknown,
+  handle = 'reader',
+) {
   vi.resetModules();
   const { setResolvedAdmin, setResolvedSignedIn } = await import('./signed-in-state.js');
   setResolvedAdmin(admin);
   setResolvedSignedIn(true);
   const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url === '/api/auth/me')
+      return Response.json({ user: { handle, accountRole: admin ? 'admin' : 'user' } });
     if (url.endsWith('/analysis'))
       return analysis ? Response.json(analysis) : new Response(null, { status: 204 });
     return Response.json(url === `/api/go/games/${ROOM}` ? payload : {}, {
@@ -393,6 +401,32 @@ describe('Go postgame review', () => {
       Number(el.getAttribute('data-go-stone')),
     );
     expect(stones.sort((a, b) => a - b)).toEqual([C3, E5]);
+  });
+
+  // White's D5 gave the game away.
+  const JUDGED = {
+    engineId: 'katago-go-analysis@3+test',
+    depth: 0,
+    plies: [
+      { ply: 0, cp: 0, mate: null, best: 'E5', scoreLead: 0 },
+      { ply: 1, cp: 0, mate: null, best: 'C3', scoreLead: 0 },
+      { ply: 2, cp: 700, mate: null, best: 'C3', scoreLead: 12 },
+    ],
+  };
+
+  it.each([
+    ['bob', "Review White's mistakes"],
+    ['reader', "Review Black's mistakes"],
+  ])('opens Learn for %s on the right side', async (handle, label) => {
+    const payload = fixture('resignation');
+    payload.game.players = [
+      { color: 'black', name: 'Alice', kind: 'account', handle: 'alice' },
+      { color: 'white', name: 'Bob', kind: 'account', handle: 'bob' },
+    ];
+    const { root } = await mount(payload, true, 200, JUDGED, handle);
+    await vi.waitFor(() =>
+      expect(root.querySelector('.analysis-summary__learn')?.textContent).toBe(label),
+    );
   });
 });
 

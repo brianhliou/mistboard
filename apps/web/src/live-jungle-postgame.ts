@@ -6,8 +6,10 @@ import {
   type JunglePlayerView,
   type JungleSquare,
 } from '@mistboard/game';
+import { type AuthUser, loadCachedCurrentUser } from './account-nav.js';
 import { reviewSeatProfiles } from './profile-link.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { retroSideForViewer } from './review/retro-side.js';
 import './live-xiangqi.css';
 import { gameOutcome, variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
@@ -49,6 +51,8 @@ export type JunglePostgameResponse = {
       name: string;
       rating: number | null;
       kind: 'account' | 'guest' | 'engine';
+      handle?: string | null;
+      botId?: string | null;
     }>;
   };
   state: {
@@ -85,10 +89,10 @@ export function mountJunglePostgame(root: HTMLElement, roomId: string): void {
     );
     return;
   }
-  void loadJunglePostgame(roomId)
-    .then((result) => {
+  void Promise.all([loadJunglePostgame(roomId), loadCachedCurrentUser().catch(() => null)])
+    .then(([result, viewer]) => {
       if (result.ok) {
-        renderPostgame(root, result.postgame);
+        renderPostgame(root, result.postgame, viewer);
         return;
       }
       renderError(root, errorTitle(result.status), errorBody(result));
@@ -115,7 +119,11 @@ export function junglePostgameApiUrl(roomId: string): string {
   return new URL(`/api/jungle/games/${encodeURIComponent(roomId)}`, window.location.href).pathname;
 }
 
-function renderPostgame(root: HTMLElement, postgame: JunglePostgameResponse): void {
+function renderPostgame(
+  root: HTMLElement,
+  postgame: JunglePostgameResponse,
+  viewer: AuthUser | null,
+): void {
   // Jungle is perfect-information, so the tree reconstructs every position from the
   // move list client-side (it matches the server truth). The server per-ply
   // snapshots are used only by the watch adapter (junglePostgameViewAtPly below).
@@ -155,6 +163,10 @@ function renderPostgame(root: HTMLElement, postgame: JunglePostgameResponse): vo
 
   root.replaceChildren(buildNav());
   mountJungleReview(root, {
+    // Open information: every reader may review either side's mistakes, starting
+    // from their own seat when they played.
+    retroSide: retroSideForViewer(gamePlayers, viewer),
+    retroBothSides: true,
     pageClassName: 'jungle-review',
     ariaLabel: 'Jungle postgame',
     title: 'Jungle Chess',
