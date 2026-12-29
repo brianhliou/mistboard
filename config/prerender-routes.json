@@ -219,6 +219,7 @@
     "export": "renderVideosShellForPrerender",
     "file": "videos.html",
     "locales": ["en", "zh-Hans", "zh-Hant"],
+    "countries": ["CN"],
     "titleKey": "videos.heading",
     "descriptionKey": "videos.intro",
     "metaByLocale": {

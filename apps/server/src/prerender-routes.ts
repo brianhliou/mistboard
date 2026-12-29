@@ -6,7 +6,14 @@ export type PrerenderRoute = {
   file: string;
   kind?: 'tool';
   fallback?: string;
+  /** Files baked for one country each, by Cloudflare country code (/videos has
+   *  one for mainland China, without the YouTube cards it cannot load). */
+  countryFiles?: Readonly<Record<string, string>>;
 };
+
+function isBakedFile(file: string): boolean {
+  return /^[\w/-]+\.html$/.test(file) && !file.split('/').includes('..');
+}
 
 // The build writes the routes it actually baked. An absent manifest (older or
 // incomplete build) leaves the normal SPA fallback in charge.
@@ -24,8 +31,7 @@ export function readPrerenderRoutes(staticDir: string): ReadonlyMap<string, Prer
   for (const row of data.routes) {
     if (
       !row.route.startsWith('/') ||
-      !/^[\w/-]+\.html$/.test(row.file) ||
-      row.file.split('/').includes('..') ||
+      ![row.file, ...Object.values(row.countryFiles ?? {})].every(isBakedFile) ||
       routes.has(row.route)
     ) {
       throw new Error(`Invalid or duplicate prerender route: ${row.route}`);
