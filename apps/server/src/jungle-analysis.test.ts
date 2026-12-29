@@ -11,6 +11,7 @@ import {
   jungleMoveToEngineUci,
   jungleRepSeedFens,
 } from '@mistboard/game';
+import { type AnalysisJobProgress, withAnalysisJobProgress } from './analysis-job-progress.js';
 import type { AnalysisProgress } from './game-analysis-kernel.js';
 import type { SweepPlyEval } from './game-analysis-sweep.js';
 import {
@@ -282,6 +283,26 @@ test('a line stops at a move the rules refuse', async () => {
   const stub = async () => ({ cp: 0, mate: null, best: 'a1a9' });
   assert.deepEqual(await extendJungleLine(history, first, stub), [first]);
   assert.deepEqual(await extendJungleLine(history, 'a1a9', stub), []);
+});
+
+test('the waiting count covers the line searches and never runs past its total', async () => {
+  const moves = openingMoves(4);
+  const seen: Partial<AnalysisJobProgress>[] = [];
+  let sweep = 0;
+  await withAnalysisJobProgress(
+    (update) => seen.push(update),
+    () =>
+      analyzeJunglePostgame(
+        moves,
+        scripted(
+          (ply) => [0, 0, 900, 900][ply] ?? 900,
+          () => sweep++,
+        ),
+      ),
+  );
+  const total = moves.length + 1 + JUNGLE_LINE_PLIES - 1;
+  assert.ok(seen.every((update) => update.total === total && update.completed! <= total));
+  assert.equal(seen.at(-1)?.completed, total);
 });
 
 test('a resumed analysis keeps its finished sweep and lines', async () => {

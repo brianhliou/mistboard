@@ -23,6 +23,7 @@ import {
   moveJudgment,
   winPercent,
 } from '@mistboard/game';
+import { reportAnalysisJobProgress } from './analysis-job-progress.js';
 import {
   type AnalysisProgressStore,
   liveAnalysisProgressStore,
@@ -213,14 +214,26 @@ export async function analyzeJunglePostgame(
     if (progress) await progress.save({ nextIndex: ply + 1, items: plies });
   }
   // The lines, checkpointed one by one like the sweep: a resumed run keeps the ones it has.
-  let searches = 0;
-  for (const ply of jungleMistakePositions(moves, plies)) {
+  // The waiting reader's count of positions grows by the searches planned here, so it
+  // keeps moving instead of standing at its total.
+  const mistakes = jungleMistakePositions(moves, plies);
+  const perLine = JUNGLE_LINE_PLIES - 1;
+  const planned = Math.min(mistakes.length, Math.floor(JUNGLE_LINE_MAX_SEARCHES / perLine));
+  const report = (searches: number) =>
+    reportAnalysisJobProgress({
+      total: states.length + planned * perLine,
+      completed: states.length + searches,
+    });
+  for (const [index, ply] of mistakes.slice(0, planned).entries()) {
     const entry = plies[ply]!;
     if (entry.pv || !entry.best) continue;
-    if (searches + JUNGLE_LINE_PLIES - 1 > JUNGLE_LINE_MAX_SEARCHES) break;
-    const pv = await extendJungleLine(states.slice(0, ply + 1), entry.best, (state, seeds) => {
+    let searches = index * perLine;
+    report(searches);
+    const pv = await extendJungleLine(states.slice(0, ply + 1), entry.best, async (at, seeds) => {
+      const evaluation = await evaluate(at, seeds);
       searches += 1;
-      return evaluate(state, seeds);
+      report(searches);
+      return evaluation;
     });
     if (pv.length === 0) continue;
     plies[ply] = { ...entry, pv };
