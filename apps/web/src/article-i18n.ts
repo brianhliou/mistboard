@@ -6971,7 +6971,7 @@ const ZH_HANS: Record<string, string> = {
   'Corrected one judgement: move 26 of the second semifinal game made Meng clearly better, not winning.':
     '更正一处判断：半决赛第二盘第 26 回合后，孟繁睿是明显占优，而不是胜势。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
-    '皮卡鱼象棋在线：免费人机对弈与局面分析',
+    '皮卡鱼象棋在线：免费对弈、分析与引擎下载指引',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
     '皮卡鱼象棋在线免费对弈：不用注册、不用安装，直接在浏览器里和皮卡鱼下棋。摆好局面或导入棋谱，皮卡鱼就会在浏览器里分析，给出评分和最佳着法；下面另有八个较容易的电脑级别。想下载引擎，页面附皮卡鱼官方项目链接。',
   'Play Pikafish (3M nodes) or eight Fairy-Stockfish levels (1637 to 2304) in your browser, free with no account.':

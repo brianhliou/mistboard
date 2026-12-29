@@ -140,7 +140,10 @@ describe('Pikafish search intent', () => {
         expect(text).toContain(online);
         expect(text).toContain('分析');
       }
-      expect(article.seoTitle).not.toContain(download);
+      // From 2026-12-30 zh-Hans alone carries the pre-11-22 title again, to see
+      // whether Bing moves it back up; zh-Hant is the comparison.
+      if (lang === 'zh-Hans') expect(article.seoTitle).toContain(download);
+      else expect(article.seoTitle).not.toContain(download);
       expect(article.summary).toContain(download);
     });
 
