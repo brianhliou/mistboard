@@ -362,6 +362,12 @@ function crazyhouseXiangqiPresentation(): TreePresentation<
       playedPoorMoveArrow(isCrazyhouseXiangqiDropMove(move) ? { to: move.to } : move, judgment),
     playedPoorMoveMarker: (move, judgment) =>
       playedPoorMoveMarker(isCrazyhouseXiangqiDropMove(move) ? { to: move.to } : move, judgment),
+    // A board move is a red arrow, a drop a red ring on its point.
+    retro: {
+      moveSquares: (move) =>
+        isCrazyhouseXiangqiDropMove(move) ? null : { orig: move.from, dest: move.to },
+      winner: (view) => (view.status.type === 'finished' ? view.status.winner : undefined),
+    },
     // A drop has no `from`, but it has a destination, so both union members
     // carry the badge to the point they landed on.
     moveGlyphMarker: (move: CrazyhouseXiangqiMove, glyph): XiangqiBoardMarker => ({

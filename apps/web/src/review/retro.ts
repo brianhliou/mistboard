@@ -5,14 +5,15 @@
 // a game-ending move wins outright; the move that was actually played fails
 // outright; anything else is handed to the LOCAL engine and wins when it keeps
 // the mover within RETRO_TOLERANCE win% points of the position before the
-// mistake (lichess: povDiff > -0.04).
+// mistake (lichess: povDiff > -0.04). What counts as enough search, and how the
+// engine's score reads as a win%, is the variant's to say (RetroGrading).
 //
 // This module is the state machine only. It knows nothing about DOM, boards or
 // engines beyond the small RetroHost seam the tree controller hands it, so the
 // whole flow is unit-testable with a hand-built tree.
-import { winPercent, winPercentK } from '@mistboard/game';
+import { goPointsLost, winPercent } from '@mistboard/game';
 import type { CevalLine } from './engine/ceval-types.js';
-import type { GameAnalysis } from './game-analysis.js';
+import type { GameAnalysis, PlyEval } from './game-analysis.js';
 import type { GameTreeNode, TreePath } from './game-tree.js';
 import { pathKey } from './move-tree.js';
 
@@ -34,6 +35,33 @@ export type RetroCurrent<Node> = {
   solution: RetroNodeRef<Node>;
 };
 
+/** How much search stands behind the lines a try is graded on. */
+export interface RetroSearch {
+  /** Nodes so far (KataGo: visits). */
+  readonly nodes: number;
+  /** The search is over; no deeper lines are coming. */
+  readonly final: boolean;
+}
+
+/** How a variant's browser engine grades a try. Every field has the xiangqi
+ *  answer as its default: RETRO_GRADE_DEPTH, lila's win curve, win% alone. */
+export interface RetroGrading {
+  /** Enough search to grade on. A finished search always is, whatever it
+   *  reached: waiting longer would only leave the reader at the spinner. */
+  ready?(line: CevalLine, search: RetroSearch): boolean;
+  /** The line's score as win% for the side to move, on the BROWSER engine's
+   *  scale (the position before the mistake is read on the stored engine's). */
+  lineWinPercent?(line: CevalLine): number;
+  /** False for a line from a stand-in engine whose score cannot be held against
+   *  the stored analysis; the reader is told instead of misjudged. */
+  comparable?(line: CevalLine): boolean;
+  /** How many win% points a try may give up and still count. */
+  tolerance?: number;
+  /** For an engine that reports a score lead: the points a try may give up, on
+   *  top of the win% test. */
+  maxPointsLost?: number;
+}
+
 /** What the tree controller lends the retro flow. Every function reads or
  *  drives the live tree; none of them is retro-specific. */
 export interface RetroHost<Node> {
@@ -51,6 +79,11 @@ export interface RetroHost<Node> {
   isCompNode(node: Node): boolean;
   /** The game is over at this node (checkmate, or no legal reply). */
   isTerminal(node: Node): boolean;
+  /** Win% (100 / 50 / 0) of `side` at a finished node. Absent, a move that ends
+   *  the game has won it. */
+  finishedWinPercent?(node: Node, side: RetroSide): number;
+  /** How the variant's engine grades a try; omitted, as xiangqi's does. */
+  grading?: RetroGrading;
   /** Local engine, or null when the surface has none. `ensureOn` switches it
    *  on so a try gets a search; `supported` is false where the browser cannot
    *  run it (Safari), in which case a free try cannot be graded. */
@@ -78,12 +111,15 @@ export interface RetroController<Node> {
   hideEngineOutput(): boolean;
   /** Block stepping forward into the played mistake while solving. */
   preventGoingToNextMove(): boolean;
-  /** The grader could not run because the browser has no local engine. */
+  /** The grader cannot answer: the browser has no local engine, it failed, or
+   *  the engine standing in for it scores on another scale. */
   engineUnavailable(): boolean;
   /** The host navigated (a try was played, or the reader moved around). */
   onNavigate(): void;
   /** Fresh local-engine lines for the CURRENT position (side-to-move POV). */
-  onEngineLines(lines: readonly CevalLine[] | null): void;
+  onEngineLines(lines: readonly CevalLine[] | null, search?: RetroSearch): void;
+  /** The local engine failed on the current position. */
+  onEngineFailed(): void;
   jumpToNext(): void;
   skip(): void;
   viewSolution(): void;
@@ -115,6 +151,8 @@ export function createRetro<Move, Truth>(
   let current: RetroCurrent<Node> | null = null;
   /** The try being graded by the engine (feedback 'eval'). */
   let tryPath: TreePath | null = null;
+  /** The engine gave no usable answer for the try being graded. */
+  let ungradable = false;
   let solvedPlies: number[] = [];
   let candidatePlies: number[] = [];
 
@@ -183,7 +221,7 @@ export function createRetro<Move, Truth>(
   /** Grade a child of the position to solve. */
   function grade(node: Node, path: TreePath): void {
     if (!current) return;
-    if (host.isCompNode(node) || host.isTerminal(node)) {
+    if (host.isCompNode(node)) {
       onWin();
       return;
     }
@@ -191,8 +229,15 @@ export function createRetro<Move, Truth>(
       onFail();
       return;
     }
+    if (host.isTerminal(node)) {
+      const result = host.finishedWinPercent?.(node, side) ?? 100;
+      if (result >= (winBefore() ?? 0) - tolerance) onWin();
+      else onFail();
+      return;
+    }
     feedback = 'eval';
     tryPath = path;
+    ungradable = false;
     host.engine?.ensureOn();
     host.redraw();
   }
@@ -218,21 +263,55 @@ export function createRetro<Move, Truth>(
     else if (!same(path, current.prev.path)) feedback = 'offTrack';
   }
 
-  function onEngineLines(lines: readonly CevalLine[] | null): void {
+  const grading = host.grading ?? {};
+  const tolerance = grading.tolerance ?? RETRO_TOLERANCE;
+
+  /** The stored analysis's read of the position to solve. */
+  function evalBefore(): PlyEval | undefined {
+    return host.analysis.evals.find((e) => e.ply === current!.fault.node.ply - 1);
+  }
+  /** This side's win% there, on the stored engine's own curve. */
+  function winBefore(): number | null {
+    const before = evalBefore();
+    if (!before) return null;
+    const redBefore = winPercent(before.cp, before.mate, host.analysis.engineId);
+    return side === 'red' ? redBefore : 100 - redBefore;
+  }
+
+  function onEngineFailed(): void {
+    if (feedback !== 'eval') return;
+    ungradable = true;
+    host.redraw();
+  }
+
+  function onEngineLines(lines: readonly CevalLine[] | null, search?: RetroSearch): void {
     if (feedback !== 'eval' || !current || !tryPath || !lines?.length) return;
     if (!same(host.currentPath(), tryPath)) return;
     const best = lines[0]!;
-    if (best.depth < RETRO_GRADE_DEPTH) return;
+    const ready = grading.ready
+      ? grading.ready(best, search ?? { nodes: 0, final: false })
+      : best.depth >= RETRO_GRADE_DEPTH;
+    if (!ready && !search?.final) return;
+    if (grading.comparable && !grading.comparable(best)) {
+      onEngineFailed();
+      return;
+    }
     // The engine reports the try's position from the side to move, i.e. the
     // opponent; the mover's chances are the complement.
-    const winAfter = 100 - winPercent(best.scoreCp, best.mate);
-    const before = host.analysis.evals.find((e) => e.ply === current!.fault.node.ply - 1);
-    if (!before) return;
-    // Each side on its own engine's curve: the try is the browser engine's score (lila's
-    // curve), the position before it the stored analysis (its engineId's curve).
-    const redBefore = winPercent(before.cp, before.mate, winPercentK(host.analysis.engineId));
-    const winBefore = side === 'red' ? redBefore : 100 - redBefore;
-    if (winAfter >= winBefore - RETRO_TOLERANCE) onWin();
+    const winAfter = 100 - (grading.lineWinPercent?.(best) ?? winPercent(best.scoreCp, best.mate));
+    const before = winBefore();
+    if (before === null) return;
+    // Win% alone lets a try off in a decided game, where points still go.
+    const leadBefore = evalBefore()?.scoreLead;
+    const pointsLost =
+      grading.maxPointsLost !== undefined && best.scoreLead !== undefined && leadBefore != null
+        ? goPointsLost(
+            leadBefore,
+            side === 'red' ? -best.scoreLead : best.scoreLead,
+            side === 'red',
+          )
+        : 0;
+    if (winAfter >= before - tolerance && pointsLost <= (grading.maxPointsLost ?? 0)) onWin();
     else onFail();
   }
 
@@ -248,9 +327,11 @@ export function createRetro<Move, Truth>(
     showBadNode: () => (current && isSolving() && atPrev() ? current.fault.node : null),
     hideEngineOutput: () => isSolving() && atPrev(),
     preventGoingToNextMove: () => isSolving() && atPrev(),
-    engineUnavailable: () => feedback === 'eval' && !(host.engine?.supported ?? false),
+    engineUnavailable: () =>
+      feedback === 'eval' && (ungradable || !(host.engine?.supported ?? false)),
     onNavigate,
     onEngineLines,
+    onEngineFailed,
     jumpToNext,
     skip() {
       solveCurrent();

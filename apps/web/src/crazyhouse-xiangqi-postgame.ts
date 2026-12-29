@@ -5,6 +5,8 @@ import {
   type CrazyhouseXiangqiMove,
   type CrazyhouseXiangqiPlayerView,
 } from '@mistboard/game';
+import { type AuthUser, loadCachedCurrentUser } from './account-nav.js';
+import { retroSideForViewer } from './review/retro-side.js';
 import './landing.css';
 import './game-route.css';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
@@ -56,6 +58,8 @@ export type CrazyhouseXiangqiPostgameResponse = {
       name: string;
       rating: number | null;
       kind: 'account' | 'guest' | 'engine';
+      handle?: string | null;
+      botId?: string | null;
     }>;
   };
   state: {
@@ -98,10 +102,13 @@ export function mountCrazyhouseXiangqiPostgame(root: HTMLElement, roomId: string
     );
     return;
   }
-  void loadCrazyhouseXiangqiPostgame(roomId)
-    .then((result) => {
+  void Promise.all([
+    loadCrazyhouseXiangqiPostgame(roomId),
+    loadCachedCurrentUser().catch(() => null),
+  ])
+    .then(([result, viewer]) => {
       if (result.ok) {
-        renderPostgame(root, result.postgame);
+        renderPostgame(root, result.postgame, viewer);
         return;
       }
       renderError(root, errorTitle(result), errorBody(result));
@@ -138,15 +145,20 @@ export function postgameViewAtPly(
   return selected;
 }
 
-function renderPostgame(root: HTMLElement, postgame: CrazyhouseXiangqiPostgameResponse): void {
+function renderPostgame(
+  root: HTMLElement,
+  postgame: CrazyhouseXiangqiPostgameResponse,
+  viewer: AuthUser | null,
+): void {
   root.replaceChildren(buildNav());
-  mountCrazyhouseXiangqiReview(root, crazyhouseXiangqiReviewConfig(postgame));
+  mountCrazyhouseXiangqiReview(root, crazyhouseXiangqiReviewConfig(postgame, viewer));
 }
 
 /** The review mount for a finished game: the mainline from the timeline, the
  *  meta card, seats, crosstable and the share/export panel. */
 export function crazyhouseXiangqiReviewConfig(
   postgame: CrazyhouseXiangqiPostgameResponse,
+  viewer: { handle: string } | null = null,
 ): CrazyhouseXiangqiReviewConfig {
   // Perfect information: the tree rebuilds every position from the move list
   // through the kernel. The server's per-ply snapshots stay on the response
@@ -180,6 +192,10 @@ export function crazyhouseXiangqiReviewConfig(
   });
 
   return {
+    // Open information: every reader may review either side's mistakes, starting
+    // from their own seat when they played.
+    retroSide: retroSideForViewer(gamePlayers, viewer),
+    retroBothSides: true,
     pageClassName: 'crazyhouse-xiangqi-review',
     ariaLabel: 'Crazyhouse Xiangqi postgame',
     title: variantDisplayLabel(CRAZYHOUSE_XIANGQI_SPEC_ID),

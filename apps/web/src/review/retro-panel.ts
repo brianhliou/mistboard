@@ -3,7 +3,7 @@
 // rendering over a RetroController; the host re-calls update() whenever the
 // retro state or the position changes.
 import './retro.css';
-import { t } from '../i18n/catalog.js';
+import { type I18nKey, t } from '../i18n/catalog.js';
 import { seatDiscEl } from '../seat-disc.js';
 import type { RetroController, RetroSide } from './retro.js';
 import type { ReviewInk } from './review-seat-colors.js';
@@ -18,17 +18,57 @@ export interface RetroPanelOptions<Node> {
    * The ink this side's disc paints. `ctrl.side` is a move-order SLOT named
    * 'red'/'black', so using it directly gave a chess player a red disc; the host
    * resolves the real ink through reviewColorForSeat and passes it here.
-   *
-   * The surrounding PROSE is still slot-keyed ("...for Red"), because those are
-   * whole translated sentences with the colour baked into the key rather than
-   * interpolated. Fixing that is a catalog change across every locale.
    */
   discInk?: ReviewInk;
+  /** What the prompts call this side and the other one. Usually the disc's ink;
+   *  the Jungle family's second side has a disc slot named 'black' and is
+   *  called Blue. Omitted, the slot names (xiangqi's own colours). */
+  sideInk?: ReviewInk;
+  otherInk?: ReviewInk;
 }
 
 export interface RetroPanel {
   el: HTMLElement;
   update(): void;
+}
+
+type InkKeys = Record<ReviewInk, I18nKey>;
+
+// Whole sentences per colour, never a colour interpolated into one.
+const FIND_BETTER: InkKeys = {
+  red: 'review.retroFindBetterRed',
+  black: 'review.retroFindBetterBlack',
+  white: 'review.retroFindBetterWhite',
+  blue: 'review.retroFindBetterBlue',
+};
+const TRY_ANOTHER: InkKeys = {
+  red: 'review.retroTryAnotherRed',
+  black: 'review.retroTryAnotherBlack',
+  white: 'review.retroTryAnotherWhite',
+  blue: 'review.retroTryAnotherBlue',
+};
+const NONE_FOUND: InkKeys = {
+  red: 'review.retroNoneRed',
+  black: 'review.retroNoneBlack',
+  white: 'review.retroNoneWhite',
+  blue: 'review.retroNoneBlue',
+};
+const DONE: InkKeys = {
+  red: 'review.retroDoneRed',
+  black: 'review.retroDoneBlack',
+  white: 'review.retroDoneWhite',
+  blue: 'review.retroDoneBlue',
+};
+const REVIEW_SIDE: InkKeys = {
+  red: 'review.retroReviewRed',
+  black: 'review.retroReviewBlack',
+  white: 'review.retroReviewWhite',
+  blue: 'review.retroReviewBlue',
+};
+
+/** "Review Red's mistakes", for the side of that colour. */
+export function retroReviewLabel(ink: ReviewInk): string {
+  return t(REVIEW_SIDE[ink]);
 }
 
 export function createRetroPanel<Node>(
@@ -59,7 +99,8 @@ export function createRetroPanel<Node>(
   body.setAttribute('aria-live', 'polite');
   el.append(title, body);
 
-  const sideKey = (red: string, black: string): string => (ctrl.side === 'red' ? red : black);
+  const sideInk: ReviewInk = opts.sideInk ?? ctrl.side;
+  const otherInk: ReviewInk = opts.otherInk ?? (ctrl.side === 'red' ? 'black' : 'red');
 
   function link(label: string, onClick: () => void, className = 'retro-box__choice'): HTMLElement {
     const button = document.createElement('button');
@@ -134,15 +175,11 @@ export function createRetroPanel<Node>(
   function renderEnd(): HTMLElement[] {
     const [, total] = ctrl.completion();
     const nothing = total === 0;
-    const message = nothing
-      ? sideKey(t('review.retroNoneRed'), t('review.retroNoneBlack'))
-      : sideKey(t('review.retroDoneRed'), t('review.retroDoneBlack'));
+    const message = nothing ? t(NONE_FOUND[sideInk]) : t(DONE[sideInk]);
     const links: HTMLElement[] = [];
     if (!nothing) links.push(link(t('review.retroDoItAgain'), () => ctrl.reset()));
     if (opts.onFlip) {
-      links.push(
-        link(sideKey(t('review.retroReviewBlack'), t('review.retroReviewRed')), opts.onFlip),
-      );
+      links.push(link(retroReviewLabel(otherInk), opts.onFlip));
     }
     return [card(sideDisc(), em(message), choices(...links))];
   }
@@ -157,7 +194,7 @@ export function createRetroPanel<Node>(
           card(
             sideDisc(),
             strong(t('review.retroWasPlayed', { move: opts.labelFor(current.fault.node) })),
-            em(sideKey(t('review.retroFindBetterRed'), t('review.retroFindBetterBlack'))),
+            em(t(FIND_BETTER[sideInk])),
             skipOrView(),
           ),
         ];
@@ -174,7 +211,7 @@ export function createRetroPanel<Node>(
           card(
             mark('✗', 'fail'),
             strong(t('review.retroYouCanDoBetter')),
-            em(sideKey(t('review.retroTryAnotherRed'), t('review.retroTryAnotherBlack'))),
+            em(t(TRY_ANOTHER[sideInk])),
             skipOrView(),
           ),
         ];

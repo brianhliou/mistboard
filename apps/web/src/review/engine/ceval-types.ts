@@ -109,6 +109,8 @@ export interface CevalLine {
   scoreCp: number | null;
   /** Signed moves-to-mate (forced five for Gomoku), side-to-move POV; null otherwise. */
   mate: number | null;
+  /** KataGo only: the score lead in points this line leads to, side-to-move POV. */
+  scoreLead?: number;
   /** Principal variation, engine UCI (canonical a1-o15 placements for Gomoku). */
   pvUci: string[];
 }

@@ -11,7 +11,8 @@
 // engine ids, and `scoreLead` carries the first seat's lead in points. Black
 // moves first in Go and sits in the first ('red') seat.
 
-import { accuracyPercent, type MoveJudgment } from './analysis.js';
+import { accuracyPercent, type MoveJudgment, moveJudgment, winPercent } from './analysis.js';
+import { GO_ANALYSIS_ENGINE_PREFIX } from './go-analysis-engine.js';
 
 export { GO_ANALYSIS_ENGINE_PREFIX, isGoAnalysisEngine } from './go-analysis-engine.js';
 
@@ -63,6 +64,31 @@ export function goPointsLost(
   const before = moverIsFirstSeat ? firstSeatLeadBefore : -firstSeatLeadBefore;
   const after = moverIsFirstSeat ? firstSeatLeadAfter : -firstSeatLeadAfter;
   return Math.max(0, before - after);
+}
+
+const JUDGMENT_RANK = { inaccuracy: 1, mistake: 2, blunder: 3 } as const;
+
+/** One stored KataGo read, first-seat POV. */
+export type GoStoredRead = { cp: number | null; scoreLead?: number | null };
+
+/** The grade a Go review gives a move, from the stored reads before and after
+ *  it: the worse of the points and the win chance it cost. */
+export function goReadJudgment(
+  before: GoStoredRead,
+  after: GoStoredRead,
+  moverIsFirstSeat: boolean,
+): MoveJudgment {
+  const win = (read: GoStoredRead): number => {
+    const first = winPercent(read.cp, null, GO_ANALYSIS_ENGINE_PREFIX);
+    return moverIsFirstSeat ? first : 100 - first;
+  };
+  const byWin = moveJudgment(win(before), win(after));
+  if (before.scoreLead == null || after.scoreLead == null) return byWin;
+  const byPoints = goMoveJudgment(
+    goPointsLost(before.scoreLead, after.scoreLead, moverIsFirstSeat),
+  );
+  if (!byWin || !byPoints) return byPoints ?? byWin;
+  return JUDGMENT_RANK[byPoints] >= JUDGMENT_RANK[byWin] ? byPoints : byWin;
 }
 
 /** KataGo's winrate for the first seat in [0, 1] as the stored `cp` transport. */

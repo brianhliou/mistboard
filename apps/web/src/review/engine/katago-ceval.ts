@@ -194,6 +194,8 @@ export function katagoBoardCommands(state: GoState): string[] | null {
 export interface KatagoMoveInfo {
   readonly move: string;
   readonly winrate: number;
+  /** Score lead in points, in the same point of view as `winrate`. */
+  readonly scoreLead?: number;
   readonly pv: readonly string[];
   /** The move this one mirrors in a symmetric position (KataGo's
    *  `isSymmetryOf`): the same idea, searched once. */
@@ -285,6 +287,9 @@ export function parseKatagoInfoLine(line: string): KatagoInfo | null {
     moves.push({
       move: fields.move,
       winrate,
+      ...(Number.isFinite(Number(fields.scoreLead ?? Number.NaN))
+        ? { scoreLead: Number(fields.scoreLead) }
+        : {}),
       pv: pv.length ? pv : [fields.move],
       ...(fields.isSymmetryOf ? { symmetryOf: fields.isSymmetryOf } : {}),
     });
@@ -333,6 +338,7 @@ export function katagoUpdate(
       depth: pvUci.length,
       scoreCp: goWinRateToCevalCp(move.winrate),
       mate: null,
+      ...(move.scoreLead !== undefined ? { scoreLead: move.scoreLead } : {}),
       pvUci,
     });
   }

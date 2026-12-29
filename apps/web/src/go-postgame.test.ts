@@ -19,7 +19,7 @@ function memoryStorage(): void {
 }
 
 // The start position each review's tree adapter was built from, so a test can
-// read the komi the review counts at (a Go review has no engine, so no FEN box).
+// read the komi the review counts at.
 const adapterRoots = vi.hoisted(() => [] as unknown[]);
 vi.mock('./review/go-tree-adapter.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./review/go-tree-adapter.js')>();
@@ -106,13 +106,21 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function mount(payload: unknown, admin: boolean, status = 200, analysis?: unknown) {
+async function mount(
+  payload: unknown,
+  admin: boolean,
+  status = 200,
+  analysis?: unknown,
+  handle = 'reader',
+) {
   vi.resetModules();
   const { setResolvedAdmin, setResolvedSignedIn } = await import('./signed-in-state.js');
   setResolvedAdmin(admin);
   setResolvedSignedIn(true);
   const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url === '/api/auth/me')
+      return Response.json({ user: { handle, accountRole: admin ? 'admin' : 'user' } });
     if (url.endsWith('/analysis'))
       return analysis ? Response.json(analysis) : new Response(null, { status: 204 });
     return Response.json(url === `/api/go/games/${ROOM}` ? payload : {}, {
@@ -312,6 +320,39 @@ describe('Go postgame review', () => {
     expect(labels()).toBe('');
   });
 
+  it('offers the browser engine switched off, and starts it only when the reader does', async () => {
+    const workers: string[] = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage = null;
+        onerror = null;
+        constructor(url: string | URL) {
+          workers.push(String(url));
+        }
+        postMessage(): void {}
+        addEventListener(): void {}
+        removeEventListener(): void {}
+        terminate(): void {}
+      },
+    );
+    const { root, fetchSpy } = await mount(fixture('resignation'), true);
+    const toggle = root.querySelector<HTMLButtonElement>('.engine-panel__switch');
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    const gets = () => fetchSpy.mock.calls.map(([input]) => String(input));
+    // Nothing of the engine is fetched or started for a reader who only looks.
+    expect(workers).toEqual([]);
+    expect(gets().some((url) => /katago|\.bin|\.wasm/.test(url))).toBe(false);
+    // The server analysis is still one press away.
+    await vi.waitFor(() => expect(root.textContent).toContain('Request computer analysis'));
+    toggle!.click();
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    await vi.waitFor(() => expect(workers.length).toBeGreaterThan(0));
+    // Remembered, on the same key as the analysis board.
+    expect(window.localStorage.getItem('mistboard.review.go.localEngine')).toBe('on');
+  });
+
   it("rings the engine's better point on the position a judged move was played from", async () => {
     // White's D5 (ply 2) throws the game away; the analysis preferred C3.
     const analysis = {
@@ -360,6 +401,32 @@ describe('Go postgame review', () => {
       Number(el.getAttribute('data-go-stone')),
     );
     expect(stones.sort((a, b) => a - b)).toEqual([C3, E5]);
+  });
+
+  // White's D5 gave the game away.
+  const JUDGED = {
+    engineId: 'katago-go-analysis@3+test',
+    depth: 0,
+    plies: [
+      { ply: 0, cp: 0, mate: null, best: 'E5', scoreLead: 0 },
+      { ply: 1, cp: 0, mate: null, best: 'C3', scoreLead: 0 },
+      { ply: 2, cp: 700, mate: null, best: 'C3', scoreLead: 12 },
+    ],
+  };
+
+  it.each([
+    ['bob', "Review White's mistakes"],
+    ['reader', "Review Black's mistakes"],
+  ])('opens Learn for %s on the right side', async (handle, label) => {
+    const payload = fixture('resignation');
+    payload.game.players = [
+      { color: 'black', name: 'Alice', kind: 'account', handle: 'alice' },
+      { color: 'white', name: 'Bob', kind: 'account', handle: 'bob' },
+    ];
+    const { root } = await mount(payload, true, 200, JUDGED, handle);
+    await vi.waitFor(() =>
+      expect(root.querySelector('.analysis-summary__learn')?.textContent).toBe(label),
+    );
   });
 });
 
