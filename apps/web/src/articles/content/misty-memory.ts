@@ -38,6 +38,8 @@ export const mistyMemoryArticle: Article = {
     'Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.',
   showSummaryOnPage: false,
   publishedAt: '2026-12-18',
+  updatedAt: '2026-12-30',
+  updateNote: 'Added the memory Misty used in a week of real games.',
   thumbnail: MISTY_MEMORY_CARD.thumbnail,
   audience: 'Engine developers and players curious how the fog bot is built',
   tldr: [
@@ -208,10 +210,10 @@ export const mistyMemoryArticle: Article = {
           kind: 'paragraph',
           text: 'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.',
         },
-        // Real fog games run on engine-worker, where the three flags were set
-        // 2026-12-13 20:45 PST (docs-private/releases/2026-12-13-1700.md). After a
-        // week of real games, add the measured peak memory, its dates and where it
-        // was read.
+        {
+          kind: 'paragraph',
+          text: 'Then we measured it in real games. Misty played 64 on our server between December 24 and 29, the longest 89 half-moves. It never used more than 969 MB, though one game filled its list of 16 million positions.',
+        },
       ],
     },
     {

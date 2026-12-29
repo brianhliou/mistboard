@@ -149,6 +149,20 @@ export const MISTY_MEMORY = {
   prNumber: 18,
 } as const;
 
+/** Real games on the fog bots' server, read 2026-12-29 (docs-private
+ *  shako-fog-trial/RUNBOOK.md Log). Every Fog Chess game from the
+ *  service start, 2026-12-24 01:54 UTC, ran in two worker processes (992 and 28
+ *  turns). Their VmHWM was 991,836 and 233,260 kB, read as the bench reads it
+ *  (kB / 1024, Stockfish not counted). One turn, in the first, went past the
+ *  cap: 16,596,299 positions. */
+export const REAL_GAMES = {
+  fromDay: 24,
+  toDay: 29,
+  games: 64,
+  longestPlies: 89,
+  peakMb: 969,
+} as const;
+
 /** One full list of records at the cap, MB (10^6 bytes): positions x bytes.
  *  Derived, not measured: the arithmetic behind the record figure. */
 export const LIST_MB_BEFORE = MISTY_MEMORY.capMillions * MISTY_MEMORY.bytesBefore;

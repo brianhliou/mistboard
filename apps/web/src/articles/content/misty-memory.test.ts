@@ -29,6 +29,7 @@ import {
   PACKED_FIELDS,
   PAPER_LIST_BILLIONS,
   PRICE,
+  REAL_GAMES,
   REPEATED_BYTES,
   SLOT_EXAMPLE,
   STOCKFISH_MB,
@@ -99,6 +100,7 @@ function allowedNumbers(): Set<string> {
     PAPER_LIST_BILLIONS,
     ...Object.values(SLOT_EXAMPLE),
     ...Object.values(BIG_GAME),
+    ...Object.values(REAL_GAMES),
     OLD_SET_EMPTY_MILLIONS,
     REPEATED_BYTES,
     STOCKFISH_MB,
@@ -235,6 +237,12 @@ describe('misty-memory numbers', () => {
     expect(letters).toHaveLength(positions + newSlots);
     expect(new Set(letters.slice(0, positions)).size).toBe(positions);
     expect(new Set(letters.slice(positions)).size).toBe(positions);
+  });
+
+  it('keeps the real-game peak under the headline 1 GB', () => {
+    expect(Math.round(991_836 / 1024)).toBe(REAL_GAMES.peakMb);
+    expect(REAL_GAMES.peakMb).toBeLessThan(1000);
+    expect(readerText(mistyMemoryArticle)).toContain(`${REAL_GAMES.peakMb} MB`);
   });
 
   it('backs the closing section with the record', () => {
