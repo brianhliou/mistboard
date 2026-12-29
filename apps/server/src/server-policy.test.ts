@@ -972,6 +972,40 @@ test('legacyPageRedirect sends the Chinese Taipei team page to the one Taiwan te
   assert.equal(isClientRoute('/players/teams/taiwan'), true);
 });
 
+test('legacyPageRedirect sends a merged team page to the one team', () => {
+  assert.equal(legacyPageRedirect('/players/teams/hebei-team'), '/players/teams/hebei');
+  assert.equal(
+    legacyPageRedirect('/players/teams/chengdu-chess-academy-team/'),
+    '/players/teams/chengdu',
+  );
+  // The target, a club of its own and a malformed key all stay put.
+  for (const key of ['hebei', 'shanghai-jinwaitan-xiangqi-team', 'constructor', '%E0%A4%A'])
+    assert.equal(legacyPageRedirect(`/players/teams/${key}`), null);
+  assert.equal(legacyPageRedirect('/players/teams'), null);
+});
+
+// A team redirect is permanent, so a name taken off the merge list must not
+// have one: these are separate sides, or not shown to be the place's own.
+test('legacyPageRedirect leaves a team page that is not a merged name where it is', () => {
+  for (const key of [
+    'germany-first-team',
+    'germany-second-team',
+    'malaysia-first-team',
+    'malaysia-second-team',
+    'new-york-2',
+    'hangzhou-chess-association',
+    'hangzhou-chess-association-team',
+    'chongqing-board-games-centre-chongqing-xingyuan-glass-team',
+    'shaanxi-sports-development-centre',
+    'guangzhou-chess-academy-team',
+    'anhui-chess-academy',
+    'hubei-xiangqi-association',
+  ]) {
+    assert.equal(legacyPageRedirect(`/players/teams/${key}`), null, key);
+    assert.equal(isClientRoute(`/players/teams/${key}`), true, key);
+  }
+});
+
 test('isClientRoute lets vendored ceval engine assets fall through to static', () => {
   // /engine/:id is the admin engine-profile SPA page, but /engine/fairy-stockfish/*
   // are real vendored files. They MUST NOT be rewritten to index.html, or the local

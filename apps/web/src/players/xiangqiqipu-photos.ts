@@ -672,11 +672,11 @@ export const XIANGQIQIPU_PHOTOS: readonly SourcedPlayerPhoto[] = [
     permission: '2026-10-11',
   },
   {
-    slug: 'wu-wei-jiangsu-chess-academy',
+    slug: 'wu-wei',
     name: '吴魏',
     xiangqiqipuId: 142,
     sourceUrl: 'https://www.xiangqiqipu.com/Player/View-142.html',
-    photo: '/player-photos/wu-wei-jiangsu-chess-academy.jpg',
+    photo: '/player-photos/wu-wei.jpg',
     width: 277,
     height: 360,
     credit: XIANGQIQIPU_CREDIT,
