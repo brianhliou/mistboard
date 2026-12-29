@@ -132,9 +132,9 @@ export const jungleDrawArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-15',
-  updatedAt: '2026-12-16',
+  updatedAt: '2026-12-29',
   updateNote:
-    'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.',
+    'Added that KataGo is now offered only at clocks long enough for its quickest move.',
   thumbnail: IS_JUNGLE_A_DRAW_CARD.thumbnail,
   audience: 'Jungle Chess players, and anyone with an opinion on how repetition should be scored.',
   readNext: ['katago-jungle', 'dou-shou-qi-engine'],
@@ -174,7 +174,7 @@ export const jungleDrawArticle: Article = {
           'The position when KataGo, playing Blue, ran out of time.',
         ),
         p(
-          'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.',
+          'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. Since December 28 it is offered only at clocks long enough for that, so it shouldn’t lose that way again.',
         ),
         p('On the board, nobody has beaten it in these 121 games.'),
       ],
