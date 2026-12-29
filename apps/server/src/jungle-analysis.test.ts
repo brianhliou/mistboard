@@ -3,14 +3,23 @@ import { test } from 'node:test';
 import {
   applyJungleMove,
   createInitialJungleState,
+  engineUciToJungleMove,
   getJungleLegalMoves,
+  isJungleLegalMove,
+  type JungleGameState,
   type JungleMove,
+  jungleMoveToEngineUci,
+  jungleRepSeedFens,
 } from '@mistboard/game';
+import type { AnalysisProgress } from './game-analysis-kernel.js';
 import type { SweepPlyEval } from './game-analysis-sweep.js';
 import {
   analyzeJunglePostgame,
+  extendJungleLine,
   isVacuousAnalysis,
   JUNGLE_ANALYSIS_ENGINE_ID,
+  JUNGLE_LINE_MAX_SEARCHES,
+  JUNGLE_LINE_PLIES,
   type JungleAnalysisCache,
   type JungleGameAnalysis,
   resolveJungleAnalysis,
@@ -171,4 +180,145 @@ test('resolveJungleAnalysis fails closed on a scoreless sweep: throws and caches
 
 test('JUNGLE_ANALYSIS_ENGINE_ID is a stable, version-tagged identifier', () => {
   assert.match(JUNGLE_ANALYSIS_ENGINE_ID, /^misty-jungle-analysis@/);
+});
+
+// ── The better lines ─────────────────────────────────────────────────────────
+
+function positions(moves: readonly JungleMove[]): JungleGameState[] {
+  const states = [createInitialJungleState('t')];
+  for (const move of moves) states.push(applyJungleMove(states.at(-1)!, move));
+  return states;
+}
+
+/** A stand-in engine: always answers the last legal move, never the first one
+ *  openingMoves plays, and scores the position by its ply. */
+function scripted(cpAt: (ply: number) => number, plyOf: (state: JungleGameState) => number) {
+  return async (state: JungleGameState) => ({
+    cp: cpAt(plyOf(state)),
+    mate: null,
+    best: jungleMoveToEngineUci(getJungleLegalMoves(state).at(-1)!),
+  });
+}
+
+test('a mistake gets a line several moves long that plays out from its position', async () => {
+  const moves = openingMoves(4);
+  const states = positions(moves);
+  // Level, until Black's first move (ply 1 -> 2) hands Red the game.
+  const cps = [0, 0, 900, 900, 900];
+  let sweep = 0;
+  const analysis = await analyzeJunglePostgame(
+    moves,
+    scripted(
+      (ply) => cps[ply] ?? 900,
+      () => sweep++,
+    ),
+  );
+  assert.deepEqual(
+    analysis.plies.filter((ply) => ply.pv).map((ply) => ply.ply),
+    [1],
+    'only the position the blunder was played from gets a line',
+  );
+  const { pv, best } = analysis.plies[1]!;
+  assert.equal(pv![0], best);
+  assert.equal(pv!.length, JUNGLE_LINE_PLIES);
+  let state = states[1]!;
+  for (const uci of pv!) {
+    const move = engineUciToJungleMove(uci)!;
+    assert.ok(isJungleLegalMove(state, move), `${uci} is legal where the line plays it`);
+    state = applyJungleMove(state, move);
+  }
+  // Scores are the sweep's alone: the extra searches change no point of the chart.
+  assert.deepEqual(
+    analysis.plies.map((ply) => ply.cp),
+    cps,
+  );
+});
+
+test('extra searches stay under the game cap, and the worst moves get their lines first', async () => {
+  const moves = openingMoves(60);
+  // Every move is a blunder: the score swings against whoever just moved, and Red's
+  // third move (ply 4 -> 5) swings furthest.
+  const cpAt = (ply: number) => (ply === 5 ? -900 : ply % 2 === 0 ? 300 : -300);
+  let calls = 0;
+  const analysis = await analyzeJunglePostgame(
+    moves,
+    scripted(cpAt, () => calls++),
+  );
+  const extra = calls - (moves.length + 1);
+  assert.ok(extra > 0 && extra <= JUNGLE_LINE_MAX_SEARCHES, `${extra} extra searches`);
+  const lined = analysis.plies.filter((ply) => ply.pv);
+  assert.ok(lined.length < moves.length, 'the cap was reached');
+  assert.ok(analysis.plies[4]!.pv, 'the largest swing has its line');
+});
+
+test('each step of a line carries the repetition history of the game and the line', async () => {
+  // A shuffle: both sides step out and back, so the start position has occurred twice.
+  let state = createInitialJungleState('t');
+  const out = getJungleLegalMoves(state)[0]!;
+  const reply = getJungleLegalMoves(applyJungleMove(state, out))[0]!;
+  const back = ({ from, to }: JungleMove): JungleMove => ({ from: to, to: from });
+  const shuffle = [out, reply, back(out), back(reply)];
+  const history = positions(shuffle);
+  assert.equal(jungleRepSeedFens(history).length, 1);
+  state = history.at(-1)!;
+
+  // The line shuffles again; its engine is told what has occurred twice at every step.
+  const answers = shuffle.slice(1).map(jungleMoveToEngineUci);
+  const seeds: number[] = [];
+  const line = await extendJungleLine(history, jungleMoveToEngineUci(out), async (at, reps) => {
+    assert.equal(at.status.type, 'playing');
+    seeds.push(reps!.length);
+    return { cp: 0, mate: null, best: answers.shift() ?? null };
+  });
+  // Seen twice: the start and `out`, then `reply`, then `back(out)`.
+  assert.deepEqual(seeds, [2, 3, 4]);
+  // The fourth move is the start position's third occurrence, which ends the game.
+  assert.deepEqual(line, shuffle.map(jungleMoveToEngineUci));
+});
+
+test('a line stops at a move the rules refuse', async () => {
+  const history = positions([]);
+  const first = jungleMoveToEngineUci(getJungleLegalMoves(history[0]!)[0]!);
+  const stub = async () => ({ cp: 0, mate: null, best: 'a1a9' });
+  assert.deepEqual(await extendJungleLine(history, first, stub), [first]);
+  assert.deepEqual(await extendJungleLine(history, 'a1a9', stub), []);
+});
+
+test('a resumed analysis keeps its finished sweep and lines', async () => {
+  const moves = openingMoves(4);
+  let saved: AnalysisProgress<SweepPlyEval> | null = null;
+  const store = {
+    load: async () => saved,
+    save: async (progress: AnalysisProgress<SweepPlyEval>) => {
+      saved = structuredClone(progress);
+    },
+  };
+  let calls = 0;
+  const run = () =>
+    analyzeJunglePostgame(
+      moves,
+      scripted(
+        (ply) => [0, 0, 900, 900][ply] ?? 900,
+        () => calls++,
+      ),
+      store,
+    );
+  const first = await run();
+  assert.equal(calls, moves.length + 1 + JUNGLE_LINE_PLIES - 1);
+  const second = await run();
+  assert.equal(calls, moves.length + 1 + JUNGLE_LINE_PLIES - 1, 'nothing is searched again');
+  assert.deepEqual(second.plies, first.plies);
+});
+
+test('an analysis stored before the lines existed is still served, one move and all', async () => {
+  const cache = memoryCache();
+  const old: SweepPlyEval[] = [
+    { ply: 0, cp: 0, mate: null, best: 'a3a4' },
+    { ply: 1, cp: -900, mate: null, best: null },
+  ];
+  // The literal id rows are stored under. It moves only with the scores (an engine
+  // bump), and then every stored analysis is recomputed; the lines did not move it.
+  await cache.save('room-old', 'misty-jungle-analysis@0.0.7', 12, old);
+  const served = await resolveJungleAnalysis('room-old', openingMoves(1), cache, undefined, false);
+  assert.deepEqual(served?.plies, old);
 });

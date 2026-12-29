@@ -13,10 +13,15 @@
 import {
   applyJungleMove,
   createInitialJungleState,
+  engineUciToJungleMove,
+  isJungleLegalMove,
   type JungleColor,
   type JungleGameState,
   type JungleMove,
+  jungleMoveToEngineUci,
   jungleRepSeedFens,
+  moveJudgment,
+  winPercent,
 } from '@mistboard/game';
 import {
   type AnalysisProgressStore,
@@ -48,6 +53,8 @@ const TERMINAL_CP = 30_000;
 
 // Cache engine id. Version-suffixed so an engine or config change invalidates stored
 // evals. A single id: analysis is served only by the Rust engine (no fallback backend).
+// Adding the better lines (2026-12-29) did NOT change it: every score is the same, so a
+// game analysed before keeps its analysis and still shows its single better move.
 export const JUNGLE_ANALYSIS_ENGINE_ID = `misty-jungle-analysis@${JUNGLE_RUST_ENGINE_VERSION}`;
 
 export type JunglePositionEval = {
@@ -93,6 +100,72 @@ function terminalPlyEval(ply: number, state: JungleGameState): SweepPlyEval {
   return { ply, cp, mate: null, best: null };
 }
 
+// ── The better lines ──────────────────────────────────────────────────────────────────
+//
+// The engine reports one move, not a line. So for the moves the review marks as a mistake
+// or a blunder, the line is built here: from the position the move was played in, play the
+// engine's best move, search again, and so on. Each step is the same search the sweep runs,
+// so every move in the line is the engine's real choice in the position it is played in.
+
+/** Moves in a finished better line, the sweep's own best move included. */
+export const JUNGLE_LINE_PLIES = 10;
+/** Most extra searches one game may cost. The worst moves get their lines first. */
+export const JUNGLE_LINE_MAX_SEARCHES = 180;
+
+/** The positions a mistake or blunder was played from, worst first. Graded exactly as the
+ *  review grades (win chance given up), so the lines land on the moves it marks. */
+export function jungleMistakePositions(
+  moves: readonly JungleMove[],
+  plies: readonly SweepPlyEval[],
+): number[] {
+  const found: { ply: number; loss: number }[] = [];
+  moves.forEach((move, ply) => {
+    const before = plies[ply];
+    const after = plies[ply + 1];
+    if (!before?.best || !after || before.best === jungleMoveToEngineUci(move)) return;
+    const drop =
+      winPercent(before.cp, before.mate, JUNGLE_ANALYSIS_ENGINE_ID) -
+      winPercent(after.cp, after.mate, JUNGLE_ANALYSIS_ENGINE_ID);
+    // Red plays the even positions; Red-POV win% falls on Red's mistakes and rises on Black's.
+    const loss = ply % 2 === 0 ? drop : -drop;
+    const judgment = moveJudgment(loss, 0);
+    if (judgment === 'mistake' || judgment === 'blunder') found.push({ ply, loss });
+  });
+  return found.sort((a, b) => b.loss - a.loss).map(({ ply }) => ply);
+}
+
+/**
+ * The line from the last of `history` that opens with `best`, extended one search at a time.
+ * `history` is every position of the game up to and including the one the line starts from:
+ * each search is told which positions have already occurred twice, the game's and the line's
+ * own, so the engine neither walks into a third repetition nor counts on one that is not
+ * there. Stops at `maxPlies`, at the end of the game, or at a move the rules refuse.
+ */
+export async function extendJungleLine(
+  history: readonly JungleGameState[],
+  best: string,
+  evaluate: (
+    state: JungleGameState,
+    repSeedFens?: readonly string[],
+  ) => Promise<JunglePositionEval>,
+  maxPlies: number = JUNGLE_LINE_PLIES,
+): Promise<string[]> {
+  const line: string[] = [];
+  const states = [...history];
+  let next: string | null = best;
+  while (next) {
+    const state = states[states.length - 1];
+    const move = engineUciToJungleMove(next);
+    if (!state || !move || !isJungleLegalMove(state, move)) break;
+    line.push(next);
+    const after = applyJungleMove(state, move);
+    states.push(after);
+    if (line.length >= maxPlies || after.status.type !== 'playing') break;
+    next = (await evaluate(after, jungleRepSeedFens(states))).best;
+  }
+  return line;
+}
+
 export type JungleGameAnalysis = {
   engineId: string;
   depth: number;
@@ -108,7 +181,8 @@ export { isVacuousAnalysis, VacuousAnalysisError };
  * initial position; ply k is the position after k moves. `evaluate` is injectable so
  * tests can drive the sweep without an engine. Reconstruction uses the same kernel
  * (createInitialJungleState + applyJungleMove) the live game did, so states — including
- * repetition/no-progress terminals — reproduce exactly.
+ * repetition/no-progress terminals — reproduce exactly. A second pass then gives each
+ * mistake and blunder its better line (extendJungleLine).
  */
 export async function analyzeJunglePostgame(
   moves: readonly JungleMove[],
@@ -137,6 +211,20 @@ export async function analyzeJunglePostgame(
     const evaluation = await evaluate(s, jungleRepSeedFens(states.slice(0, ply + 1)));
     plies.push({ ply, cp: evaluation.cp, mate: evaluation.mate, best: evaluation.best });
     if (progress) await progress.save({ nextIndex: ply + 1, items: plies });
+  }
+  // The lines, checkpointed one by one like the sweep: a resumed run keeps the ones it has.
+  let searches = 0;
+  for (const ply of jungleMistakePositions(moves, plies)) {
+    const entry = plies[ply]!;
+    if (entry.pv || !entry.best) continue;
+    if (searches + JUNGLE_LINE_PLIES - 1 > JUNGLE_LINE_MAX_SEARCHES) break;
+    const pv = await extendJungleLine(states.slice(0, ply + 1), entry.best, (state, seeds) => {
+      searches += 1;
+      return evaluate(state, seeds);
+    });
+    if (pv.length === 0) continue;
+    plies[ply] = { ...entry, pv };
+    if (progress) await progress.save({ nextIndex: states.length, items: plies });
   }
   return { engineId: JUNGLE_ANALYSIS_ENGINE_ID, depth: JUNGLE_ANALYSIS_DEPTH, plies };
 }
