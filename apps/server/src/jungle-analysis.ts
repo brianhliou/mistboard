@@ -103,8 +103,8 @@ function terminalPlyEval(ply: number, state: JungleGameState): SweepPlyEval {
 
 // ── The better lines ──────────────────────────────────────────────────────────────────
 //
-// The engine reports one move, not a line. So for the moves the review marks as a mistake
-// or a blunder, the line is built here: from the position the move was played in, play the
+// The engine reports one move, not a line. So for the moves the review marks as an
+// inaccuracy, a mistake or a blunder, the line is built here: from the position the move was played in, play the
 // engine's best move, search again, and so on. Each step is the same search the sweep runs,
 // so every move in the line is the engine's real choice in the position it is played in.
 
@@ -113,7 +113,7 @@ export const JUNGLE_LINE_PLIES = 10;
 /** Most extra searches one game may cost. The worst moves get their lines first. */
 export const JUNGLE_LINE_MAX_SEARCHES = 180;
 
-/** The positions a mistake or blunder was played from, worst first. Graded exactly as the
+/** The positions a marked move (inaccuracy, mistake, blunder) was played from, worst first. Graded exactly as the
  *  review grades (win chance given up), so the lines land on the moves it marks. */
 export function jungleMistakePositions(
   moves: readonly JungleMove[],
@@ -130,7 +130,7 @@ export function jungleMistakePositions(
     // Red plays the even positions; Red-POV win% falls on Red's mistakes and rises on Black's.
     const loss = ply % 2 === 0 ? drop : -drop;
     const judgment = moveJudgment(loss, 0);
-    if (judgment === 'mistake' || judgment === 'blunder') found.push({ ply, loss });
+    if (judgment) found.push({ ply, loss });
   });
   return found.sort((a, b) => b.loss - a.loss).map(({ ply }) => ply);
 }
@@ -183,7 +183,7 @@ export { isVacuousAnalysis, VacuousAnalysisError };
  * tests can drive the sweep without an engine. Reconstruction uses the same kernel
  * (createInitialJungleState + applyJungleMove) the live game did, so states — including
  * repetition/no-progress terminals — reproduce exactly. A second pass then gives each
- * mistake and blunder its better line (extendJungleLine).
+ * move the review marks its better line (extendJungleLine).
  */
 export async function analyzeJunglePostgame(
   moves: readonly JungleMove[],

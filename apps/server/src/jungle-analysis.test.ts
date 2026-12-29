@@ -10,6 +10,8 @@ import {
   type JungleMove,
   jungleMoveToEngineUci,
   jungleRepSeedFens,
+  moveJudgment,
+  winPercent,
 } from '@mistboard/game';
 import { type AnalysisJobProgress, withAnalysisJobProgress } from './analysis-job-progress.js';
 import type { AnalysisProgress } from './game-analysis-kernel.js';
@@ -233,6 +235,28 @@ test('a mistake gets a line several moves long that plays out from its position'
     analysis.plies.map((ply) => ply.cp),
     cps,
   );
+});
+
+test('an inaccuracy gets a line too', async () => {
+  const moves = openingMoves(4);
+  const judged = async (swing: number) => {
+    let sweep = 0;
+    const analysis = await analyzeJunglePostgame(
+      moves,
+      scripted(
+        (ply) => (ply < 2 ? 0 : swing),
+        () => sweep++,
+      ),
+    );
+    const [before, after] = [0, swing].map((cp) => winPercent(cp, null, JUNGLE_ANALYSIS_ENGINE_ID));
+    return { judgment: moveJudgment(after! - before!, 0), pv: analysis.plies[1]!.pv };
+  };
+  const swings = Array.from({ length: 60 }, (_, i) => (i + 1) * 10);
+  const results = await Promise.all(swings.map(judged));
+  const inaccuracy = results.find(({ judgment }) => judgment === 'inaccuracy');
+  assert.equal(inaccuracy?.pv?.length, JUNGLE_LINE_PLIES);
+  const unmarked = results.find(({ judgment }) => judgment === null);
+  assert.ok(unmarked && !unmarked.pv, 'a move the review leaves unmarked gets no line');
 });
 
 test('extra searches stay under the game cap, and the worst moves get their lines first', async () => {
