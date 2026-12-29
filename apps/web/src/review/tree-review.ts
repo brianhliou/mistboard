@@ -2703,7 +2703,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         : {}),
       grading: presentation.retro?.grading,
       engine: enginePanel
-        ? { supported: enginePanel.supported, ensureOn: () => enginePanel.setOn(true) }
+        ? {
+            supported: enginePanel.supported,
+            ensureOn: () => enginePanel.setOn(true),
+            readLine: async (node: Node) => {
+              const input = engineInputFor(node);
+              return input ? ((await enginePanel.readLine?.(input)) ?? null) : null;
+            },
+          }
         : null,
       redraw: syncRetro,
     };

@@ -102,6 +102,74 @@ const line = (depth: number, scoreCp: number) => [
   { multipv: 1, depth, scoreCp, mate: null, pvUci: ['x'] },
 ];
 
+describe("a try held against the engine's own move", () => {
+  const grading: RetroGrading = {
+    ready: () => false,
+    recheckAgainstBest: true,
+    comparable: (l) => l.scoreCp !== null || l.mate !== null,
+  };
+  const done = { nodes: 1, final: true };
+  /** Black looks for better than b1 from an even position. */
+  function trying(readLine: () => Promise<ReturnType<typeof line>[0] | null>) {
+    const f = fixture();
+    f.host.grading = grading;
+    const read = vi.fn(readLine);
+    f.host.engine = { supported: true, ensureOn: f.ensureOn, readLine: read };
+    const ctrl = f.make('black');
+    const attempt = (id: string) => f.host.navigate(node(id, f.nodes.r1, 2));
+    return { f, ctrl, read, attempt };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('passes a try as good as that move, which the stored read alone would fail', async () => {
+    const { f, ctrl, read, attempt } = trying(async () => line(12, 210)[0]!);
+    attempt('t');
+    ctrl.onEngineLines(line(12, 200), done);
+    expect(ctrl.feedback()).toBe('eval');
+    await settle();
+    expect(read).toHaveBeenCalledWith(f.nodes.sol1);
+    expect(ctrl.feedback()).toBe('win');
+  });
+
+  it('fails a try that falls short of both, and reads the move once per mistake', async () => {
+    const { ctrl, read, attempt } = trying(async () => line(12, 0)[0]!);
+    for (const id of ['t', 'u']) {
+      attempt(id);
+      ctrl.onEngineLines(line(12, 300), done);
+      await settle();
+      expect(ctrl.feedback()).toBe('fail');
+    }
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read again for a try the stored read already passes', () => {
+    const { ctrl, read, attempt } = trying(async () => null);
+    attempt('t');
+    ctrl.onEngineLines(line(12, 0), done);
+    expect(ctrl.feedback()).toBe('win');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the stored read when the engine gives no usable line', async () => {
+    for (const answer of [async () => null, async () => Promise.reject(new Error('gone'))]) {
+      const { ctrl, attempt } = trying(answer);
+      attempt('t');
+      ctrl.onEngineLines(line(12, 200), done);
+      await settle();
+      expect(ctrl.feedback()).toBe('fail');
+    }
+  });
+
+  it('says nothing about a try the reader has left', async () => {
+    const { f, ctrl, attempt } = trying(async () => line(12, 210)[0]!);
+    attempt('t');
+    ctrl.onEngineLines(line(12, 200), done);
+    f.host.go(['r1']);
+    await settle();
+    expect(ctrl.feedback()).toBe('find');
+  });
+});
+
 describe('retro candidates', () => {
   it("lists only the side's mistakes and blunders that have an engine line, and opens on the first", () => {
     const f = fixture();

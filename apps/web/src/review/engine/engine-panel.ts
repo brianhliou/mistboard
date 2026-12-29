@@ -73,6 +73,10 @@ export interface EnginePanel {
    *  search to grade a try). Fires onToggle like a click would; a no-op when
    *  the engine is unsupported in this browser or already in that state. */
   setOn(next: boolean): void;
+  /** Search another position once with the panel's own settings and return its
+   *  best line, painting nothing. For when the panel's search is over: it shares
+   *  the engine, so a new position on the panel cuts it off (null). */
+  readLine?(input: EnginePanelEval['input']): Promise<CevalLine | null>;
   /** Switch threat mode (#1284) as the head's Threat button does (the `x`
    *  shortcut): on also switches the engine on. A no-op where the position has
    *  no threat to show or the side to move is in check. */
@@ -1122,6 +1126,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       if (!supported || on === next) return;
       if (next) turnOn();
       else turnOff();
+    },
+    async readLine(input) {
+      if (!on || !handle || unlimited() || searchMs === null) return null;
+      const generation = searchGeneration;
+      try {
+        const { lines: read } = await handle.evaluate({
+          ...input,
+          movesUci: [...input.movesUci],
+          multiPv,
+          searchMs,
+          ...(threads !== undefined ? { threads } : {}),
+          ...(hashMb !== undefined ? { hashMb } : {}),
+          onUpdate: () => {},
+        });
+        return generation === searchGeneration ? (read[0] ?? null) : null;
+      } catch {
+        return null;
+      }
     },
     toggleThreat() {
       setThreat(!threatOn);

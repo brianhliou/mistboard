@@ -25,14 +25,19 @@ function gomokuWinPercent(line: CevalLine): number {
  *  the finished one. A move with no score (the engine's instant reply on an
  *  empty board) has nothing to compare.
  *
- *  Xiangqi's 4 win points hold here. Measured on 72 tries at 18 positions in
- *  four finished games, checked with the panel's longest search: 4 passed 21 of
- *  the 30 good tries (within 5 points of the best move) and 1 of the 21 bad ones
- *  (15 points or more behind it); 8 passed 22 and 1. */
+ *  Xiangqi's 4 win points hold here, against the stored read or against the
+ *  browser's own read of the better move, whichever is lower. The stored read
+ *  alone fails good tries, and a longer search does not help it, because the two
+ *  engines' reads of one position differ. Measured on 64 tries at 18 positions
+ *  in four finished games, checked at 2 million nodes: the stored read alone
+ *  passed 10 of the 17 good tries (within 5 points of the best move), 11 with 25
+ *  times the search; with the second read all 17 passed. Neither passed any of
+ *  the 32 bad ones (15 points or more behind). */
 export const GOMOKU_RETRO_GRADING: RetroGrading = {
   ready: () => false,
   lineWinPercent: gomokuWinPercent,
   comparable: (line) => line.scoreCp !== null || line.mate !== null,
+  recheckAgainstBest: true,
 };
 
 /** The nodes behind each position of Jungle's stored analysis. */

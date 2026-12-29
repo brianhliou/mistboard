@@ -60,6 +60,11 @@ export interface RetroGrading {
   /** For an engine that reports a score lead: the points a try may give up, on
    *  top of the win% test. */
   maxPointsLost?: number;
+  /** Before failing a try on the stored analysis, hold it against the engine's
+   *  own first move as the browser engine reads it (`host.engine.readLine`):
+   *  for a game whose stored read and browser read drift apart by more than the
+   *  tolerance on the same position. */
+  recheckAgainstBest?: boolean;
 }
 
 /** What the tree controller lends the retro flow. Every function reads or
@@ -87,7 +92,13 @@ export interface RetroHost<Node> {
   /** Local engine, or null when the surface has none. `ensureOn` switches it
    *  on so a try gets a search; `supported` is false where the browser cannot
    *  run it (Safari), in which case a free try cannot be graded. */
-  engine: { supported: boolean; ensureOn(): void } | null;
+  engine: {
+    supported: boolean;
+    ensureOn(): void;
+    /** One search of the position at `node` with the settings a try gets, once
+     *  the try's own search is over. Null when it gave no line or was cut off. */
+    readLine?(node: Node): Promise<CevalLine | null>;
+  } | null;
   /** Re-render the retro panel + everything that reads the retro state. */
   redraw(): void;
 }
@@ -153,6 +164,9 @@ export function createRetro<Move, Truth>(
   let tryPath: TreePath | null = null;
   /** The engine gave no usable answer for the try being graded. */
   let ungradable = false;
+  /** This side's win% after the engine's own first move, by fault ply, as the
+   *  browser engine reads it (grading.recheckAgainstBest). */
+  const bestReads = new Map<number, number>();
   let solvedPlies: number[] = [];
   let candidatePlies: number[] = [];
 
@@ -278,6 +292,12 @@ export function createRetro<Move, Truth>(
     return side === 'red' ? redBefore : 100 - redBefore;
   }
 
+  /** The engine reports a position after a move from the side to move, i.e. the
+   *  opponent; the mover's chances are the complement. */
+  function moverWinPercent(line: CevalLine): number {
+    return 100 - (grading.lineWinPercent?.(line) ?? winPercent(line.scoreCp, line.mate));
+  }
+
   function onEngineFailed(): void {
     if (feedback !== 'eval') return;
     ungradable = true;
@@ -296,9 +316,7 @@ export function createRetro<Move, Truth>(
       onEngineFailed();
       return;
     }
-    // The engine reports the try's position from the side to move, i.e. the
-    // opponent; the mover's chances are the complement.
-    const winAfter = 100 - (grading.lineWinPercent?.(best) ?? winPercent(best.scoreCp, best.mate));
+    const winAfter = moverWinPercent(best);
     const before = winBefore();
     if (before === null) return;
     // Win% alone lets a try off in a decided game, where points still go.
@@ -311,7 +329,29 @@ export function createRetro<Move, Truth>(
             side === 'red',
           )
         : 0;
-    if (winAfter >= before - tolerance && pointsLost <= (grading.maxPointsLost ?? 0)) onWin();
+    if (pointsLost > (grading.maxPointsLost ?? 0)) onFail();
+    else if (winAfter >= before - tolerance) onWin();
+    else if (grading.recheckAgainstBest) void recheck(winAfter, tryPath);
+    else onFail();
+  }
+
+  /** The try fell short of the stored read. Read the engine's own move the same
+   *  way, once per mistake, and fail the try only if it falls short of that too. */
+  async function recheck(winAfter: number, path: TreePath): Promise<void> {
+    if (!current) return;
+    const { fault, solution } = current;
+    let bestWin = bestReads.get(fault.node.ply);
+    if (bestWin === undefined && host.engine?.readLine && !host.isTerminal(solution.node)) {
+      const line = await host.engine.readLine(solution.node).catch(() => null);
+      if (line && (grading.comparable?.(line) ?? true)) {
+        bestWin = moverWinPercent(line);
+        bestReads.set(fault.node.ply, bestWin);
+      }
+      // The reader left the try, or it was settled, while the engine read.
+      if (feedback !== 'eval' || !tryPath || !same(tryPath, path)) return;
+      if (!same(host.currentPath(), path)) return;
+    }
+    if (bestWin !== undefined && winAfter >= bestWin - tolerance) onWin();
     else onFail();
   }
 
