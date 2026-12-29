@@ -5,6 +5,7 @@ import {
   applyXmjMove,
   createXmjRoomState,
   createXmjSetup,
+  engineMoveCost,
   type XmjAction,
   type XmjPlayerView,
   type XmjRoomState,
@@ -16,10 +17,13 @@ import {
   xmjSeatIndex,
   xmjViewFor,
 } from '@mistboard/game';
+import { lowClockMoveCostMs } from './engine-low-clock.js';
 import {
   scheduleXmjBotMove,
   XMJ_BOT_CLIENT_ID,
   XMJ_BOT_ID,
+  XMJ_BOT_THINK_MS,
+  xmjBotDelayMs,
   xmjBotMove,
   xmjBotMoveAsync,
 } from './server-xiangqi-mahjong-bots.js';
@@ -246,4 +250,96 @@ test('a failed search falls back to the heuristic move instead of stalling the g
     JSON.stringify({ ...(appended[0]!.move as object), at: 0 }),
     JSON.stringify({ ...expected, by: 'east', at: 0 }),
   );
+});
+
+/** The clock a bot has left after `moves` discards, each costing what `wait` says. */
+function clockAfter(
+  moves: number,
+  clock: { initialMs: number; incrementMs: number },
+  wait: (remainingMs: number) => number,
+): number {
+  let remainingMs = clock.initialMs;
+  for (let move = 0; move < moves && remainingMs > 0; move += 1) {
+    remainingMs -= wait(remainingMs);
+    if (remainingMs > 0) remainingMs += clock.incrementMs;
+  }
+  return remainingMs;
+}
+
+test('the wait shrinks with the clock, so a whole match fits on the shortest one (#1485)', () => {
+  const state = createXmjRoomState({ ...createXmjSetup(seeded(7)), firstDealer: 'east' });
+  const matchDiscards = engineMoveCost(XMJ_BOT_CLIENT_ID)!.moves!;
+  const cheapestMs = lowClockMoveCostMs('xiangqi-mahjong');
+  // The fixed wait this replaced ran out before a long match did.
+  const shortest = { initialMs: 30_000, incrementMs: 0 };
+  assert.ok(clockAfter(matchDiscards, shortest, () => XMJ_BOT_THINK_MS) <= 0);
+  for (const clock of [shortest, { initialMs: 60_000, incrementMs: 0 }]) {
+    const waits: number[] = [];
+    const left = clockAfter(matchDiscards, clock, (remainingMs) => {
+      waits.push(xmjBotDelayMs(state, 0, { ...clock, remainingMs }));
+      return waits.at(-1)!;
+    });
+    assert.ok(left > clock.initialMs / 10, `${left} ms left of ${clock.initialMs}`);
+    assert.equal(waits[0], XMJ_BOT_THINK_MS, 'a fresh clock keeps the usual wait');
+    assert.ok(
+      waits.every((wait, i) => i === 0 || wait <= waits[i - 1]!),
+      'the wait only ever shrinks',
+    );
+  }
+  // Never under one cheapest move: the wait is a function of the clock, so it
+  // cannot give away a hand the bot found easy.
+  assert.equal(xmjBotDelayMs(state, 0, { ...shortest, remainingMs: 40 }), cheapestMs);
+  // An untimed game, and any game with time to spare, waits as before.
+  assert.equal(xmjBotDelayMs(state, 0), XMJ_BOT_THINK_MS);
+  assert.equal(
+    xmjBotDelayMs(state, 0, { initialMs: 300_000, incrementMs: 5_000, remainingMs: 290_000 }),
+    XMJ_BOT_THINK_MS,
+  );
+});
+
+test('the scheduler reads the running clock, and only while it runs on the bot', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const state = createXmjRoomState({ ...createXmjSetup(seeded(7)), firstDealer: 'east' });
+  const action = xmjBotAction(xmjViewFor(state, 'east'), 'east');
+  t.mock.method(xmjBotSearchWorker, 'search', async () => action);
+  type Room = Parameters<typeof scheduleXmjBotMove>[1];
+  type Context = Parameters<typeof scheduleXmjBotMove>[0];
+  const cheapestMs = lowClockMoveCostMs('xiangqi-mahjong');
+  for (const [activeColor, waitMs] of [
+    ['east', cheapestMs],
+    ['west', XMJ_BOT_THINK_MS],
+  ] as const) {
+    const appended: unknown[] = [];
+    const room = {
+      id: 'low-clock-test',
+      engineTimer: null,
+      events: [],
+      projection: {
+        state,
+        seats: { east: XMJ_BOT_CLIENT_ID, west: 'human' },
+        clock: {
+          activeColor,
+          initialMs: 30_000,
+          incrementMs: 0,
+          remainingMs: { east: 1_000, west: 1_000 },
+          runningSince: null,
+        },
+      },
+    } as unknown as Room;
+    const ctx = {
+      appendEvent: async (_room: Room, event: unknown) => {
+        appended.push(event);
+        return 0;
+      },
+      broadcastEventAppended: () => {},
+    } as unknown as Context;
+    scheduleXmjBotMove(ctx, room);
+    await yieldLoop();
+    t.mock.timers.tick(waitMs - 1);
+    await yieldLoop();
+    assert.equal(appended.length, 0, `${activeColor} to move answered early`);
+    t.mock.timers.tick(1);
+    await yieldLoop();
+    assert.equal(appended.length, 1, `${activeColor} to move did not answer at ${waitMs} ms`);
+  }
 });

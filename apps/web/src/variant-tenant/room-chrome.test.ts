@@ -1343,21 +1343,19 @@ describe('tenant room chrome bot rematch', () => {
   it('changes a clock only for a bot that cannot play it', () => {
     const body = (engineId: string, incrementMs: number, over = {}) => ({
       mode: 'pve',
-      gameSpecId: 'chinese-checkers',
+      gameSpecId: 'jungle',
       engineId,
       timeControl: { initialMs: 60_000, incrementMs },
       ...over,
     });
-    // The next level up needs longer a move than the one just beaten.
-    const next = body('chinese-checkers-level-7', 1_000);
-    expect(withPlayableClock(next, 'chinese-checkers-level-6')).toEqual(
-      body('chinese-checkers-level-7', 2_000),
-    );
+    // The next bot up needs longer a move than the one just beaten.
+    const next = body('katago-jungle', 0);
+    expect(withPlayableClock(next, 'misty-jungle-level-2')).toEqual(body('katago-jungle', 1_000));
     for (const same of [
-      body('chinese-checkers-level-6', 1_000),
-      body('chinese-checkers-level-7', 2_000),
-      body('chinese-checkers-level-7', 1_000, { mode: 'pvp' }),
-      body('chinese-checkers-level-7', 1_000, { timeControl: undefined }),
+      body('misty-jungle-level-2', 0),
+      body('katago-jungle', 1_000),
+      body('katago-jungle', 0, { mode: 'pvp' }),
+      body('katago-jungle', 0, { timeControl: undefined }),
     ]) {
       expect(withPlayableClock(same, null)).toBe(same);
     }
