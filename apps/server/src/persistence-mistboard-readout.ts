@@ -12,6 +12,7 @@ import {
   buildMistboardReadout,
   deployDrainFromSummary,
   ELEPHANTCHESS_PILOT_RUN_ID,
+  FIRST_BOT_ENGINE_ID,
   isDisruptiveDrain,
   type MistboardReadoutBotEngineFailures,
   type MistboardReadoutBotTiming,
@@ -48,6 +49,7 @@ import {
   gameTimeClass,
   liveClockGame,
   pveBotGameEnded,
+  seatWonGame,
 } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
 import { getLoginEmailDeliveryMetrics } from './persistence-email-delivery.js';
@@ -616,13 +618,15 @@ async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadou
        GROUP BY g.mode ORDER BY g.mode`,
       [periodStart, periodEnd],
     ),
-    db.query<{ variant: string; count: number }>(
-      `SELECT g.variant, count(*)::int AS count
+    db.query<{ variant: string; count: number; previous: number }>(
+      `SELECT g.variant,
+         count(*) FILTER (WHERE g.ended_at >= $1)::int AS count,
+         count(*) FILTER (WHERE g.ended_at < $1)::int AS previous
        FROM games g
        WHERE ${COUNTED_GAME}
-         AND g.ended_at >= $1 AND g.ended_at < $2
+         AND g.ended_at >= $3 AND g.ended_at < $2
        GROUP BY g.variant ORDER BY count DESC, g.variant`,
-      [periodStart, periodEnd],
+      [periodStart, periodEnd, previousPeriodStart],
     ),
     collectPlayers(db, { periodStart, periodEnd, previousPeriodStart }),
     getWeeklyGuestSignIns({ now, weeks: 6 }, db),
@@ -636,7 +640,12 @@ async function collectProduct(db: Queryable, now: Date): Promise<MistboardReadou
     completedGames: row?.completed_games ?? 0,
     previousCompletedGames: row?.previous_completed_games ?? 0,
     completedGamesByMode: Object.fromEntries(modes.rows.map((entry) => [entry.mode, entry.count])),
-    completedGamesByVariant: variants.rows,
+    completedGamesByVariant: variants.rows
+      .filter((entry) => entry.count > 0)
+      .map(({ variant, count }) => ({ variant, count })),
+    previousCompletedGamesByVariant: variants.rows
+      .filter((entry) => entry.previous > 0)
+      .map(({ variant, previous }) => ({ variant, count: previous })),
     abortedGames: row?.aborted_games ?? 0,
     ...players,
     guestSignInConversion,
@@ -731,7 +740,11 @@ export async function collectPlay(
 // returning player's first game of the week never makes them new. The return
 // figure is a week-1 cohort: of the period before's new players, how many
 // finished a counted game this period; the earlier pair is the same one week
-// back. Only counts leave the query.
+// back. The games split counts each game once: with a new player seated, or
+// with returning players only. The first-bot figures take each new player's
+// first counted game and keep those against FIRST_BOT_ENGINE_ID, read from the
+// bot seat's engine_id (its subject_id covers other variants too, and
+// bot_level is recorded for Misty only). Only counts leave the query.
 export async function collectReach(
   db: Queryable,
   period: { periodStart: Date; periodEnd: Date; previousPeriodStart: Date },
@@ -748,6 +761,16 @@ export async function collectReach(
     new_players_returned: number;
     earlier_new_players: number;
     earlier_new_players_returned: number;
+    new_player_games: number;
+    previous_new_player_games: number;
+    returning_only_games: number;
+    previous_returning_only_games: number;
+    first_bot_players: number;
+    first_bot_not_timed_out: number;
+    first_bot_won: number;
+    previous_first_bot_players: number;
+    previous_first_bot_not_timed_out: number;
+    previous_first_bot_won: number;
   }>(
     `WITH seats AS (
        SELECT p.subject_type, p.subject_id, g.room_id, g.ended_at
@@ -792,6 +815,30 @@ export async function collectReach(
          JOIN top5 t USING (week, subject_type, subject_id)
          WHERE s.room_id = w.room_id AND s.week = w.week
        )
+     ), player_games AS (
+       SELECT s.week, s.room_id, bool_or(f.week IS NOT NULL) AS has_new
+       FROM recent_seats s
+       LEFT JOIN firsts f USING (week, subject_type, subject_id)
+       GROUP BY s.week, s.room_id
+     ), first_games AS (
+       SELECT DISTINCT ON (s.subject_type, s.subject_id)
+         s.week, s.subject_type, s.subject_id, s.room_id
+       FROM recent_seats s
+       JOIN firsts f USING (week, subject_type, subject_id)
+       JOIN games g ON g.room_id = s.room_id
+       ORDER BY s.subject_type, s.subject_id, g.ended_at, s.room_id
+     ), first_bot AS (
+       SELECT f.week,
+         g.termination IS DISTINCT FROM 'timeout' AS not_timed_out,
+         ${seatWonGame('p', 'g')} AS won
+       FROM first_games f
+       JOIN games g ON g.room_id = f.room_id
+       JOIN game_participants p ON p.game_id = f.room_id
+         AND p.subject_type = f.subject_type AND p.subject_id = f.subject_id
+       WHERE g.mode = 'pve' AND g.variant = $5 AND EXISTS (
+         SELECT 1 FROM game_participants b
+         WHERE b.game_id = f.room_id AND ${botSeat('b')} AND b.engine_id = $6
+       )
      )
      SELECT
        (SELECT count(*) FROM spread_games WHERE week = 0)::int AS games_without_top5,
@@ -802,8 +849,32 @@ export async function collectReach(
           WHERE f.week = 1 AND p.week = 0)::int AS new_players_returned,
        (SELECT count(*) FROM firsts WHERE week = 2)::int AS earlier_new_players,
        (SELECT count(*) FROM firsts f JOIN played p USING (subject_type, subject_id)
-          WHERE f.week = 2 AND p.week = 1)::int AS earlier_new_players_returned`,
-    [period.periodEnd, period.periodStart, period.previousPeriodStart, earlierPeriodStart],
+          WHERE f.week = 2 AND p.week = 1)::int AS earlier_new_players_returned,
+       (SELECT count(*) FROM player_games WHERE week = 0 AND has_new)::int AS new_player_games,
+       (SELECT count(*) FROM player_games WHERE week = 1 AND has_new)::int
+         AS previous_new_player_games,
+       (SELECT count(*) FROM player_games WHERE week = 0 AND NOT has_new)::int
+         AS returning_only_games,
+       (SELECT count(*) FROM player_games WHERE week = 1 AND NOT has_new)::int
+         AS previous_returning_only_games,
+       (SELECT count(*) FROM first_bot WHERE week = 0)::int AS first_bot_players,
+       (SELECT count(*) FROM first_bot WHERE week = 0 AND not_timed_out)::int
+         AS first_bot_not_timed_out,
+       (SELECT count(*) FROM first_bot WHERE week = 0 AND not_timed_out AND won)::int
+         AS first_bot_won,
+       (SELECT count(*) FROM first_bot WHERE week = 1)::int AS previous_first_bot_players,
+       (SELECT count(*) FROM first_bot WHERE week = 1 AND not_timed_out)::int
+         AS previous_first_bot_not_timed_out,
+       (SELECT count(*) FROM first_bot WHERE week = 1 AND not_timed_out AND won)::int
+         AS previous_first_bot_won`,
+    [
+      period.periodEnd,
+      period.periodStart,
+      period.previousPeriodStart,
+      earlierPeriodStart,
+      XIANGQI_SPEC_ID,
+      FIRST_BOT_ENGINE_ID,
+    ],
   );
   const row = result.rows[0];
   return {
@@ -814,6 +885,24 @@ export async function collectReach(
     newPlayersReturned: row?.new_players_returned ?? 0,
     earlierNewPlayers: row?.earlier_new_players ?? 0,
     earlierNewPlayersReturned: row?.earlier_new_players_returned ?? 0,
+    playerGames: {
+      withNewPlayer: row?.new_player_games ?? 0,
+      returningOnly: row?.returning_only_games ?? 0,
+      previousWithNewPlayer: row?.previous_new_player_games ?? 0,
+      previousReturningOnly: row?.previous_returning_only_games ?? 0,
+    },
+    firstBot: {
+      current: {
+        players: row?.first_bot_players ?? 0,
+        notTimedOut: row?.first_bot_not_timed_out ?? 0,
+        won: row?.first_bot_won ?? 0,
+      },
+      previous: {
+        players: row?.previous_first_bot_players ?? 0,
+        notTimedOut: row?.previous_first_bot_not_timed_out ?? 0,
+        won: row?.previous_first_bot_won ?? 0,
+      },
+    },
   };
 }
 
@@ -838,6 +927,7 @@ async function collectPlayers(
   signedInPlayers: number;
   activeAccounts28d: number;
   previousActiveAccounts28d: number;
+  activeAccounts28dAtPreviousPeriodEnd: number;
   topPlayerGames: number;
 }> {
   const result = await db.query<{
@@ -848,6 +938,7 @@ async function collectPlayers(
     signed_in_players: number;
     active_accounts_28d: number;
     previous_active_accounts_28d: number;
+    active_accounts_28d_at_previous_period_end: number;
     top_player_games: number;
   }>(
     `WITH current_players AS (
@@ -893,6 +984,12 @@ async function collectPlayers(
             AND g.ended_at >= $2::timestamptz - INTERVAL '56 days'
             AND g.ended_at < $2::timestamptz - INTERVAL '28 days')::int
          AS previous_active_accounts_28d,
+       (SELECT count(DISTINCT (p.subject_type, p.subject_id))
+          FROM game_participants p
+          JOIN games g ON g.room_id = p.game_id
+          WHERE ${COUNTED_SEAT} AND ${COUNTED_GAME}
+            AND g.ended_at >= $1::timestamptz - INTERVAL '28 days'
+            AND g.ended_at < $1)::int AS active_accounts_28d_at_previous_period_end,
        COALESCE((SELECT count(*)::int
           FROM game_participants p
           JOIN games g ON g.room_id = p.game_id
@@ -912,6 +1009,7 @@ async function collectPlayers(
     signedInPlayers: row?.signed_in_players ?? 0,
     activeAccounts28d: row?.active_accounts_28d ?? 0,
     previousActiveAccounts28d: row?.previous_active_accounts_28d ?? 0,
+    activeAccounts28dAtPreviousPeriodEnd: row?.active_accounts_28d_at_previous_period_end ?? 0,
     topPlayerGames: row?.top_player_games ?? 0,
   };
 }
