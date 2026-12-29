@@ -798,6 +798,29 @@ test('the reach lines render beside the busiest player, and an old snapshot rend
     earlierNewPlayersReturned: 0,
   });
   assert.equal(empty[2], 'New players who came back the next week: 0 of 0; the week before 0 of 0');
+  assert.equal(empty.length, 3);
+
+  // The games split and the first bot (2026-12-29) render once stored.
+  const full = structuredClone(report);
+  full.product!.reach!.playerGames = {
+    withNewPlayer: 1_550,
+    returningOnly: 850,
+    previousWithNewPlayer: 1_002,
+    previousReturningOnly: 1_098,
+  };
+  full.product!.reach!.firstBot = {
+    current: { players: 3, notTimedOut: 0, won: 0 },
+    previous: { players: 310, notTimedOut: 258, won: 237 },
+  };
+  const fullMarkdown = renderMistboardReadoutMarkdown(full);
+  assert.match(
+    fullMarkdown,
+    /\n- Games with a new player: 1,550 \(was 1,002\); returning players only: 850 \(was 1,098\)\n/,
+  );
+  assert.match(
+    fullMarkdown,
+    /\n- First game against Fairy-Stockfish level 2: 3 new players \(was 310\); won 0 of 0, timeouts left out; the week before 237 of 258 \(92%\); target 50 to 70%\n/,
+  );
 
   const legacy = JSON.parse(JSON.stringify(report)) as typeof report;
   delete legacy.product!.reach;
