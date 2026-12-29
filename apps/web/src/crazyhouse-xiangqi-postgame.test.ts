@@ -206,6 +206,22 @@ describe('Crazyhouse Xiangqi postgame review', () => {
     expect(line[3]).toContain('A@e9');
   });
 
+  it('names an elephant drop in the note as the move list does', async () => {
+    const root = await mounted({
+      engineId: 'fairy-stockfish-crazyhouse-xiangqi-analysis@0.1.0',
+      depth: 12,
+      plies: [
+        { ply: 0, cp: 20, mate: null, best: 'h3h10' },
+        { ply: 1, cp: 30, mate: null, best: 'i10h10' },
+        { ply: 2, cp: 10, mate: null, best: 'B@e5' },
+        { ply: 3, cp: -900, mate: null, best: 'C@e8' },
+        { ply: 4, cp: -900, mate: null, best: null },
+      ],
+    });
+    expect(root.textContent).toContain('E@e5 was best');
+    expect(root.textContent).not.toContain('B@e5');
+  });
+
   it('opens Learn on the side its reader played, and rings the drop that lost', async () => {
     const root = await mounted(
       {

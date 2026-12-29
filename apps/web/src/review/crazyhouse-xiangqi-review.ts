@@ -326,6 +326,8 @@ function crazyhouseXiangqiPresentation(): TreePresentation<
       bestMoveArrow: (best) => bestMoveArrowWithParser(best, parseCrazyhouseEngineMove),
       bestMoveMarker: (best) => bestMoveMarkerWithParser(best, parseCrazyhouseEngineMove),
     },
+    // The engine spells an elephant drop B@e5; the notes read E@e5, like the moves.
+    formatBestMove: formatCrazyhouseEngineMove,
     // The Share card's FEN box: Fairy-Stockfish's crazyhousexiangqi spelling,
     // pocket in brackets, so the position can be pasted into an engine.
     fen: (truth) => crazyhouseXiangqiFen(truth),
