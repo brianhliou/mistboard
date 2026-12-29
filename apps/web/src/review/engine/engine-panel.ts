@@ -879,9 +879,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         if (generation !== searchGeneration || !on) return;
         reportEngineFailure('search', err);
         setProgress(null);
-        sub.textContent = t('engine.error', {
-          error: (err as Error).message ?? t('engine.failed'),
-        });
+        sub.textContent = engineFailureText('engine.error', err);
       });
   }
 
@@ -991,11 +989,15 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
 
   // One event per stage per panel: a crashed engine fails every later search
-  // the same way, and stepping through a game must not send one per move.
+  // the same way, and stepping through a game must not send one per move. An
+  // engine that died for good rejects the next load with the same error, which
+  // is the same failure and not a second event.
   const reportedFailures = new Set<EngineFailureStage>();
+  let lastReported: unknown = null;
   function reportEngineFailure(stage: EngineFailureStage, err: unknown): void {
-    if (reportedFailures.has(stage)) return;
+    if (reportedFailures.has(stage) || (err && err === lastReported)) return;
     reportedFailures.add(stage);
+    lastReported = err;
     track('engine_failed', {
       stage,
       variant: opts.variant,
@@ -1036,9 +1038,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       .catch((err: unknown) => {
         reportEngineFailure('load', err);
         if (on && load === loadGeneration)
-          sub.textContent = t('engine.unavailable', {
-            error: (err as Error).message ?? t('engine.failed'),
-          });
+          sub.textContent = engineFailureText('engine.unavailable', err);
       });
   }
 
@@ -1375,7 +1375,6 @@ export function formatNetSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1_000))} KB`;
 }
 
-/** `loading Pikafish · 6 / 11 MB` while a large engine asset downloads. */
 type EngineFailureStage = 'load' | 'search';
 
 /** A reason code for an engine failure, from its error alone: never the
@@ -1392,6 +1391,14 @@ export function engineFailureReason(err: unknown): { reason: string; source: str
   return { reason, source };
 }
 
+/** The panel line for a failed engine. A crash's own text is a WebAssembly
+ *  trap, which tells a player nothing, so it reads as what to do next. */
+function engineFailureText(key: 'engine.error' | 'engine.unavailable', err: unknown): string {
+  if (engineFailureReason(err).reason === 'crashed') return t('engine.crashed');
+  return t(key, { error: (err as Error).message ?? t('engine.failed') });
+}
+
+/** `loading Pikafish · 6 / 11 MB` while a large engine asset downloads. */
 export function formatLoadProgress(engineName: string, progress: CevalLoadProgress): string {
   const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)}`;
   const amount =
