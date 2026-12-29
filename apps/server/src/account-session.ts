@@ -1,9 +1,14 @@
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { isHistoricalEmailHandle, randomFallbackHandle } from './account-identity.js';
-import { renderEmail } from './email-layout.js';
+import { logger } from './obs.js';
 import * as persistence from './persistence.js';
-import { type EmailLocale, emailLocale } from './player-email.js';
+import {
+  composePlayerEmail,
+  type EmailLocale,
+  type PlayerEmail,
+  type PlayerEmailLanguage,
+} from './player-email.js';
 import { touchPresence } from './presence.js';
 import {
   type SendTransactionalEmailResult,
@@ -82,6 +87,25 @@ async function resolveCurrentAccount(
     }
   }
   return null;
+}
+
+// Sent by the web app with /api/auth/me on a page load, and by nothing else:
+// background polls of a forgotten tab must not read as the player being back.
+export const pageLocaleHeader = 'x-mistboard-page-locale';
+
+/** Best effort: failing to note a visit never fails the request that carried it. */
+export async function notePageVisit(
+  user: persistence.UserAccount,
+  pageLocale: unknown,
+): Promise<void> {
+  try {
+    await persistence.recordAccountPageVisit(user, pageLocale);
+  } catch (err) {
+    logger.warn(
+      { kind: 'page_visit_write_failed', user_id: user.id, error: (err as Error).message },
+      'page visit write failed',
+    );
+  }
 }
 
 // The expiry a session renews to at `now`, and the expiry below which it is
@@ -177,25 +201,25 @@ export function randomEmailLoginCode(): string {
 export async function sendEmailLoginCode(
   email: string,
   code: string,
-  locale?: string | null,
+  language?: PlayerEmailLanguage,
 ): Promise<SendTransactionalEmailResult> {
-  return sendAccountEmailCode(email, code, 'login', locale);
+  return sendAccountEmailCode(email, code, 'login', language);
 }
 
 export async function sendEmailChangeCode(
   email: string,
   code: string,
-  locale?: string | null,
+  language?: PlayerEmailLanguage,
 ): Promise<SendTransactionalEmailResult> {
-  return sendAccountEmailCode(email, code, 'email-change', locale);
+  return sendAccountEmailCode(email, code, 'email-change', language);
 }
 
 export async function sendAccountClosureCode(
   email: string,
   code: string,
-  locale?: string | null,
+  language?: PlayerEmailLanguage,
 ): Promise<SendTransactionalEmailResult> {
-  return sendAccountEmailCode(email, code, 'account-closure', locale);
+  return sendAccountEmailCode(email, code, 'account-closure', language);
 }
 
 type AccountCodePurpose = 'account-closure' | 'email-change' | 'login';
@@ -273,38 +297,39 @@ const ACCOUNT_CODE_COPY: Record<
   },
 };
 
-// Login uses the browser locale; authenticated changes use the stored locale.
-// No settings link: nobody can opt out of a code they asked for.
+// Login uses the page's locale; authenticated changes prefer it and fall back
+// to the account's language. No settings link: nobody can opt out of a code they
+// asked for.
 export function accountCodeEmail(
   code: string,
   purpose: AccountCodePurpose,
-  locale?: string | null,
-): { subject: string; text: string; html: string } {
-  const lang = emailLocale(locale);
-  const copy = ACCOUNT_CODE_COPY[lang];
-  const { subject, headline, intro } = copy.purposes[purpose];
-  const { text, html } = renderEmail({
-    lang,
-    preheader: `${intro} ${code}.`,
-    headline,
-    code,
-    paragraphs: [copy.instructions],
-    footer: {
-      reason: copy.footer,
-      manage: null,
-    },
+  language: PlayerEmailLanguage = 'en',
+): PlayerEmail {
+  return composePlayerEmail(language, (locale) => {
+    const copy = ACCOUNT_CODE_COPY[locale];
+    const { subject, headline, intro } = copy.purposes[purpose];
+    return {
+      subject,
+      layout: {
+        lang: locale,
+        preheader: `${intro} ${code}.`,
+        headline,
+        code,
+        paragraphs: [copy.instructions],
+        footer: { reason: copy.footer, manage: null },
+      },
+    };
   });
-  return { subject, text, html };
 }
 
 async function sendAccountEmailCode(
   email: string,
   code: string,
   purpose: AccountCodePurpose,
-  locale?: string | null,
+  language?: PlayerEmailLanguage,
 ): Promise<SendTransactionalEmailResult> {
   if (!authEmailDeliveryEnabled || !authEmailFrom) return { ok: false };
-  const { subject, text, html } = accountCodeEmail(code, purpose, locale);
+  const { subject, text, html } = accountCodeEmail(code, purpose, language);
   const result = await sendTransactionalEmail({
     from: authEmailFrom,
     to: [email],
@@ -326,8 +351,30 @@ async function sendAccountEmailCode(
   return { ok: false };
 }
 
+/** For long random values (session tokens) and rate-limit keys. Never for an
+ *  emailed code: see hashEmailCode. */
 export function hashSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex');
+}
+
+export type EmailCodeKind = 'login' | 'account-closure' | 'email-change';
+
+// Drawn at process start and held only in memory. A code outlives neither its
+// ten minutes nor a restart, after which the player asks for a new one. More
+// than one web instance would need a shared key: set MISTBOARD_EMAIL_CODE_KEY.
+const emailCodeKey: string | Buffer =
+  process.env.MISTBOARD_EMAIL_CODE_KEY?.trim() || randomBytes(32);
+
+/** The stored form of an emailed code, keyed and tied to its own request. */
+export function hashEmailCode(
+  kind: EmailCodeKind,
+  challengeId: string,
+  code: string,
+  key: string | Buffer = emailCodeKey,
+): string {
+  return createHmac('sha256', key)
+    .update(JSON.stringify(['email-code.v1', kind, challengeId, code]))
+    .digest('hex');
 }
 
 // Every `mistboard_session` candidate in the request, in header order. Plural

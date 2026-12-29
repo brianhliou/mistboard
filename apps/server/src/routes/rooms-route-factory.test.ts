@@ -154,7 +154,7 @@ test('factory: an always-seated table refuses rated even where the lobby rates',
     errorPrefix: 'banqi',
     hasDisabledFlag: true,
     preferredColors: ['red', 'black', 'random'],
-    engine: { kind: 'always-seated' },
+    engine: { kind: 'always-seated', engineId: 'misty-banqi-level-4' },
     createRoom: (): Promise<TenantRoomCreateResult> =>
       Promise.resolve({ ok: true, room: { id: 'bq_4', gameSpecId: BANQI_SPEC_ID } }),
   });

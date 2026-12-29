@@ -157,6 +157,11 @@ export type UserAccount = {
   // rather than breaking a profile render.
   flair: FlairKey | null;
   locale: AccountLocale | null;
+  // The language of the last page this account opened (245). A guess, read only
+  // to pick the language of its email; never sent to a browser.
+  lastUsedLocale: AccountLocale | null;
+  // An unread-message email went out and no page has been opened since (245).
+  inboxEmailAwaitingVisit: boolean;
   dmPolicy: DmPolicy;
   eloRating: number;
   // Patron program (078). patronSince is set while a donation is active (drives
@@ -192,6 +197,29 @@ export function isStatsExcluded(user: Pick<UserAccount, 'statsExcludedAt'> | nul
   return user?.statsExcludedAt != null;
 }
 
+/**
+ * A signed-in player opened a page: remember its language, and let the next
+ * unread-message email through. Called on every page load, so it writes only
+ * when one of the two changes. An unsupported language still counts as a visit.
+ * Returns whether it wrote.
+ */
+export async function recordAccountPageVisit(
+  user: Pick<UserAccount, 'id' | 'lastUsedLocale' | 'inboxEmailAwaitingVisit'>,
+  pageLocale: unknown,
+): Promise<boolean> {
+  const locale = isAccountLocale(pageLocale) ? pageLocale : null;
+  const languageChanged = locale !== null && locale !== user.lastUsedLocale;
+  if (!languageChanged && !user.inboxEmailAwaitingVisit) return false;
+  const { rowCount } = await getPool().query(
+    `UPDATE users
+     SET last_used_locale = COALESCE($2, last_used_locale),
+         inbox_email_awaiting_visit = false
+     WHERE id = $1 AND closed_at IS NULL`,
+    [user.id, locale],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
 // Canonical users-table column list for reads. Keep in lockstep with UserRow
 // and userFromRow below: every SELECT/RETURNING of a full user row derives from
 // this, so a column can't be silently dropped from one query (which once
@@ -217,6 +245,8 @@ export const USER_COLUMNS = [
   'title',
   'flair',
   'locale',
+  'last_used_locale',
+  'inbox_email_awaiting_visit',
   'dm_policy',
   'elo_rating',
   'patron_since',
@@ -382,6 +412,8 @@ export type UserRow = {
   title: PlayerTitle | null;
   flair: FlairKey | null;
   locale: AccountLocale | null;
+  last_used_locale: AccountLocale | null;
+  inbox_email_awaiting_visit: boolean;
   dm_policy: DmPolicy;
   elo_rating: number;
   patron_since: Date | null;
@@ -413,6 +445,8 @@ export function userFromRow(row: UserRow): UserAccount {
     title: row.title,
     flair: row.flair,
     locale: row.locale,
+    lastUsedLocale: row.last_used_locale,
+    inboxEmailAwaitingVisit: row.inbox_email_awaiting_visit,
     dmPolicy: row.dm_policy,
     eloRating: row.elo_rating,
     patronSince: row.patron_since,

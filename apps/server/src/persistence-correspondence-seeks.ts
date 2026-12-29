@@ -613,15 +613,19 @@ export async function getClosedCorrespondenceSeekSpecId(seekId: string): Promise
  * never has to re-derive the preference and the two correspondence emails can
  * never disagree about what "unset" means.
  */
-export async function correspondenceStartRecipient(
-  userId: string,
-): Promise<{ email: string; locale: string | null; turnDigest: boolean } | null> {
+export async function correspondenceStartRecipient(userId: string): Promise<{
+  email: string;
+  locale: string | null;
+  lastUsedLocale: string | null;
+  turnDigest: boolean;
+} | null> {
   const { rows } = await getPool().query<{
     email: string;
     locale: string | null;
+    last_used_locale: string | null;
     turn_digest: boolean;
   }>(
-    `SELECT email, locale,
+    `SELECT email, locale, last_used_locale,
             COALESCE((account_preferences->>'correspondenceTurnDigest')::boolean, true)
               AS turn_digest
      FROM users
@@ -634,7 +638,14 @@ export async function correspondenceStartRecipient(
   const row = rows[0];
   // turnDigest: whether the daily "games waiting on your move" email is on, so a
   // start email promises a reminder only to a player who will get one.
-  return row ? { email: row.email, locale: row.locale, turnDigest: row.turn_digest } : null;
+  return row
+    ? {
+        email: row.email,
+        locale: row.locale,
+        lastUsedLocale: row.last_used_locale,
+        turnDigest: row.turn_digest,
+      }
+    : null;
 }
 
 /**

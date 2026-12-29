@@ -298,8 +298,10 @@ export type DeadlineWarningCandidate = {
   allowanceMs: number;
   recipientEmail: string;
   recipientUserId: string;
-  // users.locale ('en' | 'zh-Hans' | 'zh-Hant' | null): the email's language.
+  // users.locale and users.last_used_locale: the email's language
+  // (playerEmailLanguage).
   recipientLocale: string | null;
+  recipientLastUsedLocale: string | null;
   opponentName: string | null;
 };
 
@@ -318,10 +320,12 @@ export async function listDeadlineWarningCandidates(
     recipient_email: string;
     recipient_user_id: string;
     recipient_locale: string | null;
+    recipient_last_used_locale: string | null;
     opponent_name: string | null;
   }>(
     `SELECT rd.room_id, rd.game_spec_id, rd.due_at, rd.seat_user_id AS recipient_user_id,
             u.email AS recipient_email, u.locale AS recipient_locale,
+            u.last_used_locale AS recipient_last_used_locale,
             COALESCE(opp_user.display_name, opp_user.handle) AS opponent_name,
             (rc.payload->'timeControl'->>'initialMs') AS allowance_ms
      FROM room_deadlines rd
@@ -351,6 +355,7 @@ export async function listDeadlineWarningCandidates(
       recipientEmail: row.recipient_email,
       recipientUserId: row.recipient_user_id,
       recipientLocale: row.recipient_locale,
+      recipientLastUsedLocale: row.recipient_last_used_locale,
       opponentName: row.opponent_name,
     }));
 }

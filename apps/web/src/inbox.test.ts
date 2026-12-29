@@ -164,6 +164,39 @@ describe('inbox page', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/inbox/ana');
   });
 
+  it('opens your inbox, not "Player not found", at your own address', async () => {
+    const fetchMock = stubTwoThreads();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    window.history.replaceState(null, '', '/inbox/Dev-Testing');
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, 'Dev-Testing');
+
+    expect(root.textContent).not.toContain('Player not found');
+    expect(root.querySelector('.inbox-bubble-text')?.textContent).toBe('gg');
+    expect(window.location.pathname).toBe('/inbox/ana');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
+      '/api/inbox/Dev-Testing',
+    );
+  });
+
+  it('shows the list at your own address on a phone', async () => {
+    stubTwoThreads();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    window.history.replaceState(null, '', '/inbox/dev-testing');
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, 'dev-testing');
+
+    expect(root.querySelector('.inbox-shell')?.classList.contains('inbox-has-convo')).toBe(false);
+    expect(root.textContent).not.toContain('Player not found');
+    expect(window.location.pathname).toBe('/inbox');
+  });
+
   it('reflects live onlineHandles on the start-new-conversation row', async () => {
     let onlinePlayers = [{ handle: 'New_Player', displayName: 'New Player' }];
     vi.stubGlobal(

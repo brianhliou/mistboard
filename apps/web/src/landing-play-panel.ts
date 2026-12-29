@@ -56,6 +56,7 @@ import {
   landingBotLadderIndex,
   landingBotOffer,
   playableBotIdsBySpec,
+  rungEngineId,
 } from './landing-bot-policy.js';
 import { type YourMoveFeed, yourMoveGamesInOrder } from './landing-correspondence-moves.js';
 import {
@@ -404,12 +405,17 @@ export function homeComputerRows(
   return out;
 }
 
-/** Bot paces a variant can start, slowest last, plus its default. */
-export function panelBotPaces(gameSpecId: LandingGameSpecId): {
+/** Bot paces a variant can start, slowest last, plus its default. Naming the
+ *  rung leaves out a pace that bot cannot play a whole game at (#1484). */
+export function panelBotPaces(
+  gameSpecId: LandingGameSpecId,
+  rung?: LandingBotRung,
+): {
   ids: TimeControlId[];
   defaultId: TimeControlId;
 } {
-  const allowed = allowedTimePresetIds(gameSpecId, false, 'pve');
+  const engineId = rung && rungEngineId(gameSpecId, rung);
+  const allowed = allowedTimePresetIds(gameSpecId, false, 'pve', engineId);
   const ids = TIME_CONTROLS.filter((tc) => allowed.has(tc.id)).map((tc) => tc.id);
   const preferred = defaultEngineTimeControl(gameSpecId).id;
   return { ids, defaultId: ids.includes(preferred) ? preferred : (ids.at(-1) ?? preferred) };
@@ -704,17 +710,35 @@ export function buildPlayPanel(
   let corrPerRow: number | null = null;
   const fitCorrespondenceRow = (): void => {
     const grid = corrList.querySelector<HTMLElement>('.correspondence-grid');
-    const cards = grid
+    const children = grid
       ? [...grid.children].filter((el): el is HTMLElement => el instanceof HTMLElement)
       : [];
+    // With games on your move the grid opens with two headings, Your move and
+    // Open seeks (correspondence.ts): not cards, so not counted in the row.
+    const isHead = (el: HTMLElement): boolean =>
+      el.classList.contains('correspondence-section-head');
+    const cards = children.filter((el) => !isHead(el));
+    const [movesHead, seeksHead] = children.filter(isHead);
+    const moveCount = cards.filter((el) => el.classList.contains('is-your-move')).length;
     const showRow = (count: number | null): void => {
       cards.forEach((card, i) => {
         card.hidden = count !== null && i >= count;
       });
+      // Each heading spans its own cards. Open seeks goes when none shows, and
+      // Your move then takes the whole line, so no card moves up beside it.
+      const moves = count === null ? moveCount : Math.min(moveCount, count);
+      const seeksShow = seeksHead !== undefined && (count === null || moves < count);
+      if (movesHead) movesHead.style.gridColumn = `1 / ${seeksShow ? `span ${moves}` : '-1'}`;
+      if (seeksHead) {
+        seeksHead.hidden = !seeksShow;
+        seeksHead.style.gridColumn = `${moves + 1} / -1`;
+      }
     };
     const overflows = (): boolean => corrList.scrollHeight > corrList.clientHeight;
     corrList.classList.remove('is-tight');
     if (grid) grid.style.gridTemplateColumns = '';
+    // A heading still spanning the last count would add columns of its own.
+    for (const head of [movesHead, seeksHead]) if (head) head.style.gridColumn = '';
     // Unmeasured (the tab is hidden): keep the last count.
     const natural = grid ? gridColumnCount(grid) : null;
     let perRow = natural || corrPerRow;
@@ -975,8 +999,9 @@ export function buildPlayPanel(
     const gameSpecId = last.gameSpecId as LandingGameSpecId;
     if (!variants.some((v) => v.gameSpecId === gameSpecId) || !botRowOffered(gameSpecId))
       return null;
-    if (landingBotLadderIndex(ladderFor(gameSpecId), last.botId) < 0) return null;
-    if (!panelBotPaces(gameSpecId).ids.includes(last.tc)) return null;
+    const ladder = ladderFor(gameSpecId);
+    const rung = ladder[landingBotLadderIndex(ladder, last.botId)];
+    if (!rung || !panelBotPaces(gameSpecId, rung).ids.includes(last.tc)) return null;
     return { gameSpecId, botId: last.botId, tc: last.tc };
   };
   // Rows whose steppers the player moved in this panel: the Play again row
@@ -1102,24 +1127,37 @@ export function buildPlayPanel(
         onChange: (i) => {
           current.at = i;
           steppedRows.add(gameSpecId);
+          const next = buildClockStep();
+          clockStep.replaceWith(next);
+          clockStep = next;
           save();
         },
         prevLabel: t('lobby.panelEasier', {}, locale),
         nextLabel: t('lobby.panelHarder', {}, locale),
       });
-      const clockStep = stepper({
-        className: 'pp-step-clock',
-        count: paces.ids.length,
-        index: Math.max(0, paces.ids.indexOf(current.tc)),
-        render: (i) => ({ text: compactLabel(paces.ids[i]!) }),
-        onChange: (i) => {
-          current.tc = paces.ids[i]!;
-          steppedRows.add(gameSpecId);
-          save();
-        },
-        prevLabel: t('lobby.panelFaster', {}, locale),
-        nextLabel: t('lobby.panelSlower', {}, locale),
-      });
+      // The clocks this level can play. A pick it cannot moves to the next slower
+      // one, so the row never shows a pace the server would refuse (#1484).
+      const buildClockStep = (): HTMLElement => {
+        const { ids, defaultId } = panelBotPaces(gameSpecId, current.ladder[current.at]);
+        if (!ids.includes(current.tc)) {
+          const picked = paces.ids.indexOf(current.tc);
+          current.tc = ids.find((id) => paces.ids.indexOf(id) > picked) ?? defaultId;
+        }
+        return stepper({
+          className: 'pp-step-clock',
+          count: ids.length,
+          index: Math.max(0, ids.indexOf(current.tc)),
+          render: (i) => ({ text: compactLabel(ids[i]!) }),
+          onChange: (i) => {
+            current.tc = ids[i]!;
+            steppedRows.add(gameSpecId);
+            save();
+          },
+          prevLabel: t('lobby.panelFaster', {}, locale),
+          nextLabel: t('lobby.panelSlower', {}, locale),
+        });
+      };
+      let clockStep = buildClockStep();
 
       const play = button('pp-act', `▶ ${t('lobby.panelPlay', {}, locale)}`);
       play.setAttribute('aria-label', `${t('play.playEngine', {}, locale)}: ${label}`);

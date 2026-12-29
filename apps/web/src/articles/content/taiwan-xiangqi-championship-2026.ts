@@ -12,6 +12,8 @@ import type { Article } from '../types.js';
 // Sources, all read 2026-12-25:
 // - Ten invited eight-dan players, fourth edition, 29 to 31 August, Keelung:
 //   https://www.lifetoutiao.news/351703/ (2026-08-23).
+//   It also names the host, 啟泰趣笑社 (主辦); Zhu Qitai (朱啟泰) as its head:
+//   https://twpowernews.com/news_pagein.php?n_id=280972 (2025-08-22).
 // - Highest-level event, no new ninth dan since Wu Guilin died, three titles:
 //   https://art.ltn.com.tw/article/breakingnews/5546313 (2026-08-20).
 // - Founded 2023 in Wu Guilin's memory (died May 2022, ninth dan); 2023 final:
@@ -126,7 +128,7 @@ export const taiwanXiangqiChampionship2026Article: Article = {
     },
     {
       kind: 'paragraph',
-      text: 'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since.',
+      text: 'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year\'s was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.',
     },
     {
       kind: 'paragraph',

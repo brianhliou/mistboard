@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import test from 'node:test';
 
@@ -9,6 +11,8 @@ const {
   accountSessionCookie,
   accountSessionsFromRequest,
   expiredAccountSessionCookie,
+  hashEmailCode,
+  hashSecret,
   legacyHostOnlyAccountSessionEviction,
   sendEmailLoginCode,
   sendEmailChangeCode,
@@ -131,4 +135,44 @@ test('login code sender propagates failure without a provider ID', async (t) => 
     throw new Error('network_failure');
   });
   assert.deepEqual(await sendEmailLoginCode('player@example.com', '12345678'), { ok: false });
+});
+
+test('a stored emailed code cannot be found by hashing every code', () => {
+  // The database row holds the kind, the challenge id and this hash. Without
+  // the server's key, none of the plain hashes a reader could compute match.
+  const code = '01234567';
+  const stored = hashEmailCode('login', 'challenge-1', code);
+  const guesses = [
+    code,
+    `challenge-1${code}`,
+    `challenge-1:${code}`,
+    `login:challenge-1:${code}`,
+    JSON.stringify(['email-code.v1', 'login', 'challenge-1', code]),
+  ];
+  for (const guess of guesses) {
+    assert.notEqual(stored, createHash('sha256').update(guess).digest('hex'));
+  }
+  assert.notEqual(stored, hashSecret(code));
+  // A different key gives a different hash, so the key is really used.
+  assert.notEqual(
+    hashEmailCode('login', 'challenge-1', code, 'key-a'),
+    hashEmailCode('login', 'challenge-1', code, 'key-b'),
+  );
+});
+
+test('an emailed code is good only for its own request and purpose', () => {
+  const stored = hashEmailCode('login', 'challenge-1', '01234567');
+  assert.equal(hashEmailCode('login', 'challenge-1', '01234567'), stored);
+  assert.notEqual(hashEmailCode('login', 'challenge-2', '01234567'), stored);
+  assert.notEqual(hashEmailCode('account-closure', 'challenge-1', '01234567'), stored);
+  assert.notEqual(hashEmailCode('email-change', 'challenge-1', '01234567'), stored);
+  assert.notEqual(hashEmailCode('login', 'challenge-1', '01234568'), stored);
+});
+
+test('no route stores or checks an emailed code with the unkeyed hash', async () => {
+  for (const file of ['routes/auth.ts', 'routes/account.ts']) {
+    const source = await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /hashSecret\(\s*code\b/, file);
+    assert.match(source, /codeHash: hashEmailCode\(/, file);
+  }
 });

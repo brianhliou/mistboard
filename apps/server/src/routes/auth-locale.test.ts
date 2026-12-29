@@ -147,16 +147,24 @@ for (const [purpose, path, recipient] of [
   ['account-closure', '/api/account/closure/start', 'player@example.com'],
 ] as const) {
   for (const locale of ['en', 'zh-Hans', 'zh-Hant', null, undefined, 'fr']) {
-    test(`${purpose} uses stored ${locale} locale over request hints`, async (t) => {
+    test(`${purpose} without a page language uses the stored ${locale}, or both`, async (t) => {
       const call = harness(t, locale);
-      const sent = await call(path, {
-        email: 'new-player@example.com',
-        locale: locale === 'zh-Hans' ? 'zh-Hant' : 'zh-Hans',
-      });
-      const expected = locale === 'zh-Hans' || locale === 'zh-Hant' ? locale : 'en';
+      const sent = await call(path, { email: 'new-player@example.com', locale: 'vi' });
+      const known = locale === 'en' || locale === 'zh-Hans' || locale === 'zh-Hant';
+      const language = known ? locale : 'bilingual';
+      const expected = known ? locale : 'en';
       assert.deepEqual(sent.to, [recipient]);
       assert.ok(sent.html?.includes(`<html lang="${expected}">`));
-      assert.equal(sent.subject, accountCodeEmail('unused', purpose, expected).subject);
+      assert.equal(sent.subject, accountCodeEmail('unused', purpose, language).subject);
     });
   }
+
+  test(`${purpose} answers in the language of the page that asked`, async (t) => {
+    const sent = await harness(t, 'en')(path, {
+      email: 'new-player@example.com',
+      locale: 'zh-Hant',
+    });
+    assert.deepEqual(sent.to, [recipient]);
+    assert.equal(sent.subject, accountCodeEmail('unused', purpose, 'zh-Hant').subject);
+  });
 }
