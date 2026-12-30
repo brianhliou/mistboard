@@ -1,9 +1,10 @@
 #!/bin/sh
-# Private nets fetched from GitHub releases at image build time, never re-hosted
-# publicly. Pins live here, separately from the release assets.
+# Private nets, and one private engine, fetched from GitHub releases at image
+# build time, never re-hosted publicly. Pins live here, separately from the release assets.
 # Prod sets MISTBOARD_THREE_KINGDOMS_BANQI_NET=/app/bin/three-kingdoms-banqi.tknn;
 # MISTBOARD_BANQI_NET=/app/bin/banqi.bqnn; and
-# MISTBOARD_JUNGLE_FLIP_NET=/app/bin/jungle-flip.jfnn. The server has no
+# MISTBOARD_JUNGLE_FLIP_NET=/app/bin/jungle-flip.jfnn. Misty's Duck Xiangqi reads
+# MISTBOARD_MISTY_DUCK_NET=/app/bin/duck-xiangqi.dxnn. The server has no
 # default paths: each L8 stays hidden without its net.
 #
 # Missing credentials, upstream failures and checksum mismatches warn and exit 0
@@ -22,7 +23,8 @@ name=${2:?asset name}
 nets_token=${MISTBOARD_PRIVATE_ASSETS_TOKEN:-}
 unset MISTBOARD_PRIVATE_ASSETS_TOKEN
 
-# name -> repo, tag, release asset, sha256, installed filename
+# name -> repo, tag, release asset, sha256, installed filename, file mode
+mode=644
 case "$name" in
   jungle-flip-net)
     repo=brianhliou/mistboard-nets tag=jungle-flip-r6
@@ -39,6 +41,28 @@ case "$name" in
     asset=three-kingdoms-banqi-v17q.tknn
     sha=a8b5b75a89320691ef0635af1640858d41d2d93e6c5e6ec8a93cf24e37b68446
     net=three-kingdoms-banqi.tknn ;;
+  # Misty's Duck Xiangqi keeps its engine private as well as its net. Bump
+  # MISTY_DUCK_ENGINE_VERSION or MISTY_DUCK_NET_VERSION with these
+  # (apps/server/src/duck-xiangqi-misty-engine.ts). The engine is built from commit
+  # c35c469 of its own repo, checked out clean at $SRC, into $OUT:
+  #   docker run --rm --platform linux/amd64 -v "$SRC":/src:ro -v "$OUT":/out -w /src \
+  #     -e CARGO_TARGET_DIR=/tmp/target \
+  #     -e RUSTFLAGS="-C target-cpu=haswell -C target-feature=+crt-static" \
+  #     rust:1.92-slim-bookworm sh -c 'cargo build --release --locked --offline \
+  #       --target x86_64-unknown-linux-gnu --bin misty-duck &&
+  #       cp /tmp/target/x86_64-unknown-linux-gnu/release/misty-duck /out/misty-duck-linux-x64'
+  # haswell is AVX2 and BMI2, as jqe and Rapfi use (engine-assets.sh).
+  duck-xiangqi-engine)
+    # PLACEHOLDER: not built yet. No file has this digest, so nothing installs.
+    repo=brianhliou/mistboard-nets tag=duck-g8
+    asset=misty-duck-linux-x64
+    sha=0000000000000000000000000000000000000000000000000000000000000000
+    net=duck-xiangqi-engine mode=755 ;;
+  duck-xiangqi-net)
+    repo=brianhliou/mistboard-nets tag=duck-g8
+    asset=duck-g8.dxnn
+    sha=1ffb88d8d311b234b086dd5e7b4065e7a1b4e36d37e8730dbd4a8a5cce522237
+    net=duck-xiangqi.dxnn ;;
   *)
     echo "private-net: unknown asset $name" >&2
     exit 1 ;;
@@ -86,6 +110,6 @@ print(asset_id)
 fetch application/octet-stream "$tmp/net" "$api/assets/$asset_id" || skip "download failed"
 test -s "$tmp/net" || skip "download is empty"
 [ "$(sha256 "$tmp/net")" = "$sha" ] || skip "sha256 mismatch"
-chmod 644 "$tmp/net"
+chmod "$mode" "$tmp/net"
 mv "$tmp/net" "$bin/$net"
 echo "$name-fetched-$tag-sha256-ok"

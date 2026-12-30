@@ -9,6 +9,10 @@ import {
 import { currentAccountUser } from './../account-session.js';
 import { BANQI_PLAYABLE_ENGINES, banqiEngineAvailable } from '../banqi-engine.js';
 import { isBotSpecPlayable, parsePublicBotId } from './../bot-profile-policy.js';
+import {
+  MISTY_DUCK_PLAYABLE_ENGINES,
+  mistyDuckEngineAvailable,
+} from '../duck-xiangqi-misty-engine.js';
 import { playableLiveEngines } from './../engine-registry.js';
 import { reportEngineReservationFailure } from '../engine-reservation-refusal.js';
 import { isFairPlayMarked } from '../fair-play.js';
@@ -470,7 +474,7 @@ export async function resolveBotRoomRequest(
     return null;
   }
   if (body.engineId !== undefined) {
-    // Only Misty's two numbered flip-game ladders accept a tier override.
+    // Only Misty's numbered levels accept a tier override, in the games below.
     // Match the playable table exactly: historical aliases, random anchors,
     // unknown ids and other variants' engines must never fall back to L7.
     const tiers =
@@ -482,7 +486,9 @@ export async function resolveBotRoomRequest(
             ? JUNGLE_FLIP_PLAYABLE_ENGINES
             : gameSpecId === 'jungle'
               ? JUNGLE_PLAYABLE_MISTY_TIERS
-              : [];
+              : gameSpecId === 'duck-xiangqi'
+                ? MISTY_DUCK_PLAYABLE_ENGINES
+                : [];
     const tier = tiers.find((candidate) => candidate.id === body.engineId);
     if (!tier) {
       writeJson(response, 400, { error: 'bot_engine_conflict' });
@@ -493,7 +499,9 @@ export async function resolveBotRoomRequest(
         ? banqiEngineAvailable(tier.id)
         : gameSpecId === 'jungle-flip'
           ? jungleFlipEngineAvailable(tier.id)
-          : gameSpecId === 'jungle' && isJunglePlayableEngineClientId(tier.id);
+          : gameSpecId === 'duck-xiangqi'
+            ? mistyDuckEngineAvailable(tier.id)
+            : gameSpecId === 'jungle' && isJunglePlayableEngineClientId(tier.id);
     if (!available) {
       writeJson(response, 400, { error: 'invalid_engine' });
       return null;

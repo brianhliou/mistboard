@@ -4,6 +4,7 @@ import { botLadderByFamilyId, botLadderForGameSpec } from '@mistboard/game/bot-l
 import { readAccountPreferences } from './account-preferences.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { startFormPrefillHref } from './correspondence-model.js';
+import { ladderEngineOffered } from './duck-xiangqi-engine-access.js';
 import { terminationLabel, terminationVariant, variantDisplayLabel } from './game-display.js';
 import {
   type GuestBotLadderUnlock,
@@ -919,13 +920,14 @@ export function guestBotLadderRow(unlock: GuestBotLadderUnlock): NotificationEnt
   if (!ladder || !rung) return null;
   const variant = variantDisplayLabel(ladder.gameSpecId);
   const next = ladder.rungs[unlock.rungIndex + 1];
+  const challenge = next && ladderEngineOffered(next.engineId) ? next : undefined;
   const base = `/?play=computer&gameSpecId=${encodeURIComponent(ladder.gameSpecId)}`;
   return {
     label: next
       ? t('profile.bellBotLadderCleared', { variant, bot: rung.shortLabel })
       : t('profile.bellBotLadderMastered', { variant }),
-    ...(next ? { detail: t('live.botLadderChallengeNext', { bot: next.name }) } : {}),
-    href: next ? `${base}&engineId=${encodeURIComponent(next.engineId)}` : base,
+    ...(challenge ? { detail: t('live.botLadderChallengeNext', { bot: challenge.name }) } : {}),
+    href: challenge ? `${base}&engineId=${encodeURIComponent(challenge.engineId)}` : base,
     kind: 'achievement',
   };
 }

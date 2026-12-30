@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { duckXiangqiEngineTierFor } from './duck-xiangqi-engines.js';
 import { duckXiangqiEveAdapter } from './duck-xiangqi-eve-adapter.js';
-import {
-  DUCK_XIANGQI_RANDOM_ENGINE_ID,
-  duckXiangqiEngineTierFor,
-} from './duck-xiangqi-fsf-engine.js';
+import { DUCK_XIANGQI_RANDOM_ENGINE_ID } from './duck-xiangqi-fsf-engine.js';
 import { fortressXiangqiEveAdapter } from './fortress-xiangqi-eve-adapter.js';
 import {
   FORTRESS_XIANGQI_RANDOM_ENGINE_ID,

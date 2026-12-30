@@ -47,6 +47,7 @@ import {
 } from '@mistboard/game/go-bot-levels';
 import { JUNGLE_CLASSICAL_POLICIES } from '@mistboard/game/jungle-classical-levels';
 import { variantDefaultTimeControl } from '@mistboard/game/time-controls';
+import { duckXiangqiEngineOptions } from '../duck-xiangqi-engine-access.js';
 import {
   atomicXiangqiEnabled,
   chineseCheckersEnabled,
@@ -1111,13 +1112,11 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // strongest-first like the other xiangqi pickers. Node-anchored and
       // classical: the node budgets are lower than the fortress ladder's at the
       // same level because the branching factor here is ~2,554 at the root, so a
-      // given budget buys far less depth.
-      engineOptions: [8, 7, 6, 5, 4, 3, 2, 1].map((level) => ({
-        id: `fairy-stockfish-duck-xiangqi-level-${level}`,
-        name: `Fairy-Stockfish Level ${level}`,
-        familyName: 'Fairy-Stockfish',
-        kind: 'container',
-      })),
+      // given budget buys far less depth. Misty's own engine sits above it where
+      // the server has it (duck-xiangqi-engine-access.ts).
+      get engineOptions() {
+        return duckXiangqiEngineOptions();
+      },
       defaultEngineId: 'fairy-stockfish-duck-xiangqi-level-4',
     },
   },

@@ -1040,6 +1040,12 @@ export type UciEngineSessionConfig = {
   /** Written once at spawn: `uci`, setoptions, `ucinewgame`, `isready`. The session
    *  is ready when the engine answers `readyok`. */
   initCommands: readonly string[];
+  /**
+   * Lines the engine must print before `readyok`, exactly. For an engine that
+   * keeps playing on another evaluation when its net fails to load: `readyok`
+   * alone says nothing about which one it holds. Missing any, the session fails.
+   */
+  requiredInitLines?: readonly string[];
   /** Timeout for the init handshake in ms (default 15_000). */
   initTimeoutMs?: number;
   /** Error-message prefix for session-level failures. */
@@ -1321,9 +1327,11 @@ export class UciEngineSession {
         this.fail(timeoutError(`${this.label()} init timed out`, initTimeoutMs, trace, ''));
       }, initTimeoutMs);
       timer.unref();
+      const unconfirmed = new Set(this.config.requiredInitLines);
       this.consume({
         onLine: (line) => {
           trace.note(line);
+          unconfirmed.delete(line);
           if (line === 'readyok') {
             clearTimeout(timer);
             this.initDurationMs = Date.now() - this.spawnedAt;
@@ -1338,6 +1346,14 @@ export class UciEngineSession {
                 ),
               );
               reject(this.exitError ?? new Error('unsupported options'));
+              return;
+            }
+            if (unconfirmed.size > 0) {
+              const err = new Error(
+                `${this.label()} did not confirm its setup: no "${[...unconfirmed].join('", "')}"`,
+              );
+              this.fail(err);
+              reject(err);
               return;
             }
             resolveInit();
@@ -1438,6 +1454,8 @@ export type WarmSessionSpec = {
    * same game (Pikafish xiangqi ladder, 2026-11-13: L1-L8 nearly flat).
    */
   sessionKey?: string;
+  /** Lines the engine must print before it counts as ready (UciEngineSessionConfig). */
+  requiredInitLines?: readonly string[];
   /** Error-message prefix for session-level failures. */
   name?: string;
   initTimeoutMs?: number;
@@ -1540,6 +1558,7 @@ export class UciWarmSessionCache {
         bin: spec.bin,
         initCommands: spec.initCommands,
         name: spec.name ?? this.config.name,
+        ...(spec.requiredInitLines ? { requiredInitLines: spec.requiredInitLines } : {}),
         ...(spec.initTimeoutMs === undefined ? {} : { initTimeoutMs: spec.initTimeoutMs }),
       });
       this.spawned += 1;

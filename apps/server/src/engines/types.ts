@@ -52,6 +52,7 @@ export type EngineId =
   // Fairy-Stockfish (Duck Xiangqi ladder) + its random floor
   | `fairy-stockfish-duck-xiangqi-level-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
   | 'random-legal-duck-xiangqi'
+  | 'misty-duck-xiangqi-level-8'
   // Fairy-Stockfish (Atomic Xiangqi ladder) + its random floor
   | `fairy-stockfish-atomic-xiangqi-level-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
   | 'random-legal-atomic-xiangqi'
@@ -168,6 +169,7 @@ export type EngineConfigKind =
   | 'three-kingdoms-banqi-uci'
   | 'ffq-banqi-uci'
   | 'jungle-flip-uci'
+  | 'misty-duck-uci'
   | 'jungle-uci'
   | 'katago-gtp'
   | 'rapfi-gomocup';
@@ -249,6 +251,14 @@ export type JungleFlipUciEngineConfig = {
   noiseDepth?: number;
 };
 
+/** Misty's Duck Xiangqi engine (duck-xiangqi-misty-engine.ts): always on its net. */
+export type MistyDuckUciEngineConfig = {
+  kind: 'misty-duck-uci';
+  evaluation: 'nnue';
+  nodes: number;
+  movetime_ms: number;
+};
+
 /** TK node-budget ladder. NNUE requires EvalFile; Mix requires advertised ChanceMix. */
 export type ThreeKingdomsBanqiUciEngineConfig = {
   kind: 'three-kingdoms-banqi-uci';
@@ -319,6 +329,7 @@ export type EngineConfig =
   | FFQBanqiUciEngineConfig
   | ThreeKingdomsBanqiUciEngineConfig
   | JungleFlipUciEngineConfig
+  | MistyDuckUciEngineConfig
   | JungleUciEngineConfig
   | KatagoGtpEngineConfig
   | RapfiGomocupEngineConfig;

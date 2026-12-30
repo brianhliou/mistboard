@@ -13,6 +13,11 @@ import { GO_KATAGO_LEVELS, goBotLevelForEngineId, isRapfiEngineId } from '@mistb
 import { ATOMIC_XIANGQI_FSF_ENGINE_REF } from './atomic-xiangqi-fsf-engine.js';
 import { BANQI_ENGINE_VERSION } from './banqi-engine.js';
 import { DUCK_XIANGQI_FSF_ENGINE_REF } from './duck-xiangqi-fsf-engine.js';
+import {
+  MISTY_DUCK_ENGINE_VERSION,
+  MISTY_DUCK_NET_VERSION,
+  mistyDuckEngineTierFor,
+} from './duck-xiangqi-misty-engine.js';
 import { loadEngine } from './engines/registry.js';
 import { ffqBanqiEngineVersion } from './ffq-banqi-engine.js';
 import {
@@ -103,6 +108,9 @@ export function botEngineVersion(engineId: string): string | null {
   if (engineId.startsWith('pikafish-jieqi-')) return PIKAFISH_JIEQI_ENGINE_REF;
   if (engineId.startsWith('fairy-stockfish-xiangqi-')) return XIANGQI_FSF_ENGINE_REF;
   if (engineId.startsWith('fairy-stockfish-duck-xiangqi-')) return DUCK_XIANGQI_FSF_ENGINE_REF;
+  if (mistyDuckEngineTierFor(engineId)) {
+    return `${MISTY_DUCK_ENGINE_VERSION} · net ${MISTY_DUCK_NET_VERSION}`;
+  }
   if (engineId.startsWith('fairy-stockfish-atomic-xiangqi-')) return ATOMIC_XIANGQI_FSF_ENGINE_REF;
   if (
     engineId.startsWith('fairy-stockfish-fortress-xiangqi-') ||
