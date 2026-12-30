@@ -39,7 +39,7 @@ export const mistyMemoryArticle: Article = {
   showSummaryOnPage: false,
   publishedAt: '2026-12-18',
   updatedAt: '2026-12-30',
-  updateNote: 'Added the memory Misty used in a week of real games.',
+  updateNote: 'Added the memory Misty used in real games.',
   thumbnail: MISTY_MEMORY_CARD.thumbnail,
   audience: 'Engine developers and players curious how the fog bot is built',
   tldr: [
