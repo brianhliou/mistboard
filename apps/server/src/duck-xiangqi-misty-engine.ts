@@ -211,7 +211,7 @@ export async function mistyDuckLiveEngineMove(
 // ── Whole-game analysis of a finished game ───────────────────────────────────
 
 /** The node budget behind each position of a finished game's analysis, the same
- *  one Level 8 thinks with. Ten finished games (387 positions) took 0.55 s a
+ *  one Level 8 thinks with. Finished games (387 positions) took 0.55 s a
  *  position on a laptop, 33 s for a 60-turn game, against 0.60 s and 37 s for the
  *  Fairy-Stockfish pass on the same machine (2026-12-30). */
 export const MISTY_DUCK_ANALYSIS_NODES = 1_500_000;
