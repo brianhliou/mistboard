@@ -18,6 +18,7 @@ type ParticipantFixture = {
   color: 'white' | 'black' | 'red';
   subjectType: 'guest' | 'user' | 'engine-version' | 'bot';
   subjectId: string;
+  engineId?: string;
 };
 
 async function insertGame(input: {
@@ -58,14 +59,16 @@ async function insertGame(input: {
   );
   for (const participant of input.participants) {
     await getPool().query(
-      `INSERT INTO game_participants (game_id, color, subject_type, subject_id, display_name)
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO game_participants
+         (game_id, color, subject_type, subject_id, display_name, engine_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         input.roomId,
         participant.color,
         participant.subjectType,
         participant.subjectId,
         participant.subjectId,
+        participant.engineId ?? null,
       ],
     );
   }
@@ -247,11 +250,111 @@ definePersistenceTests('Mistboard readout', () => {
       newPlayersReturned: 1,
       earlierNewPlayers: 2,
       earlierNewPlayersReturned: 1,
+      // This week: h1 vs n3 and n1 vs n2, once each; the other 15 games have
+      // returning players only (t2 was new last week, so its games are here).
+      // Last week: p1's and t2's games are new; the other 7 are not.
+      playerGames: {
+        withNewPlayer: 2,
+        returningOnly: 15,
+        previousWithNewPlayer: 2,
+        previousReturningOnly: 7,
+      },
+      // No seat here carries an engine id.
+      firstBot: {
+        current: { players: 0, notTimedOut: 0, won: 0 },
+        previous: { players: 0, notTimedOut: 0, won: 0 },
+      },
     });
 
     // Through the collected product, so the stored report carries it.
     const facts = await collectMistboardReadoutFacts(getPool(), new Date('2026-12-14T00:00:00Z'));
     assert.deepEqual(facts.product?.reach, reach);
+  });
+
+  test('first bot counts only new players whose first counted game was xiangqi level 2, timeouts apart', async () => {
+    await getPool().query(`INSERT INTO users (id, email, handle, display_name, created_at, stats_excluded_at)
+      VALUES ('ux', 'ux@example.com', 'ux', 'UX', '2026-06-01', now())`);
+    const level2 = 'fairy-stockfish-xiangqi-level-2';
+    const level3 = 'fairy-stockfish-xiangqi-level-3';
+    type Case = {
+      id: string;
+      day: string;
+      who: string;
+      engineId?: string;
+      variant?: string;
+      result?: string;
+      termination?: string;
+      color?: 'red' | 'black';
+    };
+    const cases: Case[] = [
+      // This week, first games against level 2: two wins (one as black), a
+      // loss, a draw, and a win and a loss on time.
+      { id: 'win', day: '2026-12-08', who: 'a1' },
+      { id: 'win-black', day: '2026-12-08', who: 'a2', color: 'black', result: 'black-wins' },
+      { id: 'loss', day: '2026-12-08', who: 'a3', result: 'black-wins' },
+      { id: 'draw', day: '2026-12-08', who: 'a4', result: 'draw', termination: 'stalemate' },
+      { id: 'flagged', day: '2026-12-08', who: 'a5', result: 'black-wins', termination: 'timeout' },
+      { id: 'bot-flagged', day: '2026-12-08', who: 'a6', termination: 'timeout' },
+      // A second game never replaces the first.
+      { id: 'loss-again', day: '2026-12-09', who: 'a1', result: 'black-wins' },
+      // First game against another level, then level 2.
+      { id: 'other-level', day: '2026-12-08', who: 'b1', engineId: level3 },
+      { id: 'other-level-2', day: '2026-12-09', who: 'b1' },
+      // The same Fairy-Stockfish level in another variant is another engine.
+      {
+        id: 'other-variant',
+        day: '2026-12-08',
+        who: 'b2',
+        variant: 'duck-xiangqi',
+        engineId: 'fairy-stockfish-duck-xiangqi-level-2',
+      },
+      // Last week: one win, one loss. The winner's games this week are not
+      // first games, though they are against level 2.
+      { id: 'prev-win', day: '2026-12-01', who: 'c1' },
+      { id: 'prev-loss', day: '2026-12-02', who: 'c2', result: 'black-wins' },
+      { id: 'prev-back', day: '2026-12-10', who: 'c1' },
+      // Older history, back this week against level 2: not new.
+      { id: 'old', day: '2026-10-01', who: 'd1', engineId: level3 },
+      { id: 'old-back', day: '2026-12-10', who: 'd1' },
+      // The operator's account is no player.
+      { id: 'operator', day: '2026-12-08', who: 'ux' },
+    ];
+    for (const entry of cases) {
+      const color = entry.color ?? 'red';
+      const engineId = entry.engineId ?? level2;
+      await insertGame({
+        roomId: entry.id,
+        mode: 'pve',
+        variant: entry.variant ?? 'xiangqi',
+        endedAt: `${entry.day}T12:00:00Z`,
+        result: entry.result ?? 'red-wins',
+        termination: entry.termination,
+        participants: [
+          { color, subjectType: entry.who === 'ux' ? 'user' : 'guest', subjectId: entry.who },
+          {
+            color: color === 'red' ? 'black' : 'red',
+            subjectType: 'bot',
+            subjectId: `fairy-stockfish-level-${engineId.at(-1)}`,
+            engineId,
+          },
+        ],
+      });
+    }
+    const reach = await collectReach(getPool(), {
+      periodStart: new Date('2026-12-07T00:00:00Z'),
+      periodEnd: new Date('2026-12-14T00:00:00Z'),
+      previousPeriodStart: new Date('2026-11-30T00:00:00Z'),
+    });
+    assert.deepEqual(reach.firstBot, {
+      current: { players: 6, notTimedOut: 4, won: 2 },
+      previous: { players: 2, notTimedOut: 2, won: 1 },
+    });
+    assert.deepEqual(reach.playerGames, {
+      withNewPlayer: 10,
+      returningOnly: 2,
+      previousWithNewPlayer: 2,
+      previousReturningOnly: 0,
+    });
   });
 
   test('milestone counts reuse counted seats and games, and rated games exclude every bot seat', async () => {
@@ -1003,6 +1106,10 @@ definePersistenceTests('Mistboard readout', () => {
     assert.equal(product.previousActiveAccounts28d, 0);
     assert.deepEqual(product.completedGamesByMode, { eve: 1, pve: 1, pvp: 1 });
     assert.deepEqual(product.completedGamesByVariant, [{ variant: 'xiangqi', count: 2 }]);
+    // The week before, counted live by the same query.
+    assert.deepEqual(product.previousCompletedGamesByVariant, [{ variant: 'jieqi', count: 1 }]);
+    // guest-2 and user-1 had played by 07-13; guest-1 had not.
+    assert.equal(product.activeAccounts28dAtPreviousPeriodEnd, 2);
     assert.equal(product.accountsCreated, 0);
   });
 

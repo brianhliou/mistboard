@@ -82,6 +82,51 @@ test('missing, stale, or redefined baselines show unavailable rather than zero',
   }
 });
 
+test('a one-game drift from the stored weekly keeps the live variant and 28-day comparisons', () => {
+  // The recount found 50 games last week; the snapshot stored that week says 49.
+  const drifted = {
+    ...comparison,
+    product: {
+      ...comparison.product,
+      completedGames: 49,
+      completedGamesByVariant: [{ variant: 'jieqi', count: 29 }],
+    },
+  };
+  const live = {
+    ...product,
+    completedGamesByVariant: [
+      { variant: 'jieqi', count: 70 },
+      { variant: 'xiangqi', count: 25 },
+      { variant: 'banqi', count: 5 },
+    ],
+    previousCompletedGamesByVariant: [
+      { variant: 'jieqi', count: 30 },
+      { variant: 'xiangqi', count: 20 },
+    ],
+    previousReturningPlayers: 5,
+    activeAccounts28dAtPreviousPeriodEnd: 31,
+  };
+  const rendered = renderReadoutEmail(report({ product: live, comparison: drifted }));
+  assert.match(rendered.text, /^Jieqi: 70 \/ 30 \/ \+40 \(\+133%\)$/m);
+  assert.match(rendered.text, /^Xiangqi: 25 \/ 20 \/ \+5 \(\+25%\)$/m);
+  assert.match(rendered.text, /^Banqi: 5 \/ 0 \/ \+5 \(new\)$/m);
+  assert.match(rendered.text, /Jieqi accounts for 80% of the additional games\./);
+  assert.match(rendered.text, /28-day active players: 40 vs 31 at last week's check/);
+  assert.doesNotMatch(rendered.html, /Comparison unavailable/);
+
+  // The live counts need no stored weekly at all.
+  const alone = renderReadoutEmail(report({ product: live, comparison: undefined }));
+  assert.match(alone.text, /^Jieqi: 70 \/ 30 \//m);
+
+  // A snapshot from before the live field still compares against a stored
+  // weekly that agrees with it, and says so when they disagree.
+  const old = renderReadoutEmail(report({ comparison }));
+  assert.match(old.text, /^Jieqi: 100 \/ 50 \/ \+50 \(\+100%\)$/m);
+  const oldDrifted = renderReadoutEmail(report({ comparison: drifted }));
+  assert.match(oldDrifted.text, /^Jieqi: 100 \/ unavailable \/ Comparison unavailable$/m);
+  assert.doesNotMatch(oldDrifted.text, /accounts for|28-day active|undefined|NaN/);
+});
+
 test('zero baselines and absent data do not manufacture percentages or a healthy result', () => {
   assert.equal(readoutDelta(3, 0), '+3 (new)');
   assert.equal(readoutDelta(0, 0), '0 (flat)');
@@ -274,12 +319,24 @@ test('the weekly email and the page summary carry the reach lines, and an old sn
       newPlayersReturned: 24,
       earlierNewPlayers: 360,
       earlierNewPlayersReturned: 21,
+      playerGames: {
+        withNewPlayer: 1_550,
+        returningOnly: 1_027,
+        previousWithNewPlayer: 1_002,
+        previousReturningOnly: 931,
+      },
+      firstBot: {
+        current: { players: 65, notTimedOut: 50, won: 27 },
+        previous: { players: 310, notTimedOut: 258, won: 237 },
+      },
     },
   };
   const lines = [
     'Games without the five busiest players: 1,957 (was 1,746)',
     'New players: 343 (was 296)',
+    'Games with a new player: 1,550 (was 1,002); returning players only: 1,027 (was 931)',
     'New players who came back the next week: 24 of 296 (8%); the week before 21 of 360 (6%)',
+    'First game against Fairy-Stockfish level 2: 65 new players (was 310); won 27 of 50 (54%), timeouts left out; the week before 237 of 258 (92%); target 50 to 70%',
   ];
   assert.deepEqual(buildReadoutSummary(value).reach, lines);
   const rendered = renderReadoutEmail(value);
@@ -302,6 +359,14 @@ test('the weekly email and the page summary carry the reach lines, and an old sn
     );
     assert.doesNotMatch(body, /not a cohort-retention rate/);
   }
+
+  // A snapshot stored between 2026-12-14 and 2026-12-29 has reach without the
+  // games split or the first bot: the three older lines, nothing invented.
+  const between = JSON.parse(JSON.stringify(value)) as typeof value;
+  delete between.product!.reach!.playerGames;
+  delete between.product!.reach!.firstBot;
+  assert.deepEqual(buildReadoutSummary(between).reach, [lines[0], lines[1], lines[3]]);
+  assert.doesNotMatch(renderReadoutEmail(between).text, /Fairy-Stockfish|undefined|NaN/);
 
   // A snapshot stored before the reach figures: no lines, no cohort sentence.
   const old = report();

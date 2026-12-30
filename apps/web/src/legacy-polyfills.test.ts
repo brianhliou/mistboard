@@ -65,6 +65,24 @@ describe('legacy polyfills', () => {
     expect(getRandomValues).toHaveBeenCalled();
   });
 
+  it('adds replaceChildren to elements and fragments', () => {
+    const host = document.createElement('div');
+    remove(host, 'replaceChildren');
+    remove(DocumentFragment.prototype, 'replaceChildren');
+    expect((host as { replaceChildren?: unknown }).replaceChildren).toBeUndefined();
+    installLegacyPolyfills();
+
+    host.innerHTML = '<p>old</p><i>kept</i>';
+    const kept = host.lastElementChild as Element;
+    host.replaceChildren('text', kept);
+    expect(host.innerHTML).toBe('text<i>kept</i>');
+    host.replaceChildren();
+    expect(host.childNodes.length).toBe(0);
+    const fragment = document.createDocumentFragment();
+    fragment.replaceChildren(kept);
+    expect(fragment.firstChild).toBe(kept);
+  });
+
   it('adds AbortSignal.timeout', async () => {
     remove(AbortSignal, 'timeout');
     installLegacyPolyfills();

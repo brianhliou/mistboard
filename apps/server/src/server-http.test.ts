@@ -661,6 +661,45 @@ test('homepage prerender survives a missing build manifest (socketless)', async 
   }
 });
 
+// The build bakes /videos before it knows a visitor's country, so mainland
+// China gets its own file, without the YouTube cards it cannot load (#895).
+test('a baked page with a country file serves it to that country only (socketless)', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-country-'));
+  await writeFile(join(staticDir, 'index.html'), '<!doctype html><title>shell</title>');
+  await writeFile(join(staticDir, 'videos.html'), '<h1>everyone</h1>');
+  await writeFile(join(staticDir, 'videos-cn.html'), '<h1>mainland</h1>');
+  await writeFile(
+    join(staticDir, 'prerender-routes.json'),
+    JSON.stringify({
+      version: 1,
+      routes: [{ route: '/videos', file: 'videos.html', countryFiles: { CN: 'videos-cn.html' } }],
+    }),
+  );
+  const handler = createHttpRequestHandler({
+    staticDir,
+    publicHost: 'https://mistboard.com',
+    drainController: { isDraining: () => false },
+  } as unknown as Parameters<typeof createHttpRequestHandler>[0]);
+  for (const [country, expected] of [
+    ['CN', 'mainland'],
+    ['US', 'everyone'],
+    ['HK', 'everyone'],
+    ['TW', 'everyone'],
+    [undefined, 'everyone'],
+  ] as const) {
+    const body = await new Promise<string>((done) => {
+      const response = {
+        setHeader() {},
+        writeHead() {},
+        end: done,
+      } as unknown as ServerResponse;
+      const headers = { accept: HTML_ACCEPT, ...(country ? { 'cf-ipcountry': country } : {}) };
+      handler({ url: '/videos', method: 'GET', headers } as unknown as IncomingMessage, response);
+    });
+    assert.equal(body, `<h1>${expected}</h1>`, country ?? 'no country');
+  }
+});
+
 // Drives the real handler over a temp build: a hashed chunk is pinned for a
 // year, while the HTML that names the chunks (and a chunk this build lacks)
 // must never be.

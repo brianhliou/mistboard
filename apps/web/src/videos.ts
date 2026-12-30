@@ -947,6 +947,7 @@ export function buildVideoCard(video: VideoEntry, locale: Locale = currentLocale
   return item;
 }
 
-export function renderVideosShellForPrerender(locale: Locale): Promise<string> {
-  return prerenderMount(locale, mountVideos);
+/** `country` bakes the copy for a country that blocks YouTube, without its cards. */
+export function renderVideosShellForPrerender(locale: Locale, country?: string): Promise<string> {
+  return prerenderMount(locale, mountVideos, country);
 }

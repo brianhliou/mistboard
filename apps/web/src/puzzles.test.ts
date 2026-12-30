@@ -2408,7 +2408,11 @@ describe('puzzles route', () => {
 
     await vi.waitFor(() => expect(root.textContent).toContain('Try again'));
     const skipButton = root.querySelector<HTMLButtonElement>('[data-puzzle-skip]');
-    expect(skipButton?.textContent).toBe('Skip to the next puzzle');
+    expect(skipButton?.getAttribute('aria-label')).toBe('Skip to the next puzzle');
+    expect(skipButton?.querySelector('.puzzle-assist-next-label')?.textContent).toBe(
+      'Skip to the next puzzle',
+    );
+    expect(skipButton?.querySelector('.puzzle-assist-next-label-short')?.textContent).toBe('Skip');
     // The solved CTA stays reserved for solves.
     expect(root.querySelector('[data-puzzle-next]')).toBeNull();
 

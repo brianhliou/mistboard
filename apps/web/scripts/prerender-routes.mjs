@@ -38,14 +38,41 @@ export function expandPrerenderRoutes(table, catalogs) {
   });
 }
 
+// Under country/, which the sitemap walk (prerender-sitemap.mjs) does not enter:
+// a country copy shares its page's URL, and a shorter copy recorded in the page's
+// place would drop the page from the sitemap.
+const countryFile = (file, country) => `country/${country.toLowerCase()}/${file}`;
+
+// A row whose content depends on the visitor's country names those countries
+// (/videos: no YouTube cards in mainland China). Each gets its own baked file at
+// the same URL; the server picks it, and everyone else gets the row's own file.
+export function prerenderBakeRows(rows) {
+  return rows.flatMap((row) => [
+    row,
+    ...(row.countries ?? []).map((country) => ({
+      ...row,
+      country,
+      file: countryFile(row.file, country),
+      aliasFiles: undefined,
+    })),
+  ]);
+}
+
 export function prerenderRouteManifest(rows, prebuilt = []) {
   const routes = [
     ...prebuilt,
-    ...rows.map(({ route, file, kind, fallback }) => ({
+    ...rows.map(({ route, file, kind, fallback, countries }) => ({
       route,
       file,
       ...(kind ? { kind } : {}),
       ...(fallback ? { fallback } : {}),
+      ...(countries
+        ? {
+            countryFiles: Object.fromEntries(
+              countries.map((country) => [country, countryFile(file, country)]),
+            ),
+          }
+        : {}),
     })),
   ];
   const paths = routes.map(({ route }) => route);

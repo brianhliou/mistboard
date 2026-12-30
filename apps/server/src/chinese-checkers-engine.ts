@@ -4,6 +4,7 @@
 // for a level is the one that plays it; each level's node budget
 // bounds it (level 8, the largest, about 0.7 s a move), with a 2 s backstop.
 import {
+  CHINESE_CHECKERS_BOT_BACKSTOP_MS,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
@@ -17,6 +18,7 @@ import {
   chineseCheckersTenant,
   isChineseCheckersEngineClientId,
 } from './chinese-checkers-tenant.js';
+import { LOW_CLOCK, lowClockOverheadMs, turnAllowanceMs } from './engine-low-clock.js';
 import {
   createReplyTurn,
   PACING,
@@ -33,6 +35,8 @@ export type ChineseCheckersMoveProvider = (
   state: ChineseCheckersRoomState,
   level: number,
   seed: number,
+  /** The most the search may take; undefined with no clock on the bot. */
+  timeMs?: number,
 ) => Promise<ChineseCheckersMove | null>;
 
 export type ChineseCheckersEngineContext = TenantLifecycleContext<
@@ -77,9 +81,35 @@ export const chineseCheckersReplyWaitMs: ChineseCheckersReplyPacer = (input) => 
   return Math.round(Math.max(0, Math.min(beatMs - input.computeMs, usableMs)));
 };
 
-export const workerMoveProvider: ChineseCheckersMoveProvider = async (state, level, seed) =>
-  (await chineseCheckersBotSearchWorker.search(chineseCheckersKernelState(state), level, seed))
-    .move;
+/**
+ * The most one search may take: the turn's share of the bot's clock
+ * (turnAllowanceMs, as for every other bot), so the top level searches less as
+ * its clock runs down and never flags (#1485). Its position budget usually ends
+ * it first. Undefined with no clock on the bot, where the 2 s backstop stands.
+ */
+export function chineseCheckersSearchMs(
+  input: Omit<ChineseCheckersReplyPaceInput, 'computeMs'>,
+): number | undefined {
+  const { remainingMs, initialMs, incrementMs, ply, legalCount } = input;
+  if (remainingMs === null || !initialMs || input.correspondence) return undefined;
+  const variant = 'chinese-checkers';
+  const shareMs =
+    turnAllowanceMs({ variant, ply, legalCount, initialMs, remainingMs, incrementMs }) -
+    lowClockOverheadMs(variant);
+  return Math.round(
+    Math.min(CHINESE_CHECKERS_BOT_BACKSTOP_MS, Math.max(LOW_CLOCK.searchMs, shareMs)),
+  );
+}
+
+export const workerMoveProvider: ChineseCheckersMoveProvider = async (state, level, seed, timeMs) =>
+  (
+    await chineseCheckersBotSearchWorker.search(
+      chineseCheckersKernelState(state),
+      level,
+      seed,
+      timeMs,
+    )
+  ).move;
 
 /** A stable per-ply seed, so a game's bot choices replay from its room id. */
 export function chineseCheckersReplySeed(roomId: string, ply: number): number {
@@ -184,7 +214,12 @@ export async function playChineseCheckersEngineMoveIfReady(
     let move: ChineseCheckersMove | null = null;
     let failure = 'the bot returned no move';
     try {
-      const candidate = await provider(state, level, chineseCheckersReplySeed(room.id, state.ply));
+      const candidate = await provider(
+        state,
+        level,
+        chineseCheckersReplySeed(room.id, state.ply),
+        chineseCheckersSearchMs(paceInput),
+      );
       // The searcher mirrors the kernel; the referee still checks every reply.
       move =
         candidate && chineseCheckersTenant.rules.isLegalMove(state, candidate) ? candidate : null;

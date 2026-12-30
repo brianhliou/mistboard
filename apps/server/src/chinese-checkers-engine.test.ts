@@ -3,12 +3,14 @@ import { afterEach, test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_BOT_BACKSTOP_MS,
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLE_COUNT,
   type ChineseCheckersMove,
   type ChineseCheckersSide,
   chineseCheckersKernelState,
   createChineseCheckersRoomState,
+  engineMoveCost,
   getChineseCheckersLegalMoves,
 } from '@mistboard/game';
 import { chineseCheckersBotSearchWorker } from './chinese-checkers-bot-worker.js';
@@ -17,6 +19,7 @@ import {
   type ChineseCheckersEngineContext,
   type ChineseCheckersReplyPaceInput,
   chineseCheckersReplyWaitMs,
+  chineseCheckersSearchMs,
   playChineseCheckersEngineMoveIfReady,
   scheduleChineseCheckersEngineMove,
   workerMoveProvider,
@@ -27,7 +30,7 @@ import {
   chineseCheckersTenant,
 } from './chinese-checkers-tenant.js';
 import { ENGINE_FAILURE_ABORTED_REASON } from './engine-failure-abort.js';
-import { lowClockEmergencyMs } from './engine-low-clock.js';
+import { LOW_CLOCK, lowClockEmergencyMs, lowClockOverheadMs } from './engine-low-clock.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 import { clearTenantRuntimeTimers } from './variant-tenant/ws.js';
@@ -241,6 +244,76 @@ test('a bot whose move write keeps failing backs off instead of retrying at once
   // Turns at 0, 1, 3, 7, 15, 31, 63 and 123 seconds; at once would be every tick.
   assert.equal(searches, 8);
   assert.equal(room.projection.state.ply, 0);
+});
+
+test("the search takes the turn's share of the clock, so the longest game fits (#1485)", () => {
+  const moves = engineMoveCost('chinese-checkers-level-7')!.moves!;
+  const overheadMs = lowClockOverheadMs('chinese-checkers');
+  /** The clock left after a game whose every search runs to `searchMs`. */
+  const clockAfter = (
+    initialMs: number,
+    searchMs: (remainingMs: number, ply: number) => number,
+  ) => {
+    let remainingMs = initialMs;
+    for (let move = 0; move < moves && remainingMs > 0; move += 1)
+      remainingMs -= searchMs(remainingMs, move * 2) + overheadMs;
+    return remainingMs;
+  };
+  const timed = (initialMs: number, remainingMs: number, ply = 0) =>
+    chineseCheckersSearchMs({ ...PACE_BASE, ply, initialMs, remainingMs })!;
+  // A search that always ran to the backstop flagged at both of these clocks.
+  for (const initialMs of [30_000, 180_000]) {
+    assert.ok(clockAfter(initialMs, () => CHINESE_CHECKERS_BOT_BACKSTOP_MS) <= 0);
+    const left = clockAfter(initialMs, (remainingMs, ply) => timed(initialMs, remainingMs, ply));
+    assert.ok(left > 0, `${left} ms left of ${initialMs}`);
+  }
+  // A long clock keeps the whole search, and an empty one still gets the shortest.
+  assert.equal(timed(600_000, 600_000), CHINESE_CHECKERS_BOT_BACKSTOP_MS);
+  assert.equal(timed(30_000, 100), LOW_CLOCK.searchMs);
+  // No clock on the bot: the level's own bounds stand.
+  assert.equal(chineseCheckersSearchMs(PACE_BASE), undefined);
+  assert.equal(
+    chineseCheckersSearchMs({
+      ...PACE_BASE,
+      initialMs: 86_400_000,
+      remainingMs: 86_400_000,
+      correspondence: true,
+    }),
+    undefined,
+  );
+});
+
+test('the live bot hands its search that cap, and the worker keeps to it', async () => {
+  const { room, ctx } = fixture('red', 7);
+  room.projection.clock = {
+    activeColor: 'red',
+    initialMs: 30_000,
+    incrementMs: 0,
+    remainingMs: { red: 1_000, blue: 30_000 },
+    runningSince: null,
+  };
+  const caps: (number | undefined)[] = [];
+  const legal = getChineseCheckersLegalMoves(chineseCheckersKernelState(room.projection.state))[0]!;
+  await playChineseCheckersEngineMoveIfReady(
+    ctx,
+    room,
+    async (_state, _level, _seed, timeMs) => {
+      caps.push(timeMs);
+      return legal;
+    },
+    () => 0,
+  );
+  assert.deepEqual(caps, [LOW_CLOCK.searchMs]);
+  const state = chineseCheckersKernelState(
+    createChineseCheckersRoomState('ccp_cap', CHINESE_CHECKERS_DEFAULT_RULES),
+  );
+  try {
+    const { move, info } = await chineseCheckersBotSearchWorker.search(state, 7, 7, 10);
+    assert.ok(move);
+    assert.ok(info!.nodes < 1_000_000 && info!.elapsedMs < 1_000, JSON.stringify(info));
+  } finally {
+    chineseCheckersBotSearchWorker.close();
+  }
 });
 
 test('the worker thread searches off the event loop and returns a legal move', async () => {

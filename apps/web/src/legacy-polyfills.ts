@@ -6,6 +6,7 @@
 //
 // - Array, String and TypedArray `.at()` (Safari 15.4).
 // - `crypto.randomUUID()` (Safari 15.4), built on `getRandomValues`.
+// - `replaceChildren()` (Chrome 86, Safari 14), used all over the client.
 // - `AbortSignal.timeout()` (Safari 16), used by the /watch poll.
 // - `<dialog>` (Safari 15.4): before it, a dialog is an unknown element with
 //   no `showModal`, `close` or `open`. The fallback toggles the `open`
@@ -57,6 +58,19 @@ function installRandomUUID(): void {
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   });
+}
+
+function installReplaceChildren(): void {
+  if (typeof Element === 'undefined') return;
+  function replaceChildren(this: ParentNode & Node, ...nodes: (Node | string)[]): void {
+    while (this.lastChild) this.removeChild(this.lastChild);
+    this.append(...nodes);
+  }
+  for (const { prototype } of [Element, Document, DocumentFragment]) {
+    if (typeof (prototype as { replaceChildren?: unknown }).replaceChildren !== 'function') {
+      define(prototype, 'replaceChildren', replaceChildren);
+    }
+  }
 }
 
 function installAbortSignalTimeout(): void {
@@ -123,6 +137,7 @@ export function installDialogFallback(): void {
 export function installLegacyPolyfills(): void {
   installAt();
   installRandomUUID();
+  installReplaceChildren();
   installAbortSignalTimeout();
   installDialogFallback();
 }

@@ -23,6 +23,7 @@ import {
   expandPrerenderRoutes,
   prerenderAlternateLinks,
   prerenderAlternateProblems,
+  prerenderBakeRows,
   prerenderRouteManifest,
 } from './prerender-routes.mjs';
 import { writePrerenderSitemap } from './prerender-sitemap.mjs';
@@ -1181,7 +1182,7 @@ try {
     resolve(distDir, '../../server/src/openapi.ts'),
   );
   const routeMappings = homeVariants.map(({ path, file }) => ({ route: path, file }));
-  for (const row of rows) {
+  for (const row of prerenderBakeRows(rows)) {
     const { inner, head, modules } = await renderPage(`${host}${row.route}`, async () => {
       const module = await server.ssrLoadModule(`/${row.module}`);
       const args =
@@ -1192,7 +1193,9 @@ try {
             ? [row.locale, row.variant]
             : row.existing && row.locales.length === 1 && row.route !== '/patron' && !row.headExport
               ? []
-              : [row.locale]);
+              : row.country
+                ? [row.locale, row.country]
+                : [row.locale]);
       const inner = await module[row.export](...args);
       if (!row.existing || row.route.endsWith('/learn/xiangqi')) {
         const problems = crawlerCopyProblems(inner);
