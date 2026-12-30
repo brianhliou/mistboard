@@ -9,6 +9,7 @@ import { DUCK_XIANGQI_SPEC_ID } from '@mistboard/game';
 // order) come with the review bundle, which imports them itself.
 import './landing.css';
 import './game-route.css';
+import { type AuthUser, loadCachedCurrentUser } from './account-nav.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { duckXiangqiEnabled } from './feature-flags.js';
 import { gameOutcome, variantDisplayLabel } from './game-display.js';
@@ -20,6 +21,7 @@ import { fetchCachedGameAnalysis, requestGameAnalysis } from './review/game-anal
 import { gameExportShareExtra } from './review/game-export-links.js';
 import { buildReviewMeta, reviewOutcomeLine } from './review/game-review-meta.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { retroSideForViewer } from './review/retro-side.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 import { setBoardFamily } from './theme.js';
@@ -59,6 +61,8 @@ export type DuckXiangqiPostgameResponse = {
       name: string;
       rating: number | null;
       kind: 'account' | 'guest' | 'engine';
+      handle?: string | null;
+      botId?: string | null;
     }>;
   };
   state: {
@@ -99,10 +103,10 @@ export function mountDuckXiangqiPostgame(root: HTMLElement, roomId: string): voi
     );
     return;
   }
-  void loadDuckXiangqiPostgame(roomId)
-    .then((result) => {
+  void Promise.all([loadDuckXiangqiPostgame(roomId), loadCachedCurrentUser().catch(() => null)])
+    .then(([result, viewer]) => {
       if (result.ok) {
-        renderPostgame(root, result.postgame);
+        renderPostgame(root, result.postgame, viewer);
         return;
       }
       renderError(root, errorTitle(result.status), errorBody(result));
@@ -133,7 +137,11 @@ export function duckXiangqiPostgameApiUrl(roomId: string): string {
   return url.pathname;
 }
 
-function renderPostgame(root: HTMLElement, postgame: DuckXiangqiPostgameResponse): void {
+function renderPostgame(
+  root: HTMLElement,
+  postgame: DuckXiangqiPostgameResponse,
+  viewer: AuthUser | null,
+): void {
   // Perfect information: the tree reconstructs every position from the move
   // list client-side through the duck kernel (duck-xiangqi-tree-adapter.ts), so
   // the duck's square on each ply comes from the same rules the server applied.
@@ -191,6 +199,10 @@ function renderPostgame(root: HTMLElement, postgame: DuckXiangqiPostgameResponse
     players: playerNames,
     playerProfiles: reviewSeatProfiles(gamePlayers),
     ...crosstableConfig(postgame.game.roomId, postgame.game.players),
+    // Open information: every reader may review either side's mistakes, starting
+    // from their own seat when they played.
+    retroSide: retroSideForViewer(gamePlayers, viewer),
+    retroBothSides: true,
     // Share and export (download, embed, image), plus the position hand-offs:
     // continue this node on /analysis, or open it in the editor.
     ...gameExportShareExtra(DUCK_XIANGQI_SPEC_ID, postgame.game.roomId),
@@ -199,7 +211,8 @@ function renderPostgame(root: HTMLElement, postgame: DuckXiangqiPostgameResponse
     // fresh compute is account-gated (the server rejects anon POSTs), so a
     // signed-out visitor gets a sign-in CTA instead of a request that would 401.
     // The server stores each ply's best move and line as the tree's turn key
-    // (`b3e3@h9`), so there is no browser engine and no FSF dialect here.
+    // (`b3e3@h9`), so there is no FSF dialect here. It grades the game; the
+    // engine panel beside it is the browser's own (duck-xiangqi-review.ts).
     analysis: {
       requestLabel: isLikelySignedIn()
         ? t('replay.requestComputerAnalysis')

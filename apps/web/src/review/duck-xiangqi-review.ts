@@ -28,16 +28,21 @@
 //    reason; it is the review's counterpart to `reconcileInteractionState` in
 //    live-duck-xiangqi.ts.
 //
-// 2. NO CLIENT ENGINE, SO `engine: null`; THE ANALYSIS IS THE SERVER'S. There is
-//    no browser engine (#601), so nothing here evaluates a position: the eval
-//    gauge and the engine panel are omitted by the controller (the FEN row stays,
-//    from `fen` below). A finished game's whole-game analysis comes from the
-//    server's Fairy-Stockfish (apps/server/src/routes/duck-xiangqi-games.ts),
-//    which stores each ply's best move and line as the tree's own turn key
-//    (`b3e3@h9`), never FSF's `b3e3,e3h9`. So the adapter's `fromUci` reads it,
-//    the best-played regrade compares it with no decoder, and `storedBest` /
-//    `formatBestMove` below draw and word it: the piece's arrow plus a ring on
-//    the duck's point, and "b3-e3@h9 was best" in the move list's grammar.
+// 2. TWO ENGINES, ONE SPELLING, AND ONE OF THEM GRADES. The engine panel is the
+//    browser's MistyDuck (engine/duck-xiangqi-ceval.ts). A finished game's
+//    whole-game analysis is the server's Fairy-Stockfish
+//    (apps/server/src/routes/duck-xiangqi-games.ts), and it alone decides what
+//    the review calls a mistake and which line it calls better; the panel is
+//    labelled with its own engine and never regrades a move. "Learn from your
+//    mistakes" is the one place they meet: the stored analysis picks the
+//    mistakes, MistyDuck reads the reader's try, and DUCK_RETRO_GRADING
+//    (retro-grading.ts) keeps the two scales from being held against each other.
+//
+//    Both spell a turn as the tree's own key (`b3e3@h9`), never FSF's
+//    `b3e3,e3h9`. So the adapter's `fromUci` reads either, the best-played
+//    regrade compares with no decoder, and a better turn is drawn and worded one
+//    way: the piece's arrow plus a ring on the duck's point, and "b3-e3@h9 was
+//    best" in the move list's grammar.
 
 import {
   type DuckXiangqiColor,
@@ -86,6 +91,7 @@ import {
   playedPoorMoveArrow,
 } from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
+import { DUCK_RETRO_GRADING } from './retro-grading.js';
 import {
   mountTreeReview,
   type TreeBoardFactoryOptions,
@@ -215,9 +221,9 @@ export function createDuckXiangqiInteractiveBoard(
   }
 
   // Arrows and markers are patched in place rather than rebuilt through the full
-  // SVG: engine-free though this surface is, paintOverlays fires on every render
-  // and again on every annotation edit, and a full rebuild mid-gesture would
-  // throw away the optimistic phase-two board.
+  // SVG: paintOverlays fires on every render, every engine update and every
+  // annotation edit, and a full rebuild mid-gesture would throw away the
+  // optimistic phase-two board.
   function setArrows(next: readonly XiangqiBoardArrow[]): void {
     arrows = next;
     const layer = opts.board.querySelector('.xq-live-arrows');
@@ -330,6 +336,24 @@ export function createDuckXiangqiInteractiveBoard(
   return { render, setArrows, setMarkers };
 }
 
+/** A better turn as board ink: the piece's arrow, and a ring where the duck goes
+ *  (none for a general capture, which ends the game before the duck moves). The
+ *  ring is the stored and the live engine's alike, so both get the half-weight
+ *  duck inside it (bestDuckGhostSvg). */
+function bestTurnArrow(key: string | null | undefined): XiangqiBoardArrow[] {
+  return bestMoveArrowWithParser<DuckXiangqiSquare>(key, parseDuckXiangqiTurnToken);
+}
+function bestTurnMarker(key: string | null | undefined): XiangqiBoardMarker[] {
+  return bestMoveMarkerWithParser<DuckXiangqiSquare>(key, (token) => {
+    const duckTo = parseDuckXiangqiTurnToken(token)?.duckTo;
+    return duckTo ? { to: duckTo } : null;
+  });
+}
+function formatDuckTurn(key: string): string {
+  const turn = parseDuckXiangqiTurnToken(key);
+  return turn ? duckXiangqiTurnLabel(turn) : key;
+}
+
 const duckXiangqiPresentation: TreePresentation<
   DuckXiangqiTurn,
   DuckXiangqiGameState,
@@ -339,31 +363,31 @@ const duckXiangqiPresentation: TreePresentation<
   XiangqiBoardMarker
 > = {
   adapter: duckXiangqiTreeAdapter,
-  engine: null,
-  // The stored analysis's better move on the position it was missed from: the
-  // piece's arrow, and a ring where the duck goes (none for a general capture,
-  // which ends the game before the duck moves).
-  storedBest: {
-    bestMoveArrow: (best) =>
-      bestMoveArrowWithParser<DuckXiangqiSquare>(best, (key) => {
-        const turn = parseDuckXiangqiTurnToken(key);
-        return turn ? { from: turn.from, to: turn.to } : null;
-      }),
-    bestMoveMarker: (best) =>
-      bestMoveMarkerWithParser<DuckXiangqiSquare>(best, (key) => {
-        const duckTo = parseDuckXiangqiTurnToken(key)?.duckTo;
-        return duckTo ? { to: duckTo } : null;
-      }),
+  // MistyDuck, fed the turns played from the root ('moves' mode, the default):
+  // a position repeated three times is a draw, which a lone FEN cannot say. Open
+  // information, so it sees exactly the board the reader sees.
+  engine: {
+    panelVariant: 'duckxiangqi',
+    // The kernel's own codec, whose seventh field carries the duck ('-' while it
+    // is off the board).
+    fen: duckXiangqiFen,
+    canEvaluatePosition: (truth) => truth.status.type === 'playing',
+    formatPvMove: formatDuckTurn,
+    engineArrowsFromLines: (lines) => bestTurnArrow(lines[0]?.pvUci[0]),
+    engineMarkersFromLines: (lines) => bestTurnMarker(lines[0]?.pvUci[0]),
+    bestMoveArrow: bestTurnArrow,
+    bestMoveMarker: bestTurnMarker,
   },
-  formatBestMove: (key) => {
-    const turn = parseDuckXiangqiTurnToken(key);
-    return turn ? duckXiangqiTurnLabel(turn) : key;
+  formatBestMove: formatDuckTurn,
+  // Either half of a turn can be the mistake, so the prompt shows both: the
+  // piece's red arrow and a red ring on the point the duck went to.
+  retro: {
+    moveSquares: (turn) => ({ orig: turn.from, dest: turn.to }),
+    moveMarkers: (turn) =>
+      turn.duckTo ? [{ kind: 'circle', brush: 'red', orig: turn.duckTo }] : [],
+    grading: DUCK_RETRO_GRADING,
+    winner: (view) => (view.status.type === 'finished' ? view.status.winner : undefined),
   },
-  // No engine, but the position still has a FEN: the kernel's own codec, whose
-  // seventh field carries the duck ('-' while it is off the board). Without this
-  // the analysis board's FEN box stays empty and positions can only be pasted
-  // in, never copied out.
-  fen: (truth) => duckXiangqiFen(truth),
   boardHostClassName: 'dxq-postgame__board duck-xiangqi-live-board',
   boardWrapClassName: 'dxq-postgame__board-wrap review-board-host',
   defaultBoardAriaLabel: 'Duck Xiangqi board',

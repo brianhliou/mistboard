@@ -19,10 +19,11 @@ import { pathKey } from './move-tree.js';
 
 export type RetroSide = 'red' | 'black';
 
-/** find: waiting for a try · eval: the local engine is grading one · win / fail:
+/** check: the browser engine is confirming the next mistake (grading.ownReadDepth)
+ *  · find: waiting for a try · eval: the local engine is grading one · win / fail:
  *  the verdict · view: the reader asked for the solution · offTrack: the reader
  *  navigated away from the position to solve. */
-export type RetroFeedback = 'find' | 'eval' | 'win' | 'fail' | 'view' | 'offTrack';
+export type RetroFeedback = 'check' | 'find' | 'eval' | 'win' | 'fail' | 'view' | 'offTrack';
 
 export type RetroNodeRef<Node> = { node: Node; path: TreePath };
 
@@ -65,6 +66,14 @@ export interface RetroGrading {
    *  for a game whose stored read and browser read drift apart by more than the
    *  tolerance on the same position. */
   recheckAgainstBest?: boolean;
+  /** Judge everything on the browser engine's own reads, each to this depth
+   *  (`host.engine.readToDepth`), and use the stored analysis only for which
+   *  moves to look at and which better move to show. A marked move the browser
+   *  engine reads as no worse than that better move is left out, and a try is
+   *  held against its read of the better move, never a stored score. For a game
+   *  whose two engines disagree too often to be mixed (Duck Xiangqi). `ready`,
+   *  `comparable`, `maxPointsLost` and `recheckAgainstBest` do not apply. */
+  ownReadDepth?: number;
 }
 
 /** What the tree controller lends the retro flow. Every function reads or
@@ -98,6 +107,9 @@ export interface RetroHost<Node> {
     /** One search of the position at `node` with the settings a try gets, once
      *  the try's own search is over. Null when it gave no line or was cut off. */
     readLine?(node: Node): Promise<CevalLine | null>;
+    /** The position at `node` read to a depth by a worker of the retro box's
+     *  own, one at a time, whatever the panel is doing. Null when it failed. */
+    readToDepth?(node: Node, depth: number): Promise<CevalLine | null>;
   } | null;
   /** Re-render the retro panel + everything that reads the retro state. */
   redraw(): void;
@@ -111,6 +123,13 @@ export interface RetroController<Node> {
   isSolving(): boolean;
   /** [solved, total] over this side's candidates. */
   completion(): [number, number];
+  /** Marked moves left out so far because the browser engine does not read them
+   *  as mistakes (grading.ownReadDepth). */
+  leftOut(): number;
+  /** Whether the solution may be called the best move. With grading.ownReadDepth
+   *  it is only known to beat the move played: the browser engine that judged it
+   *  may have one it likes more. */
+  solutionIsBest(): boolean;
   /** A candidate ply the reader has not solved yet: its refutation line, its
    *  advice text and the engine's output stay hidden (lichess hideComputerLine). */
   hidesPly(ply: number): boolean;
@@ -158,6 +177,8 @@ export function createRetro<Move, Truth>(
   side: RetroSide,
 ): RetroController<NodeShape<Move, Truth>> {
   type Node = NodeShape<Move, Truth>;
+  const grading = host.grading ?? {};
+  const tolerance = grading.tolerance ?? RETRO_TOLERANCE;
   let feedback: RetroFeedback = 'find';
   let current: RetroCurrent<Node> | null = null;
   /** The try being graded by the engine (feedback 'eval'). */
@@ -169,6 +190,11 @@ export function createRetro<Move, Truth>(
   const bestReads = new Map<number, number>();
   let solvedPlies: number[] = [];
   let candidatePlies: number[] = [];
+  /** grading.ownReadDepth: what the browser engine made of each marked move. */
+  const verdicts = new Map<number, Promise<boolean>>();
+  const confirmed = new Set<number>();
+  const leftOut = new Set<number>();
+  const ownReads = new Map<string, Promise<number | null>>();
 
   const same = (a: TreePath, b: TreePath): boolean => pathKey(a) === pathKey(b);
   const isSolved = (ply: number): boolean => solvedPlies.includes(ply);
@@ -198,12 +224,84 @@ export function createRetro<Move, Truth>(
   function jumpToNext(): void {
     feedback = 'find';
     tryPath = null;
-    const candidates = findCandidates();
+    const candidates = findCandidates().filter((c) => !leftOut.has(c.fault.node.ply));
     candidatePlies = candidates.map((c) => c.fault.node.ply);
     const next = candidates.find((c) => !isSolved(c.fault.node.ply)) ?? null;
     current = next;
+    const unchecked = next !== null && readsOwn() && !confirmed.has(next.fault.node.ply);
+    if (unchecked) feedback = 'check';
     if (next) host.go(next.prev.path);
     host.redraw();
+    if (unchecked) void check(next);
+  }
+
+  function readsOwn(): boolean {
+    return grading.ownReadDepth !== undefined && Boolean(host.engine?.supported);
+  }
+
+  /** This side's win% at a node after its move, on the browser engine's own
+   *  read. Null when the engine gave none. */
+  function ownRead(node: Node): Promise<number | null> {
+    if (host.isTerminal(node)) return Promise.resolve(host.finishedWinPercent?.(node, side) ?? 100);
+    const key = pathKey(host.pathTo(node));
+    const known = ownReads.get(key);
+    if (known) return known;
+    const asked = host.engine?.readToDepth?.(node, grading.ownReadDepth!) ?? Promise.resolve(null);
+    const read = asked
+      .catch(() => null)
+      .then((line) => {
+        // A failed read is not kept: the next try asks again.
+        if (!line) ownReads.delete(key);
+        return line ? moverWinPercent(line) : null;
+      });
+    ownReads.set(key, read);
+    return read;
+  }
+
+  /** Whether the browser engine too reads the played move as worse than the
+   *  stored better one. A read it could not give leaves the mark standing. */
+  function isMistake(candidate: RetroCurrent<Node>): Promise<boolean> {
+    const { ply } = candidate.fault.node;
+    const known = verdicts.get(ply);
+    if (known) return known;
+    const verdict = Promise.all([
+      ownRead(candidate.solution.node),
+      ownRead(candidate.fault.node),
+    ]).then(([best, played]) => best === null || played === null || played < best - tolerance);
+    verdicts.set(ply, verdict);
+    return verdict;
+  }
+
+  /** Confirm the mistake on screen before asking about it, or move on to the
+   *  next; then look ahead for the one after while the reader thinks. */
+  async function check(candidate: RetroCurrent<Node>): Promise<void> {
+    const { ply } = candidate.fault.node;
+    const real = await isMistake(candidate);
+    if (feedback !== 'check' || current?.fault.node.ply !== ply) return;
+    if (!real) {
+      leftOut.add(ply);
+      jumpToNext();
+      return;
+    }
+    confirmed.add(ply);
+    feedback = 'find';
+    // The reader may have moved away, or tried a move, while the engine read.
+    onNavigate();
+    host.redraw();
+    for (const later of findCandidates()) {
+      if (later.fault.node.ply > ply && (await isMistake(later))) return;
+    }
+  }
+
+  async function gradeOnOwnReads(node: Node, path: TreePath): Promise<void> {
+    if (!current) return;
+    const [tried, target] = await Promise.all([ownRead(node), ownRead(current.solution.node)]);
+    // The reader left the try while the engine read.
+    if (feedback !== 'eval' || !tryPath || !same(tryPath, path)) return;
+    if (!same(host.currentPath(), path)) return;
+    if (tried === null || target === null) onEngineFailed();
+    else if (tried >= target - tolerance) onWin();
+    else onFail();
   }
 
   function solveCurrent(): void {
@@ -243,7 +341,7 @@ export function createRetro<Move, Truth>(
       onFail();
       return;
     }
-    if (host.isTerminal(node)) {
+    if (host.isTerminal(node) && !readsOwn()) {
       const result = host.finishedWinPercent?.(node, side) ?? 100;
       if (result >= (winBefore() ?? 0) - tolerance) onWin();
       else onFail();
@@ -252,6 +350,11 @@ export function createRetro<Move, Truth>(
     feedback = 'eval';
     tryPath = path;
     ungradable = false;
+    if (readsOwn()) {
+      host.redraw();
+      void gradeOnOwnReads(node, path);
+      return;
+    }
     host.engine?.ensureOn();
     host.redraw();
   }
@@ -276,9 +379,6 @@ export function createRetro<Move, Truth>(
     if (node.parent === current.prev.node) grade(node, path);
     else if (!same(path, current.prev.path)) feedback = 'offTrack';
   }
-
-  const grading = host.grading ?? {};
-  const tolerance = grading.tolerance ?? RETRO_TOLERANCE;
 
   /** The stored analysis's read of the position to solve. */
   function evalBefore(): PlyEval | undefined {
@@ -305,7 +405,7 @@ export function createRetro<Move, Truth>(
   }
 
   function onEngineLines(lines: readonly CevalLine[] | null, search?: RetroSearch): void {
-    if (feedback !== 'eval' || !current || !tryPath || !lines?.length) return;
+    if (feedback !== 'eval' || !current || !tryPath || !lines?.length || readsOwn()) return;
     if (!same(host.currentPath(), tryPath)) return;
     const best = lines[0]!;
     const ready = grading.ready
@@ -363,10 +463,12 @@ export function createRetro<Move, Truth>(
     feedback: () => feedback,
     isSolving,
     completion: () => [solvedPlies.length, candidatePlies.length],
+    leftOut: () => leftOut.size,
+    solutionIsBest: () => !readsOwn(),
     hidesPly: (ply) => candidatePlies.includes(ply) && !isSolved(ply),
     showBadNode: () => (current && isSolving() && atPrev() ? current.fault.node : null),
-    hideEngineOutput: () => isSolving() && atPrev(),
-    preventGoingToNextMove: () => isSolving() && atPrev(),
+    hideEngineOutput: () => (isSolving() || feedback === 'check') && atPrev(),
+    preventGoingToNextMove: () => (isSolving() || feedback === 'check') && atPrev(),
     engineUnavailable: () =>
       feedback === 'eval' && (ungradable || !(host.engine?.supported ?? false)),
     onNavigate,

@@ -1,5 +1,5 @@
-// "Learn from your mistakes" on the mounted Go, Gomoku, Crazyhouse Xiangqi and
-// Jungle reviews: the side is called by the colour it plays, a mistake with no
+// "Learn from your mistakes" on the mounted Go, Gomoku, Crazyhouse Xiangqi,
+// Jungle and Duck Xiangqi reviews: the side is called by the colour it plays, a mistake with no
 // origin (a stone, a drop) is ringed on its point, the engine's first move wins
 // outright from a one-move line, and a free try is graded on what that game's
 // browser engine reports.
@@ -7,16 +7,47 @@ import type { CrazyhouseXiangqiMove } from '@mistboard/game';
 import { crazyhouseXiangqiMoveFromUci } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountCrazyhouseXiangqiReview } from './crazyhouse-xiangqi-review.js';
-import type { CevalLine } from './engine/ceval.js';
+import { mountDuckXiangqiReview } from './duck-xiangqi-review.js';
+import type { CevalLine, CevalRequest } from './engine/ceval.js';
 import type { EnginePanel, EnginePanelOptions } from './engine/engine-panel.js';
 import { computeGameAnalysis, type GameAnalysis } from './game-analysis.js';
 import { mountGoReview } from './go-review.js';
 import { mountGomokuReview } from './gomoku-review.js';
 import { mountJungleReview } from './jungle-review.js';
 
-const { panels, setOn } = vi.hoisted(() => ({
+const { panels, setOn, retroEngine } = vi.hoisted(() => ({
   panels: [] as EnginePanelOptions[],
   setOn: vi.fn(),
+  /** Duck's Learn box reads with an engine of its own: win% of the side to move
+   *  by turns played, 50 where the test names none. */
+  retroEngine: {
+    cp: new Map<string, number>(),
+    asked: [] as string[],
+    dispose: vi.fn(),
+    fail: false,
+  },
+}));
+
+vi.mock('./engine/ceval.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./engine/ceval.js')>()),
+  createCeval: () => ({
+    variant: 'duckxiangqi',
+    evaluate: async (req: CevalRequest) => {
+      if (retroEngine.fail) throw new Error('no engine');
+      const key = req.movesUci.join(' ');
+      retroEngine.asked.push(key);
+      const line = {
+        multipv: 1,
+        depth: req.maxDepth ?? 0,
+        scoreCp: retroEngine.cp.get(key) ?? 0,
+        mate: null,
+        pvUci: ['x'],
+      };
+      return { depth: line.depth, seldepth: 0, nodes: 1, nps: 1, lines: [line] };
+    },
+    stop: vi.fn(),
+    dispose: retroEngine.dispose,
+  }),
 }));
 
 vi.mock('./engine/engine-panel.js', async (importOriginal) => ({
@@ -38,6 +69,10 @@ afterEach(() => {
   window.dispatchEvent(new Event('pagehide'));
   panels.length = 0;
   setOn.mockClear();
+  retroEngine.cp.clear();
+  retroEngine.asked.length = 0;
+  retroEngine.dispose.mockClear();
+  retroEngine.fail = false;
   document.body.replaceChildren();
 });
 
@@ -289,5 +324,119 @@ describe('Jungle', () => {
     expect(feedback(root)).toBe('eval');
     panel.onLines?.(line({ depth: 7, scoreCp: 10 }), search(360_000, true));
     expect(feedback(root)).toBe('win');
+  });
+});
+
+describe('Duck Xiangqi', () => {
+  // The stored analysis marks both of Red's turns. Scores below are MistyDuck's,
+  // from the side to move, so after Red's turn a high one is bad for Red.
+  const ANALYSIS = computeGameAnalysis({
+    engineId: 'fairy-stockfish-duck-xiangqi-analysis@test',
+    depth: 8,
+    plies: [
+      { ply: 0, cp: 0, mate: null, best: 'b3e3@e6' },
+      { ply: 1, cp: -600, mate: null, best: 'h8e8@e5' },
+      { ply: 2, cp: 0, mate: null, best: 'h3e3@d5' },
+      { ply: 3, cp: -600, mate: null, best: 'h8e8@e5' },
+    ],
+  });
+  const MOVES = [
+    { from: 'a4', to: 'a5', duckTo: 'e5' },
+    { from: 'a7', to: 'a6', duckTo: 'e6' },
+    { from: 'i4', to: 'i5', duckTo: 'd6' },
+  ] as const;
+  const FIRST = 'a4a5@e5';
+  const SECOND = 'a4a5@e5 a7a6@e6 i4i5@d6';
+  const open = () =>
+    learn(
+      (host, base) =>
+        mountDuckXiangqiReview(host, { ...base, retroSide: 'red', moves: [...MOVES] }),
+      ANALYSIS,
+    );
+  /** A whole turn on the board: the piece, then the duck. */
+  const play = (root: HTMLElement, from: string, to: string, duck: string): void => {
+    for (const square of [from, to, duck]) tap(root, `[data-square="${square}"]`);
+  };
+
+  it('confirms the mistake first, then shows both halves of the turn that was played', async () => {
+    retroEngine.cp.set(FIRST, 600);
+    const { root } = await open();
+    expect(feedback(root)).toBe('check');
+    expect(root.innerHTML).not.toContain('xq-shape--red');
+    await settle();
+    expect(feedback(root)).toBe('find');
+    expect(text(root)).toContain('a4-a5@e5 was played');
+    expect(text(root)).toContain('Find a better move for Red');
+    expect(text(root)).not.toContain('b3-e3');
+    // The piece's arrow and a ring on the duck's point.
+    expect(root.querySelectorAll('.xq-shape--red').length).toBeGreaterThanOrEqual(2);
+    expect(setOn).not.toHaveBeenCalled();
+  });
+
+  it('passes the better move with the duck on another point that is as strong', async () => {
+    retroEngine.cp.set(FIRST, 600);
+    retroEngine.cp.set('b3e3@d6', 10);
+    const { root } = await open();
+    await settle();
+    play(root, 'b3', 'e3', 'd6');
+    expect(feedback(root)).toBe('eval');
+    await settle();
+    expect(feedback(root)).toBe('win');
+  });
+
+  it('fails the better move with the duck on a point that gives it away', async () => {
+    retroEngine.cp.set(FIRST, 600);
+    retroEngine.cp.set('b3e3@a5', 500);
+    const { root } = await open();
+    await settle();
+    play(root, 'b3', 'e3', 'a5');
+    await settle();
+    expect(feedback(root)).toBe('fail');
+    // Back at the position to solve, with nothing given away.
+    expect(text(root)).not.toContain('b3-e3');
+  });
+
+  it('wins at once on the stored better turn, and fails at once on the one that was played', async () => {
+    retroEngine.cp.set(FIRST, 600);
+    const { root } = await open();
+    await settle();
+    play(root, 'a4', 'a5', 'e5');
+    expect(feedback(root)).toBe('fail');
+    play(root, 'b3', 'e3', 'e6');
+    expect(feedback(root)).toBe('win');
+  });
+
+  it('leaves out a marked turn its engine does not call a mistake, and says so', async () => {
+    retroEngine.cp.set(SECOND, 600);
+    const { root } = await open();
+    await settle();
+    expect(feedback(root)).toBe('find');
+    expect(text(root)).toContain('i4-i5@d6 was played');
+    expect(text(root)).toContain('1 / 1');
+    tap(root, '.retro-box__choice');
+    // Better than what was played is all the engine was asked.
+    expect(text(root)).toContain('A better move was');
+    expect(text(root)).not.toContain('Best was');
+    tap(root, '.retro-box__continue');
+    expect(text(root)).toContain("Done reviewing Red's mistakes");
+    expect(text(root)).toContain('good enough: 1');
+  });
+
+  it('still asks, and says it cannot grade, when the engine fails', async () => {
+    retroEngine.fail = true;
+    const { root } = await open();
+    await settle();
+    expect(feedback(root)).toBe('find');
+    play(root, 'b3', 'e3', 'd6');
+    await settle();
+    expect(text(root)).toContain('cannot grade');
+  });
+
+  it('ends its engine when the box closes', async () => {
+    retroEngine.cp.set(FIRST, 600);
+    const { root } = await open();
+    await settle();
+    tap(root, '.retro-box__close');
+    expect(retroEngine.dispose).toHaveBeenCalled();
   });
 });

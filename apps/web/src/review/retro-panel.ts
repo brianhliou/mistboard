@@ -172,6 +172,12 @@ export function createRetroPanel<Node>(
     return button;
   }
 
+  function progressBar(): HTMLElement {
+    const progress = document.createElement('div');
+    progress.className = 'retro-box__progress';
+    return progress;
+  }
+
   function renderEnd(): HTMLElement[] {
     const [, total] = ctrl.completion();
     const nothing = total === 0;
@@ -181,7 +187,11 @@ export function createRetroPanel<Node>(
     if (opts.onFlip) {
       links.push(link(retroReviewLabel(otherInk), opts.onFlip));
     }
-    return [card(sideDisc(), em(message), choices(...links))];
+    const lines = [em(message)];
+    // The summary still counts these, so say where they went.
+    const leftOut = ctrl.leftOut();
+    if (leftOut > 0) lines.push(em(t('review.retroLeftOut', { count: leftOut })));
+    return [card(sideDisc(), ...lines, choices(...links))];
   }
 
   function render(): HTMLElement[] {
@@ -222,19 +232,23 @@ export function createRetroPanel<Node>(
           card(
             mark('✓', 'win'),
             strong(t('review.retroSolution')),
-            em(t('review.retroBestWas', { move: opts.labelFor(current.solution.node) })),
+            em(
+              t(ctrl.solutionIsBest() ? 'review.retroBestWas' : 'review.retroBetterWas', {
+                move: opts.labelFor(current.solution.node),
+              }),
+            ),
           ),
           nextButton(),
         ];
+      case 'check':
+        return [card(null, strong(t('review.retroChecking')), progressBar())];
       case 'eval': {
         // No local engine (Safari): the grader can never answer, so say so and
         // leave the two ways out on screen instead of a spinner forever.
         if (ctrl.engineUnavailable()) {
           return [card(mark('!', 'off'), strong(t('review.retroEngineUnavailable')), skipOrView())];
         }
-        const progress = document.createElement('div');
-        progress.className = 'retro-box__progress';
-        return [card(null, strong(t('review.retroEvaluating')), progress)];
+        return [card(null, strong(t('review.retroEvaluating')), progressBar())];
       }
     }
   }

@@ -5,6 +5,7 @@
 // Fairy-Stockfish at depth 12. These are the ones it does not fit.
 import { winPercent } from '@mistboard/game';
 import type { CevalLine } from './engine/ceval-types.js';
+import { DUCK_WIN_PCT_K } from './engine/duck-xiangqi-ceval.js';
 import type { RetroGrading } from './retro.js';
 
 /** KataGo reports the length of its line where the others report depth, and a
@@ -75,4 +76,28 @@ export const GO_RETRO_GRADING: RetroGrading = {
   comparable: (line) => line.scoreLead !== undefined,
   tolerance: 8,
   maxPointsLost: 3,
+};
+
+/** The depth MistyDuck reads a Duck Xiangqi turn to, about a tenth of a second
+ *  on a laptop. Depth 8 takes seven times as long and judged 124 of 133 marks and
+ *  385 of 397 tries the same way; held against a stronger evaluation the two were
+ *  level. */
+export const DUCK_GRADE_DEPTH = 6;
+
+/** MistyDuck's score on its own curve, unclamped as Gomoku's is. */
+function duckWinPercent(line: CevalLine): number {
+  if (line.mate !== null) return line.mate > 0 ? 100 : 0;
+  return 100 / (1 + Math.exp(-(line.scoreCp ?? 0) * DUCK_WIN_PCT_K));
+}
+
+/** The stored Duck analysis is Fairy-Stockfish's, and MistyDuck, the engine in
+ *  the panel, disagrees with it too often to mix the two: of 133 turns stored as
+ *  mistakes in nine finished games it called 44 clearly worse than the stored
+ *  better turn, and 50 better than it. So the stored marks only say where to
+ *  look, and MistyDuck alone decides which are asked about and which tries pass.
+ *  A try is a whole turn, so any duck point that keeps the position as good
+ *  passes. */
+export const DUCK_RETRO_GRADING: RetroGrading = {
+  ownReadDepth: DUCK_GRADE_DEPTH,
+  lineWinPercent: duckWinPercent,
 };

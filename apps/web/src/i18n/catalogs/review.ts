@@ -1201,7 +1201,11 @@ export const EN_REVIEW = {
   'review.retroNext': 'Next',
   'review.retroSolution': 'Solution',
   'review.retroBestWas': 'Best was {move}',
+  'review.retroBetterWas': 'A better move was {move}',
   'review.retroEvaluating': 'Evaluating your move…',
+  'review.retroChecking': 'Checking the next mistake…',
+  'review.retroLeftOut':
+    'Moves left out because the browser engine rates them as good enough: {count}',
   'review.retroEngineUnavailable': 'The local engine cannot grade this move in this browser.',
   'review.retroBrowsedAway': 'You browsed away',
   'review.retroResume': 'Resume learning',

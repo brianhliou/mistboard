@@ -1,7 +1,8 @@
 // Client-side ("local") engine analysis for the review board, powered by the
 // vendored Fairy-Stockfish WASM build (apps/web/public/engine/fairy-stockfish)
 // for the xiangqi variants and chess. Standard xiangqi dispatches to Pikafish
-// (pikafish-ceval.ts), jieqi to PikaJieQi, Gomoku to Rapfi, the Misty games to misty-ceval.ts;
+// (pikafish-ceval.ts), jieqi to PikaJieQi, Gomoku to Rapfi, Duck Xiangqi to MistyDuck
+// (duck-xiangqi-ceval.ts), the other Misty games to misty-ceval.ts;
 // createCeval() at the bottom is the one place that decides.
 //
 // FSF-wasm is multi-threaded-only: it allocates a *shared* WebAssembly.Memory and
@@ -41,6 +42,7 @@ import {
   withEngineTimeout,
 } from './ceval-types.js';
 import { CHINESE_CHECKERS_ENGINE_NAME, ChineseCheckersCeval } from './chinese-checkers-ceval.js';
+import { DUCK_ENGINE_NAME, DuckXiangqiCeval } from './duck-xiangqi-ceval.js';
 import { GO_ENGINE_NAME } from './go-ceval.js';
 import {
   browserKatagoEnvironment,
@@ -141,10 +143,11 @@ function snapshotAssets(assets: FsfEngineAssets): FsfEngineAssets {
 
 /** Whether the client engine for `variant` can run in this page. Fairy-Stockfish,
  *  Pikafish and PikaJieQi need SharedArrayBuffer (cross-origin isolation); the
- *  single-threaded Misty and Rapfi variants do not. Called with no argument, it reports
+ *  single-threaded Misty (MistyDuck included) and Rapfi variants do not. Called with no argument, it reports
  *  the threaded-engine requirement for backward compatibility. */
 export function cevalSupported(variant?: CevalVariant): boolean {
-  if (variant === 'gomoku') return typeof Worker === 'function' && typeof WebAssembly === 'object';
+  if (variant === 'gomoku' || variant === 'duckxiangqi')
+    return typeof Worker === 'function' && typeof WebAssembly === 'object';
   // Plain JavaScript in a worker: no WebAssembly or SharedArrayBuffer. Go runs
   // KataGo where the page is isolated and MistyGo (plain JavaScript) elsewhere.
   if (variant === 'chinesecheckers' || variant === 'go') return typeof Worker === 'function';
@@ -160,6 +163,7 @@ export function cevalSupported(variant?: CevalVariant): boolean {
 export function cevalEngineName(variant: CevalVariant): string {
   if (variant === 'gomoku') return 'Rapfi';
   if (variant === 'chinesecheckers') return CHINESE_CHECKERS_ENGINE_NAME;
+  if (variant === 'duckxiangqi') return DUCK_ENGINE_NAME;
   if (variant === 'go')
     return katagoBuildFor(browserKatagoEnvironment()) ? KATAGO_ENGINE_NAME : GO_ENGINE_NAME;
   if (variant === 'jieqi' && abjchessCevalEnabled()) return ABJCHESS_ENGINE_NAME;
@@ -483,6 +487,8 @@ export function createCeval(
       return new RapfiCeval();
     case 'chinesecheckers':
       return new ChineseCheckersCeval();
+    case 'duckxiangqi':
+      return new DuckXiangqiCeval();
     case 'go':
       return new KatagoWithFallback();
     case 'fortressxiangqi':
