@@ -37,7 +37,7 @@ describe('Jieqi postgame page', () => {
     window.localStorage.clear();
   });
 
-  it.each(['jqe-v1', undefined] as const)(
+  it.each(['jqe-v1', 'jqe-v2', undefined] as const)(
     'selects the browser review rule from the public game stamp %s',
     async (adjudicationRule) => {
       vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);

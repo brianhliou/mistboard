@@ -29,6 +29,7 @@ import {
   jieqiRepetitionWarning,
   type PublicRepetitionPosition,
   type RepetitionWarning,
+  warnsOfRepetitionLoss,
 } from './jieqi-repetition-warning.js';
 import { finishBadgesForResult, generalSquareOn } from './live-finish-badges.js';
 import { mountJieqiCaptureStrips } from './live-jieqi-capture-strips.js';
@@ -423,7 +424,7 @@ function renderBoard(liveRefs: LiveRefs, view: JieqiWireView | null): void {
       core.replay.isLive() &&
         core.connection() === 'connected' &&
         !core.state.paused &&
-        adjudicationRule === 'jqe-v1',
+        warnsOfRepetitionLoss(adjudicationRule),
     );
   }
   const drawn = drawnBoardOverlays<JieqiSquare>(annotations?.shapes() ?? []);

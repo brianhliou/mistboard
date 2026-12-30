@@ -153,7 +153,7 @@ function asJieqiDeal(setup: unknown): JieqiDeal | undefined {
 // marker and replays under the rules it was played under, so a position that
 // recurred three times mid-game does not cut an old game short. A missing setup
 // (tests, the standard deal) keeps the original check-only repetition rule.
-// Only createSetup stamps jqe-v1; absence never enables chase or the 80-ply clock.
+// Only createSetup stamps a rule; absence never enables chase or the 80-ply clock.
 export type JieqiSetup = JieqiDeal & {
   repetition?: true;
   adjudicationRule?: JieqiAdjudicationRule;

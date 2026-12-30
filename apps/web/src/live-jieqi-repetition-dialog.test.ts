@@ -170,6 +170,13 @@ describe('live Jieqi repetition confirmation', () => {
     stale.click();
     expect(moves()).toEqual([]);
   });
+  it('a jqe-v2 game labels and confirms the losing move too', () => {
+    snapshot(view, 'jqe-v2');
+    attempt('tap');
+    expect(moves()).toEqual([]);
+    dialogButton('confirm').click();
+    expect(moves()).toEqual([{ type: 'move', ...move }]);
+  });
   it('legacy-rule games never label or confirm a move', () => {
     snapshot(view, 'legacy');
     point('a1').dispatchEvent(new MouseEvent('click', { bubbles: true }));

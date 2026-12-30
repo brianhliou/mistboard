@@ -3,6 +3,7 @@ import {
   createInitialJieqiState,
   createJieqiChasePosition,
   getJieqiPlayerView,
+  type JieqiAdjudicationRule,
   type JieqiBoard,
   type JieqiColor,
   type JieqiGameState,
@@ -42,12 +43,16 @@ const checkBoard: JieqiBoard = {
 };
 const checkCycle = 'e10-f10 e8-f8 f10-e10 f8-e8';
 
-function initial(board: JieqiBoard, turn: JieqiColor): JieqiGameState {
+function initial(
+  board: JieqiBoard,
+  turn: JieqiColor,
+  rule: JieqiAdjudicationRule = 'jqe-v1',
+): JieqiGameState {
   const base = createInitialJieqiState('warning', undefined, {
     repetition: true,
-    adjudicationRule: 'jqe-v1',
+    adjudicationRule: rule,
   });
-  const key = jieqiRepetitionPositionKey(board, turn, 'jqe-v1');
+  const key = jieqiRepetitionPositionKey(board, turn, rule);
   return {
     ...base,
     board,
@@ -56,8 +61,14 @@ function initial(board: JieqiBoard, turn: JieqiColor): JieqiGameState {
     repetitionLog: [{ key, chase: createJieqiChasePosition(board) }],
   };
 }
-function play(board: JieqiBoard, cycle: string, plies: number, turn: JieqiColor = 'black') {
-  let state = initial(board, turn);
+function play(
+  board: JieqiBoard,
+  cycle: string,
+  plies: number,
+  turn: JieqiColor = 'black',
+  rule: JieqiAdjudicationRule = 'jqe-v1',
+) {
+  let state = initial(board, turn, rule);
   const history: JieqiPlayerView[] = [getJieqiPlayerView(state, 'red')];
   const moves = parse(`${cycle} ${cycle}`);
   for (const move of moves.slice(0, plies)) {
@@ -196,6 +207,113 @@ describe('public Jieqi repetition warning', () => {
     expect(repetitionConfirmationPosition({ ...view, board: withHidden.at(-1)!.board })).toBe(
       repetitionConfirmationPosition({ ...view, board: swapped.at(-1)!.board }),
     );
+  });
+});
+
+describe('jqe-v2: the warning after a continued third occurrence', () => {
+  // The chariot is about to start the cycle, so the other side completes it.
+  const cases = [
+    [
+      'perpetual-check',
+      { ...checkBoard, e10: undefined, f10: piece('black', 'general') },
+      'e8-f8 f10-e10 f8-e8 e10-f10',
+    ],
+    [
+      'perpetual-chase',
+      { ...chaseBoard, b4: undefined, a6: piece('black', 'horse') },
+      'b2-a2 a6-b4 a2-b2 b4-a6',
+    ],
+  ] as const;
+  const boardOf = (board: JieqiBoard): JieqiBoard =>
+    Object.fromEntries(Object.entries(board).filter(([, at]) => at)) as JieqiBoard;
+
+  for (const [reason, board, cycle] of cases) {
+    it(`${reason}: names the losing move and matches the kernel on every legal move`, () => {
+      // Two full cycles, then every ply up to the offender's choice.
+      for (let plies = 0; plies <= 8; plies++) {
+        const { state, history, view } = play(boardOf(board), cycle, plies, 'red', 'jqe-v2');
+        expect(state.status.type).toBe('playing');
+        const turn = view.status.type === 'playing' ? view.status.turn : 'red';
+        const seatView = getJieqiPlayerView(state, turn);
+        const warning = jieqiRepetitionWarning('jqe-v2', history, seatView, turn);
+        const lost = seatView.legalMoves.filter((move) => {
+          const { status } = applyJieqiMove(state, move);
+          return (
+            status.type === 'finished' &&
+            status.winner !== turn &&
+            ['chasing', 'perpetual-chase'].includes(status.reason)
+          );
+        });
+        expect(warning.losingMoves.map(({ move }) => move)).toEqual(lost);
+        expect(lost).toEqual(plies === 8 ? [parse(cycle)[0]] : []);
+        if (plies === 8) expect(warning.losingMoves[0]).toMatchObject({ loser: 'red', reason });
+      }
+    });
+  }
+
+  it('agrees with the kernel through seeded shuffles, before and after a continued third', () => {
+    let seed = 1229;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    let warned = 0;
+    let warnedAfterThird = 0;
+    for (let game = 0; game < 16; game++) {
+      // Half the games start from a third occurrence the kernel played past.
+      const [, board, cycle] = cases[game % 2]!;
+      const line = play(boardOf(board), cycle, game % 4 < 2 ? 0 : 8, 'red', 'jqe-v2');
+      let { state } = line;
+      const { history } = line;
+      while (state.status.type === 'playing') {
+        const { turn } = state.status;
+        const view = getJieqiPlayerView(state, turn);
+        const next = view.legalMoves.map((move) => ({ move, state: applyJieqiMove(state, move) }));
+        const lost = next.filter(
+          ({ state: { status } }) =>
+            status.type === 'finished' &&
+            status.winner !== turn &&
+            ['chasing', 'perpetual-chase'].includes(status.reason),
+        );
+        const warning = jieqiRepetitionWarning('jqe-v2', history, view, turn);
+        expect(warning.losingMoves.map(({ move }) => move)).toEqual(lost.map(({ move }) => move));
+        warned += lost.length;
+        const third = Object.values(state.positionCounts!).some((count) => count >= 3);
+        if (third) warnedAfterThird += lost.length;
+        // Mostly step back into positions already seen, never into an ending.
+        const open = next.filter(({ state: to }) => to.status.type === 'playing');
+        const repeats = (to: JieqiGameState) => to.positionCounts![to.repetitionLog!.at(-1)!.key]!;
+        const again = open.filter(({ state: to }) => repeats(to) > 1);
+        const pool = again.length && random() < 0.85 ? again : open.length ? open : next;
+        state = pool[Math.floor(random() * pool.length)]!.state;
+        history.push(getJieqiPlayerView(state, 'red'));
+      }
+    }
+    expect(warnedAfterThird).toBeGreaterThan(0);
+    expect(warned).toBeGreaterThan(warnedAfterThird);
+  });
+
+  it('judges the last three when the position has already come up more often', () => {
+    // Red's checking position first comes up twice with a quiet step between, then
+    // twice more by checks alone. Its fourth occurrence closes a perpetual check.
+    const line =
+      'e8-f8 f10-e10 f8-g8 e10-f10 g8-f8 f10-e10 f8-e8 e10-f10 e8-f8 f10-e10 f8-e8 e10-f10';
+    const start = initial(boardOf(cases[0][1]), 'red', 'jqe-v2');
+    // No counts: the kernel would have stopped this line at its quiet third.
+    let state: JieqiGameState = { ...start, positionCounts: undefined };
+    const history = [getJieqiPlayerView(state, 'red')];
+    for (const move of parse(line)) {
+      state = applyJieqiMove(state, move);
+      history.push(getJieqiPlayerView(state, 'red'));
+    }
+    expect(jieqiRepetitionWarning('jqe-v2', history, history.at(-1)!, 'red').losingMoves).toEqual([
+      { loser: 'red', reason: 'perpetual-check', move: { from: 'e8', to: 'f8' } },
+    ]);
+  });
+
+  it('jqe-v1 never reaches that choice: the game is already over', () => {
+    for (const [, board, cycle] of cases)
+      expect(play(boardOf(board), cycle, 8, 'red', 'jqe-v1').state.status.type).toBe('finished');
   });
 });
 

@@ -140,7 +140,7 @@ describe('Jieqi standalone rule selection', () => {
     `${PUBLIC_START.jieqi} ${PINNED_HIDDEN.jieqi}`,
     PUBLIC_MIDGAME.jieqi,
     `${PUBLIC_START.jieqi.replace(' 0 1', ' 85 1')} ${PINNED_HIDDEN.jieqi}`,
-  ])('uses jqe-v1 only for the engine without game provenance, including FEN %s', async (fen) => {
+  ])('uses jqe-v2 only for the engine without game provenance, including FEN %s', async (fen) => {
     vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
     const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
       depth: 0,
@@ -159,7 +159,7 @@ describe('Jieqi standalone rule selection', () => {
     const root = await mountAt('jieqi', fen ? `?fen=${encodeURIComponent(fen)}` : '');
     root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
     await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
-    expect(evaluate.mock.lastCall![0]).toMatchObject({ jieqiRule: 'jqe-v1', movesUci: [] });
+    expect(evaluate.mock.lastCall![0]).toMatchObject({ jieqiRule: 'jqe-v2', movesUci: [] });
     expect(evaluate.mock.lastCall![0].initialFen?.split(' ')).toHaveLength(5);
     if (fen.includes(' 85 ')) {
       // A quiet move from clock 85 must remain playable locally. A terminal
@@ -168,7 +168,7 @@ describe('Jieqi standalone rule selection', () => {
       clickSquare(root, 'i5');
       expect(fenBox(root).value.split(' ')[1]).toBe('b');
       await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
-      expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v1');
+      expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v2');
       expect(evaluate.mock.lastCall![0].initialFen?.split(' ')[3]).toBe('86');
     }
   });

@@ -35,6 +35,7 @@ export * from './go-room.js';
 export * from './hidden-piece-record.js';
 export * from './hidden-pool.js';
 export * from './jieqi-chase.js';
+export * from './jieqi-engine-window.js';
 export * from './jieqi-fen.js';
 export * from './jieqi-public-deal.js';
 export * from './js-compat.js';

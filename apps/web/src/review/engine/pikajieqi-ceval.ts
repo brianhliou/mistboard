@@ -1,6 +1,7 @@
 // Client-side Jieqi analysis powered by Pikafish jieqi NNUE + ChanceMix
 // with an embedded MIT net trained on jqe labels. A persistent UCI session in a
 // dedicated worker streams iterative-deepening MultiPV updates.
+import { JIEQI_ADJUDICATION_RULE, jieqiEngineRuleOption } from '@mistboard/game';
 import type {
   CevalEngineLabel,
   CevalHandle,
@@ -199,7 +200,9 @@ export class PikaJieQiCeval implements CevalHandle {
     applyResourceOptions(this.resources, req, this.settings, (cmd) => this.send(cmd));
     // A warm worker can serve another game next. Select its public rule on
     // every evaluation, after stopping the old search and before the position.
-    this.send(`setoption name Jieqi Rule value ${req.jieqiRule ?? 'jqe-v1'}`);
+    this.send(
+      `setoption name Jieqi Rule value ${jieqiEngineRuleOption(req.jieqiRule ?? JIEQI_ADJUDICATION_RULE)}`,
+    );
     this.send(`setoption name MultiPV value ${multiPv}`);
     this.send(
       req.movesUci.length

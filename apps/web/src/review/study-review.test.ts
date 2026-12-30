@@ -177,7 +177,7 @@ describe('xiangqi study record loading', () => {
 
 describe('Jieqi study rule selection', () => {
   it.each([0, 85])(
-    'preserves local rules at clock %i while the engine uses jqe-v1',
+    'preserves local rules at clock %i while the engine uses jqe-v2',
     async (clock) => {
       vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
       const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
@@ -213,15 +213,15 @@ describe('Jieqi study rule selection', () => {
       });
       try {
         // Loading must retain the whole chapter for the owner's next autosave,
-        // including the second quiet move past jqe-v1's 80-ply limit.
+        // including the second quiet move past jqe-v2's 80-ply limit.
         expect(handle.serialize()).toEqual(tree);
         root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
         await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
-        expect(evaluate.mock.lastCall![0]).toMatchObject({ jieqiRule: 'jqe-v1', movesUci: [] });
+        expect(evaluate.mock.lastCall![0]).toMatchObject({ jieqiRule: 'jqe-v2', movesUci: [] });
         expect(evaluate.mock.lastCall![0].initialFen?.split(' ')[3]).toBe(String(clock + 2));
         root.querySelector<HTMLButtonElement>('[data-replay="first"]')!.click();
         await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
-        expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v1');
+        expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v2');
         expect(handle.serialize()).toEqual(tree);
       } finally {
         handle.destroy();

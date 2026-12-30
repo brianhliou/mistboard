@@ -29,6 +29,7 @@ import {
   type JieqiInitialStateOptions,
   type JieqiMove,
   type JieqiPieceRole,
+  jieqiEngineWindow,
   parseJieqiFen,
   redPovScore,
   WIN_PCT_K,
@@ -353,9 +354,10 @@ export function jieqiAnalysisRepetitionWindows(
     } else {
       windowMoves.push(move);
     }
+    const window = jieqiEngineWindow(startState, windowMoves, state);
     windows.push({
-      fen: jieqiStateToPikafishFen(startState, { public: true }),
-      moves: windowMoves.map(jieqiMoveToPikafishUci),
+      fen: jieqiStateToPikafishFen(window.start, { public: true }),
+      moves: window.moves.map(jieqiMoveToPikafishUci),
     });
   }
   return windows;
@@ -947,9 +949,14 @@ function renderDecisionWindow(
   mover: JieqiColor,
   state: JieqiGameState,
 ): JieqiRepetitionWindow {
+  const window = jieqiEngineWindow(
+    repWindow.anchor,
+    repWindow.moves.map((uci) => pikafishUciToJieqiMove(uci)!),
+    state,
+  );
   return kernelRootWindow(state, {
-    fen: gradingFen(repWindow.anchor, mover),
-    moves: repWindow.moves,
+    fen: gradingFen(window.start, mover),
+    moves: window.moves.map(jieqiMoveToPikafishUci),
     state,
     decisionWindow: repWindow,
   });

@@ -22,6 +22,7 @@ import {
   type JieqiColor,
   type JieqiGameState,
   type JieqiMove,
+  jieqiEngineWindow,
 } from '@mistboard/game';
 import {
   buildEngineDecisionRecord,
@@ -125,6 +126,8 @@ function engineToMove(room: JieqiEngineRoom, seat: JieqiColor): boolean {
 // replaying move-by-move — capture = target occupied, reveal = moving piece faceDown.
 // Within a window every piece's revealed-ness is constant, so the window-start redacted FEN
 // plus the quiet moves leak no hidden identity and replay cleanly. Empty window => FEN only.
+// A game that ran past a third occurrence sends a later start (jieqiEngineWindow): handed
+// the whole window, the engine would call the position finished and return no move.
 // `moves` is only the slice the engine replays; `gameMoves` is the whole game, and
 // the decision record needs BOTH. Reporting the window as the game's history is how
 // a twelve-ply game paged as a two-ply one on 2026-09-02.
@@ -179,11 +182,12 @@ export function jieqiEngineWindowFromEvents(
       windowMoves.push(event.move);
     }
   }
+  const window = jieqiEngineWindow(startState, windowMoves, proj.state);
   return {
     // The engine's seat is the viewer: its own pool must not carry what the
     // human captured from it face-down (jieqi-fen.ts, redaction argument).
-    fen: jieqiStateToPikafishFen(startState, { viewer: seat }),
-    moves: windowMoves.map(jieqiMoveToPikafishUci),
+    fen: jieqiStateToPikafishFen(window.start, { viewer: seat }),
+    moves: window.moves.map(jieqiMoveToPikafishUci),
     gameMoves,
   };
 }

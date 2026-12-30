@@ -182,7 +182,7 @@ describe('PikaJieQi ceval dispatch', () => {
     const worker = FakeWorker.latest!;
     const fen = '9/9/9/9/9/9/9/9/9/9 w R0A0C0P0N0B0r0a0c0p0n0b0 0 1';
     try {
-      for (const jieqiRule of ['legacy', 'jqe-v1', 'legacy', undefined] as const) {
+      for (const jieqiRule of ['legacy', 'jqe-v1', 'jqe-v2', 'legacy', undefined] as const) {
         const start = worker.commands.length;
         await handle.evaluate({
           initialFen: fen,
@@ -192,7 +192,8 @@ describe('PikaJieQi ceval dispatch', () => {
         });
         expect(FakeWorker.latest).toBe(worker);
         expect(worker.commands.slice(start)).toEqual([
-          `setoption name Jieqi Rule value ${jieqiRule ?? 'jqe-v1'}`,
+          // The binary knows two values; a newer stamp plays under jqe-v1.
+          `setoption name Jieqi Rule value ${jieqiRule === 'legacy' ? 'legacy' : 'jqe-v1'}`,
           'setoption name MultiPV value 1',
           `position fen ${fen} moves a0a1`,
           'go depth 4',
