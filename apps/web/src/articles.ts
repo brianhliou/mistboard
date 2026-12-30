@@ -103,6 +103,7 @@ import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import { playPageHref } from './play/play-links.js';
 import { prependTitleBadge } from './player-titles.js';
+import { matchesNotAfter } from './regex-not-after.js';
 import { hasLikelyVariantGrant, variantGrantsResolvedEvent } from './signed-in-state.js';
 import {
   readStoredXiangqiBoardLayout,
@@ -3423,11 +3424,15 @@ function noteNode(text: string, label?: string): HTMLElement {
 // tab; internal hrefs (/foo, #foo) do not. Anything that isn't a recognized
 // token is appended as a plain text node.
 const INLINE_REGEX =
-  /`([^`\n]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)|(?<![*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g;
+  /`([^`\n]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)|\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g;
+// Italics (the last alternative) do not open right after a word or an asterisk.
+export function inlineMatches(text: string): RegExpExecArray[] {
+  return matchesNotAfter(text, INLINE_REGEX, /[*\w]/, (match) => match[5] !== undefined);
+}
 function appendRichText(el: HTMLElement, text: string): void {
   let lastIndex = 0;
-  for (const match of text.matchAll(INLINE_REGEX)) {
-    const start = match.index ?? 0;
+  for (const match of inlineMatches(text)) {
+    const start = match.index;
     if (start > lastIndex) el.append(text.slice(lastIndex, start));
     if (match[1] !== undefined) {
       const code = document.createElement('code');

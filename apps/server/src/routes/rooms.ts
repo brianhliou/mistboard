@@ -217,8 +217,8 @@ export async function tryHandle(
     // (#1431): no custom pace, no Classical, by the shared policy the picker
     // narrows to. Same
     // defense-in-depth as the off-menu check above: the UI mirrors this, it does
-    // not enforce it. (Tenant variants delegate before this point; none is
-    // floored today, so their own create handlers do not need the check yet.)
+    // not enforce it. (Tenant variants delegate before this point; their create
+    // handler, variant-tenant/rooms-route.ts, makes the same check per bot.)
     //
     // An OMITTED time control resolves to the bot default (10+5) rather than
     // falling through to the room factory's default clock, which is the house
@@ -230,7 +230,7 @@ export async function tryHandle(
     if (
       mode === 'pve' &&
       timeControl &&
-      !isAllowedEngineTimeControl(createdGameSpecId, timeControl)
+      !isAllowedEngineTimeControl(createdGameSpecId, timeControl, engineId)
     ) {
       response.writeHead(400, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: 'engine_time_control_unsupported' }));

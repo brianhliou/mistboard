@@ -424,3 +424,55 @@ test('folded identities and own-script metadata survive page-script display', ()
     assert.equal(p.slug, playerSlugBase(p.nameEn, p.name));
   }
 });
+
+test("a player's own spelling names the page, whichever event the database lists first", () => {
+  const rows = [
+    row({
+      name: '曾根敏彦',
+      nameEn: 'Zeng Genminyan',
+      federation: '日本',
+      tour: '2025-world-xiangqi-championship-men',
+      games: 8,
+    }),
+    row({
+      name: '曾根敏彦',
+      nameEn: 'Sone Toshihiko',
+      federation: '日本',
+      tour: '2026-world-rapid-championship',
+      games: 12,
+    }),
+    row({
+      name: '孙一鸣',
+      nameEn: 'Yiming Sun',
+      federation: '北加州',
+      tour: '2026-north-american-championship',
+      games: 9,
+    }),
+    row({
+      name: '孙一鸣',
+      nameEn: 'Sun Yiming',
+      federation: '江苏',
+      tour: '2026-shanghai-cup',
+      games: 2,
+    }),
+    row({
+      name: '孙一鸣 Yiming Sun',
+      nameEn: 'Yiming Sun',
+      federation: '美国',
+      tour: '2026-world-rapid-championship',
+      games: 12,
+    }),
+  ];
+  for (const order of [rows, [...rows].reverse()]) {
+    assert.deepEqual(
+      foldPlayers(order)
+        .map((p) => [p.slug, p.games])
+        .sort(),
+      [
+        ['sone-toshihiko', 20],
+        ['sun-yiming', 11],
+        ['yiming-sun', 12],
+      ],
+    );
+  }
+});

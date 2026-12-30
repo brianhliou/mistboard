@@ -19,6 +19,7 @@ import {
   uciGoCommand,
   withEngineTimeout,
 } from './ceval-types.js';
+import { EngineWorkerGuard, RESTART_RESOURCES } from './engine-worker-guard.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { parseInfo } from './uci-info.js';
 
@@ -56,15 +57,17 @@ export class PikaJieQiCeval implements CevalHandle {
   // The net is compiled into the wasm, so there is no separate download to size.
   readonly engineLabel: CevalEngineLabel = { kind: 'nnue' };
   // Hash only: Threads stays at the build's one (see spawn).
-  readonly settings: CevalEngineSettings = {
+  settings: CevalEngineSettings = {
     hashMb: { options: hashOptions(256), default: PIKAJIEQI_DEFAULT_HASH_MB },
   };
-  private readonly resources: EngineResourceState = { hashMb: PIKAJIEQI_DEFAULT_HASH_MB };
+  private resources: EngineResourceState = { hashMb: PIKAJIEQI_DEFAULT_HASH_MB };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
+  private ready = false;
   private listeners = new Set<(line: string) => void>();
   private searching = false;
   private token = 0;
+  private readonly guard = new EngineWorkerGuard('pikajieqi-ceval', () => this.onCrash());
 
   constructor(readonly variant: CevalVariant) {
     if (!isPikaJieqiCevalVariant(variant)) {
@@ -73,22 +76,25 @@ export class PikaJieQiCeval implements CevalHandle {
   }
 
   preload(): Promise<void> {
-    if (!this.readyPromise) this.readyPromise = this.spawn();
+    if (!this.readyPromise) this.readyPromise = this.guard.start(() => this.spawn());
     return this.readyPromise;
   }
 
   private async spawn(): Promise<void> {
     const worker = new Worker(engineAsset('worker.js'));
     this.worker = worker;
+    this.guard.watch(worker);
     worker.onmessage = (event: MessageEvent<EngineMessage>) => {
       const message = event.data;
       if (message.type === 'line') {
         if (message.line.startsWith('bestmove')) this.searching = false;
         for (const listener of [...this.listeners]) listener(message.line);
+      } else if (message.type === 'error' && this.ready) {
+        this.guard.crash(message.error ?? 'worker failed');
       }
     };
 
-    await new Promise<void>((resolve, reject) => {
+    const initialized = new Promise<void>((resolve, reject) => {
       const onMessage = (event: MessageEvent<EngineMessage>) => {
         const message = event.data;
         if (message.type === 'ready') {
@@ -100,19 +106,17 @@ export class PikaJieQiCeval implements CevalHandle {
         }
       };
       worker.addEventListener('message', onMessage);
-      worker.onerror = (event) => {
-        reject(new Error(`pikajieqi-ceval: worker error: ${event.message}`));
-      };
       worker.postMessage({
         type: 'init',
         jsUrl: engineAsset('pikajieqi.js'),
         wasmUrl: engineAsset('pikajieqi.wasm'),
       });
     });
+    await this.guard.untilCrash(initialized);
 
     const uciOk = this.waitFor((line) => line === 'uciok');
     this.send('uci');
-    await uciOk;
+    await this.guard.untilCrash(uciOk);
 
     // Keep the branch default of one search thread. Changing Threads from
     // inside the dedicated worker blocks while Emscripten provisions another
@@ -121,11 +125,27 @@ export class PikaJieQiCeval implements CevalHandle {
     // ChanceMix defaults on. This build has no UCI_AnalyseMode option.
     const ready = this.waitFor((line) => line === 'readyok');
     this.send('isready');
-    await withEngineTimeout(
-      ready,
-      ENGINE_READY_TIMEOUT_MS,
-      engineTimeoutMessage('pikajieqi-ceval', 'readyok'),
+    await this.guard.untilCrash(
+      withEngineTimeout(
+        ready,
+        ENGINE_READY_TIMEOUT_MS,
+        engineTimeoutMessage('pikajieqi-ceval', 'readyok'),
+      ),
     );
+    this.ready = true;
+  }
+
+  /** The worker died and is torn down. What starts next, if anything does,
+   *  runs on the least memory and threads and offers no way to raise them. */
+  private onCrash(): void {
+    this.worker = null;
+    this.searching = false;
+    this.listeners.clear();
+    this.resources = { ...RESTART_RESOURCES };
+    this.settings = {};
+    // A crash on the way up is start()'s to retry; keep its promise.
+    if (this.ready) this.readyPromise = null;
+    this.ready = false;
   }
 
   private send(command: string): void {
@@ -152,13 +172,22 @@ export class PikaJieQiCeval implements CevalHandle {
     if (!this.searching) return;
     const stopped = this.waitFor((line) => line.startsWith('bestmove'));
     this.send('stop');
-    await stopped;
+    await this.guard.untilCrash(stopped);
     this.searching = false;
   }
 
-  async evaluate(req: CevalRequest): Promise<CevalUpdate> {
-    await this.preload();
+  evaluate(req: CevalRequest): Promise<CevalUpdate> {
     const myToken = ++this.token;
+    return this.guard.resume(
+      () => this.search(req, myToken),
+      () => this.token === myToken,
+      EMPTY_UPDATE,
+    );
+  }
+
+  private async search(req: CevalRequest, myToken: number): Promise<CevalUpdate> {
+    await this.preload();
+    if (this.token !== myToken) return EMPTY_UPDATE;
     await this.stopAndWait();
     if (this.token !== myToken) return EMPTY_UPDATE;
 
@@ -195,7 +224,7 @@ export class PikaJieQiCeval implements CevalHandle {
       if (this.token === myToken) req.onUpdate?.(snapshot());
     });
 
-    return await new Promise<CevalUpdate>((resolve) => {
+    const finished = new Promise<CevalUpdate>((resolve) => {
       const off = this.onLine((line) => {
         if (line.startsWith('info ') && this.token === myToken) {
           const info = parseInfo(line);
@@ -227,6 +256,11 @@ export class PikaJieQiCeval implements CevalHandle {
       this.searching = true;
       this.send(uciGoCommand(req));
     });
+    try {
+      return await this.guard.untilCrash(finished);
+    } finally {
+      emitter.cancel();
+    }
   }
 
   stop(): void {
@@ -236,9 +270,10 @@ export class PikaJieQiCeval implements CevalHandle {
 
   dispose(): void {
     this.stop();
-    this.worker?.terminate();
+    this.guard.release();
     this.worker = null;
     this.readyPromise = null;
+    this.ready = false;
     this.listeners.clear();
     this.searching = false;
   }

@@ -12,6 +12,7 @@ import { appendForumLocale, translationNeeded } from './forum-language.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { prependTitleBadge } from './player-titles.js';
+import { matchesNotAfter } from './regex-not-after.js';
 import { formatDate, formatDateTime, timeAgo } from './relative-time.js';
 import {
   type AuthUser,
@@ -2042,12 +2043,16 @@ function appendLinkedText(parent: HTMLElement, text: string): void {
 // does. The handle must not follow a word character, so an email address stays
 // text; URLs are linked before this runs, so an @ inside one is never touched.
 // No lookup: a handle that names nobody opens the profile page's not-found.
-const MENTION_PATTERN = /(?<![\w@/.])@([a-zA-Z0-9_-]{1,40})(?![\w-])/g;
+const MENTION_PATTERN = /@([a-zA-Z0-9_-]{1,40})(?![\w-])/g;
+
+export function mentionMatches(text: string): RegExpExecArray[] {
+  return matchesNotAfter(text, MENTION_PATTERN, /[\w@/.]/);
+}
 
 function appendMentionedText(parent: HTMLElement, text: string): void {
   let cursor = 0;
-  for (const match of text.matchAll(MENTION_PATTERN)) {
-    const start = match.index ?? 0;
+  for (const match of mentionMatches(text)) {
+    const start = match.index;
     if (start > cursor) parent.append(document.createTextNode(text.slice(cursor, start)));
     const link = document.createElement('a');
     link.className = 'forum-mention';

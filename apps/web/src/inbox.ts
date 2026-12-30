@@ -82,6 +82,12 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
   }
 
   viewerIsAdmin = user.accountRole === 'admin';
+  // Your own address (the site owner pressing their own "Message me") has no
+  // conversation to open, so it is your inbox rather than an unknown player.
+  if (handle && handle.toLowerCase() === user.handle?.toLowerCase()) {
+    handle = null;
+    window.history.replaceState(window.history.state, '', '/inbox');
+  }
   if (handle) shell.classList.add('inbox-has-convo');
 
   const state: InboxRenderState = {

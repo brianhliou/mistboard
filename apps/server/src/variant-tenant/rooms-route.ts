@@ -27,6 +27,8 @@ import type { ServerResponse } from 'node:http';
 import {
   defaultClockIncrementMs,
   defaultClockInitialMs,
+  isAllowedEngineTimeControl,
+  playableEngineTimeControl,
   type RoomTimeControl,
 } from '@mistboard/game';
 import { type DrainCreate, RESUMABLE_PVE_GAME_SPECS } from '../deploy-gate.js';
@@ -113,7 +115,8 @@ export type TenantEnginePolicy<Seat extends string> =
   // 'pvp' vs 'pve' is not a choice anybody makes. Both modes are accepted and
   // mean the same room, because a player clicking "play the computer" and a
   // player following a bare create link should not get different answers.
-  | { kind: 'always-seated' }
+  // `engineId` is the bot it seats, for the clocks that bot can play.
+  | { kind: 'always-seated'; engineId: string }
   // Server-owned engine seated opposite the human. `seats` is
   // [firstMover, secondMover]; the human keeps the first-mover seat by default.
   | {
@@ -256,7 +259,7 @@ export function createTenantRoomsRoute<
     // untimed by design and runs headless in the worker, never through here.
     const parsedTimeControl =
       body.timeControl === undefined ? undefined : parseRoomTimeControl(body.timeControl);
-    const timeControl =
+    let timeControl =
       body.timeControl === undefined
         ? { initialMs: defaultClockInitialMs, incrementMs: defaultClockIncrementMs }
         : parsedTimeControl;
@@ -325,6 +328,25 @@ export function createTenantRoomsRoute<
       return;
     }
 
+    // A bot game opens only at a clock its bot can play out (#1484), refused as
+    // the Fog floor is. The picker offers no such clock, so this meets a
+    // hand-made request or an old page. A request that named no clock is moved to
+    // the nearest one instead. Returns true when it has refused.
+    const runEngineClockGate = (engineId: string): boolean => {
+      if (!timeControl || isAllowedEngineTimeControl(config.gameSpecId, timeControl, engineId)) {
+        return false;
+      }
+      if (body.timeControl === undefined) {
+        timeControl = playableEngineTimeControl(config.gameSpecId, timeControl, engineId);
+        return false;
+      }
+      writeJson(response, 400, { error: 'engine_time_control_unsupported' });
+      return true;
+    };
+    if (config.engine.kind === 'always-seated' && runEngineClockGate(config.engine.engineId)) {
+      return;
+    }
+
     // PvE: seat the server-owned engine opposite the human.
     let engine: { engineId: string; seat: Seat; botId?: string } | undefined;
     if (config.engine.kind === 'seated' && mode === 'pve') {
@@ -342,6 +364,7 @@ export function createTenantRoomsRoute<
         writeJson(response, 400, { error: 'invalid_engine' });
         return;
       }
+      if (runEngineClockGate(engineId)) return;
       const botId = typeof body.botId === 'string' ? body.botId : undefined;
       const [first, second] = enginePolicy.seats;
       const humanSeat = resolveFirstMoverHumanSeat(preferredColor, enginePolicy.seats);

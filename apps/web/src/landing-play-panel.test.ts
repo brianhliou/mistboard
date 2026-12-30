@@ -312,6 +312,37 @@ describe('homepage play panel', () => {
       const againRows = (board: HTMLElement) =>
         [...board.querySelectorAll<HTMLElement>('.pp-row-again')].map((el) => el.dataset.gameSpec);
 
+      // #1485: the top Chinese checkers level sizes its search by its clock, so it
+      // plays 1+1 as the levels below it do.
+      it('keeps 1+1 on the row when the top level is picked', () => {
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+        offerDefaults();
+        localStorage.setItem(
+          'mistboard:last-bot-game',
+          JSON.stringify({
+            gameSpecId: 'chinese-checkers',
+            botId: 'chinese-checkers-level-6',
+            timeControl: { initialMs: 60_000, incrementMs: 1_000 },
+          }),
+        );
+        const board = buildPlayPanel('en', { hydrate: false });
+        const checkers = row(board, 'chinese-checkers');
+        expect([stepValue(checkers, 'level'), stepValue(checkers, 'clock')]).toEqual([
+          'Level 6',
+          '1+1',
+        ]);
+        clickNext(checkers, 'level');
+        expect([stepValue(checkers, 'level'), stepValue(checkers, 'clock')]).toEqual([
+          'Level 7',
+          '1+1',
+        ]);
+        const stored = JSON.parse(localStorage.getItem('mistboard.playPanel.v1') ?? '{}');
+        expect(stored.bots['chinese-checkers']).toEqual({
+          botId: 'chinese-checkers-level-7',
+          tc: '1m1',
+        });
+      });
+
       it('keeps all eight game rows and adds no row of its own', () => {
         offerDefaults();
         lastBotGame('jieqi', 'pikafish-jieqi-level-5');

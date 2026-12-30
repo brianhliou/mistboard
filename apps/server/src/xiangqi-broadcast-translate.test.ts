@@ -5,6 +5,7 @@ import {
   FEDERATION_PLAYER_NAMES,
   FEDERATION_PLAYER_TRADITIONAL_NAMES,
   romanizeXiangqiPlayerName,
+  splitPrintedLatinName,
   TRADITIONAL_SCRIPT_REGIONS,
   translatedXiangqiBroadcastBoard,
   translatedXiangqiBroadcastPlayerTag,
@@ -645,4 +646,64 @@ test('page-script names do not rewrite broadcast payload source fields', () => {
   assert.equal(translated.black.name, '孙勇征');
   assert.equal(translated.red.federation, '台湾');
   assert.equal(translated.details.match, '台湾-上海');
+});
+
+// The 2026 Singapore events print the Chinese name and the player's own
+// spelling in one field; the two welded into "Linchaoxian Lim Chau Sian".
+test('a printed Latin spelling is stored apart from the Chinese name and names the player', () => {
+  const tag = (name: string, federation?: string) => {
+    const {
+      nameLatin,
+      nameEn,
+      name: zh,
+    } = translatedXiangqiBroadcastPlayerTag({
+      name,
+      ...(federation ? { federation } : {}),
+    } as { name: string; nameEn?: string; nameLatin?: string; federation?: string });
+    return [zh, nameLatin, nameEn];
+  };
+  assert.deepEqual(tag('林超贤 Lim Chau Sian', '马来西亚'), [
+    '林超贤',
+    'Lim Chau Sian',
+    'Lim Chau Sian',
+  ]);
+  assert.deepEqual(tag('刘佑铨 LAU YOU SIEN', '东马来西亚')[2], 'Lau You Sien');
+  assert.deepEqual(tag('周敦伟 CHOU TUN-WEI', '中华台北')[2], 'Chou Tun-Wei');
+  assert.deepEqual(tag('乔·哈比卜·汉娜 Joe Habib Hanna', '黎巴嫩'), [
+    '乔·哈比卜·汉娜',
+    'Joe Habib Hanna',
+    'Joe Habib Hanna',
+  ]);
+  // A spelling the site has checked beats the one printed.
+  assert.equal(tag('赖理兄 Lai Ly Huynh', '越南')[2], 'Lại Lý Huynh');
+  assert.equal(tag('冯家俊 Fung Tony Ga Zen', '中国香港')[2], 'Tony Fung Ga Zen');
+  // Running it on its own output changes nothing.
+  const once = translatedXiangqiBroadcastPlayerTag({ name: '林超贤 Lim Chau Sian' });
+  assert.deepEqual(translatedXiangqiBroadcastPlayerTag(once), once);
+  // Names with no printed spelling, and names in Latin alone, are untouched.
+  for (const name of ['唐丹', '广东 许银川', '洪智 唐丹', 'Lara Hanna', '许银川 A']) {
+    assert.deepEqual(splitPrintedLatinName(name), { name });
+  }
+});
+
+test('two players who share a Chinese name stay two', () => {
+  const american = splitPrintedLatinName('孙一鸣 Yiming Sun', '美国');
+  assert.deepEqual(american, { name: '孙一鸣 Yiming Sun' });
+  // His record page prints the Chinese alone; the federation says which he is.
+  assert.deepEqual(splitPrintedLatinName('孙一鸣', '美国'), american);
+  assert.deepEqual(splitPrintedLatinName('孙一鸣', '江苏'), { name: '孙一鸣' });
+  assert.equal(
+    translatedXiangqiBroadcastPlayerTag({ name: '孙一鸣', federation: '美国' } as {
+      name: string;
+      nameEn?: string;
+    }).nameEn,
+    'Yiming Sun',
+  );
+});
+
+test('numbered national sides and East Malaysia read as English', () => {
+  assert.equal(translateXiangqiTeamName('新加坡一队'), 'Singapore First Team');
+  assert.equal(translateXiangqiTeamName('德国二队'), 'Germany Second Team');
+  assert.equal(translateXiangqiTeamName('中华台北三队'), 'Taiwan Third Team');
+  assert.equal(translateXiangqiTeamName('东马来西亚'), 'East Malaysia');
 });

@@ -39,6 +39,7 @@ import {
   landingBotLadderIndex,
   landingBotOffer,
   playableBotIdsBySpec,
+  rungEngineId,
 } from './landing-bot-policy.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
 import {
@@ -186,12 +187,17 @@ export function homeComputerRows(
   return out;
 }
 
-/** Bot paces a variant can start, slowest last, plus its default. */
-export function panelBotPaces(gameSpecId: LandingGameSpecId): {
+/** Bot paces a variant can start, slowest last, plus its default. Naming the
+ *  rung leaves out a pace that bot cannot play a whole game at (#1484). */
+export function panelBotPaces(
+  gameSpecId: LandingGameSpecId,
+  rung?: LandingBotRung,
+): {
   ids: TimeControlId[];
   defaultId: TimeControlId;
 } {
-  const allowed = allowedTimePresetIds(gameSpecId, false, 'pve');
+  const engineId = rung && rungEngineId(gameSpecId, rung);
+  const allowed = allowedTimePresetIds(gameSpecId, false, 'pve', engineId);
   const ids = TIME_CONTROLS.filter((tc) => allowed.has(tc.id)).map((tc) => tc.id);
   const preferred = defaultEngineTimeControl(gameSpecId).id;
   return { ids, defaultId: ids.includes(preferred) ? preferred : (ids.at(-1) ?? preferred) };
@@ -501,8 +507,9 @@ export function buildPlayPanel(
     const gameSpecId = last.gameSpecId as LandingGameSpecId;
     if (!variants.some((v) => v.gameSpecId === gameSpecId) || !botRowOffered(gameSpecId))
       return null;
-    if (landingBotLadderIndex(ladderFor(gameSpecId), last.botId) < 0) return null;
-    if (!panelBotPaces(gameSpecId).ids.includes(last.tc)) return null;
+    const ladder = ladderFor(gameSpecId);
+    const rung = ladder[landingBotLadderIndex(ladder, last.botId)];
+    if (!rung || !panelBotPaces(gameSpecId, rung).ids.includes(last.tc)) return null;
     return { gameSpecId, botId: last.botId, tc: last.tc };
   };
   // Rows whose steppers the player moved in this panel: the Play again row
@@ -628,24 +635,37 @@ export function buildPlayPanel(
         onChange: (i) => {
           current.at = i;
           steppedRows.add(gameSpecId);
+          const next = buildClockStep();
+          clockStep.replaceWith(next);
+          clockStep = next;
           save();
         },
         prevLabel: t('lobby.panelEasier', {}, locale),
         nextLabel: t('lobby.panelHarder', {}, locale),
       });
-      const clockStep = stepper({
-        className: 'pp-step-clock',
-        count: paces.ids.length,
-        index: Math.max(0, paces.ids.indexOf(current.tc)),
-        render: (i) => ({ text: compactLabel(paces.ids[i]!) }),
-        onChange: (i) => {
-          current.tc = paces.ids[i]!;
-          steppedRows.add(gameSpecId);
-          save();
-        },
-        prevLabel: t('lobby.panelFaster', {}, locale),
-        nextLabel: t('lobby.panelSlower', {}, locale),
-      });
+      // The clocks this level can play. A pick it cannot moves to the next slower
+      // one, so the row never shows a pace the server would refuse (#1484).
+      const buildClockStep = (): HTMLElement => {
+        const { ids, defaultId } = panelBotPaces(gameSpecId, current.ladder[current.at]);
+        if (!ids.includes(current.tc)) {
+          const picked = paces.ids.indexOf(current.tc);
+          current.tc = ids.find((id) => paces.ids.indexOf(id) > picked) ?? defaultId;
+        }
+        return stepper({
+          className: 'pp-step-clock',
+          count: ids.length,
+          index: Math.max(0, ids.indexOf(current.tc)),
+          render: (i) => ({ text: compactLabel(ids[i]!) }),
+          onChange: (i) => {
+            current.tc = ids[i]!;
+            steppedRows.add(gameSpecId);
+            save();
+          },
+          prevLabel: t('lobby.panelFaster', {}, locale),
+          nextLabel: t('lobby.panelSlower', {}, locale),
+        });
+      };
+      let clockStep = buildClockStep();
 
       const play = button('pp-act', `▶ ${t('lobby.panelPlay', {}, locale)}`);
       play.setAttribute('aria-label', `${t('play.playEngine', {}, locale)}: ${label}`);

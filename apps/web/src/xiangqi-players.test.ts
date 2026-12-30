@@ -176,11 +176,11 @@ describe('player pages', () => {
       on('乙', '某队', null, 1),
       { ...player({ name: '丙', games: 2 }) },
     ];
-    expect(teamKey({ federation: '河北队', federationEn: 'Hebei Team' })).toBe('hebei-team');
+    expect(teamKey({ federation: '河北队', federationEn: 'Hebei Team' })).toBe('hebei');
     expect(teamKey({ federation: '某队', federationEn: null })).toBe('某队');
     expect(teamKey({ federation: null, federationEn: null })).toBe(null);
     const teams = teamsOf(players);
-    expect(teams.map((t) => t.key)).toEqual(['hebei-team', 'shanghai-team', '某队']);
+    expect(teams.map((t) => t.key)).toEqual(['hebei', 'shanghai-team', '某队']);
     const hebei = teams[0]!;
     expect(hebei.players.map((p) => p.name)).toEqual(['孟繁睿', '甲']);
     expect(hebei.games).toBe(16);
@@ -188,12 +188,57 @@ describe('player pages', () => {
     expect(teamStrength(hebei)).toBe(3105);
     expect(teamStrength({ players: [players[0]!, players[1]!] })).toBe(3105 + 2980);
     expect(teamStrength(teams[2]!)).toBe(null);
-    expect(sortTeams(teams, 'players').map((t) => t.key)[0]).toBe('hebei-team');
+    expect(sortTeams(teams, 'players').map((t) => t.key)[0]).toBe('hebei');
     expect(sortTeams(teams, 'strength').map((t) => t.key)).toEqual([
-      'hebei-team',
+      'hebei',
       'shanghai-team',
       '某队',
     ]);
+  });
+
+  // #458: one club was a team page per name its events printed.
+  it('lists a club once under every name its events print, and finds it by any of them', async () => {
+    const on = (name: string, federation: string, federationEn: string) => ({
+      ...player({ name, games: 2, wins: 1 }),
+      federation,
+      federationEn,
+    });
+    const players = [
+      on('甲', '河北', 'Hebei'),
+      on('乙', '河北队', 'Hebei Team'),
+      on('丙', '河北省体育局棋牌运动中心', 'Hebei Sports Bureau Board Games Centre'),
+      on('丁', '上海金外滩象棋队', 'Shanghai Jinwaitan Xiangqi Team'),
+      on('戊', '上海', 'Shanghai'),
+    ];
+    expect(teamsOf(players, 'en').map((t) => [t.nameEn, t.players.length, t.games])).toEqual([
+      ['Hebei', 3, 6],
+      ['Shanghai Jinwaitan Xiangqi Team', 1, 2],
+      ['Shanghai', 1, 2],
+    ]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ players }))),
+    );
+    try {
+      const index = document.createElement('div');
+      await mountXiangqiTeamsIndex(index);
+      const search = index.querySelector<HTMLInputElement>('.xqp-search')!;
+      search.value = 'sports bureau';
+      search.dispatchEvent(new Event('input'));
+      expect(
+        [...index.querySelectorAll('.xqp-row .xqp-name-link')].map((a) => a.textContent),
+      ).toEqual(['Hebei']);
+
+      // An old link opens the merged team under its one URL.
+      window.history.replaceState(null, '', '/players/teams/hebei-team');
+      const team = document.createElement('div');
+      await mountXiangqiTeam(team, 'hebei-team');
+      expect(team.querySelectorAll('.xqp-row')).toHaveLength(3);
+      expect(window.location.pathname).toBe('/players/teams/hebei');
+    } finally {
+      window.history.replaceState(null, '', '/');
+      vi.unstubAllGlobals();
+    }
   });
 
   // #605: one Taiwan team whatever federation name the source printed, named
@@ -213,7 +258,7 @@ describe('player pages', () => {
     const en = teamsOf(players, 'en');
     expect(en.map((t) => [t.key, t.players.length])).toEqual([
       ['taiwan', 3],
-      ['hebei-team', 1],
+      ['hebei', 1],
     ]);
     expect(en[0]).toMatchObject({ name: '台灣', nameEn: 'Taiwan', games: 6 });
     expect(teamsOf(players, 'zh-Hant')[0]?.name).toBe('台灣');

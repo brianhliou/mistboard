@@ -1688,6 +1688,10 @@ a.puzzle-streak-chip:focus-visible {
   color: var(--site-accent);
 }
 
+.puzzle-assist-next-label-short {
+  display: none;
+}
+
 .puzzle-feedback--good {
   background: color-mix(in srgb, #2b8a57 9%, var(--site-panel));
 }
@@ -3314,6 +3318,22 @@ a.puzzle-tag--link:hover {
   .puzzle-info-icon .variant-marker {
     width: 44px;
     height: 44px;
+  }
+
+  .puzzle-assist-next-label {
+    display: none;
+  }
+
+  .puzzle-assist-next-label-short {
+    display: inline;
+  }
+
+  .puzzles-shell .puzzle-assist-row:has(> .puzzle-assist-next) {
+    max-width: 180px;
+  }
+
+  .puzzles-shell .puzzle-assist-row > .puzzle-assist-next {
+    flex: none;
   }
 
   .puzzle-feedback {

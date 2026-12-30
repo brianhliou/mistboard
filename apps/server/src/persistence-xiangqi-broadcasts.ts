@@ -36,6 +36,7 @@ import {
 } from './xiangqi-broadcast-poll-window.js';
 import { DPXQ_BROADCAST_BOARD_SQL } from './xiangqi-broadcast-source-origin.js';
 import {
+  splitPrintedLatinName,
   translatedXiangqiBroadcastBoard,
   translatedXiangqiBroadcastRound,
   translatedXiangqiBroadcastTour,
@@ -1134,6 +1135,13 @@ export async function listAllXiangqiBroadcastBoardsOn(
   return rows.map(boardFromRow);
 }
 
+/** SQL: neither side of the board is a bye (isByeSide says what one is). A bye
+ *  stored before the pairing reader dropped them is not a game, so no list,
+ *  table or player record counts it. */
+export const NOT_A_BYE = (alias: string): string =>
+  `COALESCE(${alias}.red->>'federation', '') <> '轮空'
+   AND COALESCE(${alias}.black->>'federation', '') <> '轮空'`;
+
 export async function listXiangqiBroadcastRounds(
   tourSlug: string,
 ): Promise<StoredXiangqiBroadcastRound[]> {
@@ -1150,9 +1158,9 @@ export async function listXiangqiBroadcastBoards(
   roundId: string,
 ): Promise<StoredXiangqiBroadcastBoard[]> {
   const { rows } = await getPool().query<BoardRow>(
-    `SELECT * FROM xiangqi_broadcast_boards
-      WHERE round_id = $1
-      ORDER BY board_number, id`,
+    `SELECT b.* FROM xiangqi_broadcast_boards b
+      WHERE b.round_id = $1 AND ${NOT_A_BYE('b')}
+      ORDER BY b.board_number, b.id`,
     [roundId],
   );
   return rows.map(boardFromRow);
@@ -1263,6 +1271,7 @@ export async function listXiangqiBroadcastIndexBoards(
        FROM xiangqi_broadcast_boards b
       WHERE b.round_id IN (
               SELECT r.id FROM xiangqi_broadcast_rounds r WHERE r.tour_slug = ANY($1::text[]))
+        AND ${NOT_A_BYE('b')}
       ORDER BY b.round_id, b.board_number, b.id`,
     [tourSlugs],
   );
@@ -1762,6 +1771,15 @@ export type XiangqiBroadcastTranslationBackfillResult = {
   changes: XiangqiBroadcastTranslationBackfillChange[];
 };
 
+// The Chinese name itself, when a stored one still carries the Latin spelling.
+function nameChange(
+  before: { name: string },
+  after: { name: string },
+  key: string,
+): Record<string, { before: string | null; after: string | null }> {
+  return before.name === after.name ? {} : { [key]: { before: before.name, after: after.name } };
+}
+
 function nameEnChange(
   before: { name: string; nameEn?: string },
   after: { name: string; nameEn?: string },
@@ -1847,9 +1865,35 @@ export async function backfillXiangqiBroadcastTranslations(
         ORDER BY id`,
       [scope],
     );
+    // One event can print a player's own spelling in some rounds only (the 2026
+    // World Rapid's first two are in Chinese alone), so each event's spellings
+    // are read first and then used in all of its rounds.
+    const printed = new Map<string, string>();
+    const printedKey = (board: XiangqiBroadcastBoard, name: string) => `${board.tourSlug}|${name}`;
+    for (const { payload } of boards.rows) {
+      for (const seat of [payload.red, payload.black]) {
+        const { name, nameLatin = seat.nameLatin } = splitPrintedLatinName(
+          seat.name,
+          seat.federation,
+        );
+        if (nameLatin && !printed.has(printedKey(payload, name))) {
+          printed.set(printedKey(payload, name), nameLatin);
+        }
+      }
+    }
+    const withPrinted = (board: XiangqiBroadcastBoard, seat: XiangqiBroadcastPlayerTag) => {
+      const nameLatin = seat.nameLatin ?? printed.get(printedKey(board, seat.name));
+      return nameLatin ? { ...seat, nameLatin } : seat;
+    };
     for (const row of boards.rows) {
-      const translated = translatedXiangqiBroadcastBoard(row.payload);
+      const translated = translatedXiangqiBroadcastBoard({
+        ...row.payload,
+        red: withPrinted(row.payload, row.payload.red),
+        black: withPrinted(row.payload, row.payload.black),
+      });
       const fields = {
+        ...nameChange(row.payload.red, translated.red, 'red.name'),
+        ...nameChange(row.payload.black, translated.black, 'black.name'),
         ...nameEnChange(row.payload.red, translated.red, 'red.nameEn'),
         ...nameEnChange(row.payload.black, translated.black, 'black.nameEn'),
         ...federationEnChange(row.payload.red, translated.red, 'red.federationEn'),

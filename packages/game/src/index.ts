@@ -17,6 +17,7 @@ export * from './clocks.js';
 export * from './dealt-fen.js';
 export * from './duck-xiangqi-fen.js';
 export * from './embed-contract.js';
+export * from './engine-move-cost.js';
 export * from './engine-protocol.js';
 export * from './events.js';
 export * from './export-formats.js';

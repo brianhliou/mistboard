@@ -15,9 +15,9 @@ const { parentPort } = require('node:worker_threads');
 // Every level goes through the engine registry (chinese-checkers-engine-registry.ts),
 // so the engine its table names for the level is the one that plays.
 import(${JSON.stringify(import.meta.resolve('@mistboard/game'))}).then(({ chineseCheckersEngines }) => {
-  parentPort.on('message', async ({ id, state, level, seed }) => {
+  parentPort.on('message', async ({ id, state, level, seed, timeMs }) => {
     try {
-      const result = await chineseCheckersEngines.chooseMove(state, { level, seed });
+      const result = await chineseCheckersEngines.chooseMove(state, { level, seed, timeMs });
       parentPort.postMessage({ id, move: result ? result.move : null, info: result ? result.info : null });
     } catch {
       parentPort.postMessage({ id, failed: true });
@@ -47,10 +47,12 @@ export class ChineseCheckersBotSearchWorker {
   private nextId = 0;
   private pending = new Map<number, Pending>();
 
+  /** `timeMs` caps the search; left out, the level's own 2 s backstop does. */
   search(
     state: ChineseCheckersState,
     level: number,
     seed: number,
+    timeMs?: number,
   ): Promise<ChineseCheckersSearchResult> {
     if (this.pending.size >= MAX_PENDING) {
       return Promise.reject(new Error('Chinese checkers search queue full'));
@@ -66,7 +68,7 @@ export class ChineseCheckersBotSearchWorker {
       this.pending.set(id, { resolve, reject, timer });
       worker.ref();
       try {
-        worker.postMessage({ id, state, level, seed });
+        worker.postMessage({ id, state, level, seed, timeMs });
       } catch {
         this.fail(worker, new Error('Chinese checkers search request failed'));
       }

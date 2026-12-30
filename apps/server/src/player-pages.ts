@@ -1,4 +1,4 @@
-import { personNameForLocale } from '@mistboard/game';
+import { personNameForLocale, withoutLatinHalf } from '@mistboard/game';
 import { eccoEnglish } from '@mistboard/game/ecco-english';
 import {
   type Opening,
@@ -7,6 +7,7 @@ import {
   recordByColour,
   scorePercent,
 } from '@mistboard/game/player-stats';
+import { playerTeamOf } from '@mistboard/game/player-teams';
 
 // Server-side SEO for the player pages (#458): /players, /players/<slug>,
 // /players/teams and /players/teams/<key> are client routes
@@ -35,6 +36,7 @@ import {
   referenceTitle,
   TITLE_WORDS,
 } from './player-reference.js';
+import { PLAYER_SLUGS_MOVED_2026_12 } from './player-slugs-moved.js';
 import { playerPuzzleCount } from './puzzle-store.js';
 import { fitTitle } from './seo-title-fit.js';
 import { staleWhileRevalidate } from './stale-while-revalidate.js';
@@ -111,6 +113,7 @@ export const RENAMED_PLAYER_SLUGS: Readonly<Record<string, string>> = {
   // 范志 and 廖建国, North American players, 2026-11-18.
   'fan-zhi': 'fan-chi',
   'lien-quoc': 'lien-the-quoc',
+  ...PLAYER_SLUGS_MOVED_2026_12,
 };
 
 /** Where a renamed player's old slug now lives, or null when it still names
@@ -126,9 +129,10 @@ export function renamedPlayerSlug(
 }
 
 // ── Teams ─────────────────────────────────────────────────────────────────────
-// Mirrors teamOf/teamsOf in apps/web/src/xiangqi-players.ts (the server cannot
-// import web code): a team is the players' latest federation, keyed by its
-// English name slugged, else the Chinese.
+// Mirrors teamsOf in apps/web/src/xiangqi-players.ts (the server cannot import
+// web code): a team is the players' latest federation, under the one name
+// packages/game/src/player-teams.ts gives it. The crawler body is English, so
+// Taiwan's Chinese is the team's own 台灣.
 
 export type PlayerTeam = {
   key: string;
@@ -141,30 +145,10 @@ export type PlayerTeam = {
   losses: number;
 };
 
-// Taiwan is one team whatever a source calls its federation (#605): 台湾
-// ("Taiwan"), 中华台北 and 中国台北 ("Chinese Taipei"), 台北. Event rows keep the
-// name the source printed; only the team is merged. The crawler body is
-// English, so its Chinese is the team's own 台灣.
-const TAIWAN_FEDERATION = /台湾|台灣|臺灣|台北|臺北/;
-const TAIWAN_TEAM = { key: 'taiwan', name: '台灣', nameEn: 'Taiwan' } as const;
-
-/** The team a player's latest federation puts them on, or null with none. */
-export function playerTeam(
-  player: Pick<XiangqiPlayerRecord, 'federation' | 'federationEn'>,
-): { key: string; name: string; nameEn: string | null } | null {
-  if (!player.federation) return null;
-  if (TAIWAN_FEDERATION.test(player.federation)) return TAIWAN_TEAM;
-  const slug = (player.federationEn ?? '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return { key: slug || player.federation, name: player.federation, nameEn: player.federationEn };
-}
-
 export function teamsOf(players: readonly XiangqiPlayerRecord[]): PlayerTeam[] {
   const teams = new Map<string, PlayerTeam>();
   for (const player of players) {
-    const of = playerTeam(player);
+    const of = playerTeamOf(player);
     if (!of) continue;
     const key = of.key;
     let team = teams.get(key);
@@ -309,7 +293,7 @@ export type PlayerPage = {
 export function playerDescription(player: XiangqiPlayerRecord, reference: PlayerReference): string {
   const title = referenceTitle(reference, player);
   const who = title ? `Xiangqi ${TITLE_WORDS[title].toLowerCase()}` : 'Xiangqi player';
-  const of = playerTeam(player);
+  const of = playerTeamOf(player);
   const team = of ? ` for ${english(of)}` : '';
   const official = pointsLine(reference, player.name) ?? ratingLine(reference, player.name);
   return [
@@ -362,7 +346,7 @@ export function playerDescriptionZh(
   locale: 'zh-Hans' | 'zh-Hant',
 ): string {
   const copy = ZH_PLAYER_COPY[locale];
-  const team = playerTeam(player);
+  const team = playerTeamOf(player);
   const points = reference.points[player.name];
   return [
     `${bothScripts(player, locale)}，${copy.player}${team ? copy.team(bothScripts(team, locale)) : ''}。`,
@@ -398,7 +382,7 @@ export function playerCardContent(
   const rating = reference.ratings[player.name];
   // The strongest fact first; a player we have not relayed never leads with
   // "0 games".
-  const team = playerTeam(player);
+  const team = playerTeamOf(player);
   const subtitle = points
     ? `CXA #${points.rank} · ${count(points.points)} points`
     : team
@@ -424,7 +408,7 @@ export function playerCardPath(slug: string, content: PlayerCardContent): string
 
 function nameHtml(entity: Named): string {
   const en = english(entity);
-  const zh = escapeHtml(entity.nameOwn ?? entity.name);
+  const zh = escapeHtml(entity.nameOwn ?? withoutLatinHalf(entity.name));
   return entity.nameEn && entity.nameEn !== entity.name
     ? `${escapeHtml(en)} <span lang="zh">${zh}</span>`
     : `<span lang="zh">${zh}</span>`;
@@ -585,7 +569,7 @@ export function renderPlayerBody(
       `<p>${escapeHtml(sanction)} <a href="/blog/xiangqi-match-fixing">About the case</a></p>`,
     );
   }
-  const team = playerTeam(player);
+  const team = playerTeamOf(player);
   if (team) {
     parts.push(`<p>Team: <a href="${escapeHtml(teamHref(team.key))}">${nameHtml(team)}</a></p>`);
   }
@@ -646,7 +630,7 @@ export function renderPlayerBody(
 
 function playerRow(player: XiangqiPlayerRecord, reference: PlayerReference, showTeam: boolean) {
   const title = referenceTitle(reference, player);
-  const team = showTeam ? playerTeam(player) : null;
+  const team = showTeam ? playerTeamOf(player) : null;
   const bits = [
     team ? english(team) : null,
     reference.points[player.name]

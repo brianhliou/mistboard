@@ -13,6 +13,7 @@ import {
   type TenantChromeContext,
   type TenantWebView,
   type WebVariantTenant,
+  withPlayableClock,
   withRoomBot,
 } from './room-chrome.js';
 
@@ -1298,6 +1299,65 @@ describe('tenant room chrome bot rematch', () => {
       assign.mockRestore();
       vi.unstubAllGlobals();
       localStorage.removeItem('mistboard:last-bot-game');
+    }
+  });
+
+  // #1484: a KataGo game from before the clock floor. The server refuses 1+0 for
+  // it now, so the rematch asks for the nearest clock it can play.
+  it('rematches an old 1+0 KataGo game at a clock it can play', async () => {
+    const fetchSpy = vi.fn(
+      async () => new Response(JSON.stringify({ url: '/r/next' }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    try {
+      const { chrome, refs } = chromeHarness({
+        view: finished,
+        seat: 'white',
+        roomMode: 'pve',
+        pveEngineId: 'katago-jungle',
+        playAgainRequestBody: {
+          mode: 'pve',
+          gameSpecId: 'jungle',
+          engineId: 'katago-jungle',
+          timeControl: { initialMs: 60_000, incrementMs: 0 },
+        },
+      });
+      chrome.renderRoomActions();
+      refs.roomActions
+        .querySelector<HTMLButtonElement>('button.postgame-actions__rematch')
+        ?.click();
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/r/next'));
+      const init = (fetchSpy.mock.calls[0] as unknown[])[1] as RequestInit;
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        engineId: 'katago-jungle',
+        timeControl: { initialMs: 60_000, incrementMs: 1_000 },
+      });
+    } finally {
+      assign.mockRestore();
+      vi.unstubAllGlobals();
+      localStorage.removeItem('mistboard:last-bot-game');
+    }
+  });
+
+  it('changes a clock only for a bot that cannot play it', () => {
+    const body = (engineId: string, incrementMs: number, over = {}) => ({
+      mode: 'pve',
+      gameSpecId: 'jungle',
+      engineId,
+      timeControl: { initialMs: 60_000, incrementMs },
+      ...over,
+    });
+    // The next bot up needs longer a move than the one just beaten.
+    const next = body('katago-jungle', 0);
+    expect(withPlayableClock(next, 'misty-jungle-level-2')).toEqual(body('katago-jungle', 1_000));
+    for (const same of [
+      body('misty-jungle-level-2', 0),
+      body('katago-jungle', 1_000),
+      body('katago-jungle', 0, { mode: 'pvp' }),
+      body('katago-jungle', 0, { timeControl: undefined }),
+    ]) {
+      expect(withPlayableClock(same, null)).toBe(same);
     }
   });
 

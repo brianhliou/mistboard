@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- The Go, Chinese checkers and Xiangqi Mahjong computers can be played at faster clocks, because they now think within the time their clock allows ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- Computer opponents are offered only at clocks they can play out, and the setup window says why when it adds seconds a move ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- The homepage Correspondence tab lists open seeks under their own heading, apart from games waiting for your move ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
 - Xiangqi and Jieqi games against the computer have Undo, which takes back your last move and its reply in unrated games, and New game in the board menu ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - The Go computer pauses before it answers, like the other computer opponents ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - Every game has its own page at /play, with the board ready: make a move and the game starts ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
@@ -99,6 +102,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Each xiangqi team has one page under Players, whatever name its events print ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
 - Review shows the wrong move that was played, faded, beside the better one, with rings instead of arrows on Go and Gomoku ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - Signed-out players see an example analysis above the sign-in button on a finished game with no analysis yet ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
 - Go analysis runs KataGo in your browser, with up to five lines ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
@@ -133,6 +137,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- Emails from Mistboard come in the language you use the site in ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- If a message to you stays unread you get one email about it, and no more until you open the site again ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
 - On a wide screen, the inbox opens your newest conversation ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - One Friends page for who you follow, who is online, and your record against each friend ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Two players' games against each other have their own page at /@/you/vs/them, with the score, a running chart, openings, clocks, top moments and milestones ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -207,6 +213,14 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The 2026 Singapore event pages print each player's and team's name once, and byes no longer count as games ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- When the analysis engine in your browser crashes, it restarts once and then says it stopped ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- Article, rules and forum pages open on Safari before 16.4 ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- The videos page no longer shows visitors in mainland China YouTube videos that cannot load there ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- The puzzle feedback title stays readable on phones ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- The setup window updates when your sign-in finishes after it has opened ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- The setup window names every game's sides in Chinese ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- Your own inbox address opens your inbox ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
 - The badge at the end of a Jungle game covers the whole piece ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - On desktop, the Tab key stays inside the game setup window ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - The homepage's games in play count matches the games page, so an invite nobody has joined is not counted ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))

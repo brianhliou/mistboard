@@ -4,28 +4,23 @@
 // refuses a custom pace everywhere else. The Fog bots take 5+5 and 10+5 only
 // (#1431), so a Fog bot game never shows them.
 import type { TimeClass } from '@mistboard/game';
-import { startClockLabel, TIME_CONTROLS, timeClassForPace } from '@mistboard/game/time-controls';
+import {
+  CUSTOM_INCREMENT_STEPS_MS,
+  CUSTOM_INITIAL_STEPS_MS,
+  engineIncrementFloor,
+  startClockLabel,
+  TIME_CONTROLS,
+  timeClassForPace,
+} from '@mistboard/game/time-controls';
 import type { I18nKey } from './i18n/catalog.js';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
 
 export type CustomPace = { initialMs: number; incrementMs: number };
 
-const MINUTE_MS = 60_000;
-
-// One slider step per entry, so the spacing is even under the thumb while the
-// times are fine at the short end and coarse at the long end: 1 to 60 minutes is
-// one drag, and the first five minutes get as much room as the last half hour.
-// Every entry is a time people play. Both lists hold every preset's numbers,
-// because the sliders open on the pace that was picked, and both stay inside the
-// server's room clock range (10 seconds to 60 minutes, up to 30 seconds a move).
-export const CUSTOM_INITIAL_STEPS_MS: readonly number[] = [
-  0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 45, 60,
-].map((minutes) => minutes * MINUTE_MS);
-
-export const CUSTOM_INCREMENT_STEPS_MS: readonly number[] = [
-  0, 1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30,
-].map((seconds) => seconds * 1_000);
+// The sliders' steps live with the clocks (@mistboard/game), where the rule that
+// decides which of them a bot can play reads them too.
+export { CUSTOM_INCREMENT_STEPS_MS, CUSTOM_INITIAL_STEPS_MS };
 
 const TIME_CLASS_LABEL_KEYS: Record<TimeClass, I18nKey> = {
   bullet: 'live.timeClassBullet',
@@ -57,14 +52,56 @@ export type PaceSliders = {
   element: HTMLElement;
   pace(): CustomPace;
   setPace(pace: CustomPace): void;
+  /** Reads `floor` again: call it when the opponent or the variant changes. */
+  refresh(): void;
   /** The speed the current pace counts as, in the reader's language. */
   speedLabel(): string;
   focus(): void;
 };
 
+/** The least seconds a move the sliders may show, and the line that says why. */
+export type PaceFloor = { incrementMs: number; reason: string };
+
+/**
+ * The floor under the sliders for a game against this bot: the seconds a move
+ * it needs at this starting clock (engineIncrementFloor, the rule the server
+ * refuses by), named after the bot. Null when it plays the clock as it is.
+ */
+export function botPaceFloor(
+  bot: { gameSpecId: string; engineId: string | undefined; name: string },
+  initialMs: number,
+  locale: Locale,
+): PaceFloor | null {
+  const floor = engineIncrementFloor(bot.gameSpecId, bot.engineId, initialMs);
+  if (!floor) return null;
+  // "1 second", "5 minutes". Chinese has no plural: the short form is the everyday
+  // one (1秒, not 1秒钟), set without the space Intl gives it in zh-Hant.
+  const amount = (value: number, unit: 'second' | 'minute') =>
+    locale === 'en'
+      ? new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
+      : new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' })
+          .format(value)
+          .replace(/\s/g, '');
+  const seconds = amount(floor.incrementMs / 1_000, 'second');
+  const reason =
+    floor.untilInitialMs === null
+      ? t('setup.botNeedsSeconds', { bot: bot.name, seconds }, locale)
+      : t(
+          'setup.botNeedsSecondsUnder',
+          { bot: bot.name, seconds, minutes: amount(floor.untilInitialMs / 60_000, 'minute') },
+          locale,
+        );
+  return { incrementMs: floor.incrementMs, reason };
+}
+
+let floorNoteCount = 0;
+
 export function buildPaceSliders(options: {
   locale: Locale;
   initial: CustomPace;
+  /** The least seconds a move at this starting clock, or null for no floor. The
+   *  seconds slider is moved up to it and the line under the sliders says why. */
+  floor?(initialMs: number): PaceFloor | null;
   onChange(): void;
   onBack(): void;
 }): PaceSliders {
@@ -93,12 +130,24 @@ export function buildPaceSliders(options: {
   // The sliders' own value text already says it.
   speed.setAttribute('aria-hidden', 'true');
 
+  // Says why the seconds slider will not go lower. It stays in the page while
+  // empty, so a screen reader hears it when it fills; the slider names it too.
+  const floorNote = document.createElement('p');
+  floorNote.className = 'landing-pace-floor';
+  floorNote.id = `landing-pace-floor-${++floorNoteCount}`;
+  floorNote.setAttribute('role', 'status');
+  seconds.input.setAttribute('aria-describedby', floorNote.id);
+
   const pace = (): CustomPace => ({ initialMs: minutes.value(), incrementMs: seconds.value() });
   const speedLabel = () => {
     const { initialMs, incrementMs } = pace();
     return t(TIME_CLASS_LABEL_KEYS[timeClassForPace(initialMs, incrementMs)], {}, locale);
   };
   const sync = () => {
+    const floor = options.floor?.(minutes.value()) ?? null;
+    if (floor && seconds.value() < floor.incrementMs) seconds.setValue(floor.incrementMs);
+    const reason = floor && seconds.value() === floor.incrementMs ? floor.reason : '';
+    if (floorNote.textContent !== reason) floorNote.textContent = reason;
     const label = speedLabel();
     speed.textContent = label;
     minutes.show(startClockLabel(minutes.value()), label);
@@ -117,8 +166,15 @@ export function buildPaceSliders(options: {
   };
   setPace(options.initial);
 
-  element.append(back, minutes.element, seconds.element, speed);
-  return { element, pace, setPace, speedLabel, focus: () => minutes.input.focus() };
+  element.append(back, minutes.element, seconds.element, speed, floorNote);
+  return {
+    element,
+    pace,
+    setPace,
+    refresh: sync,
+    speedLabel,
+    focus: () => minutes.input.focus(),
+  };
 }
 
 function buildStepSlider(name: string, steps: readonly number[]) {

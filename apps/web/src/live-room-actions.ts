@@ -255,7 +255,8 @@ export function buildPlayAgainRoomRequestBody(): PlayAgainRoomRequestBody | null
   // falls back to the server's bot default (10+5).
   const timeControl =
     liveState.timeControl &&
-    (liveState.roomMode !== 'pve' || isAllowedEngineTimeControl(variant, liveState.timeControl))
+    (liveState.roomMode !== 'pve' ||
+      isAllowedEngineTimeControl(variant, liveState.timeControl, liveState.pveEngineId))
       ? liveState.timeControl
       : null;
   return {

@@ -13,20 +13,37 @@ import { describe, expect, it } from 'vitest';
 // accumulated by then. `hasOwnKey` / `deepCloneJson` in @mistboard/game are the
 // replacements.
 //
-// packages/game and packages/board-render are scanned too: both are dependencies
-// of this client, so their code ships to the same browsers.
+// Regex syntax behaves the same way: Vite leaves a regex literal as written, and
+// a lookbehind is a parse error before Safari 16.4 that stops the whole module
+// (rules pages and the forum on iOS 15, 2026-12).
+//
+// The workspace packages are scanned too: they are dependencies of this client,
+// so their code ships to the same browsers. Not covered: node_modules, and a
+// pattern assembled from string pieces at run time.
 const BANNED = [
   {
     pattern: /\bObject\.hasOwn\s*\(/,
     name: 'Object.hasOwn',
+    planted: 'if (Object.hasOwn(row, key)) return;',
+    allowed: 'if (hasOwnKey(row, key)) return;',
     floor: 'Chrome 93 / Safari 15.4',
     use: 'hasOwnKey from @mistboard/game',
   },
   {
     pattern: /(?<!\.)\bstructuredClone\s*\(/,
     name: 'structuredClone',
+    planted: 'const copy = structuredClone(state);',
+    allowed: 'const copy = shim.structuredClone(state);',
     floor: 'Chrome 98 / Safari 15.4',
     use: 'deepCloneJson from @mistboard/game',
+  },
+  {
+    pattern: /\(\?<[!=]/,
+    name: 'regex lookbehind',
+    planted: 'const MENTION = /(?<![\\w@])@(\\w+)/g;',
+    allowed: 'const DATE = /(?<year>\\d{4})(?!\\d)(?=-)/;',
+    floor: 'Safari 16.4',
+    use: 'matchesNotAfter from regex-not-after.ts',
   },
 ];
 
@@ -37,6 +54,7 @@ const ROOTS = [
   join(REPO_ROOT, 'apps/web/src'),
   join(REPO_ROOT, 'packages/game/src'),
   join(REPO_ROOT, 'packages/board-render/src'),
+  join(REPO_ROOT, 'packages/mahjong/src'),
 ];
 
 function repoRoot(): string {
@@ -53,9 +71,25 @@ function repoRoot(): string {
 const EXEMPT = new Set(['js-compat.ts', 'web-builtin-floor.test.ts']);
 
 describe('browser builtin floor', () => {
+  it('catches a planted use of each, and leaves the allowed form alone', () => {
+    for (const { pattern, name, planted, allowed } of BANNED) {
+      const files = [
+        { path: 'planted.ts', text: planted },
+        { path: 'allowed.ts', text: allowed },
+      ];
+      expect(
+        offendersIn(files, pattern).map((f) => f.path),
+        name,
+      ).toEqual(['planted.ts']);
+    }
+    // A lookbehind with either sign, in a literal or a RegExp string.
+    const lookbehind = BANNED.find((entry) => entry.name === 'regex lookbehind');
+    expect(lookbehind?.pattern.test("new RegExp('(?<=[.])\\\\s+')")).toBe(true);
+  });
+
   for (const { pattern, name, floor, use } of BANNED) {
     it(`keeps ${name} (${floor}) out of code that ships to the browser`, () => {
-      const offenders = sourceFiles().filter(({ text }) => pattern.test(text));
+      const offenders = offendersIn(sourceFiles(), pattern);
       expect(
         offenders.map((f) => f.path),
         `${name} needs ${floor}; use ${use} instead`,
@@ -63,6 +97,10 @@ describe('browser builtin floor', () => {
     });
   }
 });
+
+function offendersIn(files: { path: string; text: string }[], pattern: RegExp) {
+  return files.filter(({ text }) => pattern.test(text));
+}
 
 function sourceFiles(): { path: string; text: string }[] {
   const files: { path: string; text: string }[] = [];

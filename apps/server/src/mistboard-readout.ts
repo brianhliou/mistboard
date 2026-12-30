@@ -21,6 +21,7 @@ import {
   milestoneTotalsSeen,
   type ReadoutMilestones,
 } from './readout-milestones.js';
+import type { XiangqiFsfEngineId } from './xiangqi-fsf-engine.js';
 
 export const MISTBOARD_READOUT_SCHEMA_VERSION = 2 as const;
 // v1 snapshots are still the comparison baseline the day after a deploy, so
@@ -65,6 +66,11 @@ export type MistboardReadoutProduct = {
   previousCompletedGames: number;
   completedGamesByMode: Record<string, number>;
   completedGamesByVariant: Array<{ variant: string; count: number }>;
+  // The same split for the week before, counted live in the same query (added
+  // 2026-12-29), so a stored snapshot that drifted by a game cannot blank the
+  // comparison. A variant with no games that week is left out. Optional so
+  // older snapshots parse.
+  previousCompletedGamesByVariant?: Array<{ variant: string; count: number }>;
   // Games that reached a terminal row without a result (engine failure, guest
   // abort). Demand that the completed count cannot see.
   abortedGames: number;
@@ -86,6 +92,10 @@ export type MistboardReadoutProduct = {
   // guest browsers joined the same day); optional so older snapshots parse.
   activeAccounts28d?: number;
   previousActiveAccounts28d?: number;
+  // The same 28-day count ending one week earlier, at periodStart: what last
+  // week's check would read today (added 2026-12-29). Optional so older
+  // snapshots parse.
+  activeAccounts28dAtPreviousPeriodEnd?: number;
   // Games the busiest counted player finished this period. A week can double
   // on one person grinding the bot, and the surge rule reads this so it does
   // not send anyone looking for a channel that is one player. Optional so
@@ -117,7 +127,34 @@ export type MistboardReadoutReach = {
   // previousPeriodStart, and how many of them played in the previous period.
   earlierNewPlayers: number;
   earlierNewPlayersReturned: number;
+  // The week's counted games by who played: at least one new player seated, or
+  // counted players who are all returning (added 2026-12-29). Every game with a
+  // counted player is in exactly one of the two, so together they are the
+  // headline count. "New" is judged within each week, as newPlayers is.
+  // Optional so older snapshots parse.
+  playerGames?: {
+    withNewPlayer: number;
+    returningOnly: number;
+    previousWithNewPlayer: number;
+    previousReturningOnly: number;
+  };
+  // New players whose first counted game was against the default first bot
+  // (FIRST_BOT_ENGINE_ID), this week and the week before (added 2026-12-29).
+  // Optional so older snapshots parse.
+  firstBot?: { current: MistboardReadoutFirstBot; previous: MistboardReadoutFirstBot };
 };
+
+export type MistboardReadoutFirstBot = {
+  players: number;
+  // Of players, those whose game ended other than on the clock, and of those,
+  // the ones who won. A draw is not a win.
+  notTimedOut: number;
+  won: number;
+};
+
+// The bot a new player meets first: Fairy-Stockfish xiangqi level 2, retuned
+// 2026-12-23 (#1434) to a target band for a newcomer's first game.
+export const FIRST_BOT_ENGINE_ID = 'fairy-stockfish-xiangqi-level-2' satisfies XiangqiFsfEngineId;
 
 // People-vs-people play, split by the clock's speed class (gameTimeClass in
 // persistence-counted-games.ts), and how concentrated it is: a week of PvP can
@@ -157,11 +194,26 @@ export function renderReachLines(reach: MistboardReadoutReach): string[] {
   const count = (value: number) => value.toLocaleString('en-US');
   const share = (returned: number, cohort: number) =>
     `${count(returned)} of ${count(cohort)}${cohort > 0 ? ` (${Math.round((returned / cohort) * 100)}%)` : ''}`;
+  const games = reach.playerGames;
+  const bot = reach.firstBot;
   return [
     `Games without the five busiest players: ${count(reach.gamesWithoutTopFive)} (was ${count(reach.previousGamesWithoutTopFive)})`,
     `New players: ${count(reach.newPlayers)} (was ${count(reach.previousNewPlayers)})`,
+    ...(games
+      ? [
+          `Games with a new player: ${count(games.withNewPlayer)} (was ${count(games.previousWithNewPlayer)}); ` +
+            `returning players only: ${count(games.returningOnly)} (was ${count(games.previousReturningOnly)})`,
+        ]
+      : []),
     `New players who came back the next week: ${share(reach.newPlayersReturned, reach.previousNewPlayers)}; ` +
       `the week before ${share(reach.earlierNewPlayersReturned, reach.earlierNewPlayers)}`,
+    ...(bot
+      ? [
+          `First game against Fairy-Stockfish level 2: ${count(bot.current.players)} new players (was ${count(bot.previous.players)}); ` +
+            `won ${share(bot.current.won, bot.current.notTimedOut)}, timeouts left out; ` +
+            `the week before ${share(bot.previous.won, bot.previous.notTimedOut)}; target 50 to 70%`,
+        ]
+      : []),
   ];
 }
 
