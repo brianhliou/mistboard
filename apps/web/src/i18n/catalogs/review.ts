@@ -1099,6 +1099,7 @@ export const EN_REVIEW = {
   'engine.error': 'Engine error: {error}',
   'engine.unavailable': 'Engine unavailable: {error}',
   'engine.failed': 'failed',
+  'engine.crashed': 'The engine stopped working. Reload the page to try again.',
   'engine.settings': 'Engine settings',
   'engine.toggleLocal': 'Toggle local engine',
   'engine.inLocalBrowser': 'in local browser',

@@ -8,6 +8,7 @@ import {
   loadBotRatingPins,
   requiresBotRatingPolicy,
 } from './bot-rating-provenance.js';
+import { mistyDuckNetPath } from './duck-xiangqi-misty-engine.js';
 import type { EngineDefinition } from './engine-registry.js';
 import { rapfiAnalysisBinaryPath } from './gomoku-analysis.js';
 import { RAPFI_NATIVE_NETWORK } from './gomoku-engine-catalog.js';
@@ -47,6 +48,8 @@ function workerNetPath(engine: EngineDefinition): string | null {
       return config.evaluation === 'nnue' ? required(banqiNetPath()) : null;
     case 'jungle-flip-uci':
       return config.evaluation === 'nnue' ? required(jungleFlipNetPath()) : null;
+    case 'misty-duck-uci':
+      return mistyDuckNetPath();
     case 'three-kingdoms-banqi-uci':
       return config.evaluation === 'nnue' ? required(threeKingdomsBanqiNetPath()) : null;
     case 'builtin':

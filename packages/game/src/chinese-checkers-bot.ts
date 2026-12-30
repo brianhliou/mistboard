@@ -208,9 +208,13 @@ export type ChineseCheckersBotLevelConfig = {
  * That is about 2,900 Elo from level 1 to level 7. Every level finished 40
  * games against itself with no ply-cap draw. Levels 1 to 5 answer in a few
  * milliseconds; level 6 about 16 ms a move; level 7 about 1.5 s on the ladder
- * Mac, under the 2 s backstop. Level 8 holds level 7's search until a trained bot takes its place. Every
- * level keeps some noise so its games differ from seed to seed; with none,
- * every game between two fixed levels is the same game. A random mover never
+ * Mac, under the 2 s backstop. Level 7 needs its million positions: 250,000 scored
+ * 29% against it (169-425-6 of 600) and 100,000 scored 23% (132-460-8), seed 1485,
+ * 2026-12-26, so a faster level 7 comes from the clock (chineseCheckersSearchMs in
+ * the server), never from this table. Level 8 holds level 7's search until a
+ * trained bot takes its place. Every level keeps some noise so its games differ
+ * from seed to seed; with none, every game between two fixed levels is the same
+ * game. A random mover never
  * wins against level 1: it loses every game, so no level can be tuned against
  * it.
  */

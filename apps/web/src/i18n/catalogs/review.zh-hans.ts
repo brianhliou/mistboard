@@ -1009,6 +1009,7 @@ export const ZH_HANS_REVIEW = {
   'engine.error': '引擎错误：{error}',
   'engine.unavailable': '引擎不可用：{error}',
   'engine.failed': '失败',
+  'engine.crashed': '引擎已停止运行。请刷新页面重试。',
   'engine.settings': '引擎设置',
   'engine.toggleLocal': '开关本地引擎',
   'engine.inLocalBrowser': '在本地浏览器中运行',

@@ -53,13 +53,17 @@ const SIGNED_IN = {
   user: { id: 'u1', handle: 'me', displayName: 'Me', accountRole: 'player' },
 };
 
+// One clock read for every entry: the page sorts by last seen, so two reads a
+// millisecond apart would swap the rows.
+const SEEN_TWO_HOURS_AGO = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
 const entry = (over: Partial<FollowingEntry> = {}): FollowingEntry => ({
   handle: 'conan',
   displayName: 'Conan_The_Barbarian8',
   createdAt: '2026-07-01T00:00:00Z',
   bestRating: { variant: 'fog', eloRating: 2903, provisional: false },
   gamesTotal: 42,
-  lastSeenAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+  lastSeenAt: SEEN_TWO_HOURS_AGO,
   record: null,
   lastGameAt: null,
   ...over,

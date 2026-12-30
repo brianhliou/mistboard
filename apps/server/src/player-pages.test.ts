@@ -296,6 +296,37 @@ test('Taiwan is one team, and a Taiwan player is named in traditional characters
   assert.match(hongPage?.meta?.description ?? '', /^Xiangqi player for Taiwan\./);
 });
 
+// #458: a club was a team page per name its events printed.
+test('a club is one team page and one sitemap URL under every name its events print', async () => {
+  const on = (slug: string, federation: string, federationEn: string) =>
+    player({ slug, name: slug, nameEn: slug, federation, federationEn });
+  const players = [
+    on('a', '河北', 'Hebei'),
+    on('b', '河北队', 'Hebei Team'),
+    on('c', '河北省体育局棋牌运动中心', 'Hebei Sports Bureau Board Games Centre'),
+    on('d', '杭州环境集团队', 'Hangzhou Environment Group Team'),
+  ];
+  assert.deepEqual(
+    teamsOf(players).map((t) => [t.key, t.players.length, t.games]),
+    [
+      ['hebei', 3, 36],
+      ['hangzhou-environment-group-team', 1, 12],
+    ],
+  );
+  assert.deepEqual(
+    playerSitemapEntries(players)
+      .map((entry) => entry.path)
+      .filter((path) => path.startsWith('/players/teams/')),
+    ['/players/teams/hebei', '/players/teams/hangzhou-environment-group-team'],
+  );
+  const page = await playerPageFor('/players/b', {
+    listPlayers: async () => players,
+    listBoards: async () => [],
+    reference: async () => REFERENCE,
+  });
+  assert.match(page?.body ?? '', /<a href="\/players\/teams\/hebei">Hebei /);
+});
+
 test('a player off the points list falls back to the closed rating; an authored title wins', () => {
   assert.equal(
     playerDescription(YIN, REFERENCE),
@@ -345,7 +376,15 @@ test('an unknown player or team keeps the generic meta and is noindex', async ()
 });
 
 test('a renamed player slug redirects to its corrected slug once the archive carries it', async () => {
-  assert.deepEqual(RENAMED_PLAYER_SLUGS, { 'fan-zhi': 'fan-chi', 'lien-quoc': 'lien-the-quoc' });
+  assert.equal(RENAMED_PLAYER_SLUGS['fan-zhi'], 'fan-chi');
+  assert.equal(RENAMED_PLAYER_SLUGS['lien-quoc'], 'lien-the-quoc');
+  assert.equal(RENAMED_PLAYER_SLUGS['lin-chaoxian'], 'lim-chau-sian');
+  assert.equal(RENAMED_PLAYER_SLUGS['caiweixiong-choi-wai-hung'], 'choi-wai-hung');
+  assert.equal(RENAMED_PLAYER_SLUGS['tang-dan-tang-dan'], 'tang-dan');
+  // One hop: no address redirects to one that redirects again.
+  for (const [old, now] of Object.entries(RENAMED_PLAYER_SLUGS)) {
+    assert.equal(Object.hasOwn(RENAMED_PLAYER_SLUGS, now), false, `${old} -> ${now} -> …`);
+  }
   const fanChi = player({ slug: 'fan-chi', name: '范志', nameEn: 'Fan Chi' });
   const lien = player({ slug: 'lien-the-quoc', name: '廖建国', nameEn: 'Lien The Quoc' });
   const corrected: PlayerPageSources = {

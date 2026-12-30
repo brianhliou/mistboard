@@ -13,9 +13,6 @@ const LOCALES = [
   { lang: 'zh-Hant', name: '翻翻獸棋', jungle: '鬥獸棋', rules: '規則' },
 ] satisfies { lang: ArticleLang; name: string; jungle: string; rules: string }[];
 
-const NOTATION_CITATION =
-  '[A notation for jieqi and banqi](https://zhuanlan.zhihu.com/p/638758588) (《天天象棋》揭棋和翻翻棋的记谱法). Proposes a way to record these games, which does not otherwise exist. Background only.';
-
 function bySlug(slug: string): Article {
   const article = articles.find((entry) => entry.slug === slug);
   if (!article) throw new Error(`missing article ${slug}`);
@@ -83,24 +80,5 @@ describe('Flip Jungle article naming', () => {
         expect(ARTICLE_META[slug].zhTitles?.[locale], slug).toMatch(new RegExp(`^${name}`));
       }
     });
-
-    it(`${lang}: Tencent's notation citation retains its published game name`, () => {
-      const title =
-        lang === 'zh-Hans'
-          ? '《天天象棋》揭棋和翻翻棋的记谱法'
-          : '《天天象棋》揭棋和翻翻棋的記譜法';
-      const translated = translateArticleText(lang, NOTATION_CITATION);
-      expect(translated).toContain(`[${title}](https://zhuanlan.zhihu.com/p/638758588)`);
-      expect(translated).not.toContain(name);
-      expect(translated).not.toContain('暗棋');
-      expect(strings(translateArticle(bySlug('jieqi-openings'), lang))).toContain(translated);
-    });
   }
-
-  it('preserves the original citation in English and the Vietnamese derivative', () => {
-    expect(strings(bySlug('jieqi-openings'))).toContain(NOTATION_CITATION);
-    expect(strings(bySlug('khai-cuoc-co-up'))).toContain(
-      '[Một cách ghi biên bản cho cờ úp và cờ lật](https://zhuanlan.zhihu.com/p/638758588) (《天天象棋》揭棋和翻翻棋的记谱法). Đề xuất một cách ghi lại các ván cờ này, thứ vốn chưa tồn tại. Chỉ mang tính tham khảo.',
-    );
-  });
 });

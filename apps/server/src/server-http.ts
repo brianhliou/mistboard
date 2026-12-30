@@ -859,10 +859,12 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       // in servePrerenderedPage so only the three home paths carry it, and
       // dropped again if the bake is missing and a fallback answers instead.
       if (homeCache) response.setHeader('Cache-Control', homeCacheControl(homeCache));
+      // Never on a home: the edge caches those for every country at once.
+      const country = viewerCountryFromRequest(request);
       void servePrerenderedPage({
         response,
         staticDir: options.staticDir,
-        file: prerender.file,
+        file: (country && prerender.countryFiles?.[country]) || prerender.file,
         pathname,
         practiceStudies: options.crawlerSources?.practiceStudies,
       }).catch((err) => {

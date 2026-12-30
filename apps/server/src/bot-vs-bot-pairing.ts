@@ -17,6 +17,10 @@
 import { BANQI_PLAYABLE_ENGINES } from './banqi-engine.js';
 import { CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES } from './crazyhouse-xiangqi-fsf-engine.js';
 import { DUCK_XIANGQI_PLAYABLE_ENGINES } from './duck-xiangqi-fsf-engine.js';
+import {
+  MISTY_DUCK_PLAYABLE_ENGINES,
+  mistyDuckEngineAvailable,
+} from './duck-xiangqi-misty-engine.js';
 import { FORTRESS_XIANGQI_PLAYABLE_ENGINES } from './fortress-xiangqi-fsf-engine.js';
 import { JIEQI_JQE_ENGINE_ID, JIEQI_PLAYABLE_ENGINES, jqeEnabled } from './jieqi-engine.js';
 import { jungleClassicalBinaryAvailable } from './jungle-engine.js';
@@ -51,7 +55,11 @@ const BOT_LADDERS: Readonly<Record<string, () => string[]>> = {
       (id) => id !== JIEQI_JQE_ENGINE_ID || jqeEnabled(),
     ),
   'fortress-xiangqi': () => FORTRESS_XIANGQI_PLAYABLE_ENGINES.map((engine) => engine.id),
-  'duck-xiangqi': () => DUCK_XIANGQI_PLAYABLE_ENGINES.map((engine) => engine.id),
+  // Misty sits on top of the Fairy-Stockfish levels, where her files are installed.
+  'duck-xiangqi': () => [
+    ...DUCK_XIANGQI_PLAYABLE_ENGINES.map((engine) => engine.id),
+    ...MISTY_DUCK_PLAYABLE_ENGINES.map((engine) => engine.id).filter(mistyDuckEngineAvailable),
+  ],
   'crazyhouse-xiangqi': () => CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES.map((engine) => engine.id),
   banqi: () => BANQI_PLAYABLE_ENGINES.map((engine) => engine.id),
   'jungle-flip': () =>

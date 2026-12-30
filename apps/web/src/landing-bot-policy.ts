@@ -27,6 +27,7 @@ import {
   TIME_CONTROLS,
 } from '@mistboard/game/time-controls';
 import type { BotPlayTarget } from './bot-play.js';
+import { MISTY_DUCK_XIANGQI_ENGINE_ID } from './duck-xiangqi-engine-access.js';
 
 // One small merchandising policy shared by the Lobby rows and Quick Pairing's
 // Computer chips. Room creation remains server-authoritative.
@@ -133,6 +134,8 @@ export function pveEngineIdForRememberedPick(gameSpecId: string, id: string): st
   if (gameSpecId === GOMOKU_SPEC_ID)
     return id === 'rapfi' || id === 'rapfi-strongest' ? 'rapfi-level-8' : id;
   if (gameSpecId === JUNGLE_SPEC_ID) return id === 'katago' ? 'katago-jungle' : id;
+  if (gameSpecId === DUCK_XIANGQI_SPEC_ID)
+    return id === 'misty' ? MISTY_DUCK_XIANGQI_ENGINE_ID : id;
   if (gameSpecId === XIANGQI_SPEC_ID) {
     if (id === 'pikafish') return 'pikafish-xiangqi-level-8';
     if (id === 'general-blunder') return 'fairy-stockfish-xiangqi-worst';
@@ -534,6 +537,19 @@ export function landingBotLadder(
         net: 'nnue',
       });
     }
+    // Misty's own engine, beside the ladder it does not replace: one level, and
+    // only where the server has its binary and net.
+    if (gameSpecId === DUCK_XIANGQI_SPEC_ID && playableEngines.has(MISTY_DUCK_XIANGQI_ENGINE_ID)) {
+      levels.push({
+        botId: 'misty',
+        engineId: MISTY_DUCK_XIANGQI_ENGINE_ID,
+        level: 8,
+        name: 'Misty Level 8',
+        engine: 'Misty',
+        net: 'nnue',
+        gated: true,
+      });
+    }
     return levels;
   }
   if (gameSpecId === JIEQI_SPEC_ID) {
@@ -636,9 +652,12 @@ export function landingBotLadderIndex(
   }
   const tier = ladder.findIndex((rung) => rung.engineId === remembered);
   if (tier >= 0) return tier;
-  // Old one-click Misty picks meant the legacy engine, now Level 7.
-  if (remembered === 'misty' && ladder.some((rung) => rung.engineId)) {
-    return ladder.findIndex((rung) => rung.level === 7);
+  // Old one-click Misty picks meant the legacy engine, now Level 7. Where she has
+  // a single level (Duck Xiangqi), it is that one.
+  if (remembered === 'misty') {
+    const hers = ladder.filter((rung) => rung.engine === 'Misty' && rung.engineId);
+    if (hers.length === 1) return ladder.indexOf(hers[0]!);
+    if (hers.length > 1) return ladder.findIndex((rung) => rung.level === 7);
   }
   const direct = ladder.findIndex((rung) => rung.botId === remembered);
   if (direct >= 0) return direct;

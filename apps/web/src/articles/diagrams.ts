@@ -2988,6 +2988,31 @@ export const JIEQI_OPENING_MOVES = (labels?: { moves?: string; gamble?: string }
     ].join(''),
   );
 
+// The seven first moves the 2026-12-28 engine run played, one arrow each.
+export const JIEQI_TESTED_OPENINGS = (labels?: { moves?: string }) =>
+  xqSvg(
+    JIEQI_PAIR_W,
+    XQ_BOARD_H + 52,
+    xqBoardSvg({
+      state: XQ_START,
+      view: JIEQI_START_VIEW,
+      x: JIEQI_PAIR_CENTER_X,
+      y: 0,
+      label: labels?.moves ?? 'SEVEN FIRST MOVES',
+      perspective: 'red',
+      shroudedStyle: 'back',
+      arrows: [
+        { from: 'a4' as XiangqiSquare, to: 'a5' as XiangqiSquare },
+        { from: 'c4' as XiangqiSquare, to: 'c5' as XiangqiSquare },
+        { from: 'e4' as XiangqiSquare, to: 'e5' as XiangqiSquare },
+        { from: 'c1' as XiangqiSquare, to: 'e3' as XiangqiSquare },
+        { from: 'h1' as XiangqiSquare, to: 'g3' as XiangqiSquare },
+        { from: 'h3' as XiangqiSquare, to: 'h7' as XiangqiSquare },
+        { from: 'b3' as XiangqiSquare, to: 'b10' as XiangqiSquare },
+      ],
+    }),
+  );
+
 export const JIEQI_OPTION_BEFORE_BOARD: XiangqiPlayerView['board'] = {
   h3: { piece: { color: 'red', role: 'cannon' }, shrouded: true },
   h8: { piece: { color: 'black', role: 'cannon' }, shrouded: false },

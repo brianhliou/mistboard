@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHINESE_CHECKERS_BOT_BACKSTOP_MS } from './chinese-checkers-bot.js';
 import { CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS } from './chinese-checkers-levels.js';
 import {
   ENGINE_CLOCK_MOVES,
@@ -85,11 +84,25 @@ test('the bounds the costs lean on are the ones the games enforce', () => {
   for (const engineId of CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS) {
     assert.equal(engineMoveCost(engineId)?.moves, CHINESE_CHECKERS_DEFAULT_RULES.maxPlies / 2);
   }
-  // Level 7 reaches the search's own wall-clock stop on most moves.
-  const top = engineMoveCost('chinese-checkers-level-7')!;
-  assert.ok(top.fastestMs >= CHINESE_CHECKERS_BOT_BACKSTOP_MS);
   // Half the plies the Go playouts allow a 9x9 game (go-bot.ts maxPlies).
-  assert.equal(engineMoveCost('go-bot-level-1')?.moves, Math.ceil((3 * 9 * 9) / 2));
+  for (const engineId of ['go-bot-level-1', 'go-bot-level-8'])
+    assert.equal(engineMoveCost(engineId)?.moves, Math.ceil((3 * 9 * 9) / 2));
+});
+
+test('every level of these three games takes every clock but one (#1485)', () => {
+  const refused = (gameSpecId: string, engineIds: readonly string[]) =>
+    engineIds.flatMap((engineId) =>
+      CUSTOM_INITIAL_STEPS_MS.flatMap((initialMs) =>
+        CUSTOM_INCREMENT_STEPS_MS.filter(
+          (incrementMs) =>
+            !isAllowedEngineTimeControl(gameSpecId, { initialMs, incrementMs }, engineId),
+        ).map((incrementMs) => `${engineId} ${initialMs / 60_000}+${incrementMs / 1_000}`),
+      ),
+    );
+  assert.deepEqual(refused('chinese-checkers', CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS), []);
+  assert.deepEqual(refused('xiangqi-mahjong', ['misty-xiangqi-mahjong']), []);
+  const go = Array.from({ length: 8 }, (_, i) => `go-bot-level-${i + 1}`);
+  assert.deepEqual(refused('go', go), ['go-bot-level-8 0.5+0']);
 });
 
 test('the slider floor is the smallest step that is enough, and where it ends', () => {
@@ -104,10 +117,11 @@ test('the slider floor is the smallest step that is enough, and where it ends', 
   assert.equal(floor('katago-jungle', 5), null);
   assert.equal(floor('misty-jungle-level-2', 0.5), null);
   assert.equal(engineIncrementFloor('jungle', undefined, 30_000), null);
-  // A bot slower than a second a move needs two, until the start covers the rest.
-  assert.deepEqual(floor('chinese-checkers-level-7', 1, 'chinese-checkers'), {
-    incrementMs: 2_000,
-    untilInitialMs: 4 * 60_000,
+  // A bot slower than a second a move needs more than one: a Fog bot's cost,
+  // asked of a game that has no presets-only rule of its own.
+  assert.deepEqual(floor('python-v2-v1.6', 1), {
+    incrementMs: 5_000,
+    untilInitialMs: 10 * 60_000,
   });
 });
 

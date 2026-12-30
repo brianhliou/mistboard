@@ -184,8 +184,12 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
   // Reach past the regulars (2026-12-14); a snapshot from before it has none.
   const reach = product?.reach ? renderReachLines(product.reach) : [];
   const variants = product?.completedGamesByVariant ?? [];
-  const oldVariants = before
-    ? new Map(before.completedGamesByVariant.map((entry) => [entry.variant, entry.count]))
+  // Counted live for the week before since 2026-12-29; older snapshots fall
+  // back to the stored previous weekly, when it agrees with the recount.
+  const previousVariants =
+    product?.previousCompletedGamesByVariant ?? before?.completedGamesByVariant;
+  const oldVariants = previousVariants
+    ? new Map(previousVariants.map((entry) => [entry.variant, entry.count]))
     : null;
   const breakdown: Metric[] = [...variants]
     .sort((a, b) => b.count - a.count)
@@ -233,15 +237,15 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
         '. Browser links start at deployment; earlier sign-ins cannot be backfilled.',
     );
   }
+  const previousActive28d =
+    product?.activeAccounts28dAtPreviousPeriodEnd ?? before?.activeAccounts28d;
   if (
-    product &&
-    before &&
-    product.activeAccounts28d !== undefined &&
-    before.activeAccounts28d !== undefined &&
-    product.activeAccounts28d !== before.activeAccounts28d
+    product?.activeAccounts28d !== undefined &&
+    previousActive28d !== undefined &&
+    product.activeAccounts28d !== previousActive28d
   ) {
     context.push(
-      `28-day active players: ${number(product.activeAccounts28d)} vs ${number(before.activeAccounts28d)} at last week's check (overlapping rolling windows).`,
+      `28-day active players: ${number(product.activeAccounts28d)} vs ${number(previousActive28d)} at last week's check (overlapping rolling windows).`,
     );
   }
   if (
@@ -279,12 +283,12 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
   if (product) {
     const withoutTopFive = readoutWithoutTopFive(product);
     summary = `Completed games ${readoutDelta(product.completedGames, product.previousCompletedGames)}${withoutTopFive ? `; ${withoutTopFive}` : ''}${typeof product.humanPlayers === 'number' ? `; players ${readoutDelta(product.humanPlayers, product.previousHumanPlayers)}` : ''}.`;
-    if (before) {
+    if (oldVariants) {
       const additional = product.completedGames - product.previousCompletedGames;
       const gains = variants
         .map((entry) => ({
           variant: entry.variant,
-          gain: entry.count - (oldVariants?.get(entry.variant) ?? 0),
+          gain: entry.count - (oldVariants.get(entry.variant) ?? 0),
         }))
         .sort((a, b) => b.gain - a.gain);
       if (additional > 0 && gains[0] && gains[0].gain > 0)

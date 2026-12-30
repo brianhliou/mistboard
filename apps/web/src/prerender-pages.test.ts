@@ -100,6 +100,23 @@ it.each(SUPPORTED_LOCALES)(
   },
 );
 
+// The baked copy shows after 4s when scripts are slow, and its images are asked
+// for at once. Mainland China cannot load YouTube, so it gets its own copy (#895).
+it.each(SUPPORTED_LOCALES)(
+  'bakes a mainland China copy of /videos with no YouTube card in %s',
+  async (locale) => {
+    await ensureLocaleCatalog(locale);
+    window.history.replaceState(null, '', '/videos');
+    const mainland = await renderVideosShellForPrerender(locale, 'CN');
+    expect(crawlerCopyProblems(mainland)).toEqual([]);
+    expect(mainland).not.toMatch(/youtube\.com|youtu\.be/i);
+    expect(mainland).toContain('https://www.bilibili.com/video/');
+    // The country is scoped to that one render: the shared copy keeps YouTube.
+    expect(document.cookie).not.toContain('mb_cc');
+    expect(await renderVideosShellForPrerender(locale)).toContain('youtube.com');
+  },
+);
+
 it.each(SUPPORTED_LOCALES)(
   'tools use visible controls in %s, without adding explanatory prose',
   async (locale) => {

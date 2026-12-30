@@ -26,6 +26,11 @@ import {
   scorePercent,
   searchFromFilter,
 } from '@mistboard/game/player-stats';
+import {
+  type PlayerTeamName,
+  playerTeamOf,
+  renamedPlayerTeamKey,
+} from '@mistboard/game/player-teams';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import {
@@ -160,7 +165,7 @@ export async function mountXiangqiTeam(root: HTMLElement, key: string): Promise<
   setRoot(root, t('broadcast.loadingTeam'));
   try {
     const data = await fetchJson<PlayersIndexResponse>('/api/xiangqi/players');
-    const canonical = TEAM_KEY_ALIASES[key] ?? key;
+    const canonical = renamedPlayerTeamKey(key) ?? key;
     const team = teamsOf(data.players).find((entry) => entry.key === canonical);
     if (!team) throw new Error(t('broadcast.noSuchTeam'));
     if (canonical !== key) history.replaceState(history.state, '', teamHref(canonical));
@@ -673,30 +678,14 @@ export type TeamRecord = {
   losses: number;
 };
 
-// Taiwan is one team whatever a source calls its federation (#605): 台湾
-// ("Taiwan"), 中华台北 and 中国台北 ("Chinese Taipei"), 台北. Event rows keep the
-// name the source printed; only the team is merged. Its Chinese name is the
-// locale's: 台灣 in traditional, 中华台北 (the sports name both sides use) in
-// simplified. Mirrored in apps/server/src/player-pages.ts.
-const TAIWAN_FEDERATION = /台湾|台灣|臺灣|台北|臺北/;
-const TEAM_KEY_ALIASES: Readonly<Record<string, string>> = { 'chinese-taipei': 'taiwan' };
-
-type TeamName = { key: string; name: string; nameEn: string | null };
-
-/** The team a player's latest federation puts them on, or null with none. */
+/** The team a player's latest federation puts them on, or null with none. One
+ *  side under several source names is one team (packages/game player-teams.ts,
+ *  shared with the server's bodies and redirects). */
 export function teamOf(
   player: Pick<PlayerRecord, 'federation' | 'federationEn'>,
   locale: Locale = currentLocale(),
-): TeamName | null {
-  if (!player.federation) return null;
-  if (TAIWAN_FEDERATION.test(player.federation)) {
-    return { key: 'taiwan', name: locale === 'zh-Hans' ? '中华台北' : '台灣', nameEn: 'Taiwan' };
-  }
-  const slug = (player.federationEn ?? '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return { key: slug || player.federation, name: player.federation, nameEn: player.federationEn };
+): PlayerTeamName | null {
+  return playerTeamOf(player, locale);
 }
 
 /** A URL-safe key for a team: its English name slugged, else the Chinese. */
@@ -852,7 +841,10 @@ function renderTeams(players: PlayerRecord[]): HTMLElement & { main: HTMLElement
       order: sortTeams,
       matches: (team, query) => {
         const q = query.trim().toLowerCase();
-        return !q || [team.name, team.nameEn].some((s) => s?.toLowerCase().includes(q));
+        // The names its players' events print find it too: a reader may know
+        // the team only as 成都棋院.
+        const names = team.players.flatMap((p) => [p.federation, p.federationEn]);
+        return !q || [team.name, team.nameEn, ...names].some((s) => s?.toLowerCase().includes(q));
       },
       href: (team) => teamHref(team.key),
       search,

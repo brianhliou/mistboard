@@ -18,6 +18,8 @@
 //
 // The process lifecycle (spawn/parse/timeout/kill + the concurrency pool) is the
 // shared `uci-engine-harness`; this file is just the Duck Xiangqi config + tiers.
+// Misty's engine for the same game is a second family (duck-xiangqi-misty-engine.ts);
+// duck-xiangqi-engines.ts answers for both.
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -229,23 +231,9 @@ export function duckXiangqiFsfWarmSessionStats() {
   return warmSessions.stats();
 }
 
-export function duckXiangqiEngineTierFor(
-  engineId: string | undefined,
-): DuckXiangqiEngineTier | null {
+export function duckXiangqiFsfTierFor(engineId: string | undefined): DuckXiangqiEngineTier | null {
   if (!engineId) return null;
   return DUCK_XIANGQI_ENGINE_BY_ID.get(engineId) ?? null;
-}
-
-export function duckXiangqiEngineDisplayName(engineId: string): string {
-  return duckXiangqiEngineTierFor(engineId)?.name ?? engineId;
-}
-
-export function isDuckXiangqiEngineClientId(clientId: string | undefined): boolean {
-  return duckXiangqiEngineTierFor(clientId) !== null;
-}
-
-export function duckXiangqiEngineVersion(clientId: string | undefined): string | null {
-  return isDuckXiangqiEngineClientId(clientId) ? DUCK_XIANGQI_FSF_ENGINE_VERSION : null;
 }
 
 // duck-xiangqi.ini lives in src/; tsc does not copy it to dist/, so look in both
@@ -298,12 +286,12 @@ export function duckXiangqiFsfPath(): string {
  * whole search summary so the per-move decision artifact can record what the search
  * actually consumed against the rung's node budget.
  */
-export async function duckXiangqiLiveEngineMove(
+export async function duckXiangqiFsfLiveMove(
   engineId: string,
   moves: string[],
   opts: { movetimeMs?: number } = {},
 ): Promise<UciEval> {
-  const tier = duckXiangqiEngineTierFor(engineId);
+  const tier = duckXiangqiFsfTierFor(engineId);
   if (!tier) throw new Error(`unknown Duck Xiangqi engine: ${engineId}`);
   const release = await fsfPool.acquire();
   try {

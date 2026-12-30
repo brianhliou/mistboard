@@ -16,6 +16,7 @@ import {
   JUNGLE_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
 } from '@mistboard/game';
+import { setDuckXiangqiEngineOptions } from './duck-xiangqi-engine-access.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale } from './i18n/locale.js';
 import { setJungleEngineOptions } from './variant-tenant/registry.js';
@@ -222,6 +223,7 @@ async function fetchEngineRosters(): Promise<EngineRosters> {
       banqiEngines?: { id: string }[];
       jungleEngines?: WebTenantEngineOption[];
       jungleFlipEngines?: { id: string }[];
+      duckXiangqiEngines?: { id: string }[];
       threeKingdomsBanqiEngines?: WebTenantEngineOption[];
       ffqBanqiEngines?: WebTenantEngineOption[];
     };
@@ -232,6 +234,7 @@ async function fetchEngineRosters(): Promise<EngineRosters> {
       setFFQBanqiEngineOptions(data.ffqBanqiEngines);
     }
     setJungleEngineOptions(data.jungleEngines ?? []);
+    setDuckXiangqiEngineOptions(data.duckXiangqiEngines ?? []);
     return {
       banqi: data.banqiEngines,
       jungleFlip: data.jungleFlipEngines,

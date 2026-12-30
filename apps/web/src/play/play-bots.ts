@@ -1,6 +1,7 @@
 import { FFQ_BANQI_DEFAULT_ENGINE_ID, FFQ_BANQI_LADDER } from '@mistboard/game/ffq-banqi-levels';
 import {
   BANQI_SPEC_ID,
+  DUCK_XIANGQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   type GameSpecId,
   JUNGLE_FLIP_SPEC_ID,
@@ -31,6 +32,7 @@ const ENGINE_ROSTER_SPECS: ReadonlySet<string> = new Set([
   JUNGLE_FLIP_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
+  DUCK_XIANGQI_SPEC_ID,
 ]);
 
 /** The levels to show before the server has said which it can seat. */

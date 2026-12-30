@@ -106,7 +106,8 @@ describe('the words of the play pages', () => {
     let claims = 0;
     for (const { path, page, copy } of pages) {
       const ladder = wholeLadder(page);
-      const numbered = ladder.filter(({ name }) => levelOf(name) !== null).length;
+      // Distinct levels: Duck Xiangqi has two level 8s, Fairy-Stockfish's and Misty's.
+      const numbered = new Set(ladder.map(({ name }) => levelOf(name)).filter(Boolean)).size;
       const { counts, upTo, starts } = levelClaims(copy);
       for (const count of counts) expect([numbered, ladder.length], path).toContain(count);
       // Pages that name ranges name every one, so the last ends the ladder.

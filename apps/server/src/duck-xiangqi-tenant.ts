@@ -28,7 +28,7 @@ import {
   duckXiangqiEngineDisplayName,
   duckXiangqiEngineVersion,
   isDuckXiangqiEngineClientId,
-} from './duck-xiangqi-fsf-engine.js';
+} from './duck-xiangqi-engines.js';
 import { duckXiangqiEnabled } from './feature-flags.js';
 import type * as persistence from './persistence.js';
 import { tenantForfeitDeadlineForClient, tenantPveEngineId } from './variant-tenant/runtime.js';

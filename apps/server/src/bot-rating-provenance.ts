@@ -149,6 +149,9 @@ export function loadBotRatingPins(engineIds: Iterable<string>): BotRatingPins {
       case 'jungle-flip-uci':
         nets[id] = config.evaluation === 'nnue' ? privateNet('jungle-flip-net') : null;
         break;
+      case 'misty-duck-uci':
+        nets[id] = privateNet('duck-xiangqi-net');
+        break;
       case 'three-kingdoms-banqi-uci':
         nets[id] = config.evaluation === 'nnue' ? privateNet('three-kingdoms-banqi-net') : null;
         break;

@@ -1,5 +1,9 @@
 import { FFQ_BANQI_LADDER } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  resetDuckXiangqiRosterForTests,
+  setDuckXiangqiEngineOptions,
+} from './duck-xiangqi-engine-access.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { openLandingSetupDialog } from './landing-play.js';
 import { setResolvedAdmin } from './signed-in-state.js';
@@ -70,9 +74,27 @@ describe('bot picker order', () => {
     setFFQBanqiEngineOptions([]);
     setThreeKingdomsBanqiEngineOptions([]);
     setJungleFlipEngineOptions([]);
+    resetDuckXiangqiRosterForTests();
     setResolvedAdmin(undefined);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it('adds Misty Level 8 above the Duck Xiangqi ladder when the server has it', () => {
+    const names = () => {
+      const select = pickerFor('duck-xiangqi')!;
+      const shown = [...select.options].map((option) => option.textContent);
+      const value = select.value;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      document.body.replaceChildren();
+      return { shown, value };
+    };
+    const ladder = [8, 7, 6, 5, 4, 3, 2, 1].map((level) => `Fairy-Stockfish Level ${level}`);
+    const value = 'fairy-stockfish-duck-xiangqi-level-4';
+    setDuckXiangqiEngineOptions([]);
+    expect(names()).toEqual({ shown: ladder, value });
+    setDuckXiangqiEngineOptions([{ id: 'misty-duck-xiangqi-level-8' }]);
+    expect(names()).toEqual({ shown: ['Misty Level 8', ...ladder], value });
   });
 
   it('lists the strongest level first in every game, with the same default bot', () => {

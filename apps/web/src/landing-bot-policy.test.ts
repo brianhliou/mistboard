@@ -451,6 +451,31 @@ describe('landing bot ladder (homepage play panel)', () => {
     expect(nnue('banqi')).toEqual([]);
   });
 
+  it('adds Misty Level 8 above the eight Duck Xiangqi levels only where the server has it', () => {
+    const misty = 'misty-duck-xiangqi-level-8';
+    const without = landingBotLadder('duck-xiangqi', new Set(['misty']), new Set());
+    expect(without.map((rung) => rung.name)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Fairy-Stockfish Level ${level}`),
+    );
+    const ladder = landingBotLadder('duck-xiangqi', undefined, new Set([misty]));
+    expect(ladder.slice(0, 8)).toEqual(without);
+    expect(ladder.slice(8)).toEqual([
+      expect.objectContaining({
+        botId: 'misty',
+        engineId: misty,
+        name: 'Misty Level 8',
+        engine: 'Misty',
+        level: 8,
+        net: 'nnue',
+      }),
+    ]);
+    // A remembered Misty means her one level here, never Fairy-Stockfish's seventh.
+    expect(landingBotLadderIndex(ladder, 'misty')).toBe(8);
+    expect(landingBotLadderIndex(ladder, misty)).toBe(8);
+    expect(landingBotLadderIndex(without, 'misty')).toBe(-1);
+    expect(landingBotLadderIndex(ladder, 'fairy-stockfish-level-8')).toBe(7);
+  });
+
   it.each(['banqi', 'jungle-flip'])(
     'walks %s Misty tiers weakest first and gates NNUE L8',
     (spec) => {

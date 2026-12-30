@@ -5,8 +5,8 @@ import { promises as fs } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
-import ts from 'typescript';
 import { createServer } from 'vite';
+import { pruneDictionaryEntries } from './prune-dictionary.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -34,52 +34,19 @@ try {
     process.exitCode = 0;
   } else {
     const source = await fs.readFile(sourcePath, 'utf-8');
-    const sourceFile = ts.createSourceFile(
-      sourcePath,
-      source,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    );
-    const dictionaryNames = new Set(['ZH_HANS', 'ZH_HANT']);
-    const removals = [];
-
-    for (const statement of sourceFile.statements) {
-      if (!ts.isVariableStatement(statement)) continue;
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || !dictionaryNames.has(declaration.name.text)) {
-          continue;
-        }
-        if (!declaration.initializer || !ts.isObjectLiteralExpression(declaration.initializer)) {
-          throw new Error(`${declaration.name.text} must remain an object literal`);
-        }
-        for (const property of declaration.initializer.properties) {
-          if (!ts.isPropertyAssignment(property)) continue;
-          const name = property.name;
-          const key =
-            ts.isStringLiteralLike(name) || ts.isIdentifier(name)
-              ? name.text
-              : name.getText(sourceFile);
-          if (!orphanKeys.has(key)) continue;
-          const commaEnd = source[property.end] === ',' ? property.end + 1 : property.end;
-          removals.push({ start: property.getFullStart(), end: commaEnd, key });
-        }
-      }
-    }
-
-    const foundKeys = new Set(removals.map((entry) => entry.key));
+    const { source: updated, removed } = pruneDictionaryEntries(source, orphanKeys, [
+      'ZH_HANS',
+      'ZH_HANT',
+    ]);
+    const foundKeys = new Set(removed);
     const missingFromSource = [...orphanKeys].filter((key) => !foundKeys.has(key));
     if (missingFromSource.length > 0) {
       throw new Error(`could not locate ${missingFromSource.length} orphaned key(s) in source`);
     }
 
-    let updated = source;
-    for (const removal of removals.sort((a, b) => b.start - a.start)) {
-      updated = updated.slice(0, removal.start) + updated.slice(removal.end);
-    }
     await fs.writeFile(sourcePath, updated, 'utf-8');
     console.log(
-      `pruned ${orphanKeys.size} orphaned source string(s) across ${removals.length} dictionary entries`,
+      `pruned ${orphanKeys.size} orphaned source string(s) across ${removed.length} dictionary entries`,
     );
   }
 } finally {

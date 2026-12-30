@@ -8,6 +8,7 @@ import {
   pickPairing,
   xiangqiBotLadder,
 } from './bot-vs-bot-pairing.js';
+import { mistyDuckEngineAvailable, mistyDuckEngineTierFor } from './duck-xiangqi-misty-engine.js';
 import { FIRST_PARTY_BOT_PROFILES, firstPartyBotForEngine } from './first-party-bots.js';
 import { JIEQI_ABJCHESS_ENGINE_ID, JIEQI_JQE_ENGINE_ID } from './jieqi-engine.js';
 
@@ -85,7 +86,9 @@ test('each variant ladder is the engines its first-party bots play, and only its
     // jqe is held behind MISTBOARD_JQE_ENABLED (off here); the test below covers it.
     const fronted = FIRST_PARTY_BOT_PROFILES.filter((bot) => !bot.offLadder)
       .map((bot) => bot.engines[variant])
-      .filter((id): id is string => typeof id === 'string' && id !== JIEQI_JQE_ENGINE_ID);
+      .filter((id): id is string => typeof id === 'string' && id !== JIEQI_JQE_ENGINE_ID)
+      // Misty's Duck Xiangqi is offered only where installed (duck-xiangqi-misty-engine.test.ts).
+      .filter((id) => !mistyDuckEngineTierFor(id) || mistyDuckEngineAvailable(id));
     // Every offered bot is on the ladder...
     for (const id of fronted) assert.ok(ladder.includes(id), `${variant}: ${id} missing`);
     // ...and every rung is one.

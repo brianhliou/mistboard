@@ -39,6 +39,7 @@ import {
   isCorrespondenceSpecFor,
 } from './correspondence-model.js';
 import type { CurrentGame } from './current-games-model.js';
+import { setDuckXiangqiEngineOptions } from './duck-xiangqi-engine-access.js';
 import { correspondenceEnabled, threeKingdomsBanqiEnabled } from './feature-flags.js';
 import {
   ffqBanqiEngineOptions,
@@ -2027,6 +2028,7 @@ export function buildPlayPanel(
               banqiEngines?: { id: string }[];
               jungleEngines?: WebTenantEngineOption[];
               jungleFlipEngines?: { id: string }[];
+              duckXiangqiEngines?: { id: string }[];
               ffqBanqiEngines?: WebTenantEngineOption[];
               threeKingdomsBanqiEngines?: WebTenantEngineOption[];
             }>)
@@ -2045,11 +2047,13 @@ export function buildPlayPanel(
         }
         setFFQBanqiEngineOptions(data.ffqBanqiEngines ?? []);
         setJungleEngineOptions(data.jungleEngines ?? []);
+        setDuckXiangqiEngineOptions(data.duckXiangqiEngines ?? []);
         playableEngines = new Set(
           [
             ...(data.banqiEngines ?? []),
             ...(data.jungleFlipEngines ?? []),
             ...(data.jungleEngines ?? []),
+            ...(data.duckXiangqiEngines ?? []),
           ].map((e) => e.id),
         );
         settleFFQRoster();

@@ -19,12 +19,14 @@ import {
 } from '@mistboard/game';
 import { track } from './analytics.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
+import { ladderEngineOffered, ladderEngineOfferPending } from './duck-xiangqi-engine-access.js';
 import { variantDisplayLabel } from './game-display.js';
 import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { recordGuestBotLadderWin } from './guest-bot-ladder.js';
 import { t } from './i18n/catalog.js';
 import { rememberFinishedGame } from './last-finished-game.js';
 import { refreshGuestNotificationBells, refreshNotifications } from './notification-nav.js';
+import { loadRuntimeEngineRosters } from './playable-engines-fetch.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
 import { nextRoomHref } from './room-url.js';
 import { isLikelySignedIn } from './signed-in-state.js';
@@ -159,6 +161,7 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
   let unlockedBanner: UnlockedBotLadderBanner | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let generation = 0;
+  let rosterAsked = false;
 
   function clearRetry(): void {
     if (retryTimer !== null) {
@@ -295,8 +298,18 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
         ? buildBotLadderUnlockBanner(unlockedBanner)
         : null;
 
+    // A next rung this server may not have is named only once its roster says so;
+    // a room page has not read the roster yet, so ask once.
+    const nextEngineId = progression.next?.engineId;
+    if (nextEngineId && ladderEngineOfferPending(nextEngineId) && !rosterAsked) {
+      rosterAsked = true;
+      void loadRuntimeEngineRosters().then(() => {
+        if (ladderEngineOffered(nextEngineId)) input.onChange();
+      });
+    }
+
     let nextBotButton: HTMLButtonElement | null = null;
-    if (progression.next) {
+    if (progression.next && ladderEngineOffered(progression.next.engineId)) {
       const next = progression.next;
       const button = document.createElement('button');
       button.type = 'button';

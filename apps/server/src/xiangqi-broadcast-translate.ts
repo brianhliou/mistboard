@@ -341,6 +341,8 @@ const PLACE_GLOSSARY: Array<[string, string]> = [
   // (Malaysia Xiangqi Federation) and East Malaysia (Sabah and Sarawak).
   ['西马', 'West Malaysia'],
   ['东马', 'East Malaysia'],
+  ['西马来西亚', 'West Malaysia'],
+  ['东马来西亚', 'East Malaysia'],
   ['台北', 'Taipei'],
   ['越南', 'Vietnam'],
   ['新加坡', 'Singapore'],
@@ -497,7 +499,10 @@ const TEAM_GLOSSARY: Array<[string, string]> = [
   ['实业', 'Industrial'],
   ['香港', 'Hong Kong'],
   ['广东', 'Guangdong'],
+  ['一队', 'First Team'],
   ['二队', 'Second Team'],
+  ['三队', 'Third Team'],
+  ['四队', 'Fourth Team'],
   ['队', 'Team'],
   ...PLACE_GLOSSARY,
   ...EVENT_GLOSSARY,
@@ -619,6 +624,56 @@ export function isXiangqiPlayerPair(raw: string): boolean {
     !/[省市队会]$/u.test(tokens[0]!) &&
     !TEAM_GLOSSARY.some(([key]) => key.length >= 2 && tokens[0]!.includes(key))
   );
+}
+
+// Two players who share a Chinese name: 孙一鸣 of Jiangsu, and Yiming Sun of the
+// United States. The second is stored under the name the 2026 Singapore events
+// print for him, Latin half included, so each keeps his own page and games.
+const SHARED_CHINESE_NAMES: ReadonlyMap<string, { federation: RegExp; name: string }> = new Map([
+  ['孙一鸣', { federation: /美国/, name: '孙一鸣 Yiming Sun' }],
+]);
+
+/** The Chinese name belongs to two players, told apart by federation. */
+export function isSharedChineseName(name: string): boolean {
+  return SHARED_CHINESE_NAMES.has(name);
+}
+
+/**
+ * The Chinese name and the player's own spelling, from a source that prints
+ * both in one field ("林超贤 Lim Chau Sian", the 2026 Singapore events). The
+ * Chinese name is a player's identity everywhere (pages, standings, matching a
+ * record to its pairing), so the two are stored apart. Any other name comes
+ * back as it was.
+ */
+export function splitPrintedLatinName(
+  raw: string,
+  federation?: string,
+): { name: string; nameLatin?: string } {
+  const match = raw
+    .trim()
+    .match(/^([\p{Script=Han}·]{2,})\s+(\p{Script=Latin}[\p{Script=Latin}\p{M}\s.'’-]+)$/u);
+  const name = match?.[1] ?? raw;
+  const shared = SHARED_CHINESE_NAMES.get(name.trim());
+  if (shared) {
+    return match || (federation && shared.federation.test(federation))
+      ? { name: shared.name }
+      : { name: raw };
+  }
+  return match ? { name, nameLatin: match[2]!.replace(/\s+/g, ' ').trim() } : { name: raw };
+}
+
+// "LAU YOU SIEN" -> "Lau You Sien"; a name printed in mixed case is kept.
+function printedLatinForDisplay(latin: string): string {
+  if (/\p{Ll}/u.test(latin)) return latin;
+  return latin
+    .toLowerCase()
+    .replace(/(^|[\s-])(\p{L})/gu, (_, gap, letter) => gap + letter.toUpperCase());
+}
+
+/** The pairing is a bye: dpxq files it against a player named "NO" of the
+ *  team 轮空 (the World Rapid), or against 轮空 itself. Nobody played it. */
+export function isByeSide(side: { name: string; federation?: string | null }): boolean {
+  return /轮空|^bye$/i.test(side.name.trim()) || side.federation?.trim() === '轮空';
 }
 
 /**
@@ -826,10 +881,28 @@ function withRecomputedFederationEn<T extends { federation?: string; federationE
 }
 
 export function translatedXiangqiBroadcastPlayerTag<
-  T extends { name: string; nameEn?: string; federation?: string; federationEn?: string },
+  T extends {
+    name: string;
+    nameEn?: string;
+    nameLatin?: string;
+    federation?: string;
+    federationEn?: string;
+  },
 >(player: T): T {
+  // The spellings checked by hand come first, then the one the source prints,
+  // then pinyin.
+  const split = { ...player, ...splitPrintedLatinName(player.name, player.federation) };
   return withRecomputedFederationEn(
-    withRecomputedNameEn(player, (name) => romanizeXiangqiPlayerName(name, player.federation)),
+    withRecomputedNameEn(split, (name) => {
+      const checked =
+        federationPlayerName(name, split.federation) ?? PLAYER_NAME_OVERRIDES.get(name);
+      if (checked) return checked;
+      if (split.nameLatin) return printedLatinForDisplay(split.nameLatin);
+      const whole = name.trim().match(/^\p{Script=Han}+\s+(\p{Script=Latin}.+)$/u);
+      // A shared Chinese name kept whole still reads as its Latin half.
+      if (whole) return printedLatinForDisplay(whole[1]!);
+      return romanizeXiangqiPlayerName(name, split.federation);
+    }),
   );
 }
 

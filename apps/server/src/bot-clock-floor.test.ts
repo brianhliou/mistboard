@@ -33,6 +33,7 @@ import { BANQI_PLAYABLE_ENGINES } from './banqi-engine.js';
 import { chineseCheckersRooms } from './chinese-checkers-registration.js';
 import { CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES } from './crazyhouse-xiangqi-fsf-engine.js';
 import { DUCK_XIANGQI_PLAYABLE_ENGINES } from './duck-xiangqi-fsf-engine.js';
+import { MISTY_DUCK_PLAYABLE_ENGINES } from './duck-xiangqi-misty-engine.js';
 import { LOW_CLOCK_OVERHEAD_MS, lowClockOverheadMs } from './engine-low-clock.js';
 import { playableLiveEngines } from './engines/registry.js';
 import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
@@ -181,6 +182,7 @@ function playableBots(): Bot[] {
     ...inGame('xiangqi', [...ids(XIANGQI_PLAYABLE_ENGINES), XIANGQI_WORST_ENGINE_ID]),
     ...inGame('jieqi', ids(JIEQI_PLAYABLE_ENGINES)),
     ...inGame('duck-xiangqi', ids(DUCK_XIANGQI_PLAYABLE_ENGINES)),
+    ...inGame('duck-xiangqi', ids(MISTY_DUCK_PLAYABLE_ENGINES)),
     ...inGame('crazyhouse-xiangqi', ids(CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES)),
     ...inGame('atomic-xiangqi', ids(ATOMIC_XIANGQI_PLAYABLE_ENGINES)),
     ...inGame('fortress-xiangqi', ids(FORTRESS_XIANGQI_PLAYABLE_ENGINES)),
@@ -284,11 +286,14 @@ test('that check catches a slow bot, an unmeasured one, and the hole it was writ
 });
 
 test('a request that names no clock is given one the bot can play, never refused', async () => {
-  // The house clock, 5+0, is short for the slowest Chinese checkers level.
+  // The house clock, 5+0, is short for the Fog bots alone (#1485), and their
+  // route gives them their own default, 10+5.
   const house = { initialMs: defaultClockInitialMs, incrementMs: defaultClockIncrementMs };
-  const slow: Bot = { gameSpecId: 'chinese-checkers', engineId: 'chinese-checkers-level-7' };
-  assert.equal(byRule(slow, house), false);
-  // A bot for which that clock works keeps it.
+  const short = playableBots().filter((bot) => !byRule(bot, house));
+  assert.deepEqual([...new Set(short.map((bot) => bot.gameSpecId))].sort(), [
+    'dark-chess',
+    'dark-xiangqi',
+  ]);
   const { status, data } = await post({
     gameSpecId: 'jungle',
     mode: 'pve',
@@ -296,13 +301,6 @@ test('a request that names no clock is given one the bot can play, never refused
     engineId: 'katago-jungle',
   });
   assert.deepEqual([status, data.timeControl], [201, house]);
-  const raised = await post({
-    gameSpecId: slow.gameSpecId,
-    mode: 'pve',
-    engineId: slow.engineId,
-  });
-  assert.equal(raised.status, 201, JSON.stringify(raised.data));
-  assert.deepEqual(raised.data.timeControl, { initialMs: house.initialMs, incrementMs: 1_000 });
 });
 
 test('the costs agree with the ones the bots budget their clocks by', () => {

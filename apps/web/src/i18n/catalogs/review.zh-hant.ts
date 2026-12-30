@@ -1009,6 +1009,7 @@ export const ZH_HANT_REVIEW = {
   'engine.error': '引擎錯誤：{error}',
   'engine.unavailable': '引擎無法使用：{error}',
   'engine.failed': '失敗',
+  'engine.crashed': '引擎已停止運作。請重新整理頁面再試一次。',
   'engine.settings': '引擎設定',
   'engine.toggleLocal': '開關本機引擎',
   'engine.inLocalBrowser': '在本機瀏覽器中執行',
