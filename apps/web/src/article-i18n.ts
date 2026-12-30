@@ -4327,8 +4327,8 @@ const ZH_HANS: Record<string, string> = {
     '**先看将，再看捉。**将军的一步棋或应将的一步棋都不算捉。每步都将军的一方判负，即使对方在长捉。双方都长将、都长捉，或都没有，判和。',
   '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
     '**你要走出这样会判负的一步时，Mistboard 会先询问你。**是否询问取决于你「确认结束对局的操作」的设置。',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 31 December 2026, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
-    '2026 年 12 月 15 日之前开始的对局只判长将，所以在这些对局里反复捉子算和棋。2026 年 12 月 31 日之前开始的对局，第三次重复由对方走出时，你也会判负。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    '2026 年 12 月 15 日之前开始的对局只判长将，所以在这些对局里反复捉子算和棋。2027 年 1 月 2 日之前开始的对局，第三次重复由对方走出时，你也会判负。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**长将判负**，而在国际象棋里这算和棋。无休止地捉同一个子也判负。',
   'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
@@ -12943,8 +12943,8 @@ const ZH_HANT: Record<string, string> = {
     '**先看將，再看捉。**將軍的一步棋或應將的一步棋都不算捉。每步都將軍的一方判負，即使對方在長捉。雙方都長將、都長捉，或都沒有，判和。',
   '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
     '**你要走出這樣會判負的一步時，Mistboard 會先詢問你。**是否詢問取決於你「確認結束對局的操作」的設定。',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 31 December 2026, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
-    '2026 年 12 月 15 日之前開始的對局只判長將，所以在這些對局裡反覆捉子算和棋。2026 年 12 月 31 日之前開始的對局，第三次重複由對方走出時，你也會判負。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    '2026 年 12 月 15 日之前開始的對局只判長將，所以在這些對局裡反覆捉子算和棋。2027 年 1 月 2 日之前開始的對局，第三次重複由對方走出時，你也會判負。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**長將判負**，而在西洋棋裡這算和棋。無休止地捉同一個子也判負。',
   'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':

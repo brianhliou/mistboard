@@ -212,7 +212,7 @@ export const xiangqiArticle: Article = {
           {
             kind: 'note',
             label: 'Older games',
-            text: 'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 31 December 2026, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.',
+            text: 'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.',
           },
         ],
       },

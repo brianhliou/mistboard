@@ -122,8 +122,8 @@ export const REGRAS_DO_XADREZ_CHINES_PT: Record<string, string> = {
     '**O Mistboard pergunta antes de você jogar um lance que perderia assim.** A pergunta segue a sua configuração de confirmar ações que encerram a partida.',
   'Older games':
     'Partidas antigas',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 31 December 2026, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
-    'Partidas começadas antes de 15 de dezembro de 2026 julgam só o xeque perpétuo, então nelas uma perseguição repetida é empate. Em partidas começadas antes de 31 de dezembro de 2026, você também perde quando o adversário faz a terceira repetição. Partidas começadas antes do limite de 120 meios-lances mantêm o antigo limite de 60.',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    'Partidas começadas antes de 15 de dezembro de 2026 julgam só o xeque perpétuo, então nelas uma perseguição repetida é empate. Em partidas começadas antes de 2 de janeiro de 2027, você também perde quando o adversário faz a terceira repetição. Partidas começadas antes do limite de 120 meios-lances mantêm o antigo limite de 60.',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**O xeque perpétuo perde** para quem o dá, onde no xadrez seria empate. Perseguir uma peça para sempre também.',
   'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':

@@ -123,8 +123,8 @@ export const LUAT_CO_TUONG_VI: Record<string, string> = {
     '**Mistboard sẽ hỏi lại trước khi bạn đi một nước thua theo cách này.** Việc hỏi lại theo cài đặt xác nhận các thao tác kết thúc ván của bạn.',
   'Older games':
     'Các ván cũ',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 31 December 2026, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
-    'Các ván bắt đầu trước ngày 15 tháng 12 năm 2026 chỉ xét chiếu mãi, nên ở những ván đó đuổi bắt lặp lại được tính là hòa. Ở các ván bắt đầu trước ngày 31 tháng 12 năm 2026, bạn cũng thua khi đối thủ tạo ra lần lặp thứ ba. Các ván bắt đầu trước khi có giới hạn 120 nước đơn vẫn giữ giới hạn 60 nước đơn cũ.',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    'Các ván bắt đầu trước ngày 15 tháng 12 năm 2026 chỉ xét chiếu mãi, nên ở những ván đó đuổi bắt lặp lại được tính là hòa. Ở các ván bắt đầu trước ngày 2 tháng 1 năm 2027, bạn cũng thua khi đối thủ tạo ra lần lặp thứ ba. Các ván bắt đầu trước khi có giới hạn 120 nước đơn vẫn giữ giới hạn 60 nước đơn cũ.',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**Chiếu mãi là thua** với bên chiếu, trong khi cờ vua tính là hòa. Đuổi bắt mãi một quân cũng vậy.',
   'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
