@@ -28,7 +28,7 @@ const NETS = [
     TAG: 'duck-g8',
     ASSET: 'misty-duck-linux-x64',
     NET: 'duck-xiangqi-engine',
-    SHA: '0'.repeat(64),
+    SHA: '7220bb38e2530b4e9ac848c8dc7b22682253ad187d6a3243259e06ed4f8c6c45',
     MODE: 0o755,
   },
   {

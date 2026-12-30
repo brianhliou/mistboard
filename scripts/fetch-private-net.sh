@@ -44,19 +44,16 @@ case "$name" in
   # Misty's Duck Xiangqi keeps its engine private as well as its net. Bump
   # MISTY_DUCK_ENGINE_VERSION or MISTY_DUCK_NET_VERSION with these
   # (apps/server/src/duck-xiangqi-misty-engine.ts). The engine is built from commit
-  # c35c469 of its own repo, checked out clean at $SRC, into $OUT:
-  #   docker run --rm --platform linux/amd64 -v "$SRC":/src:ro -v "$OUT":/out -w /src \
-  #     -e CARGO_TARGET_DIR=/tmp/target \
-  #     -e RUSTFLAGS="-C target-cpu=haswell -C target-feature=+crt-static" \
-  #     rust:1.92-slim-bookworm sh -c 'cargo build --release --locked --offline \
-  #       --target x86_64-unknown-linux-gnu --bin misty-duck &&
-  #       cp /tmp/target/x86_64-unknown-linux-gnu/release/misty-duck /out/misty-duck-linux-x64'
+  # c35c469 of its own repo, unpacked at /opt/work/src on Ubuntu 24.04 x86-64 with
+  # Rust 1.92.0:
+  #   RUSTFLAGS="-C target-cpu=haswell -C target-feature=+crt-static" \
+  #     cargo build --release --locked --target x86_64-unknown-linux-gnu --bin misty-duck
   # haswell is AVX2 and BMI2, as jqe and Rapfi use (engine-assets.sh).
   duck-xiangqi-engine)
-    # PLACEHOLDER: not built yet. No file has this digest, so nothing installs.
+    # Built 2026-12-30; two builds gave these bytes.
     repo=brianhliou/mistboard-nets tag=duck-g8
     asset=misty-duck-linux-x64
-    sha=0000000000000000000000000000000000000000000000000000000000000000
+    sha=7220bb38e2530b4e9ac848c8dc7b22682253ad187d6a3243259e06ed4f8c6c45
     net=duck-xiangqi-engine mode=755 ;;
   duck-xiangqi-net)
     repo=brianhliou/mistboard-nets tag=duck-g8
