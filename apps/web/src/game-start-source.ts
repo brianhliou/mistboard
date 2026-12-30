@@ -1,3 +1,5 @@
+import { roomIdFromPath } from './room-url.js';
+
 // Which door a game was started from, carried across the navigation into the
 // room so `game_started` can say it. A click that creates a game writes the
 // source just before it navigates; the room's lifecycle tracker reads it once
@@ -20,6 +22,7 @@ export type GameStartSource =
   | 'setup-dialog'
   | 'engine-offer'
   | 'play-page'
+  | 'play-page-friend'
   | 'play-host';
 
 const KEY = 'mistboard.gameStartSource';
@@ -35,15 +38,40 @@ export function rememberGameStartSource(source: GameStartSource, now: number = D
   }
 }
 
+/** Tie the pending source to the friend room it just made, and return it. The
+ *  game there starts when the friend joins, up to a quarter of an hour later
+ *  (JOIN_WINDOW_MS on the server), so the source then lasts as long as the tab
+ *  stays with that room, and labels a game in no other. */
+export function keepGameStartSourceForRoom(
+  url: string,
+  now: number = Date.now(),
+): GameStartSource | 'none' {
+  const source = takeGameStartSource(now);
+  const room = roomIdFromPath(new URL(url, window.location.href).pathname);
+  if (source === 'none' || !room) return source;
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify({ source, at: now, room }));
+  } catch {
+    // Storage blocked: the start is unlabeled.
+  }
+  return source;
+}
+
 /** Read and clear the pending source. `'none'` covers a room link, a reload, a
- *  rematch from inside the room, or a stale value. */
+ *  rematch from inside the room, a stale value, or another room's source. */
 export function takeGameStartSource(now: number = Date.now()): GameStartSource | 'none' {
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
     if (!raw) return 'none';
-    const parsed = JSON.parse(raw) as { source?: GameStartSource; at?: number };
+    const parsed = JSON.parse(raw) as {
+      source?: GameStartSource;
+      at?: number;
+      room?: string;
+    };
     if (!parsed.source || typeof parsed.at !== 'number') return 'none';
+    if (parsed.room !== undefined)
+      return parsed.room === roomIdFromPath(window.location.pathname) ? parsed.source : 'none';
     return now - parsed.at <= MAX_AGE_MS ? parsed.source : 'none';
   } catch {
     return 'none';

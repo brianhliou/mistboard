@@ -62,7 +62,11 @@ import { ffqBanqiRosterPending } from './ffq-banqi-access.js';
 import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
 import { showBotGameInProgressIfRefused } from './game-in-progress.js';
-import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
+import {
+  type GameStartSource,
+  keepGameStartSourceForRoom,
+  rememberGameStartSource,
+} from './game-start-source.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import { isPlainLinkClick, openInlineSignIn, signInInPlaceOnClick } from './inline-sign-in.js';
@@ -2070,8 +2074,9 @@ export function inviteFriendFromPlay(
   setup: LandingRoomSetup | (Omit<LandingRoomSetup, 'timeControl'> & { daysPerMove: number }),
   locale: Locale,
   onAccountRequired?: () => void,
+  source: GameStartSource = 'panel-invite',
 ): Promise<void> {
-  rememberGameStartSource('panel-invite');
+  rememberGameStartSource(source);
   if ('daysPerMove' in setup) {
     return createCorrespondenceFromPlay(
       button,
@@ -4618,6 +4623,12 @@ async function createRoomFromPlay(
         if (!data.url) throw new Error('room creation did not return a URL');
         rememberBotRoomRequest(requestBody);
         if (status && !status.isConnected) return;
+        if (mode === 'pvp') {
+          track('friend_room_created', {
+            gameSpecId: setup.gameSpecId,
+            entry_source: keepGameStartSourceForRoom(data.url),
+          });
+        }
         navigateFromSetup(data.url);
         return;
       }

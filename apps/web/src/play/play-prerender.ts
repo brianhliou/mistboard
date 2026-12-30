@@ -5,7 +5,7 @@ import { loadPlayCopy } from './play-assets.js';
 import { mountPlayIndex } from './play-index.js';
 import { PLAY_INDEX_COPY } from './play-index-copy.js';
 import { mountPlayPage } from './play-page.js';
-import { playPageIsOn } from './play-switch.js';
+import { playPageIsOn, playPageTakesFriends } from './play-switch.js';
 
 // What the build bakes for /play and /play/<game> (config/prerender-routes.json).
 // The page is mounted as a visitor's browser mounts it, opening position and
@@ -100,7 +100,9 @@ export async function playPageHead(host: string, locale: Locale, slug: string): 
       applicationCategory: 'GameApplication',
       operatingSystem: 'Any',
       gamePlatform: 'Web browser',
-      playMode: 'SinglePlayer',
+      playMode: playPageTakesFriends(page.gameSpecId)
+        ? ['SinglePlayer', 'MultiPlayer']
+        : 'SinglePlayer',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       publisher: { '@id': `${host}/#organization` },
     },

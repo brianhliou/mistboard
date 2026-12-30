@@ -87,7 +87,8 @@
 }
 
 .play-panel__second,
-.play-panel__start {
+.play-panel__start,
+.play-invite__button {
   min-height: 42px;
   padding: 8px 14px;
   border: 1px solid var(--site-border);
@@ -114,6 +115,42 @@
 
 .play-panel__start:hover:not(:disabled) {
   background: var(--site-accent-fill-hover, var(--site-accent-strong));
+}
+
+/* The homepage's outlined Invite a friend (.ppn-btn.is-outlined). */
+.play-panel__invite {
+  padding-top: 16px;
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.play-invite {
+  display: grid;
+  gap: 8px;
+}
+
+.play-invite__button {
+  border-color: var(--site-accent);
+  color: var(--site-accent);
+}
+
+.play-invite__button:hover:not(:disabled) {
+  background: var(--site-accent-soft);
+}
+
+.play-invite__note,
+.play-invite__status {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.play-invite__status {
+  color: var(--site-danger, #c0392b);
+}
+
+.play-invite__status:empty {
+  display: none;
 }
 
 .play-panel :is(select, button):focus-visible,
@@ -270,6 +307,15 @@
   /* "Fairy-Stockfish Level 2" has to fit beside the button at 360px. */
   .play-panel__level select {
     padding: 0 26px 0 10px;
+  }
+
+  .play-page__table .play-panel__invite {
+    order: 47;
+    margin-top: 16px;
+  }
+
+  .play-page__table[data-state="playing"] .play-panel__invite {
+    order: 60;
   }
 
   .play-page__table .play-panel__links {

@@ -18,6 +18,7 @@ export const ZH_HANT_PLAY = {
   'play.page.starting': '正在開始…',
   'play.page.failed': '對局沒能開始，請再試一次。',
   'play.page.off': '這個棋種暫時關閉，其他棋類照常可以玩。',
+  'play.page.inviteOptions': '選擇用時和執子方',
   'play.page.howTo': '怎麼下',
   'play.page.fullRules': '{variant}完整規則',
   'play.page.questions': '常見問題',
