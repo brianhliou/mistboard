@@ -71,9 +71,13 @@ export interface RetroGrading {
    *  moves to look at and which better move to show. A marked move the browser
    *  engine reads as no worse than that better move is left out, and a try is
    *  held against its read of the better move, never a stored score. For a game
-   *  whose two engines disagree too often to be mixed (Duck Xiangqi). `ready`,
+   *  whose stored scores are on another scale than the browser engine's and are
+   *  sometimes contradicted by it (Duck Xiangqi). `ready`,
    *  `comparable`, `maxPointsLost` and `recheckAgainstBest` do not apply. */
   ownReadDepth?: number;
+  /** With ownReadDepth: whether the better move of an analysis stored under this
+   *  engine id may still be called the best one, as the move list calls it. */
+  storedBestIsBest?(engineId: string): boolean;
 }
 
 /** What the tree controller lends the retro flow. Every function reads or
@@ -127,8 +131,8 @@ export interface RetroController<Node> {
    *  as mistakes (grading.ownReadDepth). */
   leftOut(): number;
   /** Whether the solution may be called the best move. With grading.ownReadDepth
-   *  it is only known to beat the move played: the browser engine that judged it
-   *  may have one it likes more. */
+   *  it is only known to beat the move played, since the browser engine that
+   *  judged it may have one it likes more, unless grading.storedBestIsBest. */
   solutionIsBest(): boolean;
   /** A candidate ply the reader has not solved yet: its refutation line, its
    *  advice text and the engine's output stay hidden (lichess hideComputerLine). */
@@ -464,7 +468,8 @@ export function createRetro<Move, Truth>(
     isSolving,
     completion: () => [solvedPlies.length, candidatePlies.length],
     leftOut: () => leftOut.size,
-    solutionIsBest: () => !readsOwn(),
+    solutionIsBest: () =>
+      !readsOwn() || Boolean(grading.storedBestIsBest?.(host.analysis.engineId)),
     hidesPly: (ply) => candidatePlies.includes(ply) && !isSolved(ply),
     showBadNode: () => (current && isSolving() && atPrev() ? current.fault.node : null),
     hideEngineOutput: () => (isSolving() || feedback === 'check') && atPrev(),

@@ -1,3 +1,4 @@
+import { currentDuckAnalysisSql, duckXiangqiAnalysisKeyInUse } from './duck-xiangqi-engines.js';
 import { fairPlayMovesFromEvents } from './fair-play-game-inputs.js';
 import { FAIR_PLAY_ANALYZED_GAME_LIMIT, type FairPlaySummaryGame } from './fair-play-summary.js';
 import { getPool } from './persistence-db.js';
@@ -42,6 +43,7 @@ export async function loadFairPlaySummaryInputs(
          WHERE room_id = g.room_id
            AND (engine_id LIKE '%-analysis@%' OR engine_id LIKE 'misty-analysis@%')
            AND engine_id NOT LIKE '%!progress'
+           AND ${currentDuckAnalysisSql('$3')}
            AND (jsonb_typeof(plies) = 'array' OR jsonb_typeof(plies->'plies') = 'array')
          ORDER BY created_at DESC, depth DESC, engine_id LIMIT 1
        ) a ON TRUE
@@ -55,7 +57,7 @@ export async function loadFairPlaySummaryInputs(
      SELECT * FROM ranked
      WHERE analyzed_count < $2 OR (analyzed_count = $2 AND engine_id IS NOT NULL)
      ORDER BY ended_at DESC, room_id DESC`,
-    [accountId, FAIR_PLAY_ANALYZED_GAME_LIMIT],
+    [accountId, FAIR_PLAY_ANALYZED_GAME_LIMIT, duckXiangqiAnalysisKeyInUse().engineId],
   );
   if (!rows.length) return [];
   const [ratings, events] = await Promise.all([

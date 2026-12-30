@@ -9,6 +9,7 @@
 // the two also loses the private games and private seats, the profile list's
 // rule (persistence-profiles.ts profileVisibilityClause).
 
+import { currentDuckAnalysisSql, duckXiangqiAnalysisKeyInUse } from './duck-xiangqi-engines.js';
 import type { FlairKey } from './flair.js';
 import {
   type GameTimeClass,
@@ -151,9 +152,10 @@ export async function loadLatestGameAnalyses(
      WHERE room_id = ANY($1::text[])
        AND (engine_id LIKE '%-analysis@%' OR engine_id LIKE 'misty-analysis@%')
        AND engine_id NOT LIKE '%!progress'
+       AND ${currentDuckAnalysisSql('$2')}
        AND (jsonb_typeof(plies) = 'array' OR jsonb_typeof(plies->'plies') = 'array')
      ORDER BY room_id, created_at DESC, depth DESC, engine_id`,
-    [[...roomIds]],
+    [[...roomIds], duckXiangqiAnalysisKeyInUse().engineId],
   );
   return new Map(
     rows.map((row) => [

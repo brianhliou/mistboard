@@ -206,12 +206,12 @@ function renderPostgame(
     // Share and export (download, embed, image), plus the position hand-offs:
     // continue this node on /analysis, or open it in the editor.
     ...gameExportShareExtra(DUCK_XIANGQI_SPEC_ID, postgame.game.roomId),
-    // Server whole-game Fairy-Stockfish analysis, DB-cached: an already-analysed
+    // Server whole-game analysis by Misty's engine, DB-cached: an already-analysed
     // game loads from cache on open (a GET that never computes). Requesting a
     // fresh compute is account-gated (the server rejects anon POSTs), so a
     // signed-out visitor gets a sign-in CTA instead of a request that would 401.
     // The server stores each ply's best move and line as the tree's turn key
-    // (`b3e3@h9`), so there is no FSF dialect here. It grades the game; the
+    // (`b3e3@h9`), so there is no engine dialect here. It grades the game; the
     // engine panel beside it is the browser's own (duck-xiangqi-review.ts).
     analysis: {
       requestLabel: isLikelySignedIn()

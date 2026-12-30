@@ -194,7 +194,7 @@ registerVariantTenant({
     gameRouteBase: '/duck-xiangqi/game',
     uci: duckXiangqiExportUci,
   }),
-  // No analysis engine for Duck Xiangqi yet (see the header): final position.
+  // The card draws the final position, not one picked from the stored analysis.
   card: tenantCardBinding(duckXiangqiTenant, {
     variant: 'duck-xiangqi',
     analysis: null,

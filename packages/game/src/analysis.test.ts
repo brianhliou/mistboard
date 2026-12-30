@@ -5,6 +5,7 @@ import {
   ABJCHESS_WIN_PCT_K,
   accuracyPercent,
   gameAccuracy,
+  MISTY_DUCK_NET_WIN_PCT_K,
   moveJudgment,
   RAPFI_WIN_PCT_K,
   WIN_PCT_K,
@@ -141,6 +142,15 @@ test('engine-id win models preserve existing curves unless the score scale is co
     assert.equal(winPercent(null, 3, engineId), winPercent(null, 3, k));
   }
   assert.equal(winPercentK('fairy-stockfish'), WIN_PCT_K);
+});
+
+test("Misty's Duck analysis is read on its net's curve, Fairy-Stockfish's on the default", () => {
+  const id = 'misty-duck-xiangqi-analysis@0.1.0+net-1+nodes-1500000';
+  assert.equal(winPercentK(id), MISTY_DUCK_NET_WIN_PCT_K);
+  assert.ok(Math.abs(winPercent(414.2, null, id) - 73.1) < 0.1);
+  // A game that is over reads as decided, whichever engine's row it is in.
+  assert.ok(winPercent(30000, null, id) > 90 && winPercent(-30000, null, id) < 10);
+  assert.equal(winPercentK('fairy-stockfish-duck-xiangqi-analysis@0.3.1'), WIN_PCT_K);
 });
 
 test('accuracyPercent is 100 for a non-losing move and falls with the win drop', () => {

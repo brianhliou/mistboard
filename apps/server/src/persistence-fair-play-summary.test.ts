@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { currentDuckAnalysisSql, duckXiangqiAnalysisKeyInUse } from './duck-xiangqi-engines.js';
 import { summarizeFairPlayAccount } from './fair-play-summary.js';
 import { getPool } from './persistence-db.js';
 import {
@@ -75,7 +76,9 @@ test('loader retains missing analysis, reads fog blobs, joins current bucket rat
   assert.deepEqual(summary.missingAnalysisGames, ['missing']);
   assert.deepEqual(summary.unavailableGames, ['xq_fp', 'fog']);
   assert.doesNotMatch(JSON.stringify(summary), /secret|not-for-wire/);
-  assert.deepEqual(calls[1]!.values, ['account', 40]);
+  // Duck games count only the analysis of the engine in use (duck-xiangqi-engines.ts).
+  assert.deepEqual(calls[1]!.values, ['account', 40, duckXiangqiAnalysisKeyInUse().engineId]);
+  assert.ok(calls[1]!.sql.includes(currentDuckAnalysisSql('$3')));
 });
 
 // Real query regression: catches filtering/window/join errors that a query

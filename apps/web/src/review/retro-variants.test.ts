@@ -328,18 +328,21 @@ describe('Jungle', () => {
 });
 
 describe('Duck Xiangqi', () => {
+  const MISTY = 'misty-duck-xiangqi-analysis@test';
+  const FAIRY = 'fairy-stockfish-duck-xiangqi-analysis@test';
   // The stored analysis marks both of Red's turns. Scores below are MistyDuck's,
   // from the side to move, so after Red's turn a high one is bad for Red.
-  const ANALYSIS = computeGameAnalysis({
-    engineId: 'fairy-stockfish-duck-xiangqi-analysis@test',
-    depth: 8,
-    plies: [
-      { ply: 0, cp: 0, mate: null, best: 'b3e3@e6' },
-      { ply: 1, cp: -600, mate: null, best: 'h8e8@e5' },
-      { ply: 2, cp: 0, mate: null, best: 'h3e3@d5' },
-      { ply: 3, cp: -600, mate: null, best: 'h8e8@e5' },
-    ],
-  });
+  const analysisBy = (engineId: string) =>
+    computeGameAnalysis({
+      engineId,
+      depth: 8,
+      plies: [
+        { ply: 0, cp: 0, mate: null, best: 'b3e3@e6' },
+        { ply: 1, cp: -600, mate: null, best: 'h8e8@e5' },
+        { ply: 2, cp: 0, mate: null, best: 'h3e3@d5' },
+        { ply: 3, cp: -600, mate: null, best: 'h8e8@e5' },
+      ],
+    });
   const MOVES = [
     { from: 'a4', to: 'a5', duckTo: 'e5' },
     { from: 'a7', to: 'a6', duckTo: 'e6' },
@@ -347,11 +350,11 @@ describe('Duck Xiangqi', () => {
   ] as const;
   const FIRST = 'a4a5@e5';
   const SECOND = 'a4a5@e5 a7a6@e6 i4i5@d6';
-  const open = () =>
+  const open = (engineId = MISTY) =>
     learn(
       (host, base) =>
         mountDuckXiangqiReview(host, { ...base, retroSide: 'red', moves: [...MOVES] }),
-      ANALYSIS,
+      analysisBy(engineId),
     );
   /** A whole turn on the board: the piece, then the duck. */
   const play = (root: HTMLElement, from: string, to: string, duck: string): void => {
@@ -414,12 +417,20 @@ describe('Duck Xiangqi', () => {
     expect(text(root)).toContain('i4-i5@d6 was played');
     expect(text(root)).toContain('1 / 1');
     tap(root, '.retro-box__choice');
-    // Better than what was played is all the engine was asked.
-    expect(text(root)).toContain('A better move was');
-    expect(text(root)).not.toContain('Best was');
+    // The move list calls this turn best, and so does the answer.
+    expect(text(root)).toContain('Best was');
     tap(root, '.retro-box__continue');
     expect(text(root)).toContain("Done reviewing Red's mistakes");
     expect(text(root)).toContain('good enough: 1');
+  });
+
+  it("only calls a Fairy-Stockfish analysis's turn a better one", async () => {
+    retroEngine.cp.set(FIRST, 600);
+    const { root } = await open(FAIRY);
+    await settle();
+    tap(root, '.retro-box__choice');
+    expect(text(root)).toContain('A better move was');
+    expect(text(root)).not.toContain('Best was');
   });
 
   it('still asks, and says it cannot grade, when the engine fails', async () => {

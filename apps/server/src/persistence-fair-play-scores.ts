@@ -1,6 +1,7 @@
 // Reads and writes for the stage 1 fair-play scores (migration 236). Admin-only
 // data: the scorer writes it, routes/fair-play-flagged.ts reads it, and nothing
 // a player is served touches it.
+import { currentDuckAnalysisSql, duckXiangqiAnalysisKeyInUse } from './duck-xiangqi-engines.js';
 import {
   FAIR_PLAY_TIMING_EXCLUDED,
   fairPlayMovesFromEvents,
@@ -297,9 +298,10 @@ export async function loadFairPlayEngineInput(
      WHERE room_id = $1
        AND (engine_id LIKE '%-analysis@%' OR engine_id LIKE 'misty-analysis@%')
        AND engine_id NOT LIKE '%!progress'
+       AND ${currentDuckAnalysisSql('$2')}
        AND (jsonb_typeof(plies) = 'array' OR jsonb_typeof(plies->'plies') = 'array')
      ORDER BY created_at DESC, depth DESC, engine_id LIMIT 1`,
-    [score.gameId],
+    [score.gameId, duckXiangqiAnalysisKeyInUse().engineId],
   );
   const row = rows[0];
   const analysis = row ? (Array.isArray(row.plies) ? row.plies : row.plies.plies) : null;

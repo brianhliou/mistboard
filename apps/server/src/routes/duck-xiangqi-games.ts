@@ -5,9 +5,8 @@
  * Shape-for-shape the Fortress Xiangqi route. The finished-game gate, the
  * live-room fallback, the per-ply truth history and the TV live-watch payload
  * are the same because the postgame client expects the same envelope. The one
- * addition is the analysis rewrite step: the sweep runs on Fairy-Stockfish's
- * own turn tokens, and every stored `best`/`pv` is converted to the review
- * tree's turn key before it is cached (duck-xiangqi-analysis-pv.ts).
+ * addition is the analysis, which Misty's own engine makes where it is
+ * installed (duck-xiangqi-analysis.ts).
  *
  * Duck Xiangqi is OPEN INFORMATION: there is nothing to redact per seat, so the
  * payload carries one view (`truth`) built from Red's perspective and both seats
@@ -26,29 +25,10 @@ import {
   getDuckXiangqiPlayerView,
   oppositeDuckXiangqiColor,
 } from '@mistboard/game';
-import {
-  duckXiangqiAnalysisFsfMoves,
-  duckXiangqiAnalysisPliesToKeys,
-} from './../duck-xiangqi-analysis-pv.js';
-import {
-  DUCK_XIANGQI_ANALYSIS_DEPTH,
-  DUCK_XIANGQI_ANALYSIS_ENGINE_ID,
-  withDuckXiangqiAnalysisSession,
-} from './../duck-xiangqi-fsf-engine.js';
+import { resolveDuckXiangqiAnalysis } from './../duck-xiangqi-analysis.js';
 import { duckXiangqiRooms } from './../duck-xiangqi-registration.js';
 import { type DuckXiangqiEvent, duckXiangqiTenant } from './../duck-xiangqi-tenant.js';
 import { duckXiangqiEnabled } from './../feature-flags.js';
-import {
-  type AnalysisProgressStore,
-  liveAnalysisProgressStore,
-  resolveCachedComputation,
-} from './../game-analysis-kernel.js';
-import {
-  isVacuousAnalysis,
-  type SweepPlyEval,
-  sweepPlyEvals,
-  VacuousAnalysisError,
-} from './../game-analysis-sweep.js';
 import * as persistence from './../persistence.js';
 import { buildTenantGameSummary } from './../variant-tenant/events.js';
 import {
@@ -103,10 +83,11 @@ const defaultPersistence: DuckXiangqiPostgamePersistence = {
   loadRoomEvents: (roomId) => persistence.loadRoomEvents<DuckXiangqiEvent>(roomId),
 };
 
-// Computer analysis: full-strength fixed-depth FSF eval of every ply, cached and
-// coalesced, through the shared factory (gates, envelopes, jobs). No
-// engineBinary gate: FSF resolution happens lazily inside the session, and a
-// missing binary surfaces as the factory's engine-unavailable error.
+// Computer analysis of a finished game (duck-xiangqi-analysis.ts), cached and
+// coalesced, through the shared factory (gates, envelopes, jobs). `loadInputs` is
+// the finished-game gate: duckXiangqiPostgameForApi answers null for a game still
+// being played, so no engine is ever asked about one. No engineBinary gate: the
+// binary resolves inside the session, and a missing one fails the job.
 const handleAnalysisRoutes = createGameAnalysisRoutes({
   routeId: 'duck-xiangqi',
   logPrefix: 'duck_xiangqi',
@@ -116,7 +97,7 @@ const handleAnalysisRoutes = createGameAnalysisRoutes({
   loadInputs: (roomId) => duckXiangqiPostgameForApi(roomId),
   countPlies: (payload) => payload.timeline.filter((entry) => entry.type === 'move-played').length,
   resolveAnalysis: (roomId, payload, computeIfMissing) =>
-    resolveDuckXiangqiAnalysis(roomId, payload, liveAnalysisCache, undefined, computeIfMissing),
+    resolveDuckXiangqiAnalysis(roomId, payload, { computeIfMissing }),
 });
 
 export async function tryHandle(
@@ -145,110 +126,6 @@ export async function tryHandle(
   }
   writeJson(response, 200, payload);
   return true;
-}
-
-export type DuckXiangqiGameAnalysis = {
-  engineId: string;
-  depth: number;
-  plies: SweepPlyEval[];
-};
-
-type DuckXiangqiAnalysisPayload = {
-  timeline: ReadonlyArray<{ type: string; move?: DuckXiangqiTurn }>;
-};
-
-// The real whole-game sweep: the shared prefix walker bound to ONE persistent FSF
-// session. With a `progress` store it checkpoints after every evaluated ply and
-// resumes from the last checkpoint; checkpoints hold FSF tokens, and the key
-// rewrite runs over the finished series, so a resumed sweep converts the same way.
-function duckXiangqiAnalysisSweep(
-  movesFsf: string[],
-  progress?: AnalysisProgressStore<SweepPlyEval>,
-): Promise<SweepPlyEval[]> {
-  return withDuckXiangqiAnalysisSession((evaluate) =>
-    // The session evaluator carries the fixed analysis depth internally; the
-    // sweep's depth argument is the nominal cache dimension, not a search limit.
-    sweepPlyEvals(movesFsf, (moves) => evaluate(moves), DUCK_XIANGQI_ANALYSIS_DEPTH, progress),
-  );
-}
-
-/**
- * Build the Red-POV eval series for a finished duck game from its postgame
- * payload. `analyze` is injectable for tests and receives FSF tokens (a general
- * capture spelled the way FSF accepts it); its `best`/`pv` come back in FSF
- * tokens too and are rewritten here to review keys (`b3e3@h9`), read in the
- * position each ply was searched in.
- */
-export async function analyzeDuckXiangqiPostgame(
-  payload: DuckXiangqiAnalysisPayload,
-  analyze: (movesFsf: string[]) => Promise<SweepPlyEval[]> = (movesFsf) =>
-    duckXiangqiAnalysisSweep(movesFsf),
-): Promise<DuckXiangqiGameAnalysis> {
-  const turns = payload.timeline
-    .filter((entry): entry is { type: 'move-played'; move: DuckXiangqiTurn } =>
-      Boolean(entry.type === 'move-played' && entry.move),
-    )
-    .map((entry) => entry.move);
-  const plies = await analyze(duckXiangqiAnalysisFsfMoves(turns));
-  return {
-    engineId: DUCK_XIANGQI_ANALYSIS_ENGINE_ID,
-    depth: DUCK_XIANGQI_ANALYSIS_DEPTH,
-    plies: duckXiangqiAnalysisPliesToKeys(turns, plies),
-  };
-}
-
-// Cache read/write, injectable for tests. Live impl reads/writes the variant-agnostic
-// game_analysis table (no-ops when persistence is disabled).
-export type DuckXiangqiAnalysisCache = {
-  get(roomId: string, engineId: string, depth: number): Promise<SweepPlyEval[] | null>;
-  save(roomId: string, engineId: string, depth: number, plies: SweepPlyEval[]): Promise<void>;
-};
-
-const liveAnalysisCache: DuckXiangqiAnalysisCache = {
-  get: (roomId, engineId, depth) => persistence.getGameAnalysis(roomId, engineId, depth),
-  save: (roomId, engineId, depth, plies) =>
-    persistence.saveGameAnalysis(roomId, engineId, depth, plies),
-};
-
-/**
- * Cache-first, coalesced whole-game analysis (shared skeleton: game-analysis-kernel).
- * Serve a stored result immediately, else compute once (sharing one in-flight
- * promise), persist it, and return. A scoreless (all-null) sweep throws
- * VacuousAnalysisError and is never cached; the route maps it to 503.
- */
-export async function resolveDuckXiangqiAnalysis(
-  roomId: string,
-  payload: DuckXiangqiAnalysisPayload,
-  cache: DuckXiangqiAnalysisCache = liveAnalysisCache,
-  analyze?: (movesFsf: string[]) => Promise<SweepPlyEval[]>,
-  computeIfMissing = true,
-): Promise<DuckXiangqiGameAnalysis | null> {
-  const engineId = DUCK_XIANGQI_ANALYSIS_ENGINE_ID;
-  const depth = DUCK_XIANGQI_ANALYSIS_DEPTH;
-  // Incremental checkpoints only on the real (default-analyzer) path; injected
-  // analyzers (tests) keep the plain contract.
-  const progress = analyze
-    ? null
-    : liveAnalysisProgressStore<SweepPlyEval>(roomId, engineId, depth);
-  const plies = await resolveCachedComputation<SweepPlyEval[]>({
-    roomId,
-    engineId,
-    depth,
-    cache,
-    computeIfMissing,
-    compute: async () =>
-      (
-        await analyzeDuckXiangqiPostgame(
-          payload,
-          analyze ?? ((movesFsf) => duckXiangqiAnalysisSweep(movesFsf, progress ?? undefined)),
-        )
-      ).plies,
-    validate: (series) => {
-      if (isVacuousAnalysis(series)) throw new VacuousAnalysisError('duck-xiangqi');
-    },
-    afterSave: progress ? () => progress.clear() : undefined,
-  });
-  return plies ? { engineId, depth, plies } : null;
 }
 
 export async function duckXiangqiPostgameForApi(

@@ -9,16 +9,20 @@ import {
   type DuckXiangqiTurn,
   getDuckXiangqiLegalTurns,
 } from '@mistboard/game';
-import { DUCK_XIANGQI_ANALYSIS_DEPTH } from '../duck-xiangqi-fsf-engine.js';
-import type { DuckXiangqiEvent } from '../duck-xiangqi-tenant.js';
-import { type SweepPlyEval, VacuousAnalysisError } from '../game-analysis-sweep.js';
-import type { RecentEveGameRecord } from '../persistence.js';
 import {
   analyzeDuckXiangqiPostgame,
   type DuckXiangqiAnalysisCache,
+  resolveDuckXiangqiAnalysis,
+} from '../duck-xiangqi-analysis.js';
+import { duckXiangqiAnalysisKeyInUse } from '../duck-xiangqi-engines.js';
+import { type DuckXiangqiEvent, duckXiangqiTenant } from '../duck-xiangqi-tenant.js';
+import { type SweepPlyEval, VacuousAnalysisError } from '../game-analysis-sweep.js';
+import type { RecentEveGameRecord } from '../persistence.js';
+import { clearTenantRuntimeTimers } from '../variant-tenant/lifecycle.js';
+import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from '../variant-tenant/runtime.js';
+import {
   type DuckXiangqiPostgamePersistence,
   duckXiangqiPostgameForApi,
-  resolveDuckXiangqiAnalysis,
   tryHandle,
 } from './duck-xiangqi-games.js';
 import type { HttpApiContext } from './lib.js';
@@ -157,7 +161,39 @@ test('Duck Xiangqi postgame history snapshots every ply, and ply 0 has no duck',
 // ── Not-found paths ─────────────────────────────────────────────────────────
 test('Duck Xiangqi postgame returns null for an unfinished game', async () => {
   const events = finishedGameEvents().slice(0, -1); // drop the resignation
+  // The analysis route loads its game through this too, so a live game is a 404
+  // there and no engine is ever asked about it.
   assert.equal(await duckXiangqiPostgameForApi(ROOM_ID, deps(gameRecord(), events)), null);
+});
+
+test('a game still being played has nothing for the analysis engine to read', async (t) => {
+  const previous = process.env.MISTBOARD_DUCK_XIANGQI_ENABLED;
+  process.env.MISTBOARD_DUCK_XIANGQI_ENABLED = 'true';
+  t.after(() => {
+    if (previous === undefined) delete process.env.MISTBOARD_DUCK_XIANGQI_ENABLED;
+    else process.env.MISTBOARD_DUCK_XIANGQI_ENABLED = previous;
+  });
+  const created = createTenantRuntimeRoom(duckXiangqiTenant, 'dkx_live', { now: 1 });
+  assert.ok(created.ok);
+  const room = created.room as NonNullable<
+    ReturnType<NonNullable<DuckXiangqiPostgamePersistence['getLiveRoom']>>
+  >;
+  t.after(() => clearTenantRuntimeTimers(room));
+  const append = (event: DuckXiangqiEvent) =>
+    appendTenantRuntimeEvent(duckXiangqiTenant, room, { ...event, roomId: room.id });
+  // The room's own room-created event is already there; the rest of the scripted game follows.
+  const [, ...rest] = finishedGameEvents();
+  const live: DuckXiangqiPostgamePersistence = {
+    getGameSummary: async () => null,
+    loadRoomEvents: async () => null,
+    getLiveRoom: () => room,
+  };
+  for (const event of rest.slice(0, -1)) append(event);
+  assert.equal(room.projection.state.status.type, 'playing');
+  assert.equal(await duckXiangqiPostgameForApi(room.id, live), null);
+  // The same room is there to analyse once it is over.
+  append(rest.at(-1)!);
+  assert.ok(await duckXiangqiPostgameForApi(room.id, live));
 });
 
 test('Duck Xiangqi postgame rejects a record from another variant', async () => {
@@ -198,8 +234,9 @@ test('Duck Xiangqi postgame does not require the launch env flag', async () => {
 });
 
 // ── Computer analysis ───────────────────────────────────────────────────────
-// The engine is injected, so these run without a Fairy-Stockfish process. The
-// FSF tokens the fake engine answers with are the ones FSF itself writes.
+// The engine is injected, so these run without an engine process. The duck tokens
+// the fake one answers with are the ones both real ones write. Which engine is
+// asked, and what it is asked, is duck-xiangqi-analysis.test.ts.
 
 function memoryCache(): DuckXiangqiAnalysisCache & { saved: number } {
   const store = new Map<string, SweepPlyEval[]>();
@@ -234,7 +271,8 @@ test('analyzeDuckXiangqiPostgame sends FSF duck tokens and stores review keys', 
     entry.type === 'move-played' && entry.move ? [entry.move] : [],
   );
   let seen: string[] = [];
-  const result = await analyzeDuckXiangqiPostgame(payload, async (moves) => {
+  const key = duckXiangqiAnalysisKeyInUse();
+  const result = await analyzeDuckXiangqiPostgame(payload, key, async (moves) => {
     seen = moves;
     return moves.map((_, ply) => ({
       ply,
@@ -250,8 +288,8 @@ test('analyzeDuckXiangqiPostgame sends FSF duck tokens and stores review keys', 
     seen,
     turns.map((turn) => `${turn.from}${turn.to},${turn.to}${turn.duckTo}`),
   );
-  assert.equal(result.depth, DUCK_XIANGQI_ANALYSIS_DEPTH);
-  assert.match(result.engineId, /^fairy-stockfish-duck-xiangqi-analysis@/);
+  assert.equal(result.depth, key.depth);
+  assert.equal(result.engineId, key.engineId);
   // And what comes back is keyed as the review tree keys a turn.
   assert.deepEqual(
     result.plies.map((entry) => entry.best),
@@ -270,23 +308,27 @@ test('resolveDuckXiangqiAnalysis computes once, then serves the cache', async ()
     calls += 1;
     return scoredPlies(moves);
   };
-  const first = await resolveDuckXiangqiAnalysis('dkx-miss', oneTurnPayload, cache, counted);
+  const first = await resolveDuckXiangqiAnalysis('dkx-miss', oneTurnPayload, {
+    cache,
+    analyze: counted,
+  });
   assert.equal(first?.plies.length, 2);
   assert.equal(cache.saved, 1);
-  const again = await resolveDuckXiangqiAnalysis('dkx-miss', oneTurnPayload, cache, counted);
+  const again = await resolveDuckXiangqiAnalysis('dkx-miss', oneTurnPayload, {
+    cache,
+    analyze: counted,
+  });
   assert.deepEqual(again?.plies, first?.plies);
   assert.equal(calls, 1);
 });
 
 test('resolveDuckXiangqiAnalysis with computeIfMissing=false never starts the engine', async () => {
   const cache = memoryCache();
-  const miss = await resolveDuckXiangqiAnalysis(
-    'dkx-ro',
-    oneTurnPayload,
+  const miss = await resolveDuckXiangqiAnalysis('dkx-ro', oneTurnPayload, {
     cache,
-    async () => assert.fail('a cache read must not search'),
-    false,
-  );
+    analyze: async () => assert.fail('a cache read must not search'),
+    computeIfMissing: false,
+  });
   assert.equal(miss, null);
 });
 
@@ -300,7 +342,7 @@ test('resolveDuckXiangqiAnalysis never caches a scoreless sweep', async () => {
       best: null,
     }));
   await assert.rejects(
-    resolveDuckXiangqiAnalysis('dkx-vacuous', oneTurnPayload, cache, vacuous),
+    resolveDuckXiangqiAnalysis('dkx-vacuous', oneTurnPayload, { cache, analyze: vacuous }),
     VacuousAnalysisError,
   );
   assert.equal(cache.saved, 0);

@@ -10,6 +10,7 @@
 // searches. A turn is spelled as the review tree's own key: `b3e3@h9`, or
 // `e2e9` for a general capture, which places no duck.
 
+import { MISTY_DUCK_HAND_EVAL_WIN_PCT_K, MISTY_DUCK_NET_WIN_PCT_K } from '@mistboard/game';
 import type {
   CevalEngineLabel,
   CevalHandle,
@@ -38,8 +39,11 @@ const DUCK_HASH_MB = 16;
 
 /** The win curve of MistyDuck's centipawns: a score of `cp` is a win rate of
  *  1 / (1 + exp(-cp * k)). The hand evaluation's k was fitted to the results of
- *  its own games; a net is trained to a scale of its own. */
-export const DUCK_WIN_PCT_K = DUCK_NET_URL ? 1 / 414.2 : 1 / 652.9;
+ *  its own games; a net is trained to a scale of its own, the one the server's
+ *  analysis stores. */
+export const DUCK_WIN_PCT_K = DUCK_NET_URL
+  ? MISTY_DUCK_NET_WIN_PCT_K
+  : MISTY_DUCK_HAND_EVAL_WIN_PCT_K;
 
 /** The slice of a Worker this handle drives, so a test can stand in for one. */
 export type DuckCevalWorker = Pick<Worker, 'postMessage' | 'terminate'> & {

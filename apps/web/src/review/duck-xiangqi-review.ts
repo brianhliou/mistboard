@@ -30,8 +30,9 @@
 //
 // 2. TWO ENGINES, ONE SPELLING, AND ONE OF THEM GRADES. The engine panel is the
 //    browser's MistyDuck (engine/duck-xiangqi-ceval.ts). A finished game's
-//    whole-game analysis is the server's Fairy-Stockfish
-//    (apps/server/src/routes/duck-xiangqi-games.ts), and it alone decides what
+//    whole-game analysis is the server's (apps/server/src/duck-xiangqi-analysis.ts):
+//    the same engine on its trained net, which is not published and stays there,
+//    or Fairy-Stockfish where that is not installed. It alone decides what
 //    the review calls a mistake and which line it calls better; the panel is
 //    labelled with its own engine and never regrades a move. "Learn from your
 //    mistakes" is the one place they meet: the stored analysis picks the

@@ -90,14 +90,16 @@ function duckWinPercent(line: CevalLine): number {
   return 100 / (1 + Math.exp(-(line.scoreCp ?? 0) * DUCK_WIN_PCT_K));
 }
 
-/** The stored Duck analysis is Fairy-Stockfish's, and MistyDuck, the engine in
- *  the panel, disagrees with it too often to mix the two: of 133 turns stored as
- *  mistakes in nine finished games it called 44 clearly worse than the stored
- *  better turn, and 50 better than it. So the stored marks only say where to
- *  look, and MistyDuck alone decides which are asked about and which tries pass.
- *  A try is a whole turn, so any duck point that keeps the position as good
- *  passes. */
+/** The stored Duck analysis is the server's: Misty's engine on its trained net,
+ *  a stronger read than the browser's, which runs the same engine on its hand
+ *  evaluation and scores on another scale. So the stored marks say where to look,
+ *  and MistyDuck, the engine in the panel, confirms each one and grades the tries.
+ *  It left out 4 of the 50 marks in ten finished games (2026-12-30). An analysis
+ *  Fairy-Stockfish made, on a server without the net, disagrees far more: 135 of
+ *  its 192 marks in the same games, so its better turn is not called the best. A try is a whole turn, so any duck point that keeps
+ *  the position as good passes. */
 export const DUCK_RETRO_GRADING: RetroGrading = {
   ownReadDepth: DUCK_GRADE_DEPTH,
   lineWinPercent: duckWinPercent,
+  storedBestIsBest: (engineId) => engineId.startsWith('misty-duck-xiangqi-analysis@'),
 };
