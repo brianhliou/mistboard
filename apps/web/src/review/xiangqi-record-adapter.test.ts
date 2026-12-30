@@ -5,6 +5,9 @@
 import {
   applyStandardXiangqiMove,
   createInitialXiangqiState,
+  createStandardXiangqiStateFromSetup,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
+  STANDARD_XIANGQI_WXF_RULE,
   type XiangqiGameState,
   type XiangqiMove,
 } from '@mistboard/game';
@@ -59,5 +62,37 @@ describe('played-record replay', () => {
       lastMove: m('h1', 'g3'),
     } as XiangqiGameState;
     expect(resumeAdjudicatedDraw(mated)).toBe(mated);
+  });
+});
+
+describe('a room played under a stamped rule', () => {
+  // Black's chariot chases the cannon; Red's 11. g8-g9 is the third repetition and
+  // Black's i8-i9 repeats on the chaser's own move.
+  const CHASE =
+    'h1g3 h10g8 b3b5 b8e8 b5g5 h8h6 g5g8 i10i8 g8g9 h6i6 h3i3 i6i3 i1i3 i8i9 g9g8 i9i8 g8g9 i8i9 g9g8 i9i8 g8g9 i8i9'
+      .split(' ')
+      .map((text) => {
+        const [, from, to] = /^([a-i]\d+)([a-i]\d+)$/.exec(text)!;
+        return m(from!, to!);
+      });
+  const treeFor = (adjudicationRule: string, moves: XiangqiMove[]) =>
+    createGameTree(
+      xiangqiTreeAdapter,
+      moves,
+      createStandardXiangqiStateFromSetup('r', { progressClockLimit: 120, adjudicationRule }),
+    );
+
+  it("plays a 'wxf-v2' game on to the move that lost", () => {
+    const tree = treeFor(STANDARD_XIANGQI_OWN_MOVE_RULE, CHASE);
+    expect(tree.mainlinePath().length).toBe(22);
+    expect(tree.nodeAt(tree.mainlinePath())?.truth.status).toEqual({
+      type: 'finished',
+      winner: 'red',
+      reason: 'perpetual-chase',
+    });
+  });
+
+  it("stops a 'wxf-v1' game at the third repetition, as it ended", () => {
+    expect(treeFor(STANDARD_XIANGQI_WXF_RULE, CHASE.slice(0, 21)).mainlinePath().length).toBe(21);
   });
 });

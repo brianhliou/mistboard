@@ -9,9 +9,9 @@
  * Rules run through the standard (check-aware) module:
  * applyStandardXiangqiRuledMove does terminal detection (checkmate → mover
  * wins, stalemate → mover wins, progress-clock → draw, threefold → draw unless
- * one side perpetually checked or, under 'wxf-v1', perpetually chased). No engine is wired yet (Pikafish arrives
- * in a later increment), so the engine block is a stub that recognizes no
- * engine client ids and every game is PvP.
+ * one side perpetually checked or, in a stamped room, perpetually chased). No
+ * engine is wired yet (Pikafish arrives in a later increment), so the engine
+ * block is a stub that recognizes no engine client ids and every game is PvP.
  */
 
 import {
@@ -21,7 +21,7 @@ import {
   DEFAULT_STANDARD_PROGRESS_CLOCK_LIMIT,
   getStandardXiangqiPlayerView,
   isStandardXiangqiLegalMove,
-  STANDARD_XIANGQI_WXF_RULE,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
   type StandardXiangqiPlayerView,
   XIANGQI_SPEC_ID,
   type XiangqiColor,
@@ -112,19 +112,21 @@ export const xiangqiTenant: XiangqiTenant = {
   enabled: xiangqiEnabled,
   oppositeColor: (color) => (color === 'red' ? 'black' : 'red'),
   rules: {
-    // Every room created from 2026-12-15 is stamped 'wxf-v1' (perpetual chase
-    // loses too); a room created earlier has no stamp in its stored setup and
-    // replays under the rule it was played under.
+    // New rooms are stamped 'wxf-v2': perpetual check and perpetual chase lose,
+    // and only on the offender's own move. Rooms created from 2026-12-15 carry
+    // 'wxf-v1' (the same losses, whoever completed the third repetition) and
+    // earlier rooms no stamp; each replays under the rule it was played under.
     createSetup: () => ({
       progressClockLimit: DEFAULT_STANDARD_PROGRESS_CLOCK_LIMIT,
-      adjudicationRule: STANDARD_XIANGQI_WXF_RULE,
+      adjudicationRule: STANDARD_XIANGQI_OWN_MOVE_RULE,
     }),
     createInitialState: createStandardXiangqiStateFromSetup,
     // The move plus the repetition ruling: a three-fold repetition one side
-    // forced by perpetual check (every room) or perpetual chase (rooms stamped
-    // 'wxf-v1') is a loss for that side, not a draw. The move history rides
-    // along on state.moveLog, so this reruns identically on event replay. The
-    // bots' immediate-loss guard calls the same function.
+    // forced by perpetual check (every room) or perpetual chase (stamped
+    // rooms) is a loss for that side, not a draw; under 'wxf-v2' the game goes
+    // on until that side repeats on its own move. The move history rides along
+    // on state.moveLog, so this reruns identically on event replay. The bots'
+    // immediate-loss guard calls the same function.
     applyMove: (state, move) => applyStandardXiangqiRuledMove(state, move),
     isLegalMove: isStandardXiangqiLegalMove,
     finish: (state, winner, reason) => ({

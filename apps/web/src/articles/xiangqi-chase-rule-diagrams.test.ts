@@ -1,9 +1,11 @@
 import {
   applyStandardXiangqiMove,
+  applyStandardXiangqiRuledMove,
   getStandardXiangqiLegalMoves,
   isStandardXiangqiGeneralInCheck,
   parseWxfToken,
   resolveRelativeMove,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
   standardXiangqiPositionKey,
   type XiangqiColor,
   type XiangqiGameState,
@@ -11,7 +13,7 @@ import {
   xiangqiPerpetualCheckLoser,
 } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS } from '../../../../scripts/xiangqi-chase-rules-study.mjs';
+import { CHAPTERS, chapterMoves, chaseRulesStudyPlan } from '../../../../scripts/xiangqi-chase-rules-study.mjs';
 import {
   CHASE_RULE_CASES,
   CHECK_AND_CHASE_CASE,
@@ -238,8 +240,7 @@ describe('chase-rule diagrams', () => {
     }
   });
 
-  // The kernel without the wxf-v1 room stamp (branch agent/xiangqi-chase-rule
-  // adds the chase rule behind it): the game ends on the third occurrence, a
+  // The kernel without a room stamp: the game ends on the third occurrence, a
   // lone perpetual check loses, and every chase is a repetition draw. The open
   // case is a draw here too, as the article says Mistboard rules it.
   it('the unstamped kernel ends each cycle on the third occurrence: Diagram 1 a loss for Red, the rest draws', () => {
@@ -252,6 +253,31 @@ describe('chase-rule diagrams', () => {
       const loser = xiangqiPerpetualCheckLoser(moves, chaseCaseStart(c));
       expect(loser, c.id).toBe(c === PERPETUAL_CHECK_CASE ? 'red' : null);
     }
+  });
+
+  // A chapter shown as a loss runs one move past the third repetition: the side
+  // at fault loses on its own move, as in a new Mistboard room.
+  it('every chapter ends where its result is decided, under the rule new rooms play', () => {
+    for (const ch of CHAPTERS) {
+      const c = ALL_CASES.find((x) => x.id === ch.id)!;
+      const from = {
+        ...chaseCaseStart(c),
+        adjudicationRule: STANDARD_XIANGQI_OWN_MOVE_RULE,
+      } as XiangqiGameState;
+      let state = from;
+      for (const token of chapterMoves(ch)) {
+        expect(state.status.type, ch.id).toBe('playing');
+        state = applyStandardXiangqiRuledMove(state, chaseCaseMove(token), from);
+      }
+      const winner = ch.result === '1-0' ? 'red' : ch.result === '0-1' ? 'black' : null;
+      expect(state.status, ch.id).toMatchObject({ type: 'finished', winner });
+    }
+  });
+
+  it('the study plan builds, with a note on the last move of every chapter', () => {
+    const plan = chaseRulesStudyPlan();
+    expect(plan.ops.filter((op) => op.op === 'add')).toHaveLength(CHAPTERS.length - 1);
+    for (const ch of CHAPTERS) expect(ch.notes[chapterMoves(ch).length], ch.id).toBeTruthy();
   });
 
   // The article's examples are study chapters built by a plain node script

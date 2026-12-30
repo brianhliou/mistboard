@@ -30,7 +30,7 @@ import {
   recoverJungleFlipDeal,
 } from '../review/jungle-flip-tree-adapter.js';
 import { jungleTreeAdapter } from '../review/jungle-tree-adapter.js';
-import { xiangqiTreeAdapter } from '../review/xiangqi-tree-adapter.js';
+import { xiangqiRecordTreeAdapter } from '../review/xiangqi-tree-adapter.js';
 import { renderXiangqiBoardSvg } from '../xiangqi-board.js';
 import type { XiangqiPostgameResponse } from '../xiangqi-postgame.js';
 
@@ -154,7 +154,7 @@ export async function loadStoredAlternatives(
       const record = await publicRecord<XiangqiPostgameResponse>('xiangqi', roomId);
       return record
         ? svgLines(
-            storedAlternativeViews(xiangqiTreeAdapter, record.timeline, bestMoves),
+            storedAlternativeViews(xiangqiRecordTreeAdapter, record.timeline, bestMoves),
             (view, host) => svgBoard(host, renderXiangqiBoardSvg(view, side())),
           )
         : new Map();

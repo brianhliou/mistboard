@@ -4,7 +4,13 @@
 // Nobody is mated there, the event played on, and the review printed "#1", spiked the chart
 // to the edge and graded 29... f4-g2+ a blunder. This mounts the real xiangqi review on that
 // record with the sweep as it was stored (no `rule` tag), so the client must tag it too.
-import type { XiangqiMove } from '@mistboard/game';
+import {
+  createStandardXiangqiStateFromSetup,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
+  type StandardXiangqiGameState,
+  standardXiangqiFen,
+  type XiangqiMove,
+} from '@mistboard/game';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RULE_MATE_RECORD_EVALS, RULE_MATE_RECORD_MOVES } from './fixtures/rule-mate-record.js';
 import { computeGameAnalysis, type GameAnalysis, type PlyEval } from './game-analysis.js';
@@ -138,5 +144,82 @@ describe('perpetual-check rule mate on a broadcast record', () => {
     expect(evalTexts(root)).toContain('#1');
     expect(evalTexts(root)).not.toContain('Perpetual');
     expect(suffixes(root)).toContain('??');
+  });
+});
+
+describe("review of a room stamped 'wxf-v2'", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const OWN_MOVE = { progressClockLimit: 120, adjudicationRule: STANDARD_XIANGQI_OWN_MOVE_RULE };
+  const token = (text: string): XiangqiMove => {
+    const from = /^[a-i]\d+/.exec(text)![0];
+    return { from, to: text.slice(from.length) } as XiangqiMove;
+  };
+  function mountRoom(truth: StandardXiangqiGameState, moves: XiangqiMove[], evals: PlyEval[]) {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const analysis = analysisOf(evals);
+    mountXiangqiReview(root, {
+      ariaLabel: 'Review',
+      title: 'Review',
+      summary: '',
+      moves,
+      root: { truth, fen: standardXiangqiFen(truth) },
+      analysis: {
+        requestLabel: 'Analyse',
+        fetchCached: async () => analysis,
+        run: async () => analysis,
+      },
+    });
+    return root;
+  }
+
+  it('shows the moves after a third repetition that let the game go on, ungraded', async () => {
+    // Red's 30. e1-f1 is the third repetition; Black varies and the game goes on.
+    const root = mountRoom(
+      createStandardXiangqiStateFromSetup('xq_review', OWN_MOVE),
+      MOVES,
+      storedEvals(),
+    );
+    await settle();
+    expect(evalTexts(root).length).toBeGreaterThanOrEqual(MOVES.length);
+    expect(evalTexts(root)).toContain('Perpetual');
+    expect(suffixes(root)).not.toContain('??');
+    expect(comments(root)).toContain(
+      'Repeats a perpetual check. The checking side loses only if it repeats again on its own move, so play went on. Not graded.',
+    );
+  });
+
+  it('grades the move that lost by the rule, and names a chase as a chase', async () => {
+    // A game from the opening that ends on the chaser's own repeat (xq_483eaf3b's moves,
+    // one ply further): Black's chariot chases the cannon.
+    const line =
+      'h1g3 h10g8 b3b5 b8e8 b5g5 h8h6 g5g8 i10i8 g8g9 h6i6 h3i3 i6i3 i1i3 i8i9 g9g8 i9i8 g8g9 i8i9 g9g8 i9i8 g8g9 i8i9';
+    const moves = line.split(' ').map(token);
+    const evals: PlyEval[] = [{ ply: 0 }, ...moves.map((_, i) => ({ ply: i + 1 }))].map((e) => ({
+      ...e,
+      cp: 0,
+      mate: null,
+      best: null,
+      pv: [],
+    }));
+    // "Red mates in one" where Red's reply completes a repetition of the chase.
+    evals[20] = { ...evals[20]!, cp: null, mate: 1, pv: ['g8g9'] };
+    evals[22] = { ...evals[22]!, cp: null, mate: 1, pv: ['g9g8'] };
+    const root = mountRoom(
+      createStandardXiangqiStateFromSetup('xq_review', OWN_MOVE),
+      moves,
+      evals,
+    );
+    await settle();
+    expect(evalTexts(root)).not.toContain('#1');
+    expect(evalTexts(root).filter((text) => text === 'Perpetual')).toHaveLength(2);
+    // Only the last move is a blunder: 10... i9-i8 and 11. g8-g9 go ungraded.
+    expect(suffixes(root)).toEqual(['??']);
+    expect(
+      comments(root).filter((text) => text.startsWith('Repeats a perpetual chase.')),
+    ).toHaveLength(1);
   });
 });

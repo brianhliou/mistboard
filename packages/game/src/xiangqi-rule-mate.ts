@@ -15,8 +15,10 @@
 // says loses. Anything else stays an ordinary mate score: the tag is only ever
 // added when the kernel agrees with the engine on who loses and why.
 //
-// Perpetual chase is not here because the kernel has no chase classifier
-// (see xiangqiPerpetualCheckLoser); a chase-driven mate score stays untagged.
+// Perpetual chase is judged only for a game stamped 'wxf-v2'. There the game goes
+// on past a third occurrence the other side completes, so a chase verdict lands
+// on a position nobody has lost yet; the start state carries the stamp. In every
+// other record a chase-driven mate score stays untagged.
 
 import {
   createInitialXiangqiState,
@@ -30,12 +32,15 @@ import {
   isStandardXiangqiGeneralInCheck,
   isStandardXiangqiLegalMove,
   perpetualCheckLoserOfPlies,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
+  standardXiangqiAdjudicationRule,
   type XiangqiRepetitionPly,
+  xiangqiRepetitionLoss,
 } from './variants-xiangqi-standard.js';
 import { fsfUciToXiangqiSquares } from './xiangqi-uci.js';
 
 /** Why an engine mate score is a rule verdict rather than a checkmate. */
-export type XiangqiRuleVerdict = 'perpetual-check';
+export type XiangqiRuleVerdict = 'perpetual-check' | 'perpetual-chase';
 
 /** Longest mate distance (in moves, either sign) read as a possible rule
  *  verdict. A repetition the engine finds deeper than this is rare, and a
@@ -55,12 +60,14 @@ export type XiangqiRuleMateInput = {
   initialState?: XiangqiGameState;
 };
 
-/** 'perpetual-check' when the mate score is the perpetual-check rule rather
- *  than a checkmate, else null (including every input it cannot read). */
+/** The repetition rule the mate score stands for when it is not a checkmate,
+ *  else null (including every input it cannot read). */
 export function xiangqiRuleMate(input: XiangqiRuleMateInput): XiangqiRuleVerdict | null {
   const { mate } = input;
   if (mate == null || mate === 0 || Math.abs(mate) > XIANGQI_RULE_MATE_MAX_DISTANCE) return null;
-  let state = input.initialState ?? createInitialXiangqiState('rule-mate');
+  const initialState = input.initialState ?? createInitialXiangqiState('rule-mate');
+  let state = initialState;
+  const moves: XiangqiMove[] = [];
   const plies: XiangqiRepetitionPly[] = [];
   const step = (move: XiangqiMove): boolean => {
     if (state.status.type !== 'playing') return false;
@@ -74,6 +81,7 @@ export function xiangqiRuleMate(input: XiangqiRuleMateInput): XiangqiRuleVerdict
       gaveCheck: isStandardXiangqiGeneralInCheck(next, opponent),
       key: positionRepetitionKey({ ...next, status: { type: 'playing', turn: opponent } }),
     });
+    moves.push(move);
     state = next;
     return true;
   };
@@ -93,5 +101,9 @@ export function xiangqiRuleMate(input: XiangqiRuleMateInput): XiangqiRuleVerdict
     // the arbiter's draws), so the score is a real mate.
     if (state.status.type !== 'playing') return null;
   }
-  return perpetualCheckLoserOfPlies(plies) === loser ? 'perpetual-check' : null;
+  if (perpetualCheckLoserOfPlies(plies) === loser) return 'perpetual-check';
+  const rule = standardXiangqiAdjudicationRule(initialState);
+  if (rule !== STANDARD_XIANGQI_OWN_MOVE_RULE) return null;
+  const loss = xiangqiRepetitionLoss(moves, initialState, rule);
+  return loss?.loser === loser && loss.reason === 'perpetual-chase' ? 'perpetual-chase' : null;
 }

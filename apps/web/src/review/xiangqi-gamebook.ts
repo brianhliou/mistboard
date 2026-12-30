@@ -32,7 +32,7 @@ import { fitGamebookToViewport } from './gamebook-fit.js';
 import { createGamebookSession, type GamebookFeedback } from './gamebook-play.js';
 import { createMoveList, type MoveListEntry } from './move-list.js';
 import { deserializeTree, type SerializedTree } from './tree-serialize.js';
-import { xiangqiTreeAdapter } from './xiangqi-tree-adapter.js';
+import { xiangqiRecordTreeAdapter } from './xiangqi-tree-adapter.js';
 import './gamebook.css';
 import './seat-labels.css';
 import { seatDiscEl } from '../seat-disc.js';
@@ -78,13 +78,13 @@ export function mountXiangqiGamebook(root: HTMLElement, opts: XiangqiGamebookOpt
   // rootFen degrades to the standard start, same posture as a corrupt blob).
   const rootParsed = opts.tree.rootFen ? parseStandardXiangqiFen(opts.tree.rootFen) : null;
   const tree = deserializeTree(
-    xiangqiTreeAdapter,
+    xiangqiRecordTreeAdapter,
     opts.tree,
     rootParsed?.ok ? rootParsed.state : undefined,
   );
   const session = createGamebookSession(tree, {
-    moveKey: xiangqiTreeAdapter.moveKey,
-    isLegal: xiangqiTreeAdapter.isLegal,
+    moveKey: xiangqiRecordTreeAdapter.moveKey,
+    isLegal: xiangqiRecordTreeAdapter.isLegal,
     learner: opts.orientation,
     sideToMove: (truth: XiangqiGameState) =>
       truth.status.type === 'playing' ? truth.status.turn : null,
@@ -273,7 +273,8 @@ export function mountXiangqiGamebook(root: HTMLElement, opts: XiangqiGamebookOpt
     const run = playback;
     wrongTry = {
       move,
-      view: xiangqiTreeAdapter.project(xiangqiTreeAdapter.applyMove(from, move))[0]!.view,
+      view: xiangqiRecordTreeAdapter.project(xiangqiRecordTreeAdapter.applyMove(from, move))[0]!
+        .view,
     };
     render('bad');
     window.setTimeout(() => {

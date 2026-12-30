@@ -67,4 +67,26 @@ describe('xiangqiRuleMate', () => {
     assert.equal(xiangqiRuleMate({ history: RECORD.slice(0, 58), mate: null, pv: ['e1f1'] }), null);
     assert.equal(xiangqiRuleMate({ history: RECORD.slice(0, 58), mate: 1, pv: ['zz'] }), null);
   });
+
+  it("names a perpetual chase only in a game stamped 'wxf-v2'", () => {
+    // A black horse chases a red chariot; Red's b5-c5 makes the third repetition.
+    const parsed = parseStandardXiangqiFen('2baka3/9/b8/9/4P4/2R6/9/B1nA5/9/2B1KA3 b');
+    assert.ok(parsed.ok);
+    const history = ['c3-a4', 'c5-b5', 'a4-c3', 'b5-c5', 'c3-a4', 'c5-b5', 'a4-c3'].map(
+      (text): XiangqiMove => {
+        const [from, to] = text.split('-') as [XiangqiSquare, XiangqiSquare];
+        return { from, to };
+      },
+    );
+    const read = (adjudicationRule?: 'wxf-v1' | 'wxf-v2') =>
+      xiangqiRuleMate({
+        history,
+        mate: 1,
+        pv: ['b5c5'],
+        initialState: { ...parsed.state, ...(adjudicationRule ? { adjudicationRule } : {}) },
+      });
+    assert.equal(read('wxf-v2'), 'perpetual-chase');
+    assert.equal(read('wxf-v1'), null);
+    assert.equal(read(), null);
+  });
 });

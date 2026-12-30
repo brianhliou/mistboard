@@ -88,6 +88,6 @@
     "status": { "type": "playing", "turn": "red" },
     "moveNumber": 1,
     "progressClockLimit": 120,
-    "adjudicationRule": "wxf-v1"
+    "adjudicationRule": "wxf-v2"
   }
 }

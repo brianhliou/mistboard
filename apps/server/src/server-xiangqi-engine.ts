@@ -464,7 +464,8 @@ export function legalMoveForUci(
  * reply, with any legal move that does not — a cheap king-safety backstop
  * matching the Fortress loop. Both plies go through the room's own ruled move,
  * so a repetition the bot would lose by perpetual check or perpetual chase
- * counts as a loss, as it does in the room.
+ * counts as a loss, as it does in the room: under 'wxf-v2' only the bot's own
+ * repeating move, not a move whose reply completes the repetition.
  */
 // The worst-move bot is meant to walk into the losses the guard prevents.
 export function guardXiangqiEngineMoveFor(

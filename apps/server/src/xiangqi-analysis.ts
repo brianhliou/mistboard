@@ -15,6 +15,7 @@ import {
   winPercent,
   type XiangqiGameState,
   type XiangqiMove,
+  type XiangqiRuleVerdict,
   xiangqiMoveToPikafishUci,
 } from '@mistboard/game';
 import type { AnalysisProgressStore } from './game-analysis-kernel.js';
@@ -98,9 +99,10 @@ export type PlyEval = {
   offerLine?: { capture: string; pv: string[] };
   /** Set when `mate` is a rule verdict, not a checkmate: Pikafish scores a
    *  perpetual check that completes its third repetition as a loss for the
-   *  checker and reports it as "mate N" (xiangqiRuleMate). Absent on every
-   *  other row, and on rows cached before the tag existed. */
-  rule?: 'perpetual-check';
+   *  checker and reports it as "mate N" (xiangqiRuleMate), and a perpetual
+   *  chase the same way in a 'wxf-v2' room. Absent on every other row, and on
+   *  rows cached before the tag existed. */
+  rule?: XiangqiRuleVerdict;
 };
 
 export type AnalyzeXiangqiGameOptions = {

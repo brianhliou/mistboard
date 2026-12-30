@@ -40,6 +40,26 @@ function openFixture<Move, Truth, View extends { legalMoves: Move[] }>(
 }
 
 describe('stored public alternatives', () => {
+  it('reads a xiangqi game that went on past a third repetition', async () => {
+    // Both horses out and back twice, then one more pair of moves.
+    const shuffle = ['h1g3', 'h10g8', 'g3h1', 'g8h10'];
+    const timeline = [...shuffle, ...shuffle, 'b3e3', 'b8e8'].map((text) => {
+      const [, from, to] = /^([a-i]\d+)([a-i]\d+)$/.exec(text)!;
+      return { type: 'move-played', move: { from, to } };
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => ({ timeline }) })),
+    );
+    const loaded = await loadStoredAlternatives(
+      'xiangqi',
+      'public-game',
+      new Map([[9, 'h3e3']]),
+      null,
+    );
+    expect([...loaded.keys()]).toEqual([9]);
+  });
+
   it.each([
     ['xiangqi', () => openFixture(xiangqiTreeAdapter)],
     ['atomic-xiangqi', () => openFixture(atomicXiangqiTreeAdapter)],
