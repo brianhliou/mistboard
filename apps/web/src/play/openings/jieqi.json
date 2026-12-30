@@ -1,7 +1,7 @@
 {
   "seat": "red",
   "colors": ["black", "red"],
-  "extras": { "adjudicationRule": "jqe-v1" },
+  "extras": { "adjudicationRule": "jqe-v2" },
   "state": {
     "id": "play-page",
     "perspective": "red",

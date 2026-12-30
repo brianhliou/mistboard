@@ -3,6 +3,7 @@
 // the window, so neither a deal nor a captured identity is needed to predict it.
 import {
   createJieqiChasePosition,
+  JIEQI_ADJUDICATION_RULES,
   type JieqiColor,
   type JieqiMove,
   type JieqiPlayerView,
@@ -113,8 +114,10 @@ function entry(position: PublicRepetitionPosition, prior?: Entry): Entry | null 
 function responsibility(log: readonly Entry[]): RepetitionLoss | null {
   const key = log.at(-1)?.key;
   const matches = log.flatMap((item, index) => (item.key === key ? [index] : []));
-  if (matches.length !== 3) return null;
-  const interval = log.slice(matches[0]);
+  // Third or later: jqe-v2 plays on when the other side completes the third, and
+  // the kernel always judges the last three occurrences.
+  if (matches.length < 3) return null;
+  const interval = log.slice(matches.at(-3));
   const cycle = interval.slice(1);
   const perpetual = (color: JieqiColor): boolean => {
     const own = cycle.filter((item) => item.mover === color);
@@ -128,6 +131,11 @@ function responsibility(log: readonly Entry[]): RepetitionLoss | null {
   return loser ? { loser, reason: 'perpetual-chase' } : null;
 }
 
+/** Stamps that judge a repetition the way this module does. Unknown and absent warn nothing. */
+export function warnsOfRepetitionLoss(rule: unknown): boolean {
+  return JIEQI_ADJUDICATION_RULES.some((known) => known === rule);
+}
+
 /** History must be consecutive public plies ending at view. Missing history
  * fails closed. The caller uses the existing masked live replay, also on reload. */
 export function jieqiRepetitionWarning(
@@ -137,7 +145,8 @@ export function jieqiRepetitionWarning(
   seat: unknown,
 ): RepetitionWarning {
   const empty: RepetitionWarning = { losingMoves: [] };
-  if (rule !== 'jqe-v1' || view.status.type !== 'playing' || history.length === 0) return empty;
+  if (!warnsOfRepetitionLoss(rule) || view.status.type !== 'playing' || history.length === 0)
+    return empty;
   let log: Entry[] = [];
   for (const position of history) {
     const prior = log.at(-1);

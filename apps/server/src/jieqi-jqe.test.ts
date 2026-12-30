@@ -99,13 +99,13 @@ test('review analysis preserves the stored rules and the 80/120-ply terminal ver
   }
 });
 
-test('new rooms stamp jqe-v1; absent/unknown stamps never opt in implicitly', () => {
+test('new rooms stamp jqe-v2; absent/unknown stamps never opt in implicitly', () => {
   const room = createTenantRuntimeRoom(jieqiTenant, 'jq_stamp', { now: 1 });
   assert.ok(room.ok);
   const created = room.room.events[0]!;
   if (created.type !== 'room-created') throw Error('missing setup');
-  assert.equal((created.setup as { adjudicationRule?: unknown }).adjudicationRule, 'jqe-v1');
-  assert.equal(room.room.projection.state.adjudicationRule, 'jqe-v1');
+  assert.equal((created.setup as { adjudicationRule?: unknown }).adjudicationRule, 'jqe-v2');
+  assert.equal(room.room.projection.state.adjudicationRule, 'jqe-v2');
   assert.equal(
     jieqiTenant.rules.createInitialState('legacy', oldSetup).adjudicationRule,
     undefined,

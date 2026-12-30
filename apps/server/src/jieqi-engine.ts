@@ -18,7 +18,7 @@
 import { existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
-import { type JieqiAdjudicationRule, parseJieqiAdjudicationRule } from '@mistboard/game';
+import { type JieqiAdjudicationRule, jieqiEngineRuleOption } from '@mistboard/game';
 import { LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS } from './engine-time-budget.js';
 import { logger } from './obs.js';
 import {
@@ -583,7 +583,7 @@ function jieqiRuleOptions(
   engine?: JieqiLiveEngine | JieqiAnalysisEngine,
 ): string[] {
   if (engine === 'ab-jchess' || engine === 'jqe') return [];
-  return [`setoption name Jieqi Rule value ${parseJieqiAdjudicationRule(rule) ?? 'legacy'}`];
+  return [`setoption name Jieqi Rule value ${jieqiEngineRuleOption(rule)}`];
 }
 
 /** The exact UCI block a fixed-budget analysis eval sends. Exported so the analysis

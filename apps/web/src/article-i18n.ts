@@ -1485,8 +1485,8 @@ const ZH_HANS: Record<string, string> = {
     '士已经捉了三次。再捉一次，这个局面就会第三次出现，所以规则禁止这一步，叉号标出它不能再走的那一格。圆点标出它还能走的格子，棋局继续。',
   // jieqi rules page, re-cut 2026-11-27: short bolded lists beside before-and-after
   // boards. Machine-drafted in plain short Chinese, not native-reviewed.
-  'The rules are shorter, set out as lists beside the diagrams, with a new board showing how each face-down piece makes its first move.':
-    '规则改短了，改成配图的要点，并新增一张图，说明每个暗子第一步怎么走。',
+  'A player now loses by perpetual check or perpetual chase only on their own move.':
+    '长将或长捉现在只会在自己走的那一步判负。',
   'Every piece but the general starts face-down and makes its first move as the piece whose point it starts on.':
     '除将帅外，所有棋子开局都是暗子。暗子第一步按所在位置原本的棋子走。',
   'That move turns it face-up, and from then on it plays as itself. Advisors may leave the palace and elephants may cross the river.':
@@ -1545,8 +1545,8 @@ const ZH_HANS: Record<string, string> = {
   'Draw. A reveal alone does not reset the count.': '和棋。只翻子不吃子，不会重新计数。',
   'The same position, with the same side to move, comes a third time':
     '同一局面第三次出现，且轮到同一方走',
-  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw.':
-    '循环中每步都将军（长将）的一方判负。否则，若只有一方每步都捉子（长捉），该方判负。其余情况判和。',
+  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw. A player loses this way only on their own move: if the other player brings the position back, the game goes on.':
+    '循环中每步都将军（长将）的一方判负。否则，若只有一方每步都捉子（长捉），该方判负。其余情况判和。只有轮到自己走的那一步才会这样判负：若是对方的一步使局面重现，对局继续。',
   'What counts as a chase': '什么算捉子',
   '**A chase newly attacks an enemy piece**, the same piece every time.':
     '**捉子就是新攻击对方一个子**，而且每次都是同一个。',
@@ -9722,8 +9722,8 @@ const ZH_HANT: Record<string, string> = {
     '士已經捉了三次。再捉一次，這個局面就會第三次出現，所以規則禁止這一步，叉號標出它不能再走的那一格。圓點標出它還能走的格子，棋局繼續。',
   // jieqi rules page, re-cut 2026-11-27. After the spread, or Simplified overwrites it.
   // Machine-drafted in plain short Chinese, not native-reviewed.
-  'The rules are shorter, set out as lists beside the diagrams, with a new board showing how each face-down piece makes its first move.':
-    '規則改短了，改成配圖的重點，並新增一張圖，說明每顆暗子第一步怎麼走。',
+  'A player now loses by perpetual check or perpetual chase only on their own move.':
+    '長將或長捉現在只會在自己走的那一步判負。',
   'Every piece but the general starts face-down and makes its first move as the piece whose point it starts on.':
     '除將帥外，所有棋子開局都是暗子。暗子第一步按所在位置原本的棋子走。',
   'That move turns it face-up, and from then on it plays as itself. Advisors may leave the palace and elephants may cross the river.':
@@ -9782,8 +9782,8 @@ const ZH_HANT: Record<string, string> = {
   'Draw. A reveal alone does not reset the count.': '和棋。只翻子不吃子，不會重新計數。',
   'The same position, with the same side to move, comes a third time':
     '同一局面第三次出現，且輪到同一方走',
-  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw.':
-    '循環中每步都將軍（長將）的一方判負。否則，若只有一方每步都捉子（長捉），該方判負。其餘情況判和。',
+  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw. A player loses this way only on their own move: if the other player brings the position back, the game goes on.':
+    '循環中每步都將軍（長將）的一方判負。否則，若只有一方每步都捉子（長捉），該方判負。其餘情況判和。只有輪到自己走的那一步才會這樣判負：若是對方的一步使局面重現，對局繼續。',
   'What counts as a chase': '什麼算捉子',
   '**A chase newly attacks an enemy piece**, the same piece every time.':
     '**捉子就是新攻擊對方一顆子**，而且每次都是同一顆。',

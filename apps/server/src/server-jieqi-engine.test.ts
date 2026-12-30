@@ -219,7 +219,8 @@ test('EvE Pikafish requests select each stored game rule on the shared warm proc
   const prior = process.env.MISTBOARD_PIKAFISH_PATH;
   process.env.MISTBOARD_PIKAFISH_PATH = bin;
   try {
-    for (const adjudicationRule of ['jqe-v1', undefined, 'jqe-v1'] as const) {
+    // The binary knows no jqe-v2, so a jqe-v2 game asks for jqe-v1.
+    for (const adjudicationRule of ['jqe-v1', undefined, 'jqe-v2'] as const) {
       const roomId = 'jq_eve_rule';
       const events: JieqiRoomEvent[] = [
         {
@@ -278,7 +279,7 @@ const LINE: JieqiMove[] = [
 ] as JieqiMove[];
 
 test('live retries and draw-guard re-search preserve stamped and legacy rules', async () => {
-  for (const adjudicationRule of [undefined, 'jqe-v1'] as const) {
+  for (const adjudicationRule of [undefined, 'jqe-v1', 'jqe-v2'] as const) {
     const roomId = 'jq_rule_requests';
     const hydrated = createTenantRuntimeRoomFromEvents(jieqiTenant, [
       {
