@@ -1,4 +1,4 @@
-import { personNameForLocale } from '@mistboard/game';
+import { personNameForLocale, withoutLatinHalf } from '@mistboard/game';
 import { eccoEnglish } from '@mistboard/game/ecco-english';
 import {
   type Opening,
@@ -408,7 +408,7 @@ export function playerCardPath(slug: string, content: PlayerCardContent): string
 
 function nameHtml(entity: Named): string {
   const en = english(entity);
-  const zh = escapeHtml(entity.nameOwn ?? entity.name);
+  const zh = escapeHtml(entity.nameOwn ?? withoutLatinHalf(entity.name));
   return entity.nameEn && entity.nameEn !== entity.name
     ? `${escapeHtml(en)} <span lang="zh">${zh}</span>`
     : `<span lang="zh">${zh}</span>`;

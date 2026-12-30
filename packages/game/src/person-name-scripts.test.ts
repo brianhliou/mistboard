@@ -71,3 +71,13 @@ test('checked forms round-trip, unknown and unresolved names stay verbatim', () 
   );
   assert.equal(personNamesInText('趙奕帆、楊官璘', 'zh-Hans'), '赵奕帆、杨官璘');
 });
+
+test('a stored name that carries its Latin half displays the Chinese alone', () => {
+  const player = { name: '孙一鸣 Yiming Sun' };
+  assert.equal(personNameForLocale(player, 'en'), '孙一鸣');
+  assert.equal(personNameForLocale(player, 'zh-Hans'), '孙一鸣');
+  assert.equal(personNameForLocale(player, 'zh-Hant'), '孫一鳴');
+  assert.equal(player.name, '孙一鸣 Yiming Sun');
+  for (const name of ['Van Nguyen', '孙一鸣', '阮明日光'])
+    assert.equal(personNameForLocale({ name }, 'en'), name);
+});

@@ -287,6 +287,14 @@ test('Taiwan is one team, and a Taiwan player is named in traditional characters
   assert.equal(page?.meta?.title, 'Chao Yi-fan (趙奕帆) · Xiangqi player · Mistboard');
   assert.match(page?.meta?.description ?? '', /^Xiangqi player for Taiwan\./);
   assert.match(page?.body ?? '', /<h1>Chao Yi-fan <span lang="zh">趙奕帆<\/span><\/h1>/);
+  const shared = { ...chao, name: '孙一鸣 Yiming Sun', nameEn: 'Yiming Sun', slug: 'yiming-sun' };
+  delete shared.nameOwn;
+  const sun = await playerPageFor('/players/yiming-sun', {
+    ...taiwan,
+    listPlayers: async () => [shared],
+  });
+  assert.equal(sun?.meta?.title, 'Yiming Sun (孙一鸣) · Xiangqi player · Mistboard');
+  assert.match(sun?.body ?? '', /<h1>Yiming Sun <span lang="zh">孙一鸣<\/span><\/h1>/);
   assert.match(
     page?.body ?? '',
     /<a href="\/players\/teams\/taiwan">Taiwan <span lang="zh">台灣<\/span><\/a>/,
@@ -527,6 +535,9 @@ test('person names select a page script and keep the non-Chinese own form', () =
   assert.equal(bothScripts(person, 'zh-Hans'), '赵奕帆');
   assert.equal(bothScripts(person, 'zh-Hant'), '趙奕帆');
   assert.equal(bothScripts(person), 'Chao Yi-fan (趙奕帆)');
+  const shared = { name: '孙一鸣 Yiming Sun', nameEn: 'Yiming Sun' };
+  assert.equal(bothScripts(shared), 'Yiming Sun (孙一鸣)');
+  assert.equal(bothScripts(shared, 'zh-Hans'), '孙一鸣');
 });
 
 // The longest team and player names on the 2026-12-08 prod crawl, 143 and

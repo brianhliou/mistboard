@@ -13,6 +13,7 @@ import type {
 import {
   broadcastRecordsCredit,
   broadcastSourcePageHref,
+  withoutLatinHalf,
   xiangqiBroadcastRoundStart,
   xiangqiMoveToFsfUci,
 } from '@mistboard/game';
@@ -2733,7 +2734,12 @@ function cardSeat(
     name.append(tag, ' ');
   }
   name.append(localPersonName(player));
-  name.title = [otherName(player), primaryFederation(player)].filter(Boolean).join(' · ');
+  name.title = [
+    otherName({ ...player, name: withoutLatinHalf(player.name) }),
+    primaryFederation(player),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const points = document.createElement('span');
   points.className = 'xqb-score';
   // The game list colours a result (lichess): the winner's 1 green, the
