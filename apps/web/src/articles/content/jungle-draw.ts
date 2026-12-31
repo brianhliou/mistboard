@@ -128,13 +128,13 @@ export const jungleDrawArticle: Article = {
   cardTitle: 'Is Jungle a draw?',
   seoTitle: 'Is Jungle Chess (Dou Shou Qi) a Draw?',
   summary:
-    'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.',
+    'The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are the four rules for repetition we looked at, and why we kept the draw.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-15',
-  updatedAt: '2026-12-29',
+  updatedAt: '2027-01-02',
   updateNote:
-    'Added that KataGo is now offered only at clocks long enough for its quickest move.',
+    'Added our decision on the rule: a third repetition stays a draw.',
   thumbnail: IS_JUNGLE_A_DRAW_CARD.thumbnail,
   audience: 'Jungle Chess players, and anyone with an opinion on how repetition should be scored.',
   readNext: ['katago-jungle', 'dou-shou-qi-engine'],
@@ -142,7 +142,7 @@ export const jungleDrawArticle: Article = {
     'KataGo, the strongest Jungle Chess bot we know of, has 101 wins, 19 draws and 1 loss against people on Mistboard. The loss was on the clock, and nobody has beaten it on the board.',
     'The easy way to draw it is to wait: step an animal back and forth until the same position comes up a third time.',
     'Of the 19 draws, 9 came from waiting, 4 from KataGo chasing an animal and 6 from 100 moves each without a capture.',
-    'We want players to help pick the rule for repetition.',
+    'We looked at four rules for repetition and kept the one we have: the third time is a draw.',
   ],
   intro: [
     {
@@ -154,7 +154,7 @@ export const jungleDrawArticle: Article = {
       'KataGo is the strongest [Jungle Chess](/rules/jungle) bot we know of. People have played it 121 times on Mistboard, and it has lost once, on time.',
     ),
     p(
-      'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.',
+      'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them. On December 31 we decided to keep the rule we have.',
     ),
   ],
   sections: [
@@ -212,7 +212,7 @@ export const jungleDrawArticle: Article = {
       ],
     },
     {
-      heading: 'Four rules we could play by',
+      heading: 'Four rules we looked at',
       blocks: [
         p(
           '**Keep the draw.** The third repetition is a draw, whoever caused it. It is simple, and either side can get out of a game that is going nowhere.',
@@ -233,13 +233,19 @@ export const jungleDrawArticle: Article = {
           '**Whoever repeats a third time loses.** This reaches every repetition, waiting included, because somebody has to find a new move. Players could still wait out the 100 moves for a draw, which is how 6 of the 19 draws ended. So it would work best with a longer limit.',
         ),
         p(
-          'We have tested only the limit, so we can’t say which rule would make better games. Tell us which one you want to play under, and how it would change the way you play.',
+          'We asked players in the forum, and the two who answered both preferred the third rule, that the chaser has to change moves. We are still keeping the draw. That rule would have reached only 4 of the 19 draws, with KataGo as the chaser each time, and KataGo no longer repeats a position it is winning if it has another move. The other 15 came from waiting or from the 100-move limit, and they would still be draws.',
+        ),
+        p(
+          'If you have a game where a chase saved the side that was losing, post it in the forum. We would look at the third rule again.',
         ),
         {
           kind: 'cta',
           buttons: [
-            // Placeholder: points at the category until the thread exists.
-            { label: 'Vote in the forum', href: '/forum/general-discussion', emphasis: 'primary' },
+            {
+              label: 'Read the forum thread',
+              href: '/forum/t/topic_a143ff10-eb20-455d-8862-c0c21f22e202/is-jungle-a-draw-which-rule-would-you-pick',
+              emphasis: 'primary',
+            },
             { label: 'Play KataGo', href: PLAY_KATAGO },
           ],
         },
