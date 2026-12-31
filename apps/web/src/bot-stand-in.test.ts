@@ -38,7 +38,15 @@ const settle = async (ms = 0): Promise<void> => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 
-function net(answers: { withdraw?: Answer; poll?: Answer; room?: Answer; games?: unknown[] } = {}) {
+function net(
+  answers: {
+    withdraw?: Answer;
+    poll?: Answer;
+    room?: Answer;
+    results?: Answer;
+    games?: unknown[];
+  } = {},
+) {
   const calls: Call[] = [];
   let seeks = 0;
   vi.stubGlobal(
@@ -59,6 +67,8 @@ function net(answers: { withdraw?: Answer; poll?: Answer; room?: Answer; games?:
       if (input.startsWith('/api/lobby/'))
         return answers.poll?.() ?? Response.json({ status: 'waiting', pollAfterMs: 1_000 });
       if (input === '/api/rooms') return answers.room?.() ?? Response.json({ url: '/room/bot-1' });
+      if (input.startsWith('/api/me/bot-results'))
+        return answers.results?.() ?? Response.json({ results: [] });
       if (input.startsWith('/api/games/in-progress'))
         return Response.json({ games: answers.games ?? [] });
       return Response.json({});
@@ -185,7 +195,7 @@ const accept = async (label = 'Play the bot'): Promise<void> => {
 };
 
 describe('the wait', () => {
-  it('says nothing about a bot for 30 seconds, then offers one', async () => {
+  it('says nothing about a bot for 20 seconds, then offers one', async () => {
     const tracked = vi.spyOn(analytics, 'track');
     net();
     search({}, () => {});
@@ -199,7 +209,7 @@ describe('the wait', () => {
     expect(control('Stop searching')).toBeDefined();
     expect(tracked).toHaveBeenCalledWith(
       'lobby_engine_offer_shown',
-      expect.objectContaining({ waitMs: 30_000 }),
+      expect.objectContaining({ waitMs: 20_000 }),
     );
   });
 
@@ -222,6 +232,36 @@ describe('the wait', () => {
     await settle(1_000);
     expect(navigate.mock.calls).toEqual([['/room/person-1']]);
     expect(server.rooms()).toEqual([]);
+  });
+
+  const LOSES_CLOSELY_TO_SIX = {
+    results: [
+      { engineId: 'fairy-stockfish-xiangqi-level-5', wins: 7, draws: 0, losses: 3 },
+      { engineId: 'fairy-stockfish-xiangqi-level-6', wins: 4, draws: 0, losses: 6 },
+    ],
+  };
+
+  it('offers the level the results point to, and plays that one', async () => {
+    const server = net({ results: () => Response.json(LOSES_CLOSELY_TO_SIX) });
+    search();
+    await settle(STAND_IN_OFFER_AFTER_MS);
+    expect(words()).toBe(OFFER.replace('Level 2', 'Level 6'));
+    control('Play the bot')!.click();
+    await settle();
+    expect(server.rooms()[0]?.body).toMatchObject({
+      engineId: 'fairy-stockfish-xiangqi-level-6',
+    });
+  });
+
+  it('results that arrive after the offer do not change the bot on the button', async () => {
+    let answer = (_: Response) => {};
+    net({ results: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    search();
+    await settle(STAND_IN_OFFER_AFTER_MS);
+    expect(words()).toBe(OFFER);
+    answer(Response.json(LOSES_CLOSELY_TO_SIX));
+    await settle(1_000);
+    expect(words()).toBe(OFFER);
   });
 
   it('a press withdraws the seek first, then opens a casual bot room at the same clock', async () => {
@@ -273,7 +313,7 @@ describe('the wait', () => {
     const server = net({ room: () => new Promise<Response>((resolve) => (made = resolve)) });
     search();
     await accept();
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(server.withdraws()).toHaveLength(1);
     expect(server.rooms()).toHaveLength(1);
     expect(words()).toBe('Starting a game with the bot Fairy-Stockfish Level 2.');
@@ -289,7 +329,7 @@ describe('the wait', () => {
     await accept();
     control('Stop searching')!.click();
     made(Response.json({ url: '/room/bot-1' }));
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(navigate).not.toHaveBeenCalled();
     expect(box()).toBeNull();
   });
@@ -302,7 +342,7 @@ describe('the wait', () => {
     // What every other way to start a game on this page does first.
     await withdrawLobbySeeks();
     made(Response.json({ url: '/room/bot-1' }));
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(navigate).not.toHaveBeenCalled();
   });
 });
@@ -315,7 +355,7 @@ describe('a person at the same moment as the press', () => {
     search();
     await accept();
     expect(navigate.mock.calls).toEqual([['/room/person-1']]);
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(server.rooms()).toEqual([]);
   });
 
@@ -327,7 +367,7 @@ describe('a person at the same moment as the press', () => {
     server.answers.poll = person;
     await settle(1_000);
     expect(navigate.mock.calls).toEqual([['/room/person-1']]);
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(server.rooms()).toEqual([]);
   });
 });
@@ -429,14 +469,14 @@ describe('the quick-pair chip', () => {
     net();
     const { panel, chip } = mountChip();
     chip.click();
-    await settle(20_000);
+    await settle(12_000);
     gridCancel(panel).click();
     await settle();
     expect(chip.classList.contains('is-waiting')).toBe(false);
     chip.click();
-    await settle(20_000);
+    await settle(12_000);
     expect(box()).toBeNull();
-    await settle(10_000);
+    await settle(8_000);
     expect(document.querySelectorAll('.landing-stand-in')).toHaveLength(1);
   });
 });
@@ -471,7 +511,7 @@ describe('the Play dialog', () => {
     const server = net();
     const label = await open();
     control('Stop searching')!.click();
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(box()).toBeNull();
     expect(start().disabled).toBe(false);
     expect(start().textContent).toBe(label);
@@ -484,7 +524,7 @@ describe('the Play dialog', () => {
     await open();
     await settle(5_000);
     closeDialog();
-    await settle(30_000);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(server.withdraws()).toEqual(['/api/lobby/t1']);
     expect(server.rooms()).toEqual([]);
   });

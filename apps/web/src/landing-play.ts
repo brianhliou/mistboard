@@ -50,6 +50,7 @@ import {
 } from './bot-play.js';
 import {
   createStandInBox,
+  matchedStandInBot,
   STAND_IN_OFFER_AFTER_MS,
   type StandIn,
   type StandInBot,
@@ -5524,13 +5525,14 @@ export function joinLobbyFromPlay(
       : null;
   if (opts?.standIn && standInBot) {
     const { draw, onCancel } = opts.standIn;
+    let bot = standInBot;
     const controls: StandInControls = {
       playNow: () => standIn?.playNow(),
     };
     if (!draw) {
       standInBox = createStandInBox({
         status,
-        bot: standInBot,
+        bot: () => bot,
         rated: setup.rated,
         locale,
         controls: () => controls,
@@ -5538,12 +5540,12 @@ export function joinLobbyFromPlay(
       });
     }
     const show = (state: StandInState) => {
-      if (draw) draw(state, controls, standInBot);
+      if (draw) draw(state, controls, bot);
       else standInBox?.draw(state);
     };
     standIn = startStandIn({
       offerAt: queueJoinedAt + STAND_IN_OFFER_AFTER_MS,
-      take: () => takeStandIn(standInBot),
+      take: () => takeStandIn(bot),
       onChange: (state) => {
         show(state);
         if (state.kind === 'offer') {
@@ -5556,6 +5558,13 @@ export function joinLobbyFromPlay(
       },
     });
     show(standIn.state());
+    // Settled before the offer: the name never changes under the player's finger.
+    void matchedStandInBot(setup.gameSpecId, setup.timeControl).then((matched) => {
+      if (matched && standIn?.state().kind === 'quiet') {
+        bot = matched;
+        show(standIn.state());
+      }
+    });
   }
   starting = start().catch((err: unknown) => handleLobbyError(err, 'join'));
   return () => cancel();

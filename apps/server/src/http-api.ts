@@ -19,6 +19,7 @@ import * as annotationsRoute from './routes/annotations.js';
 import * as atomicXiangqiGamesRoute from './routes/atomic-xiangqi-games.js';
 import * as authRoute from './routes/auth.js';
 import * as banqiGamesRoute from './routes/banqi-games.js';
+import * as botResultsRoute from './routes/bot-results.js';
 import * as botsRoute from './routes/bots.js';
 import * as chatRoute from './routes/chat.js';
 import * as chineseCheckersGamesRoute from './routes/chinese-checkers-games.js';
@@ -142,6 +143,7 @@ export const routes: RouteModule[] = [
   // Ahead of gamesRoute: /api/games/current must not fall into /api/games/:id.
   currentGamesRoute,
   gamesInProgressRoute,
+  botResultsRoute,
   dataRoute,
   lobbyRoute,
   liveInvitesRoute,

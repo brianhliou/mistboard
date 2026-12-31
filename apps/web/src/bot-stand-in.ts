@@ -8,7 +8,13 @@ import { localizedBotName } from './game-display.js';
 import { loadGamesInProgress } from './game-in-progress.js';
 import { t } from './i18n/catalog.js';
 import { type Locale, localizedHref } from './i18n/locale.js';
-import { landingBotOffer, pveEngineIdForRememberedPick } from './landing-bot-policy.js';
+import {
+  landingBotLadder,
+  landingBotOffer,
+  pveEngineIdForRememberedPick,
+  rungEngineId,
+} from './landing-bot-policy.js';
+import { loadMatchedRung } from './matched-bot.js';
 import { rememberedPveEngine } from './pve-memory.js';
 
 // The bot offered when a live xiangqi or jieqi search has found nobody for a
@@ -18,7 +24,7 @@ import { rememberedPveEngine } from './pve-memory.js';
 // and hands over `take`.
 
 /** How long a search waits for a person before a bot is offered. */
-export const STAND_IN_OFFER_AFTER_MS = 30_000;
+export const STAND_IN_OFFER_AFTER_MS = 20_000;
 const STAND_IN_GAME_SPECS: ReadonlySet<string> = new Set([XIANGQI_SPEC_ID, JIEQI_SPEC_ID]);
 const IN_PROGRESS_TIMEOUT_MS = 2_000;
 
@@ -34,7 +40,14 @@ export type StandInBot = {
   samePace: boolean;
 };
 
-/** The bot for a search: the level this device last played, else the first-game level. */
+function standInBot(gameSpecId: string, clock: Clock, name: string, engineId: string): StandInBot {
+  const samePace = isAllowedEngineTimeControl(gameSpecId, clock, engineId);
+  const { initialMs, incrementMs } = samePace ? clock : defaultEngineTimeControl(gameSpecId);
+  return { name, engineId, gameSpecId, timeControl: { initialMs, incrementMs }, samePace };
+}
+
+/** The bot for a search until the player's results are known, and for a player with
+ *  none: the level this device last played, else the first-game level. */
 export function standInBotFor(gameSpecId: string, clock: Clock): StandInBot | null {
   if (!STAND_IN_GAME_SPECS.has(gameSpecId)) return null;
   const offer = landingBotOffer(gameSpecId, {
@@ -42,16 +55,23 @@ export function standInBotFor(gameSpecId: string, clock: Clock): StandInBot | nu
     rememberedJieqiBotId: rememberedPveEngine(JIEQI_SPEC_ID),
   });
   if (!offer) return null;
-  const engineId = pveEngineIdForRememberedPick(gameSpecId, offer.botId);
-  const samePace = isAllowedEngineTimeControl(gameSpecId, clock, engineId);
-  const { initialMs, incrementMs } = samePace ? clock : defaultEngineTimeControl(gameSpecId);
-  return {
-    name: offer.botName,
-    engineId,
+  return standInBot(
     gameSpecId,
-    timeControl: { initialMs, incrementMs },
-    samePace,
-  };
+    clock,
+    offer.botName,
+    pveEngineIdForRememberedPick(gameSpecId, offer.botId),
+  );
+}
+
+/** The bot of the player's own level (matched-bot.ts), or null to keep the one above. */
+export async function matchedStandInBot(
+  gameSpecId: string,
+  clock: Clock,
+): Promise<StandInBot | null> {
+  if (!STAND_IN_GAME_SPECS.has(gameSpecId)) return null;
+  const rung = await loadMatchedRung(gameSpecId, landingBotLadder(gameSpecId));
+  const engineId = rung ? rungEngineId(gameSpecId, rung) : undefined;
+  return rung && engineId ? standInBot(gameSpecId, clock, rung.name, engineId) : null;
 }
 
 export type StandInState =
@@ -173,13 +193,13 @@ export function standInBusyLink(url: string, className: string, locale: Locale):
  *  line. `onCancel` adds a Stop searching button where the caller has none of its own. */
 export function createStandInBox(options: {
   status: HTMLElement;
-  bot: StandInBot;
+  bot: () => StandInBot;
   rated: boolean;
   locale: Locale;
   controls: () => StandInControls;
   onCancel?: () => void;
 }): { draw(state: StandInState): void; remove(): void } {
-  const { status, bot, rated, locale } = options;
+  const { status, rated, locale } = options;
   const box = document.createElement('div');
   box.className = 'landing-engine-offer landing-stand-in';
   const line = document.createElement('p');
@@ -203,14 +223,14 @@ export function createStandInBox(options: {
       // Before the offer the box is only there for its Stop searching button.
       if (state.kind === 'quiet' && !options.onCancel) return;
       line.textContent =
-        standInText(state, bot, locale) ?? t('setup.waitingForOpponent', {}, locale);
+        standInText(state, options.bot(), locale) ?? t('setup.waitingForOpponent', {}, locale);
       if (drawn !== state.kind) {
         drawn = state.kind;
         const hadFocus = actions.contains(document.activeElement);
         const buttons: HTMLElement[] = [];
         if (state.kind === 'offer') {
           buttons.push(
-            action(standInPlayLabel(bot, rated, locale), 'landing-setup-start', () =>
+            action(standInPlayLabel(options.bot(), rated, locale), 'landing-setup-start', () =>
               options.controls().playNow(),
             ),
           );

@@ -689,7 +689,7 @@ describe('Play a person: the live search', () => {
     await settle();
   };
 
-  it('starts in place and after 30 seconds offers three other games while it keeps looking', async () => {
+  it('starts in place and after 20 seconds offers three other games while it keeps looking', async () => {
     const tracked = vi.spyOn(analytics, 'track');
     const server = net({ host: HOST });
     const board = await mount();
@@ -702,7 +702,7 @@ describe('Play a person: the live search', () => {
 
     await settle(STAND_IN_OFFER_AFTER_MS);
     expect(offers(board)).toEqual(['host', 'stand-in', 'invite']);
-    expect(get(board, '.ppn-search-line').textContent).toContain('0:30');
+    expect(get(board, '.ppn-search-line').textContent).toContain('0:20');
     expect(get(board, '.ppn-cancel').isConnected).toBe(true);
     expect(server.deletes()).toEqual([]);
     expect(openLobbySeekCount()).toBe(1);
@@ -712,7 +712,7 @@ describe('Play a person: the live search', () => {
       host: true,
     });
     await settle(5_000);
-    expect(get(board, '.ppn-search-line').textContent).toContain('0:35');
+    expect(get(board, '.ppn-search-line').textContent).toContain('0:25');
   });
 
   it('still matches the player after the offers are up', async () => {
@@ -856,7 +856,7 @@ describe('Play a person: layout', () => {
   });
 });
 
-describe('Play a person: the bot offered after 30 seconds', () => {
+describe('Play a person: the bot offered after 20 seconds', () => {
   const line = (board: HTMLElement): string => get(board, '.ppn-search-line').textContent ?? '';
   const offers = (board: HTMLElement): string[] =>
     [...board.querySelectorAll<HTMLElement>('.ppn-wait')].map((el) => el.dataset.offer!);
