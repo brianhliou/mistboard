@@ -70,6 +70,8 @@ const ENGINE_MOVE_COSTS: readonly EngineMoveCostEntry[] = [
   // names these by bot (fairy-stockfish-level-4), whatever the variant.
   { engines: /^(pikafish|fairy-stockfish)(-[a-z-]+)?(-level-\d+)?$/, fastestMs: 35 },
   { engines: /^(jqe-jieqi|ab-jchess-jieqi)$/, fastestMs: 35 },
+  // Misty's Duck Xiangqi keeps a warm session too, unlike her other boards.
+  { engines: /^misty-duck-xiangqi-level-\d+$/, fastestMs: 35 },
   // Xiangqi mahjong waits 700 ms before it discards, and less as its clock runs
   // down (xmjBotDelayMs): 150 ms at the least. Six hands of at most 26 discards
   // between two seats: 23 tiles in the wall, the dealer's first, and one more

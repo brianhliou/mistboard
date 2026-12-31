@@ -10,6 +10,7 @@
 // ids of rooms it already took: a room seen before never replaces a newer one,
 // and re-renders of the current room change nothing.
 import { nextBotLadderRung } from '@mistboard/game/bot-ladders';
+import { ladderEngineOffered } from './duck-xiangqi-engine-access.js';
 
 const STORAGE_KEY = 'mistboard:last-finished-game';
 const SEEN_ROOM_LIMIT = 20;
@@ -116,11 +117,12 @@ export function rememberFinishedGame(game: LastFinishedGame): void {
 
 /** The game the homepage's Next level button starts, or null when it stays
  *  hidden: no record, a loss or a draw, a game against a person, a bot that is
- *  not on its game's ladder (or a game with no ladder), or the top rung. */
+ *  not on its game's ladder (or a game with no ladder), the top rung, or a next
+ *  rung this server has not said it can seat. */
 export function nextLevelTarget(game: LastFinishedGame | null): NextLevelTarget | null {
   if (game?.mode !== 'pve' || !game.won || !game.engineId) return null;
   const progression = nextBotLadderRung(game.gameSpecId, game.engineId);
-  if (!progression?.next) return null;
+  if (!progression?.next || !ladderEngineOffered(progression.next.engineId)) return null;
   return {
     // The ladder's own id: the legacy chess stack reports 'fog' for Fog chess.
     gameSpecId: progression.ladder.gameSpecId,

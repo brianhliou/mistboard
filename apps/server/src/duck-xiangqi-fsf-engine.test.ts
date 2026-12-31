@@ -3,15 +3,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  DUCK_XIANGQI_DEFAULT_ENGINE_ID,
-  DUCK_XIANGQI_FSF_ENGINE_VERSION,
-  DUCK_XIANGQI_PLAYABLE_ENGINES,
   duckXiangqiEngineDisplayName,
   duckXiangqiEngineTierFor,
   duckXiangqiEngineVersion,
+  isDuckXiangqiEngineClientId,
+} from './duck-xiangqi-engines.js';
+import {
+  DUCK_XIANGQI_DEFAULT_ENGINE_ID,
+  DUCK_XIANGQI_FSF_ENGINE_VERSION,
+  DUCK_XIANGQI_PLAYABLE_ENGINES,
+  type DuckXiangqiEngineTier,
   duckXiangqiFsfPath,
   duckXiangqiVariantIniPath,
-  isDuckXiangqiEngineClientId,
 } from './duck-xiangqi-fsf-engine.js';
 
 test('every playable rung resolves to itself, and nothing else resolves', () => {
@@ -46,7 +49,7 @@ test('the default rung is a playable one', () => {
   const tier = duckXiangqiEngineTierFor(DUCK_XIANGQI_DEFAULT_ENGINE_ID);
   assert.ok(tier, 'the default engine id must resolve');
   assert.ok(
-    DUCK_XIANGQI_PLAYABLE_ENGINES.includes(tier),
+    DUCK_XIANGQI_PLAYABLE_ENGINES.includes(tier as DuckXiangqiEngineTier),
     'the default engine id must be offered in the picker',
   );
 });

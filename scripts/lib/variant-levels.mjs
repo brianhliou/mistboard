@@ -16,7 +16,9 @@ export const ROSTER_SPEC_IDS = {
 };
 
 // `engines` is the legacy chess-stack picker, not a per-variant level roster.
-const IGNORED_KEYS = new Set(['engines']);
+// `duckXiangqiEngines` lists only Misty's level, beside a Fairy-Stockfish ladder
+// that needs no roster; its length is not the variant's level count.
+const IGNORED_KEYS = new Set(['engines', 'duckXiangqiEngines']);
 
 export function rosterLevelsBySpec(body) {
   const levels = new Map();

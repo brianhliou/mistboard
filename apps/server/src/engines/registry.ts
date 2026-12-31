@@ -24,6 +24,11 @@ import {
   type DuckXiangqiEngineTier,
 } from '../duck-xiangqi-fsf-engine.js';
 import {
+  MISTY_DUCK_ENGINE_VERSION,
+  MISTY_DUCK_NET_VERSION,
+  MISTY_DUCK_PLAYABLE_ENGINES,
+} from '../duck-xiangqi-misty-engine.js';
+import {
   FFQ_BANQI_ALL_ENGINE_TIERS,
   FFQ_BANQI_ENGINE_ID,
   FFQ_BANQI_ENGINE_NAME,
@@ -831,6 +836,35 @@ function duckXiangqiFsfConfigHash(tier: DuckXiangqiEngineTier): string {
   return `fsf-duck-xiangqi-${DUCK_XIANGQI_FSF_ENGINE_VERSION}-${DUCK_XIANGQI_FSF_ENGINE_REF}-skill-${tier.skill}-nodes-${tier.nodes}`;
 }
 
+// Misty's Duck Xiangqi engine (duck-xiangqi-misty-engine.ts), beside the ladder
+// above. The hash names the build, the net and the node budget: a new net or
+// commit is a different player.
+const MISTY_DUCK_ENGINES: Record<string, EngineDefinition> = Object.fromEntries(
+  MISTY_DUCK_PLAYABLE_ENGINES.map((tier) => {
+    const signature = `misty-duck-xiangqi-${MISTY_DUCK_ENGINE_VERSION}-net-${MISTY_DUCK_NET_VERSION}-nodes-${tier.nodes}`;
+    return [
+      tier.id,
+      {
+        id: tier.id,
+        engineId: 'misty-duck-xiangqi',
+        engineName: 'Misty',
+        name: tier.name,
+        kind: 'container',
+        gameSpecId: 'duck-xiangqi',
+        configHash: signature,
+        playSignature: signature,
+        config: {
+          kind: 'misty-duck-uci',
+          evaluation: tier.evaluation,
+          nodes: tier.nodes,
+          movetime_ms: tier.movetimeMs,
+        },
+        notes: `Misty Duck Xiangqi ${MISTY_DUCK_ENGINE_VERSION} (Rust, one thread) on net ${MISTY_DUCK_NET_VERSION}, ${tier.nodes} nodes under a ${tier.movetimeMs} ms cap.`,
+      } satisfies EngineDefinition,
+    ];
+  }),
+);
+
 // Atomic Xiangqi FSF ladder (atomic-xiangqi-fsf-engine.ts). Pinned commit PLUS
 // a patch, so the build version (pinned by the patch digest test) and the ref
 // both go in the hash, as for duck.
@@ -1480,6 +1514,7 @@ const KNOWN_ENGINES: Record<string, EngineDefinition> = {
   ...XIANGQI_WORST_ENGINES,
   ...FORTRESS_XIANGQI_FSF_ENGINES,
   ...DUCK_XIANGQI_FSF_ENGINES,
+  ...MISTY_DUCK_ENGINES,
   ...ATOMIC_XIANGQI_FSF_ENGINES,
   ...CRAZYHOUSE_XIANGQI_FSF_ENGINES,
   ...VARIANT_RANDOM_ENGINES,

@@ -187,6 +187,15 @@ export const LONG_CLOCK = {
 const LONG_CLOCK_EXCLUDED_ENGINE_IDS: ReadonlySet<string> = new Set(['misty-ffq-banqi-level-8']);
 
 /**
+ * Rungs of a second engine family above a ladder, left out of the taper so the
+ * ladder under them keeps its own top three. Misty's Duck Xiangqi reaches her
+ * node budget well inside her ceiling, so a raised one would buy her nothing.
+ */
+export const LONG_CLOCK_UNRAISED_RUNGS: ReadonlySet<string> = new Set([
+  'misty-duck-xiangqi-level-8',
+]);
+
+/**
  * Each raised engine id and its ceiling multiple, read from the ladders
  * (`BOT_LADDERS`, weakest rung first): the top three rungs of every ladder not
  * exempt, every id a rung matches (its aliases too). An id on two ladders keeps
@@ -196,8 +205,9 @@ export const LONG_CLOCK_CEILING_MULTIPLES: ReadonlyMap<string, number> = (() => 
   const multiples = new Map<string, number>();
   for (const ladder of BOT_LADDERS) {
     if (LONG_CLOCK_EXEMPT_LADDERS.has(ladder.gameSpecId)) continue;
+    const rungs = ladder.rungs.filter((rung) => !LONG_CLOCK_UNRAISED_RUNGS.has(rung.engineId));
     LONG_CLOCK.taper.forEach((multiple, fromTop) => {
-      const rung = ladder.rungs[ladder.rungs.length - 1 - fromTop];
+      const rung = rungs[rungs.length - 1 - fromTop];
       if (!rung) return;
       for (const id of rung.matchEngineIds) {
         if (LONG_CLOCK_EXCLUDED_ENGINE_IDS.has(id)) continue;

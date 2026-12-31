@@ -10,6 +10,7 @@ import {
   LONG_CLOCK_CEILING_MULTIPLES,
   LONG_CLOCK_EXEMPT_LADDERS,
   LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS,
+  LONG_CLOCK_UNRAISED_RUNGS,
   liveBotMoveTime,
   longClockCeilingCapMs,
   longClockCeilingMs,
@@ -336,12 +337,25 @@ test('the raised ceiling is the tapered multiple capped at 10 s, never under the
   assert.ok(LONG_CLOCK_POOL_QUEUE_TIMEOUT_MS >= 2 * LONG_CLOCK.maxCeilingMs);
 });
 
+test('the Misty rung above the Duck Xiangqi ladder leaves its long-clock ceilings as they were', () => {
+  const multiple = (id: string) => LONG_CLOCK_CEILING_MULTIPLES.get(id);
+  assert.deepEqual(
+    [8, 7, 6, 5].map((level) => multiple(`fairy-stockfish-duck-xiangqi-level-${level}`)),
+    [3, 2, 1.5, undefined],
+  );
+  assert.equal(multiple('misty-duck-xiangqi-level-8'), undefined);
+  // Every id left out is a real rung, so the list cannot hide a renamed one.
+  const rungs = new Set(BOT_LADDERS.flatMap((ladder) => ladder.rungs.map((rung) => rung.engineId)));
+  for (const id of LONG_CLOCK_UNRAISED_RUNGS) assert.ok(rungs.has(id), id);
+});
+
 test('the top three rungs of every ladder are raised by the taper, and every other ladder is named', () => {
   const seen = new Set<string>();
   for (const ladder of BOT_LADDERS) {
     const exempt = LONG_CLOCK_EXEMPT_LADDERS.has(ladder.gameSpecId);
-    ladder.rungs.forEach((rung, index) => {
-      const fromTop = ladder.rungs.length - 1 - index;
+    const rungs = ladder.rungs.filter((rung) => !LONG_CLOCK_UNRAISED_RUNGS.has(rung.engineId));
+    rungs.forEach((rung, index) => {
+      const fromTop = rungs.length - 1 - index;
       const expected = exempt ? undefined : LONG_CLOCK.taper[fromTop];
       const raised = rung.matchEngineIds.filter((id) => LONG_CLOCK_CEILING_MULTIPLES.has(id));
       for (const id of raised) {

@@ -1,5 +1,6 @@
 /**
- * Server-side Fairy-Stockfish loop for Duck Xiangqi PvE.
+ * Server-side engine loop for Duck Xiangqi PvE: the Fairy-Stockfish ladder and
+ * Misty's own engine (duck-xiangqi-engines.ts), which speaks the same encoding.
  *
  * Duck Xiangqi is perfect-information (standard 9x10 xiangqi plus Duck Chess's
  * shared, uncapturable blocker), so it uses FSF directly via a custom
@@ -46,11 +47,11 @@ import {
   getDuckXiangqiLegalTurns,
 } from '@mistboard/game';
 import {
-  DUCK_XIANGQI_FSF_ENGINE_VERSION,
   duckXiangqiEngineTierFor,
+  duckXiangqiEngineVersion,
   duckXiangqiLiveEngineMove,
   isDuckXiangqiEngineClientId,
-} from './duck-xiangqi-fsf-engine.js';
+} from './duck-xiangqi-engines.js';
 import {
   buildEngineDecisionRecord,
   reportEngineFallback,
@@ -74,13 +75,16 @@ import type { TenantLiveRoom } from './variant-tenant/ws.js';
 // Re-export the engine metadata so the tenant, registration, and rooms route
 // resolve these from this module (matching the Fortress layout).
 export {
+  duckXiangqiEngineAvailable,
+  duckXiangqiEngineDisplayName,
+  duckXiangqiEngineVersion,
+  isDuckXiangqiEngineClientId,
+} from './duck-xiangqi-engines.js';
+export {
   DUCK_XIANGQI_DEFAULT_ENGINE_ID,
   DUCK_XIANGQI_FSF_ENGINE_VERSION,
   DUCK_XIANGQI_PLAYABLE_ENGINES,
   type DuckXiangqiEngineTier,
-  duckXiangqiEngineDisplayName,
-  duckXiangqiEngineVersion,
-  isDuckXiangqiEngineClientId,
 } from './duck-xiangqi-fsf-engine.js';
 
 const CLOCK_SAFETY_MS = 1_000;
@@ -151,7 +155,7 @@ export function duckXiangqiEngineSeatFor(room: DuckXiangqiEngineRoom): DuckXiang
   // until migration 138), and it is worth more than a null.
   for (const seat of ['red', 'black'] as const) {
     const clientId = room.projection.seats[seat];
-    if (typeof clientId === 'string' && /^fairy-stockfish/.test(clientId)) {
+    if (typeof clientId === 'string' && /^(fairy-stockfish|misty)-/.test(clientId)) {
       reportEngineTrouble({
         kind: 'duck_xiangqi_unrecognised_engine_seat',
         variant: 'duck-xiangqi',
@@ -251,6 +255,7 @@ export async function playDuckXiangqiEngineMoveIfReady(
     logDuckXiangqiEngineSkip(room, 'unknown-tier');
     return;
   }
+  const engineVersion = duckXiangqiEngineVersion(engineId) ?? 'unknown';
 
   const now = ctx.now?.() ?? Date.now();
   const clock = room.projection.clock;
@@ -401,7 +406,7 @@ export async function playDuckXiangqiEngineMoveIfReady(
       variant: 'duck-xiangqi',
       roomId: room.id,
       engineId,
-      engineVersion: DUCK_XIANGQI_FSF_ENGINE_VERSION,
+      engineVersion,
       movetimeMs,
       tier,
       ply: history.length,
@@ -446,7 +451,7 @@ export async function playDuckXiangqiEngineMoveIfReady(
         variant: 'duck-xiangqi',
         roomId: room.id,
         engineId,
-        engineVersion: DUCK_XIANGQI_FSF_ENGINE_VERSION,
+        engineVersion,
         seat,
         ply: history.length,
         budgetMs: movetimeMs,
@@ -509,7 +514,7 @@ export async function playDuckXiangqiEngineMoveIfReady(
       variant: 'duck-xiangqi',
       roomId: room.id,
       engineId,
-      engineVersion: DUCK_XIANGQI_FSF_ENGINE_VERSION,
+      engineVersion,
       seat,
       ply: history.length,
       budgetMs: movetimeMs,

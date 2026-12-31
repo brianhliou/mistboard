@@ -12,6 +12,11 @@
 import { atomicXiangqiFsfPath } from './atomic-xiangqi-fsf-engine.js';
 import { banqiEnginePath } from './banqi-engine.js';
 import { duckXiangqiFsfPath } from './duck-xiangqi-fsf-engine.js';
+import {
+  mistyDuckEngineConfigured,
+  mistyDuckEnginePath,
+  mistyDuckNetPath,
+} from './duck-xiangqi-misty-engine.js';
 import { sendEngineAlertNotification } from './engine-alert-email.js';
 import {
   atomicXiangqiEnabled,
@@ -88,6 +93,17 @@ const ENGINE_PROBES: readonly EngineProbe[] = [
     binary: 'fairy-stockfish-duck-xiangqi',
     enabled: duckXiangqiEnabled,
     resolvePath: duckXiangqiFsfPath,
+  },
+  {
+    // Misty's level of the same game, and its net. Probed only where an operator
+    // configured it: with neither variable set the level is simply not offered.
+    variant: 'duck-xiangqi',
+    binary: 'duck-xiangqi-engine',
+    enabled: () => duckXiangqiEnabled() && mistyDuckEngineConfigured(),
+    resolvePath: () => {
+      mistyDuckNetPath();
+      return mistyDuckEnginePath();
+    },
   },
   {
     // Its own binary too: stock FSF would play a different game (chess-shaped
