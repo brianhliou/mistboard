@@ -32,6 +32,7 @@ import {
   applyTenantEvent,
   createTenantRuntimeRoomFromEvents,
   isTenantEventLog,
+  replayTenantEvents,
   tenantBotIdForSeat,
   tenantClockExpiryEventFor,
   tenantEventWasAccepted,
@@ -40,12 +41,15 @@ import {
 } from './runtime.js';
 import { tenantSeatTokenStatesFromPersistence } from './seat-session.js';
 import type {
+  TenantClockState,
   TenantGameStateLike,
+  TenantProjection,
   TenantRoomEvent,
   TenantRuntimeRoom,
   TenantSeatTokenState,
   VariantTenant,
 } from './tenant.js';
+import { type TenantUndo, tenantUndoFor } from './undo.js';
 
 export type TenantEventWriterPersistence<C extends string, M, Spec extends string = string> = {
   abortRunningGame(
@@ -61,7 +65,7 @@ export type TenantEventWriterPersistence<C extends string, M, Spec extends strin
    * servers on one database) wrote to this room, so the in-memory copy is stale
    * and is rebuilt from these. A writer without them rethrows the conflict.
    */
-  loadRoomEvents?(roomId: string): Promise<persistence.PersistedRoomEvent[] | null>;
+  loadRoomEventLog?(roomId: string): Promise<persistence.PersistedRoomEvent[] | null>;
   loadRoomSeatTokens?(
     roomId: string,
   ): Promise<
@@ -72,6 +76,14 @@ export type TenantEventWriterPersistence<C extends string, M, Spec extends strin
       >
     >
   >;
+  /** Appends an undo and marks the moves it takes back. A writer with a store and
+   *  without this refuses the undo. */
+  undoRoomMoves?(
+    roomId: string,
+    seq: number,
+    event: TenantRoomEvent<C, M, Spec>,
+    undoneSeqs: readonly number[],
+  ): Promise<void>;
   /** Flush target for room.pendingDebugArtifacts once the games row exists. */
   recordGameDebugArtifact?(artifact: persistence.GameDebugArtifactInput): Promise<void>;
   recordGameEnd(roomId: string, summary: persistence.GameSummary): Promise<void>;
@@ -287,6 +299,87 @@ export async function appendTenantEvent<
   return write;
 }
 
+/** The event that records an undo, and the game it leaves. */
+function tenantRestoredPosition<
+  Kind extends string,
+  C extends string,
+  M,
+  State extends TenantGameStateLike<C>,
+  View,
+  Spec extends string,
+>(
+  tenant: VariantTenant<Kind, C, M, State, View, Spec>,
+  room: TenantRuntimeRoom<Kind, C, M, State, Spec>,
+  undo: TenantUndo<C, M, Spec>,
+  at: number,
+): { event: TenantRoomEvent<C, M, Spec>; projection: TenantProjection<C, State, Spec> } {
+  // The clock goes back too, to what it read when this position was first on the
+  // board, and runs from now: a lost piece is taken back whole, time included.
+  const before = replayTenantEvents(tenant, room.events.slice(0, undo.seqs[0])).clock;
+  const clock: TenantClockState<C> | undefined =
+    before && before.runningSince !== null ? { ...before, runningSince: at } : before;
+  const event: TenantRoomEvent<C, M, Spec> = {
+    type: 'position-restored',
+    at,
+    roomId: room.id,
+    color: undo.color,
+    plies: undo.seqs.length,
+    ...(clock ? { clock } : {}),
+  };
+  return { event, projection: replayTenantEvents(tenant, [...undo.events, event]) };
+}
+
+/**
+ * Take `seat`'s last move back from the bot, with everything after it. False
+ * when it may not (tenantUndoFor), judged inside the serialized write like any
+ * event, so an undo that crosses a move or another undo takes nothing extra.
+ */
+export async function undoTenantMove<
+  Kind extends string,
+  C extends string,
+  M,
+  State extends TenantGameStateLike<C>,
+  View,
+  Spec extends string,
+>(
+  tenant: VariantTenant<Kind, C, M, State, View, Spec>,
+  room: TenantRuntimeRoom<Kind, C, M, State, Spec>,
+  seat: C,
+  ctx: TenantEventWriterContext<Kind, C, M, State, Spec> = {},
+): Promise<boolean> {
+  const writer = contextWithDefaults(tenant, ctx);
+  const write = room.pendingWrites.then(async () => {
+    const undo = tenantUndoFor(tenant, room, seat);
+    if (!undo) return false;
+    const { event, projection } = tenantRestoredPosition(tenant, room, undo, Date.now());
+    if (writer.persistence.isInitialized()) {
+      if (!writer.persistence.undoRoomMoves) return false;
+      try {
+        await writer.persistence.undoRoomMoves(room.id, room.events.length, event, undo.seqs);
+      } catch (err) {
+        if (!isEventSeqConflict(err)) throw err;
+        if (!(await resyncTenantRoomFromStore(tenant, room, writer))) throw err;
+        return false;
+      }
+    }
+    room.events.splice(0, room.events.length, ...undo.events, event);
+    room.projection = projection;
+    // A decision is filed under the ply it was asked at: the moves it explains
+    // are gone, and the game's next ones will use the same plies.
+    room.pendingDebugArtifacts = room.pendingDebugArtifacts?.filter(
+      ({ ply }) => ply == null || ply < undo.keeps,
+    );
+    writer.scheduleLifecycleTimers(room);
+    await maintainTenantDeadlineRow(tenant, room, writer);
+    return true;
+  });
+  room.pendingWrites = write.then(
+    () => undefined,
+    () => undefined,
+  );
+  return write;
+}
+
 export async function appendTenantSeatAssigned<
   Kind extends string,
   C extends string,
@@ -400,9 +493,9 @@ async function resyncTenantRoomFromStore<
   room: TenantRuntimeRoom<Kind, C, M, State, Spec>,
   writer: Required<TenantEventWriterContext<Kind, C, M, State, Spec>>,
 ): Promise<boolean> {
-  const { loadRoomEvents, loadRoomSeatTokens } = writer.persistence;
-  if (!loadRoomEvents || !loadRoomSeatTokens) return false;
-  const events = await loadRoomEvents(room.id);
+  const { loadRoomEventLog, loadRoomSeatTokens } = writer.persistence;
+  if (!loadRoomEventLog || !loadRoomSeatTokens) return false;
+  const events = await loadRoomEventLog(room.id);
   // Only a longer log explains the conflict; anything else is not ours to fix.
   if (!events || events.length <= room.events.length) return false;
   if (!isTenantEventLog(tenant, events, room.id)) return false;

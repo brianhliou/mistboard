@@ -31,6 +31,7 @@ import { type Champion, championsForUser, getChampions } from './persistence-lea
 import { getPuzzleStreak } from './persistence-puzzle-streak.js';
 import { adminOnlyStudyFilter, effectivelyPublicStudySql } from './persistence-studies.js';
 import type { PlayerTitle } from './persistence-titles.js';
+import { STREAK_BEST_SCORE_SQL } from './puzzle-streak.js';
 import {
   bucketForGame,
   isPublicRatingPool,
@@ -1075,7 +1076,7 @@ async function getProfilePuzzleModes(userId: string): Promise<ProfilePuzzleModes
        (SELECT COUNT(*) FROM puzzle_storm_runs
          WHERE user_id = $1
            AND jsonb_array_length(COALESCE(state->'results', '[]'::jsonb)) > 0) AS storm_runs,
-       (SELECT COALESCE(MAX((state->>'score')::integer), 0) FROM puzzle_streak_runs
+       (SELECT COALESCE(MAX(${STREAK_BEST_SCORE_SQL}), 0) FROM puzzle_streak_runs
          WHERE user_id = $1) AS streak_best,
        (SELECT COUNT(*) FROM puzzle_streak_runs
          WHERE user_id = $1

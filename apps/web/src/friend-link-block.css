@@ -1,5 +1,104 @@
-/* The creator's waiting state in a live friend room (#1436): the instruction,
-   the link as text, then Copy link and (where the browser has one) Share. */
+/* The creator's waiting state in a live friend room (#1436, #1462): one card
+   over the board (heading, instruction, the link as text, Copy link and,
+   where the browser has one, Share, the QR code, Notify me), and an Invite
+   button on the board that brings it back once closed. Nothing of it sits in
+   the side column, so the column keeps its height when the friend joins
+   (decided 2026-12-21). */
+
+/* Over the board's stage (position: relative in styles.css), above the board
+   status and paused overlays. A size container, so the QR code can take what
+   room the board leaves it: the layer's size comes from the stage, never from
+   its content, so the containment changes nothing outside it. */
+.friend-invite-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 8px;
+  background: rgb(0 0 0 / 28%);
+  container-type: size;
+}
+
+.friend-invite-layer[hidden] {
+  display: none;
+}
+
+.friend-invite-card {
+  --friend-invite-qr: min(200px, calc(100cqh - 288px), calc(100cqw - 56px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
+  border-radius: 12px;
+  background: var(--site-panel, #fff);
+  color: var(--site-text, inherit);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 30%);
+  animation: friend-invite-in 140ms ease-out;
+}
+
+@keyframes friend-invite-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-invite-card {
+    animation: none;
+  }
+}
+
+.friend-invite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.friend-invite-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.friend-invite-card .friend-invite-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--site-muted, inherit);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.friend-invite-card .friend-invite-close:hover {
+  color: inherit;
+  background: var(--site-panel-soft, rgb(0 0 0 / 6%));
+}
+
+.friend-link-instruction {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 .friend-link-block {
   display: flex;
   flex-direction: column;
@@ -7,15 +106,11 @@
   min-width: 0;
 }
 
-.friend-link-instruction {
-  margin: 0;
-  line-height: 1.4;
-}
-
 .friend-link-url {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  height: 32px;
   padding: 6px 8px;
   border: 1px solid var(--site-border, rgb(0 0 0 / 20%));
   border-radius: 6px;
@@ -28,32 +123,69 @@
 
 .friend-link-buttons {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-/* Beats the boxed table's compact 30px room buttons: these are the page's
-   main action while the creator waits, and a thumb target on a phone. */
-.room-actions .friend-link-block .friend-link-buttons > button {
+.friend-link-buttons > button {
   flex: 1 1 0;
-  width: auto;
   min-width: 0;
-  min-height: 44px;
-  padding: 8px 14px;
+  min-height: 40px;
+  padding: 6px 14px;
   font-size: 15px;
 }
 
-/* Quiet: the page's main action is sending the link, not this. The attribute
-   lifts it over the room-action button rules (.round-table__box .room-actions
-   button), which would make it a 30px bordered box. A text button centred
-   under the Copy link / Share row, still a 44px target. */
-.friend-link-block .friend-link-notify[data-friend-link-notify] {
+/* The invite link as a QR code: dark modules on the code's own white square
+   (quiet zone included) in both themes, so a camera always has the contrast.
+   200px on a desktop board, less when the board is short, never under 96px
+   (the card scrolls first); 136px in the phone sheet below. */
+.friend-invite-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.friend-qr-frame {
+  width: max(96px, var(--friend-invite-qr, 200px));
+  height: max(96px, var(--friend-invite-qr, 200px));
+  background: #fff;
+}
+
+.friend-qr-frame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.friend-qr-caption {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--site-muted, inherit);
+}
+
+/* With a mouse the code waits for "Show QR code" (decided 2026-12-21), one
+   more quiet row in the card: the code's budget gives that row back. */
+.friend-invite-card[data-qr-on-demand] {
+  --friend-invite-qr: min(200px, calc(100cqh - 324px), calc(100cqw - 56px));
+}
+
+.friend-invite-qr-region[hidden] {
+  display: none;
+}
+
+/* Quiet: the card's main action is sending the link, not these. Text
+   buttons centred in the card, still 40px targets. */
+.friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle],
+.friend-invite-card .friend-link-notify[data-friend-link-notify] {
   display: inline-block;
   align-self: center;
   width: auto;
   min-width: 0;
-  min-height: 44px;
-  margin: 0 auto;
+  min-height: 40px;
+  margin: -4px auto -6px;
   padding: 0 12px;
   border: 0;
   background: none;
@@ -65,73 +197,104 @@
   cursor: pointer;
 }
 
-.friend-link-block .friend-link-notify[data-friend-link-notify]:hover {
+/* Two quiet rows in a row: their 40px targets meet, never overlap. */
+.friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle] {
+  margin: -4px auto;
+}
+
+.friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle]:hover,
+.friend-invite-card .friend-link-notify[data-friend-link-notify]:hover {
   color: inherit;
 }
 
-.friend-link-block .friend-link-notify[data-friend-link-notify][hidden] {
+.friend-invite-card .friend-link-notify[data-friend-link-notify][hidden] {
   display: none;
 }
 
-/* Phone room: the block takes a full line of its own under the notice, with
-   the page's side gutter, and the board's height budget gives up its fixed
-   height (4px margin, 8px padding, 32px link, 8px gap, 44px buttons) so the
-   move bar still ends the screen. */
+/* Phone: a short sheet at the bottom of the screen, just above the room's
+   bottom bar, so the board stays in view (decided 2026-12-21; a card centred
+   over a 390px board covered most of it). The code on the left; Copy link,
+   Share and Notify me stacked to its right; the caption one line under them.
+   The instruction and the link as text stay out: Copy link and Share carry
+   the link here. No dimming. With a mouse and the code not shown, the actions
+   take the full width with "Show QR code" among them. */
 @media (max-width: 600px) {
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden]) > .room-actions > .friend-link-block
-  ) {
-    --phone-room-invite: 96px;
+  .friend-invite-layer {
+    position: fixed;
+    inset: auto 8px calc(var(--phone-room-bar, 48px) + 8px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    display: block;
+    padding: 0;
+    background: none;
+    container-type: normal;
   }
 
-  /* The Fog Chess shell has no status notice, so its block carries the
-     instruction itself: two 20px lines and an 8px gap more. */
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden]) > .room-actions > .friend-link-block > .friend-link-instruction
-  ) {
-    --phone-room-invite: 144px;
+  .friend-invite-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 0;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 8px 12px 8px;
+    box-shadow: 0 -4px 24px rgb(0 0 0 / 30%);
   }
 
-  /* The notify button's line: 44px and the 8px gap above it. */
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden])
-      > .room-actions
-      > .friend-link-block
-      > .friend-link-notify:not([hidden])
-  ) {
-    --phone-room-invite: 148px;
+  .friend-invite-head,
+  .friend-invite-card .friend-qr-caption {
+    grid-column: 1 / -1;
   }
 
-  .review-shell__cluster.live-review__cluster:has(
-    .round-table__row:not([hidden]) > .room-actions > .friend-link-block > .friend-link-instruction
-  ):has(.friend-link-block > .friend-link-notify:not([hidden])) {
-    --phone-room-invite: 196px;
+  .friend-invite-card .friend-link-instruction,
+  .friend-invite-card .friend-link-url {
+    display: none;
   }
 
-  .live-review__cluster .friend-link-block .friend-link-instruction {
-    line-height: 20px;
-    min-height: 40px;
+  /* Their children join the card's grid. */
+  .friend-invite-card .friend-link-block,
+  .friend-invite-card .friend-link-buttons,
+  .friend-invite-card .friend-invite-qr-region:not([hidden]),
+  .friend-invite-card .friend-invite-qr {
+    display: contents;
   }
 
-  .live-review__cluster .friend-link-block .friend-link-url {
-    box-sizing: border-box;
-    height: 32px;
+  .friend-invite-card .friend-link-buttons > button,
+  .friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle],
+  .friend-invite-card .friend-link-notify[data-friend-link-notify] {
+    grid-column: 2;
   }
 
-  .live-review__cluster .round-table__row:has(> .room-actions > .friend-link-block) {
-    flex: 0 0 100%;
-    box-sizing: border-box;
-    margin: 4px 0 0;
-    padding: 4px 12px;
+  .friend-invite-card .friend-qr-frame {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    width: 136px;
+    height: 136px;
+    margin-right: 12px;
   }
-}
 
-/* Wider screens: the rail's empty moves list gives up its reserved 72px
-   while the link waits (no move can exist yet), so the taller block does
-   not push the rail past the board at 1280x720. */
-@media (min-width: 601px) {
-  .live-review__cluster:has(.round-table__row:not([hidden]) > .room-actions > .friend-link-block)
-    .game-table-moves {
-    min-height: 0;
+  /* "Show QR code" is a fourth row beside the code. */
+  .friend-invite-card[data-qr-on-demand] .friend-qr-frame {
+    grid-row: 2 / span 4;
+  }
+
+  .friend-invite-card .friend-qr-caption {
+    order: 1;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .friend-invite-card .friend-invite-qr-toggle[data-friend-qr-toggle],
+  .friend-invite-card .friend-link-notify[data-friend-link-notify] {
+    justify-self: center;
+    margin: 0;
+  }
+
+  /* While the sheet is up, the "Waiting for opponent" notice holding its
+     Show invite control would show a strip above the sheet's top edge. Keyed
+     to the control's own open state, so every room that mounts it gets this;
+     the notice keeps its box, so nothing moves when the sheet closes. */
+  .action-notice:has([data-friend-invite-reopen][aria-expanded="true"]) {
+    visibility: hidden;
   }
 }

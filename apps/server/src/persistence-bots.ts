@@ -1,4 +1,5 @@
 import { defaultEngineTimeControl } from '@mistboard/game';
+import { ratingFromOldSearch } from './bot-rating-provenance.js';
 import {
   MISTY_LEVELLED_GAME_SPEC_IDS,
   MISTY_RELEVELLED_ENGINE_LEVELS,
@@ -566,14 +567,23 @@ async function queryBotGamesByGameSpecId(
 async function attachLatestRatings<T extends BotProfile>(bots: readonly T[]): Promise<T[]> {
   const ratingsByBotId = await queryLatestPublishedRatings(bots.map((bot) => bot.id));
   return bots.map((bot) => {
-    const ratings = ratingsByBotId.get(bot.id) ?? [];
-    const primaryRating =
-      ratings.find(
-        (rating) => rating.gameSpecId === bot.defaultGameSpecId && rating.timeClass === 'blitz',
-      ) ??
-      bot.rating ??
-      ratings[0] ??
-      null;
+    const published = ratingsByBotId.get(bot.id) ?? [];
+    const ratings = published.filter(
+      (rating) => !ratingFromOldSearch({ botId: bot.id, ...rating }),
+    );
+    // A default game whose rating was left out has no headline number: another
+    // game's rating must not stand in for it.
+    const defaultRatingLeftOut =
+      published.some((rating) => rating.gameSpecId === bot.defaultGameSpecId) &&
+      !ratings.some((rating) => rating.gameSpecId === bot.defaultGameSpecId);
+    const primaryRating = defaultRatingLeftOut
+      ? null
+      : (ratings.find(
+          (rating) => rating.gameSpecId === bot.defaultGameSpecId && rating.timeClass === 'blitz',
+        ) ??
+        bot.rating ??
+        ratings[0] ??
+        null);
     return {
       ...bot,
       rating: primaryRating,

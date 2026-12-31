@@ -51,6 +51,7 @@ import type { LiveRefs } from './live-state.js';
 import { fillCapturedPoolWith } from './review/captured-pool.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -338,8 +339,8 @@ const client = createTenantLiveClient<BanqiColor, FFQBanqiWireView, FFQBanqiMove
   },
 });
 
-export function bootstrapFFQBanqiLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapFFQBanqiLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 function sendMove(view: FFQBanqiWireView, move: FFQBanqiMove): boolean {

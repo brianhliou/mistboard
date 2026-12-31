@@ -36,7 +36,15 @@ function persistedStore(t: TestContext): void {
   });
 }
 
-const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+// Waits for the background refresh by its result, not a fixed time: 20 ms was
+// too short on a loaded CI machine. Counts turns, since the tests mock Date.now.
+async function settled(done: () => boolean | Promise<boolean>): Promise<void> {
+  for (let turn = 0; turn < 2_000 && !(await done()); turn += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  }
+  // Let the refresh clear its in-flight mark after its last visible step.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+}
 
 test('an expired snapshot serves at once and refetches only the rows that changed', async (t) => {
   persistedStore(t);
@@ -60,7 +68,7 @@ test('an expired snapshot serves at once and refetches only the rows that change
   now += 6 * 60_000;
   fetched.length = 0;
   assert.equal(await getPuzzleStore(), first, 'the request that finds it expired does not wait');
-  await settled();
+  await settled(async () => (await getPuzzleStore()) !== first);
 
   const next = await getPuzzleStore();
   assert.deepEqual(fetched, [ids[0], added.id]);
@@ -93,14 +101,14 @@ test('a failed refresh keeps the last good corpus and the next read retries', as
   now += 6 * 60_000;
   broken = true;
   assert.equal(await getPuzzleStore(), first);
-  await settled();
+  await settled(() => warn.mock.callCount() === 1);
   assert.equal(await getPuzzleStore(), first);
-  await settled();
+  await settled(() => warn.mock.callCount() === 2);
   assert.equal(warn.mock.callCount(), 2);
   broken = false;
   title = 'Recovered';
   assert.equal(await getPuzzleStore(), first);
-  await settled();
+  await settled(async () => (await getPuzzleStore()) !== first);
   assert.equal((await getPuzzleStore()).byId.get(data.id)?.title, 'Recovered');
 });
 

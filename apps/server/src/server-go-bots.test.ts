@@ -1,15 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  createGoRoomState,
+  createGoState,
+  type GoRoomState,
+  parseGoMove,
+  playGoMove,
+} from '@mistboard/game';
 import { botEngineVersion } from './bot-engine-versions.js';
+import { goTenant } from './go-tenant.js';
 import {
   GO_TOP_PASS_HEADROOM_MS,
   GO_TOP_SEARCH_CAP_MS,
   goBotDecisionPayload,
   goBotMoveBudget,
+  goBotReplyPace,
   goBotSearchCapMs,
   goKatagoFailureEvent,
+  scheduleGoBotMove,
 } from './server-go-bots.js';
 import { queueEngineDecision } from './variant-tenant/engine-decisions.js';
+import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 
 const at = { roomId: 'go_budget', ply: 30, engineId: 'go-katago-level-8' };
 const blitz = (remainingMs: number) => ({
@@ -249,4 +260,155 @@ test('a TypeScript-searched move records no KataGo net or configured visits', ()
   assert.equal(payload.configured_visits, null);
   assert.equal(payload.tier_nodes, null);
   assert.equal(payload.move, 'pass');
+});
+
+/** The state after `moves`, and what a level 1 search of it reports. */
+function goReply(moves: readonly string[], winRate = 0.55, best = 'C3') {
+  let go = createGoState({ size: 9 });
+  for (const move of moves) {
+    const played = playGoMove(go, parseGoMove(move, 9)!);
+    assert.ok(played.ok, move);
+    go = played.state;
+  }
+  return {
+    room: { id: 'go_pace', seats: { black: 'human', white: 'go-bot-level-1' } },
+    state: { ...createGoRoomState('go_pace'), go } as GoRoomState,
+    engineId: 'go-bot-level-1',
+    decision: {
+      move: parseGoMove(best, 9)!,
+      resign: false,
+      info: { reason: 'search' as const, playouts: 1, winRate, pv: [], elapsedMs: 200 },
+    },
+    computeMs: 240,
+    enabled: true,
+  };
+}
+const midgame = ['E5', 'C3', 'G7', 'G3', 'C7', 'E3', 'E7'];
+
+test('a found Go move is held for a human pause, and only the beat when nothing is at stake', () => {
+  const clock = clockOf(10, 5);
+  const targets = Array.from({ length: 300 }, (_, i) => {
+    const input = goReply(midgame);
+    return goBotReplyPace({ ...input, clock, room: { ...input.room, id: `go_${i}` } });
+  }).map((pace) => {
+    assert.equal(pace.reason, 'paced');
+    assert.equal(pace.waitMs, pace.targetMs - 240);
+    return pace.targetMs;
+  });
+  targets.sort((a, b) => a - b);
+  const median = targets[150]!;
+  assert.ok(median > 1_500 && median < 5_000, `median reply ${median}`);
+  assert.ok(new Set(targets).size > 100, 'the pause varies from move to move');
+
+  for (const beat of [
+    goReply(midgame, 0.999),
+    goReply(midgame, 0.001),
+    goReply(midgame, 0.5, 'pass'),
+  ]) {
+    const pace = goBotReplyPace({ ...beat, clock });
+    assert.equal(pace.reason, 'decisive');
+    assert.ok(pace.targetMs < 1_000, `beat ${pace.targetMs}`);
+  }
+  const both = { black: 'go-bot-level-6', white: 'go-bot-level-1' };
+  const live = goReply(midgame);
+  assert.equal(goBotReplyPace({ ...live, clock, enabled: false }).waitMs, 0);
+  assert.equal(goBotReplyPace({ ...live, clock: { ...clock, correspondence: true } }).waitMs, 0);
+  assert.equal(goBotReplyPace({ ...live, clock, room: { id: 'go_both', seats: both } }).waitMs, 0);
+});
+
+/** The bot's clock after `botMoves` moves that each take the slow end of a real
+ * level 1 move (364 ms, p95 on prod) plus the hold; the lowest point it reached. */
+function lowestClock(base: number, inc: number, botMoves: number, hold = 1): number {
+  const input = goReply(midgame);
+  let remainingMs = base * 1_000;
+  let lowest = remainingMs;
+  for (let move = 0; move < botMoves; move += 1) {
+    const clock = { ...clockOf(base / 60, inc), remainingMs };
+    const pace = goBotReplyPace({
+      ...input,
+      room: { ...input.room, id: `go_clock_${move}` },
+      clock,
+      computeMs: 364,
+    });
+    remainingMs -= 364 + (hold === 1 ? pace.waitMs : hold);
+    lowest = Math.min(lowest, remainingMs);
+    if (remainingMs <= 0) return remainingMs;
+    remainingMs += inc * 1_000;
+  }
+  return lowest;
+}
+
+test('the hold never costs the bot a fast game: 100 bot moves at every fast clock', () => {
+  // The longest live game to 2026-12-26 had 87 bot moves.
+  for (const [base, inc] of [
+    [60, 0],
+    [30, 5],
+    [60, 1],
+    [180, 2],
+    [300, 0],
+  ] as const) {
+    const low = lowestClock(base, inc, 100);
+    assert.ok(low > 0, `${base}+${inc}: ${low}`);
+  }
+  // With no increment 30 s covers 80 moves at 364 ms, so check a usual game there.
+  assert.ok(lowestClock(30, 0, 60) > 0);
+  // Planted failure: a flat 2 s pause that ignores the clock runs out.
+  assert.ok(lowestClock(60, 0, 60, 2_000) <= 0);
+});
+
+/** A room with the bot to answer E5, on a provider that finds C3 at once. */
+function heldRoom(id: string) {
+  const created = createTenantRuntimeRoom(goTenant, id, {
+    now: Date.now(),
+    timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+  } as never);
+  assert.ok(created.ok);
+  const room = created.room;
+  const append = (event: unknown) => appendTenantRuntimeEvent(goTenant, room, event as never);
+  const at = Date.now();
+  append({ type: 'seat-assigned', roomId: id, at, seat: 'black', clientId: 'human' });
+  append({ type: 'seat-assigned', roomId: id, at, seat: 'white', clientId: 'go-bot-level-1' });
+  append({ type: 'move-played', roomId: id, at, color: 'black', move: parseGoMove('E5', 9) });
+  const { decision } = goReply(midgame);
+  const provider = {
+    warmFor: async () => {},
+    specFor: () => ({}),
+    decide: async () => decision,
+  } as never;
+  const ctx = {
+    appendEvent: async (_: unknown, e: unknown) => append(e),
+    broadcastEventAppended() {},
+  };
+  return { room, append, start: () => scheduleGoBotMove(ctx as never, room, { provider }) };
+}
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('the bot answers after its pause, and a resign during the pause drops the move', async (t) => {
+  const before = process.env.MISTBOARD_BOT_PACING;
+  process.env.MISTBOARD_BOT_PACING = 'true';
+  t.after(() => {
+    if (before === undefined) delete process.env.MISTBOARD_BOT_PACING;
+    else process.env.MISTBOARD_BOT_PACING = before;
+  });
+  const moves = (room: { events: { type: string }[] }) =>
+    room.events.filter((event) => event.type === 'move-played').length;
+
+  const answered = heldRoom('go_held');
+  const startedAt = Date.now();
+  answered.start();
+  await pause(500);
+  assert.equal(moves(answered.room), 1, 'the bot answered at once');
+  while (moves(answered.room) < 2 && Date.now() - startedAt < 13_000) await pause(25);
+  assert.equal(moves(answered.room), 2);
+  const decision = answered.room.pendingDebugArtifacts?.[0]?.payload as Record<string, unknown>;
+  assert.equal(decision.pace_reason, 'paced');
+  assert.ok(Date.now() - startedAt >= Number(decision.pace_wait_ms));
+
+  const resigned = heldRoom('go_resigned');
+  resigned.start();
+  await pause(450);
+  resigned.append({ type: 'seat-resigned', roomId: 'go_resigned', at: Date.now(), color: 'black' });
+  resigned.start();
+  await pause(Number(decision.pace_target_ms) + 3_000);
+  assert.equal(moves(resigned.room), 1);
 });

@@ -1,0 +1,944 @@
+{
+  "source": "AWS run jieqi-openings-1228, 2026-12-28",
+  "games": 69594,
+  "nodesPerMove": 200000,
+  "engines": {
+    "abj": "AB-JChess-20261031, net 20261030",
+    "jqe": "jqe 331a6e61, net it014"
+  },
+  "redAll": [
+    51.7,
+    0.3
+  ],
+  "openings": {
+    "edgeSoldier": {
+      "move": "a4-a5",
+      "gapToPush": {
+        "both": [
+          1.6,
+          1.3
+        ],
+        "abj": [
+          1.0,
+          1.7
+        ],
+        "jqe": [
+          2.2,
+          1.8
+        ]
+      },
+      "both": [
+        55.2,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          53.4,
+          1.8
+        ],
+        "chariot": [
+          64.4,
+          2.4
+        ],
+        "cannon": [
+          62.6,
+          2.7
+        ],
+        "horse": [
+          52.2,
+          2.8
+        ],
+        "elephant": [
+          54.4,
+          2.7
+        ],
+        "advisor": [
+          47.4,
+          2.6
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 1703,
+            "of": 1703
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 1700,
+            "of": 1700
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "b10-c8",
+            "count": 632,
+            "of": 632
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 632,
+            "of": 632
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "b10-a8",
+            "count": 659,
+            "of": 659
+          },
+          "jqe": {
+            "move": "b10-a8",
+            "count": 659,
+            "of": 659
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 630,
+            "of": 630
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 630,
+            "of": 630
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "c7-c6",
+            "count": 658,
+            "of": 658
+          },
+          "jqe": {
+            "move": "c7-c6",
+            "count": 659,
+            "of": 659
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 691,
+            "of": 691
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 689,
+            "of": 689
+          }
+        }
+      },
+      "abj": [
+        55.0,
+        1.3
+      ],
+      "jqe": [
+        55.3,
+        1.3
+      ]
+    },
+    "soldierPush": {
+      "move": "c4-c5",
+      "gapToPush": {
+        "both": [
+          0.0,
+          0.0
+        ],
+        "abj": [
+          0.0,
+          0.0
+        ],
+        "jqe": [
+          0.0,
+          0.0
+        ]
+      },
+      "both": [
+        53.5,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          50.5,
+          1.7
+        ],
+        "chariot": [
+          68.2,
+          2.5
+        ],
+        "cannon": [
+          54.9,
+          2.7
+        ],
+        "horse": [
+          55.5,
+          2.6
+        ],
+        "elephant": [
+          46.5,
+          2.8
+        ],
+        "advisor": [
+          49.3,
+          2.7
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 1678,
+            "of": 1678
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 1677,
+            "of": 1677
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "e7-e6",
+            "count": 672,
+            "of": 672
+          },
+          "jqe": {
+            "move": "e7-e6",
+            "count": 672,
+            "of": 672
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "c10-e8",
+            "count": 659,
+            "of": 659
+          },
+          "jqe": {
+            "move": "c10-e8",
+            "count": 657,
+            "of": 657
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "c7-c6",
+            "count": 697,
+            "of": 697
+          },
+          "jqe": {
+            "move": "c7-c6",
+            "count": 696,
+            "of": 696
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 623,
+            "of": 623
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 623,
+            "of": 623
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 644,
+            "of": 644
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 644,
+            "of": 644
+          }
+        }
+      },
+      "abj": [
+        54.0,
+        1.3
+      ],
+      "jqe": [
+        53.1,
+        1.3
+      ]
+    },
+    "elephant": {
+      "move": "c1-e3",
+      "gapToPush": {
+        "both": [
+          -1.2,
+          1.2
+        ],
+        "abj": [
+          -1.1,
+          1.7
+        ],
+        "jqe": [
+          -1.4,
+          1.7
+        ]
+      },
+      "both": [
+        52.3,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          44.8,
+          1.6
+        ],
+        "chariot": [
+          59.2,
+          2.6
+        ],
+        "cannon": [
+          62.5,
+          2.7
+        ],
+        "horse": [
+          55.4,
+          2.6
+        ],
+        "elephant": [
+          50.7,
+          2.8
+        ],
+        "advisor": [
+          52.8,
+          2.7
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 1666,
+            "of": 1666
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 1665,
+            "of": 1665
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 679,
+            "of": 679
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 678,
+            "of": 678
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "c10-e8",
+            "count": 620,
+            "of": 620
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 619,
+            "of": 619
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "c10-e8",
+            "count": 679,
+            "of": 679
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 679,
+            "of": 679
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 653,
+            "of": 653
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 652,
+            "of": 652
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 676,
+            "of": 676
+          },
+          "jqe": {
+            "move": "g7-g6",
+            "count": 676,
+            "of": 676
+          }
+        }
+      },
+      "abj": [
+        52.9,
+        1.3
+      ],
+      "jqe": [
+        51.7,
+        1.3
+      ]
+    },
+    "centralSoldier": {
+      "move": "e4-e5",
+      "gapToPush": {
+        "both": [
+          -1.7,
+          1.3
+        ],
+        "abj": [
+          -2.4,
+          1.7
+        ],
+        "jqe": [
+          -1.0,
+          1.7
+        ]
+      },
+      "both": [
+        51.8,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          49.9,
+          1.7
+        ],
+        "chariot": [
+          61.4,
+          2.6
+        ],
+        "cannon": [
+          55.0,
+          2.6
+        ],
+        "horse": [
+          52.3,
+          2.8
+        ],
+        "elephant": [
+          50.1,
+          2.7
+        ],
+        "advisor": [
+          44.9,
+          2.6
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 1585,
+            "of": 1644
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 1642,
+            "of": 1642
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "c10-e8",
+            "count": 676,
+            "of": 676
+          },
+          "jqe": {
+            "move": "c10-e8",
+            "count": 676,
+            "of": 676
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "g10-e8",
+            "count": 672,
+            "of": 672
+          },
+          "jqe": {
+            "move": "d10-e9",
+            "count": 672,
+            "of": 672
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 650,
+            "of": 650
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 650,
+            "of": 650
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 671,
+            "of": 671
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 669,
+            "of": 669
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 660,
+            "of": 660
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 660,
+            "of": 660
+          }
+        }
+      },
+      "abj": [
+        51.6,
+        1.3
+      ],
+      "jqe": [
+        52.1,
+        1.3
+      ]
+    },
+    "horse": {
+      "move": "b1-c3",
+      "gapToPush": {
+        "both": [
+          -1.9,
+          1.3
+        ],
+        "abj": [
+          -1.9,
+          1.7
+        ],
+        "jqe": [
+          -1.9,
+          1.8
+        ]
+      },
+      "both": [
+        51.6,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          46.8,
+          1.7
+        ],
+        "chariot": [
+          61.9,
+          2.6
+        ],
+        "cannon": [
+          56.1,
+          2.6
+        ],
+        "horse": [
+          50.9,
+          2.7
+        ],
+        "elephant": [
+          53.4,
+          2.7
+        ],
+        "advisor": [
+          48.8,
+          2.7
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 1688,
+            "of": 1688
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 1687,
+            "of": 1687
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "c7-c6",
+            "count": 636,
+            "of": 636
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 636,
+            "of": 636
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 646,
+            "of": 646
+          },
+          "jqe": {
+            "move": "g7-g6",
+            "count": 646,
+            "of": 646
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 674,
+            "of": 674
+          },
+          "jqe": {
+            "move": "c7-c6",
+            "count": 672,
+            "of": 672
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 658,
+            "of": 658
+          },
+          "jqe": {
+            "move": "g7-g6",
+            "count": 657,
+            "of": 657
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 671,
+            "of": 671
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 671,
+            "of": 671
+          }
+        }
+      },
+      "abj": [
+        52.1,
+        1.3
+      ],
+      "jqe": [
+        51.2,
+        1.3
+      ]
+    },
+    "crossedCannon": {
+      "move": "b3-b7",
+      "gapToPush": {
+        "both": [
+          -3.1,
+          1.3
+        ],
+        "abj": [
+          -4.0,
+          1.7
+        ],
+        "jqe": [
+          -2.1,
+          1.7
+        ]
+      },
+      "both": [
+        50.5,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          50.7,
+          1.7
+        ],
+        "chariot": [
+          63.1,
+          2.6
+        ],
+        "cannon": [
+          45.9,
+          2.7
+        ],
+        "horse": [
+          45.3,
+          2.7
+        ],
+        "elephant": [
+          43.2,
+          2.6
+        ],
+        "advisor": [
+          54.0,
+          2.9
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "c7-c6",
+            "count": 1616,
+            "of": 1616
+          },
+          "jqe": {
+            "move": "b8-b1",
+            "count": 1615,
+            "of": 1615
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 693,
+            "of": 693
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 693,
+            "of": 693
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "c7-c6",
+            "count": 680,
+            "of": 680
+          },
+          "jqe": {
+            "move": "c7-c6",
+            "count": 678,
+            "of": 678
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 685,
+            "of": 685
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 684,
+            "of": 684
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 654,
+            "of": 654
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 654,
+            "of": 654
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 645,
+            "of": 645
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 645,
+            "of": 645
+          }
+        }
+      },
+      "abj": [
+        50.0,
+        1.3
+      ],
+      "jqe": [
+        51.0,
+        1.3
+      ]
+    },
+    "cannonCapture": {
+      "move": "b3-b10",
+      "gapToPush": {
+        "both": [
+          -6.3,
+          1.4
+        ],
+        "abj": [
+          -7.4,
+          1.8
+        ],
+        "jqe": [
+          -5.2,
+          1.8
+        ]
+      },
+      "both": [
+        47.3,
+        1.0
+      ],
+      "flip": {
+        "soldier": [
+          55.3,
+          1.8
+        ],
+        "chariot": [
+          25.1,
+          2.4
+        ],
+        "cannon": [
+          47.2,
+          2.9
+        ],
+        "horse": [
+          45.3,
+          2.7
+        ],
+        "elephant": [
+          50.7,
+          2.9
+        ],
+        "advisor": [
+          49.5,
+          2.8
+        ]
+      },
+      "replies": {
+        "soldier": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 1419,
+            "of": 1616
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 859,
+            "of": 1615
+          }
+        },
+        "chariot": {
+          "abj": {
+            "move": "a10-b10",
+            "count": 693,
+            "of": 693
+          },
+          "jqe": {
+            "move": "a10-b10",
+            "count": 693,
+            "of": 693
+          }
+        },
+        "cannon": {
+          "abj": {
+            "move": "a10-b10",
+            "count": 680,
+            "of": 680
+          },
+          "jqe": {
+            "move": "a10-b10",
+            "count": 471,
+            "of": 678
+          }
+        },
+        "horse": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 452,
+            "of": 685
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 335,
+            "of": 684
+          }
+        },
+        "elephant": {
+          "abj": {
+            "move": "a7-a6",
+            "count": 654,
+            "of": 654
+          },
+          "jqe": {
+            "move": "a7-a6",
+            "count": 393,
+            "of": 654
+          }
+        },
+        "advisor": {
+          "abj": {
+            "move": "i7-i6",
+            "count": 460,
+            "of": 645
+          },
+          "jqe": {
+            "move": "i7-i6",
+            "count": 377,
+            "of": 645
+          }
+        }
+      },
+      "abj": [
+        46.6,
+        1.3
+      ],
+      "jqe": [
+        47.9,
+        1.3
+      ]
+    }
+  },
+  "blackFlipAfterEdgeSoldier": {
+    "soldier": [
+      58.0,
+      1.7
+    ],
+    "chariot": [
+      48.3,
+      2.8
+    ],
+    "cannon": [
+      50.4,
+      2.7
+    ],
+    "horse": [
+      57.7,
+      2.7
+    ],
+    "elephant": [
+      57.4,
+      2.7
+    ],
+    "advisor": [
+      62.4,
+      2.8
+    ]
+  }
+}

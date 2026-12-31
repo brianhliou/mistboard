@@ -52,3 +52,49 @@ describe('bot start button after Back', () => {
     expect(button.textContent).toBe('Starting');
   });
 });
+
+// One bot game at a time (#1459): a refused start shows the game in progress
+// and leaves the button ready, with no error flash.
+describe('bot start refused for a game in progress', () => {
+  it('shows the ask with a link to the game and resets the button', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          {
+            error: 'bot_game_in_progress',
+            roomId: 'bot-live',
+            url: '/room/bot-live',
+            game: {
+              roomId: 'bot-live',
+              url: '/room/bot-live',
+              gameSpecId: 'jieqi',
+              opponents: [{ name: 'Pikafish', isEngine: true, botId: null }],
+              yourTurn: true,
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const errorLabel = 'Could not start';
+    const button = document.createElement('button');
+    button.textContent = 'Play';
+    document.body.append(button);
+    bindBotPlayControl(
+      button,
+      () => ({ gameSpecId: 'jieqi', engineId: 'pikafish-jieqi-level-3' }),
+      { pendingLabel: 'Starting', errorLabel },
+    );
+    button.click();
+    await vi.waitFor(() => expect(document.querySelector('.gip-dialog-overlay')).not.toBeNull());
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(button.textContent).toBe('Play');
+    expect(button.classList.contains('bot-play-error')).toBe(false);
+    expect(
+      document
+        .querySelector<HTMLAnchorElement>('.gip-dialog .landing-gip-game')
+        ?.getAttribute('href'),
+    ).toBe('/room/bot-live');
+  });
+});

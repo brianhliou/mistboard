@@ -67,6 +67,7 @@ import {
   installBoardAnnotations,
 } from './variant-tenant/board-annotations.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -322,8 +323,8 @@ const client = createTenantLiveClient<XiangqiColor, DarkXiangqiWireView, Xiangqi
   },
 });
 
-export function bootstrapDarkXiangqiLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapDarkXiangqiLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────

@@ -140,9 +140,15 @@ describe('Pikafish search intent', () => {
         expect(text).toContain(online);
         expect(text).toContain('分析');
       }
-      expect(article.seoTitle).not.toContain(download);
+      // From 2026-12-30 zh-Hans alone carries the pre-11-22 title again, to see
+      // whether Bing moves it back up; zh-Hant is the comparison.
+      if (lang === 'zh-Hans') expect(article.seoTitle).toContain(download);
+      else expect(article.seoTitle).not.toContain(download);
       expect(article.summary).toContain(download);
     });
+
+    // The game's own page; its language follows the address, English here.
+    const play = '/play/xiangqi';
 
     it(`${lang}: puts the easier levels, the analysis board and the editor in the intro, and ends on play buttons`, () => {
       const page = buildArticlePage('pikafish', lang);
@@ -151,16 +157,14 @@ describe('Pikafish search intent', () => {
         a.getAttribute('href'),
       );
       for (const level of [1, 4, 8]) {
-        expect(hrefs).toContain(
-          `/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-${level}`,
-        );
+        expect(hrefs).toContain(`${play}?engineId=fairy-stockfish-xiangqi-level-${level}`);
       }
-      expect(hrefs).toContain('/?play=computer&gameSpecId=xiangqi');
+      expect(hrefs).toContain(play);
       expect(hrefs).toContain('/editor/xiangqi');
       expect(hrefs.filter((href) => href === '/analysis/xiangqi').length).toBeGreaterThanOrEqual(2);
       const ctas = [...page.querySelectorAll<HTMLAnchorElement>('.article-cta')];
       expect(ctas.slice(-2).map((a) => a.getAttribute('href'))).toEqual([
-        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
+        `${play}?engineId=pikafish-xiangqi-level-8`,
         '/analysis/xiangqi',
       ]);
     });
@@ -169,7 +173,7 @@ describe('Pikafish search intent', () => {
       const intro = buildArticlePage('pikafish', lang).querySelector('.article-intro');
       const buttons = [...(intro?.querySelectorAll<HTMLAnchorElement>('.article-cta') ?? [])];
       expect(buttons.map((button) => button.getAttribute('href'))).toEqual([
-        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
+        `${play}?engineId=pikafish-xiangqi-level-8`,
         '/analysis/xiangqi',
       ]);
       const official = intro?.querySelector<HTMLAnchorElement>(
@@ -266,6 +270,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // The 2026 Taiwan Xiangqi Championship final, scheduled for Tuesday 2026-12-29.
+      '/blog/taiwan-xiangqi-championship-2026',
       // The perpetual check and chase rules, scheduled for Tuesday 2026-12-22.
       '/blog/xiangqi-perpetual-check-and-chase',
       // The Misty memory engineering post, a draft with a placeholder date of 2026-12-31.
@@ -569,7 +575,9 @@ describe('article public listing gates', () => {
   it('localizes Traditional Chinese article chrome and content links', () => {
     vi.stubEnv('DEV', false);
 
-    const home = buildHomeArticleCards(50, 'zh-Hant', NO_AGE_CUT);
+    // A limit above the article count: a fixed 50 dropped the oldest post from
+    // the row the day the 51st article went public (2026-12-22).
+    const home = buildHomeArticleCards(1000, 'zh-Hant', NO_AGE_CUT);
     expect(home?.getAttribute('aria-label')).toBe('網誌');
     expect(home?.querySelector('.landing-carousel-nav-prev')?.getAttribute('aria-label')).toBe(
       '上一組文章',
@@ -716,7 +724,9 @@ describe('article public listing gates', () => {
 
     // No age cut on this row, so this holds whatever the date.
     expect(hrefs).toEqual([
-      // A draft dated 2026-12-02, first in DEV.
+      // The 2026 Taiwan Xiangqi Championship final, scheduled for Tuesday 2026-12-29.
+      '/blog/taiwan-xiangqi-championship-2026',
+      // A draft dated 2026-12-02.
       '/blog/meng-fanrui-2026-national-title',
       '/blog/one-opponent-four-variants',
       '/blog/meng-fanrui',
@@ -834,7 +844,7 @@ describe('article public listing gates', () => {
     }));
 
     expect(links).toContainEqual({
-      href: '/?play=computer&gameSpecId=dark-chess',
+      href: '/play/fog-chess',
       text: 'Play vs computer',
     });
     expect(links).not.toContainEqual({
@@ -1064,7 +1074,7 @@ describe('rules variant sidebar', () => {
     }
     // Fortress points its reader at the nearest live game instead.
     const fortress = buildArticlePage('fortress-xiangqi');
-    expect(fortress.querySelector('a[href*="gameSpecId=crazyhouse-xiangqi"]')).not.toBeNull();
+    expect(fortress.querySelector('a[href="/play/crazyhouse-xiangqi"]')).not.toBeNull();
   });
 
   // Launched for search 2026-10-25 (#678): indexable, on the rules index and

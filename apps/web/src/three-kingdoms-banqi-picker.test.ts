@@ -153,7 +153,7 @@ describe('TK setup uses the server runtime roster', () => {
     expect(landing.engineOptions).toBeUndefined();
   });
 
-  it('offers no guessed tiers before availability loads or after a failed refresh', async () => {
+  it('offers no guessed tiers before availability loads and keeps confirmed ones through a failed refresh', async () => {
     await load([]);
     const landing = webVariantTenantForSpecId('three-kingdoms-banqi')!.landing!;
     expect(landing.engineOptions).toBeUndefined();
@@ -164,6 +164,7 @@ describe('TK setup uses the server runtime roster', () => {
       vi.fn(async () => new Response('', { status: 503 })),
     );
     expect(await fetchPlayableEnginesOnce()).toBeNull();
-    expect(landing.engineOptions).toBeUndefined();
+    // A failed request is not the server withdrawing the bot.
+    expect(landing.engineOptions?.length).toBe(8);
   });
 });

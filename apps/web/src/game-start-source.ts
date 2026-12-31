@@ -13,11 +13,14 @@ export type GameStartSource =
   | 'panel-waiting'
   | 'panel-person'
   | 'panel-offer'
+  | 'panel-invite'
   | 'lobby-bot'
   | 'lobby-seek'
   | 'quick-pair'
   | 'setup-dialog'
-  | 'engine-offer';
+  | 'engine-offer'
+  | 'play-page'
+  | 'play-host';
 
 const KEY = 'mistboard.gameStartSource';
 // Long enough for a slow room create and a matchmaking wait to land; short

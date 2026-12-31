@@ -84,6 +84,22 @@ export function createGamebookSession<M, T, V>(
     }
   }
 
+  /** Two moves that both end the game are equally right (mate by either of two
+   *  soldiers), so an authored alternative to a finishing move is accepted. Only
+   *  where the lesson's own move finishes too: a side line is otherwise a wrong
+   *  try with its own explanation. */
+  function alsoFinishes(
+    main: GameTreeNode<M, T> | undefined,
+    other: GameTreeNode<M, T> | null,
+  ): boolean {
+    return (
+      !!main &&
+      !!other &&
+      config.sideToMove(main.truth) === null &&
+      config.sideToMove(other.truth) === null
+    );
+  }
+
   function attempt(move: M): 'good' | 'bad' | 'invalid' {
     // A wrong move does not lock the board: making a move is how a learner
     // tries again, and a take-back button between every guess was a click that
@@ -92,13 +108,14 @@ export function createGamebookSession<M, T, V>(
     const node = nodeAt(cursor);
     const key = config.moveKey(move);
     const main = node.children[0];
-    if (main && main.id === key) {
-      cursor = tree.pathTo(main);
+    const variation = node.children.find((child) => child.id === key) ?? null;
+    const right = main?.id === key || alsoFinishes(main, variation) ? variation : null;
+    if (right) {
+      cursor = tree.pathTo(right);
       badNode = null;
       settle();
       return 'good';
     }
-    const variation = node.children.find((child) => child.id === key) ?? null;
     if (!variation && !config.isLegal(node.truth, move)) return 'invalid';
     badNode = variation;
     feedback = 'bad';

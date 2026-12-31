@@ -143,8 +143,11 @@ describe('Duck Xiangqi postgame review', () => {
 
   it('shows a signed-out reader the sign-in link instead of a request', async () => {
     const { root, fetchSpy } = await mounted({ signedIn: false });
-    const link = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse');
-    expect(link?.textContent).toBe(t('replay.signInToRequestAnalysis'));
+    await vi.waitFor(() =>
+      expect(root.querySelector('a.xiangqi-review__analyse')?.textContent).toBe(
+        t('replay.signInToSeeAnalysis'),
+      ),
+    );
     expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 

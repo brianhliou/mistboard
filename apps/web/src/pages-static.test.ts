@@ -6,7 +6,7 @@ import { hasSiteByline } from './articles/site-author.js';
 import { buildArticlePage } from './articles.js';
 import { articles } from './articles-data.js';
 import { mountCreators } from './creators-page.js';
-import { ABJCHESS_BROWSER_BUILD_URL } from './engine-credits.js';
+import { ABJCHESS_BROWSER_BUILD_URL, KATAGO_BROWSER_BUILD_URL } from './engine-credits.js';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import {
   ARTICLE_ROUTE_CLASS,
@@ -428,6 +428,25 @@ describe('static pages', () => {
     expect(ABJCHESS_BROWSER_BUILD_URL).toMatch(/^\/engine\/ab-jchess\/README\.md\?v=/);
   });
 
+  it('credits the KataGo browser build behind the Go analysis board with Go on', () => {
+    for (const flag of ['false', 'true']) {
+      vi.stubEnv('VITE_GO_ENABLED', flag);
+      window.history.replaceState(null, '', '/source');
+      const root = document.createElement('main');
+      mountSource(root);
+      const link = root.querySelector(`a[href="${KATAGO_BROWSER_BUILD_URL}"]`);
+      if (flag === 'false') {
+        expect(link).toBeNull();
+        continue;
+      }
+      expect(link?.textContent).toContain('KataGo by lightvector, browser build');
+      expect(link?.textContent).toContain('Go analysis board');
+      expect(link?.textContent).toContain('MIT');
+      expect(link?.textContent).not.toContain('—');
+    }
+    expect(KATAGO_BROWSER_BUILD_URL).toMatch(/^\/engine\/katago\/README\.md\?v=/);
+  });
+
   it('names the bot each jieqi engine plays, with its source link, and ranks none of them', () => {
     vi.stubEnv('VITE_JQE_ENABLED', 'true');
     window.history.replaceState(null, '', '/source');
@@ -513,7 +532,10 @@ describe('static pages', () => {
     expect(contactRoot.querySelector('h1')?.textContent).toBe('Contact');
     expect(contactRoot.querySelector('form.contact-form')).not.toBeNull();
     expect(contactRoot.querySelector('.static-page-rail-link.active')?.textContent).toBe('Contact');
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', { credentials: 'same-origin' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', {
+      credentials: 'same-origin',
+      headers: { 'x-mistboard-page-locale': 'en' },
+    });
   });
 
   it('localizes Traditional Chinese FAQ page chrome', () => {

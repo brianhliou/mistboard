@@ -116,6 +116,18 @@
   padding: 24px;
 }
 
+/* A load shows its line only once it has lasted LOADING_REVEAL_DELAY_MS
+   (game-loading.ts sets data-revealed); a fast load flashes nothing but the
+   empty frame that holds the board's place. */
+.board-status:not([data-revealed]) .board-status__inner {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.board-status[data-revealed] .board-status__inner {
+  transition: opacity 160ms ease-out;
+}
+
 .board-status__spinner {
   width: 32px;
   height: 32px;
@@ -149,6 +161,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .board-status[data-revealed] .board-status__inner {
+    transition: none;
+  }
+
   .board-status__spinner {
     animation: none;
     border-top-color: rgba(255, 255, 255, 0.55);

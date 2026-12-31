@@ -603,15 +603,23 @@ for (const [hans, hant] of Object.entries(PERSON_NAME_SCRIPTS)) {
   if (!simplifiedNames.has(hant)) simplifiedNames.set(hant, hans);
 }
 
+/** A stored name may end in the player's own Latin spelling, which tells apart
+ *  two players who share a Chinese name ("孙一鸣 Yiming Sun"). Pages print the
+ *  English beside the Chinese already, so only the Chinese half is displayed. */
+export function withoutLatinHalf(name: string): string {
+  return /^([\p{Script=Han}·]+)\s+[\p{Script=Latin}\p{M}\s.'’-]+$/u.exec(name)?.[1] ?? name;
+}
+
 /** Select only checked whole-name forms. Unknown names retain the source. */
 export function personNameForLocale(
   person: { name: string; nameOwn?: string | null },
   locale: string,
 ): string {
-  const hans = simplifiedNames.get(person.name) ?? person.name;
+  const own = withoutLatinHalf(person.name);
+  const hans = simplifiedNames.get(own) ?? own;
   if (locale === 'zh-Hans') return hans;
   if (locale === 'zh-Hant') return traditionalNames.get(hans) ?? hans;
-  return person.nameOwn ?? person.name;
+  return person.nameOwn ?? own;
 }
 
 const personForms = [

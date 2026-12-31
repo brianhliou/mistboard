@@ -8,14 +8,11 @@
 // exercise, so it is read fail-closed (practice-position-params.ts) and a bad
 // one gets a reason and a way to the editor, never a guessed exercise.
 
-import type { XiangqiGameState } from '@mistboard/game';
 import { track } from './analytics.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
 import { backPath, parsePracticePositionParams } from './practice-position-params.js';
-import { createCeval } from './review/engine/ceval.js';
-import type { PracticeEval } from './review/practice-play.js';
-import { evaluateXiangqiForPractice } from './review/xiangqi-practice.js';
+import { createXiangqiPracticeEngine } from './review/xiangqi-practice-engine.js';
 import { mountXiangqiPractice } from './review/xiangqi-practice-player.js';
 import { buildNav } from './site-shell.js';
 import { renderXiangqiPiece } from './xiangqi-pieces.js';
@@ -53,16 +50,16 @@ export function mountPracticePosition(root: HTMLElement): void {
 
   root.classList.add('landing-page', 'xiangqi-postgame-route');
   // One engine for the whole exercise, as in a study chapter.
-  const ceval = createCeval('xiangqi');
-  const evaluate = (truth: XiangqiGameState): Promise<PracticeEval> =>
-    evaluateXiangqiForPractice(ceval, truth);
+  const engine = createXiangqiPracticeEngine({ source: 'position' });
   track('practice_started', { goal: request.goal.kind, source: 'position' });
   const back = backPath(new URLSearchParams(location.search));
   mountXiangqiPractice(root, {
     initialTruth: request.state,
     goal: request.goal,
     orientation: request.side,
-    evaluate,
+    evaluate: engine.evaluate,
+    restartEngine: engine.restart,
+    onEngineLoadProgress: engine.onLoadProgress,
     title: t('practice.position.title'),
     nav: buildNav(),
     aside: positionCard(request.side, back),

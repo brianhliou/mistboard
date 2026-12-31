@@ -10,6 +10,7 @@ import { buildContact } from './contact.js';
 import {
   ABJCHESS_BROWSER_BUILD_URL,
   FAIRY_STOCKFISH_SOURCE_URL,
+  KATAGO_BROWSER_BUILD_URL,
   KATAGO_NETWORKS_LICENSE_URL,
   KATAGO_REPO_URL,
   PIKAFISH_JIEQI_BUILD_URL,
@@ -25,6 +26,7 @@ import {
 import { goEnabled, gomokuEnabled, jqeEnabled } from './feature-flags.js';
 import { t } from './i18n/catalog.js';
 import { applyDocumentLocale, currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { buildMessageHostRow } from './message-host.js';
 import { prerenderCopy, prerenderMount } from './prerender-copy.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav, GITHUB_URL } from './site-shell.js';
@@ -495,8 +497,25 @@ function mountArticleContent(modules: ArticleModules, page: HTMLElement): () => 
     ...modules.articles.mountPendingWidgets(el),
     ...modules.articles.mountArticleThumbnails(el),
   ]);
-  const stopEnhancements = modules.articles.mountArticleEnhancements(page);
+  let stopEnhancements = modules.articles.mountArticleEnhancements(page);
+  // A rules page's Recommended studies section (#1480) arrives after the page:
+  // once it is drawn, the table-of-contents tracking re-mounts to include its
+  // heading. The study cards load only on a page that has the slot.
+  let live = true;
+  let stopStudies = (): void => {};
+  if (page.querySelector('.article-rules-studies-slot')) {
+    void import('./rules-studies.js').then(({ mountRulesStudies }) => {
+      if (!live) return;
+      stopStudies = mountRulesStudies(page, () => {
+        if (!live) return;
+        stopEnhancements();
+        stopEnhancements = modules.articles.mountArticleEnhancements(page);
+      });
+    });
+  }
   return () => {
+    live = false;
+    stopStudies();
     stopEnhancements();
     for (const controller of controllers) controller.destroy();
   };
@@ -782,6 +801,7 @@ function buildAbout(locale: Locale = currentLocale()): HTMLElement {
     oss1P,
     whoHeading,
     whoP,
+    buildMessageHostRow(locale).el,
     articlesHeading,
     articlesP,
   );
@@ -895,6 +915,8 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
       ? [
           linkLine(t('source.katagoGo', {}, locale), KATAGO_REPO_URL),
           linkLine(t('source.katagoNetworks', {}, locale), KATAGO_NETWORKS_LICENSE_URL),
+          // The browser build behind the Go analysis board: recipe, licences, net.
+          linkLine(t('source.katagoGoBrowser', {}, locale), KATAGO_BROWSER_BUILD_URL),
         ]
       : []),
     linkLine(t('source.dandelion', {}, locale), 'https://github.com/lxsgx23/Dandelion-Chess'),

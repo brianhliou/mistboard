@@ -367,64 +367,6 @@ describe('Review game outline (#1235)', () => {
   });
 });
 
-// #1432, ladder step test arm: the next-bot challenge is the filled slab and the
-// rematch under it is the accent outline, at each room size.
-function ladderStepLook(width: number, sheet: boolean, danger = '') {
-  const win = new Window({ width, height: 800 });
-  try {
-    win.document.head.innerHTML = [ACCENT_TOKENS, GAME_SHELL, LIVE_REVIEW, REVIEW_SHELL]
-      .map((css) => `<style>${css}</style>`)
-      .join('');
-    const actions = `<div class="postgame-actions"><button class="postgame-actions__next-bot postgame-actions__next-bot--primary${danger}">Challenge Level 4</button><button class="primary postgame-actions__rematch postgame-actions__rematch--secondary">Rematch</button><a class="postgame-actions__link postgame-actions__review" href="/game/x">Review game</a></div>`;
-    const inner = sheet
-      ? `<button class="postgame-sheet-toggle">Game over</button><dialog class="postgame-sheet" open>${actions}</dialog>`
-      : actions;
-    win.document.body.innerHTML = `<div class="review-shell__cluster live-review__cluster"><section class="game-console"><div class="round-table__box"><div class="round-table__row"><div class="room-actions"${sheet ? ' data-postgame-sheet' : ''}>${inner}</div></div></div></section></div>`;
-    const doc = win.document;
-    const style = (sel: string) => win.getComputedStyle(need(doc.querySelector(sel), sel));
-    const next = style('.postgame-actions__next-bot');
-    const rematch = style('.postgame-actions__rematch');
-    const review = style('.postgame-actions__review');
-    return {
-      nextBackground: next.backgroundColor,
-      nextHeight: next.minHeight,
-      rematchBackground: rematch.backgroundColor,
-      rematchShadow: rematch.boxShadow,
-      rematchColor: rematch.color,
-      rematchBorder: rematch.borderTopWidth,
-      rematchHeight: rematch.minHeight,
-      reviewHeight: review.minHeight,
-    };
-  } finally {
-    void win.happyDOM.close();
-  }
-}
-
-describe('ladder step test arm look (#1432)', () => {
-  it.each([
-    [1280, false, '40px'],
-    [700, false, '52px'],
-    [390, true, '48px'],
-  ] as const)('fills the challenge and outlines the rematch at %ipx', (width, sheet, height) => {
-    const r = ladderStepLook(width, sheet);
-    expect(r.nextBackground).toBe(ACCENT);
-    expect(r.rematchBackground).toBe('transparent');
-    expect(r.rematchColor).toBe(ACCENT);
-    expect(r.rematchShadow).toContain('1.5px');
-    expect(r.rematchShadow).toContain(ACCENT);
-    // Every row the same height, as the control arm's rematch and review.
-    expect(r.nextHeight).toBe(height);
-    expect(r.rematchHeight).toBe(height);
-    expect(r.reviewHeight).toBe(height);
-    if (sheet) expect(r.rematchBorder).toBe('0px');
-  });
-
-  it('still shows a failed challenge launch as danger', () => {
-    const r = ladderStepLook(1280, false, ' danger');
-    expect(r.nextBackground).not.toBe(ACCENT);
-  });
-});
-
 describe('game-over sheet layout (#671)', () => {
   it.each([360, 390])(
     'keeps the board budget and puts the result above full-width actions at %ipx',

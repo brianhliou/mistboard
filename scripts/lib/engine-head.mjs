@@ -3,17 +3,19 @@ import { spawnSync } from 'node:child_process';
 const ENGINE_REMOTE = 'git@github.com:brianhliou/mistboard-engine.git';
 
 // Both callers need the same remote read, but only an engine deploy treats a
-// failed lookup as fatal. Bound SSH and disable prompts for release preflight.
-export function readEngineHead({ ref = 'main', run = spawnSync } = {}) {
+// failed lookup as fatal. Bound SSH and disable prompts for release preflight;
+// a deploy passes a longer bound, since a slow link (a phone hotspot takes 4-6s
+// for this read) must not stop a deploy that a release preflight can shrug off.
+export function readEngineHead({ ref = 'main', run = spawnSync, timeoutMs = 5_000 } = {}) {
   try {
     const result = run('git', ['ls-remote', ENGINE_REMOTE, ref], {
       encoding: 'utf8',
-      timeout: 5_000,
+      timeout: timeoutMs,
       killSignal: 'SIGKILL',
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: '0',
-        GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=3',
+        GIT_SSH_COMMAND: `ssh -o BatchMode=yes -o ConnectTimeout=${Math.max(3, Math.floor(timeoutMs / 2000))}`,
       },
     });
     if (result.error) {

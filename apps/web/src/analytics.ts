@@ -28,7 +28,6 @@ import {
   takeGameStartSource,
 } from './game-start-source.js';
 import type { Locale, LocaleResolution } from './i18n/locale.js';
-import { LADDER_STEP_ARM_PROPERTY, ladderStepArm } from './ladder-step-split.js';
 import { rememberLastPlayedVariant } from './last-played-variant.js';
 import type { RivalryEntry } from './rivalry-link.js';
 import { inferredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
@@ -226,6 +225,7 @@ type PostHogLike = {
   captureException?: (error: unknown, props?: Record<string, unknown>) => void;
   identify: (distinctId: string, props?: Record<string, unknown>) => void;
   register?: (props: Record<string, unknown>) => void;
+  unregister?: (prop: string) => void;
   setPersonProperties?: (props: Record<string, unknown>) => void;
   reset: () => void;
 };
@@ -310,7 +310,7 @@ async function loadAnalytics(phKey: string, phHost: string): Promise<void> {
     },
   });
   applyInternalTag(posthog);
-  applyLadderStepArm(posthog);
+  forgetLadderStepArm(posthog);
   posthog.capture('$pageview', {
     path: window.location.pathname,
     ...navigationTimingProps(
@@ -389,17 +389,16 @@ export function applyInternalTag(ph: Pick<PostHogLike, 'register' | 'setPersonPr
   if (isInternalBrowser()) tagInternal(ph);
 }
 
-// #1432: the ladder step arm (ladder-step-split.ts) on every event. Registered
-// like the internal tag, on the live instance before its first event and after
-// every reset (which wipes super properties).
-export function applyLadderStepArm(ph: Pick<PostHogLike, 'register'>): void {
-  ph.register?.(ladderStepArmProps());
-}
-
-// The game lifecycle events carry it explicitly too, so a start or finish
-// queued before the SDK loaded is still attributable per arm.
-function ladderStepArmProps(): Record<string, unknown> {
-  return { [LADDER_STEP_ARM_PROPERTY]: ladderStepArm() };
+// The ladder step split test (#1432) ended 2026-12-23. Its arm was a super
+// property, which PostHog keeps in localStorage and puts on every later event
+// from that browser, so a returning browser drops it before its first event.
+export function forgetLadderStepArm(ph: Pick<PostHogLike, 'unregister'>): void {
+  ph.unregister?.('ladder_step_arm');
+  try {
+    window.localStorage.removeItem('mistboard.ladderStepArm');
+  } catch {
+    // Storage blocked: there is nothing to remove.
+  }
 }
 
 // Like the internal-browser marker, this survives sign-out and PostHog resets.
@@ -639,7 +638,6 @@ export function createGameLifecycleTracker(): GameLifecycleTracker {
           if (gameId) markGameFinishTracked(gameId);
           track('game_finished', {
             ...baseProps,
-            ...ladderStepArmProps(),
             winner: outcome.winner,
             reason: outcome.reason,
             moveNumber: outcome.moveNumber,
@@ -685,7 +683,7 @@ function trackGameStarted(baseProps: Record<string, unknown>): string | null {
     if (gameId) markLiveGameStartTracked(gameId);
     const source = takeGameStartSource();
     if (gameSpec) rememberLastPlayedVariant(gameSpec);
-    track('game_started', { ...baseProps, ...ladderStepArmProps(), entry_source: source });
+    track('game_started', { ...baseProps, entry_source: source });
     return source;
   }
   if (gameId && hasTrackedCorrespondenceStart(gameId)) return null;
@@ -693,7 +691,7 @@ function trackGameStarted(baseProps: Record<string, unknown>): string | null {
   const entrySource = liveSource !== 'none' ? liveSource : takeCorrespondenceStartSource(gameSpec);
   if (gameId) markCorrespondenceStartTracked(gameId);
   if (gameSpec) rememberLastPlayedVariant(gameSpec);
-  track('game_started', { ...baseProps, ...ladderStepArmProps(), entry_source: entrySource });
+  track('game_started', { ...baseProps, entry_source: entrySource });
   return entrySource;
 }
 
@@ -716,7 +714,6 @@ export function resetIdentity(): void {
   enqueue((ph) => {
     ph.reset();
     applyInternalTag(ph);
-    applyLadderStepArm(ph);
     applyHumanInputTag(ph);
   });
 }

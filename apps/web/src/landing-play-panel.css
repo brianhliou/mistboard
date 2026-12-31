@@ -3,10 +3,10 @@
 
    The computer list never scrolls (Brian, 2026-10-03): the panel keeps
    landing.css's min-height and grows to fit every bot row, so a window under
-   ~925px tall no longer hides Flip Jungle below a scrollbar. The person tab
-   takes exactly that height and scrolls inside it: the computer view stays in
-   flow (invisible) while the person view is laid over it, so switching tabs
-   never moves the page and a long seek list never grows band 1. */
+   ~925px tall no longer hides Flip Jungle below a scrollbar. Both tabs share
+   one grid cell and the computer view stays in flow (invisible) under Play a
+   person (landing-play-person.css), so switching tabs does not move the page
+   and opening every game there grows the card instead of scrolling it. */
 
 .pp-board {
   --pp-gold: #d6a03c;
@@ -31,8 +31,7 @@
   padding: 0 0 6px;
 }
 
-/* Equal thirds (or halves): the strip reads as one control, not a row of
-   links, whichever tabs are present. */
+/* Equal halves: the strip reads as one control, not a row of links. */
 .pp-tab {
   flex: 1 1 0;
   min-width: 0;
@@ -79,9 +78,15 @@
   display: none;
 }
 
-.pp-card {
-  position: relative;
+.pp-board > .pp-card {
+  display: grid;
   flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pp-card > .pp-view {
+  grid-area: 1 / 1;
+  min-width: 0;
 }
 
 .pp-view {
@@ -98,135 +103,6 @@
 /* Covered, the computer view still sets the card's height for the person tab. */
 .pp-view-computer.is-covered {
   visibility: hidden;
-}
-
-.pp-view-person,
-.pp-view-corr {
-  position: absolute;
-  inset: 0;
-}
-
-/* Correspondence: the /correspondence page's Open seeks cards
-   (correspondence.css, current-games.css), one row of them at the panel's
-   width (the rest are hidden by landing-play-panel.ts, and "See all N seeks"
-   says so), with the page's New seek button in a bar under them. Nothing
-   scrolls inside the panel. */
-.pp-corr-list {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  padding: 8px var(--pp-pad) 4px;
-}
-
-/* The one row ends the list: no card margin under it to scroll into. One
-   class more than current-games.css's card rule, whatever the sheet order. */
-.pp-view-corr .pp-corr-list .correspondence-grid .current-game-card {
-  margin-bottom: 0;
-}
-
-.pp-corr-list .correspondence-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
-  gap: 12px;
-}
-
-.pp-corr-list .correspondence-section-head h2 {
-  font-size: 1rem;
-}
-
-/* A card here is narrower than on the page. Its terms are two lines, the game
-   and then the time (seek-card.ts), each one line with an ellipsis, so a long
-   variant name still leaves the time whole on its own line. More classes than
-   current-games.css's seek rule, so the order the two sheets load in does not
-   decide it. */
-.pp-view-corr .pp-corr-list .correspondence-grid .current-game-card.is-seek > .current-game-line {
-  white-space: normal;
-  overflow: hidden;
-}
-
-.pp-view-corr
-  .pp-corr-list
-  .correspondence-grid
-  .current-game-card.is-seek
-  > .current-game-line
-  > :is(.current-game-seek-game, .current-game-seek-time) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A row that still does not fit at one extra column (landing-play-panel.ts)
-   keeps the grid's own count and puts the game and the time back on one line
-   with an ellipsis. */
-.pp-view-corr
-  .pp-corr-list.is-tight
-  .correspondence-grid
-  .current-game-card.is-seek
-  > .current-game-line {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pp-view-corr
-  .pp-corr-list.is-tight
-  .correspondence-grid
-  .current-game-card.is-seek
-  > .current-game-line
-  > :is(.current-game-seek-game, .current-game-seek-time) {
-  display: inline;
-}
-
-.pp-view-corr
-  .pp-corr-list.is-tight
-  .correspondence-grid
-  .current-game-card.is-seek
-  > .current-game-line
-  > .current-game-seek-sep {
-  display: inline;
-}
-
-/* A Your move card here drops Play your move: its board and name already open
-   the game, and without the button it is a seek card's height, so it does not
-   push the row into more, narrower columns. Its time-left pill marks it. The
-   /correspondence page keeps the button. More classes than correspondence.css's
-   rules, whatever the sheet order. */
-.pp-view-corr
-  .pp-corr-list
-  .correspondence-grid
-  .current-game-card.is-your-move
-  > .correspondence-card-play {
-  display: none;
-}
-
-.pp-corr-foot {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  padding: 10px var(--pp-pad);
-  border-top: 1px solid var(--site-border-soft);
-}
-
-.pp-corr-foot[hidden] {
-  display: none;
-}
-
-.pp-corr-foot .correspondence-btn {
-  min-height: 36px;
-  padding: 0 16px;
-  font-size: 0.9rem;
-}
-
-.pp-corr-link {
-  margin-left: auto;
-  color: var(--site-accent);
-  font-size: 0.875rem;
-  text-decoration: none;
-}
-
-.pp-corr-link:hover {
-  text-decoration: underline;
 }
 
 .pp-scroll {
@@ -332,6 +208,21 @@
 }
 
 .pp-playing:empty {
+  display: none;
+}
+
+/* The last bot game's row carries Play again (#1461): the accent ground and a
+   kicker over the name. The kicker takes the "N playing" line, so the row
+   holds two lines like every other row and keeps its height. */
+.pp-row.pp-row-again {
+  background: var(--site-accent-soft);
+}
+
+.pp-row-again .pp-kicker {
+  line-height: 1.45;
+}
+
+.pp-row-again .pp-playing {
   display: none;
 }
 
@@ -459,10 +350,6 @@
   line-height: 1.3;
 }
 
-.pp-pace .pp-step-value.is-named .pp-step-main {
-  color: var(--site-accent-strong);
-}
-
 /* ── The "soft" action: tinted, solid on row hover (Brian, 2026-10-01). ── */
 .pp-act {
   display: inline-flex;
@@ -533,12 +420,6 @@
   cursor: pointer;
 }
 
-/* Play a person's last row (#1436): Invite a friend, the same row shape as
-   All games, ruled off from the tiles above it. */
-.pp-invite-friend {
-  border-top: 1px solid var(--site-border-soft);
-}
-
 .pp-all-games::after {
   margin-left: 6px;
   content: "›";
@@ -561,10 +442,6 @@
   column-gap: 12px;
   padding: 7px var(--pp-pad);
   border-bottom: 1px solid var(--site-border-soft);
-}
-
-.pp-feature-again {
-  background: var(--site-accent-soft);
 }
 
 .pp-feature-waiting {
@@ -607,213 +484,19 @@
   padding: 0 16px;
 }
 
-/* ── Play a person ── */
-/* One control row (2026-11-17): Casual/Rated, Live/Days per move and the
-   clock stepper, each a 32px group with the same rim and radius, so the row
-   reads as one set of controls instead of two squeezed bars. */
-.pp-mode {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--site-border-soft);
-  border-radius: 8px;
-  background: var(--site-panel-soft);
-}
-
-.pp-mode-btn,
-.pp-pace-btn {
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--site-muted);
-  font: inherit;
-  font-size: 13px;
-  line-height: 26px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.pp-mode-btn:hover:not(:disabled, .is-active),
-.pp-pace-btn:hover:not(:disabled, .is-active) {
-  color: var(--site-text);
-}
-
-.pp-mode-btn.is-active,
-.pp-pace-btn.is-active {
-  background: var(--site-panel);
-  box-shadow:
-    0 0 0 1px var(--site-border-soft),
-    0 1px 2px rgb(0 0 0 / 0.08);
-  color: var(--site-text);
-}
-
-.pp-mode-btn:disabled,
-.pp-pace-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.pp-section {
-  padding: 7px var(--pp-pad) 5px;
-  border-bottom: 1px solid var(--site-border-soft);
-  color: var(--site-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* The Start one heading carries what the control row has no room for: the
-   rated note, or a guest's one sign-in button, on its right. */
-.pp-section-start {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.pp-section-label {
-  flex: none;
-}
-
-.pp-note {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  text-transform: none;
-  white-space: nowrap;
-}
-
-/* An empty note keeps no box, or its auto margin would split the free space
-   with the sign-in button's and pull the button to the middle. */
-.pp-note:empty {
-  display: none;
-}
-
-.pp-signin {
-  display: inline-block;
-  flex: none;
-  margin-left: auto;
-  padding: 2px 10px;
-  border: 1px solid var(--site-accent);
-  border-radius: 999px;
+/* A search running in the other tab. */
+.pp-board .pp-feature-search {
+  grid-template-columns: minmax(0, 1fr) auto;
   background: var(--site-accent-soft);
-  color: var(--site-accent-strong);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-decoration: none;
-  text-transform: none;
+}
+
+.pp-feature-search .pp-feature-text {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.pp-signin:hover {
-  background: var(--site-accent-fill, var(--site-accent));
-  color: var(--site-on-accent);
-}
-
-.pp-signin[hidden] {
-  display: none;
-}
-
-/* The shared control row: Casual/Rated, Live or Days per move, and one clock
-   stepper for every tile. The stepper holds the longest days label whole
-   between its arrows: "3 days/move" is 81px at 13.5px, the two 26px arrows
-   and their 3px gaps take 58, the inner padding and rim 6, so 146px. */
-.pp-pace {
-  display: flex;
-  align-items: center;
-  gap: 8px 10px;
-  padding: 7px var(--pp-pad);
-  border-bottom: 1px solid var(--site-border-soft);
-}
-
-.pp-mode-slot {
-  display: contents;
-}
-
-/* Custom's two sliders, under the bar while Custom is the pace (#1398). */
-.pp-custom {
-  padding: 6px var(--pp-pad);
-  border-bottom: 1px solid var(--site-border-soft);
-}
-
-.pp-custom[hidden] {
-  display: none;
-}
-
-.pp-pace .pp-step-clock {
-  flex: 0 0 146px;
-  box-sizing: border-box;
-  height: 32px;
-  padding: 2px;
-  border: 1px solid var(--site-border-soft);
-  border-radius: 8px;
-  background: var(--site-panel);
-}
-
-/* Inside the stepper's rim the arrows are glyphs until hovered. */
-.pp-pace .pp-step-btn {
-  width: 26px;
-  height: 26px;
-  border-color: transparent;
-  background-color: transparent;
-  box-shadow: none;
-}
-
-/* Open games and Start one share a two-column grid of chips and tiles. */
-.pp-offers,
-.pp-person-rows {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 12px;
-  padding: 6px var(--pp-pad);
-}
-
-.pp-offers {
-  border-bottom: 1px solid var(--site-border-soft);
-}
-
-.pp-offer,
-.pp-tile {
-  display: grid;
-  grid-template-columns: var(--pp-icon) minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 8px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.pp-offer {
-  min-height: 32px;
-}
-
-.pp-tile {
-  padding: 2px 6px 2px 8px;
-  border: 1px solid var(--site-border-soft);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--site-panel-soft) 60%, transparent);
-}
-
-.pp-tile:hover {
-  border-color: color-mix(in srgb, var(--site-accent) 50%, transparent);
-}
-
-.pp-tile:hover .pp-act {
-  background: var(--site-accent-fill, var(--site-accent));
-  color: var(--site-on-accent);
-}
-
-/* A player is already waiting at this game and pace: Find pairs at once. */
-.pp-tile.has-waiting {
-  border-color: color-mix(in srgb, var(--pp-gold) 70%, transparent);
-  background: color-mix(in srgb, var(--pp-gold) 9%, transparent);
 }
 
 .pp-tile-text {
@@ -829,99 +512,6 @@
   color: var(--site-danger, #c0392b);
   font-size: 12px;
   line-height: 1.3;
-}
-
-.pp-offer .pp-name,
-.pp-tile .pp-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.pp-tile .pp-name-label {
-  display: block;
-  line-height: inherit;
-}
-
-.pp-tile-meta {
-  overflow: hidden;
-  color: var(--site-muted);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pp-offer .pp-act,
-.pp-tile .pp-act {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12.5px;
-}
-
-/* Touch floor (#576), as for the rows. */
-@media (pointer: coarse) {
-  .pp-offer .pp-act,
-  .pp-tile .pp-act {
-    height: 40px;
-  }
-}
-
-.pp-offers-deadline.correspondence-deadline-notice {
-  padding: 6px var(--pp-pad);
-  border-bottom: 1px solid var(--site-border-soft);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.pp-offers-more {
-  align-self: center;
-  color: var(--site-accent-strong);
-  font-size: 12.5px;
-}
-
-.pp-offer-pace {
-  color: var(--site-muted);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.pp-offer-pace.is-slow {
-  color: var(--site-accent-strong);
-}
-
-.pp-yours {
-  color: var(--site-muted);
-  font-size: 12.5px;
-}
-
-.pp-search {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px var(--pp-pad);
-  border-top: 1px solid var(--site-border-soft);
-  color: var(--site-muted);
-  font-size: 12.5px;
-}
-
-.pp-search[hidden] {
-  display: none;
-}
-
-.pp-search .landing-engine-offer {
-  flex-basis: 100%;
-}
-
-.pp-search-cancel {
-  padding: 4px 12px;
-  border: 1px solid var(--site-border-soft);
-  border-radius: 5px;
-  background: none;
-  color: var(--site-text);
-  font: inherit;
-  cursor: pointer;
 }
 
 /* Narrow panel on a wide window (homepage three-column band, 1241-1410px):
@@ -946,8 +536,8 @@
 }
 
 /* Three-column hero: the computer tab holds eight game rows and the All
-   games row under them (decided 2026-12-11; ten rows before, #1016). A Play
-   again or waiting row takes one of the eight (landing-play-panel.ts), so the
+   games row under them (decided 2026-12-11; ten rows before, #1016). A
+   waiting row takes one of the eight (landing-play-panel.ts), so the
    card is one height whatever the list holds. The shared card's floor plus
    the in-flow tab strip sets the grid row's minimum, which the side rails
    stretch to (landing.css). */
@@ -962,10 +552,17 @@
        floor to the pixel: no strip under the last row. */
     --pp-min-rows: 9;
     --pp-card-border-width: 1px;
+    /* Play a person's own height (landing-play-person.css: its top row, the
+       board, the row of games), so opening it moves nothing on the page. The
+       game rows below share the difference. */
+    --pp-person-height: 431px;
   }
 
   .landing-demo .pp-card {
-    min-height: calc(var(--pp-min-rows) * var(--pp-row-min) + 2 * var(--pp-card-border-width));
+    min-height: max(
+      var(--pp-person-height),
+      calc(var(--pp-min-rows) * var(--pp-row-min) + 2 * var(--pp-card-border-width))
+    );
     border-width: var(--pp-card-border-width);
   }
 
@@ -982,8 +579,8 @@
     max-height: calc(var(--pp-row-min) + 4px);
   }
 
-  /* A Play again or waiting row stands in for a game row at a game row's
-     height, so swapping one in never moves the card's edge. */
+  /* A waiting row stands in for a game row at a game row's height, so
+     swapping one in never moves the card's edge. */
   .landing-demo .pp-view-computer .pp-feature {
     box-sizing: border-box;
     height: var(--pp-row-min);
@@ -993,40 +590,6 @@
   /* All games ends on the card's own edge, so it carries no rule. */
   .landing-demo .pp-all-games {
     min-height: var(--pp-row-min);
-  }
-}
-
-/* Play a person never scrolls (Brian, 2026-10-27), like the computer tab:
-   the Casual/Rated bar drops to 2px padding, at most four open games show,
-   and the tiles share the height left over, from their content up to 46px,
-   so the ten variants fit the height the computer tab sets at 0 to 6 open
-   games (11 bot rows at their 40px floor). The scroll stays only as a
-   fallback. */
-@media (min-width: 641px) {
-  .pp-board .pp-view-person {
-    --pp-icon: 26px;
-  }
-
-  .pp-view-person .pp-scroll {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .pp-view-person .pp-pace,
-  .pp-view-person .pp-offers,
-  .pp-view-person .pp-section {
-    flex: 0 0 auto;
-  }
-
-  .pp-person-rows {
-    flex: 1 1 auto;
-    min-height: 0;
-    grid-auto-rows: minmax(min-content, 46px);
-    align-content: start;
-  }
-
-  .pp-view-person .pp-section {
-    padding-block: 4px 3px;
   }
 }
 
@@ -1055,20 +618,6 @@
     row-gap: 6px;
     padding-top: 7px;
     padding-bottom: 7px;
-  }
-
-  /* One column of tiles: two at 390px cut most names to a few letters. */
-  .pp-offers,
-  .pp-person-rows {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pp-tile {
-    min-height: 44px;
-  }
-
-  .pp-pace {
-    flex-wrap: wrap;
   }
 
   .pp-step-btn {
@@ -1112,46 +661,7 @@
     padding: 0 8px;
   }
 
-  .pp-note {
-    display: none;
-  }
-
   .pp-step-value {
     font-size: 12.5px;
   }
-}
-
-/* A greyed standing seek here (seek-card.ts): the row has no height to spare
-   under the card's terms, so the reason sits over the top of its faded board,
-   and the disabled Accept gives up its place. The /correspondence page keeps
-   the reason under the terms and the button. More classes than
-   current-games.css's rules, whatever the sheet order. */
-.pp-view-corr
-  .pp-corr-list
-  .correspondence-grid
-  .current-game-card.is-seek.is-unavailable
-  .current-game-seek-accept {
-  display: none;
-}
-
-.pp-view-corr
-  .pp-corr-list
-  .correspondence-grid
-  .current-game-card.is-seek.is-unavailable
-  > .current-game-seek-unavailable {
-  /* Out of the card's grid rows (current-games.css puts it in row 6), so the
-     card itself is what it is placed against. */
-  grid-area: auto;
-  position: absolute;
-  top: 44px;
-  margin: 0;
-  right: 10px;
-  left: 10px;
-  z-index: 2;
-  padding: 6px 8px;
-  border: 1px solid var(--site-border);
-  border-radius: 6px;
-  background: var(--site-panel);
-  color: var(--site-text);
-  line-height: 1.3;
 }

@@ -301,9 +301,13 @@ describe('Three Kingdoms banqi postgame page', () => {
     const root = document.createElement('div');
     mountThreeKingdomsBanqiPostgame(root, ROOM);
     await flushPromises();
-    const link = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse');
-    expect(link?.textContent).toContain('Sign in to request analysis');
-    expect(link?.getAttribute('href')).toContain('/account?tab=login');
+    const link = await vi.waitFor(() => {
+      const found = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse');
+      if (!found) throw new Error('no sign-in link yet');
+      return found;
+    });
+    expect(link.textContent).toContain('Sign in to see this for your game');
+    expect(link.getAttribute('href')).toContain('/account?tab=login');
   });
 
   it('does not fetch where the variant is not offered', () => {

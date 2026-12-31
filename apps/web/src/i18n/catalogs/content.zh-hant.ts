@@ -136,6 +136,7 @@ export const ZH_HANT_CONTENT = {
   'rules.allRules': '全部規則',
   'rules.kind': '規則',
   'rules.navigation': '規則導覽',
+  'rules.recommendedStudies': '推薦研習',
   'rules.translateIssue': '看到翻譯問題？',
   'rules.translateIssueLink': '告訴我們',
   'news.heading': '新聞',
@@ -154,14 +155,21 @@ export const ZH_HANT_CONTENT = {
   'changelog.sentenceEnd': '。',
   'changelog.feedFooter': '每一項變更按月記錄在',
   'contact.heading': '聯絡',
+  'contact.directHeading': '直接給 Brian 發私訊',
+  'contact.siteHeading': '聯絡網站',
   'contact.introAnon':
-    '這是直接聯絡 Mistboard 營運者的私人管道。Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。想收到回覆的話，可以留下信箱。',
+    'Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。訊息會進入 Mistboard 的共用收件匣，網站管理員都可以查看和回覆。想收到回覆的話，可以留下信箱。',
   'contact.introUser':
-    '這是直接聯絡 Mistboard 營運者的私人管道。Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。',
+    'Bug、壞掉的對局、帳號或付費問題，以及任何不想公開發布的內容。訊息會進入 Mistboard 的共用收件匣，網站管理員都可以查看和回覆。',
   'contact.forumPrefix': '提問、想法，以及其他玩家也能參與討論的話題，請發到',
   'contact.forumLink': '論壇',
   'contact.forumSuffix': '。',
   'contact.replyNote': '通常一兩天內回覆。',
+  'contact.hostBody':
+    '用你的 Mistboard 帳號直接和我聊天，隨意就好：想給我看的對局、對網站的想法，或者只是打個招呼。',
+  'contact.hostMessage': '給我發私訊',
+  'contact.hostSignInToMessage': '登入後給我發私訊',
+  'contact.hostProfile': '查看我的個人頁面',
   'contact.message': '訊息',
   'contact.messagePlaceholder': '你想說什麼？',
   'contact.emailOptional': '信箱（選填）',
@@ -264,6 +272,8 @@ export const ZH_HANT_CONTENT = {
   'source.katago': 'KataGo，作者 lightvector：KataGomo 所基於的引擎，MIT。',
   'source.katagoGo': 'KataGo，作者 lightvector：圍棋機器人等級 4 至 8 及圍棋覆盤分析，MIT。',
   'source.katagoNetworks': 'KataGo 專案提供的 KataGo 神經網路，採用 KataGo 神經網路授權條款。',
+  'source.katagoGoBrowser':
+    'KataGo，作者 lightvector，瀏覽器版：編譯為 WebAssembly 的引擎，用於圍棋分析棋盤，附建置方法，MIT；執行 KataGo 神經網路。',
   'source.rapfi': 'Rapfi，作者 dhbloo 及貢獻者：五子棋最強對手及八個機器人等級，GPL-3.0。',
   'source.rapfiNetworks': 'Rapfi 專案提供的 Rapfi 神經網路，CC0 1.0。',
   'source.rapfiCopy':
@@ -384,7 +394,7 @@ export const ZH_HANT_CONTENT = {
     '我們決定評分如何計算以及它們代表什麼。我們可以隨時設定、調整、重新計算、作廢或重置任何評分或排行榜本身，也可以改變系統的運作方式。評分是我們發布的一項測量結果，不是你擁有的東西。',
   'terms.fairPlayHeading': '公平競賽',
   'terms.fairPlayBody':
-    '人類帳號只供真人對弈。用人類帳號下的每一盤棋，無論是否計分，都不得借助引擎、他人或任何外部工具；任何帳號都不得操縱自己或他人的評分。機器人只能使用經我們核准並標示為機器人的帳號下棋；想運行機器人，請先聯絡我們。我們決定什麼越界，並且可能在越界時移除評分，或限制、關閉帳號。',
+    '人類帳號只供真人對弈。用人類帳號下的每一盤棋，無論是否計分，都不得借助引擎、他人或任何外部工具；任何帳號都不得操縱自己或他人的評分。這也適用於題目、限時解題、連續解題和成就：任何程式都不得替人類帳號下棋、解題或操作。機器人只能使用經我們核准並標示為機器人的帳號下棋；想運行機器人，請先聯絡我們。我們決定什麼越界，並且可能在越界時移除評分，或限制、關閉帳號。',
   'terms.integrityHeading': '公平性資料',
   'terms.integrityPrefix':
     '我們會收集並分析對局和帳號資料，以保護計分對局的公平性。如何調查，以及採取什麼處理，由我們決定。我們收集什麼見',
@@ -416,7 +426,7 @@ export const ZH_HANT_CONTENT = {
   'privacy.intro': '本頁說明我們在 mistboard.com 託管網站上收集什麼。本頁始終是目前版本。',
   'privacy.collectHeading': '我們收集什麼',
   'privacy.collectBody':
-    '分析資料、你下過的對局，以及如果你建立帳號，你的使用者名稱和信箱。我們使用 PostHog 做分析：它會按瀏覽器記錄你造訪的頁面和在頁面上的操作，如果你登入，這些記錄會關聯到你的帳號。你的瀏覽器會在本機儲存中保存一個隨機識別碼，以便把你未登入時下的對局在統計中計為同一位訪客；它不是 Cookie，不會離開本站，也不會顯示給其他玩家。圍繞計分對局，為保持誠實公平，我們會收集更多資料。私訊保存在我們的伺服器上，以便送達並保留在你的收件匣中。當對話被檢舉、需要執行站點規則或法律要求時，我們可能會查看私訊。如果你檢舉棋手，我們會保存你的檢舉和你附上的對局，以便審核；對方不會知道是誰檢舉的。論壇貼文發布時，其文字會傳送給提供翻譯的外部服務商；聊天訊息只在有讀者要求翻譯時才會傳送。',
+    '分析資料、你下過的對局，以及如果你建立帳號，你的使用者名稱和信箱。我們使用 PostHog 做分析：它會按瀏覽器記錄你造訪的頁面和在頁面上的操作，如果你登入，這些記錄會關聯到你的帳號。你的瀏覽器會在本機儲存中保存一個隨機識別碼，以便把你未登入時下的對局在統計中計為同一位訪客，並讓你最近一天內未登入時解出的題目在你建立帳號時計入你的題目評分；它不是 Cookie，不會離開本站，也不會顯示給其他玩家。圍繞計分對局，為保持誠實公平，我們會收集更多資料。私訊保存在我們的伺服器上，以便送達並保留在你的收件匣中。當對話被檢舉、需要執行站點規則或法律要求時，我們可能會查看私訊。如果你檢舉棋手，我們會保存你的檢舉和你附上的對局，以便審核；對方不會知道是誰檢舉的。論壇貼文發布時，其文字會傳送給提供翻譯的外部服務商；聊天訊息只在有讀者要求翻譯時才會傳送。',
   'privacy.noDoHeading': '我們不會做什麼',
   'privacy.noDoBody':
     '沒有廣告。我們不出售你的資料。不錄製你的螢幕。我們尊重 Do Not Track。休閒對局不需要帳號。',

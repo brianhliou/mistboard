@@ -97,7 +97,7 @@ export function buildLandingPhonePlayAgain(
   const ladder = landingBotLadder(last.gameSpecId, undefined, playable);
   const rung = ladder[landingBotLadderIndex(ladder, last.botId)];
   if (!rung) return null;
-  if (!panelBotPaces(last.gameSpecId as LandingGameSpecId).ids.includes(last.tc)) return null;
+  if (!panelBotPaces(last.gameSpecId as LandingGameSpecId, rung).ids.includes(last.tc)) return null;
   const preset = LANDING_TIME_PRESETS.find((p) => p.id === last.tc);
 
   const button = document.createElement('button');

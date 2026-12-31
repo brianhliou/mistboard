@@ -45,10 +45,34 @@ export function roundDateFindings(tourSlug, rounds) {
   return findings;
 }
 
-async function getJson(url) {
-  const res = await fetch(url, { headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return res.json();
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
+const RETRY_AFTER_CAP_MS = 60_000;
+const PAUSE_BETWEEN_TOURS_MS = 150;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One JSON read. A 429 or a 5xx is the server asking for a slower reader, not
+ * an answer about the archive, so it is tried again: after the response's
+ * `Retry-After` when it names seconds (capped, so one tour cannot hold the job
+ * for ten minutes), else after a doubling pause. Any other failure, and a
+ * read still refused after the last pause, throws with the status and URL.
+ * The audit read 116 tours in one burst and was refused on every weekly run
+ * from 2026-12-01 (#1473).
+ */
+export async function getJson(url, { fetchImpl = fetch, sleep = wait, log = console.error } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    const res = await fetchImpl(url, { headers: { accept: 'application/json' } });
+    if (res.ok) return res.json();
+    const retryable = res.status === 429 || res.status >= 500;
+    const backoff = RETRY_DELAYS_MS[attempt];
+    if (!retryable || backoff === undefined) throw new Error(`${res.status} ${url}`);
+    const asked = Number(res.headers?.get?.('retry-after'));
+    const delay =
+      Number.isFinite(asked) && asked > 0 ? Math.min(asked * 1000, RETRY_AFTER_CAP_MS) : backoff;
+    log(`${res.status} ${url}: retry ${attempt + 1} of ${RETRY_DELAYS_MS.length} in ${delay} ms`);
+    await sleep(delay);
+  }
 }
 
 async function main() {
@@ -61,6 +85,7 @@ async function main() {
   for (const slug of slugs) {
     const tour = await getJson(`${base}/api/xiangqi/broadcasts/${encodeURIComponent(slug)}`);
     findings.push(...roundDateFindings(slug, tour.rounds));
+    await wait(PAUSE_BETWEEN_TOURS_MS);
   }
   const undated = findings.filter((f) => f.kind === 'undated');
   const seedDay = findings.filter((f) => f.kind === 'seed-day');

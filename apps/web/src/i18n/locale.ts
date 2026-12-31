@@ -191,6 +191,13 @@ export function currentLocale(): Locale {
   return resolveLocale().locale;
 }
 
+// Sent with the /api/auth/me request of a page load, and only there. It tells
+// the server which language the player reads the site in, for the language of
+// their email, and that they opened a page. A background poll must not send it.
+export function pageVisitHeaders(): Record<string, string> {
+  return { 'x-mistboard-page-locale': currentLocale() };
+}
+
 export function applyAccountLocalePreference(locale: string | null | undefined): boolean {
   if (!locale || localeFromPath()) return false;
   const previous = currentLocale();
@@ -347,6 +354,9 @@ function isContentPath(pathname: string): boolean {
     pathname.startsWith('/blog/') ||
     pathname === '/learn/xiangqi' ||
     pathname === '/practice' ||
+    // 揭棋在线玩: the play pages and their index (packages/game play-pages.ts).
+    pathname === '/play' ||
+    pathname.startsWith('/play/') ||
     // 象棋人机对战: the bot directory has Chinese URLs, so a link or the
     // language switcher on it lands a Chinese reader on /zh-hans/bots.
     pathname === '/bots' ||

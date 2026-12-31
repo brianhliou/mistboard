@@ -5,6 +5,7 @@ import { GAME_SPECS } from '@mistboard/game';
 import {
   type CurrentGame,
   collectCurrentGames,
+  countCurrentGames,
   currentGameBoardPayload,
   isStaleLiveGame,
   LIVE_STALE_AFTER_MS,
@@ -12,9 +13,9 @@ import {
   timeClassFor,
 } from './current-games.js';
 import { DEPLOY_GATE_IDLE_MS } from './deploy-gate.js';
-import { collectLiveRoomStats } from './live-room-stats.js';
 import { tryHandle } from './routes/current-games.js';
 import type { HttpApiContext } from './routes/lib.js';
+import { tryHandle as tryHandleMeta } from './routes/meta.js';
 import { liveObservePolicy } from './server-policy.js';
 import {
   registerVariantTenant,
@@ -185,6 +186,20 @@ async function getCurrent(query = ''): Promise<{
   return { payload: JSON.parse(response.body), status: response.status };
 }
 
+async function homepageCount(): Promise<number> {
+  const response = captureResponse();
+  const url = '/api/live-stats';
+  await tryHandleMeta(
+    context(),
+    { method: 'GET', url, headers: {} } as unknown as IncomingMessage,
+    response,
+    url,
+    new URL(url, 'http://localhost'),
+  );
+  assert.equal(response.status, 200);
+  return (JSON.parse(response.body) as { playing: number }).playing;
+}
+
 beforeEach(() => {
   openRooms.clear();
   fogRooms.clear();
@@ -289,6 +304,55 @@ test('finished, waiting, paused, engine-only and abandoned rooms are not listed'
     listed.map((game) => game.roomId),
     ['fko_live'],
   );
+});
+
+// The homepage "N games in play" links here. Prod 2026-12-25 read 3 against a
+// list of 1: two correspondence invites nobody had joined were counted, because
+// the count had its own copy of this page's rules and lacked the two-seat one.
+test('/api/live-stats counts exactly the games /api/games/current lists', async () => {
+  openRooms.set('fko_live', tenantRoom({ id: 'fko_live' }));
+  openRooms.set('fko_corr', tenantRoom({ id: 'fko_corr', timeControl: CORR_TC }));
+  // An invite nobody has joined, correspondence and live.
+  hiddenRooms.set(
+    'fkh_invite',
+    tenantRoom({ id: 'fkh_invite', seats: { red: 'client-a' }, timeControl: CORR_TC }),
+  );
+  hiddenRooms.set('fkh_waiting', tenantRoom({ id: 'fkh_waiting', seats: { red: 'client-a' } }));
+  openRooms.set(
+    'fko_eve',
+    tenantRoom({
+      id: 'fko_eve',
+      seats: { black: `${FAKE_ENGINE_PREFIX}b`, red: `${FAKE_ENGINE_PREFIX}a` },
+    }),
+  );
+  // A release check's own bot game: a throwaway client against an engine.
+  openRooms.set('fko_smoke', {
+    ...tenantRoom({
+      id: 'fko_smoke',
+      seats: { black: `${FAKE_ENGINE_PREFIX}b`, red: 'prod-xiangqi-smoke-1' },
+    }),
+    seatTokens: {},
+  } as TenantManagedRoom);
+
+  const listed = (await getCurrent()).payload;
+  assert.deepEqual(listed.games.map((game) => game.roomId).sort(), ['fko_corr', 'fko_live']);
+  assert.equal(await homepageCount(), listed.total);
+});
+
+test('a correspondence game nobody has loaded is counted from the index, once', () => {
+  const twoSeats = tenantRoom({ id: 'fko_loaded', timeControl: CORR_TC });
+  const invite = tenantRoom({
+    id: 'fkh_invite',
+    seats: { red: 'client-a' },
+    timeControl: CORR_TC,
+  });
+  openRooms.set('fko_loaded', twoSeats);
+  hiddenRooms.set('fkh_invite', invite);
+  const index = ['fko_loaded', 'fko_unloaded', 'fkh_invite', 'nosuch_room'];
+  // Loaded once, unloaded once; the invite is judged by the list, and an id no
+  // tenant owns is a room /games could not load either.
+  assert.equal(countCurrentGames(context(), NOW, index), 2);
+  assert.equal(openRooms.has('fko_unloaded'), false, 'counting loads nothing');
 });
 
 // #469: a player who starts a new bot game without resigning the old one left
@@ -399,7 +463,7 @@ test('a long think stays listed while the player to move is at the board (#1375)
   const listed = collectCurrentGames(context(), NOW).map((game) => game.roomId);
   assert.deepEqual(listed.sort(), ['fko_nine', 'fko_twelve']);
   // The homepage count is the number of games on this page.
-  assert.equal(collectLiveRoomStats(context(), NOW).playing, 2);
+  assert.equal(countCurrentGames(context(), NOW), 2);
 });
 
 test('isStaleLiveGame: window by time class, correspondence never stale', () => {

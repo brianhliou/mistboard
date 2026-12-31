@@ -248,3 +248,24 @@ export async function sendPuzzleQualityEvent(
   });
   if (!response.ok) throw new Error(`Puzzle quality event failed: ${response.status}`);
 }
+
+// Count this browser's signed-out puzzles from the last day toward the account
+// that is now signed in. The server picks them from its own log; the device id
+// only says which browser is asking. Null when it could not be done.
+export async function importGuestPuzzles(): Promise<{ solved: number; missed: number } | null> {
+  const deviceId = deviceIdForBrowser();
+  if (!deviceId) return null;
+  try {
+    const response = await fetch('/api/puzzles/guest-import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ deviceId }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { solved?: unknown; missed?: unknown };
+    if (typeof body.solved !== 'number' || typeof body.missed !== 'number') return null;
+    return { solved: body.solved, missed: body.missed };
+  } catch {
+    return null;
+  }
+}

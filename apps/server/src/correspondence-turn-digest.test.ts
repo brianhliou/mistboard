@@ -38,7 +38,8 @@ function candidate(
   return {
     userId,
     email: `${userId}@example.com`,
-    locale: null,
+    locale: 'en',
+    lastUsedLocale: null,
     games: games.map((game) => ({
       roomId: game.roomId,
       gameSpecId: 'xiangqi',
@@ -81,6 +82,29 @@ test('sweep asks for the current window, sends once per candidate, marks after s
   assert.deepEqual(sent, ['u1', 'u2']);
   // u2's send failed: unmarked, so the next tick retries.
   assert.deepEqual(marked, [['u1', now.getTime()]]);
+});
+
+test('a failed sent write is retried with the first send time, never the email', async () => {
+  const now = new Date('2026-09-20T15:00:00Z');
+  let sends = 0;
+  const marked: Array<[string, number]> = [];
+  let writes = 0;
+  const deps = {
+    enabled: true,
+    listCandidates: async () => [candidate('stuck', [{ roomId: 'r1' }], now)],
+    send: async () => {
+      sends++;
+      return true;
+    },
+    markSent: async (userId: string, at: Date) => {
+      if (++writes < 3) throw new Error('database unavailable');
+      marked.push([userId, at.getTime()]);
+    },
+  };
+  for (let minute = 0; minute < 3; minute++)
+    await sweepCorrespondenceTurnDigests(new Date(now.getTime() + minute * 60_000), deps);
+  assert.equal(sends, 1);
+  assert.deepEqual(marked, [['stuck', now.getTime()]]);
 });
 
 test('an account whose waiting games were all deadline-warned is skipped', async () => {

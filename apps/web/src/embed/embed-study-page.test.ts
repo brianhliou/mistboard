@@ -187,6 +187,78 @@ describe('study embed phone notes', () => {
   });
 });
 
+describe('xiangqi study embed for a Chinese reader', () => {
+  const faultedChapter = {
+    id: 'Fault',
+    name: 'Game 6',
+    i18n: { 'zh-Hans': { name: '第六局', tags: { red: '庄子郡', event: '决赛' } } },
+    variant: 'xiangqi',
+    tags: { red: 'Red Player', black: 'Black Player', event: 'Final', result: '1/2-1/2' },
+    root: {
+      root: {
+        children: [
+          {
+            uci: 'h3e3',
+            annotations: { shapes: [{ kind: 'arrow', orig: 'h10', dest: 'g8', brush: 'green' }] },
+            children: [
+              {
+                uci: 'b10c8',
+                annotations: {
+                  glyphs: [4],
+                  comments: [
+                    { text: 'This gives it away.', i18n: { 'zh-Hans': '这步送掉了胜势。' } },
+                  ],
+                },
+              },
+              { uci: 'h10g8' },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  async function mountFault(): Promise<HTMLElement> {
+    stubFetch(200, { study: { id: 's', name: 'Final' }, chapters: [faultedChapter] });
+    const root = document.createElement('div');
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'Fault' }, { startPly: 1 });
+    return root;
+  }
+
+  it('shows the labels, names and notes in Chinese', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => (key === 'mistboard.locale' ? 'zh-Hans' : null),
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    const text = (await mountFault()).textContent ?? '';
+    for (const zh of ['更好的走法', '庄子郡', '这步送掉了胜势。', '和棋'])
+      expect(text).toContain(zh);
+    for (const en of ['better was', 'Draw', 'Red Player', 'This gives it away.']) {
+      expect(text).not.toContain(en);
+    }
+    // A name with no translation keeps its original.
+    expect(text).toContain('Black Player');
+  });
+
+  it('keeps the original words for an English reader', async () => {
+    const text = (await mountFault()).textContent ?? '';
+    for (const en of ['better was', 'Draw', 'Red Player', 'This gives it away.']) {
+      expect(text).toContain(en);
+    }
+  });
+
+  it('draws the faulted move under the better move', async () => {
+    const root = await mountFault();
+    const arrows = [...root.querySelectorAll('.xq-arrow--draw')].map((el) =>
+      el.getAttribute('class'),
+    );
+    expect(arrows).toHaveLength(2);
+    expect(arrows[0]).toContain('xq-shape--played-blunder');
+    expect(arrows[1]).toContain('xq-shape--green');
+  });
+});
+
 async function mountAnnotatedDuck({ sideline = true, shapes = true } = {}) {
   const chapter = {
     id: 'DuckMarks',
@@ -285,6 +357,11 @@ describe('Duck study embed annotations', () => {
 
   it('previews the alternative arrow and duck before ply N without stored shapes', async () => {
     const root = await mountAnnotatedDuck({ shapes: false });
+    const arrows = [...root.querySelectorAll('.xq-live-arrows .xq-arrow')];
+    expect(arrows.map((a) => a.getAttribute('class'))).toEqual([
+      'xq-arrow xq-arrow--played-blunder',
+      'xq-arrow xq-arrow--best',
+    ]);
     const arrow = root.querySelector('.xq-live-arrows .xq-arrow--best');
     expect(arrow).not.toBeNull();
     const ghost = root.querySelector('[data-ghost-duck-square="e5"]');
@@ -1356,6 +1433,56 @@ describe('mountEmbedStudy', () => {
     expect(root.textContent).toContain('Go Bot Level 7');
   });
 
+  it.each([
+    { hideSolution: false, rings: [39, 60] },
+    { hideSolution: true, rings: [] },
+  ])(
+    "rings one better point, the author's, on a Go position the analysis judged too (hidden: $hideSolution)",
+    async ({ hideSolution, rings }) => {
+      const chapter = {
+        id: 'GoAuthor',
+        variant: 'go',
+        hasAnalysis: true,
+        root: {
+          root: {
+            children: [{ uci: 'D5', annotations: { glyphs: [4] } }, { uci: 'G7' }],
+          },
+        },
+      };
+      const analysis = {
+        engineId: 'katago-go9-analysis@test',
+        depth: 1000,
+        rootFen: null,
+        moves: ['D5'],
+        plies: [
+          { ply: 0, cp: 0, mate: null, best: 'C3', pv: ['C3'], scoreLead: 0 },
+          { ply: 1, cp: -900, mate: null, best: 'pass', pv: ['pass'], scoreLead: -20 },
+        ],
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) =>
+          Response.json(
+            String(input).endsWith('/analysis')
+              ? analysis
+              : { study: { id: 's' }, chapters: [chapter] },
+          ),
+        ),
+      );
+      const root = document.createElement('div');
+      document.body.append(root);
+      await mountEmbedStudy(
+        root,
+        { studyId: 's', chapterId: 'GoAuthor' },
+        { startPly: 0, hideSolution },
+      );
+      expect(
+        [...root.querySelectorAll('.go-ring')].map((el) => Number(el.getAttribute('data-go-ring'))),
+      ).toEqual(rings);
+      root.remove();
+    },
+  );
+
   it("rings the engine's better point and plays its line from a Go chapter's stored analysis (#1231)", async () => {
     // Black E5, White D5 (a blunder: KataGo preferred C3, then G7 D4), both pass.
     const E5 = 40;
@@ -1413,6 +1540,16 @@ describe('mountEmbedStudy', () => {
     // The position D5 was played from carries the ring on C3.
     expect(board()?.dataset.ply).toBe('1');
     expect(rings()).toEqual([C3]);
+    // D5 = 39, the point played, faded under it.
+    expect(
+      [...(board()?.querySelectorAll('.go-ring') ?? [])].map((el) => [
+        el.getAttribute('class'),
+        Number(el.getAttribute('data-go-ring')),
+      ]),
+    ).toEqual([
+      ['go-ring go-ring--played', 39],
+      ['go-ring go-ring--best', C3],
+    ]);
     // The engine's line hangs off D5 as a branch, every move clickable.
     const branch = [...root.querySelectorAll<HTMLElement>('.review-move-list__branch')].find(
       (b) => b.dataset.atPly === '2',

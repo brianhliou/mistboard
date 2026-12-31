@@ -186,7 +186,10 @@ Production's default bind address is unchanged.
 
 The local Postgres URL is `postgres://mistboard:mistboard@localhost:5435/mistboard`.
 Migrations run via a tiny in-repo script — no ORM, no migration framework. Raw
-SQL files in `apps/server/migrations/` are applied in order.
+SQL files in `apps/server/migrations/` are applied in order, in one
+transaction. A file whose first line is `-- migrate:no-transaction` runs
+outside it, one statement at a time, for `CREATE INDEX CONCURRENTLY` on a large
+table (migration 242 is the example); write such a file to be safe to rerun.
 
 Without a DB (`npm run dev:memory`), DB-backed pages are dark: `/watch`,
 `/game/:id` review, profiles, and the public-games surfaces all show

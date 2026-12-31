@@ -24,7 +24,8 @@ const candidate = {
   dueAt: new Date(now.getTime() + 3_600_000),
   recipientEmail: 'player@example.com',
   recipientUserId: 'player',
-  recipientLocale: null,
+  recipientLocale: 'en',
+  recipientLastUsedLocale: null,
   opponentName: 'Opponent',
 };
 
@@ -106,7 +107,8 @@ test('a digest correlates every included room to the same provider message', asy
       {
         userId: 'player',
         email: 'player@example.com',
-        locale: null,
+        locale: 'en',
+        lastUsedLocale: null,
         games: ['xq_a', 'xq_b'].map((roomId) => ({
           roomId,
           gameSpecId: 'xiangqi',
@@ -129,7 +131,11 @@ test('all start, challenge and result transports include notification context', 
   const { writes, sent } = capture(t);
   const deps = {
     enabled: true,
-    loadRecipient: async () => ({ email: 'player@example.com' }),
+    loadRecipient: async () => ({
+      email: 'player@example.com',
+      locale: 'en',
+      lastUsedLocale: null,
+    }),
     loadName: async () => ({ name: 'Host', handle: 'host' }),
   };
   const accepted = {
@@ -221,4 +227,97 @@ test('acceptance without a provider ID is retained with a null correlation', asy
   });
   assert.equal(writes.length, 1);
   assert.equal(writes[0]?.[4], null);
+});
+
+/** A provider that keeps keys the way Resend documents them, and counts the
+ *  emails it really sends. `fate` decides each new request's outcome. */
+function keyedProvider(t: TestContext, fate: (attempt: number) => 'ok' | 'lost-reply' | 429) {
+  init('postgres://mistboard@127.0.0.1:9/never');
+  t.after(close);
+  t.mock.method(getPool(), 'query', async () => ({ rows: [], rowCount: 1 }));
+  const used = new Map<string, string>();
+  const keys: string[] = [];
+  let delivered = 0;
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, request?: RequestInit) => {
+    const key = new Headers(request?.headers).get('idempotency-key');
+    if (key) assert.ok(key.length <= 256);
+    keys.push(key ?? '');
+    const body = String(request?.body);
+    const before = key ? used.get(key) : undefined;
+    if (before === body) return Response.json({ id: 'provider-first' });
+    if (before) return Response.json({ name: 'invalid_idempotent_request' }, { status: 409 });
+    const outcome = fate(keys.length);
+    if (key) used.set(key, body);
+    if (outcome === 429) return Response.json({ name: 'rate_limit_exceeded' }, { status: 429 });
+    delivered += 1;
+    if (outcome === 'lost-reply') throw new Error('socket hang up');
+    return Response.json({ id: 'provider-first' });
+  });
+  return { keys, delivered: () => delivered };
+}
+
+const warnAt = async (at: Date, roomId: string, dueAt = candidate.dueAt) => {
+  let marked = false;
+  await sweepDeadlineWarnings(at, {
+    enabled: true,
+    listCandidates: async () => [{ ...candidate, roomId, dueAt }],
+    markWarned: async () => {
+      marked = true;
+    },
+  });
+  return marked;
+};
+
+test('a warning whose reply was lost is retried but never delivered twice', async (t) => {
+  const provider = keyedProvider(t, (attempt) => (attempt === 1 ? 'lost-reply' : 'ok'));
+  assert.equal(await warnAt(now, 'xq_lost'), false);
+  assert.equal(await warnAt(new Date(now.getTime() + 60_000), 'xq_lost'), true);
+  assert.equal(provider.delivered(), 1);
+});
+
+test('a retry whose wording has changed since counts as already sent', async (t) => {
+  const provider = keyedProvider(t, (attempt) => (attempt === 1 ? 'lost-reply' : 'ok'));
+  const dueAt = new Date(now.getTime() + 8 * 3_600_000);
+  assert.equal(await warnAt(now, 'xq_reworded', dueAt), false);
+  assert.equal(await warnAt(new Date(now.getTime() + 3 * 3_600_000), 'xq_reworded', dueAt), true);
+  assert.equal(provider.delivered(), 1);
+});
+
+test('a refused warning is sent under a new key, and a new deadline is a new email', async (t) => {
+  const provider = keyedProvider(t, (attempt) => (attempt === 1 ? 429 : 'ok'));
+  assert.equal(await warnAt(now, 'xq_refused'), false);
+  assert.equal(await warnAt(new Date(now.getTime() + 60_000), 'xq_refused'), true);
+  assert.equal(provider.delivered(), 1);
+  const later = new Date(candidate.dueAt.getTime() + DAY_MS);
+  assert.equal(await warnAt(new Date(now.getTime() + DAY_MS), 'xq_refused', later), true);
+  assert.equal(provider.delivered(), 2);
+  assert.equal(new Set(provider.keys).size, 3);
+});
+
+test('a digest whose reply was lost is delivered once that day and again the next', async (t) => {
+  const provider = keyedProvider(t, (attempt) => (attempt === 1 ? 'lost-reply' : 'ok'));
+  const marked: string[] = [];
+  const digestAt = (at: Date) =>
+    sweepCorrespondenceTurnDigests(at, {
+      enabled: true,
+      listCandidates: async () => [
+        {
+          userId: 'digest-lost',
+          email: 'player@example.com',
+          locale: 'en',
+          lastUsedLocale: null,
+          games: [{ ...candidate, dueAt: new Date(now.getTime() + 5 * DAY_MS), warned: false }],
+        },
+      ],
+      markSent: async (userId) => {
+        marked.push(userId);
+      },
+    });
+  await digestAt(now);
+  assert.deepEqual(marked, []);
+  await digestAt(new Date(now.getTime() + 60_000));
+  assert.equal(provider.delivered(), 1);
+  assert.equal(marked.length, 1);
+  await digestAt(new Date(now.getTime() + DAY_MS));
+  assert.equal(provider.delivered(), 2);
 });

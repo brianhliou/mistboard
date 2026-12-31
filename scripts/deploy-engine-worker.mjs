@@ -371,7 +371,7 @@ function bumpEngineRef(sha) {
 }
 
 function engineHeadSha() {
-  const result = readEngineHead({ ref: ENGINE_REF });
+  const result = readEngineHead({ ref: ENGINE_REF, timeoutMs: 30_000 });
   if (result.error) {
     console.error(result.error);
     process.exit(1);

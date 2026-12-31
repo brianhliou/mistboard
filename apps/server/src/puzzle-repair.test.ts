@@ -54,6 +54,12 @@ function database(
       };
     }
     if (sql.includes('SELECT rating,')) return { rows: [rating] };
+    // The pace check (#1457): a per-account lock, the visit's age and the
+    // hour's rated count. Every visit here is older than the human floor.
+    if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+    if (sql.includes('AS seconds'))
+      return { rows: sessions.has(values[1]) ? [{ seconds: 3600 }] : [] };
+    if (sql.includes('AS rated')) return { rows: [{ rated: 0 }] };
     if (sql.includes('INSERT INTO puzzle_quality_sessions')) {
       const session = sessions.get(values[1]);
       if (session) session.userId ??= values[3];

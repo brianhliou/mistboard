@@ -1014,6 +1014,23 @@ a.site-nav-link[hidden],
   }
 }
 
+/* A signed-out player who has beaten a ladder bot also has the bell
+   (notification-nav.ts mountGuestNotificationBell). Beside the wordmark and
+   "Sign in" it needs 425px, and a wider bar widens the whole page, so the
+   wordmark goes on every phone while the bell shows. */
+@media (max-width: 479px) {
+  .site-nav.site-nav--guest-bell .site-nav-brand .site-nav-brand-name {
+    display: none;
+  }
+}
+
+/* The smallest phones are still short of room for the bell: trim Sign in. */
+@media (max-width: 359px) {
+  .site-nav.site-nav--guest-bell > .site-nav-account .site-nav-link-signin {
+    padding-inline: 4px;
+  }
+}
+
 /* The logo alone is 32px wide (#620): pad it to a 40px target and give the
    extra 8px back, so the row does not move. The link draws no background. */
 @media (pointer: coarse) and (max-width: 389px) {

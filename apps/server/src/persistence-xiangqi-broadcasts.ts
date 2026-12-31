@@ -36,6 +36,7 @@ import {
 } from './xiangqi-broadcast-poll-window.js';
 import { DPXQ_BROADCAST_BOARD_SQL } from './xiangqi-broadcast-source-origin.js';
 import {
+  splitPrintedLatinName,
   translatedXiangqiBroadcastBoard,
   translatedXiangqiBroadcastRound,
   translatedXiangqiBroadcastTour,
@@ -1134,6 +1135,13 @@ export async function listAllXiangqiBroadcastBoardsOn(
   return rows.map(boardFromRow);
 }
 
+/** SQL: neither side of the board is a bye (isByeSide says what one is). A bye
+ *  stored before the pairing reader dropped them is not a game, so no list,
+ *  table or player record counts it. */
+export const NOT_A_BYE = (alias: string): string =>
+  `COALESCE(${alias}.red->>'federation', '') <> '轮空'
+   AND COALESCE(${alias}.black->>'federation', '') <> '轮空'`;
+
 export async function listXiangqiBroadcastRounds(
   tourSlug: string,
 ): Promise<StoredXiangqiBroadcastRound[]> {
@@ -1150,12 +1158,187 @@ export async function listXiangqiBroadcastBoards(
   roundId: string,
 ): Promise<StoredXiangqiBroadcastBoard[]> {
   const { rows } = await getPool().query<BoardRow>(
-    `SELECT * FROM xiangqi_broadcast_boards
-      WHERE round_id = $1
-      ORDER BY board_number, id`,
+    `SELECT b.* FROM xiangqi_broadcast_boards b
+      WHERE b.round_id = $1 AND ${NOT_A_BYE('b')}
+      ORDER BY b.board_number, b.id`,
     [roundId],
   );
   return rows.map(boardFromRow);
+}
+
+/** A board as the public index reads it: only the fields a tour card is built from. */
+export type XiangqiBroadcastIndexBoard = Pick<
+  StoredXiangqiBroadcastBoard,
+  | 'id'
+  | 'roundId'
+  | 'boardNumber'
+  | 'red'
+  | 'black'
+  | 'status'
+  | 'result'
+  | 'plyCount'
+  | 'updatedAt'
+> & { playedAt: string | null };
+
+/** The newest sync log of a tour, as the public index shows it. */
+export type XiangqiBroadcastLatestSyncLog = Pick<
+  XiangqiBroadcastSyncLog,
+  'severity' | 'kind' | 'createdAt'
+>;
+
+function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const list = grouped.get(id);
+    if (list) list.push(row);
+    else grouped.set(id, [row]);
+  }
+  return grouped;
+}
+
+// The public index reads every listed tour at once (#1477): one query per
+// read below, not one per tour or round, so a rebuild holds one pool
+// connection for a few queries instead of ~1,000.
+
+/**
+ * A version per given tour that changes whenever one of its rounds or boards
+ * is added, changed or removed, so the index can keep the summary of a tour
+ * whose version stands. A tour with no rounds is absent.
+ *
+ * Read from each row's `xmin` (the transaction that last wrote it), not from
+ * `updated_at`: a write that forgets `updated_at` still counts, and so does
+ * one that commits after a later-stamped one, which `max(updated_at)` misses.
+ */
+export async function listXiangqiBroadcastTourVersions(
+  tourSlugs: readonly string[],
+): Promise<Map<string, string>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<{ slug: string; version: string }>(
+    `SELECT r.tour_slug AS slug,
+            concat_ws(':', count(*), sum(hashtextextended(r.id || ' ' || r.xmin::text, 0)),
+                      sum(b.boards), sum(b.version)) AS version
+       FROM xiangqi_broadcast_rounds r
+       LEFT JOIN (
+              SELECT round_id, count(*) AS boards,
+                     sum(hashtextextended(id || ' ' || xmin::text, 0)) AS version
+                FROM xiangqi_broadcast_boards
+               GROUP BY round_id) b ON b.round_id = r.id
+      WHERE r.tour_slug = ANY($1::text[])
+      GROUP BY r.tour_slug`,
+    [tourSlugs],
+  );
+  return new Map(rows.map((row) => [row.slug, row.version]));
+}
+
+/** Rounds of the given tours keyed by tour slug, each list in
+ *  `listXiangqiBroadcastRounds` order. */
+export async function listXiangqiBroadcastRoundsForTours(
+  tourSlugs: readonly string[],
+): Promise<Map<string, StoredXiangqiBroadcastRound[]>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<RoundRow>(
+    `SELECT * FROM xiangqi_broadcast_rounds
+      WHERE tour_slug = ANY($1::text[])
+      ORDER BY tour_slug, starts_at NULLS LAST, id`,
+    [tourSlugs],
+  );
+  const grouped = groupBy(rows, (row) => row.tour_slug);
+  return new Map([...grouped].map(([slug, list]) => [slug, list.map(roundFromRow)]));
+}
+
+/** Boards of every round of the given tours keyed by round id, each list in
+ *  `listXiangqiBroadcastBoards` order. Of the payload only the game's date
+ *  leaves the database; the rest are the columns every write keeps with it. */
+export async function listXiangqiBroadcastIndexBoards(
+  tourSlugs: readonly string[],
+): Promise<Map<string, XiangqiBroadcastIndexBoard[]>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<{
+    id: string;
+    round_id: string;
+    board_number: number;
+    red: XiangqiBroadcastPlayerTag;
+    black: XiangqiBroadcastPlayerTag;
+    status: XiangqiBroadcastBoard['status'];
+    result: XiangqiBroadcastResult;
+    played_at: string | null;
+    ply_count: number;
+    updated_at: Date;
+  }>(
+    `SELECT b.id, b.round_id, b.board_number, b.red, b.black, b.status, b.result,
+            b.payload->'details'->>'playedAt' AS played_at, b.ply_count, b.updated_at
+       FROM xiangqi_broadcast_boards b
+      WHERE b.round_id IN (
+              SELECT r.id FROM xiangqi_broadcast_rounds r WHERE r.tour_slug = ANY($1::text[]))
+        AND ${NOT_A_BYE('b')}
+      ORDER BY b.round_id, b.board_number, b.id`,
+    [tourSlugs],
+  );
+  const grouped = groupBy(rows, (row) => row.round_id);
+  return new Map(
+    [...grouped].map(([roundId, list]) => [
+      roundId,
+      list.map(
+        (row): XiangqiBroadcastIndexBoard => ({
+          id: row.id,
+          roundId: row.round_id,
+          boardNumber: row.board_number,
+          red: row.red,
+          black: row.black,
+          status: row.status,
+          result: row.result,
+          playedAt: row.played_at,
+          plyCount: row.ply_count,
+          updatedAt: row.updated_at,
+        }),
+      ),
+    ]),
+  );
+}
+
+/** The stored move list (`payload.moves`, what `boardFromRow` serves) of each
+ *  given board; a board that no longer exists is absent. */
+export async function listXiangqiBroadcastBoardMoves(
+  boardIds: readonly string[],
+): Promise<Map<string, XiangqiMove[]>> {
+  if (boardIds.length === 0) return new Map();
+  const { rows } = await getPool().query<{ id: string; moves: XiangqiMove[] | null }>(
+    `SELECT id, payload->'moves' AS moves FROM xiangqi_broadcast_boards WHERE id = ANY($1::text[])`,
+    [boardIds],
+  );
+  return new Map(rows.map((row) => [row.id, row.moves ?? []]));
+}
+
+/** The newest sync log of each given tour, in `listXiangqiBroadcastSyncLogs`
+ *  order (`created_at DESC, id DESC`); a tour with no logs is absent. Reads
+ *  one row per tour through `xiangqi_broadcast_sync_logs_tour_latest_idx`. */
+export async function listLatestXiangqiBroadcastSyncLogs(
+  tourSlugs: readonly string[],
+): Promise<Map<string, XiangqiBroadcastLatestSyncLog>> {
+  if (tourSlugs.length === 0) return new Map();
+  const { rows } = await getPool().query<{
+    slug: string;
+    severity: XiangqiBroadcastSyncLogSeverity;
+    kind: string;
+    created_at: Date;
+  }>(
+    `SELECT t.slug, l.severity, l.kind, l.created_at
+       FROM unnest($1::text[]) AS t(slug)
+       JOIN LATERAL (
+              SELECT severity, kind, created_at
+                FROM xiangqi_broadcast_sync_logs
+               WHERE tour_slug = t.slug
+               ORDER BY created_at DESC, id DESC
+               LIMIT 1) l ON true`,
+    [tourSlugs],
+  );
+  return new Map(
+    rows.map((row) => [
+      row.slug,
+      { severity: row.severity, kind: row.kind, createdAt: row.created_at },
+    ]),
+  );
 }
 
 // The WHERE half of the completed-board search, shared by the page query and its
@@ -1588,6 +1771,15 @@ export type XiangqiBroadcastTranslationBackfillResult = {
   changes: XiangqiBroadcastTranslationBackfillChange[];
 };
 
+// The Chinese name itself, when a stored one still carries the Latin spelling.
+function nameChange(
+  before: { name: string },
+  after: { name: string },
+  key: string,
+): Record<string, { before: string | null; after: string | null }> {
+  return before.name === after.name ? {} : { [key]: { before: before.name, after: after.name } };
+}
+
 function nameEnChange(
   before: { name: string; nameEn?: string },
   after: { name: string; nameEn?: string },
@@ -1673,9 +1865,35 @@ export async function backfillXiangqiBroadcastTranslations(
         ORDER BY id`,
       [scope],
     );
+    // One event can print a player's own spelling in some rounds only (the 2026
+    // World Rapid's first two are in Chinese alone), so each event's spellings
+    // are read first and then used in all of its rounds.
+    const printed = new Map<string, string>();
+    const printedKey = (board: XiangqiBroadcastBoard, name: string) => `${board.tourSlug}|${name}`;
+    for (const { payload } of boards.rows) {
+      for (const seat of [payload.red, payload.black]) {
+        const { name, nameLatin = seat.nameLatin } = splitPrintedLatinName(
+          seat.name,
+          seat.federation,
+        );
+        if (nameLatin && !printed.has(printedKey(payload, name))) {
+          printed.set(printedKey(payload, name), nameLatin);
+        }
+      }
+    }
+    const withPrinted = (board: XiangqiBroadcastBoard, seat: XiangqiBroadcastPlayerTag) => {
+      const nameLatin = seat.nameLatin ?? printed.get(printedKey(board, seat.name));
+      return nameLatin ? { ...seat, nameLatin } : seat;
+    };
     for (const row of boards.rows) {
-      const translated = translatedXiangqiBroadcastBoard(row.payload);
+      const translated = translatedXiangqiBroadcastBoard({
+        ...row.payload,
+        red: withPrinted(row.payload, row.payload.red),
+        black: withPrinted(row.payload, row.payload.black),
+      });
       const fields = {
+        ...nameChange(row.payload.red, translated.red, 'red.name'),
+        ...nameChange(row.payload.black, translated.black, 'black.name'),
         ...nameEnChange(row.payload.red, translated.red, 'red.nameEn'),
         ...nameEnChange(row.payload.black, translated.black, 'black.nameEn'),
         ...federationEnChange(row.payload.red, translated.red, 'red.federationEn'),

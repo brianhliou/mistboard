@@ -264,7 +264,6 @@ describe('study index card chapter previews', () => {
       ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', 'Puzzle 5', 'Puzzle 6', '+1 more'],
       ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', 'Puzzle 5', 'Puzzle 6', '+4 more'],
     ]);
-    expect(root.querySelector('.study-index__name')?.getAttribute('title')).toBe('Study one');
   });
 
   it('names at most three long chapters, so a card of long names stays short', async () => {
@@ -317,6 +316,8 @@ describe('study index card chapter previews', () => {
     for (const selector of ['.study-index__card', '.study-index__name', '.study-index__meta']) {
       expect(block(selector), selector).not.toMatch(/(?:^|[\s;])(?:min-)?height\s*:/);
     }
+    // A long title shows whole, here and on the rules pages.
+    expect(block('.study-index__name')).not.toMatch(/line-clamp|ellipsis/);
     const chapters = block('.study-index__chapters');
     expect(chapters).not.toMatch(/grid-template-rows/);
     expect(chapters).toMatch(/flex-wrap:\s*wrap/);

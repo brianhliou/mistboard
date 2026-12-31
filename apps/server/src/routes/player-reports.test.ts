@@ -196,6 +196,7 @@ test('the open queue groups by player, newest activity first', async () => {
     reportedHandle: `handle-${reportedId}`,
     reportedMarkedAt: null,
     reason: 'other',
+    signal: null,
     details: 'text',
     games: [],
     status: 'open',

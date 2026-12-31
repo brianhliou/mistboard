@@ -40,6 +40,7 @@ export function createGoReviewBoard(
         label: t('live.goBoard'),
       },
       markers,
+      view.state,
     );
   };
   const place = (event: Event) => {

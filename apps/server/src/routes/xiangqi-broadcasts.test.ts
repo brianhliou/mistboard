@@ -14,8 +14,10 @@ import {
   broadcastDiscoveryFixture,
   seedBroadcastDiscoveryFixture,
 } from '../broadcast-discovery-test-support.js';
-import type { StoredXiangqiBroadcastBoard } from '../persistence.js';
+import type { StoredXiangqiBroadcastBoard, XiangqiBroadcastIndexBoard } from '../persistence.js';
+import { getPool } from '../persistence-db.js';
 import { definePersistenceTests } from '../persistence-test-support.js';
+import { importXiangqiBroadcastPack } from '../persistence-xiangqi-broadcasts.js';
 import { staleWhileRevalidate } from '../stale-while-revalidate.js';
 import { broadcastLiveEvaluator } from '../xiangqi-broadcast-live-eval.js';
 import {
@@ -73,9 +75,84 @@ const storedTour = {
   updatedAt: new Date(1_000),
 };
 
+type IndexBatchReads = Pick<
+  XiangqiBroadcastApiPersistence,
+  | 'listXiangqiBroadcastTourVersions'
+  | 'listXiangqiBroadcastRoundsForTours'
+  | 'listXiangqiBroadcastIndexBoards'
+  | 'listXiangqiBroadcastBoardMoves'
+  | 'listLatestXiangqiBroadcastSyncLogs'
+>;
+
+/** The index's batch reads answered from a fake's per-tour and per-round
+ *  reads, so a test that overrides `listXiangqiBroadcastBoards` (say) moves
+ *  the index too. */
+function indexBatchReadsFrom(
+  fake: Omit<XiangqiBroadcastApiPersistence, keyof IndexBatchReads>,
+): IndexBatchReads {
+  const allBoards = async () => {
+    const tours = await fake.listXiangqiBroadcastTours({ includeUnlisted: true });
+    const rounds = (
+      await Promise.all(tours.map((tour) => fake.listXiangqiBroadcastRounds(tour.slug)))
+    ).flat();
+    return (
+      await Promise.all(rounds.map((round) => fake.listXiangqiBroadcastBoards(round.id)))
+    ).flat();
+  };
+  return {
+    listXiangqiBroadcastTourVersions: async () => new Map(),
+    listXiangqiBroadcastRoundsForTours: async (slugs) =>
+      new Map(
+        await Promise.all(
+          slugs.map(async (slug) => [slug, await fake.listXiangqiBroadcastRounds(slug)] as const),
+        ),
+      ),
+    listXiangqiBroadcastIndexBoards: async (slugs) => {
+      const byRound = new Map<string, XiangqiBroadcastIndexBoard[]>();
+      for (const slug of slugs) {
+        for (const round of await fake.listXiangqiBroadcastRounds(slug)) {
+          const boards = await fake.listXiangqiBroadcastBoards(round.id);
+          byRound.set(
+            round.id,
+            boards.map((stored) => ({ ...stored, playedAt: stored.details?.playedAt ?? null })),
+          );
+        }
+      }
+      return byRound;
+    },
+    listXiangqiBroadcastBoardMoves: async (ids) => {
+      const wanted = new Set(ids);
+      return new Map(
+        (await allBoards())
+          .filter((stored) => wanted.has(stored.id))
+          .map((stored) => [stored.id, stored.moves] as const),
+      );
+    },
+    listLatestXiangqiBroadcastSyncLogs: async (slugs) => {
+      const latest = new Map<
+        string,
+        { severity: 'info' | 'warning' | 'error'; kind: string; createdAt: Date }
+      >();
+      for (const slug of slugs) {
+        const log = (await fake.listXiangqiBroadcastSyncLogs({ tourSlug: slug }))[0];
+        if (log)
+          latest.set(slug, { severity: log.severity, kind: log.kind, createdAt: log.createdAt });
+      }
+      return latest;
+    },
+  };
+}
+
 function deps(
   overrides: Partial<XiangqiBroadcastApiPersistence> = {},
 ): XiangqiBroadcastApiPersistence {
+  const fake = perItemDeps(overrides);
+  return { ...indexBatchReadsFrom(fake), ...fake };
+}
+
+function perItemDeps(
+  overrides: Partial<XiangqiBroadcastApiPersistence>,
+): Omit<XiangqiBroadcastApiPersistence, keyof IndexBatchReads> & Partial<IndexBatchReads> {
   return {
     listXiangqiBroadcastTours: async () => [storedTour],
     getXiangqiBroadcastTour: async (slug) => (slug === tour.slug ? storedTour : null),
@@ -213,6 +290,115 @@ definePersistenceTests('broadcast direct API discovery', () => {
       assert.ok(response.body.includes(hidden.slug), path);
     }
   });
+
+  test('a settled round and its finished games answer 204; anything live still streams (#1479)', async (t) => {
+    t.mock.method(broadcastLiveEvaluator, 'cached', () => null);
+    const fixture = broadcastDiscoveryFixture();
+    const slug = '2020-settled-fixture-cup';
+    const settledTour = {
+      ...fixture.tours[0]!,
+      slug,
+      startsAt: '2020-01-01T00:00:00Z',
+      endsAt: '2020-01-05T00:00:00Z',
+    };
+    // Round 1 still has a live board (a record the source never closed); round
+    // 2 is all complete.
+    const settledRounds = [1, 2].map((n) => ({
+      ...fixture.rounds[0]!,
+      id: `${slug}-r0${n}`,
+      tourSlug: slug,
+    }));
+    const template = fixture.boards.filter((entry) => entry.roundId === fixture.rounds[0]!.id);
+    const settledBoards = [
+      ...template.map((entry) => ({
+        ...entry,
+        id: `${slug}-r01-${entry.sourceBoardId}`,
+        tourSlug: slug,
+        roundId: settledRounds[0]!.id,
+      })),
+      {
+        ...template.find((entry) => entry.status === 'complete')!,
+        id: `${slug}-r02-complete`,
+        sourceBoardId: 'r02-complete',
+        tourSlug: slug,
+        roundId: settledRounds[1]!.id,
+      },
+    ];
+    await importXiangqiBroadcastPack({
+      tour: settledTour,
+      rounds: settledRounds,
+      boards: settledBoards,
+    });
+    await getPool().query(
+      `UPDATE xiangqi_broadcast_tours SET created_at = '2020-01-01T00:00:00Z' WHERE slug = $1`,
+      [slug],
+    );
+    const expected: [string, number][] = [
+      [`/api/xiangqi/broadcasts/${slug}/rounds/${slug}-r02/events`, 204],
+      [`/api/xiangqi/broadcasts/boards/${slug}-r02-complete/events`, 204],
+      [`/api/xiangqi/broadcasts/boards/${slug}-r01-complete/events`, 204],
+      [`/api/xiangqi/broadcasts/${slug}/rounds/${slug}-r01/events`, 200],
+      [`/api/xiangqi/broadcasts/boards/${slug}-r01-live/events`, 200],
+    ];
+    for (const [path, status] of expected) {
+      const response = captureResponse();
+      const emitter = new EventEmitter();
+      const request = Object.assign(emitter, { method: 'GET', headers: {}, socket: {} });
+      assert.equal(
+        await tryHandle(
+          emptyCtx(),
+          request as IncomingMessage,
+          response,
+          path,
+          new URL(path, 'http://test.local'),
+        ),
+        true,
+      );
+      emitter.emit('close');
+      assert.equal(response.statusCode, status, path);
+      if (status === 204) assert.equal(response.body, '', path);
+      else assert.match(response.headers['content-type'] as string, /text\/event-stream/, path);
+    }
+  });
+});
+
+test('a settled event says its finished round and game are final; live or forced-on ones are not (#1479)', async () => {
+  // The fixture event ended 2025-09-27 and was seeded at the epoch: its late
+  // tail's sixty-day cap is long past, and its one board is complete.
+  assert.equal((await xiangqiBroadcastRoundForApi(tour.slug, board.roundId, deps()))?.final, true);
+  assert.equal((await xiangqiBroadcastBoardForApi(board.id, deps()))?.final, true);
+
+  const liveBoard: StoredXiangqiBroadcastBoard = { ...storedBoard, status: 'live', result: '*' };
+  let tourReads = 0;
+  const live = deps({
+    listXiangqiBroadcastBoards: async (roundId) => (roundId === board.roundId ? [liveBoard] : []),
+    getXiangqiBroadcastBoard: async (boardId) => (boardId === board.id ? liveBoard : null),
+    getXiangqiBroadcastTour: async (slug) => {
+      tourReads += 1;
+      return slug === tour.slug ? storedTour : null;
+    },
+  });
+  assert.equal((await xiangqiBroadcastRoundForApi(tour.slug, board.roundId, live))?.final, false);
+  tourReads = 0;
+  assert.equal((await xiangqiBroadcastBoardForApi(board.id, live))?.final, false);
+  assert.equal(tourReads, 0, 'a live game reads what it did before');
+
+  const recentEnd = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  for (const [label, override] of [
+    ['an operator forced polling on', { pollMode: 'on' as const }],
+    ['the event ended yesterday', { endsAt: recentEnd }],
+    ['the event is undated', { startsAt: undefined, endsAt: undefined }],
+  ] as const) {
+    const persistence = deps({
+      getXiangqiBroadcastTour: async () => ({ ...storedTour, ...override }),
+    });
+    assert.equal(
+      (await xiangqiBroadcastRoundForApi(tour.slug, board.roundId, persistence))?.final,
+      false,
+      label,
+    );
+    assert.equal((await xiangqiBroadcastBoardForApi(board.id, persistence))?.final, false, label);
+  }
 });
 
 test('broadcast index API summarizes tournaments and sync status', async () => {
@@ -232,6 +418,34 @@ test('broadcast index API summarizes tournaments and sync status', async () => {
   assert.equal(entry.lastSyncLog?.kind, 'poll_ok');
   assert.equal(Object.hasOwn(entry.lastSyncLog ?? {}, 'payload'), false);
   assert.equal(Object.hasOwn(entry.lastSyncLog ?? {}, 'message'), false);
+});
+
+// #1477: each tour's featured game is replayed to its final position. Done for
+// every tour in one go, that held the event loop for half a second.
+test('the broadcast index gives the event loop back between tours', async () => {
+  const count = 20;
+  const slugs = Array.from({ length: count }, (_, i) => `${tour.slug}-${i}`);
+  const roundId = (slug: string) => `${slug}-round`;
+  const stamps = { createdAt: new Date(0), updatedAt: new Date(2_000) };
+  const fake = deps({
+    listXiangqiBroadcastTours: async () => slugs.map((slug) => ({ ...storedTour, slug })),
+    listXiangqiBroadcastRounds: async (slug) => [
+      { ...rounds[0]!, ...stamps, id: roundId(slug), tourSlug: slug },
+    ],
+    listXiangqiBroadcastBoards: async (id) => [{ ...storedBoard, id: `${id}-b1`, roundId: id }],
+  });
+  // The fakes do no I/O, so every turn counted here is one the index gave up.
+  let turns = 0;
+  let running = true;
+  const tick = () => {
+    turns += 1;
+    if (running) setImmediate(tick);
+  };
+  setImmediate(tick);
+  const payload = await xiangqiBroadcastIndexForApi(fake);
+  running = false;
+  assert.equal(payload.tours.filter((entry) => entry.featuredBoard).length, count);
+  assert.ok(turns >= count - 1, `${turns} turns for ${count} tours`);
 });
 
 test('the homepage view of the broadcast index keeps only what its cards read', async () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { XiangqiMove } from '@mistboard/game';
 import { getPool, isInitialized, withTransaction } from './persistence-db.js';
+import { answeredAtHumanPace } from './persistence-puzzle-quality.js';
 
 export const STORM_DURATION_MS = 180_000;
 export const STORM_PENALTY_MS = 10_000;
@@ -23,6 +24,11 @@ export type StormState = {
   finished: boolean;
   moves: XiangqiMove[];
   results: { id: string; outcome: 'solved' | 'failed' }[];
+  // Server time the run was served, and the highest score reached while its
+  // answers averaged a human pace (#1457). Only pacedScore reaches a best.
+  // Runs started before these fields keep posting their score.
+  servedAt?: number;
+  pacedScore?: number;
 };
 export type StormRun = {
   id: string;
@@ -72,6 +78,12 @@ export function advancePuzzleStorm(
     if (outcome === 'solved') state.score++;
     state.results.push({ id, outcome });
     state.moves = [];
+    if (
+      state.servedAt !== undefined &&
+      answeredAtHumanPace(state.servedAt, state.results.length, now)
+    ) {
+      state.pacedScore = state.score;
+    }
   }
   state.finished = state.results.length >= state.ids.length || now >= state.deadlineAt;
   return true;
@@ -99,6 +111,8 @@ export async function startPuzzleStorm(
       finished: ids.length === 0,
       moves: [],
       results: [],
+      servedAt: now,
+      pacedScore: 0,
     },
   };
   if (isInitialized()) {
@@ -133,13 +147,18 @@ export async function loadPuzzleStorm(id: string): Promise<StormRun | null> {
 
 // The score and daily best commit together. A stale submit cannot write either;
 // GREATEST also prevents a lower or repeated run from lowering the saved best.
+// The score a run may post as a best: what it reached at a human pace.
+export function stormBestScore(state: StormState): number {
+  return state.pacedScore ?? state.score;
+}
+
 export async function savePuzzleStorm(run: StormRun): Promise<boolean> {
   if (!isInitialized()) {
     if (memoryRuns.get(run.id)?.version !== run.version) return false;
     memoryRuns.set(run.id, structuredClone({ ...run, version: run.version + 1 }));
     if (run.userId) {
       const days = memoryBests.get(run.userId) ?? new Map<string, number>();
-      days.set(run.day, Math.max(days.get(run.day) ?? 0, run.state.score));
+      days.set(run.day, Math.max(days.get(run.day) ?? 0, stormBestScore(run.state)));
       memoryBests.set(run.userId, days);
     }
   } else {
@@ -157,7 +176,7 @@ export async function savePuzzleStorm(run: StormRun): Promise<boolean> {
           `INSERT INTO puzzle_storm_bests (user_id, day, score) VALUES ($1, $2, $3)
            ON CONFLICT (user_id, day) DO UPDATE
            SET score = GREATEST(puzzle_storm_bests.score, EXCLUDED.score)`,
-          [row.user_id, row.day, run.state.score],
+          [row.user_id, row.day, stormBestScore(run.state)],
         );
       }
       return true;

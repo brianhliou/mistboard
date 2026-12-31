@@ -110,6 +110,93 @@ describe('inbox page', () => {
     expect(root.textContent).toContain('Start a new conversation');
   });
 
+  function stubTwoThreads(): ReturnType<typeof vi.fn> {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/me') return jsonResponse({ user: testUser('dev-testing') });
+      if (url === '/api/players/online') return jsonResponse({ players: [] });
+      if (url === '/api/inbox') {
+        return jsonResponse({
+          threads: [thread('ana', 'Ana', 'gg', true), thread('dana', 'Dana', 'hi', true)],
+        });
+      }
+      if (url === '/api/inbox/ana') {
+        return jsonResponse({
+          other: { handle: 'ana', displayName: 'Ana' },
+          messages: [
+            { id: 'm1', fromMe: false, bodyText: 'gg', createdAt: '2026-07-05T20:00:00Z' },
+          ],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('opens the newest conversation on a bare /inbox when both panes show', async () => {
+    stubTwoThreads();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, null);
+
+    expect(root.querySelector('.inbox-bubble-text')?.textContent).toBe('gg');
+    expect(root.querySelector('.inbox-thread-active')?.textContent).toContain('Ana');
+    expect(root.querySelectorAll('.inbox-thread-unread')).toHaveLength(1);
+    expect(window.location.pathname).toBe('/inbox/ana');
+  });
+
+  it('keeps a bare /inbox on the list on a phone, and reads nothing', async () => {
+    const fetchMock = stubTwoThreads();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, null);
+
+    expect(root.querySelector('.inbox-shell')?.classList.contains('inbox-has-convo')).toBe(false);
+    expect(root.querySelectorAll('.inbox-thread-unread')).toHaveLength(2);
+    expect(window.location.pathname).toBe('/inbox');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/inbox/ana');
+  });
+
+  it('opens your inbox, not "Player not found", at your own address', async () => {
+    const fetchMock = stubTwoThreads();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    window.history.replaceState(null, '', '/inbox/Dev-Testing');
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, 'Dev-Testing');
+
+    expect(root.textContent).not.toContain('Player not found');
+    expect(root.querySelector('.inbox-bubble-text')?.textContent).toBe('gg');
+    expect(window.location.pathname).toBe('/inbox/ana');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
+      '/api/inbox/Dev-Testing',
+    );
+  });
+
+  it('shows the list at your own address on a phone', async () => {
+    stubTwoThreads();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    window.history.replaceState(null, '', '/inbox/dev-testing');
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, 'dev-testing');
+
+    expect(root.querySelector('.inbox-shell')?.classList.contains('inbox-has-convo')).toBe(false);
+    expect(root.textContent).not.toContain('Player not found');
+    expect(window.location.pathname).toBe('/inbox');
+  });
+
   it('reflects live onlineHandles on the start-new-conversation row', async () => {
     let onlinePlayers = [{ handle: 'New_Player', displayName: 'New Player' }];
     vi.stubGlobal(

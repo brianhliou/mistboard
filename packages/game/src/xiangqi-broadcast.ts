@@ -23,6 +23,9 @@ export type XiangqiBroadcastPlayerTag = {
   name: string;
   /** Cached English/romanized form of `name`; recomputed at ingestion time. */
   nameEn?: string;
+  /** The player's own Latin spelling, when the source prints it after the
+   *  Chinese name ("林超贤 Lim Chau Sian"); `name` keeps the Chinese alone. */
+  nameLatin?: string;
   federation?: string;
   /** Cached English/romanized form of `federation`; recomputed at ingestion. */
   federationEn?: string;
@@ -197,6 +200,7 @@ function validatePlayer(value: unknown, path: string, errors: string[]): Xiangqi
   }
   if (!nonEmptyString(value.name)) errors.push(`${path}.name must be a non-empty string`);
   validateOptionalString(value, 'nameEn', path, errors);
+  validateOptionalString(value, 'nameLatin', path, errors);
   validateOptionalString(value, 'federation', path, errors);
   validateOptionalString(value, 'federationEn', path, errors);
   validateOptionalString(value, 'title', path, errors);

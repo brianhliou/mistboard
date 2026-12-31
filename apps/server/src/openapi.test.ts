@@ -105,7 +105,7 @@ type DocumentedOperation = {
 };
 
 const publicReads = [
-  ['/api/studies/staff', 'Studies', ['200', '503']],
+  ['/api/studies/staff', 'Studies', ['200', '400', '503']],
   ['/api/studies/classical', 'Studies', ['200', '503']],
   ['/api/xiangqi/broadcasts/calendar', 'Xiangqi', ['200', '503']],
   ['/api/xiangqi/players', 'Xiangqi', ['200', '503']],
@@ -138,7 +138,12 @@ test('public study lists document pagination with their own page-size defaults',
     ['/api/studies/classical', 30],
   ] as const) {
     const parameters = doc.paths[path]?.get.parameters ?? [];
-    assert.deepEqual(parameters.map((p) => p.name).sort(), ['limit', 'offset', 'q']);
+    // The staff list also filters by game (#1480).
+    const filters =
+      path === '/api/studies/staff'
+        ? ['limit', 'offset', 'q', 'variant']
+        : ['limit', 'offset', 'q'];
+    assert.deepEqual(parameters.map((p) => p.name).sort(), filters);
     assert.deepEqual(parameters.find((p) => p.name === 'limit')?.schema, {
       type: 'integer',
       minimum: 1,

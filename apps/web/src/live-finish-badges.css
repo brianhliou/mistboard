@@ -38,6 +38,11 @@
   animation: finish-badge-disc 1300ms var(--finish-badge-delay) cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
 
+.finish-badge--tile .finish-badge__disc {
+  inset: calc(2.2% + 2px);
+  border-radius: 14%;
+}
+
 .finish-badge__disc svg {
   width: 56%;
   height: 56%;

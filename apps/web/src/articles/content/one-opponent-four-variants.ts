@@ -35,6 +35,8 @@ export const oneOpponentFourVariantsArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-20',
+  updatedAt: '2026-12-24',
+  updateNote: 'Added a link to rebirthfox333’s banqi study.',
   thumbnail: ONE_OPPONENT_FOUR_VARIANTS_CARD.thumbnail,
   boardFamily: 'xiangqi',
   homeRow: 'deep-dives',
@@ -76,6 +78,10 @@ export const oneOpponentFourVariantsArticle: Article = {
         {
           kind: 'paragraph',
           text: "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.",
+        },
+        {
+          kind: 'paragraph',
+          text: 'rebirthfox333 has since written [a study of his own](/study/S9ttVSXo) that explains his banqi thinking move by move, starting with where he flips first.',
         },
       ],
     },

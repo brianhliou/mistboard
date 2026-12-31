@@ -520,6 +520,53 @@ test('discovery stays public/read-only, coalesces accounts and respects finished
   }
 });
 
+test('a fog review never shows a count that stays at 0: its job claims no progress (#1482)', async () => {
+  // Runs a three-position review that reports nothing until it is finished, as
+  // the fog engine service does, and returns what each read of it says.
+  const readsOf = async (routeId: string) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { handler, path } = makeRoutes({
+      routeId,
+      resolveAnalysis: async (_room, _inputs, compute) => {
+        if (!compute) return null;
+        await gate;
+        return { engineId: 'e', depth: 12, plies: [1, 2] };
+      },
+    });
+    const url = path('silent-review', 'analysis');
+    const accepted = captureResponse();
+    await handler(request('POST'), accepted, url);
+    const id = String(json(accepted).jobId);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      const reload = captureResponse();
+      await handler(request('GET'), reload, url);
+      const poll = captureResponse();
+      await handler(request('GET'), poll, `${url}/jobs/${id}`);
+      return { accepted: json(accepted), reload: json(reload), poll: json(poll) };
+    } finally {
+      release();
+      await waitJob(id);
+    }
+  };
+
+  const fog = await readsOf('dark-chess');
+  assert.deepEqual(fog.poll, { status: 'pending', state: 'running' });
+  assert.equal('progress' in fog.accepted, false);
+  assert.equal('progress' in fog.reload, false);
+
+  // A variant swept in this process keeps its count from the first read.
+  const local = await readsOf('counted-variant');
+  assert.deepEqual(local.poll, {
+    status: 'pending',
+    state: 'running',
+    progress: { phase: 'analysis', completed: 0, total: 3 },
+  });
+});
+
 test('cached base plus pending reveals resumes separately; every completed decision read projects its viewer', async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {

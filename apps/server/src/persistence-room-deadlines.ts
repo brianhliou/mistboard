@@ -255,12 +255,11 @@ export async function listDueRoomDeadlines(now: Date, limit = 50): Promise<DueRo
 // row. Start at the creation event and exclude moves/results before hydrating.
 // Counting distinct assigned seats also excludes an already-accepted invite
 // whose player subsequently vacated a seat. Hydration rechecks current state.
-export async function listExpiredCorrespondenceInvites(
-  now: Date,
-  limit = 50,
-): Promise<Array<{ roomId: string; gameSpecId: string }>> {
-  const { rows } = await getPool().query<{ room_id: string; game_spec_id: string }>(
-    `SELECT created.room_id, created.payload->>'gameSpecId' AS game_spec_id
+// The first three conditions are the WHERE of the partial index
+// events_correspondence_invites_idx (migration 242, #1466), in the same
+// expression text so the planner proves the index applies; without it this
+// runs every minute as a scan of all of events. Change them together.
+export const EXPIRED_CORRESPONDENCE_INVITES_SQL = `SELECT created.room_id, created.payload->>'gameSpecId' AS game_spec_id
      FROM events created
      WHERE created.seq = 0 AND created.type = 'room-created'
        AND (created.payload->'timeControl'->>'daysPerMove')::double precision > 0
@@ -273,7 +272,14 @@ export async function listExpiredCorrespondenceInvites(
        AND (SELECT count(DISTINCT e.payload->>'seat') FROM events e
             WHERE e.room_id = created.room_id AND e.type = 'seat-assigned') < 2
      ORDER BY (created.payload->>'at')::double precision, created.room_id
-     LIMIT $2`,
+     LIMIT $2`;
+
+export async function listExpiredCorrespondenceInvites(
+  now: Date,
+  limit = 50,
+): Promise<Array<{ roomId: string; gameSpecId: string }>> {
+  const { rows } = await getPool().query<{ room_id: string; game_spec_id: string }>(
+    EXPIRED_CORRESPONDENCE_INVITES_SQL,
     [now.getTime() - CORRESPONDENCE_SEEK_TTL_MS, limit],
   );
   return rows.map((row) => ({ roomId: row.room_id, gameSpecId: row.game_spec_id }));
@@ -292,8 +298,10 @@ export type DeadlineWarningCandidate = {
   allowanceMs: number;
   recipientEmail: string;
   recipientUserId: string;
-  // users.locale ('en' | 'zh-Hans' | 'zh-Hant' | null): the email's language.
+  // users.locale and users.last_used_locale: the email's language
+  // (playerEmailLanguage).
   recipientLocale: string | null;
+  recipientLastUsedLocale: string | null;
   opponentName: string | null;
 };
 
@@ -312,10 +320,12 @@ export async function listDeadlineWarningCandidates(
     recipient_email: string;
     recipient_user_id: string;
     recipient_locale: string | null;
+    recipient_last_used_locale: string | null;
     opponent_name: string | null;
   }>(
     `SELECT rd.room_id, rd.game_spec_id, rd.due_at, rd.seat_user_id AS recipient_user_id,
             u.email AS recipient_email, u.locale AS recipient_locale,
+            u.last_used_locale AS recipient_last_used_locale,
             COALESCE(opp_user.display_name, opp_user.handle) AS opponent_name,
             (rc.payload->'timeControl'->>'initialMs') AS allowance_ms
      FROM room_deadlines rd
@@ -345,6 +355,7 @@ export async function listDeadlineWarningCandidates(
       recipientEmail: row.recipient_email,
       recipientUserId: row.recipient_user_id,
       recipientLocale: row.recipient_locale,
+      recipientLastUsedLocale: row.recipient_last_used_locale,
       opponentName: row.opponent_name,
     }));
 }

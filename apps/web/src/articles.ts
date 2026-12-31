@@ -37,6 +37,7 @@ import { landingPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
 import './articles.css';
 import './hover-grammar.css';
+import { playPageForGameSpec } from '@mistboard/game/play-pages';
 import { trackArticleDecisionFrame } from './article-embed-engagement.js';
 import type { ArticleLang } from './article-i18n.js';
 import {
@@ -92,7 +93,6 @@ import {
 import { variantDiagramGlides } from './board-anim.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
-import { ffqBanqiOffered, loadFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { variantNameKeyForSpecId } from './game-display.js';
 import {
   homeArticleThumbSrc,
@@ -101,17 +101,15 @@ import {
 } from './home-article-thumb.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { playPageHref } from './play/play-links.js';
 import { prependTitleBadge } from './player-titles.js';
+import { matchesNotAfter } from './regex-not-after.js';
 import { hasLikelyVariantGrant, variantGrantsResolvedEvent } from './signed-in-state.js';
 import {
   readStoredXiangqiBoardLayout,
   readStoredXiangqiPieceSet,
   xiangqiAppearanceChangedEvent,
 } from './theme.js';
-import {
-  loadThreeKingdomsBanqiEngineOptions,
-  threeKingdomsBanqiOffered,
-} from './three-kingdoms-banqi-access.js';
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
@@ -1494,7 +1492,12 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
 
   const usedIds = new Set<string>();
   let headingIndex = 0;
-  for (const section of article.sections) {
+  const studiesSlot = rulesStudiesSlot(article, base, locale);
+  const studiesAt = studiesSlot ? rulesStudiesSlotIndex(article.sections) : -1;
+  // The section's heading id (RULES_STUDIES_HEADING_ID), kept from the page's own.
+  if (studiesSlot) usedIds.add('recommended-studies');
+  for (const [sectionIndex, section] of article.sections.entries()) {
+    if (studiesSlot && sectionIndex === studiesAt) body.append(studiesSlot);
     const h2 = document.createElement('h2');
     h2.className = 'article-section-heading';
     h2.textContent = section.heading;
@@ -1526,6 +1529,7 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
       body.append(node);
     }
   }
+  if (studiesSlot && studiesAt === article.sections.length) body.append(studiesSlot);
 
   // The variant rail lists the registered rules pages. An unregistered page
   // (its caller has checked it may be shown) joins the rail on its own page
@@ -1552,6 +1556,37 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
   if (article.contactNote) main.append(articleContactNote(article.slug, locale));
 
   return main;
+}
+
+// The rules page's Recommended studies section (#1480) is fetched after the
+// page mounts (rules-studies.ts fills this slot), so the page leaves a hidden,
+// empty slot where it goes: before the Common questions section, else before
+// the closing play section, else last. The slot takes no space and has no
+// heading, so a game with no recommended study shows nothing.
+function rulesStudiesSlot(article: Article, base: Article, locale: Locale): HTMLElement | null {
+  if (article.kind !== 'rules') return null;
+  const gameSpecId = base.gameSpecId ?? gameSpecIdFromRulesSlug(base.slug);
+  if (!gameSpecId) return null;
+  const slot = document.createElement('div');
+  // RULES_STUDIES_SLOT_CLASS in rules-studies.ts, spelled out so this module
+  // does not pull the study cards into every article.
+  slot.className = 'article-rules-studies-slot';
+  slot.hidden = true;
+  slot.dataset.gameSpecId = gameSpecId;
+  slot.dataset.heading = t('rules.recommendedStudies', {}, locale);
+  return slot;
+}
+
+function rulesStudiesSlotIndex(sections: readonly ArticleSection[]): number {
+  const faq = sections.findIndex((section) =>
+    (section.blocks ?? []).some((block) => block.kind === 'faq'),
+  );
+  if (faq >= 0) return faq;
+  const last = sections.at(-1);
+  const closing =
+    last?.blocks?.some((block) => block.kind === 'cta') &&
+    last.blocks.every((block) => block.kind === 'cta' || block.kind === 'paragraph');
+  return closing ? sections.length - 1 : sections.length;
 }
 
 // Blog posts used to end at the last section: no footer (the site footer is
@@ -3191,17 +3226,16 @@ function ctaKindForHref(href: string): 'play' | 'nav' {
  *  variant again from scratch. The play CTA was an authored body block, so it
  *  was present only where someone had remembered to add one.
  *
- *  Whether a bot is offered comes from `variantSupportsPve`, the same helper the
- *  play dialog uses, so this row can never advertise an opponent the dialog then
- *  fails to provide. Variants with no bot get the friend link alone rather than
- *  a dead "play the computer".
+ *  The first button opens the game's own page (/play/<game>), with the board
+ *  on it. A game without one gets the play dialog when `variantSupportsPve`,
+ *  the helper the dialog uses, says it has a bot; with no bot it gets the
+ *  friend link alone rather than a dead "play the computer".
  */
 function buildRulesPlayCta(
   slug: string,
   title: string,
   locale: Locale,
   playButtons?: 'computer-and-friend',
-  rosterSettled = false,
 ): HTMLElement | null {
   const gameSpecId = gameSpecIdFromRulesSlug(slug);
   if (!gameSpecId) return null;
@@ -3216,31 +3250,17 @@ function buildRulesPlayCta(
   const row = document.createElement('div');
   row.className = 'article-cta-row article-play-cta';
 
-  // TK's and Fanfanqi's bots come from the server's playable roster, which
-  // only the landing page loads, so this page fetches it. Until it answers the
-  // row already has its two-button shape, the first button opening a friend
-  // game: the prerendered page and a slow connection then see the same row the
-  // roster produces, and only the first button's target changes when the bot
-  // is there. A roster with no bot collapses the row to the friend link alone.
-  const loadRoster = rosterSettled
-    ? null
-    : gameSpecId === 'three-kingdoms-banqi' && threeKingdomsBanqiOffered()
-      ? loadThreeKingdomsBanqiEngineOptions
-      : gameSpecId === 'ffq-banqi' && ffqBanqiOffered()
-        ? loadFFQBanqiEngineOptions
-        : null;
-  const hasBot = variantSupportsPve(gameSpecId);
-  const rosterPending = loadRoster !== null && !hasBot;
+  const hasBot = playPageForGameSpec(gameSpecId) !== null || variantSupportsPve(gameSpecId);
 
   const buttons: { label: string; href: string; emphasis: 'primary' | 'secondary' }[] = [];
   const spec = encodeURIComponent(gameSpecId);
-  if (hasBot || rosterPending) {
+  if (hasBot) {
     buttons.push({
       label:
-        playButtons === 'computer-and-friend' && hasBot
+        playButtons === 'computer-and-friend'
           ? t('articles.playVsComputer', {}, locale)
           : t('articles.playThisGame', { game }, locale),
-      href: hasBot ? `/?play=computer&gameSpecId=${spec}` : `/?play=friend&gameSpecId=${spec}`,
+      href: playPageHref(`/?play=computer&gameSpecId=${spec}`, locale),
       emphasis: 'primary',
     });
     buttons.push({
@@ -3272,13 +3292,6 @@ function buildRulesPlayCta(
       });
     });
     row.append(a);
-  }
-  if (rosterPending && loadRoster) {
-    void loadRoster().then(() => {
-      if (!row.isConnected) return;
-      const fresh = buildRulesPlayCta(slug, title, locale, playButtons, true);
-      if (fresh) row.replaceWith(fresh);
-    });
   }
   return row;
 }
@@ -3331,9 +3344,10 @@ function renderCtaBlock(block: CtaBlock): HTMLElement {
   for (const btn of buttons) {
     if (pointsAtHiddenArticle(btn.href)) continue;
     if (gated.includes(btn)) continue;
+    const href = playPageHref(btn.href, currentLocale());
     const a = document.createElement('a');
     a.className = `article-cta article-cta-${btn.emphasis ?? 'primary'}`;
-    a.href = btn.href;
+    a.href = href;
     a.textContent = btn.label;
     if (btn.external) {
       a.target = '_blank';
@@ -3352,7 +3366,7 @@ function renderCtaBlock(block: CtaBlock): HTMLElement {
       track('article_cta_clicked', {
         slug: currentArticleSlug(),
         label: btn.label,
-        href: btn.href,
+        href,
         emphasis: btn.emphasis ?? 'primary',
         kind: ctaKindForHref(btn.href),
       });
@@ -3410,11 +3424,15 @@ function noteNode(text: string, label?: string): HTMLElement {
 // tab; internal hrefs (/foo, #foo) do not. Anything that isn't a recognized
 // token is appended as a plain text node.
 const INLINE_REGEX =
-  /`([^`\n]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)|(?<![*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g;
+  /`([^`\n]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)|\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g;
+// Italics (the last alternative) do not open right after a word or an asterisk.
+export function inlineMatches(text: string): RegExpExecArray[] {
+  return matchesNotAfter(text, INLINE_REGEX, /[*\w]/, (match) => match[5] !== undefined);
+}
 function appendRichText(el: HTMLElement, text: string): void {
   let lastIndex = 0;
-  for (const match of text.matchAll(INLINE_REGEX)) {
-    const start = match.index ?? 0;
+  for (const match of inlineMatches(text)) {
+    const start = match.index;
     if (start > lastIndex) el.append(text.slice(lastIndex, start));
     if (match[1] !== undefined) {
       const code = document.createElement('code');
@@ -3432,7 +3450,7 @@ function appendRichText(el: HTMLElement, text: string): void {
       const linkText = match[3]!;
       const href = match[4]!;
       const a = document.createElement('a');
-      a.href = href;
+      a.href = playPageHref(href, currentLocale());
       a.textContent = linkText;
       if (/^https?:\/\//.test(href)) {
         a.target = '_blank';

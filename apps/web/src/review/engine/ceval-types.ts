@@ -20,9 +20,9 @@ export type CevalVariant =
   | 'chess'
   | 'jieqi'
   | 'gomoku'
-  // Chinese checkers' own alpha-beta search in a Web Worker (#1232).
+  // Chinese checkers on MistyChineseCheckers, its alpha-beta search, in a Web Worker (#1232).
   | 'chinesecheckers'
-  // Go's own Monte Carlo search (the Go bot's) in a Web Worker.
+  // Go on MistyGo, the site's Monte Carlo search, in a Web Worker.
   | 'go'
   | 'banqi'
   | 'jungleflip'
@@ -93,10 +93,10 @@ export function uciGoCommand(req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'se
   return `go depth ${depthForEffort(req.effort)}`;
 }
 
-/** Rapfi's, Chinese checkers' and Go's synchronous worker searches use bounded
- *  node or playout budgets, never infinite. */
+/** Rapfi's worker search uses bounded node budgets, never infinite. Chinese
+ *  checkers and Go keep doubling their budget until stopped (budget-ladder.ts). */
 export function cevalSupportsInfinite(variant: CevalVariant): boolean {
-  return variant !== 'gomoku' && variant !== 'chinesecheckers' && variant !== 'go';
+  return variant !== 'gomoku';
 }
 
 export interface CevalLine {
@@ -262,11 +262,12 @@ export function defaultEngineThreads(hardwareConcurrency: number | undefined): n
   return Math.max(1, Math.min(8, cores - 1));
 }
 
-/** How an engine scores a position: a neural net (with its download size when
- *  the client knows it), a classical hand-written evaluation, or search alone
- *  (the Misty engines, which have no net). */
+/** How an engine scores a position: an NNUE (with its download size when
+ *  the client knows it), another neural net (KataGo's), a classical
+ *  hand-written evaluation, or search alone (the Misty engines, which have no
+ *  net). */
 export interface CevalEngineLabel {
-  readonly kind: 'nnue' | 'classical' | 'search';
+  readonly kind: 'nnue' | 'net' | 'classical' | 'search';
   /** Size of the net the browser loads, in bytes. Absent when the net is
    *  built into the engine binary. */
   readonly netBytes?: number;

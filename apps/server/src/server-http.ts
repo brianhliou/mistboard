@@ -859,10 +859,12 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       // in servePrerenderedPage so only the three home paths carry it, and
       // dropped again if the bake is missing and a fallback answers instead.
       if (homeCache) response.setHeader('Cache-Control', homeCacheControl(homeCache));
+      // Never on a home: the edge caches those for every country at once.
+      const country = viewerCountryFromRequest(request);
       void servePrerenderedPage({
         response,
         staticDir: options.staticDir,
-        file: prerender.file,
+        file: (country && prerender.countryFiles?.[country]) || prerender.file,
         pathname,
         practiceStudies: options.crawlerSources?.practiceStudies,
       }).catch((err) => {
@@ -1040,11 +1042,22 @@ export const ROBOTS_DISALLOW: readonly string[] = [
   '/embed/',
 ];
 
+// Exa's crawler loads a study's whole JSON once for every chapter link it
+// follows: 3.9 GB of study data on 2026-12-24, one 5.2 MB study 520 times. It
+// can keep the pages, which carry their own titles and text, without the data.
+// A named group replaces `*` for its crawler, so it repeats the whole list.
+export const EXA_DISALLOW: readonly string[] = ['/api/studies/'];
+
 export function robotsTxt(publicHost: string): string {
-  return [
-    'User-agent: *',
+  const group = (agent: string, disallow: readonly string[]): string[] => [
+    `User-agent: ${agent}`,
     'Allow: /',
-    ...ROBOTS_DISALLOW.map((path) => `Disallow: ${path}`),
+    ...disallow.map((path) => `Disallow: ${path}`),
+  ];
+  return [
+    ...group('ExaSearchBot', [...ROBOTS_DISALLOW, ...EXA_DISALLOW]),
+    '',
+    ...group('*', ROBOTS_DISALLOW),
     `Sitemap: ${publicHost}/sitemap.xml`,
     '',
   ].join('\n');

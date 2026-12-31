@@ -73,7 +73,25 @@ export type BanqiChaseBubble = {
   clear(): void;
 };
 
-export function createBanqiChaseBubble(board: HTMLElement): BanqiChaseBubble {
+export type BoardNoticeBubbleOptions = {
+  /** Whether the bubble's point still earns it after a board re-render. The
+   *  default keeps it while the banqi forbidden-move cross is drawn there. */
+  keep?: (board: HTMLElement, square: string) => boolean;
+  /** The bubble element's data marker (a camelCase dataset key). */
+  marker?: string;
+};
+
+const keepWhileForbiddenCross = (board: HTMLElement, square: string): boolean =>
+  board.querySelector(`[data-square="${square}"][data-forbidden-move]`) !== null;
+
+// The same bubble serves any board whose points are `[data-square]` hit cells;
+// other boards (xiangqi's check refusal, #1468) pass their own `keep`.
+export function createBanqiChaseBubble(
+  board: HTMLElement,
+  options: BoardNoticeBubbleOptions = {},
+): BanqiChaseBubble {
+  const keep = options.keep ?? keepWhileForbiddenCross;
+  const marker = options.marker ?? 'banqiChaseNotice';
   let el: HTMLElement | null = null;
   let square: string | null = null;
   let from: string | null = null;
@@ -135,7 +153,7 @@ export function createBanqiChaseBubble(board: HTMLElement): BanqiChaseBubble {
       if (!el) {
         el = document.createElement('div');
         el.className = 'banqi-chase-bubble';
-        el.dataset.banqiChaseNotice = '';
+        el.dataset[marker] = '';
         el.setAttribute('role', 'status');
         el.setAttribute('aria-live', 'polite');
         stage().append(el);
@@ -149,7 +167,7 @@ export function createBanqiChaseBubble(board: HTMLElement): BanqiChaseBubble {
     sync() {
       if (!el || !square) return;
       // A board re-render can drop the cross (selection cleared elsewhere).
-      if (!board.querySelector(`[data-square="${square}"][data-forbidden-move]`)) {
+      if (!keep(board, square)) {
         clear();
         return;
       }

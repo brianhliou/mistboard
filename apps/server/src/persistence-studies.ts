@@ -832,19 +832,51 @@ export async function listTopPublicStudies(
   return rows.map(mapPublicStudy);
 }
 
+/** The count and latest change of each study's chapters, by study id, for the
+ *  sitemap's verdict cache (#1453). Several chapter writers (rename, tags,
+ *  orientation, gamebook, practice) move only the chapter's updated_at, so the
+ *  study's own updated_at does not cover its body. A study with no chapters
+ *  is absent. */
+export async function listStudyChapterVersions(
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (!isInitialized() || ids.length === 0) return new Map();
+  const { rows } = await getPool().query<{ study_id: string; version: string }>(
+    `SELECT study_id, concat_ws(':', count(*), max(updated_at)) AS version
+       FROM study_chapters
+      WHERE study_id = ANY($1::text[])
+      GROUP BY study_id`,
+    [ids],
+  );
+  return new Map(rows.map((row) => [row.study_id, row.version]));
+}
+
 /** Staff-curated public studies, newest selection first. A pick remains invisible
- * if its study or owner is no longer publicly listable. */
+ * if its study or owner is no longer publicly listable. `variant` (a game spec
+ * id the route has already validated) keeps only studies whose every chapter is
+ * that game, so a rules page lists studies of its own game alone (#1480); a
+ * study with no chapters, or one chapter of another game, is left out. */
 export async function listFeaturedStudies(
   limit = 30,
   q?: string,
   offset = 0,
   access?: StudyListAccess,
+  variant?: string,
 ): Promise<PublicStudySummary[]> {
   if (!isInitialized()) return [];
   const bounded = Math.max(1, Math.min(limit, STUDY_PAGE_MAX + 1));
   const filter = searchFilter(q, 2);
   const params: unknown[] = [bounded];
   params.push(...filter.values);
+  let variantClause = '';
+  if (variant !== undefined) {
+    params.push(variant);
+    const variantParam = `$${params.length}`;
+    variantClause = `
+        AND EXISTS (SELECT 1 FROM study_chapters vc WHERE vc.study_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM study_chapters vc
+                         WHERE vc.study_id = s.id AND vc.variant IS DISTINCT FROM ${variantParam})`;
+  }
   // Bound, not interpolated: the value is already clamped to a
   // non-negative integer, and SQL built by concatenation is how the
   // next one stops being.
@@ -868,7 +900,7 @@ export async function listFeaturedStudies(
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE ${effectivelyPublicStudySql()}
         AND s.featured_at IS NOT NULL
-        AND u.closed_at IS NULL${filter.clause}${adminOnlyStudyFilter(access)}
+        AND u.closed_at IS NULL${filter.clause}${variantClause}${adminOnlyStudyFilter(access)}
       GROUP BY s.id, u.id
       ORDER BY s.featured_at DESC, s.updated_at DESC, s.id
       LIMIT $1 OFFSET ${offsetParam}`,

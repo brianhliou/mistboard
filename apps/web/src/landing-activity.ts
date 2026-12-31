@@ -18,9 +18,8 @@ import { t } from './i18n/catalog.js';
 import { fetchLiveStats } from './live-stats-client.js';
 
 // "N games in play" links to the current-games page (lichess does the same).
-// The two agree by construction: /api/live-stats counts rooms by the deploy
-// gate's in-play rule and /games's stale-move window (isStaleLiveRoom), plus
-// the active correspondence index, and /games lists that set.
+// The two agree by construction: /api/live-stats counts the /games list itself
+// (countCurrentGames).
 const CURRENT_GAMES_HREF = '/games';
 // "N players online" links to the page that lists them. The count is the one
 // /player shows (its listed players plus the "+N anonymous online" line), sent

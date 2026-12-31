@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { PLAY_PAGE_SLUGS } from '@mistboard/game/play-pages';
 import { describe, expect, it } from 'vitest';
 import { expandPrerenderRoutes } from '../../scripts/prerender-routes.mjs';
 import { ABOUT_NAV_GROUPS } from '../about-nav-items.js';
@@ -20,6 +21,7 @@ const rows = expandPrerenderRoutes(table, {
   analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
   editor: EDITOR_VARIANT_IDS,
   editorLocalized: LOCALIZED_EDITOR_VARIANT_IDS,
+  play: PLAY_PAGE_SLUGS,
 });
 const englishRows = rows.filter((row) => row.locale === 'en');
 const zhPaths = new Set(

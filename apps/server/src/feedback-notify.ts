@@ -1,4 +1,8 @@
-import { sendTransactionalEmail, transactionalEmailConfigured } from './send-email.js';
+import {
+  sendTransactionalEmail,
+  type TransactionalEmail,
+  transactionalEmailConfigured,
+} from './send-email.js';
 
 // MISTBOARD_FEEDBACK_FROM lets feedback use a dedicated sender (e.g.
 // feedback@mistboard.com) without disturbing the auth-email From. Falls back
@@ -28,41 +32,63 @@ export interface FeedbackEmailPayload {
   accountEmail: string | null;
 }
 
-export async function sendFeedbackNotification(payload: FeedbackEmailPayload): Promise<void> {
-  if (!feedbackEmailEnabled) return;
+const SUBJECT_MESSAGE_CHARS = 60;
 
+// The first line of the message, so the inbox list says what it is about and a
+// reply ("Re: ...") reads well to the person who wrote it.
+function subjectFor(message: string): string {
+  const line = [...(message.trim().split(/[\r\n]/)[0] ?? '').replace(/\s+/g, ' ')];
+  const shown =
+    line.length > SUBJECT_MESSAGE_CHARS
+      ? `${line.slice(0, SUBJECT_MESSAGE_CHARS).join('').trimEnd()}…`
+      : line.join('');
+  return `Mistboard feedback: ${shown}`;
+}
+
+/**
+ * The email is answered by pressing Reply, so everything in it may be quoted
+ * back to its writer: their message comes first, the facts we need to look into
+ * it go under the signature mark, and nothing in it is internal.
+ */
+export function buildFeedbackEmail(
+  payload: FeedbackEmailPayload,
+  inbox: { from: string; to: string },
+): TransactionalEmail {
   const isUserLane = payload.userId !== null;
-  const lanePrefix = isUserLane ? '[USER]' : '[ANON]';
-  const handleSuffix = isUserLane && payload.accountHandle ? ` @${payload.accountHandle}` : '';
-  const subject = `${lanePrefix} Mistboard feedback${handleSuffix} (${payload.id.slice(0, 8)})`;
-
   // Logged-in lane: trust the verified account email for reply_to.
   // Anonymous lane: trust the optional user-supplied email (already
   // shape-validated upstream); skip reply_to if none was provided.
   const replyTo = isUserLane ? payload.accountEmail : payload.email;
-
-  const fromLine = isUserLane
-    ? `From: @${payload.accountHandle ?? '(no handle)'} <${payload.accountEmail ?? '(no email)'}>`
-    : `From: ${payload.email ?? '(anonymous)'}`;
+  const writer = isUserLane && payload.accountHandle ? `@${payload.accountHandle}` : 'Guest';
+  const address = /<([^<>]+)>\s*$/.exec(inbox.from)?.[1] ?? inbox.from.trim();
 
   const lines = [
     payload.message,
     '',
-    '---',
-    fromLine,
-    `Path: ${payload.path ?? '(unknown)'}`,
-    `User: ${payload.userId ?? '(guest)'}`,
-    `UA:   ${payload.userAgent ?? '(unknown)'}`,
-    `ID:   ${payload.id}`,
+    // The signature delimiter: mail apps fold what follows it.
+    '-- ',
+    `${writer} wrote this on ${payload.path ? `mistboard.com${payload.path}` : 'Mistboard'}`,
+    ...(replyTo ? [] : ['No email address was given, so a reply to this email reaches nobody.']),
+    ...(isUserLane && payload.accountHandle
+      ? [`Chat: https://mistboard.com/inbox/${encodeURIComponent(payload.accountHandle)}`]
+      : []),
+    `Browser: ${payload.userAgent ?? 'unknown'}`,
+    `Ref: ${payload.id}`,
   ];
 
-  const result = await sendTransactionalEmail({
-    from: fromAddress as string,
-    to: [feedbackTo as string],
-    subject,
+  return {
+    from: `"${writer} (Mistboard)" <${address}>`,
+    to: [inbox.to],
+    subject: subjectFor(payload.message),
     text: lines.join('\n'),
     ...(replyTo ? { replyTo } : {}),
-  });
+  };
+}
+
+export async function sendFeedbackNotification(payload: FeedbackEmailPayload): Promise<void> {
+  if (!feedbackInbox) return;
+
+  const result = await sendTransactionalEmail(buildFeedbackEmail(payload, feedbackInbox));
   if (!result.ok) {
     console.error(
       JSON.stringify({

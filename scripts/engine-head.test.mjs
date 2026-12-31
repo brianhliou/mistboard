@@ -51,6 +51,18 @@ test('shared lookup defaults to main, respects a deploy ref, and bounds noninter
   }
 });
 
+test('a deploy can widen the lookup bound for a slow link', () => {
+  const result = readEngineHead({
+    timeoutMs: 30_000,
+    run(_command, _args, options) {
+      assert.equal(options.timeout, 30_000);
+      assert.match(options.env.GIT_SSH_COMMAND, /ConnectTimeout=15/);
+      return { status: 0, stdout: `${HEAD}\trefs/heads/main\n` };
+    },
+  });
+  assert.deepEqual(result, { sha: HEAD });
+});
+
 test('shared lookup returns safe errors for SSH failure, timeout, spawn failure and malformed output', () => {
   for (const response of [
     { status: 128, stderr: 'fixture-private-value' },

@@ -57,7 +57,7 @@
    groups, variant tiles and side pieces style it; only the dialog frame, the
    heading and the phone sheet are set here. */
 .correspondence-dialog.correspondence-dialog--setup {
-  width: min(660px, calc(100vw - 32px));
+  width: min(780px, calc(100vw - 32px));
   max-width: none;
   border-color: color-mix(in srgb, var(--site-accent) 22%, transparent);
 }

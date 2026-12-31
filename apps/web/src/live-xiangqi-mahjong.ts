@@ -27,6 +27,7 @@ import { playSound, playTerminalPlan } from './live-sound.js';
 import type { LiveRefs } from './live-state.js';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { syncMoveListScroll } from './variant-tenant/chrome-dom.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import type { TenantMoveListRenderContext } from './variant-tenant/live-client.js';
 import {
   createTenantLiveClient,
@@ -711,8 +712,8 @@ function sendPass(ctx: TenantLiveClientContext<XmjSeat, XmjPlayerView>): void {
   ctx.renderAll();
 }
 
-export function bootstrapXiangqiMahjongLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapXiangqiMahjongLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 /**

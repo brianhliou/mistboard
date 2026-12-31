@@ -23,6 +23,8 @@ import { gateGameSpecRequest } from '../game-spec-request-gate.js';
 import { atomicXiangqiPostgameForApi } from '../routes/atomic-xiangqi-games.js';
 import type { HttpApiContext } from '../routes/lib.js';
 import { tryHandle } from '../routes/lobby.js';
+import { tryHandle as tryHandleRooms } from '../routes/rooms.js';
+import { ATOMIC_XIANGQI_DEFAULT_ENGINE_ID } from '../server-atomic-xiangqi-engine.js';
 import type { Room } from '../server-types.js';
 import './register-tenants.js';
 import {
@@ -132,6 +134,43 @@ test('retired: POST /api/rooms refuses every new room with 410 and creates none'
       }
       assert.equal(registration.rooms.size, 0, `${id}: a refused create left a room`);
     }
+  });
+});
+
+// #1472: Atomic Xiangqi offers no bot (nothing in /api/engines/playable) yet
+// its route still recognises the historical engine ids. Through the real
+// POST /api/rooms dispatch, a bot seat by its own engine id, by the default
+// engine (no engineId) or on the second-mover seat is refused before any seat
+// is made, so no room can wait for a bot move that never comes.
+test('retired: POST /api/rooms refuses an Atomic Xiangqi bot seat and seats no engine', async () => {
+  await withFlagsOn(async () => {
+    const registration = registrationFor(ATOMIC_XIANGQI_SPEC_ID);
+    registration.clearRooms?.();
+    const ctx = {
+      ...createCtx,
+      rooms: new Map<string, Room>(),
+      createRoom: () => assert.fail('the chess path must never take an atomic request'),
+      reserveLiveEngineSeat: () => assert.fail('no engine seat may be reserved'),
+    } as unknown as HttpApiContext;
+    for (const body of [
+      { mode: 'pve', timeControl: BLITZ, engineId: ATOMIC_XIANGQI_DEFAULT_ENGINE_ID },
+      { mode: 'pve', timeControl: BLITZ, engineId: 'fairy-stockfish-atomic-xiangqi-level-1' },
+      { mode: 'pve', timeControl: BLITZ },
+      { mode: 'pve', timeControl: BLITZ, preferredColor: 'black' },
+    ]) {
+      const json = JSON.stringify({ gameSpecId: ATOMIC_XIANGQI_SPEC_ID, ...body });
+      async function* chunks() {
+        yield Buffer.from(json);
+      }
+      const request = chunks() as unknown as IncomingMessage & Record<string, unknown>;
+      request.method = 'POST';
+      request.headers = {};
+      const response = captureResponse();
+      assert.equal(await tryHandleRooms(ctx, request, response, '/api/rooms'), true);
+      assert.equal(response.status, 410, `${json}: ${response.body}`);
+      assert.deepEqual(JSON.parse(response.body), { error: 'retired_game_spec' });
+    }
+    assert.equal(registration.rooms.size, 0, 'a refused bot create left a room');
   });
 });
 

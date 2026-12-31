@@ -11,6 +11,8 @@ import {
   type VisibilityRulesId,
   xiangqiEndgamePracticeRouteFromPath,
 } from '@mistboard/game';
+import { isPlayIndexPath, playPageFromPath } from '@mistboard/game/play-pages';
+import { renamedPlayerTeamKey } from '@mistboard/game/player-teams';
 
 // Visibility rule: a finished game is public via replay endpoints; a LIVE game
 // is observable only when its spec hides nothing (liveObservePolicy === 'open').
@@ -320,9 +322,11 @@ export function legacyPageRedirect(pathname: string): string | null {
   // game. Each language keeps its prefix.
   const challenges = /^(\/zh-hans|\/zh-hant)?\/challenges$/.exec(normalized);
   if (challenges) return `${challenges[1] ?? ''}/champions`;
-  // Taiwan was two team pages, by whichever federation name a source printed
-  // (#605); the players merged into /players/teams/taiwan.
-  if (normalized === '/players/teams/chinese-taipei') return '/players/teams/taiwan';
+  // One team used to be a page per name its events printed (#605 Taiwan, #458
+  // the rest); each old page goes to the team its players merged into.
+  const team = /^\/players\/teams\/([^/]+)$/.exec(normalized);
+  const mergedTeam = team ? renamedPlayerTeamKey(team[1]!) : null;
+  if (mergedTeam) return `/players/teams/${mergedTeam}`;
   // The site owner's account was @brianhliou-dev until migration 225
   // (2026-12-08). Handles have no general redirect; this one is linked from
   // forum posts, chat and earlier mentions, so its profile pages follow.
@@ -548,7 +552,13 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/rules'),
   exact('/zh-hans/rules'),
   exact('/zh-hant/rules'),
-  exact('/play'),
+  // /play lists the games; /play/<game> is one of them, ready to play. Both
+  // answer in all three languages, and an unknown game under /play is a 404.
+  {
+    id: 'play',
+    test: (path) =>
+      !path.endsWith('/') && (isPlayIndexPath(path) || playPageFromPath(path) !== null),
+  },
   exact('/watch'),
   exact('/videos'),
   exact('/zh-hans/videos'),
@@ -862,8 +872,7 @@ export function isNoFollowRoute(pathname: string): boolean {
     normalized === '/database' ||
     normalized === '/forum/reports' ||
     normalized === '/broadcast/xiangqi/ops' ||
-    normalized === '/practice/position' ||
-    normalized === '/play'
+    normalized === '/practice/position'
   );
 }
 

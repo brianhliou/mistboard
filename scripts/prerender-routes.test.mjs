@@ -9,8 +9,10 @@ import {
   expandPrerenderRoutes,
   prerenderAlternateLinks,
   prerenderAlternateProblems,
+  prerenderBakeRows,
   prerenderRouteManifest,
 } from '../apps/web/scripts/prerender-routes.mjs';
+import { writePrerenderSitemap } from '../apps/web/scripts/prerender-sitemap.mjs';
 
 const table = JSON.parse(
   await readFile(new URL('../config/prerender-routes.json', import.meta.url), 'utf8'),
@@ -20,6 +22,7 @@ const rows = expandPrerenderRoutes(table, {
   analysisLocalized: ['xiangqi', 'banqi'],
   editor: ['xiangqi', 'banqi', 'fortress-xiangqi'],
   editorLocalized: ['xiangqi', 'banqi'],
+  play: ['xiangqi', 'banqi'],
 });
 
 test('every table route has exactly one server lookup and the reverse', async () => {
@@ -36,6 +39,10 @@ test('every table route has exactly one server lookup and the reverse', async ()
   assert.equal(server.has('/zh-hans/analysis/fortress-xiangqi'), false);
   assert.equal(server.get('/zh-hans/editor/banqi').file, 'zh-hans/editor-banqi.html');
   assert.equal(server.has('/zh-hant/editor/fortress-xiangqi'), false);
+  // Every play page has its zh files, and so has the index above them.
+  assert.equal(server.get('/play/banqi').file, 'play-banqi.html');
+  assert.equal(server.get('/zh-hans/play/banqi').file, 'zh-hans/play-banqi.html');
+  assert.equal(server.get('/zh-hant/play').file, 'zh-hant/play.html');
   assert.equal(server.has('/about/deep-link'), false);
   // Planted failures: route collisions and escaping dist must fail closed.
   assert.throws(() => prerenderRouteManifest([...rows, rows[0]]), /Duplicate/);
@@ -44,6 +51,54 @@ test('every table route has exactly one server lookup and the reverse', async ()
     JSON.stringify({ version: 1, routes: [{ route: '/about', file: '../outside.html' }] }),
   );
   assert.throws(() => readPrerenderRoutes(dir), /Invalid/);
+  await writeFile(
+    join(dir, 'prerender-routes.json'),
+    JSON.stringify({
+      version: 1,
+      routes: [{ route: '/videos', file: 'videos.html', countryFiles: { CN: '../outside.html' } }],
+    }),
+  );
+  assert.throws(() => readPrerenderRoutes(dir), /Invalid/);
+});
+
+// Mainland China cannot reach YouTube, so /videos is baked once more for it.
+test('a row with countries is baked once more per country and the server learns each file', async () => {
+  const videos = rows.filter(({ route }) => route.endsWith('/videos'));
+  const baked = prerenderBakeRows(videos);
+  assert.deepEqual(
+    baked.map(({ route, file, country }) => [route, file, country]),
+    [
+      ['/videos', 'videos.html', undefined],
+      ['/videos', 'country/cn/videos.html', 'CN'],
+      ['/zh-hans/videos', 'zh-hans/videos.html', undefined],
+      ['/zh-hans/videos', 'country/cn/zh-hans/videos.html', 'CN'],
+      ['/zh-hant/videos', 'zh-hant/videos.html', undefined],
+      ['/zh-hant/videos', 'country/cn/zh-hant/videos.html', 'CN'],
+    ],
+  );
+  // The sitemap keeps one record per URL and drops a page whose text falls below
+  // its floor, so it must read the page everyone gets, never the shorter copy.
+  const dist = await mkdtemp(join(tmpdir(), 'prerender-country-'));
+  for (const { route, file, country } of baked) {
+    await mkdir(join(dist, file, '..'), { recursive: true });
+    await writeFile(
+      join(dist, file),
+      `<link rel="canonical" href="https://mistboard.test${route}"><h1>Videos</h1><p>${'Card. '.repeat(country ? 100 : 900)}</p>`,
+    );
+  }
+  await writePrerenderSitemap(dist, 'https://mistboard.test', dist);
+  const records = JSON.parse(await readFile(join(dist, 'prerender-sitemap.json'), 'utf8'));
+  for (const { route, file } of videos)
+    assert.equal(records.find(({ path }) => path === route).file, file);
+  assert.ok(records.every(({ file }) => !file?.startsWith('country/')));
+  // Every country file the server is told about is one the build writes.
+  const files = new Set(baked.map(({ file }) => file));
+  for (const { countryFiles } of prerenderRouteManifest(videos).routes)
+    assert.ok(files.has(countryFiles.CN), countryFiles.CN);
+  // A row that names no country is baked once and says nothing about countries.
+  const about = rows.filter(({ route }) => route === '/about');
+  assert.deepEqual(prerenderBakeRows(about), about);
+  assert.equal('countryFiles' in prerenderRouteManifest(about).routes[0], false);
 });
 
 // /analysis/jieqi shipped with "Jieqi analysis" as its whole description: the
@@ -54,6 +109,7 @@ test('a variant board with its own meta keeps it; the rest fall back to the cata
     analysisLocalized: ['xiangqi', 'jieqi', 'banqi'],
     editor: ['xiangqi'],
     editorLocalized: ['xiangqi'],
+    play: ['xiangqi'],
   }).filter(({ route }) => route.includes('/analysis/'));
   const meta = (route) => boards.find((row) => row.route === route)?.metaByLocale;
   const jieqi = meta('/analysis/jieqi')?.en;

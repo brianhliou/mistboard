@@ -12,6 +12,7 @@ import {
   currentLocale,
   type Locale,
   localizedHref,
+  pageVisitHeaders,
 } from './i18n/locale.js';
 import { initializeLiveInvites, setLiveInviteUser } from './live-invites.js';
 import { clearSeatTokenForRoom, liveState } from './live-state.js';
@@ -124,8 +125,8 @@ export function setAccountNavUser(user: AuthUser | null): void {
   cachedUser = user;
   setLiveInviteUser(user?.id ?? null);
   userPromise = Promise.resolve(user);
+  setResolvedViewerHandle(user?.handle ?? null, user?.displayName);
   setResolvedSignedIn(user !== null);
-  setResolvedViewerHandle(user?.handle ?? null);
   setResolvedAdmin(user?.accountRole === 'admin');
   setResolvedVariantGrants(user?.variantGrants ?? []);
   writeSignedInHint(user !== null);
@@ -507,8 +508,8 @@ async function loadCurrentUser(): Promise<AuthUser | null> {
       if (user) replaceAccountPreferences(user.accountPreferences);
       cachedUser = user;
       setLiveInviteUser(user?.id ?? null);
+      setResolvedViewerHandle(user?.handle ?? null, user?.displayName);
       setResolvedSignedIn(user !== null);
-      setResolvedViewerHandle(user?.handle ?? null);
       setResolvedAdmin(user?.accountRole === 'admin');
       setResolvedVariantGrants(user?.variantGrants ?? []);
       // Canonical per-load auth resolution: identify so PostHog persons map to
@@ -526,8 +527,8 @@ async function loadCurrentUser(): Promise<AuthUser | null> {
     .catch(() => {
       cachedUser = null;
       setLiveInviteUser(null);
-      setResolvedSignedIn(false);
       setResolvedViewerHandle(null);
+      setResolvedSignedIn(false);
       setResolvedAdmin(false);
       setResolvedVariantGrants([]);
       return null;
@@ -542,7 +543,10 @@ export function loadCachedCurrentUser(): Promise<AuthUser | null> {
 }
 
 async function fetchCurrentUser(): Promise<AuthUser | null> {
-  const resp = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  const resp = await fetch('/api/auth/me', {
+    credentials: 'same-origin',
+    headers: pageVisitHeaders(),
+  });
   if (!resp.ok) return null;
   const data = (await resp.json()) as { user?: AuthUser | null };
   return data.user ?? null;
@@ -551,8 +555,8 @@ async function fetchCurrentUser(): Promise<AuthUser | null> {
 function invalidateAccountCache(): void {
   setLiveInviteUser(null);
   cachedUser = undefined;
-  setResolvedSignedIn(undefined);
   setResolvedViewerHandle(undefined);
+  setResolvedSignedIn(undefined);
   setResolvedAdmin(undefined);
   setResolvedVariantGrants(undefined);
   userPromise = null;

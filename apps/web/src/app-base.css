@@ -91,6 +91,9 @@
      nav, all anchored at the top with the SAME stops, so they read as one
      continuous warm background with no seam under the bar. */
   --site-page-gradient: linear-gradient(to bottom, var(--site-page-top), var(--site-bg) 220px);
+  /* The page's own colour below that fade, for something opaque laid on it. A
+     route that re-tints --site-bg on body leaves this one alone. */
+  --site-page-floor: var(--site-bg);
   --site-text: hsl(40, 3%, 30%);
   --site-heading: hsl(40, 8%, 19%);
   --site-muted: hsl(40, 2%, 47%);

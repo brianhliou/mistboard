@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { localizeAnnouncement } from './announcement-i18n.js';
-import { type AnnouncementKind, announcementSlug, announcements } from './announcements.js';
+import {
+  type Announcement,
+  type AnnouncementKind,
+  announcementSlug,
+  announcements,
+} from './announcements.js';
 import { localizedArticleHref } from './article-i18n.js';
 import { loadArticleI18n } from './article-i18n-runtime.js';
+import { articleGoesLiveAt } from './articles/publish-time.js';
 import { articles } from './articles-data.js';
 import { localizedHref } from './i18n/locale.js';
 import { buildLandingAnnouncements } from './landing-announcements.js';
@@ -19,9 +25,47 @@ import { leaderboardVariants } from './variants.js';
 // mounts await this load before they render (#1352).
 await loadArticleI18n('zh-Hans');
 
+/** Where an entry's homepage row leads: its own place on /feed, or straight to
+ *  what it announces when the entry says so (#1058). */
+const railHref = (entry: Announcement, locale: 'en' | 'zh-Hant' = 'en') =>
+  entry.rowLinksToHref && entry.href
+    ? localizedHref(entry.href, locale)
+    : `/feed#${announcementSlug(entry)}`;
+
+const newestFirst = () =>
+  [...announcements()]
+    .filter((entry) => rulesHrefPublicSurfaceEnabled(entry.href))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
 describe('landing announcements', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  // A dated entry goes live on its own, so the newest row changes with no commit.
+  // Two tests here took the newest row for a /feed one and went red on
+  // 2026-12-26 at 08:00, when an entry that links straight to /play went live.
+  it('links every row where its entry says, on the day each entry goes live', () => {
+    vi.stubEnv('DEV', false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2100-01-01T00:00:00Z'));
+    const dates = [...new Set(newestFirst().map((entry) => entry.date))].slice(0, 12);
+    let direct = 0;
+    for (const date of dates) {
+      vi.setSystemTime(articleGoesLiveAt(date));
+      expect(newestFirst()[0]?.date).toBe(date);
+      for (const locale of ['en', 'zh-Hant'] as const) {
+        const rows = [...buildLandingAnnouncements(locale).querySelectorAll('a.landing-news-link')];
+        const expected = newestFirst().slice(0, rows.length);
+        expect(rows.map((row) => row.getAttribute('href'))).toEqual(
+          expected.map((entry) => railHref(entry, locale)),
+        );
+        direct += expected.filter((entry) => entry.rowLinksToHref).length;
+      }
+    }
+    // The case that broke is among the days walked.
+    expect(direct).toBeGreaterThan(0);
   });
 
   it('shows current launch announcements without old variant env flags', () => {
@@ -40,14 +84,8 @@ describe('landing announcements', () => {
     // every time a new announcement ships.
     // Rows link to their own entry on /feed now, so this compares anchors
     // rather than feature hrefs; the assertion is still gating and ordering.
-    const expected = [...announcements()]
-      .filter((entry) => rulesHrefPublicSurfaceEnabled(entry.href))
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .map((entry) =>
-        entry.rowLinksToHref && entry.href ? entry.href : `/feed#${announcementSlug(entry)}`,
-      )
-      .slice(0, hrefs.length);
-    expect(hrefs).toEqual(expected);
+    const expected = newestFirst().slice(0, hrefs.length);
+    expect(hrefs).toEqual(expected.map((entry) => railHref(entry)));
   });
 
   it('links the Play Brian row straight to /correspondence, not /feed (#1058)', () => {
@@ -61,7 +99,7 @@ describe('landing announcements', () => {
       expect(row.getAttribute('href')).toBe('/correspondence');
       expect(row.dataset.directLink).toBe('');
     }
-    for (const other of rows.filter((link) => link !== row)) {
+    for (const other of rows.filter((link) => link.dataset.directLink === undefined)) {
       expect(other.getAttribute('href')).toMatch(/^\/feed#/);
     }
   });
@@ -292,13 +330,12 @@ describe('landing announcements', () => {
     // A row targets its own entry on /feed, so the expectation is the LOCALIZED
     // feed path plus the anchor. The anchor itself is not localized: it is
     // slugged from the English headline so one link resolves in every locale.
-    const newestRailEntry = [...announcements()]
-      .filter((entry) => rulesHrefPublicSurfaceEnabled(entry.href))
-      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    const newestRailEntry = newestFirst()[0];
     // /feed is not a locale-prefixed content path (localizedHref leaves it
-    // alone), and the anchor is slugged from English, so the whole target is
-    // identical in every locale. Only the row's TEXT is translated.
-    const newestHref = newestRailEntry ? `/feed#${announcementSlug(newestRailEntry)}` : undefined;
+    // alone), and the anchor is slugged from English, so a /feed target is
+    // identical in every locale. Only the row's TEXT is translated. A row that
+    // links straight to its page goes to the page in the reader's language.
+    const newestHref = newestRailEntry ? railHref(newestRailEntry, 'zh-Hant') : undefined;
     // The CTA on /feed itself still points at the feature, and IS localized
     // when it targets a translated article. That link is the reason the rail
     // can stop carrying one: the reader meets it with the full entry in view.

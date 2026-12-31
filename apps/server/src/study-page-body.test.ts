@@ -359,6 +359,31 @@ test('a gamebook or practice first chapter keeps its line out of the hub body', 
   }
 });
 
+test('a drill chapter shows no moves or later comments on its own page, in the list or in its meta', () => {
+  const root = annotatedXiangqi({ 0: { text: 'Find the win.' }, 1: { text: 'The cannon wins.' } });
+  for (const flags of [{ gamebook: true }, { practice: true, practiceGoal: 'win' }]) {
+    const drill = chapter({ id: 'ch2', ordinal: 1, name: 'Drill', root, ...flags });
+    const s = study({ chapters: [chapter(), drill] });
+    const page = renderStudyBody({ study: s, chapter: drill, locale: 'en', localePath: '' });
+    const hub = renderStudyBody({ study: s, locale: 'en', localePath: '' });
+    const meta = chapterPageMeta({ study: s, chapter: drill, locale: 'en' });
+    for (const text of [page, hub, meta.description]) {
+      assert.match(text, /Find the win\./);
+      assert.doesNotMatch(text, /The cannon wins|Che3/);
+    }
+  }
+  // The same chapter read, not played, still prints both.
+  const read = chapter({ root });
+  const open = renderStudyBody({
+    study: study({ chapters: [read] }),
+    chapter: read,
+    locale: 'en',
+    localePath: '',
+  });
+  assert.match(open, /The cannon wins/);
+  assert.match(open, /Che3/);
+});
+
 test('the opened chapter prints each variation after the move it replaces', () => {
   const root = {
     version: 1,
@@ -387,6 +412,33 @@ test('the opened chapter prints each variation after the move it replaces', () =
     html,
     /<li>Che3<p>Cbe3 Left cannon instead\. \(Hc8 Or this\.\) Hg8<\/p><\/li><li>Hg8<\/li>/,
   );
+});
+
+// #1470: a variation replayed the game from move one, so twenty variations late
+// in a game cost twenty games and one study page held the event loop.
+test('an opened chapter replays each move of its tree once', (t) => {
+  const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
+  const plies = 40;
+  let node: Record<string, unknown> | null = null;
+  for (let i = plies; i >= 1; i -= 1) {
+    const next: Record<string, unknown>[] = node ? [node] : [];
+    // From ply 21 on, every White move has a two-move alternative.
+    if (i >= 20 && i < plies && i % 2 === 0) {
+      next.push({ uci: 'a2a3', children: [{ uci: 'a7a6', children: [] }] });
+    }
+    node = { uci: shuffle[(i - 1) % 4], children: next };
+  }
+  const variations = 10;
+  const applied = t.mock.method(game.standardChessVariant, 'applyMove');
+  const html = renderStudyBody({
+    study: study({
+      chapters: [chapter({ variant: 'chess', root: { version: 1, root: { children: [node] } } })],
+    }),
+    locale: 'en',
+    localePath: '',
+  });
+  assert.equal(html.match(/<p>a3 a6<\/p>/g)?.length, variations);
+  assert.equal(applied.mock.callCount(), plies + variations * 2);
 });
 
 test('a huge opened chapter is bounded', () => {

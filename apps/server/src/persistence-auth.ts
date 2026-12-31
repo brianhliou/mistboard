@@ -300,6 +300,7 @@ export async function closeUserAccount(
            account_role = 'player',
            title = NULL,
            locale = NULL,
+           last_used_locale = NULL,
            dm_policy = 'never',
            patron_since = NULL,
            closed_at = $5,

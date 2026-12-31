@@ -18,6 +18,7 @@ import {
   broadcastSourceFixture,
 } from './broadcast-discovery-test-support.js';
 import { broadcastPageFor } from './broadcast-pages.js';
+import { inFlightWork } from './obs.js';
 import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import type { TenantGameCardStore } from './og-game-tenant.js';
 import {
@@ -1327,6 +1328,64 @@ test('serveSpaShellWithRoutePreloads injects hints into the shell head for a kno
   assert.match(response.body, /<div id="app"><div class="crawler-copy"><main><h1>/);
 });
 
+test('a room shell carries a dns-prefetch for the game socket host; bad values and other routes get none', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  await writeFile(
+    join(staticDir, 'route-preload-manifest.json'),
+    JSON.stringify({
+      version: 1,
+      routes: [
+        {
+          pattern: '^/room(?:/[^/]+)?$',
+          // The real origin, then planted values the server must drop: a
+          // non-http scheme, an attribute break-out, a non-string, garbage.
+          dnsPrefetch: [
+            'https://socket.mistboard.com',
+            'javascript:alert(1)',
+            'https://x.test/"><script>alert(1)</script>',
+            42,
+            'not a url',
+          ],
+          css: ['assets/live-abc.css'],
+          js: ['assets/live-abc.js'],
+        },
+        { pattern: '^/watch$', js: ['assets/watch-route-abc.js'] },
+      ],
+    }),
+  );
+
+  const room = captureResponse();
+  const served = await serveSpaShellWithRoutePreloads({
+    response: room,
+    staticDir,
+    pathname: '/room/abc123',
+    publicHost: 'https://mistboard.com',
+    gameMeta: async () => null,
+  });
+  assert.equal(served, true);
+  assert.equal(room.status, 200);
+  const head = room.body.slice(0, room.body.indexOf('</head>'));
+  assert.ok(
+    head.includes('<link rel="dns-prefetch" href="https://socket.mistboard.com">'),
+    'room head names the socket host',
+  );
+  // The break-out value parses as a URL; only its escaped origin survives.
+  assert.equal(head.match(/rel="dns-prefetch"/g)?.length, 2);
+  assert.ok(head.includes('<link rel="dns-prefetch" href="https://x.test">'));
+  assert.ok(!head.includes('javascript:'));
+  assert.ok(!room.body.includes('<script>alert(1)'));
+  // The hint leads the route's links, ahead of the stylesheets and preloads.
+  assert.ok(
+    head.indexOf('rel="dns-prefetch"') < head.indexOf('href="/assets/live-abc.css"'),
+    'dns-prefetch comes first',
+  );
+
+  const watch = captureResponse();
+  await serveSpaShellWithRoutePreloads({ response: watch, staticDir, pathname: '/watch' });
+  assert.ok(!watch.body.includes('dns-prefetch'), 'a route without a socket gets no hint');
+});
+
 test('serveSpaShellWithRoutePreloads gives a route with meta its own title and canonical url', async () => {
   const staticDir = await staticDirWithPreloadManifest();
   const response = captureResponse();
@@ -1465,11 +1524,6 @@ test('the correspondence page serves all three locales, each distinct and cross-
 
 for (const [pathname, title, description] of [
   [
-    '/play',
-    'Play Chinese Chess (Xiangqi) and Variants | Mistboard',
-    'Play xiangqi (Chinese chess) and its variants online. Challenge a friend, find an opponent, or play against the computer. Free, in your browser.',
-  ],
-  [
     '/practice/position',
     'Play Out a Xiangqi Position | Mistboard',
     'Practise a xiangqi (Chinese chess) position against the engine. Set up a position in the board editor, then play it out to practise winning or holding a draw.',
@@ -1577,6 +1631,10 @@ const SITEMAP_ROUTES_WITH_OWN_RENDERER = new Set([
   '/rules',
   '/zh-hans/rules',
   '/zh-hant/rules',
+  // The play pages, likewise: the build bakes each game's head with its board
+  // (apps/web/src/play/play-prerender.ts), and play-copy.test.ts there holds
+  // the 48 titles distinct and to length.
+  ...SITEMAP_STATIC_ROUTES.filter((route) => /^(?:\/zh-han[st])?\/play(?:\/|$)/.test(route)),
 ]);
 
 // The old version of this test hand-listed four routes while claiming "every",
@@ -3208,6 +3266,104 @@ function studyFixture() {
   } as unknown as StudyWithChapters;
 }
 
+// #1470: fifteen study requests whose reads landed together rendered in one loop
+// turn and held live games for over a second.
+test('study renders that become ready together each take their own loop turn', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+
+  let turn = 0;
+  let counting = true;
+  const tick = () => {
+    turn += 1;
+    if (counting) setImmediate(tick);
+  };
+  setImmediate(tick);
+
+  // Every read resolves at once, after all the requests are waiting on it.
+  let release = () => {};
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const total = 6;
+  let waiting = 0;
+  const renderTurns: Set<number>[] = [];
+  const getStudy = async () => {
+    const turns = new Set<number>();
+    renderTurns.push(turns);
+    waiting += 1;
+    if (waiting === total) release();
+    await ready;
+    const study = studyFixture();
+    const { chapters } = study;
+    // The body reads the chapters while it renders; the gate before it does too.
+    Object.defineProperty(study, 'chapters', {
+      get: () => {
+        turns.add(turn);
+        return chapters;
+      },
+    });
+    return study;
+  };
+  const slugs = ['en', 'zh-hans', 'zh-hant'] as const;
+  const responses = Array.from({ length: total }, () => captureResponse());
+  await Promise.all(
+    responses.map((response, i) =>
+      serveStudyPage({
+        studyId: 'S1',
+        localeSlug: slugs[i % 3],
+        response,
+        staticDir,
+        publicHost: 'https://mistboard.com',
+        getStudy,
+      }),
+    ),
+  );
+  counting = false;
+
+  const rendered = renderTurns.map((turns) => Math.max(...turns));
+  assert.equal(new Set(rendered).size, total, `renders ran in turns ${rendered.join(', ')}`);
+  for (const response of responses) assert.match(response.body, /Compositions/);
+});
+
+test('a study page follows an edit and a visibility change on the next request', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  // Same id and same updatedAt throughout: several chapter writers never move
+  // the study's own timestamp, so it cannot be what tells a page it is stale.
+  let current: StudyWithChapters | null = studyFixture();
+  const get = async () => {
+    const response = captureResponse();
+    await serveStudyPage({
+      studyId: 'S1',
+      response,
+      staticDir,
+      publicHost: 'https://mistboard.com',
+      getStudy: async () => current,
+    });
+    return response.body;
+  };
+  assert.match(await get(), /Classical compositions\./);
+
+  current = { ...studyFixture(), description: 'Rewritten blurb.' };
+  const edited = await get();
+  assert.match(edited, /Rewritten blurb\./);
+  assert.doesNotMatch(edited, /Classical compositions\./);
+
+  current = { ...studyFixture(), visibility: 'private' };
+  const closed = await get();
+  assert.match(closed, /noindex/);
+  assert.doesNotMatch(closed, /Compositions|compositions/);
+
+  current = { ...studyFixture(), visibility: 'unlisted' };
+  const unlisted = await get();
+  assert.match(unlisted, /noindex/);
+  assert.match(unlisted, /<div id="app"><\/div>/, 'an unlisted study serves no body');
+
+  current = null;
+  assert.doesNotMatch(await get(), /Compositions|compositions/);
+});
+
 test('a chapter page canonicalises to its study root in the same locale, and is not noindexed', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
@@ -4522,6 +4678,19 @@ test('a sitemap section serves its last copy while the rebuild is pending', asyn
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await read(), second, 'a failed rebuild keeps the last copy');
   assert.equal(loads, 4, 'and the next read retries it');
+});
+
+// #1447: a stall log lists the work in flight, and "a section" was not enough to act on.
+test('a sitemap rebuild is logged as work in flight under its section', async () => {
+  let work = '';
+  await sitemapSectionCache('studies', '/static-job-name', {
+    load: async () => {
+      const now = Date.now();
+      work = inFlightWork.across([{ start: now - 1, end: now + 1 }], now + 1).work;
+      return [];
+    },
+  })();
+  assert.match(work, /"name":"sitemap_section_refresh:studies"/);
 });
 
 // #1379: after a boot every section falls stale in the same half hour, and on

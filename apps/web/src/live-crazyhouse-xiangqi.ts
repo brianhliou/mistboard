@@ -51,6 +51,7 @@ import {
   installBoardAnnotations,
 } from './variant-tenant/board-annotations.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import { installHandDrag } from './variant-tenant/hand-drag.js';
 import {
   createTenantLiveClient,
@@ -280,8 +281,8 @@ const client = createTenantLiveClient<
   },
 });
 
-export function bootstrapCrazyhouseXiangqiLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapCrazyhouseXiangqiLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 // ── Sounds ───────────────────────────────────────────────────────────────────

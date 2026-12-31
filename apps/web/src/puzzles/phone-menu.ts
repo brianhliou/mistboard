@@ -24,6 +24,7 @@ import {
   variantLabel,
   withSelectedSource,
 } from './queue-panel.js';
+import { puzzleRatingDelta, puzzleRatingText } from './rating-text.js';
 import { puzzleThemePicker, puzzleThemesLink } from './themes.js';
 
 export type PuzzlePhoneMenuKey = 'rated' | 'autoNext' | 'variant';
@@ -91,15 +92,9 @@ export function puzzlePhoneMenuRows(props: QueuePanelProps): HTMLElement[] {
     const value = document.createElement('strong');
     value.className = 'puzzle-pm-row__rating';
     const rating = props.userRating;
-    value.textContent = rating
-      ? `${rating.rating}${rating.provisional ? '?' : ''}`
-      : t('puzzle.unrated');
-    if (rating && props.ratingDelta) {
-      const delta = document.createElement('span');
-      delta.className = `puzzle-rating-delta puzzle-rating-delta--${props.ratingDelta > 0 ? 'up' : 'down'}`;
-      delta.textContent = ` ${props.ratingDelta > 0 ? '+' : ''}${props.ratingDelta}`;
-      value.append(delta);
-    }
+    value.textContent = rating ? puzzleRatingText(rating) : t('puzzle.unrated');
+    const delta = rating && puzzleRatingDelta(props.ratingDelta);
+    if (delta) value.append(delta);
     const solvedCount = props.queue.filter((puzzle) => props.solvedIds.has(puzzle.id)).length;
     ratedSub.append(
       value,

@@ -1,0 +1,124 @@
+/* The weekly email: the tick box on the username step and in settings, and the
+   one-line offer under a solved puzzle or an article. */
+.weekly-email-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 4px;
+  text-align: left;
+}
+
+.weekly-email-choice-label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  min-height: 24px;
+  color: var(--site-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+/* Forms size their inputs to fill the row; a tick box keeps its own size. */
+.weekly-email-choice .weekly-email-choice-label input[type="checkbox"] {
+  box-sizing: border-box;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--site-accent);
+  cursor: pointer;
+}
+
+.weekly-email-choice-help {
+  grid-column: 2;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.weekly-email-settings {
+  margin-top: 32px;
+}
+
+.weekly-email-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  color: var(--site-text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.weekly-email-offer--leaving {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weekly-email-offer--leaving {
+    transition: none;
+  }
+}
+
+.weekly-email-offer-text {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.weekly-email-offer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.weekly-email-offer .weekly-email-offer-accept {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.weekly-email-offer .weekly-email-offer-accept:hover,
+.weekly-email-offer .weekly-email-offer-accept:focus-visible {
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
+}
+
+.weekly-email-offer .weekly-email-offer-accept:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.weekly-email-offer .weekly-email-offer-dismiss {
+  min-height: 40px;
+  border: 0;
+  padding: 0 6px;
+  background: none;
+  color: var(--site-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.weekly-email-offer .weekly-email-offer-dismiss:hover {
+  text-decoration: underline;
+}

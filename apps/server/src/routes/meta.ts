@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getBuildInfo } from '../build-info.js';
+import { countCurrentGames } from '../current-games.js';
 import { buildDeployHistory, DEPLOY_HISTORY_KINDS } from '../deploy-history.js';
 import { correspondenceRatedEnabled, darkXiangqiEnabled, ratedEnabled } from '../feature-flags.js';
 import type { FlairKey } from '../flair.js';
@@ -132,21 +133,18 @@ export async function tryHandle(
   if (pathname === '/api/live-stats') {
     if (!requireMethod(request, response, 'GET')) return true;
     const now = Date.now();
-    const stats = collectLiveRoomStats(ctx);
-    // Fold in active correspondence games (durable, may have nobody connected)
-    // on top of the live in-memory count, skipping any whose room is already
-    // counted live so a viewed correspondence game isn't double-counted.
-    let playing = stats.playing;
+    const stats = collectLiveRoomStats(ctx, now);
+    // Active correspondence games are durable and may have nobody connected, so
+    // the count takes their index as well as the rooms in memory.
+    let correspondenceRoomIds: string[] = [];
     if (persistence.isInitialized()) {
       try {
-        const correspondenceRoomIds = await persistence.listActiveCorrespondenceRoomIds();
-        for (const roomId of correspondenceRoomIds) {
-          if (!stats.playingRoomIds.has(roomId)) playing += 1;
-        }
+        correspondenceRoomIds = await persistence.listActiveCorrespondenceRoomIds();
       } catch {
-        // Durable count is best-effort; fall back to the live-only count.
+        // Best-effort; fall back to the rooms in memory.
       }
     }
+    const playing = countCurrentGames(ctx, now, correspondenceRoomIds);
     // playingBySpec stays live-only: a correspondence game nobody has open is
     // in play but has no one at the board, which is what the per-variant
     // "N playing" on the homepage claims.

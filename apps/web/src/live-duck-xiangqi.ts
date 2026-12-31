@@ -52,6 +52,7 @@ import {
   drawnBoardOverlays,
   installBoardAnnotations,
 } from './variant-tenant/board-annotations.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -283,8 +284,8 @@ const client = createTenantLiveClient<DuckXiangqiColor, DuckXiangqiPlayerView, D
   },
 });
 
-export function bootstrapDuckXiangqiLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapDuckXiangqiLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────

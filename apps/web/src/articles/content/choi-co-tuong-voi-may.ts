@@ -112,8 +112,8 @@ export const CHOI_CO_TUONG_VOI_MAY_VI: Record<string, string> = {
     'Trên máy chủ, Pikafish tính ba triệu thế cờ cho mỗi nước. Bên dưới là tám cấp Fairy-Stockfish, từ 1637 ở cấp 1 đến 2304 ở cấp 8 (NNUE, một triệu nút). Mọi hệ số đều lấy từ các trận máy đấu máy trên Mistboard, với mốc 1500 là đi nước hợp lệ ngẫu nhiên.',
   'Teal bars: Fairy-Stockfish Levels 1 to 8. Amber bar: Pikafish. Whiskers mark rating uncertainty.':
     'Cột xanh: Fairy-Stockfish cấp 1 đến 8. Cột cam: Pikafish. Vạch sai số cho biết độ bất định của hệ số.',
-  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
-    'Đo tháng 9 năm 2026 (mốc: nước đi hợp lệ ngẫu nhiên = 1500). Pikafish được đo ở 3 triệu nút trước khi chuyển sang mạng CC0 vào tháng 11 năm 2026.',
+  'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    'Đo tháng 9 năm 2026, riêng cấp 2 được đo lại vào tháng 12 (mốc: nước đi hợp lệ ngẫu nhiên = 1500). Pikafish được đo ở 3 triệu nút trước khi chuyển sang mạng CC0 vào tháng 11 năm 2026.',
   'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish cấp 8 đấu Pikafish',
   'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
     'Pikafish (Đỏ, 3 triệu nút) đấu Fairy-Stockfish cấp 8 (Đen, 1 triệu nút) theo đúng thiết lập đang chạy trên Mistboard, cả hai dùng mạng cờ tướng CC0, từ khai cuộc Thuận pháo. Đen đi sai ở nước 21 và Đỏ chiếu hết ở nửa nước thứ 111; cả hai engine đều đánh giá mọi thế cờ.',
@@ -168,6 +168,8 @@ export const CHOI_CO_TUONG_VOI_MAY_VI: Record<string, string> = {
     'Pikafish chơi cờ úp so với AB-JChess và jqe thế nào?',
   'On our November 2026 jieqi ladder (random legal moves = 1500), Pikafish runs from Level 1 at 1760 to Level 8 at 2454, below jqe at 2468 and AB-JChess at 2592.':
     'Trên thang cờ úp tháng 11 năm 2026 của chúng tôi (nước đi hợp lệ ngẫu nhiên = 1500), Pikafish đi từ cấp 1 ở 1760 đến cấp 8 ở 2454, dưới jqe ở 2468 và AB-JChess ở 2592.',
+  'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.':
+    'Đã đo lại Fairy-Stockfish cấp 2: điểm xếp hạng nay là 1732, trước đây là 1713.',
 
   // Ladder chart labels (inside its SVG). Engine names stay; "Level" is "cấp".
   'Anchor: random legal = 1500': 'Mốc: nước hợp lệ ngẫu nhiên = 1500',

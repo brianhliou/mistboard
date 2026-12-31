@@ -60,7 +60,7 @@ describe('play CTAs for a playtest variant', () => {
   it('keeps the buttons for a granted account', () => {
     setResolvedVariantGrants(['gomoku']);
     const row = renderBlock(PLAYTEST_CTA);
-    expect(links(row)).toEqual(PLAYTEST_CTA.buttons.map((b) => b.href));
+    expect(links(row)).toEqual(['/play/gomoku', PLAYTEST_CTA.buttons[1]!.href]);
     expect(row.querySelector('.article-cta-playtest-note')).toBeNull();
   });
 
@@ -70,7 +70,7 @@ describe('play CTAs for a playtest variant', () => {
     expect(links(row)).toEqual([]);
     setResolvedVariantGrants(['gomoku']);
     const redrawn = document.body.querySelector('.article-cta-row') as HTMLElement;
-    expect(links(redrawn)).toEqual(PLAYTEST_CTA.buttons.map((b) => b.href));
+    expect(links(redrawn)).toEqual(['/play/gomoku', PLAYTEST_CTA.buttons[1]!.href]);
   });
 
   it('shows a retired variant no buttons and no note, even to an account holding a grant', () => {
@@ -100,7 +100,7 @@ describe('play CTAs for a playtest variant', () => {
       })),
     };
     const row = renderBlock(cta);
-    expect(links(row)).toEqual(cta.buttons.map((button) => button.href));
+    expect(links(row)).toEqual(['/play/xiangqi-mahjong', cta.buttons[1]!.href]);
     expect(row.querySelector('.article-cta-playtest-note')).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe('play CTAs for a playtest variant', () => {
         { label: 'All rules', href: '/rules', emphasis: 'secondary' },
       ],
     });
-    expect(links(row)).toEqual(['/?play=computer&gameSpecId=xiangqi', '/rules']);
+    expect(links(row)).toEqual(['/play/xiangqi', '/rules']);
     expect(row.querySelector('.article-cta-playtest-note')).toBeNull();
   });
 });

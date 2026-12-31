@@ -82,13 +82,13 @@ describe('FFQ hidden admin room entry', () => {
       for (let i = 0; i < 30; i++) await Promise.resolve();
       const post = fetchSpy.mock.calls.find(([url]) => url === '/api/rooms');
       expect(post).toBeDefined();
-      // Rated since 2026-12-12: a signed-in friend setup opens on Rated like
-      // every rated variant; a guest's stays casual.
+      // A friend link room starts casual for everyone (#1462); Rated is one
+      // explicit click in the dialog.
       expect(JSON.parse(String(post![1]?.body))).toMatchObject({
         mode: 'pvp',
         gameSpecId: FFQ_BANQI_SPEC_ID,
         preferredColor: 'black',
-        rated: signedIn,
+        rated: false,
       });
       expect(navigate).toHaveBeenCalledWith('/room/ffq_public');
     },

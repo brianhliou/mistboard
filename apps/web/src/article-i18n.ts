@@ -36,6 +36,8 @@ export const ARTICLE_LANG_PREFIX: Record<ArticleLang, string> = {
 // contract. A partial dictionary may exist while work is in progress, but it
 // is never a promise that the public article is localized.
 export const TRANSLATED_ARTICLE_SLUGS = [
+  // taiwan-xiangqi-championship-2026: Machine-drafted 2026-12-26, not native-reviewed, from the English signed off that day.
+  'taiwan-xiangqi-championship-2026',
   // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
   'xiangqi-perpetual-check-and-chase',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day.
@@ -806,6 +808,9 @@ const ZH_HANS: Record<string, string> = {
   'Same moves, an eighth of the memory': '着法相同，内存只用八分之一',
   'Before changing anything, Fan wrote a test that plays the same games on any version of Misty, with the same opponent and the same amount of search. It ran 28 games, then tried the fixes on the four that used the most memory. With all three fixes on, Misty chose the same move every time.':
     '在动手修改之前，Fan 先写了一个测试，能在任何版本的 Misty 上重下同样的对局，对手相同，搜索量也相同。它跑了 28 盘，再在其中最吃内存的四盘上试验这些修复。三项修复全部打开后，Misty 每一步选的着法都相同。',
+  'Then we measured it in real games. Misty played 64 on our server between December 24 and 29, the longest 89 half-moves. It never used more than 969 MB, though one game filled its list of 16 million positions.':
+    '随后我们在真实对局中做了测量。12 月 24 日至 29 日，Misty 在我们的服务器上下了 64 盘，最长的一盘有 89 个半回合。它用的内存从未超过 969 MB，不过其中一盘把 1,600 万个局面的清单填满了。',
+  'Added the memory Misty used in real games.': '新增 Misty 在真实对局中使用的内存。',
   'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.':
     '11 月时，我们算过一盘长对局所需内存的价格是[每月约 80 美元](/blog/fog-future)。按同样的价格，Misty 在最吃内存的测试对局中所需的内存现在约为 10 美元。迷雾机器人会继续运行。自 12 月 13 日起，真实对局也已用上全部三项修复。',
   'What this opens up': '这带来了什么',
@@ -938,7 +943,7 @@ const ZH_HANS: Record<string, string> = {
     '到目前为止，这里已经下了超过 20,000 盘棋。我们正为接下来的一百万盘做准备。',
   'Random legal moves = 1500': '随机合法着法 = 1500',
   'Xiangqi: 1 1637': '象棋：一级 1637',
-  'Xiangqi: 2 1713': '象棋：二级 1713',
+  'Xiangqi: 2 1732': '象棋：二级 1732',
   'Xiangqi: 3 1815': '象棋：三级 1815',
   'Xiangqi: 4 1922': '象棋：四级 1922',
   'Xiangqi: 5 1964': '象棋：五级 1964',
@@ -995,8 +1000,8 @@ const ZH_HANS: Record<string, string> = {
   'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.':
     '其中十九局是和棋，大多是同一局面出现三次。本文讲的就是这些和棋，以及该由哪条规则来判定它们。',
   'KataGo’s only loss was on time': 'KataGo 唯一的一次失利是超时',
-  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.':
-    '这个问题我们已经修好了。现在引擎在两步之间保持加载，最快的一步大约 0.85 秒，比每步加回的一秒还短。我们预计它不会再这样输棋。',
+  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. Since December 28 it is offered only at clocks long enough for that, so it shouldn’t lose that way again.':
+    '这个问题我们已经修好了。现在引擎在两步之间保持加载，最快的一步大约 0.85 秒，比每步加回的一秒还短。从12月28日起，只有时限足够长时才能选它，所以它应该不会再这样输棋。',
   'On the board, nobody has beaten it in these 121 games.': '在棋盘上，这 121 局里还没有人赢过它。',
   'Waiting is still the easy way to draw it': '等待仍是和它下成和棋的简单办法',
   'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.':
@@ -1019,8 +1024,8 @@ const ZH_HANS: Record<string, string> = {
     '**捉的一方必须变着。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已经这样规定：捉子的一步不能让同一局面第三次出现。象棋比赛更严格，一直捉同一个无根子的一方判负。',
   'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.':
     '在斗兽棋里，这条规则会管到对人类和棋中的 4 局捉子。这 4 局里捉的一方都是 KataGo，而我们的修复已经能在它占胜势的那 3 局里阻止它。双方等待的那些棋仍然是和棋。',
-  'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.':
-    '删去了对 Misty 的和棋和捉子的例子，它们源于我们运行 KataGo 方式上的一个错误。',
+  'Added that KataGo is now offered only at clocks long enough for its quickest move.':
+    '补充说明：现在只有时限够 KataGo 走出最快的一步时，才能选它对弈。',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 战胜 KataGomo，夺得五子棋头衔',
   'Rapfi wins the Gomoku title': 'Rapfi 夺得五子棋头衔',
@@ -1357,6 +1362,9 @@ const ZH_HANS: Record<string, string> = {
   'Banqi, @brianhliou vs @rebirthfox333, annotated': '暗棋，@brianhliou 对 @rebirthfox333，附注解',
   "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.":
     '棋盘给每次翻子打两次分：一次评翻子这个选择，一次评翻出了什么（[原理见此](/blog/skill-vs-luck)）。有一次翻子对我很不利，翻出一个红炮，下一步就吃掉了我的炮。但整盘算下来，我的选择让我损失的比运气更多，而且我翻了 19 次，rebirthfox 只翻了 10 次。',
+  'rebirthfox333 has since written [a study of his own](/study/S9ttVSXo) that explains his banqi thinking move by move, starting with where he flips first.':
+    'rebirthfox333 后来自己写了[一份研究](/study/S9ttVSXo)，逐步讲解他下暗棋的思路，从第一手翻哪里讲起。',
+  'Added a link to rebirthfox333’s banqi study.': '新增指向 rebirthfox333 暗棋研究的链接。',
   'Jieqi: the chariot move and the face-down recapture': '揭棋：一步车和一次暗子回吃',
   'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.':
     '在[揭棋](/rules/jieqi)中，除将帅外的棋子都背面朝上开局，按所在原位的棋子走法行棋，走动后翻开。',
@@ -1488,7 +1496,7 @@ const ZH_HANS: Record<string, string> = {
     '走完这一步就翻开，之后按真实身份走。士可以出九宫，象可以过河。',
   'Checkmate wins, and so does leaving your opponent with no legal move.':
     '将死对方获胜，让对方无棋可走也获胜。',
-  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first.':
+  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first. [Jieqi on Mistboard](/blog/jieqi-platform) has a finished game with its review.':
     '揭棋就是把棋子打乱、背面朝上来下的象棋。每个子在哪里、是哪一方的，都看得见；它是什么子，要等它走了才知道。红方先走。',
   'WHAT YOU SEE': '你看到的',
   'WHAT EACH POINT MOVES AS': '每个位置怎么走',
@@ -1558,7 +1566,7 @@ const ZH_HANS: Record<string, string> = {
     'jqe 执红对 AB-JChess，选自双方十月的 600 盘对抗。这张棋盘把黑方放在下方。红方前 11 回合吃掉六个子，但黑方有两个暗子在第 11 和第 13 回合翻出车。第 23 回合，红方翻开帅旁的子，翻出的是兵，黑方双车在第 25 回合将死红方。标记是 AB-JChess 的评分，翻子旁的骰子评的是这次翻子的运气。',
   'Jieqi: jqe against AB-JChess, Black mates on move 25':
     '揭棋：jqe 对 AB-JChess，黑方第 25 回合将死',
-  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.':
+  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it. [How strong players open](/blog/jieqi-openings) ranks five first moves.':
     '想看更多好棋，[对抗赛文章](/blog/ab-jchess-vs-jqe)另外讲解了六盘，[战胜我们揭棋电脑的 14 盘棋](/blog/jieqi-bot-wins)则展示了玩家如何赢过它。',
   'Can I look at or flip my own face-down pieces without moving them?':
     '可以不走子，先看或翻开自己的暗子吗？',
@@ -1571,7 +1579,7 @@ const ZH_HANS: Record<string, string> = {
     '不算。无棋可走的一方判负，即使将帅没有被将军。',
   'Here. Play a bot starts a game at the level you choose; Play a friend makes an invite link. No account is needed, and finished games get a move-by-move review.':
     '就在这里。“与电脑对弈”按你选的等级开局；“和朋友下”生成邀请链接。无需账号，结束的对局可以逐步复盘。',
-  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a move-by-move review, and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
+  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a [move-by-move review](/blog/jieqi-platform), and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
     '在这里下揭棋无需账号。电脑永远看不到你的暗子，每盘结束的对局都有逐步复盘；八个皮卡鱼等级之上是 [AB-JChess](/blog/ab-jchess)，本站最强的揭棋电脑。',
   'About jieqi': '关于揭棋',
   "**It began in Guangzhou in the 1980s,** by [Chinese Wikipedia's account](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B), when two brothers brought the hidden pieces of a military board game into xiangqi. It spread through Guangdong, Hong Kong and Macau.":
@@ -2579,7 +2587,6 @@ const ZH_HANS: Record<string, string> = {
   'A 21-Ply Xiangqi Stalemate': '21个半回合的象棋困毙',
   'KataGo, a stronger Jungle bot': 'KataGo：更强的斗兽棋电脑',
   '14 wins against our jieqi bot': '战胜我们揭棋电脑的 14 盘棋',
-  'How Strong Players Open Jieqi': '高手眼中的揭棋开局',
   'Multi-solution puzzles': '有不止一个答案的题目',
   'Play Xiangqi Online Free': '免费在线下象棋',
   'Skill vs. Luck in Flip Games': '把翻子棋的实力和运气分开',
@@ -3493,6 +3500,108 @@ const ZH_HANS: Record<string, string> = {
   // meng-fanrui-2026-national-title (zh-Hans), machine-drafted 2026-12-02, not
   // native-reviewed. Names follow meng-fanrui and the 01xq records (杨辉, 陆伟韬);
   // rounds follow the player pages (十六强, 八强, 慢棋, 快棋, 超快棋).
+  // taiwan-xiangqi-championship-2026: machine-drafted 2026-12-26, not native-reviewed.
+  'How the 2026 Taiwan Xiangqi Championship was won': '2026 台湾象棋棋王赛：冠军是怎样决出的',
+  'Taiwan Championship 2026': '2026 台湾象棋棋王赛',
+  '2026 Taiwan Xiangqi Championship final: all six games': '2026 台湾象棋棋王赛决赛：全部六局棋谱',
+  'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.':
+    '2026 台湾象棋棋王赛决赛同一天内先下和五局，第六局才分出胜负，陈国兴战胜庄文濡，第三次夺得棋王头衔，按赛事章程可以晋升九段。本文收录决赛全部六局棋谱，可以逐着回放，并标出决定胜负的着法，也说明该先看哪几局。',
+  'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.':
+    '说英语的象棋和国际象棋棋友：想知道台湾象棋棋王赛是什么比赛、2026 年的决赛怎样分出胜负、六局里该看哪几局。',
+  'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.':
+    '陈国兴夺得 2026 台湾象棋棋王赛冠军。决赛同一天内先下和五局，第六局战胜庄文濡。',
+  "It is Chen's third major title. By the event's rules three bring promotion to ninth dan, a grade no active player in Taiwan has held since Wu Guilin died in 2022.":
+    '这是陈国兴的第三个棋王头衔。按赛事章程，三次封王即可晋升九段。自吴贵临 2022 年去世后，台湾再没有现役九段棋手。',
+  'In five of the six games one player had a real chance to win. Four of those chances were lost.':
+    '六局中有五局，一方出现过真正的取胜机会。其中四次机会没有把握住。',
+  'The Taiwan Xiangqi Championship is [the highest-level xiangqi event in Taiwan](https://art.ltn.com.tw/article/breakingnews/5546313), as one newspaper there puts it. Ten of the strongest players were invited this year, and the last two played a match of up to six games for the title. It was Chen Kuo Hsin against Zhuang Wen-ru, on 31 August in the port city of Keelung.':
+    '台湾象棋棋王赛，用当地一家报纸的话说，是[全台湾规格最高的象棋赛事](https://art.ltn.com.tw/article/breakingnews/5546313)。今年邀请了十位顶尖棋手，最后两人以最多六局的对抗争夺冠军。8 月 31 日，陈国兴和庄文濡在港口城市基隆进行了这场决赛。',
+  'Zhuang Wen-ru and Chen Kuo Hsin seated at a xiangqi board, with an arbiter behind them.':
+    '庄文濡和陈国兴坐在象棋棋盘两侧，身后站着一位裁判。',
+  'Zhuang Wen-ru and Chen Kuo Hsin at the board in the 2026 Taiwan Xiangqi Championship final.':
+    '2026 台湾象棋棋王赛决赛中，庄文濡和陈国兴对局。',
+  'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.':
+    '决赛第五局，基隆。左为庄文濡，执红；右为陈国兴。',
+  '北辰胤 (Beichen Yin)': '北辰胤',
+  "The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year's was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.":
+    '赛事始于 2023 年，[为纪念前一年去世的吴贵临](https://news.ltn.com.tw/news/life/breakingnews/4403340)而办。吴贵临[二十年间是大陆之外最强的棋手](/blog/xiangqi-world-championship)，段位是最高的九段。此后台湾再没有现役九段棋手。今年的赛事由朱启泰任社长的[启泰趣笑社主办](https://www.lifetoutiao.news/351703/)。',
+  "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).":
+    '按赛事章程，三次封王的棋手晋升九段，而[陈国兴来到基隆时已有两冠](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html)：2024 年的这项赛事，以及另一项 Formosa 棋王赛。陈国兴和吴贵临曾是队友，两人所在的台湾队[在世界锦标赛上获得过亚军](https://twpowernews.com/news_pagein.php?n_id=280972)。',
+  'Four championships so far': '至今四届',
+  'Runner-up': '亚军',
+  'Ge Jen-yi': '葛振衣',
+  'Chen Kuo Hsin': '陈国兴',
+  '**Chen Kuo Hsin**': '**陈国兴**',
+  'Yang Chung Yu': '杨宗谕',
+  'Zhuang Wen-ru': '庄文濡',
+  'Chen has played in three of the four finals. The first was level after six games, and [it took four faster ones](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313) before Ge won.':
+    '四届决赛，陈国兴打了三届。第一届六局战平，[又加赛四局更快的棋](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313)，葛振衣才获胜。',
+  'Zhuang first played in 2025, and [beat Chen in the semifinal with three wins in a row](https://focusnews.com.tw/2025/09/663364/) before losing the final. The 2026 final was their rematch.':
+    '庄文濡 2025 年首次参赛，[半决赛连胜三局淘汰陈国兴](https://focusnews.com.tw/2025/09/663364/)，随后决赛失利。2026 年的决赛是两人再度交锋。',
+  'How the final works': '决赛怎么打',
+  'Each player has Red three times. Red moves first, like White in chess.':
+    '双方各执红三次。红方先走，相当于国际象棋的白方。',
+  'Each player gets **30 minutes** a game, plus 10 seconds a move.':
+    '每局每方 **30 分钟**，每步加 10 秒。',
+  'A win is worth **two points** and a draw is worth one.': '胜一局得**两分**，和一局得一分。',
+  'The first to **seven points** is champion. If six games leave it level, they play faster games until someone wins.':
+    '先得**七分**者夺冠。六局战平则加赛更快的棋，直到分出胜负。',
+  'The six games': '六局棋',
+  "The event was held in the cultural hall of Qing'an Temple, in Keelung. All six games of the final were played on its last day.":
+    '赛事在基隆庆安宫的文化馆举行。决赛六局都在最后一天下完。',
+  "The gate of Qing'an Temple in Keelung, with dragons along its tiled roofs.":
+    '基隆庆安宫的山门，琉璃瓦屋脊上饰有飞龙。',
+  "The gate of Qing'an Temple.": '庆安宫山门。',
+  'lienyuan lee, CC BY 3.0, cropped': 'lienyuan lee，CC BY 3.0，有裁切',
+  'Chen had': '陈国兴执',
+  '[Game 1](/study/rsTsFsvB/fyb2SvkL)': '[第一局](/study/rsTsFsvB/fyb2SvkL)',
+  '[Game 2](/study/rsTsFsvB/XcuVeirP)': '[第二局](/study/rsTsFsvB/XcuVeirP)',
+  '[Game 3](/study/rsTsFsvB/AdPe3sFF)': '[第三局](/study/rsTsFsvB/AdPe3sFF)',
+  '[Game 4](/study/rsTsFsvB/NYSAFG7O)': '[第四局](/study/rsTsFsvB/NYSAFG7O)',
+  '[Game 5](/study/rsTsFsvB/5DkxNQBm)': '[第五局](/study/rsTsFsvB/5DkxNQBm)',
+  '[Game 6](/study/rsTsFsvB/lH4zKlgx)': '[第六局](/study/rsTsFsvB/lH4zKlgx)',
+  "The score is in points, with Chen's first. After five draws it was 5-5, so a win in game six would end the match and a draw would send it to faster games. Each game in the table opens in a study, where you can play through it with an engine's analysis.":
+    '比分是积分，陈国兴在前。五局和棋后是 5-5，第六局分出胜负比赛就结束，下和则要加赛快棋。表中每一局都能在研究里打开，带着引擎分析逐步回放。',
+  'The table makes the first five games look quiet. Game one was. In each of the next four, one player got a real chance to win and did not take it.':
+    '从表上看，前五局似乎很平静。第一局确实如此。接下来的四局，每局都有一方得到真正的取胜机会，却没有抓住。',
+  'Game two: Chen lets a win go': '第二局：陈国兴放走胜局',
+  'Chen had Red. Zhuang made two mistakes in a row, on moves 11 and 12, and from there Chen was winning. By move 17 Chen was a cannon up for two soldiers. On move 33 it was still a won game.':
+    '陈国兴执红。庄文濡在第 11、12 回合连续走错两步，此后陈国兴已是胜势。到第 17 回合，陈国兴多一炮、少两兵。直到第 33 回合，仍是赢棋。',
+  "The board below is the position before that move. Chen moved the chariot one point to the right, offering to trade it for Zhuang's. Zhuang took a horse with the cannon instead. Chen could not take the cannon back without losing the chariot.":
+    '下面的棋盘是这一步之前的局面。陈国兴把车向右平一路，邀兑庄文濡的车。庄文濡没有兑车，而是用炮吃马。陈国兴若吃回这只炮，就要丢车。',
+  "Game 2. Chen has Red. The position before Red's 33rd move.":
+    '第二局。陈国兴执红。红方第 33 回合之前的局面。',
+  'The engine finds that every other reply loses for Zhuang. This one made the game level, and it was drawn 25 moves later.':
+    '引擎认为庄文濡的其他应着全都会输。这一步让局面回到均势，25 回合后和棋。',
+  "Games three to five: Zhuang's chances": '第三至第五局：庄文濡的机会',
+  'After that it was Zhuang who had the chances, one in each of the next three games. In [game three](/study/rsTsFsvB/AdPe3sFF) Zhuang was clearly better soon after the opening, and then two moves with the same soldier let Chen level it.':
+    '此后有机会的是庄文濡，接下来三局各有一次。[第三局](/study/rsTsFsvB/AdPe3sFF)开局后不久，庄文濡已明显占优，随后两次走动同一个卒，让陈国兴扳回均势。',
+  "Game four turned on a single moment, the one on the board below. Chen's chariot has just offered a trade. The engine takes the trade or jumps the horse forward, and either way Zhuang is clearly better. Zhuang moved the chariot aside instead, and the game was level again.":
+    '第四局的关键只在一个瞬间，就是下面棋盘上的局面。陈国兴的车刚刚邀兑。引擎的选择是兑车或者进马，两种走法庄文濡都明显占优。庄文濡却把车避开，局面又回到均势。',
+  "Game 4. Zhuang has Red. The position before Red's 13th move.":
+    '第四局。庄文濡执红。红方第 13 回合之前的局面。',
+  "[Game five](/study/rsTsFsvB/5DkxNQBm) went the same way. Chen slipped on move 16, Zhuang's next move let the chance go, and the game was drawn.":
+    '[第五局](/study/rsTsFsvB/5DkxNQBm)也是如此。陈国兴第 16 回合失误，庄文濡下一步就放走了机会，最终和棋。',
+  'Game six: the chance that was taken': '第六局：抓住的机会',
+  'Game six was close to level for 16 moves. Then Zhuang took a horse with a horse, and Chen took back. It looks like an even trade. The engine takes a soldier with a cannon instead, and stays level. After the trade Chen had the better position for the rest of the game.':
+    '第六局前 16 回合接近均势。随后庄文濡用马吃马，陈国兴吃回，看上去是等价交换。引擎会改用炮吃兵，保持均势。兑马之后，陈国兴一直占优到终局。',
+  "Game 6. Zhuang has Black. The position before Black's 17th move.":
+    '第六局。庄文濡执黑。黑方第 17 回合之前的局面。',
+  "Zhuang still had two ways back. On move 26 Chen moved a cannon to the corner and most of the lead was gone, but Zhuang's reply gave it back at once.":
+    '庄文濡仍有两次翻身的机会。第 26 回合陈国兴把炮平到边角，优势大半消失，但庄文濡的应着马上又把它还了回去。',
+  "Two moves later Chen's other cannon went wrong as well. Step the board on to Black's 29th move. The engine finds a cannon move there for Zhuang, and with it a draw is the likely result. Zhuang moved the general one point to the side instead, and after that the engine finds no defence.":
+    '两回合后，陈国兴的另一只炮也走错了。把棋盘走到黑方第 29 回合：引擎在这里为庄文濡找到一步炮，走出来很可能是和棋。庄文濡却把将平了一步，此后引擎找不到防守办法。',
+  "Zhuang played on until Chen's 41st move and then resigned.":
+    '庄文濡坚持到陈国兴走出第 41 回合，随后认输。',
+  'What the six games show': '六局棋说明了什么',
+  "Zhuang had chances in three games and Chen in two. Zhuang's in games four and five lasted a single move. Chen's in game two lasted 20 moves and still got away. In game six Chen let the lead shrink twice, and this time Zhuang did not find the way back.":
+    '庄文濡在三局中有机会，陈国兴在两局中有机会。庄文濡在第四、第五局的机会只有一步棋的时间。陈国兴在第二局的机会持续了 20 回合，仍然溜走。第六局陈国兴两次让优势缩小，这一次庄文濡没有找到翻身的路。',
+  "Chen has now won this championship twice and, by the newspapers' count, has the three titles that ninth dan requires. We have not found a report of the promotion, so we can't say whether it has been made.":
+    '至此，陈国兴两次夺得这项赛事的冠军，按报纸的算法，已经集齐晋升九段所需的三个头衔。我们没有找到晋升的报道，所以无法断定是否已经升段。',
+  "The moves were read by Mistboard from videos on two YouTube channels. 愛昱 (Ai Yu) filmed [game 1](https://www.youtube.com/watch?v=5di4DbAk6ZY). 北辰胤 (Beichen Yin) filmed games [2](https://www.youtube.com/watch?v=GWyuQtmTHEM), [3](https://www.youtube.com/watch?v=HLiPXafLqR4), [4](https://www.youtube.com/watch?v=q57jY1nQHa8), [5](https://www.youtube.com/watch?v=KA6FZ1W7DCE) and [6](https://www.youtube.com/watch?v=E3qzh2LLSqg). The opening of game 2 comes from [unchange's commentary](https://www.youtube.com/watch?v=XzQbShIxi28). The video of game 3 starts after the opening, so its record does too. The rules of the final are from reports on earlier editions, and the running score in this year's videos fits them. The event's Chinese name means the Taiwan xiangqi king tournament; Championship is our translation. The analysis in the study is from the Pikafish engine.":
+    '棋谱由 Mistboard 从两个 YouTube 频道的视频中整理。爱昱拍摄了[第一局](https://www.youtube.com/watch?v=5di4DbAk6ZY)，北辰胤拍摄了第[二](https://www.youtube.com/watch?v=GWyuQtmTHEM)、[三](https://www.youtube.com/watch?v=HLiPXafLqR4)、[四](https://www.youtube.com/watch?v=q57jY1nQHa8)、[五](https://www.youtube.com/watch?v=KA6FZ1W7DCE)、[六](https://www.youtube.com/watch?v=E3qzh2LLSqg)局。第二局的开局取自 [unchange 的讲解](https://www.youtube.com/watch?v=XzQbShIxi28)。第三局的视频从开局之后才开始，棋谱也是如此。决赛规则出自往届报道，与今年视频中的实时比分相符。本文英文版把台湾象棋棋王赛译作 Championship（锦标赛），这是我们的译法。研究中的分析来自 Pikafish 引擎。',
+  'Learn the rules': '学习规则',
+  '2026 Taiwan Xiangqi Championship final': '2026 台湾象棋棋王赛决赛',
   "How Meng Fanrui, 18, won China's national xiangqi title":
     '18 岁的孟繁睿如何夺得全国象棋个人赛冠军',
   'How Meng Fanrui won the title': '孟繁睿如何夺得全国个人赛冠军',
@@ -3581,8 +3690,8 @@ const ZH_HANS: Record<string, string> = {
     '第一盘快棋前 22 回合均势。随后曹岩磊三个回合内两次走错，先是一步炮，再是一步车，执黑的孟繁睿没有给他扳回的机会。第二盘快棋孟繁睿同样获胜。',
   "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
     '四分之一决赛第 3 盘，快棋。孟繁睿执黑。红方第 23 回合之前的局面。',
-  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
-    '半决赛第一盘，程宇东下和。第二盘并不顺利。孟繁睿在第 26 回合取得胜势，下一步就把大部分优势还了回去。此后十个回合，棋局一直接近均势。随后程宇东平车一步，引擎在这之后找不到防守办法。孟繁睿进入决赛。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng was clearly better after move 26 and gave most of it back on the next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半决赛第一盘，程宇东下和。第二盘并不顺利。孟繁睿在第 26 回合取得明显优势，下一步就还回去大半。此后十个回合，棋局一直接近均势。随后程宇东平车一步，引擎在这之后找不到防守办法。孟繁睿进入决赛。',
   "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
     '半决赛第 2 盘。孟繁睿执红。黑方第 37 回合之前的局面。',
   'The final: behind again': '决赛：再次落后',
@@ -4565,7 +4674,9 @@ const ZH_HANS: Record<string, string> = {
   'The 4×4 flip version of Jungle Chess, also called flip Dou Shou Qi or flip animal chess. Every animal starts face-down. Each turn you flip one or move one, and equal ranks trade off the board.':
     '翻翻兽棋规则：斗兽棋的 4×4 翻面版本，所有动物开局都背面朝上。每回合翻开一枚或走动一枚，按大小顺序吃子，等级相同的双方同归于尽、一起离场。规则简单、变化多，可在 Mistboard 免费在线和电脑或朋友对弈，无需注册账号。',
   'Jieqi Rules (Reveal Xiangqi)': '揭棋规则：玩法详解与免费在线对弈',
-  'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.':
+  // seoTitle: the zh <title> keeps the wording of the title above.
+  'Jieqi Rules: How to Play Hidden-Piece Xiangqi': '揭棋规则：玩法详解与免费在线对弈',
+  'How to play jieqi (cờ úp in Vietnamese), Chinese chess with the pieces face-down: setup, first moves, reveals, captures and draws, with diagrams and a sample game.':
     '揭棋规则详解：揭棋是暗子玩法的中国象棋变体，除将帅外的棋子开局都背面朝上。暗子第一步按所在位置原本棋子的走法行棋，走完即翻开，此后按真实身份行棋。学会后可在 Mistboard 免费和电脑或朋友下揭棋，无需注册。',
   'Banqi, also called Chinese dark chess or blind chess, is played face-down on half a xiangqi board. Pieces capture by rank, except that the soldier takes the general and the cannon jumps a screen to take anything.':
     '暗棋怎么玩？三十二枚象棋棋子盖着铺满半张棋盘，轮到你就翻一枚或走一格。大小顺序是将、士、象、车、马、炮、兵，兵能吃将，炮隔一子吃子不看大小。可以连吃吗？看图解答。采用台湾标准暗棋，免注册直接在线对弈。',
@@ -5271,102 +5382,105 @@ const ZH_HANS: Record<string, string> = {
   '2022 17th World Xiangqi Championship': '2022年第十七届世界象棋锦标赛',
   '2023 18th World Xiangqi Championship': '2023年第十八届世界象棋锦标赛',
   '2025 19th World Xiangqi Championship': '2025年第十九届世界象棋锦标赛',
-  // ---- jieqi-openings (machine-drafted 2026-08-30, not native-reviewed) ----
+  // -- Jieqi openings, tested on engine games (jieqi-openings): machine-drafted 2026-12-29.
+  'Jieqi Openings, Tested on 69,594 Engine Games': '揭棋开局：69,594 盘引擎对局的检验',
+  'Seven jieqi first moves, played out by two strong engines over 69,594 games and set beside the ranking experienced Chinese players give.':
+    '揭棋第一步走什么最好？我们让 AB-JChess 和 jqe 两个强引擎把七种第一步下了 69,594 盘，再与中国资深棋友的排序对照。挺边兵得分率最高，为 55.2%；仙人指路第二；开局用炮吃子最低。翻出什么子，比走哪一步更重要。',
+  'The edge soldier move scored best for Red, 55.2%. The soldier push that strong players recommend came second with 53.5%.':
+    '挺边兵的红方得分率最高，为 55.2%。高手推荐的仙人指路排第二，为 53.5%。',
+  'Capturing with a cannon on move one scored worst, 47.3%.':
+    '第一步就用炮吃子得分率最低，为 47.3%。',
+  'The piece that turns up matters more than the move. After the edge soldier move Red scored 64.4% with a chariot and 47.4% with an advisor.':
+    '翻出什么子比走哪一步更重要。挺边兵后，翻出车时红方得分率为 64.4%，翻出仕时为 47.4%。',
+  'Two engines played these games against themselves, so the scores may not carry over to games between people.':
+    '这些棋是两个引擎各自与自己下的，所以这些得分率未必适用于人与人的对局。',
+  'Jieqi has no opening book. Chinese players have argued for years over a ranking of five first moves. We found no published games that test it.':
+    '揭棋没有开局谱。中国棋友为五种第一步的排序争论了多年。我们没有找到检验过这个排序的公开对局。',
+  'We had two strong jieqi engines, [AB-JChess and jqe](/blog/ab-jchess-vs-jqe), play out seven first moves on about 5,000 shuffles each, 69,594 games in all. The players’ favorite held up, and so did their warning about the cannons. But a move they put near the bottom came out on top.':
+    '我们让两个强揭棋引擎 [AB-JChess 和 jqe](/blog/ab-jchess-vs-jqe) 下七种第一步，每种约 5,000 个随机布子，共 69,594 盘。棋友们最看好的一步站住了脚，他们对用炮吃子的警告也得到了印证。但一个被他们排在靠后的着法却得了第一。',
+  'A first move is also a lottery ticket': '第一步也是一张彩票',
+  'A face-down piece moves as the piece that belongs on its point. On a cannon point it moves and captures like a cannon, once. Then it turns over and plays as itself. The [rules page](/rules/jieqi) has the rest.':
+    '暗子按它所在位置本来的子走。在炮位上，它像炮一样走、像炮一样吃，只有一次。然后它翻开，按自己真正的身份走。其余规则见[规则页](/rules/jieqi)。',
+  'So the first move spends one of those single uses and draws a piece at random. Strong players rank openings by both: how much the point was worth while the piece was hidden, and how bad the worst draw is.':
+    '所以第一步会花掉一次这样的机会，同时随机翻出一个子。高手给开局排序时两样都看：这个位置在子未翻开时值多少，以及最坏会翻出什么。',
+  'The edge soldier comes first': '边兵排第一',
+  'The seven first moves, from Red’s side. The long arrow is the cannon capture.':
+    '七种第一步，红方视角。长箭头是炮吃子的一步。',
+  'First move': '第一步',
+  'What players say': '棋友的评价',
+  'Edge soldier, a4-a5': '边兵，a4-a5',
+  'Soldier push, c4-c5': '仙人指路，c4-c5',
+  'Elephant, c1-e3': '飞相，c1-e3',
+  'Not on the list': '不在排序中',
+  'Central soldier, e4-e5': '中兵，e4-e5',
+  'Horse, h1-g3': '跳马，h1-g3',
+  'Crossed cannon, h3-h7': '过河炮，h3-h7',
+  'Good on a soldier, bad on a horse.': '翻出兵好，翻出马差。',
+  'Cannon capture, b3-b10': '炮吃子，b3-b10',
+  'Losing, when both cannons do it.': '两个炮都这样吃，亏。',
+  'The last two columns are Red’s score with each engine playing both sides, counting a draw as half. Each is good to about 1.3 points either way. The verdicts come from a player with more than four hundred games, writing in the largest jieqi thread on Zhihu.':
+    '后两列是红方得分率，由每个引擎分别执双方对下得出，和棋算半分。每个数字的误差约为上下 1.3 个百分点。评价来自知乎上最大的揭棋讨论，作者是一位下过四百多盘的棋友。',
+  'Players mark the edge soldier down because a horse that turns up there is stuck on the side of the board. When a horse did turn up there, Red still scored 52.2%.':
+    '棋友们看低边兵，是因为在那里翻出的马会困在棋盘边上。但真的翻出马时，红方得分率仍有 52.2%。',
+  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
+    '它对仙人指路的领先很小：1.6 个百分点，误差上下 1.3。只看 AB-JChess 的话，两者太接近，分不出高下。选哪一步都稳妥，而且在两个引擎手里都胜过过河炮。',
+  'Soldier push or crossed cannon': '仙人指路还是过河炮',
+  'One highly rated player went further and compared the top two on the list for every piece that could turn up. Their verdict was the soldier push every time except on an advisor.':
+    '一位高分棋友更进一步，按可能翻出的每种子逐一比较了排序中的前两名。结论是除了翻出仕以外，都选仙人指路。',
+  'What turns up': '翻出什么',
+  'Soldier push': '仙人指路',
+  'That is a good call for something worked out by hand. The push is clearly better with a chariot, a cannon or a horse, and the advisor really is the exception. The engines disagree on one point: with a soldier, the likeliest draw, the two moves come out level. The elephant leans toward the push, within the margin of error.':
+    '对于全凭人脑推算的结论，这已经判断得很准。翻出车、炮、马时，仙人指路明显更好，而仕也确实是例外。引擎只在一点上有不同意见：翻出最常见的兵时，两步不分上下。翻出相时略偏向仙人指路，但在误差范围内。',
+  'Why the cannon capture fails': '炮吃子为什么不行',
+  'A cannon point can jump the black cannon on move one and take the piece on the horse point behind it. The piece that lands on b10 now stands next to Black’s chariot point. If it turns up as a chariot, Black takes it at once. That happened in every one of those games, and Red scored 25.1%.':
+    '炮位上的子第一步就能隔着黑炮，吃掉它后面马位上的子。落在 b10 的这个子现在紧挨着黑方的车位。如果翻出来是车，黑方会立刻吃掉它。这样的对局里每一盘都是如此，红方得分率为 25.1%。',
+  'If a soldier turns up, Red has little to lose and scored 55.3%. With any other piece Red came out level or a little behind. We tested one capture, while the players’ warning is about doing it with both cannons.':
+    '如果翻出兵，红方没什么可损失的，得分率为 55.3%。翻出其他子时，红方大致持平或略微落后。我们只测试了用一个炮吃子，而棋友们警告的是两个炮都这样吃。',
+  'The draw matters more than the move': '翻出什么比走哪一步更重要',
+  'The best and worst openings are 7.9 points apart. The best and worst draws after the edge soldier move are 17.0 apart.':
+    '最好和最差的开局相差 7.9 个百分点。挺边兵后，最好和最差的翻子结果相差 17.0 个百分点。',
+  'Red turns up': '红方翻出',
+  'Red’s score': '红方得分率',
+  'AB-JChess replies': 'AB-JChess 的应着',
+  'jqe replies': 'jqe 的应着',
+  'Black’s reply depends on what Red turned up. Against a soldier or an advisor both engines push the far edge soldier, and against a cannon both play b10-a8, which blocks its line to the chariot point. They part ways only on the chariot.':
+    '黑方的应着取决于红方翻出了什么。面对兵或仕，两个引擎都挺另一侧的边卒；面对炮，两个引擎都走 b10-a8，挡住炮通往车位的线路。只有面对车时，它们的选择不同。',
+  'Black’s own first draw can cancel Red’s start. When Black turned up a chariot, Red’s score after the edge soldier move fell to 48.3%. When it was an advisor, Red scored 62.4%.':
+    '黑方自己第一次翻出的子可以抵消红方的先手。挺边兵后，黑方翻出车时，红方得分率降到 48.3%；黑方翻出士时，红方得分率为 62.4%。',
+  'Players also have advice for Black when the soldier push turns up a chariot: develop a horse and race for a chariot of your own. Both engines pushed the central soldier instead, e7-e6, every time. Neither found a cure. Red scored 68.2%.':
+    '仙人指路翻出车时，棋友们对黑方也有建议：出马，抢着翻出自己的车。两个引擎却每次都改挺中卒，e7-e6。谁也没找到解法，红方得分率为 68.2%。',
+  'Advice we did not test': '我们没有测试的建议',
+  'Two more beliefs from the same players are worth knowing, with no games behind them here. A chariot is worth about two cannons, because no fixed guard stands in front of a jieqi general. And once three of your chariots, horses or cannons are out and active, stop turning pieces over and attack, since a quiet flip hands your opponent a free move.':
+    '这些棋友还有两个看法值得了解，但这里没有对局可以佐证。一个车约值两个炮，因为揭棋的将帅面前没有固定的防守子。另外，车马炮中有三个翻开并活跃起来以后，就别再翻子，应该进攻，因为安静地翻一个子等于白送对手一步。',
+  'How far to trust this': '这些结果有多可信',
+  'Each engine played both sides at 200,000 positions a move, and every opening was played on the same shuffles. An engine at that setting gives the same reply to the same position every time, so a quiet opening met one defense for each piece that turned up. A better defense could change the order, most easily at the top, where the gaps are small.':
+    '每个引擎分别执双方，每步计算 200,000 个局面，每种开局都用同样的随机布子。在这种设置下，引擎对同一局面每次都给出同样的应着，所以一步平静的开局，对应每种翻出的子只会遇到一种防守。更好的防守可能改变排序，最容易变的是差距很小的前几名。',
+  'Engines also never tire or run short of time, and people do. A move that needs careful play for a long time may do worse on a five-minute clock.':
+    '引擎也不会疲劳，不会时间紧张，人会。需要长时间精细应对的着法，在五分钟的棋里表现可能会差一些。',
+  'The players’ ranking, the piece-by-piece comparison and the advice for Black come from [What do you make of Tiantian Xiangqi’s jieqi mode?](https://www.zhihu.com/question/53501615), the largest jieqi discussion we have found. The piece values come from [Notes on Jieqi, Part 1](https://zhuanlan.zhihu.com/p/347466882). Both are in Chinese.':
+    '棋友们的排序、逐子比较和给黑方的建议来自[如何看待天天象棋推出的“揭棋”玩法？](https://www.zhihu.com/question/53501615)，这是我们找到的最大的揭棋讨论。子力价值来自[揭棋心得 Part.1](https://zhuanlan.zhihu.com/p/347466882)。',
+  'The engines are [AB-JChess](https://github.com/lxsgx23/AB-JChess) by Huorongrong and Laoxu (Kouza), in its October 31, 2026 release, and [jqe](https://github.com/devinokeefe/jieqi). Both are open source.':
+    '所用引擎是 Huorongrong 和 Laoxu（Kouza）开发的 [AB-JChess](https://github.com/lxsgx23/AB-JChess)（2026 年 10 月 31 日发布的版本），以及 [jqe](https://github.com/devinokeefe/jieqi)。两者都是开源的。',
+  'Jieqi Openings: The Best First Move, Tested': '揭棋开局：最好的第一步，实测',
+  'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who cannot read the Chinese discussions.':
+    '想知道第一步值多少的揭棋和象棋棋友，以及看不懂中文讨论的英语读者。',
+  'SEVEN FIRST MOVES': '七种第一步',
+  'i7-i6': 'i7-i6',
+  'b10-c8': 'b10-c8',
+  'b10-a8': 'b10-a8',
+  'a7-a6': 'a7-a6',
+  'c7-c6': 'c7-c6',
+  'Rewritten around 69,594 engine games. The first version reported what strong players believe.':
+    '以 69,594 盘引擎对局为基础重写。第一版介绍的是高手的看法。',
+  'Jieqi Openings, Tested': '揭棋开局实测',
   'Jieqi on Mistboard': 'Mistboard 上的揭棋',
-  'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who have never seen this material because it has only ever existed in Chinese.':
-    '想知道第一步值多少的揭棋和象棋棋手，以及从未接触过这些内容的英文读者：这些材料此前只存在于中文之中。',
-  'What Strong Jieqi Players Believe About the Opening': '高手眼中的揭棋开局',
-  'Jieqi Opening Theory: The First Move, Ranked': '揭棋开局：第一步怎么走，附排序',
-  'Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.':
-    '揭棋没有开局谱。它有的是一场关于第一步的争论，在中文论坛上持续多年，参与者都是对局上千盘的棋手，却从未有人用英文写下来。为什么一枚暗子是只能用一次的权利、五种开局的排序，以及仙人指路与过河炮在六种翻出结果下的逐一比较。',
-  'Jieqi has no opening book. No catalog of variations, no agreed piece-value table, nothing to memorize. One of the strongest players who writes about the game, a level-two Chinese xiangqi player claiming 90% over three thousand games, started the missing book and got one chapter in.':
-    '揭棋没有开局谱。没有变例目录，没有公认的子力价值表，没有需要背的东西。在撰文讨论揭棋的棋手中实力最强的几位之一，一位自称三千盘胜率九成的中国象棋二级棋士，动手写了那本缺失的书，写完第一章就停了。',
-  'What exists is an argument about the first move, running on Chinese forums for years, never written down in English. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
-    '真正存在的是一场关于第一步的争论，在中文论坛上持续多年，从未有人用英文写下来。以下就是这场争论，出处列在文末。请把它当作高手们的看法：其中没有一条经过实测。',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
     '除双方将帅外，所有棋子开局时都是打乱后反扣的。双方都不知道自己的棋子是什么。',
-  'A dark piece moves as the point it stands on': '暗子按它所在的位置行棋',
-  'A face-down piece moves, attacks, and captures as the piece belonging to the point it sits on, not as whatever it turns out to be. A dark piece on a cannon point moves like a cannon and captures like a cannon. Then it flips and plays as itself. The [rules page](/rules/jieqi) has the rest.':
-    '暗子的走法、攻击和吃子，都按它所在起始位置那枚棋子来算，而不是按它翻开后的真实身份。炮位上的暗子走起来像炮，吃子也像炮。走完这一步它就翻开，之后按真实身份行棋。其余规则见[规则页](/rules/jieqi)。',
-  'So a face-down piece holds one use of its square’s power. A dark piece on a chariot point is a chariot for exactly one move, and then it is whatever it actually is, which might be a pawn. That single move is the most valuable thing about it, and you get to spend it once.':
-    '所以一枚暗子握着它所在位置那种棋力的一次使用权。车位上的暗子就是一步之内的车，走完之后它是什么就是什么，也许只是一个兵。那一步是它身上最值钱的东西，而你只能花掉一次。',
-  'Flipping costs two things. The square’s power goes, and so does the concealment: your opponent does not know what the piece is either, so while it stays down it threatens as its point in their reading of the position too. What you buy is that the piece plays as itself from then on, which is often a downgrade. The common mistake is spending an expensive option on a cheap job, and it costs nothing you can see on the board.':
-    '翻子要付两样代价。位置带来的棋力没了，隐蔽也没了：对手同样不知道这枚子是什么，所以只要它还扣着，在对手眼里它就按所在位置构成威胁。你换来的是这枚子此后按真实身份行棋，而这往往是降级。最常见的错误，是把一份昂贵的权利花在一件廉价的差事上，而且棋盘上看不出你亏了什么。',
-  'The same move, before and after. Face-down on a cannon point it slides the file and takes the horse behind the screen. Play that capture and you have spent a cannon’s only shot to win a horse, and what stands on the point is a soldier. Strong players call that trade a loss.':
-    '同一步棋的前后。扣着的时候，炮位上的暗子能沿直线滑动，隔着炮架吃掉那只马。真走了这一吃，你就用掉了炮仅有的一发，换来一只马，而落点上站着的是一个兵。高手把这笔交易算作亏。',
-  'The first move is therefore two decisions. You choose which option to spend, and you take a lottery ticket on what stands up.':
-    '所以第一步是两个决定。你选择花掉哪一份权利，同时抽一张关于翻出什么的彩票。',
-  'Five first moves, ranked': '五种第一步的排序',
-  'From the largest jieqi thread on Zhihu, ranked by a player with more than four hundred games.':
-    '出自知乎上最大的揭棋讨论，排序者有四百多盘对局。',
-  'Where they are, from Red’s side. Left board, left to right: the edge pawn, the 3- or 7-file pawn push, the central pawn, and the cannon point crossing the river. Right board: both cannons firing over the black cannons to take both horses.':
-    '它们在棋盘上的位置，以红方视角。左图从左到右：边兵、三路或七路的仙人指路、中兵，以及过河的炮位。右图：双炮隔着黑方的炮打掉双马。',
-  'Option cost explains both ends of that list. The pawn push is first because a pawn point’s one move is the cheapest thing in the game to spend. Taking two horses with two cannons is last because it spends the two most expensive options on the board for two horses.':
-    '权利的成本解释了这份名单的两头。仙人指路排第一，因为兵位的那一步是全盘最便宜的花费。双炮打双马排最后，因为它用掉了盘上最贵的两份权利，只换来两只马。',
-  'The middle two rank on position. The central pawn is the sensitive one: turn over a chariot there and a revealed cannon can kill it, but turn over a cannon and you can probe the centre and both edges for chariots, and those follow-ups are settled enough that players call them 定式, set patterns. The edge pawn is just as cheap and buys much less. It opens a path for the edge horse and announces that it is doing so, and a horse turned over on the edge is stuck where it stands.':
-    '中间两种靠局面排序。中兵是敏感的一手：这里翻出车，对方翻出的炮就能打死它；翻出炮，你却可以试探中路和两翼找车，而这些后续走法成熟到棋手称之为定式。边兵一样便宜，买到的却少得多。它给边马让出一条路，同时把这个意图明说出来，而边上翻出的马会卡死在原地。',
-  'Our own games disagree with the list. Across fifty jieqi games here that ran past ten moves, humans playing Red opened with the central pawn in fourteen of twenty-five, and with the recommended pawn push in three. Whatever the forums say, players open in the middle.':
-    '我们自己的对局和这份名单并不一致。在 Mistboard 上五十盘走过十回合的揭棋里，执红的人类棋手二十五盘中有十四盘走中兵，走推荐的仙人指路只有三盘。不管论坛怎么说，棋手们从中路开局。',
-  'PikaJieQi, our build of Pikafish’s jieqi branch, declines the list altogether. In twenty of its twenty-five games as Red it opened from a back-rank horse point, h1 to g3 or b1 to c3, a development move none of the five covers. Read that carefully before treating it as a verdict. It is one engine at two settings repeating itself, not twenty independent opinions. The humans lost almost every game, so nothing here settles which opening is better. And PikaJieQi runs a hand-written evaluation with no neural network, so its opening preference reflects the heuristics someone wrote into it rather than anything it learned. What it does suggest is that the list answers a narrower question than it appears to.':
-    'PikaJieQi 是我们基于 Pikafish 揭棋分支的构建，它干脆不用这份名单。它执红的二十五盘里有二十盘从底线马位起手，h1 到 g3 或 b1 到 c3，这是五种开局都没有涵盖的一种出子走法。把它当成结论之前请读仔细。那是同一个引擎在两档强度下重复自己，不是二十个独立意见。人类几乎盘盘皆输，所以这些数据判定不了哪种开局更好。而且 PikaJieQi 用的是手写评估函数，没有神经网络，所以它的开局偏好反映的是有人写进去的启发式规则，而不是它自己学到的东西。它提示的是，这份名单回答的问题比看上去要窄。',
-  'The pawn push beats the crossed cannon on 13 of 15':
-    '十五枚暗子中，十三枚翻出后仙人指路优于过河炮',
-  'A player rated 揭7 on two accounts weighed the top two against each other: the pawn push against the cannon point crossing the river. Whichever you pick, the piece you move is your own and you do not know what it is until it lands. Fifteen sit face-down on your side, five pawns and two each of chariot, horse, cannon, advisor and elephant, so the odds on what stands up are countable.':
-    '一位在两个账号上都打到揭7的棋手，把排在前面的两种开局逐一比较：仙人指路对过河的炮位。无论选哪一种，你动的都是自己的暗子，落子之前你不知道它是什么。你这边有十五枚暗子：五个兵，车马炮士象各两枚，所以翻出什么的概率是可以算的。',
-  'On a pawn, the crossed cannon eats once and gives up two or three reveals in exchange. On a chariot, holding a dark cannon in reserve beats holding a dark pawn. The rest it simply plays less efficiently, and the advisor is the one case it wins, slightly.':
-    '翻出兵时，过河炮吃到一子，却让对方翻出两三枚作为代价。翻出车时，手里留一枚暗炮胜过留一枚暗兵。其余几种它只是走得效率更低，而士是它唯一略占上风的一种。',
-  'Thirteen of the fifteen favour the pawn push, about 87%, and the count understates it: the crossed cannon’s one win is slight while several of the pawn push’s are decisive. The verdicts are theirs, the weights are mine from the piece counts, and nobody has run that comparison past an engine.':
-    '十五枚里有十三枚站在仙人指路一边，约百分之八十七，而这个数字还说低了：过河炮唯一的那次胜出只是略胜，仙人指路的几次却是决定性的。判断出自那位棋手，权重是我按棋子数算的，而这场比较从来没有引擎跑过。',
-  'Those odds hold on move one. The deck does not refill, so every reveal narrows what is left, and a player counting what has already turned over is working from better numbers later in the game.':
-    '这些概率只在第一步成立。这副牌不会补充，所以每翻开一枚，剩下的范围就窄一分，而记住已经翻出过什么的棋手，到后面用的是比这张表更准的数字。',
-  'A chariot is worth about two cannons': '一车约值两炮',
-  'In xiangqi a chariot trades roughly for a horse and a cannon. In jieqi the same players put it higher, closer to two cannons, and arguably above a horse, cannon and advisor together. The general has no fixed guard here: any piece can be anything, so the wall in front of a jieqi general is whatever happened to land there, and a chariot walks through it.':
-    '在象棋里，一车大致换一马一炮。在揭棋里，同样这批棋手把它抬得更高，接近两炮，甚至高于马炮士三子之和。这里的将帅没有固定的护卫：任何一枚子都可能是任何东西，所以揭棋里将帅面前的那道墙，只是碰巧落在那里的棋子，而车会直接穿过去。',
-  'Protect yours. Holding one chariot against two, refuse the trade, even with both of theirs still face-down. This is also why the two dark pieces on the back chariot points usually stay down: they defend, and they are the most expensive unspent options either player holds.':
-    '护住自己的车。手里一车对人家两车时，不要兑，哪怕对方两车都还扣着。这也是为什么底线两个车位上的暗子通常一直不翻：它们既是防守，也是双方手里最贵的、尚未动用的权利。',
-  'With a chariot: the river bank, then the file': '有车之后：先控河沿，再占一路',
-  'One sequence in jieqi behaves like a line. With a chariot out, take the opponent’s river bank, occupy a file, and prepare the attack that comes with exposing your own general. Experienced opponents know the answer: fly an elephant and jump a horse quickly, so the back chariot point covers the approach.':
-    '揭棋里有一条路数像定式。车出来之后，控制对方的河沿，占住一路，再准备那种亮帅助攻的进攻。有经验的对手知道怎么应：赶紧飞象跳马，让底线的车位守住通路。',
-  'A chariot-led file attack against a fast elephant-and-horse screen is as close as this opening gets to established theory.':
-    '车领衔的纵线进攻，对上快速成型的象马屏障，这是揭棋开局最接近成型理论的东西。',
-  'Black races for a chariot of their own': '黑方要抢自己的车',
-  'Everything above is Red’s choice. Red’s edge is larger here than in xiangqi, because chariots can sit face-down and arrive in the middlegame.':
-    '上面说的都是红方的选择。红方的先手优势在揭棋里比象棋更大，因为车可以一直扣着，留到中局才出现。',
-  'When Red’s pawn push turns over a chariot, develop a horse and race for a chariot of your own. There is no better answer, and strong players do not pretend there is one.':
-    '红方仙人指路翻出车时，出马，争取尽快翻出自己的车。没有更好的应法，高手也不假装有。',
-  'When your chariots arrive late anyway, drop the development order. Pawn, then horse, then advisor is a peacetime plan. Get both horses out instead, so your pieces defend each other.':
-    '如果你的车终究来得晚，就别守出子次序了。先兵后马再上士是太平时候的计划。把双马都跳出来，让各子互相生根。',
-  'Stop flipping once three major pieces are out': '三个大子出来之后就别再翻了',
-  'Once three major pieces are revealed and active, attack with them. Flipping past that point hands the initiative to whoever is already developed, because a flip is a move that threatens nothing while your opponent uses theirs. On Tiantian Xiangqi the rated jieqi clock is tighter than the xiangqi one and carries no per-move increment, so the player still turning pieces over in a sharp position tends to lose on time as well.':
-    '三个大子翻开并投入战斗之后，就用它们进攻。过了这个点还在翻子，等于把主动权交给已经出好子的一方，因为翻一步什么也威胁不到，而对手那一步是有用的。天天象棋的揭棋计分对局用时比象棋更紧，而且没有每步加秒，所以在尖锐局面里还在翻子的一方，往往还会超时告负。',
   Sources: '出处',
-  'Three Chinese-language posts. Titles are given in English, with the original after, so you can search for them.':
-    '三篇中文帖子。下面列出原标题，方便检索。',
-  '[Notes on Jieqi, Part 1](https://zhuanlan.zhihu.com/p/347466882) (揭棋心得 Part.1). The closest thing to a jieqi book that exists, and it is one chapter. Source for the piece values, the chariot, and what spending an option costs.':
-    '[揭棋心得 Part.1](https://zhuanlan.zhihu.com/p/347466882)。目前最接近一本揭棋书的东西，只有一章。子力价值、车的分量，以及花掉一份权利的代价都出自这里。',
-  '[What do you make of Tiantian Xiangqi’s jieqi mode?](https://www.zhihu.com/question/53501615) (如何看待天天象棋推出的“揭棋”玩法？). The largest jieqi discussion anywhere. Source for the ranking, the reveal-by-reveal case, and the chariot plan.':
-    '[如何看待天天象棋推出的“揭棋”玩法？](https://www.zhihu.com/question/53501615)。目前最大的揭棋讨论。排序、逐一翻出的比较，以及有车之后的路数都出自这里。',
-  '[A notation for jieqi and banqi](https://zhuanlan.zhihu.com/p/638758588) (《天天象棋》揭棋和翻翻棋的记谱法). Proposes a way to record these games, which does not otherwise exist. Background only.':
-    '[《天天象棋》揭棋和翻翻棋的记谱法](https://zhuanlan.zhihu.com/p/638758588)。提出了一套记谱方式，此前并不存在。仅作背景参考。',
-  'There is no jieqi opening database and no published statistics. The fifty games cited above are our own, they are mostly humans losing to Pikafish, and they are nowhere near enough to settle whether the pawn push really outperforms the crossed cannon. They are enough to say what people here actually play.':
-    '揭棋没有开局数据库，也没有公开的统计。上面引用的五十盘是我们自己的对局，大多是人类输给 Pikafish，远不足以判定仙人指路是否真的胜过过河炮。它们只够说明这里的人实际在下什么。',
-  Opening: '开局',
-  Verdict: '评价',
-  'Pawn push (仙人指路)': '仙人指路',
-  'Crossed cannon (炮二进四)': '过河炮（炮二进四）',
-  'Central pawn (冲中兵)': '冲中兵',
-  'Edge pawn (九尾龟)': '边兵（九尾龟）',
-  'Both cannons take horses': '双炮打双马',
   'Standard. No bad reveal.': '标准着法。翻出什么都不算坏。',
-  'Good on a pawn, bad on a horse.': '翻出兵好，翻出马差。',
   'Risky. Exposed in the middle.': '有风险，中路容易受攻。',
   'Poor. An edge horse is stuck.': '差。边上翻出的马会卡死。',
-  'Losing. A weak player’s gamble against a strong one.': '亏。是弱手对强手的赌博。',
-  'What flips up': '翻出什么',
   Odds: '概率',
-  'Better opening': '更优的开局',
-  Pawn: '兵',
-  'Pawn push': '仙人指路',
   'Crossed cannon': '过河炮',
   // -- Helpmates in Xiangqi (helpmates-in-xiangqi): machine-drafted 2026-10-10, not native-reviewed.
   // Terms follow the study 5CdUHFsq zh names (合作杀, 纯杀, 纯正杀, 炮架) and solver-audit (困毙, 排局). --
@@ -5855,7 +5969,7 @@ const ZH_HANS: Record<string, string> = {
   'The same Jieqi review on a phone, with move-quality and reveal-luck annotations.':
     '手机上的同一盘揭棋复盘，显示着法质量和揭子运气注解。',
   'Sign in to request; available to all to read': '登录后请求，任何人都可查看',
-  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its square, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
+  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its point, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
     '除了将帅之外，每个子都翻扣的象棋。暗子第一步按它所在位置原本的棋子走，随后翻开，此后按揭出的真实身份行棋。越南语也称 cờ úp。',
   'Yes. Mistboard offers a range of bot strengths, from beginner levels to strong engines. Start with Level 1, then choose a harder opponent as you improve.':
     '可以。Mistboard 提供从入门等级到强力引擎的多种难度。先从 1 级开始，进步后再选择更难的对手。',
@@ -5867,7 +5981,7 @@ const ZH_HANS: Record<string, string> = {
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
   // any later English edit orphans a key here and fails the coverage test.
-  'Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.':
+  'Play jieqi, Chinese chess with the pieces face-down, against a bot or a friend. Free, no account. The review afterwards separates your choices from your luck.':
     '在 Mistboard 免费下揭棋：和揭棋AI（皮卡鱼、AB-JChess）或朋友在线对弈，不用注册账号。下完可以复盘，分析会把你自己的选择和翻子的运气分开计算，让你知道输赢是因为着法还是运气。电脑分多个难度，新手也能上手。',
   'Play the engine': '和引擎下',
   'Play a friend': '和朋友下',
@@ -6857,10 +6971,12 @@ const ZH_HANS: Record<string, string> = {
     '暗子是一次性的选择权：在车位上它只在这一步是车，之后就是它真正的身份。不要把这一步用在无足轻重的事上。高手会先挺兵再翻炮，抢着翻出真车，翻出三个大子之后就不再翻。这些都还没有被测量过；本站的开局文章把这场争论连同出处写了下来。',
   // pikafish (2026-09-21, updated 2026-11-29, machine-drafted, not native-reviewed). Mainland wording on purpose: 在线, 网页版, 人机, 账号, 服务器 are the words the Bing corpus uses.
   'Pikafish on Mistboard': '皮卡鱼象棋：在线对弈与分析',
-  'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.':
-    '补充完整的 Fairy-Stockfish 与揭棋皮卡鱼等级分阶梯、双引擎评估对局示例、页内开局设置和更多常见问题。',
+  'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.':
+    '重新测定了 Fairy-Stockfish 二级，等级分由 1713 变为 1732。',
+  'Corrected one judgement: move 26 of the second semifinal game made Meng clearly better, not winning.':
+    '更正一处判断：半决赛第二盘第 26 回合后，孟繁睿是明显占优，而不是胜势。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
-    '皮卡鱼象棋在线：免费人机对弈与局面分析',
+    '皮卡鱼象棋在线：免费对弈、分析与引擎下载指引',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
     '皮卡鱼象棋在线免费对弈：不用注册、不用安装，直接在浏览器里和皮卡鱼下棋。摆好局面或导入棋谱，皮卡鱼就会在浏览器里分析，给出评分和最佳着法；下面另有八个较容易的电脑级别。想下载引擎，页面附皮卡鱼官方项目链接。',
   'Play Pikafish (3M nodes) or eight Fairy-Stockfish levels (1637 to 2304) in your browser, free with no account.':
@@ -6913,8 +7029,8 @@ const ZH_HANS: Record<string, string> = {
     '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)',
   '[Play](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)':
     '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)',
-  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
-    '2026 年 9 月实测（基准：随机合法着法 = 1500）。皮卡鱼以每步 300 万节点测得，测于 2026 年 11 月改用 CC0 神经网络之前。',
+  'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    '2026 年 9 月实测，二级于 12 月重新测定（基准：随机合法着法 = 1500）。皮卡鱼以每步 300 万节点测得，测于 2026 年 11 月改用 CC0 神经网络之前。',
   'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish 八级 vs. 皮卡鱼',
   'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
     '皮卡鱼（红方，300 万节点）对阵 Fairy-Stockfish 八级（黑方，100 万节点），按 Mistboard 在线配置、均使用 CC0 象棋神经网络，顺炮开局。黑方在第 21 回合失误，红方在第 111 步将死；两个引擎分别评估了每一个局面。',
@@ -7375,10 +7491,6 @@ const ZH_HANS: Record<string, string> = {
   'SHUFFLED START': '打乱后的初始布局',
   CAPTURE: '吃子',
   // jieqi openings
-  'FACE-DOWN ON A CANNON POINT': '炮位上的暗子',
-  'SPENT: A SOLDIER TOOK THE HORSE': '已用掉：一个兵吃了马',
-  'FOUR OPENINGS, ONE MOVE EACH': '四种开局，各走一步',
-  'BOTH CANNONS TAKE BOTH HORSES': '双炮打双马',
   // xiangqi rules (the piece names also label the fog xiangqi vision boards)
   'STARTING POSITION': '初始局面',
   GENERAL: '将',
@@ -8937,6 +9049,9 @@ const ZH_HANT: Record<string, string> = {
   'Same moves, an eighth of the memory': '走法相同，記憶體只用八分之一',
   'Before changing anything, Fan wrote a test that plays the same games on any version of Misty, with the same opponent and the same amount of search. It ran 28 games, then tried the fixes on the four that used the most memory. With all three fixes on, Misty chose the same move every time.':
     '在動手修改之前，Fan 先寫了一個測試，能在任何版本的 Misty 上重下同樣的對局，對手相同，搜尋量也相同。它跑了 28 盤，再在其中最吃記憶體的四盤上試驗這些修復。三項修復全部開啟後，Misty 每一步選的走法都相同。',
+  'Then we measured it in real games. Misty played 64 on our server between December 24 and 29, the longest 89 half-moves. It never used more than 969 MB, though one game filled its list of 16 million positions.':
+    '隨後我們在真實對局中做了測量。12 月 24 日至 29 日，Misty 在我們的伺服器上下了 64 盤，最長的一盤有 89 個半回合。它用的記憶體從未超過 969 MB，不過其中一盤把 1,600 萬個局面的清單填滿了。',
+  'Added the memory Misty used in real games.': '新增 Misty 在真實對局中使用的記憶體。',
   'In November we priced the memory for one long game at [about $80 a month](/blog/fog-future). At the same price, Misty’s memory for the heaviest test game now comes to about $10. The fog bots are staying on. Since December 13, real games have run with all three fixes too.':
     '11 月時，我們算過一盤長對局所需記憶體的價格是[每月約 80 美元](/blog/fog-future)。按同樣的價格，Misty 在最吃記憶體的測試對局中所需的記憶體現在約為 10 美元。迷霧機器人會繼續運行。自 12 月 13 日起，真實對局也已用上全部三項修復。',
   'What this opens up': '這帶來了什麼',
@@ -9068,7 +9183,7 @@ const ZH_HANT: Record<string, string> = {
     '到目前為止，這裡已經下了超過 20,000 盤棋。我們正為接下來的一百萬盤做準備。',
   'Random legal moves = 1500': '隨機合法著法 = 1500',
   'Xiangqi: 1 1637': '象棋：一級 1637',
-  'Xiangqi: 2 1713': '象棋：二級 1713',
+  'Xiangqi: 2 1732': '象棋：二級 1732',
   'Xiangqi: 3 1815': '象棋：三級 1815',
   'Xiangqi: 4 1922': '象棋：四級 1922',
   'Xiangqi: 5 1964': '象棋：五級 1964',
@@ -9125,8 +9240,8 @@ const ZH_HANT: Record<string, string> = {
   'Nineteen of those games were drawn, most of them by the same position coming up three times. This article is about those draws, and about which rule should decide them.':
     '其中十九局是和棋，大多是同一局面出現三次。本文講的就是這些和棋，以及該由哪條規則來判定它們。',
   'KataGo’s only loss was on time': 'KataGo 唯一的一次失利是超時',
-  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. We don’t expect it to lose that way again.':
-    '這個問題我們已經修好了。現在引擎在兩步之間保持載入，最快的一步大約 0.85 秒，比每步加回的一秒還短。我們預計它不會再這樣輸棋。',
+  'We have since fixed that. The engine now stays loaded between moves, and its quickest move takes about 0.85 seconds, less than the second it gets back. Since December 28 it is offered only at clocks long enough for that, so it shouldn’t lose that way again.':
+    '這個問題我們已經修好了。現在引擎在兩步之間保持載入，最快的一步大約 0.85 秒，比每步加回的一秒還短。從12月28日起，只有時限足夠長時才能選它，所以它應該不會再這樣輸棋。',
   'On the board, nobody has beaten it in these 121 games.': '在棋盤上，這 121 局裡還沒有人贏過它。',
   'Waiting is still the easy way to draw it': '等待仍是和它下成和棋的簡單辦法',
   'On Mistboard, a game is drawn when the same position comes up three times, or after 100 moves each without a capture.':
@@ -9149,8 +9264,8 @@ const ZH_HANT: Record<string, string> = {
     '**捉的一方必須變著。**[Mistboard 的暗棋](/blog/banqi-perpetual-chase)已經這樣規定：捉子的一步不能讓同一局面第三次出現。象棋比賽更嚴格，一直捉同一個無根子的一方判負。',
   'In Jungle this rule would reach the 4 chases among the draws against people. KataGo was the chaser in all of them, and our fix already stops it in the 3 it was winning. The waiting games would still be drawn.':
     '在鬥獸棋裡，這條規則會管到對人類和棋中的 4 局捉子。這 4 局裡捉的一方都是 KataGo，而我們的修正已經能在它佔勝勢的那 3 局裡阻止它。雙方等待的那些棋仍然是和棋。',
-  'Took out the draws against Misty and the chase example, which came from a bug in how we ran KataGo.':
-    '刪去了對 Misty 的和棋和捉子的例子，它們源於我們執行 KataGo 方式上的一個錯誤。',
+  'Added that KataGo is now offered only at clocks long enough for its quickest move.':
+    '補充說明：現在只有時限夠 KataGo 走出最快的一步時，才能選它對弈。',
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 戰勝 KataGomo，奪得五子棋頭銜',
   'Rapfi wins the Gomoku title': 'Rapfi 奪得五子棋頭銜',
@@ -9487,6 +9602,9 @@ const ZH_HANT: Record<string, string> = {
   'Banqi, @brianhliou vs @rebirthfox333, annotated': '暗棋，@brianhliou 對 @rebirthfox333，附註解',
   "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.":
     '棋盤給每次翻子打兩次分：一次評翻子這個選擇，一次評翻出了什麼（[原理見此](/blog/skill-vs-luck)）。有一次翻子對我很不利，翻出一顆紅炮，下一步就吃掉了我的砲。但整盤算下來，我的選擇讓我損失的比運氣更多，而且我翻了 19 次，rebirthfox 只翻了 10 次。',
+  'rebirthfox333 has since written [a study of his own](/study/S9ttVSXo) that explains his banqi thinking move by move, starting with where he flips first.':
+    'rebirthfox333 後來自己寫了[一份研究](/study/S9ttVSXo)，逐步講解他下暗棋的思路，從第一手翻哪裡講起。',
+  'Added a link to rebirthfox333’s banqi study.': '新增指向 rebirthfox333 暗棋研究的連結。',
   'Jieqi: the chariot move and the face-down recapture': '揭棋：一步車和一次暗子回吃',
   'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.':
     '在[揭棋](/rules/jieqi)中，除將帥外的棋子都背面朝上開局，按所在原位的棋子走法行棋，走動後翻開。',
@@ -9618,7 +9736,7 @@ const ZH_HANT: Record<string, string> = {
     '走完這一步就翻開，之後按真實身分走。士可以出九宮，象可以過河。',
   'Checkmate wins, and so does leaving your opponent with no legal move.':
     '將死對方獲勝，讓對方無棋可走也獲勝。',
-  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first.':
+  'Jieqi, also called Reveal Xiangqi, is xiangqi played with the pieces shuffled face-down. You can see where every piece stands and whose it is, but not what it is until it moves. Red moves first. [Jieqi on Mistboard](/blog/jieqi-platform) has a finished game with its review.':
     '揭棋就是把棋子打亂、背面朝上來下的象棋。每顆子在哪裡、是哪一方的，都看得見；它是什麼子，要等它走了才知道。紅方先走。',
   'WHAT YOU SEE': '你看到的',
   'WHAT EACH POINT MOVES AS': '每個位置怎麼走',
@@ -9688,7 +9806,7 @@ const ZH_HANT: Record<string, string> = {
     'jqe 執紅對 AB-JChess，選自雙方十月的 600 盤對抗。這張棋盤把黑方放在下方。紅方前 11 回合吃掉六顆子，但黑方有兩顆暗子在第 11 和第 13 回合翻出車。第 23 回合，紅方翻開帥旁的子，翻出的是兵，黑方雙車在第 25 回合將死紅方。標記是 AB-JChess 的評分，翻子旁的骰子評的是這次翻子的運氣。',
   'Jieqi: jqe against AB-JChess, Black mates on move 25':
     '揭棋：jqe 對 AB-JChess，黑方第 25 回合將死',
-  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.':
+  'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it. [How strong players open](/blog/jieqi-openings) ranks five first moves.':
     '想看更多好棋，[對抗賽文章](/blog/ab-jchess-vs-jqe)另外講解了六盤，[戰勝我們揭棋電腦的 14 盤棋](/blog/jieqi-bot-wins)則展示了玩家如何贏過它。',
   'Can I look at or flip my own face-down pieces without moving them?':
     '可以不走子，先看或翻開自己的暗子嗎？',
@@ -9701,7 +9819,7 @@ const ZH_HANT: Record<string, string> = {
     '不算。無棋可走的一方判負，即使將帥沒有被將軍。',
   'Here. Play a bot starts a game at the level you choose; Play a friend makes an invite link. No account is needed, and finished games get a move-by-move review.':
     '就在這裡。「與電腦對弈」按你選的等級開局；「和朋友下」產生邀請連結。無需帳號，結束的對局可以逐步覆盤。',
-  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a move-by-move review, and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
+  'Play it here in English with no account. The bots never see your face-down pieces, every finished game gets a [move-by-move review](/blog/jieqi-platform), and above the eight Pikafish levels sits [AB-JChess](/blog/ab-jchess), the strongest jieqi bot on the site.':
     '在這裡下揭棋無需帳號。電腦永遠看不到你的暗子，每盤結束的對局都有逐步覆盤；八個皮卡魚等級之上是 [AB-JChess](/blog/ab-jchess)，本站最強的揭棋電腦。',
   'About jieqi': '關於揭棋',
   "**It began in Guangzhou in the 1980s,** by [Chinese Wikipedia's account](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B), when two brothers brought the hidden pieces of a military board game into xiangqi. It spread through Guangdong, Hong Kong and Macau.":
@@ -10939,7 +11057,6 @@ const ZH_HANT: Record<string, string> = {
   'KataGo, a stronger Jungle bot': 'KataGo：更強的鬥獸棋電腦',
   'Play Xiangqi Online Free': '免費線上下象棋',
   '14 wins against our jieqi bot': '戰勝我們揭棋電腦的 14 盤棋',
-  'How Strong Players Open Jieqi': '高手眼中的揭棋開局',
   'Multi-solution puzzles': '有不止一個答案的題目',
   'Skill vs. Luck in Flip Games': '把翻子棋的實力和運氣分開',
   'Duck Xiangqi Strategy': '鴨子象棋攻略',
@@ -11813,6 +11930,108 @@ const ZH_HANT: Record<string, string> = {
     '戴眼鏡、身穿黑色外套的孟繁睿坐在棋盤前。',
   // meng-fanrui-2026-national-title (zh-Hant), machine-drafted 2026-12-02, not
   // native-reviewed. Chess is 西洋棋, as elsewhere in zh-Hant.
+  // taiwan-xiangqi-championship-2026: machine-drafted 2026-12-26, not native-reviewed.
+  'How the 2026 Taiwan Xiangqi Championship was won': '2026 台灣象棋棋王賽：冠軍是怎樣決出的',
+  'Taiwan Championship 2026': '2026 台灣象棋棋王賽',
+  '2026 Taiwan Xiangqi Championship final: all six games': '2026 台灣象棋棋王賽決賽：全部六局棋譜',
+  'The final of the 2026 Taiwan Xiangqi Championship went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru. All six games, with the moves that decided them.':
+    '2026 台灣象棋棋王賽決賽同一天內先下和五局，第六局才分出勝負，陳國興戰勝莊文濡，第三次奪得棋王頭銜，按賽事章程可以晉升九段。本文收錄決賽全部六局棋譜，可以逐著回放，並標出決定勝負的著法，也說明該先看哪幾局。',
+  'English-speaking xiangqi and chess players who want to know what the Taiwan Xiangqi Championship is, how its 2026 final was won, and which of the six games to look at.':
+    '說英語的象棋和西洋棋棋友：想知道台灣象棋棋王賽是什麼比賽、2026 年的決賽怎樣分出勝負、六局裡該看哪幾局。',
+  'Chen Kuo Hsin won the 2026 Taiwan Xiangqi Championship, beating Zhuang Wen-ru in the sixth game of the final after five draws on the same day.':
+    '陳國興奪得 2026 台灣象棋棋王賽冠軍。決賽同一天內先下和五局，第六局戰勝莊文濡。',
+  "It is Chen's third major title. By the event's rules three bring promotion to ninth dan, a grade no active player in Taiwan has held since Wu Guilin died in 2022.":
+    '這是陳國興的第三個棋王頭銜。按賽事章程，三次封王即可晉升九段。自吳貴臨 2022 年去世後，台灣再沒有現役九段棋手。',
+  'In five of the six games one player had a real chance to win. Four of those chances were lost.':
+    '六局中有五局，一方出現過真正的取勝機會。其中四次機會沒有把握住。',
+  'The Taiwan Xiangqi Championship is [the highest-level xiangqi event in Taiwan](https://art.ltn.com.tw/article/breakingnews/5546313), as one newspaper there puts it. Ten of the strongest players were invited this year, and the last two played a match of up to six games for the title. It was Chen Kuo Hsin against Zhuang Wen-ru, on 31 August in the port city of Keelung.':
+    '台灣象棋棋王賽，用當地一家報紙的話說，是[全台規格最高的象棋賽事](https://art.ltn.com.tw/article/breakingnews/5546313)。今年邀請了十位頂尖棋手，最後兩人以最多六局的對抗爭奪冠軍。8 月 31 日，陳國興和莊文濡在港口城市基隆進行了這場決賽。',
+  'Zhuang Wen-ru and Chen Kuo Hsin seated at a xiangqi board, with an arbiter behind them.':
+    '莊文濡和陳國興坐在象棋棋盤兩側，身後站著一位裁判。',
+  'Zhuang Wen-ru and Chen Kuo Hsin at the board in the 2026 Taiwan Xiangqi Championship final.':
+    '2026 台灣象棋棋王賽決賽中，莊文濡和陳國興對局。',
+  'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.':
+    '決賽第五局，基隆。左為莊文濡，執紅；右為陳國興。',
+  '北辰胤 (Beichen Yin)': '北辰胤',
+  "The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year's was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.":
+    '賽事始於 2023 年，[為紀念前一年去世的吳貴臨](https://news.ltn.com.tw/news/life/breakingnews/4403340)而辦。吳貴臨[二十年間是大陸之外最強的棋手](/blog/xiangqi-world-championship)，段位是最高的九段。此後台灣再沒有現役九段棋手。今年的賽事由朱啟泰任社長的[啟泰趣笑社主辦](https://www.lifetoutiao.news/351703/)。',
+  "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).":
+    '按賽事章程，三次封王的棋手晉升九段，而[陳國興來到基隆時已有兩冠](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html)：2024 年的這項賽事，以及另一項 Formosa 棋王賽。陳國興和吳貴臨曾是隊友，兩人所在的台灣隊[在世界錦標賽上獲得過亞軍](https://twpowernews.com/news_pagein.php?n_id=280972)。',
+  'Four championships so far': '至今四屆',
+  'Runner-up': '亞軍',
+  'Ge Jen-yi': '葛振衣',
+  'Chen Kuo Hsin': '陳國興',
+  '**Chen Kuo Hsin**': '**陳國興**',
+  'Yang Chung Yu': '楊宗諭',
+  'Zhuang Wen-ru': '莊文濡',
+  'Chen has played in three of the four finals. The first was level after six games, and [it took four faster ones](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313) before Ge won.':
+    '四屆決賽，陳國興打了三屆。第一屆六局戰平，[又加賽四局更快的棋](https://twpowernews.com/news_pagein.php?iType=1010&n_id=252313)，葛振衣才獲勝。',
+  'Zhuang first played in 2025, and [beat Chen in the semifinal with three wins in a row](https://focusnews.com.tw/2025/09/663364/) before losing the final. The 2026 final was their rematch.':
+    '莊文濡 2025 年首次參賽，[準決賽連勝三局淘汰陳國興](https://focusnews.com.tw/2025/09/663364/)，隨後決賽失利。2026 年的決賽是兩人再度交鋒。',
+  'How the final works': '決賽怎麼打',
+  'Each player has Red three times. Red moves first, like White in chess.':
+    '雙方各執紅三次。紅方先走，相當於西洋棋的白方。',
+  'Each player gets **30 minutes** a game, plus 10 seconds a move.':
+    '每局每方 **30 分鐘**，每步加 10 秒。',
+  'A win is worth **two points** and a draw is worth one.': '勝一局得**兩分**，和一局得一分。',
+  'The first to **seven points** is champion. If six games leave it level, they play faster games until someone wins.':
+    '先得**七分**者奪冠。六局戰平則加賽更快的棋，直到分出勝負。',
+  'The six games': '六局棋',
+  "The event was held in the cultural hall of Qing'an Temple, in Keelung. All six games of the final were played on its last day.":
+    '賽事在基隆慶安宮的文化館舉行。決賽六局都在最後一天下完。',
+  "The gate of Qing'an Temple in Keelung, with dragons along its tiled roofs.":
+    '基隆慶安宮的山門，琉璃瓦屋脊上飾有飛龍。',
+  "The gate of Qing'an Temple.": '慶安宮山門。',
+  'lienyuan lee, CC BY 3.0, cropped': 'lienyuan lee，CC BY 3.0，有裁切',
+  'Chen had': '陳國興執',
+  '[Game 1](/study/rsTsFsvB/fyb2SvkL)': '[第一局](/study/rsTsFsvB/fyb2SvkL)',
+  '[Game 2](/study/rsTsFsvB/XcuVeirP)': '[第二局](/study/rsTsFsvB/XcuVeirP)',
+  '[Game 3](/study/rsTsFsvB/AdPe3sFF)': '[第三局](/study/rsTsFsvB/AdPe3sFF)',
+  '[Game 4](/study/rsTsFsvB/NYSAFG7O)': '[第四局](/study/rsTsFsvB/NYSAFG7O)',
+  '[Game 5](/study/rsTsFsvB/5DkxNQBm)': '[第五局](/study/rsTsFsvB/5DkxNQBm)',
+  '[Game 6](/study/rsTsFsvB/lH4zKlgx)': '[第六局](/study/rsTsFsvB/lH4zKlgx)',
+  "The score is in points, with Chen's first. After five draws it was 5-5, so a win in game six would end the match and a draw would send it to faster games. Each game in the table opens in a study, where you can play through it with an engine's analysis.":
+    '比分是積分，陳國興在前。五局和棋後是 5-5，第六局分出勝負比賽就結束，下和則要加賽快棋。表中每一局都能在研究裡打開，帶著引擎分析逐步回放。',
+  'The table makes the first five games look quiet. Game one was. In each of the next four, one player got a real chance to win and did not take it.':
+    '從表上看，前五局似乎很平靜。第一局確實如此。接下來的四局，每局都有一方得到真正的取勝機會，卻沒有抓住。',
+  'Game two: Chen lets a win go': '第二局：陳國興放走勝局',
+  'Chen had Red. Zhuang made two mistakes in a row, on moves 11 and 12, and from there Chen was winning. By move 17 Chen was a cannon up for two soldiers. On move 33 it was still a won game.':
+    '陳國興執紅。莊文濡在第 11、12 回合連續走錯兩步，此後陳國興已是勝勢。到第 17 回合，陳國興多一炮、少兩兵。直到第 33 回合，仍是贏棋。',
+  "The board below is the position before that move. Chen moved the chariot one point to the right, offering to trade it for Zhuang's. Zhuang took a horse with the cannon instead. Chen could not take the cannon back without losing the chariot.":
+    '下面的棋盤是這一步之前的局面。陳國興把車向右平一路，邀兌莊文濡的車。莊文濡沒有兌車，而是用炮吃馬。陳國興若吃回這隻炮，就要丟車。',
+  "Game 2. Chen has Red. The position before Red's 33rd move.":
+    '第二局。陳國興執紅。紅方第 33 回合之前的局面。',
+  'The engine finds that every other reply loses for Zhuang. This one made the game level, and it was drawn 25 moves later.':
+    '引擎認為莊文濡的其他應著全都會輸。這一步讓局面回到均勢，25 回合後和棋。',
+  "Games three to five: Zhuang's chances": '第三至第五局：莊文濡的機會',
+  'After that it was Zhuang who had the chances, one in each of the next three games. In [game three](/study/rsTsFsvB/AdPe3sFF) Zhuang was clearly better soon after the opening, and then two moves with the same soldier let Chen level it.':
+    '此後有機會的是莊文濡，接下來三局各有一次。[第三局](/study/rsTsFsvB/AdPe3sFF)開局後不久，莊文濡已明顯占優，隨後兩次走動同一個卒，讓陳國興扳回均勢。',
+  "Game four turned on a single moment, the one on the board below. Chen's chariot has just offered a trade. The engine takes the trade or jumps the horse forward, and either way Zhuang is clearly better. Zhuang moved the chariot aside instead, and the game was level again.":
+    '第四局的關鍵只在一個瞬間，就是下面棋盤上的局面。陳國興的車剛剛邀兌。引擎的選擇是兌車或者進馬，兩種走法莊文濡都明顯占優。莊文濡卻把車避開，局面又回到均勢。',
+  "Game 4. Zhuang has Red. The position before Red's 13th move.":
+    '第四局。莊文濡執紅。紅方第 13 回合之前的局面。',
+  "[Game five](/study/rsTsFsvB/5DkxNQBm) went the same way. Chen slipped on move 16, Zhuang's next move let the chance go, and the game was drawn.":
+    '[第五局](/study/rsTsFsvB/5DkxNQBm)也是如此。陳國興第 16 回合失誤，莊文濡下一步就放走了機會，最終和棋。',
+  'Game six: the chance that was taken': '第六局：抓住的機會',
+  'Game six was close to level for 16 moves. Then Zhuang took a horse with a horse, and Chen took back. It looks like an even trade. The engine takes a soldier with a cannon instead, and stays level. After the trade Chen had the better position for the rest of the game.':
+    '第六局前 16 回合接近均勢。隨後莊文濡用馬吃馬，陳國興吃回，看上去是等價交換。引擎會改用炮吃兵，保持均勢。兌馬之後，陳國興一直占優到終局。',
+  "Game 6. Zhuang has Black. The position before Black's 17th move.":
+    '第六局。莊文濡執黑。黑方第 17 回合之前的局面。',
+  "Zhuang still had two ways back. On move 26 Chen moved a cannon to the corner and most of the lead was gone, but Zhuang's reply gave it back at once.":
+    '莊文濡仍有兩次翻身的機會。第 26 回合陳國興把炮平到邊角，優勢大半消失，但莊文濡的應著馬上又把它還了回去。',
+  "Two moves later Chen's other cannon went wrong as well. Step the board on to Black's 29th move. The engine finds a cannon move there for Zhuang, and with it a draw is the likely result. Zhuang moved the general one point to the side instead, and after that the engine finds no defence.":
+    '兩回合後，陳國興的另一隻炮也走錯了。把棋盤走到黑方第 29 回合：引擎在這裡為莊文濡找到一步炮，走出來很可能是和棋。莊文濡卻把將平了一步，此後引擎找不到防守辦法。',
+  "Zhuang played on until Chen's 41st move and then resigned.":
+    '莊文濡堅持到陳國興走出第 41 回合，隨後認輸。',
+  'What the six games show': '六局棋說明了什麼',
+  "Zhuang had chances in three games and Chen in two. Zhuang's in games four and five lasted a single move. Chen's in game two lasted 20 moves and still got away. In game six Chen let the lead shrink twice, and this time Zhuang did not find the way back.":
+    '莊文濡在三局中有機會，陳國興在兩局中有機會。莊文濡在第四、第五局的機會只有一步棋的時間。陳國興在第二局的機會持續了 20 回合，仍然溜走。第六局陳國興兩次讓優勢縮小，這一次莊文濡沒有找到翻身的路。',
+  "Chen has now won this championship twice and, by the newspapers' count, has the three titles that ninth dan requires. We have not found a report of the promotion, so we can't say whether it has been made.":
+    '至此，陳國興兩次奪得這項賽事的冠軍，按報紙的算法，已經集齊晉升九段所需的三個頭銜。我們沒有找到晉升的報導，所以無法斷定是否已經升段。',
+  "The moves were read by Mistboard from videos on two YouTube channels. 愛昱 (Ai Yu) filmed [game 1](https://www.youtube.com/watch?v=5di4DbAk6ZY). 北辰胤 (Beichen Yin) filmed games [2](https://www.youtube.com/watch?v=GWyuQtmTHEM), [3](https://www.youtube.com/watch?v=HLiPXafLqR4), [4](https://www.youtube.com/watch?v=q57jY1nQHa8), [5](https://www.youtube.com/watch?v=KA6FZ1W7DCE) and [6](https://www.youtube.com/watch?v=E3qzh2LLSqg). The opening of game 2 comes from [unchange's commentary](https://www.youtube.com/watch?v=XzQbShIxi28). The video of game 3 starts after the opening, so its record does too. The rules of the final are from reports on earlier editions, and the running score in this year's videos fits them. The event's Chinese name means the Taiwan xiangqi king tournament; Championship is our translation. The analysis in the study is from the Pikafish engine.":
+    '棋譜由 Mistboard 從兩個 YouTube 頻道的影片中整理。愛昱拍攝了[第一局](https://www.youtube.com/watch?v=5di4DbAk6ZY)，北辰胤拍攝了第[二](https://www.youtube.com/watch?v=GWyuQtmTHEM)、[三](https://www.youtube.com/watch?v=HLiPXafLqR4)、[四](https://www.youtube.com/watch?v=q57jY1nQHa8)、[五](https://www.youtube.com/watch?v=KA6FZ1W7DCE)、[六](https://www.youtube.com/watch?v=E3qzh2LLSqg)局。第二局的開局取自 [unchange 的講解](https://www.youtube.com/watch?v=XzQbShIxi28)。第三局的影片從開局之後才開始，棋譜也是如此。決賽規則出自往屆報導，與今年影片中的即時比分相符。本文英文版把台灣象棋棋王賽譯作 Championship（錦標賽），這是我們的譯法。研究中的分析來自 Pikafish 引擎。',
+  'Learn the rules': '學習規則',
+  '2026 Taiwan Xiangqi Championship final': '2026 台灣象棋棋王賽決賽',
   "How Meng Fanrui, 18, won China's national xiangqi title":
     '18 歲的孟繁睿如何奪得全國象棋個人賽冠軍',
   'How Meng Fanrui won the title': '孟繁睿如何奪得全國個人賽冠軍',
@@ -11901,8 +12120,8 @@ const ZH_HANT: Record<string, string> = {
     '第一盤快棋前 22 回合均勢。隨後曹岩磊三個回合內兩次走錯，先是一步炮，再是一步車，執黑的孟繁睿沒有給他扳回的機會。第二盤快棋孟繁睿同樣獲勝。',
   "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
     '四分之一決賽第 3 盤，快棋。孟繁睿執黑。紅方第 23 回合之前的局面。',
-  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
-    '半決賽第一盤，程宇東下和。第二盤並不順利。孟繁睿在第 26 回合取得勝勢，下一步就把大部分優勢還了回去。此後十個回合，棋局一直接近均勢。隨後程宇東平車一步，引擎在這之後找不到防守辦法。孟繁睿進入決賽。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng was clearly better after move 26 and gave most of it back on the next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半決賽第一盤，程宇東下和。第二盤並不順利。孟繁睿在第 26 回合取得明顯優勢，下一步就還回去大半。此後十個回合，棋局一直接近均勢。隨後程宇東平車一步，引擎在這之後找不到防守辦法。孟繁睿進入決賽。',
   "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
     '半決賽第 2 盤。孟繁睿執紅。黑方第 37 回合之前的局面。',
   'The final: behind again': '決賽：再次落後',
@@ -13066,6 +13285,8 @@ const ZH_HANT: Record<string, string> = {
   'The 4×4 flip version of Jungle Chess, also called flip Dou Shou Qi or flip animal chess. Every animal starts face-down. Each turn you flip one or move one, and equal ranks trade off the board.':
     '翻翻獸棋規則：鬥獸棋的 4×4 翻面版本，所有動物開局都背面朝上。每回合翻開一枚或走動一枚，依大小順序吃子，等級相同的雙方同歸於盡、一起離場。規則簡單、變化多，可在 Mistboard 免費線上和電腦或朋友對弈，不必註冊帳號。',
   'Jieqi Rules (Reveal Xiangqi)': '揭棋規則：玩法詳解與免費線上對弈',
+  // seoTitle: the zh <title> keeps the wording of the title above.
+  'Jieqi Rules: How to Play Hidden-Piece Xiangqi': '揭棋規則：玩法詳解與免費線上對弈',
   'Ranks and captures': '等級與吃子',
   'How the animals move': '動物如何移動',
   Rat: '鼠',
@@ -13669,102 +13890,105 @@ const ZH_HANT: Record<string, string> = {
   '2022 17th World Xiangqi Championship': '2022年第十七屆世界象棋錦標賽',
   '2023 18th World Xiangqi Championship': '2023年第十八屆世界象棋錦標賽',
   '2025 19th World Xiangqi Championship': '2025年第十九屆世界象棋錦標賽',
-  // ---- jieqi-openings (machine-drafted 2026-08-30, not native-reviewed) ----
+  // -- Jieqi openings, tested on engine games (jieqi-openings): machine-drafted 2026-12-29.
+  'Jieqi Openings, Tested on 69,594 Engine Games': '揭棋開局：69,594 盤引擎對局的檢驗',
+  'Seven jieqi first moves, played out by two strong engines over 69,594 games and set beside the ranking experienced Chinese players give.':
+    '揭棋第一步走什麼最好？我們讓 AB-JChess 和 jqe 兩個強引擎把七種第一步下了 69,594 盤，再與中國資深棋友的排序對照。挺邊兵得分率最高，為 55.2%；仙人指路第二；開局用炮吃子最低。翻出什麼子，比走哪一步更重要。',
+  'The edge soldier move scored best for Red, 55.2%. The soldier push that strong players recommend came second with 53.5%.':
+    '挺邊兵的紅方得分率最高，為 55.2%。高手推薦的仙人指路排第二，為 53.5%。',
+  'Capturing with a cannon on move one scored worst, 47.3%.':
+    '第一步就用炮吃子得分率最低，為 47.3%。',
+  'The piece that turns up matters more than the move. After the edge soldier move Red scored 64.4% with a chariot and 47.4% with an advisor.':
+    '翻出什麼子比走哪一步更重要。挺邊兵後，翻出車時紅方得分率為 64.4%，翻出仕時為 47.4%。',
+  'Two engines played these games against themselves, so the scores may not carry over to games between people.':
+    '這些棋是兩個引擎各自與自己下的，所以這些得分率未必適用於人與人的對局。',
+  'Jieqi has no opening book. Chinese players have argued for years over a ranking of five first moves. We found no published games that test it.':
+    '揭棋沒有開局譜。中國棋友為五種第一步的排序爭論了多年。我們沒有找到檢驗過這個排序的公開對局。',
+  'We had two strong jieqi engines, [AB-JChess and jqe](/blog/ab-jchess-vs-jqe), play out seven first moves on about 5,000 shuffles each, 69,594 games in all. The players’ favorite held up, and so did their warning about the cannons. But a move they put near the bottom came out on top.':
+    '我們讓兩個強揭棋引擎 [AB-JChess 和 jqe](/blog/ab-jchess-vs-jqe) 下七種第一步，每種約 5,000 個隨機布子，共 69,594 盤。棋友們最看好的一步站住了腳，他們對用炮吃子的警告也得到了印證。但一個被他們排在靠後的著法卻得了第一。',
+  'A first move is also a lottery ticket': '第一步也是一張彩票',
+  'A face-down piece moves as the piece that belongs on its point. On a cannon point it moves and captures like a cannon, once. Then it turns over and plays as itself. The [rules page](/rules/jieqi) has the rest.':
+    '暗子按它所在位置本來的子走。在炮位上，它像炮一樣走、像炮一樣吃，只有一次。然後它翻開，按自己真正的身分走。其餘規則見[規則頁](/rules/jieqi)。',
+  'So the first move spends one of those single uses and draws a piece at random. Strong players rank openings by both: how much the point was worth while the piece was hidden, and how bad the worst draw is.':
+    '所以第一步會花掉一次這樣的機會，同時隨機翻出一個子。高手給開局排序時兩樣都看：這個位置在子未翻開時值多少，以及最壞會翻出什麼。',
+  'The edge soldier comes first': '邊兵排第一',
+  'The seven first moves, from Red’s side. The long arrow is the cannon capture.':
+    '七種第一步，紅方視角。長箭頭是炮吃子的一步。',
+  'First move': '第一步',
+  'What players say': '棋友的評價',
+  'Edge soldier, a4-a5': '邊兵，a4-a5',
+  'Soldier push, c4-c5': '仙人指路，c4-c5',
+  'Elephant, c1-e3': '飛相，c1-e3',
+  'Not on the list': '不在排序中',
+  'Central soldier, e4-e5': '中兵，e4-e5',
+  'Horse, h1-g3': '跳馬，h1-g3',
+  'Crossed cannon, h3-h7': '過河炮，h3-h7',
+  'Good on a soldier, bad on a horse.': '翻出兵好，翻出馬差。',
+  'Cannon capture, b3-b10': '炮吃子，b3-b10',
+  'Losing, when both cannons do it.': '兩個炮都這樣吃，虧。',
+  'The last two columns are Red’s score with each engine playing both sides, counting a draw as half. Each is good to about 1.3 points either way. The verdicts come from a player with more than four hundred games, writing in the largest jieqi thread on Zhihu.':
+    '後兩列是紅方得分率，由每個引擎分別執雙方對下得出，和棋算半分。每個數字的誤差約為上下 1.3 個百分點。評價來自知乎上最大的揭棋討論，作者是一位下過四百多盤的棋友。',
+  'Players mark the edge soldier down because a horse that turns up there is stuck on the side of the board. When a horse did turn up there, Red still scored 52.2%.':
+    '棋友們看低邊兵，是因為在那裡翻出的馬會困在棋盤邊上。但真的翻出馬時，紅方得分率仍有 52.2%。',
+  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
+    '它對仙人指路的領先很小：1.6 個百分點，誤差上下 1.3。只看 AB-JChess 的話，兩者太接近，分不出高下。選哪一步都穩妥，而且在兩個引擎手裡都勝過過河炮。',
+  'Soldier push or crossed cannon': '仙人指路還是過河炮',
+  'One highly rated player went further and compared the top two on the list for every piece that could turn up. Their verdict was the soldier push every time except on an advisor.':
+    '一位高分棋友更進一步，按可能翻出的每種子逐一比較了排序中的前兩名。結論是除了翻出仕以外，都選仙人指路。',
+  'What turns up': '翻出什麼',
+  'Soldier push': '仙人指路',
+  'That is a good call for something worked out by hand. The push is clearly better with a chariot, a cannon or a horse, and the advisor really is the exception. The engines disagree on one point: with a soldier, the likeliest draw, the two moves come out level. The elephant leans toward the push, within the margin of error.':
+    '對於全憑人腦推算的結論，這已經判斷得很準。翻出車、炮、馬時，仙人指路明顯更好，而仕也確實是例外。引擎只在一點上有不同意見：翻出最常見的兵時，兩步不分上下。翻出相時略偏向仙人指路，但在誤差範圍內。',
+  'Why the cannon capture fails': '炮吃子為什麼不行',
+  'A cannon point can jump the black cannon on move one and take the piece on the horse point behind it. The piece that lands on b10 now stands next to Black’s chariot point. If it turns up as a chariot, Black takes it at once. That happened in every one of those games, and Red scored 25.1%.':
+    '炮位上的子第一步就能隔著黑炮，吃掉它後面馬位上的子。落在 b10 的這個子現在緊挨著黑方的車位。如果翻出來是車，黑方會立刻吃掉它。這樣的對局裡每一盤都是如此，紅方得分率為 25.1%。',
+  'If a soldier turns up, Red has little to lose and scored 55.3%. With any other piece Red came out level or a little behind. We tested one capture, while the players’ warning is about doing it with both cannons.':
+    '如果翻出兵，紅方沒什麼可損失的，得分率為 55.3%。翻出其他子時，紅方大致持平或略微落後。我們只測試了用一個炮吃子，而棋友們警告的是兩個炮都這樣吃。',
+  'The draw matters more than the move': '翻出什麼比走哪一步更重要',
+  'The best and worst openings are 7.9 points apart. The best and worst draws after the edge soldier move are 17.0 apart.':
+    '最好和最差的開局相差 7.9 個百分點。挺邊兵後，最好和最差的翻子結果相差 17.0 個百分點。',
+  'Red turns up': '紅方翻出',
+  'Red’s score': '紅方得分率',
+  'AB-JChess replies': 'AB-JChess 的應著',
+  'jqe replies': 'jqe 的應著',
+  'Black’s reply depends on what Red turned up. Against a soldier or an advisor both engines push the far edge soldier, and against a cannon both play b10-a8, which blocks its line to the chariot point. They part ways only on the chariot.':
+    '黑方的應著取決於紅方翻出了什麼。面對兵或仕，兩個引擎都挺另一側的邊卒；面對炮，兩個引擎都走 b10-a8，擋住炮通往車位的線路。只有面對車時，它們的選擇不同。',
+  'Black’s own first draw can cancel Red’s start. When Black turned up a chariot, Red’s score after the edge soldier move fell to 48.3%. When it was an advisor, Red scored 62.4%.':
+    '黑方自己第一次翻出的子可以抵消紅方的先手。挺邊兵後，黑方翻出車時，紅方得分率降到 48.3%；黑方翻出士時，紅方得分率為 62.4%。',
+  'Players also have advice for Black when the soldier push turns up a chariot: develop a horse and race for a chariot of your own. Both engines pushed the central soldier instead, e7-e6, every time. Neither found a cure. Red scored 68.2%.':
+    '仙人指路翻出車時，棋友們對黑方也有建議：出馬，搶著翻出自己的車。兩個引擎卻每次都改挺中卒，e7-e6。誰也沒找到解法，紅方得分率為 68.2%。',
+  'Advice we did not test': '我們沒有測試的建議',
+  'Two more beliefs from the same players are worth knowing, with no games behind them here. A chariot is worth about two cannons, because no fixed guard stands in front of a jieqi general. And once three of your chariots, horses or cannons are out and active, stop turning pieces over and attack, since a quiet flip hands your opponent a free move.':
+    '這些棋友還有兩個看法值得了解，但這裡沒有對局可以佐證。一個車約值兩個炮，因為揭棋的將帥面前沒有固定的防守子。另外，車馬炮中有三個翻開並活躍起來以後，就別再翻子，應該進攻，因為安靜地翻一個子等於白送對手一步。',
+  'How far to trust this': '這些結果有多可信',
+  'Each engine played both sides at 200,000 positions a move, and every opening was played on the same shuffles. An engine at that setting gives the same reply to the same position every time, so a quiet opening met one defense for each piece that turned up. A better defense could change the order, most easily at the top, where the gaps are small.':
+    '每個引擎分別執雙方，每步計算 200,000 個局面，每種開局都用同樣的隨機布子。在這種設置下，引擎對同一局面每次都給出同樣的應著，所以一步平靜的開局，對應每種翻出的子只會遇到一種防守。更好的防守可能改變排序，最容易變的是差距很小的前幾名。',
+  'Engines also never tire or run short of time, and people do. A move that needs careful play for a long time may do worse on a five-minute clock.':
+    '引擎也不會疲勞，不會時間緊張，人會。需要長時間精細應對的著法，在五分鐘的棋裡表現可能會差一些。',
+  'The players’ ranking, the piece-by-piece comparison and the advice for Black come from [What do you make of Tiantian Xiangqi’s jieqi mode?](https://www.zhihu.com/question/53501615), the largest jieqi discussion we have found. The piece values come from [Notes on Jieqi, Part 1](https://zhuanlan.zhihu.com/p/347466882). Both are in Chinese.':
+    '棋友們的排序、逐子比較和給黑方的建議來自[如何看待天天象棋推出的「揭棋」玩法？](https://www.zhihu.com/question/53501615)，這是我們找到的最大的揭棋討論。子力價值來自[揭棋心得 Part.1](https://zhuanlan.zhihu.com/p/347466882)。',
+  'The engines are [AB-JChess](https://github.com/lxsgx23/AB-JChess) by Huorongrong and Laoxu (Kouza), in its October 31, 2026 release, and [jqe](https://github.com/devinokeefe/jieqi). Both are open source.':
+    '所用引擎是 Huorongrong 和 Laoxu（Kouza）開發的 [AB-JChess](https://github.com/lxsgx23/AB-JChess)（2026 年 10 月 31 日發布的版本），以及 [jqe](https://github.com/devinokeefe/jieqi)。兩者都是開源的。',
+  'Jieqi Openings: The Best First Move, Tested': '揭棋開局：最好的第一步，實測',
+  'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who cannot read the Chinese discussions.':
+    '想知道第一步值多少的揭棋和象棋棋友，以及看不懂中文討論的英語讀者。',
+  'SEVEN FIRST MOVES': '七種第一步',
+  'i7-i6': 'i7-i6',
+  'b10-c8': 'b10-c8',
+  'b10-a8': 'b10-a8',
+  'a7-a6': 'a7-a6',
+  'c7-c6': 'c7-c6',
+  'Rewritten around 69,594 engine games. The first version reported what strong players believe.':
+    '以 69,594 盤引擎對局為基礎重寫。第一版介紹的是高手的看法。',
+  'Jieqi Openings, Tested': '揭棋開局實測',
   'Jieqi on Mistboard': 'Mistboard 上的揭棋',
-  'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who have never seen this material because it has only ever existed in Chinese.':
-    '想知道第一步值多少的揭棋和象棋棋手，以及從未接觸過這些內容的英文讀者：這些材料此前只存在於中文之中。',
-  'What Strong Jieqi Players Believe About the Opening': '高手眼中的揭棋開局',
-  'Jieqi Opening Theory: The First Move, Ranked': '揭棋開局：第一步怎麼走，附排序',
-  'Jieqi has no opening book. It has an argument about the first move, running on Chinese forums among players with thousands of games, never written down in English. Why a face-down piece is a one-shot option you can waste, five openings ranked, and the pawn push weighed against the crossed cannon on all six reveals.':
-    '揭棋沒有開局譜。它有的是一場關於第一步的爭論，在中文論壇上持續多年，參與者都是對局上千盤的棋手，卻從未有人用英文寫下來。為什麼一枚暗子是只能用一次的權利、五種開局的排序，以及仙人指路與過河炮在六種翻出結果下的逐一比較。',
-  'Jieqi has no opening book. No catalog of variations, no agreed piece-value table, nothing to memorize. One of the strongest players who writes about the game, a level-two Chinese xiangqi player claiming 90% over three thousand games, started the missing book and got one chapter in.':
-    '揭棋沒有開局譜。沒有變例目錄，沒有公認的子力價值表，沒有需要背的東西。在撰文討論揭棋的棋手中實力最強的幾位之一，一位自稱三千盤勝率九成的象棋二級棋士，動手寫了那本缺失的書，寫完第一章就停了。',
-  'What exists is an argument about the first move, running on Chinese forums for years, never written down in English. Here it is, with the sources at the bottom. Treat it as what strong players believe: none of it has been measured.':
-    '真正存在的是一場關於第一步的爭論，在中文論壇上持續多年，從未有人用英文寫下來。以下就是這場爭論，出處列在文末。請把它當作高手們的看法：其中沒有一條經過實測。',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
     '除雙方將帥外，所有棋子開局時都是打亂後反扣的。雙方都不知道自己的棋子是什麼。',
-  'A dark piece moves as the point it stands on': '暗子按它所在的位置行棋',
-  'A face-down piece moves, attacks, and captures as the piece belonging to the point it sits on, not as whatever it turns out to be. A dark piece on a cannon point moves like a cannon and captures like a cannon. Then it flips and plays as itself. The [rules page](/rules/jieqi) has the rest.':
-    '暗子的走法、攻擊和吃子，都按它所在起始位置那枚棋子來算，而不是按它翻開後的真實身份。炮位上的暗子走起來像炮，吃子也像炮。走完這一步它就翻開，之後按真實身份行棋。其餘規則見[規則頁](/rules/jieqi)。',
-  'So a face-down piece holds one use of its square’s power. A dark piece on a chariot point is a chariot for exactly one move, and then it is whatever it actually is, which might be a pawn. That single move is the most valuable thing about it, and you get to spend it once.':
-    '所以一枚暗子握著它所在位置那種棋力的一次使用權。車位上的暗子就是一步之內的車，走完之後它是什麼就是什麼，也許只是一個兵。那一步是它身上最值錢的東西，而你只能花掉一次。',
-  'Flipping costs two things. The square’s power goes, and so does the concealment: your opponent does not know what the piece is either, so while it stays down it threatens as its point in their reading of the position too. What you buy is that the piece plays as itself from then on, which is often a downgrade. The common mistake is spending an expensive option on a cheap job, and it costs nothing you can see on the board.':
-    '翻子要付兩樣代價。位置帶來的棋力沒了，隱蔽也沒了：對手同樣不知道這枚子是什麼，所以只要它還扣著，在對手眼裡它就按所在位置構成威脅。你換來的是這枚子此後按真實身份行棋，而這往往是降級。最常見的錯誤，是把一份昂貴的權利花在一件廉價的差事上，而且棋盤上看不出你虧了什麼。',
-  'The same move, before and after. Face-down on a cannon point it slides the file and takes the horse behind the screen. Play that capture and you have spent a cannon’s only shot to win a horse, and what stands on the point is a soldier. Strong players call that trade a loss.':
-    '同一步棋的前後。扣著的時候，炮位上的暗子能沿直線滑動，隔著炮架吃掉那隻馬。真走了這一吃，你就用掉了炮僅有的一發，換來一隻馬，而落點上站著的是一個兵。高手把這筆交易算作虧。',
-  'The first move is therefore two decisions. You choose which option to spend, and you take a lottery ticket on what stands up.':
-    '所以第一步是兩個決定。你選擇花掉哪一份權利，同時抽一張關於翻出什麼的彩票。',
-  'Five first moves, ranked': '五種第一步的排序',
-  'From the largest jieqi thread on Zhihu, ranked by a player with more than four hundred games.':
-    '出自知乎上最大的揭棋討論，排序者有四百多盤對局。',
-  'Where they are, from Red’s side. Left board, left to right: the edge pawn, the 3- or 7-file pawn push, the central pawn, and the cannon point crossing the river. Right board: both cannons firing over the black cannons to take both horses.':
-    '它們在棋盤上的位置，以紅方視角。左圖從左到右：邊兵、三路或七路的仙人指路、中兵，以及過河的炮位。右圖：雙炮隔著黑方的炮打掉雙馬。',
-  'Option cost explains both ends of that list. The pawn push is first because a pawn point’s one move is the cheapest thing in the game to spend. Taking two horses with two cannons is last because it spends the two most expensive options on the board for two horses.':
-    '權利的成本解釋了這份名單的兩頭。仙人指路排第一，因為兵位的那一步是全盤最便宜的花費。雙炮打雙馬排最後，因為它用掉了盤上最貴的兩份權利，只換來兩隻馬。',
-  'The middle two rank on position. The central pawn is the sensitive one: turn over a chariot there and a revealed cannon can kill it, but turn over a cannon and you can probe the centre and both edges for chariots, and those follow-ups are settled enough that players call them 定式, set patterns. The edge pawn is just as cheap and buys much less. It opens a path for the edge horse and announces that it is doing so, and a horse turned over on the edge is stuck where it stands.':
-    '中間兩種靠局面排序。中兵是敏感的一手：這裡翻出車，對方翻出的炮就能打死它；翻出炮，你卻可以試探中路和兩翼找車，而這些後續走法成熟到棋手稱之為定式。邊兵一樣便宜，買到的卻少得多。它給邊馬讓出一條路，同時把這個意圖明說出來，而邊上翻出的馬會卡死在原地。',
-  'Our own games disagree with the list. Across fifty jieqi games here that ran past ten moves, humans playing Red opened with the central pawn in fourteen of twenty-five, and with the recommended pawn push in three. Whatever the forums say, players open in the middle.':
-    '我們自己的對局和這份名單並不一致。在 Mistboard 上五十盤走過十回合的揭棋裡，執紅的人類棋手二十五盤中有十四盤走中兵，走推薦的仙人指路只有三盤。不管論壇怎麼說，棋手們從中路開局。',
-  'PikaJieQi, our build of Pikafish’s jieqi branch, declines the list altogether. In twenty of its twenty-five games as Red it opened from a back-rank horse point, h1 to g3 or b1 to c3, a development move none of the five covers. Read that carefully before treating it as a verdict. It is one engine at two settings repeating itself, not twenty independent opinions. The humans lost almost every game, so nothing here settles which opening is better. And PikaJieQi runs a hand-written evaluation with no neural network, so its opening preference reflects the heuristics someone wrote into it rather than anything it learned. What it does suggest is that the list answers a narrower question than it appears to.':
-    'PikaJieQi 是我們基於 Pikafish 揭棋分支的構建，它乾脆不用這份名單。它執紅的二十五盤裡有二十盤從底線馬位起手，h1 到 g3 或 b1 到 c3，這是五種開局都沒有涵蓋的一種出子走法。把它當成結論之前請讀仔細。那是同一個引擎在兩檔強度下重複自己，不是二十個獨立意見。人類幾乎盤盤皆輸，所以這些資料判定不了哪種開局更好。而且 PikaJieQi 用的是手寫評估函式，沒有神經網路，所以它的開局偏好反映的是有人寫進去的啟發式規則，而不是它自己學到的東西。它提示的是，這份名單回答的問題比看上去要窄。',
-  'The pawn push beats the crossed cannon on 13 of 15':
-    '十五枚暗子中，十三枚翻出後仙人指路優於過河炮',
-  'A player rated 揭7 on two accounts weighed the top two against each other: the pawn push against the cannon point crossing the river. Whichever you pick, the piece you move is your own and you do not know what it is until it lands. Fifteen sit face-down on your side, five pawns and two each of chariot, horse, cannon, advisor and elephant, so the odds on what stands up are countable.':
-    '一位在兩個賬號上都打到揭7的棋手，把排在前面的兩種開局逐一比較：仙人指路對過河的炮位。無論選哪一種，你動的都是自己的暗子，落子之前你不知道它是什麼。你這邊有十五枚暗子：五個兵，車馬炮士象各兩枚，所以翻出什麼的機率是可以算的。',
-  'On a pawn, the crossed cannon eats once and gives up two or three reveals in exchange. On a chariot, holding a dark cannon in reserve beats holding a dark pawn. The rest it simply plays less efficiently, and the advisor is the one case it wins, slightly.':
-    '翻出兵時，過河炮吃到一子，卻讓對方翻出兩三枚作為代價。翻出車時，手裡留一枚暗炮勝過留一枚暗兵。其餘幾種它只是走得效率更低，而士是它唯一略佔上風的一種。',
-  'Thirteen of the fifteen favour the pawn push, about 87%, and the count understates it: the crossed cannon’s one win is slight while several of the pawn push’s are decisive. The verdicts are theirs, the weights are mine from the piece counts, and nobody has run that comparison past an engine.':
-    '十五枚裡有十三枚站在仙人指路一邊，約百分之八十七，而這個數字還說低了：過河炮唯一的那次勝出只是略勝，仙人指路的幾次卻是決定性的。判斷出自那位棋手，權重是我按棋子數算的，而這場比較從來沒有引擎跑過。',
-  'Those odds hold on move one. The deck does not refill, so every reveal narrows what is left, and a player counting what has already turned over is working from better numbers later in the game.':
-    '這些機率只在第一步成立。這副牌不會補充，所以每翻開一枚，剩下的範圍就窄一分，而記住已經翻出過什麼的棋手，到後面用的是比這張表更準的數字。',
-  'A chariot is worth about two cannons': '一車約值兩炮',
-  'In xiangqi a chariot trades roughly for a horse and a cannon. In jieqi the same players put it higher, closer to two cannons, and arguably above a horse, cannon and advisor together. The general has no fixed guard here: any piece can be anything, so the wall in front of a jieqi general is whatever happened to land there, and a chariot walks through it.':
-    '在象棋裡，一車大致換一馬一炮。在揭棋裡，同樣這批棋手把它抬得更高，接近兩炮，甚至高於馬炮士三子之和。這裡的將帥沒有固定的護衛：任何一枚子都可能是任何東西，所以揭棋裡將帥面前的那道牆，只是碰巧落在那裡的棋子，而車會直接穿過去。',
-  'Protect yours. Holding one chariot against two, refuse the trade, even with both of theirs still face-down. This is also why the two dark pieces on the back chariot points usually stay down: they defend, and they are the most expensive unspent options either player holds.':
-    '護住自己的車。手裡一車對人家兩車時，不要兌，哪怕對方兩車都還扣著。這也是為什麼底線兩個車位上的暗子通常一直不翻：它們既是防守，也是雙方手裡最貴的、尚未動用的權利。',
-  'With a chariot: the river bank, then the file': '有車之後：先控河沿，再佔一路',
-  'One sequence in jieqi behaves like a line. With a chariot out, take the opponent’s river bank, occupy a file, and prepare the attack that comes with exposing your own general. Experienced opponents know the answer: fly an elephant and jump a horse quickly, so the back chariot point covers the approach.':
-    '揭棋裡有一條路數像定式。車出來之後，控制對方的河沿，佔住一路，再準備那種亮帥助攻的進攻。有經驗的對手知道怎麼應：趕緊飛象跳馬，讓底線的車位守住通路。',
-  'A chariot-led file attack against a fast elephant-and-horse screen is as close as this opening gets to established theory.':
-    '車領銜的縱線進攻，對上快速成型的象馬屏障，這是揭棋開局最接近成型理論的東西。',
-  'Black races for a chariot of their own': '黑方要搶自己的車',
-  'Everything above is Red’s choice. Red’s edge is larger here than in xiangqi, because chariots can sit face-down and arrive in the middlegame.':
-    '上面說的都是紅方的選擇。紅方的先手優勢在揭棋裡比象棋更大，因為車可以一直扣著，留到中局才出現。',
-  'When Red’s pawn push turns over a chariot, develop a horse and race for a chariot of your own. There is no better answer, and strong players do not pretend there is one.':
-    '紅方仙人指路翻出車時，出馬，爭取盡快翻出自己的車。沒有更好的應法，高手也不假裝有。',
-  'When your chariots arrive late anyway, drop the development order. Pawn, then horse, then advisor is a peacetime plan. Get both horses out instead, so your pieces defend each other.':
-    '如果你的車終究來得晚，就別守出子次序了。先兵後馬再上士是太平時候的計劃。把雙馬都跳出來，讓各子互相生根。',
-  'Stop flipping once three major pieces are out': '三個大子出來之後就別再翻了',
-  'Once three major pieces are revealed and active, attack with them. Flipping past that point hands the initiative to whoever is already developed, because a flip is a move that threatens nothing while your opponent uses theirs. On Tiantian Xiangqi the rated jieqi clock is tighter than the xiangqi one and carries no per-move increment, so the player still turning pieces over in a sharp position tends to lose on time as well.':
-    '三個大子翻開並投入戰鬥之後，就用它們進攻。過了這個點還在翻子，等於把主動權交給已經出好子的一方，因為翻一步什麼也威脅不到，而對手那一步是有用的。天天象棋的揭棋計分對局用時比象棋更緊，而且沒有每步加秒，所以在尖銳局面裡還在翻子的一方，往往還會超時告負。',
   Sources: '出處',
-  'Three Chinese-language posts. Titles are given in English, with the original after, so you can search for them.':
-    '三篇中文帖子。下面列出原標題，方便檢索。',
-  '[Notes on Jieqi, Part 1](https://zhuanlan.zhihu.com/p/347466882) (揭棋心得 Part.1). The closest thing to a jieqi book that exists, and it is one chapter. Source for the piece values, the chariot, and what spending an option costs.':
-    '[揭棋心得 Part.1](https://zhuanlan.zhihu.com/p/347466882)。目前最接近一本揭棋書的東西，只有一章。子力價值、車的分量，以及花掉一份權利的代價都出自這裡。',
-  '[What do you make of Tiantian Xiangqi’s jieqi mode?](https://www.zhihu.com/question/53501615) (如何看待天天象棋推出的“揭棋”玩法？). The largest jieqi discussion anywhere. Source for the ranking, the reveal-by-reveal case, and the chariot plan.':
-    '[如何看待天天象棋推出的“揭棋”玩法？](https://www.zhihu.com/question/53501615)。目前最大的揭棋討論。排序、逐一翻出的比較，以及有車之後的路數都出自這裡。',
-  '[A notation for jieqi and banqi](https://zhuanlan.zhihu.com/p/638758588) (《天天象棋》揭棋和翻翻棋的记谱法). Proposes a way to record these games, which does not otherwise exist. Background only.':
-    '[《天天象棋》揭棋和翻翻棋的記譜法](https://zhuanlan.zhihu.com/p/638758588)。提出了一套記譜方式，此前並不存在。僅作背景參考。',
-  'There is no jieqi opening database and no published statistics. The fifty games cited above are our own, they are mostly humans losing to Pikafish, and they are nowhere near enough to settle whether the pawn push really outperforms the crossed cannon. They are enough to say what people here actually play.':
-    '揭棋沒有開局資料庫，也沒有公開的統計。上面引用的五十盤是我們自己的對局，大多是人類輸給 Pikafish，遠不足以判定仙人指路是否真的勝過過河炮。它們只夠說明這裡的人實際在下什麼。',
-  Opening: '開局',
-  Verdict: '評價',
-  'Pawn push (仙人指路)': '仙人指路',
-  'Crossed cannon (炮二进四)': '過河炮（炮二進四）',
-  'Central pawn (冲中兵)': '衝中兵',
-  'Edge pawn (九尾龟)': '邊兵（九尾龜）',
-  'Both cannons take horses': '雙炮打雙馬',
   'Standard. No bad reveal.': '標準著法。翻出什麼都不算壞。',
-  'Good on a pawn, bad on a horse.': '翻出兵好，翻出馬差。',
   'Risky. Exposed in the middle.': '有風險，中路容易受攻。',
   'Poor. An edge horse is stuck.': '差。邊上翻出的馬會卡死。',
-  'Losing. A weak player’s gamble against a strong one.': '虧。是弱手對強手的賭博。',
-  'What flips up': '翻出什麼',
   Odds: '機率',
-  'Better opening': '更優的開局',
-  Pawn: '兵',
-  'Pawn push': '仙人指路',
   'Crossed cannon': '過河炮',
   // The three tables, Traditional forks only. Player names and the all-digit
   // cells inherit from the Simplified spread above.
@@ -14047,7 +14271,7 @@ const ZH_HANT: Record<string, string> = {
   'The same Jieqi review on a phone, with move-quality and reveal-luck annotations.':
     '手機上的同一盤揭棋復盤，顯示著法質量和揭子運氣註解。',
   'Sign in to request; available to all to read': '登錄後請求，任何人都可查看',
-  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its square, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
+  'Xiangqi with every piece except the general face-down. A piece moves as whatever normally starts on its point, then turns over to show what it really is, and plays as that from then on. It is also known as cờ úp in Vietnamese.':
     '除了將帥之外，每個子都翻扣的象棋。暗子第一步按它所在位置原本的棋子走，隨後翻開，此後按揭出的真實身分行棋。越南語也稱 cờ úp。',
   'Yes. Mistboard offers a range of bot strengths, from beginner levels to strong engines. Start with Level 1, then choose a harder opponent as you improve.':
     '可以。Mistboard 提供從入門等級到強力引擎的多種難度。先從 1 級開始，進步後再選擇更難的對手。',
@@ -14059,7 +14283,7 @@ const ZH_HANT: Record<string, string> = {
   // shipped on the standard set on 2026-08-29: a translation does not wait for a
   // read that is not coming. Locked the same day its English copy published, so
   // any later English edit orphans a key here and fails the coverage test.
-  'Play jieqi against the engine or a friend, free and without an account, then review the game with analysis that separates your choices from your luck.':
+  'Play jieqi, Chinese chess with the pieces face-down, against a bot or a friend. Free, no account. The review afterwards separates your choices from your luck.':
     '在 Mistboard 免費下揭棋：和揭棋AI（皮卡魚、AB-JChess）或朋友線上對弈，不用註冊帳號。下完可以複盤，分析會把你自己的選擇和翻子的運氣分開計算，讓你知道輸贏是因為著法還是運氣。電腦分成多個難度，新手也能上手。',
   'Play the engine': '和引擎下',
   'Play a friend': '和朋友下',
@@ -14970,7 +15194,7 @@ const ZH_HANT: Record<string, string> = {
   'What other names does Jungle Chess have?': '鬥獸棋的英文怎麼說？',
   // Overrides for every zh-Hans key that fell through to Simplified on the zh-Hant pages (2026-09-17). OpenCC s2twp, then 炮→砲 and 機器人→電腦 to match the rest of this table; prose re-read by hand.
   'The rat takes the elephant.': '鼠吃掉象。',
-  'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.':
+  'How to play jieqi (cờ úp in Vietnamese), Chinese chess with the pieces face-down: setup, first moves, reveals, captures and draws, with diagrams and a sample game.':
     '揭棋規則詳解：揭棋是暗子玩法的象棋變體，除將帥外的棋子開局都背面朝上。暗子第一步依所在位置原本棋子的走法行棋，走完即翻開，之後依真實身分行棋。學會後可在 Mistboard 免費和電腦或朋友下揭棋，免註冊。',
   'Banqi, also called Chinese dark chess or blind chess, is played face-down on half a xiangqi board. Pieces capture by rank, except that the soldier takes the general and the cannon jumps a screen to take anything.':
     '暗棋規則一次看懂：大小順序是將、士、象、車、馬、炮、兵，只能吃同級或更小的子；兵能吃將，將卻不能吃兵；炮隔一子可吃任何翻開的敵子。標準暗棋不能連吃，台灣常見的連吃玩法另有說明。免註冊，直接和電腦對弈。',
@@ -15031,8 +15255,10 @@ const ZH_HANT: Record<string, string> = {
     '暗子是一次性的選擇權：在車位上它只在這一步是車，之後就是它真正的身分。不要把這一步用在無足輕重的事上。高手會先挺兵再翻砲，搶著翻出真車，翻出三個大子之後就不再翻。這些都還沒有被測量過；本站的開局文章把這場爭論連同出處寫了下來。',
   // pikafish (updated 2026-11-29): Taiwan forms (線上, 網頁, 帳號, 伺服器, 等級, 選單, 資料, 覆盤, 建置, 專案, 原始碼).
   'Pikafish on Mistboard': '皮卡魚象棋：線上對弈與分析',
-  'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.':
-    '補充完整的 Fairy-Stockfish 與揭棋皮卡魚等級分階梯、雙引擎評估對局示例、頁內開局設定和更多常見問題。',
+  'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.':
+    '重新測定了 Fairy-Stockfish 二級，等級分由 1713 變為 1732。',
+  'Corrected one judgement: move 26 of the second semifinal game made Meng clearly better, not winning.':
+    '更正一處判斷：半決賽第二盤第 26 回合後，孟繁睿是明顯占優，而不是勝勢。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
     '皮卡魚象棋線上：免費人機對弈與局面分析',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
@@ -15087,8 +15313,8 @@ const ZH_HANT: Record<string, string> = {
     '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)',
   '[Play](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)':
     '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)',
-  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
-    '2026 年 9 月實測（基準：隨機合法著法 = 1500）。皮卡魚以每步 300 萬節點測得，測於 2026 年 11 月改用 CC0 神經網路之前。',
+  'Measured September 2026, with Level 2 measured again in December (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    '2026 年 9 月實測，二級於 12 月重新測定（基準：隨機合法著法 = 1500）。皮卡魚以每步 300 萬節點測得，測於 2026 年 11 月改用 CC0 神經網路之前。',
   'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish 八級 vs. 皮卡魚',
   'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
     '皮卡魚（紅方，300 萬節點）對陣 Fairy-Stockfish 八級（黑方，100 萬節點），按 Mistboard 線上設定、均使用 CC0 象棋神經網路，順砲開局。黑方在第 21 回合失誤，紅方在第 111 步將死；兩個引擎分別評估了每一個局面。',
@@ -15549,10 +15775,6 @@ const ZH_HANT: Record<string, string> = {
   'SHUFFLED START': '打亂後的初始佈局',
   CAPTURE: '吃子',
   // jieqi openings
-  'FACE-DOWN ON A CANNON POINT': '炮位上的暗子',
-  'SPENT: A SOLDIER TOOK THE HORSE': '已用掉：一個兵吃了馬',
-  'FOUR OPENINGS, ONE MOVE EACH': '四種開局，各走一步',
-  'BOTH CANNONS TAKE BOTH HORSES': '雙炮打雙馬',
   // xiangqi rules (the piece names also label the fog xiangqi vision boards)
   'STARTING POSITION': '初始局面',
   GENERAL: '將',
@@ -16538,11 +16760,15 @@ const ARTICLE_SCOPED_DICTS: Record<
 > = {
   'zh-Hans': {
     'set-up-your-board': { Pieces: '棋子' },
+    // The table is what Red turns up, so Red's names; the global ones are Black's.
+    'jieqi-openings': { Soldier: '兵', Elephant: '相', Advisor: '仕' },
     // The page's own dictionary: its "The board and setup" is 棋盘与开局.
     'chinese-checkers': chineseCheckersRulesDictionary('zh-Hans'),
     go: goRulesDictionary('zh-Hans'),
     // The game table's result column: the global Lost is a loss of material.
     'meng-fanrui-2026-national-title': { Lost: '负' },
+    // Points after each game; the global Score is a scoring rate.
+    'taiwan-xiangqi-championship-2026': { Score: '比分' },
     // The xiangqi rules page heads each piece with its red name and the black
     // one in brackets; the bare global names (将, 卒) stay for diagram labels.
     xiangqi: {
@@ -16554,9 +16780,13 @@ const ARTICLE_SCOPED_DICTS: Record<
   },
   'zh-Hant': {
     'set-up-your-board': { Pieces: '棋子' },
+    // The table is what Red turns up, so Red's names; the global ones are Black's.
+    'jieqi-openings': { Soldier: '兵', Elephant: '相', Advisor: '仕' },
     'chinese-checkers': chineseCheckersRulesDictionary('zh-Hant'),
     go: goRulesDictionary('zh-Hant'),
     'meng-fanrui-2026-national-title': { Lost: '負' },
+    // Points after each game; the global Score is a scoring rate.
+    'taiwan-xiangqi-championship-2026': { Score: '比分' },
     xiangqi: {
       General: '帥（將）',
       Advisor: '仕（士）',

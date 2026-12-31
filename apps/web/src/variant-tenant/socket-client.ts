@@ -100,6 +100,10 @@ export type TenantSocketClientOptions = {
   // The room's game spec for the failure events (socket_dropped and the rest);
   // read when an event fires, since a shell may learn it from the hello.
   gameSpecId?(): string | null | undefined;
+  // The move being sent was already decided on another board (the first move
+  // against the host, play-host-pending.ts): it goes out without the
+  // correspondence Confirm step, which needs a board to press it on.
+  skipMoveConfirm?: boolean;
 };
 
 export type TenantSocketClient = {
@@ -569,7 +573,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
   function send(rawPayload: unknown): boolean {
     const payload = withMoveLag(rawPayload, smoothedLagMs(recentRttMs));
     if (!closed && connectionState === 'connected' && socket?.readyState === WebSocket.OPEN) {
-      const intercepted = correspondence.intercept(payload);
+      const intercepted = options.skipMoveConfirm ? undefined : correspondence.intercept(payload);
       if (intercepted !== undefined) return intercepted;
     }
     return sendImmediately(payload);

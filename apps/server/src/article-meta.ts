@@ -24,6 +24,7 @@ type GeneratedArticleMeta = {
   description: string;
   status: 'outline' | 'draft' | 'published';
   zhTitles?: ArticleZhTitles;
+  zhDescriptions?: ArticleZhTitles;
   publishedAt?: string;
   liveAt?: number;
 };
@@ -146,6 +147,21 @@ export const ARTICLE_META: Record<
 
 export function canonicalArticleBase(slug: string): 'blog' | 'rules' {
   return ARTICLE_META[slug]?.kind === 'rules' ? 'rules' : 'blog';
+}
+
+/** A published article as the weekly email shows it, in the reader's language.
+ *  Null for one that is not published, or not translated. */
+export function articleForEmail(
+  slug: string,
+  lang: 'en' | 'zh-hans' | 'zh-hant',
+): { title: string; summary: string; path: string; liveAt: number } | null {
+  const meta = GENERATED[slug];
+  if (meta?.status !== 'published' || meta.liveAt === undefined) return null;
+  const title = lang === 'en' ? meta.title : meta.zhTitles?.[lang];
+  const summary = lang === 'en' ? meta.description : meta.zhDescriptions?.[lang];
+  if (!title || !summary) return null;
+  const path = `/${canonicalArticleBase(slug)}/${slug}`;
+  return { title, summary, path, liveAt: meta.liveAt };
 }
 
 /** Generated inventory for aggregate reporting, evaluated at the window end. */

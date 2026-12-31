@@ -16,14 +16,12 @@ import { articleProse } from './article-prose.js';
 import { buildArticlePage, buildRulesIndex } from './articles.js';
 import { findArticle } from './articles-data.js';
 import { FANFANQI_CHASE_RUN_STEPS } from './fanfanqi-rules-diagrams.js';
-import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import {
   gameSpecIdFromRulesSlug,
   rulesHrefForGameSpec,
   rulesSlugForGameSpec,
   rulesSlugPublicSurfaceEnabled,
   variantPublicSurfaceEnabled,
-  variantSupportsPve,
 } from './variant-public-surfaces.js';
 
 afterEach(() => {
@@ -85,50 +83,11 @@ describe('Fanfanqi rules registration', () => {
         a.textContent,
         a.getAttribute('href'),
       ]);
-    // Both rows are the generated play row, two buttons from the first render:
-    // "Play Fanfanqi" opens a friend game until the bot registers, then the
-    // computer, beside "Play a friend". Nothing is added later to push the row.
     const expected = [
-      [
-        'Play Fanfanqi',
-        variantSupportsPve(FFQ_BANQI_SPEC_ID)
-          ? '/?play=computer&gameSpecId=ffq-banqi'
-          : '/?play=friend&gameSpecId=ffq-banqi',
-      ],
+      ['Play Fanfanqi', '/play/fanfanqi'],
       ['Play a friend', '/?play=friend&gameSpecId=ffq-banqi'],
     ];
     for (const row of rows) expect(buttons(row)).toEqual(expected);
-  });
-
-  it('fetches the bot roster on a rules page opened directly and adds the bot and friend buttons', async () => {
-    vi.stubEnv('DEV', true);
-    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
-    setFFQBanqiEngineOptions([]);
-    const fetchMock = vi.fn(async () =>
-      Response.json({
-        engines: [],
-        ffqBanqiEngines: [{ id: 'misty-ffq-banqi-level-4', label: 'Misty L4' }],
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    const page = buildArticlePage('fanfanqi');
-    document.body.append(page);
-    try {
-      await vi.waitFor(() => {
-        const rows = [...page.querySelectorAll('.article-cta-row')];
-        expect(rows).toHaveLength(2);
-        for (const row of rows) {
-          expect(
-            [...row.querySelectorAll('a.article-cta')].map((a) => a.getAttribute('href')),
-          ).toEqual(['/?play=computer&gameSpecId=ffq-banqi', '/?play=friend&gameSpecId=ffq-banqi']);
-        }
-      });
-      expect(fetchMock).toHaveBeenCalledWith('/api/engines/playable');
-    } finally {
-      page.remove();
-      setFFQBanqiEngineOptions([]);
-      vi.unstubAllGlobals();
-    }
   });
 });
 

@@ -45,6 +45,7 @@ import { setBoardCoordinatesPreference } from './theme.js';
 import { buildUiIcon } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
+import { saveWeeklyEmail, wantsWeeklyEmail, weeklyEmailChoice } from './weekly-email.js';
 
 // A handle: 3-24 letters, digits, _ or -, starting and ending on a letter or
 // digit. Browsers compile an input's pattern with the `v` flag, where a bare
@@ -1110,8 +1111,30 @@ function buildNotificationSettings(user: AuthUser, locale: Locale = currentLocal
     ),
   );
   table.append(head, body);
-  panel.append(table);
+  panel.append(table, buildWeeklyEmailSetting(user, locale));
   return panel;
+}
+
+// Its own row under the table: the other emails are about the player's own
+// games and messages and start on, this one is asked for.
+function buildWeeklyEmailSetting(user: AuthUser, locale: Locale): HTMLElement {
+  const row = preferenceRow(t('account.weeklyEmailTitle', {}, locale));
+  row.classList.add('weekly-email-settings');
+  const choice = weeklyEmailChoice(wantsWeeklyEmail(user), locale);
+  // The save message goes in its own line, so the help text stays.
+  const status = document.createElement('div');
+  choice.input.addEventListener('change', () => {
+    void saveAccountPreference(
+      user,
+      'weeklyEmail',
+      choice.input.checked,
+      choice.wrap,
+      status,
+      locale,
+    );
+  });
+  row.append(choice.wrap, status);
+  return row;
 }
 
 function notificationHeading(text: string): HTMLTableCellElement {
@@ -1473,7 +1496,7 @@ function buildAccountAccessSettings(user: AuthUser, locale: Locale = currentLoca
         const resp = await fetch('/api/account/email/start', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email: newEmail.input.value }),
+          body: JSON.stringify({ email: newEmail.input.value, locale }),
         });
         const data = (await resp.json()) as {
           changeId?: string;
@@ -1760,7 +1783,7 @@ function buildCloseAccountSettings(user: AuthUser, locale: Locale = currentLocal
         const resp = await fetch('/api/account/closure/start', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: '{}',
+          body: JSON.stringify({ locale }),
         });
         const data = (await resp.json()) as {
           closureId?: string;
@@ -2053,6 +2076,28 @@ function formatAccountDate(date: Date, locale: Locale): string {
   return date.toLocaleDateString(LOCALE_META[locale].dateLocale);
 }
 
+// How long the username step waits for the tick box to save.
+const WEEKLY_EMAIL_SAVE_WAIT_MS = 4000;
+
+// Saves the weekly email tick box if it differs from what the account has. The
+// player is signing in: a slow or failed save must not hold them, and the box
+// is in settings too.
+async function withWeeklyEmailChoice(user: AuthUser, wanted: boolean): Promise<AuthUser> {
+  if (wantsWeeklyEmail(user) === wanted) return user;
+  let timer: number | undefined;
+  const waited = new Promise<AuthUser>((resolve) => {
+    timer = window.setTimeout(() => resolve(user), WEEKLY_EMAIL_SAVE_WAIT_MS);
+  });
+  try {
+    return await Promise.race([saveWeeklyEmail(user, wanted), waited]);
+  } catch (err) {
+    console.warn(err);
+    return user;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function buildChooseUsername(
   user: AuthUser,
   suggestion: boolean,
@@ -2079,6 +2124,7 @@ function buildChooseUsername(
   handle.input.pattern = HANDLE_INPUT_PATTERN;
   handle.input.required = true;
   handle.help.textContent = handleHelpText(user, locale);
+  const weekly = weeklyEmailChoice(wantsWeeklyEmail(user), locale);
   const status = document.createElement('p');
   status.className = 'account-status';
   status.setAttribute('aria-live', 'polite');
@@ -2099,6 +2145,7 @@ function buildChooseUsername(
     submit.disabled = true;
     dismiss.disabled = true;
     handle.input.disabled = true;
+    weekly.input.disabled = true;
     status.textContent = '';
     handle.input.removeAttribute('aria-invalid');
     try {
@@ -2117,8 +2164,9 @@ function buildChooseUsername(
       if (!resp.ok || !data.user) {
         throw new Error(accountSettingsErrorMessage(data.error, data.availableAt, locale));
       }
-      setAccountNavUser(data.user);
-      onContinue(data.user);
+      const signedIn = await withWeeklyEmailChoice(data.user, weekly.input.checked);
+      setAccountNavUser(signedIn);
+      onContinue(signedIn);
     } catch (err) {
       status.textContent = err instanceof Error ? err.message : t('account.saveFailed', {}, locale);
       if (!dismissOnly) handle.input.setAttribute('aria-invalid', 'true');
@@ -2127,6 +2175,7 @@ function buildChooseUsername(
       submit.disabled = false;
       dismiss.disabled = false;
       handle.input.disabled = false;
+      weekly.input.disabled = false;
     }
   };
   form.addEventListener('submit', (event) => {
@@ -2138,7 +2187,7 @@ function buildChooseUsername(
   });
   actions.append(submit);
   if (suggestion) actions.append(dismiss);
-  form.append(handle.wrap, actions, status);
+  form.append(handle.wrap, weekly.wrap, actions, status);
   step.append(title, copy, form);
   // Keep Continue as one tap on phones without opening the keyboard on arrival.
   return step;
@@ -2690,7 +2739,7 @@ function buildLoginForm(
       }>('/api/auth/email/confirm', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ loginId, code: code.value }),
+        body: JSON.stringify({ loginId, code: code.value, locale }),
       });
       if (!resp.ok || !data.user) throw new Error(data.error ?? `confirm failed: ${resp.status}`);
       clearCountdown();

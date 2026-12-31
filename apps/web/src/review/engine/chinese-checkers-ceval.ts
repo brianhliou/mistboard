@@ -1,5 +1,5 @@
-// The Chinese checkers analysis engine for the review panel (#1232): the
-// variant's own alpha-beta search (`chineseCheckersEngines.evaluate`, the same
+// The Chinese checkers analysis engine for the review panel (#1232):
+// MistyChineseCheckers, the variant's own alpha-beta search (`chineseCheckersEngines.evaluate`, the same
 // code the bot plays with, noise off) in a Web Worker, so the page stays
 // responsive while it searches. The worker is inlined as a blob, which needs
 // no engine asset route or cross-origin header of its own.
@@ -10,9 +10,12 @@ import type {
   ChineseCheckersWorkerMessage,
   ChineseCheckersWorkerRequest,
 } from './chinese-checkers-ceval.worker.js';
-import { chineseCheckersCevalLadder } from './chinese-checkers-ceval-core.js';
+import {
+  chineseCheckersCevalLadder,
+  chineseCheckersCevalPlan,
+} from './chinese-checkers-ceval-core.js';
 
-export const CHINESE_CHECKERS_ENGINE_NAME = 'Mistboard search';
+export const CHINESE_CHECKERS_ENGINE_NAME = 'MistyChineseCheckers';
 
 /** The slice of a Worker this handle drives, so a test can stand in for one. */
 export type ChineseCheckersCevalWorker = Pick<Worker, 'postMessage' | 'terminate'> & {
@@ -76,13 +79,13 @@ export class ChineseCheckersCeval implements CevalHandle {
     // A search still running is cut off; an idle (preloaded) worker is reused.
     if (this.rejectSearch) this.stop();
     const generation = ++this.generation;
-    const ladder = chineseCheckersCevalLadder(req);
+    const plan = chineseCheckersCevalPlan(req);
     const onUpdate = req.onUpdate;
     const message: ChineseCheckersWorkerRequest = {
       type: 'analyse',
       id: generation,
       movesUci: [...req.movesUci],
-      ladder,
+      ...(plan ? { plan } : { ladder: chineseCheckersCevalLadder(req) }),
       ...(req.initialFen ? { initialFen: req.initialFen } : {}),
     };
     return new Promise<CevalUpdate>((resolve, reject) => {

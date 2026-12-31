@@ -42,6 +42,8 @@ export type AccountPreferenceKey =
   | 'correspondenceDeadlineEmail'
   | 'correspondenceStartEmail'
   | 'correspondenceTurnDigest'
+  | 'weeklyEmail'
+  | 'weeklyEmailOfferDismissed'
   | 'forumAutoTranslate';
 export type AccountPreferences = {
   clockTenths: ClockTenthsPreference;
@@ -68,6 +70,11 @@ export type AccountPreferences = {
   // At most one email a day listing the correspondence games waiting on your
   // move (correspondence-turn-digest.ts). Never per move.
   correspondenceTurnDigest: boolean;
+  // The weekly email (weekly-email.ts). The one opt-in here: off until the
+  // player ticks it, and off wherever nothing is stored.
+  weeklyEmail: boolean;
+  /** Said no to the on-page offer: it is never shown again, on any device. */
+  weeklyEmailOfferDismissed: boolean;
   // Forum lists and topics open in the reader's locale when the translation
   // cache already has the text; off means the author's words with a Translate
   // button, as before the cache was read on page loads.
@@ -91,6 +98,8 @@ export const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
   correspondenceDeadlineEmail: true,
   correspondenceStartEmail: true,
   correspondenceTurnDigest: true,
+  weeklyEmail: false,
+  weeklyEmailOfferDismissed: false,
   forumAutoTranslate: true,
 };
 
@@ -157,6 +166,11 @@ export type UserAccount = {
   // rather than breaking a profile render.
   flair: FlairKey | null;
   locale: AccountLocale | null;
+  // The language of the last page this account opened (245). A guess, read only
+  // to pick the language of its email; never sent to a browser.
+  lastUsedLocale: AccountLocale | null;
+  // An unread-message email went out and no page has been opened since (245).
+  inboxEmailAwaitingVisit: boolean;
   dmPolicy: DmPolicy;
   eloRating: number;
   // Patron program (078). patronSince is set while a donation is active (drives
@@ -192,6 +206,29 @@ export function isStatsExcluded(user: Pick<UserAccount, 'statsExcludedAt'> | nul
   return user?.statsExcludedAt != null;
 }
 
+/**
+ * A signed-in player opened a page: remember its language, and let the next
+ * unread-message email through. Called on every page load, so it writes only
+ * when one of the two changes. An unsupported language still counts as a visit.
+ * Returns whether it wrote.
+ */
+export async function recordAccountPageVisit(
+  user: Pick<UserAccount, 'id' | 'lastUsedLocale' | 'inboxEmailAwaitingVisit'>,
+  pageLocale: unknown,
+): Promise<boolean> {
+  const locale = isAccountLocale(pageLocale) ? pageLocale : null;
+  const languageChanged = locale !== null && locale !== user.lastUsedLocale;
+  if (!languageChanged && !user.inboxEmailAwaitingVisit) return false;
+  const { rowCount } = await getPool().query(
+    `UPDATE users
+     SET last_used_locale = COALESCE($2, last_used_locale),
+         inbox_email_awaiting_visit = false
+     WHERE id = $1 AND closed_at IS NULL`,
+    [user.id, locale],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
 // Canonical users-table column list for reads. Keep in lockstep with UserRow
 // and userFromRow below: every SELECT/RETURNING of a full user row derives from
 // this, so a column can't be silently dropped from one query (which once
@@ -217,6 +254,8 @@ export const USER_COLUMNS = [
   'title',
   'flair',
   'locale',
+  'last_used_locale',
+  'inbox_email_awaiting_visit',
   'dm_policy',
   'elo_rating',
   'patron_since',
@@ -353,6 +392,17 @@ export async function userExists(userId: string): Promise<boolean> {
 // Resolve a user's id by handle (case-insensitive), or null. Directed challenges
 // address the target by handle like the rest of the social API; this maps it to
 // the id the directed-seek path expects without exposing ids to the client.
+/** What the account says about its language, for mail and the pages mail links to. */
+export async function findUserLanguageHints(
+  userId: string,
+): Promise<{ locale: string | null; lastUsedLocale: string | null } | null> {
+  const { rows } = await getPool().query<{
+    locale: string | null;
+    last_used_locale: string | null;
+  }>(`SELECT locale, last_used_locale FROM users WHERE id = $1`, [userId]);
+  return rows[0] ? { locale: rows[0].locale, lastUsedLocale: rows[0].last_used_locale } : null;
+}
+
 export async function userIdForHandle(handle: string): Promise<string | null> {
   const { rows } = await getPool().query<{ id: string }>(
     `SELECT id FROM users WHERE lower(handle) = lower($1) AND closed_at IS NULL LIMIT 1`,
@@ -382,6 +432,8 @@ export type UserRow = {
   title: PlayerTitle | null;
   flair: FlairKey | null;
   locale: AccountLocale | null;
+  last_used_locale: AccountLocale | null;
+  inbox_email_awaiting_visit: boolean;
   dm_policy: DmPolicy;
   elo_rating: number;
   patron_since: Date | null;
@@ -413,6 +465,8 @@ export function userFromRow(row: UserRow): UserAccount {
     title: row.title,
     flair: row.flair,
     locale: row.locale,
+    lastUsedLocale: row.last_used_locale,
+    inboxEmailAwaitingVisit: row.inbox_email_awaiting_visit,
     dmPolicy: row.dm_policy,
     eloRating: row.elo_rating,
     patronSince: row.patron_since,
@@ -479,6 +533,13 @@ function accountPreferencesFromJson(value: unknown): AccountPreferences {
     correspondenceTurnDigest: booleanOrDefault(
       parsed.correspondenceTurnDigest,
       DEFAULT_ACCOUNT_PREFERENCES.correspondenceTurnDigest,
+    ),
+    weeklyEmail: booleanOrDefault(parsed.weeklyEmail, DEFAULT_ACCOUNT_PREFERENCES.weeklyEmail),
+    // A stored `false` is a player who turned the email off, by any route: do
+    // not offer it to them again.
+    weeklyEmailOfferDismissed: booleanOrDefault(
+      parsed.weeklyEmailOfferDismissed,
+      parsed.weeklyEmail === false,
     ),
     forumAutoTranslate: booleanOrDefault(
       parsed.forumAutoTranslate,

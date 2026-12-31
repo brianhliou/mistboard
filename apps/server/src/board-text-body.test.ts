@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as game from '@mistboard/game';
-import { boardTextBody, boardTextLine } from './board-text-body.js';
+import { boardTextBody, boardTextLine, boardTextLines } from './board-text-body.js';
 import { BOARD_COPY, type BoardLocale } from './board-text-copy.js';
 
 const params = {
@@ -25,6 +25,30 @@ test('board text uses the site notation, facts, escaped heading and final FEN', 
   assert.match(body, /<code>[^<]*c4[^<]*C4[^<]*<\/code>/);
   assert.match(boardTextBody({ ...params, locale: 'zh-Hans' }), /炮二平五/);
   assert.match(boardTextBody({ ...params, locale: 'zh-Hant', moves: ['h1g3'] }), /馬二進三/);
+});
+
+test('lines of one tree read the same as each line replayed on its own', () => {
+  const main = ['h3e3', 'h10g8', 'h1g3', 'i10h10', 'i1h1', 'b10c8'];
+  const lines = [
+    main,
+    [...main.slice(0, 3), 'h8e8', 'g3h1'],
+    [...main.slice(0, 3), 'h8e8', 'b1c3'],
+    // Stops at the illegal move, then the same tree goes on past that point.
+    [...main.slice(0, 2), 'a1a9', 'i10h10'],
+    [...main.slice(0, 2), 'not-a-move'],
+    main.slice(0, 4),
+    ['b3e3', ...main.slice(1)],
+    [],
+  ];
+  for (const variant of ['xiangqi', 'atomic-xiangqi', 'dark-xiangqi']) {
+    for (const locale of ['en', 'zh-Hans', 'zh-Hant'] as const) {
+      const base = { variant, locale, publicStudy: true };
+      const line = boardTextLines(base);
+      for (const moves of lines) {
+        assert.deepEqual(line(moves), boardTextLine({ ...base, moves }), `${variant} ${moves}`);
+      }
+    }
+  }
 });
 
 test('an empty game keeps its heading and opening FEN, with an empty move list', () => {

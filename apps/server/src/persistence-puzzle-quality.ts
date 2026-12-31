@@ -81,6 +81,11 @@ export async function recordPuzzleQualityEvent(input: {
   variant: string;
   event: PuzzleQualityEvent;
   player?: PuzzleQualityPlayer;
+  // The rated choice of the /attempt or /reveal request the server graded
+  // (migration 244). Only those two routes pass it: it marks the session as
+  // one a guest may later import. Streak, Storm and the client-sent /quality
+  // events leave it out.
+  attemptRated?: boolean;
 }): Promise<void> {
   if (!isInitialized()) return;
   if (!isPuzzleQualitySessionId(input.sessionId)) {
@@ -104,36 +109,38 @@ export async function recordPuzzleQualityEvent(input: {
         `UPDATE puzzle_quality_sessions
          SET started_at = COALESCE(started_at, now()),
              wrong_attempts = wrong_attempts + 1,
-             updated_at = now()
+             attempt_rated = COALESCE(attempt_rated, $3::boolean), updated_at = now()
          WHERE puzzle_id = $1 AND session_id = $2::uuid AND outcome IS NULL`,
-        [input.puzzleId, input.sessionId],
+        [input.puzzleId, input.sessionId, input.attemptRated ?? null],
       );
       return;
     case 'solve':
       await pool.query(
         `UPDATE puzzle_quality_sessions
          SET started_at = COALESCE(started_at, now()), outcome = 'solved',
-             completed_at = COALESCE(completed_at, now()), updated_at = now()
+             completed_at = COALESCE(completed_at, now()),
+             attempt_rated = COALESCE(attempt_rated, $3::boolean), updated_at = now()
          WHERE puzzle_id = $1 AND session_id = $2::uuid AND outcome IS NULL`,
-        [input.puzzleId, input.sessionId],
+        [input.puzzleId, input.sessionId, input.attemptRated ?? null],
       );
       return;
     case 'hint':
       await pool.query(
         `UPDATE puzzle_quality_sessions
          SET started_at = COALESCE(started_at, now()), hint_count = hint_count + 1,
-             updated_at = now()
+             attempt_rated = COALESCE(attempt_rated, $3::boolean), updated_at = now()
          WHERE puzzle_id = $1 AND session_id = $2::uuid AND outcome IS NULL`,
-        [input.puzzleId, input.sessionId],
+        [input.puzzleId, input.sessionId, input.attemptRated ?? null],
       );
       return;
     case 'reveal':
       await pool.query(
         `UPDATE puzzle_quality_sessions
          SET started_at = COALESCE(started_at, now()), outcome = 'revealed',
-             completed_at = COALESCE(completed_at, now()), updated_at = now()
+             completed_at = COALESCE(completed_at, now()),
+             attempt_rated = COALESCE(attempt_rated, $3::boolean), updated_at = now()
          WHERE puzzle_id = $1 AND session_id = $2::uuid AND outcome IS NULL`,
-        [input.puzzleId, input.sessionId],
+        [input.puzzleId, input.sessionId, input.attemptRated ?? null],
       );
       return;
     case 'abandon':
@@ -203,6 +210,15 @@ async function ensureSession(
  * Sessions under the floor never reach any rate the quality gate reads.
  */
 export const MIN_HUMAN_SESSION_SECONDS = 2;
+
+/**
+ * Whether a timed run's answers average at least MIN_HUMAN_SESSION_SECONDS
+ * since the server served its first puzzle (#1457). Storm and Streak keep the
+ * score reached at this pace as the one a best may record.
+ */
+export function answeredAtHumanPace(servedAtMs: number, answers: number, nowMs: number): boolean {
+  return nowMs - servedAtMs >= answers * MIN_HUMAN_SESSION_SECONDS * 1000;
+}
 
 export async function listPuzzleQualityAggregates(
   db: Queryable,

@@ -36,7 +36,11 @@ import {
 import { tokenPieceSize, xiangqiPieceCellBox, xiangqiPieceDrawSize } from './board-metrics.js';
 import { readDisplayPreferences } from './display-preferences.js';
 import { t } from './i18n/catalog.js';
-import { type ReplayStepperCopy, replayStepperCopy } from './replay-stepper-copy.js';
+import {
+  pageArticleLang,
+  type ReplayStepperCopy,
+  replayStepperCopy,
+} from './replay-stepper-copy.js';
 import { seatDiscEl } from './seat-disc.js';
 import { svgBoardArrow } from './svg-board-arrow.js';
 import './variant-tenant/board-annotations.css';
@@ -2097,7 +2101,7 @@ export function mountXiangqiReplayBoard(
   const perspective: XiangqiColor = spec.perspective ?? 'red';
   const { moves, states, startState, firstMover, plyOffset, total } = replayLine(spec);
   const annotated = spec.annotations;
-  const stepperCopy = replayStepperCopy(undefined, 'xiangqi');
+  const stepperCopy = replayStepperCopy(pageArticleLang(), 'xiangqi');
 
   const frame = document.createElement('div');
   frame.className = 'raw-svg-stepper-frame raw-svg-stepper-frame-xq';

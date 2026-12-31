@@ -24,6 +24,7 @@ import {
   type XiangqiBroadcastGameKind,
   type XiangqiBroadcastResult,
 } from '@mistboard/game';
+import { isByeSide, splitPrintedLatinName } from './xiangqi-broadcast-translate.js';
 
 const DPXQ_ORIGIN = 'http://www.dpxq.com';
 
@@ -34,7 +35,7 @@ export function roundPageUrl(tour: string, round?: number, origin = DPXQ_ORIGIN)
     : `${origin}/hldcg/round_${tour}_${round}.html`;
 }
 
-export type DpxqPairingSide = { name: string; federation?: string };
+export type DpxqPairingSide = { name: string; nameLatin?: string; federation?: string };
 
 export type DpxqPairing = {
   roundNumber: number;
@@ -164,9 +165,9 @@ function headerColumns(cells: Cell[]): Columns | null {
 
 function side(cells: Cell[], nameAt: number, teamAt: number): DpxqPairingSide | null {
   const name = cells[nameAt]?.text ?? '';
-  if (!name || /轮空|bye/i.test(name)) return null;
   const federation = teamAt >= 0 ? cells[teamAt]?.text : undefined;
-  return { name, ...(federation ? { federation } : {}) };
+  if (!name || isByeSide({ name, federation })) return null;
+  return { ...splitPrintedLatinName(name, federation), ...(federation ? { federation } : {}) };
 }
 
 /**

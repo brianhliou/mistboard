@@ -23,6 +23,11 @@
 export const LOW_CLOCK = {
   /** Bot moves a game is budgeted for: 300 bot moves is a 600-ply game. */
   horizonMoves: 300,
+  /**
+   * The same for 9x9 Go: the longest of 47 live bot games to 2026-12-26 ran 173
+   * plies (72 at the median), so 200 plies.
+   */
+  goHorizonMoves: 100,
   /** The reserve never covers fewer bot moves than this, however long the game ran. */
   minMoves: 20,
   /**
@@ -52,12 +57,21 @@ export const LOW_CLOCK = {
  *   `timeout_turn` through `gomokuLiveEngineMove`, so 60 (RAPFI_MOVE_OVERHEAD_MS).
  * - KataGo Jungle on the loaded process: KATAGO_JUNGLE_MIN_MOVE_MS (850), its
  *   two minimum stages; it has no cheaper move.
+ * - KataGo Go: a few visits of its net, whatever the search cap. Prod's full
+ *   searches average 240 ms at levels 1 to 3 (2,063 moves to 2026-12-26), so 230;
+ *   level 8's larger net is timed at 480 (engine-move-cost.ts), so 470.
+ * - Xiangqi Mahjong: its search takes no time limit. 12 ms mean, 83 p99 and 94 at
+ *   most over 758 decisions on the dev Mac (2026-12-26); 140 leaves the server
+ *   ten times the mean and covers its slowest here.
  */
 export const LOW_CLOCK_OVERHEAD_MS = {
   warmUci: 25,
   freshMisty: 30,
   rapfi: 60,
   katagoJungle: 850,
+  katagoGo: 230,
+  katagoGoTop: 470,
+  xmj: 140,
 } as const;
 
 const FRESH_MISTY_VARIANTS: ReadonlySet<string> = new Set([
@@ -85,6 +99,12 @@ export function lowClockMoveCostMs(variant: string | undefined, engineId?: strin
   let overheadMs: number = LOW_CLOCK_OVERHEAD_MS.warmUci;
   if (engineId?.startsWith('katago-')) overheadMs = LOW_CLOCK_OVERHEAD_MS.katagoJungle;
   else if (variant === 'gomoku') overheadMs = LOW_CLOCK_OVERHEAD_MS.rapfi;
+  else if (variant === 'go') {
+    overheadMs =
+      engineId === 'go-bot-level-8'
+        ? LOW_CLOCK_OVERHEAD_MS.katagoGoTop
+        : LOW_CLOCK_OVERHEAD_MS.katagoGo;
+  } else if (variant === 'xiangqi-mahjong') overheadMs = LOW_CLOCK_OVERHEAD_MS.xmj;
   else if (variant !== undefined && FRESH_MISTY_VARIANTS.has(variant)) {
     overheadMs = LOW_CLOCK_OVERHEAD_MS.freshMisty;
   }
@@ -105,7 +125,8 @@ export type LowClockReserveInput = {
 /** Bot moves the reserve covers from this ply. */
 export function lowClockMovesLeft(input: LowClockReserveInput): number {
   const botMovesPlayed = Math.floor(Math.max(0, input.ply) / 2);
-  const moves = Math.max(LOW_CLOCK.minMoves, LOW_CLOCK.horizonMoves - botMovesPlayed);
+  const horizon = input.variant === 'go' ? LOW_CLOCK.goHorizonMoves : LOW_CLOCK.horizonMoves;
+  const moves = Math.max(LOW_CLOCK.minMoves, horizon - botMovesPlayed);
   // Every gomoku move fills a point, so the bot has at most half the empty points left.
   if (input.variant === 'gomoku') return Math.min(moves, Math.ceil(input.legalCount / 2));
   return moves;

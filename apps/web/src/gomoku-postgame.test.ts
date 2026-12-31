@@ -382,8 +382,12 @@ describe('Gomoku finished-game review', () => {
 
   it('shows signed-out viewers the shared sign-in link without requesting a sweep', async () => {
     const { root, fetchSpy } = await mount(fixture(), 200, false, undefined, { signedIn: false });
-    const request = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse')!;
-    expect(request.textContent).toBe('Sign in to request analysis');
+    const request = await vi.waitFor(() => {
+      const link = root.querySelector<HTMLAnchorElement>('a.xiangqi-review__analyse');
+      if (!link) throw new Error('no sign-in link yet');
+      return link;
+    });
+    expect(request.textContent).toBe('Sign in to see this for your game');
     expect(request.pathname).toBe('/account');
     expect(root.querySelector('.engine-panel')).not.toBeNull();
     expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
@@ -449,6 +453,34 @@ describe('Gomoku finished-game review', () => {
     expect(worker.terminate).toHaveBeenCalled();
     worker.output();
     expect(root.querySelector('.gomoku-best')).toBeNull();
+  });
+
+  it('rings the judged point, faded, with the better point and only while the engine is on', async () => {
+    // White's b1 (ply 2) loses a level game; the analysis preferred h8.
+    const analysis = {
+      engineId: 'rapfi-gomoku',
+      depth: 9,
+      plies: [
+        { ply: 0, cp: 0, mate: null, best: 'a1' },
+        { ply: 1, cp: 0, mate: null, best: 'h8' },
+        { ply: 2, cp: 2000, mate: null, best: 'a2' },
+        { ply: 3, cp: 2000, mate: null, best: null },
+      ],
+    };
+    const { root } = await mount(fixture(), 200, true, analysis, { cached: true });
+    const at = (kind: string) =>
+      [...root.querySelectorAll(`.gomoku-${kind}`)].map((el) => el.getAttribute('data-square'));
+    key('Home');
+    key('ArrowRight');
+    expect([at('played'), at('best')]).toEqual([[], []]);
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([at('played'), at('best')]).toEqual([['b1'], ['h8']]);
+    expect(root.querySelector('.gomoku-played')?.getAttribute('stroke')).toBe('#e5222c');
+    // The first press asks which line; the second takes the game's move.
+    key('ArrowRight');
+    key('ArrowRight');
+    expect([at('played'), at('best')]).toEqual([[], ['a2']]);
   });
 
   it.each(['en', 'zh-Hans', 'zh-Hant'])(

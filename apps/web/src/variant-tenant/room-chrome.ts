@@ -13,7 +13,12 @@
  * capture, and sounds stay tenant-owned.
  */
 
-import { compactPaceLabel } from '@mistboard/game';
+import {
+  compactPaceLabel,
+  isAllowedEngineTimeControl,
+  playableEngineTimeControl,
+  type RoomTimeControl,
+} from '@mistboard/game';
 import '../game-shell.css';
 import {
   readAccountPreferences,
@@ -24,13 +29,24 @@ import { loginHrefForCurrentPage } from '../auth-redirect.js';
 import { applyClockEmphasis, setClockFace } from '../clock-emphasis.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
-import { buildFriendLinkBlock, friendInviteLink } from '../friend-link-block.js';
+import { createFriendInviteCard, friendInviteLink } from '../friend-link-block.js';
 import {
   GAME_ACTION_ICON_CHECK,
   GAME_ACTION_ICON_CROSS,
   GAME_ACTION_ICON_FLAG,
+  GAME_ACTION_ICON_UNDO,
 } from '../game-action-icons.js';
 import { variantDisplayLabel } from '../game-display.js';
+import { showBotGameInProgressIfRefused } from '../game-in-progress.js';
+import {
+  gameLoadingLabel,
+  gameLoadingPhase,
+  gameLoadingStage,
+  noteLoadingStage,
+  steadyLoadingPhase,
+  syncLoadingReveal,
+} from '../game-loading.js';
+import { setNewGameHandler } from '../game-table.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
@@ -39,6 +55,7 @@ import { createPostGameBotLadderController } from '../postgame-bot-ladder.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
+  newOpponentHref,
   renderGameResult,
   renderPostGameActions,
   resultScore,
@@ -78,6 +95,7 @@ export type TenantWebView<C extends string> = {
 };
 
 import { noteInAppRoomEntry } from '../room-entry.js';
+import { nextRoomHref } from '../room-url.js';
 import {
   clockRemainingMs,
   createClockDisplayTime,
@@ -139,6 +157,9 @@ export type WebVariantTenant<C extends string> = {
   // never does. The server test 'every two-seat tenant finishes a draw' names
   // the server-side exceptions, so the two stay in step.
   drawOffers?: false;
+  // Optional: a bot game's own controls, Undo in the action row and New game in
+  // the bar menu. The server tenant must set rules.undoAgainstBot.
+  undoAgainstBot?: true;
   // Optional: the tenant's own controls in the game-controls row, asked on
   // every render. A 'slot' takes the draw control's place, before Resign (and
   // beside Abort before move two): Go's Pass. A 'panel' replaces the whole row
@@ -303,6 +324,10 @@ export type TenantChromeContext<C extends string> = {
   // it may offer again after a decline (#530). Optional so a test ctx may omit them.
   drawOffer?(): C | null;
   drawOfferCooldown?(): number;
+  // Whether the server would take this seat's last move back now.
+  canUndo?(): boolean;
+  /** A move was taken back in this game. */
+  usedUndo?(): boolean;
   // Optional suffix on the meta panel's Variant row (e.g. a time-control
   // label: "Jieqi · 5+5").
   variantDetail?(): string | null;
@@ -336,8 +361,8 @@ export type TenantRoomChrome = {
 };
 
 // The actions the row asks about before sending (#530).
-type ConfirmAction = 'resign' | 'abort' | 'draw';
-const CONFIRM_PAYLOAD: Record<ConfirmAction, { type: string }> = {
+type ConfirmAction = 'resign' | 'abort' | 'draw' | 'new-game';
+const CONFIRM_PAYLOAD: Record<Exclude<ConfirmAction, 'new-game'>, { type: string }> = {
   resign: { type: 'resign' },
   abort: { type: 'abort' },
   draw: { type: 'draw:offer' },
@@ -346,11 +371,13 @@ const CONFIRM_PROMPT: Record<ConfirmAction, I18nKey> = {
   resign: 'live.resignTitle',
   abort: 'live.abortTitle',
   draw: 'live.offerDrawConfirm',
+  'new-game': 'live.newGameConfirm',
 };
 const CONFIRM_LABEL: Record<ConfirmAction, I18nKey> = {
   resign: 'live.resign',
   abort: 'live.abort',
   draw: 'live.offerDraw',
+  'new-game': 'live.newGame',
 };
 // Offer draw is the half point, as on lichess: a glyph, not a drawn mark.
 const DRAW_GLYPH = '<span class="game-controls__glyph" aria-hidden="true">½</span>';
@@ -376,6 +403,8 @@ export function createTenantRoomChrome<C extends string>(
   // The in-place question the player opened on the action row, and the
   // control to focus after the next rebuild of that row.
   let pendingConfirm: ConfirmAction | null = null;
+  // Where New game goes once the server has ended this one.
+  let leavingFor: string | null = null;
   let focusNext: string | null = null;
   const botLadder = createPostGameBotLadderController();
 
@@ -926,10 +955,27 @@ export function createTenantRoomChrome<C extends string>(
 
   // A live room's invite window, which only a friend-link room opens: lobby
   // rooms never do, and rematch and challenge rooms seat both players up front.
-  // The creator sees the friend-link waiting block (#1436) in place of the
-  // older "Invite opponent" notice and Copy invite button, which correspondence
-  // invites keep.
-  let friendLinkBlock: HTMLElement | null = null;
+  // The creator sees the invite card over the board (#1436, #1462) in place of
+  // the older "Invite opponent" notice and Copy invite button, which
+  // correspondence invites keep. Kept across renders so a pong or a presence
+  // frame does not reset "Link copied" or reopen a card the player closed.
+  // The waiting notice carries "Show invite" in place of the card's
+  // instruction, so nothing but the open card sits over the board.
+  const friendInviteCard = createFriendInviteCard();
+
+  function friendInviteCardOpen(): boolean {
+    return refs !== null && !ctx.recording?.() && liveFriendInviteOpen();
+  }
+
+  function syncFriendInviteCard(): void {
+    const open = friendInviteCardOpen();
+    friendInviteCard.sync({
+      open,
+      room: ctx.room(),
+      host: open ? (refs?.board.closest<HTMLElement>('.board-stage') ?? null) : null,
+      ...(open ? { url: friendInviteLink() } : {}),
+    });
+  }
 
   function liveFriendInviteOpen(): boolean {
     return inviteWindowOpen() && !isCorrespondence();
@@ -940,6 +986,7 @@ export function createTenantRoomChrome<C extends string>(
   }
 
   function renderRoomActions(): void {
+    syncFriendInviteCard();
     if (!refs) return;
     const row = document.createElement('div');
     row.className = 'room-actions-row';
@@ -976,11 +1023,12 @@ export function createTenantRoomChrome<C extends string>(
         seated,
         playerWon: seated && view.status.winner !== null && view.status.winner === seat,
         engineId: ctx.pveEngineId?.() ?? null,
-        buildChallengeBody: (nextEngineId) => ({
-          ...playAgainBody(),
-          mode: 'pve',
-          engineId: nextEngineId,
-        }),
+        usedUndo: ctx.usedUndo?.() === true,
+        buildChallengeBody: (nextEngineId) =>
+          withPlayableClock(
+            { ...playAgainBody(), mode: 'pve', engineId: nextEngineId },
+            nextEngineId,
+          ),
         postRoom: (body) =>
           postWithBrowserIdentity('/api/rooms', {
             method: 'POST',
@@ -1029,13 +1077,9 @@ export function createTenantRoomChrome<C extends string>(
     // for the whole game (Brian's playtest, 2026-10-02).
     if (!inviteWindowOpen()) return;
 
-    if (liveFriendInviteOpen()) {
-      // Kept across renders so a pong or a presence frame does not reset the
-      // "Link copied" label or the link's selection.
-      friendLinkBlock ??= buildFriendLinkBlock(friendInviteLink(), { instruction: false });
-      refs.roomActions.append(friendLinkBlock);
-      return;
-    }
+    // The invite card is over the board (syncFriendInviteCard); the column
+    // keeps nothing for it, so it does not change height when the friend sits.
+    if (liveFriendInviteOpen()) return;
     row.append(copyInviteButton());
     refs.roomActions.append(row);
   }
@@ -1116,7 +1160,8 @@ export function createTenantRoomChrome<C extends string>(
   // flip variants they are move order, so this alternates who opens. A table
   // of four (mahjong) keeps the tenant's own body.
   function playAgainBody(): Record<string, unknown> {
-    const body = withRoomBot(ctx.playAgainRequestBody(), ctx.pveEngineId?.() ?? null);
+    const engineId = ctx.pveEngineId?.() ?? null;
+    const body = withPlayableClock(withRoomBot(ctx.playAgainRequestBody(), engineId), engineId);
     const seat = seatColor();
     if (seat === null || tenant.colors.length !== 2) return body;
     return { ...body, preferredColor: tenant.oppositeColor(seat) };
@@ -1126,7 +1171,7 @@ export function createTenantRoomChrome<C extends string>(
     if (playAgainStatus === 'creating') return;
     if (playAgainUrl) {
       noteInAppRoomEntry(playAgainUrl);
-      window.location.assign(playAgainUrl);
+      window.location.assign(nextRoomHref(playAgainUrl));
       return;
     }
     playAgainStatus = 'creating';
@@ -1138,6 +1183,12 @@ export function createTenantRoomChrome<C extends string>(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
+      // One bot game at a time (#1459): the ask links the game in progress.
+      if (!response.ok && (await showBotGameInProgressIfRefused(response))) {
+        playAgainStatus = 'idle';
+        renderRoomActions();
+        return;
+      }
       if (!response.ok) throw new Error(`play-again failed: ${response.status}`);
       const data = (await response.json()) as { url?: string };
       if (!data.url) throw new Error('play-again did not return a URL');
@@ -1146,7 +1197,7 @@ export function createTenantRoomChrome<C extends string>(
       playAgainStatus = 'idle';
       renderRoomActions();
       noteInAppRoomEntry(data.url);
-      window.location.assign(data.url);
+      window.location.assign(nextRoomHref(data.url));
     } catch (err) {
       console.warn(err);
       playAgainStatus = 'failed';
@@ -1156,6 +1207,7 @@ export function createTenantRoomChrome<C extends string>(
 
   function renderActionStatus(): void {
     if (!refs) return;
+    const restoreReopenFocus = friendInviteCard.keepReopenFocus();
     refs.actionStatus.replaceChildren();
     refs.actionSection.hidden = false;
     const view = ctx.view();
@@ -1211,6 +1263,12 @@ export function createTenantRoomChrome<C extends string>(
       return;
     }
 
+    // Before the first board the overlay on the board says "Loading game" (or
+    // "Reconnecting"); a second card here would only repeat it.
+    if (gameLoadingPhase(ctx.connectionState(), view !== null) !== null) {
+      refs.actionSection.hidden = true;
+      return;
+    }
     notice.className = `action-notice ${actionTone(view)}`;
     notice.append(noticeTitle(actionTitle(view)));
     // A signed-out invitee (#1058): who asked, the game and the pace head the
@@ -1222,7 +1280,16 @@ export function createTenantRoomChrome<C extends string>(
       notice.classList.add('room-invite-notice');
       notice.append(buildRoomInviteBoard(invite.gameSpecId));
     }
-    notice.append(noticeBody(actionBody(view)));
+    // The creator of a friend room: "Show invite" opens the card over the
+    // board, and stands where its instruction would only repeat the card's.
+    // It stays while the seat is open, card open or closed, so closing the
+    // card moves nothing.
+    if (friendInviteCardOpen()) {
+      notice.append(friendInviteCard.reopenControl());
+    } else {
+      const bodyText = actionBody(view);
+      if (bodyText) notice.append(noticeBody(bodyText));
+    }
     // An account-gated seat (rated, correspondence): the guest gets a way in.
     // The login href carries this room as the auth referrer, so signing in
     // brings them straight back here and the reconnect seats them.
@@ -1260,6 +1327,7 @@ export function createTenantRoomChrome<C extends string>(
       notice.append(playHere);
     }
     refs.actionStatus.append(notice);
+    restoreReopenFocus();
   }
 
   function actionTone(view: TenantWebView<C> | null): 'danger' | 'default' | 'pending' | 'success' {
@@ -1315,7 +1383,7 @@ export function createTenantRoomChrome<C extends string>(
         : t('live.titleRoomUnavailable');
     }
     if (ctx.connectionState() === 'displaced') return t('live.statusOpenElsewhere');
-    if (!view) return t('live.statusConnecting');
+    if (!view) return gameLoadingLabel('loading');
     if (watchingCorrespondenceInvite()) {
       const invite = loadedRoomInvitePreview(ctx.room());
       return invite ? roomInviteHeading(invite) : t('correspondence.heading');
@@ -1423,7 +1491,7 @@ export function createTenantRoomChrome<C extends string>(
       });
     }
     if (ctx.connectionState() === 'displaced') return t('live.bodyOpenElsewhere');
-    if (!view) return t('live.roomOpeningSocket');
+    if (!view) return '';
     if (watchingCorrespondenceInvite()) return t('live.rejectedCorrespondenceAccount');
     if (!ctx.isReplayLive()) return t('live.roomReturnToLatest');
     if (lobbyOpponentMissing()) return t('live.roomWaitingOpponentConnect');
@@ -1461,6 +1529,21 @@ export function createTenantRoomChrome<C extends string>(
     refs.gameControls.replaceChildren();
     refs.gameControlsSection.hidden = true;
     const view = ctx.view();
+    const newGameHref =
+      tenant.undoAgainstBot && ctx.roomMode() === 'pve' && seatColor() !== null
+        ? newOpponentHref(tenantSpecId(), 'pve')
+        : null;
+    // The game New game was asked from is over: on to the next one.
+    if (leavingFor !== null && view && view.status.type !== 'playing') {
+      window.location.assign(leavingFor);
+      return;
+    }
+    setNewGameHandler(
+      refs.gameControls,
+      newGameHref !== null && view?.status.type === 'playing' && mayEnd(view)
+        ? () => ask('new-game')
+        : null,
+    );
     if (view?.status.type !== 'playing' || seatColor() === null) {
       pendingConfirm = null;
       return;
@@ -1536,6 +1619,8 @@ export function createTenantRoomChrome<C extends string>(
       }
     } else {
       children.push(...slot);
+      const undo = undoControl();
+      if (undo) children.push(undo);
       const drawEl = drawControl(draw);
       if (drawEl) children.push(drawEl);
       children.push(
@@ -1559,12 +1644,42 @@ export function createTenantRoomChrome<C extends string>(
   // once when the player turned confirmations off.
   function ask(action: ConfirmAction): void {
     if (!readAccountPreferences().confirmGameActions) {
-      sendSocket(CONFIRM_PAYLOAD[action]);
+      act(action);
       return;
     }
     pendingConfirm = action;
     focusNext = 'confirm-yes';
     renderGameControls();
+  }
+
+  // Before both sides have moved a game is aborted, and only by the side on move.
+  function mayEnd(view: TenantWebView<C>): boolean {
+    if (view.status.type !== 'playing') return false;
+    return view.moveNumber >= 2 || view.status.turn === ctx.seat();
+  }
+
+  function act(action: ConfirmAction): void {
+    if (action !== 'new-game') {
+      sendSocket(CONFIRM_PAYLOAD[action]);
+      return;
+    }
+    // One bot game at a time, so this one ends first: aborted before both sides
+    // have moved, resigned after. The page leaves when the server says it is over.
+    const view = ctx.view();
+    const abort = view?.status.type === 'playing' && view.moveNumber < 2;
+    if (!sendSocket({ type: abort ? 'abort' : 'resign' })) return;
+    leavingFor = newOpponentHref(tenantSpecId(), 'pve');
+  }
+
+  // Taking a move back costs nothing and is asked for often: no question first.
+  function undoControl(): HTMLElement | null {
+    if (!tenant.undoAgainstBot || ctx.roomMode() !== 'pve') return null;
+    return actionButton(
+      'undo',
+      t('live.undo'),
+      GAME_ACTION_ICON_UNDO,
+      ctx.canUndo?.() ? () => sendSocket({ type: 'undo' }) : null,
+    );
   }
 
   function confirmQuestion(action: ConfirmAction): HTMLElement {
@@ -1581,7 +1696,7 @@ export function createTenantRoomChrome<C extends string>(
         action: 'confirm-yes',
         label: t(CONFIRM_LABEL[action]),
         onClick: () => {
-          sendSocket(CONFIRM_PAYLOAD[action]);
+          act(action);
           close(null);
         },
       },
@@ -1772,14 +1887,19 @@ export function createTenantRoomChrome<C extends string>(
       if (body) body.textContent = t(keys.body);
     }
     refs.boardStatus.hidden = view !== null;
-    if (view !== null) return;
+    if (view !== null) {
+      syncLoadingReveal(refs.boardStatus, 'off');
+      noteLoadingStage(refs.boardStatus, null);
+      steadyLoadingPhase(refs.boardStatus, null);
+      return;
+    }
     const state = ctx.connectionState();
-    const terminal = state === 'rejected' || state === 'displaced';
-    let label: string;
-    if (terminal) label = actionTitle(view);
-    else if (state === 'disconnected' || state === 'reconnecting') {
-      label = t('live.statusReconnecting');
-    } else label = t('live.statusConnecting');
+    const phase = steadyLoadingPhase(refs.boardStatus, gameLoadingPhase(state, false));
+    const terminal = phase === null;
+    const label = phase ? gameLoadingLabel(phase) : actionTitle(view);
+    // A load shows its line only past the reveal delay; a refusal at once.
+    syncLoadingReveal(refs.boardStatus, phase ? 'delayed' : 'now');
+    noteLoadingStage(refs.boardStatus, phase ? gameLoadingStage(state) : null);
     // A live game refused to a non-player is not an error; every other refusal
     // keeps the danger tone the chess room uses.
     refs.boardStatus.dataset.tone =
@@ -1845,4 +1965,22 @@ export function withRoomBot(
   if (body.mode !== 'pve' || !pveEngineId) return body;
   if (typeof body.botId === 'string' || typeof body.engineId === 'string') return body;
   return { ...body, engineId: pveEngineId };
+}
+
+/** A bot game made from a finished one keeps its clock, unless the bot it seats
+ *  cannot play that clock out: an old game from before the rule (KataGo at 1+0),
+ *  or a next level that needs longer a move than this one. The server would
+ *  refuse it (#1484), so the seconds a move go up to the least that is enough. */
+export function withPlayableClock(
+  body: Record<string, unknown>,
+  pveEngineId: string | null,
+): Record<string, unknown> {
+  const timeControl = body.timeControl as RoomTimeControl | undefined;
+  const engineId = typeof body.engineId === 'string' ? body.engineId : pveEngineId;
+  if (body.mode !== 'pve' || !timeControl || typeof body.gameSpecId !== 'string') return body;
+  if (isAllowedEngineTimeControl(body.gameSpecId, timeControl, engineId)) return body;
+  return {
+    ...body,
+    timeControl: playableEngineTimeControl(body.gameSpecId, timeControl, engineId),
+  };
 }

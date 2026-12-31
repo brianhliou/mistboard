@@ -21,6 +21,8 @@ type AdminReport = {
   id: string;
   reporterHandle: string | null;
   reason: string;
+  /** Set when the nightly fair-play scan filed it (#1459); no reporter then. */
+  signal: string | null;
   details: string;
   games: { id: string; variant: string | null }[];
   status: string;
@@ -308,11 +310,21 @@ function buildPlayerGroup(player: ReportedPlayer, refresh: Refresh): HTMLElement
   return group;
 }
 
+const SCAN_SIGNAL_LABELS: Record<string, string> = {
+  overlapping_games: 'games at the same time',
+  fast_moves: 'fast moves',
+  fast_puzzles: 'fast puzzle solves',
+};
+
 function buildReport(report: AdminReport): HTMLElement {
   const row = element('section', 'reports-admin-report');
   const head = element('p', 'reports-admin-report-head');
   head.append(element('strong', '', REASON_LABELS[report.reason] ?? report.reason), ' · from ');
-  head.append(report.reporterHandle ? profileLink(report.reporterHandle) : 'a deleted account');
+  if (report.signal) {
+    head.append(`the nightly scan (${SCAN_SIGNAL_LABELS[report.signal] ?? report.signal})`);
+  } else {
+    head.append(report.reporterHandle ? profileLink(report.reporterHandle) : 'a deleted account');
+  }
   head.append(element('span', 'reports-admin-muted', ` · ${formatDate(report.createdAt)}`));
   // The reporter's words, as text: a link in them is never made clickable.
   row.append(head, element('p', 'reports-admin-details', report.details));

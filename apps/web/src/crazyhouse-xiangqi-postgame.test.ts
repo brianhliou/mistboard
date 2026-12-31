@@ -145,10 +145,14 @@ describe('Crazyhouse Xiangqi postgame review', () => {
     const urls = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
     expect(urls).toContain(`/api/crazyhouse-xiangqi/games/${ROOM_ID}/analysis`);
     // Signed out: the account-gated compute is a sign-in CTA, not a dead button.
-    const analyse = root.querySelector<HTMLElement>('.xiangqi-review__analyse');
-    expect(analyse).not.toBeNull();
-    expect(analyse?.textContent).toContain('Sign in to request analysis');
-    expect(root.querySelector('.advantage-chart')).toBeNull();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.xiangqi-review__analyse')?.textContent).toContain(
+        'Sign in to see this for your game',
+      ),
+    );
+    // The only chart is the signed-out example's, never one of this game.
+    expect(root.querySelectorAll('.advantage-chart')).toHaveLength(1);
+    expect(root.querySelector('.review-example-analysis .advantage-chart')).not.toBeNull();
   });
 
   it('draws the advantage chart and judges the moves from the cached analysis', async () => {

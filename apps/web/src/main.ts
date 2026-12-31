@@ -15,6 +15,7 @@ import {
 } from './embed/embed-route.js';
 import './board-fog.css';
 import './styles.css';
+import { isPlayIndexPath, playPageFromPath } from '@mistboard/game/play-pages';
 import { initializeAccountNav } from './account-nav.js';
 import { analysisVariantFromPath } from './analysis-catalog.js';
 import { captureException, initializeAnalytics, track, trackLocaleResolved } from './analytics.js';
@@ -191,6 +192,7 @@ const wantsLive =
   path !== '/games/search' &&
   !path.startsWith('/@/') &&
   path !== '/data' &&
+  !playPageFromPath(path) &&
   (params.has('room') || params.has('variant') || params.has('dev'));
 const page = params.get('page');
 const gameRoomId = gameRoomIdFromPath(path);
@@ -313,7 +315,9 @@ const wantsForum =
   path === '/forum' ||
   (forumCategorySlug !== null && !wantsForumReports && !wantsForumEtiquette) ||
   page === 'forum';
-const wantsLegacyPlay = path === '/play' || page === 'play';
+// /play/<game>: the game on the board at once; /play: the index of them.
+const playPage = playPageFromPath(path);
+const wantsPlayIndex = isPlayIndexPath(path) || page === 'play';
 const wantsWatch = path === '/watch' || page === 'watch';
 // Locale-prefixed too. localeFromPath() is generic over any /zh-han[st]/*
 // pathname and outranks both the stored choice and the browser language, so the
@@ -936,10 +940,13 @@ if (replaySample) {
   void mountOrReport(() =>
     import('./sound-lab.js').then(({ mountSoundLab }) => mountSoundLab(appRoot)),
   );
-} else if (wantsLegacyPlay) {
-  window.history.replaceState(null, '', '/');
+} else if (playPage) {
   void mountOrReport(() =>
-    import('./landing.js').then(({ mountLanding }) => mountLanding(appRoot)),
+    import('./play/play-page.js').then(({ mountPlayPage }) => mountPlayPage(appRoot, playPage)),
+  );
+} else if (wantsPlayIndex) {
+  void mountOrReport(() =>
+    import('./play/play-index.js').then(({ mountPlayIndex }) => mountPlayIndex(appRoot)),
   );
 } else if (articleSlug) {
   // A prerendered article already carries its own title; "Articles" would

@@ -1,5 +1,6 @@
 import type { Color, GameEndReason, PlayerView } from '@mistboard/game';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
+import { gameLoadingLabel, gameLoadingPhase } from './game-loading.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import type { ConnectionNoticeTier, InfoTone, PlayableSeat, Seat } from './live-state.js';
 import { liveState } from './live-state.js';
@@ -68,10 +69,10 @@ export function actionTitle(view: PlayerView | null): string {
       return rejectedInviteHeading() ?? t('live.statusAccessRejected');
     }
     if (liveState.connectionState === 'displaced') return t('live.statusOpenElsewhere');
-    if (liveState.connectionState === 'connecting') return t('live.statusConnecting');
+    if (liveState.connectionState === 'connecting') return gameLoadingLabel('loading');
     return t('live.statusReconnecting');
   }
-  if (!view) return t('live.statusConnecting');
+  if (!view) return gameLoadingLabel('loading');
   if (view.status.type === 'finished') return finishedTitle(view.status.winner);
   if (view.status.type === 'aborted') return t('live.statusGameAborted');
   if (liveState.seat === 'spectator') return t('live.statusWatching');
@@ -90,9 +91,10 @@ export function actionBody(view: PlayerView | null): string {
     if (liveState.connectionState === 'displaced') return t('live.bodyOpenElsewhere');
     if (liveState.connectionState === 'disconnected') return t('live.bodyDisconnected');
     if (liveState.connectionState === 'reconnecting') return t('live.bodyReconnecting');
-    return t('live.bodyOpeningRoom');
+    // First load: the board overlay carries the one loading line.
+    return '';
   }
-  if (!view) return t('live.bodyOpeningRoom');
+  if (!view) return '';
   if (view.status.type === 'finished') {
     return finishedBody(view.status.winner, view.status.reason);
   }
@@ -119,9 +121,20 @@ export function boardStatusLabel(): string {
     return rejectedInviteHeading() ?? t('live.statusAccessRejected');
   }
   if (liveState.connectionState === 'displaced') return t('live.statusOpenElsewhere');
-  if (liveState.connectionState === 'disconnected' || liveState.connectionState === 'reconnecting')
-    return t('live.statusReconnecting');
-  return liveState.clientId ? t('live.statusWaitingForBoard') : t('live.statusConnecting');
+  return gameLoadingLabel(gameLoadingPhase(liveState.connectionState, false) ?? 'loading');
+}
+
+// The pre-board load (first open, or a drop before the first state): the board
+// overlay carries it alone, so the action notice stays out of the way. An
+// escalated drop still gets the notice with its "Reconnect now" retry.
+export function preBoardLoading(view: PlayerView | null): boolean {
+  if (view) return false;
+  const state = liveState.connectionState;
+  if (state === 'connecting' || state === 'connected') return true;
+  if (state === 'reconnecting' || state === 'disconnected') {
+    return connectionNoticeMode() !== 'banner';
+  }
+  return false;
 }
 
 export function boardStatusTone(): 'pending' | 'danger' {

@@ -48,6 +48,31 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-29',
+    kind: 'article',
+    headline: 'How the 2026 Taiwan Xiangqi Championship was won.',
+    body: "The final went to a sixth game after five draws, and Chen Kuo Hsin beat Zhuang Wen-ru for the title. The article goes through the moves that decided it, and a study holds all six games with the engine's lines.",
+    href: '/blog/taiwan-xiangqi-championship-2026',
+    cta: 'Read the article',
+  },
+  {
+    date: '2026-12-26',
+    kind: 'update',
+    headline: 'Every game now has its own page: open it and make a move.',
+    body: 'Fifteen games, from xiangqi and jieqi to Go and gomoku. Each page opens on the board with the computer ready, and you need no account to play.',
+    href: '/play',
+    cta: 'Pick a game',
+    rowLinksToHref: true,
+  },
+  {
+    date: '2026-12-24',
+    kind: 'update',
+    headline: '@rebirthfox333 explains a whole banqi game against Misty Level 8.',
+    body: 'The study goes move by move, and the idea running through it is control of the centre. It was written in Chinese, and the site shows an English translation.',
+    href: '/study/S9ttVSXo',
+    cta: 'Open the study',
+  },
+  {
     date: '2026-12-22',
     kind: 'article',
     headline: 'In xiangqi, the side that checks or chases forever loses.',

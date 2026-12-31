@@ -112,6 +112,24 @@ describe('notification nav', () => {
     expect(bell?.parentElement?.classList.contains('site-nav-account')).toBe(true);
   });
 
+  // Signing in without a page load mounts the account nav twice (once for the
+  // session, once for the chosen username). With the account container up on
+  // the bar, the second pass missed the first bell and added another, pushing
+  // the account button off a phone's screen.
+  it('mounts one bell when the account container sits outside the utilities', () => {
+    registerNotificationSource({ read: () => ({ count: 0, entries: [] }) });
+    const nav = document.createElement('nav');
+    nav.className = 'site-nav';
+    nav.innerHTML =
+      '<div class="site-nav-account"><div data-account-slot></div></div><div class="site-nav-utilities"></div>';
+    document.body.append(nav);
+
+    mountNotificationBell(nav);
+    mountNotificationBell(nav);
+
+    expect(nav.querySelectorAll('[data-notification-nav]')).toHaveLength(1);
+  });
+
   it('uses the standard SVG bell instead of the dobutsu notification art', () => {
     registerNotificationSource({ read: () => ({ count: 0, entries: [] }) });
     const nav = document.createElement('nav');

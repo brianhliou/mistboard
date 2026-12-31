@@ -1,0 +1,521 @@
+/* The play pages (/play/<game>). The board, the clocks and the moves are the
+   live room's own (live-review.css, game-shell.css); this file styles the panel
+   the page puts in the room's left rail, the words under the board, and the
+   moment before a room exists. That moment is [data-state] on the room's
+   wrapper: waiting, opening or failed until the server has a game, then
+   playing. */
+
+.play-page a:not([class]),
+.play-panel__links a,
+.play-about__rules {
+  color: var(--site-link);
+}
+
+/* ── The panel ─────────────────────────────────────────────────────────── */
+
+.play-panel {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+}
+
+.play-panel__head h1 {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.play-panel__head p {
+  margin: 6px 0 0;
+  color: var(--site-muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.play-panel__setup {
+  display: grid;
+  gap: 12px;
+}
+
+.play-panel [hidden],
+.play-panel__setup[hidden] {
+  display: none;
+}
+
+.play-panel__note {
+  margin: 0;
+  color: var(--site-accent-strong);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.play-page__table[data-state="failed"] .play-panel__note {
+  color: var(--site-danger, #c0392b);
+}
+
+.play-panel__level {
+  display: grid;
+  gap: 5px;
+  color: var(--site-muted);
+  font-size: 0.875rem;
+}
+
+.play-panel__level select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 19px) 55% / 6px 6px
+    no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) calc(100% - 13px) 55% / 6px 6px
+    no-repeat,
+    var(--site-panel-soft);
+  color: var(--site-text);
+  /* 16px: iOS zooms the page into a smaller field on focus. */
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.play-panel__second,
+.play-panel__start {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: transparent;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.play-panel__second:hover:not(:disabled) {
+  background: var(--site-hover);
+}
+
+.play-panel__start {
+  min-height: 48px;
+  border-color: transparent;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 1.0625rem;
+}
+
+.play-panel__start:hover:not(:disabled) {
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+}
+
+.play-panel :is(select, button):focus-visible,
+.play-panel a:focus-visible {
+  outline: 2px solid var(--site-accent-strong);
+  outline-offset: 2px;
+}
+
+.play-panel :is(select, button):disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.play-panel__links {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+/* After the game: three ways on, under the room's own rematch and review. */
+.play-panel__after {
+  display: grid;
+  gap: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--site-border);
+}
+
+.play-panel__after-title {
+  margin: 0 0 4px;
+  color: var(--site-heading);
+  font-weight: 700;
+}
+
+.play-destination {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  padding: 8px 10px;
+  border-radius: var(--site-radius-sm);
+  color: var(--site-text);
+  text-decoration: none;
+}
+
+.play-destination:hover {
+  background: var(--site-hover);
+}
+
+.play-destination strong {
+  color: var(--site-link);
+  font-weight: 600;
+}
+
+.play-destination span {
+  color: var(--site-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.play-panel__after .play-destination {
+  margin: 0 -10px;
+}
+
+/* ── A picture and a Start button (PlayPage.start === "button") ────────── */
+
+.play-page__table--poster {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 620px);
+  justify-content: center;
+  align-items: start;
+  gap: 24px;
+  padding: 24px 24px 0;
+}
+
+.play-poster {
+  display: block;
+  width: 100%;
+  max-width: min(620px, calc(100vh - 140px));
+  padding: 0;
+  border: 0;
+  border-radius: var(--site-radius);
+  background: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.play-poster:focus-visible {
+  outline: 3px solid var(--site-accent-strong);
+  outline-offset: 3px;
+}
+
+.play-poster svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ── Before there is a game ────────────────────────────────────────────── */
+
+/* Nothing to abort, step through or read yet. */
+.play-page__table:not([data-state="playing"]) .game-controls {
+  visibility: hidden;
+}
+
+/* ── Phone and narrow tablet ───────────────────────────────────────────── */
+
+/* The room is one column ordered by hand (live-review.css § col1): the board
+   first and full width, the page's heading and setup under it. While the setup
+   shows it stands where the moves and the bar go, so the board never moves when
+   the game starts. */
+@media (max-width: 799px) {
+  .play-page__table .review-shell__cluster.live-review__cluster > .meta-panel,
+  .play-page__table .meta-panel > [data-page-panel],
+  .play-page__table .play-panel {
+    display: contents;
+  }
+
+  .play-page__table .play-panel > * {
+    flex: 0 0 calc(100% - 32px);
+    box-sizing: border-box;
+    margin: 0 16px;
+  }
+
+  .play-page__table .play-panel__head {
+    order: 45;
+    margin-top: 16px;
+  }
+
+  .play-page__table .play-panel__head h1 {
+    font-size: 1.375rem;
+  }
+
+  .play-page__table .play-panel__setup {
+    order: 46;
+    margin-top: 12px;
+    grid-template-columns: 1.9fr 1fr;
+    align-items: end;
+    gap: 10px;
+  }
+
+  .play-panel__note,
+  .play-panel__start {
+    grid-column: 1 / -1;
+  }
+
+  .play-panel__level[hidden] + button {
+    grid-column: 1 / -1;
+  }
+
+  .play-panel__second {
+    padding: 8px 6px;
+    line-height: 1.2;
+  }
+
+  /* "Fairy-Stockfish Level 2" has to fit beside the button at 360px. */
+  .play-panel__level select {
+    padding: 0 26px 0 10px;
+  }
+
+  .play-page__table .play-panel__links {
+    order: 47;
+    margin-top: 14px;
+  }
+
+  .play-page__table[data-state="playing"] :is(.play-panel__head, .play-panel__links) {
+    order: 61;
+  }
+
+  .play-page__table .play-panel__after {
+    order: 60;
+    margin-top: 16px;
+  }
+
+  .play-page__table--poster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0;
+  }
+
+  .play-poster {
+    order: 1;
+    max-width: none;
+    border-radius: 0;
+  }
+
+  /* A room fills the screen; before the game the words follow the board. */
+  .play-page__table:not([data-state="playing"]) .shell {
+    min-height: 0;
+  }
+
+  /* The counts of what is still face down come with the game too: before it
+     they only push the heading off the first screen. (!important: each game
+     lays its panels out with selectors of its own, up to seven classes deep,
+     and none of them is meant to show one here.) */
+  .play-page__table:not([data-state="playing"])
+  :is(
+    .game-table-moves,
+    .move-nav-bar,
+    .game-controls > *,
+    .round-table__row,
+    .hidden-pool,
+    .reveal-odds-row
+  ) {
+    /* biome-ignore lint/complexity/noImportantStyles: see above */
+    display: none !important;
+  }
+}
+
+/* ── The words under the board ─────────────────────────────────────────── */
+
+.play-about {
+  box-sizing: border-box;
+  max-width: 1160px;
+  margin: 40px auto 0;
+  padding: 0 24px;
+  color: var(--site-text);
+  line-height: 1.65;
+}
+
+.play-about__text {
+  columns: 2;
+  column-gap: 56px;
+}
+
+.play-about__text > section {
+  break-inside: avoid;
+  padding-bottom: 28px;
+  scroll-margin-top: 72px;
+}
+
+.play-about h2 {
+  margin: 0 0 10px;
+  color: var(--site-heading);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.play-about h3 {
+  margin: 16px 0 2px;
+  color: var(--site-heading);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.play-about p {
+  margin: 0 0 10px;
+}
+
+.play-about__text ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.play-about__text li {
+  margin: 4px 0;
+}
+
+.play-further {
+  padding: 24px 0 28px;
+  border-top: 1px solid var(--site-border);
+}
+
+.play-further__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 4px 16px;
+  margin: 0 -10px;
+}
+
+.play-others {
+  padding: 24px 0 8px;
+  border-top: 1px solid var(--site-border);
+}
+
+.play-others ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.play-others a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  color: var(--site-text);
+  text-decoration: none;
+}
+
+.play-others a:hover {
+  color: var(--site-link);
+}
+
+.play-index {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+  color: var(--site-text);
+}
+
+.play-index h1 {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 1.875rem;
+  line-height: 1.25;
+}
+
+.play-index header p {
+  margin: 6px 0 0;
+  color: var(--site-muted);
+  font-size: 1.0625rem;
+}
+
+.play-index h2 {
+  margin: 32px 0 12px;
+  color: var(--site-heading);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.play-index__games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.play-index__games li {
+  display: grid;
+}
+
+.play-index__game {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 12px 16px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  color: var(--site-text);
+  text-decoration: none;
+}
+
+.play-index__game:hover {
+  border-color: var(--site-accent);
+  background: var(--site-hover);
+}
+
+.play-index__words {
+  display: grid;
+  gap: 2px;
+}
+
+.play-index__words strong {
+  color: var(--site-heading);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.play-index__words span {
+  color: var(--site-muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 799px) {
+  .play-about {
+    margin-top: 24px;
+    padding: 0 16px;
+  }
+
+  .play-about__text {
+    columns: auto;
+  }
+
+  .play-others ul {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .play-index {
+    padding: 20px 16px 32px;
+  }
+
+  .play-index h1 {
+    font-size: 1.5rem;
+  }
+
+  .play-index__games {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .play-index__game {
+    min-height: 68px;
+    padding: 10px 14px;
+  }
+}

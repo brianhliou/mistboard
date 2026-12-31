@@ -8,7 +8,11 @@ import {
   UciWarmSessionCache,
   type WarmSessionSpec,
 } from './uci-engine-harness.js';
-import { XIANGQI_WORST_ENGINE_ID, xiangqiLiveEngineMove } from './xiangqi-engine-catalog.js';
+import {
+  XIANGQI_WORST_ENGINE_ID,
+  xiangqiEngineVersion,
+  xiangqiLiveEngineMove,
+} from './xiangqi-engine-catalog.js';
 import {
   fsfXiangqiUciToPikafishUci,
   pikafishUciToFsfXiangqiUci,
@@ -33,9 +37,10 @@ test('FSF Xiangqi levels 1-7 keep the Lichess/PlayStrategy weakening profiles', 
     {
       id: 'fairy-stockfish-xiangqi-level-2',
       name: 'Fairy-Stockfish Level 2',
-      skill: -5,
+      skill: -3,
       depth: 5,
       movetimeMs: 100,
+      revision: 'minus3-20261223',
     },
     {
       id: 'fairy-stockfish-xiangqi-level-3',
@@ -80,6 +85,13 @@ test('FSF Xiangqi levels 1-7 keep the Lichess/PlayStrategy weakening profiles', 
 // 16 MB hash) in 37 moves, and the EvE ladder had it ~500 Elo above a random
 // mover. The top rung is now node-anchored with the NNUE net. These pin the shape
 // so a "small tidy" cannot quietly put it back on a movetime-only classical search.
+test('only level 2 names its own revision in the version a game records (#1434)', () => {
+  assert.deepEqual(
+    XIANGQI_FSF_PLAYABLE_ENGINES.map((tier) => xiangqiEngineVersion(tier.id)),
+    ['0.2.2', '0.2.2 · minus3-20261223', ...Array(6).fill('0.2.2')],
+  );
+});
+
 test('FSF Xiangqi level 8 is the node-anchored NNUE rung', () => {
   const top = XIANGQI_FSF_PLAYABLE_ENGINES[7]!;
   assert.equal(top.id, 'fairy-stockfish-xiangqi-level-8');

@@ -3,8 +3,13 @@ import test from 'node:test';
 import {
   isXiangqiBroadcastPollMode,
   normalizeXiangqiBroadcastPollMode,
+  XIANGQI_BROADCAST_POLL_LATE_CAP_MS,
   xiangqiBroadcastPollState,
+  xiangqiBroadcastRoundFinal,
+  xiangqiBroadcastTourSettled,
 } from './xiangqi-broadcast-poll-window.js';
+
+const DAY = 24 * 60 * 60_000;
 
 // The 2026 Asian individual championship as prod holds it.
 const ASIAN = {
@@ -245,4 +250,93 @@ test('poll modes parse strictly and a stored unknown reads as auto', () => {
   assert.equal(isXiangqiBroadcastPollMode(true), false);
   assert.equal(normalizeXiangqiBroadcastPollMode('bogus'), 'auto');
   assert.equal(normalizeXiangqiBroadcastPollMode('off'), 'off');
+});
+
+test('a tour is settled once the late cap has passed, counted from a later backfill; never undated or forced on (#1479)', () => {
+  const endsAt = '2026-10-08T18:00:00+08:00';
+  const end = Date.parse(endsAt);
+  const tour = { pollMode: 'auto' as const, startsAt: '2026-10-02T09:00:00+08:00', endsAt };
+  assert.equal(xiangqiBroadcastTourSettled(tour, end + XIANGQI_BROADCAST_POLL_LATE_CAP_MS), false);
+  assert.equal(
+    xiangqiBroadcastTourSettled(tour, end + XIANGQI_BROADCAST_POLL_LATE_CAP_MS + 1),
+    true,
+  );
+  assert.equal(
+    xiangqiBroadcastTourSettled(
+      { ...tour, startsAt: undefined },
+      end + XIANGQI_BROADCAST_POLL_LATE_CAP_MS + 1,
+    ),
+    true,
+    'one date is enough',
+  );
+  const backfilled = { ...tour, createdAt: new Date(end + 30 * DAY) };
+  assert.equal(
+    xiangqiBroadcastTourSettled(backfilled, end + XIANGQI_BROADCAST_POLL_LATE_CAP_MS + 1),
+    false,
+    'a backfill counts its tail from its creation',
+  );
+  assert.equal(
+    xiangqiBroadcastTourSettled(
+      backfilled,
+      end + 30 * DAY + XIANGQI_BROADCAST_POLL_LATE_CAP_MS + 1,
+    ),
+    true,
+  );
+  const later = end + 365 * DAY;
+  assert.equal(xiangqiBroadcastTourSettled({ ...tour, pollMode: 'on' }, later), false);
+  assert.equal(xiangqiBroadcastTourSettled({ ...tour, pollMode: 'off' }, later), true);
+  assert.equal(
+    xiangqiBroadcastTourSettled({ pollMode: 'auto', startsAt: null, endsAt: undefined }, later),
+    false,
+  );
+});
+
+test('an old event imported with polling off is settled at once, not sixty days after its import (#1479)', () => {
+  // As prod held it on 2026-12-27, when a crawl of these games opened streams.
+  const imported = {
+    pollMode: 'off' as const,
+    startsAt: '2008-10-04T00:00:00+08:00',
+    endsAt: '2008-10-06T23:59:59+08:00',
+    createdAt: '2026-11-29T02:37:54.096Z',
+  };
+  const now = Date.parse('2026-12-27T07:10:00Z');
+  assert.equal(xiangqiBroadcastTourSettled(imported, now), true);
+  assert.equal(xiangqiBroadcastRoundFinal(imported, [{ status: 'complete' }], now), true);
+  // The scheduler may still poll an `auto` import, so that one keeps its tail.
+  assert.equal(xiangqiBroadcastTourSettled({ ...imported, pollMode: 'auto' }, now), false);
+  // Off is not settled by itself: a recent event keeps its sixty days.
+  const recent = { ...imported, startsAt: '2026-12-01', endsAt: '2026-12-20' };
+  assert.equal(xiangqiBroadcastTourSettled(recent, now), false);
+});
+
+test('the scheduler never polls a settled tour, whatever its boards say (#1479)', () => {
+  const endsAt = '2026-10-08T18:00:00+08:00';
+  const end = Date.parse(endsAt);
+  for (const pollMode of ['auto', 'on', 'off'] as const) {
+    for (const createdAt of [new Date(0), new Date(end + 10 * DAY)]) {
+      for (let days = -2; days <= 120; days += 1) {
+        const now = end + days * DAY;
+        const input = { pollMode, startsAt: '2026-10-02T09:00:00+08:00', endsAt, createdAt };
+        if (!xiangqiBroadcastTourSettled(input, now)) continue;
+        const state = xiangqiBroadcastPollState({
+          ...input,
+          sourceUrl: 'https://source.example/feed',
+          boards: { total: 4, recorded: 0 },
+          now,
+        });
+        assert.equal(state.polling, false, `${pollMode} ${createdAt.toISOString()} day ${days}`);
+      }
+    }
+  }
+});
+
+test('a round is final only when settled and every one of its boards is complete (#1479)', () => {
+  const tour = { pollMode: 'auto' as const, startsAt: '2020-01-01', endsAt: '2020-01-05' };
+  const now = Date.parse('2026-12-01');
+  const complete = { status: 'complete' };
+  assert.equal(xiangqiBroadcastRoundFinal(tour, [complete, complete], now), true);
+  assert.equal(xiangqiBroadcastRoundFinal(tour, [complete, { status: 'live' }], now), false);
+  assert.equal(xiangqiBroadcastRoundFinal(tour, [{ status: 'scheduled' }], now), false);
+  assert.equal(xiangqiBroadcastRoundFinal(tour, [], now), false);
+  assert.equal(xiangqiBroadcastRoundFinal({ ...tour, pollMode: 'on' }, [complete], now), false);
 });

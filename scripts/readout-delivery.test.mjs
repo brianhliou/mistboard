@@ -19,10 +19,15 @@ const execute = new AsyncFunction(
   'fetch',
   'require',
   'process',
+  // Shadows the global inside the test only, so polls do not wait 10 s.
+  'setTimeout',
   source,
 );
 
-function fixture(overrides = {}, dryRun = false) {
+// The server before #1455: the whole readout in the generate response.
+const syncServer = (payload) => async () => ({ ok: true, status: 200, json: async () => payload });
+
+function fixture(overrides = {}, dryRun = false, server = syncServer) {
   const comments = [];
   const calls = [];
   const payload = {
@@ -57,6 +62,7 @@ function fixture(overrides = {}, dryRun = false) {
   };
   const core = {
     getIDToken: async () => 'synthetic-test-token',
+    info: () => {},
     setOutput: () => {},
     summary: { addRaw: () => ({ write: async () => {} }) },
   };
@@ -65,9 +71,10 @@ function fixture(overrides = {}, dryRun = false) {
       core,
       github,
       { repo: { owner: 'test', repo: 'test' } },
-      async () => ({ ok: true, json: async () => payload }),
+      server(payload),
       () => ({ writeFileSync: () => {} }),
       { env: { DRY_RUN: String(dryRun), REQUESTED_TRIGGER: 'weekly' } },
+      (resolve) => resolve(),
     );
   return { run, calls };
 }
@@ -94,6 +101,63 @@ test('reused snapshots and dry runs never create another notification', async ()
   }
 });
 
-test('workflow allows the bounded weekly collector and database generation to finish', () => {
-  assert.match(source, /AbortSignal\.timeout\(180_000\)/);
+// #1455: the server answers 202 with a job id, then the status path reports
+// running until the job is done or failed. `answers` are the status replies in order.
+function jobServer(answers, requests) {
+  return (payload) => {
+    let polls = 0;
+    return async (url, init) => {
+      requests.push([init?.method ?? 'GET', url]);
+      if (url.endsWith('/generate')) {
+        assert.equal(JSON.parse(init.body).async, true);
+        return {
+          ok: true,
+          status: 202,
+          json: async () => ({ jobId: 'readout_job_1', status: 'running' }),
+        };
+      }
+      const answer = answers[Math.min(polls, answers.length - 1)];
+      polls += 1;
+      if (typeof answer === 'number') return { ok: false, status: answer, json: async () => ({}) };
+      const job = { jobId: 'readout_job_1', status: answer };
+      if (answer === 'done') Object.assign(job, payload);
+      if (answer === 'failed') job.error = 'readout_generation_failed';
+      return { ok: true, status: 200, json: async () => job };
+    };
+  };
+}
+
+test('a readout job is polled to done and routed like a synchronous answer', async () => {
+  const requests = [];
+  const f = fixture(
+    { emailDelivery: { accepted: false, reason: 'delivery-failed' } },
+    false,
+    jobServer(['running', 524, 'running', 'done'], requests),
+  );
+  await f.run();
+  assert.equal(f.calls.filter(([name]) => name === 'comment').length, 1);
+  assert.equal(requests.filter(([method]) => method === 'POST').length, 1);
+  assert.match(requests.at(-1)[1], /\/generate\/status\?id=readout_job_1$/);
+});
+
+test('a failed readout job fails the run and routes nothing', async () => {
+  const f = fixture({}, false, jobServer(['running', 'failed'], []));
+  await assert.rejects(f.run(), /readout job readout_job_1 failed/);
+  assert.equal(f.calls.length, 0);
+});
+
+test('a job lost to a restart is asked for once more, then the run fails', async () => {
+  const requests = [];
+  const f = fixture({}, false, jobServer([404], requests));
+  await assert.rejects(f.run(), /HTTP 404/);
+  assert.equal(requests.filter(([method]) => method === 'POST').length, 2);
+});
+
+test('no readout request waits long enough for Cloudflare to cut it off', () => {
+  const timeouts = [...source.matchAll(/AbortSignal\.timeout\(([\d_]+)\)/g)].map((m) =>
+    Number(m[1].replaceAll('_', '')),
+  );
+  assert.ok(timeouts.length >= 2);
+  for (const ms of timeouts) assert.ok(ms <= 30_000, `a ${ms} ms request outlives Cloudflare`);
+  assert.match(source, /10 \* 60_000/);
 });

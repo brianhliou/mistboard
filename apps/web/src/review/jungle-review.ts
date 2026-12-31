@@ -29,6 +29,7 @@ import { capturedBetweenBoards, fillCapturedPoolWith } from './captured-pool.js'
 import {
   bestMoveArrowWithParser,
   engineArrowsFromLinesWithParser,
+  playedPoorMoveArrow,
 } from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import { jungleTreeAdapter } from './jungle-tree-adapter.js';
@@ -95,6 +96,7 @@ const junglePresentation: TreePresentation<
   shapeToMarker: (s: NodeShape) => s,
   // The Jungle family brands its navy ink "Blue" (internal ink id stays 'black').
   seatInkLabel: (ink) => (ink === 'black' ? t('setup.blue') : null),
+  playedPoorMoveArrow,
   seatCaptures: (host, view, rootView, owner) => {
     if (owner !== 'red' && owner !== 'black') return;
     fillCapturedPoolWith(

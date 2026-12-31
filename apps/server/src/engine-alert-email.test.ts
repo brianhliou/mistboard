@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ALERT_LOG_KINDS,
   alertKindOf,
+  alertLogSearch,
   alertThrottleKey,
   engineAlertEmailSubject,
   engineAlertEmailText,
@@ -10,6 +12,7 @@ import {
   buildSyntheticEngineAlert,
   parseEngineAlertEmailCliArgs,
 } from './engine-alert-email-cli.js';
+import { API_P95_ALERT_KIND, HTTP_5XX_ALERT_KIND } from './http-metrics.js';
 
 test('engine alert email subject identifies severity and service', () => {
   assert.equal(
@@ -135,5 +138,33 @@ test('the suggested log search names a kind the server actually logs', () => {
   assert.match(
     engineAlertEmailSubject({ severity: 'critical', alert_kind: 'engine_unreachable' }, 'web'),
     /CRITICAL engine_unreachable alert \(web\)/,
+  );
+});
+
+// #1471: the slow-API mail said kind="http_api_p95", but the metrics tick logs it as
+// kind="http_alert" with the alert's own kind in alert_kind, so the search found
+// nothing. obs.ts writes those log kinds from ALERT_LOG_KINDS, the same table.
+test('the suggested search for a metrics-tick alert names its log kind and alert_kind', () => {
+  const slowApi = { severity: 'warning', alert_kind: API_P95_ALERT_KIND } as const;
+  const text = engineAlertEmailText(slowApi, new Date('2026-12-21T04:00:00.000Z'), 'web');
+  assert.equal(ALERT_LOG_KINDS.http, 'http_alert');
+  assert.match(text, /Search production logs for kind="http_alert" alert_kind="http_api_p95"\./);
+  assert.doesNotMatch(text, /for kind="http_api_p95"/);
+
+  for (const [alertKind, logKind] of [
+    [API_P95_ALERT_KIND, ALERT_LOG_KINDS.http],
+    [HTTP_5XX_ALERT_KIND, ALERT_LOG_KINDS.http],
+    ['infra', ALERT_LOG_KINDS.infra],
+    ['engine_known_failure_spike', ALERT_LOG_KINDS.engine],
+  ] as const) {
+    assert.equal(
+      alertLogSearch({ severity: 'warning', alert_kind: alertKind }),
+      `kind="${logKind}" alert_kind="${alertKind}"`,
+    );
+  }
+  // The tick's engine alert has no alert_kind field, so the search names the log kind only.
+  assert.equal(
+    alertLogSearch({ severity: 'critical', engine_turn_timeouts_tick: 1 }),
+    `kind="${ALERT_LOG_KINDS.engine}"`,
   );
 });

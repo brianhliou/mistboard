@@ -9,6 +9,7 @@
 // twins). The server has no catalog of its own, the same arrangement as the
 // study body's LABELS.
 
+import { getCachedPublicBots } from './bot-directory-cache.js';
 import * as persistence from './persistence.js';
 import type { BotDirectoryEntry } from './persistence-bots.js';
 import { botPlayOptions } from './routes/bots.js';
@@ -211,6 +212,6 @@ export async function botsDirectoryBody(
 
 async function loadPublicBots(): Promise<BotDirectoryEntry[]> {
   if (!persistence.isInitialized()) return [];
-  const bots = await persistence.listPublicBots();
+  const bots = await getCachedPublicBots();
   return bots.filter((bot) => botPlayOptions(bot).some((option) => option.playable));
 }

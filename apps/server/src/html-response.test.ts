@@ -7,16 +7,26 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { pickHtmlEncoding, sendHtml } from './html-response.js';
+import { writeJson } from './routes/lib.js';
 import { createHttpRequestHandler } from './server-http.js';
 
 const PAGE = `<!doctype html><html><head><title>t</title></head><body>${'<p>xiangqi</p>'.repeat(400)}</body></html>`;
 const TINY = '<!doctype html><p>hi</p>';
 
+const STUDY = { name: '象棋', moves: Array.from({ length: 400 }, (_, i) => `move ${i}`) };
+
+let headersSentAfterJson = false;
 let server: Server;
 let port = 0;
 
 before(async () => {
   server = createServer((req, res) => {
+    if (req.url === '/json') {
+      writeJson(res, 201, STUDY, { vary: 'Cookie', 'set-cookie': ['a=1', 'b=2'] });
+      headersSentAfterJson = res.headersSent;
+      return;
+    }
+    if (req.url === '/json-tiny') return writeJson(res, 200, { ok: true });
     const html = req.url === '/tiny' ? TINY : PAGE;
     void sendHtml(res, req.url === '/gone' ? 410 : 200, html, { 'x-robots-tag': 'noindex' });
   });
@@ -162,5 +172,36 @@ describe('the home page through the request handler', () => {
     } finally {
       await new Promise<void>((done) => home.close(() => done()));
     }
+  });
+});
+
+describe('writeJson', () => {
+  it('compresses a JSON body for a client that accepts it', async () => {
+    for (const [accept, decode] of [
+      ['gzip, br', brotliDecompressSync],
+      ['gzip', gunzipSync],
+    ] as const) {
+      headersSentAfterJson = false;
+      const res = await get('/json', accept);
+      assert.equal(res.status, 201);
+      assert.equal(res.headers['content-type'], 'application/json');
+      assert.equal(res.headers['content-encoding'], accept === 'gzip' ? 'gzip' : 'br');
+      assert.equal(res.headers.vary, 'Cookie, Accept-Encoding');
+      assert.deepEqual(res.headers['set-cookie'], ['a=1', 'b=2']);
+      assert.deepEqual(JSON.parse(decode(res.body).toString('utf-8')), STUDY);
+      assert.ok(res.body.length < JSON.stringify(STUDY).length / 2);
+      // Callers read headersSent to tell an answered request from an open one.
+      assert.equal(headersSentAfterJson, true);
+    }
+  });
+
+  it('sends the plain body with no Accept-Encoding, and a small body always', async () => {
+    const plain = await get('/json');
+    assert.equal(plain.headers['content-encoding'], undefined);
+    assert.equal(plain.headers.vary, 'Cookie');
+    assert.deepEqual(JSON.parse(plain.body.toString('utf-8')), STUDY);
+    const tiny = await get('/json-tiny', 'br');
+    assert.equal(tiny.headers['content-encoding'], undefined);
+    assert.equal(tiny.body.toString('utf-8'), '{"ok":true}');
   });
 });

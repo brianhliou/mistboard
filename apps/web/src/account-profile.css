@@ -1101,6 +1101,11 @@
   text-align: left;
 }
 
+/* Nothing to say yet: stay in the page for screen readers, draw no bar. */
+.account-auth-panel .account-status:empty {
+  padding: 0;
+}
+
 .account-auth-panel .account-status[data-state="success"] {
   color: var(--site-text);
   box-shadow: inset 3px 0 0 var(--site-accent);

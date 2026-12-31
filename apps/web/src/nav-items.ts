@@ -103,6 +103,7 @@ export function playNavItems(): NavItem[] {
       href: '/?play=lobby',
       inPlace: 'create-game',
     },
+    { label: 'Play the computer', labelKey: 'nav.playComputer', href: '/play' },
     {
       label: 'Correspondence',
       labelKey: 'nav.correspondence',

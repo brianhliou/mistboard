@@ -313,6 +313,230 @@ button.puzzle-streak-chip:focus-visible {
   font-size: 14px;
 }
 
+/* A signed-out player's fifth solve and on (rating-prompt.ts): the last few
+   puzzles beside the rating they do not have yet, under the session row. */
+.puzzle-board-panel > .puzzle-rating-prompt-slot {
+  order: 5;
+  grid-column: 2;
+  min-width: 0;
+  padding-inline: var(--puzzle-board-inset, 0px);
+}
+
+.puzzle-rating-prompt {
+  box-sizing: border-box;
+  border: 1px solid var(--site-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--site-panel);
+}
+
+/* The last few puzzles as ticks, higher for harder, then the rating. --at is a
+   rating's place on the card's scale, 0 at the bottom and 1 at the top. */
+.puzzle-rating-chart {
+  --puzzle-chart-height: 71px;
+  --puzzle-chart-range: 35px;
+  --puzzle-chart-solved: #2b8a57;
+  --puzzle-chart-missed: #b03636;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  column-gap: 18px;
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+:root[data-effective-theme="dark"] .puzzle-rating-chart {
+  --puzzle-chart-solved: #2f9460;
+  --puzzle-chart-missed: #c04545;
+}
+
+.puzzle-rating-chart--known {
+  --puzzle-chart-height: 104px;
+  --puzzle-chart-range: 68px;
+}
+
+.puzzle-rating-chart-plot {
+  display: flex;
+  height: var(--puzzle-chart-height);
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--site-border);
+}
+
+.puzzle-rating-chart-puzzle {
+  --puzzle-chart-mark: var(--puzzle-chart-solved);
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.puzzle-rating-chart-puzzle--missed {
+  --puzzle-chart-mark: var(--puzzle-chart-missed);
+}
+
+.puzzle-rating-chart-puzzle::before {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(11px + var(--at) * var(--puzzle-chart-range));
+  background: var(--puzzle-chart-mark);
+  content: "";
+  opacity: 0.35;
+}
+
+.puzzle-rating-chart-mark {
+  position: absolute;
+  bottom: calc(1px + var(--at) * var(--puzzle-chart-range));
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--puzzle-chart-mark);
+}
+
+.puzzle-rating-chart-mark svg {
+  display: block;
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+/* The card's own colour behind the digits, so the rating's dashed line never
+   runs through them. */
+.puzzle-rating-chart-value {
+  position: absolute;
+  bottom: calc(22px + var(--at) * var(--puzzle-chart-range));
+  left: 50%;
+  padding-inline: 2px;
+  background: var(--site-panel);
+  color: var(--site-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  transform: translateX(-50%);
+}
+
+.puzzle-rating-chart-puzzle--hardest .puzzle-rating-chart-value {
+  color: var(--site-heading);
+  font-weight: 700;
+}
+
+/* Named, not auto-placed: with the rating's box out of the flow the caption
+   would take the free cell beside the plot and sit under the badge. */
+.puzzle-rating-chart-caption {
+  grid-column: 1;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.puzzle-rating-chart-yours {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  grid-template-rows: minmax(0, 1fr) 17px;
+  min-width: 0;
+}
+
+.puzzle-rating-chart-yours strong {
+  display: grid;
+  place-items: center;
+  margin-top: 8px;
+  border: 1.5px dashed var(--site-accent);
+  border-radius: 8px;
+  color: var(--site-accent);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.puzzle-rating-chart--known::before {
+  position: absolute;
+  top: calc(var(--puzzle-chart-height) - 12px - var(--at) * var(--puzzle-chart-range));
+  right: 76px;
+  left: 0;
+  border-top: 1px dashed var(--site-accent);
+  content: "";
+}
+
+.puzzle-rating-chart--known .puzzle-rating-chart-yours {
+  position: absolute;
+  top: calc(var(--puzzle-chart-height) - 28px - var(--at) * var(--puzzle-chart-range));
+  right: 0;
+  width: 76px;
+  grid-template-rows: 32px 17px;
+  row-gap: 2px;
+}
+
+.puzzle-rating-chart--known .puzzle-rating-chart-yours strong {
+  margin-top: 0;
+  border: 0;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-rating-prompt a.puzzle-rating-prompt-register {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 10px;
+  border-radius: 8px;
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.puzzle-rating-prompt a.puzzle-rating-prompt-register:hover,
+.puzzle-rating-prompt a.puzzle-rating-prompt-register:focus-visible {
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
+}
+
+.puzzle-rating-prompt-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The 20px line keeps the card's height; the padding reaches past it so each
+   is a comfortable tap. */
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin,
+.puzzle-rating-prompt-foot button.puzzle-rating-prompt-dismiss {
+  margin: -9px -6px;
+  border: 0;
+  padding: 9px 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin {
+  color: var(--site-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.puzzle-rating-prompt-foot a.puzzle-rating-prompt-signin:hover,
+.puzzle-rating-prompt-foot button.puzzle-rating-prompt-dismiss:hover {
+  text-decoration: underline;
+}
+
 a.puzzle-streak-chip:hover {
   filter: brightness(1.12);
 }
@@ -421,9 +645,12 @@ a.puzzle-streak-chip:focus-visible {
   color: #e5222c;
 }
 
+/* Dark text on the pale tint: the accent fill's white text is for a revealed
+   move, which keeps that fill. */
 .puzzle-move-list
-  .puzzle-move-cell--right.puzzle-move-cell--active:not(.puzzle-move-cell--revealed) {
+.puzzle-move-cell--right.puzzle-move-cell--active:not(.puzzle-move-cell--revealed) {
   background: color-mix(in srgb, #00ad40 22%, transparent);
+  color: var(--site-text);
 }
 
 .puzzle-move-variation {
@@ -1461,6 +1688,10 @@ a.puzzle-streak-chip:focus-visible {
   color: var(--site-accent);
 }
 
+.puzzle-assist-next-label-short {
+  display: none;
+}
+
 .puzzle-feedback--good {
   background: color-mix(in srgb, #2b8a57 9%, var(--site-panel));
 }
@@ -1491,6 +1722,11 @@ a.puzzle-streak-chip:focus-visible {
   font-size: 20px;
   font-weight: 600;
   line-height: 1.1;
+}
+
+/* Phones only: desktop has the rating in the left panel. */
+.puzzle-solved-rating {
+  display: none;
 }
 
 /* Prominent primary CTA in Mistboard's own accent (lichess-style bar). */
@@ -1848,6 +2084,59 @@ a.puzzle-tag--link:hover {
   }
 }
 
+/* The rating card gets a row of its own under the session row. The board keeps
+   its size, so the card never moves Next puzzle. It is laid out wide and short
+   to fit under the board, and the page scrolls when even that is too tall for
+   the window. */
+@media (min-width: 981px) {
+  body:has(.puzzles-shell .puzzle-rating-prompt) {
+    overflow: visible;
+  }
+
+  .puzzles-shell:has(.puzzle-rating-prompt) {
+    height: auto;
+    min-height: var(--puzzle-page-height);
+    overflow: visible;
+  }
+
+  .puzzles-layout:has(.puzzle-rating-prompt) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .puzzles-layout:has(.puzzle-rating-prompt) :is(.puzzles-sidebar, .puzzle-side-panel) {
+    grid-row: 1 / span 3;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-rating-prompt-slot {
+    grid-row: 3;
+  }
+}
+
+/* Below this the board column is phone width, and so is the card. */
+@media (min-width: 1181px) {
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt--offer {
+    display: block;
+  }
+
+  .puzzle-rating-prompt > .puzzle-rating-chart {
+    grid-row: 1 / span 2;
+  }
+
+  .puzzle-rating-prompt--known > .puzzle-rating-chart {
+    grid-column: 1 / -1;
+  }
+
+  .puzzle-rating-prompt > a.puzzle-rating-prompt-register {
+    margin-top: 0;
+  }
+}
+
 @media (min-width: 1500px) and (min-height: 740px) {
   .puzzles-shell:has(.puzzle-session-chips) {
     --puzzle-surface-fit: min(860px, calc(var(--puzzle-page-height) - 52px));
@@ -2102,6 +2391,39 @@ a.puzzle-tag--link:hover {
     align-self: center;
     padding: 0 12px;
     font-size: 18px;
+  }
+
+  /* Signed in: the rating under the title, with what this puzzle did to it. */
+  .puzzles-shell .puzzle-solved-panel:has(> .puzzle-solved-rating) {
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "title vote cta play"
+      "rating vote cta play";
+  }
+
+  .puzzles-shell .puzzle-solved-panel:has(> .puzzle-solved-rating) h2 {
+    align-self: end;
+    font-size: 17px;
+    line-height: 21px;
+  }
+
+  .puzzles-shell .puzzle-solved-rating {
+    display: block;
+    grid-area: rating;
+    align-self: start;
+    padding: 0 12px;
+    color: var(--site-heading);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 19px;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-solved-rating .puzzle-rating-delta {
+    margin-left: 0;
+    font-size: inherit;
+    vertical-align: baseline;
   }
 
   .puzzles-shell .puzzle-solved-feedback {
@@ -2646,6 +2968,83 @@ a.puzzle-tag--link:hover {
     text-align: left;
   }
 
+  /* Report stays in sight on the phone after a finish (#1464): the end of the
+     session row under the prompt strip. The row is the page's last, so it
+     grows downward for full-height tap targets and nothing above it moves:
+     the Report link is 40px tall, and after a thumbs down the four reasons
+     are a 2x2 grid of 40px pills. Portrait narrows this to the spare height
+     below (the portrait block). The chips keep their place at the row's top. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report) {
+    align-items: flex-start;
+    height: auto;
+    min-height: 30px;
+    padding-right: 0;
+  }
+
+  .puzzles-shell
+    .puzzle-board-panel
+    > .puzzle-session-chips:has(> .puzzle-report)
+    > :not(.puzzle-report) {
+    margin-top: 3px;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips > .puzzle-report {
+    display: flex;
+    flex: none;
+    align-self: stretch;
+    align-items: stretch;
+    min-height: 0;
+    /* Pinned: a long visit's chips scroll past under it. */
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    margin-left: auto;
+    padding: 0 12px 0 8px;
+    background: var(--site-page-floor);
+  }
+
+  .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
+    min-height: 40px;
+    padding: 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-session-chips:has(> .puzzle-report--quick) > :not(.puzzle-report) {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report--quick) {
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips > .puzzle-report--quick {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  /* Equal halves, so no reason sits off screen behind a sideways scroll. */
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 8px;
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+  }
+
   /* Stacked, the trainer panel sizes to its content; hold about its painted
      height while it loads so what follows starts where it will stay. */
   .puzzle-board-panel--pending .puzzle-side-panel {
@@ -2802,6 +3201,91 @@ a.puzzle-tag--link:hover {
     margin-block: 0;
   }
 
+  /* The rating card takes no height of its own in the column, so the board and
+     every row above it stay exactly where they were. A tall phone (390x844)
+     shows it whole in the spare height; a shorter one scrolls to it. */
+  .puzzles-page > .puzzles-shell:has(.puzzle-rating-prompt) {
+    overflow: hidden auto;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-rating-prompt-slot {
+    flex: none;
+    height: 0;
+    padding-inline: 12px;
+  }
+
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
+    margin-block: 0 12px;
+    padding-block: 7px 8px;
+  }
+
+  .puzzle-rating-prompt a.puzzle-rating-prompt-register {
+    margin-top: 9px;
+  }
+
+  /* No Report button in the row above to keep the card off the puzzle ticks. */
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt--known {
+    margin-top: 8px;
+  }
+
+  /* Report's row (#1464) keeps its 30px in the budget and grows only into the
+     height left below a full board: the board's grow outweighs the row's, so
+     the row gets what the board's cap leaves, never board height. Its reasons
+     are a 2x2 grid when that height holds two 40px rows and one sideways line
+     as tall as the row when it does not (390x664 has 18px spare, 320x568 none). */
+  .puzzles-shell .puzzle-board:has(~ .puzzle-session-chips > .puzzle-report) {
+    flex-grow: 100000;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report) {
+    flex: 1 0 30px;
+    min-height: 0;
+    max-height: 40px;
+    container: puzzle-session-row / size;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report--quick) {
+    max-height: 94px;
+    padding-block: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
+    min-height: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+    flex: none;
+    align-self: center;
+    height: 100%;
+    min-height: 0;
+    max-height: 40px;
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+
+  @container puzzle-session-row (min-height: 94px) {
+    .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+      display: grid;
+      gap: 6px;
+      padding-block: 4px;
+      overflow: visible;
+    }
+
+    .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+      min-height: 40px;
+      padding: 0 8px;
+      font-size: 13px;
+    }
+  }
+
   /* Streak's shell scrolls on desktop (its summary card can be long); with a
      board it is the trainer's one clipped screen, the same box edge to edge. */
   .puzzles-page > .puzzles-shell.puzzle-streak-shell:has(.puzzle-board) {
@@ -2834,6 +3318,22 @@ a.puzzle-tag--link:hover {
   .puzzle-info-icon .variant-marker {
     width: 44px;
     height: 44px;
+  }
+
+  .puzzle-assist-next-label {
+    display: none;
+  }
+
+  .puzzle-assist-next-label-short {
+    display: inline;
+  }
+
+  .puzzles-shell .puzzle-assist-row:has(> .puzzle-assist-next) {
+    max-width: 180px;
+  }
+
+  .puzzles-shell .puzzle-assist-row > .puzzle-assist-next {
+    flex: none;
   }
 
   .puzzle-feedback {
@@ -3226,6 +3726,49 @@ a.puzzle-tag--link:hover {
   padding: 6px 0;
   font: inherit;
   font-size: 13px;
+}
+/* After a thumbs down (#1464) the four reasons take the Report link's row,
+   one tap each, so the panel keeps its height: one line that scrolls sideways
+   if a language runs long, never a second row. */
+.puzzle-report-quick {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 40px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Its width never widens the panel's column. */
+  contain: inline-size;
+}
+
+.puzzle-report-quick-reason {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--site-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--site-text);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-report-quick-reason:hover:not(:disabled) {
+  border-color: var(--site-muted);
+}
+
+.puzzle-report-quick-reason:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* The phone's copy, at the end of the session row; desktop has the panel's. */
+.puzzle-session-chips > .puzzle-report {
+  display: none;
 }
 /* Report dialog: the confirm dialog's shell and tokens (panel, border, radius,
    shadow, backdrop), the four reasons as radio cards, an optional note, and a

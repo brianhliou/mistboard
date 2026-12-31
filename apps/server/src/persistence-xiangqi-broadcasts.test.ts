@@ -617,6 +617,71 @@ definePersistenceTests('xiangqi broadcasts', () => {
     const after = (await listXiangqiBroadcastBoards(`${slug}-r07`)).map((board) => board.id);
     assert.equal(after.includes(t03.id), false, 'results-only twin retired');
     assert.equal(after.length, 16);
+
+    // Rows stored before the two halves of a printed name were split (2026
+    // World Rapid): the pairing carries both, a later round the Chinese alone,
+    // and one row is a bye.
+    const t04 = r07.find((board) => board.sourceBoardId === 'r07t04')!;
+    const t05 = r07.find((board) => board.sourceBoardId === 'r07t05')!;
+    const t06 = r07.find((board) => board.sourceBoardId === 'r07t06')!;
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL ?? '' });
+    await client.connect();
+    const plant = async (id: string, side: 'red' | 'black', tag: object) => {
+      await client.query(
+        `UPDATE xiangqi_broadcast_boards
+            SET ${side} = $2::jsonb, payload = jsonb_set(payload, '{${side}}', $2::jsonb)
+          WHERE id = $1`,
+        [id, JSON.stringify(tag)],
+      );
+    };
+    try {
+      await plant(t04.id, 'red', {
+        name: '林超贤 Lim Chau Sian',
+        nameEn: 'Linchaoxian Lim Chau Sian',
+        federation: '马来西亚',
+      });
+      await plant(t05.id, 'red', {
+        name: '林超贤',
+        nameEn: 'Lin Chaoxian',
+        federation: '马来西亚',
+      });
+      await plant(t06.id, 'black', { name: 'NO', federation: '轮空' });
+    } finally {
+      await client.end();
+    }
+    const withoutBye = await listXiangqiBroadcastBoards(`${slug}-r07`);
+    assert.equal(
+      withoutBye.some((board) => board.id === t06.id),
+      false,
+      'a stored bye is not listed as a game',
+    );
+    const preview = await backfillXiangqiBroadcastTranslations({ dryRun: true, tourSlug: slug });
+    assert.deepEqual(preview.changes.find((change) => change.id === t04.id)?.fields['red.name'], {
+      before: '林超贤 Lim Chau Sian',
+      after: '林超贤',
+    });
+    await backfillXiangqiBroadcastTranslations({ tourSlug: slug });
+    const corrected = await listXiangqiBroadcastBoards(`${slug}-r07`);
+    for (const id of [t04.id, t05.id]) {
+      const red = corrected.find((board) => board.id === id)!.red;
+      assert.deepEqual([red.name, red.nameEn], ['林超贤', 'Lim Chau Sian']);
+    }
+    const again = await backfillXiangqiBroadcastTranslations({ tourSlug: slug });
+    assert.equal(again.changes.length, 0);
+
+    // A record that prints both halves is the pairing stored under the Chinese.
+    const record = corrected.find((board) => board.id === t04.id)!;
+    await applyXiangqiBroadcastBoardUpdate({
+      ...t04,
+      red: { name: '林超贤 Lim Chau Sian', federation: '马来西亚' },
+      black: record.black,
+      id: `${slug}-${slug}-r07-bprinted`,
+      sourceBoardId: 'bprinted',
+      moves: moves.slice(0, 4),
+      sourceUrl: 'http://www.dpxq.com/hldcg/search/view_m_3.html',
+    });
+    const last = (await listXiangqiBroadcastBoards(`${slug}-r07`)).map((board) => board.id);
+    assert.equal(last.includes(t04.id), false, 'the pairing gives way to its record');
   });
 
   test('a table aggregate stored before its per-game rows is retired when they land', async () => {

@@ -17,7 +17,7 @@
 // crawlable, to be honest about what the study contains, and to be small.
 
 import { maybeGameSpecForId, serializedTreeMainline, serializedTreeRootFen } from '@mistboard/game';
-import { boardTextFacts, boardTextLine, boardTextParts } from './board-text-body.js';
+import { boardTextFacts, boardTextLines, boardTextParts } from './board-text-body.js';
 import { boardCopy } from './board-text-copy.js';
 import { escapeHtml } from './crawler-html.js';
 import { DATA_PAGE_COPY } from './data-page-copy.js';
@@ -119,9 +119,16 @@ function mainlinePlies(root: unknown): number {
 // catching it needs a threshold loose enough to also drop legitimately distinct
 // chapter prose. This track was burned in July by silent content loss that every
 // gate approved; a little duplication is the cheaper error.
-function mainlineComments(root: unknown, locale: StudyPageLocale, limit: number): string[] {
+//
+// A gamebook or practice chapter is a drill: its moves and the comments on them
+// are the answer, so only the prompt on the starting position is printed.
+function mainlineComments(
+  chapter: Pick<StudyChapterRecord, 'root' | 'gamebook' | 'practice'>,
+  locale: StudyPageLocale,
+  limit: number,
+): string[] {
   const out: string[] = [];
-  let node = treeRoot(root);
+  let node: SerializedNodeish | null | undefined = treeRoot(chapter.root);
   while (node && out.length < limit) {
     const comments = node.annotations?.comments;
     if (Array.isArray(comments)) {
@@ -131,9 +138,14 @@ function mainlineComments(root: unknown, locale: StudyPageLocale, limit: number)
         if (text) out.push(text);
       }
     }
-    node = nodeChildren(node)[0];
+    node = isDrill(chapter) ? null : nodeChildren(node)[0];
   }
   return out;
+}
+
+/** Played by the reader, so its line must not be readable before they find it. */
+function isDrill(chapter: Pick<StudyChapterRecord, 'gamebook' | 'practice'>): boolean {
+  return chapter.gamebook || chapter.practice;
 }
 
 function commentText(raw: unknown, locale: StudyPageLocale): string | null {
@@ -169,7 +181,7 @@ function chapterListItem(
   const parts = [`<a href="${escapeHtml(href)}">${escapeHtml(name)}</a>`];
   if (plies > 0) parts.push(`<span>${escapeHtml(LABELS[locale].moves(plies))}</span>`);
   if (params.withComments) {
-    for (const comment of mainlineComments(chapter.root, locale, MAX_COMMENTS_PER_CHAPTER)) {
+    for (const comment of mainlineComments(chapter, locale, MAX_COMMENTS_PER_CHAPTER)) {
       parts.push(`<p>${escapeHtml(comment)}</p>`);
     }
   }
@@ -191,9 +203,10 @@ function chapterListItem(
 // its moves stay out.
 //
 // Bounds for a huge chapter: MAX_OPENED_PLIES moves across the mainline and its
-// variations, MAX_OPENED_REPLAY replayed plies (each variation replays from the
-// start), and comments until MAX_OPENED_COMMENT_CHARS characters (whole
-// comments, never cut). The largest public chapter measured (2026-12) has 120
+// variations, MAX_OPENED_REPLAY plies summed over every line counted from the
+// start of the game (lines share positions, so none is replayed twice), and
+// comments until MAX_OPENED_COMMENT_CHARS characters (whole comments, never
+// cut). The largest public chapter measured (2026-12) has 120
 // mainline plies and about 2,400 characters of comments, well inside all three.
 const MAX_OPENED_PLIES = 600;
 const MAX_OPENED_REPLAY = 6_000;
@@ -253,8 +266,9 @@ function lineFrom(first: SerializedNodeish | undefined): SerializedNodeish[] {
 }
 
 type OpenedTree = {
-  chapter: StudyChapterRecord;
   locale: StudyPageLocale;
+  /** Shared by the mainline and every variation, so none replays the game. */
+  line: ReturnType<typeof boardTextLines>;
   plies: number;
   replay: number;
   commentChars: number;
@@ -280,13 +294,7 @@ function lineLabels(
   if (room <= 0 || tree.replay + prefix.length + room > MAX_OPENED_REPLAY) return [];
   const moves = [...prefix, ...line.slice(0, room).map((node) => node.uci as string)];
   tree.replay += moves.length;
-  const labels = boardTextLine({
-    variant: tree.chapter.variant,
-    publicStudy: true,
-    moves,
-    fen: serializedTreeRootFen(tree.chapter.root),
-    locale: tree.locale,
-  }).labels.slice(prefix.length);
+  const labels = tree.line(moves).labels.slice(prefix.length);
   tree.plies += labels.length;
   return labels;
 }
@@ -354,15 +362,20 @@ function openedChapterSection(chapter: StudyChapterRecord, locale: StudyPageLoca
   const parts = [`<h2>${escapeHtml(name)}</h2>`];
   const root = treeRoot(chapter.root);
   const tree: OpenedTree = {
-    chapter,
     locale,
+    line: boardTextLines({
+      variant: chapter.variant,
+      publicStudy: true,
+      fen: serializedTreeRootFen(chapter.root),
+      locale,
+    }),
     plies: 0,
     replay: 0,
     commentChars: MAX_OPENED_COMMENT_CHARS,
   };
   const intro = root ? takeComment(tree, root) : null;
   if (intro) parts.push(`<p>${escapeHtml(intro)}</p>`);
-  if (!chapter.gamebook && !chapter.practice) {
+  if (!isDrill(chapter)) {
     const tags = localizedTags(chapter, locale);
     parts.push(
       boardTextFacts({
@@ -679,7 +692,7 @@ export function chapterPageMeta(params: {
   const copy = META_COPY[locale];
   const chapterName = localizedField(chapter.name, chapter.i18n, locale, 'name').trim();
   const studyName = localizedField(study.name, study.i18n, locale, 'name').trim();
-  const comment = mainlineComments(chapter.root, locale, 1)[0];
+  const comment = mainlineComments(chapter, locale, 1)[0];
   const plies = mainlinePlies(chapter.root);
   const chapters = sortedChapters(study);
   const title = chapterTitle(
@@ -766,19 +779,21 @@ function renderChapterBody(params: {
     `<p><a href="${escapeHtml(studyHref)}">${escapeHtml(studyName)}</a></p>`,
   ];
   if (plies > 0) parts.push(`<p>${escapeHtml(LABELS[locale].moves(plies))}</p>`);
-  for (const comment of mainlineComments(chapter.root, locale, MAX_CHAPTER_PAGE_COMMENTS)) {
+  for (const comment of mainlineComments(chapter, locale, MAX_CHAPTER_PAGE_COMMENTS)) {
     parts.push(`<p>${escapeHtml(comment)}</p>`);
   }
-  parts.push(
-    boardTextParts({
-      variant: chapter.variant,
-      publicStudy: true,
-      heading: chapterName,
-      moves: serializedTreeMainline(chapter.root),
-      fen: serializedTreeRootFen(chapter.root),
-      locale,
-    }),
-  );
+  if (!isDrill(chapter)) {
+    parts.push(
+      boardTextParts({
+        variant: chapter.variant,
+        publicStudy: true,
+        heading: chapterName,
+        moves: serializedTreeMainline(chapter.root),
+        fen: serializedTreeRootFen(chapter.root),
+        locale,
+      }),
+    );
+  }
   return `<main>${parts.join('')}</main>`;
 }
 

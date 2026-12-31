@@ -13,21 +13,21 @@ export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   chinese-checkers classical close closure club coaches complete config confirm correspondence
   crazyhouse-xiangqi crosstable current daily dark-xiangqi dashboard data decisions decline
   deploys display-preferences duck-xiangqi email engine-monthly engines eve-games events
-  explorer export export.json export.pgn failed fair-play favorite favorites feedback
+  explorer export export.json export.pgn failed fair-play fair-play-scan favorite favorites feedback
   ffq-banqi finished flagged fog fog-xiangqi follow followers following fortress-xiangqi forum
   friends
-  from-game game game-data game-moves games generate go gomoku heartbeat hide historical-xiangqi
-  history host import inbox incoming invite jieqi jobs json jungle jungle-flip latest
+  from-game game game-data game-moves games generate go gomoku guest-import heartbeat hide historical-xiangqi
+  history host import in-progress inbox incoming invite jieqi jobs json jungle jungle-flip latest
   latest-posts leaderboard lifecycle live live-invites live-stats lobby logout mark me mine
   moderation monthly my-request notifications oembed online online-following openapi.json
   opponents path pathname patron pgn ping play playable player players poll portal posts
   practice preferences prewake profile public public-profile puzzle-rating-history puzzles
   quality query quick-pair ramp rating rating-history readouts recent redirect reject
-  relations report reports requests resend reveal review rooms rounds schedule search seeks
+  relations report reports requests resend restart reveal review rooms rounds schedule search seeks
   seen server-status sessions sgf showcase slug snapshot staff start stats status storm
   streak stripe studies study subscribe summary switch tablebase target threads three-kingdoms-banqi
   timeout titles topics translate unread-count unsubscribe users variant-order verify
-  viewer-country vs washington watch webhooks xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(
+  viewer-country vs washington watch webhooks weekly-email xiangqi xiangqi-broadcasts xiangqi-mahjong`.split(
     /\s+/,
   ),
 );

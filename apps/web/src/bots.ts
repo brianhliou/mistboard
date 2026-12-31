@@ -1597,7 +1597,6 @@ function primaryRating(bot: BotProfile): BotRatingSnapshot | null {
       (rating) => rating.gameSpecId === bot.defaultGameSpecId && rating.timeClass === 'blitz',
     ) ??
     bot.rating ??
-    ratings[0] ??
     null
   );
 }

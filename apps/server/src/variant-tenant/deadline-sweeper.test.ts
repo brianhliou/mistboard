@@ -89,6 +89,10 @@ test('the sweeper sends inbox notices on the same tick after turn digests', asyn
       assert.equal(at.getTime(), 123456);
       calls.push('inbox');
     },
+    emailWeekly: async (at) => {
+      assert.equal(at.getTime(), 123456);
+      calls.push('weekly');
+    },
     now: () => 123456,
     sweepExpiredSeeks: async () => {
       calls.push('sweep');
@@ -101,13 +105,15 @@ test('the sweeper sends inbox notices on the same tick after turn digests', asyn
     sweeper.stop();
   }
 
-  // The digest sees this tick's warnings; reclaim runs last.
-  assert.deepEqual(calls, ['warn', 'digest', 'inbox', 'sweep']);
+  // The digest sees this tick's warnings. The weekly email paces itself, so it
+  // runs after everything that has a clock on it.
+  assert.deepEqual(calls, ['warn', 'digest', 'inbox', 'sweep', 'weekly']);
 });
 
 test('inbox failures do not delay reclaim or future ticks, and digest failures do not skip inbox', async () => {
   let inboxCalls = 0;
   let reclaimCalls = 0;
+  let weeklyCalls = 0;
   const sweeper = startTenantDeadlineSweeper({
     intervalMs: 3_600_000,
     isPersistenceInitialized: () => true,
@@ -125,6 +131,10 @@ test('inbox failures do not delay reclaim or future ticks, and digest failures d
       reclaimCalls++;
       return 0;
     },
+    emailWeekly: async () => {
+      weeklyCalls++;
+      throw new Error('weekly unavailable');
+    },
   });
   try {
     await sweeper.tick();
@@ -134,6 +144,7 @@ test('inbox failures do not delay reclaim or future ticks, and digest failures d
   }
   assert.equal(inboxCalls, 2);
   assert.equal(reclaimCalls, 2);
+  assert.equal(weeklyCalls, 2);
 });
 
 test('a failing expired-seek sweep is swallowed, not propagated', async () => {

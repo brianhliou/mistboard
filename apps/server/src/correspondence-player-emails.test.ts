@@ -23,6 +23,8 @@ type Sent = { to: string; email: PlayerEmail; kind: string; ref: string };
 // A fake mail transport and user table: every id below has a mailbox unless it
 // is listed in `optedOut`, which stands for the query returning null (opted out,
 // closed, or no address: the caller cannot tell which).
+const english = { locale: 'en', lastUsedLocale: null };
+
 function fakeDeps(
   options: {
     optedOut?: string[];
@@ -45,7 +47,7 @@ function fakeDeps(
       loadRecipient: async (userId) => {
         asked.push(userId);
         if (options.optedOut?.includes(userId)) return null;
-        return options.recipients?.[userId] ?? { email: `${userId}@example.com` };
+        return options.recipients?.[userId] ?? { email: `${userId}@example.com`, ...english };
       },
       loadName: async (userId) => names[userId] ?? null,
       reviewPath: (roomId) => `/xiangqi/review/${roomId}`,
@@ -132,7 +134,7 @@ test('nothing is sent when player email is off on the server', async () => {
 
 test('the challenge email follows the target locale', async () => {
   const { deps, sent } = fakeDeps({
-    recipients: { 'u-bob': { email: 'bob@example.com', locale: 'zh-Hant' } },
+    recipients: { 'u-bob': { email: 'bob@example.com', locale: 'zh-Hant', lastUsedLocale: null } },
   });
   await sendCorrespondenceChallengeEmail(challenge(), deps, NOW);
   assert.match(sent[0]!.email.subject, /挑戰/);
@@ -216,12 +218,14 @@ test("Play the host respects each side's opt-out on its own", async () => {
 
 test('the receipt promises the daily email only when the digest is on', async () => {
   const off = fakeDeps({
-    recipients: { 'u-alice': { email: 'a@example.com', turnDigest: false } },
+    recipients: { 'u-alice': { email: 'a@example.com', ...english, turnDigest: false } },
   });
   await sendCorrespondenceHostStartEmails(accepted(), off.deps);
   const offReceipt = off.sent.find((s) => s.to === 'a@example.com');
   assert.ok(!offReceipt!.email.text.includes('at most one email a day'));
-  const on = fakeDeps({ recipients: { 'u-alice': { email: 'a@example.com', turnDigest: true } } });
+  const on = fakeDeps({
+    recipients: { 'u-alice': { email: 'a@example.com', ...english, turnDigest: true } },
+  });
   await sendCorrespondenceHostStartEmails(accepted(), on.deps);
   assert.match(
     on.sent.find((s) => s.to === 'a@example.com')!.email.text,

@@ -741,7 +741,7 @@ describe('Chinese checkers rules page: rendered', () => {
       a.className,
     ]);
     expect(pair).toEqual([
-      ['Play the computer', CHINESE_CHECKERS_RULES_PLAY_HREF, 'article-cta article-cta-primary'],
+      ['Play the computer', '/play/chinese-checkers', 'article-cta article-cta-primary'],
       ['Play a friend', CHINESE_CHECKERS_RULES_FRIEND_HREF, 'article-cta article-cta-secondary'],
     ]);
     // The top row sits under the header, before the intro.

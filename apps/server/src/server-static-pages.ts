@@ -26,7 +26,7 @@ import {
 import { type BoardLocale, boardCopy, boardTimeClass } from './board-text-copy.js';
 import { botPageMeta } from './bot-page-meta.js';
 import { botsDirectoryBody } from './bots-page-body.js';
-import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
+import { type BroadcastPage, liveBroadcastPage, parseBroadcastRoute } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
 import { sendHtml } from './html-response.js';
@@ -53,21 +53,29 @@ import { rivalryOgImagePath } from './og-rivalry.js';
 import * as persistence from './persistence.js';
 import type { BotProfilePage } from './persistence-bots.js';
 import type { HistoricalXiangqiGameInput } from './persistence-historical-xiangqi.js';
+import type { XiangqiPlayerRecord } from './persistence-xiangqi-players.js';
 import { variantName } from './player-email.js';
 import {
   cachedPlayers,
   livePlayerPage,
   type PlayerPage,
   playerSitemapEntries,
+  playerSitemapVersions,
 } from './player-pages.js';
 import { practiceChapterPath } from './practice-chapter-redirect.js';
 import { practiceRouteBody } from './practice-page-body.js';
 import { puzzlePageMeta } from './puzzle-page-meta.js';
+import { playerPuzzleCounts } from './puzzle-store.js';
 import { isPublicRatingPool, visibleRatingTimeClasses } from './rating-buckets.js';
 import { type PublicPuzzle, puzzleById } from './routes/puzzles.js';
 import { loadPublicRivalryScore } from './routes/rivalry.js';
 import { isNoFollowRoute, isNoindexRoute, withRequestQuery } from './server-policy.js';
-import { broadcastSitemapEntries, listBroadcastRoundDates } from './sitemap-broadcasts.js';
+import {
+  type BroadcastRoundDate,
+  broadcastSitemapEntries,
+  listBroadcastRoundDates,
+  listBroadcastTourVersions,
+} from './sitemap-broadcasts.js';
 import {
   localeAlternates,
   SITEMAP_STATIC_ROUTES,
@@ -81,6 +89,12 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import { studyMeetsSitemapFloor } from './sitemap-studies.js';
+import {
+  SITEMAP_RECHECK_MS,
+  type SitemapVerdictCache,
+  sitemapVerdictCache,
+} from './sitemap-verdicts.js';
 import { staleWhileRevalidate } from './stale-while-revalidate.js';
 import { jsonLdScripts, pathBreadcrumbLd, studyBreadcrumbLd } from './structured-data.js';
 import { studyHiddenFromCrawlers } from './study-admin-only.js';
@@ -139,11 +153,6 @@ const XIANGQI_EDITOR_EN = {
 };
 
 export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
-  '/play': {
-    title: 'Play Chinese Chess (Xiangqi) and Variants | Mistboard',
-    description:
-      'Play xiangqi (Chinese chess) and its variants online. Challenge a friend, find an opponent, or play against the computer. Free, in your browser.',
-  },
   // Public practice tool: preview the tool, never the URL's position or hints.
   '/practice/position': {
     title: 'Play Out a Xiangqi Position | Mistboard',
@@ -681,7 +690,7 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/contact': {
     title: 'Contact: Bugs, Accounts and Billing | Mistboard',
     description:
-      'A private line to the person who runs Mistboard: report a bug or a broken game, or raise an account or billing problem. Add an email if you want a reply.',
+      'Message Brian, who runs Mistboard, or write to the site to report a bug or a broken game, or to raise an account or billing problem.',
   },
   '/watch': {
     title: 'Watch Live Xiangqi Games | Mistboard',
@@ -934,7 +943,31 @@ export function injectPageMeta(html: string, meta: PageMeta): string {
 // helper dedupes by href, so nothing double-loads. A missing/older-build
 // manifest, an unmatched route, or a malformed file all degrade to the plain
 // shell.
-type RoutePreloadEntry = { pattern: string; css?: string[]; js?: string[] };
+// dnsPrefetch: origins a route's page dials that are not the page's own, so the
+// browser resolves them while the head parses rather than when the page first
+// connects. The room lists the game socket host (socket.mistboard.com in prod,
+// apps/web/scripts/route-dns-prefetch.mjs), which a cold room otherwise looks
+// up only when the socket opens, 3 to 4 s in.
+type RoutePreloadEntry = {
+  pattern: string;
+  css?: string[];
+  js?: string[];
+  dnsPrefetch?: string[];
+};
+
+/** A dns-prefetch link for an http(s) origin; null for anything else, so a
+ *  malformed manifest value never reaches the HTML. */
+function dnsPrefetchLink(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  return `<link rel="dns-prefetch" href="${escapeHtml(url.origin)}">`;
+}
 
 export async function routePreloadLinksForPath(params: {
   staticDir: string;
@@ -964,6 +997,9 @@ export async function routePreloadLinksForPath(params: {
     }
     if (!matches) continue;
     const links = [
+      ...(Array.isArray(route.dnsPrefetch) ? route.dnsPrefetch : [])
+        .map(dnsPrefetchLink)
+        .filter((link): link is string => link !== null),
       ...(route.css ?? []).map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
       ...(route.js ?? []).map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`),
     ];
@@ -1200,10 +1236,6 @@ async function puzzleRoutePage(
 
 function queryFreeCanonicalPath(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  // /play mounts the home lobby and replaces its URL with / on the client, but
-  // it is noindex (isNoindexRoute), so it carries no canonical: noindex plus a
-  // canonical to another page is a conflicting pair, and a crawler may carry
-  // the noindex over to the homepage.
   return QUERY_FREE_CANONICAL_ROUTES.has(normalized) ? normalized : null;
 }
 
@@ -1553,6 +1585,12 @@ const STUDY_LOCALE_BY_SLUG = {
   'zh-hant': 'zh-Hant',
 } as const;
 
+/** One study render per turn of the event loop (#1470). Requests whose database
+ *  reads land together used to render back to back in one turn, and live games
+ *  waited for all of them; now moves and clocks run between two renders. */
+const studyRenderTurns = serialQueue();
+const nextLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 export async function serveStudyPage(params: {
   studyId: string;
   /** Present on a chapter permalink (/study/:id/:chapterId). An unknown id falls
@@ -1581,6 +1619,7 @@ export async function serveStudyPage(params: {
   // An admin-only variant's study (#628) gets the bare shell: its meta and
   // card would publish it to crawlers, which are never admins.
   if (study && study.visibility === 'public' && !studyHiddenFromCrawlers(study)) {
+    await studyRenderTurns(nextLoopTurn);
     const chapter = params.chapterId
       ? study.chapters.find((c) => c.id === params.chapterId)
       : undefined;
@@ -1847,26 +1886,58 @@ async function listEveryPublicStudy(): Promise<persistence.PublicStudySummary[]>
 // already renders a localized name, description and body at the prefixed
 // path AND emits hreflang naming all three, so listing only the English URL
 // told a crawler the alternates existed and then never pointed at them.
-async function studySitemapEntries(): Promise<SitemapEntry[]> {
+export type StudySectionSources = {
+  studies(): Promise<persistence.PublicStudySummary[]>;
+  chapterVersions(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  study(id: string): Promise<persistence.StudyWithChapters | null>;
+};
+
+const liveStudySectionSources: StudySectionSources = {
+  studies: listEveryPublicStudy,
+  chapterVersions: persistence.listStudyChapterVersions,
+  study: persistence.getStudyById,
+};
+
+const STUDY_SITEMAP_PAGES = Object.entries(STUDY_LOCALE_BY_SLUG).map(([slug, locale]) => ({
+  locale,
+  localePath: slug === 'en' ? '' : `/${slug}`,
+}));
+
+/** The studies section. A study is read and rendered only when its version
+ *  moved (#1453): the summary row (the study's updated_at, its chapter count,
+ *  owner and names) plus its chapters' count and latest change, which every
+ *  study and chapter writer moves. */
+export async function studySitemapEntries(
+  verdicts: SitemapVerdictCache<boolean>,
+  sources: StudySectionSources = liveStudySectionSources,
+): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
   const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  for (const summary of await listEveryPublicStudy()) {
+  const summaries = await sources.studies();
+  const chapterVersions = await sources.chapterVersions(summaries.map((summary) => summary.id));
+  const walk = verdicts.walk();
+  for (const summary of summaries) {
     await yieldSlice();
-    const study = await persistence.getStudyById(summary.id);
-    if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) continue;
-    const basePath = `/study/${encodeURIComponent(study.id)}`;
+    const version = `${JSON.stringify(summary)}|${chapterVersions.get(summary.id) ?? ''}`;
+    const listed = await walk.judge(summary.id, version, async () => {
+      const study = await sources.study(summary.id);
+      if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) return false;
+      // A page's head advertises the complete group; every member must have a body.
+      return studyMeetsSitemapFloor(study, STUDY_SITEMAP_PAGES, yieldSlice);
+    });
+    if (!listed) continue;
+    const basePath = `/study/${encodeURIComponent(summary.id)}`;
     const alternates = localeAlternates(basePath);
-    const group: SitemapEntry[] = [];
-    for (const [slug, locale] of Object.entries(STUDY_LOCALE_BY_SLUG)) {
+    for (const slug of Object.keys(STUDY_LOCALE_BY_SLUG)) {
       const localePath = slug === 'en' ? '' : `/${slug}`;
-      const path = `${localePath}${basePath}`;
-      const body = renderStudyBody({ study, locale, localePath });
-      if (bodyMeetsSitemapFloor(path, body))
-        group.push({ path, lastmod: isoDate(study.updatedAt), alternates });
+      entries.push({
+        path: `${localePath}${basePath}`,
+        lastmod: isoDate(summary.updatedAt),
+        alternates,
+      });
     }
-    // A page's head advertises the complete group; every member must have a body.
-    if (group.length === 3) entries.push(...group);
   }
+  walk.finish();
   return entries;
 }
 
@@ -1929,17 +2000,32 @@ export const DYNAMIC_SITEMAP_SECTIONS: readonly DynamicSitemapSection[] = [
   'historical',
 ];
 
+// Each loader keeps its own floor verdicts (sitemap-verdicts.ts, #1453), so a
+// refresh renders only the pages whose version moved since the last one.
 function sectionLoader(
   section: DynamicSitemapSection,
   staticDir: string,
 ): () => Promise<SitemapEntry[]> {
   switch (section) {
-    case 'studies':
-      return studySitemapEntries;
-    case 'players':
-      return () => playerSectionEntries(staticDir);
-    case 'broadcasts':
-      return broadcastSectionEntries;
+    case 'studies': {
+      const verdicts = sitemapVerdictCache<boolean>();
+      return () => studySitemapEntries(verdicts);
+    }
+    case 'players': {
+      // A player's version misses board-only edits; see playerSitemapVersions.
+      const verdicts = sitemapVerdictCache<SitemapPageVerdict>({ recheckMs: SITEMAP_RECHECK_MS });
+      return async () =>
+        persistence.isInitialized()
+          ? playerSectionEntries(verdicts, livePlayerSectionSources(staticDir))
+          : [];
+    }
+    case 'broadcasts': {
+      const verdicts = sitemapVerdictCache<SitemapPageVerdict>();
+      return async () =>
+        persistence.isInitialized()
+          ? broadcastSectionEntries(verdicts, liveBroadcastSectionSources)
+          : [];
+    }
     case 'historical':
       return () => archiveSitemapEntries('historical', undefined, staticDir);
   }
@@ -1960,9 +2046,10 @@ export function sitemapSectionCache(
   opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
 ): () => Promise<SitemapEntry[]> {
   const load = opts.load ?? sectionLoader(section, staticDir);
-  // A refresh outlives the request that found the copy stale (#1379).
+  // A refresh outlives the request that found the copy stale (#1379). The job
+  // names its section, so a stall logged beside it says which one ran (#1447).
   const refresh = () =>
-    oneSectionAtATime(() => observeBackgroundJob('sitemap_section_refresh', load));
+    oneSectionAtATime(() => observeBackgroundJob(`sitemap_section_refresh:${section}`, load));
   return staleWhileRevalidate(refresh, {
     freshMs: SITEMAP_SECTION_FRESH_MS,
     staleMs: Number.POSITIVE_INFINITY,
@@ -2016,43 +2103,107 @@ export function warmSitemaps(
   return { timer, done };
 }
 
-// Absent persistence (in-memory dev) there is no archive and both are empty.
-async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> {
-  if (!persistence.isInitialized()) return [];
+/** A player or broadcast page's floor verdict: null when it stays out of the
+ *  sitemap, else the locale group its hreflang alternates come from. */
+export type SitemapPageVerdict = { localeGroup?: string } | null;
+
+type RenderedSitemapPage = {
+  body?: string;
+  noindex?: boolean;
+  meta?: { localeGroup?: string };
+};
+
+function pageVerdict(path: string, page: RenderedSitemapPage | null): SitemapPageVerdict {
+  if (!page?.body || page.noindex || !bodyMeetsSitemapFloor(path, page.body)) return null;
+  return page.meta?.localeGroup ? { localeGroup: page.meta.localeGroup } : {};
+}
+
+// The walk both sections share: each tracked entry is rendered and judged
+// only when its version moved (an entry with no version is judged every time).
+async function judgedPageEntries(
+  candidates: readonly { path: string; lastmod?: string }[],
+  versions: ReadonlyMap<string, string>,
+  verdicts: SitemapVerdictCache<SitemapPageVerdict>,
+  page: (path: string) => Promise<RenderedSitemapPage | null>,
+): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
   const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  for (const entry of playerSitemapEntries(await cachedPlayers())) {
+  const walk = verdicts.walk();
+  for (const entry of candidates) {
     await yieldSlice();
     if (!sitemapPathIsTracked(entry.path)) continue;
-    const page = await livePlayerPage(entry.path, staticDir);
-    if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      // The index and each player also answer under /zh-hans and /zh-hant (#1314).
-      entries.push(
-        page.meta?.localeGroup
-          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
-          : entry,
-      );
+    const judge = async () => pageVerdict(entry.path, await page(entry.path));
+    const version = versions.get(entry.path);
+    const verdict =
+      version === undefined ? await judge() : await walk.judge(entry.path, version, judge);
+    if (!verdict) continue;
+    // The index and each player or event page also answer under /zh-hans and
+    // /zh-hant (#1314).
+    entries.push(
+      verdict.localeGroup ? { ...entry, alternates: localeAlternates(verdict.localeGroup) } : entry,
+    );
   }
+  walk.finish();
   return entries;
 }
 
-async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
-  if (!persistence.isInitialized()) return [];
-  const entries: SitemapEntry[] = [];
-  const yieldSlice = sliceYielder(SITEMAP_SLICE_MS);
-  for (const entry of broadcastSitemapEntries(await listBroadcastRoundDates())) {
-    await yieldSlice();
-    if (!sitemapPathIsTracked(entry.path)) continue;
-    const page = await liveBroadcastPage(entry.path);
-    if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      // The index and each event page also answer under /zh-hans and /zh-hant (#1314).
-      entries.push(
-        page.meta?.localeGroup
-          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
-          : entry,
-      );
+export type PlayerSectionSources = {
+  players(): Promise<readonly XiangqiPlayerRecord[]>;
+  puzzleCounts(): Promise<ReadonlyMap<string, number>>;
+  page(path: string): Promise<PlayerPage | null>;
+};
+
+function livePlayerSectionSources(staticDir: string): PlayerSectionSources {
+  return {
+    players: cachedPlayers,
+    puzzleCounts: () => playerPuzzleCounts(),
+    page: (path) => livePlayerPage(path, staticDir),
+  };
+}
+
+// Absent persistence (in-memory dev) there is no archive and both are empty.
+export async function playerSectionEntries(
+  verdicts: SitemapVerdictCache<SitemapPageVerdict>,
+  sources: PlayerSectionSources,
+): Promise<SitemapEntry[]> {
+  const players = await sources.players();
+  const versions = playerSitemapVersions(players, await sources.puzzleCounts());
+  return judgedPageEntries(playerSitemapEntries(players), versions, verdicts, sources.page);
+}
+
+export type BroadcastSectionSources = {
+  rounds(): Promise<BroadcastRoundDate[]>;
+  tourVersions(): Promise<ReadonlyMap<string, string>>;
+  page(path: string): Promise<BroadcastPage | null>;
+};
+
+const liveBroadcastSectionSources: BroadcastSectionSources = {
+  rounds: listBroadcastRoundDates,
+  tourVersions: listBroadcastTourVersions,
+  page: (path) => liveBroadcastPage(path),
+};
+
+export async function broadcastSectionEntries(
+  verdicts: SitemapVerdictCache<SitemapPageVerdict>,
+  sources: BroadcastSectionSources,
+): Promise<SitemapEntry[]> {
+  const candidates = broadcastSitemapEntries(await sources.rounds());
+  const tourVersions = await sources.tourVersions();
+  // An event or round page is built from its event's rows; the index from
+  // every listed event's.
+  const index = [...tourVersions].map(([slug, version]) => `${slug}=${version}`).join('\n');
+  const versions = new Map<string, string>();
+  for (const entry of candidates) {
+    const route = parseBroadcastRoute(entry.path);
+    const version =
+      route?.kind === 'index'
+        ? index
+        : route?.kind === 'tour' || route?.kind === 'round'
+          ? tourVersions.get(route.slug)
+          : undefined;
+    if (version !== undefined) versions.set(entry.path, version);
   }
-  return entries;
+  return judgedPageEntries(candidates, versions, verdicts, sources.page);
 }
 
 export async function pageSitemapEntries(staticDir: string): Promise<SitemapEntry[]> {

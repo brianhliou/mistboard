@@ -129,8 +129,9 @@ export type StudyEditOp =
       chapter: string;
       name: string;
       /** Per-locale names; each replaces that locale's name in the chapter's
-       *  overlay, other locales untouched. */
-      i18n?: Record<string, { name: string }>;
+       *  overlay, other locales untouched. A locale's `tags`, when given,
+       *  replace that locale's translated tags (event, player names). */
+      i18n?: Record<string, { name: string; tags?: Record<string, string> }>;
       /** The name the chapter must have now, so a plan written against one
        *  copy of a study cannot rename the wrong chapter in another. */
       expect?: string;
@@ -222,7 +223,7 @@ function renameTags(op: { tags?: unknown }, i: number): string {
 /** The chapter's overlay with each locale's name set from a rename's `i18n`. */
 export function renamedI18n(
   current: Record<string, unknown>,
-  names: Record<string, { name: string }>,
+  names: Record<string, { name: string; tags?: Record<string, string> }>,
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...current };
   for (const [locale, entry] of Object.entries(names)) {
@@ -230,6 +231,9 @@ export function renamedI18n(
     next[locale] = {
       ...(was && typeof was === 'object' && !Array.isArray(was) ? was : {}),
       name: entry.name.trim(),
+      ...(entry.tags === undefined
+        ? {}
+        : { tags: Object.fromEntries(Object.entries(entry.tags).map(([k, v]) => [k, v.trim()])) }),
     };
   }
   return next;
@@ -433,6 +437,16 @@ export function checkPlan(
           if (typeof entry?.name !== 'string' || !entry.name.trim()) {
             throw new Error(`op ${i + 1}: empty ${locale} name`);
           }
+          const localeTags: unknown = entry.tags;
+          if (
+            localeTags !== undefined &&
+            (!localeTags ||
+              typeof localeTags !== 'object' ||
+              Array.isArray(localeTags) ||
+              Object.values(localeTags).some((v) => typeof v !== 'string' || !v.trim()))
+          ) {
+            throw new Error(`op ${i + 1}: ${locale} tags must map names to non-empty text`);
+          }
         }
         if (
           op.orientation !== undefined &&
@@ -442,7 +456,16 @@ export function checkPlan(
           throw new Error(`op ${i + 1}: orientation "${op.orientation}"`);
         }
         const locales = Object.entries(op.i18n ?? {})
-          .map(([locale, entry]) => ` ${locale} "${entry.name}"`)
+          .map(
+            ([locale, entry]) =>
+              ` ${locale} "${entry.name}"${
+                entry.tags === undefined
+                  ? ''
+                  : ` (tags ${Object.entries(entry.tags)
+                      .map(([k, v]) => `${k} "${v.trim()}"`)
+                      .join(', ')})`
+              }`,
+          )
           .join('');
         const turned = op.orientation === undefined ? '' : `, as ${op.orientation}`;
         lines.push(

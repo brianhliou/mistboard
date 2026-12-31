@@ -54,6 +54,7 @@ const CTX = {
   databaseRequired: false,
   refusesCreate: () => false,
   drainDeadlineMs: () => null,
+  rooms: new Map(),
 } as unknown as HttpApiContext;
 const WS_CTX = {
   defaultRoomRegion: 'test',

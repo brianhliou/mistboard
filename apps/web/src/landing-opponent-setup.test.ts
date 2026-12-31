@@ -530,6 +530,65 @@ describe('#1123 opponent-first setup', () => {
     expect(document.querySelector<HTMLElement>('.landing-challenge-player-row')?.hidden).toBe(true);
   });
 
+  // #1462 (decided 2026-12-21): only a friend link room opens casual, so a
+  // guest who scans the invite can sit down; a challenge to a named player
+  // keeps the player's sticky Rated pick.
+  describe('rated pick by how the challenge is sent', () => {
+    const ratedChecked = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .find((button) => button.textContent?.startsWith('Rated'))
+        ?.getAttribute('aria-checked');
+    const postBody = (path: string) => {
+      const call = fetchSpy.mock.calls.find(
+        ([input, init]) => String(input) === path && init?.method === 'POST',
+      );
+      return call ? JSON.parse(call[1]!.body as string) : null;
+    };
+    const openStickyRated = () => {
+      window.localStorage.setItem(
+        'mistboard:setup:pvp',
+        JSON.stringify({ gameSpecId: 'jieqi', rated: true }),
+      );
+      openLandingSetupDialog({ mode: 'pvp', modeSwitcher: true, initialGameSpecId: 'jieqi' });
+    };
+
+    it('sends a named challenge rated on a sticky Rated pick', async () => {
+      openStickyRated();
+      expect(ratedChecked()).toBe('false');
+      click('[data-send-to="player"]');
+      expect(ratedChecked()).toBe('true');
+      click('.landing-challenge-player-row');
+      await flush();
+      click('[data-handle="online"]');
+      start().click();
+      await flush();
+      expect(postBody('/api/live-invites')).toMatchObject({ targetHandle: 'online', rated: true });
+    });
+
+    it('opens a link room casual and leaves the sticky Rated pick stored', async () => {
+      openStickyRated();
+      click('[data-send-to="player"]');
+      click('[data-send-to="link"]');
+      expect(ratedChecked()).toBe('false');
+      start().click();
+      await flush();
+      expect(postBody('/api/rooms')).toMatchObject({ mode: 'pvp', rated: false });
+      expect(JSON.parse(window.localStorage.getItem('mistboard:setup:pvp')!)).toMatchObject({
+        rated: true,
+      });
+    });
+
+    it('keeps a Rated click in the dialog for a link room', async () => {
+      openStickyRated();
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .find((button) => button.textContent?.startsWith('Rated'))
+        ?.click();
+      click('[data-send-to="player"]');
+      click('[data-send-to="link"]');
+      expect(ratedChecked()).toBe('true');
+    });
+  });
+
   it('falls back to Computer for an invalid stored opponent', () => {
     window.localStorage.setItem('mistboard:setup:lastMode', 'invalid-mode');
     const panel = buildLandingPlayPanel([]);

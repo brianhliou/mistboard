@@ -1,11 +1,10 @@
-import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildHostCard,
   buildHostLauncher,
   fetchHostInfo,
   type HostInfo,
-  renderSharedOpenSeeks,
+  renderOpenSeeks,
 } from './correspondence.js';
 import { buildGamesSeekCard } from './current-games.js';
 
@@ -33,8 +32,16 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-async function flush(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+const pageContext = () => ({
+  signedIn: true,
+  isConnected: () => true,
+  handles: [],
+  tickers: [],
+});
+
+function closeHostWindow(): void {
+  document.querySelector<HTMLButtonElement>('.play-host-close')?.click();
+  document.body.replaceChildren();
 }
 
 describe('correspondence host card', () => {
@@ -42,110 +49,17 @@ describe('correspondence host card', () => {
     vi.unstubAllGlobals();
   });
 
-  it('names the host and the terms', () => {
-    const card = buildHostCard(info());
-    expect(card.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
-    expect(card.textContent).toContain('A casual game at 2 days per move.');
-    expect(card.querySelector('button[type="submit"]')?.textContent).toBe('Play Brian H. Liou');
-    // The offer makes no claim about who builds the site (2026-12-08).
-    expect(card.textContent).not.toMatch(/builds/);
-  });
-
-  // A casual game with the host: the pace and the reminder, not "Miss one and
-  // you lose the game" (still true, but the deadline email warns first).
-  it('states the deadline as a reminder, not a forfeit warning', () => {
-    const notice = buildHostCard(info()).querySelector('.correspondence-deadline-notice');
-    expect(notice?.textContent).toBe(
-      "You'll have 2 days for each move. We'll email you a reminder before time runs out.",
+  it('is the offer, and its button opens the Play Brian window', async () => {
+    const card = buildHostCard(info({ signedIn: false }), { preselect: 'jieqi' });
+    document.body.append(card);
+    expect(card.querySelector('h2')?.textContent).toBe('Play Brian');
+    expect(card.querySelector('form, select, dialog')).toBeNull();
+    card.querySelector<HTMLButtonElement>('button')!.click();
+    const window_ = document.querySelector('.play-host-dialog')!;
+    expect(window_.querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec).toBe(
+      'jieqi',
     );
-  });
-
-  it('offers only the variants the server says the host plays', () => {
-    const card = buildHostCard(info({ gameSpecIds: ['jieqi', 'not-a-variant'] }));
-    const options = [...card.querySelectorAll('option')].map((option) => option.value);
-    expect(options).toEqual(['jieqi']);
-    // A single variant needs no picker.
-    expect(card.querySelector('select')?.closest('[hidden]')).not.toBeNull();
-    // The form is Post a seek's: the Play a game rows, tiles and side pieces.
-    expect(
-      card.querySelector('form.correspondence-seek-form .landing-setup-accordion'),
-    ).not.toBeNull();
-    expect(card.querySelector('button[type="submit"]')?.className).toBe('landing-setup-start');
-  });
-
-  it('posts the variant and side, then opens the game', async () => {
-    const fetchMock = vi.fn(async () =>
-      jsonResponse(201, { roomId: 'r1', url: '/xiangqi/r1', rated: false }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    const navigate = vi.fn();
-    const card = buildHostCard(info(), { navigate });
-    [...card.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-      .find((button) => button.dataset.value === 'second')
-      ?.click();
-    card.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
-    await flush();
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/correspondence/host');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(String(init.body))).toEqual({ gameSpecId: 'xiangqi', side: 'second' });
-    expect(navigate).toHaveBeenCalledWith('/xiangqi/r1');
-  });
-
-  it('filters out variants already active with the host and reports host_spec_active on submit', async () => {
-    const filtered = buildHostCard(info({ activeSpecsWithYou: ['xiangqi'] }));
-    const options = [...filtered.querySelectorAll('option')].map((option) => option.value);
-    expect(options).toEqual(['jieqi']);
-
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => jsonResponse(409, { error: 'host_spec_active', gameSpecId: 'xiangqi' })),
-    );
-    const card = buildHostCard(info());
-    card.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
-    await flush();
-    const status = card.querySelector<HTMLElement>('.correspondence-form-status');
-    expect(status?.hidden).toBe(false);
-    expect(status?.textContent).toBe(
-      'You already have an active Xiangqi game with brianhliou. Finish it to start another.',
-    );
-    expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
-  });
-
-  it('opens already refused when all host variants are active with the player', () => {
-    const card = buildHostCard(
-      info({
-        activeSpecsWithYou: ['xiangqi', 'jieqi'],
-        canPlay: false,
-        reason: 'host_spec_active',
-      }),
-    );
-    expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
-    expect(card.querySelector('.correspondence-form-status')?.textContent).toBe(
-      'You already have a game going with brianhliou in every variant he plays. Finish one to start another.',
-    );
-  });
-
-  it('opens already refused when GET says the host is full', () => {
-    const card = buildHostCard(info({ canPlay: false, reason: 'host_full' }));
-    expect(card.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
-    expect(card.querySelector('.correspondence-form-status')?.textContent).toBe(
-      'brianhliou has 15 games going, the most at once. Try again in a few days.',
-    );
-  });
-
-  it('signed out, the card is the offer and a sign-in link, no form', () => {
-    const card = buildHostCard(info({ signedIn: false }));
-    expect(card.querySelector('form')).toBeNull();
-    const link = card.querySelector<HTMLAnchorElement>('a.correspondence-host-signin');
-    expect(link?.textContent).toBe('Sign in to play');
-    expect(link?.getAttribute('href')).toContain('/account');
-  });
-
-  it('the host sees a note, not a button', () => {
-    const card = buildHostCard(info({ isHost: true, canPlay: false }));
-    expect(card.querySelector('form')).toBeNull();
-    expect(card.textContent).toContain('This is you.');
+    closeHostWindow();
   });
 
   it('is absent while the server answers 404', async () => {
@@ -167,18 +81,20 @@ describe('correspondence host card', () => {
 // The signed-in page shows the offer as a tile; its form opens in a dialog
 // (2026-10-23: the two full-width forms filled the first screen).
 describe('correspondence host tile', () => {
-  it('names the host by full name and opens the form in a dialog', () => {
+  it('names the host and the pace, and opens the same window', () => {
     const { tile } = buildHostLauncher(info());
-    expect(tile.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
+    document.body.append(tile);
+    expect(tile.querySelector('h2')?.textContent).toBe('Play Brian');
     expect(tile.textContent).toContain('A casual game at 2 days per move.');
     expect(tile.classList.contains('is-secondary')).toBe(true);
-    expect(tile.textContent).not.toMatch(/builds/);
     expect(tile.querySelector('img.correspondence-host-photo')).not.toBeNull();
-    const dialog = tile.querySelector('dialog');
-    expect(dialog?.open).toBe(false);
+    expect(tile.querySelector('dialog')).toBeNull();
     tile.querySelector<HTMLButtonElement>(':scope > .correspondence-btn')?.click();
-    expect(dialog?.open).toBe(true);
-    expect(dialog?.querySelector('form')).not.toBeNull();
+    expect(document.querySelectorAll('.play-host-dialog')).toHaveLength(1);
+    // A second press never stacks a second window.
+    tile.querySelector<HTMLButtonElement>(':scope > .correspondence-btn')?.click();
+    expect(document.querySelectorAll('.play-host-dialog')).toHaveLength(1);
+    closeHostWindow();
   });
 
   it('says why on the tile, button off, when the host is full', () => {
@@ -200,59 +116,46 @@ describe('correspondence host tile', () => {
   });
 });
 
-describe('correspondence host card order', () => {
-  it('lists the host variants in the canonical shelf order, whatever order the server sends', () => {
-    const card = buildHostCard(
-      info({ gameSpecIds: ['dark-chess', 'duck-xiangqi', 'three-kingdoms-banqi', 'xiangqi'] }),
-    );
-    const options = [...card.querySelectorAll('option')].map((option) => option.value);
-    const sorted = [...options].sort(
-      (a, b) =>
-        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
-    );
-    expect(options).toHaveLength(4);
-    expect(options).toEqual(sorted);
-  });
-});
-
 describe('standing host seeks on open seeks surfaces', () => {
   it('renders user seeks first and standing host seeks after, with disabled self-view for the host', () => {
     const host = document.createElement('section');
-    renderSharedOpenSeeks(
-      host,
-      {
-        status: 'ok',
-        seeks: [
-          {
-            id: 'user-seek-1',
-            gameSpecId: 'xiangqi',
-            daysPerMove: 3,
-            creatorName: 'Ann',
-            creatorHandle: 'ann',
-            isMine: false,
-          },
-          {
-            id: 'host-standing:xiangqi',
-            gameSpecId: 'xiangqi',
-            daysPerMove: 2,
-            creatorName: 'Brian',
-            creatorHandle: 'brianhliou-dev',
-            isMine: true,
-            isHostStanding: true,
-          },
-          {
-            id: 'host-standing:jieqi',
-            gameSpecId: 'jieqi',
-            daysPerMove: 2,
-            creatorName: 'Brian',
-            creatorHandle: 'brianhliou-dev',
-            isMine: false,
-            isHostStanding: true,
-          },
-        ],
-      },
-      { signedIn: true },
-    );
+    renderOpenSeeks(pageContext(), host, {
+      status: 'ok',
+      seeks: [
+        {
+          id: 'user-seek-1',
+          gameSpecId: 'xiangqi',
+          daysPerMove: 3,
+          preferredColor: 'random',
+          createdAt: '2026-12-01T00:00:00Z',
+          creatorName: 'Ann',
+          creatorHandle: 'ann',
+          isMine: false,
+        },
+        {
+          id: 'host-standing:xiangqi',
+          gameSpecId: 'xiangqi',
+          daysPerMove: 2,
+          preferredColor: 'random',
+          createdAt: '2026-12-01T00:00:00Z',
+          creatorName: 'Brian',
+          creatorHandle: 'brianhliou-dev',
+          isMine: true,
+          isHostStanding: true,
+        },
+        {
+          id: 'host-standing:jieqi',
+          gameSpecId: 'jieqi',
+          daysPerMove: 2,
+          preferredColor: 'random',
+          createdAt: '2026-12-01T00:00:00Z',
+          creatorName: 'Brian',
+          creatorHandle: 'brianhliou-dev',
+          isMine: false,
+          isHostStanding: true,
+        },
+      ],
+    });
     const cards = [...host.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
     expect(cards.map((c) => c.dataset.seekId)).toEqual([
       'user-seek-1',
@@ -279,6 +182,7 @@ describe('standing host seeks on open seeks surfaces', () => {
       id: 'host-standing:xiangqi',
       gameSpecId: 'xiangqi',
       daysPerMove: 2,
+      preferredColor: 'random',
       creatorName: 'Brian',
       creatorHandle: 'brianhliou-dev',
       isMine: true,
@@ -295,10 +199,8 @@ describe('standing host seeks on open seeks surfaces', () => {
   });
 });
 
-// The homepage Correspondence tab fits one row of cards, so a second grid
-// under the player seeks was cut off by the panel (2026-12-16). There the
-// standing seeks share the player seeks' grid; the page keeps Always open.
-describe('standing host seeks on the homepage tab', () => {
+// Standing seeks follow the player seeks under their own label (2026-12-16).
+describe('standing host seeks under Open seeks', () => {
   const feed = {
     status: 'ok' as const,
     seeks: [
@@ -306,6 +208,8 @@ describe('standing host seeks on the homepage tab', () => {
         id: 'user-seek-1',
         gameSpecId: 'jieqi',
         daysPerMove: 3,
+        preferredColor: 'random' as const,
+        createdAt: '2026-12-01T00:00:00Z',
         creatorName: 'Ann',
         creatorHandle: 'ann',
         isMine: false,
@@ -314,6 +218,8 @@ describe('standing host seeks on the homepage tab', () => {
         id: 'host-standing:xiangqi',
         gameSpecId: 'xiangqi',
         daysPerMove: 2,
+        preferredColor: 'random' as const,
+        createdAt: '2026-12-01T00:00:00Z',
         creatorName: 'Brian',
         creatorHandle: 'brianhliou',
         isMine: false,
@@ -322,21 +228,9 @@ describe('standing host seeks on the homepage tab', () => {
     ],
   };
 
-  it('puts every seek in one grid with no Always open label on the home surface', () => {
+  it('labels both groups', () => {
     const host = document.createElement('section');
-    renderSharedOpenSeeks(host, feed, { signedIn: true, surface: 'home' });
-    expect(host.querySelector('.correspondence-seek-group-head')).toBeNull();
-    const grids = host.querySelectorAll('.correspondence-seek-grid');
-    expect(grids).toHaveLength(1);
-    const ids = [...grids[0]!.querySelectorAll<HTMLElement>('.current-game-card.is-seek')].map(
-      (card) => card.dataset.seekId,
-    );
-    expect(ids).toEqual(['user-seek-1', 'host-standing:xiangqi']);
-  });
-
-  it('labels both groups under Open seeks on the correspondence page surface', () => {
-    const host = document.createElement('section');
-    renderSharedOpenSeeks(host, feed, { signedIn: true, surface: 'correspondence' });
+    renderOpenSeeks(pageContext(), host, feed);
     const heads = [...host.querySelectorAll('.correspondence-seek-group-head h3')].map(
       (h) => h.textContent,
     );
@@ -349,11 +243,10 @@ describe('standing host seeks on the homepage tab', () => {
 
   it('says no player seeks are open under From players when only standing seeks are', () => {
     const host = document.createElement('section');
-    renderSharedOpenSeeks(
-      host,
-      { status: 'ok', seeks: feed.seeks.filter((seek) => seek.isHostStanding === true) },
-      { signedIn: true, surface: 'correspondence' },
-    );
+    renderOpenSeeks(pageContext(), host, {
+      status: 'ok',
+      seeks: feed.seeks.filter((seek) => seek.isHostStanding === true),
+    });
     const heads = [...host.querySelectorAll('.correspondence-seek-group-head')].map(
       (h) => h.textContent,
     );

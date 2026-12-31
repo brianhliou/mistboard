@@ -290,3 +290,121 @@ test('a route failure logs its route pattern and stack, never the raw path', (t)
   assert.equal(api.route, '/api/games/:id');
   assert.match(String(api.stack), /boom\n\s+at /);
 });
+
+// #1471: the slow-API alert names its slowest routes, by pattern only.
+test('the slow-API alert names its slowest routes with their counts', () => {
+  const counters = new HttpCounters({ apiSlowMs: 3_000 });
+  for (let i = 0; i < 60; i += 1) counters.record('api', '2xx', 20, '/api/lobby');
+  for (let i = 0; i < 30; i += 1) {
+    counters.record('api', '2xx', i < 20 ? 5_000 : 100, '/api/games/:id/analysis');
+  }
+  for (let i = 0; i < 10; i += 1) counters.record('api', '2xx', i < 4 ? 4_000 : 50, '/api/studies');
+  // An aborted request is not a response and is not counted under its route.
+  counters.record('api', 'aborted', 9_000, '/api/lobby');
+  // A non-api group never names routes.
+  counters.record('page', '2xx', 9_000, '/game/:id');
+  const { window } = counters.snapshot(10_000);
+
+  const routes = counters.slowestApiRoutes();
+  assert.deepEqual(routes, [
+    { route: '/api/games/:id/analysis', requests: 30, atOrOverLimit: 20, p95Ms: 5_000 },
+    { route: '/api/studies', requests: 10, atOrOverLimit: 4, p95Ms: 4_000 },
+    { route: '/api/lobby', requests: 60, atOrOverLimit: 0, p95Ms: 20 },
+  ]);
+
+  const alert = httpApiLatencyAlert(window, LIMITS, () => routes);
+  assert.ok(alert);
+  assert.equal(alert.api_requests, 100);
+  assert.equal(alert.api_requests_at_or_over_limit, 24);
+  assert.equal(
+    alert.slow_route_1,
+    '/api/games/:id/analysis requests=30 at_or_over_limit=20 p95_ms=5000',
+  );
+  assert.equal(alert.slow_route_2, '/api/studies requests=10 at_or_over_limit=4 p95_ms=4000');
+  assert.equal(alert.slow_route_3, '/api/lobby requests=60 at_or_over_limit=0 p95_ms=20');
+  assert.equal(alert.slow_route_4, undefined);
+});
+
+test('the slow-API alert lists five routes at most, summed over the window', () => {
+  const counters = new HttpCounters({ apiSlowMs: 3_000 });
+  for (let r = 0; r < 8; r += 1) {
+    for (let i = 0; i <= r; i += 1) counters.record('api', '2xx', 3_500, `/api/route${r}`);
+  }
+  counters.snapshot(10_000);
+  // The next tick adds to the same route: the window, not the tick, is judged.
+  counters.record('api', '2xx', 3_500, '/api/route0');
+  counters.record('api', '2xx', 3_500, '/api/route0');
+  const { window } = counters.snapshot(15_000);
+  const routes = counters.slowestApiRoutes();
+  assert.equal(routes.length, 5);
+  assert.deepEqual(
+    routes.map((r) => [r.route, r.requests]),
+    [
+      ['/api/route7', 8],
+      ['/api/route6', 7],
+      ['/api/route5', 6],
+      ['/api/route4', 5],
+      ['/api/route3', 4],
+    ],
+  );
+  const alert = httpApiLatencyAlert(window, { ...LIMITS, apiP95MinRequests: 1 }, () =>
+    counters.slowestApiRoutes(50),
+  );
+  assert.ok(alert);
+  assert.ok(alert.slow_route_5);
+  assert.equal(alert.slow_route_6, undefined);
+  // Five minutes on, the routes have left the window with their ticks.
+  counters.snapshot(15_000 + 5 * 60_000);
+  assert.deepEqual(counters.slowestApiRoutes(), []);
+});
+
+test('a slow raw api path reaches the alert as its route pattern, never with its id', async (t) => {
+  const counters = new HttpCounters({ apiSlowMs: 3_000 });
+  let clock = 1_000;
+  t.mock.method(performance, 'now', () => clock);
+  for (let i = 0; i < 120; i += 1) {
+    const response = fakeResponse(200);
+    trackHttpRequest(
+      {
+        method: 'GET',
+        url: `/api/games/secret-room-${i}/events?token=hunter2&email=player@example.test`,
+      } as IncomingMessage,
+      response as unknown as ServerResponse,
+      counters,
+    );
+    clock += 4_000;
+    response.emit('finish');
+  }
+  const { window } = counters.snapshot(10_000);
+  const alert = httpApiLatencyAlert(window, LIMITS, () => counters.slowestApiRoutes());
+  assert.ok(alert);
+  assert.equal(
+    alert.slow_route_1,
+    '/api/games/:id/events requests=120 at_or_over_limit=120 p95_ms=4000',
+  );
+  const serialized = JSON.stringify(alert);
+  for (const leak of ['secret-room', 'hunter2', 'token', 'email', 'example.test', '?']) {
+    assert.ok(!serialized.includes(leak), `alert leaked ${leak}`);
+  }
+});
+
+test('the metrics tick logs the slow-API alert with its routes', async (t) => {
+  const warnings: Record<string, unknown>[] = [];
+  t.mock.method(logger, 'info', () => {});
+  t.mock.method(logger, 'warn', (fields: Record<string, unknown>) => {
+    if (fields.alert_kind === API_P95_ALERT_KIND) warnings.push(fields);
+  });
+  const alerts: EngineAlertEmailPayload[] = [];
+  const stop = startObservability({ roomCount: () => 0, wsClientCount: () => 0 }, 50, (alert) => {
+    alerts.push(alert);
+  });
+  t.after(stop);
+  const slowMs = httpCounters.apiSlowMs;
+  for (let i = 0; i < 150; i += 1) {
+    httpCounters.record('api', '2xx', slowMs + 500, '/api/games/:id/events');
+  }
+  for (let i = 0; i < 20 && warnings.length === 0; i += 1) await delay(25);
+  assert.ok(warnings.length > 0, 'the slow-API alert was logged');
+  assert.match(String(warnings[0]!.slow_route_1), /^\/api\/games\/:id\/events requests=150 /);
+  assert.ok(alerts.some((a) => String(a.slow_route_1).startsWith('/api/games/:id/events')));
+});

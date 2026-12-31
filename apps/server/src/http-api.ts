@@ -36,12 +36,14 @@ import * as duckXiangqiGamesRoute from './routes/duck-xiangqi-games.js';
 import * as enginesRoute from './routes/engines.js';
 import * as fairPlayAdminRoute from './routes/fair-play-admin.js';
 import * as fairPlayFlaggedRoute from './routes/fair-play-flagged.js';
+import * as fairPlayScanRoute from './routes/fair-play-scan.js';
 import * as feedbackRoute from './routes/feedback.js';
 import * as ffqBanqiGamesRoute from './routes/ffq-banqi-games.js';
 import * as fortressXiangqiGamesRoute from './routes/fortress-xiangqi-games.js';
 import * as forumRoute from './routes/forum.js';
 import * as friendInviteRoute from './routes/friend-invite.js';
 import * as gamesRoute from './routes/games.js';
+import * as gamesInProgressRoute from './routes/games-in-progress.js';
 import * as goGamesRoute from './routes/go-games.js';
 import * as gomokuGamesRoute from './routes/gomoku-games.js';
 import * as historicalXiangqiGamesRoute from './routes/historical-xiangqi-games.js';
@@ -71,6 +73,7 @@ import * as studiesRoute from './routes/studies.js';
 import * as threeKingdomsBanqiGamesRoute from './routes/three-kingdoms-banqi-games.js';
 import * as titlesRoute from './routes/titles.js';
 import * as usersRoute from './routes/users.js';
+import * as weeklyEmailRoute from './routes/weekly-email.js';
 import * as xiangqiBroadcastPushRoute from './routes/xiangqi-broadcast-push.js';
 import * as xiangqiBroadcastsRoute from './routes/xiangqi-broadcasts.js';
 import * as xiangqiExplorerRoute from './routes/xiangqi-explorer.js';
@@ -120,11 +123,13 @@ export const routes: RouteModule[] = [
   clubSignupRoute,
   forumRoute,
   inboxEmailUnsubscribeRoute,
+  weeklyEmailRoute,
   inboxRoute,
   notificationsRoute,
   metaRoute,
   puzzlesRoute,
   readoutsRoute,
+  fairPlayScanRoute,
   roomsRoute,
   friendInviteRoute,
   // Ahead of every games route: /api/admin/games/:id/artifacts is variant-agnostic
@@ -136,6 +141,7 @@ export const routes: RouteModule[] = [
   correspondenceSeeksRoute,
   // Ahead of gamesRoute: /api/games/current must not fall into /api/games/:id.
   currentGamesRoute,
+  gamesInProgressRoute,
   dataRoute,
   lobbyRoute,
   liveInvitesRoute,

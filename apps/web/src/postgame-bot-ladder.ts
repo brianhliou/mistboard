@@ -20,11 +20,13 @@ import {
 import { track } from './analytics.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { variantDisplayLabel } from './game-display.js';
+import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { recordGuestBotLadderWin } from './guest-bot-ladder.js';
 import { t } from './i18n/catalog.js';
 import { rememberFinishedGame } from './last-finished-game.js';
 import { refreshGuestNotificationBells, refreshNotifications } from './notification-nav.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
+import { nextRoomHref } from './room-url.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildUiIcon } from './ui-icon.js';
 import { isVariantMarkerId, renderVariantMarker } from './variant-markers.js';
@@ -50,6 +52,8 @@ export type PostGameBotLadderInput = {
   seated: boolean;
   playerWon: boolean;
   engineId: string | null | undefined;
+  /** A move was taken back: the win earns no rung (server: deriveBotLadderWins). */
+  usedUndo?: boolean;
   /** Builds the POST /api/rooms payload for challenging `nextEngineId`. */
   buildChallengeBody(nextEngineId: string): Record<string, unknown> | null;
   /** Sends the POST /api/rooms request (allows tenant / chess stack retry wrappers). */
@@ -230,7 +234,7 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
       challengeUrl.roomId === input.roomId &&
       challengeUrl.engineId === next.engineId
     ) {
-      window.location.assign(challengeUrl.url);
+      window.location.assign(nextRoomHref(challengeUrl.url));
       return;
     }
     const body = input.buildChallengeBody(next.engineId);
@@ -239,6 +243,12 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
     input.onChange();
     try {
       const response = await input.postRoom(body);
+      // One bot game at a time (#1459): the ask links the game in progress.
+      if (!response.ok && (await showBotGameInProgressIfRefused(response))) {
+        challengeStatus = 'idle';
+        input.onChange();
+        return;
+      }
       if (!response.ok) throw new Error(`next-bot challenge failed: ${response.status}`);
       const data = (await response.json()) as { url?: string };
       if (!data.url) throw new Error('next-bot challenge did not return a URL');
@@ -252,7 +262,7 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
       challengeUrl = { roomId: input.roomId, engineId: next.engineId, url: data.url };
       challengeStatus = 'idle';
       input.onChange();
-      window.location.assign(data.url);
+      window.location.assign(nextRoomHref(data.url));
     } catch (err) {
       console.warn(err);
       challengeStatus = 'failed';
@@ -272,7 +282,8 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
     if (!progression) return empty;
 
     const signedIn = isLikelySignedIn();
-    if (signedIn && checkedRoomId !== input.roomId) {
+    const earns = input.usedUndo !== true;
+    if (earns && signedIn && checkedRoomId !== input.roomId) {
       checkedRoomId = input.roomId;
       unlockedBanner = null;
       clearRetry();
@@ -310,10 +321,10 @@ export function createPostGameBotLadderController(): PostGameBotLadderController
     // A guest's win is kept for this session only, and the nav grows a guest
     // bell pointing at the next rung (decided 2026-12-07). Recording is
     // idempotent, so rebuilding the panel does not re-raise the badge.
-    if (!signedIn && recordGuestBotLadderWin(input.variant, input.engineId)) {
+    if (!signedIn && earns && recordGuestBotLadderWin(input.variant, input.engineId)) {
       refreshGuestNotificationBells();
     }
-    const guestSignInNote = !signedIn ? buildGuestBotLadderSignInNote() : null;
+    const guestSignInNote = !signedIn && earns ? buildGuestBotLadderSignInNote() : null;
     return { banner, nextBotButton, guestSignInNote };
   }
 

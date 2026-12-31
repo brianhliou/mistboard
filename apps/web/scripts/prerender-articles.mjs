@@ -23,9 +23,11 @@ import {
   expandPrerenderRoutes,
   prerenderAlternateLinks,
   prerenderAlternateProblems,
+  prerenderBakeRows,
   prerenderRouteManifest,
 } from './prerender-routes.mjs';
 import { writePrerenderSitemap } from './prerender-sitemap.mjs';
+import { socketDnsPrefetchOrigins } from './route-dns-prefetch.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const distDir = resolve(__dirname, '..', 'dist');
@@ -42,6 +44,10 @@ const define = (key, value) => {
 };
 const windowGlobals = [
   'HTMLElement',
+  'HTMLButtonElement',
+  'HTMLDivElement',
+  'HTMLInputElement',
+  'HTMLSelectElement',
   'HTMLHeadingElement',
   'HTMLParagraphElement',
   'HTMLAnchorElement',
@@ -190,6 +196,17 @@ function collectRouteAssets(manifest, entryId) {
   return { css: [...css], js: [...js] };
 }
 
+// The manifest key of the chunk a source module landed in. A module only ever
+// imported on demand keeps its own path as the key; one that other chunks also
+// import becomes a shared chunk, keyed by hash and named after the module.
+function moduleChunkKey(manifest, id) {
+  if (manifest[id]) return id;
+  const name = id.replace(/^.*\//, '').replace(/\.\w+$/, '');
+  return Object.keys(manifest).find(
+    (key) => manifest[key].name === name && manifest[key].file.endsWith('.js'),
+  );
+}
+
 function routeAssetLinks(manifest, entryId, shellHtml, { preloadJs = true } = {}) {
   const { css, js } = collectRouteAssets(manifest, entryId);
   const links = [];
@@ -269,7 +286,9 @@ function dynamicChunkAssetLinks(
 // this table just serves the plain shell (graceful degradation).
 const ROUTE_PRELOADS = [
   { pattern: '^/watch$', module: 'src/watch-route.ts' },
-  { pattern: '^/room(?:/[^/]+)?$', module: 'src/live.ts' },
+  // opensSocket: the room dials the game socket host, so its shell also gets a
+  // dns-prefetch for that host (route-dns-prefetch.mjs).
+  { pattern: '^/room(?:/[^/]+)?$', module: 'src/live.ts', opensSocket: true },
   // /game/:id mounts the replay/review surface through landing.ts (mountGame),
   // which statically pulls the shared replay + board graph.
   { pattern: '^/game/[^/]+$', module: 'src/landing.ts' },
@@ -294,8 +313,8 @@ const ROUTE_PRELOADS = [
   { pattern: '^/changelog(?:/\\d{4}-\\d{2})?$', module: 'src/changelog-page.ts' },
 ];
 
-async function writeRoutePreloadManifest(manifest, shellHtml) {
-  const routes = ROUTE_PRELOADS.map(({ pattern, module }) => {
+async function writeRoutePreloadManifest(manifest, shellHtml, socketOrigins) {
+  const routes = ROUTE_PRELOADS.map(({ pattern, module, opensSocket }) => {
     if (!manifest[module]) {
       throw new Error(
         `route-preload manifest: "${module}" is not in the build manifest (route ${pattern}); ` +
@@ -305,6 +324,7 @@ async function writeRoutePreloadManifest(manifest, shellHtml) {
     const { css, js } = collectRouteAssets(manifest, module);
     return {
       pattern,
+      ...(opensSocket && socketOrigins.length > 0 ? { dnsPrefetch: socketOrigins } : {}),
       css: css.filter((file) => !shellHtml.includes(file)),
       js: js.filter((file) => !shellHtml.includes(file)),
     };
@@ -446,7 +466,13 @@ try {
     );
   }
 
-  await writeRoutePreloadManifest(manifest, shell);
+  // server.config.env is the production env Vite resolved (process env over
+  // .env files), the same values the client bundle was built with.
+  await writeRoutePreloadManifest(
+    manifest,
+    shell,
+    socketDnsPrefetchOrigins(server.config.env.VITE_MISTBOARD_WS_URL),
+  );
 
   // zh catalogs live in lazy per-locale chunks (i18n/catalog.ts); main.ts gates
   // every localized mount on that fetch. The prerender knows each page's locale,
@@ -1094,6 +1120,7 @@ try {
   const { EDITOR_VARIANT_IDS, LOCALIZED_EDITOR_VARIANT_IDS } = await server.ssrLoadModule(
     '/src/editor/editor-catalog.ts',
   );
+  const { PLAY_PAGE_SLUGS } = await server.ssrLoadModule('@mistboard/game/play-pages');
   const rows = expandPrerenderRoutes(table, {
     // Admin-only and unreleased boards get no baked page: the SPA shell answers
     // them, and their access/flag checks decide what a visitor sees.
@@ -1105,6 +1132,7 @@ try {
     analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
     editor: EDITOR_VARIANT_IDS,
     editorLocalized: LOCALIZED_EDITOR_VARIANT_IDS,
+    play: PLAY_PAGE_SLUGS,
   });
   const { newsMonthIds } = await server.ssrLoadModule('/src/news-page.ts');
   const { changelogArchiveMonthIds, formatMonth } =
@@ -1154,8 +1182,8 @@ try {
     resolve(distDir, '../../server/src/openapi.ts'),
   );
   const routeMappings = homeVariants.map(({ path, file }) => ({ route: path, file }));
-  for (const row of rows) {
-    const { inner, head } = await renderPage(`${host}${row.route}`, async () => {
+  for (const row of prerenderBakeRows(rows)) {
+    const { inner, head, modules } = await renderPage(`${host}${row.route}`, async () => {
       const module = await server.ssrLoadModule(`/${row.module}`);
       const args =
         row.args ??
@@ -1165,15 +1193,18 @@ try {
             ? [row.locale, row.variant]
             : row.existing && row.locales.length === 1 && row.route !== '/patron' && !row.headExport
               ? []
-              : [row.locale]);
+              : row.country
+                ? [row.locale, row.country]
+                : [row.locale]);
       const inner = await module[row.export](...args);
       if (!row.existing || row.route.endsWith('/learn/xiangqi')) {
         const problems = crawlerCopyProblems(inner);
         if (problems.length) throw new Error(`${row.route}: ${problems.join('; ')}`);
       }
-      const params = row.variant ? { variant: variantDisplayLabel(row.variant) } : {};
+      const params =
+        row.variant && !row.headExport ? { variant: variantDisplayLabel(row.variant) } : {};
       const head = row.headExport
-        ? module[row.headExport](host, row.locale)
+        ? await module[row.headExport](host, row.locale, row.variant)
         : {
             title:
               row.metaByLocale?.[row.locale]?.title ??
@@ -1185,7 +1216,18 @@ try {
               t(row.descriptionKey, params, row.locale),
             url: `${host}${row.route}`,
           };
-      return { inner, head };
+      return {
+        inner,
+        head,
+        modules: row.modulesExport ? module[row.modulesExport](row.variant) : [],
+      };
+    });
+    // Modules named by the page itself must be real chunks: a renamed file
+    // would otherwise bake the page unstyled and say nothing.
+    const moduleKeys = modules.map((id) => {
+      const key = moduleChunkKey(manifest, id);
+      if (!key) throw new Error(`${row.route}: ${id} is not in the build`);
+      return key;
     });
     let html = shell
       .replace('<html lang="en">', `<html lang="${row.locale}">`)
@@ -1195,7 +1237,7 @@ try {
       );
     html = injectPageMeta(html, head);
     let assets = '';
-    for (const entry of [row.module, ...(row.assets ?? [])]) {
+    for (const entry of [row.module, ...(row.assets ?? []), ...moduleKeys]) {
       assets += routeAssetLinks(manifest, entry, shell + assets);
     }
     const alternates = prerenderAlternateLinks(row, host);

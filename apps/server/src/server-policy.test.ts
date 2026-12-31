@@ -16,6 +16,7 @@ import {
   type XmjSeat,
   xmjPendingAction,
 } from '@mistboard/game';
+import { PLAY_PAGE_SLUGS } from '@mistboard/game/play-pages';
 import { crawlerFixtureSources } from './crawler-content-fixtures.js';
 import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
 import {
@@ -546,7 +547,6 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/forum/reports',
   '/broadcast/xiangqi/ops',
   '/practice/position',
-  '/play',
   '/account',
   '/account/settings',
   '/account/settings/profile',
@@ -588,6 +588,23 @@ test('no noindex route is advertised in the sitemap', () => {
       false,
       `sitemap advertises ${route}, but isNoindexRoute() marks it noindex`,
     );
+  }
+});
+
+// The play pages are search landing pages: each game's own URL, in three
+// languages, admitted, indexable and in the sitemap. /play was a noindex alias
+// of the home lobby until 2026-12-25.
+test('every play page answers, stays indexable and is in the sitemap', () => {
+  for (const locale of ['', '/zh-hans', '/zh-hant']) {
+    for (const page of ['', ...PLAY_PAGE_SLUGS.map((slug) => `/${slug}`)]) {
+      const route = `${locale}/play${page}`;
+      assert.equal(isClientRoute(route), true, route);
+      assert.equal(isNoindexRoute(route), false, route);
+      assert.ok(SITEMAP_STATIC_ROUTES.includes(route), route);
+    }
+  }
+  for (const route of ['/play/chess', '/play/dark-chess', '/zh/play', '/play/go/x']) {
+    assert.equal(isClientRoute(route), false, route);
   }
 });
 
@@ -675,7 +692,6 @@ test('admin preview noindex policy matches only admin shells and preserves publi
     '/broadcast/xiangqi/ops',
     '/forum/reports',
     '/practice/position',
-    '/play',
   ]) {
     assert.equal(isClientRoute(route), true, route);
     assert.equal(isNoindexRoute(route), true, route);
@@ -954,6 +970,40 @@ test('legacyPageRedirect sends the Chinese Taipei team page to the one Taiwan te
   assert.equal(legacyPageRedirect('/players/teams/chinese-taipei/'), '/players/teams/taiwan');
   assert.equal(legacyPageRedirect('/players/teams/taiwan'), null);
   assert.equal(isClientRoute('/players/teams/taiwan'), true);
+});
+
+test('legacyPageRedirect sends a merged team page to the one team', () => {
+  assert.equal(legacyPageRedirect('/players/teams/hebei-team'), '/players/teams/hebei');
+  assert.equal(
+    legacyPageRedirect('/players/teams/chengdu-chess-academy-team/'),
+    '/players/teams/chengdu',
+  );
+  // The target, a club of its own and a malformed key all stay put.
+  for (const key of ['hebei', 'shanghai-jinwaitan-xiangqi-team', 'constructor', '%E0%A4%A'])
+    assert.equal(legacyPageRedirect(`/players/teams/${key}`), null);
+  assert.equal(legacyPageRedirect('/players/teams'), null);
+});
+
+// A team redirect is permanent, so a name taken off the merge list must not
+// have one: these are separate sides, or not shown to be the place's own.
+test('legacyPageRedirect leaves a team page that is not a merged name where it is', () => {
+  for (const key of [
+    'germany-first-team',
+    'germany-second-team',
+    'malaysia-first-team',
+    'malaysia-second-team',
+    'new-york-2',
+    'hangzhou-chess-association',
+    'hangzhou-chess-association-team',
+    'chongqing-board-games-centre-chongqing-xingyuan-glass-team',
+    'shaanxi-sports-development-centre',
+    'guangzhou-chess-academy-team',
+    'anhui-chess-academy',
+    'hubei-xiangqi-association',
+  ]) {
+    assert.equal(legacyPageRedirect(`/players/teams/${key}`), null, key);
+    assert.equal(isClientRoute(`/players/teams/${key}`), true, key);
+  }
 });
 
 test('isClientRoute lets vendored ceval engine assets fall through to static', () => {

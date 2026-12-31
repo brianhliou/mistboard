@@ -288,6 +288,7 @@ function serializeReport(report: PlayerReport): Record<string, unknown> {
     id: report.id,
     reporterHandle: report.reporterHandle,
     reason: report.reason,
+    signal: report.signal,
     details: report.details,
     games: report.games,
     status: report.status,

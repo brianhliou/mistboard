@@ -784,6 +784,12 @@ const DEFAULT_ANALYSIS_TIMEOUT_MS = 15 * 60 * 1_000;
 // Analysis documents carry per-ply rows for both seats; far larger than a
 // turn response, still bounded.
 const MAX_ANALYSIS_RESPONSE_BYTES = 64 * 1_048_576;
+const ENGINE_ANALYZE_JOBS_PATH = '/internal/engine/analyze/jobs';
+// Starting a job and reading its state are both answered at once.
+const ANALYSIS_JOB_REQUEST_TIMEOUT_MS = 30_000;
+const DEFAULT_ANALYSIS_POLL_INTERVAL_MS = 2_000;
+// Consecutive lost reads of a running job before the analysis is given up.
+const MAX_ANALYSIS_FAILED_READS = 5;
 
 export type EngineAnalysisRequestPayload = {
   publication: unknown;
@@ -799,23 +805,22 @@ export type EngineAnalysisRequestPayload = {
 };
 
 /**
- * POST a finished game's publication payload to an engine endpoint's analyze
- * path and return the raw analysis document (validated by the caller —
- * dark-chess-analysis owns the schema).
+ * One JSON request to the engine's analysis routes: the reply parsed, or an
+ * `InternalEngineClientError` for a non-2xx status, a timeout, a network
+ * failure or an oversized or unparsable body.
  */
-export async function requestEngineAnalysisAt(
+async function engineAnalysisJsonAt(
   endpoint: EngineEndpoint,
-  payload: EngineAnalysisRequestPayload,
-  timeoutMs: number = DEFAULT_ANALYSIS_TIMEOUT_MS,
+  request: { body?: string; method: 'GET' | 'POST'; path: string; timeoutMs: number },
 ): Promise<unknown> {
   const { baseUrl, token } = endpoint;
-  const url = new URL(internalEngineUrl(baseUrl, ENGINE_ANALYZE_PATH));
-  const body = JSON.stringify(payload);
+  const { body, method, timeoutMs } = request;
+  const url = new URL(internalEngineUrl(baseUrl, request.path));
   // node:http, NOT fetch. Node's fetch caps response headers at 300s no matter
   // what the AbortController says, so an analysis running longer than five
   // minutes died as an opaque "fetch failed" while the engine happily kept
-  // computing. A whole-game fog analysis is minutes by design (measured: 116s for
-  // 53 plies at production parity), so that ceiling is inside the working range.
+  // computing. The synchronous route (an engine service without the job
+  // routes) still holds one request open that long.
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
 
   return new Promise<unknown>((resolve, reject) => {
@@ -833,11 +838,12 @@ export async function requestEngineAnalysisAt(
         hostname: url.hostname,
         port: url.port || (url.protocol === 'https:' ? 443 : 80),
         path: `${url.pathname}${url.search}`,
-        method: 'POST',
+        method,
         headers: {
           authorization: `Bearer ${token}`,
-          'content-type': 'application/json',
-          'content-length': Buffer.byteLength(body),
+          ...(body === undefined
+            ? {}
+            : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }),
         },
       },
       (res) => {
@@ -898,7 +904,6 @@ export async function requestEngineAnalysisAt(
       },
     );
 
-    // The only ceiling now, and it is the one the caller asked for.
     req.setTimeout(timeoutMs, () => {
       fail(
         new InternalEngineClientError(
@@ -920,6 +925,129 @@ export async function requestEngineAnalysisAt(
   });
 }
 
+export type EngineAnalysisRequestOptions = {
+  /** Gap between two reads of a running job. Tests shorten it. */
+  pollIntervalMs?: number;
+};
+
+/**
+ * Send a finished game's publication payload to an engine endpoint for
+ * analysis and return the raw analysis document (validated by the caller:
+ * dark-chess-analysis owns the schema).
+ *
+ * The analysis is started as a job and read back with short requests (#1478).
+ * One request held open for the whole run fails behind any front door that
+ * wants the first response byte within a fixed time (the fog engine host's
+ * allows 120s), and an analysis takes minutes by design. An engine service
+ * that predates the job routes answers 404 to the start; it gets the one long
+ * request it understands, because the two services deploy separately.
+ *
+ * `timeoutMs` bounds the whole analysis either way.
+ */
+export async function requestEngineAnalysisAt(
+  endpoint: EngineEndpoint,
+  payload: EngineAnalysisRequestPayload,
+  timeoutMs: number = DEFAULT_ANALYSIS_TIMEOUT_MS,
+  options: EngineAnalysisRequestOptions = {},
+): Promise<unknown> {
+  const deadline = Date.now() + timeoutMs;
+  const body = JSON.stringify(payload);
+  let started: unknown;
+  try {
+    started = await engineAnalysisJsonAt(endpoint, {
+      method: 'POST',
+      path: ENGINE_ANALYZE_JOBS_PATH,
+      body,
+      timeoutMs: Math.min(timeoutMs, ANALYSIS_JOB_REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (
+      err instanceof InternalEngineClientError &&
+      err.reason === 'http_error' &&
+      err.status === 404
+    ) {
+      return engineAnalysisJsonAt(endpoint, {
+        method: 'POST',
+        path: ENGINE_ANALYZE_PATH,
+        body,
+        timeoutMs,
+      });
+    }
+    throw err;
+  }
+  const jobId = isObject(started) && typeof started.jobId === 'string' ? started.jobId : '';
+  if (!jobId) {
+    throw new InternalEngineClientError(
+      'invalid_response',
+      'internal engine analysis start returned no job id',
+    );
+  }
+
+  const jobPath = `${ENGINE_ANALYZE_JOBS_PATH}/${encodeURIComponent(jobId)}`;
+  const pollIntervalMs = Math.max(1, options.pollIntervalMs ?? DEFAULT_ANALYSIS_POLL_INTERVAL_MS);
+  let failedReads = 0;
+  for (;;) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      throw new InternalEngineClientError(
+        'timeout',
+        `internal engine analysis timed out after ${timeoutMs}ms`,
+        { timeoutMs },
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, remainingMs)));
+    let state: unknown;
+    try {
+      state = await engineAnalysisJsonAt(endpoint, {
+        method: 'GET',
+        path: jobPath,
+        timeoutMs: ANALYSIS_JOB_REQUEST_TIMEOUT_MS,
+      });
+    } catch (err) {
+      // One read lost on the way says nothing about the job, which is still
+      // running on the engine. A 404 is the engine saying it no longer holds
+      // the job (it restarted), so that one is final.
+      failedReads += 1;
+      if (isRetryableAnalysisRead(err) && failedReads <= MAX_ANALYSIS_FAILED_READS) continue;
+      throw err;
+    }
+    failedReads = 0;
+    if (!isObject(state)) {
+      throw new InternalEngineClientError(
+        'invalid_response',
+        'internal engine analysis job state is not an object',
+      );
+    }
+    if (state.status === 'running') continue;
+    if (state.status === 'done' && state.document !== undefined) return state.document;
+    if (state.status === 'failed') {
+      // The same error the synchronous route's reply would have raised.
+      const status = typeof state.httpStatus === 'number' ? state.httpStatus : 500;
+      throw new InternalEngineClientError(
+        'http_error',
+        `internal engine analysis returned HTTP ${status}`,
+        {
+          status,
+          diagnostics: {
+            status,
+            bodyTail: JSON.stringify({ error: state.error ?? null }).slice(-ERROR_BODY_TAIL_CHARS),
+          },
+        },
+      );
+    }
+    throw new InternalEngineClientError(
+      'invalid_response',
+      'internal engine analysis job state has no known status',
+    );
+  }
+}
+
+function isRetryableAnalysisRead(err: unknown): boolean {
+  if (!(err instanceof InternalEngineClientError)) return false;
+  if (err.reason === 'network_error' || err.reason === 'timeout') return true;
+  return err.reason === 'http_error' && [429, 502, 503, 504].includes(err.status ?? 0);
+}
+
 /**
  * Live path: analysis via the server-environment engine service
  * (`MISTBOARD_INTERNAL_ENGINE_URL` / `MISTBOARD_INTERNAL_ENGINE_TOKEN`).
@@ -927,14 +1055,15 @@ export async function requestEngineAnalysisAt(
 export async function requestInternalEngineAnalysis(
   payload: EngineAnalysisRequestPayload,
   timeoutMs?: number,
+  options?: EngineAnalysisRequestOptions,
 ): Promise<unknown> {
   const endpoint = engineEndpointFromEnv();
   // Analysis runs minutes, so a fog service woken by it can spend the wake
-  // budget first. The analysis request itself is sent once, as before.
+  // budget first. The analysis itself is started once, as before.
   if (endpoint.target === 'fog') {
     await wakeInternalEngineIfIdle(Date.now() + fogEngineWakeBudgetMs());
   }
-  return requestEngineAnalysisAt(endpoint, payload, timeoutMs);
+  return requestEngineAnalysisAt(endpoint, payload, timeoutMs, options);
 }
 
 /** True when the internal engine service is configured in this environment —

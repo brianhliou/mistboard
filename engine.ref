@@ -1,5 +1,30 @@
-0750da9
+ed6d295
 # ^ The mistboard-engine commit the prod build checks out (railpack build step).
+# Fog xiangqi v1.4 (2026-12-21, #1346): 5f81aaf and 6449937 mint
+# python-fdx-v1.4, v1.3 with the general-danger invariant in chain form: a move
+# a general-safety guard has left may not come back, and the material guard
+# chooses only among moves no more dangerous to the general than the safest one
+# held so far. An 8-game match against v1.2 at a 2M belief cap scored 4.5 of 8
+# with no refused switch; each side left its general capturable once.
+# LIVE-MOVE RISK: v1.0-v1.3 play unchanged; v1.4 is reached only by its id.
+# Rollback target: e77f99c (the previous pin).
+#
+# Cachebust catch-up (2026-12-20): the 837d2e4 pin moved this file but not the
+# railpack.json cachebust line, so deploy-engine-worker refused it. e77f99c is
+# engine main: a macOS-only build fix (justfile recipe plus a Mach-O padding
+# script for local maturin builds); the Linux image never runs it.
+# LIVE-MOVE RISK: none beyond 837d2e4's.
+# Rollback target: 0750da9 (the last pin actually deployed to engine-worker).
+#
+# Fog commit-guard workers (2026-12-16, mistboard-engine#52): 9019a67 ports
+# Misty PR 19, which spreads the fog commit guard over N worker processes when
+# FOW_GUARD_WORKERS is set (about 192 MB per engine process at N=4; on any
+# worker failure it falls back to one core for good). 837d2e4 only changes the
+# public export script.
+# LIVE-MOVE RISK: none while FOW_GUARD_WORKERS is unset; with it unset, moves
+# and RNG were identical to 0750da9 in 6 setups.
+# Rollback target: 0750da9 (the previous pin).
+#
 # Fog xiangqi v1.3 (2026-12-08, #1346): 0750da9 mints python-fdx-v1.3, the
 # v1.2 bundle plus a commit-guard invariant (94716df): no commit guard may
 # raise the general-capture fraction above the search's own pick. ed08b0d logs

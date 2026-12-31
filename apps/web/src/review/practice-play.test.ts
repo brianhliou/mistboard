@@ -38,7 +38,9 @@ function harness(
   goal: PracticeGoal,
   start: Truth = { moves: [], turn: 'learner' },
   onMovePlayed?: (move: string, parentTruth: Truth, by: 'learner' | 'defender') => void,
-  overrides: Partial<Pick<PracticeConfig<string, Truth>, 'evaluate' | 'minReplyDelayMs'>> = {},
+  overrides: Partial<
+    Pick<PracticeConfig<string, Truth>, 'evaluate' | 'minReplyDelayMs' | 'onEngineFailed'>
+  > = {},
 ) {
   let evaluations = 0;
   const terminationAt = (truth: Truth): PracticeTermination =>
@@ -650,4 +652,81 @@ test('the learner moves while the tablebase answer is still on its way, and is g
   expectBe(await second, 'mistake');
   expectBe(session.view().phase, 'failed');
   expectBe(session.view().tablebase, 'throwsWin');
+});
+
+/** A promise settled by hand, for an engine that answers when the test says. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((yes) => {
+    resolve = yes;
+  });
+  return { promise, resolve };
+}
+
+test('the first move is accepted while the engine is still loading', async () => {
+  const opening = deferred<PracticeEval>();
+  const evals: Record<string, PracticeEval> = { L: ev(-320, 'd1'), 'L d1': ev(310, 'a2') };
+  const { session } = harness({ evals: {} }, WIN, undefined, undefined, {
+    evaluate: async (truth) =>
+      truth.moves.length === 0 ? opening.promise : evals[truth.moves.join(' ')]!,
+  });
+  const started = session.start();
+  expect(session.view().phase, 'the board opens before the engine has answered').toBe('play');
+  expect(session.view().awaitingMove).toBe(true);
+  expect(session.view().hintAvailable, 'there is no hint to give yet').toBe(false);
+
+  const graded = session.attempt('L');
+  expect(session.truth().moves, 'the move is on the board at once').toEqual(['L']);
+  opening.resolve(ev(300, 'L'));
+  await started;
+  expect(await graded).toBe('good');
+  expect(session.truth().moves, 'and the defender answered it').toEqual(['L', 'd1']);
+});
+
+test('an engine failure keeps the move and resumes from it', async () => {
+  let down = true;
+  let failures = 0;
+  const evals: Record<string, PracticeEval> = {
+    '': ev(300, 'L'),
+    L: ev(-320, 'd1'),
+    'L d1': ev(310, 'a2'),
+  };
+  const { session } = harness({ evals: {} }, WIN, undefined, undefined, {
+    evaluate: async (truth) => {
+      if (down) throw new Error('net did not load');
+      return evals[truth.moves.join(' ')]!;
+    },
+    onEngineFailed: () => {
+      failures += 1;
+    },
+  });
+  void session.start();
+  const graded = session.attempt('L');
+  await vi.waitFor(() => expect(session.view().engineFailed).toBe(true));
+  expect(failures).toBe(1);
+  expect(session.truth().moves, 'the move already played stays').toEqual(['L']);
+
+  down = false;
+  session.resumeEngine();
+  expect(await graded).toBe('good');
+  expect(session.view().engineFailed).toBe(false);
+  expect(session.truth().moves).toEqual(['L', 'd1']);
+});
+
+test('an answer from before a restart does not reach the new run', async () => {
+  const answers = [deferred<PracticeEval>(), deferred<PracticeEval>()];
+  let asked = 0;
+  const { session } = harness({ evals: {} }, WIN, undefined, undefined, {
+    evaluate: () => answers[asked++]!.promise,
+  });
+  void session.start();
+  const stale = session.attempt('L');
+  const restarted = session.reset();
+  expect(session.truth().moves).toEqual([]);
+  answers[0]!.resolve(ev(-900, 'zz'));
+  expect(await stale).toBe('invalid');
+  expect(session.view().hintAvailable, 'the old evaluation was dropped').toBe(false);
+  answers[1]!.resolve(ev(300, 'a1'));
+  await restarted;
+  expect(session.view().hintAvailable).toBe(true);
 });

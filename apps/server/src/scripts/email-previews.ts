@@ -1,7 +1,9 @@
 // Renders every player email (correspondence start, deadline warning, daily
 // digest, challenge, joiner start, Play the host start and receipt, game over,
-// the unread-message notice, the club sign-up confirmation and the account codes) with sample data to HTML and text files, plus
-// an index.html linking them, for looking at the templates in a browser.
+// the unread-message notice, every issue of the weekly email, the club sign-up
+// confirmation, the title decision and the account codes) with sample data to
+// HTML and text files, plus an index.html linking them, for looking at the
+// templates in a browser.
 //
 //   npm run email:preview [-- <out-dir>]   (default: a folder in the OS temp dir)
 //
@@ -22,10 +24,13 @@ import {
   correspondenceHostStartEmail,
   correspondenceJoinedStartEmail,
   correspondenceStartEmail,
-  type EmailLocale,
   inboxNoticeEmail,
   type PlayerEmail,
+  type PlayerEmailLanguage,
 } from '../player-email.js';
+import { titleDecisionMessage } from '../title-request-email.js';
+import { weeklyEmail } from '../weekly-email.js';
+import { WEEKLY_EMAIL_ISSUES } from '../weekly-email-issues.js';
 
 const outDir = resolve(process.argv[2] ?? resolve(tmpdir(), 'mistboard-email-preview'));
 mkdirSync(outDir, { recursive: true });
@@ -35,8 +40,23 @@ const DAY_MS = 24 * HOUR_MS;
 const now = new Date();
 
 const samples: Array<{ name: string; email: PlayerEmail }> = [];
-for (const locale of ['en', 'zh-Hans', 'zh-Hant'] as EmailLocale[]) {
+// 'bilingual' is what a player gets when no language is known for them.
+for (const locale of ['en', 'zh-Hans', 'zh-Hant', 'bilingual'] as PlayerEmailLanguage[]) {
   const tag = locale.toLowerCase();
+  for (const issue of WEEKLY_EMAIL_ISSUES) {
+    samples.push({
+      name: `${tag}-weekly-${issue.id}`,
+      email: weeklyEmail(
+        issue,
+        {
+          unsubscribeUrl: 'https://mistboard.com/api/weekly-email/unsubscribe?t=sample',
+          postalAddress: '[postal address]',
+          problemPath: '/study/sample/problem',
+        },
+        locale,
+      ),
+    });
+  }
   samples.push(
     {
       name: `${tag}-start-your-move`,
@@ -214,6 +234,18 @@ for (const locale of ['en', 'zh-Hans', 'zh-Hant'] as EmailLocale[]) {
         locale,
       ),
     },
+    ...(['approved', 'rejected'] as const).map((decision) => ({
+      name: `${tag}-title-${decision}`,
+      email: titleDecisionPreview(decision, locale),
+    })),
+    ...(['email-change', 'account-closure'] as const).map((purpose) => ({
+      name: `${tag}-code-${purpose}`,
+      email: accountCodeEmail('48203915', purpose, locale),
+    })),
+  );
+  // These two always follow the page that asked, so they have no shared version.
+  if (locale === 'bilingual') continue;
+  samples.push(
     {
       name: `${tag}-club-confirm`,
       email: clubConfirmEmail(
@@ -221,10 +253,25 @@ for (const locale of ['en', 'zh-Hans', 'zh-Hant'] as EmailLocale[]) {
         clubConfirmUrl('https://mistboard.com', 'preview.token-signature', locale),
       ),
     },
+    { name: `${tag}-code-login`, email: accountCodeEmail('48203915', 'login', locale) },
   );
 }
-for (const purpose of ['login', 'email-change', 'account-closure'] as const) {
-  samples.push({ name: `code-${purpose}`, email: accountCodeEmail('48203915', purpose) });
+
+function titleDecisionPreview(
+  decision: 'approved' | 'rejected',
+  language: PlayerEmailLanguage,
+): PlayerEmail {
+  const { subject, text, html } = titleDecisionMessage(
+    { requestId: 'preview', userId: 'preview', title: 'xgm', decision },
+    {
+      email: 'alice@example.com',
+      handle: 'alice',
+      locale: language === 'bilingual' ? null : language,
+      lastUsedLocale: null,
+    },
+    { from: 'preview@example.com' },
+  );
+  return { subject, text, html: html ?? '' };
 }
 
 const rows: string[] = [];

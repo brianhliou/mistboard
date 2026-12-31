@@ -17,6 +17,7 @@ export {
   findUserByEmail,
   findUserByHandle,
   findUserByHandleOrReservation,
+  findUserLanguageHints,
   isAccountLocale,
   isClockTenthsPreference,
   isDmPolicy,
@@ -25,6 +26,7 @@ export {
   isStatsExcluded,
   isUserIdPlayDisabled,
   isUserIdStatsExcluded,
+  recordAccountPageVisit,
   userExists,
   userIdForHandle,
 } from './persistence-accounts.js';
@@ -328,6 +330,7 @@ export {
   listRoomLifecycleAuditByKinds,
   listStalePausedTenantRoomIds,
   loadRoom,
+  loadRoomEventLog,
   loadRoomEvents,
   loadRoomsEvents,
   loadRoomsFirstMoves,
@@ -335,6 +338,7 @@ export {
   recordGameDebugArtifact,
   recordGameStart,
   recordRoomLifecycleAudit,
+  undoRoomMoves,
 } from './persistence-game-lifecycle.js';
 export type {
   CompletedGameFilters,
@@ -417,8 +421,16 @@ export {
   upsertHistoricalXiangqiSource,
   XIANGQI_GAME_SORTS,
 } from './persistence-historical-xiangqi.js';
-export type { InboxEmailCandidate, InboxEmailQuery } from './persistence-inbox-email.js';
-export { listInboxEmailCandidates, markInboxEmailSent } from './persistence-inbox-email.js';
+export type {
+  InboxEmailCandidate,
+  InboxEmailQuery,
+  InboxEmailReservation,
+} from './persistence-inbox-email.js';
+export {
+  listInboxEmailCandidates,
+  releaseInboxEmail,
+  reserveInboxEmail,
+} from './persistence-inbox-email.js';
 export type {
   ActivePlayerEntry,
   BestRatingEntry,
@@ -642,6 +654,7 @@ export {
   listFavoriteStudies,
   listFeaturedStudies,
   listStudiesForOwner,
+  listStudyChapterVersions,
   listTopPublicStudies,
   renameChapter,
   reorderStudyChapters,
@@ -699,6 +712,8 @@ export type {
   XiangqiBroadcastBoardUpdateStatus,
   XiangqiBroadcastImportError,
   XiangqiBroadcastImportResult,
+  XiangqiBroadcastIndexBoard,
+  XiangqiBroadcastLatestSyncLog,
   XiangqiBroadcastSyncLog,
   XiangqiBroadcastSyncLogSeverity,
   XiangqiBroadcastTourSchedule,
@@ -716,13 +731,18 @@ export {
   importXiangqiBroadcastPack,
   importXiangqiBroadcastPackOn,
   listAggregatableXiangqiBroadcastGames,
+  listLatestXiangqiBroadcastSyncLogs,
+  listXiangqiBroadcastBoardMoves,
   listXiangqiBroadcastBoards,
   listXiangqiBroadcastFinalEvals,
+  listXiangqiBroadcastIndexBoards,
   listXiangqiBroadcastRounds,
+  listXiangqiBroadcastRoundsForTours,
   listXiangqiBroadcastScheduledTours,
   listXiangqiBroadcastSyncLogs,
   listXiangqiBroadcastTourSourcesOn,
   listXiangqiBroadcastTours,
+  listXiangqiBroadcastTourVersions,
   nextUnanalysedXiangqiBroadcastBoard,
   queryCompletedXiangqiBroadcastBoards,
   recordXiangqiBroadcastSyncLog,

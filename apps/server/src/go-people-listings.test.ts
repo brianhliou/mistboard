@@ -18,7 +18,7 @@ import {
   type GoRoomMove,
   gameSpecForId,
 } from '@mistboard/game';
-import { collectCurrentGames } from './current-games.js';
+import { collectCurrentGames, countCurrentGames } from './current-games.js';
 import { goRooms } from './go-registration.js';
 import { type GoEvent, goTenant } from './go-tenant.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
@@ -160,12 +160,12 @@ test('live Go games between people list once launched, and stay off TV, current 
     candidates,
     channels,
     following,
-    playing: stats.playing,
+    playing: countCurrentGames(ctx, now),
     playingBySpec: stats.playingBySpec,
     playingRoomByUserId: [...stats.playingRoomByUserId],
   });
   assert.doesNotMatch(serialized, GO_PATTERN, serialized);
-  assert.equal(stats.playing, 0);
+  assert.equal(countCurrentGames(ctx, now), 0);
   assert.equal(following[0]?.roomUrl, null, 'no Watch link to the admin seat');
   assert.equal(
     await liveWatchPayloadForFeatured({
@@ -311,7 +311,7 @@ test('a Go correspondence game follows the spec, and an open Go seek shows to ev
     games: collectCurrentGames(ctx, now),
     candidates: collectLiveTvCandidates(ctx, now),
     channels: listWatchChannels(),
-    playing: stats.playing,
+    playing: countCurrentGames(ctx, now),
     playingBySpec: stats.playingBySpec,
     playingRoomByUserId: [...stats.playingRoomByUserId],
   });

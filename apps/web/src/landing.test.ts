@@ -23,6 +23,7 @@ import {
   setThreeKingdomsBanqiEngineOptions,
   threeKingdomsBanqiEngineOptions,
 } from './three-kingdoms-banqi-access.js';
+import { variantSupportsPve } from './variant-public-surfaces.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
 
 const ROSTER = [
@@ -38,7 +39,7 @@ beforeEach(() => resetLiveStatsCacheForTests());
 await loadArticleI18n('zh-Hans');
 
 describe('playable engines loading', () => {
-  it('offers FFQ computer levels only from the runtime roster and withdraws them on failure', async () => {
+  it('offers FFQ computer levels only from the runtime roster, keeps them through a failure, withdraws them on an answer without them', async () => {
     const spec = gameSpecForId(FFQ_BANQI_SPEC_ID);
     const original = spec.publicSurface;
     spec.publicSurface = 'casual';
@@ -63,6 +64,12 @@ describe('playable engines loading', () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => new Response('', { status: 503 })),
+      );
+      await fetchPlayableEnginesOnce();
+      expect(ffqBanqiEngineOptions()).toEqual(options);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({ engines: ROSTER })),
       );
       await fetchPlayableEnginesOnce();
       expect(ffqBanqiEngineOptions()).toBeUndefined();
@@ -113,7 +120,7 @@ describe('playable engines loading', () => {
     expect(await fetchPlayableEnginesOnce()).toEqual(ROSTER);
   });
 
-  it('offers neural Flip Jungle L8 only after the server confirms it and clears it on failure', async () => {
+  it('offers neural Flip Jungle L8 only after the server confirms it, keeps it through a failure, clears it when an answer drops it', async () => {
     const roster = jungleFlipEngineOptions(true);
     vi.stubGlobal(
       'fetch',
@@ -124,6 +131,14 @@ describe('playable engines loading', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('', { status: 503 })),
+    );
+    await fetchPlayableEnginesOnce();
+    expect(jungleFlipEngineOptions()[0]!.id).toBe('misty-jungle-flip-level-8');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ engines: ROSTER, jungleFlipEngines: jungleFlipEngineOptions(false) }),
+      ),
     );
     await fetchPlayableEnginesOnce();
     expect(jungleFlipEngineOptions().map((engine) => engine.id)).not.toContain(
@@ -167,6 +182,91 @@ describe('playable engines loading', () => {
       setThreeKingdomsBanqiEngineOptions([]);
       setJungleFlipEngineOptions([]);
     }
+  });
+
+  // Regression (2026-12-19): on a phone resume the focus refetch and the retry
+  // loop overlapped; an older request that failed after a newer one succeeded
+  // wiped the Three Kingdoms and Fanfanqi rosters, so the Play menu read
+  // "Soon" for both until a reload.
+  it('keeps a loaded roster when an older request fails after a newer one succeeded', async () => {
+    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
+    const tk = Array.from({ length: 8 }, (_, i) => ({
+      id: `misty-three-kingdoms-banqi-level-${i + 1}`,
+      name: `Misty Level ${i + 1}`,
+      familyName: 'Misty',
+      kind: 'container',
+    }));
+    const settle: ((outcome: Response | Error) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve, reject) =>
+            settle.push((outcome) =>
+              outcome instanceof Error ? reject(outcome) : resolve(outcome),
+            ),
+          ),
+      ),
+    );
+    try {
+      setThreeKingdomsBanqiEngineOptions([]);
+      const older = fetchPlayableEnginesOnce();
+      const newer = fetchPlayableEnginesOnce();
+      settle[1]!(jsonResponse({ engines: ROSTER, threeKingdomsBanqiEngines: tk }));
+      expect(await newer).toEqual(ROSTER);
+      expect(variantSupportsPve('three-kingdoms-banqi')).toBe(true);
+      settle[0]!(new Response('', { status: 503 }));
+      expect(await older).toBeNull();
+      expect(variantSupportsPve('three-kingdoms-banqi')).toBe(true);
+      expect(threeKingdomsBanqiEngineOptions()).toHaveLength(8);
+    } finally {
+      setThreeKingdomsBanqiEngineOptions([]);
+    }
+  });
+
+  it('never lets an older answer overwrite a newer one that already landed', async () => {
+    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
+    const tier = (level: number) => ({
+      id: `misty-three-kingdoms-banqi-level-${level}`,
+      name: `Misty Level ${level}`,
+      familyName: 'Misty',
+      kind: 'container',
+    });
+    const settle: ((outcome: Response) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => settle.push(resolve))),
+    );
+    try {
+      setThreeKingdomsBanqiEngineOptions([]);
+      const older = fetchPlayableEnginesOnce();
+      const newer = fetchPlayableEnginesOnce();
+      settle[1]!(jsonResponse({ engines: ROSTER, threeKingdomsBanqiEngines: [tier(1), tier(2)] }));
+      await newer;
+      settle[0]!(jsonResponse({ engines: ROSTER, threeKingdomsBanqiEngines: [tier(1)] }));
+      await older;
+      expect(threeKingdomsBanqiEngineOptions()?.map((engine) => engine.id)).toEqual([
+        tier(1).id,
+        tier(2).id,
+      ]);
+    } finally {
+      setThreeKingdomsBanqiEngineOptions([]);
+    }
+  });
+
+  it('keeps retrying past the first backoff run while the caller still wants the roster', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('', { status: 503 }));
+    for (let i = 0; i < 7; i += 1)
+      fetchSpy.mockResolvedValueOnce(new Response('', { status: 503 }));
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ engines: ROSTER }));
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.useFakeTimers();
+
+    const promise = loadPlayableEnginesWithRetry({ keepTrying: () => true });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+    expect(await promise).toEqual(ROSTER);
+    expect(fetchSpy).toHaveBeenCalledTimes(8);
   });
 
   it('retries transient failures and resolves once the roster is available', async () => {
@@ -262,7 +362,7 @@ describe('landing shell', () => {
       vi.stubGlobal('fetch', fetchSpy);
       const shell = document.createElement('div');
       shell.innerHTML = renderLandingPageForPrerender(readFileSync('index.html', 'utf8'), 'en');
-      for (const selector of ['.pp-row-bot', '.pp-person-rows .pp-tile']) {
+      for (const selector of ['.pp-row-bot', '.ppn-game[data-game-spec]']) {
         const specs = [...shell.querySelectorAll<HTMLElement>(selector)].map(
           (el) => el.dataset.gameSpec,
         );
@@ -273,10 +373,7 @@ describe('landing shell', () => {
           expect(specs).toHaveLength(8);
           expect(specs.slice(0, 3)).toEqual(['jieqi', 'xiangqi', 'gomoku']);
         } else {
-          expect(specs.at(-1)).toBe('gomoku');
-          if (flag === 'true') {
-            expect(specs.indexOf('three-kingdoms-banqi')).toBe(specs.indexOf('banqi') + 1);
-          }
+          expect(specs.slice(0, 3)).toEqual(['xiangqi', 'jieqi', 'gomoku']);
         }
         for (const spec of ['dark-xiangqi', 'dark-chess', 'ffq-banqi']) {
           expect(specs).not.toContain(spec);
@@ -523,14 +620,14 @@ describe('landing shell', () => {
   });
 
   it('keeps the Your move card under Play on a phone and leaves desktop to the panel tab', () => {
-    // 2026-11-11: desktop lists these games in the Play panel (its
-    // Correspondence tab since 2026-12-02), so the rail card is phone-only there; the phone home has no panel and
-    // keeps the card at every width.
+    // 2026-11-11: desktop lists these games in the Play panel (on Play a
+    // person since 2026-12-27), so the rail card is phone-only there; the phone
+    // home has no panel and keeps the card at every width.
     const desktop = buildLandingStage(fallbackPlayableEngines(), {
       skipLiveWidgets: true,
       phone: false,
     }).el;
-    expect(desktop.querySelector('.landing-lobby-panel .pp-tab-corr')).not.toBeNull();
+    expect(desktop.querySelector('.landing-lobby-panel .pp-view-person')).not.toBeNull();
     expect(
       desktop
         .querySelector('.landing-play-stack .landing-corr-moves')
@@ -613,16 +710,9 @@ describe('homepage band layout (CSS)', () => {
   });
 
   it('fits Play a person without a scrollbar', () => {
-    // 2026-10-27: the person tab must not scroll. Since the shared pace bar
-    // (2026-11-11) the tiles sit in a grid that flexes into the height left
-    // under the open games, rows from their content up to 46px.
-    const panel = readFileSync('src/landing-play-panel.css', 'utf8');
-    expect(panel).toMatch(
-      /\.pp-person-rows \{\s*flex: 1 1 auto;\s*min-height: 0;\s*grid-auto-rows: minmax\(min-content, 46px\);/,
-    );
-    // One control row (2026-11-17) and a note that never wraps.
-    expect(panel).not.toMatch(/\.pp-control\b/);
-    expect(panel).toMatch(/\.pp-note \{[^}]*white-space: nowrap;/);
+    // 2026-10-27: the person tab must not scroll.
+    const person = readFileSync('src/landing-play-person.css', 'utf8');
+    expect(person).not.toMatch(/overflow(-y)?: (auto|scroll)/);
   });
 
   it('puts the deep-dives row above the blog row at every width', () => {

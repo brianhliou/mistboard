@@ -13,6 +13,7 @@ import {
   listFavoriteStudies,
   listFeaturedStudies,
   listStudiesForOwner,
+  listStudyChapterVersions,
   listTopPublicStudies,
   renameChapter,
   reorderStudyChapters,
@@ -378,6 +379,43 @@ definePersistenceTests('studies', () => {
       (await listFeaturedStudies(30, 'featured cannon')).map((entry) => entry.id),
       [],
     );
+  });
+
+  test('the Recommended list keeps only studies whose every chapter is the given game', async () => {
+    const owner = await makeUser('featured-variant');
+    const emptyRoot = { version: 1, root: { children: [] } };
+    const pick = async (name: string, variants: string[]) => {
+      const [first, ...rest] = variants;
+      const study = await createStudy({
+        ownerId: owner.id,
+        name,
+        description: '',
+        visibility: 'public',
+        chapter: { name: 'One', variant: first!, orientation: 'red', root: emptyRoot },
+      });
+      assert.ok(study);
+      for (const [index, variant] of rest.entries()) {
+        const added = await addChapter(study.id, owner.id, {
+          name: `More ${index}`,
+          variant,
+          orientation: 'red',
+          root: emptyRoot,
+        });
+        assert.ok(added.ok);
+      }
+      assert.ok((await setStudyFeatured(study.id, true)).ok);
+      return study.id;
+    };
+    const banqiOnly = await pick('Filter banqi pick', ['banqi', 'banqi']);
+    const xiangqiOnly = await pick('Filter xiangqi pick', ['xiangqi']);
+    const mixed = await pick('Filter mixed pick', ['banqi', 'xiangqi']);
+
+    const ids = async (variant?: string) =>
+      (await listFeaturedStudies(30, 'filter', 0, undefined, variant)).map((entry) => entry.id);
+    assert.deepEqual(await ids('banqi'), [banqiOnly]);
+    assert.deepEqual(await ids('xiangqi'), [xiangqiOnly]);
+    assert.deepEqual(await ids('jieqi'), []);
+    assert.deepEqual((await ids()).sort(), [banqiOnly, xiangqiOnly, mixed].sort());
   });
 
   test('lists the classical collections as full public cards in reading order, paged', async () => {
@@ -820,5 +858,37 @@ definePersistenceTests('studies', () => {
 
     await updateStudyMeta(study.id, owner.id, { releaseAt: null });
     assert.equal((await getStudyById(study.id))?.releaseAt, null);
+  });
+
+  // #1453: the sitemap re-renders a study only when its version moves, and a
+  // chapter rename moves only the chapter's updated_at.
+  test('a study chapter version moves on a chapter-only edit and a new chapter', async () => {
+    const owner = await makeUser('sitemap-version');
+    const study = await makeStudy(owner.id);
+    assert.ok(study);
+    const other = await makeStudy(owner.id, 'Other');
+    assert.ok(other);
+    const before = await listStudyChapterVersions([study.id, other.id, 'missing']);
+    assert.deepEqual([...before.keys()].sort(), [study.id, other.id].sort());
+    assert.deepEqual(await listStudyChapterVersions([study.id, other.id]), before);
+
+    const renamed = await renameChapter(study.chapters[0]!.id, owner.id, 'Renamed');
+    assert.ok(renamed.ok);
+    const afterRename = await listStudyChapterVersions([study.id, other.id]);
+    assert.notEqual(afterRename.get(study.id), before.get(study.id));
+    assert.equal(afterRename.get(other.id), before.get(other.id));
+
+    const added = await addChapter(other.id, owner.id, {
+      name: 'Chapter 2',
+      variant: 'xiangqi',
+      orientation: 'red',
+      root: tree,
+    });
+    assert.ok(added.ok);
+    assert.notEqual(
+      (await listStudyChapterVersions([other.id])).get(other.id),
+      afterRename.get(other.id),
+    );
+    assert.deepEqual(await listStudyChapterVersions([]), new Map());
   });
 });

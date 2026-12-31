@@ -270,7 +270,9 @@ export function jieqiLiveCheckMarks(room: {
   const created = room.events?.[0];
   if (created?.type !== 'room-created') return [];
   let cache = jieqiMarkCache.get(room);
-  if (!cache || cache.count > room.events.length) {
+  // An undo rewrites what came before it, so nothing cached earlier still holds.
+  const undone = room.events.slice(cache?.count).some(({ type }) => type === 'position-restored');
+  if (!cache || cache.count > room.events.length || undone) {
     cache = { count: 1, projection: replayTenantEvents(jieqiTenant, [created]), marks: [] };
     jieqiMarkCache.set(room, cache);
   }
@@ -335,6 +337,7 @@ export const jieqiTenant: JieqiTenant = {
       ...state,
       status: { type: 'finished', winner, reason },
     }),
+    undoAgainstBot: true,
     finishDraw: (state) => ({
       ...state,
       status: { type: 'finished', winner: null, reason: 'agreement' },

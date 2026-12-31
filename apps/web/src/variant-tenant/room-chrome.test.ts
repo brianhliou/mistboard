@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeAccountPreference } from '../account-preferences.js';
 import { FLAIR_KEYS } from '../flair.js';
+import { LOADING_REVEAL_DELAY_MS } from '../game-loading.js';
+import { createGameTable } from '../game-table.js';
 import type { LiveRefs } from '../live-state.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { lastBotGame } from '../pve-memory.js';
@@ -11,6 +13,7 @@ import {
   type TenantChromeContext,
   type TenantWebView,
   type WebVariantTenant,
+  withPlayableClock,
   withRoomBot,
 } from './room-chrome.js';
 
@@ -77,6 +80,7 @@ type CtxOverrides = Partial<{
   gameSpecId: string;
   drawOffer: Color | null;
   drawOfferCooldown: number;
+  canUndo: boolean;
   sent: unknown[];
   reclaimSeat: () => void;
 }>;
@@ -113,6 +117,7 @@ function chromeHarness(
     paused: () => overrides.paused ?? false,
     drawOffer: () => overrides.drawOffer ?? null,
     drawOfferCooldown: () => overrides.drawOfferCooldown ?? 0,
+    canUndo: () => overrides.canUndo ?? false,
     ...(overrides.variantDetail !== undefined
       ? { variantDetail: () => overrides.variantDetail ?? null }
       : {}),
@@ -288,12 +293,34 @@ describe('tenant room chrome action status', () => {
   });
 
   describe('board status overlay', () => {
-    it('spins while the socket opens', () => {
+    it('spins while the socket opens, with a player-facing line shown only past the delay', () => {
+      vi.useFakeTimers();
+      try {
+        const { chrome, refs } = chromeHarness({ view: null, connectionState: 'connecting' });
+        chrome.renderBoardStatus();
+        expect(refs.boardStatus.hidden).toBe(false);
+        expect(boardStatusLabel(refs)).toBe('Loading game');
+        expect(boardStatusSpinner(refs).hidden).toBe(false);
+        expect(refs.boardStatus.dataset.loadingStage).toBe('socket-opening');
+        expect(refs.boardStatus.hasAttribute('data-revealed')).toBe(false);
+        vi.advanceTimersByTime(LOADING_REVEAL_DELAY_MS);
+        expect(refs.boardStatus.hasAttribute('data-revealed')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps the action notice out of the way while the first board loads', () => {
       const { chrome, refs } = chromeHarness({ view: null, connectionState: 'connecting' });
+      chrome.renderActionStatus();
+      expect(refs.actionSection.hidden).toBe(true);
+      expect(refs.actionStatus.textContent ?? '').not.toMatch(/socket/i);
+    });
+
+    it('says Reconnecting when the socket drops before the first board', () => {
+      const { chrome, refs } = chromeHarness({ view: null, connectionState: 'reconnecting' });
       chrome.renderBoardStatus();
-      expect(refs.boardStatus.hidden).toBe(false);
-      expect(boardStatusLabel(refs)).toBe('Connecting');
-      expect(boardStatusSpinner(refs).hidden).toBe(false);
+      expect(boardStatusLabel(refs)).toBe('Reconnecting');
     });
 
     it('stops spinning on any refusal and names it', () => {
@@ -306,6 +333,8 @@ describe('tenant room chrome action status', () => {
       expect(boardStatusLabel(refs)).toBe('Room unavailable');
       expect(boardStatusSpinner(refs).hidden).toBe(true);
       expect(refs.boardStatus.dataset.tone).toBe('danger');
+      // A refusal is not a load: it shows at once.
+      expect(refs.boardStatus.hasAttribute('data-revealed')).toBe(true);
     });
 
     it('hides once a board arrives', () => {
@@ -338,9 +367,13 @@ describe('tenant room chrome action status', () => {
     });
     chrome.renderActionStatus();
     expect(refs.actionSection.hidden).toBe(false);
-    // A live friend room (#1436): the friend-link instruction, not the older copy.
+    // A live friend room (#1436, #1462): "Show invite" opens the invite card,
+    // whose instruction the notice does not repeat.
     expect(refs.actionStatus.textContent).toContain('Waiting for opponent');
-    expect(refs.actionStatus.textContent).toContain('Send this link to your friend.');
+    expect(refs.actionStatus.querySelector('[data-friend-invite-reopen]')?.textContent).toBe(
+      'Show invite',
+    );
+    expect(refs.actionStatus.textContent).not.toContain('Send this link to your friend.');
   });
 
   it('does not read a connected engine seat as a missing opponent', () => {
@@ -949,36 +982,71 @@ describe('tenant room chrome meta and invite emphasis', () => {
   });
 
   it('offers the friend link only while the opponent seat is unclaimed', () => {
-    const waiting = chromeHarness({
+    const waitingOverrides: CtxOverrides = {
       connectedSeats: { white: true, red: false },
       seats: { white: 'c-white' },
-    });
+    };
+    const waiting = chromeHarness(waitingOverrides);
+    const stage = boardStage(waiting.refs);
+    document.body.append(stage);
     waiting.chrome.renderRoomActions();
     waiting.chrome.renderActionStatus();
-    // #1436: a live friend room shows the instruction, the link as text and
-    // Copy link, never the older "Invite opponent" and Copy invite.
-    const waitingCopy = waiting.refs.roomActions.querySelector('button');
+    // #1436, #1462: a live friend room shows the link, Copy link and the QR
+    // code in a card over the board, never the older "Invite opponent" and
+    // Copy invite, and nothing for it in the side column (decided 2026-12-21).
+    const card = stage.querySelector<HTMLElement>('[data-friend-invite-card]');
+    expect(card).not.toBeNull();
+    const waitingCopy = card?.querySelector('button.primary');
     expect(waitingCopy?.textContent).toBe('Copy link');
-    expect(waitingCopy?.className).toBe('primary');
-    const link = waiting.refs.roomActions.querySelector<HTMLInputElement>('.friend-link-url');
+    const link = card?.querySelector<HTMLInputElement>('.friend-link-url');
     expect(link?.value).toContain(window.location.pathname);
     expect(link?.value).toContain('utm_');
-    expect(waiting.refs.actionStatus.textContent).toContain(
-      'Send this link to your friend. The game starts when they join.',
-    );
+    expect(waiting.refs.roomActions.children.length).toBe(0);
+    expect(waiting.refs.actionStatus.textContent).toContain('Waiting for opponent');
     expect(waiting.refs.actionStatus.textContent).not.toContain('Invite opponent');
     expect(waiting.refs.roomActions.textContent).not.toContain('Copy invite');
     expect(waiting.refs.actionStatus.textContent).not.toMatch(/\u2014/);
-    // The same block survives a re-render (a pong, a presence frame).
+    // Nothing but the card sits over the board; Show invite is in the notice,
+    // in place of the instruction the card already gives.
+    expect(stage.querySelector('[data-friend-invite-reopen]')).toBeNull();
+    const reopen = waiting.refs.actionStatus.querySelector<HTMLButtonElement>(
+      '.action-notice [data-friend-invite-reopen]',
+    );
+    expect(reopen?.textContent).toBe('Show invite');
+    expect(reopen?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(waiting.refs.actionStatus.textContent).not.toContain('Send this link');
+    // The same card survives a re-render (a pong, a presence frame).
     waiting.chrome.renderRoomActions();
-    expect(waiting.refs.roomActions.querySelector('.friend-link-block')).toBe(link?.parentElement);
+    expect(stage.querySelector('[data-friend-invite-card]')).toBe(card);
+
+    // Closing the card moves nothing: the notice is the same, button included,
+    // and focus returns to it, also across a re-render of the notice.
+    document.body.append(waiting.refs.actionStatus);
+    const before = waiting.refs.actionStatus.innerHTML.replace(/aria-expanded="\w+"/, '');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(card?.parentElement?.hidden).toBe(true);
+    waiting.chrome.renderActionStatus();
+    waiting.chrome.renderRoomActions();
+    expect(waiting.refs.actionStatus.innerHTML.replace(/aria-expanded="\w+"/, '')).toBe(before);
+    expect(document.activeElement).toBe(reopen);
+    reopen?.click();
+    expect(card?.parentElement?.hidden).toBe(false);
+
+    // The friend sits: the card and Show invite go with the invite.
+    waitingOverrides.seats = { white: 'c-white', red: 'c-red' };
+    waiting.chrome.renderRoomActions();
+    waiting.chrome.renderActionStatus();
+    expect(stage.querySelector('[data-friend-invite-card]')).toBeNull();
+    expect(document.querySelector('[data-friend-invite-reopen]')).toBeNull();
+    stage.remove();
+    waiting.refs.actionStatus.remove();
 
     // Both players in: the invite has nothing left to do (Brian's playtest,
     // 2026-10-02: it sat in the column for the whole game).
     const playing = chromeHarness();
     playing.chrome.renderRoomActions();
     expect(playing.refs.roomActions.textContent).not.toMatch(/Copy (invite|link)/);
-    expect(playing.refs.roomActions.querySelector('.friend-link-block')).toBeNull();
+    expect(document.querySelector('[data-friend-invite-card]')).toBeNull();
 
     // The friend took the seat and their tab dropped: the seat is theirs, so
     // there is nobody to invite (keyed on the seat, not the connection).
@@ -1234,6 +1302,65 @@ describe('tenant room chrome bot rematch', () => {
     }
   });
 
+  // #1484: a KataGo game from before the clock floor. The server refuses 1+0 for
+  // it now, so the rematch asks for the nearest clock it can play.
+  it('rematches an old 1+0 KataGo game at a clock it can play', async () => {
+    const fetchSpy = vi.fn(
+      async () => new Response(JSON.stringify({ url: '/r/next' }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    try {
+      const { chrome, refs } = chromeHarness({
+        view: finished,
+        seat: 'white',
+        roomMode: 'pve',
+        pveEngineId: 'katago-jungle',
+        playAgainRequestBody: {
+          mode: 'pve',
+          gameSpecId: 'jungle',
+          engineId: 'katago-jungle',
+          timeControl: { initialMs: 60_000, incrementMs: 0 },
+        },
+      });
+      chrome.renderRoomActions();
+      refs.roomActions
+        .querySelector<HTMLButtonElement>('button.postgame-actions__rematch')
+        ?.click();
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/r/next'));
+      const init = (fetchSpy.mock.calls[0] as unknown[])[1] as RequestInit;
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        engineId: 'katago-jungle',
+        timeControl: { initialMs: 60_000, incrementMs: 1_000 },
+      });
+    } finally {
+      assign.mockRestore();
+      vi.unstubAllGlobals();
+      localStorage.removeItem('mistboard:last-bot-game');
+    }
+  });
+
+  it('changes a clock only for a bot that cannot play it', () => {
+    const body = (engineId: string, incrementMs: number, over = {}) => ({
+      mode: 'pve',
+      gameSpecId: 'jungle',
+      engineId,
+      timeControl: { initialMs: 60_000, incrementMs },
+      ...over,
+    });
+    // The next bot up needs longer a move than the one just beaten.
+    const next = body('katago-jungle', 0);
+    expect(withPlayableClock(next, 'misty-jungle-level-2')).toEqual(body('katago-jungle', 1_000));
+    for (const same of [
+      body('misty-jungle-level-2', 0),
+      body('katago-jungle', 1_000),
+      body('katago-jungle', 0, { mode: 'pvp' }),
+      body('katago-jungle', 0, { timeControl: undefined }),
+    ]) {
+      expect(withPlayableClock(same, null)).toBe(same);
+    }
+  });
+
   it('keeps a bot the tenant body already names', () => {
     const body = { mode: 'pve', gameSpecId: 'xiangqi', engineId: 'pikafish-level-4' };
     expect(withRoomBot(body, 'pikafish-level-8')).toBe(body);
@@ -1279,10 +1406,13 @@ describe('tenant room chrome lobby rooms', () => {
 
   it('keeps the invite prompt and button for an invite room', () => {
     const { chrome, refs } = chromeHarness({ ...openSeat, lobbyMatch: false });
+    const stage = boardStage(refs);
     chrome.renderActionStatus();
     chrome.renderRoomActions();
-    expect(refs.actionStatus.textContent).toContain('Send this link to your friend.');
-    expect(refs.roomActions.textContent).toContain('Copy link');
+    expect(refs.actionStatus.textContent).toContain('Show invite');
+    // The link and its instruction are on the invite card over the board (#1462).
+    expect(stage.textContent).toContain('Copy link');
+    expect(stage.textContent).toContain('Send this link to your friend.');
   });
 
   // A correspondence opponent is offline between moves; a seated one is not
@@ -1369,8 +1499,9 @@ describe('tenant room chrome lobby rooms', () => {
   // lobby pairing, or a rated room with both seats taken, never shows it.
   it('keeps the invite for a rated friend room with an open seat', () => {
     const { chrome, refs } = chromeHarness({ ...openSeat, rated: true });
+    const stage = boardStage(refs);
     chrome.renderRoomActions();
-    expect(refs.roomActions.textContent).toContain('Copy link');
+    expect(stage.textContent).toContain('Copy link');
   });
 
   it('offers no invite in a rated lobby room or a rated room with both seats taken', () => {
@@ -1465,6 +1596,109 @@ describe('tenant room chrome action row', () => {
     expect(action(refs, 'resign').title).toBe('Resign');
     expect(action(refs, 'resign').querySelector('svg')).not.toBeNull();
     expect(refs.gameControls.textContent).toBe('½');
+  });
+
+  describe('a game against the computer that allows undo', () => {
+    const withUndo: WebVariantTenant<Color> = { ...tenant, undoAgainstBot: true };
+    const botGame = {
+      view: afterMoveOne,
+      roomMode: 'pve',
+      playAgainRequestBody: { gameSpecId: 'xiangqi' },
+    };
+    const inConsole = (harness: ReturnType<typeof chromeHarness>) => {
+      const table = createGameTable();
+      table.el.append(harness.refs.gameControls);
+      document.body.append(table.el);
+      const row = table.el.querySelector<HTMLButtonElement>('[data-new-game]')!;
+      return { ...harness, row };
+    };
+
+    it('offers Undo before Resign, and takes the move back without a question', () => {
+      const sent: unknown[] = [];
+      const { chrome, refs } = chromeHarness({ ...botGame, canUndo: true, sent }, withUndo);
+      chrome.renderGameControls();
+      expect(labels(refs)).toEqual([
+        { label: 'Undo', disabled: false },
+        { label: 'Resign', disabled: false },
+      ]);
+      action(refs, 'undo').click();
+      expect(question(refs)).toBeNull();
+      expect(sent).toEqual([{ type: 'undo' }]);
+    });
+
+    it('keeps Undo in its place, off, while there is nothing to take back', () => {
+      const { chrome, refs } = chromeHarness(botGame, withUndo);
+      chrome.renderGameControls();
+      expect(labels(refs)[0]).toEqual({ label: 'Undo', disabled: true });
+    });
+
+    it('is not there against a person, or in a game that does not have it', () => {
+      for (const [overrides, room] of [
+        [{ ...botGame, roomMode: 'pvp', canUndo: true }, withUndo],
+        [{ ...botGame, canUndo: true }, tenant],
+      ] as const) {
+        const { chrome, refs, row } = inConsole(chromeHarness(overrides, room));
+        chrome.renderGameControls();
+        expect(labels(refs).map(({ label }) => label)).not.toContain('Undo');
+        expect(row.hidden).toBe(true);
+      }
+    });
+
+    it('New game asks, ends this game, and leaves once it is over', () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+      const sent: unknown[] = [];
+      const overrides: CtxOverrides = { ...botGame, sent };
+      const { chrome, refs, row } = inConsole(chromeHarness(overrides, withUndo));
+      chrome.renderGameControls();
+      expect(row.hidden).toBe(false);
+      row.click();
+      expect(question(refs)?.textContent).toBe('End this game and start a new one?');
+      expect(sent).toEqual([]);
+      action(refs, 'confirm-yes').click();
+      expect(sent).toEqual([{ type: 'resign' }]);
+      expect(assign).not.toHaveBeenCalled();
+      overrides.view = {
+        ...afterMoveOne,
+        status: { type: 'finished', winner: 'red', reason: 'resignation' },
+      };
+      chrome.renderGameControls();
+      expect(assign).toHaveBeenCalledWith('/?play=computer&variant=xiangqi');
+      assign.mockRestore();
+    });
+
+    it('New game aborts a game not yet begun, and waits while the computer opens it', () => {
+      const sent: unknown[] = [];
+      const overrides: CtxOverrides = { ...botGame, view: playingView(), sent };
+      const { chrome, refs, row } = inConsole(chromeHarness(overrides, withUndo));
+      chrome.renderGameControls();
+      row.click();
+      action(refs, 'confirm-yes').click();
+      expect(sent).toEqual([{ type: 'abort' }]);
+
+      overrides.view = playingView({ status: { type: 'playing', turn: 'red' } });
+      chrome.renderGameControls();
+      expect(row.hidden).toBe(true);
+    });
+
+    it('a finished game nobody asked to leave stays on screen', () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+      const { chrome, row } = inConsole(
+        chromeHarness(
+          {
+            ...botGame,
+            view: {
+              ...afterMoveOne,
+              status: { type: 'finished', winner: 'red', reason: 'resignation' },
+            },
+          },
+          withUndo,
+        ),
+      );
+      chrome.renderGameControls();
+      expect(assign).not.toHaveBeenCalled();
+      expect(row.hidden).toBe(true);
+      assign.mockRestore();
+    });
   });
 
   it('asks before resigning in place, focuses the check, and sends on it', () => {
@@ -1825,6 +2059,14 @@ describe('tenant room chrome in Chinese', () => {
     });
   }
 });
+
+// The board's stage, which the invite card sits over (#1462).
+function boardStage(refs: LiveRefs): HTMLElement {
+  const stage = document.createElement('div');
+  stage.className = 'board-stage';
+  stage.append(refs.board);
+  return stage;
+}
 
 function refsFixture(): LiveRefs {
   const root = document.createElement('div');

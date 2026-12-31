@@ -1,6 +1,11 @@
 import type { Color, PlayerView } from '@mistboard/game';
 import { isAllowedEngineTimeControl } from '@mistboard/game/time-controls';
-import { buildFriendLinkBlock, friendInviteLink } from './friend-link-block.js';
+import {
+  createFriendInviteCard,
+  type FriendInviteCard,
+  friendInviteLink,
+} from './friend-link-block.js';
+import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { t } from './i18n/catalog.js';
 import type { LiveRefs } from './live-state.js';
 import { liveState } from './live-state.js';
@@ -12,6 +17,7 @@ import { rememberBotRoomRequest } from './pve-memory.js';
 import { rematchControls } from './rematch-controls.js';
 import { postThroughRestart } from './room-create-retry.js';
 import { noteInAppRoomEntry } from './room-entry.js';
+import { nextRoomHref } from './room-url.js';
 import { tagShareUrl } from './share-link-tags.js';
 import { isColor, oppositeColor } from './web-utils.js';
 
@@ -38,6 +44,7 @@ export type PlayAgainRoomRequestBody = {
 
 export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): void {
   const view = currentView();
+  syncFriendInviteCard(refs, view);
   // No standing Back-home action (lichess parity): the site nav is the way out.
   const actions: HTMLElement[] = [];
   if (shouldShowPostGameRoomActions(view)) {
@@ -89,13 +96,12 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
   }
   clearPostGameSheet(refs.roomActions);
   // Rooms are 'playing' from creation, so the invite window is "second seat
-  // unclaimed" (the correspondence rule). A live friend room gets the
-  // friend-link block (#1436) until the friend arrives.
+  // unclaimed" (the correspondence rule). A live friend room gets the invite
+  // card over the board (#1436, #1462) until the friend arrives, and nothing
+  // in the column.
   const inviteOpen = view?.status.type === 'playing' && correspondenceAwaitingOpponent();
   if (inviteOpen && isColor(liveState.seat)) {
     actions.unshift(copyLinkButton());
-  } else if (liveFriendInviteOpen(view)) {
-    actions.unshift(friendLinkBlockForRoom());
   }
   if (liveState.engineRequested)
     actions.push(roomAction(t('live.newDebugRoom'), 'dark-chess', 'engine'));
@@ -103,10 +109,10 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
 }
 
 // A live friend-link room whose friend has not arrived (#1436): the creator gets
-// the friend-link waiting block. This shell's payload carries no seat map (a
+// the invite card over the board. This shell's payload carries no seat map (a
 // guest seat has no display name), so "not arrived" reads as "nobody named
 // holds the other seat, it is not connected, and nobody has moved"; a guest
-// friend whose tab drops before the first move brings the block back.
+// friend whose tab drops before the first move brings "Show invite" back.
 export function liveFriendInviteOpen(view: PlayerView | null): boolean {
   if (view?.status.type !== 'playing' || view.lastMove) return false;
   if (liveState.roomMode !== 'pvp' || liveState.pairing !== 'friend-link') return false;
@@ -117,14 +123,28 @@ export function liveFriendInviteOpen(view: PlayerView | null): boolean {
   return liveState.connectedSeats[theirs] !== true;
 }
 
-// Kept across renders so a presence frame does not reset "Link copied".
-let friendLinkBlock: { room: string; el: HTMLElement } | null = null;
+// One card per page, kept across renders so a presence frame does not reset
+// "Link copied" or reopen a card the player closed.
+const friendInviteCard = createFriendInviteCard();
 
-function friendLinkBlockForRoom(): HTMLElement {
-  if (friendLinkBlock?.room !== liveState.room) {
-    friendLinkBlock = { room: liveState.room, el: buildFriendLinkBlock(friendInviteLink()) };
-  }
-  return friendLinkBlock.el;
+// The room's waiting notice (live-render.ts) carries the card's "Show invite".
+export function liveFriendInviteCard(): FriendInviteCard {
+  return friendInviteCard;
+}
+
+function syncFriendInviteCard(refs: RoomActionRefs, view: PlayerView | null): void {
+  const open = liveFriendInviteOpen(view);
+  const host = open
+    ? (refs.roomActions.ownerDocument
+        .querySelector('[data-board]')
+        ?.closest<HTMLElement>('.board-stage') ?? null)
+    : null;
+  friendInviteCard.sync({
+    open,
+    room: liveState.room,
+    host,
+    ...(open ? { url: friendInviteLink() } : {}),
+  });
 }
 
 export function shouldShowPostGameRoomActions(view: PlayerView | null): boolean {
@@ -184,7 +204,7 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
   if (playAgainStatus === 'creating') return;
   if (playAgainUrl?.room === liveState.room) {
     noteInAppRoomEntry(playAgainUrl.url);
-    window.location.assign(playAgainUrl.url);
+    window.location.assign(nextRoomHref(playAgainUrl.url));
     return;
   }
   const body = buildPlayAgainRoomRequestBody();
@@ -197,6 +217,12 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    // One bot game at a time (#1459): the ask links the game in progress.
+    if (!response.ok && (await showBotGameInProgressIfRefused(response))) {
+      playAgainStatus = 'idle';
+      renderRoomActions(refs, deps);
+      return;
+    }
     if (!response.ok) throw new Error(`room creation failed: ${response.status}`);
     const data = (await response.json()) as { url?: string };
     if (!data.url) throw new Error('room creation response missing url');
@@ -205,7 +231,7 @@ async function createPlayAgainRoom(refs: RoomActionRefs, deps: RoomActionDeps): 
     playAgainStatus = 'idle';
     renderRoomActions(refs, deps);
     noteInAppRoomEntry(data.url);
-    window.location.assign(data.url);
+    window.location.assign(nextRoomHref(data.url));
   } catch (err) {
     console.warn(err);
     playAgainStatus = 'failed';
@@ -229,7 +255,8 @@ export function buildPlayAgainRoomRequestBody(): PlayAgainRoomRequestBody | null
   // falls back to the server's bot default (10+5).
   const timeControl =
     liveState.timeControl &&
-    (liveState.roomMode !== 'pve' || isAllowedEngineTimeControl(variant, liveState.timeControl))
+    (liveState.roomMode !== 'pve' ||
+      isAllowedEngineTimeControl(variant, liveState.timeControl, liveState.pveEngineId))
       ? liveState.timeControl
       : null;
   return {

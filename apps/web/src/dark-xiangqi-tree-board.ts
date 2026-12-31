@@ -38,6 +38,9 @@ export interface DarkXiangqiInteractiveBoardOptions {
   seatFor: (view: DarkXiangqiWireView) => XiangqiColor | null;
   enabled: () => boolean;
   onMove: (move: XiangqiMove, view: DarkXiangqiWireView) => void;
+  /** Draw the fog while the board takes moves: a seat's own view, not the
+   *  revealed board a review plays on. */
+  fog?: boolean;
 }
 
 export interface DarkXiangqiInteractiveBoard {
@@ -65,7 +68,7 @@ export function createDarkXiangqiInteractiveBoard(
       // The interactive board IS the fully-revealed truth board, so it carries no
       // fog layer; the read-only POV secondaries keep theirs. In fog analysis the
       // board you can play on is the one with full information.
-      showFog: !opts.enabled(),
+      showFog: opts.fog === true || !opts.enabled(),
       markers,
     });
   }

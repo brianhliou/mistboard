@@ -317,6 +317,8 @@ const TROUBLE_KIND = /_(move_failure|fallback|failed_closed|search_failed|job_fa
 const LOG_ONLY: Record<string, string> = {
   engine_move_failure: 'room-manager.ts forfeits right after, and the forfeit emails',
   dark_chess_analysis_job_failed: 'the caller fails the review job, which emails',
+  engine_analysis_job_failed:
+    'the web service reads the failed job and fails its review job, which emails',
 };
 
 function silentFailures(source: string): string[] {

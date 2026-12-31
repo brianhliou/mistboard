@@ -78,6 +78,7 @@ import {
   threeKingdomsBanqiEngineOptions,
   threeKingdomsBanqiOffered,
 } from '../three-kingdoms-banqi-access.js';
+import type { TenantPageRoom } from './deferred-room.js';
 
 export type WebTenantEngineOption = {
   id: string;
@@ -165,7 +166,7 @@ export type WebVariantTenant = {
   // function so callers can preload the chunk before swapping the URL/DOM.
   // Tenants without one ride the chess live shell (live.ts) and register
   // hooks in ./live-shell.ts instead.
-  loadLiveRoomClient?(): Promise<() => unknown>;
+  loadLiveRoomClient?(): Promise<(page?: TenantPageRoom) => unknown>;
   watch?: {
     family: string;
     mountReplay(
@@ -643,11 +644,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       ),
     reviewRouteBase: '/xiangqi/game',
     loadLiveRoomClient: () =>
-      import('../live-xiangqi.js').then(
-        ({ bootstrapXiangqiLiveRoom }) =>
-          () =>
-            bootstrapXiangqiLiveRoom(),
-      ),
+      import('../live-xiangqi.js').then(({ bootstrapXiangqiLiveRoom }) => bootstrapXiangqiLiveRoom),
     // Mistboard TV channel; renders in the 'xiangqi' family (intersection
     // board). Watch-route dispatch keys on the channel spec id, not the family.
     watch: {
@@ -759,9 +756,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     // Self-contained live client on the socket-client + chrome stack.
     loadLiveRoomClient: () =>
       import('../live-dark-xiangqi.js').then(
-        ({ bootstrapDarkXiangqiLiveRoom }) =>
-          () =>
-            bootstrapDarkXiangqiLiveRoom(),
+        ({ bootstrapDarkXiangqiLiveRoom }) => bootstrapDarkXiangqiLiveRoom,
       ),
     // Mistboard TV channel. Renders in the 'xiangqi' family (intersection board)
     // like the other xiangqi tenants; watch-route dispatch keys on the channel's
@@ -813,11 +808,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       ),
     reviewRouteBase: '/jieqi/game',
     loadLiveRoomClient: () =>
-      import('../live-jieqi.js').then(
-        ({ bootstrapJieqiLiveRoom }) =>
-          () =>
-            bootstrapJieqiLiveRoom(),
-      ),
+      import('../live-jieqi.js').then(({ bootstrapJieqiLiveRoom }) => bootstrapJieqiLiveRoom),
     // Renders in the 'xiangqi' family (intersection board) like Dark Mini
     // Xiangqi, but watch-route dispatch keys on the channel's spec id, not the
     // family, so the two never collide on the same renderer.
@@ -869,11 +860,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       ),
     reviewRouteBase: '/banqi/game',
     loadLiveRoomClient: () =>
-      import('../live-banqi.js').then(
-        ({ bootstrapBanqiLiveRoom }) =>
-          () =>
-            bootstrapBanqiLiveRoom(),
-      ),
+      import('../live-banqi.js').then(({ bootstrapBanqiLiveRoom }) => bootstrapBanqiLiveRoom),
     // Banqi renders its own 8×4 SVG board; the watch-route dispatch keys on the
     // channel's spec id (not family), so this never collides with the other
     // 'xiangqi'-family SVG tenants on the same renderer.
@@ -927,11 +914,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       ),
     reviewRouteBase: '/jungle/game',
     loadLiveRoomClient: () =>
-      import('../live-jungle.js').then(
-        ({ bootstrapJungleLiveRoom }) =>
-          () =>
-            bootstrapJungleLiveRoom(),
-      ),
+      import('../live-jungle.js').then(({ bootstrapJungleLiveRoom }) => bootstrapJungleLiveRoom),
     // Mistboard TV dispatch keys on the channel's spec id, so the 'jungle' family
     // never collides with the other SVG tenants on the shared grid renderer.
     watch: {
@@ -988,9 +971,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     reviewRouteBase: '/jungle-flip/game',
     loadLiveRoomClient: () =>
       import('../live-jungle-flip.js').then(
-        ({ bootstrapJungleFlipLiveRoom }) =>
-          () =>
-            bootstrapJungleFlipLiveRoom(),
+        ({ bootstrapJungleFlipLiveRoom }) => bootstrapJungleFlipLiveRoom,
       ),
     watch: {
       family: 'jungle',
@@ -1043,9 +1024,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     reviewRouteBase: '/fortress-xiangqi/game',
     loadLiveRoomClient: () =>
       import('../live-fortress-xiangqi.js').then(
-        ({ bootstrapFortressXiangqiLiveRoom }) =>
-          () =>
-            bootstrapFortressXiangqiLiveRoom(),
+        ({ bootstrapFortressXiangqiLiveRoom }) => bootstrapFortressXiangqiLiveRoom,
       ),
     // Mistboard TV channel. Renders in the 'xiangqi' family; watch-route dispatch
     // keys on the channel's spec id, not the family, so it never collides with
@@ -1095,9 +1074,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     pageTitleKey: 'variant.duckXiangqi.name',
     loadLiveRoomClient: () =>
       import('../live-duck-xiangqi.js').then(
-        ({ bootstrapDuckXiangqiLiveRoom }) =>
-          () =>
-            bootstrapDuckXiangqiLiveRoom(),
+        ({ bootstrapDuckXiangqiLiveRoom }) => bootstrapDuckXiangqiLiveRoom,
       ),
     gameRouteBase: '/duck-xiangqi/game',
     reviewRouteBase: '/duck-xiangqi/game',
@@ -1160,9 +1137,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     pageTitleKey: 'variant.atomicXiangqi.name',
     loadLiveRoomClient: () =>
       import('../live-atomic-xiangqi.js').then(
-        ({ bootstrapAtomicXiangqiLiveRoom }) =>
-          () =>
-            bootstrapAtomicXiangqiLiveRoom(),
+        ({ bootstrapAtomicXiangqiLiveRoom }) => bootstrapAtomicXiangqiLiveRoom,
       ),
     gameRouteBase: '/atomic-xiangqi/game',
     reviewRouteBase: '/atomic-xiangqi/game',
@@ -1216,9 +1191,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     pageTitleKey: 'variant.crazyhouseXiangqi.name',
     loadLiveRoomClient: () =>
       import('../live-crazyhouse-xiangqi.js').then(
-        ({ bootstrapCrazyhouseXiangqiLiveRoom }) =>
-          () =>
-            bootstrapCrazyhouseXiangqiLiveRoom(),
+        ({ bootstrapCrazyhouseXiangqiLiveRoom }) => bootstrapCrazyhouseXiangqiLiveRoom,
       ),
     gameRouteBase: '/crazyhouse-xiangqi/game',
     reviewRouteBase: '/crazyhouse-xiangqi/game',
@@ -1272,11 +1245,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     enabled: mahjongEnabled,
     pageTitleKey: 'variant.mahjong.name',
     loadLiveRoomClient: () =>
-      import('../live-mahjong.js').then(
-        ({ bootstrapMahjongLiveRoom }) =>
-          () =>
-            bootstrapMahjongLiveRoom(),
-      ),
+      import('../live-mahjong.js').then(({ bootstrapMahjongLiveRoom }) => bootstrapMahjongLiveRoom),
     landing: {
       capabilities: {
         // The picker's two-sided vocabulary does not fit a table of four. East
@@ -1346,9 +1315,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       ),
     loadLiveRoomClient: () =>
       import('../live-xiangqi-mahjong.js').then(
-        ({ bootstrapXiangqiMahjongLiveRoom }) =>
-          () =>
-            bootstrapXiangqiMahjongLiveRoom(),
+        ({ bootstrapXiangqiMahjongLiveRoom }) => bootstrapXiangqiMahjongLiveRoom,
       ),
     // Mistboard TV: the room's table at each recorded view, spectator views
     // while live, with the hand-by-hand log and the points in the rail.
@@ -1413,9 +1380,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     reviewRouteBase: '/three-kingdoms-banqi/game',
     loadLiveRoomClient: () =>
       import('../live-three-kingdoms-banqi.js').then(
-        ({ bootstrapThreeKingdomsBanqiLiveRoom }) =>
-          () =>
-            bootstrapThreeKingdomsBanqiLiveRoom(),
+        ({ bootstrapThreeKingdomsBanqiLiveRoom }) => bootstrapThreeKingdomsBanqiLiveRoom,
       ),
     watch: {
       family: 'xiangqi',

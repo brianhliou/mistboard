@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { maybeGameSpecForId } from '@mistboard/game';
+import { getCachedPublicBots } from '../bot-directory-cache.js';
 import { botEngineVersion } from '../bot-engine-versions.js';
 import { isBotSpecPlayable, parsePublicBotId } from '../bot-profile-policy.js';
 import { ffqBanqiEngineAvailable, isFFQBanqiEngineClientId } from '../ffq-banqi-engine.js';
@@ -166,9 +167,8 @@ export async function tryHandle(
   if (pathname === '/api/bots') {
     if (!requireMethod(request, response, 'GET')) return true;
     if (!requirePersistence(response)) return true;
-    const bots = (await persistence.listPublicBots())
-      .filter(isAnySpecPlayable)
-      .map(withPlayOptions);
+    // Cached for a minute (bot-directory-cache.ts); playability is read fresh.
+    const bots = (await getCachedPublicBots()).filter(isAnySpecPlayable).map(withPlayOptions);
     writeJson(response, 200, { bots });
     return true;
   }

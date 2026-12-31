@@ -197,8 +197,6 @@ describe('phone post-game sheet', () => {
 describe('bot ladder extras', () => {
   let roomSeq = 0;
 
-  // These run in the control arm of the ladder step split (#1432), which the
-  // test setup pins; postgame-panel.test.ts covers both arms.
   afterEach(() => {
     setResolvedSignedIn(undefined);
     liveState.pveEngineId = null;

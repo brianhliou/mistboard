@@ -14,7 +14,7 @@ import {
   type XiangqiGameState,
   xiangqiMoveToFsfUci,
 } from '@mistboard/game';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { PracticeEval } from './practice-play.js';
 import { mountXiangqiPractice } from './xiangqi-practice-player.js';
 
@@ -510,4 +510,39 @@ test('only a single-position mount takes the phone one-screen layout', async () 
   expect(mount(true).classList.contains('practice--single')).toBe(true);
   expect(mount(false).classList.contains('practice--single')).toBe(false);
   expect(mount(true).querySelector('.gamebook__aside')).not.toBeNull();
+});
+
+test('a failed engine says so over the board, and trying again picks the move up', async () => {
+  const row = entry('soldier-vs-bare-general');
+  const host = document.createElement('div');
+  let down = true;
+  let restarts = 0;
+  const handle = mountXiangqiPractice(host, {
+    initialTruth: endgameEntryState(row),
+    goal: { kind: 'mate' },
+    orientation: row.turn,
+    evaluate: async (truth) => {
+      if (down) throw new Error('offline');
+      return steady(700)(truth);
+    },
+    restartEngine: () => {
+      restarts += 1;
+      down = false;
+    },
+    replyDelayMs: 0,
+  });
+  expect(handle.view().awaitingMove, 'the board is open before the engine answers').toBe(true);
+  const played = handle.play(getStandardXiangqiLegalMoves(endgameEntryState(row))[0]!);
+
+  const notice = host.querySelector<HTMLElement>('.practice__engine-notice')!;
+  await vi.waitFor(() => expect(notice.hidden).toBe(false));
+  expect(notice.textContent).toContain('The engine is not responding');
+  expect(hidden(host, 'Try again')).toBe(false);
+
+  [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click();
+  await played;
+  expect(restarts).toBe(1);
+  expect(notice.hidden).toBe(true);
+  expect(handle.view().movesPlayed, 'the move made while it was down counts').toBe(1);
+  expect(text(host, '.gamebook__feedback')).toBe('Good. Keep going.');
 });

@@ -273,6 +273,7 @@ async function postRooms(
     databaseRequired: false,
     refusesCreate: () => false,
     drainDeadlineMs: () => null,
+    rooms: new Map(),
   } as unknown as HttpApiContext;
   assert.equal(await roomsRoute(ctx, request, response, '/api/rooms'), true);
   return { status, body: JSON.parse(payload) };

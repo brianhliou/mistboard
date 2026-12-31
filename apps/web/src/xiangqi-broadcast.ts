@@ -13,6 +13,7 @@ import type {
 import {
   broadcastRecordsCredit,
   broadcastSourcePageHref,
+  withoutLatinHalf,
   xiangqiBroadcastRoundStart,
   xiangqiMoveToFsfUci,
 } from '@mistboard/game';
@@ -151,6 +152,9 @@ type BroadcastBoardResponse = {
   liveEval?: BroadcastLiveEval;
   /** Each side's player page, when the player has one. */
   playerSlugs?: { red: string | null; black: string | null };
+  /** The server's word that this game can no longer change (a complete game
+   *  of a settled event): the page opens no live-update stream (#1479). */
+  final?: boolean;
 };
 
 // Per-round board counts computed by the server; they drive the status icons
@@ -181,6 +185,9 @@ type BroadcastRoundResponse = {
   round: XiangqiBroadcastRound;
   boards: BroadcastBoardSummary[];
   rounds?: BroadcastRoundWithStats[];
+  /** The server's word that no game of this round can change any more: the
+   *  page opens no live-update stream (#1479). */
+  final?: boolean;
   /** Player page slugs by Chinese name (the round endpoint only; stream pushes
    *  leave them out, so the page keeps what it has). */
   playerSlugs?: Record<string, string>;
@@ -458,11 +465,13 @@ async function mountRoundPage(
     cards.clear();
     paint();
   });
-  connectRoundStream(tourSlug, roundId, roundVersion(data), (next) => {
-    data = next;
-    rememberRound(next);
-    paint();
-  });
+  if (!data.final) {
+    connectRoundStream(tourSlug, roundId, roundVersion(data), (next) => {
+      data = next;
+      rememberRound(next);
+      paint();
+    });
+  }
 }
 
 export async function mountXiangqiBroadcastBoard(
@@ -585,12 +594,14 @@ export async function mountXiangqiBroadcastBoard(
     }
     paintBoard();
     installBroadcastAppearanceRefresh(repaint);
-    connectBoardStream(boardId, boardVersion(data), data.timeline.length, (next) => {
-      data = next;
-      repaint();
-    });
+    if (!data.final) {
+      connectBoardStream(boardId, boardVersion(data), data.timeline.length, (next) => {
+        data = next;
+        repaint();
+      });
+    }
     // The game list follows the round while a board is open.
-    if (context) {
+    if (context && !context.final) {
       connectRoundStream(data.board.tourSlug, data.board.roundId, roundVersion(context), (next) => {
         context = next;
         rememberRound(next);
@@ -2723,7 +2734,12 @@ function cardSeat(
     name.append(tag, ' ');
   }
   name.append(localPersonName(player));
-  name.title = [otherName(player), primaryFederation(player)].filter(Boolean).join(' · ');
+  name.title = [
+    otherName({ ...player, name: withoutLatinHalf(player.name) }),
+    primaryFederation(player),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const points = document.createElement('span');
   points.className = 'xqb-score';
   // The game list colours a result (lichess): the winner's 1 green, the

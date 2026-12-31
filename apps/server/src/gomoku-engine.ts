@@ -24,6 +24,7 @@ import {
   GOMOKU_ANALYSIS_HASH_BYTES,
   type GomokuAnalysisOptions,
   RapfiSession,
+  RapfiTimeoutError,
 } from './gomoku-analysis.js';
 import { type GomokuRuntimeRoom, gomokuTenant, isGomokuEngineClientId } from './gomoku-tenant.js';
 import { logger } from './obs.js';
@@ -43,6 +44,60 @@ import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
  */
 export const RAPFI_MOVE_OVERHEAD_MS = LOW_CLOCK_OVERHEAD_MS.rapfi;
 
+/** First attempt's START watchdog. START answers in about 30 ms locally. */
+export const RAPFI_START_TIMEOUT_MS = 5_000;
+/**
+ * A retry's START watchdog, cut to the bot's clock (`rapfiRetryStartTimeoutMs`).
+ * On prod a fresh process sometimes sat past 5 s at START and both attempts
+ * failed, ending the game (#1454); a retry gives the new process longer.
+ */
+export const RAPFI_RETRY_START_TIMEOUT_MS = 10_000;
+/** A retry runs only with at least this much START watchdog left on the clock. */
+export const RAPFI_MIN_RETRY_START_TIMEOUT_MS = 500;
+/** The third attempt follows only a hung attempt; an error or bad move gets one retry. */
+const RAPFI_MAX_ATTEMPTS = 3;
+
+export type RapfiMovePhase = 'spawn' | 'start' | 'search';
+const RAPFI_PHASE_LABEL: Record<RapfiMovePhase, string> = {
+  spawn: 'process spawn',
+  start: 'START handshake',
+  search: 'search',
+};
+
+/** A live move's failure, naming the phase it stopped in and the attempt's wall time. */
+export class RapfiMoveError extends Error {
+  readonly hung: boolean;
+  constructor(
+    readonly phase: RapfiMovePhase,
+    readonly elapsedMs: number,
+    cause: Error,
+  ) {
+    const hung = cause instanceof RapfiTimeoutError;
+    super(
+      hung
+        ? `Rapfi ${RAPFI_PHASE_LABEL[phase]} timed out after ${elapsedMs} ms`
+        : `${cause.message} (${RAPFI_PHASE_LABEL[phase]}, after ${elapsedMs} ms)`,
+      { cause },
+    );
+    this.name = 'RapfiMoveError';
+    this.hung = hung;
+  }
+}
+
+/**
+ * A retry's START watchdog: the longer retry wait, cut to what the bot's clock
+ * has left after the retry's search and per-move overhead, so a retry that hangs
+ * at START is killed before the clock runs out. Null means no time for a retry:
+ * the move fails closed. An untimed game (`leftMs` null) gets the full wait.
+ */
+export function rapfiRetryStartTimeoutMs(leftMs: number | null, movetimeMs: number): number | null {
+  if (leftMs === null) return RAPFI_RETRY_START_TIMEOUT_MS;
+  const roomMs = Math.floor(leftMs - movetimeMs - RAPFI_MOVE_OVERHEAD_MS);
+  return roomMs >= RAPFI_MIN_RETRY_START_TIMEOUT_MS
+    ? Math.min(RAPFI_RETRY_START_TIMEOUT_MS, roomMs)
+    : null;
+}
+
 // All live Gomoku rooms share this cap. A slot is held until the child is reaped;
 // withEngineProcess also accounts for it in the server-wide physical process cap.
 const livePool = new UciEnginePool({
@@ -61,6 +116,8 @@ type MoveOptions = GomokuAnalysisOptions & {
   isCurrent?: () => boolean;
   /** Clock-aware ceiling; the chosen tier's node/selection policy is unchanged. */
   movetimeMs?: number;
+  /** START watchdog; a retry passes a longer one. `timeoutMs` overrides it. */
+  startTimeoutMs?: number;
   /** Offline calibration supplies its recorded game seed; rooms derive it from id. */
   gameSeed?: number;
   /** Observe the successful native search without changing its commands or choice. */
@@ -126,28 +183,53 @@ export async function gomokuLiveEngineMove(
     return await withEngineProcess(async (track) => {
       // A queued room may have paused, ended or taken back the searched turn.
       if (options.isCurrent && !options.isCurrent()) return null;
-      const started = performance.now();
-      const session = new RapfiSession(options, track);
+      // Wall clock, as the bot's game clock reads it.
+      const started = Date.now();
+      // 'spawn' until the OS reports the child running, then START, then search.
+      let phase: RapfiMovePhase = 'spawn';
+      const watched = async (reply: Promise<string[]>) => {
+        try {
+          return await reply;
+        } catch (error) {
+          throw new RapfiMoveError(
+            phase,
+            Date.now() - started,
+            error instanceof Error ? error : new Error(String(error)),
+          );
+        }
+      };
+      // A new process every call, retries included: the pool is only a count.
+      const session = new RapfiSession(options, (child) => {
+        track(child);
+        child.once('spawn', () => {
+          if (phase === 'spawn') phase = 'start';
+        });
+      });
       try {
-        await session.exchange(
-          ['START 15'],
-          (line) => line.trim() === 'OK',
-          options.timeoutMs ?? 5_000,
+        await watched(
+          session.exchange(
+            ['START 15'],
+            (line) => line.trim() === 'OK',
+            options.timeoutMs ?? options.startTimeoutMs ?? RAPFI_START_TIMEOUT_MS,
+          ),
         );
-        const output = await session.exchange(
-          [
-            'INFO thread_num 1',
-            `INFO max_memory ${GOMOKU_ANALYSIS_HASH_BYTES}`,
-            ...request.lines
-              .slice(1)
-              .map((line) =>
-                line.startsWith('INFO timeout_turn ') ? `INFO timeout_turn ${searchMs}` : line,
-              ),
-          ],
-          (line) => /^\d+,\d+$/.test(line.trim()),
-          // Each move starts a fresh process; Rapfi loads its net on the first
-          // search. The engine's time budget does not cover cold startup.
-          options.timeoutMs ?? searchMs + 2_000,
+        phase = 'search';
+        const output = await watched(
+          session.exchange(
+            [
+              'INFO thread_num 1',
+              `INFO max_memory ${GOMOKU_ANALYSIS_HASH_BYTES}`,
+              ...request.lines
+                .slice(1)
+                .map((line) =>
+                  line.startsWith('INFO timeout_turn ') ? `INFO timeout_turn ${searchMs}` : line,
+                ),
+            ],
+            (line) => /^\d+,\d+$/.test(line.trim()),
+            // Each move starts a fresh process; Rapfi loads its net on the first
+            // search. The engine's time budget does not cover cold startup.
+            options.timeoutMs ?? searchMs + 2_000,
+          ),
         );
         // Require a valid final move even when structured candidates choose it.
         const [x, y] = output.at(-1)!.trim().split(',').map(Number);
@@ -160,11 +242,7 @@ export async function gomokuLiveEngineMove(
         const move = parseGomokuMove(`${String.fromCharCode(97 + selected.x)}${selected.y + 1}`);
         if (!move || !gomokuTenant.rules.isLegalMove(state, move))
           throw new Error('Rapfi returned an illegal placement');
-        options.onSearch?.({
-          move,
-          lines: output,
-          elapsedMs: Math.round(performance.now() - started),
-        });
+        options.onSearch?.({ move, lines: output, elapsedMs: Date.now() - started });
         return move;
       } finally {
         // No parked network or hash memory between turns, including failures.
@@ -273,6 +351,9 @@ export async function playGomokuEngineMoveIfReady(
   if (movetimeMs <= 0 || !isCurrent()) return;
   let budgetExhausted = false;
   let lastSearch: UciEval | null = null;
+  // The first attempt keeps the provider's START watchdog; a retry sets its own.
+  let startTimeoutMs: number | undefined;
+  let lastFailure: RapfiMoveError | null = null;
   thinking.add(room);
   try {
     const {
@@ -280,8 +361,27 @@ export async function playGomokuEngineMoveIfReady(
       aborted,
       attempts,
     } = await resolveValidatedEngineMove<GomokuMove>({
-      maxAttempts: 2,
+      maxAttempts: RAPFI_MAX_ATTEMPTS,
+      // Each retry spawns a fresh process (gomokuLiveEngineMove). Its START
+      // watchdog is cut to the clock the bot has left, as the search budget is
+      // (liveBotMoveTime over the time already spent), so a retry cannot run the
+      // clock out; with no time left for one the move fails closed now (#1454).
+      shouldRetry: (attempts) => {
+        const waitedMs = Date.now() - startedAt;
+        const nextMovetimeMs = liveBotMoveTime({ ...budgetInput, waitedMs }).movetimeMs;
+        // An empty clock: requestMove skips the turn as before and the clock ends the game.
+        if (nextMovetimeMs <= 0) return true;
+        if (attempts.length >= 2 && !lastFailure?.hung) return false;
+        const timeoutMs = rapfiRetryStartTimeoutMs(
+          remainingMs === null ? null : remainingMs - waitedMs,
+          nextMovetimeMs,
+        );
+        if (timeoutMs === null) return false;
+        startTimeoutMs = timeoutMs;
+        return true;
+      },
       requestMove: async () => {
+        lastFailure = null;
         movetimeMs = liveBotMoveTime({
           ...budgetInput,
           waitedMs: Date.now() - startedAt,
@@ -290,35 +390,42 @@ export async function playGomokuEngineMoveIfReady(
           budgetExhausted = true;
           return null;
         }
-        return (
-          (
-            await provider(state, engineId, {
-              isCurrent,
-              movetimeMs,
-              onSearch: ({ move, lines }) => {
-                const chosen = parseRapfiOutput(lines).find(
-                  (candidate) =>
-                    String.fromCharCode(97 + candidate.move.x) + (candidate.move.y + 1) === move.to,
-                );
-                if (chosen)
-                  lastSearch = {
-                    best: move.to,
-                    cp: chosen.forcedFive ? null : chosen.eval,
-                    mate: chosen.forcedFive
-                      ? (chosen.forcedFive.result === 'win' ? 1 : -1) *
-                        Math.max(1, Math.ceil(chosen.forcedFive.plies / 2))
-                      : null,
-                    depth: chosen.depth,
-                    nodes: chosen.totalNodes,
-                    timeMs: chosen.timeMs,
-                    pv: chosen.pv.map(
-                      (point) => `${String.fromCharCode(97 + point.x)}${point.y + 1}`,
-                    ),
-                  };
-              },
-            })
-          )?.to ?? null
-        );
+        try {
+          return (
+            (
+              await provider(state, engineId, {
+                isCurrent,
+                movetimeMs,
+                ...(startTimeoutMs === undefined ? {} : { startTimeoutMs }),
+                onSearch: ({ move, lines }) => {
+                  const chosen = parseRapfiOutput(lines).find(
+                    (candidate) =>
+                      String.fromCharCode(97 + candidate.move.x) + (candidate.move.y + 1) ===
+                      move.to,
+                  );
+                  if (chosen)
+                    lastSearch = {
+                      best: move.to,
+                      cp: chosen.forcedFive ? null : chosen.eval,
+                      mate: chosen.forcedFive
+                        ? (chosen.forcedFive.result === 'win' ? 1 : -1) *
+                          Math.max(1, Math.ceil(chosen.forcedFive.plies / 2))
+                        : null,
+                      depth: chosen.depth,
+                      nodes: chosen.totalNodes,
+                      timeMs: chosen.timeMs,
+                      pv: chosen.pv.map(
+                        (point) => `${String.fromCharCode(97 + point.x)}${point.y + 1}`,
+                      ),
+                    };
+                },
+              })
+            )?.to ?? null
+          );
+        } catch (error) {
+          if (error instanceof RapfiMoveError) lastFailure = error;
+          throw error;
+        }
       },
       validate: (to) => {
         const candidate = parseGomokuMove(to);
@@ -327,7 +434,17 @@ export async function playGomokuEngineMoveIfReady(
       stillOnTurn: () => !budgetExhausted && isCurrent(),
       onReject: ({ attempt, reason, error }) =>
         logger.warn(
-          { kind: 'gomoku_engine_move_rejected', room_id: room.id, attempt, reason, error },
+          {
+            kind: 'gomoku_engine_move_rejected',
+            room_id: room.id,
+            attempt,
+            reason,
+            error,
+            // Where a failed attempt stopped (spawn, start, search) and its wall time.
+            phase: lastFailure?.phase ?? null,
+            elapsed_ms: lastFailure?.elapsedMs ?? null,
+            start_timeout_ms: startTimeoutMs ?? RAPFI_START_TIMEOUT_MS,
+          },
           'Rapfi move rejected',
         ),
     });

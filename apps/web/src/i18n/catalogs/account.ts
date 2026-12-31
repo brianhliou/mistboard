@@ -11,6 +11,21 @@ export const EN_ACCOUNT = {
     'Your username may include part of your email address. Choose a different one if you prefer.',
   'account.usernameContinue': 'Continue',
   'account.usernameNotNow': 'Not now',
+  'account.weeklyEmailTitle': 'Weekly email',
+  'account.weeklyEmailLabel':
+    'Send me one email a week: a classical problem, something new to try and an open game.',
+  'account.weeklyEmailHelp':
+    'Stop it any time. Sign-in codes and emails about your own games are separate.',
+  'account.weeklyEmailOffer':
+    'Get one email a week: a classical problem, something new to try and an open game.',
+  'account.weeklyEmailOfferAccept': 'Email me weekly',
+  'account.weeklyEmailOfferRegister': 'Create an account',
+  'account.weeklyEmailOfferDismiss': 'No thanks',
+  'account.weeklyEmailOfferDismissed':
+    'No problem. You can turn it on any time in Settings, under Notifications.',
+  'account.weeklyEmailOfferDone':
+    'The weekly email is on. You can stop it any time in your account settings.',
+  'account.weeklyEmailOfferFailed': 'That did not save. Please try again.',
   'account.broadcastPush': 'Broadcast push',
   'account.broadcastPushHelp':
     'Create a token for your recording device or app to send games to an event.',
@@ -287,6 +302,16 @@ export const CRITICAL_ACCOUNT_I18N_KEYS = [
   'account.suggestUsernameCopy',
   'account.usernameContinue',
   'account.usernameNotNow',
+  'account.weeklyEmailTitle',
+  'account.weeklyEmailLabel',
+  'account.weeklyEmailHelp',
+  'account.weeklyEmailOffer',
+  'account.weeklyEmailOfferAccept',
+  'account.weeklyEmailOfferRegister',
+  'account.weeklyEmailOfferDismiss',
+  'account.weeklyEmailOfferDismissed',
+  'account.weeklyEmailOfferDone',
+  'account.weeklyEmailOfferFailed',
   'account.loading',
   'account.signedIn',
   'account.viewProfile',

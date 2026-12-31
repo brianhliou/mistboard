@@ -34,6 +34,7 @@ export const ZH_HANT_SHELL = {
   'nav.watch': '觀看',
   'nav.correspondence': '通信對局',
   'nav.createGame': '建立對局',
+  'nav.playComputer': '與電腦對弈',
   'nav.broadcasts': '直播',
   'nav.import': '匯入棋譜',
   'nav.gamesSearch': '進階搜尋',

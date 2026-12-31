@@ -36,6 +36,7 @@ import { capturedBetweenBoards, fillCapturedPoolWith } from './captured-pool.js'
 import {
   bestMoveArrow,
   engineArrowsFromLines,
+  playedPoorMoveArrow,
   threatArrowsFromLines,
 } from './engine/engine-arrows.js';
 import { formatXiangqiEngineMove, formatXiangqiEnginePvLine } from './engine/xiangqi-pv-format.js';
@@ -170,6 +171,7 @@ const xiangqiPresentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  playedPoorMoveArrow,
   seatCaptures: (host, view, rootView, owner) => {
     if (owner !== 'red' && owner !== 'black') return;
     fillCapturedPoolWith(

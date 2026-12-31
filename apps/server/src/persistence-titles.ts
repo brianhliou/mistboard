@@ -188,6 +188,9 @@ export type TitleRequestRecipient = {
   email: string;
   emailVerifiedAt: Date | null;
   handle: string;
+  // The email's language (playerEmailLanguage).
+  locale: string | null;
+  lastUsedLocale: string | null;
 };
 
 export async function titleRequestRecipient(userId: string): Promise<TitleRequestRecipient | null> {
@@ -195,8 +198,10 @@ export async function titleRequestRecipient(userId: string): Promise<TitleReques
     email: string;
     email_verified_at: Date | null;
     handle: string;
+    locale: string | null;
+    last_used_locale: string | null;
   }>(
-    `SELECT email, email_verified_at, handle
+    `SELECT email, email_verified_at, handle, locale, last_used_locale
      FROM users
      WHERE id = $1 AND closed_at IS NULL
      LIMIT 1`,
@@ -204,7 +209,13 @@ export async function titleRequestRecipient(userId: string): Promise<TitleReques
   );
   const row = rows[0];
   return row
-    ? { email: row.email, emailVerifiedAt: row.email_verified_at, handle: row.handle }
+    ? {
+        email: row.email,
+        emailVerifiedAt: row.email_verified_at,
+        handle: row.handle,
+        locale: row.locale,
+        lastUsedLocale: row.last_used_locale,
+      }
     : null;
 }
 

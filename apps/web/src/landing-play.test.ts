@@ -28,7 +28,10 @@ import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 import { type AuthUser, landingPhoneMediaQuery } from './site-shell.js';
-import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
+import {
+  resetThreeKingdomsBanqiRosterForTests,
+  setThreeKingdomsBanqiEngineOptions,
+} from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
 import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 import { writeStoredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
@@ -790,6 +793,42 @@ describe('landing play panel', () => {
         expect.objectContaining({ mode: 'pve', reason: 'engine_unavailable' }),
       );
     });
+
+    // #1459: the one-game refusal is a working limit, not a failure, so it stays
+    // out of the room_create_failed alert and has an event of its own.
+    it('a refused second bot game is not reported as a failed start', async () => {
+      const analytics = await import('./analytics.js');
+      const track = vi.spyOn(analytics, 'track');
+      track.mockClear();
+      const run = await startBotGame(async () =>
+        jsonResponse(
+          {
+            error: 'bot_game_in_progress',
+            roomId: 'bot-live',
+            url: '/room/bot-live',
+            game: {
+              gameSpecId: 'xiangqi',
+              opponents: [{ botId: 'misty', isEngine: true, name: 'Misty' }],
+              roomId: 'bot-live',
+              url: '/room/bot-live',
+              yourTurn: true,
+            },
+          },
+          { status: 409 },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      run.observer.disconnect();
+      for (const node of document.querySelectorAll('dialog, .game-in-progress-ask')) node.remove();
+
+      expect(run.navigated).toEqual([]);
+      expect(run.start.disabled).toBe(false);
+      expect(track).not.toHaveBeenCalledWith('room_create_failed', expect.anything());
+      expect(track).toHaveBeenCalledWith(
+        'bot_game_in_progress_shown',
+        expect.objectContaining({ mode: 'pve' }),
+      );
+    });
   });
 
   // A rules-page CTA names no side, and landing on second means the board moves
@@ -1033,6 +1072,41 @@ describe('landing play panel', () => {
     expect(document.querySelector<HTMLSelectElement>('select[aria-label="Bot"]')?.value).toBe(
       'misty-jungle-flip-level-1',
     );
+  });
+
+  // Regression (2026-12-19): before any roster answer, the Play menu read
+  // Three Kingdoms and Fanfanqi as "Soon" / "no bot opponent yet".
+  it('shows Three Kingdoms Banqi neutral, not Soon, until a roster answer says otherwise', () => {
+    vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
+    resetThreeKingdomsBanqiRosterForTests();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ playing: 0, online: 0 })),
+    );
+    try {
+      const panel = buildLandingPlayPanel([]);
+      document.body.append(panel);
+      openPlaySetup(panel, 'Play a bot');
+      const tkCard = () =>
+        document.querySelector<HTMLButtonElement>(
+          '.landing-variant-card[data-game-spec="three-kingdoms-banqi"]',
+        )!;
+      expect(tkCard().classList.contains('landing-variant-card-disabled')).toBe(false);
+      expect(tkCard().querySelector('.landing-variant-card-badge')).toBeNull();
+      expect(tkCard().hasAttribute('title')).toBe(false);
+      expect(tkCard().getAttribute('aria-busy')).toBe('true');
+      expect(tkCard().disabled).toBe(true);
+
+      // A successful answer with no TK bot is what greys it out.
+      setThreeKingdomsBanqiEngineOptions([]);
+      expect(tkCard().classList.contains('landing-variant-card-disabled')).toBe(true);
+      expect(tkCard().querySelector('.landing-variant-card-badge')?.textContent).toBe(
+        t('setup.soon', {}, 'en'),
+      );
+      expect(tkCard().hasAttribute('aria-busy')).toBe(false);
+    } finally {
+      setThreeKingdomsBanqiEngineOptions([]);
+    }
   });
 
   it('offers Three Kingdoms Banqi in the open Play dialog as soon as its roster lands', () => {
@@ -1496,10 +1570,10 @@ describe('landing play panel', () => {
       document.querySelector<HTMLButtonElement>('.landing-host-opponent [data-play-with="host"]');
     const startButton = () =>
       document.querySelector<HTMLButtonElement>('button.landing-setup-start');
-    const stubHost = (info: unknown, post?: () => Response) => {
+    const stubHost = (info: unknown) => {
       const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input) === '/api/correspondence/host') {
-          if (init?.method === 'POST') return post ? post() : jsonResponse({}, { status: 500 });
+          if (init?.method === 'POST') return jsonResponse({}, { status: 500 });
           return info === null ? jsonResponse({}, { status: 404 }) : jsonResponse(info);
         }
         return jsonResponse({ playing: 0, online: 0 });
@@ -1547,65 +1621,27 @@ describe('landing play panel', () => {
       }
     });
 
-    it('narrows the variants to his, fixes his days, drops Rated and starts through his endpoint', async () => {
-      setRatedModeEnabled(true, true);
-      const navigated: string[] = [];
-      setRoomNavigator((url) => {
-        navigated.push(url);
-      });
-      const fetchSpy = stubHost(HOST_INFO, () =>
-        jsonResponse({ url: '/correspondence/game_host1' }, { status: 201 }),
-      );
+    it('closes itself and opens the Play Brian window on the game picked', async () => {
+      const fetchSpy = stubHost(HOST_INFO);
       const panel = buildLandingPlayPanel([]);
       document.body.append(panel);
 
       openPlaySetup(panel, 'Find opponent');
-      selectModalVariant('dark-chess');
-      clickModalButton('Correspondence');
-      await flushPromises();
-      clickModalButton('7 days');
-      clickModalButton('brianhliou');
-
-      expect(new Set(visibleVariantPickerSpecs())).toEqual(new Set(['xiangqi', 'jieqi']));
-      expect(['xiangqi', 'jieqi']).toContain(selectedVariantSpec());
-      expect(visibleCorrespondenceOptions()).toEqual(['2 days']);
-      expect(document.querySelector<HTMLElement>('[data-setup-section="gameType"]')?.hidden).toBe(
-        true,
-      );
-      expect(document.querySelector<HTMLElement>('[data-setup-section="side"]')?.hidden).toBe(
-        false,
-      );
-      expect(startButton()?.textContent).toBe('Play brianhliou');
-
       selectModalVariant('jieqi');
-      clickModalColor('Black');
-      startButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await flushPromises();
-
-      const post = fetchSpy.mock.calls.find(
-        ([url, init]) =>
-          String(url) === '/api/correspondence/host' &&
-          (init as RequestInit | undefined)?.method === 'POST',
-      );
-      expect(post).toBeDefined();
-      expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({
-        gameSpecId: 'jieqi',
-        side: 'second',
-      });
-      expect(fetchSpy.mock.calls.some(([url]) => String(url) === '/api/correspondence/seeks')).toBe(
-        false,
-      );
-      expect(navigated).toEqual(['/correspondence/game_host1']);
-
-      // Back to Anyone: every variant and the open seek's own days return.
-      document.body.replaceChildren(panel);
-      openPlaySetup(panel, 'Find opponent');
       clickModalButton('Correspondence');
       await flushPromises();
-      clickModalButton('brianhliou');
-      clickModalButton('Anyone');
-      expect(visibleVariantPickerSpecs().length).toBeGreaterThan(2);
-      expect(visibleCorrespondenceOptions()).toEqual(['1 day', '2 days', '3 days', '7 days']);
+      hostButton()!.click();
+      await vi.waitFor(() => expect(document.querySelector('.play-host-dialog')).not.toBeNull());
+
+      expect(document.querySelector('.landing-setup-overlay')).toBeNull();
+      const host = document.querySelector('.play-host-dialog')!;
+      expect(host.querySelector<HTMLElement>('.play-host-game.selected')?.dataset.gameSpec).toBe(
+        'jieqi',
+      );
+      // Nothing is asked for until the player says so there.
+      expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+      host.querySelector<HTMLButtonElement>('.play-host-close')!.click();
+      expect(document.querySelector('.play-host-dialog')).toBeNull();
     });
 
     it('turns his choice off with the reason on it once every variant is active with the host', async () => {
@@ -1633,26 +1669,6 @@ describe('landing play panel', () => {
           .querySelector('.landing-host-opponent [data-play-with="anyone"]')
           ?.classList.contains('selected'),
       ).toBe(true);
-    });
-
-    it('turns his choice off when a start is refused at the cap', async () => {
-      stubHost(HOST_INFO, () => jsonResponse({ error: 'host_full', limit: 15 }, { status: 409 }));
-      setRoomNavigator(() => {});
-      const panel = buildLandingPlayPanel([]);
-      document.body.append(panel);
-
-      openPlaySetup(panel, 'Find opponent');
-      clickModalButton('Correspondence');
-      await flushPromises();
-      clickModalButton('brianhliou');
-      startButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await flushPromises();
-
-      expect(document.querySelector('.landing-setup-status')?.textContent).toBe(
-        t('correspondence.hostFull', { name: 'brianhliou', limit: 15 }, 'en'),
-      );
-      expect(hostButton()?.disabled).toBe(true);
-      expect(hostButton()?.textContent).toContain('Full, try again in a few days');
     });
   });
 
@@ -2059,6 +2075,116 @@ describe('landing play panel', () => {
     expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
+  describe('a setup dialog opened before the page knows the player', () => {
+    const openDeepLink = (query: string): void => {
+      window.history.replaceState(null, '', `/?${query}`);
+      maybeOpenPlayDeepLink([]);
+    };
+    const rated = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')].find((button) =>
+        button.textContent?.startsWith('Rated'),
+      );
+    const ratedPicked = () => rated()?.getAttribute('aria-checked') === 'true';
+    const ratedNotice = () =>
+      document.querySelector<HTMLElement>(
+        '[data-setup-section="gameType"] .landing-setup-account-notice',
+      );
+    const startButton = () =>
+      document.querySelector<HTMLButtonElement>('button.landing-setup-start');
+    const signInLink = () => document.querySelector<HTMLAnchorElement>('a.landing-setup-start');
+    const playerRow = () =>
+      document
+        .querySelector('[data-send-to="player"]')
+        ?.closest<HTMLElement>('.landing-setup-section');
+
+    beforeEach(() => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({}, { status: 404 })),
+      );
+    });
+
+    it('drops the guest notice once sign-in resolves', () => {
+      setRatedModeEnabled(true);
+      openDeepLink('play=friend&variant=xiangqi');
+      clickModalButton('Rated');
+      expect(ratedNotice()?.hidden).toBe(false);
+      expect(signInLink()?.hidden).toBe(false);
+      expect(playerRow()?.hidden).toBe(true);
+
+      setResolvedSignedIn(true);
+      expect(ratedNotice()?.hidden).toBe(true);
+      expect(signInLink()?.hidden).toBe(true);
+      expect(startButton()?.hidden).toBe(false);
+      expect(playerRow()?.hidden).toBe(false);
+      expect(ratedPicked()).toBe(true);
+    });
+
+    it('restores the remembered Rated choice, and keeps one made in the dialog', () => {
+      setRatedModeEnabled(true);
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+      openDeepLink('play=lobby&variant=xiangqi');
+      expect(ratedPicked()).toBe(false);
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(true);
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+
+      setResolvedSignedIn(undefined);
+      openDeepLink('play=lobby&variant=xiangqi');
+      clickModalButton('Casual');
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+    });
+
+    it('keeps a remembered Casual choice and a friend link casual', () => {
+      setRatedModeEnabled(true);
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: false }));
+      openDeepLink('play=lobby&variant=xiangqi');
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+
+      setResolvedSignedIn(undefined);
+      window.localStorage.setItem('mistboard:setup:pvp', JSON.stringify({ rated: true }));
+      openDeepLink('play=friend&variant=xiangqi');
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+    });
+
+    it('does not turn a guest dialog rated when the player signs in later', () => {
+      setRatedModeEnabled(true);
+      setResolvedSignedIn(false);
+      openDeepLink('play=lobby&variant=xiangqi');
+      expect(ratedPicked()).toBe(false);
+      setResolvedSignedIn(true);
+      expect(ratedPicked()).toBe(false);
+    });
+
+    it('offers Rated once the server says rated play is on', () => {
+      setResolvedSignedIn(true);
+      window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+      openDeepLink('play=lobby&variant=xiangqi');
+      expect(rated()?.textContent).toContain('coming soon');
+      expect(rated()?.disabled).toBe(true);
+
+      setRatedModeEnabled(true);
+      expect(rated()?.textContent).toBe('Rated');
+      expect(rated()?.disabled).toBe(false);
+      expect(ratedPicked()).toBe(true);
+    });
+
+    it('stops listening when the dialog closes', () => {
+      openDeepLink('play=friend&variant=xiangqi');
+      const row = rated();
+      const player = playerRow();
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+      setRatedModeEnabled(true);
+      setResolvedSignedIn(true);
+      expect(row?.disabled).toBe(true);
+      expect(player?.hidden).toBe(true);
+    });
+  });
+
   it('offers Rated on a friend game and creates the room rated', async () => {
     setRatedModeEnabled(true);
     setResolvedSignedIn(true);
@@ -2080,9 +2206,15 @@ describe('landing play panel', () => {
     );
     expect(rated?.textContent).toBe('Rated');
     expect(rated?.disabled).toBe(false);
-    // Like Find opponent (and lichess challenges): a signed-in player starts on Rated,
-    // and Rated narrows the clocks to the rated ones.
-    expect(rated?.getAttribute('aria-checked')).toBe('true');
+    // A friend game starts casual (#1462); Rated is one explicit click, and it
+    // narrows the clocks to the rated ones.
+    expect(rated?.getAttribute('aria-checked')).toBe('false');
+    clickModalButton('Rated');
+    expect(
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .find((button) => button.textContent?.startsWith('Rated'))
+        ?.getAttribute('aria-checked'),
+    ).toBe('true');
     expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalTimeControl('3 + 2');
@@ -2125,6 +2257,49 @@ describe('landing play panel', () => {
       gameSpecId: 'banqi',
       rated: false,
     });
+  });
+
+  // #1462 (decided 2026-12-21): a guest who scans a friend invite must not land
+  // on a sign-in wall, so a friend game starts casual every time, even for a
+  // signed-in player whose last friend and lobby picks were Rated. Find
+  // opponent keeps its sticky pick.
+  it('starts a friend game casual over a stored Rated pick, and Find opponent stays rated', async () => {
+    setRatedModeEnabled(true);
+    setResolvedSignedIn(true);
+    window.localStorage.setItem(
+      'mistboard:setup:pvp',
+      JSON.stringify({ gameSpecId: 'xiangqi', rated: true }),
+    );
+    window.localStorage.setItem('mistboard:setup:lobby', JSON.stringify({ rated: true }));
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/api/rooms') return jsonResponse({ url: '/room/xq_friend' });
+      return jsonResponse({ playing: 0, online: 0, requests: [] });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    setRoomNavigator(() => {});
+    const panel = buildLandingPlayPanel([]);
+    document.body.append(panel);
+    const ratedChecked = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')]
+        .find((button) => button.textContent?.startsWith('Rated'))
+        ?.getAttribute('aria-checked');
+
+    openPlaySetup(panel, 'Find opponent');
+    expect(ratedChecked()).toBe('true');
+
+    openPlaySetup(panel, 'Challenge a friend');
+    expect(ratedChecked()).toBe('false');
+    [...document.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent === 'Create room')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(roomPostBody(fetchSpy)).toMatchObject({ mode: 'pvp', rated: false });
+
+    // The deep link opens the same way.
+    document.querySelector('.landing-setup-overlay')?.remove();
+    window.history.replaceState(null, '', '/?play=friend&variant=xiangqi');
+    maybeOpenPlayDeepLink([]);
+    expect(ratedChecked()).toBe('false');
   });
 
   it('asks a signed-out player to sign in for a rated friend game', () => {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   bestPuzzleStreak,
   loadPuzzleStreak,
+  noteStreakPace,
   orderedPuzzleRamp,
   recentStreakPuzzleIds,
   savePuzzleStreak,
@@ -91,11 +92,12 @@ test('recent streak puzzles are the ones an account reached in its last runs', a
 });
 
 test('overlapping state updates cannot count the same solve twice, best survives a new run', async () => {
-  const first = await startPuzzleStreak(['one', 'two'], 'memory-owner');
+  const first = await startPuzzleStreak(['one', 'two'], 'memory-owner', 1_000);
   const second = await loadPuzzleStreak(first.id);
   assert.ok(second);
   first.state.score = 1;
   first.state.results.push({ id: 'one', outcome: 'solved' });
+  noteStreakPace(first.state, 3_000);
   second.state.score = 2;
   assert.deepEqual(await Promise.all([savePuzzleStreak(first), savePuzzleStreak(second)]), [
     true,
@@ -107,4 +109,30 @@ test('overlapping state updates cannot count the same solve twice, best survives
   assert.equal(await bestPuzzleStreak('someone-else'), 0);
   assert.equal(await bestPuzzleStreak(null), null);
   assert.equal(await loadPuzzleStreak('missing'), null);
+});
+
+test('a streak best counts only the score reached at two seconds a puzzle or slower (#1457)', async () => {
+  const run = await startPuzzleStreak(['a', 'b', 'c', 'd'], 'streak-pace', 0);
+  const solve = (id: string, at: number) => {
+    run.state.score++;
+    run.state.results.push({ id, outcome: 'solved' });
+    noteStreakPace(run.state, at);
+  };
+  solve('a', 2_000);
+  solve('b', 4_100);
+  solve('c', 4_500);
+  solve('d', 4_900);
+  await savePuzzleStreak(run);
+  assert.equal(run.state.score, 4);
+  assert.equal(run.state.pacedScore, 2);
+  assert.equal(await bestPuzzleStreak('streak-pace'), 2);
+
+  // A run stored before #1457 has no paced score and keeps counting its score.
+  const legacy = await startPuzzleStreak(['e'], 'streak-legacy', 0);
+  delete legacy.state.servedAt;
+  delete legacy.state.pacedScore;
+  legacy.state.score = 7;
+  noteStreakPace(legacy.state, 1);
+  await savePuzzleStreak(legacy);
+  assert.equal(await bestPuzzleStreak('streak-legacy'), 7);
 });

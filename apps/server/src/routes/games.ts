@@ -484,8 +484,7 @@ export async function tryHandle(
   if (pathname === '/api/games/recent') {
     if (!requirePersistence(response)) return true;
     const games = await filterReplayableGames(await persistence.listRecentPublicGames(10));
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ games }));
+    writeJson(response, 200, { games });
     return true;
   }
 
@@ -504,8 +503,7 @@ export async function tryHandle(
     const games = withDelayedAir(
       await filterReplayableGames(await persistence.listShowcaseGames({ variants })),
     );
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ games }));
+    writeJson(response, 200, { games });
     return true;
   }
 
@@ -688,8 +686,7 @@ export async function tryHandle(
     // already returns, so the flagship /game/:id review left rail reads identical
     // player rows. Existing consumers ignore the extra key; the raw record fields
     // (whiteName/blackName/timeControl) stay in place.
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ game: gameWithPostgamePlayers(game) }));
+    writeJson(response, 200, { game: gameWithPostgamePlayers(game) });
     return true;
   }
 
@@ -698,8 +695,7 @@ export async function tryHandle(
     const roomId = decodeURIComponent(eventsMatch[1]!);
     const events = await gameEventsForApi(ctx, roomId);
     const replayResponse = eventReplayResponse(events);
-    response.writeHead(replayResponse.status, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(replayResponse.body));
+    writeJson(response, replayResponse.status, replayResponse.body);
     return true;
   }
 
@@ -734,25 +730,21 @@ export async function tryHandle(
       ...(limit ? { limit } : {}),
       ...(mode ? { mode } : {}),
     });
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(
-      JSON.stringify({
-        games,
-        range: {
-          date: parsedUrl.searchParams.get('date'),
-          endedFrom: endedFrom.toISOString(),
-          endedTo: endedTo.toISOString(),
-        },
-      }),
-    );
+    writeJson(response, 200, {
+      games,
+      range: {
+        date: parsedUrl.searchParams.get('date'),
+        endedFrom: endedFrom.toISOString(),
+        endedTo: endedTo.toISOString(),
+      },
+    });
     return true;
   }
 
   if (pathname === '/api/eve-games/recent') {
     if (!requirePersistence(response)) return true;
     const games = await filterReplayableGames(await persistence.listRecentEveGames());
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ games }));
+    writeJson(response, 200, { games });
     return true;
   }
 

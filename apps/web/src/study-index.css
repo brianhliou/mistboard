@@ -184,7 +184,8 @@ a.study-index__rail-tab.is-active:hover {
   margin: 0 -1px -1px 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  /* min(): a 320px phone has less than 300px for a card inside a rules page. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
 /* Cards in one grid row share its height, and no more than the row's tallest
@@ -255,13 +256,9 @@ a.study-index__rail-tab.is-active:hover {
   min-width: 0;
 }
 
-/* Up to two lines: a longer title ends in an ellipsis (the full name is the
-   element's title). */
+/* The whole title, however many lines it takes: the subgrid head row keeps the
+   cards beside it level. */
 .study-index__name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   font-weight: 700;
   font-size: 1rem;
   line-height: 1.3;

@@ -22,6 +22,14 @@ import {
 } from './analytics.js';
 import { chessgroundAnimation } from './board-anim.js';
 import { renderCorrespondenceRoom } from './correspondence-room.js';
+import {
+  gameLoadingLabel,
+  gameLoadingPhase,
+  gameLoadingStage,
+  noteLoadingStage,
+  steadyLoadingPhase,
+  syncLoadingReveal,
+} from './game-loading.js';
 import { setReplayAnalysisHref } from './game-table.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import {
@@ -56,6 +64,8 @@ import {
   resetReplayState,
 } from './live-replay.js';
 import {
+  liveFriendInviteCard,
+  liveFriendInviteOpen,
   renderRoomActions as renderRoomActionRows,
   shouldShowPostGameRoomActions as shouldShowPostGameRoomActionRows,
 } from './live-room-actions.js';
@@ -75,6 +85,7 @@ import {
   boardStatusTone,
   connectionNoticeMode,
   modeLabel,
+  preBoardLoading,
   reasonPhraseLabel,
   rejectedInviteHeading,
   rejectedSignInHref,
@@ -288,6 +299,7 @@ export function seatOwnMoveCount(events: readonly GameEvent[], seat: unknown): n
 }
 
 function renderActionStatus(view: PlayerView | null): void {
+  const restoreReopenFocus = liveFriendInviteCard().keepReopenFocus();
   refs.actionStatus.replaceChildren();
   refs.actionSection.hidden = false;
   renderResult(view);
@@ -298,7 +310,27 @@ function renderActionStatus(view: PlayerView | null): void {
   // a sub-second blip never pops (and re-collapses) the panel. See
   // connectionNoticeMode().
   const showBanner = connectionNoticeMode() === 'banner';
+  // The creator of a friend room while the seat is open (#1462): "Waiting for
+  // opponent" and "Show invite", which opens the invite card over the board.
+  // It stays, card open or closed, so closing the card moves nothing; the
+  // card holds the instruction, so the notice does not repeat it.
+  if (!showBanner && isLive() && liveFriendInviteOpen(view)) {
+    const notice = document.createElement('div');
+    notice.className = 'action-notice default';
+    const title = document.createElement('strong');
+    title.textContent = t('live.statusWaitingForOpponent');
+    notice.append(title, liveFriendInviteCard().reopenControl());
+    refs.actionStatus.append(notice);
+    restoreReopenFocus();
+    return;
+  }
   if (view?.status.type === 'playing' && isLive() && isColor(liveState.seat) && !showBanner) {
+    refs.actionSection.hidden = true;
+    return;
+  }
+  // Before the first board the overlay on the board says "Loading game"; a
+  // second card here would only repeat it.
+  if (preBoardLoading(view)) {
     refs.actionSection.hidden = true;
     return;
   }
@@ -333,10 +365,13 @@ function renderActionStatus(view: PlayerView | null): void {
 
   const title = document.createElement('strong');
   title.textContent = actionTitle(view);
-  const body = document.createElement('span');
-  body.textContent = actionBody(view);
   notice.append(title);
-  notice.append(body);
+  const bodyText = actionBody(view);
+  if (bodyText) {
+    const body = document.createElement('span');
+    body.textContent = bodyText;
+    notice.append(body);
+  }
 
   if (
     showBanner &&
@@ -558,10 +593,11 @@ function modeDetailEntry(): [string, string] | null {
 
 function connectionDetailLabel(): string | null {
   switch (liveState.connectionState) {
+    // First load: the board overlay already says "Loading game".
     case 'connecting':
-      return t('live.statusConnecting');
+      return null;
     case 'reconnecting':
-      return t('live.connReconnectingAttempt', { attempt: liveState.reconnectAttempt });
+      return t('live.statusReconnecting');
     case 'disconnected':
       return t('live.connDisconnected');
     case 'displaced':
@@ -914,16 +950,25 @@ function roomMetaHtml(): string {
 function renderBoardStatus(view: PlayerView | null): void {
   refs.boardStatus.hidden = view !== null;
   refs.boardStatus.dataset.tone = boardStatusTone();
+  const phase = steadyLoadingPhase(
+    refs.boardStatus,
+    gameLoadingPhase(liveState.connectionState, view !== null),
+  );
   const label = refs.boardStatus.querySelector<HTMLParagraphElement>('[data-board-status-label]');
-  if (label) label.textContent = boardStatusLabel();
+  if (label) label.textContent = phase ? gameLoadingLabel(phase) : boardStatusLabel();
   const spinner = refs.boardStatus.querySelector<HTMLSpanElement>('[data-board-status-spinner]');
-  if (spinner) {
-    const showSpinner =
-      liveState.connectionState === 'connecting' ||
-      liveState.connectionState === 'reconnecting' ||
-      liveState.connectionState === 'disconnected';
-    spinner.hidden = !showSpinner;
-  }
+  if (spinner) spinner.hidden = phase === null;
+  // A load shows its line only past the reveal delay; a refusal at once.
+  syncLoadingReveal(refs.boardStatus, view !== null ? 'off' : phase ? 'delayed' : 'now');
+  noteLoadingStage(
+    refs.boardStatus,
+    phase
+      ? gameLoadingStage(liveState.connectionState, {
+          hasClientId: Boolean(liveState.clientId),
+          reconnectAttempt: liveState.reconnectAttempt,
+        })
+      : null,
+  );
 }
 
 // ── Small utilities ───────────────────────────────────────────────────────────

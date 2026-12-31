@@ -151,9 +151,6 @@
 @media (max-width: 600px) {
   .review-shell__cluster.live-review__cluster:has(.reveal-odds-row:not([data-over])) {
     --phone-room-extra: calc(2 * var(--phone-room-odds));
-  }
-
-  .review-shell__cluster.live-review__cluster {
     --phone-room-odds: 40px;
   }
 

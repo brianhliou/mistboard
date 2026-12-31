@@ -23,6 +23,7 @@ import {
   Heart,
   type IconNode,
   Info,
+  Link,
   Lock,
   Mail,
   MapPin,
@@ -77,6 +78,7 @@ export type UiIconName =
   | 'featured-channel'
   | 'find-opponent'
   | 'forum-topic'
+  | 'invite-link'
   | 'language'
   | 'next-level'
   | 'notification'
@@ -137,6 +139,7 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   'featured-channel': Crown,
   'find-opponent': Users,
   'forum-topic': MessagesSquare,
+  'invite-link': Link,
   // Material's filled 文A (translate-icon.ts), not a globe: a globe reads as
   // region or website. Lucide's outline Languages looked thin beside it.
   language: [['path', { d: TRANSLATE_ICON_PATH, fill: 'currentColor', stroke: 'none' }]],

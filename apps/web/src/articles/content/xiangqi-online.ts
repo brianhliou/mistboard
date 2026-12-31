@@ -35,7 +35,7 @@ const BOT_LADDERS: readonly { variant: string; dots: readonly LadderDot[] }[] = 
     variant: 'Xiangqi',
     dots: [
       fs(1, 1637),
-      fs(2, 1713),
+      fs(2, 1732),
       fs(3, 1815),
       fs(4, 1922),
       fs(5, 1964),
@@ -131,6 +131,8 @@ export const xiangqiOnlineArticle: Article = {
   pinned: 1,
   status: 'published',
   publishedAt: '2026-12-16',
+  updatedAt: '2026-12-26',
+  updateNote: 'Measured Fairy-Stockfish Level 2 again: its rating is now 1732, up from 1713.',
   readNext: ['pikafish', 'xiangqi-endgames', 'jieqi-platform'],
   tldr: [
     'Analyze any position with Pikafish in your browser, several lines at once, and see how over 11,000 games went on from it.',

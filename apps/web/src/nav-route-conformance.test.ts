@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { resolve } from 'node:path';
+import { isPlayIndexPath, playPageFromPath } from '@mistboard/game/play-pages';
+import { renamedPlayerTeamKey } from '@mistboard/game/player-teams';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analysisVariantFromPath } from './analysis-catalog.js';
 import { allAnnouncements } from './announcements.js';
@@ -67,8 +69,16 @@ const parsers = parserNames.map(([name, dispatch, argument = 'path']) => {
     contentLanguageIndexForSlug,
   ) as (path: string) => unknown;
 });
-for (const name of ['analysisVariantFromPath', 'editorVariantFromPath']) {
-  expect(declarations.some(({ expression }) => expression === `${name}(path)`)).toBe(true);
+for (const call of [
+  'analysisVariantFromPath(path)',
+  'editorVariantFromPath(path)',
+  'playPageFromPath(path)',
+  'isPlayIndexPath(path)',
+]) {
+  expect(
+    declarations.some(({ expression }) => expression.split(' || ').includes(call)),
+    call,
+  ).toBe(true);
 }
 
 // #1314: main.ts strips the zh prefix for some sections into a copy
@@ -92,9 +102,9 @@ function isCanonicalDestination(href: string): boolean {
   const path = stripped ?? rawPath;
   // Accepted for old bookmarks, but new links must use the destination itself.
   if (
-    /^\/(?:zh-hans\/|zh-hant\/)?(?:play|leaderboard|news|challenges)$/.test(path) ||
+    /^\/(?:zh-hans\/|zh-hant\/)?(?:leaderboard|news|challenges)$/.test(path) ||
     /^\/historical-xiangqi(?:\/games)?$/.test(path) ||
-    path === '/players/teams/chinese-taipei' ||
+    renamedPlayerTeamKey(/^\/players\/teams\/([^/]+)$/.exec(path)?.[1] ?? '') !== null ||
     path === '/metrics' ||
     path === '/readouts' ||
     url.searchParams.has('page')
@@ -106,7 +116,9 @@ function isCanonicalDestination(href: string): boolean {
     prefixes.some((prefix) => path.startsWith(prefix) && path.length > prefix.length) ||
     parsers.some((parse) => parse(path) !== null) ||
     analysisVariantFromPath(path) !== null ||
-    editorVariantFromPath(path) !== null
+    editorVariantFromPath(path) !== null ||
+    playPageFromPath(path) !== null ||
+    isPlayIndexPath(path)
   );
 }
 
@@ -164,7 +176,8 @@ describe('navigation and news route conformance', () => {
   });
 
   it.each([
-    '/play',
+    '/play/chess',
+    '/zh-hans/play/dark-chess',
     '/leaderboard?variant=xiangqi',
     '/news',
     '/zh-hans/challenges',

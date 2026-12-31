@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterEach, test } from 'node:test';
 import { gameSpecForId, getGomokuPlayerView } from '@mistboard/game';
+import { countCurrentGames } from './current-games.js';
 import { gomokuRooms } from './gomoku-registration.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
@@ -218,6 +219,6 @@ test('Gomoku runtime listings close with the flag while launched games remain co
   // Positive control: the active human room would expose this spec once the
   // flag opens the listing, rather than being absent because the fixture is idle.
   process.env[FLAG] = 'true';
-  assert.equal(collectLiveRoomStats(ctx).playing, 1);
+  assert.equal(countCurrentGames(ctx), 1);
   assert.equal(collectLiveRoomStats(ctx).playingBySpec.gomoku, 1);
 });

@@ -2,9 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const NOTATION_CITATION =
-  '[A notation for jieqi and banqi](https://zhuanlan.zhihu.com/p/638758588) (《天天象棋》揭棋和翻翻棋的记谱法). Proposes a way to record these games, which does not otherwise exist. Background only.';
-
 // These name banqi, including Tencent's published notation title, never the
 // animal game. Match exact sentences in exact files, with occurrence counts:
 // exempting an article or translation file would hide a later naming regression.
@@ -18,17 +15,20 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     { sentence: '翻翻棋最多允許連續捉子四次。這步棋會是第五次。請走別的著法。', count: 1 },
     { sentence: "'variant.ffqBanqi.name': '翻翻棋',", count: 1 },
   ],
+  // Fanfanqi's own play page, and its name in the list of games.
+  'apps/web/src/play/copy/fanfanqi.ts': [
+    { sentence: '翻翻棋在线玩', count: 2 },
+    { sentence: '打开网页就能和电脑下翻翻棋', count: 1 },
+    { sentence: '翻翻棋線上玩', count: 2 },
+    { sentence: '打開網頁就能和電腦下翻翻棋', count: 1 },
+    { sentence: '翻翻棋比的是血量', count: 2 },
+  ],
+  'apps/web/src/play/play-index-copy.ts': [
+    { sentence: '暗棋、翻翻棋、三国暗棋', count: 1 },
+    { sentence: '揭棋、翻翻棋、三國暗棋', count: 1 },
+  ],
   'apps/web/src/articles/content/fanfanqi.ts': [
     { sentence: 'Fanfanqi (翻翻棋, “flip-flip chess”)', count: 1 },
-  ],
-  'apps/web/src/articles/content/jieqi-openings.ts': [{ sentence: NOTATION_CITATION, count: 1 }],
-  'apps/web/src/articles/content/khai-cuoc-co-up.ts': [
-    { sentence: NOTATION_CITATION, count: 1 },
-    {
-      sentence:
-        '[Một cách ghi biên bản cho cờ úp và cờ lật](https://zhuanlan.zhihu.com/p/638758588) (《天天象棋》揭棋和翻翻棋的记谱法). Đề xuất một cách ghi lại các ván cờ này, thứ vốn chưa tồn tại. Chỉ mang tính tham khảo.',
-      count: 1,
-    },
   ],
   'apps/web/src/article-i18n.ts': [
     // 2026-12 article: playing xiangqi online, the hidden-piece games list, both scripts.
@@ -91,17 +91,6 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     // The Fanfanqi rules page's annotated engine game (study chapter title).
     { sentence: '翻翻棋：第 7 级对第 8 级，附注解', count: 1 },
     { sentence: '翻翻棋：第 7 級對第 8 級，附註解', count: 1 },
-    { sentence: NOTATION_CITATION, count: 2 },
-    {
-      sentence:
-        '[《天天象棋》揭棋和翻翻棋的记谱法](https://zhuanlan.zhihu.com/p/638758588)。提出了一套记谱方式，此前并不存在。仅作背景参考。',
-      count: 1,
-    },
-    {
-      sentence:
-        '[《天天象棋》揭棋和翻翻棋的記譜法](https://zhuanlan.zhihu.com/p/638758588)。提出了一套記譜方式，此前並不存在。僅作背景參考。',
-      count: 1,
-    },
     {
       sentence:
         '翻翻棋（暗棋）和揭棋是象棋自己的翻子游戏，翻开一枚棋子是为了揭示它是什么，与它归谁无关。',

@@ -347,8 +347,11 @@ export function isTokenSeat(value: unknown): value is TokenSeat {
   return isPlayableSeat(value) || value === 'blue';
 }
 
+// `at` stamps when the seat was last confirmed, so the "Game in progress" card
+// (game-in-progress.ts) can ask about the newest seats first. The reader above
+// ignores it.
 export function writeSeatTokenForRoom(roomId: string, token: StoredSeatToken): void {
-  writeLocalStorage(`mistboard.seatToken.${roomId}`, JSON.stringify(token));
+  writeLocalStorage(`mistboard.seatToken.${roomId}`, JSON.stringify({ ...token, at: Date.now() }));
 }
 
 export function clearSeatTokenForRoom(roomId: string): void {

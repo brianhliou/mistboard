@@ -143,11 +143,11 @@ export const goArticle: Article = {
       ],
     },
     {
-      heading: 'Level 7 against Level 8',
+      heading: 'An analysed game',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'The computer’s two strongest levels play each other, and the study grades their moves.',
+          text: 'KataGo plays itself at 100 and at 400 positions a move, and the study grades the moves.',
         },
         // The study's own intro says how moves are graded (the page holds a
         // 900-word cap). Built by scripts/variant-lab/rules-page-games/go.ts (play, analyse,
@@ -155,7 +155,7 @@ export const goArticle: Article = {
         {
           kind: 'embed',
           path: '/embed/study/7GwurHAw/GBeJ2ofN',
-          title: 'Go: KataGo Level 7 against Level 8, analysed',
+          title: 'Go: KataGo at 100 against 400 positions a move, analysed',
           aspect: [702, 760],
         },
       ],

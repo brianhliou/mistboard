@@ -15,6 +15,19 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Play a person on the homepage now shows one game large with Live and Correspondence, and you can make your first move against Brian before signing in ([a543dab0](https://github.com/brianhliou/mistboard/commit/a543dab0))
+- The Go, Chinese checkers and Xiangqi Mahjong computers can be played at faster clocks, because they now think within the time their clock allows ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- Computer opponents are offered only at clocks they can play out, and the setup window says why when it adds seconds a move ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- The homepage Correspondence tab lists open seeks under their own heading, apart from games waiting for your move ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- Xiangqi and Jieqi games against the computer have Undo, which takes back your last move and its reply in unrated games, and New game in the board menu ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- The Go computer pauses before it answers, like the other computer opponents ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- Every game has its own page at /play, with the board ready: make a move and the game starts ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
+- Fairy-Stockfish level 2 at xiangqi plays harder, narrowing the jump to level 3 ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- On phones, Rematch always comes first after a win over a ladder bot, with the challenge to the next bot under it ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Inviting a friend opens a card over the board with the link and a QR code, and friend rooms start casual ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- In xiangqi, a piece that cannot move because the move would leave your general in check now says why in a bubble on the board ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- You can have one bot game going at a time, and starting another takes you back to it ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
+- When you leave an unfinished game, a Game in progress card on the homepage, in the Play menu and in a desktop popup takes you back to it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - After a win over a bot, the homepage offers the next level and opens the game setup on that bot ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The strongest bot levels think longer in rapid and classical games, up to 10 seconds a move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Go 9x9 level 8 plays with a stronger 9x9 network and thinks longer in long games ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -56,6 +69,12 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The Pikafish guide and the play-online guide carry Fairy-Stockfish level 2's new rating, 1732 ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
+- After five puzzles solved signed out, a card shows your latest ones by difficulty, and a new account's rating counts the puzzles from the last day ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- Rules pages list up to three recommended studies of the game ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Study cards show the full title ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- A thumbs down on a puzzle now offers the report reasons in one tap, and phones keep Report a problem under the board after a finish ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- Puzzle ratings, Storm and Streak bests now count only answers at a human pace, and rated puzzles are capped at 100 an hour ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Studies drop the accuracy and mistake counts, and Banqi study chapters show the engine's grade on each move ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The study description under the board is labelled About this study, and a long move note on a phone ends on a whole line with an ellipsis ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - A puzzle move gets its tick or cross the moment you play it, instead of after the server answers ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
@@ -84,6 +103,12 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Each xiangqi team has one page under Players, whatever name its events print ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- Review shows the wrong move that was played, faded, beside the better one, with rings instead of arrows on Go and Gomoku ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- Signed-out players see an example analysis above the sign-in button on a finished game with no analysis yet ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- Go analysis runs KataGo in your browser, with up to five lines ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
+- Go analysis shows the engine's line as numbered stones on the board ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- Go and Chinese checkers analysis searches for the whole time you pick, with an unlimited setting, as MistyGo and MistyChineseCheckers ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
 - Banqi reviews add a short engine note when a move fell 2 or more points short of the engine's best ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The Banqi review's move list ends level with the chat ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - The Three Kingdoms Banqi analysis board runs an engine in your browser ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
@@ -113,6 +138,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- You can ask for one email a week from Mistboard, with a classical problem, something new to try and an open game. It is off unless you turn it on, at sign-up or in your notification settings ([a543dab0](https://github.com/brianhliou/mistboard/commit/a543dab0))
+- Emails from Mistboard come in the language you use the site in ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- If a message to you stays unread you get one email about it, and no more until you open the site again ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- On a wide screen, the inbox opens your newest conversation ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - One Friends page for who you follow, who is online, and your record against each friend ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Two players' games against each other have their own page at /@/you/vs/them, with the score, a running chart, openings, clocks, top moments and milestones ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Friends rows, profiles, name cards and the game-end result link to your record against that player ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
@@ -136,6 +165,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The contact and about pages have a button to message Brian directly, and the contact page separates that from writing to the site ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- On the desktop home page, the last game's own row now carries Play again with its bot and pace, so all eight games stay listed ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
 - Eight blog posts show a new picture card, seven of them in place of their text card ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - On a phone, the sign-in page puts the email box first, with what an account keeps for you under it ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Homepage article titles keep one size and wrap to two lines, the two-column layout holds down to 720px wide, and narrower windows get the phone layout ([9821fd95](https://github.com/brianhliou/mistboard/commit/9821fd95))
@@ -184,6 +215,44 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Yiming Sun's page and the Chinese event pages print the player's English name once ([a543dab0](https://github.com/brianhliou/mistboard/commit/a543dab0))
+- The 2026 Singapore event pages print each player's and team's name once, and byes no longer count as games ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- When the analysis engine in your browser crashes, it restarts once and then says it stopped ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- Article, rules and forum pages open on Safari before 16.4 ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- The videos page no longer shows visitors in mainland China YouTube videos that cannot load there ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- The puzzle feedback title stays readable on phones ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
+- The setup window updates when your sign-in finishes after it has opened ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- The setup window names every game's sides in Chinese ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- Your own inbox address opens your inbox ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
+- The badge at the end of a Jungle game covers the whole piece ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- On desktop, the Tab key stays inside the game setup window ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
+- The homepage's games in play count matches the games page, so an invite nobody has joined is not counted ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
+- Practice lessons accept your first move while the engine is still downloading, and offer a retry if it fails to load ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- The last move of a solved puzzle is readable in light theme ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- Finishing a puzzle after a hint keeps showing the rating it cost ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- Signing in on a phone or tablet no longer shows two bells and pushes the account button off the screen ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
+- On phones, the page no longer runs wider than the screen for signed-out players who have beaten a bot ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- A Fog of War computer analysis no longer shows a count stuck at 0 while it runs ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Opening a study with many variations no longer slows down live games on the site ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Rebuilding the study sitemap after a release no longer holds up moves in live games ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- Moves in live games no longer wait up to half a second while the broadcast list refreshes ([5aeb6d6c](https://github.com/brianhliou/mistboard/commit/5aeb6d6c))
+- The bots list and the /bots page load quickly again, because the bot directory is now read from a one minute cache ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- Pages no longer stall for several seconds while the broadcast list refreshes ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- Reviews of longer Fog of War games no longer fail ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- Finished broadcast rounds no longer keep a live-update connection open, and their game pages load with fewer database reads ([776688f0](https://github.com/brianhliou/mistboard/commit/776688f0))
+- A move that gets no answer from the server now reconnects, so later moves no longer fail the same way ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- The Fog Xiangqi bot no longer brings back a general move it had just rejected as unsafe ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- Puzzles you have already seen no longer come back early once you pass 5,000 puzzles in one browser ([787aba71](https://github.com/brianhliou/mistboard/commit/787aba71))
+- The daily operating readout no longer fails when generation runs past the CDN's 100 second limit ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
+- Playing the bot from a rules page or article now starts the game instead of failing, as it did on Fog Chess ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
+- A study arrow drawn on the best move no longer stacks a second arrow on top of it ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- Starting a game shows a short Loading game line instead of connection details ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- Three Kingdoms Banqi and Fanfanqi no longer show as unavailable in the Play menu after a dropped connection ([ab873cf9](https://github.com/brianhliou/mistboard/commit/ab873cf9))
+- The Jungle KataGo bot no longer gives up a won position to avoid a repeat ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- A Gomoku bot whose engine stalls while starting now retries on a fresh engine instead of ending the game ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- Live games no longer pause for up to two seconds every half hour while the sitemaps rebuild ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- Homepage article cards show their whole picture on wide windows ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
+- The Go rules page's example game is labelled by its search settings now that the computer levels have changed ([9decddb6](https://github.com/brianhliou/mistboard/commit/9decddb6))
 - Picture cards on the homepage fill their box on wide windows instead of showing bars at the sides ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - Going back to the homepage after starting a bot game no longer leaves its start button stuck on Starting ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
 - FFQ Banqi level 7 now searches at full strength, as intended ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))
@@ -269,6 +338,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- The live game server has the latest security update for its connections ([a543dab0](https://github.com/brianhliou/mistboard/commit/a543dab0))
+- API responses are compressed, and Exa's crawler no longer downloads study data ([a5c09788](https://github.com/brianhliou/mistboard/commit/a5c09788))
+- A nightly fair-play scan files reports for an admin to review ([13f0951d](https://github.com/brianhliou/mistboard/commit/13f0951d))
 - Engine test matches in every variant end in a draw at the move cap, and capped games are finalized and readable ([adff1d56](https://github.com/brianhliou/mistboard/commit/adff1d56))
 - Pages leave the server compressed, about 8x smaller before they reach Cloudflare ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))
 - Study analysis covers chapters that start from a set-up position ([e3c30c41](https://github.com/brianhliou/mistboard/commit/e3c30c41))

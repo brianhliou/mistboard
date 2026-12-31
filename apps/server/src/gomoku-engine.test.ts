@@ -23,10 +23,16 @@ import {
   type GomokuMoveProvider,
   gomokuLiveEngineMove,
   playGomokuEngineMoveIfReady,
+  RAPFI_MIN_RETRY_START_TIMEOUT_MS,
+  RAPFI_MOVE_OVERHEAD_MS,
+  RAPFI_RETRY_START_TIMEOUT_MS,
+  RAPFI_START_TIMEOUT_MS,
+  rapfiRetryStartTimeoutMs,
   scheduleGomokuEngineMove,
 } from './gomoku-engine.js';
 import { gomokuWs } from './gomoku-registration.js';
 import { type GomokuRuntimeRoom, gomokuTenant } from './gomoku-tenant.js';
+import { logger } from './obs.js';
 import { aggregateEnginePoolStats } from './uci-engine-harness.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { resumeTenantRoom } from './variant-tenant/lifecycle.js';
@@ -62,7 +68,9 @@ INFO PV DONE`,
 function fakeEngine(
   options: {
     output?: string;
-    hang?: 'init' | 'search';
+    hang?: 'spawn' | 'init' | 'search';
+    /** The first N processes never answer START; later ones do (#1454). */
+    hangStarts?: number;
     delayMs?: number;
     reapMs?: number;
     ignoreEnd?: boolean;
@@ -77,7 +85,13 @@ function fakeEngine(
     peak = Math.max(peak, ++active);
     const lines: string[] = [];
     commands.push(lines);
+    const hangStart =
+      options.hang === 'spawn' ||
+      options.hang === 'init' ||
+      commands.length <= (options.hangStarts ?? 0);
     const child = new EventEmitter();
+    // A real child reports 'spawn' once the OS has started it, before any output.
+    if (options.hang !== 'spawn') queueMicrotask(() => child.emit('spawn'));
     const stdout = new PassThrough();
     const stderr = new PassThrough();
     let reaping = false;
@@ -105,8 +119,7 @@ function fakeEngine(
       write(chunk, _encoding, done) {
         for (const line of chunk.toString().trimEnd().split('\n')) {
           lines.push(line);
-          if (line === 'START 15' && options.hang !== 'init')
-            queueMicrotask(() => stdout.write('OK\n'));
+          if (line === 'START 15' && !hangStart) queueMicrotask(() => stdout.write('OK\n'));
           if (line === 'BOARD' || line === 'YXBOARD') board = line;
           if (
             line.startsWith('YXNBEST ') ||
@@ -493,14 +506,24 @@ test('Rapfi also respects the physical process cap shared with other engines', a
 
 test('watchdog kills and reaps hung initialization or search, then frees capacity', async () => {
   process.env.RAPFI_MAX_PROCESSES = '1';
-  for (const hang of ['init', 'search'] as const) {
+  for (const [hang, phase, label] of [
+    ['spawn', 'spawn', 'process spawn'],
+    ['init', 'start', 'START handshake'],
+    ['search', 'search', 'search'],
+  ] as const) {
     const engine = fakeEngine({ hang });
+    // The error names the phase that hung and how long the attempt ran (#1454).
     await assert.rejects(
       gomokuLiveEngineMove(createGomokuRoomState('gmk_hang'), 'rapfi-level-8', {
         ...engine,
         timeoutMs: 15,
       }),
-      /timed out/,
+      {
+        name: 'RapfiMoveError',
+        phase,
+        hung: true,
+        message: new RegExp(`^Rapfi ${label} timed out after \\d+ ms$`),
+      },
     );
     assert.ok(engine.kills.includes('SIGKILL'));
     assert.deepEqual(engine.counts(), { active: 0, peak: 1, closed: 1 });
@@ -706,6 +729,106 @@ test('transient engine failure retries once and plays the recovered legal move',
   assert.equal(calls, 2);
   assert.equal(room.projection.state.ply, 1);
   assert.deepEqual(broadcasts, ['move-played']);
+});
+
+// Drive a bot turn on mocked timers and wall clock: each Rapfi watchdog fires at
+// its real duration, and the bot's clock reads the same Date.now.
+async function driveHungStarts(
+  t: import('node:test').TestContext,
+  hangStarts: number,
+  clockMs: number | null,
+) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const warn = t.mock.method(logger, 'warn', () => {});
+  const { room, ctx, broadcasts } = fixture();
+  if (clockMs !== null) {
+    room.projection.clock = createTenantClock(gomokuTenant, clockMs, 0);
+    room.projection.clock.runningSince = null;
+  }
+  const engine = fakeEngine({ hangStarts, output: '7,7' });
+  const startTimeouts: (number | undefined)[] = [];
+  let settled = false;
+  const done = playGomokuEngineMoveIfReady(ctx, room, (state, id, opts) => {
+    startTimeouts.push(opts.startTimeoutMs);
+    return gomokuLiveEngineMove(state, id, { ...engine, ...opts });
+  }).finally(() => {
+    settled = true;
+  });
+  for (let ms = 0; ms < 60_000 && !settled; ms += 100) {
+    t.mock.timers.tick(100);
+    await nextTurn();
+  }
+  await done;
+  const rejected = warn.mock.calls
+    .map((call) => call.arguments[0] as unknown as Record<string, unknown>)
+    .filter((entry) => entry.kind === 'gomoku_engine_move_rejected');
+  return { room, broadcasts, engine, startTimeouts, rejected };
+}
+
+test('a move that hangs at START twice plays on a third, fresh process with a longer watchdog (#1454)', async (t) => {
+  const { room, broadcasts, engine, startTimeouts, rejected } = await driveHungStarts(t, 2, null);
+  assert.equal(room.projection.state.ply, 1);
+  assert.deepEqual(broadcasts, ['move-played']);
+  // Three spawns, each its own process, reaped before the next starts.
+  assert.equal(engine.commands.length, 3);
+  assert.deepEqual(engine.commands[0], ['START 15']);
+  assert.deepEqual(engine.commands[1], ['START 15']);
+  assert.deepEqual(engine.kills, ['SIGKILL', 'SIGKILL']);
+  assert.deepEqual(engine.counts(), { active: 0, peak: 1, closed: 3 });
+  assert.deepEqual(startTimeouts, [
+    undefined,
+    RAPFI_RETRY_START_TIMEOUT_MS,
+    RAPFI_RETRY_START_TIMEOUT_MS,
+  ]);
+  // The log names the phase that hung, the attempt's wall time and its watchdog.
+  assert.deepEqual(
+    rejected.map(({ attempt, reason, phase, start_timeout_ms }) => ({
+      attempt,
+      reason,
+      phase,
+      start_timeout_ms,
+    })),
+    [
+      { attempt: 1, reason: 'request-failed', phase: 'start', start_timeout_ms: 5_000 },
+      { attempt: 2, reason: 'request-failed', phase: 'start', start_timeout_ms: 10_000 },
+    ],
+  );
+  for (const [i, entry] of rejected.entries()) {
+    const watchdog = i === 0 ? RAPFI_START_TIMEOUT_MS : RAPFI_RETRY_START_TIMEOUT_MS;
+    const elapsed = entry.elapsed_ms as number;
+    assert.ok(elapsed >= watchdog && elapsed < watchdog + 200, String(elapsed));
+    assert.equal(entry.error, `Rapfi START handshake timed out after ${elapsed} ms`);
+  }
+});
+
+test('a short bot clock cuts the retry watchdog to fit and leaves no third attempt (#1454)', async (t) => {
+  const clockMs = 12_000;
+  const { room, engine, startTimeouts, rejected } = await driveHungStarts(t, 3, clockMs);
+  // Attempt one waits the usual 5 s; the retry's START watchdog is cut so that
+  // it ends with the bot's search and overhead still on the clock.
+  assert.equal(startTimeouts.length, 2);
+  assert.equal(startTimeouts[0], undefined);
+  const retryWatchdog = startTimeouts[1]!;
+  assert.ok(retryWatchdog < clockMs - RAPFI_START_TIMEOUT_MS, String(retryWatchdog));
+  assert.ok(retryWatchdog >= RAPFI_MIN_RETRY_START_TIMEOUT_MS, String(retryWatchdog));
+  const spentMs = rejected.reduce((sum, entry) => sum + (entry.elapsed_ms as number), 0);
+  assert.ok(spentMs + RAPFI_MOVE_OVERHEAD_MS < clockMs, String(spentMs));
+  // Both hung; with too little clock for a third START the move fails closed.
+  assert.equal(engine.commands.length, 2);
+  assert.equal(room.events.at(-1)?.type, 'seat-forfeited');
+  assert.deepEqual(buildTenantGameSummary(gomokuTenant, room).abortedAs, {
+    termination: 'engine-failure',
+    abortedReason: ENGINE_FAILURE_ABORTED_REASON,
+  });
+});
+
+test('the retry START watchdog never outlasts the bot clock', () => {
+  assert.equal(rapfiRetryStartTimeoutMs(null, 1_000), RAPFI_RETRY_START_TIMEOUT_MS);
+  assert.equal(rapfiRetryStartTimeoutMs(180_000, 1_000), RAPFI_RETRY_START_TIMEOUT_MS);
+  assert.equal(rapfiRetryStartTimeoutMs(3_000, 40), 3_000 - 40 - RAPFI_MOVE_OVERHEAD_MS);
+  const leastMs = RAPFI_MIN_RETRY_START_TIMEOUT_MS + 40 + RAPFI_MOVE_OVERHEAD_MS;
+  assert.equal(rapfiRetryStartTimeoutMs(leastMs, 40), RAPFI_MIN_RETRY_START_TIMEOUT_MS);
+  assert.equal(rapfiRetryStartTimeoutMs(leastMs - 1, 40), null);
 });
 
 test('infrastructure failure aborts results before and after either bot seat has moved', async () => {

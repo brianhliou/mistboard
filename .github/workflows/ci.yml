@@ -72,6 +72,7 @@ jobs:
           path: |
             apps/web/public/engine/pikafish/xiangqi-c07e94a5c7cb.nnue
             apps/web/public/engine/ab-jchess/abjchess-20261030.nnue
+            apps/web/public/engine/katago/kata1-b10c128-s1141046784-d204142634.bin
             apps/web/public/engine/rapfi/*.data
           key: engine-nets-${{ hashFiles('apps/web/public/engine/*/net.json') }}
       - name: Build
@@ -127,6 +128,7 @@ jobs:
           path: |
             apps/web/public/engine/pikafish/xiangqi-c07e94a5c7cb.nnue
             apps/web/public/engine/ab-jchess/abjchess-20261030.nnue
+            apps/web/public/engine/katago/kata1-b10c128-s1141046784-d204142634.bin
             apps/web/public/engine/rapfi/*.data
           key: engine-nets-${{ hashFiles('apps/web/public/engine/*/net.json') }}
       # No server build: nothing under apps/web imports @mistboard/server. The

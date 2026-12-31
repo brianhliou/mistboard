@@ -141,6 +141,7 @@ export const EN_CONTENT = {
   'rules.allRules': 'All rules',
   'rules.kind': 'Rules',
   'rules.navigation': 'Rules navigation',
+  'rules.recommendedStudies': 'Recommended studies',
   'rules.translateIssue': 'See a translation problem?',
   'rules.translateIssueLink': 'Tell us',
   'news.heading': 'News',
@@ -206,15 +207,22 @@ export const EN_CONTENT = {
   'patron.customAmountLabel': 'Amount in US dollars',
   'patron.customAmountInvalid': 'Enter a whole dollar amount from $5 to $1,000.',
   'contact.heading': 'Contact',
+  'contact.directHeading': 'Message Brian directly',
+  'contact.siteHeading': 'Write to the site',
   'contact.introAnon':
-    'A private line to the person who runs Mistboard. Bugs, broken games, account or billing trouble, anything you would rather not post in public. Add an email if you want a reply.',
+    "Bugs, broken games, account or billing trouble, anything you would rather not post in public. This goes to Mistboard's shared inbox, which any site admin may read and answer. Add an email if you want a reply.",
   'contact.introUser':
-    'A private line to the person who runs Mistboard. Bugs, broken games, account or billing trouble, anything you would rather not post in public.',
+    "Bugs, broken games, account or billing trouble, anything you would rather not post in public. This goes to Mistboard's shared inbox, which any site admin may read and answer.",
   'contact.forumPrefix':
     'Questions, ideas, and anything other players could weigh in on belong on the ',
   'contact.forumLink': 'forum',
   'contact.forumSuffix': '.',
   'contact.replyNote': 'Usually a reply within a day or two.',
+  'contact.hostBody':
+    'A chat between your Mistboard account and mine, for anything casual: a game you want to show me, a thought about the site, or just hello.',
+  'contact.hostMessage': 'Message me',
+  'contact.hostSignInToMessage': 'Sign in to message me',
+  'contact.hostProfile': 'View my profile',
   'contact.message': 'Message',
   'contact.messagePlaceholder': "What's on your mind?",
   'contact.emailOptional': 'Email (optional)',
@@ -347,6 +355,8 @@ export const EN_CONTENT = {
   'source.katagoGo': 'KataGo by lightvector: Go bot Levels 4 to 8 and the Go game review, MIT.',
   'source.katagoNetworks':
     'KataGo neural networks by the KataGo project, under the KataGo network licence.',
+  'source.katagoGoBrowser':
+    'KataGo by lightvector, browser build: the engine compiled to WebAssembly for the Go analysis board, with its build recipe, MIT; it runs a KataGo network.',
   'source.rapfi':
     'Rapfi by dhbloo and contributors: the Gomoku opponent and eight bot levels, GPL-3.0.',
   'source.rapfiNetworks': 'Rapfi neural networks by the Rapfi project, CC0 1.0.',
@@ -677,7 +687,7 @@ export const EN_CONTENT = {
     'We decide how ratings are calculated and what they mean. We may set, adjust, recompute, void, or reset any rating or the ladder itself, and change how the system works, at any time. A rating is a measurement we publish, not something you own.',
   'terms.fairPlayHeading': 'Fair play',
   'terms.fairPlayBody':
-    "Human accounts are for human play. A game played from a human account, rated or casual, gets no help from an engine, another person or any outside tool, and no account may manipulate its own or anyone else's rating. Bots play only from accounts we have approved and labelled as bots; to run one, contact us first. We decide what crosses the line, and we may remove ratings and restrict or close accounts when it does.",
+    "Human accounts are for human play. A game played from a human account, rated or casual, gets no help from an engine, another person or any outside tool, and no account may manipulate its own or anyone else's rating. This covers puzzles, Storm, Streak and achievements too: no program may play, solve or act for a human account. Bots play only from accounts we have approved and labelled as bots; to run one, contact us first. We decide what crosses the line, and we may remove ratings and restrict or close accounts when it does.",
   'terms.integrityHeading': 'Integrity data',
   'terms.integrityPrefix':
     'We collect and analyze game and account data to protect the integrity of rated play. How we investigate, and what we do about it, is our call. See ',
@@ -710,7 +720,7 @@ export const EN_CONTENT = {
     'This page describes what we collect on the hosted site at mistboard.com. It is always the current version.',
   'privacy.collectHeading': 'What we collect',
   'privacy.collectBody':
-    'Analytics, the games you play, and, if you make an account, your handle and email. We use PostHog for analytics: it keeps a per-browser history of the pages you visit and what you do on them, linked to your account if you sign in. Your browser keeps a random id in its local storage so games you play without an account can be counted as one visitor in our statistics; it is not a cookie, never leaves this site, and is not shown to other players. We collect more around rated play to keep it honest. Direct messages are stored on our servers so we can deliver them and keep them in your inbox. We may review them when a conversation is reported, to enforce the site rules, or when the law requires it. If you report a player, we keep your report and the games you link so we can review it; the player is not told who reported them. The text of a forum post goes to an outside translation provider when it is posted, and the text of a chat line when a reader asks to translate it.',
+    'Analytics, the games you play, and, if you make an account, your handle and email. We use PostHog for analytics: it keeps a per-browser history of the pages you visit and what you do on them, linked to your account if you sign in. Your browser keeps a random id in its local storage so games you play without an account can be counted as one visitor in our statistics, and so puzzles you solved signed out in the last day can count toward your rating when you make an account; it is not a cookie, never leaves this site, and is not shown to other players. We collect more around rated play to keep it honest. Direct messages are stored on our servers so we can deliver them and keep them in your inbox. We may review them when a conversation is reported, to enforce the site rules, or when the law requires it. If you report a player, we keep your report and the games you link so we can review it; the player is not told who reported them. The text of a forum post goes to an outside translation provider when it is posted, and the text of a chat line when a reader asks to translate it.',
   'privacy.noDoHeading': "What we don't do",
   'privacy.noDoBody':
     "No ads. We don't sell your data. No recordings of your screen. We respect Do Not Track. Casual play needs no account.",
@@ -877,6 +887,7 @@ export const CRITICAL_CONTENT_I18N_KEYS = [
   'rules.allRules',
   'rules.kind',
   'rules.navigation',
+  'rules.recommendedStudies',
   'news.heading',
   'news.feedHeading',
   'news.intro',
@@ -973,6 +984,7 @@ export const CRITICAL_CONTENT_I18N_KEYS = [
   'source.katago',
   'source.katagoGo',
   'source.katagoNetworks',
+  'source.katagoGoBrowser',
   'source.rapfi',
   'source.rapfiNetworks',
   'source.rapfiBuild',

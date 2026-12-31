@@ -84,15 +84,19 @@ export async function evaluateXiangqiForPractice(
   ceval: CevalHandle,
   truth: XiangqiGameState,
   lookup: XiangqiTablebaseLookupFn = fetchXiangqiTablebase,
+  /** Called on each search update, so a caller can tell slow from stopped. */
+  onUpdate?: () => void,
 ): Promise<PracticeEval> {
   // A finished position has no move to search; asking anyway wastes a search and
   // some engines answer with a stale line.
   if (truth.status.type !== 'playing') return { cp: null, mate: null, bestUci: null };
 
   const known = knownExact.get(exactKey(truth));
-  if (known) return { ...(await searchForPractice(ceval, truth)), exact: { result: known } };
+  if (known) {
+    return { ...(await searchForPractice(ceval, truth, onUpdate)), exact: { result: known } };
+  }
   const exactLater = exactResult(lookup, truth);
-  return { ...(await searchForPractice(ceval, truth)), exactLater };
+  return { ...(await searchForPractice(ceval, truth, onUpdate)), exactLater };
 }
 
 /**
@@ -178,12 +182,14 @@ async function exactResult(
 async function searchForPractice(
   ceval: CevalHandle,
   truth: XiangqiGameState,
+  onUpdate?: () => void,
 ): Promise<PracticeEval> {
   const update = await ceval.evaluate({
     movesUci: [],
     initialFen: standardXiangqiEngineFen(truth),
     multiPv: 1,
     maxDepth: PRACTICE_DEPTH,
+    ...(onUpdate === undefined ? {} : { onUpdate }),
   });
   const line = update.lines[0];
   if (!line) return { cp: null, mate: null, bestUci: null };
@@ -207,6 +213,8 @@ export interface XiangqiPracticeOptions {
     parentTruth: XiangqiGameState,
     by: 'learner' | 'defender',
   ) => void;
+  /** See `PracticeConfig.onEngineFailed`. */
+  onEngineFailed?: () => void;
   /** See `PracticeConfig.minReplyDelayMs`; defaults to PRACTICE_REPLY_DELAY_MS. */
   minReplyDelayMs?: number;
 }
@@ -235,6 +243,7 @@ export function xiangqiPracticeConfig(
       formatXiangqiMove(parentTruth, move, currentXiangqiNotationStyle()),
     evaluate: options.evaluate,
     onMovePlayed: options.onMovePlayed,
+    onEngineFailed: options.onEngineFailed,
     minReplyDelayMs: options.minReplyDelayMs ?? PRACTICE_REPLY_DELAY_MS,
   };
 }

@@ -17,6 +17,17 @@ describe('auth redirect helpers', () => {
     );
   });
 
+  it('builds a register URL that says which prompt sent the player', async () => {
+    window.history.replaceState(null, '', '/puzzles/xq-1');
+
+    const { registerHrefForCurrentPage } = await import('./auth-redirect.js');
+
+    expect(registerHrefForCurrentPage()).toBe('/account?tab=register&referrer=%2Fpuzzles%2Fxq-1');
+    expect(registerHrefForCurrentPage(undefined, 'puzzle-rating')).toBe(
+      '/account?tab=register&referrer=%2Fpuzzles%2Fxq-1&source=puzzle-rating',
+    );
+  });
+
   it('rejects non-local auth referrers', async () => {
     window.history.replaceState(null, '', '/account?tab=login&referrer=https://example.com');
 
@@ -50,6 +61,16 @@ describe('auth attribution', () => {
       stop();
       nav.remove();
     }
+  });
+
+  it('counts an open that came from the puzzle rating card', async () => {
+    const { authContextForOpen } = await import('./auth-redirect.js');
+    window.history.replaceState(
+      null,
+      '',
+      '/account?tab=register&referrer=%2Fpuzzles%2Fxq-1&source=puzzle-rating',
+    );
+    expect(authContextForOpen()).toEqual({ source: 'puzzle-rating', path: '/puzzles/:id' });
   });
 
   it.each([

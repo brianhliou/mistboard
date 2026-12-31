@@ -19,6 +19,7 @@ import {
 } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
 import type { DeployGateCensus, DrainCreate } from './../deploy-gate.js';
+import { sendJson } from './../html-response.js';
 import * as persistence from './../persistence.js';
 import { isAdminDebugToken, isProductionLikeRuntime } from './../server-policy.js';
 import type { LobbyTicket, Room } from './../server-types.js';
@@ -104,8 +105,7 @@ export function writeJson(
   body: unknown,
   headers: Record<string, string | string[]> = {},
 ): void {
-  response.writeHead(status, { 'content-type': 'application/json', ...headers });
-  response.end(JSON.stringify(body));
+  sendJson(response, status, JSON.stringify(body), headers);
 }
 
 // ── Finished-game (postgame/review) serialization ──────────────────────────

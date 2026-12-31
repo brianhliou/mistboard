@@ -69,10 +69,11 @@ export function puzzleDifficultyAvailability(
 // 2026-08-23 and the cap covered 12% of it, so a visitor hit repeats after 200
 // puzzles with ~1,400 untouched.
 //
-// Each entry is an id plus a timestamp, roughly 55 bytes of JSON, so 5,000
-// entries is about 275KB against a 5MB origin budget. Revisit if the corpus
-// approaches this number; the full cleared corpus tops out near 3,700 puzzles.
-const SEEN_PUZZLES_CAP = 5_000;
+// Each entry is a mined id (about 40 characters) plus a millisecond timestamp,
+// about 57 bytes of JSON, so 20,000 entries is about 1.1MB against a 5MB origin
+// budget. The cap was 5,000 until the live set reached 5,828 on 2026-12-21
+// (#1460); revisit when the live set passes about 15,000.
+const SEEN_PUZZLES_CAP = 20_000;
 
 export function loadSolvedPuzzleIds(): Set<string> {
   try {
@@ -280,5 +281,116 @@ export function saveRatedEnabled(enabled: boolean): void {
     window.localStorage?.setItem(RATED_STORAGE_KEY, enabled ? 'true' : 'false');
   } catch {
     // Puzzle preferences are best-effort convenience state.
+  }
+}
+
+// A signed-out visitor's last day of finished puzzles: enough to say how they
+// are doing (the rating card) and that there is something to bring into a new
+// account. What the account is credited with comes from the server's own log,
+// never from here (POST /api/puzzles/guest-import).
+const GUEST_PUZZLES_STORAGE_KEY = 'mistboard:puzzles:guest-recent';
+const RATING_PROMPT_DISMISSED_STORAGE_KEY = 'mistboard:puzzles:rating-prompt-dismissed';
+export const GUEST_PUZZLE_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const RATING_PROMPT_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
+// The import reads this many at most (GUEST_IMPORT_MAX_PUZZLES).
+const GUEST_PUZZLES_CAP = 500;
+
+export type GuestPuzzle = { id: string; rating: number; at: number; solved: boolean };
+
+export function loadGuestPuzzles(now = Date.now()): GuestPuzzle[] {
+  try {
+    const raw = window.localStorage?.getItem(GUEST_PUZZLES_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is GuestPuzzle =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof entry.id === 'string' &&
+        Number.isFinite(entry.rating) &&
+        typeof entry.solved === 'boolean' &&
+        Number.isFinite(entry.at) &&
+        now - entry.at < GUEST_PUZZLE_WINDOW_MS,
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** The first outcome on a puzzle sticks, as it does for a rated attempt. */
+export function recordGuestPuzzle(puzzle: Omit<GuestPuzzle, 'at'>, now = Date.now()): void {
+  const recent = loadGuestPuzzles(now);
+  if (recent.some((entry) => entry.id === puzzle.id)) return;
+  try {
+    window.localStorage?.setItem(
+      GUEST_PUZZLES_STORAGE_KEY,
+      JSON.stringify([...recent, { ...puzzle, at: now }].slice(-GUEST_PUZZLES_CAP)),
+    );
+  } catch {
+    // Training works when storage is unavailable.
+  }
+}
+
+export function clearGuestPuzzles(): void {
+  try {
+    window.localStorage?.removeItem(GUEST_PUZZLES_STORAGE_KEY);
+  } catch {
+    // Training works when storage is unavailable.
+  }
+}
+
+export function dismissRatingPrompt(now = Date.now()): void {
+  try {
+    window.localStorage?.setItem(RATING_PROMPT_DISMISSED_STORAGE_KEY, String(now));
+  } catch {
+    // Without storage no solve is counted either, so the card never shows.
+  }
+}
+
+export function isRatingPromptDismissed(now = Date.now()): boolean {
+  try {
+    const at = Number(window.localStorage?.getItem(RATING_PROMPT_DISMISSED_STORAGE_KEY) ?? 0);
+    return at > 0 && now - at < RATING_PROMPT_SNOOZE_MS;
+  } catch {
+    return false;
+  }
+}
+
+const WEEKLY_OFFER_STORAGE_KEY = 'mistboard:weekly-email-offer-count';
+
+/** Today's solves and how often the weekly email line has been shown here. */
+export type WeeklyOfferCount = {
+  day: string;
+  solves: number;
+  shownToday: boolean;
+  shownDays: number;
+};
+
+export function loadWeeklyOfferCount(now = new Date()): WeeklyOfferCount {
+  const day = now.toDateString();
+  let stored: Partial<WeeklyOfferCount> = {};
+  try {
+    const raw = window.localStorage?.getItem(WEEKLY_OFFER_STORAGE_KEY);
+    stored = (raw && (JSON.parse(raw) as Partial<WeeklyOfferCount> | null)) || {};
+  } catch {
+    // Unreadable counts as never shown.
+  }
+  const shownDays = Number(stored.shownDays) || 0;
+  if (stored.day !== day) return { day, solves: 0, shownToday: false, shownDays };
+  return {
+    day,
+    solves: Number(stored.solves) || 0,
+    shownToday: stored.shownToday === true,
+    shownDays,
+  };
+}
+
+/** False when this browser keeps nothing. */
+export function saveWeeklyOfferCount(count: WeeklyOfferCount): boolean {
+  try {
+    window.localStorage.setItem(WEEKLY_OFFER_STORAGE_KEY, JSON.stringify(count));
+    return true;
+  } catch {
+    return false;
   }
 }

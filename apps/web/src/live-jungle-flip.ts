@@ -58,6 +58,7 @@ import {
   installBoardAnnotations,
 } from './variant-tenant/board-annotations.js';
 import { installBoardDrag } from './variant-tenant/board-drag.js';
+import type { TenantPageRoom } from './variant-tenant/deferred-room.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -328,8 +329,8 @@ const client = createTenantLiveClient<JungleFlipSeat, JungleFlipWireView, Jungle
   },
 });
 
-export function bootstrapJungleFlipLiveRoom(): void {
-  client.bootstrap();
+export function bootstrapJungleFlipLiveRoom(page?: TenantPageRoom): void {
+  client.bootstrap(page);
 }
 
 // ── Material: captured pools + the face-down pool ────────────────────────────
