@@ -10,7 +10,7 @@ import { type InlineAuthSource, loginHrefForCurrentPage } from './auth-redirect.
 import {
   buildHostPhoto,
   type HostInfo,
-  hostFirstName,
+  hostFullName,
   hostOfferedSpecIds,
 } from './correspondence-host.js';
 import {
@@ -958,7 +958,7 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
           offer(
             'host',
             buildHostPhoto(44, 'ppn-wait-photo'),
-            t('correspondence.hostPlay', { name: hostFirstName(info) }, locale),
+            t('correspondence.hostPlay', { name: hostFullName(info) }, locale),
             t('lobby.personWaitHostSub', { days: info.daysPerMove }, locale),
             t('lobby.panelPlay', {}, locale),
             () =>

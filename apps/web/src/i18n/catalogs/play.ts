@@ -894,6 +894,7 @@ export const EN_PLAY = {
   'variant.xiangqiMahjong.tileName': 'Mahjong',
   // The Play Brian window (play-host-dialog.ts), in his voice.
   'play.hostButtonSub': 'I built Mistboard. Pick any game.',
+  'play.hostButtonOwn': 'Greyed out only for you.',
   'play.hostIntro':
     "I built Mistboard, and I play the people who use it. It's a correspondence game, so I'll answer when I'm next on.",
   'play.hostGame': 'Game',

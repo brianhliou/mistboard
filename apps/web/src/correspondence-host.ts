@@ -41,11 +41,16 @@ export function hostDisplayName(info: Pick<HostInfo, 'host'>): string {
   return displayLiveName(info.host.displayName, info.host.handle);
 }
 
-/** What the Play buttons call him: the first word of the account's name, or of
- *  HOST_NAME while the account only has a handle to show. */
-export function hostFirstName(info: Pick<HostInfo, 'host'> | null): string {
+/** What every "Play ..." title calls him (decided 2026-12-30): the account's
+ *  name in full, or HOST_NAME while the account only has a handle to show. */
+export function hostFullName(info: Pick<HostInfo, 'host'> | null): string {
   const shown = info?.host.displayName?.trim() ?? '';
-  const full = /\s/.test(shown) ? shown : HOST_NAME;
+  return /\s/.test(shown) ? shown : HOST_NAME;
+}
+
+/** What a sentence calls him ("Sign in to send it to ..."): the first word. */
+export function hostFirstName(info: Pick<HostInfo, 'host'> | null): string {
+  const full = hostFullName(info);
   return full.split(/\s+/)[0] ?? full;
 }
 

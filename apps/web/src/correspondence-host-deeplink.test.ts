@@ -195,7 +195,7 @@ describe('signed-out offers', () => {
     window.history.replaceState(null, '', '/correspondence');
     stubFetch();
     const root = await mount();
-    expect(offerTitles(root)).toEqual(['Play anyone', 'Play Brian']);
+    expect(offerTitles(root)).toEqual(['Play anyone', 'Play Brian H. Liou']);
   });
 
   it('still offers playing anyone when the host offer is off', async () => {

@@ -817,6 +817,7 @@ export const ZH_HANS_PLAY = {
   'variant.chineseCheckers.tileName': '跳棋',
   'variant.xiangqiMahjong.tileName': '象棋麻将',
   'play.hostButtonSub': 'Mistboard 是我做的。游戏随你挑。',
+  'play.hostButtonOwn': '只有你看到的是灰色。',
   'play.hostIntro': 'Mistboard 是我做的，我也和来这里的人下棋。这是通信对局，我下次上线时应对。',
   'play.hostGame': '游戏',
   'play.hostMakeFirstMove': '走第一步',
