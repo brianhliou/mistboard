@@ -9,6 +9,7 @@ import {
   type HostInfo,
   hostDeepLinkGame,
   hostFirstName,
+  hostFullName,
   hostRefusalText,
   startHostGame,
 } from './correspondence-host.js';
@@ -223,7 +224,7 @@ export function openPlayHostDialog(options: PlayHostDialogOptions): PlayHostDial
       ? t('games.oneDayPerMove', {}, locale)
       : t('games.daysPerMove', { count: days }, locale);
   };
-  const title = (): string => t('correspondence.hostPlay', { name: name() }, locale);
+  const title = (): string => t('correspondence.hostPlay', { name: hostFullName(info) }, locale);
 
   /** What a player takes on, said before the game is picked: days between
    *  moves, coming back for each one, and an account if they have none. */

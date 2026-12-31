@@ -51,7 +51,7 @@ import {
   HOST_PLAY_PARAM,
   type HostDeepLink,
   type HostInfo,
-  hostFirstName,
+  hostFullName,
   hostRefusalText,
   parseHostDeepLink,
 } from './correspondence-host.js';
@@ -934,7 +934,7 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   const panel = document.createElement('section');
   panel.className = 'correspondence-panel correspondence-start correspondence-host';
   const heading = document.createElement('h2');
-  heading.textContent = t('correspondence.hostTitle', { name: hostFirstName(info) });
+  heading.textContent = t('correspondence.hostTitle', { name: hostFullName(info) });
   const body = document.createElement('p');
   body.className = 'correspondence-hint';
   body.textContent = t('play.hostIntro');
@@ -1797,7 +1797,7 @@ export function buildHostLauncher(
   else if (info.canPlay === false)
     body = hostRefusalText(info.reason ?? undefined, info, undefined);
   const { tile, button } = buildLauncherTile({
-    title: t('correspondence.hostPlay', { name: hostFirstName(info) }),
+    title: t('correspondence.hostPlay', { name: hostFullName(info) }),
     body,
     buttonLabel: t('correspondence.hostTileButton'),
     photo: true,

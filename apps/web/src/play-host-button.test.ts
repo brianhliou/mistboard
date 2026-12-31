@@ -48,16 +48,35 @@ describe('the Play Brian button', () => {
     answer(OFFER);
     const slot = await mount();
     expect(slot.hidden).toBe(false);
-    expect(slot.querySelector('.play-host-button-title')?.textContent).toBe('Play Lin');
+    expect(slot.querySelector('.play-host-button-title')?.textContent).toBe('Play Lin Chen');
     slot.querySelector('button')!.click();
     expect(openPlayHost).toHaveBeenCalledWith(expect.objectContaining({ from: 'home-button' }));
   });
 
-  it.each([
-    ['the offer is off', { error: 'host_disabled' }, 404],
-    ['the viewer is the host', { ...OFFER, isHost: true }, 200],
-  ])('is not there when %s', async (_label, body, status) => {
-    answer(body, status);
+  it('is greyed out for the host, and drawn that way at once on the next visit', async () => {
+    answer({ ...OFFER, isHost: true });
+    const slot = await mount();
+    expect(slot.hidden).toBe(false);
+    const button = slot.querySelector('button')!;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe('Play Lin ChenGreyed out only for you.');
+    button.click();
+    expect(openPlayHost).not.toHaveBeenCalled();
+    slot.remove();
+    const again = buildPlayHostSlot({ locale: 'en' });
+    expect(again.querySelector('button')?.disabled).toBe(true);
+  });
+
+  it('comes on when the host signs out', async () => {
+    answer({ ...OFFER, isHost: true });
+    (await mount()).remove();
+    answer(OFFER);
+    const slot = await mount();
+    expect(slot.querySelector('button')?.disabled).toBe(false);
+  });
+
+  it('is not there when the offer is off', async () => {
+    answer({ error: 'host_disabled' }, 404);
     const slot = await mount();
     expect(slot.hidden).toBe(true);
     expect(slot.querySelector('button')).toBeNull();

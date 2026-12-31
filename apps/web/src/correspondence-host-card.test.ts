@@ -52,7 +52,7 @@ describe('correspondence host card', () => {
   it('is the offer, and its button opens the Play Brian window', async () => {
     const card = buildHostCard(info({ signedIn: false }), { preselect: 'jieqi' });
     document.body.append(card);
-    expect(card.querySelector('h2')?.textContent).toBe('Play Brian');
+    expect(card.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
     expect(card.querySelector('form, select, dialog')).toBeNull();
     card.querySelector<HTMLButtonElement>('button')!.click();
     const window_ = document.querySelector('.play-host-dialog')!;
@@ -84,7 +84,7 @@ describe('correspondence host tile', () => {
   it('names the host and the pace, and opens the same window', () => {
     const { tile } = buildHostLauncher(info());
     document.body.append(tile);
-    expect(tile.querySelector('h2')?.textContent).toBe('Play Brian');
+    expect(tile.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
     expect(tile.textContent).toContain('A casual game at 2 days per move.');
     expect(tile.classList.contains('is-secondary')).toBe(true);
     expect(tile.querySelector('img.correspondence-host-photo')).not.toBeNull();
