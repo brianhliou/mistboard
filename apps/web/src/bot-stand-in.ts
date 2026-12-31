@@ -11,15 +11,15 @@ import { type Locale, localizedHref } from './i18n/locale.js';
 import { landingBotOffer, pveEngineIdForRememberedPick } from './landing-bot-policy.js';
 import { rememberedPveEngine } from './pve-memory.js';
 
-// The bot that sits down when a live xiangqi or jieqi search finds nobody in
-// 15 seconds (decided 2026-12-31). A casual search says so from the start,
-// counts down, and starts the bot game by itself; a rated search, or a clock
-// the bot cannot play, only offers one. This module owns the bot, the states
-// and the box; joinLobbyFromPlay owns the seek and hands over `take`.
+// The bot offered when a live xiangqi or jieqi search has found nobody for a
+// while (decided 2026-12-31). It never sits down by itself: the search runs on
+// until the player presses for the bot, and a person who joins first wins. This
+// module owns the bot, the states and the box; joinLobbyFromPlay owns the seek
+// and hands over `take`.
 
+/** How long a search waits for a person before a bot is offered. */
+export const STAND_IN_OFFER_AFTER_MS = 30_000;
 const STAND_IN_GAME_SPECS: ReadonlySet<string> = new Set([XIANGQI_SPEC_ID, JIEQI_SPEC_ID]);
-const RETRY_MS = 2_000;
-const MAX_WITHDRAW_FAILURES = 3;
 const IN_PROGRESS_TIMEOUT_MS = 2_000;
 
 type Clock = { initialMs: number; incrementMs: number };
@@ -30,7 +30,7 @@ export type StandInBot = {
   engineId: string;
   gameSpecId: string;
   timeControl: Clock;
-  /** The bot plays the clock being searched for. Off, it is only offered. */
+  /** The bot plays the clock being searched for. */
   samePace: boolean;
 };
 
@@ -55,13 +55,10 @@ export function standInBotFor(gameSpecId: string, clock: Clock): StandInBot | nu
 }
 
 export type StandInState =
-  /** Nobody yet; the bot sits down when this reaches zero. */
-  | { kind: 'countdown'; secondsLeft: number }
-  | { kind: 'starting' }
-  /** Only a person from here on: the player asked for that. */
-  | { kind: 'waiting' }
-  /** A rated search before its 15 seconds are up: nothing to say yet. */
+  /** Still looking for a person, and too early to offer anything else. */
   | { kind: 'quiet' }
+  /** The player pressed for the bot. */
+  | { kind: 'starting' }
   | { kind: 'offer' }
   /** One bot game at a time: the unfinished one is offered instead. */
   | { kind: 'busy'; url: string }
@@ -79,12 +76,10 @@ export type StandInResult =
   | { kind: 'bot-failed' }
   | { kind: 'busy'; url: string };
 
-export type StandInControls = { keepWaiting(): void; playNow(): void };
+export type StandInControls = { playNow(): void };
 
 export type StandIn = StandInControls & {
   state(): StandInState;
-  /** Counting down or starting: the bot may still sit down by itself. */
-  pending(): boolean;
   stop(): void;
 };
 
@@ -98,118 +93,42 @@ async function unfinishedBotGameUrl(): Promise<string | null> {
 }
 
 export function startStandIn(options: {
-  bot: StandInBot;
-  rated: boolean;
-  /** When nobody having joined means a bot. */
-  deadline: number;
-  take(how: 'bot_filled' | 'bot_accepted'): Promise<StandInResult>;
-  /** Runs on every change, and each second of the countdown. */
+  /** When the bot is offered, if nobody has joined. */
+  offerAt: number;
+  take(): Promise<StandInResult>;
   onChange(state: StandInState): void;
 }): StandIn {
-  const { deadline } = options;
-  const fills = !options.rated && options.bot.samePace;
-  const secondsLeft = (): number => Math.max(0, Math.ceil((deadline - Date.now()) / 1_000));
-  let state: StandInState = fills
-    ? { kind: 'countdown', secondsLeft: secondsLeft() }
-    : { kind: 'quiet' };
-  let timer: number | undefined;
+  let state: StandInState = { kind: 'quiet' };
   let stopped = false;
   let busyUrl: string | null = null;
-  let withdrawFailures = 0;
-
-  const pending = (): boolean =>
-    !stopped && (state.kind === 'countdown' || (fills && state.kind === 'starting'));
   const set = (next: StandInState): void => {
     if (stopped) return;
     state = next;
     options.onChange(next);
   };
-  const later = (run: () => void, ms: number): void => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(run, ms);
-  };
-  const onVisible = (): void => {
-    if (document.hidden) return;
-    document.removeEventListener('visibilitychange', onVisible);
-    if (state.kind === 'countdown') tick();
-  };
-  const stop = (): void => {
-    stopped = true;
-    window.clearTimeout(timer);
-    document.removeEventListener('visibilitychange', onVisible);
-  };
-
-  const settle = (result: StandInResult): void => {
-    if (result.kind === 'busy') set({ kind: 'busy', url: result.url });
-    else if (result.kind !== 'done') set({ kind: 'failed' });
-  };
-  const fill = async (): Promise<void> => {
-    const url = await unfinishedBotGameUrl();
-    if (stopped || state.kind !== 'starting') return;
-    if (url) {
-      set({ kind: 'busy', url });
-      return;
-    }
-    const result = await options.take('bot_filled');
-    if (stopped) return;
-    if (result.kind === 'withdraw-failed') withdrawFailures += 1;
-    if (
-      result.kind === 'not-yet' ||
-      (result.kind === 'withdraw-failed' && withdrawFailures < MAX_WITHDRAW_FAILURES)
-    ) {
-      later(() => void fill(), RETRY_MS);
-      return;
-    }
-    settle(result);
-  };
-  const tick = (): void => {
-    if (stopped) return;
-    const left = secondsLeft();
-    if (left === 0) {
-      // Nobody is looking at a hidden tab, and the bot's clock would run: the
-      // game waits for the player to come back.
-      if (fills && document.hidden) {
-        document.addEventListener('visibilitychange', onVisible);
-        return;
-      }
-      if (fills) {
-        set({ kind: 'starting' });
-        void fill();
-      } else set(busyUrl ? { kind: 'busy', url: busyUrl } : { kind: 'offer' });
-      return;
-    }
-    if (state.kind === 'countdown' && state.secondsLeft !== left) {
-      set({ kind: 'countdown', secondsLeft: left });
-    }
-    later(tick, deadline - Date.now() - (left - 1) * 1_000);
-  };
-  tick();
-
+  const timer = window.setTimeout(
+    () => set(busyUrl ? { kind: 'busy', url: busyUrl } : { kind: 'offer' }),
+    Math.max(0, options.offerAt - Date.now()),
+  );
   void unfinishedBotGameUrl().then((url) => {
-    if (!url || stopped) return;
     busyUrl = url;
-    if (state.kind !== 'countdown') return;
-    window.clearTimeout(timer);
-    set({ kind: 'busy', url });
+    if (url && state.kind === 'offer') set({ kind: 'busy', url });
   });
 
   return {
     state: () => state,
-    pending,
-    stop,
-    keepWaiting: () => {
-      if (state.kind !== 'countdown') return;
+    stop: () => {
+      stopped = true;
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-      set({ kind: 'waiting' });
     },
     playNow: () => {
       if (state.kind !== 'offer') return;
       set({ kind: 'starting' });
-      void options.take('bot_accepted').then((result) => {
+      void options.take().then((result) => {
+        if (result.kind === 'busy') set({ kind: 'busy', url: result.url });
         // A person is being seated: the next poll opens that room.
-        if (result.kind === 'not-yet') set({ kind: 'offer' });
-        else settle(result);
+        else if (result.kind === 'not-yet') set({ kind: 'offer' });
+        else if (result.kind !== 'done') set({ kind: 'failed' });
       });
     },
   };
@@ -219,14 +138,6 @@ export function startStandIn(options: {
 export function standInText(state: StandInState, bot: StandInBot, locale: Locale): string | null {
   const name = localizedBotName(bot.name, locale);
   switch (state.kind) {
-    case 'countdown':
-      return state.secondsLeft === 1
-        ? t('lobby.standInCountdownOne', { bot: name }, locale)
-        : t(
-            'lobby.standInCountdown',
-            { bot: name, seconds: Math.max(1, state.secondsLeft) },
-            locale,
-          );
     case 'starting':
       return t('lobby.standInStarting', { bot: name }, locale);
     case 'offer':
@@ -235,16 +146,15 @@ export function standInText(state: StandInState, bot: StandInBot, locale: Locale
       return t('lobby.standInBusy', {}, locale);
     case 'failed':
       return t('lobby.standInFailed', {}, locale);
-    case 'waiting':
     case 'quiet':
       return null;
   }
 }
 
-/** "Play a bot now", saying what differs from the search: casual, or its clock. */
+/** "Play the bot", saying what differs from the search: casual, or its clock. */
 export function standInPlayLabel(bot: StandInBot, rated: boolean, locale: Locale): string {
   const pace = compactPaceLabel(bot.timeControl.initialMs, bot.timeControl.incrementMs);
-  if (bot.samePace) return t('lobby.standInPlayCasual', {}, locale);
+  if (bot.samePace) return t(rated ? 'lobby.standInPlayCasual' : 'lobby.standInPlay', {}, locale);
   return rated
     ? t('lobby.standInPlayCasualPace', { pace }, locale)
     : t('lobby.standInPlayPace', { pace }, locale);
@@ -260,7 +170,7 @@ export function standInBusyLink(url: string, className: string, locale: Locale):
 }
 
 /** The box a setup window or the quick-pair grid shows in place of its status
- *  line. `onCancel` adds a Cancel button where the caller has none of its own. */
+ *  line. `onCancel` adds a Stop searching button where the caller has none of its own. */
 export function createStandInBox(options: {
   status: HTMLElement;
   bot: StandInBot;
@@ -274,6 +184,7 @@ export function createStandInBox(options: {
   box.className = 'landing-engine-offer landing-stand-in';
   const line = document.createElement('p');
   line.className = 'landing-engine-offer-prompt';
+  line.setAttribute('role', 'status');
   const actions = document.createElement('div');
   actions.className = 'landing-stand-in-actions';
   box.append(line, actions);
@@ -289,24 +200,15 @@ export function createStandInBox(options: {
   };
   return {
     draw: (state) => {
-      if (state.kind === 'quiet') return;
+      // Before the offer the box is only there for its Stop searching button.
+      if (state.kind === 'quiet' && !options.onCancel) return;
       line.textContent =
         standInText(state, bot, locale) ?? t('setup.waitingForOpponent', {}, locale);
-      // The buttons change with the state, never with the second, so a press or
-      // the keyboard focus is not lost to the countdown.
       if (drawn !== state.kind) {
         drawn = state.kind;
-        // Read once per state; a countdown read out every second is noise.
-        line.setAttribute('role', state.kind === 'countdown' ? 'timer' : 'status');
         const hadFocus = actions.contains(document.activeElement);
         const buttons: HTMLElement[] = [];
-        if (state.kind === 'countdown') {
-          buttons.push(
-            action(t('lobby.standInKeep', {}, locale), 'landing-setup-back', () =>
-              options.controls().keepWaiting(),
-            ),
-          );
-        } else if (state.kind === 'offer') {
+        if (state.kind === 'offer') {
           buttons.push(
             action(standInPlayLabel(bot, rated, locale), 'landing-setup-start', () =>
               options.controls().playNow(),
@@ -317,7 +219,7 @@ export function createStandInBox(options: {
         }
         if (options.onCancel) {
           buttons.push(
-            action(t('setup.cancel', {}, locale), 'landing-setup-back', options.onCancel),
+            action(t('lobby.standInStop', {}, locale), 'landing-setup-back', options.onCancel),
           );
         }
         actions.replaceChildren(...buttons);

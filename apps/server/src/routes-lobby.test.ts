@@ -949,7 +949,7 @@ test('#1194: the bot prompt answers for xiangqi and jieqi only, each with its ow
   assert.deepEqual(await prompt('true'), []);
 });
 
-for (const reason of ['bot_accepted', 'bot_filled', 'offer_taken'] as const) {
+for (const reason of ['bot_accepted', 'offer_taken'] as const) {
   test(`#1194: a DELETE naming ${reason} ends the seek with that reason and logs one line`, async () => {
     const events: Array<{ properties: Record<string, unknown> }> = [];
     const lines: string[] = [];
@@ -1005,11 +1005,11 @@ test('a seek withdrawn for a bot answers with the room when a person has matched
   const id = responseJson(await post(ctx, { timeControl: tc }, 'waiting-browser')).ticketId;
   const joined = responseJson(await post(ctx, { timeControl: tc }, 'joining-browser'));
   assert.equal(joined.status, 'matched');
-  const answer = await withdraw(ctx, id, 'bot_filled');
+  const answer = await withdraw(ctx, id, 'bot_accepted');
   assert.equal(answer.status, 200);
   assert.equal(responseJson(answer).status, 'matched');
   assert.equal(responseJson(answer).url, joined.url);
-  assert.ok(!lines.some((line) => line.includes('reason=bot_filled')));
+  assert.ok(!lines.some((line) => line.includes('reason=bot_accepted')));
 });
 
 test('a seek withdrawn for a bot is left alone while a person is being seated', async () => {
@@ -1026,13 +1026,14 @@ test('a seek withdrawn for a bot is left alone while a person is being seated', 
   const id = responseJson(await post(ctx, { timeControl: tc }, 'waiting-browser')).ticketId;
   const joining = post(ctx, { timeControl: tc }, 'joining-browser');
   while (creations === 0) await Promise.resolve();
-  for (const how of ['bot_filled', 'bot_accepted']) {
-    assert.deepEqual(responseJson(await withdraw(ctx, id, how)), { ok: false, status: 'matching' });
-  }
+  assert.deepEqual(responseJson(await withdraw(ctx, id, 'bot_accepted')), {
+    ok: false,
+    status: 'matching',
+  });
   finish({ id: 'person-room', region: 'global' } as Room);
   assert.equal((await joining).status, 201);
   // Asked again, the withdraw brings the person's room.
-  const answer = responseJson(await withdraw(ctx, id, 'bot_filled'));
+  const answer = responseJson(await withdraw(ctx, id, 'bot_accepted'));
   assert.equal(answer.status, 'matched');
   assert.match(String(answer.url), /person-room/);
 });
@@ -1040,7 +1041,7 @@ test('a seek withdrawn for a bot is left alone while a person is being seated', 
 test('a seek nobody took is withdrawn, and no person can join it after', async () => {
   const { ctx } = testContext();
   const id = responseJson(await post(ctx, { timeControl: tc }, 'waiting-browser')).ticketId;
-  assert.deepEqual(responseJson(await withdraw(ctx, id, 'bot_filled')), {
+  assert.deepEqual(responseJson(await withdraw(ctx, id, 'bot_accepted')), {
     ok: true,
     status: 'withdrawn',
   });

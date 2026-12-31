@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as analytics from './analytics.js';
 import {
+  STAND_IN_OFFER_AFTER_MS,
   type StandInState,
   standInBotFor,
   standInPlayLabel,
   standInText,
-  startStandIn,
 } from './bot-stand-in.js';
 import { resetGamesInProgressCache } from './game-in-progress.js';
 import { ensureLocaleCatalog } from './i18n/catalog.js';
@@ -17,10 +17,10 @@ import {
 } from './landing-play.js';
 import { openLobbySeekCount, withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { rememberPveEngine } from './pve-memory.js';
-import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 
-// The bot that sits down when a live xiangqi or jieqi search finds nobody in 15
-// seconds (decided 2026-12-31), driven through the join every surface shares.
+// The bot offered when a live xiangqi or jieqi search finds nobody (decided
+// 2026-12-31), driven through the join every surface shares. It never starts
+// without a press.
 
 const FIVE = { initialMs: 300_000, incrementMs: 5_000 };
 const BUSY = {
@@ -75,7 +75,6 @@ function net(answers: { withdraw?: Answer; poll?: Answer; room?: Answer; games?:
 }
 
 let navigate: ReturnType<typeof vi.fn<(url: string) => void>>;
-let hidden = false;
 
 function search(
   over: Partial<Parameters<typeof joinLobbyFromPlay>[1]> = {},
@@ -120,8 +119,6 @@ beforeEach(() => {
     setItem: (key: string, value: string) => void values.set(key, value),
   });
   vi.useFakeTimers();
-  hidden = false;
-  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
   navigate = vi.fn();
   setRoomNavigator(navigate);
   resetGamesInProgressCache();
@@ -144,7 +141,7 @@ function holdSeat(): void {
   );
 }
 
-describe('which bot sits down', () => {
+describe('which bot is offered', () => {
   it('only xiangqi and jieqi have one, and it is always named', () => {
     expect(standInBotFor('banqi', FIVE)).toBeNull();
     expect(standInBotFor('dark-chess', FIVE)).toBeNull();
@@ -168,12 +165,7 @@ it('the Chinese wait says the level the way the room does', async () => {
   await ensureLocaleCatalog('zh-Hans');
   const bot = standInBotFor('xiangqi', FIVE);
   if (!bot) throw new Error('xiangqi has no stand-in');
-  const states: StandInState[] = [
-    { kind: 'countdown', secondsLeft: 15 },
-    { kind: 'countdown', secondsLeft: 1 },
-    { kind: 'starting' },
-    { kind: 'offer' },
-  ];
+  const states: StandInState[] = [{ kind: 'starting' }, { kind: 'offer' }];
   for (const state of states) {
     const text = standInText(state, bot, 'zh-Hans');
     expect(text).toContain('第 2 级');
@@ -181,27 +173,62 @@ it('the Chinese wait says the level the way the room does', async () => {
   }
 });
 
+const OFFER =
+  'Nobody has joined yet. We are still looking. Would you like to play the bot Fairy-Stockfish Level 2 instead?';
+const WAITING = 'Waiting for a matching opponent. Keep this tab open.';
+const FAILED = 'The bot could not start. We are still looking for a person.';
+/** Waits for the offer and accepts it. */
+const accept = async (label = 'Play the bot'): Promise<void> => {
+  await settle(STAND_IN_OFFER_AFTER_MS);
+  control(label)!.click();
+  await settle();
+};
+
 describe('the wait', () => {
-  it('the box names the bot, counts down, and has both controls', async () => {
-    const server = net();
-    const { status } = search({}, () => {});
-    await settle();
-    expect(status.hidden).toBe(true);
-    expect(words()).toBe(
-      'If nobody joins in 15 seconds, the bot Fairy-Stockfish Level 2 will play you.',
+  it('says nothing about a bot for 30 seconds, then offers one', async () => {
+    const tracked = vi.spyOn(analytics, 'track');
+    net();
+    search({}, () => {});
+    await settle(STAND_IN_OFFER_AFTER_MS - 1);
+    expect(words()).toBe(WAITING);
+    expect(control('Stop searching')).toBeDefined();
+    expect(control('Play the bot')).toBeUndefined();
+    await settle(1);
+    expect(words()).toBe(OFFER);
+    expect(control('Play the bot')).toBeDefined();
+    expect(control('Stop searching')).toBeDefined();
+    expect(tracked).toHaveBeenCalledWith(
+      'lobby_engine_offer_shown',
+      expect.objectContaining({ waitMs: 30_000 }),
     );
-    expect(control('Keep waiting for a person')).toBeDefined();
-    expect(control('Cancel')).toBeDefined();
-    await settle(ENGINE_OFFER_AFTER_MS - 1);
+  });
+
+  it.each([false, true])('never starts a bot game without a press (rated: %s)', async (rated) => {
+    const server = net();
+    search({ rated });
+    await settle(30 * 60_000);
+    expect(server.rooms()).toEqual([]);
+    expect(server.withdraws()).toEqual([]);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(openLobbySeekCount()).toBe(1);
+  });
+
+  it('keeps looking while the offer is up: a person who joins gets the game', async () => {
+    const server = net();
+    search();
+    await settle(5 * 60_000);
+    expect(words()).toBe(OFFER);
+    server.answers.poll = () => Response.json({ status: 'matched', url: '/room/person-1' });
+    await settle(1_000);
+    expect(navigate.mock.calls).toEqual([['/room/person-1']]);
     expect(server.rooms()).toEqual([]);
   });
 
-  it('withdraws the seek first, then opens a casual bot room at the same clock', async () => {
-    const tracked = vi.spyOn(analytics, 'track');
+  it('a press withdraws the seek first, then opens a casual bot room at the same clock', async () => {
     const server = net();
     search({ gameSpecId: 'jieqi' });
-    await settle(ENGINE_OFFER_AFTER_MS);
-    expect(server.withdraws()).toEqual(['/api/lobby/t1?how=bot_filled']);
+    await accept();
+    expect(server.withdraws()).toEqual(['/api/lobby/t1?how=bot_accepted']);
     expect(server.rooms().map((call) => call.body)).toEqual([
       expect.objectContaining({
         mode: 'pve',
@@ -212,79 +239,41 @@ describe('the wait', () => {
     ]);
     expect(server.rooms()[0]?.body).not.toHaveProperty('rated', true);
     expect(navigate.mock.calls).toEqual([['/room/bot-1']]);
-    expect(tracked).toHaveBeenCalledWith(
-      'lobby_bot_filled',
-      expect.objectContaining({ waitMs: 15_000, engineId: 'pikafish-jieqi-level-2' }),
-    );
-  });
-
-  it('Keep waiting for a person turns it off for good', async () => {
-    const server = net();
-    search();
-    await settle(3_000);
-    control('Keep waiting for a person')!.click();
-    await settle(60_000);
-    expect(words()).toBe('Waiting for a matching opponent. Keep this tab open.');
-    expect(server.rooms()).toEqual([]);
-    expect(server.withdraws()).toEqual([]);
-    expect(openLobbySeekCount()).toBe(1);
   });
 
   it('Cancel takes the search and the box away', async () => {
     const server = net();
     const { cancel, status } = search({}, () => void cancel());
     await settle(3_000);
-    control('Cancel')!.click();
-    await settle(30_000);
+    control('Stop searching')!.click();
+    await settle(60_000);
     expect(box()).toBeNull();
     expect(status.hidden).toBe(false);
     expect(server.withdraws()).toEqual(['/api/lobby/t1']);
     expect(server.rooms()).toEqual([]);
   });
 
-  it('a rated search only offers a casual bot game, and keeps searching', async () => {
+  it('a rated search is offered a casual game, and the button says so', async () => {
     const server = net();
     search({ rated: true });
-    await settle(14_000);
-    expect(box()).toBeNull();
-    await settle(30_000);
-    expect(server.rooms()).toEqual([]);
-    expect(server.withdraws()).toEqual([]);
-    control('Play a bot now (casual)')!.click();
-    await settle();
+    await accept('Play the bot (casual)');
     expect(server.withdraws()).toEqual(['/api/lobby/t1?how=bot_accepted']);
     expect(server.rooms()[0]?.body).toMatchObject({ mode: 'pve' });
   });
 
-  it('a clock the bot cannot play is only offered, at the clock it can', async () => {
+  it('a clock the bot cannot play is named on the button', () => {
     // Every xiangqi and jieqi level plays every clock today, so the bot is made here.
-    net();
     const bot = { ...standInBotFor('xiangqi', FIVE)!, samePace: false };
-    const take = vi.fn(async () => ({ kind: 'done' as const }));
-    const states: StandInState[] = [];
-    const standIn = startStandIn({
-      bot,
-      rated: false,
-      deadline: Date.now() + ENGINE_OFFER_AFTER_MS,
-      take,
-      onChange: (state) => states.push(state),
-    });
-    expect(standIn.state()).toEqual({ kind: 'quiet' });
-    await settle(60_000);
-    expect(states).toEqual([{ kind: 'offer' }]);
-    expect(take).not.toHaveBeenCalled();
-    expect(standInPlayLabel(bot, false, 'en')).toBe('Play a bot now (5+5)');
-    expect(standInPlayLabel(bot, true, 'en')).toBe('Play a bot now (casual, 5+5)');
-    standIn.playNow();
-    await settle();
-    expect(take.mock.calls).toEqual([['bot_accepted']]);
+    expect(standInPlayLabel(bot, false, 'en')).toBe('Play the bot (5+5)');
+    expect(standInPlayLabel(bot, true, 'en')).toBe('Play the bot (casual, 5+5)');
   });
 
   it('starts one bot game, however long its room takes', async () => {
     let made!: (response: Response) => void;
     const server = net({ room: () => new Promise<Response>((resolve) => (made = resolve)) });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS + 30_000);
+    await accept();
+    await settle(30_000);
     expect(server.withdraws()).toHaveLength(1);
     expect(server.rooms()).toHaveLength(1);
     expect(words()).toBe('Starting a game with the bot Fairy-Stockfish Level 2.');
@@ -293,12 +282,12 @@ describe('the wait', () => {
     expect(navigate.mock.calls).toEqual([['/room/bot-1']]);
   });
 
-  it('Cancel at the last moment never opens the bot game', async () => {
+  it('Cancel after the press never opens the bot game', async () => {
     let made!: (response: Response) => void;
     net({ room: () => new Promise<Response>((resolve) => (made = resolve)) });
     const { cancel } = search({}, () => void cancel());
-    await settle(ENGINE_OFFER_AFTER_MS);
-    control('Cancel')!.click();
+    await accept();
+    control('Stop searching')!.click();
     made(Response.json({ url: '/room/bot-1' }));
     await settle(30_000);
     expect(navigate).not.toHaveBeenCalled();
@@ -309,69 +298,31 @@ describe('the wait', () => {
     let made!: (response: Response) => void;
     net({ room: () => new Promise<Response>((resolve) => (made = resolve)) });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await accept();
     // What every other way to start a game on this page does first.
     await withdrawLobbySeeks();
     made(Response.json({ url: '/room/bot-1' }));
     await settle(30_000);
     expect(navigate).not.toHaveBeenCalled();
   });
-
-  it('a hidden tab waits, and fills when it is seen again', async () => {
-    const server = net();
-    search();
-    await settle(5_000);
-    hidden = true;
-    await settle(60_000);
-    expect(server.rooms()).toEqual([]);
-    hidden = false;
-    document.dispatchEvent(new Event('visibilitychange'));
-    await settle();
-    expect(server.rooms()).toHaveLength(1);
-  });
-
-  it('a seek that lapsed while the tab slept still gets its bot', async () => {
-    const server = net({
-      poll: () => Response.json({ error: 'not_found' }, { status: 404 }),
-      withdraw: () => Response.json({ error: 'not_found' }, { status: 404 }),
-    });
-    hidden = true;
-    const { status } = search();
-    await settle(60_000);
-    expect(status.textContent).not.toContain('Could not');
-    hidden = false;
-    document.dispatchEvent(new Event('visibilitychange'));
-    await settle();
-    expect(server.rooms()).toHaveLength(1);
-  });
 });
 
-describe('a person at the same moment', () => {
+describe('a person at the same moment as the press', () => {
   const person = () => Response.json({ ok: true, status: 'matched', url: '/room/person-1' });
 
   it('wins when the withdraw says they matched', async () => {
     const server = net({ withdraw: person });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await accept();
     expect(navigate.mock.calls).toEqual([['/room/person-1']]);
     await settle(30_000);
-    expect(server.rooms()).toEqual([]);
-  });
-
-  it('wins when the player pressed the bot offer', async () => {
-    const server = net({ withdraw: person });
-    search({ rated: true });
-    await settle(ENGINE_OFFER_AFTER_MS);
-    control('Play a bot now (casual)')!.click();
-    await settle();
-    expect(navigate.mock.calls).toEqual([['/room/person-1']]);
     expect(server.rooms()).toEqual([]);
   });
 
   it('wins while their room is still being made', async () => {
     const server = net({ withdraw: () => Response.json({ ok: false, status: 'matching' }) });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await accept();
     expect(navigate).not.toHaveBeenCalled();
     server.answers.poll = person;
     await settle(1_000);
@@ -379,49 +330,27 @@ describe('a person at the same moment', () => {
     await settle(30_000);
     expect(server.rooms()).toEqual([]);
   });
-
-  it('before the 15 seconds, the search ends as it always did', async () => {
-    const server = net();
-    search();
-    await settle(10_000);
-    server.answers.poll = person;
-    await settle(30_000);
-    expect(navigate.mock.calls).toEqual([['/room/person-1']]);
-    expect(server.rooms()).toEqual([]);
-    expect(server.withdraws()).toEqual([]);
-  });
 });
 
 describe('when something fails', () => {
-  it('no answer to the withdraw means no bot: it tries again, then searches on', async () => {
+  it('no answer to the withdraw means no bot, and the search goes on', async () => {
     const server = net({ withdraw: () => Promise.reject(new TypeError('offline')) });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS + 30_000);
-    expect(server.withdraws()).toHaveLength(3);
+    await accept();
     expect(server.rooms()).toEqual([]);
-    expect(words()).toBe('The bot could not start. We are still looking for a person.');
+    expect(words()).toBe(FAILED);
     expect(openLobbySeekCount()).toBe(1);
     server.answers.poll = () => Response.json({ status: 'matched', url: '/room/person-1' });
     await settle(1_000);
     expect(navigate.mock.calls).toEqual([['/room/person-1']]);
   });
 
-  it('a second try that gets its answer starts the bot', async () => {
-    const server = net({ withdraw: () => Response.json({}, { status: 503 }) });
-    search();
-    await settle(ENGINE_OFFER_AFTER_MS);
-    expect(server.rooms()).toEqual([]);
-    server.answers.withdraw = undefined;
-    await settle(2_000);
-    expect(server.rooms()).toHaveLength(1);
-  });
-
   it('a bot game that does not start puts the search back up', async () => {
     const server = net({ room: () => Response.json({ error: 'engine_busy' }, { status: 503 }) });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await accept();
     expect(server.seeks()).toHaveLength(2);
-    expect(words()).toBe('The bot could not start. We are still looking for a person.');
+    expect(words()).toBe(FAILED);
     expect(openLobbySeekCount()).toBe(1);
     await settle(60_000);
     expect(server.rooms()).toHaveLength(1);
@@ -432,26 +361,23 @@ describe('when something fails', () => {
 describe('an unfinished bot game', () => {
   const back = () => control('Go back to that game');
 
-  it('is offered instead, from the start of the wait', async () => {
+  it('is offered in place of a new one', async () => {
     holdSeat();
     const server = net({ games: [BUSY] });
     search();
-    await settle();
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(words()).toContain('You have an unfinished bot game');
     expect(back()?.getAttribute('href')).toBe('/room/xq_old');
-    await settle(60_000);
-    expect(server.rooms()).toEqual([]);
+    expect(control('Play the bot')).toBeUndefined();
     expect(server.withdraws()).toEqual([]);
   });
 
-  it('a game against a person does not stop the bot', async () => {
+  it('a game against a person does not stop the offer', async () => {
     holdSeat();
-    const server = net({
-      games: [{ ...BUSY, opponents: [{ name: 'Guest', isEngine: false, botId: null }] }],
-    });
+    net({ games: [{ ...BUSY, opponents: [{ name: 'Guest', isEngine: false, botId: null }] }] });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS);
-    expect(server.rooms()).toHaveLength(1);
+    await settle(STAND_IN_OFFER_AFTER_MS);
+    expect(words()).toBe(OFFER);
   });
 
   it('found only by the server, the search goes back up with the way back', async () => {
@@ -459,7 +385,7 @@ describe('an unfinished bot game', () => {
       room: () => Response.json({ error: 'bot_game_in_progress', game: BUSY }, { status: 409 }),
     });
     search();
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await accept();
     expect(document.querySelector('dialog, [role="dialog"]')).toBeNull();
     expect(back()?.getAttribute('href')).toBe('/room/xq_old');
     expect(server.seeks()).toHaveLength(2);
@@ -479,36 +405,39 @@ describe('the quick-pair chip', () => {
   const gridCancel = (panel: HTMLElement) =>
     panel.querySelector<HTMLButtonElement>('.landing-quickpair-cancel')!;
 
-  it('says the bot is coming, with one Cancel, and starts it', async () => {
+  it('waits as before, then offers the bot with one Cancel', async () => {
     const server = net();
     const { panel, chip } = mountChip();
     chip.click();
-    await settle();
-    expect(words()).toBe('If nobody joins in 15 seconds, the bot Pikafish Level 2 will play you.');
-    expect(control('Keep waiting for a person')).toBeDefined();
-    expect(control('Cancel')).toBeUndefined();
+    await settle(STAND_IN_OFFER_AFTER_MS - 1);
+    expect(box()).toBeNull();
     expect(gridCancel(panel).hidden).toBe(false);
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await settle(1);
+    expect(words()).toContain('Would you like to play the bot Pikafish Level 2 instead?');
+    expect(control('Stop searching')).toBeUndefined();
+    expect(gridCancel(panel).hidden).toBe(false);
+    expect(server.rooms()).toEqual([]);
+    control('Play the bot')!.click();
+    await settle();
     expect(server.rooms().map((call) => call.body)).toEqual([
       expect.objectContaining({ mode: 'pve', gameSpecId: 'jieqi', timeControl: FIVE }),
     ]);
     expect(navigate.mock.calls).toEqual([['/room/bot-1']]);
   });
 
-  it('Cancel puts the grid back, and another chip starts its own countdown', async () => {
-    const server = net();
+  it('Cancel puts the grid back, and another search starts its own wait', async () => {
+    net();
     const { panel, chip } = mountChip();
     chip.click();
-    await settle(10_000);
+    await settle(20_000);
     gridCancel(panel).click();
     await settle();
-    expect(box()).toBeNull();
     expect(chip.classList.contains('is-waiting')).toBe(false);
     chip.click();
+    await settle(20_000);
+    expect(box()).toBeNull();
     await settle(10_000);
-    expect(words()).toContain('in 5 seconds');
     expect(document.querySelectorAll('.landing-stand-in')).toHaveLength(1);
-    expect(server.rooms()).toEqual([]);
   });
 });
 
@@ -524,13 +453,15 @@ describe('the Play dialog', () => {
   };
   const closeDialog = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
-  it('counts down in the window and starts the bot', async () => {
+  it('waits in the window, offers the bot, and a press starts it', async () => {
     const server = net();
     await open();
-    expect(words()).toBe(
-      'If nobody joins in 15 seconds, the bot Fairy-Stockfish Level 2 will play you.',
-    );
-    await settle(ENGINE_OFFER_AFTER_MS);
+    expect(words()).toBe(WAITING);
+    await settle(STAND_IN_OFFER_AFTER_MS);
+    expect(words()).toBe(OFFER);
+    expect(server.rooms()).toEqual([]);
+    control('Play the bot')!.click();
+    await settle();
     expect(server.rooms()).toHaveLength(1);
     expect(navigate.mock.calls).toEqual([['/room/bot-1']]);
     expect(document.querySelector('.landing-setup-overlay')).toBeNull();
@@ -539,7 +470,7 @@ describe('the Play dialog', () => {
   it('Cancel gives the start button back', async () => {
     const server = net();
     const label = await open();
-    control('Cancel')!.click();
+    control('Stop searching')!.click();
     await settle(30_000);
     expect(box()).toBeNull();
     expect(start().disabled).toBe(false);
@@ -548,7 +479,7 @@ describe('the Play dialog', () => {
     closeDialog();
   });
 
-  it('closing the window stops the countdown', async () => {
+  it('closing the window ends the search', async () => {
     const server = net();
     await open();
     await settle(5_000);

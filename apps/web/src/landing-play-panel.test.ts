@@ -1870,8 +1870,9 @@ describe('homepage play panel', () => {
       const net = lobbyFetch();
       const board = buildPlayPanel('en', { hydrate: false });
       document.body.append(board);
+      // Xiangqi and jieqi offer their own bot (bot-stand-in.test.ts).
+      board.querySelector<HTMLButtonElement>('.ppn-game[data-game-spec="banqi"]')!.click();
       await seek(board);
-      board.querySelector<HTMLButtonElement>('button.ppn-stand-in')!.click();
       await settle(ENGINE_OFFER_AFTER_MS);
       board.querySelector<HTMLButtonElement>('[data-offer="computer"] .ppn-wait-act')!.click();
       // The search runs on until the computer game is really started.

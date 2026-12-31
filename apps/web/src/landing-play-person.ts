@@ -174,7 +174,7 @@ type Search = {
   rated: boolean;
   /** Set once nobody has come for 15 seconds. */
   offers: { setTaking(kind: 'bot' | null): void } | null;
-  /** The bot that sits down, or is offered, when nobody comes. */
+  /** The bot offered when nobody comes. */
   standIn: { state: StandInState; controls: StandInControls; bot: StandInBot } | null;
 };
 
@@ -783,7 +783,7 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   };
   let ticker: number | undefined;
-  /** What the stand-in bot is about to do; its offer is a row of its own. */
+  /** What became of the stand-in bot; its offer is a row of its own. */
   const standInLine = (): string | null =>
     search?.standIn && search.standIn.state.kind !== 'offer'
       ? standInText(search.standIn.state, search.standIn.bot, locale)
@@ -877,8 +877,7 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
             if (search !== mine) return;
             const was = mine.standIn?.state.kind;
             mine.standIn = { state, controls, bot };
-            // Only the words change with the second, so the buttons stay put.
-            if (was === state.kind || !was) tick();
+            if (!was) tick();
             else {
               if (view === 'live') renderSearch();
               paintSearchBar();
@@ -953,14 +952,8 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
     if (standIn) {
       said.id = 'ppn-search-line';
       cancel.setAttribute('aria-describedby', said.id);
-      // A countdown read out every second is noise; each other state is said once.
-      said.setAttribute('role', standIn.state.kind === 'countdown' ? 'timer' : 'status');
     }
-    if (standIn?.state.kind === 'countdown') {
-      const keep = button('ppn-btn is-outlined ppn-stand-in', t('lobby.standInKeep', {}, locale));
-      keep.addEventListener('click', () => standIn.controls.keepWaiting());
-      parts.push(keep);
-    } else if (standIn?.state.kind === 'busy') {
+    if (standIn?.state.kind === 'busy') {
       parts.push(standInBusyLink(standIn.state.url, 'ppn-btn is-outlined ppn-stand-in', locale));
     }
     if (current.offers) {
