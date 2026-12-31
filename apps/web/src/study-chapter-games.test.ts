@@ -4,6 +4,7 @@ import {
   buildChapterGameRow,
   buildChapterRowLabels,
   chapterEventGroups,
+  chapterResultCard,
   chapterResultTone,
   displayEventName,
   focusScore,
@@ -286,5 +287,29 @@ describe('chapterResultTone', () => {
     expect(chapterResultTone(game('b', 'Tony', 'Lee', '0-1'))).toBe('black');
     expect(chapterResultTone(game('c', 'Tony', 'Lee', '½-½'))).toBe('draw');
     expect(chapterResultTone(game('d', 'Tony', 'Lee', '*'))).toBeNull();
+  });
+});
+
+describe('chapterResultCard', () => {
+  const tags = { red: 'Tang Sinan', black: 'Dam Thi Thuy Dung' };
+  it('names the winner of a decided game', () => {
+    expect(chapterResultCard({ ...tags, result: '1-0' })).toEqual({
+      score: '1-0',
+      label: 'Tang Sinan is victorious',
+    });
+    expect(chapterResultCard({ ...tags, result: '0-1' })?.label).toBe(
+      'Dam Thi Thuy Dung is victorious',
+    );
+  });
+  it('says draw for a draw', () => {
+    expect(chapterResultCard({ ...tags, result: '1/2-1/2' })).toEqual({
+      score: '½-½',
+      label: 'Draw',
+    });
+  });
+  it('is absent without a result or without both names', () => {
+    expect(chapterResultCard({ ...tags, result: '*' })).toBeNull();
+    expect(chapterResultCard({ red: 'Tang Sinan', result: '1-0' })).toBeNull();
+    expect(chapterResultCard(undefined)).toBeNull();
   });
 });
