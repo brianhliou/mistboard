@@ -145,7 +145,8 @@ export const EN_ACCOUNT = {
   'account.notificationDirectMessages': 'Direct messages',
   'account.notificationCorrespondenceTurn': 'Correspondence games needing your move',
   'account.notificationChallenges': 'Challenges waiting for you',
-  'account.notificationForum': 'Forum: replies in threads you watch, and quotes of you',
+  'account.notificationForum':
+    'Forum: replies in threads you watch, and posts that quote or tag you',
   'account.notificationFollowers': 'New followers',
   'account.notificationCorrespondenceDeadline': 'Correspondence deadline warning',
   'account.notificationCorrespondenceStart': 'Correspondence challenges, game starts and results',

@@ -131,6 +131,10 @@ export type ForumWatchNotification = {
   // the quoter's display name (null if that account is gone). When set, the
   // row says "X quoted you" and links to the quoting post instead.
   quote: { postId: string; by: string | null } | null;
+  // The same for the newest unread post that tags this user (248). At most one
+  // of quote and mention is set: the newer event names the row, and a post that
+  // does both at once is a quote.
+  mention: { postId: string; by: string | null } | null;
 };
 
 export type UnreadWatchedForumTopics = {
@@ -145,12 +149,29 @@ export type UnreadWatchedForumTopics = {
 // stays; a thread the user walked away from simply stops asking for them.
 export const FORUM_UNREAD_WINDOW_DAYS = 30;
 
-// Unread forum activity for this user, grouped per topic, from two sources:
-// replies by other people in topics they watch (123), and posts anywhere that
-// quote one of their posts (124). A quote does NOT subscribe them to the
-// thread; it is a one-off row. A post is unread when it postdates the bell
-// watermark (opening the panel) and, if the topic is watched, its seen_at
-// (visiting the thread). Left out so the badge never points at something the
+// The ways a post reaches someone, folded to one row per post. A post that
+// arrives by several of them is one thing that happened: it adds 1 to every
+// count and names itself after its newest event, a quote on a tie. The query
+// must define candidate(post_id, kind, event_at, unread); event_at is when it
+// reached them, which for a tag added by an edit is later than the post.
+const FORUM_EVENT_PER_POST_SQL = `
+  SELECT post_id,
+         (array_agg(kind ORDER BY (kind = 'reply'), event_at DESC, (kind = 'quote') DESC))[1]
+           AS kind,
+         max(event_at) AS event_at,
+         bool_or(unread) AS unread
+  FROM candidate
+  GROUP BY post_id`;
+
+type ForumEventKind = 'reply' | 'quote' | 'mention';
+
+// Unread forum activity for this user, grouped per topic, from three sources:
+// replies by other people in topics they watch (123), posts anywhere that
+// quote one of their posts (124), and posts anywhere that tag them (248). A
+// quote or a tag does NOT subscribe them to the thread; it is a one-off row. A
+// post is unread when it postdates the bell watermark (opening the panel) and,
+// if the topic is watched, its seen_at (visiting the thread). A tag goes by the
+// time it was written and its own seen_at instead. Left out so the badge never points at something the
 // user cannot see or does not want: hidden posts and topics, their own posts,
 // posts from accounts they block, and anything older than the window.
 export async function unreadWatchedForumTopics(
@@ -164,41 +185,55 @@ export async function unreadWatchedForumTopics(
     title: string;
     unread: number;
     first_unread_post_id: string;
-    quote_post_id: string | null;
-    quote_by: string | null;
+    addressed_kind: ForumEventKind;
+    addressed_post_id: string;
+    addressed_by: string | null;
     total: number;
   }>(
     `WITH candidate AS (
-       SELECT p.id AS post_id, p.topic_id, p.created_at, false AS quotes_me
+       SELECT p.id AS post_id, 'reply' AS kind, p.created_at AS event_at, true AS unread
        FROM forum_topic_watches w
-       JOIN forum_posts p ON p.topic_id = w.topic_id AND p.created_at > w.seen_at
+       JOIN users u ON u.id = w.account_id
+       JOIN forum_posts p ON p.topic_id = w.topic_id
+         AND p.created_at > w.seen_at
+         AND p.created_at > u.forum_replies_seen_at
        WHERE w.account_id = $1
        UNION ALL
-       SELECT p.id, p.topic_id, p.created_at, true
+       SELECT p.id, 'quote', p.created_at, true
        FROM forum_post_quotes fq
+       JOIN users u ON u.id = $1
        JOIN forum_posts q ON q.id = fq.quoted_post_id AND q.author_account_id = $1
-       JOIN forum_posts p ON p.id = fq.post_id
+       JOIN forum_posts p ON p.id = fq.post_id AND p.created_at > u.forum_replies_seen_at
        LEFT JOIN forum_topic_watches w ON w.account_id = $1 AND w.topic_id = p.topic_id
        WHERE w.topic_id IS NULL OR p.created_at > w.seen_at
+       UNION ALL
+       SELECT m.post_id, 'mention', m.created_at, true
+       FROM forum_post_mentions m
+       JOIN users u ON u.id = m.account_id
+       WHERE m.account_id = $1
+         AND m.removed_at IS NULL
+         AND m.seen_at IS NULL
+         AND m.created_at > u.forum_replies_seen_at
      ),
+     per_post AS (${FORUM_EVENT_PER_POST_SQL}),
      unread AS (
-       SELECT t.id AS topic_id, t.slug, t.title, t.last_post_at,
-              count(DISTINCT c.post_id)::int AS unread,
-              (array_agg(c.post_id ORDER BY c.created_at ASC, c.post_id ASC))[1]
-                AS first_unread_post_id,
-              (array_agg(c.post_id ORDER BY c.created_at DESC, c.post_id DESC)
-                 FILTER (WHERE c.quotes_me))[1] AS quote_post_id,
+       SELECT t.id AS topic_id, t.slug, t.title,
+              GREATEST(t.last_post_at, max(e.event_at)) AS active_at,
+              count(*)::int AS unread,
+              (array_agg(p.id ORDER BY p.created_at ASC, p.id ASC))[1] AS first_unread_post_id,
+              -- The newest post addressed to them, or just the newest reply.
+              (array_agg(e.kind ORDER BY (e.kind = 'reply'), e.event_at DESC, p.id DESC))[1]
+                AS addressed_kind,
+              (array_agg(p.id ORDER BY (e.kind = 'reply'), e.event_at DESC, p.id DESC))[1]
+                AS addressed_post_id,
               (array_agg(COALESCE(pu.display_name, pu.handle)
-                           ORDER BY c.created_at DESC, c.post_id DESC)
-                 FILTER (WHERE c.quotes_me))[1] AS quote_by
-       FROM candidate c
-       JOIN users u ON u.id = $1
-       JOIN forum_topics t ON t.id = c.topic_id AND t.hidden_at IS NULL
-       JOIN forum_posts p ON p.id = c.post_id
+                           ORDER BY (e.kind = 'reply'), e.event_at DESC, p.id DESC))[1]
+                AS addressed_by
+       FROM per_post e
+       JOIN forum_posts p ON p.id = e.post_id
          AND p.hidden_at IS NULL
          AND p.author_account_id IS DISTINCT FROM $1
-         AND p.created_at > u.forum_replies_seen_at
-         AND p.created_at > now() - make_interval(days => $2::int)
+         AND e.event_at > now() - make_interval(days => $2::int)
          AND NOT EXISTS (
            SELECT 1
            FROM user_relations b
@@ -206,26 +241,32 @@ export async function unreadWatchedForumTopics(
              AND b.target_id = p.author_account_id
              AND b.relation = 'block'
          )
+       JOIN forum_topics t ON t.id = p.topic_id AND t.hidden_at IS NULL
        LEFT JOIN users pu ON pu.id = p.author_account_id
        GROUP BY t.id, t.slug, t.title, t.last_post_at
      )
-     SELECT topic_id, slug, title, unread, first_unread_post_id, quote_post_id, quote_by,
+     SELECT topic_id, slug, title, unread, first_unread_post_id,
+            addressed_kind, addressed_post_id, addressed_by,
             (count(*) OVER ())::int AS total
      FROM unread
-     ORDER BY last_post_at DESC, topic_id ASC
+     ORDER BY active_at DESC, topic_id ASC
      LIMIT $3::int`,
     [userId, FORUM_UNREAD_WINDOW_DAYS, limit],
   );
   return {
     total: rows[0]?.total ?? 0,
-    topics: rows.map((row) => ({
-      topicId: row.topic_id,
-      slug: row.slug,
-      title: row.title,
-      unread: row.unread,
-      firstUnreadPostId: row.first_unread_post_id,
-      quote: row.quote_post_id ? { postId: row.quote_post_id, by: row.quote_by } : null,
-    })),
+    topics: rows.map((row) => {
+      const addressed = { postId: row.addressed_post_id, by: row.addressed_by };
+      return {
+        topicId: row.topic_id,
+        slug: row.slug,
+        title: row.title,
+        unread: row.unread,
+        firstUnreadPostId: row.first_unread_post_id,
+        quote: row.addressed_kind === 'quote' ? addressed : null,
+        mention: row.addressed_kind === 'mention' ? addressed : null,
+      };
+    }),
   };
 }
 
@@ -319,7 +360,10 @@ export type NotificationHistoryForumPost = {
   topicId: string;
   title: string;
   by: string | null;
+  // Which of the two names the row; at most one, as on the bell.
   quotesMe: boolean;
+  tagsMe: boolean;
+  // When it reached them: the post, or the later edit that tagged them.
   createdAt: Date;
   unread: boolean;
 };
@@ -375,41 +419,45 @@ export async function notificationHistoryFeeds(
       topic_id: string;
       title: string;
       by: string | null;
-      quotes_me: boolean;
-      created_at: Date;
+      kind: ForumEventKind;
+      event_at: Date;
       unread: boolean;
     }>(
       // Replies by others in topics the reader watches (since the watch began),
-      // plus posts quoting the reader anywhere: the bell's two sources, one row
-      // per post here instead of one per topic.
+      // plus posts anywhere that quote or tag the reader: the bell's sources,
+      // one row per post here instead of one per topic.
       `WITH candidate AS (
-         SELECT p.id AS post_id, false AS quotes_me, w.seen_at AS watch_seen_at
+         SELECT p.id AS post_id, 'reply' AS kind, p.created_at AS event_at,
+                (p.created_at > u.forum_replies_seen_at AND p.created_at > w.seen_at) AS unread
          FROM forum_topic_watches w
+         JOIN users u ON u.id = w.account_id
          JOIN forum_posts p ON p.topic_id = w.topic_id AND p.created_at > w.created_at
          WHERE w.account_id = $1
          UNION ALL
-         SELECT p.id, true, w.seen_at
+         SELECT p.id, 'quote', p.created_at,
+                (p.created_at > u.forum_replies_seen_at
+                  AND (w.seen_at IS NULL OR p.created_at > w.seen_at))
          FROM forum_post_quotes fq
+         JOIN users u ON u.id = $1
          JOIN forum_posts q ON q.id = fq.quoted_post_id AND q.author_account_id = $1
          JOIN forum_posts p ON p.id = fq.post_id
          LEFT JOIN forum_topic_watches w ON w.account_id = $1 AND w.topic_id = p.topic_id
+         UNION ALL
+         SELECT m.post_id, 'mention', m.created_at,
+                (m.created_at > u.forum_replies_seen_at AND m.seen_at IS NULL)
+         FROM forum_post_mentions m
+         JOIN users u ON u.id = m.account_id
+         WHERE m.account_id = $1 AND m.removed_at IS NULL
        ),
-       merged AS (
-         SELECT post_id, bool_or(quotes_me) AS quotes_me, max(watch_seen_at) AS watch_seen_at
-         FROM candidate
-         GROUP BY post_id
-       )
+       per_post AS (${FORUM_EVENT_PER_POST_SQL})
        SELECT p.id AS post_id, p.topic_id, t.title,
               COALESCE(NULLIF(pu.display_name, ''), pu.handle) AS by,
-              m.quotes_me, p.created_at,
-              (p.created_at > u.forum_replies_seen_at
-                AND (m.watch_seen_at IS NULL OR p.created_at > m.watch_seen_at)) AS unread
-       FROM merged m
-       JOIN users u ON u.id = $1
-       JOIN forum_posts p ON p.id = m.post_id
+              e.kind, e.event_at, e.unread
+       FROM per_post e
+       JOIN forum_posts p ON p.id = e.post_id
          AND p.hidden_at IS NULL
          AND p.author_account_id IS DISTINCT FROM $1
-         AND p.created_at > now() - make_interval(days => $2::int)
+         AND e.event_at > now() - make_interval(days => $2::int)
        JOIN forum_topics t ON t.id = p.topic_id AND t.hidden_at IS NULL
        LEFT JOIN users pu ON pu.id = p.author_account_id
        WHERE NOT EXISTS (
@@ -419,7 +467,7 @@ export async function notificationHistoryFeeds(
            AND b.target_id = p.author_account_id
            AND b.relation = 'block'
        )
-       ORDER BY p.created_at DESC, p.id DESC
+       ORDER BY e.event_at DESC, p.id DESC
        LIMIT $3::int`,
       [userId, windowDays, limit],
     ),
@@ -478,8 +526,9 @@ export async function notificationHistoryFeeds(
       topicId: row.topic_id,
       title: row.title,
       by: row.by,
-      quotesMe: row.quotes_me,
-      createdAt: row.created_at,
+      quotesMe: row.kind === 'quote',
+      tagsMe: row.kind === 'mention',
+      createdAt: row.event_at,
       unread: row.unread,
     })),
     seekExpiries: seekExpiries.rows.map((row) => ({

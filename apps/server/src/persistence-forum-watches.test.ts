@@ -54,6 +54,7 @@ definePersistenceTests('forum-watches', () => {
         unread: 1,
         firstUnreadPostId: 'fw_post_reply_one',
         quote: null,
+        mention: null,
       },
     ]);
     // The replier's own reply is not unread for them.
@@ -202,6 +203,7 @@ definePersistenceTests('forum-watches', () => {
       unread: 1,
       firstUnreadPostId: 'fq_post_quote',
       quote: { postId: 'fq_post_quote', by: 'fqquoter' },
+      mention: null,
     });
     // Being quoted is a one-off row, not a subscription.
     assert.equal(await isWatchingForumTopic('fq_quoted', topicId), false);

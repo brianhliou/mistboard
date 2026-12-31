@@ -124,7 +124,7 @@ export const ZH_HANT_ACCOUNT = {
   'account.notificationDirectMessages': '私訊',
   'account.notificationCorrespondenceTurn': '需要你走棋的通信棋對局',
   'account.notificationChallenges': '等待你回應的挑戰',
-  'account.notificationForum': '論壇：你關注主題的回覆，以及引用你的貼文',
+  'account.notificationForum': '論壇：你關注主題的回覆，以及引用或提到你的貼文',
   'account.notificationFollowers': '新粉絲',
   'account.notificationCorrespondenceDeadline': '通信棋截止時間提醒',
   'account.notificationCorrespondenceStart': '通信棋挑戰、對局開始和結果',

@@ -117,6 +117,7 @@ export const ZH_HANS_COMMUNITY = {
   'notifications.signedOutHint':
     '你的账号会保留最近 {days} 天的成就、新关注者、论坛回复和已结束的通信对局。',
   'notifications.forumQuoted': '{name} 引用了你',
+  'notifications.forumTagged': '{name} 提到了你',
   'notifications.forumReplied': '{name} 回复了',
   'notifications.someone': '有人',
   'following.intro': '你关注的玩家。',

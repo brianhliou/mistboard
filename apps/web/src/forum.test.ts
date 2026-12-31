@@ -563,8 +563,8 @@ describe('forum pages', () => {
     const button = root.querySelector<HTMLButtonElement>('button.forum-topic-watch');
     expect(button?.textContent).toBe('Watch');
     expect(button?.getAttribute('aria-pressed')).toBe('false');
-    // Not watching, so this visit sends no read receipt.
-    expect(calls.some((call) => call.endsWith('/seen'))).toBe(false);
+    // The receipt goes out without a watch too: the reader may be tagged here.
+    expect(calls).toContain('POST /api/forum/topics/topic_strategy/seen');
 
     button?.click();
     await vi.waitFor(() => expect(button?.textContent).toBe('Watching'));
@@ -596,6 +596,26 @@ describe('forum pages', () => {
 
     expect(root.querySelector('button.forum-topic-watch')?.textContent).toBe('Watching');
     expect(calls).toContain('POST /api/forum/topics/topic_strategy/seen');
+  });
+
+  it('sends no read receipt when nobody is signed in', async () => {
+    const calls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url.startsWith('/api/forum/categories')) return json({ categories });
+      if (url.startsWith('/api/forum/topics/topic_strategy')) {
+        return json({ topic: { ...topic, posts: [], viewer: null } });
+      }
+      if (url.startsWith('/api/auth/me')) return json({ user: null });
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const root = document.createElement('div');
+    const { mountForumTopic } = await import('./forum.js');
+
+    await mountForumTopic(root, 'topic_strategy');
+
+    expect(calls.some((call) => call.endsWith('/seen'))).toBe(false);
   });
 
   it('renders topic moderation controls for admins', async () => {

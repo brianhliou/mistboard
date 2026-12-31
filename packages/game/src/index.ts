@@ -26,6 +26,7 @@ export * from './ffq-banqi-fen.js';
 export * from './ffq-banqi-levels.js';
 export * from './ffq-banqi-public-replay.js';
 export * from './flip-move-label.js';
+export * from './forum-mentions.js';
 export * from './game-specs.js';
 export * from './games-search.js';
 export * from './go-analysis.js';

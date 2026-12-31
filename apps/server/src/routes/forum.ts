@@ -627,8 +627,9 @@ async function setTopicWatch(
 }
 
 // The topic page's read receipt: advances the viewer's per-topic watermark so
-// the bell stops counting the replies they have now scrolled past. A no-op for
-// non-watchers, so the client may call it unconditionally.
+// the bell stops counting the replies they have now scrolled past, and reads any
+// tag of them in the thread. Nothing to do for anyone else, so the client calls
+// it for every signed-in reader.
 async function markTopicSeen(
   request: IncomingMessage,
   response: ServerResponse,

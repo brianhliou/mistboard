@@ -1,6 +1,6 @@
+import { mentionMatches } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { inlineMatches, renderBlock } from './articles.js';
-import { mentionMatches } from './forum.js';
 import { matchesNotAfter } from './regex-not-after.js';
 
 // The patterns as they were written with a lookbehind, which Node parses. The
