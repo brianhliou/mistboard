@@ -1,0 +1,91 @@
+.puzzle-report-error:empty {
+  display: none;
+}
+.puzzle-report-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.puzzle-report-actions button {
+  min-height: 38px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--site-radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.puzzle-report-actions .puzzle-report-cancel {
+  background: transparent;
+  color: var(--site-muted);
+}
+.puzzle-report-actions .puzzle-report-cancel:hover {
+  background: var(--site-hover);
+  color: var(--site-text);
+}
+.puzzle-report-actions .puzzle-report-send {
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  font-weight: 600;
+}
+.puzzle-report-actions .puzzle-report-send:hover:not(:disabled) {
+  border-color: var(--site-accent-fill-hover, var(--site-accent-strong));
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
+}
+.puzzle-report-actions button:focus-visible {
+  outline: 3px solid var(--site-focus);
+}
+.puzzle-report-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.puzzle-report-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 0 10px;
+  color: var(--site-accent);
+  text-align: center;
+}
+.puzzle-report-done[hidden] {
+  display: none;
+}
+.puzzle-report-done p {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .puzzle-report-done:not([hidden]) {
+    animation: puzzle-report-done-in 180ms ease-out;
+  }
+}
+@keyframes puzzle-report-done-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 600px) {
+  .puzzle-report-dialog {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 12px);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(10, 15, 13, 0.28);
+  }
+  .puzzle-report-sheet {
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  /* Under 16px iOS zooms the page when the field takes focus. */
+  .puzzle-report-note textarea {
+    font-size: 16px;
+  }
+  .puzzle-report-actions button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}

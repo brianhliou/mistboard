@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
+import { puzzlesStylesheet } from './puzzles/test-stylesheet.js';
 
 const appBaseCss = stylesheet('app-base.css');
-const puzzlesCss = stylesheet('puzzles.css');
+const puzzlesCss = puzzlesStylesheet();
 const siteShellCss = stylesheet('site-shell.css');
 
 describe('site theme boundaries', () => {

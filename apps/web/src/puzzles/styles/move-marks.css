@@ -1,0 +1,47 @@
+.puzzle-streak-card > .puzzle-streak-over {
+  border-top: 0;
+  background: transparent;
+}
+
+/* Move list: a move the solver found ✓ and green, each wrong try ✗ on its own
+   row under the row it was tried in, like a variation; moves the solution
+   showed are muted (after Streak's miss, the move that was right there keeps
+   its ✓). */
+/* Lichess marks: a found move ✓ in green, a miss ✗ in red, in the same
+   colours as the board badges so the list and the board agree. Scoped under the
+   list so they outrank the plain cell colour (.puzzle-move-red), which comes
+   later in puzzles.css at the same specificity. */
+.puzzle-move-list .puzzle-move-cell--right,
+.puzzle-move-list .puzzle-move-cell--wrong {
+  display: flex;
+  align-items: center;
+}
+
+/* The mark follows its move rather than pinning to the cell's right edge: at
+   the edge, a red move's mark sat against the black move beside it. */
+.puzzle-move-mark {
+  margin-left: 6px;
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+.puzzle-move-list .puzzle-move-cell--right .puzzle-move-mark {
+  color: #00ad40;
+}
+
+.puzzle-move-list .puzzle-move-cell--wrong,
+.puzzle-move-list .puzzle-move-cell--wrong .puzzle-move-mark {
+  color: #e5222c;
+}
+
+/* Dark text on the pale tint: the accent fill's white text is for a revealed
+   move, which keeps that fill. */
+.puzzle-move-list
+.puzzle-move-cell--right.puzzle-move-cell--active:not(.puzzle-move-cell--revealed) {
+  background: color-mix(in srgb, #00ad40 22%, transparent);
+  color: var(--site-text);
+}
+
+.puzzle-move-variation {
+  background: color-mix(in srgb, #b03636 6%, transparent);
+}

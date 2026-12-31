@@ -1,0 +1,52 @@
+.puzzles-sidebar,
+.puzzle-side-panel {
+  min-width: 0;
+}
+
+.puzzles-sidebar {
+  display: grid;
+  order: 1;
+  align-content: start;
+  gap: 10px;
+  max-height: var(--puzzle-column-max-height);
+  overflow: auto;
+}
+
+.puzzle-side-panel {
+  display: grid;
+  order: 3;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+  gap: 8px;
+  /* The board's drawn height, measured after paint (fitPuzzleGrip). The surface
+     size is only its budget: a width-bound board draws shorter, and a column
+     sized from the budget overhung the board's bottom edge (#536). */
+  height: var(--puzzle-board-height, var(--puzzle-surface-size));
+  overflow: hidden;
+}
+
+.puzzle-analysis-open-link {
+  display: block;
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--site-muted);
+  text-decoration: none;
+}
+
+.puzzle-analysis-open-link:hover {
+  color: var(--site-accent);
+  text-decoration: underline;
+}
+
+/* Flat cards: the border does the separating, the shadow is the same hairline
+   as .static-page-panel / .patron-card. These used to carry
+   0 2px 5px var(--site-shadow), which on the warm-gray puzzle page read as a
+   gray band under every card (and 0.42 black in dark). */
+.puzzle-trainer-panel,
+.puzzle-left-card {
+  border: 1px solid var(--site-border-soft);
+  border-radius: 8px;
+  background: var(--site-panel);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}

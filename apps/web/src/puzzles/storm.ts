@@ -6,6 +6,7 @@ import { type PuzzleDetail, type PuzzleSession, puzzleSolvePrompt } from './adap
 import { fetchPuzzleDetail, type PuzzleAttempt, PuzzlePlayDisabledError } from './api.js';
 import { puzzleResultChips } from './result-chips.js';
 import { signInCta } from './sign-in-cta.js';
+import './storm.css';
 
 type StormRun = {
   runId: string;

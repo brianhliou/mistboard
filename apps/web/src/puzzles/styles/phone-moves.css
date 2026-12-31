@@ -1,0 +1,157 @@
+@media (max-width: 980px) {
+  /* The move strip: one line that scrolls sideways inside itself, the moves
+     as "1. e1+ e9 2. ..." with the current ply kept in view
+     (keepActivePuzzleMoveInView), and the engine's score at its start while
+     the engine runs (puzzleEvalChip). */
+  .puzzles-shell .puzzle-moves {
+    display: flex;
+    align-items: center;
+    height: 30px;
+    box-sizing: border-box;
+  }
+
+  .puzzles-shell .puzzle-moves:has(> .puzzle-exploration) {
+    display: block;
+    height: 40px;
+  }
+  .puzzles-shell .puzzle-moves:has(> .puzzle-exploration) > .puzzle-move-list {
+    display: none;
+  }
+  .puzzles-shell .puzzle-exploration {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border-top: 0;
+    box-shadow: inset 0 -1px 0 var(--site-border-soft);
+    font-size: 12px;
+  }
+  .puzzles-shell .puzzle-exploration-head {
+    display: contents;
+  }
+  .puzzles-shell .puzzle-exploration-head > strong {
+    flex: none;
+    color: var(--site-muted);
+    white-space: nowrap;
+  }
+  .puzzles-shell .puzzle-exploration-return {
+    order: 2;
+    flex: none;
+    font: inherit;
+  }
+  .puzzles-shell .puzzle-exploration-moves {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    min-width: 0;
+    margin: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .puzzles-shell .puzzle-exploration-moves > button {
+    flex: none;
+  }
+  .puzzles-shell .puzzle-exploration button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .puzzles-shell .puzzle-moves:has(.puzzle-move-cell--wrong[role="button"]) {
+    min-height: 44px;
+  }
+  .puzzles-shell .puzzle-move-cell--wrong[role="button"] {
+    min-height: 40px;
+  }
+
+  .puzzles-shell .puzzle-move-list {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 2px;
+    align-self: stretch;
+    min-width: 0;
+    max-height: none;
+    padding: 0 12px 0 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    /* Moves scrolled past the start fade out beside the eval chip instead of
+       stopping on a hard edge against it. */
+    mask-image: linear-gradient(to right, transparent, #000 12px);
+  }
+
+  .puzzles-shell .puzzle-move-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-move-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    min-height: 0;
+    padding: 0;
+    border-bottom: 0;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-move-number {
+    padding-inline: 4px 0;
+    font-size: 13px;
+  }
+
+  .puzzles-shell .puzzle-move-red,
+  .puzzles-shell .puzzle-move-black {
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 14px;
+    line-height: 26px;
+    overflow-wrap: normal;
+  }
+
+  .puzzles-shell .puzzle-move-red:empty,
+  .puzzles-shell .puzzle-move-black:empty {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-move-cell--active {
+    display: block;
+    align-self: center;
+    margin: 0;
+  }
+
+  .puzzles-shell .puzzle-eval-chip:not([hidden]) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 24px;
+    margin-left: 8px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--site-heading);
+    color: var(--site-panel);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  /* Behind ☰: the engine panel and the analysis link after a solve are lent
+     into the bar's sheet while it is open (puzzlePhoneMoveNav) and hidden in
+     the page meanwhile; the details / rating / themes / settings column is
+     rebuilt as the sheet's own rows (puzzles/phone-menu.ts), so the page copy
+     stays hidden. A page with no puzzle to show (an empty variant) keeps the
+     column, since it holds the variant picker and there is no bar. */
+  .puzzles-shell .puzzle-trainer-panel > .engine-panel,
+  .puzzles-shell .puzzle-side-panel > .puzzle-analysis-open-link,
+  .puzzles-shell .puzzles-layout > .puzzles-sidebar {
+    display: none;
+  }
+
+  .puzzles-shell .puzzles-layout:has(> .puzzle-detail > .puzzles-status) > .puzzles-sidebar {
+    display: grid;
+    margin-top: 16px;
+    padding-inline: 16px;
+  }
+}

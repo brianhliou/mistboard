@@ -1,0 +1,50 @@
+/* Practising a past puzzle: the way back leads the row and stays in view
+   while the row scrolls. */
+.puzzle-session-back {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--puzzle-chip-current);
+  border-radius: 4px;
+  background: var(--site-bg);
+  color: var(--site-text, inherit);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-session-back:focus-visible,
+button.puzzle-streak-chip:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -2px;
+}
+
+/* Under the board, from its left edge, a ✓ or ✗ per puzzle finished this
+   visit. --puzzle-board-inset (fitPuzzleGrip) is set on .puzzle-detail, not the
+   board column: this row is the column's sibling and would read 0 there. */
+.puzzle-session-chips {
+  order: 4;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 26px;
+  padding-inline: var(--puzzle-board-inset, 0px);
+}
+
+.puzzle-session-chips .puzzle-streak-chip {
+  font-size: 14px;
+}
+
+/* A signed-out player's fifth solve and on (rating-prompt.ts): the last few
+   puzzles beside the rating they do not have yet, under the session row. */
+.puzzle-board-panel > .puzzle-rating-prompt-slot {
+  order: 5;
+  grid-column: 2;
+  min-width: 0;
+  padding-inline: var(--puzzle-board-inset, 0px);
+}
