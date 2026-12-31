@@ -760,7 +760,7 @@ export function buildPlayPanel(
       searchText.textContent = [
         t('lobby.personSearching', {}, locale),
         search.label,
-        search.elapsed,
+        search.standIn ?? search.elapsed,
       ].join(' · ');
     if ((search !== null) !== searchRow.isConnected && lobbyRedrawHolds === 0) renderFeatures();
   };

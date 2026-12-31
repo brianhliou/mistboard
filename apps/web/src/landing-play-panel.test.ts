@@ -1871,6 +1871,7 @@ describe('homepage play panel', () => {
       const board = buildPlayPanel('en', { hydrate: false });
       document.body.append(board);
       await seek(board);
+      board.querySelector<HTMLButtonElement>('button.ppn-stand-in')!.click();
       await settle(ENGINE_OFFER_AFTER_MS);
       board.querySelector<HTMLButtonElement>('[data-offer="computer"] .ppn-wait-act')!.click();
       // The search runs on until the computer game is really started.

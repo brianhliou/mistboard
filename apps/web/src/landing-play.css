@@ -1154,6 +1154,45 @@ a.landing-setup-start:not([hidden]) {
   line-height: 1.4;
 }
 
+/* In a setup window the box lines up with the start button under it. */
+.landing-setup-dialog .landing-stand-in {
+  margin: 12px 24px 0;
+}
+
+.landing-setup-sheet .landing-stand-in {
+  margin-inline: 16px;
+}
+
+.landing-stand-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.landing-stand-in-actions > * {
+  flex: 1 1 auto;
+}
+
+.landing-stand-in .landing-engine-offer-prompt {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The quick-pair grid's own Cancel sits after the box, so the box gives its
+   parts to that row: the words on one line, the buttons under them. */
+.landing-quickpair-statusrow:has(.landing-stand-in) {
+  flex-wrap: wrap;
+}
+
+.landing-quickpair-statusrow > .landing-stand-in,
+.landing-quickpair-statusrow .landing-stand-in-actions {
+  display: contents;
+}
+
+.landing-quickpair-statusrow .landing-stand-in > .landing-engine-offer-prompt {
+  flex: 1 0 100%;
+  text-align: center;
+}
+
 .landing-engine-offer-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

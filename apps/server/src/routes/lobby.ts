@@ -51,20 +51,30 @@ export const SEEK_PROMPT_GAME_SPECS: ReadonlySet<string> = new Set([
   XIANGQI_SPEC_ID,
 ]);
 // Why a seek ended. `left` is a closed or backgrounded page; `bot_accepted` is
-// the seeker taking the 15 s bot offer; `offer_taken` is a join that found the
-// listed seek already gone and withdrew the ticket it had just made.
+// the seeker taking the 15 s bot offer; `bot_filled` is the bot that sits down by
+// itself when nobody has joined a casual xiangqi or jieqi search after 15 s;
+// `offer_taken` is a join that found the listed seek already gone and withdrew the
+// ticket it had just made.
 export type LobbySeekEndReason =
   | 'matched'
   | 'cancelled'
   | 'left'
   | 'expired'
   | 'bot_accepted'
+  | 'bot_filled'
   | 'offer_taken';
 const CLIENT_SEEK_END_REASONS: ReadonlySet<string> = new Set([
   'left',
   'bot_accepted',
+  'bot_filled',
   'offer_taken',
 ]);
+// A seek withdrawn for a bot game loses to a person who got there first: while
+// that person's room is being made the seek is left alone and the answer says
+// so, and the seeker's next poll brings the room.
+const BOT_SEEK_END_REASONS: ReadonlySet<string> = new Set(['bot_accepted', 'bot_filled']);
+// Seeks a joiner has claimed whose room is still being created.
+const claimedSeeks = new WeakSet<LobbyTicket>();
 const seekTimers = new WeakMap<LobbyTicket, ReturnType<typeof setTimeout>>();
 
 function scheduleSeekExpiry(ctx: HttpApiContext, ticket: LobbyTicket): void {
@@ -285,6 +295,16 @@ export async function tryHandle(
     }
     if (method === 'DELETE') {
       const how = new URL(request.url ?? '/api/lobby', 'http://localhost').searchParams.get('how');
+      // The answer says whether a person got here first, so a seeker about to
+      // start a bot game goes to that person's room instead.
+      if (ticket.roomId !== null) {
+        writeJson(response, 200, { ok: true, ...lobbyTicketResponse(ticket) });
+        return true;
+      }
+      if (how !== null && BOT_SEEK_END_REASONS.has(how) && claimedSeeks.has(ticket)) {
+        writeJson(response, 200, { ok: false, status: 'matching' });
+        return true;
+      }
       cancelLobbyTicket(
         ctx,
         ticketId,
@@ -292,7 +312,7 @@ export async function tryHandle(
           ? (how as LobbySeekEndReason)
           : 'cancelled',
       );
-      writeJson(response, 200, { ok: true });
+      writeJson(response, 200, { ok: true, status: 'withdrawn' });
       return true;
     }
     response.writeHead(405, { 'content-type': 'application/json' });
@@ -356,12 +376,15 @@ async function joinLobby(
   // acceptances cannot pair the same waiting player twice.
   const matchedIndex = ctx.lobbyQueue.indexOf(matchedTicket);
   if (matchedIndex >= 0) ctx.lobbyQueue.splice(matchedIndex, 1);
+  claimedSeeks.add(matchedTicket);
   try {
     room = await createLobbyRoom(ctx, registration, timeControl, rated);
   } catch (err) {
     ctx.lobbyTickets.delete(ticket.id);
     if (ctx.lobbyTickets.has(matchedTicket.id)) ctx.lobbyQueue.push(matchedTicket);
     throw err;
+  } finally {
+    claimedSeeks.delete(matchedTicket);
   }
   const matchedAt = lobbyNow(ctx);
   matchedTicket.matchedAt = matchedAt;

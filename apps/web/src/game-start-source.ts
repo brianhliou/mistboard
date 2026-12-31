@@ -21,6 +21,7 @@ export type GameStartSource =
   | 'quick-pair'
   | 'setup-dialog'
   | 'engine-offer'
+  | 'bot-fill'
   | 'play-page'
   | 'play-page-friend'
   | 'play-host';
