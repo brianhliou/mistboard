@@ -17,6 +17,7 @@ import {
   type CrazyhouseXiangqiColor,
   type CrazyhouseXiangqiGameState,
   type CrazyhouseXiangqiMove,
+  type CrazyhouseXiangqiSquare,
   crazyhouseXiangqiMoveFromUci,
   createInitialCrazyhouseXiangqiState,
   getCrazyhouseXiangqiPlayerView,
@@ -28,13 +29,24 @@ import {
 import {
   crazyhouseXiangqiBoardMarks,
   crazyhouseXiangqiBoardView,
+  crazyhouseXiangqiCheckMark,
   crazyhouseXiangqiMoveLabel,
   fillCrazyhouseXiangqiReserve,
 } from './crazyhouse-xiangqi-view.js';
 import { moveGlyphTone } from './review/move-glyph.js';
-import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
+import {
+  type ChapterShape,
+  type ChapterSideline,
+  GLYPH_SUFFIX_CLASS,
+} from './study-chapter-annotations.js';
+import './variant-tenant/board-annotations.css';
 import { xiangqiAppearanceChangedEvent } from './theme.js';
-import { animateXiangqiBoardMove, xiangqiBoardSvg } from './xiangqi-board.js';
+import {
+  animateXiangqiBoardMove,
+  type XiangqiBoardArrow,
+  type XiangqiBoardMarker,
+  xiangqiBoardSvg,
+} from './xiangqi-board.js';
 
 export type CrazyhouseXiangqiReplayLine = {
   states: CrazyhouseXiangqiGameState[];
@@ -59,6 +71,14 @@ export function replayCrazyhouseXiangqiLine(
   } else {
     root = createInitialCrazyhouseXiangqiState('study-embed');
   }
+  return replayFrom(root, tokens);
+}
+
+/** The same replay from a position already on the line (a sideline's start). */
+function replayFrom(
+  root: CrazyhouseXiangqiGameState,
+  tokens: readonly string[],
+): CrazyhouseXiangqiReplayLine {
   const states: CrazyhouseXiangqiGameState[] = [root];
   const played: CrazyhouseXiangqiMove[] = [];
   for (const token of tokens) {
@@ -73,6 +93,35 @@ export function replayCrazyhouseXiangqiLine(
   return { states, played };
 }
 
+/** Each move as the sheet writes it, with + / # off the position it left. */
+const lineLabels = ({ states, played }: CrazyhouseXiangqiReplayLine): string[] =>
+  played.map(
+    (move, i) => `${crazyhouseXiangqiMoveLabel(move)}${crazyhouseXiangqiCheckMark(states[i + 1]!)}`,
+  );
+
+/** A study shape as the review board draws it: the same classes, so the brush
+ *  colours match. */
+function shapeOverlay(shapes: readonly ChapterShape[]): {
+  arrows: XiangqiBoardArrow[];
+  markers: XiangqiBoardMarker[];
+} {
+  const arrows: XiangqiBoardArrow[] = [];
+  const markers: XiangqiBoardMarker[] = [];
+  for (const s of shapes) {
+    const className = `xq-shape--${s.brush}`;
+    if (s.dest && s.dest !== s.orig) {
+      arrows.push({
+        from: s.orig as CrazyhouseXiangqiSquare,
+        to: s.dest as CrazyhouseXiangqiSquare,
+        className: `xq-arrow--draw ${className}`,
+      });
+    } else {
+      markers.push({ square: s.orig as CrazyhouseXiangqiSquare, kind: 'circle', className });
+    }
+  }
+  return { arrows, markers };
+}
+
 export function mountCrazyhouseXiangqiReplayBoard(
   host: HTMLElement,
   line: CrazyhouseXiangqiReplayLine,
@@ -82,11 +131,18 @@ export function mountCrazyhouseXiangqiReplayBoard(
     glyphs?: Record<number, string>;
     /** A study chapter's comment on a mainline move, by ply, under the move. */
     notes?: Record<number, string>;
+    /** A sideline hung off the position mainline move `ply` was played in. */
+    lines?: Record<number, ChapterSideline>;
+    /** A verdict on a mainline move's own position, by ply (the sheet's eval slot). */
+    assessments?: Record<number, string>;
+    /** Shapes drawn on the position after `ply` mainline moves (0 = the root). */
+    shapes?: Record<number, ChapterShape[]>;
   } = {},
   hooks: { onPlyChange?: (ply: number, maxPly: number) => void } = {},
 ): {
   destroy: () => void;
   jumpToPly: (ply: number) => void;
+  jumpToLine: (atPly: number, cursor: number) => void;
   plyCount: () => number;
   moveEntries: () => Array<{
     ply: number;
@@ -94,6 +150,8 @@ export function mountCrazyhouseXiangqiReplayBoard(
     suffix?: string;
     suffixClass?: string;
     note?: string;
+    assessment?: string;
+    line?: { moves: string[]; verdict?: string; note?: string };
   }>;
   bottomSeat: () => 'first' | 'second';
   /** The start position's side to move and move number, for the sheet (#1307). */
@@ -101,7 +159,18 @@ export function mountCrazyhouseXiangqiReplayBoard(
 } {
   const { states, played } = line;
   const total = played.length;
+  const labels = lineLabels(line);
   const perspective = options.perspective ?? 'red';
+  // Sidelines replayed from the position their move was played in.
+  const lines = new Map<number, CrazyhouseXiangqiReplayLine>();
+  for (const [key, sideline] of Object.entries(options.lines ?? {})) {
+    const ply = Number(key);
+    const from = states[ply - 1];
+    if (!from || ply > total) continue;
+    const replayed = replayFrom(from, sideline.moves);
+    if (replayed.played.length) lines.set(ply, replayed);
+  }
+  let inLine: { atPly: number; cursor: number } | null = null;
   const topColor = oppositeCrazyhouseXiangqiColor(perspective);
 
   const frame = document.createElement('div');
@@ -125,9 +194,12 @@ export function mountCrazyhouseXiangqiReplayBoard(
 
   let index = 0;
   const paint = (): void => {
-    const view = getCrazyhouseXiangqiPlayerView(states[index]!, perspective);
+    const state = inLine ? lines.get(inLine.atPly)!.states[inLine.cursor]! : states[index]!;
+    const view = getCrazyhouseXiangqiPlayerView(state, perspective);
+    // The chapter's shapes and glyphs belong to its mainline; a sideline has none.
+    const drawn = shapeOverlay(inLine ? [] : (options.shapes?.[index] ?? []));
     const last = played[index - 1];
-    const glyph = options.glyphs?.[index];
+    const glyph = inLine ? undefined : options.glyphs?.[index];
     const tone = moveGlyphTone(glyph, glyph ? GLYPH_SUFFIX_CLASS[glyph] : undefined);
     board.innerHTML = xiangqiBoardSvg(crazyhouseXiangqiBoardView(view), perspective, {
       interactive: false,
@@ -135,27 +207,33 @@ export function mountCrazyhouseXiangqiReplayBoard(
       draggingFrom: null,
       ...crazyhouseXiangqiBoardMarks(view),
       // Board moves and drops both carry their destination point in `to`.
-      markers:
-        last && glyph && tone
-          ? [{ square: last.to, kind: 'glyph', text: glyph, className: `xq-marker--${tone}` }]
-          : [],
+      arrows: drawn.arrows,
+      markers: [
+        ...drawn.markers,
+        ...(last && glyph && tone
+          ? [
+              {
+                square: last.to,
+                kind: 'glyph' as const,
+                text: glyph,
+                className: `xq-marker--${tone}`,
+              },
+            ]
+          : []),
+      ],
     });
     // The game room's pocket: a slot for every droppable role, the ones held
     // none of faded in place, a count badge from two up.
     fillCrazyhouseXiangqiReserve(topHand, view, topColor, { pocket: true });
     fillCrazyhouseXiangqiReserve(bottomHand, view, perspective, { pocket: true });
   };
-  const render = (animateFrom?: number): void => {
+  const render = (glide?: { move: CrazyhouseXiangqiMove | undefined; reverse: boolean }): void => {
     paint();
-    if (animateFrom !== undefined && Math.abs(index - animateFrom) === 1) {
-      const forward = index > animateFrom;
-      const move = forward ? played[index - 1] : played[animateFrom - 1];
-      // A drop has no origin square to glide from; it just appears.
-      if (move && !isCrazyhouseXiangqiDropMove(move)) {
-        animateXiangqiBoardMove(board, move, perspective, { reverse: !forward });
-      }
+    // A drop has no origin square to glide from; it just appears.
+    if (glide?.move && !isCrazyhouseXiangqiDropMove(glide.move)) {
+      animateXiangqiBoardMove(board, glide.move, perspective, { reverse: glide.reverse });
     }
-    hooks.onPlyChange?.(index, total);
+    if (!inLine) hooks.onPlyChange?.(index, total);
   };
   // The reader's board theme and piece set, changed in another tab or the
   // settings sheet, repaint the frame as they do the live board.
@@ -169,20 +247,51 @@ export function mountCrazyhouseXiangqiReplayBoard(
       host.replaceChildren();
     },
     jumpToPly: (ply: number) => {
+      const wasInLine = inLine !== null;
       const from = index;
+      inLine = null;
       index = Math.max(0, Math.min(total, Math.trunc(ply)));
-      render(from);
+      // One mainline step glides; a jump, or leaving a line, repaints instantly.
+      if (wasInLine || Math.abs(index - from) !== 1) return render();
+      const forward = index > from;
+      render({ move: played[Math.max(index, from) - 1], reverse: !forward });
+    },
+    jumpToLine: (atPly: number, cursor: number) => {
+      const sideline = lines.get(atPly);
+      if (!sideline) return;
+      const prev = inLine;
+      inLine = { atPly, cursor: Math.max(1, Math.min(sideline.played.length, Math.trunc(cursor))) };
+      if (prev?.atPly !== atPly || Math.abs(inLine.cursor - prev.cursor) !== 1) return render();
+      const forward = inLine.cursor > prev.cursor;
+      render({
+        move: sideline.played[Math.max(inLine.cursor, prev.cursor) - 1],
+        reverse: !forward,
+      });
     },
     plyCount: () => total,
     moveEntries: () =>
-      played.map((move, i) => {
-        const glyph = options.glyphs?.[i + 1];
-        const note = options.notes?.[i + 1];
+      labels.map((label, i) => {
+        const ply = i + 1;
+        const glyph = options.glyphs?.[ply];
+        const note = options.notes?.[ply];
+        const assessment = options.assessments?.[ply];
+        const sideline = lines.get(ply);
+        const meta = options.lines?.[ply];
         return {
-          ply: i + 1,
-          label: crazyhouseXiangqiMoveLabel(move),
+          ply,
+          label,
           ...(glyph ? { suffix: glyph, suffixClass: GLYPH_SUFFIX_CLASS[glyph] } : {}),
           ...(note ? { note } : {}),
+          ...(assessment ? { assessment } : {}),
+          ...(sideline
+            ? {
+                line: {
+                  moves: lineLabels(sideline),
+                  ...(meta?.verdict ? { verdict: meta.verdict } : {}),
+                  ...(meta?.note ? { note: meta.note } : {}),
+                },
+              }
+            : {}),
         };
       }),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),

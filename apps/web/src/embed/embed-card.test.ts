@@ -187,9 +187,9 @@ describe('study note height budgeting', () => {
     }
   });
 
-  // Stepping onto a move with a sideline asks which line to follow: the game's
-  // move first and default, the alternative under it.
-  describe('branch chooser', () => {
+  // Forward follows the game. A move's better line is in the sheet, one click
+  // away, and never stops the reader (it used to open a chooser over the board).
+  describe('stepping past a move with a sideline', () => {
     const mount = async () => {
       let ply = -1;
       const jumpToLine = vi.fn();
@@ -225,49 +225,32 @@ describe('study note height budgeting', () => {
       });
       const key = (k: string) =>
         document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
-      const options = () => [...root.querySelectorAll<HTMLElement>('.xq-replay-fork-option')];
-      return { root, card, key, options, jumpToLine, at: () => ply };
+      return { root, card, key, jumpToLine, at: () => ply };
     };
     afterEach(() => document.body.replaceChildren());
 
-    it('opens on the step into a move with a sideline, the game move first', async () => {
-      const { key, options, at } = await mount();
-      key('ArrowRight');
-      expect(at()).toBe(1);
-      expect(options().map((o) => o.textContent)).toEqual(['h8-e8 ?Main line', 'b8-e8Better was']);
-      expect(options()[0]!.classList.contains('is-main')).toBe(true);
-    });
-
-    it('right again takes the game move', async () => {
-      const { key, options, at, jumpToLine } = await mount();
-      key('ArrowRight');
-      key('ArrowRight');
-      expect(at()).toBe(2);
-      expect(options()).toHaveLength(0);
-      expect(jumpToLine).not.toHaveBeenCalled();
-    });
-
-    it('down then right enters the sideline', async () => {
-      const { key, options, jumpToLine } = await mount();
-      key('ArrowRight');
-      key('ArrowDown');
-      key('ArrowRight');
-      expect(jumpToLine).toHaveBeenCalledWith(2, 1);
-      expect(options()).toHaveLength(0);
-    });
-
-    it('left closes it without moving, and a move with no sideline never opens it', async () => {
-      const { key, options, at } = await mount();
-      key('ArrowRight');
-      key('ArrowLeft');
-      expect(options()).toHaveLength(0);
-      expect(at()).toBe(1);
-      key('ArrowRight');
-      key('Enter');
+    it('goes straight on along the main line, by button and by key', async () => {
+      const { root, key, at, jumpToLine } = await mount();
+      root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
       expect(at()).toBe(2);
       key('ArrowRight');
-      expect(options()).toHaveLength(0);
       expect(at()).toBe(3);
+      key('ArrowLeft');
+      expect(at()).toBe(2);
+      expect(jumpToLine).not.toHaveBeenCalled();
+      expect(root.querySelector('.xq-replay-fork')).toBeNull();
+    });
+
+    it('steps through a sideline once the reader is in it, and back out to the game', async () => {
+      const { card, key, at, jumpToLine } = await mount();
+      card.jumpToLine(2, 1);
+      key('ArrowRight');
+      expect(jumpToLine).toHaveBeenLastCalledWith(2, 2);
+      key('ArrowLeft');
+      key('ArrowLeft');
+      expect(at()).toBe(1);
+      key('ArrowRight');
+      expect(at()).toBe(2);
     });
   });
 

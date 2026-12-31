@@ -110,6 +110,8 @@ export function engineUciToJungleMove(uci: string | null | undefined): JungleMov
 // that is not a rat, a piece standing in its own den, a duplicated animal, an
 // already-decided position (a piece in the enemy den, a side with no pieces
 // left). Everything else, including lopsided material, is a legal study.
+// `allowFinished` admits the decided positions, for a surface that only draws the
+// board a finished game ended on; the state it returns is not one to play from.
 
 export type ParseJungleFenResult =
   | { ok: true; state: JungleGameState }
@@ -122,7 +124,11 @@ const LETTER_TO_JUNGLE_ROLE: Record<string, JunglePieceRole> = Object.fromEntrie
   ]),
 );
 
-export function parseJungleFen(fen: string, gameId = 'fen-import'): ParseJungleFenResult {
+export function parseJungleFen(
+  fen: string,
+  gameId = 'fen-import',
+  options: { allowFinished?: boolean } = {},
+): ParseJungleFenResult {
   const fields = fen.trim().split(/\s+/);
   const placement = fields[0];
   if (!placement) return { ok: false, error: 'Empty FEN.' };
@@ -175,7 +181,7 @@ export function parseJungleFen(fen: string, gameId = 'fen-import'): ParseJungleF
 
   for (const color of ['red', 'black'] as const) {
     const roles = Object.entries(counts[color]);
-    if (roles.length === 0) {
+    if (roles.length === 0 && !options.allowFinished) {
       return { ok: false, error: `The ${color} side has no pieces, so the game is already over.` };
     }
     for (const [role, count] of roles) {
@@ -185,7 +191,7 @@ export function parseJungleFen(fen: string, gameId = 'fen-import'): ParseJungleF
     // Reaching the opponent's den ends the game, so a piece sitting there is a
     // finished position, not a study start.
     const enemyDen = JUNGLE_DENS[color === 'red' ? 'black' : 'red'];
-    if (board[enemyDen]?.color === color) {
+    if (board[enemyDen]?.color === color && !options.allowFinished) {
       return {
         ok: false,
         error: `A ${color} piece already occupies the enemy den on ${enemyDen}.`,

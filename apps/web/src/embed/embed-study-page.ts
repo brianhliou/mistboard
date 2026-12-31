@@ -15,7 +15,9 @@ import type { BanqiGameState, BanqiMove, EmbedPov } from '@mistboard/game';
 import {
   createGomokuRoomState,
   createGoState,
+  createInitialJungleState,
   goResultString,
+  jungleStateToEngineFen,
   parseGomokuFen,
   parseGoPosition,
   scoreGo,
@@ -71,7 +73,11 @@ import { parseGoDeadTag } from '../review/go-tree-adapter.js';
 import { hoverArrowStyle } from '../review/hover-arrow.js';
 import { fetchStudyChapterAnalysis } from '../review/study-analysis.js';
 import { fetchStudyChapterDecisions } from '../review/study-decisions.js';
-import { chapterAnnotations, playedBrushJudgment } from '../study-chapter-annotations.js';
+import {
+  type ChapterSideline,
+  chapterAnnotations,
+  playedBrushJudgment,
+} from '../study-chapter-annotations.js';
 import { displayEventName } from '../study-chapter-games.js';
 import { type StudyChapterPayload, studyChapterToReplaySpec } from '../study-chapter-spec.js';
 import { localizedChapter, localizedStudyName } from '../study-i18n.js';
@@ -850,7 +856,7 @@ async function mountBanqiEmbed(
   }
   // The mainline with the study's marks, comments and drawn shapes, as the
   // jieqi embed reads it.
-  const { moves, glyphs, notes, shapes } = chapterAnnotations(chapter);
+  const { moves, glyphs, notes, lines, assessments, shapes } = chapterAnnotations(chapter);
   // A shape drawn on the start position is a hint, often the answer's ring.
   if (options.hideSolution) delete shapes[0];
   const tags = chapter.tags ?? {};
@@ -867,11 +873,14 @@ async function mountBanqiEmbed(
   const secondInk = firstInk === null ? null : firstInk === 'red' ? 'black' : 'red';
   const inkName = (ink: 'red' | 'black'): string =>
     t(ink === 'red' ? 'replay.red' : 'replay.black');
-  // With the table (?tablebase=1) the reader may play any row. Their moves hang
-  // off the chapter as sidelines, keyed by the mainline ply they replace, so
-  // the sheet lists them as a branch under the move they left from and a click
-  // on any of the chapter's moves returns to it.
-  const readerLines = new Map<number, string[]>();
+  // The chapter's stored better lines, keyed by the mainline ply they replace.
+  // With the table (?tablebase=1) the reader may play any row, and their moves
+  // join as sidelines too (in place of a stored one at the same ply), so the
+  // sheet lists them as a branch under the move they left from and a click on
+  // any of the chapter's moves returns to it.
+  const sidelines = new Map<number, ChapterSideline>(
+    Object.entries(lines).map(([ply, stored]) => [Number(ply), stored]),
+  );
   // What the board shows: a mainline ply, or `cursor` moves into a sideline.
   let at: { ply: number } | { atPly: number; cursor: number } = { ply: 0 };
   let board: ReturnType<typeof mountBanqiReplayBoard> | null = null;
@@ -880,7 +889,7 @@ async function mountBanqiEmbed(
     ? banqiEmbedTablebase({
         position: () => {
           if ('ply' in at) return { state: line.states[at.ply] ?? null, next: moves[at.ply] };
-          const sideline = readerLines.get(at.atPly) ?? [];
+          const sideline = sidelines.get(at.atPly)?.moves ?? [];
           const from = line.states[at.atPly - 1];
           const replayed = from ? replayBanqiLineFrom(from, sideline) : null;
           return { state: replayed?.states[at.cursor] ?? null, next: sideline[at.cursor] };
@@ -893,14 +902,14 @@ async function mountBanqiEmbed(
             if (moves[ply] === token) return board?.jumpToPly(ply + 1);
             // Past the chapter's last move there is no move to hang a branch on.
             if (ply >= moves.length) return;
-            if (readerLines.get(ply + 1)?.[0] === token) return card?.jumpToLine(ply + 1, 1);
-            readerLines.set(ply + 1, [token]);
+            if (sidelines.get(ply + 1)?.moves[0] === token) return card?.jumpToLine(ply + 1, 1);
+            sidelines.set(ply + 1, { moves: [token] });
             return void card?.reloadLine({ atPly: ply + 1, cursor: 1 });
           }
           const { atPly, cursor } = at;
-          const sideline = readerLines.get(atPly) ?? [];
+          const sideline = sidelines.get(atPly)?.moves ?? [];
           if (sideline[cursor] === token) return card?.jumpToLine(atPly, cursor + 1);
-          readerLines.set(atPly, [...sideline.slice(0, cursor), token]);
+          sidelines.set(atPly, { moves: [...sideline.slice(0, cursor), token] });
           return void card?.reloadLine({ atPly, cursor: cursor + 1 });
         },
       })
@@ -938,9 +947,10 @@ async function mountBanqiEmbed(
           rootFen,
           moves,
           perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped),
-          lines: readerLines,
+          lines: sidelines,
           glyphs,
           notes,
+          assessments,
           shapes,
           decisions: options.hideSolution ? null : options.decisions,
         },
@@ -1023,11 +1033,10 @@ async function mountJungleEmbed(
   chapter: StudyChapterPayload,
   options: ChapterEmbedOptions,
 ): Promise<void> {
-  const rootFen = chapter.root?.rootFen;
-  if (!rootFen) {
-    note(root, 'This chapter has no position to show.');
-    return;
-  }
+  // A game from the standard setup may be stored without its start position, as
+  // on the study page: Jungle has one setup and nothing hidden in it.
+  const rootFen =
+    chapter.root?.rootFen ?? jungleStateToEngineFen(createInitialJungleState('study-embed'));
   // Jungle is perfect information, so the chapter's whole argument rides
   // along, as on the study page: glyphs on the sheet and the board, verdicts,
   // comments, each move's first sideline (steppable), and the drawn shapes.
@@ -1182,13 +1191,23 @@ async function mountCrazyhouseXiangqiEmbed(
     specId: 'crazyhouse-xiangqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
-    // A study chapter's marks and comments, listed under their moves.
+    // Perfect information, so the chapter's whole argument rides along, as on
+    // the jungle embed: marks, comments, verdicts, better lines and shapes.
     mountBoard: async (host, hooks) => {
-      const { glyphs, notes } = chapterAnnotations(chapter);
+      const { glyphs, notes, lines, assessments, shapes } = chapterAnnotations(chapter);
+      // A shape drawn on the start position is a hint, often the answer's arrow.
+      if (options.hideSolution) delete shapes[0];
       return mountCrazyhouseXiangqiReplayBoard(
         host,
         line,
-        { perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped), glyphs, notes },
+        {
+          perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped),
+          glyphs,
+          notes,
+          lines,
+          assessments,
+          shapes,
+        },
         hooks,
       );
     },

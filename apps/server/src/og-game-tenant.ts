@@ -560,7 +560,9 @@ export async function renderTenantGameCard(
     );
     for (const ply of candidates) {
       const fen = entry.card.fenAtPly(events, entry.game.roomId, ply);
-      const resolved = fen ? resolvePositionOg(entry.card.variant, fen) : null;
+      const resolved = fen
+        ? resolvePositionOg(entry.card.variant, fen, { allowFinished: true })
+        : null;
       if (!resolved) continue;
       return renderBoardCard(resolved.board, art, caption);
     }

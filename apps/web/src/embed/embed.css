@@ -169,7 +169,6 @@ body.embed-body {
 
 .embed-card-board .embed-board {
   flex: 0 0 auto;
-  /* The branch chooser (.xq-replay-fork) centres itself over the board. */
   position: relative;
 }
 

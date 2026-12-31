@@ -19,6 +19,7 @@ import {
   crazyhouseXiangqiMoveLabel,
   fillCrazyhouseXiangqiReserve,
 } from './crazyhouse-xiangqi-view.js';
+import { crazyhouseXiangqiTreeAdapter } from './review/crazyhouse-xiangqi-tree-adapter.js';
 import { xiangqiBoardSvg } from './xiangqi-board.js';
 
 // Cxh10 Rxh10, then Red holds a horse and Black a cannon, Red to move.
@@ -75,6 +76,23 @@ describe('crazyhouse xiangqi board view', () => {
 
     expect(crazyhouseXiangqiMoveLabel({ drop: 'horse', to: 'e5' })).toBe('N@e5');
     expect(crazyhouseXiangqiMoveLabel({ from: 'h3', to: 'h10' })).toBe('h3-h10');
+  });
+
+  it('marks check and mate in the review tree', () => {
+    // The sample game ends in mate, with checks by drop and by board move before it.
+    const { moves, states } = replayCrazyhouseXiangqiNotation(CRAZYHOUSE_XIANGQI_SAMPLE_GAME_MOVES);
+    const labels = moves.map((move, i) => crazyhouseXiangqiTreeAdapter.moveLabel(move, states[i]!));
+    expect(labels[0]).toBe('b1-d2');
+    expect(labels.at(-1)).toBe('P@e9#');
+    expect(labels.filter((label) => label.endsWith('#'))).toHaveLength(1);
+    labels.forEach((label, i) => {
+      expect(label.endsWith('+'), label).toBe(
+        i + 1 < labels.length &&
+          crazyhouseXiangqiBoardMarks(getCrazyhouseXiangqiPlayerView(states[i + 1]!, 'red'))
+            .checkSquare !== null,
+      );
+    });
+    expect(labels).toContain('P@f10+');
   });
 
   it('shows the elephant as E while the stored and engine token stays B', () => {

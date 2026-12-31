@@ -204,7 +204,7 @@ function finalBoardOf(
     for (const ply of [plies, plies - 1]) {
       if (ply < 0) continue;
       const fen = card.fenAtPly(events, roomId, ply);
-      const resolved = fen ? resolvePositionOg(card.variant, fen) : null;
+      const resolved = fen ? resolvePositionOg(card.variant, fen, { allowFinished: true }) : null;
       if (resolved) return placement(variant, cellsOf(resolved.board));
     }
     return null;

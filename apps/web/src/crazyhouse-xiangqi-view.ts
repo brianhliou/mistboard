@@ -108,6 +108,14 @@ export function crazyhouseXiangqiMoveLabel(move: CrazyhouseXiangqiMove): string 
   return `${move.from}-${move.to}`;
 }
 
+/** The check suffix for the move that left `after`: `#` for mate, `+` for check. */
+export function crazyhouseXiangqiCheckMark(
+  after: Pick<CrazyhouseXiangqiPlayerView, 'board' | 'status'>,
+): '' | '+' | '#' {
+  if (after.status.type === 'finished') return after.status.reason === 'checkmate' ? '#' : '';
+  return crazyhouseXiangqiCheckedGeneral(after.board, after.status) ? '+' : '';
+}
+
 export function isCrazyhouseXiangqiDropRole(value: string): value is CrazyhouseXiangqiDropRole {
   return (CRAZYHOUSE_XIANGQI_DROP_ROLES as readonly string[]).includes(value);
 }
