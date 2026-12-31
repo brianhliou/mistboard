@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import {
   createGoRoomState,
   createGoState,
@@ -8,6 +8,7 @@ import {
   playGoMove,
 } from '@mistboard/game';
 import { botEngineVersion } from './bot-engine-versions.js';
+import { GoKatagoProvider, type GtpSpawner } from './go-katago-engine.js';
 import { goTenant } from './go-tenant.js';
 import {
   GO_TOP_PASS_HEADROOM_MS,
@@ -20,7 +21,13 @@ import {
   scheduleGoBotMove,
 } from './server-go-bots.js';
 import { queueEngineDecision } from './variant-tenant/engine-decisions.js';
-import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
+import { appendTenantEvent } from './variant-tenant/events.js';
+import { scheduleTenantLifecycleTimers } from './variant-tenant/lifecycle.js';
+import {
+  appendTenantRuntimeEvent,
+  createTenantRuntimeRoom,
+  replayTenantEvents,
+} from './variant-tenant/runtime.js';
 
 const at = { roomId: 'go_budget', ply: 30, engineId: 'go-katago-level-8' };
 const blitz = (remainingMs: number) => ({
@@ -51,7 +58,7 @@ test('at 30+0 the bot budget shrinks with the bank and stays inside it', () => {
   assert.ok(nearlyEmpty.limitMs <= 1_000);
 });
 
-test('time spent waiting for the engine to start comes out of the bank', () => {
+test('time a failed search spent this turn comes out of the bank', () => {
   const fresh = goBotMoveBudget(blitz(3_000), at);
   const waited = goBotMoveBudget(blitz(3_000), { ...at, waitedMs: 1_500 });
   assert.ok(waited.limitMs < 1_500, `${waited.limitMs}`);
@@ -371,6 +378,7 @@ function heldRoom(id: string) {
   append({ type: 'move-played', roomId: id, at, color: 'black', move: parseGoMove('E5', 9) });
   const { decision } = goReply(midgame);
   const provider = {
+    loadState: () => 'up',
     warmFor: async () => {},
     specFor: () => ({}),
     decide: async () => decision,
@@ -411,4 +419,173 @@ test('the bot answers after its pause, and a resign during the pause drops the m
   resigned.start();
   await pause(Number(decision.pace_target_ms) + 3_000);
   assert.equal(moves(resigned.room), 1);
+});
+
+const GO_RULES =
+  '{"friendlyPassOk":true,"hasButton":false,"ko":"POSITIONAL","scoring":"AREA","suicide":false,"tax":"NONE","whiteHandicapBonus":"N"}';
+
+/** A KataGo whose net loads for `loadMs` (forever when null), then answers;
+ * its process dies under each of its first `crashes` searches. */
+function loadingProvider(loadMs: number | null, crashes = 0) {
+  let searches = 0;
+  let spawns = 0;
+  const spawner: GtpSpawner = (_net, handlers) => {
+    spawns += 1;
+    let alive = true;
+    const say = (text: string) => alive && handlers.onData(text);
+    return {
+      write(text) {
+        for (const command of text.split('\n').filter(Boolean)) {
+          if (command === 'kata-get-rules') {
+            if (loadMs !== null) setTimeout(() => say(`= ${GO_RULES}\n\n`), loadMs);
+          } else if (command.startsWith('kata-genmove_analyze')) {
+            searches += 1;
+            if (searches <= crashes) {
+              alive = false;
+              handlers.onExit('exited 1');
+              return;
+            }
+            say(
+              '=\ninfo move C3 visits 30 winrate 0.5 pv C3 rootInfo visits 31 utility 0.1 winrate 0.5 currentPlayer B\nplay C3\n\n',
+            );
+          } else say('= \n\n');
+        }
+      },
+      kill() {
+        alive = false;
+      },
+      setActive() {},
+    };
+  };
+  return {
+    provider: new GoKatagoProvider(new Set(['human', 'small']), spawner),
+    spawns: () => spawns,
+  };
+}
+
+/** A bot room on the real writer, timers and scheduler, on a mocked clock. */
+async function loadingRoom(
+  t: TestContext,
+  id: string,
+  provider: GoKatagoProvider,
+  options: { timeControl: { initialMs: number; incrementMs: number }; moves?: readonly string[] },
+) {
+  const before = process.env.MISTBOARD_BOT_PACING;
+  process.env.MISTBOARD_BOT_PACING = 'false';
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
+  t.after(() => {
+    provider.close();
+    if (before === undefined) delete process.env.MISTBOARD_BOT_PACING;
+    else process.env.MISTBOARD_BOT_PACING = before;
+  });
+  const created = createTenantRuntimeRoom(goTenant, id, {
+    now: Date.now(),
+    timeControl: options.timeControl,
+  } as never);
+  assert.ok(created.ok);
+  const { room } = created;
+  const writer = {
+    scheduleLifecycleTimers: (r: unknown) =>
+      scheduleTenantLifecycleTimers(goTenant, r as never, ctx as never),
+    scheduleEngineMove: (r: unknown) => {
+      scheduleGoBotMove(ctx as never, r as never, { provider });
+    },
+  };
+  const ctx = {
+    appendEvent: (r: unknown, event: unknown) =>
+      appendTenantEvent(goTenant, r as never, event as never, writer as never),
+    broadcastEventAppended() {},
+  };
+  const seat = (color: string, clientId: string) =>
+    ctx.appendEvent(room, {
+      type: 'seat-assigned',
+      roomId: id,
+      at: Date.now(),
+      seat: color,
+      clientId,
+    });
+  for (const [ply, move] of (options.moves ?? []).entries()) {
+    appendTenantRuntimeEvent(goTenant, room, {
+      type: 'move-played',
+      roomId: id,
+      at: Date.now(),
+      color: ply % 2 ? 'white' : 'black',
+      move: parseGoMove(move, 9),
+    } as never);
+  }
+  await seat('white', 'human');
+  await seat('black', 'go-bot-level-1');
+  const moves = () => room.events.filter((event) => event.type === 'move-played').length;
+  /** Let `ms` pass in small steps, with every promise settled between them. */
+  const pass = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 100) {
+      t.mock.timers.tick(100);
+      for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  return { room, moves, pass };
+}
+
+test('a first move waits out a load longer than any move deadline, then the game goes on', async (t) => {
+  const { provider, spawns } = loadingProvider(20_000);
+  const { room, moves, pass } = await loadingRoom(t, 'go_cold', provider, {
+    timeControl: { initialMs: 600_000, incrementMs: 0 },
+  });
+  await pass(19_500);
+  assert.equal(room.projection.state.status.type, 'playing', 'the game waits');
+  assert.equal(moves(), 0);
+  assert.equal(room.abortDeadline, null, 'no countdown runs against a loading bot');
+  await pass(3_000);
+  assert.equal(moves(), 1, 'the bot plays once loaded');
+  assert.equal(room.projection.state.status.type, 'playing');
+  assert.equal(spawns(), 1, 'the load was not killed and started over');
+  assert.notEqual(room.abortDeadline, null, "the human's own first-move window is open");
+});
+
+test('a load longer than the bot has on its clock neither flags it nor costs it time', async (t) => {
+  const { provider } = loadingProvider(12_000);
+  const { room, moves, pass } = await loadingRoom(t, 'go_cold_clock', provider, {
+    timeControl: { initialMs: 5_000, incrementMs: 0 },
+    moves: ['E5', 'G7'],
+  });
+  assert.equal(room.projection.clock?.activeColor, 'black');
+  await pass(11_500);
+  assert.equal(room.projection.state.status.type, 'playing', 'the flag does not fall');
+  await pass(2_000);
+  assert.equal(moves(), 3);
+  const clock = room.projection.clock!;
+  assert.ok(clock.remainingMs.black > 4_000, `charged for the load: ${clock.remainingMs.black}`);
+  assert.equal(clock.activeColor, 'white');
+  // The log replays to the same clock, and the human's own clock still counts.
+  assert.deepEqual(replayTenantEvents(goTenant, room.events).clock, clock);
+  await pass(6_000);
+  assert.deepEqual(room.projection.state.status, {
+    type: 'finished',
+    winner: 'black',
+    reason: 'timeout',
+  });
+});
+
+test('a process that dies mid-game is waited for when its restart outlasts the move', async (t) => {
+  const { provider, spawns } = loadingProvider(8_000, 1);
+  const { room, moves, pass } = await loadingRoom(t, 'go_restart', provider, {
+    timeControl: { initialMs: 600_000, incrementMs: 0 },
+    moves: ['E5', 'G7'],
+  });
+  await pass(30_000);
+  assert.equal(room.projection.state.status.type, 'playing');
+  assert.equal(moves(), 3);
+  assert.equal(spawns(), 2);
+});
+
+test('an engine that never loads still ends the game', async (t) => {
+  const { provider } = loadingProvider(null);
+  const { room, pass } = await loadingRoom(t, 'go_dead', provider, {
+    timeControl: { initialMs: 600_000, incrementMs: 0 },
+  });
+  await pass(45_000);
+  assert.deepEqual(room.projection.state.status, {
+    type: 'aborted',
+    reason: 'engine-unavailable',
+  });
 });

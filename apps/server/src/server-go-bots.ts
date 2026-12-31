@@ -46,20 +46,23 @@ import { liveBotMoveTime } from './engine-time-budget.js';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
 import {
-  GO_KATAGO_WARM_WAIT_MS,
   type GoKatagoProvider,
   GoKatagoUnavailableError,
+  goKatagoProvider,
   searchGoBotMove,
   warmGoDeadRead,
   warmGoKatago,
 } from './go-katago-engine.js';
-import type { GoEvent, GoRuntimeRoom } from './go-tenant.js';
+import { type GoEvent, type GoRuntimeRoom, goTenant } from './go-tenant.js';
 import {
   buildLiveEngineDecisionPayload,
   queueEngineDecision,
 } from './variant-tenant/engine-decisions.js';
-import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
-import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
+import {
+  scheduleTenantLifecycleTimers,
+  type TenantLifecycleContext,
+} from './variant-tenant/lifecycle.js';
+import { applyTenantEvent, tenantClockRemainingMs } from './variant-tenant/runtime.js';
 
 /** A reply never lands sooner than this, so a human sees their stone land first. */
 const BOT_MIN_REPLY_MS = 350;
@@ -100,7 +103,7 @@ export type GoBotMoveRecord = {
   readonly level: GoBotLevel;
   /** Who searched: KataGo, or the TypeScript search on positions KataGo is not asked. */
   readonly searcher: 'katago' | 'typescript';
-  /** The bot's clock as the search was sized, net of the engine's start-up wait. */
+  /** The bot's clock as the search was sized; the engine's load is not charged. */
   readonly remainingMs: number | null;
   readonly incrementMs: number;
   /** Wall time from the start of decide to the decision, start-up wait included. */
@@ -197,7 +200,8 @@ export function goBotFallbackMove(state: GoRoomState, seat: GoColor): GoRoomMove
 }
 
 type BotAction = { kind: 'move'; move: GoRoomMove } | { kind: 'resign' } | null;
-type BotChoice = { action: BotAction; record: GoBotMoveRecord | null };
+type BotChoice = { action: BotAction; record: GoBotMoveRecord | null; loadMs: number };
+type GoBotDeps = { provider?: GoKatagoProvider | null };
 
 /**
  * The live-engine-decision payload for one bot move (the shared shape in
@@ -328,7 +332,8 @@ export type GoBotMoveBudget = {
  * healthy clock every level below 8 searches its full visit count, and
  * on a nearly empty one the search shrinks rather than flagging (prod game
  * go_27dd05f1 lost on time at 30+0 with a flat 2 s search). `waitedMs` is spent
- * already this turn (the process load), off the clock first.
+ * already this turn (a search that failed), off the clock first; the engine's
+ * own load is never charged (#1495).
  */
 /**
  * The most one search may take for `level`: BOT_SEARCH_CAP_MS for levels 1 to
@@ -422,56 +427,87 @@ async function decide(
   proposal: readonly number[] | null,
   clock: GoBotClock,
   engineId: string,
-  deps: { provider?: GoKatagoProvider | null } = {},
+  deps: GoBotDeps,
+  onLoading: () => void,
 ): Promise<BotChoice> {
   if (state.go.phase === 'scoring') {
     const move = goBotScoringMove(state, seat, proposal);
-    return { action: move ? { kind: 'move', move } : null, record: null };
+    return { action: move ? { kind: 'move', move } : null, record: null, loadMs: 0 };
   }
   const startedAt = Date.now();
   // The human passed: a pass back waits on the dead-stone read, so its net
   // starts now, beside this search, rather than inside the read's cap.
   if (state.go.consecutivePasses === 1) warmGoDeadRead();
-  // The engine stops when idle; its load must not eat this move's search time,
-  // nor more than half of what the clock has left.
-  const warmWaitMs =
-    clock.remainingMs === null
-      ? GO_KATAGO_WARM_WAIT_MS
-      : Math.min(
-          GO_KATAGO_WARM_WAIT_MS,
-          Math.max(0, (clock.remainingMs - BOT_CLOCK_RESERVE_MS) / 2),
-        );
-  await warmGoKatago(level, deps.provider, warmWaitMs);
-  const waitedMs = Date.now() - startedAt;
-  const budget = goBotMoveBudget(clock, {
-    roomId: state.id,
-    ply: state.go.moves.length,
-    engineId,
-    waitedMs,
-    level,
-  });
-  const decision = await searchGoBotMove(
-    state.go,
-    {
+  // The engine stops when idle and after a restart. Its load is waited out in
+  // full, off this move's deadline and off the bot's clock (#1495).
+  const provider = deps.provider === undefined ? goKatagoProvider() : deps.provider;
+  let loadMs = 0;
+  const load = async (): Promise<boolean> => {
+    if (provider?.loadState(level) === 'up') return true;
+    if (provider) onLoading();
+    const from = Date.now();
+    const up = await warmGoKatago(level, provider);
+    loadMs += Date.now() - from;
+    return up;
+  };
+  let waitedMs = 0;
+  let budget: GoBotMoveBudget;
+  const search = () => {
+    waitedMs = Date.now() - startedAt - loadMs;
+    budget = goBotMoveBudget(clock, {
+      roomId: state.id,
+      ply: state.go.moves.length,
+      engineId,
+      waitedMs,
       level,
-      seed: searchSeed(state),
-      timeMs: budget.searchMs,
-      limitMs: budget.limitMs,
-    },
-    { roomId: state.id, ...deps },
-  );
+    });
+    return searchGoBotMove(
+      state.go,
+      {
+        level,
+        seed: searchSeed(state),
+        timeMs: budget.searchMs,
+        limitMs: budget.limitMs,
+      },
+      { roomId: state.id, provider },
+    );
+  };
+  const up = await load();
+  const decision = await search().catch(async (error: Error) => {
+    // The process died under this move and its restart outlasted the deadline:
+    // wait for the restart and search once more. Never after a failed start.
+    const restarting =
+      up && error instanceof GoKatagoUnavailableError && provider?.loadState(level) === 'starting';
+    if (!restarting || !(await load())) throw error;
+    return search();
+  });
   const record: GoBotMoveRecord = {
     decision,
-    budget,
+    budget: budget!,
     level,
     searcher: goKatagoPlaysLevel(level) && goKatagoEligible(state.go) ? 'katago' : 'typescript',
     remainingMs: clock.remainingMs === null ? null : Math.max(0, clock.remainingMs - waitedMs),
     incrementMs: clock.incrementMs,
     thinkTimeMs: Date.now() - startedAt,
   };
-  if (decision.resign) return { action: { kind: 'resign' }, record };
+  if (decision.resign) return { action: { kind: 'resign' }, record, loadMs };
   const move = await goBotMoveForDecision(state, seat, decision);
-  return { action: move ? { kind: 'move', move } : null, record };
+  return { action: move ? { kind: 'move', move } : null, record, loadMs };
+}
+
+/** The clock after `event` with the engine's load taken off the bot's turn, or
+ * undefined when the turn was not on a running clock. */
+function clockWithoutLoad(room: GoBotRoom, event: GoEvent, loadMs: number) {
+  const { clock } = room.projection;
+  if (loadMs <= 0 || !clock || clock.activeColor === null || clock.runningSince === null) {
+    return undefined;
+  }
+  const runningSince = Math.min(event.at, clock.runningSince + loadMs);
+  return applyTenantEvent(
+    goTenant,
+    { ...room.projection, clock: { ...clock, runningSince } },
+    event,
+  ).clock;
 }
 
 // Re-scheduling, even for the same state object, invalidates an in-flight job.
@@ -483,7 +519,7 @@ const scheduledSearches = new WeakMap<GoBotRoom, object>();
 export function scheduleGoBotMove(
   ctx: GoBotContext,
   room: GoBotRoom,
-  deps: { provider?: GoKatagoProvider | null } = {},
+  deps: GoBotDeps = {},
 ): Promise<void> | null {
   if (room.engineTimer) clearTimeout(room.engineTimer);
   room.engineTimer = null;
@@ -516,15 +552,23 @@ export function scheduleGoBotMove(
     engineId,
     level,
   });
-  const decision = decide(state, seat, level, proposal, clock, engineId, deps).then(
+  const decision = decide(state, seat, level, proposal, clock, engineId, deps, () => {
+    room.engineLoadingState = state;
+    scheduleTenantLifecycleTimers(goTenant, room, ctx);
+  }).then(
     (choice) => ({ ...choice, error: null }),
-    (error: Error) => ({ action: null, record: null, error }),
+    (error: Error) => ({ action: null, record: null, loadMs: 0, error }),
   );
   const current = () =>
     scheduledSearches.get(room) === ticket &&
     room.projection.state === state &&
     !room.stopping &&
     botSeat(room)?.seat === seat;
+  const moveEvent = (at: number, move: GoRoomMove, loadMs: number): GoEvent => {
+    const event: GoEvent = { type: 'move-played', at, roomId: room.id, color: seat, move };
+    const charged = clockWithoutLoad(room, event, loadMs);
+    return charged ? { ...event, clock: charged } : event;
+  };
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void (async () => {
@@ -610,25 +654,26 @@ export function scheduleGoBotMove(
       const seq =
         action.kind === 'resign'
           ? await ctx.appendEvent(room, { type: 'seat-resigned', at, roomId: room.id, color: seat })
-          : await ctx.appendEvent(room, {
-              type: 'move-played',
-              at,
-              roomId: room.id,
-              color: seat,
-              move: action.move,
-            });
+          : await ctx.appendEvent(room, moveEvent(at, action.move, result.loadMs));
       const event = room.events[seq];
       if (event) ctx.broadcastEventAppended(room, event, seq);
-    })().catch((err) => {
-      reportEngineTrouble({
-        kind: 'go_bot_move_failure',
-        variant: 'go',
-        effect: 'bot-stuck',
-        roomId: room.id,
-        detail: { seat },
-        error: engineErrorText(err),
+    })()
+      .catch((err) => {
+        reportEngineTrouble({
+          kind: 'go_bot_move_failure',
+          variant: 'go',
+          effect: 'bot-stuck',
+          roomId: room.id,
+          detail: { seat },
+          error: engineErrorText(err),
+        });
+      })
+      .finally(() => {
+        // Still the same position: no move came of it, so the clock counts again.
+        if (scheduledSearches.get(room) !== ticket || room.engineLoadingState !== state) return;
+        room.engineLoadingState = undefined;
+        if (room.projection.state === state) scheduleTenantLifecycleTimers(goTenant, room, ctx);
       });
-    });
   }, holdMs);
   room.engineTimer.unref();
   return null;

@@ -77,9 +77,10 @@ const DEFAULT_MOVE_TIMEOUT_MS = 2_000;
 export const GO_KATAGO_RETRY_MIN_MS = 250;
 /** Spawn, net load and the rules check; b10c128 is ready in ~0.4 s, the
  * human process (b6c96 plus the b18c384 human model) in ~2.3 s on an M-series
- * Mac. A start is bounded by this, never by the move that asked for it, so a
+ * Mac, and past 10 s on prod just after a release, with every other engine
+ * starting beside it (#1495). Past this the engine has failed to start. A start is bounded by this, never by the move that asked for it, so a
  * net slower to load than one move's budget still comes up warm. */
-const START_TIMEOUT_MS = 10_000;
+const START_TIMEOUT_MS = 30_000;
 /** KataGo's own search clock stops this far inside the hard deadline. */
 const SEARCH_TIME_SHARE = 0.75;
 /** KataGo's own clock on each dead-stone read (100 visits). */
@@ -627,6 +628,15 @@ export class GoKatagoProvider {
     if (spec) await this.session(spec.net).warm();
   }
 
+  /** Whether `level`'s process is up or still loading; null when this server
+   * has no net for the level. */
+  loadState(level: GoBotLevel): 'up' | 'starting' | 'stopped' | null {
+    const spec = goKatagoServedSpec(level, this.nets);
+    if (!spec) return null;
+    const status = this.session(spec.net).status();
+    return status === 'idle' || status === 'busy' ? 'up' : status;
+  }
+
   session(net: GoKatagoNet): GoKatagoSession {
     let session = this.sessions.get(net);
     if (!session) {
@@ -654,27 +664,18 @@ export function goKatagoProvider(): GoKatagoProvider | null {
   return defaultProvider;
 }
 
-/** How long a bot move waits for a stopped process to load before it is
- * searched anyway (and, if the load is slower still, fails closed). */
-export const GO_KATAGO_WARM_WAIT_MS = 8_000;
-
-/** Start the process `level` plays on and wait for it, at most `waitMs`. Called
- * when a bot room is created and before each bot move, so a process stopped
- * while idle is back before the move's own deadline runs. A failure is logged,
- * never thrown. */
+/** Start the process `level` plays on and wait until it is up or its start has
+ * failed (START_TIMEOUT_MS at most, per start). Called when a bot room is
+ * created and before each bot move, so a load never runs on a move's own
+ * deadline (#1495). True once it is up; a failure is logged, never thrown. */
 export async function warmGoKatago(
   level: GoBotLevel,
   provider: GoKatagoProvider | null = goKatagoProvider(),
-  waitMs = GO_KATAGO_WARM_WAIT_MS,
-): Promise<void> {
-  if (!provider) return;
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, waitMs);
-    timer.unref();
-  });
+): Promise<boolean> {
+  if (!provider) return false;
   try {
-    await Promise.race([provider.warmFor(level), late]);
+    await provider.warmFor(level);
+    return true;
   } catch (error) {
     logger.warn({
       kind: 'go_katago_warm_failed',
@@ -682,8 +683,7 @@ export async function warmGoKatago(
       error: (error as Error).message,
       at: Date.now(),
     });
-  } finally {
-    clearTimeout(timer);
+    return false;
   }
 }
 

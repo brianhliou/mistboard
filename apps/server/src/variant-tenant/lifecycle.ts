@@ -206,8 +206,16 @@ export function scheduleTenantLifecycleTimers<
   }
   clearTenantResumeTimer(room);
   room.resumeDeadline = null;
-  scheduleTenantAbortTimeout(tenant, room, ctx);
-  scheduleTenantClockTimeout(tenant, room, ctx);
+  if (room.engineLoadingState === room.projection.state) {
+    // The bot on move is still loading: neither window may end the game for it,
+    // and the snapshot shows no countdown. Leaving this state opens a new one.
+    clearTenantAbortTimer(room);
+    clearTenantClockTimer(room);
+    room.abortDeadline = null;
+  } else {
+    scheduleTenantAbortTimeout(tenant, room, ctx);
+    scheduleTenantClockTimeout(tenant, room, ctx);
+  }
   scheduleTenantForfeitTimeout(tenant, room, ctx);
   scheduleTenantActionTimeout(tenant, room, ctx);
 }
