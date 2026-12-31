@@ -163,6 +163,19 @@ export const VARIANT_SMOKE_CONFIGS = {
     defaultTimeoutMs: 40_000,
     engineSeat: { equals: 'pikafish-xiangqi-level-8' },
   },
+  // Misty's own Duck engine (Level 8), beside the Fairy-Stockfish ladder the
+  // `duck` row plays.
+  'duck-misty': {
+    name: 'duck-misty',
+    label: 'Duck Misty Level 8',
+    usage: 'npm run prod:smoke:duck-misty -- [options]',
+    gameSpecId: 'duck-xiangqi',
+    engineId: 'misty-duck-xiangqi-level-8',
+    defaultTimeoutMs: 60_000,
+    engineSeat: { equals: 'misty-duck-xiangqi-level-8' },
+    unavailableCause:
+      'the server has no Misty Duck binary or net. The build skips the private net when its download fails, and the bot needs MISTBOARD_MISTY_DUCK_NET on web and engine-worker; check the web build log',
+  },
   // General Blunder (2026-10-17): Fairy-Stockfish over every root move, playing
   // the worst one. Its own warm session and pick path, so the ladder row above
   // does not reach it.

@@ -1791,6 +1791,11 @@ async function runSmoke({ deployRequired, headRevision }) {
       command: npmCommand('prod:smoke:duck', baseArgs()),
     },
     {
+      label: 'prod Duck Misty L8 smoke',
+      tag: 'duck-misty',
+      command: npmCommand('prod:smoke:duck-misty', baseArgs()),
+    },
+    {
       label: 'prod Crazyhouse Xiangqi smoke',
       tag: 'crazyhouse',
       command: npmCommand('prod:smoke:crazyhouse', baseArgs()),

@@ -216,6 +216,7 @@ test('variant configs: every entry is complete and self-consistent', () => {
     go: 'go',
     crazyhouse: 'crazyhouse-xiangqi',
     duck: 'duck-xiangqi',
+    'duck-misty': 'duck-xiangqi',
     dxq: 'dark-xiangqi',
     banqi: 'banqi',
     'three-kingdoms-banqi': 'three-kingdoms-banqi',
