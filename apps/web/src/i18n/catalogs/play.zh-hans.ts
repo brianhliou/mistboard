@@ -18,6 +18,7 @@ export const ZH_HANS_PLAY = {
   'play.page.starting': '正在开始…',
   'play.page.failed': '对局没能开始，请再试一次。',
   'play.page.off': '这个棋种暂时关闭，其他棋类照常可以玩。',
+  'play.page.inviteOptions': '选择用时和执子方',
   'play.page.howTo': '怎么下',
   'play.page.fullRules': '{variant}完整规则',
   'play.page.questions': '常见问题',

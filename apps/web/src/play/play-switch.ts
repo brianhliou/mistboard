@@ -1,5 +1,6 @@
 import {
   BANQI_SPEC_ID,
+  DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   type GameSpecId,
   JIEQI_SPEC_ID,
@@ -20,4 +21,15 @@ const OWN_SWITCH: Partial<Record<GameSpecId, () => boolean>> = {
 export function playPageIsOn(gameSpecId: GameSpecId): boolean {
   if (OWN_SWITCH[gameSpecId]?.() === false) return false;
   return webVariantTenantForSpecId(gameSpecId)?.enabled() ?? true;
+}
+
+/** Whether a friend can be invited to this game: the games the homepage's
+ *  Challenge a friend offers (landing-play.ts enabledLandingVariantGameSpecs),
+ *  asked of the registry so the page need not load that code. */
+export function playPageTakesFriends(gameSpecId: GameSpecId): boolean {
+  if (!playPageIsOn(gameSpecId)) return false;
+  // Fog Chess rooms are made outside the tenant registry's play menu.
+  if (gameSpecId === DARK_CHESS_SPEC_ID) return true;
+  const landing = webVariantTenantForSpecId(gameSpecId)?.landing;
+  return landing?.offerInMenu() === true && (landing.modes?.includes('pvp') ?? true);
 }

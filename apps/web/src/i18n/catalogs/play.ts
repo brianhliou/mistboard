@@ -12,6 +12,7 @@ export const EN_PLAY = {
   'play.page.starting': 'Starting…',
   'play.page.failed': 'The game could not start. Try again.',
   'play.page.off': 'This game is switched off for now. The other games are open.',
+  'play.page.inviteOptions': 'Choose clock and side',
   'play.page.howTo': 'How to play',
   'play.page.fullRules': 'Full {variant} rules',
   'play.page.questions': 'Questions',
