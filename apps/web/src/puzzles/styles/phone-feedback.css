@@ -1,0 +1,182 @@
+@media (max-width: 980px) {
+  /* The prompt strip, unsolved: one row, the side's general, "Red to move"
+     over "Find the best move.", then Hint / Solution (and Skip after a miss)
+     on the right, so the strip is one button tall and the board gets the
+     height (Brian, 2026-10-29: "the board big as possible filling edge to
+     edge"). The copy wrapper dissolves into the strip's grid. */
+  .puzzles-shell .puzzle-feedback {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon title assist"
+      "icon body assist";
+    column-gap: 8px;
+    row-gap: 0;
+    align-content: center;
+    padding: 3px 12px;
+  }
+
+  .puzzles-shell .puzzle-feedback-copy {
+    display: contents;
+  }
+
+  .puzzles-shell .puzzle-feedback-icon {
+    grid-area: icon;
+    width: 28px;
+    height: 28px;
+  }
+
+  .puzzles-shell .puzzle-feedback-title {
+    grid-area: title;
+    align-self: end;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.3;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A long line (the hint's "move the highlighted piece") takes two lines
+     beside the buttons rather than growing the strip: 18 + 2 x 16 fits the
+     strip's 49px inside its padding, at the 1.3 line box descenders need. */
+  .puzzles-shell .puzzle-feedback-body {
+    display: -webkit-box;
+    grid-area: body;
+    align-self: start;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  /* The buttons beside the copy in every state: after a miss Skip joins as
+     a third, and long labels wrap to two lines inside the 44px floor, so the
+     strip never grows a row. */
+  .puzzles-shell .puzzle-assist-row {
+    grid-area: assist;
+    flex-wrap: nowrap;
+    align-self: center;
+    gap: 6px;
+    margin-top: 0;
+  }
+
+  .puzzles-shell .puzzle-assist-row:not(:has(> .puzzle-assist-next)) {
+    max-width: clamp(140px, 43vw, 184px);
+  }
+
+  .puzzles-shell .puzzle-assist-row > .puzzle-feedback-skip {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 92px;
+    min-height: 44px;
+    margin-top: 0;
+    padding: 4px 8px;
+    font-size: 13px;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  /* The prompt strip, solved or revealed: one row, the title, the thumbs,
+     then Next puzzle taking the rest, in the spot Hint and Solution held. */
+  .puzzles-shell .puzzle-solved-panel {
+    grid-template-rows: none;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "title vote cta play";
+    align-content: center;
+    align-items: center;
+    padding: 6px 12px 6px 0;
+    text-align: left;
+  }
+
+  .puzzles-shell .puzzle-solved-panel h2 {
+    grid-area: title;
+    align-self: center;
+    padding: 0 12px;
+    font-size: 18px;
+  }
+
+  .puzzles-shell .puzzle-solved-panel:has(> .puzzle-solved-rating) {
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "title vote cta play"
+      "rating vote cta play";
+  }
+
+  .puzzles-shell .puzzle-solved-panel:has(> .puzzle-solved-rating) h2 {
+    align-self: end;
+    font-size: 17px;
+    line-height: 21px;
+  }
+
+  .puzzles-shell .puzzle-solved-rating {
+    display: block;
+    grid-area: rating;
+    align-self: start;
+    padding: 0 12px;
+    color: var(--site-heading);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 19px;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-solved-rating .puzzle-rating-delta {
+    margin-left: 0;
+    font-size: inherit;
+    vertical-align: baseline;
+  }
+
+  .puzzles-shell .puzzle-solved-feedback {
+    grid-area: vote;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px 0 0;
+    border-top: 0;
+  }
+
+  /* The thumbs carry their own labels; the line asking for a vote has no
+     room in the one-row strip. */
+  .puzzles-shell .puzzle-vote-prompt {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-vote-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* No room for the words in the one-row strip: the icon alone, after Next
+     puzzle, so it stays apart from the thumbs. */
+  .puzzles-shell .puzzle-play-position {
+    grid-area: play;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-left: 4px;
+  }
+
+  .puzzles-shell .puzzle-play-position span {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-play-position svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .puzzles-shell .puzzle-continue-button {
+    grid-area: cta;
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    font-size: 15px;
+    letter-spacing: normal;
+  }
+
+  /* Leave room for all three actions beside Next on a narrow phone. */
+  .puzzles-shell .puzzle-solved-panel .puzzle-continue-button svg {
+    display: none;
+  }
+}

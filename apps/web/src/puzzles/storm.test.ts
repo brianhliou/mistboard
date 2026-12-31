@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import {
   attemptStandardXiangqiPuzzleLine,
   getStandardXiangqiLegalMoves,
@@ -10,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { track } from '../analytics.js';
 import { displayPreferenceStorageKey } from '../display-preferences.js';
 import { mountPuzzles } from '../puzzles.js';
+import { puzzlesStylesheetParts } from './test-stylesheet.js';
 
 vi.mock('../live-sound.js', () => ({ initLiveSound: vi.fn(), playSound: vi.fn() }));
 vi.mock('../analytics.js', async (importOriginal) => ({
@@ -855,7 +855,10 @@ it.each([false, true])('shows best tiles only for signed-in runs (guest: %s)', a
 
 it('centres the storm board on the page with a mirrored empty track on desktop', () => {
   // Whitespace collapsed: Biome wraps long values over several lines.
-  const css = readFileSync('src/puzzles.css', 'utf8').replace(/\s+/g, ' ');
+  const css = puzzlesStylesheetParts('storm-layout', 'storm-panel', 'storm-phone').replace(
+    /\s+/g,
+    ' ',
+  );
   // The Storm phone block opens with the shell rule that undoes Streak's clip.
   const at = css.lastIndexOf(
     '@media (max-width: 980px)',

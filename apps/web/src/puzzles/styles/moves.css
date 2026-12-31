@@ -1,0 +1,112 @@
+.puzzle-moves {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-height: 0;
+  background: var(--site-panel);
+}
+
+.puzzle-move-list {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.puzzle-move-item {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  color: var(--site-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-move-context {
+  color: var(--site-border);
+}
+
+.puzzle-move-red,
+.puzzle-move-black {
+  min-width: 0;
+  padding-inline: 6px;
+  overflow-wrap: anywhere;
+  color: var(--site-text);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.puzzle-move-cell--active {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 6px;
+  background: var(--site-accent-soft);
+  color: var(--site-heading);
+  font-weight: 600;
+}
+
+.puzzle-move-cell--right:not(.puzzle-move-cell--revealed) {
+  color: #2b8a57;
+}
+
+.puzzle-exploration {
+  padding: 8px 12px;
+  border-top: 1px solid var(--site-border-soft);
+  font-size: 13px;
+}
+.puzzle-moves:has(> .puzzle-exploration) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.puzzle-exploration-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.puzzle-exploration-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.puzzle-exploration button {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--site-text);
+  cursor: pointer;
+}
+.puzzle-exploration button[aria-current] {
+  background: var(--site-accent-soft);
+}
+
+.puzzle-move-cell--revealed {
+  color: var(--site-muted);
+  font-style: italic;
+}
+
+/* The source game's moves before the puzzle, lichess-style: greyed, so the
+   setup move and the solution read as the part that is the puzzle. */
+.puzzle-move-cell--history {
+  color: var(--site-muted);
+}
+
+.puzzle-move-cell--active.puzzle-move-cell--history {
+  color: var(--site-text);
+}
+
+.puzzle-move-cell--jump {
+  cursor: pointer;
+}
+
+.puzzle-move-cell--jump:not(.puzzle-move-cell--active):hover {
+  color: var(--site-heading);
+}

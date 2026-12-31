@@ -1,0 +1,65 @@
+.puzzles-sidebar h2,
+.puzzle-left-card h2 {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.puzzle-card-empty {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.puzzle-left-card.puzzle-info-card {
+  gap: 0;
+  padding: 11px 16px 10px;
+}
+
+.puzzle-info-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+  min-height: 54px;
+}
+
+.puzzle-info-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  color: var(--site-muted);
+  line-height: 1;
+}
+
+.puzzle-target-avatar {
+  display: block;
+  width: 54px;
+  height: 54px;
+}
+
+.puzzle-info-icon .variant-marker {
+  display: block;
+  width: 54px;
+  height: 54px;
+  filter: grayscale(0.15) saturate(0.85);
+}
+
+.puzzle-info-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.puzzle-info-copy span:first-child {
+  color: var(--site-heading);
+  font-size: 16px;
+  font-weight: 500;
+}

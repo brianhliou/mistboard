@@ -1,0 +1,128 @@
+@media (max-width: 980px) {
+  /* Stacked, the run is the trainer's one-row prompt strip (the general,
+     "Black to move" over "Find the best move.") with the count and a guest's
+     sign-in on its right, then Skip or Next puzzle. */
+  .puzzles-shell .puzzle-feedback.puzzle-streak-feedback {
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "icon title tally assist"
+      "icon body tally assist";
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-streak-tally {
+    grid-area: tally;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 2px;
+    text-align: right;
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-streak-count {
+    gap: 4px;
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-streak-count strong {
+    font-size: 18px;
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-streak-count span {
+    font-size: 11px;
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-streak-meta {
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-assist-row > .puzzle-feedback-skip {
+    flex: none;
+    max-width: 76px;
+  }
+
+  .puzzles-shell .puzzle-streak-feedback .puzzle-assist-row > .puzzle-continue-button {
+    flex: none;
+    padding-inline: 14px;
+  }
+
+  /* Game over grows past the fixed prompt height: the board above gives the
+     room back (it is a flex child that shrinks). */
+  .puzzles-shell .puzzle-trainer-panel > .puzzle-streak-over {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "title title"
+      "score meta"
+      "chips chips"
+      "cta cta";
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 8px;
+    padding: 10px 12px 12px;
+  }
+
+  .puzzles-shell .puzzle-streak-over-title {
+    grid-area: title;
+    font-size: 18px;
+  }
+
+  .puzzles-shell .puzzle-streak-over .puzzle-streak-count {
+    grid-area: score;
+  }
+
+  .puzzles-shell .puzzle-streak-over .puzzle-streak-count strong {
+    font-size: 34px;
+  }
+
+  .puzzles-shell .puzzle-streak-over .puzzle-streak-meta {
+    grid-area: meta;
+  }
+
+  .puzzles-shell .puzzle-streak-over .puzzle-streak-chips {
+    grid-area: chips;
+  }
+
+  .puzzles-shell .puzzle-streak-over .puzzle-continue-button {
+    grid-area: cta;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+  }
+
+  .puzzles-shell .puzzle-move-variation {
+    border-radius: 4px;
+  }
+}
+
+/* Match the sign-in secondary action and reserve the full one-line label. */
+.puzzles-shell .puzzle-streak-feedback .puzzle-streak-skip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  max-width: none;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--site-accent) 45%, transparent);
+  border-radius: 7px;
+  color: var(--site-accent);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzles-shell .puzzle-streak-feedback .puzzle-streak-skip:hover:enabled {
+  background: color-mix(in srgb, var(--site-accent) 8%, transparent);
+}
+
+.puzzles-shell .puzzle-streak-feedback .puzzle-streak-skip:disabled {
+  color: var(--site-muted);
+  border-color: var(--site-border-soft);
+  background: var(--site-panel-soft);
+  opacity: 0.55;
+  cursor: default;
+}

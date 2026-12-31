@@ -1,0 +1,135 @@
+@media (max-width: 980px) and (orientation: portrait) {
+  .puzzles-shell .puzzle-side-panel {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+
+  .puzzles-shell .puzzle-trainer-panel,
+  .puzzles-shell .puzzle-trainer-panel--analysis {
+    display: flex;
+    flex-direction: column;
+    border-block: 0;
+    overflow: visible;
+  }
+
+  .puzzles-shell .puzzle-trainer-panel > .puzzle-feedback,
+  .puzzles-shell .puzzle-trainer-panel > .puzzle-solved-panel {
+    box-sizing: border-box;
+    height: var(--puzzle-prompt-height);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Analysis needs a full-width board even on the 320x568 viewport. Keep
+     the completed controls at their 44px touch height without extra padding. */
+  .puzzles-shell
+    .puzzle-trainer-panel:has(> .puzzle-moves > .puzzle-exploration)
+    > .puzzle-solved-panel {
+    height: 44px;
+    padding-block: 0;
+    border-top: 0;
+  }
+
+  /* Keep the session row beside the controls it belongs to. A tall phone's
+     spare height stays below the complete board/control stack. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips {
+    flex: none;
+    margin-block: 0;
+  }
+
+  /* The rating card takes no height of its own in the column, so the board and
+     every row above it stay exactly where they were. A tall phone (390x844)
+     shows it whole in the spare height; a shorter one scrolls to it. */
+  .puzzles-page > .puzzles-shell:has(.puzzle-rating-prompt) {
+    overflow: hidden auto;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-rating-prompt-slot {
+    flex: none;
+    height: 0;
+    padding-inline: 12px;
+  }
+
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt {
+    margin-block: 0 12px;
+    padding-block: 7px 8px;
+  }
+
+  .puzzle-rating-prompt a.puzzle-rating-prompt-register {
+    margin-top: 9px;
+  }
+
+  /* No Report button in the row above to keep the card off the puzzle ticks. */
+  .puzzle-rating-prompt-slot > .puzzle-rating-prompt--known {
+    margin-top: 8px;
+  }
+
+  /* Report's row (#1464) keeps its 30px in the budget and grows only into the
+     height left below a full board: the board's grow outweighs the row's, so
+     the row gets what the board's cap leaves, never board height. Its reasons
+     are a 2x2 grid when that height holds two 40px rows and one sideways line
+     as tall as the row when it does not (390x664 has 18px spare, 320x568 none). */
+  .puzzles-shell .puzzle-board:has(~ .puzzle-session-chips > .puzzle-report) {
+    flex-grow: 100000;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report) {
+    flex: 1 0 30px;
+    min-height: 0;
+    max-height: 40px;
+    container: puzzle-session-row / size;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips:has(> .puzzle-report--quick) {
+    max-height: 94px;
+    padding-block: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips > .puzzle-report > .puzzle-report-link {
+    min-height: 0;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+    flex: none;
+    align-self: center;
+    height: 100%;
+    min-height: 0;
+    max-height: 40px;
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+
+  @container puzzle-session-row (min-height: 94px) {
+    .puzzles-shell .puzzle-session-chips .puzzle-report-quick {
+      display: grid;
+      gap: 6px;
+      padding-block: 4px;
+      overflow: visible;
+    }
+
+    .puzzles-shell .puzzle-session-chips .puzzle-report-quick-reason {
+      min-height: 40px;
+      padding: 0 8px;
+      font-size: 13px;
+    }
+  }
+
+  /* Streak's shell scrolls on desktop (its summary card can be long); with a
+     board it is the trainer's one clipped screen, the same box edge to edge. */
+  .puzzles-page > .puzzles-shell.puzzle-streak-shell:has(.puzzle-board) {
+    overflow: hidden;
+  }
+
+  .puzzle-board-panel--pending .puzzle-side-panel {
+    min-height: var(--puzzle-stack-chrome);
+  }
+}

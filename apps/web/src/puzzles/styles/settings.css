@@ -1,0 +1,146 @@
+.puzzle-settings {
+  display: grid;
+  gap: 8px;
+}
+
+.puzzle-settings .puzzle-field + .puzzle-rated-note {
+  margin: -2px 0 0;
+  font-size: 12px;
+}
+
+.puzzles-sidebar .puzzle-field .puzzle-select {
+  flex-basis: 140px;
+  min-height: 32px;
+  padding-block: 4px;
+}
+
+.puzzle-field--inline {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+.puzzles-sidebar .puzzle-field--inline .puzzle-select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 120px;
+}
+
+.puzzle-field {
+  /* The label takes its own width and the select the rest; when the card is
+     too narrow for a full theme name ("Winning advantage (21)") beside the
+     label, the select wraps under it at full width. It was held to 48% and cut
+     the name off. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  color: var(--site-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.puzzle-select {
+  flex: 1 1 190px;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--site-border-soft);
+  border-radius: 2px;
+  background: var(--site-panel-soft);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.puzzle-select:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.puzzle-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--site-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.puzzle-toggle input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+}
+
+.puzzle-toggle-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--site-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+  transition:
+    background 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.puzzle-toggle-switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  content: "";
+  transition: transform 120ms ease;
+}
+
+.puzzle-toggle input:checked + .puzzle-toggle-switch {
+  background: hsl(96, 45%, 43%);
+}
+
+.puzzle-toggle input:checked + .puzzle-toggle-switch::after {
+  transform: translateX(22px);
+}
+
+.puzzle-toggle input:focus-visible + .puzzle-toggle-switch {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.puzzle-toggle-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A practice board (a past session chip reopened): the Rated switch reads off
+   and is locked until the player is back on the puzzle in play. */
+.puzzle-toggle--disabled,
+.puzzle-pm-row.puzzle-toggle--disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.puzzle-rating-practice {
+  color: var(--site-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The engine's score on the phone's move strip (puzzleEvalChip); desktop and
+   the embed show the engine panel itself. */
+.puzzle-eval-chip {
+  display: none;
+}

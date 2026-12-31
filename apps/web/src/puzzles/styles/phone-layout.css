@@ -1,0 +1,120 @@
+@media (max-width: 980px) {
+  /* Stacked, the solving view is Lichess's phone shape: the board edge to edge
+     right under the site bar, the arrows under it, then one prompt strip
+     (turn, feedback, hint / solution, Next puzzle), so the whole task sits on
+     the first screen. The "Puzzles" h1 stays visually hidden as on desktop
+     (.puzzles-header above): a 35px heading plus 28px of padding pushed the
+     prompt a screen down. In portrait the page is exactly one screen (the
+     portrait block below); the details, rating, themes, settings and the
+     post-solve engine wait in the bar's ☰ menu (puzzlePhoneMoveNav). */
+  .puzzles-shell {
+    display: grid;
+    gap: 0;
+    grid-template-rows: auto;
+    height: auto;
+    padding: 0 0 56px;
+    overflow: visible;
+  }
+
+  .puzzles-layout {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .puzzle-board {
+    order: 1;
+  }
+
+  .puzzles-shell .puzzle-board {
+    --board-corner-radius: 0px;
+  }
+
+  .puzzles-shell .puzzle-board .puzzle-xiangqi-board,
+  .puzzles-shell .puzzle-board .jungle-live-svg,
+  .puzzles-shell .puzzle-board .mini-xq-board {
+    box-shadow: none;
+  }
+
+  .puzzle-side-panel {
+    order: 2;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* Phone: this visit's chips are the page's last row, under the prompt
+     strip, with the puzzle in play as the only chip until a finish. The
+     portrait chrome budget counts it (--puzzle-stack-chrome), so the board
+     keeps the full width. */
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips {
+    order: 4;
+    grid-column: auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    box-sizing: border-box;
+    height: 30px;
+    min-height: 0;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips .puzzle-streak-chip {
+    flex: none;
+    min-width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips .puzzle-session-back {
+    height: 24px;
+  }
+
+  .puzzle-trainer-panel {
+    grid-template-rows: minmax(180px, auto) minmax(160px, auto);
+    min-height: 0;
+  }
+
+  .puzzle-trainer-panel--analysis {
+    grid-template-rows: auto minmax(180px, auto) minmax(160px, auto);
+  }
+
+  /* Phone stack: board, arrows, a short move strip, then the feedback card,
+     the order the review boards took in e4823b2b. Before, the arrows came
+     after the 180px move list and the feedback card, a screen below the
+     board, so a phone could not step through the line and watch the board at
+     once. Scoped to the page: the embed lays out its own card (embed.css). */
+  .puzzles-shell .puzzle-side-panel {
+    grid-template-rows: none;
+    gap: 0;
+  }
+
+  /* Post-solve analysis capped the column at the board's height with its own
+     scroll (desktop's shape); stacked, it flows with the page. */
+  .puzzles-shell .puzzle-side-panel--analysis {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .puzzles-shell .puzzle-side-panel > .puzzle-actions {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-side-panel > .puzzle-move-nav {
+    display: grid;
+    order: -1;
+  }
+
+  .puzzles-shell .puzzle-trainer-panel,
+  .puzzles-shell .puzzle-trainer-panel--analysis {
+    grid-template-rows: none;
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .puzzles-shell .puzzle-trainer-panel > .puzzle-feedback,
+  .puzzles-shell .puzzle-trainer-panel > .puzzle-solved-panel {
+    border-top: 1px solid var(--site-border-soft);
+    border-bottom: 0;
+  }
+}

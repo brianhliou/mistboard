@@ -1,0 +1,90 @@
+@media (max-width: 980px) {
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__head {
+    gap: 12px;
+    min-height: 48px;
+    padding: 2px 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__id {
+    order: 0;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__name {
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__sub {
+    font-size: 12px;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__eval {
+    order: 1;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__gear {
+    order: 2;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__switch {
+    order: 3;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__settings {
+    position: static;
+    padding: 4px 0 12px;
+    border-bottom: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel .engine-panel__lines {
+    display: none;
+  }
+
+  .puzzles-shell
+    .puzzle-phone-menu
+    > .engine-panel--on:has(.engine-panel__gear[aria-expanded="true"])
+    .engine-panel__lines:not(:empty) {
+    display: flex;
+    padding: 0 0 10px;
+  }
+
+  .puzzles-shell
+    .puzzle-phone-menu:has(> .engine-panel .engine-panel__gear[aria-expanded="true"])
+    > :is(.puzzle-analysis-open-link, .puzzle-pm-rows) {
+    display: none;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .engine-panel:has(.engine-panel__gear[aria-expanded="true"]) {
+    border-bottom: 0;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .puzzle-analysis-open-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0;
+    border-bottom: 1px solid var(--site-border);
+    color: var(--site-text);
+    font-size: 15px;
+    text-align: left;
+  }
+
+  .puzzles-shell .puzzle-phone-menu > .puzzle-analysis-open-link::after {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-top: 2px solid var(--site-muted);
+    border-right: 2px solid var(--site-muted);
+    transform: rotate(45deg);
+    content: "";
+  }
+}

@@ -1,0 +1,110 @@
+/* Portrait: exactly one screen, no page scroll in any state (Brian,
+   2026-10-20: "the whole scrolling, vertically scrolling is just still ugly").
+   The page is a column the height of the viewport: the site bar, then the
+   board taking whatever is left, then fixed rows for the bar (46px), the move
+   strip (34px) and the prompt strip (100px in every state, so a miss or a
+   solve never moves the board). The board sizes from its own box (a size
+   container), edge to edge where the height allows and narrower, centred, on
+   a short screen. Landscape keeps the scrolling stack: there a one-screen
+   budget would shrink the board to a stamp. */
+@media (max-width: 980px) and (orientation: portrait) {
+  .puzzles-page {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .puzzles-page > .site-nav {
+    flex: none;
+  }
+
+  .puzzles-page > .puzzles-shell {
+    --puzzle-stack-chrome: 162px;
+    --puzzle-prompt-height: 56px;
+    --puzzle-surface-fit: min(704px, calc(var(--puzzle-page-height) - var(--puzzle-stack-chrome)));
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    height: auto;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .puzzles-page > .puzzles-shell:has(.puzzle-exploration) {
+    --puzzle-stack-chrome: 160px;
+  }
+
+  .puzzles-shell .puzzles-layout {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: 0;
+  }
+
+  .puzzles-shell .puzzle-board {
+    flex: 1 1 0;
+    align-content: center;
+    min-height: 0;
+    container-type: size;
+  }
+
+  /* Tall phones: the board area stops at the height of a full-width board and
+     sits at the top, so the controls follow it directly and the spare height
+     falls below the page's last row rather than around the board. The cap is
+     each layout's own aspect (the widths below), so the arrows sit flush under
+     the board with no band of the board area showing between them. */
+  .puzzles-shell .puzzle-board:has(.puzzle-xiangqi-board) {
+    align-content: start;
+    max-height: calc(100vw * 612 / 552);
+  }
+
+  :root[data-xiangqi-board-layout="cell"] .puzzles-shell .puzzle-board:has(.puzzle-xiangqi-board) {
+    max-height: calc(100vw * 612 / 540);
+  }
+
+  :root[data-board-coordinates="on"] .puzzles-shell .puzzle-board:has(.puzzle-xiangqi-board) {
+    max-height: calc(100vw * 636 / 576);
+  }
+
+  :root[data-board-coordinates="on"][data-xiangqi-board-layout="cell"]
+    .puzzles-shell
+    .puzzle-board:has(.puzzle-xiangqi-board) {
+    max-height: calc(100vw * 636 / 564);
+  }
+
+  .puzzles-shell .puzzle-board .puzzle-xiangqi-board {
+    width: min(100cqw, calc(100cqh * 552 / 612));
+    min-width: 0;
+  }
+
+  :root[data-xiangqi-board-layout="cell"] .puzzles-shell .puzzle-board .puzzle-xiangqi-board {
+    width: min(100cqw, calc(100cqh * 540 / 612));
+  }
+
+  :root[data-board-coordinates="on"] .puzzles-shell .puzzle-board .puzzle-xiangqi-board {
+    width: min(100cqw, calc(100cqh * 576 / 636));
+  }
+
+  :root[data-board-coordinates="on"][data-xiangqi-board-layout="cell"]
+    .puzzles-shell
+    .puzzle-board
+    .puzzle-xiangqi-board {
+    width: min(100cqw, calc(100cqh * 564 / 636));
+  }
+
+  .puzzles-shell .puzzle-board .jungle-live-svg {
+    max-width: 100cqw;
+    max-height: 100cqh;
+  }
+
+  .puzzles-shell .puzzle-board .mini-xq-board,
+  .puzzles-shell .puzzle-board-shell {
+    min-width: 0;
+    max-width: 100cqw;
+    max-height: 100cqh;
+  }
+}
