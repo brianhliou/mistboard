@@ -22,6 +22,7 @@ export type HttpStatusClass = (typeof HTTP_STATUS_CLASSES)[number];
 const HEARTBEAT_PATHS = new Set([
   '/health',
   '/api/ping',
+  '/api/globalping-ping',
   '/api/live-invites',
   '/api/live-invites/heartbeat',
   '/api/live-stats',
