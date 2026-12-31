@@ -216,7 +216,7 @@ export const jungleArticle: Article = {
         {
           kind: 'list',
           items: [
-            '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess) across the mainland, Taiwan and Hong Kong. Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.',
+            '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess). Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.',
             '**The full game is unsolved.** Jan van Rijn and Jonathan Vis at [Leiden University](https://liacs.leidenuniv.nl/~visjk/doushouqi/) built exact endgame tablebases up to four pieces in 2013, against sixteen at the start.',
             '**Strong engines play it today.** In a 200-game match on Mistboard, [KataGo-AnimalChess](/blog/katago-jungle) beat our classical engine [MistyJungle](/blog/dou-shou-qi-engine) 82 wins to 0 with 118 draws.',
           ],

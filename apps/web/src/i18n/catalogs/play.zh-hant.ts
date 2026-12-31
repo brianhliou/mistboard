@@ -1128,7 +1128,7 @@ export const ZH_HANT_PLAY = {
   'lobby.personLineGomoku': '五子連珠即勝',
   'lobby.personLineJungle': '八種動物爭奪獸穴',
   'lobby.personLineBanqi': '半張棋盤，全部棋子背面朝上',
-  'lobby.personLineFfqBanqi': '大陸流行的暗棋玩法',
+  'lobby.personLineFfqBanqi': '雙方各 60 點血的暗棋',
   'lobby.personLineGo': '在九路棋盤上圍更多的地',
   'lobby.personLineThreeKingdomsBanqi': '三方暗子，先得 100 分者勝',
   'lobby.personLineDuckXiangqi': '先走一子，再移動鴨子',

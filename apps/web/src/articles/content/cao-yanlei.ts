@@ -324,7 +324,7 @@ export const caoYanleiArticle: Article = {
     },
     {
       kind: 'paragraph',
-      text: "He learned the game at four from the grandfather who raised him, and at thirteen he was the youngest national master in China. Around 2011 Macau signed him, and for most of his twenties he played for Macau, often against the mainland's best: three World Championship bronzes, and in 2019 the world masters title, won against Wang Tianyi in the final. He is registered to Hubei now and plays the league for Shanghai Jiahong. In January 2025 the Chinese Xiangqi Association's [match-fixing ruling](/blog/xiangqi-match-fixing) gave him its lightest penalty, a public criticism, with no ban. This page is his 2026 so far.",
+      text: "He learned the game at four from the grandfather who raised him, and at thirteen he was the youngest national master in China. Around 2011 Macau signed him, and for most of his twenties he played for Macau: three World Championship bronzes, and in 2019 the world masters title, won against Wang Tianyi in the final. He is registered to Hubei now and plays the league for Shanghai Jiahong. In January 2025 the Chinese Xiangqi Association's [match-fixing ruling](/blog/xiangqi-match-fixing) gave him its lightest penalty, a public criticism, with no ban. This page is his 2026 so far.",
     },
   ],
   sections: [
@@ -371,7 +371,7 @@ export const caoYanleiArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: "The two had met before. In November 2016, at the Han Xin Cup in Sydney, Cao, playing for Macau, beat Lại Lý Huynh of Vietnam in the final, the first final of that event without a mainland Chinese player in it. Nine years later Lại became the first world champion from outside China, beating Yin Sheng in the final in Shanghai. So when a tea company booked the two of them into a room in Zhengzhou this January for ten rapid games over three evenings, Tuổi Trẻ in Vietnam billed it as China's revenge.",
+          text: "The two had met before. In November 2016, at the Han Xin Cup in Sydney, Cao, playing for Macau, beat Lại Lý Huynh of Vietnam in the final. Nine years later Lại became the first world champion from outside China, beating Yin Sheng in the final in Shanghai. So when a tea company booked the two of them into a room in Zhengzhou this January for ten rapid games over three evenings, Tuổi Trẻ in Vietnam billed it as China's revenge.",
         },
         {
           kind: 'paragraph',

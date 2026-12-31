@@ -393,7 +393,7 @@ const ZH_HANS: Record<string, string> = {
   'Fanfanqi Rules: How to Play, Ranks and HP': '翻翻棋规则：玩法、大小顺序与扣血',
   'Flip hidden pieces and race to zero HP.': '翻开暗子，把对方的血量打到零。',
   'Fanfanqi uses a 4 by 8 board, hidden pieces and a 60 HP race. Learn the rank ladder, capture-only cannons, damage values, chase limit and draw rule.':
-    '翻翻棋规则：这种流行于中国大陆的暗棋玩法在 4×8 的棋盘上进行，棋子全部暗置，双方各从 60 点血开始比拼，先把对方血量扣光的一方获胜。本文讲清大小顺序、只能吃子的炮、每个棋子的扣血值、捉子上限与和棋规则。',
+    '翻翻棋规则：这种暗棋玩法在 4×8 的半张象棋盘上进行，棋子全部暗置，双方各从 60 点血开始比拼，先把对方血量扣光的一方获胜。本文讲清大小顺序、只能吃子的炮、每个棋子的扣血值、捉子次数上限与和棋规则。',
   'Players learning Fanfanqi or comparing its HP rules with banqi.':
     '想学翻翻棋，或想比较其血量规则与暗棋差异的玩家。',
   'Four pieces start face up. Each turn, flip a covered piece or move one of your face-up pieces.':
@@ -2966,8 +2966,8 @@ const ZH_HANS: Record<string, string> = {
     '曹岩磊身穿深色西装和白衬衫，在比赛中低头看着棋盘。',
   "Cao Yanlei 曹岩磊 is the player the Chinese press calls the master of the sacrifice. In January he beat the world champion, Lại Lý Huynh, in a ten-game match, and in September he was second in the individual table at the first stage of China's top league. The association's ranking at the end of last year had him third in the country.":
     '曹岩磊就是中文媒体口中的“弃子大师”。一月他在十局番棋中击败世界冠军赖理兄，九月在中国象甲联赛第一阶段的个人排名中位列第二。中国象棋协会去年年底的积分排名，他排全国第三。',
-  "He learned the game at four from the grandfather who raised him, and at thirteen he was the youngest national master in China. Around 2011 Macau signed him, and for most of his twenties he played for Macau, often against the mainland's best: three World Championship bronzes, and in 2019 the world masters title, won against Wang Tianyi in the final. He is registered to Hubei now and plays the league for Shanghai Jiahong. In January 2025 the Chinese Xiangqi Association's [match-fixing ruling](/blog/xiangqi-match-fixing) gave him its lightest penalty, a public criticism, with no ban. This page is his 2026 so far.":
-    '他四岁跟抚养他长大的爷爷学棋，十三岁成为当时全国最年轻的象棋大师。2011 年前后澳门把他签了下来，他二十多岁的大部分时间都代表澳门出赛，常常对上内地最强的棋手：三次世锦赛铜牌，2019 年又在世界象棋大师赛决赛击败王天一夺冠。他现在注册在湖北，联赛代表上海嘉弘出战。2025 年 1 月，中国象棋协会的[打假球处理决定](/blog/xiangqi-match-fixing)给了他最轻的处罚：通报批评，没有禁赛。这一页写的是他 2026 年到目前为止的比赛。',
+  "He learned the game at four from the grandfather who raised him, and at thirteen he was the youngest national master in China. Around 2011 Macau signed him, and for most of his twenties he played for Macau: three World Championship bronzes, and in 2019 the world masters title, won against Wang Tianyi in the final. He is registered to Hubei now and plays the league for Shanghai Jiahong. In January 2025 the Chinese Xiangqi Association's [match-fixing ruling](/blog/xiangqi-match-fixing) gave him its lightest penalty, a public criticism, with no ban. This page is his 2026 so far.":
+    '他四岁跟抚养他长大的爷爷学棋，十三岁成为当时全国最年轻的象棋大师。2011 年前后澳门把他签了下来，他二十多岁的大部分时间都代表澳门出赛：三次世锦赛铜牌，2019 年又在世界象棋大师赛决赛击败王天一夺冠。他现在注册在湖北，联赛代表上海嘉弘出战。2025 年 1 月，中国象棋协会的[打假球处理决定](/blog/xiangqi-match-fixing)给了他最轻的处罚：通报批评，没有禁赛。这一页写的是他 2026 年到目前为止的比赛。',
   '2026 so far': '2026 年至今',
   "Ten events, from a ten-game match against the world champion in January to the first stage of China's top league in September. I ran all 75 games through the same engine analysis Mistboard gives your own games.":
     '十项赛事，从一月对世界冠军的十局番棋，到九月的中国象甲联赛第一阶段。全部 75 局我都用 Mistboard 给你的对局做的同一套引擎分析跑过一遍。',
@@ -2981,8 +2981,8 @@ const ZH_HANS: Record<string, string> = {
   '**The sacrifices are real.** The engine confirms six this year, each a piece offered and never won back. Two are on the boards below: a cannon left hanging on move 16 in the long match win with black, and a horse against He Wenzhe in April.':
     '**弃子是真的。** 引擎确认他今年有六次真弃子，每次都是送出一子、再也没有拿回来。下面的棋盘里有两次：番棋那盘执黑长局的胜局中，第 16 回合一门炮就那样挂着；还有四月对何文哲送出的一匹马。',
   'The ten-game match': '十局番棋',
-  "The two had met before. In November 2016, at the Han Xin Cup in Sydney, Cao, playing for Macau, beat Lại Lý Huynh of Vietnam in the final, the first final of that event without a mainland Chinese player in it. Nine years later Lại became the first world champion from outside China, beating Yin Sheng in the final in Shanghai. So when a tea company booked the two of them into a room in Zhengzhou this January for ten rapid games over three evenings, Tuổi Trẻ in Vietnam billed it as China's revenge.":
-    '两人以前交过手。2016 年 11 月在悉尼的韩信杯，代表澳门的曹岩磊在决赛击败越南的赖理兄，那是这项赛事第一次决赛里没有内地棋手。九年后，赖理兄成为第一位来自中国以外的世界冠军，在上海的决赛击败了尹昇。所以今年一月，一家茶企把两人请到郑州，三个晚上下十盘快棋，越南的《青年报》把它说成中国的复仇之战。',
+  "The two had met before. In November 2016, at the Han Xin Cup in Sydney, Cao, playing for Macau, beat Lại Lý Huynh of Vietnam in the final. Nine years later Lại became the first world champion from outside China, beating Yin Sheng in the final in Shanghai. So when a tea company booked the two of them into a room in Zhengzhou this January for ten rapid games over three evenings, Tuổi Trẻ in Vietnam billed it as China's revenge.":
+    '两人以前交过手。2016 年 11 月在悉尼的韩信杯，代表澳门的曹岩磊在决赛击败越南的赖理兄。九年后，赖理兄成为第一位来自中国以外的世界冠军，在上海的决赛击败了尹昇。所以今年一月，一家茶企把两人请到郑州，三个晚上下十盘快棋，越南的《青年报》把它说成中国的复仇之战。',
   "The first evening was three draws. On the second Cao won twice, and this is the longer of the two, his only win of the match with black. Lại's soldier push on move 25 is the loose move, and Cao takes almost sixty more to collect.":
     '第一个晚上三盘和棋。第二个晚上曹岩磊赢了两盘，这是其中较长的一盘，也是他这场番棋唯一一盘执黑的胜局。赖理兄第 25 回合挺兵是松懈的一步，曹岩磊花了将近六十个回合才把优势兑现。',
   "Lại Lý Huynh vs Cao Yanlei, 4 January 2026. The board opens after red's 25th move, with Cao to play as black.":
@@ -3523,8 +3523,8 @@ const ZH_HANS: Record<string, string> = {
   'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.':
     '决赛第五局，基隆。左为庄文濡，执红；右为陈国兴。',
   '北辰胤 (Beichen Yin)': '北辰胤',
-  "The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year's was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.":
-    '赛事始于 2023 年，[为纪念前一年去世的吴贵临](https://news.ltn.com.tw/news/life/breakingnews/4403340)而办。吴贵临[二十年间是中国以外最强的棋手](/blog/xiangqi-world-championship)，段位是最高的九段。此后台湾再没有现役九段棋手。今年的赛事由朱启泰任社长的[启泰趣笑社主办](https://www.lifetoutiao.news/351703/)。',
+  "The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu, [a regular at the World Championship](/blog/xiangqi-world-championship), was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year's was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.":
+    '赛事始于 2023 年，[为纪念前一年去世的吴贵临](https://news.ltn.com.tw/news/life/breakingnews/4403340)而办。吴贵临是[世锦赛的常客](/blog/xiangqi-world-championship)，段位是最高的九段。此后台湾再没有现役九段棋手。今年的赛事由朱启泰任社长的[启泰趣笑社主办](https://www.lifetoutiao.news/351703/)。',
   "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).":
     '按赛事章程，三次封王的棋手晋升九段，而[陈国兴来到基隆时已有两冠](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html)：2024 年的这项赛事，以及另一项 Formosa 棋王赛。陈国兴和吴贵临曾是队友，两人所在的台湾队[在世界锦标赛上获得过亚军](https://twpowernews.com/news_pagein.php?n_id=280972)。',
   'Four championships so far': '至今四届',
@@ -4634,7 +4634,7 @@ const ZH_HANS: Record<string, string> = {
     '连吃是台湾很常见的家规，许多暗棋 App 和游戏网站都把它做成独立的玩法。吃了子的棋子可以在同一回合继续吃，有些版本还允许攻击暗子，顺便把它翻开。Mistboard 只采用标准玩法。',
   'The draw rules come from the competition rules of Chen, Shen and Hsu (ICGA Journal, 2010), which set the no-progress limit at 40 plies. Mistboard moved it to 60 in October 2026, because some won endings need more than 40 plies to force the next capture. A game started before 17 October 2026 keeps the 40-ply limit it began under.':
     '和棋规则出自 Chen、Shen 与 Hsu 的比赛规则（ICGA Journal，2010），原本的无进展上限是 40 步。Mistboard 在 2026 年 10 月改成 60 步，因为有些已经赢定的残局需要超过 40 步才能逼出下一次吃子。2026 年 10 月 17 日之前开始的对局，仍按开局时的 40 步上限计算。',
-  Region: '地区',
+  Version: '版本',
   'How it plays': '玩法',
   Taiwan: '台湾',
   'The ladder on this page, and a cannon that captures by jumping one screen':
@@ -4642,9 +4642,9 @@ const ZH_HANS: Record<string, string> = {
   'Hong Kong': '香港',
   'Pieces rank general, chariot, horse, cannon, advisor, elephant, soldier, with the cannon inside the ladder':
     '大小顺序为将、车、马、炮、士、象、兵，炮也排在顺序里',
-  'Mainland China': '中国大陆',
-  'The cannon usually does not jump and captures adjacent pieces by rank like everything else':
-    '炮通常不隔子，和其他子一样按大小吃相邻的子',
+  'Cannon without the jump': '炮不隔子',
+  'The cannon captures adjacent pieces by rank like everything else':
+    '炮和其他子一样，按大小吃相邻的子',
   'No. A soldier captures only soldiers and the general. The cannon ranks just above the soldier, so the horse and every piece above it can take a cannon, and a soldier cannot.':
     '不行。兵只能吃兵和将。炮只比兵大一级，所以马和比马大的子都可以吃炮，兵不能。',
   'Can the horse move or capture diagonally in banqi?': '暗棋的马可以斜走或斜吃吗？',
@@ -5260,8 +5260,8 @@ const ZH_HANS: Record<string, string> = {
   'Lü Qin 吕钦, 1990': '吕钦，1990',
   'Five world titles across fifteen years and five Chinese national titles, 1986 to 2004. Guangdong called him 羊城少帅, the Young Marshal of Guangzhou, and later paired him with Xu Yinchuan as 岭南双雄, the twin heroes of Lingnan. He is the most decorated player on this page and was never, in any single year, the best player in China.':
     '十五年间五夺世界冠军，另有五个全国个人赛冠军，从1986年到2004年。广东称他为羊城少帅，后来又把他与许银川并称岭南双雄。他是本页荣誉最多的棋手，却从来没有在任何一个年份里成为中国最强的棋手。',
-  'That sentence is the article in miniature. Hu Ronghua was ahead of him at home for most of his career and never entered this event; Lü Qin won it five times. Wu Guilin of Taiwan was the strongest player outside the mainland for two decades and the recurring answer to who could actually beat these men, and Lü Qin beat him in 1990, 1995 and 1997.':
-    '这句话就是整篇文章的缩影。胡荣华在国内大部分时间都压着他，却从未参加过这项赛事；吕钦却拿了五次。中华台北的吴贵临二十年间是大陆之外最强的棋手，也是"究竟谁能赢这些人"这个问题反复出现的答案，而吕钦在1990、1995和1997年都赢了他。',
+  'That sentence is the article in miniature. Hu Ronghua was ahead of him at home for most of his career and never entered this event; Lü Qin won it five times. Wu Guilin of Taiwan was for two decades the recurring answer to who could actually beat these men, and Lü Qin beat him in 1990, 1995 and 1997.':
+    '这句话就是整篇文章的缩影。胡荣华在国内大部分时间都压着他，却从未参加过这项赛事；吕钦却拿了五次。二十年间，中华台北的吴贵临一直是"究竟谁能赢这些人"这个问题反复出现的答案，而吕钦在1990、1995和1997年都赢了他。',
   'Lü Qin vs Wu Guilin, 1997, from the fifth championship and the third of his five titles.':
     '吕钦对吴贵临，1997年，第五届世锦赛，也是他五个冠军中的第三个。',
   'Zhao Guorong 赵国荣, 1991': '赵国荣，1991',
@@ -8396,8 +8396,8 @@ const ZH_HANS: Record<string, string> = {
   '200 plies (100 moves each) pass with no capture': '连续 200 个半回合（双方各走 100 步）没有吃子',
   '**You can never move into your own den.**': '**任何时候都不能走入己方兽穴。**',
   'About Jungle Chess': '关于斗兽棋',
-  '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess) across the mainland, Taiwan and Hong Kong. Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.':
-    '**斗兽棋源于二十世纪初的中国**，中国大陆、台湾和香港都称为斗兽棋（繁体写作鬥獸棋），创作者已不可考；英文常称 Animal Chess 或 Jungle。',
+  '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess). Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.':
+    '**斗兽棋源于二十世纪初的中国**，繁体写作鬥獸棋，创作者已不可考；英文常称 Animal Chess 或 Jungle。',
   '**The full game is unsolved.** Jan van Rijn and Jonathan Vis at [Leiden University](https://liacs.leidenuniv.nl/~visjk/doushouqi/) built exact endgame tablebases up to four pieces in 2013, against sixteen at the start.':
     '**完整斗兽棋尚未被求解。**[莱顿大学](https://liacs.leidenuniv.nl/~visjk/doushouqi/)的 Jan van Rijn 与 Jonathan Vis 于 2013 年构建了最多四子的精确残局库，而开局共有十六枚棋子。',
   '**Strong engines play it today.** In a 200-game match on Mistboard, [KataGo-AnimalChess](/blog/katago-jungle) beat our classical engine [MistyJungle](/blog/dou-shou-qi-engine) 82 wins to 0 with 118 draws.':
@@ -8677,7 +8677,7 @@ const ZH_HANT: Record<string, string> = {
   'Fanfanqi Rules: How to Play, Ranks and HP': '翻翻棋規則：玩法、大小順序與扣血',
   'Flip hidden pieces and race to zero HP.': '翻開暗子，把對方的血量打到零。',
   'Fanfanqi uses a 4 by 8 board, hidden pieces and a 60 HP race. Learn the rank ladder, capture-only cannons, damage values, chase limit and draw rule.':
-    '翻翻棋規則：這種流行於中國大陸的暗棋玩法在 4×8 的棋盤上進行，棋子全部暗置，雙方各從 60 點血開始比拚，先把對方血量扣光的一方獲勝。本文講清楚大小順序、只能吃子的炮、每個棋子的扣血值、捉子上限與和棋規則。',
+    '翻翻棋規則：這種暗棋玩法在 4×8 的半張象棋盤上進行，棋子全部暗置，雙方各從 60 點血開始比拚，先把對方血量扣光的一方獲勝。本文講清楚大小順序、只能吃子的炮、每個棋子的扣血值、捉子次數上限與和棋規則。',
   'Players learning Fanfanqi or comparing its HP rules with banqi.':
     '想學翻翻棋，或想比較其血量規則與暗棋差異的玩家。',
   'Four pieces start face up. Each turn, flip a covered piece or move one of your face-up pieces.':
@@ -11437,8 +11437,8 @@ const ZH_HANT: Record<string, string> = {
     '曹岩磊身穿深色西裝和白襯衫，在比賽中低頭看著棋盤。',
   "Cao Yanlei 曹岩磊 is the player the Chinese press calls the master of the sacrifice. In January he beat the world champion, Lại Lý Huynh, in a ten-game match, and in September he was second in the individual table at the first stage of China's top league. The association's ranking at the end of last year had him third in the country.":
     '曹岩磊就是中文媒體口中的「棄子大師」。一月他在十局番棋中擊敗世界冠軍賴理兄，九月在中國象甲聯賽第一階段的個人排名中位列第二。中國象棋協會去年年底的積分排名，他排全國第三。',
-  "He learned the game at four from the grandfather who raised him, and at thirteen he was the youngest national master in China. Around 2011 Macau signed him, and for most of his twenties he played for Macau, often against the mainland's best: three World Championship bronzes, and in 2019 the world masters title, won against Wang Tianyi in the final. He is registered to Hubei now and plays the league for Shanghai Jiahong. In January 2025 the Chinese Xiangqi Association's [match-fixing ruling](/blog/xiangqi-match-fixing) gave him its lightest penalty, a public criticism, with no ban. This page is his 2026 so far.":
-    '他四歲跟撫養他長大的爺爺學棋，十三歲成為當時全國最年輕的象棋大師。2011 年前後澳門把他簽了下來，他二十多歲的大部分時間都代表澳門出賽，常常對上內地最強的棋手：三次世錦賽銅牌，2019 年又在世界象棋大師賽決賽擊敗王天一奪冠。他現在註冊在湖北，聯賽代表上海嘉弘出戰。2025 年 1 月，中國象棋協會的[打假球處理決定](/blog/xiangqi-match-fixing)給了他最輕的處罰：通報批評，沒有禁賽。這一頁寫的是他 2026 年到目前為止的比賽。',
+  "He learned the game at four from the grandfather who raised him, and at thirteen he was the youngest national master in China. Around 2011 Macau signed him, and for most of his twenties he played for Macau: three World Championship bronzes, and in 2019 the world masters title, won against Wang Tianyi in the final. He is registered to Hubei now and plays the league for Shanghai Jiahong. In January 2025 the Chinese Xiangqi Association's [match-fixing ruling](/blog/xiangqi-match-fixing) gave him its lightest penalty, a public criticism, with no ban. This page is his 2026 so far.":
+    '他四歲跟撫養他長大的爺爺學棋，十三歲成為當時全國最年輕的象棋大師。2011 年前後澳門把他簽了下來，他二十多歲的大部分時間都代表澳門出賽：三次世錦賽銅牌，2019 年又在世界象棋大師賽決賽擊敗王天一奪冠。他現在註冊在湖北，聯賽代表上海嘉弘出戰。2025 年 1 月，中國象棋協會的[打假球處理決定](/blog/xiangqi-match-fixing)給了他最輕的處罰：通報批評，沒有禁賽。這一頁寫的是他 2026 年到目前為止的比賽。',
   '2026 so far': '2026 年至今',
   "Ten events, from a ten-game match against the world champion in January to the first stage of China's top league in September. I ran all 75 games through the same engine analysis Mistboard gives your own games.":
     '十項賽事，從一月對世界冠軍的十局番棋，到九月的中國象甲聯賽第一階段。全部 75 局我都用 Mistboard 給你的對局做的同一套引擎分析跑過一遍。',
@@ -11452,8 +11452,8 @@ const ZH_HANT: Record<string, string> = {
   '**The sacrifices are real.** The engine confirms six this year, each a piece offered and never won back. Two are on the boards below: a cannon left hanging on move 16 in the long match win with black, and a horse against He Wenzhe in April.':
     '**棄子是真的。** 引擎確認他今年有六次真棄子，每次都是送出一子、再也沒有拿回來。下面的棋盤裡有兩次：番棋那盤執黑長局的勝局中，第 16 回合一門炮就那樣掛著；還有四月對何文哲送出的一匹馬。',
   'The ten-game match': '十局番棋',
-  "The two had met before. In November 2016, at the Han Xin Cup in Sydney, Cao, playing for Macau, beat Lại Lý Huynh of Vietnam in the final, the first final of that event without a mainland Chinese player in it. Nine years later Lại became the first world champion from outside China, beating Yin Sheng in the final in Shanghai. So when a tea company booked the two of them into a room in Zhengzhou this January for ten rapid games over three evenings, Tuổi Trẻ in Vietnam billed it as China's revenge.":
-    '兩人以前交過手。2016 年 11 月在雪梨的韓信盃，代表澳門的曹岩磊在決賽擊敗越南的賴理兄，那是這項賽事第一次決賽裡沒有內地棋手。九年後，賴理兄成為第一位來自中國以外的世界冠軍，在上海的決賽擊敗了尹昇。所以今年一月，一家茶企把兩人請到鄭州，三個晚上下十盤快棋，越南的《青年報》把它說成中國的復仇之戰。',
+  "The two had met before. In November 2016, at the Han Xin Cup in Sydney, Cao, playing for Macau, beat Lại Lý Huynh of Vietnam in the final. Nine years later Lại became the first world champion from outside China, beating Yin Sheng in the final in Shanghai. So when a tea company booked the two of them into a room in Zhengzhou this January for ten rapid games over three evenings, Tuổi Trẻ in Vietnam billed it as China's revenge.":
+    '兩人以前交過手。2016 年 11 月在雪梨的韓信盃，代表澳門的曹岩磊在決賽擊敗越南的賴理兄。九年後，賴理兄成為第一位來自中國以外的世界冠軍，在上海的決賽擊敗了尹昇。所以今年一月，一家茶企把兩人請到鄭州，三個晚上下十盤快棋，越南的《青年報》把它說成中國的復仇之戰。',
   "The first evening was three draws. On the second Cao won twice, and this is the longer of the two, his only win of the match with black. Lại's soldier push on move 25 is the loose move, and Cao takes almost sixty more to collect.":
     '第一個晚上三盤和棋。第二個晚上曹岩磊贏了兩盤，這是其中較長的一盤，也是他這場番棋唯一一盤執黑的勝局。賴理兄第 25 回合挺兵是鬆懈的一步，曹岩磊花了將近六十個回合才把優勢兌現。',
   "Lại Lý Huynh vs Cao Yanlei, 4 January 2026. The board opens after red's 25th move, with Cao to play as black.":
@@ -11953,8 +11953,8 @@ const ZH_HANT: Record<string, string> = {
   'Game five of the final, in Keelung. Zhuang Wen-ru, left, has Red; Chen Kuo Hsin is on the right.':
     '決賽第五局，基隆。左為莊文濡，執紅；右為陳國興。',
   '北辰胤 (Beichen Yin)': '北辰胤',
-  "The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year's was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.":
-    '賽事始於 2023 年，[為紀念前一年去世的吳貴臨](https://news.ltn.com.tw/news/life/breakingnews/4403340)而辦。吳貴臨[二十年間是中國以外最強的棋手](/blog/xiangqi-world-championship)，段位是最高的九段。此後台灣再沒有現役九段棋手。今年的賽事由朱啟泰任社長的[啟泰趣笑社主辦](https://www.lifetoutiao.news/351703/)。',
+  "The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu, [a regular at the World Championship](/blog/xiangqi-world-championship), was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year's was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.":
+    '賽事始於 2023 年，[為紀念前一年去世的吳貴臨](https://news.ltn.com.tw/news/life/breakingnews/4403340)而辦。吳貴臨是[世錦賽的常客](/blog/xiangqi-world-championship)，段位是最高的九段。此後台灣再沒有現役九段棋手。今年的賽事由朱啟泰任社長的[啟泰趣笑社主辦](https://www.lifetoutiao.news/351703/)。',
   "Under the event's rules a player with three titles is promoted to ninth dan, and [Chen came to Keelung with two](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html): this championship in 2024, and a separate one called the Formosa. Chen and Wu were once teammates, in a Taiwan side that [finished second at a world championship](https://twpowernews.com/news_pagein.php?n_id=280972).":
     '按賽事章程，三次封王的棋手晉升九段，而[陳國興來到基隆時已有兩冠](https://tw.news.yahoo.com/%E8%B1%A1%E6%A3%8B%E6%A3%8B%E7%8E%8B%E8%B3%BD-%E4%B9%9D%E6%AE%B5%E6%A3%8B%E7%8E%8B%E7%88%AD%E9%9C%B8%E6%88%B0-123900621.html)：2024 年的這項賽事，以及另一項 Formosa 棋王賽。陳國興和吳貴臨曾是隊友，兩人所在的台灣隊[在世界錦標賽上獲得過亞軍](https://twpowernews.com/news_pagein.php?n_id=280972)。',
   'Four championships so far': '至今四屆',
@@ -13245,7 +13245,7 @@ const ZH_HANT: Record<string, string> = {
     '連吃是台灣很常見的家規，許多暗棋 App 和遊戲網站都把它做成獨立的玩法。吃了子的棋子可以在同一回合繼續吃，有些版本還允許攻擊暗子，順便把它翻開。Mistboard 只採用標準玩法。',
   'The draw rules come from the competition rules of Chen, Shen and Hsu (ICGA Journal, 2010), which set the no-progress limit at 40 plies. Mistboard moved it to 60 in October 2026, because some won endings need more than 40 plies to force the next capture. A game started before 17 October 2026 keeps the 40-ply limit it began under.':
     '和棋規則出自 Chen、Shen 與 Hsu 的比賽規則（ICGA Journal，2010），原本的無進展上限是 40 步。Mistboard 在 2026 年 10 月改成 60 步，因為有些已經贏定的殘局需要超過 40 步才能逼出下一次吃子。2026 年 10 月 17 日之前開始的對局，仍按開局時的 40 步上限計算。',
-  Region: '地區',
+  Version: '版本',
   'How it plays': '玩法',
   Taiwan: '台灣',
   'The ladder on this page, and a cannon that captures by jumping one screen':
@@ -13253,9 +13253,9 @@ const ZH_HANT: Record<string, string> = {
   'Hong Kong': '香港',
   'Pieces rank general, chariot, horse, cannon, advisor, elephant, soldier, with the cannon inside the ladder':
     '大小順序為將、車、馬、炮、士、象、兵，炮也排在順序裡',
-  'Mainland China': '中國大陸',
-  'The cannon usually does not jump and captures adjacent pieces by rank like everything else':
-    '炮通常不隔子，和其他子一樣按大小吃相鄰的子',
+  'Cannon without the jump': '炮不隔子',
+  'The cannon captures adjacent pieces by rank like everything else':
+    '炮和其他子一樣，按大小吃相鄰的子',
   'No. A soldier captures only soldiers and the general. The cannon ranks just above the soldier, so the horse and every piece above it can take a cannon, and a soldier cannot.':
     '不行。兵只能吃兵和將。炮只比兵大一級，所以馬和比馬大的子都可以吃炮，兵不能。',
   'Can the horse move or capture diagonally in banqi?': '暗棋的馬可以斜走或斜吃嗎？',
@@ -13789,8 +13789,8 @@ const ZH_HANT: Record<string, string> = {
   'The national title, and every champion since 1956': '全國冠軍，以及1956年以來的每一位',
   'Five world titles across fifteen years and five Chinese national titles, 1986 to 2004. Guangdong called him 羊城少帅, the Young Marshal of Guangzhou, and later paired him with Xu Yinchuan as 岭南双雄, the twin heroes of Lingnan. He is the most decorated player on this page and was never, in any single year, the best player in China.':
     '十五年間五奪世界冠軍，另有五個全國個人賽冠軍，從1986年到2004年。廣東稱他為羊城少帥，後來又把他與許銀川並稱嶺南雙雄。他是本頁榮譽最多的棋手，卻從來沒有在任何一個年份裡成為中國最強的棋手。',
-  'That sentence is the article in miniature. Hu Ronghua was ahead of him at home for most of his career and never entered this event; Lü Qin won it five times. Wu Guilin of Taiwan was the strongest player outside the mainland for two decades and the recurring answer to who could actually beat these men, and Lü Qin beat him in 1990, 1995 and 1997.':
-    '這句話就是整篇文章的縮影。胡榮華在國內大部分時間都壓著他，卻從未參加過這項賽事；呂欽卻拿了五次。台灣的吳貴臨二十年間是大陸之外最強的棋手，也是"究竟誰能贏這些人"這個問題反覆出現的答案，而呂欽在1990、1995和1997年都贏了他。',
+  'That sentence is the article in miniature. Hu Ronghua was ahead of him at home for most of his career and never entered this event; Lü Qin won it five times. Wu Guilin of Taiwan was for two decades the recurring answer to who could actually beat these men, and Lü Qin beat him in 1990, 1995 and 1997.':
+    '這句話就是整篇文章的縮影。胡榮華在國內大部分時間都壓著他，卻從未參加過這項賽事；呂欽卻拿了五次。二十年間，台灣的吳貴臨一直是"究竟誰能贏這些人"這個問題反覆出現的答案，而呂欽在1990、1995和1997年都贏了他。',
   'Lü Qin vs Wu Guilin, 1997, from the fifth championship and the third of his five titles.':
     '呂欽對吳貴臨，1997年，第五屆世錦賽，也是他五個冠軍中的第三個。',
   'World champion in 1991 and four times Chinese national champion, spread across eighteen years from 1990 to 2008, which is a longer span at the top than anyone here except Hu Ronghua managed. He learned in Harbin under Wang Jialiang, known as the Northeast Tiger, and the sport made him the New Northeast Tiger in turn.':
@@ -16517,8 +16517,8 @@ const ZH_HANT: Record<string, string> = {
   '200 plies (100 moves each) pass with no capture': '連續 200 個半回合（雙方各走 100 步）沒有吃子',
   '**You can never move into your own den.**': '**任何時候都不能走入己方獸穴。**',
   'About Jungle Chess': '關於鬥獸棋',
-  '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess) across the mainland, Taiwan and Hong Kong. Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.':
-    '**鬥獸棋源於二十世紀初的中國**，台灣、香港與中國大陸都稱為鬥獸棋（簡體寫作斗兽棋），創作者已不可考；英文常稱 Animal Chess 或 Jungle。',
+  '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess). Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.':
+    '**鬥獸棋源於二十世紀初的中國**，簡體寫作斗兽棋，創作者已不可考；英文常稱 Animal Chess 或 Jungle。',
   '**The full game is unsolved.** Jan van Rijn and Jonathan Vis at [Leiden University](https://liacs.leidenuniv.nl/~visjk/doushouqi/) built exact endgame tablebases up to four pieces in 2013, against sixteen at the start.':
     '**完整鬥獸棋尚未被求解。**[萊頓大學](https://liacs.leidenuniv.nl/~visjk/doushouqi/)的 Jan van Rijn 與 Jonathan Vis 於 2013 年建構了最多四子的精確殘局庫，而開局共有十六枚棋子。',
   '**Strong engines play it today.** In a 200-game match on Mistboard, [KataGo-AnimalChess](/blog/katago-jungle) beat our classical engine [MistyJungle](/blog/dou-shou-qi-engine) 82 wins to 0 with 118 draws.':

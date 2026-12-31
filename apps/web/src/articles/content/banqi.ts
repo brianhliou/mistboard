@@ -269,7 +269,7 @@ export const banqiArticle: Article = {
           kind: 'table',
           keyColumn: true,
           wrap: true,
-          headers: ['Region', 'How it plays'],
+          headers: ['Version', 'How it plays'],
           rows: [
             ['Taiwan', 'The ladder on this page, and a cannon that captures by jumping one screen'],
             [
@@ -277,8 +277,8 @@ export const banqiArticle: Article = {
               'Pieces rank general, chariot, horse, cannon, advisor, elephant, soldier, with the cannon inside the ladder',
             ],
             [
-              'Mainland China',
-              'The cannon usually does not jump and captures adjacent pieces by rank like everything else',
+              'Cannon without the jump',
+              'The cannon captures adjacent pieces by rank like everything else',
             ],
           ],
           highlightRows: [0],
