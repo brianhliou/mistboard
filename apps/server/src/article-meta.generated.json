@@ -576,7 +576,7 @@
   "is-jungle-a-draw": {
     "title": "Is Jungle a draw?",
     "kind": "article",
-    "description": "The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are four rules for repetition we could play by, and a vote.",
+    "description": "The strongest Jungle Chess bot we know of has lost once to a person, on time. Waiting is still the easy way to draw it. Here are the four rules for repetition we looked at, and why we kept the draw.",
     "status": "published",
     "publishedAt": "2026-12-15",
     "liveAt": 1797350400000,
@@ -585,8 +585,8 @@
       "zh-hant": "鬥獸棋是和棋嗎？"
     },
     "zhDescriptions": {
-      "zh-hans": "斗兽棋是和棋吗？我们所知最强的斗兽棋机器人 KataGo 只输给人类一次，而且是超时。想和它下成和棋，最容易的办法仍然是等待：把一只动物来回走，直到同一局面出现三次。本文介绍四种可以采用的重复局面规则，并请你投票决定 Mistboard 该用哪一种。",
-      "zh-hant": "鬥獸棋是和棋嗎？我們所知最強的鬥獸棋機器人 KataGo 只輸給人類一次，而且是超時。想和它下成和棋，最容易的辦法仍然是等待：把一隻動物來回走，直到同一局面出現三次。本文介紹四種可以採用的重複局面規則，並請你投票決定 Mistboard 該用哪一種。"
+      "zh-hans": "斗兽棋是和棋吗？我们所知最强的斗兽棋机器人 KataGo 只输给人类一次，而且是超时。想和它下成和棋，最容易的办法仍然是等待：把一只动物来回走，直到同一局面出现三次。本文介绍我们考虑过的四种重复局面规则，以及我们为什么保留和棋。",
+      "zh-hant": "鬥獸棋是和棋嗎？我們所知最強的鬥獸棋機器人 KataGo 只輸給人類一次，而且是超時。想和它下成和棋，最容易的辦法仍然是等待：把一隻動物來回走，直到同一局面出現三次。本文介紹我們考慮過的四種重複局面規則，以及我們為什麼保留和棋。"
     }
   },
   "jieqi": {
