@@ -90,6 +90,25 @@ export function resultLabel(outcome: GameOutcome): string {
   return outcome === 'red' ? '1-0' : outcome === 'black' ? '0-1' : '½-½';
 }
 
+/**
+ * The result card that closes a game chapter's move list, as a game review has
+ * one. It names the winner, not a colour, because 1-0 is the first player in
+ * every variant while the colours differ. It says nothing about how the game
+ * ended: a record carries only the score. Null without two names and a result.
+ */
+export function chapterResultCard(
+  tags: GameChapter['tags'],
+): { score: string; label: string } | null {
+  const outcome = gameOutcome(tags?.result);
+  const winner = outcome === 'red' ? tags?.red?.trim() : tags?.black?.trim();
+  if (!outcome || !tags?.red?.trim() || !tags.black?.trim() || !winner) return null;
+  return {
+    score: resultLabel(outcome),
+    label:
+      outcome === 'draw' ? t('historical.draw') : t('review.colorVictorious', { color: winner }),
+  };
+}
+
 /** A chapter that is a game: both players named. */
 export function isGameChapter(chapter: GameChapter): boolean {
   return Boolean(chapter.tags?.red?.trim() && chapter.tags?.black?.trim());

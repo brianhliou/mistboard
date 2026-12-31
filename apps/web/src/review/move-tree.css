@@ -58,15 +58,23 @@
   border-left-width: 3px;
   color: var(--site-text);
 }
-.move-tree__comment--inaccuracy + .move-tree__variation {
+/* Three classes, so a study's own rule for a standalone branch
+   (.study-review .move-tree__variation) never wins over the grade's colour. */
+.move-tree .move-tree__comment--inaccuracy + .move-tree__variation,
+.move-tree .move-tree__comment--mistake + .move-tree__variation,
+.move-tree .move-tree__comment--blunder + .move-tree__variation {
+  margin-top: 0;
+  border-left-width: 3px;
+}
+.move-tree .move-tree__comment--inaccuracy + .move-tree__variation {
   border-left-color: var(--judgment-inaccuracy);
   background: color-mix(in srgb, var(--judgment-inaccuracy) 7%, transparent);
 }
-.move-tree__comment--mistake + .move-tree__variation {
+.move-tree .move-tree__comment--mistake + .move-tree__variation {
   border-left-color: var(--judgment-mistake);
   background: color-mix(in srgb, var(--judgment-mistake) 7%, transparent);
 }
-.move-tree__comment--blunder + .move-tree__variation {
+.move-tree .move-tree__comment--blunder + .move-tree__variation {
   border-left-color: var(--judgment-blunder);
   background: color-mix(in srgb, var(--judgment-blunder) 7%, transparent);
 }
