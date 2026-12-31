@@ -67,8 +67,8 @@ export const KHAI_CUOC_CO_UP_VI: Record<string, string> = {
     'Hai cột cuối là tỷ lệ điểm của Đỏ khi mỗi engine tự chơi cả hai bên, ván hòa tính nửa điểm. Mỗi con số có sai số khoảng 1,3 điểm phần trăm về mỗi phía. Các đánh giá là của một người đã chơi hơn bốn trăm ván, viết trong chủ đề cờ úp lớn nhất trên Zhihu.',
   'Players mark the edge soldier down because a horse that turns up there is stuck on the side of the board. When a horse did turn up there, Red still scored 52.2%.':
     'Người chơi đánh giá thấp tốt biên vì con mã lật ra ở đó sẽ bị kẹt bên rìa bàn cờ. Nhưng khi thật sự lật ra mã, Đỏ vẫn đạt 52,2%.',
-  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
-    'Khoảng cách của nó so với tiến tốt là nhỏ: 1,6 điểm phần trăm, sai số 1,3. Chỉ tính riêng AB-JChess thì hai nước quá sát nhau, không phân định được. Chọn nước nào cũng ổn, và cả hai đều hơn pháo qua sông với cả hai engine.',
+  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. We replayed the top two on 3,900 of the same shuffles with four times the thinking, and the edge soldier still led by 2.0 points, give or take 1.5. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
+    'Khoảng cách của nó so với tiến tốt là nhỏ: 1,6 điểm phần trăm, sai số 1,3. Chúng tôi cho chơi lại hai nước đứng đầu trên 3.900 cách xáo quân giống như trước với lượng tính toán gấp bốn lần, và tốt biên vẫn dẫn 2,0 điểm phần trăm, sai số 1,5. Chỉ tính riêng AB-JChess thì hai nước quá sát nhau, không phân định được. Chọn nước nào cũng ổn, và cả hai đều hơn pháo qua sông với cả hai engine.',
   'Soldier push or crossed cannon': 'Tiến tốt hay pháo qua sông',
   'One highly rated player went further and compared the top two on the list for every piece that could turn up. Their verdict was the soldier push every time except on an advisor.':
     'Một người chơi có điểm số cao còn đi xa hơn và so sánh hai nước đứng đầu danh sách theo từng quân có thể lật ra. Kết luận của họ: luôn là tiến tốt, trừ khi lật ra sĩ.',
@@ -117,8 +117,8 @@ export const KHAI_CUOC_CO_UP_VI: Record<string, string> = {
   'b10-a8': 'b10-a8',
   'a7-a6': 'a7-a6',
   'c7-c6': 'c7-c6',
-  'Rewritten around 69,594 engine games. The first version reported what strong players believe.':
-    'Viết lại dựa trên 69.594 ván engine. Bản đầu tiên kể lại những gì người chơi mạnh tin.',
+  'Added a second run of the top two first moves, with four times the thinking. The edge soldier still leads.':
+    'Bổ sung lượt thử thứ hai cho hai nước đi đầu tốt nhất, với lượng tính toán gấp bốn lần. Tốt biên vẫn dẫn đầu.',
   'Jieqi Openings, Tested': 'Khai cuộc cờ úp, đã kiểm chứng',
   'Soldier': 'Tốt',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
