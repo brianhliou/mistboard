@@ -542,6 +542,11 @@ export function createMoveTree<M, T, V>(
       label.textContent = opts.result.label;
       li.append(score, label);
       rows.append(li);
+      // The last move is read together with how the game ended: jumping to it
+      // brings the result (and any note between the two) into view as well.
+      let last = main;
+      while (last.children[0]) last = last.children[0];
+      notes.set(pathKey(pathOf(last)), li);
     }
   }
 
@@ -549,7 +554,7 @@ export function createMoveTree<M, T, V>(
   // of toggling every cell in a long game (#608). A rebuild makes fresh cells
   // without the class, so it resets this; the next setCurrent marks the new one.
   let currentCell: HTMLButtonElement | undefined;
-  // The current move's authored note, if the list prints one under it.
+  // What reads with the current move below it: its authored note, or the result.
   let currentNote: HTMLElement | undefined;
 
   function setCurrent(path: TreePath): void {

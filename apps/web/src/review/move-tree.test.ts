@@ -321,4 +321,42 @@ describe('createMoveTree', () => {
     // It is the LAST element of the scrollable list.
     expect(rows?.lastElementChild).toBe(result);
   });
+
+  it('brings the result into view with the last move, and only with it', () => {
+    const { tree, m1 } = seededTree();
+    const moveTree = createMoveTree(tree, {
+      onJump: () => {},
+      result: { score: '1-0', label: 'Red is victorious' },
+    });
+    document.body.append(moveTree.el);
+    const rows = moveTree.el.querySelector<HTMLElement>('.review-move-list__rows')!;
+    rows.style.overflowY = 'auto';
+    Object.defineProperty(rows, 'scrollHeight', { value: 400 });
+    Object.defineProperty(rows, 'clientHeight', { value: 100 });
+    // Every row sits on the bottom edge; the result runs 60px below it.
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === rows) return { top: 0, bottom: 100, width: 50, height: 100 } as DOMRect;
+        const isResult = this.classList.contains('move-tree__result');
+        return (
+          isResult
+            ? { top: 100, bottom: 160, width: 50, height: 60 }
+            : { top: 80, bottom: 100, width: 50, height: 20 }
+        ) as DOMRect;
+      });
+    let path: TreePath = ROOT_PATH;
+    let node = tree.root;
+    while (node.children[0]) {
+      node = node.children[0];
+      path = [...path, node.id];
+    }
+    moveTree.setCurrent(path.slice(0, 1));
+    expect(path.length).toBeGreaterThan(1);
+    expect(rows.scrollTop, `${m1.from}-${m1.to} alone`).toBe(0);
+    moveTree.setCurrent(path);
+    expect(rows.scrollTop).toBe(60);
+    spy.mockRestore();
+    moveTree.el.remove();
+  });
 });
