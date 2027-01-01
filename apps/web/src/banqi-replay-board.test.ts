@@ -29,7 +29,7 @@ describe('banqi replay board glides', () => {
     const board = mountBanqiReplayBoard(document.createElement('div'), {
       rootFen: ENDGAME_ROOT_FEN,
       moves,
-      lines: new Map([[1, ['c1d1']]]),
+      lines: new Map([[1, { moves: ['c1d1'] }]]),
     });
     board.jumpToPly(1);
     expect(glides()).toEqual([[moves[0], false]]);
@@ -76,7 +76,7 @@ describe('banqi replay board chapter shapes', () => {
     const board = mountBanqiReplayBoard(host, {
       rootFen: ENDGAME_ROOT_FEN,
       moves,
-      lines: new Map([[1, ['c1d1']]]),
+      lines: new Map([[1, { moves: ['c1d1'] }]]),
       shapes: {
         1: [
           { orig: 'b2', brush: 'green' },

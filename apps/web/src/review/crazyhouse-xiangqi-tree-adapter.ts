@@ -16,7 +16,10 @@ import {
   getCrazyhouseXiangqiPlayerView,
   isCrazyhouseXiangqiLegalMove,
 } from '@mistboard/game';
-import { crazyhouseXiangqiMoveLabel } from '../crazyhouse-xiangqi-view.js';
+import {
+  crazyhouseXiangqiCheckMark,
+  crazyhouseXiangqiMoveLabel,
+} from '../crazyhouse-xiangqi-view.js';
 import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 export const crazyhouseXiangqiTreeAdapter: VariantTreeAdapter<
@@ -46,8 +49,12 @@ export const crazyhouseXiangqiTreeAdapter: VariantTreeAdapter<
       ),
     },
   ],
-  // The live room's notation, so the review's move list reads like the game's.
-  moveLabel: (move) => crazyhouseXiangqiMoveLabel(move),
+  // The live room's notation, with + / # read off the position the move leaves.
+  moveLabel: (move, parentTruth) => {
+    const label = crazyhouseXiangqiMoveLabel(move);
+    if (!isCrazyhouseXiangqiLegalMove(parentTruth, move)) return label;
+    return `${label}${crazyhouseXiangqiCheckMark(applyCrazyhouseXiangqiMove(parentTruth, move))}`;
+  },
   moveKey: (move) => crazyhouseXiangqiMoveToUci(move),
   toEngineUci: (move) => crazyhouseXiangqiMoveToUci(move),
   fromUci: (uci) => crazyhouseXiangqiMoveFromUci(uci),

@@ -290,10 +290,14 @@ function inkToMove(ink: Ink | null): string | null {
 }
 
 /** Validate a position link's variant + FEN and project it to what the card may
- *  show. Null for an unknown variant, a missing/overlong/unparseable FEN. */
+ *  show. Null for an unknown variant, a missing/overlong/unparseable FEN.
+ *  `allowFinished` is for a finished game's own last position (a Jungle piece in
+ *  the den), which the parser refuses as a place to start from: read only the
+ *  board from it, never the side to move. */
 export function resolvePositionOg(
   variant: string,
   fen: string | null | undefined,
+  options: { allowFinished?: boolean } = {},
 ): ResolvedPositionOg | null {
   if (!isPositionOgVariant(variant)) return null;
   if (typeof fen !== 'string') return null;
@@ -516,7 +520,7 @@ export function resolvePositionOg(
       };
     }
     case 'jungle': {
-      const parsed = parseJungleFen(trimmed, 'og-card');
+      const parsed = parseJungleFen(trimmed, 'og-card', options);
       if (!parsed.ok) return null;
       const pieces: Array<{ file: number; rank: number; ink: Ink; role: JunglePieceRole }> = [];
       for (let rank = 1; rank <= JUNGLE_HEIGHT; rank += 1) {

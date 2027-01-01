@@ -28,7 +28,11 @@ import { banqiLuckDetail, banqiLuckPieceSvg } from './review/flip-luck.js';
 import { type MoveNumbering, moveNumberingFromPly } from './review/game-tree.js';
 import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { formatFlipVariantBestMove } from './review/move-advice-text.js';
-import { type ChapterShape, GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
+import {
+  type ChapterShape,
+  type ChapterSideline,
+  GLYPH_SUFFIX_CLASS,
+} from './study-chapter-annotations.js';
 import './variant-tenant/board-annotations.css';
 
 export type BanqiReplayBoardSpec = {
@@ -37,10 +41,13 @@ export type BanqiReplayBoardSpec = {
   /** Mainline tokens, `from+to`, a flip spelled as `b2b2`. */
   moves: readonly string[];
   perspective?: 'red' | 'black';
-  /** Sidelines by the 1-based mainline ply whose move they replace: tokens
-   *  played from the position before that move. The sheet lists each as a
+  /** Sidelines by the 1-based mainline ply whose move they replace, played from
+   *  the position before that move: the chapter's stored better lines, and the
+   *  moves a reader plays from the endgame table. The sheet lists each as a
    *  branch under its move, and the board steps through it (jumpToLine). */
-  lines?: ReadonlyMap<number, readonly string[]>;
+  lines?: ReadonlyMap<number, ChapterSideline>;
+  /** A verdict on a mainline move's own position, by ply (the sheet's eval slot). */
+  assessments?: Readonly<Record<number, string>>;
   /** Study annotations by 1-based mainline ply: a move glyph (?!, ??) and a
    *  comment, listed under the move the way the jieqi board lists them. */
   glyphs?: Readonly<Record<number, string>>;
@@ -133,7 +140,12 @@ export function mountBanqiReplayBoard(
   jumpToPly: (ply: number) => void;
   jumpToLine: (atPly: number, cursor: number) => void;
   plyCount: () => number;
-  moveEntries: () => Array<{ ply: number; label: string; line?: { moves: string[] } }>;
+  moveEntries: () => Array<{
+    ply: number;
+    label: string;
+    assessment?: string;
+    line?: { moves: string[]; verdict?: string; note?: string };
+  }>;
   bottomSeat: () => 'first' | 'second';
   /** The start position's side to move and move number, for the sheet (#1307). */
   moveNumbering: () => MoveNumbering;
@@ -153,7 +165,7 @@ export function mountBanqiReplayBoard(
   const perspective = spec.perspective ?? 'red';
   // Each sideline replayed from the position its move was played in.
   const lines = new Map<number, ReturnType<typeof replayBanqiLine>>();
-  for (const [ply, moves] of spec.lines ?? []) {
+  for (const [ply, { moves }] of spec.lines ?? []) {
     if (ply < 1 || ply > total) continue;
     const replayed = replayBanqiLineFrom(states[ply - 1]!, moves);
     if (replayed.played.length) lines.set(ply, replayed);
@@ -270,6 +282,8 @@ export function mountBanqiReplayBoard(
     moveEntries: () =>
       labels.map((label, i) => {
         const line = lines.get(i + 1);
+        const meta = spec.lines?.get(i + 1);
+        const assessment = spec.assessments?.[i + 1];
         const mark = marks.get(i + 1);
         const glyph = spec.glyphs?.[i + 1] ?? mark?.suffix;
         const note = [spec.notes?.[i + 1], mark?.comment].filter(Boolean).join(' ');
@@ -280,7 +294,16 @@ export function mountBanqiReplayBoard(
           ...(glyph ? { suffix: glyph, suffixClass: GLYPH_SUFFIX_CLASS[glyph] } : {}),
           ...(note ? { note } : {}),
           ...(luck ? { luck: Math.round(luck.luck) } : {}),
-          ...(line ? { line: { moves: line.labels } } : {}),
+          ...(assessment ? { assessment } : {}),
+          ...(line
+            ? {
+                line: {
+                  moves: line.labels,
+                  ...(meta?.verdict ? { verdict: meta.verdict } : {}),
+                  ...(meta?.note ? { note: meta.note } : {}),
+                },
+              }
+            : {}),
         };
       }),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),

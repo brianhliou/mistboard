@@ -29,8 +29,9 @@
 //
 // /api/stats/public is the public figure (totals, accounts, the weekly and
 // daily series) and the database adds what that endpoint cannot say: how many
-// people the games came from, and the bot/people and per-variant splits, which
-// left the public endpoint on 2026-12-02. The two totals are held to each
+// people the games came from, the bot/people and per-variant splits, which left
+// the public endpoint on 2026-12-02, and the games between people by variant,
+// ending and length (`peopleGames`, milestone-people-games.mjs). The two totals are held to each
 // other, and a disagreement writes nothing, so a record cannot come from a
 // filter that has drifted away from /stats.
 
@@ -41,6 +42,7 @@ import {
   countedPlayerSeat,
   countedPublicGame,
 } from '../apps/server/src/persistence-counted-games.ts';
+import { peopleGamesQuery, summarizePeopleGames } from './milestone-people-games.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -143,6 +145,8 @@ const { rows: endings } = await client.query(`
   FROM games g
   WHERE ${countedPublicGame('g')}
   GROUP BY 1 ORDER BY 2 DESC`);
+const { rows: peopleRows } = await client.query(peopleGamesQuery({ countedPublicGame }));
+const peopleGames = summarizePeopleGames(peopleRows);
 await client.end();
 
 const drift = Math.abs(dbTotal - stats.totalCompletedGames);
@@ -181,10 +185,12 @@ const record = {
   totalGames: stats.totalCompletedGames,
   gamesAgainstBots: modeCount('pve'),
   gamesWonAgainstBots,
-  gamesBetweenPeople: modeCount('pvp'),
+  gamesBetweenPeople: peopleGames.games,
   countriesAndRegions,
   gamesSeenFromBothSides,
   gamesAcrossBorders,
+  // Those games by variant, ending and length (moves by one side).
+  peopleGames,
   bots,
   endings,
   accounts: stats.accounts,

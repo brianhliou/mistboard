@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   createInitialXiangqiState,
   JIEQI_SPEC_ID,
+  JUNGLE_SPEC_ID,
   STANDARD_JIEQI_DEAL,
   standardXiangqiFen,
   XIANGQI_MAHJONG_SPEC_ID,
@@ -472,6 +473,67 @@ test('the card draws the analysed turning point, else the final position, else t
   assert.equal((bare.match(/<svg/g) ?? []).length, 1, 'no board');
   assert.match(bare, /alice vs bob/);
   assert.match(bare, /Xiangqi/);
+});
+
+// The red leopard walks up the d file into the black den while the black tiger
+// steps to and fro. The parser refuses a piece in the den as a place to start
+// from, and the card used to fall back to the position before it.
+const JGL_ROOM = 'jgl_card';
+function denEvents(): unknown[] {
+  const path = ['c3', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'];
+  const events = preamble(JGL_ROOM, JUNGLE_SPEC_ID);
+  for (let i = 0; i + 1 < path.length; i += 1) {
+    const at = 10 + 2 * i;
+    const step = i % 2 === 0 ? { from: 'a9', to: 'a8' } : { from: 'a8', to: 'a9' };
+    events.push({
+      type: 'move-played',
+      at,
+      roomId: JGL_ROOM,
+      color: 'red',
+      move: { from: path[i], to: path[i + 1] },
+    });
+    if (i + 2 < path.length)
+      events.push({
+        type: 'move-played',
+        at: at + 1,
+        roomId: JGL_ROOM,
+        color: 'black',
+        move: step,
+      });
+  }
+  return events;
+}
+
+test('a Jungle game won in the den is drawn with the winner in it, not one move earlier', async () => {
+  await loadRegistry();
+  const events = denEvents();
+  const plyCount = events.filter((e) => (e as { type: string }).type === 'move-played').length;
+  assert.equal(plyCount, 13);
+  const withLog = store({
+    summary: async () =>
+      gameRecord({ roomId: JGL_ROOM, variant: JUNGLE_SPEC_ID, termination: 'race', plyCount }),
+    events: async () => events as { type: string; roomId: string }[],
+  });
+  const entry = await tenantGameCard(JGL_ROOM, withLog);
+  assert.ok(entry);
+  if (!('fenAtPly' in entry.card)) assert.fail('jungle uses a board card');
+  const last = entry.card.fenAtPly(events as never, JGL_ROOM, plyCount);
+  assert.match(last ?? '', /^t2P2l\//, 'the leopard is on the den rank');
+  const drawn = await renderTenantGameCard(entry, withLog);
+  // The same card with the log's last position hidden is the picture it used to
+  // draw; the two boards must differ.
+  const card = entry.card;
+  const oneEarlier = {
+    ...entry,
+    card: {
+      ...card,
+      fenAtPly: (log: readonly unknown[], roomId: string, ply: number) =>
+        card.fenAtPly(log as never, roomId, Math.min(ply, plyCount - 1)),
+    },
+  } as typeof entry;
+  assert.notEqual(drawn, await renderTenantGameCard(oneEarlier, withLog));
+  // A position link still refuses it: nobody can play on from there.
+  assert.equal(publicPositionFen('jungle', last ?? ''), null);
 });
 
 test('a jieqi card never carries a glyph on a face-down piece', async () => {

@@ -154,9 +154,7 @@ describe('study embed phone notes', () => {
     expect(note).not.toBeNull();
     expect(note!.closest('.embed-card-rail')).toBeNull();
     expect(note!.textContent).toBe(rootNote);
-    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
-    // This move has a sideline: the first press asks which line, the second
-    // takes the game's move.
+    // This move has a sideline; Next still follows the game.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
     expect(note!.hidden).toBe(false);
@@ -179,9 +177,7 @@ describe('study embed phone notes', () => {
     expect(note!.textContent).toBe('');
     root.querySelector<HTMLButtonElement>('.embed-card-solution-show')!.click();
     expect(note!.textContent).toBe(rootNote);
-    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
-    // This move has a sideline: the first press asks which line, the second
-    // takes the game's move.
+    // This move has a sideline; Next still follows the game.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
   });
@@ -308,9 +304,7 @@ async function mountAnnotatedDuck({ sideline = true, shapes = true } = {}) {
 describe('Duck study embed annotations', () => {
   it('pins the ply N glyph on the moved piece destination, not the duck', async () => {
     const root = await mountAnnotatedDuck();
-    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
-    // This move has a sideline: the first press asks which line, the second
-    // takes the game's move.
+    // This move has a sideline; Next still follows the game.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     const expected = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     expected.innerHTML = xiangqiMarkerSvg(
@@ -732,6 +726,25 @@ describe('mountEmbedStudy', () => {
     root.remove();
   });
 
+  it('draws a jungle chapter stored without its start position from the standard setup', async () => {
+    const chapter = {
+      id: 'JnglBare',
+      name: 'From move one',
+      orientation: 'red',
+      variant: 'jungle',
+      root: { root: chainTree(['a1b1', 'a9b9']) },
+    };
+    stubFetch(200, { study: { id: 's' }, chapters: [chapter] });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'JnglBare' });
+
+    expect(root.textContent).not.toContain('no position to show');
+    expect(root.innerHTML).toContain('data-piece-square="g9"');
+    expect(root.querySelector('.embed-card-status')?.textContent).toBe('0 / 2');
+    root.remove();
+  });
+
   it("shows a jungle chapter's comments, glyph and KataGo sideline, and opens on the turning ply", async () => {
     // Shaped like the KataGo post's study: the played move carries a ?? and the
     // story's comment; KataGo's alternative hangs off the same position as the
@@ -1075,6 +1088,60 @@ describe('mountEmbedStudy', () => {
       root.remove();
     },
   );
+
+  it('shows the stored better line of a crazyhouse chapter, its arrow, and + on checks', async () => {
+    // Red holds a horse after the trade; the better drop lands on f8 with check.
+    const chapter = {
+      id: 'ChxLine1',
+      name: 'Annotated',
+      orientation: 'red',
+      variant: 'crazyhouse-xiangqi',
+      tags: {},
+      root: {
+        root: {
+          children: [
+            {
+              uci: 'h3h10',
+              children: [
+                {
+                  uci: 'i10h10',
+                  annotations: {
+                    shapes: [{ kind: 'arrow', brush: 'green', orig: 'b1', dest: 'c3' }],
+                  },
+                  children: [
+                    { uci: 'N@e5', annotations: { glyphs: [2] } },
+                    { uci: 'N@f8', children: [{ uci: 'e10e9', annotations: { glyphs: [18] } }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    stubFetch(200, { study: { id: 's' }, chapters: [chapter] });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'ChxLine1' }, { startPly: 2 });
+
+    const board = root.querySelector<HTMLElement>('.chx-embed-board-svg')!;
+    expect(board.querySelectorAll('.xq-shape--green')).toHaveLength(1);
+    const branch = root.querySelector<HTMLElement>('.review-move-list__branch')!;
+    expect(branch.dataset.atPly).toBe('3');
+    expect(branch.textContent).toContain('N@f8+');
+    expect(branch.textContent).toContain('e10-e9');
+
+    // A click on the line's move puts it on the board; Next then walks the line.
+    const first = [...branch.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('N@f8+'),
+    )!;
+    first.click();
+    expect(board.querySelector('[data-piece-square="f8"]')).not.toBeNull();
+    expect(board.querySelector('.xq-shape--green')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    expect(board.querySelector('[data-piece-square="e9"]')).not.toBeNull();
+    root.remove();
+  });
 
   it('stops a crazyhouse line at the first token the kernel refuses', async () => {
     // A horse dropped while none is held, then legal moves after it.
@@ -1694,10 +1761,7 @@ describe('mountEmbedStudy', () => {
     expect(board()?.querySelector('.jieqi-board-arrows .xq-shape--green')).not.toBeNull();
     expect(board()?.querySelector('.jieqi-board-markers .xq-shape--red')).not.toBeNull();
     // The ? on g7-g6 badges its own landing square one step on.
-    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
-    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
-    // Both moves have a sideline: for each, one press asks which line and the
-    // next takes the game's move.
+    // Both moves have a sideline; Next still follows the game.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     expect(root.querySelector('.embed-card-status')?.textContent).toBe('4 / 6');
@@ -1889,6 +1953,44 @@ describe('mountEmbedStudy', () => {
     expect(root.querySelector('.review-move-list__note')?.textContent).toBe(
       'The draw cost 12 points.',
     );
+    root.remove();
+  });
+
+  it('shows the stored better line of a banqi chapter and steps through it', async () => {
+    const [first, second] = ENDGAME_LINE.map((move) => `${move.from}${move.to}`);
+    const chapter = {
+      id: 'BqLine12',
+      name: 'Annotated',
+      orientation: 'red',
+      variant: 'banqi',
+      root: {
+        rootFen: ENDGAME_ROOT_FEN,
+        root: {
+          children: [
+            { uci: first, annotations: { glyphs: [4] }, children: [{ uci: second }] },
+            {
+              uci: 'c1d1',
+              annotations: { glyphs: [18], comments: [{ text: 'Keeps the win.' }] },
+            },
+          ],
+        },
+      },
+    };
+    stubFetch(200, { study: { id: 's' }, chapters: [chapter] });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'BqLine12' });
+
+    const branch = root.querySelector<HTMLElement>('.review-move-list__branch');
+    expect(branch?.dataset.atPly).toBe('1');
+    expect(branch?.textContent).toContain('c1-d1');
+    expect(branch?.querySelector('.review-move-list__note--line')?.textContent).toBe(
+      'Keeps the win.',
+    );
+    [...branch!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('c1-d1'))!
+      .click();
+    expect(root.querySelector('.embed-card-status')?.textContent).toBe('0+1');
     root.remove();
   });
 
