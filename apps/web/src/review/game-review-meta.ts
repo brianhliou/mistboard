@@ -21,6 +21,7 @@
 // room) is plain envelope data and lives here so it can't drift between variants.
 
 import { compactPaceLabel, type GameSpecId } from '@mistboard/game';
+import { BOT_FAILURE_TERMINATION } from '../bot-failure.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
 import {
@@ -299,7 +300,11 @@ export function reviewOutcomeLine(
   termination: string,
   variant: GameSpecId | null,
 ): string {
-  const reason = terminationLabel(termination, variant);
+  // A whole clause, not a label: "The bot failed to move • White is victorious".
+  const reason =
+    termination === BOT_FAILURE_TERMINATION && 'winner' in outcome
+      ? t('result.botFailedToMove')
+      : terminationLabel(termination, variant);
   if ('draw' in outcome) return reason ? t('result.drawByReason', { reason }) : t('watch.draw');
   if ('winner' in outcome) {
     return reason

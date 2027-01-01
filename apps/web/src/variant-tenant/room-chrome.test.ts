@@ -2150,3 +2150,43 @@ function boardStatusSpinner(refs: LiveRefs): HTMLElement {
   if (!spinner) throw new Error('fixture has a spinner');
   return spinner;
 }
+
+describe('a bot that failed to move', () => {
+  const level = 'fairy-stockfish-xiangqi-level-4';
+  const finished = (winner: Color, reason: string, seat: unknown = 'white') => {
+    const harness = chromeHarness({
+      roomMode: 'pve',
+      seat,
+      playAgainRequestBody: { gameSpecId: 'xiangqi' },
+      pveEngineId: level,
+      seatProfiles: { red: { botId: 'fairy-stockfish-level-4' } },
+      view: playingView({ status: { type: 'finished', winner, reason } }),
+    });
+    harness.chrome.renderMeta();
+    harness.chrome.renderRoomActions();
+    return harness.refs;
+  };
+
+  it('is the reason on the result line, for the player and a spectator', () => {
+    for (const seat of ['white', 'spectator']) {
+      const text = finished('white', 'abandonment', seat).gameInfo.textContent;
+      expect(text).toContain('The bot failed to move • White is victorious');
+    }
+  });
+
+  it('earns no next level, where a win on the board does', () => {
+    const key = 'mistboard:last-finished-game';
+    const recordedWin = (reason: string) => {
+      store.delete(key);
+      finished('white', reason);
+      return JSON.parse(store.get(key) ?? '{}').last?.won;
+    };
+    expect(recordedWin('checkmate')).toBe(true);
+    expect(recordedWin('abandonment')).toBe(false);
+    store.delete(key);
+  });
+
+  it('is not said of a person who abandoned the game', () => {
+    expect(finished('red', 'abandonment').gameInfo.textContent).not.toContain('failed to move');
+  });
+});

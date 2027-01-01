@@ -3,6 +3,7 @@
 // study a finished game is copied into (#1363). Both read the same stored
 // summary and event log, and both disclose nothing unless the two agree that
 // the game finished and was persisted.
+import { terminationMatchesLog } from './engine-failure-abort.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import {
   applyTenantEvent,
@@ -76,7 +77,7 @@ export async function finalizedTenantGame<
         event.at === game.endedAt.getTime() &&
         status.type === 'finished' &&
         game.result === tenant.persistence.resultForWinner(status.winner) &&
-        game.termination === tenant.persistence.termination(status.reason)
+        terminationMatchesLog(game.termination, tenant.persistence.termination(status.reason))
       )
         finalizedAnchor = true;
     }
@@ -92,7 +93,7 @@ export async function finalizedTenantGame<
     !finalizedAnchor ||
     game.plyCount !== moveCount ||
     game.result !== tenant.persistence.resultForWinner(status.winner) ||
-    game.termination !== tenant.persistence.termination(status.reason)
+    !terminationMatchesLog(game.termination, tenant.persistence.termination(status.reason))
   )
     return null;
 

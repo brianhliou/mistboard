@@ -457,9 +457,9 @@ export async function playGomokuEngineMoveIfReady(
       await writes;
     } while (writes !== room.pendingWrites);
     if (!isCurrent()) return;
-    // Engine forfeits use the shared engineFailureAbort summary path. Unlike
-    // seat-resigned, they are excluded from results and ratings, even after the
-    // pregame game-aborted window has closed. Never award an infrastructure win.
+    // Engine forfeits use the shared engineFailureOutcome summary path. Unlike
+    // seat-resigned, the row names the engine failure as the cause, so the
+    // person's win never counts as beating this level.
 
     const thinkTimeMs = Date.now() - startedAt;
     const search = lastSearch as UciEval | null;

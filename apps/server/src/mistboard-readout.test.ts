@@ -1948,7 +1948,7 @@ test('planted: engine failures in two variants alert per variant, once per game'
     actions.map((action) => action.text),
     [
       "gomoku: 1 game aborted (gmk_a1) because the bot's engine gave no move, new since the last readout (expected none). Read those games' live-engine-decision artifacts and the server log's *_engine_failed_closed lines for the reject reason.",
-      "xiangqi: 2 games the bot resigned (xq_r1, xq_r2) because the bot's engine gave no move, new since the last readout (expected none). Read those games' live-engine-decision artifacts and the server log's *_engine_failed_closed lines for the reject reason.",
+      "xiangqi: 2 games the bot lost (xq_r1, xq_r2) because the bot's engine gave no move, new since the last readout (expected none). Read those games' live-engine-decision artifacts and the server log's *_engine_failed_closed lines for the reject reason.",
     ],
   );
   assert.ok(actions.every((action) => action.severity === 'action'));
@@ -1994,7 +1994,7 @@ test('no double report: a KataGo jungle resignation is told by the KataGo rule o
     'katago-jungle-engine-failures',
   ]);
   const misty = engineFailureActions(both)[0]!;
-  assert.match(misty.text, /^jungle: 1 game the bot resigned \(jgl_misty1\)/);
+  assert.match(misty.text, /^jungle: 1 game the bot lost \(jgl_misty1\)/);
   assert.doesNotMatch(misty.text, /jgl_r1/);
 });
 

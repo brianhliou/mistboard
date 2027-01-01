@@ -133,6 +133,7 @@ describe('how a game ended', () => {
     const say = (overrides: Partial<FeaturedGame>) => profileGameEnding(game(overrides), 'en').text;
     expect(say({})).toBe('Won by checkmate');
     expect(say({ termination: 'timeout', result: 'black-wins' })).toBe('Lost on time');
+    expect(say({ termination: 'engine-failure' })).toBe('Won, the bot failed to move');
   });
 
   it('claims an agreed draw only where two live seats can agree one', () => {

@@ -9,7 +9,7 @@ import { showBotGameInProgressIfRefused } from './game-in-progress.js';
 import { t } from './i18n/catalog.js';
 import type { LiveRefs } from './live-state.js';
 import { liveState } from './live-state.js';
-import { correspondenceAwaitingOpponent } from './live-status.js';
+import { correspondenceAwaitingOpponent, liveBotFailedToMove } from './live-status.js';
 import { currentView } from './live-view.js';
 import { createPostGameBotLadderController } from './postgame-bot-ladder.js';
 import { clearPostGameSheet, renderPostGameActions } from './postgame-panel.js';
@@ -68,7 +68,8 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
       variant,
       mode: liveState.roomMode,
       seated,
-      playerWon,
+      // A win because the bot failed to move earns no level.
+      playerWon: playerWon && !liveBotFailedToMove(status),
       engineId: liveState.pveEngineId,
       buildChallengeBody: (nextEngineId) => {
         const base = buildPlayAgainRoomRequestBody();

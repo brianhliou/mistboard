@@ -476,7 +476,7 @@ export const ZH_HANT_REVIEW = {
   'replay.endDraw': '和棋',
   'replay.endGeneralCaptured': '將帥被擒',
   'replay.endResignation': '認輸',
-  'replay.endEngineFailure': '引擎故障',
+  'replay.endEngineFailure': '機器人故障',
   'replay.endWorkerAborted': '引擎中止',
   'replay.endServerRestarted': '伺服器重啟',
   'replay.endAbandoned': '棄局',

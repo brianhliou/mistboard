@@ -343,6 +343,29 @@ test('forfeitEngineOnFailure: engine loses instead of freezing PvE indefinitely'
     winner: 'white',
     reason: 'abandonment',
   });
+  // The saved row: the person won because the bot failed.
+  const summary = buildGameSummary(ctx, room);
+  assert.equal(summary.result, 'white-wins');
+  assert.equal(summary.termination, 'engine-failure');
+  assert.equal(summary.abortedAs, undefined);
+  assert.equal(summary.rated, false);
+});
+
+test('buildGameSummary: a person who abandons against a bot still loses by abandonment', () => {
+  const roomId = 'person-abandoned-room';
+  const engineId = 'python-v2-v1.6';
+  const room = makeRoom(roomId, 'dark-chess', [
+    { type: 'room-created', at: 1, roomId, variant: 'dark-chess' },
+    { type: 'seat-assigned', at: 2, roomId, clientId: 'human-white', seat: 'white' },
+    { type: 'seat-assigned', at: 3, roomId, clientId: engineId, seat: 'black' },
+    { type: 'seat-forfeited', at: 4, roomId, color: 'white' },
+  ]);
+  room.mode = 'pve';
+  room.pveEngineId = engineId;
+  const summary = buildGameSummary(makeCtx(), room);
+  assert.equal(summary.result, 'black-wins');
+  assert.equal(summary.termination, 'abandonment');
+  assert.equal(summary.abortedAs, undefined);
 });
 
 // ── Seat assignment via event projection ──────────────────────────────────────

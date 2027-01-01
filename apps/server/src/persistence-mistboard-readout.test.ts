@@ -295,6 +295,8 @@ definePersistenceTests('Mistboard readout', () => {
       { id: 'draw', day: '2026-12-08', who: 'a4', result: 'draw', termination: 'stalemate' },
       { id: 'flagged', day: '2026-12-08', who: 'a5', result: 'black-wins', termination: 'timeout' },
       { id: 'bot-flagged', day: '2026-12-08', who: 'a6', termination: 'timeout' },
+      // A win because the bot failed to move says nothing about the level.
+      { id: 'bot-failed', day: '2026-12-08', who: 'a7', termination: 'engine-failure' },
       // A second game never replaces the first.
       { id: 'loss-again', day: '2026-12-09', who: 'a1', result: 'black-wins' },
       // First game against another level, then level 2.
@@ -346,11 +348,11 @@ definePersistenceTests('Mistboard readout', () => {
       previousPeriodStart: new Date('2026-11-30T00:00:00Z'),
     });
     assert.deepEqual(reach.firstBot, {
-      current: { players: 6, notTimedOut: 4, won: 2 },
+      current: { players: 7, notTimedOut: 4, won: 2 },
       previous: { players: 2, notTimedOut: 2, won: 1 },
     });
     assert.deepEqual(reach.playerGames, {
-      withNewPlayer: 10,
+      withNewPlayer: 11,
       returningOnly: 2,
       previousWithNewPlayer: 2,
       previousReturningOnly: 0,
@@ -868,6 +870,12 @@ definePersistenceTests('Mistboard readout', () => {
     await pve('ef-xq-resign');
     await decision('ef-xq-resign', 9, { engine_id: 'pikafish', move: null, failed_closed: true });
     await pve('ef-gmk-forfeit', { variant: 'gomoku', status: 'aborted' });
+    // The same Gomoku forfeit as it is saved now: the bot's loss.
+    await pve('ef-gmk-lost', {
+      variant: 'gomoku',
+      result: 'red-wins',
+      termination: 'engine-failure',
+    });
     await pve('ef-duck-unavail', { variant: 'duck-xiangqi', status: 'aborted' });
     await unavailable('ef-duck-unavail');
     // Quiet: a good decision, a human abandoning, the old fail-closed artifact
@@ -891,7 +899,11 @@ definePersistenceTests('Mistboard readout', () => {
     const timing = await collectBotTiming(getPool(), botNow);
     assert.deepEqual(timing.engineFailures, [
       { variant: 'duck-xiangqi', resignedRoomIds: [], abortedRoomIds: ['ef-duck-unavail'] },
-      { variant: 'gomoku', resignedRoomIds: [], abortedRoomIds: ['ef-gmk-forfeit'] },
+      {
+        variant: 'gomoku',
+        resignedRoomIds: ['ef-gmk-lost'],
+        abortedRoomIds: ['ef-gmk-forfeit'],
+      },
       { variant: 'xiangqi', resignedRoomIds: ['ef-xq-resign'], abortedRoomIds: [] },
     ]);
 

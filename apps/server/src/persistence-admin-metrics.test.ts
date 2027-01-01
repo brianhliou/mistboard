@@ -865,6 +865,22 @@ definePersistenceTests('admin metrics', () => {
     await getPool().query(
       `INSERT INTO events (room_id, seq, type, payload) VALUES ('xq-undo', 9, 'position-restored', '{}')`,
     );
+    // So is a win because the bot failed to move.
+    await insertGame({
+      roomId: 'xq-bot-failed',
+      variant: 'xiangqi',
+      mode: 'pve',
+      endedAt: '2026-11-20T12:00:00Z',
+      result: 'red-wins',
+      participants: [
+        { color: 'red', subjectType: 'guest', subjectId: 'guest-failed' },
+        { color: 'black', subjectType: 'engine-version', subjectId: 'engine-1' },
+      ],
+    });
+    await moves('xq-bot-failed', ['red', 'black', 'red']);
+    await getPool().query(
+      `UPDATE games SET termination = 'engine-failure' WHERE room_id = 'xq-bot-failed'`,
+    );
     // Out of every count: the operator's game and a game older than 90 days.
     await insertGame({
       roomId: 'xq-operator',
@@ -911,7 +927,7 @@ definePersistenceTests('admin metrics', () => {
     assert.deepEqual(outcomes.variants, [
       {
         variant: 'xiangqi',
-        games: 11,
+        games: 12,
         botGames: 10,
         humanWins: 6,
         botWins: 3,

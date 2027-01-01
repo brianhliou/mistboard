@@ -30,6 +30,7 @@ import {
   track,
 } from '../analytics.js';
 import { holdBoardSettle } from '../board-anim.js';
+import { BOT_FAILURE_TERMINATION, botFailedToMove } from '../bot-failure.js';
 import { correspondencePreview, renderCorrespondenceRoom } from '../correspondence-room.js';
 import { awaitFriendInviteJoin } from '../friend-invite-gate.js';
 import { seatNameForGame } from '../game-display.js';
@@ -1279,6 +1280,20 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     renderCorrespondenceRoom(state.room, replay.isLive());
   }
 
+  // The badge names the ending from the view's reason, and a bot that failed to
+  // move did not abandon the game.
+  function withBotFailure(view: V): V {
+    const status = view.status;
+    if (status.type !== 'finished') return view;
+    const failed = botFailedToMove({
+      mode: config.chrome?.roomMode?.() ?? 'pvp',
+      status,
+      viewerSeat: state.seat,
+      seatProfiles: state.seatProfiles,
+    });
+    return failed ? { ...view, status: { ...status, reason: BOT_FAILURE_TERMINATION } } : view;
+  }
+
   // After the board render so the badges measure the pieces they sit on.
   function syncFinishBadges(view: V | null, effect: string | null): void {
     if (!finishBadges || !config.finishBadges) return;
@@ -1286,7 +1301,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     if (view !== previous) previousFinishView = view;
     if (view && effect?.startsWith('finish')) {
       const prior = previous?.id === view.id ? previous : null;
-      finishBadges.play(view.id, config.finishBadges(view, prior), {
+      finishBadges.play(view.id, config.finishBadges(withBotFailure(view), prior), {
         ...(config.finishBadgeDelayMs !== undefined ? { delayMs: config.finishBadgeDelayMs } : {}),
       });
     }

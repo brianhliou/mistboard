@@ -46,6 +46,7 @@ import {
   recordBotLadderWinFact,
 } from '@mistboard/game';
 import {
+  botFailedToMove,
   botSeat,
   COUNTED_USER,
   countedHumanGame,
@@ -149,6 +150,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
            AND g.mode = 'pve' AND g.variant = 'dark-chess'
            AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
            AND ${seatWonGame('p', 'g')}
+           AND NOT ${botFailedToMove('g')}
            AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
              OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))
          ORDER BY p.subject_id, g.ended_at, g.room_id`,
@@ -168,6 +170,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
            AND g.mode = 'pve' AND g.variant = 'dark-xiangqi'
            AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
            AND ${seatWonGame('p', 'g')}
+           AND NOT ${botFailedToMove('g')}
            AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
              OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))
          ORDER BY p.subject_id, g.ended_at, g.room_id`,
@@ -305,6 +308,7 @@ export async function deriveBotLadderWins(
        AND ${seatWonGame('p', 'g')}
        AND ${botSeat('b')}
        AND NOT ${usedUndo('g')}
+       AND NOT ${botFailedToMove('g')}
      ORDER BY p.subject_id, g.ended_at, g.room_id`,
     [ids, variants, since, [...(options.excludeRoomIds ?? [])]],
   );

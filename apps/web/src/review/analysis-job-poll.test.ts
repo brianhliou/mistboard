@@ -92,6 +92,13 @@ describe('postAnalysisJob', () => {
       { method: 'GET', reply: response(404, { error: 'not_found' }) },
     ]);
     await expect(postAnalysisJob('/api/x/games/r/analysis', { pollIntervalMs: 1 })).rejects.toThrow(
+      'analysis_request_failed_job_lost',
+    );
+  });
+
+  it('a 404 on the request itself is not a lost job', async () => {
+    stubFetch([{ method: 'POST', reply: response(404, { error: 'not_found' }) }]);
+    await expect(postAnalysisJob('/api/x/games/r/analysis')).rejects.toThrow(
       'analysis_request_failed_404',
     );
   });
@@ -140,6 +147,11 @@ it('a GET204 miss never requests computation', async () => {
   expect(await fetchAnalysisJob('/api/x/games/r/analysis')).toBeNull();
   expect(calls).toHaveLength(1);
 });
+it('a GET404 is a game with no analysis, not a lost job', async () => {
+  const calls = stubFetch([{ method: 'GET', reply: response(404, { error: 'not_found' }) }]);
+  expect(await fetchAnalysisJob('/api/x/games/r/analysis')).toBeNull();
+  expect(calls).toHaveLength(1);
+});
 it('a lost handle or retained failure stays actionable without an automatic POST', async () => {
   const calls = stubFetch([
     { method: 'GET', reply: response(202, { jobId: 'lost', status: 'pending' }) },
@@ -150,7 +162,7 @@ it('a lost handle or retained failure stays actionable without an automatic POST
     },
   ]);
   await expect(fetchAnalysisJob('/api/x/games/r/analysis', { pollIntervalMs: 1 })).rejects.toThrow(
-    '_404',
+    '_job_lost',
   );
   await expect(fetchAnalysisJob('/api/x/games/r/analysis')).rejects.toThrow('_analysis_failed');
   expect(calls.every((c) => c.method === 'GET')).toBe(true);

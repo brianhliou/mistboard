@@ -408,7 +408,7 @@ function goBotClock(room: GoBotRoom, seat: GoColor): GoBotClock {
  * The event that ends a game whose KataGo level could not move: aborted
  * (engine-unavailable) before both sides have moved, as jieqi's
  * engine_unreachable does, else the bot seat forfeits, which the game summary
- * records as an engine failure (engineFailureAbort): no win, no rating.
+ * records as an engine failure (engineFailureOutcome): the person wins, no rating.
  */
 export function goKatagoFailureEvent(state: GoRoomState, seat: GoColor, at: number): GoEvent {
   return state.moveNumber < 2

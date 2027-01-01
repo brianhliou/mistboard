@@ -212,7 +212,7 @@ export const EN_REVIEW = {
   // terminationLabel); the four above predate it.
   'replay.endGeneralCaptured': 'General captured',
   'replay.endResignation': 'Resignation',
-  'replay.endEngineFailure': 'Engine failure',
+  'replay.endEngineFailure': 'Bot failure',
   'replay.endWorkerAborted': 'Worker aborted',
   'replay.endServerRestarted': 'Server restarted',
   'replay.endAbandoned': 'Abandoned',

@@ -18,7 +18,7 @@ import {
   variantForId,
 } from '@mistboard/game';
 import { sendEngineAlertNotification } from './engine-alert-email.js';
-import { engineFailureAbort } from './engine-failure-abort.js';
+import { engineFailureOutcome } from './engine-failure-abort.js';
 import { engineVersionDisplayName, loadEngine } from './engine-registry.js';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
@@ -429,9 +429,10 @@ export function buildGameSummary(ctx: RoomManagerContext, room: Room): GameSumma
     initialMs: room.timeControl?.initialMs ?? null,
     incrementMs: room.timeControl?.incrementMs ?? null,
     participants: smoke ? participants.map((p) => ({ ...p, visibility: 'private' })) : participants,
-    // An engine cannot abandon: record the failure, not a win for the human.
+    // An engine cannot abandon: a bot that failed to move lost to the person.
     // This is the live fog-chess path (dark-chess rides the legacy shell).
-    abortedAs: engineFailureAbort({
+    ...engineFailureOutcome({
+      mode: room.mode,
       engineSeat: engineSeatFor(room),
       winner: status.winner,
       reason: status.reason,

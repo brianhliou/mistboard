@@ -11,7 +11,7 @@ import {
   type GameOverNotice,
   notifyCorrespondenceGameOver,
 } from '../correspondence-player-emails.js';
-import { engineFailureAbort } from '../engine-failure-abort.js';
+import { engineFailureOutcome } from '../engine-failure-abort.js';
 import {
   firstPartyBotForEngine,
   firstPartyBotForId,
@@ -593,8 +593,9 @@ export function buildTenantGameSummary<
     rated,
     visibility,
     participants,
-    // An engine cannot abandon: record the failure, not a win for the human.
-    abortedAs: engineFailureAbort({
+    // An engine cannot abandon: a bot that failed to move lost to the person.
+    ...engineFailureOutcome({
+      mode,
       engineSeat,
       winner: status.winner,
       reason: status.reason,

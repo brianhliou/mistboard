@@ -73,8 +73,8 @@ export type MistboardReadoutProduct = {
   // comparison. A variant with no games that week is left out. Optional so
   // older snapshots parse.
   previousCompletedGamesByVariant?: Array<{ variant: string; count: number }>;
-  // Games that reached a terminal row without a result (engine failure, guest
-  // abort). Demand that the completed count cannot see.
+  // Games that reached a terminal row without a result (an opening the engine
+  // never answered, guest abort). Demand that the completed count cannot see.
   abortedGames: number;
   // Distinct counted players (accounts, plus guest browsers since migration
   // 137) that finished a game in the period. Unlike PostHog this sees
@@ -148,8 +148,8 @@ export type MistboardReadoutReach = {
 
 export type MistboardReadoutFirstBot = {
   players: number;
-  // Of players, those whose game ended other than on the clock, and of those,
-  // the ones who won. A draw is not a win.
+  // Of players, those whose game ended other than on the clock or by the bot
+  // failing to move, and of those, the ones who won. A draw is not a win.
   notTimedOut: number;
   won: number;
 };
@@ -362,10 +362,11 @@ export type MistboardReadoutBotTiming = {
 // BOT_TIME_LOSS_ROOM_ID_CAP of each list, oldest first, as above.
 export type MistboardReadoutBotEngineFailures = {
   variant: string;
-  // The game finished: the bot resigned (or forfeited) it.
+  // The game finished and the bot lost it: it resigned, or forfeited
+  // (termination engine-failure, engine-failure-abort.ts).
   resignedRoomIds: string[];
   // The game was voided: the server aborted it (an opening the engine never
-  // answered, or a forfeit engineFailureAbort turns into an abort).
+  // answered, or any engine forfeit from before 2027-01-01).
   abortedRoomIds: string[];
 };
 
@@ -1388,7 +1389,7 @@ function botEngineFailureActions(
     if (resigned.length + aborted.length === 0) return [];
     const parts = [
       ...(resigned.length > 0
-        ? [`${games(resigned.length)} the bot resigned (${list(resigned)})`]
+        ? [`${games(resigned.length)} the bot lost (${list(resigned)})`]
         : []),
       ...(aborted.length > 0 ? [`${games(aborted.length)} aborted (${list(aborted)})`] : []),
     ];

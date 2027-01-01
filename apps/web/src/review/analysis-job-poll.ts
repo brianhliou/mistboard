@@ -20,6 +20,9 @@ type JobStatusBody =
   | { status: 'failed'; error?: string }
   | { status: 'done'; result: unknown };
 
+/** Error suffix for a job this page was following that the server no longer has. */
+export const ANALYSIS_JOB_LOST = 'job_lost';
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const abort = () => {
@@ -59,7 +62,9 @@ async function analysisJob<T>(
       ? opts.initialResponse
       : fetch(url, { method, signal }));
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (method === 'GET' && response.status === 204) return null;
+    // 204 is a game with nothing saved, and 404 a game the server has no finished
+    // record of. Neither is a job that went missing: nothing was being followed.
+    if (method === 'GET' && (response.status === 204 || response.status === 404)) return null;
     if (response.status === 200) return (await response.json()) as T;
     if (response.status !== 202) throw new Error(`${prefix}_${response.status}`);
     const accepted = (await response.json()) as JobStatusBody & { jobId?: string };
@@ -80,6 +85,7 @@ async function analysisJob<T>(
         method: 'GET',
         signal,
       });
+      if (poll.status === 404) throw new Error(`${prefix}_${ANALYSIS_JOB_LOST}`);
       if (!poll.ok) throw new Error(`${prefix}_${poll.status}`);
       body = (await poll.json()) as JobStatusBody;
     }

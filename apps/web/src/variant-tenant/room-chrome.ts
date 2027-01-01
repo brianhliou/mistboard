@@ -26,6 +26,7 @@ import {
   shouldShowFinalClockTenths,
 } from '../account-preferences.js';
 import { loginHrefForCurrentPage } from '../auth-redirect.js';
+import { botFailedToMove } from '../bot-failure.js';
 import { applyClockEmphasis, setClockFace } from '../clock-emphasis.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
@@ -749,11 +750,29 @@ export function createTenantRoomChrome<C extends string>(
     }
   }
 
+  // The engine gave no usable move and the person won by it (bot-failure.ts).
+  function botFailed(status: TenantWebView<C>['status']): boolean {
+    return (
+      status.type === 'finished' &&
+      botFailedToMove({
+        mode: ctx.roomMode(),
+        status,
+        viewerSeat: ctx.seat(),
+        seatProfiles: ctx.seatProfiles(),
+      })
+    );
+  }
+
   // "checkmate • Red is victorious": the meta card's status line, and the
   // result block's summary at the end of the move list.
   function finishedStatusLine(
     status: Extract<TenantWebView<C>['status'], { type: 'finished' }>,
   ): string {
+    if (status.winner && botFailed(status))
+      return t('result.colorVictorious', {
+        reason: t('result.botFailedToMove'),
+        color: seatName(status.winner),
+      });
     // A tenant's own line is a finished sentence, often led by a handle
     // ("brianhliou wins on points"), so it is not capitalized.
     const own = tenant.finishedLine?.(status.winner, status.reason) ?? null;
@@ -832,7 +851,7 @@ export function createTenantRoomChrome<C extends string>(
     let statusTitle: string | null = null;
     let statusDetail: string | null = null;
     const cardLine =
-      status?.type === 'finished'
+      status?.type === 'finished' && !botFailed(status)
         ? (tenant.finishedCardLine?.(status.winner, status.reason) ?? null)
         : null;
     if (cardLine) {
@@ -1043,7 +1062,12 @@ export function createTenantRoomChrome<C extends string>(
         variant,
         mode,
         seated,
-        playerWon: seated && view.status.winner !== null && view.status.winner === seat,
+        // A win because the bot failed to move earns no level.
+        playerWon:
+          seated &&
+          view.status.winner !== null &&
+          view.status.winner === seat &&
+          !botFailed(view.status),
         engineId: ctx.pveEngineId?.() ?? null,
         usedUndo: ctx.usedUndo?.() === true,
         buildChallengeBody: (nextEngineId) =>
@@ -1520,6 +1544,8 @@ export function createTenantRoomChrome<C extends string>(
     if (liveFriendInviteOpen()) return t('live.friendLinkInstruction');
     if (inviteWindowOpen()) return t('live.roomInviteBody');
     if (view.status.type === 'finished') {
+      if (botFailed(view.status))
+        return t('result.reasonOnly', { reason: t('result.botFailedToMove') });
       const own = tenant.finishedLine?.(view.status.winner, view.status.reason) ?? null;
       if (own !== null) return `${own}.`;
       const reason = reasonText(view.status.reason);

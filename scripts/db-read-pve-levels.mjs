@@ -30,6 +30,8 @@ await c.connect();
 const HUMAN = `
   g.mode = 'pve'
   AND g.status = 'completed'
+  -- The bot's engine failed: the person's win, but not one over this level.
+  AND g.termination IS DISTINCT FROM 'engine-failure'
   AND g.variant = $1
   AND g.started_at >= now() - interval '${days} days'
   AND g.ended_at >= '2026-06-01'::timestamptz

@@ -645,7 +645,7 @@ export const ZH_HANS_PLAY = {
   'result.youResigned': '你认输了。',
   'result.opponentTimeout': '对手超时。',
   'result.youTimeout': '你超时了。',
-  'result.engineForfeited': '引擎判负。',
+  'result.botFailedToMove': '机器人未能走棋',
   'result.youForfeited': '你被判负了。',
   'result.youWonBy': '你以{reason}获胜。',
   'result.opponentWonBy': '对手以{reason}获胜。',
