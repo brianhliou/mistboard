@@ -90,6 +90,10 @@ export const PRACTICE_LEAD = {
  */
 export const PRACTICE_OFF_PAGE_SLUGS: readonly string[] = ['endgames-insufficient'];
 
+/** What the page holds, for copy that says so elsewhere: counting the corpus
+ *  would put all of it in that page's bundle. Pinned to it by a test. */
+export const PRACTICE_TOTALS = { positions: 43, sets: 4 } as const;
+
 /** Every slug the catalogue references, for a single resolving query. */
 export function practiceCatalogSlugs(): string[] {
   return PRACTICE_SECTIONS.flatMap((section) => section.cards.map((card) => card.slug));

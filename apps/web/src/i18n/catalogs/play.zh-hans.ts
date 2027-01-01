@@ -378,6 +378,10 @@ export const ZH_HANS_PLAY = {
   'puzzle.themeGroupRecommended': '推荐',
   'puzzle.themeMixName': '综合练习',
   'puzzle.themeMixDesc': '所有主题混在一起，就像实战中一样，事先不知道会遇到什么。',
+  'puzzle.themePractice': '练习：基本残局',
+  'puzzle.themePracticeDesc':
+    '与电脑下完整个残局，直到取胜或守和。共 {sets} 组，{positions} 个局面。',
+  'puzzle.themePracticeOpen': '开始练习',
   'puzzle.themeGroupMotif': '杀法',
   'puzzle.themeGroupMate': '几步杀',
   'puzzle.themeGroupPhase': '阶段',

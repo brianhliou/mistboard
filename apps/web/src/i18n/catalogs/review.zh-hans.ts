@@ -134,8 +134,9 @@ export const ZH_HANS_REVIEW = {
   'practice.solvedOfTotal': '已完成 {solved} / {total}',
   'practice.section.endgames': '基本残局',
   'practice.lead': '棋盘上只剩几个子，是胜还是和？',
-  'practice.leadCounts': '与电脑对下，学会 {total} 个基本局面：{win} 个要取胜，{hold} 个要守和。',
-  'practice.startSoldier': '从兵类残局开始',
+  'practice.leadCounts':
+    '共 {sets} 组、{total} 个基本局面，与电脑对下：{win} 个要取胜，{hold} 个要守和。',
+  'practice.startFirst': '从第一组开始',
   'practice.continueSet': '继续：{set}',
   'practice.claim': '单车破不了士象全。',
   'practice.claimRest': '只要守法正确，就是和棋。',

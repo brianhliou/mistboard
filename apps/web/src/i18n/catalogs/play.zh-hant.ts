@@ -378,6 +378,10 @@ export const ZH_HANT_PLAY = {
   'puzzle.themeGroupRecommended': '推薦',
   'puzzle.themeMixName': '綜合練習',
   'puzzle.themeMixDesc': '所有主題混在一起，就像實戰中一樣，事先不知道會遇到什麼。',
+  'puzzle.themePractice': '練習：基本殘局',
+  'puzzle.themePracticeDesc':
+    '與電腦下完整個殘局，直到取勝或守和。共 {sets} 組，{positions} 個局面。',
+  'puzzle.themePracticeOpen': '開始練習',
   'puzzle.themeGroupMotif': '殺法',
   'puzzle.themeGroupMate': '幾步殺',
   'puzzle.themeGroupPhase': '階段',

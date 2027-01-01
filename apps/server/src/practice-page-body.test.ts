@@ -19,7 +19,7 @@ test('practice mirrors the anonymous shelf, catalog order, counts and localized 
   const en = practicePageBody(studies, 'en');
   assert.ok(en.indexOf('Soldier endgames') < en.indexOf('Chariot endgames'));
   assert.match(en, /<h1>Basic endgames<\/h1>/);
-  assert.match(en, /Learn 26 standard positions .*: 16 to win, 10 to hold\./);
+  assert.match(en, /\d sets, 26 standard positions .*: 16 to win, 10 to hold\./);
   assert.match(en, /0 of 26 solved/);
   assert.match(en, /href="\/study\/CrawlerPractice0">Soldier endgames<\/a><p>4 to win, 1 to hold/);
   assert.ok(en.indexOf('Start here') < en.indexOf('Soldier endgames'));

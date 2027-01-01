@@ -6,7 +6,7 @@ export const DATA_PAGE_COPY = {
     'practice.section.endgames': 'Basic endgames',
     'practice.lead': 'Few pieces are left. Is it a win or a draw?',
     'practice.leadCounts':
-      'Learn {total} standard positions by playing them out against the computer: {win} to win, {hold} to hold.',
+      '{sets} sets, {total} standard positions to play out against the computer: {win} to win, {hold} to hold.',
     'practice.claim': 'A lone chariot cannot break the full defence.',
     'practice.claimRest': 'It is a draw, if you hold it correctly.',
     'practice.level.start': 'Start here',
@@ -118,7 +118,8 @@ export const DATA_PAGE_COPY = {
     'practice.solvedOfTotal': '已完成 {solved} / {total}',
     'practice.section.endgames': '基本残局',
     'practice.lead': '棋盘上只剩几个子，是胜还是和？',
-    'practice.leadCounts': '与电脑对下，学会 {total} 个基本局面：{win} 个要取胜，{hold} 个要守和。',
+    'practice.leadCounts':
+      '共 {sets} 组、{total} 个基本局面，与电脑对下：{win} 个要取胜，{hold} 个要守和。',
     'practice.claim': '单车破不了士象全。',
     'practice.claimRest': '只要守法正确，就是和棋。',
     'practice.level.start': '从这里开始',
@@ -226,7 +227,8 @@ export const DATA_PAGE_COPY = {
     'practice.solvedOfTotal': '已完成 {solved} / {total}',
     'practice.section.endgames': '基本殘局',
     'practice.lead': '棋盤上只剩幾個子，是勝還是和？',
-    'practice.leadCounts': '與電腦對下，學會 {total} 個基本局面：{win} 個要取勝，{hold} 個要守和。',
+    'practice.leadCounts':
+      '共 {sets} 組、{total} 個基本局面，與電腦對下：{win} 個要取勝，{hold} 個要守和。',
     'practice.claim': '單車破不了士象全。',
     'practice.claimRest': '只要守法正確，就是和棋。',
     'practice.level.start': '從這裡開始',

@@ -1244,6 +1244,13 @@ describe('puzzles route', () => {
       'Every theme shuffled together',
     );
 
+    // Endgame practice sits right under the phases, told apart from a theme.
+    const practice = groups[2]?.nextElementSibling;
+    expect(practice?.getAttribute('href')).toBe('/practice');
+    expect(practice?.querySelector('h3')?.textContent).toBe('Practice: Basic endgames');
+    expect(practice?.textContent).toContain('43 positions in 4 sets');
+    expect(practice?.querySelector('.puzzle-themes-practice__board svg')).not.toBeNull();
+
     // The sidebar is the Puzzles menu, this page current.
     const side = root.querySelector<HTMLElement>('.puzzle-menu');
     expect(

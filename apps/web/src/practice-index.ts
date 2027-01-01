@@ -14,19 +14,13 @@ import { prerenderMount } from './prerender-copy.js';
 // catalogue instead is what once left this shelf in English while every study
 // behind it was translated. Everything else is app-catalog copy.
 
-import {
-  getStandardXiangqiPlayerView,
-  PRACTICE_LEAD,
-  parseStandardXiangqiFen,
-  type XiangqiColor,
-} from '@mistboard/game';
+import { PRACTICE_LEAD } from '@mistboard/game';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
+import { practiceBoard } from './practice-board.js';
 import { loadSolvedExercises } from './practice-solved-storage.js';
 import { buildNav } from './site-shell.js';
 import { localizedStudyName } from './study-i18n.js';
-import { renderXiangqiBoardSvg } from './xiangqi-board.js';
-import './live-xiangqi.css';
 import './practice-index.css';
 
 export interface PracticeExerciseDto {
@@ -143,6 +137,7 @@ function intro(sets: PracticeSetProgress[]): HTMLElement {
   const total = sum((set) => set.card.exercises.length);
   if (total === 0) return box;
   lead.textContent += ` ${t('practice.leadCounts', {
+    sets: sets.length,
     total,
     win: sum((set) => set.win),
     hold: sum((set) => set.hold),
@@ -157,8 +152,8 @@ function intro(sets: PracticeSetProgress[]): HTMLElement {
     button.className = 'practice-index__start';
     button.href = setHref(next);
     button.textContent =
-      solved === 0 && next.card.slug === 'endgames-soldier'
-        ? t('practice.startSoldier')
+      solved === 0
+        ? t('practice.startFirst')
         : t('practice.continueSet', { set: setTitle(next.card) });
     go.append(button);
   }
@@ -181,7 +176,10 @@ function leadPosition(): HTMLElement {
   link.href = PRACTICE_LEAD.path;
   link.textContent = t('practice.tryIt');
   caption.append(claim, ` ${t('practice.claimRest')} `, link);
-  figure.append(board(PRACTICE_LEAD.board, PRACTICE_LEAD.orientation), caption);
+  figure.append(
+    practiceBoard(PRACTICE_LEAD.board, PRACTICE_LEAD.orientation, 'practice-index__board'),
+    caption,
+  );
   return figure;
 }
 
@@ -239,7 +237,7 @@ function setCard(set: PracticeSetProgress): HTMLElement {
   const counts = document.createElement('p');
   counts.className = 'practice-index__counts';
   counts.append(...boldNumbers(t('practice.winHold', { win: set.win, hold: set.hold })));
-  link.append(board(set.card.board, 'red'), title, bar, counts);
+  link.append(practiceBoard(set.card.board, 'red', 'practice-index__board'), title, bar, counts);
 
   if (set.solved > 0) {
     const solved = document.createElement('p');
@@ -261,20 +259,6 @@ function boldNumbers(text: string): Node[] {
     bold.textContent = part;
     return bold;
   });
-}
-
-function board(fen: string, orientation: XiangqiColor): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'practice-index__board';
-  // Decoration beside text that names the set; the SVG has no useful reading.
-  box.setAttribute('aria-hidden', 'true');
-  const parsed = parseStandardXiangqiFen(fen);
-  if (!parsed.ok) return box;
-  const view = getStandardXiangqiPlayerView(parsed.state, orientation);
-  box.innerHTML = renderXiangqiBoardSvg({ ...view, legalMoves: [] }, orientation, {
-    coordinates: false,
-  });
-  return box;
 }
 
 function footer(): HTMLElement {

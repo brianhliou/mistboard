@@ -44,7 +44,7 @@ export function practicePageBody(
   const total = sum('total');
   const counts =
     total > 0
-      ? ` ${copy('practice.leadCounts', { total, win: sum('win'), hold: sum('hold') })}`
+      ? ` ${copy('practice.leadCounts', { sets: sets.length, total, win: sum('win'), hold: sum('hold') })}`
       : '';
   const progress =
     total > 0 ? `<p>${copy('practice.solvedOfTotal', { solved: 0, total })}</p>` : '';

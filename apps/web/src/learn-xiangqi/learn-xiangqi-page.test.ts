@@ -95,6 +95,14 @@ describe('Learn Xiangqi chrome', () => {
     for (const other of others) expect(other.querySelector('.learn-xq-ribbon')).toBeNull();
   });
 
+  it('leads on to the endgame practice page', () => {
+    const root = document.createElement('div');
+    mountLearnXiangqi(root);
+    const tile = root.querySelector('.learn-xq-what-next a[href="/practice"]');
+    expect(tile?.querySelector('h3')?.textContent).toBe('Basic endgames');
+    expect(tile?.querySelector('.learn-xq-tile-illus svg')).not.toBeNull();
+  });
+
   // The hint is localStorage and can be stale: signed out in another tab, or
   // never set because this is a fresh browser. Whichever way it is wrong, the
   // tile has to end up matching the server.

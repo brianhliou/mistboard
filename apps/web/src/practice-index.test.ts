@@ -71,9 +71,9 @@ describe('practice page', () => {
     const root = await mount([card('endgames-soldier'), card('endgames-chariot')]);
     expect(text(root, 'h1')).toBe('Basic endgames');
     expect(text(root, '.practice-index__lead')).toBe(
-      'Few pieces are left. Is it a win or a draw? Learn 6 standard positions by playing them out against the computer: 4 to win, 2 to hold.',
+      'Few pieces are left. Is it a win or a draw? 2 sets, 6 standard positions to play out against the computer: 4 to win, 2 to hold.',
     );
-    expect(text(root, '.practice-index__start')).toBe('Start with the soldier');
+    expect(text(root, '.practice-index__start')).toBe('Start the first set');
     expect(href(root, '.practice-index__start')).toBe('/study/id-endgames-soldier');
     expect(text(root, '.practice-index__progress')).toBe('0 of 6 solved');
   });

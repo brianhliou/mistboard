@@ -1,6 +1,9 @@
 /** Theme preferences, the grouped theme catalogue, its picker and the themes page. */
 import {
   isXiangqiTrainingTagId,
+  PRACTICE_LEAD,
+  PRACTICE_SECTIONS,
+  PRACTICE_TOTALS,
   XIANGQI_ENDGAME_MAX_PIECES,
   XIANGQI_OPENING_MAX_PLY,
   XIANGQI_TRAINING_TAGS,
@@ -9,6 +12,8 @@ import {
   type XiangqiTrainingTagId,
 } from '@mistboard/game';
 import { type I18nKey, t } from '../i18n/catalog.js';
+import { localizedHref } from '../i18n/locale.js';
+import { practiceBoard } from '../practice-board.js';
 import { renderPuzzleMenuLayout } from './puzzle-menu.js';
 import { themeIconMarkup } from './theme-icons.js';
 
@@ -339,6 +344,33 @@ function recommendedSection(options: PuzzleThemeOptions): HTMLElement {
   return section;
 }
 
+/**
+ * Below the phases, where a reader looking for endgames is: a puzzle is one
+ * tactic, this is the whole ending. Drawn unlike the theme rows because it opens
+ * a different kind of page.
+ */
+function practiceRow(): HTMLElement {
+  const link = document.createElement('a');
+  link.className = 'puzzle-themes-practice';
+  link.href = localizedHref('/practice');
+  const text = document.createElement('div');
+  const heading = document.createElement('h3');
+  heading.textContent = t('puzzle.themePractice');
+  const description = document.createElement('p');
+  description.textContent = t('puzzle.themePracticeDesc', PRACTICE_TOTALS);
+  text.append(heading, description);
+  const open = document.createElement('span');
+  open.className = 'puzzle-themes-practice__open';
+  open.textContent = t('puzzle.themePracticeOpen');
+  const chariots = PRACTICE_SECTIONS[0]?.cards.find((card) => card.slug === 'endgames-chariot');
+  link.append(
+    practiceBoard(chariots?.board ?? PRACTICE_LEAD.board, 'red', 'puzzle-themes-practice__board'),
+    text,
+    open,
+  );
+  return link;
+}
+
 export function renderPuzzleThemesIndex(options: PuzzleThemeOptions): HTMLElement {
   const main = document.createElement('main');
   main.className = 'puzzle-themes-index';
@@ -357,6 +389,7 @@ export function renderPuzzleThemesIndex(options: PuzzleThemeOptions): HTMLElemen
     grid.append(...group.entries.map(themeCard));
     section.append(heading, grid);
     main.append(section);
+    if (group.group === 'phase') main.append(practiceRow());
   }
   return renderPuzzleMenuLayout('themes', main);
 }

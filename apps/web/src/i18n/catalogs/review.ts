@@ -706,8 +706,8 @@ export const EN_REVIEW = {
   'practice.section.endgames': 'Basic endgames',
   'practice.lead': 'Few pieces are left. Is it a win or a draw?',
   'practice.leadCounts':
-    'Learn {total} standard positions by playing them out against the computer: {win} to win, {hold} to hold.',
-  'practice.startSoldier': 'Start with the soldier',
+    '{sets} sets, {total} standard positions to play out against the computer: {win} to win, {hold} to hold.',
+  'practice.startFirst': 'Start the first set',
   'practice.continueSet': 'Continue: {set}',
   'practice.claim': 'A lone chariot cannot break the full defence.',
   'practice.claimRest': 'It is a draw, if you hold it correctly.',
