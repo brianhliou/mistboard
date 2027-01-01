@@ -563,6 +563,9 @@
     flex-direction: column;
     align-items: center;
     gap: 0.5rem;
+    /* The page column centres its children, so without a width this takes its
+       content's: the move row then widens the page with every move. */
+    width: 100%;
     /* What the chrome above, the bottom bar and the coach leave. */
     --gamebook-board-fit: min(
       calc(100vw - 2rem),

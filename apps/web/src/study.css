@@ -215,7 +215,7 @@
   border: 1px solid currentColor;
   border-radius: 999px;
   color: #b4462f;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 650;
   line-height: 1.5;
 }
@@ -1122,7 +1122,7 @@
   top: 0;
   z-index: 1;
   padding: 0.45rem 14px 0.2rem;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--site-muted);
