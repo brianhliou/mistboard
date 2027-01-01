@@ -173,7 +173,7 @@ export {
   SEEK_EXPIRY_NOTICE_WINDOW_DAYS,
   unseenSeekExpiryNotices,
 } from './persistence-correspondence-seeks.js';
-export { close, init, isInitialized, probeDb } from './persistence-db.js';
+export { close, init, isInitialized, monitorWaits, probeDb } from './persistence-db.js';
 export type {
   DmConversation,
   DmMessageRecord,
