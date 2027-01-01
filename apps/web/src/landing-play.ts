@@ -45,8 +45,21 @@ import {
   type BotPlayRequest,
   bindBotPlayControl,
   createBotGame,
+  inProgressBotGame,
   isBotGameInProgressError,
 } from './bot-play.js';
+import {
+  createStandInBox,
+  matchedStandInBot,
+  STAND_IN_OFFER_AFTER_MS,
+  type StandIn,
+  type StandInBot,
+  type StandInControls,
+  type StandInResult,
+  type StandInState,
+  standInBotFor,
+  startStandIn,
+} from './bot-stand-in.js';
 import { targetedChallengeRequestBody } from './challenge-model.js';
 import { type FirstMoveOwedFailure, renderFirstMoveOwed } from './correspondence-first-move.js';
 import { fetchHostInfo, hostOfferedSpecIds } from './correspondence-host.js';
@@ -248,7 +261,9 @@ type LandingSetupPreference = {
 };
 type LobbyTicketResponse = {
   pollAfterMs?: number;
-  status?: 'waiting' | 'matched';
+  /** A withdraw answers `withdrawn`, or `matching` while a person's room is
+   *  being made. */
+  status?: 'waiting' | 'matched' | 'matching' | 'withdrawn';
   ticketId?: string;
   url?: string;
 };
@@ -276,6 +291,8 @@ const SLOW_START_NOTICE_MS = 600;
 // leaving its control busy (#1415). A waiting ticket the server made anyway is
 // never polled, so the server drops it from the list after its stale window.
 export const LOBBY_JOIN_TIMEOUT_MS = 10_000;
+/** How long a withdraw for a bot game may take before the search goes on. */
+const LOBBY_WITHDRAW_TIMEOUT_MS = 5_000;
 // How long a failed join's message stays up (the repo's 6 s notice floor).
 export const LOBBY_JOIN_ERROR_MS = 6_000;
 export const LANDING_TIME_PRESETS: LandingTimePreset[] = TIME_CONTROLS.map((tc) => ({
@@ -1074,7 +1091,8 @@ function buildQuickPairPools(locale: Locale): QuickPairPools {
           status,
           locale,
           undefined,
-          { startSource: 'quick-pair' },
+          // The grid's own Cancel sits beside the box.
+          { startSource: 'quick-pair', standIn: {}, onWithdrawn: clearPending },
         );
       });
       row.append(chip);
@@ -3158,10 +3176,22 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     }
     if (choice.mode === 'lobby') {
       cancelLobbyWait?.();
-      // The empty-lobby "play the engine" offer is chess-only (no engine plays
-      // the xiangqi family yet), so those seekers wait without it.
+      // Fog Chess offers the bot picked here after 15 s; xiangqi and jieqi offer
+      // their own (bot-stand-in.ts). The other games wait for a person.
       const lobbyEngineId = setup.gameSpecId === DARK_CHESS_SPEC_ID ? selectedEngineId : undefined;
-      cancelLobbyWait = joinLobbyFromPlay(startButton, setup, status, locale, lobbyEngineId);
+      cancelLobbyWait = joinLobbyFromPlay(startButton, setup, status, locale, lobbyEngineId, {
+        standIn: {
+          onCancel: () => {
+            cancelLobbyWait?.();
+            cancelLobbyWait = null;
+            startButton.disabled = false;
+            startButton.removeAttribute('aria-busy');
+            startButton.textContent = playLabel;
+            status.textContent = '';
+            startButton.focus({ preventScroll: true });
+          },
+        },
+      });
       return;
     }
     void createRoomFromPlay(startButton, choice.mode, selectedEngineId, setup, status, locale);
@@ -5014,6 +5044,13 @@ export function joinLobbyFromPlay(
     /** This seek was withdrawn from outside (the page started another game),
      *  so the caller can put its waiting UI away. */
     onWithdrawn?: () => void;
+    /** Offers a named bot once nobody has joined for a while, in the games that
+     *  have one (bot-stand-in.ts). Without `draw` a box takes the status line's place;
+     *  `onCancel` gives that box a Stop searching button. */
+    standIn?: {
+      draw?: (state: StandInState, controls: StandInControls, bot: StandInBot) => void;
+      onCancel?: () => void;
+    };
   },
 ): () => Promise<void> {
   setup = { ...setup, rated: setup.rated && landingVariantSupportsRated(setup.gameSpecId) };
@@ -5035,6 +5072,16 @@ export function joinLobbyFromPlay(
   let pollTimer: number | null = null;
   let offerTimer: number | null = null;
   let offerEl: HTMLElement | null = null;
+  let standIn: StandIn | null = null;
+  let standInBox: ReturnType<typeof createStandInBox> | null = null;
+  // Bumped when the polling stops for a withdraw, so an answer still on its
+  // way is not read as this search failing.
+  let pollRun = 0;
+
+  const endStandIn = () => {
+    standIn?.stop();
+    standInBox?.remove();
+  };
 
   const clearOfferTimer = () => {
     if (offerTimer !== null) {
@@ -5079,6 +5126,7 @@ export function joinLobbyFromPlay(
     if (cancelled) return cancelled;
     active = false;
     release();
+    endStandIn();
     controller.abort();
     if (pollTimer !== null) window.clearTimeout(pollTimer);
     clearOfferTimer();
@@ -5124,9 +5172,94 @@ export function joinLobbyFromPlay(
     engineRepaced && isCustomLivePace(setup.timeControl.initialMs, setup.timeControl.incrementMs);
   const botFallback = opts?.botFallback;
   const hasFallback = !customBelowEngineFloor && Boolean(engineId || botFallback);
-  const acceptEngineOffer = (playButton: HTMLButtonElement) => {
-    if (!hasFallback) return;
-    track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
+
+  /** Withdraws the seek for a bot game, unless a person got here first. The
+   *  polling stops for the answer and goes on unless the seek is gone. */
+  const withdrawForBot = async (): Promise<
+    'withdrawn' | 'done' | 'not-yet' | 'withdraw-failed'
+  > => {
+    const id = ticketId;
+    if (!active) return 'done';
+    if (!id) return 'not-yet';
+    if (pollTimer !== null) window.clearTimeout(pollTimer);
+    pollRun += 1;
+    let answer: LobbyTicketResponse | null = null;
+    const withdrawing = new AbortController();
+    const timeout = window.setTimeout(() => withdrawing.abort(), LOBBY_WITHDRAW_TIMEOUT_MS);
+    try {
+      const response = await fetch(`/api/lobby/${encodeURIComponent(id)}?how=bot_accepted`, {
+        method: 'DELETE',
+        keepalive: true,
+        signal: withdrawing.signal,
+      });
+      // 404: the seek is already off the server, so nobody can take it.
+      if (response.ok || response.status === 404) {
+        answer = (await response.json().catch(() => ({}))) as LobbyTicketResponse;
+      }
+    } catch {
+      // No answer: a person may have matched, so the search goes on.
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    if (!active) return 'done';
+    if (answer && redirectIfMatched(answer)) return 'done';
+    if (answer && answer.status !== 'matching') {
+      ticketId = null;
+      return 'withdrawn';
+    }
+    schedulePoll(1_000);
+    return answer ? 'not-yet' : 'withdraw-failed';
+  };
+
+  /** The stand-in bot's game, in place of the search. */
+  const takeStandIn = async (bot: StandInBot): Promise<StandInResult> => {
+    const waitMs = Date.now() - queueJoinedAt;
+    const props = { ...bucketProps, engineId: bot.engineId };
+    track('lobby_engine_offer_accepted', { ...props, waitMs });
+    const withdrawn = await withdrawForBot();
+    if (withdrawn !== 'withdrawn') return { kind: withdrawn };
+    release();
+    try {
+      const creating = createBotGame(
+        {
+          engineId: bot.engineId,
+          gameSpecId: bot.gameSpecId,
+          timeControl: bot.timeControl,
+          preferredColor: 'random',
+        },
+        { quiet: true },
+      );
+      // Registered after createBotGame has withdrawn the page's other seeks, so
+      // another game started while the room is being made still stops this one.
+      register();
+      const url = await creating;
+      if (!active) return { kind: 'done' };
+      release();
+      rememberGameStartSource('engine-offer');
+      // Back from the game, the browser can show this page as it was left.
+      window.addEventListener('pageshow', (event) => {
+        if (!event.persisted || !active) return;
+        void cancel();
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        setButtonLabel(button, originalText);
+        opts?.onWithdrawn?.();
+      });
+      closeActiveLandingDialog('started');
+      noteInAppRoomEntry(url);
+      roomNavigator(url);
+      return { kind: 'done' };
+    } catch (err) {
+      if (!active) return { kind: 'done' };
+      const game = inProgressBotGame(err);
+      track('lobby_bot_stand_in_failed', { ...props, waitMs, reason: game ? 'busy' : 'error' });
+      // The player asked for an opponent: the search goes back up.
+      rejoin();
+      return game ? { kind: 'busy', url: game.url } : { kind: 'bot-failed' };
+    }
+  };
+
+  const startBotFromOffer = (playButton: HTMLButtonElement) => {
     const withdrawn = cancel('bot_accepted');
     rememberGameStartSource('engine-offer');
     if (engineId) {
@@ -5151,6 +5284,17 @@ export function joinLobbyFromPlay(
           status.textContent = t('lobby.botStartFailed', {}, locale);
         },
       );
+  };
+
+  const acceptEngineOffer = (playButton: HTMLButtonElement) => {
+    if (!hasFallback) return;
+    track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
+    playButton.disabled = true;
+    void withdrawForBot().then((withdrawn) => {
+      if (withdrawn === 'done') return;
+      playButton.disabled = false;
+      if (withdrawn === 'withdrawn') startBotFromOffer(playButton);
+    });
   };
 
   const dismissEngineOffer = () => {
@@ -5197,14 +5341,19 @@ export function joinLobbyFromPlay(
   };
 
   let taking: 'bot' | null = null;
+  let nobodyYetTold = false;
   const scheduleEngineOffer = () => {
+    // A game with a stand-in shows every offer together, when its bot is offered.
+    if (standIn?.state().kind === 'quiet') return;
     if (opts?.onNobodyYet) {
+      if (nobodyYetTold) return;
       clearOfferTimer();
       const nobodyYet = opts.onNobodyYet;
-      offerTimer = window.setTimeout(() => {
+      const tell = () => {
         offerTimer = null;
         if (!active) return;
-        if (hasFallback) {
+        nobodyYetTold = true;
+        if (hasFallback && !standIn) {
           track('lobby_engine_offer_shown', {
             ...bucketProps,
             waitMs: Date.now() - queueJoinedAt,
@@ -5215,7 +5364,10 @@ export function joinLobbyFromPlay(
             taking = kind;
           },
         });
-      }, ENGINE_OFFER_AFTER_MS);
+      };
+      // The stand-in's own wait is over by now.
+      if (standIn) tell();
+      else offerTimer = window.setTimeout(tell, ENGINE_OFFER_AFTER_MS);
       return;
     }
     if (!hasFallback) return;
@@ -5238,6 +5390,7 @@ export function joinLobbyFromPlay(
   const redirectIfMatched = (ticket: LobbyTicketResponse): boolean => {
     if (ticket.status !== 'matched' || !ticket.url) return false;
     release();
+    standIn?.stop();
     track('lobby_match_found', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
     if (opts?.startSource) rememberGameStartSource(opts.startSource);
     closeActiveLandingDialog('started');
@@ -5259,6 +5412,7 @@ export function joinLobbyFromPlay(
     });
     clearOfferTimer();
     removeOffer();
+    endStandIn();
     button.disabled = false;
     button.removeAttribute('aria-busy');
     setButtonLabel(button, t('setup.tryAgain', {}, locale));
@@ -5271,17 +5425,24 @@ export function joinLobbyFromPlay(
     }, 1800);
   };
 
-  const poll = async () => {
+  const poll = async (run: number) => {
     if (!active || !ticketId) return;
     const response = await fetch(`/api/lobby/${encodeURIComponent(ticketId)}`, {
       signal: controller.signal,
     });
+    if (run !== pollRun) return;
     if (!response.ok) throw new LobbyHttpError('lobby poll', response.status);
     const ticket = (await response.json()) as LobbyTicketResponse;
-    if (!active || redirectIfMatched(ticket)) return;
+    if (!active || run !== pollRun || redirectIfMatched(ticket)) return;
+    schedulePoll(ticket.pollAfterMs ?? 1_000);
+  };
+  const schedulePoll = (ms: number) => {
+    const run = pollRun;
     pollTimer = window.setTimeout(() => {
-      void poll().catch((err: unknown) => handleLobbyError(err, 'poll'));
-    }, ticket.pollAfterMs ?? 1_000);
+      void poll(run).catch((err: unknown) => {
+        if (run === pollRun) handleLobbyError(err, 'poll');
+      });
+    }, ms);
   };
 
   const start = async () => {
@@ -5292,6 +5453,10 @@ export function joinLobbyFromPlay(
     if (withdrawingPrior) await withdrawingPrior;
     if (!active) return;
     track('lobby_join_attempted', { ...bucketProps, source: opts?.startSource });
+    await postSeek();
+  };
+
+  const postSeek = async () => {
     // Not aborted on cancel: the server makes the ticket whether or not this
     // tab reads the answer, so the answer is needed to withdraw it. Only a
     // request that never answers is given up (LOBBY_JOIN_TIMEOUT_MS).
@@ -5329,21 +5494,78 @@ export function joinLobbyFromPlay(
     if (!ticket.ticketId) throw new Error('lobby did not return a ticket');
     ticketId = ticket.ticketId;
     window.addEventListener('pagehide', onPageHide);
-    pollTimer = window.setTimeout(() => {
-      void poll().catch((err: unknown) => handleLobbyError(err, 'poll'));
-    }, ticket.pollAfterMs ?? 1_000);
+    schedulePoll(ticket.pollAfterMs ?? 1_000);
     scheduleEngineOffer();
   };
 
   // One seek per page: a new one (or a join) withdraws any seek still open, so
   // the server can never pair this tab with itself or keep the old one listed.
   const withdrawingPrior = withdrawLobbySeeks();
-  unregister = registerLobbySeek(() => {
-    opts?.onWithdrawn?.();
-    if (taking !== 'bot') return cancel();
-    track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
-    return cancel('bot_accepted');
-  });
+  const register = () => {
+    unregister = registerLobbySeek(() => {
+      opts?.onWithdrawn?.();
+      if (taking !== 'bot') return cancel();
+      track('lobby_engine_offer_accepted', { ...bucketProps, waitMs: Date.now() - queueJoinedAt });
+      return cancel('bot_accepted');
+    });
+  };
+  register();
+  // Posts the search again after it was withdrawn for a bot game that did not
+  // start, or lapsed while the page slept.
+  const rejoin = () => {
+    release();
+    ticketId = null;
+    register();
+    starting = postSeek().catch((err: unknown) => handleLobbyError(err, 'join'));
+  };
+
+  const standInBot =
+    opts?.standIn && landingVariantSupportsPve(setup.gameSpecId)
+      ? standInBotFor(setup.gameSpecId, setup.timeControl)
+      : null;
+  if (opts?.standIn && standInBot) {
+    const { draw, onCancel } = opts.standIn;
+    let bot = standInBot;
+    const controls: StandInControls = {
+      playNow: () => standIn?.playNow(),
+    };
+    if (!draw) {
+      standInBox = createStandInBox({
+        status,
+        bot: () => bot,
+        rated: setup.rated,
+        locale,
+        controls: () => controls,
+        onCancel,
+      });
+    }
+    const show = (state: StandInState) => {
+      if (draw) draw(state, controls, bot);
+      else standInBox?.draw(state);
+    };
+    standIn = startStandIn({
+      offerAt: queueJoinedAt + STAND_IN_OFFER_AFTER_MS,
+      take: () => takeStandIn(bot),
+      onChange: (state) => {
+        show(state);
+        if (state.kind === 'offer') {
+          track('lobby_engine_offer_shown', {
+            ...bucketProps,
+            waitMs: Date.now() - queueJoinedAt,
+          });
+        }
+        if (state.kind !== 'starting' && ticketId) scheduleEngineOffer();
+      },
+    });
+    show(standIn.state());
+    // Settled before the offer: the name never changes under the player's finger.
+    void matchedStandInBot(setup.gameSpecId, setup.timeControl).then((matched) => {
+      if (matched && standIn?.state().kind === 'quiet') {
+        bot = matched;
+        show(standIn.state());
+      }
+    });
+  }
   starting = start().catch((err: unknown) => handleLobbyError(err, 'join'));
   return () => cancel();
 }

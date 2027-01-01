@@ -990,6 +990,65 @@ for (const reason of ['bot_accepted', 'offer_taken'] as const) {
   });
 }
 
+async function withdraw(ctx: HttpApiContext, id: unknown, how: string): Promise<ResponseCapture> {
+  const path = `/api/lobby/${id}`;
+  const response = captureResponse();
+  const req = { method: 'DELETE', url: `${path}?how=${how}`, headers: {} } as IncomingMessage;
+  await tryHandle(ctx, req, response, path);
+  return response;
+}
+
+test('a seek withdrawn for a bot answers with the room when a person has matched it', async () => {
+  const { ctx } = testContext();
+  const lines: string[] = [];
+  ctx.logLobbySeekEnd = (line) => lines.push(line);
+  const id = responseJson(await post(ctx, { timeControl: tc }, 'waiting-browser')).ticketId;
+  const joined = responseJson(await post(ctx, { timeControl: tc }, 'joining-browser'));
+  assert.equal(joined.status, 'matched');
+  const answer = await withdraw(ctx, id, 'bot_accepted');
+  assert.equal(answer.status, 200);
+  assert.equal(responseJson(answer).status, 'matched');
+  assert.equal(responseJson(answer).url, joined.url);
+  assert.ok(!lines.some((line) => line.includes('reason=bot_accepted')));
+});
+
+test('a seek withdrawn for a bot is left alone while a person is being seated', async () => {
+  let finish!: (room: Room) => void;
+  let creations = 0;
+  const { ctx } = testContext({
+    createRoom: async () => {
+      creations++;
+      return new Promise<Room>((resolve) => {
+        finish = resolve;
+      });
+    },
+  });
+  const id = responseJson(await post(ctx, { timeControl: tc }, 'waiting-browser')).ticketId;
+  const joining = post(ctx, { timeControl: tc }, 'joining-browser');
+  while (creations === 0) await Promise.resolve();
+  assert.deepEqual(responseJson(await withdraw(ctx, id, 'bot_accepted')), {
+    ok: false,
+    status: 'matching',
+  });
+  finish({ id: 'person-room', region: 'global' } as Room);
+  assert.equal((await joining).status, 201);
+  // Asked again, the withdraw brings the person's room.
+  const answer = responseJson(await withdraw(ctx, id, 'bot_accepted'));
+  assert.equal(answer.status, 'matched');
+  assert.match(String(answer.url), /person-room/);
+});
+
+test('a seek nobody took is withdrawn, and no person can join it after', async () => {
+  const { ctx } = testContext();
+  const id = responseJson(await post(ctx, { timeControl: tc }, 'waiting-browser')).ticketId;
+  assert.deepEqual(responseJson(await withdraw(ctx, id, 'bot_accepted')), {
+    ok: true,
+    status: 'withdrawn',
+  });
+  assert.equal(ctx.lobbyQueue.length, 0);
+  assert.equal((await post(ctx, { timeControl: tc }, 'late-browser')).status, 202);
+});
+
 test('#1194: an unknown DELETE reason is recorded as cancelled', async () => {
   const lines: string[] = [];
   const { ctx } = clockedContext();

@@ -819,8 +819,24 @@ a.clock-name.player-name-link {
   white-space: nowrap;
 }
 
+/* BOT beside a bot's name, the badge /watch puts on the same seat. */
+.clock-bot-badge {
+  flex-shrink: 0;
+  border: 1px solid var(--site-border);
+  border-radius: 4px;
+  background: var(--site-bg);
+  color: var(--site-muted);
+  padding: 2px 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 @media (max-width: 600px) {
-  .clock-to-move {
+  .clock-to-move,
+  .clock-bot-badge {
     font-size: 11px;
   }
 }

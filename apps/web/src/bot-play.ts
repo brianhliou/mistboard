@@ -1,4 +1,9 @@
-import { BOT_GAME_IN_PROGRESS_ERROR, showBotGameInProgressIfRefused } from './game-in-progress.js';
+import {
+  BOT_GAME_IN_PROGRESS_ERROR,
+  type GameInProgress,
+  readBotGameInProgress,
+  showBotGameInProgressIfRefused,
+} from './game-in-progress.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { rememberBotRoomRequest, rememberPveEngine } from './pve-memory.js';
@@ -22,7 +27,12 @@ export type BotPlayRequest = BotPlayTarget & {
   preferredColor?: 'random' | 'white' | 'black' | 'red' | 'blue';
 };
 
-export async function createBotGame(request: BotPlayRequest): Promise<string> {
+export async function createBotGame(
+  request: BotPlayRequest,
+  /** `quiet`: the caller shows the unfinished game itself (inProgressBotGame),
+   *  so no window opens over the page. */
+  opts: { quiet?: boolean } = {},
+): Promise<string> {
   // A seek still open on this page would pair the next joiner into a room
   // nobody enters once this tab leaves for the bot game.
   const withdrawing = withdrawLobbySeeks();
@@ -46,7 +56,10 @@ export async function createBotGame(request: BotPlayRequest): Promise<string> {
     body: JSON.stringify(body),
   });
   // One bot game at a time (#1459): the ask links the game in progress.
-  if (!response.ok && (await showBotGameInProgressIfRefused(response)))
+  if (!response.ok && opts.quiet) {
+    const game = await readBotGameInProgress(response);
+    if (game) throw botGameInProgressError(game);
+  } else if (!response.ok && (await showBotGameInProgressIfRefused(response)))
     throw botGameInProgressError();
   if (!response.ok) throw new Error(`bot_room_create_failed_${response.status}`);
   const data = (await response.json()) as { url?: string };
@@ -55,10 +68,16 @@ export async function createBotGame(request: BotPlayRequest): Promise<string> {
   return data.url;
 }
 
-function botGameInProgressError(): Error {
-  const err = new Error(BOT_GAME_IN_PROGRESS_ERROR);
+function botGameInProgressError(game?: GameInProgress): Error {
+  const err: Error & { game?: GameInProgress } = new Error(BOT_GAME_IN_PROGRESS_ERROR);
   err.name = BOT_GAME_IN_PROGRESS_ERROR;
+  err.game = game;
   return err;
+}
+
+/** The unfinished bot game a quiet createBotGame was refused for. */
+export function inProgressBotGame(err: unknown): GameInProgress | null {
+  return isBotGameInProgressError(err) ? ((err as { game?: GameInProgress }).game ?? null) : null;
 }
 
 /** True for the refusal createBotGame throws after showing its own ask. */

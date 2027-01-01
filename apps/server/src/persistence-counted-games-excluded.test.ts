@@ -17,6 +17,7 @@
 import {
   countedHumanGame,
   countedPlayerSeat,
+  countedPvpGame,
   excludedSeatExists,
   internalHumanGame,
   shortHumanGame,
@@ -159,6 +160,11 @@ definePersistenceTests('counted games with excluded seats', () => {
         'cx-qa-vs-fresh-guest',
         'cx-real-vs-bot',
       ]);
+      // A bot game is never a game between people, the stand-in bot's included.
+      assert.deepEqual(
+        await ids(countedPvpGame('g')),
+        counted.filter((id) => id !== 'cx-real-vs-bot'),
+      );
       // The case this rule added: the owner against a real guest browser.
       assert.ok(counted.includes('cx-owner-vs-guest'));
       // Known blind spot: nothing ties a never-signed-in browser to the QA

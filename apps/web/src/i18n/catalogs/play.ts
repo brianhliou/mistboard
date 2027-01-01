@@ -1232,6 +1232,18 @@ export const EN_PLAY = {
   'lobby.personWaitComputerSub': 'Pick a level',
   'lobby.personWaitInviteSub': 'Send a link',
   'lobby.personWaitInvite': 'Invite',
+  'lobby.standInStop': 'Stop searching',
+  'lobby.standInStarting': 'Starting a game with the bot {bot}.',
+  'lobby.standInOffer':
+    'Nobody has joined yet. We are still looking. Would you like to play the bot {bot} instead?',
+  'lobby.standInPlayCasual': 'Play the bot (casual)',
+  'lobby.standInPlay': 'Play the bot',
+  'lobby.standInPlayPace': 'Play the bot ({pace})',
+  'lobby.standInPlayCasualPace': 'Play the bot (casual, {pace})',
+  'lobby.standInBusy':
+    'Nobody has joined yet. We are still looking. You have an unfinished bot game you can go back to.',
+  'lobby.standInBusyLink': 'Go back to that game',
+  'lobby.standInFailed': 'The bot could not start. We are still looking for a person.',
   'lobby.personLineXiangqi': 'Chinese chess, the full game',
   'lobby.personLineJieqi': 'Xiangqi with the pieces face down',
   'lobby.personLineGomoku': 'Five in a row wins',

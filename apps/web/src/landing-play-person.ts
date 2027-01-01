@@ -8,6 +8,14 @@ import {
 import { track } from './analytics.js';
 import { type InlineAuthSource, loginHrefForCurrentPage } from './auth-redirect.js';
 import {
+  type StandInBot,
+  type StandInControls,
+  type StandInState,
+  standInBusyLink,
+  standInPlayLabel,
+  standInText,
+} from './bot-stand-in.js';
+import {
   buildHostPhoto,
   type HostInfo,
   hostFullName,
@@ -19,7 +27,7 @@ import {
   correspondenceRatedAvailable,
 } from './correspondence-model.js';
 import { correspondenceEnabled } from './feature-flags.js';
-import { variantDisplayLabel } from './game-display.js';
+import { localizedBotName, variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { type Locale, localizedHref } from './i18n/locale.js';
 import { landingBotOffer } from './landing-bot-policy.js';
@@ -77,8 +85,9 @@ import './landing-play-person.css';
 // The homepage panel's Play a person tab (decided 2026-12-27): Live or
 // Correspondence, the clock and Casual/Rated on one row; one game shown large on
 // its opening board with the two ways to play it; the other games in a row
-// below. A live search starts in place, and once nobody has come in 15 seconds
-// it offers other games to start while it keeps looking.
+// below. A live search starts in place. Once nobody has come in 15 seconds, a
+// casual xiangqi or jieqi search becomes a bot game (bot-stand-in.ts); any other
+// offers other games to start while it keeps looking.
 
 /** How many games the row shows before All opens the rest. */
 export const PERSON_STRIP_GAMES = 8;
@@ -149,7 +158,7 @@ export type PersonView = {
   /** The rated switch changed: every control redraws. */
   render(): void;
   /** What the search is for, or null when none runs. */
-  search(): { label: string; elapsed: string } | null;
+  search(): { label: string; elapsed: string; standIn: string | null } | null;
   stopSearch(): void;
   /** The game shown large. */
   pickedGame(): string;
@@ -165,6 +174,8 @@ type Search = {
   rated: boolean;
   /** Set once nobody has come for 15 seconds. */
   offers: { setTaking(kind: 'bot' | null): void } | null;
+  /** The bot offered when nobody comes. */
+  standIn: { state: StandInState; controls: StandInControls; bot: StandInBot } | null;
 };
 
 export function buildPersonView(options: PersonViewOptions): PersonView {
@@ -772,8 +783,15 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   };
   let ticker: number | undefined;
+  /** What became of the stand-in bot; its offer is a row of its own. */
+  const standInLine = (): string | null =>
+    search?.standIn && search.standIn.state.kind !== 'offer'
+      ? standInText(search.standIn.state, search.standIn.bot, locale)
+      : null;
   const searchLine = (): string => {
     if (!search) return '';
+    const standIn = standInLine();
+    if (standIn) return standIn;
     const time = elapsed(search.since);
     return search.offers
       ? t('lobby.personSearchNobody', { time }, locale)
@@ -789,7 +807,7 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
     paintSearchBar();
     options.onSearchChange();
   };
-  const searchSummary = (): { label: string; elapsed: string } | null =>
+  const searchSummary = (): ReturnType<PersonView['search']> =>
     search
       ? {
           label: `${variantDisplayLabel(search.gameSpecId, locale)} · ${compactPaceLabel(
@@ -797,13 +815,14 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
             search.clock.incrementMs,
           )}`,
           elapsed: elapsed(search.since),
+          standIn: standInLine(),
         }
       : null;
   const paintSearchBar = (): void => {
     const at = view === 'days' ? searchSummary() : null;
     searchBar.hidden = at === null;
     searchBarText.textContent = at
-      ? [t('lobby.personSearching', {}, locale), at.label, at.elapsed].join(' · ')
+      ? [t('lobby.personSearching', {}, locale), at.label, at.standIn ?? at.elapsed].join(' · ')
       : '';
   };
   /** Puts the waiting screen away; the seek itself is already withdrawn. */
@@ -841,7 +860,10 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
       clock,
       rated,
       offers: null,
+      standIn: null,
     };
+    // Set before the join, which draws its first state before it returns.
+    search = mine;
     mine.cancel = joinLobbyFromPlay(
       find,
       { gameSpecId, rated, timeControl: clock, preferredColor: 'random' },
@@ -850,6 +872,19 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
       undefined,
       {
         startSource: 'panel-person',
+        standIn: {
+          draw: (state, controls, bot) => {
+            if (search !== mine) return;
+            const was = mine.standIn?.state.kind;
+            mine.standIn = { state, controls, bot };
+            if (!was) tick();
+            else {
+              if (view === 'live') renderSearch();
+              paintSearchBar();
+              options.onSearchChange();
+            }
+          },
+        },
         // Any other game this page starts withdraws the seek.
         onWithdrawn: () => {
           if (search === mine) endSearch();
@@ -872,7 +907,6 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
         ...(botId ? { botFallback: { botId, gameSpecId, preferredColor: 'random' as const } } : {}),
       },
     );
-    search = mine;
     // Asked for now, so the offers are whole when they show.
     void loadHostOffer().then((info) => {
       host = info;
@@ -909,12 +943,23 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
       body.querySelector<HTMLButtonElement>('.ppn-find')?.focus({ preventScroll: true });
     });
     head.append(heading, cancel);
-    const hadFocus = body.querySelector('.ppn-cancel') === document.activeElement;
-    const parts: HTMLElement[] = [head, line('ppn-sub ppn-search-line', searchLine())];
+    const hadFocus =
+      body.contains(document.activeElement) &&
+      document.activeElement?.matches('.ppn-cancel, .ppn-stand-in');
+    const said = line('ppn-sub ppn-search-line', searchLine());
+    const parts: HTMLElement[] = [head, said];
+    const standIn = current.standIn;
+    if (standIn) {
+      said.id = 'ppn-search-line';
+      cancel.setAttribute('aria-describedby', said.id);
+    }
+    if (standIn?.state.kind === 'busy') {
+      parts.push(standInBusyLink(standIn.state.url, 'ppn-btn is-outlined ppn-stand-in', locale));
+    }
     if (current.offers) {
       const wait = current.offers;
       const offer = (
-        kind: 'host' | 'computer' | 'invite',
+        kind: 'host' | 'computer' | 'stand-in' | 'invite',
         icon: Node,
         title: string,
         sub: string,
@@ -971,7 +1016,23 @@ export function buildPersonView(options: PersonViewOptions): PersonView {
           ),
         );
       }
-      if (landingVariantSupportsPve(current.gameSpecId))
+      if (standIn?.state.kind === 'offer') {
+        const { bot, controls } = standIn;
+        offers.push(
+          offer(
+            'stand-in',
+            variantTileMarker(current.gameSpecId, 34),
+            standInPlayLabel(bot, current.rated, locale),
+            localizedBotName(bot.name, locale),
+            t('lobby.panelPlay', {}, locale),
+            () => controls.playNow(),
+          ),
+        );
+      } else if (
+        landingVariantSupportsPve(current.gameSpecId) &&
+        standIn?.state.kind !== 'starting' &&
+        standIn?.state.kind !== 'busy'
+      )
         offers.push(
           offer(
             'computer',

@@ -437,6 +437,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ppn-btn.ppn-stand-in {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  text-decoration: none;
+}
+
 .ppn-wait {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;

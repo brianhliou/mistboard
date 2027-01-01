@@ -3,6 +3,7 @@ import { FFQ_BANQI_SPEC_ID, RATED_TIME_CONTROLS } from '@mistboard/game';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as analytics from './analytics.js';
 import { findArticle } from './articles-data.js';
+import { STAND_IN_OFFER_AFTER_MS } from './bot-stand-in.js';
 import type { CorrespondenceGame } from './correspondence-model.js';
 import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
@@ -24,7 +25,6 @@ import { forgetHostOffer } from './play-host-offer.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 import type { AuthUser } from './site-shell.js';
-import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 
 // The homepage panel's Play a person tab (decided 2026-12-27).
 
@@ -689,7 +689,7 @@ describe('Play a person: the live search', () => {
     await settle();
   };
 
-  it('starts in place and after 15 seconds offers three other games while it keeps looking', async () => {
+  it('starts in place and after 20 seconds offers three other games while it keeps looking', async () => {
     const tracked = vi.spyOn(analytics, 'track');
     const server = net({ host: HOST });
     const board = await mount();
@@ -700,9 +700,9 @@ describe('Play a person: the live search', () => {
     expect(get(board, '.ppn-strip').hidden).toBe(true);
     expect(offers(board)).toEqual([]);
 
-    await settle(ENGINE_OFFER_AFTER_MS);
-    expect(offers(board)).toEqual(['host', 'computer', 'invite']);
-    expect(get(board, '.ppn-search-line').textContent).toContain('0:15');
+    await settle(STAND_IN_OFFER_AFTER_MS);
+    expect(offers(board)).toEqual(['host', 'stand-in', 'invite']);
+    expect(get(board, '.ppn-search-line').textContent).toContain('0:20');
     expect(get(board, '.ppn-cancel').isConnected).toBe(true);
     expect(server.deletes()).toEqual([]);
     expect(openLobbySeekCount()).toBe(1);
@@ -712,7 +712,7 @@ describe('Play a person: the live search', () => {
       host: true,
     });
     await settle(5_000);
-    expect(get(board, '.ppn-search-line').textContent).toContain('0:20');
+    expect(get(board, '.ppn-search-line').textContent).toContain('0:25');
   });
 
   it('still matches the player after the offers are up', async () => {
@@ -724,7 +724,7 @@ describe('Play a person: the live search', () => {
     setRoomNavigator(navigate);
     const board = await mount();
     await find(board);
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     expect(offers(board).length).toBeGreaterThan(0);
     server.state.poll = () =>
       Response.json({ status: 'matched', ticketId: 't1', url: '/room/person-1' });
@@ -739,8 +739,8 @@ describe('Play a person: the live search', () => {
       net({ host });
       const board = await mount();
       await find(board);
-      await settle(ENGINE_OFFER_AFTER_MS);
-      expect(offers(board)).toEqual(['computer', 'invite']);
+      await settle(STAND_IN_OFFER_AFTER_MS);
+      expect(offers(board)).toEqual(['stand-in', 'invite']);
       get<HTMLButtonElement>(board, '.ppn-cancel').click();
       await settle();
       board.remove();
@@ -752,7 +752,7 @@ describe('Play a person: the live search', () => {
     const server = net({ host: HOST });
     const board = await mount();
     await find(board);
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     await take(board, 'host');
     await vi.waitFor(() => expect(document.querySelector('.play-host-dialog')).not.toBeNull());
     expect(server.deletes()).toEqual([]);
@@ -771,8 +771,9 @@ describe('Play a person: the live search', () => {
   it('Play the computer ends the seek as taken by a bot, before the bot game exists', async () => {
     const server = net();
     const board = await mount();
+    pick(board, 'banqi');
     await find(board);
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     await take(board, 'computer');
     // Only looking at the setup window does not end the search.
     expect(openLobbySeekCount()).toBe(1);
@@ -793,7 +794,7 @@ describe('Play a person: the live search', () => {
     setRoomNavigator(navigate);
     const board = await mount();
     await find(board);
-    await settle(ENGINE_OFFER_AFTER_MS);
+    await settle(STAND_IN_OFFER_AFTER_MS);
     await take(board, 'invite');
     const del = server.index('/api/lobby/t1', 'DELETE');
     expect(del).toBeGreaterThanOrEqual(0);
@@ -852,5 +853,81 @@ describe('Play a person: layout', () => {
   const css = readFileSync('src/landing-play-person.css', 'utf8');
   it('has no idle motion', () => {
     expect(css).not.toMatch(/animation[^:]*:|@keyframes/);
+  });
+});
+
+describe('Play a person: the bot offered after 20 seconds', () => {
+  const line = (board: HTMLElement): string => get(board, '.ppn-search-line').textContent ?? '';
+  const offers = (board: HTMLElement): string[] =>
+    [...board.querySelectorAll<HTMLElement>('.ppn-wait')].map((el) => el.dataset.offer!);
+
+  it('looks for a person first, then offers the named bot, and starts it on a press', async () => {
+    const server = net({ host: HOST });
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const board = await mount();
+    await find(board);
+    expect(line(board)).toContain('0:00');
+    await settle(STAND_IN_OFFER_AFTER_MS - 1);
+    expect(offers(board)).toEqual([]);
+    await settle(1);
+    expect(offers(board)).toEqual(['host', 'stand-in', 'invite']);
+    const row = get(board, '[data-offer="stand-in"]');
+    expect(row.textContent).toContain('Play the bot');
+    expect(row.textContent).toContain('Fairy-Stockfish Level 2');
+    await settle(10 * 60_000);
+    expect(server.posts('/api/rooms')).toEqual([]);
+    expect(server.deletes()).toEqual([]);
+    expect(openLobbySeekCount()).toBe(1);
+
+    get<HTMLButtonElement>(row, '.ppn-wait-act').click();
+    await settle();
+    expect(server.deletes()).toEqual([
+      { url: '/api/lobby/t1?how=bot_accepted', method: 'DELETE', keepalive: true },
+    ]);
+    expect(server.posts('/api/rooms').map((c) => c.body)).toEqual([
+      expect.objectContaining({
+        mode: 'pve',
+        gameSpecId: 'xiangqi',
+        engineId: 'fairy-stockfish-xiangqi-level-2',
+        timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+      }),
+    ]);
+    expect(navigate).toHaveBeenCalledWith('/room/new-1');
+  });
+
+  it('a rated search is offered a casual bot game', async () => {
+    const server = net();
+    setRatedModeEnabled(true);
+    setResolvedSignedIn(true);
+    const board = await mount();
+    setMode(board, 'rated');
+    await find(board);
+    expect(line(board)).not.toContain('bot');
+    await settle(60_000);
+    expect(server.posts('/api/rooms')).toEqual([]);
+    expect(server.deletes()).toEqual([]);
+    expect(offers(board)).toEqual(['stand-in', 'invite']);
+    const row = get(board, '[data-offer="stand-in"]');
+    expect(row.textContent).toContain('Play the bot (casual)');
+    expect(row.textContent).toContain('Fairy-Stockfish Level 2');
+    get<HTMLButtonElement>(row, '.ppn-wait-act').click();
+    await settle();
+    expect(server.deletes().map((c) => c.url)).toEqual(['/api/lobby/t1?how=bot_accepted']);
+    expect(server.posts('/api/rooms').map((c) => c.body)).toEqual([
+      expect.objectContaining({ mode: 'pve', engineId: 'fairy-stockfish-xiangqi-level-2' }),
+    ]);
+  });
+
+  it('leaves the other games as they were', async () => {
+    const server = net();
+    const board = await mount();
+    pick(board, 'banqi');
+    await find(board);
+    expect(line(board)).toContain('0:00');
+    expect(board.querySelector('.ppn-stand-in')).toBeNull();
+    await settle(60_000);
+    expect(server.posts('/api/rooms')).toEqual([]);
+    expect(offers(board)).toEqual(['computer', 'invite']);
   });
 });

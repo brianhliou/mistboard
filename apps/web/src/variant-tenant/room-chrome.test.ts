@@ -689,6 +689,36 @@ describe('tenant room chrome player names', () => {
     expect(`${names[0]}${names[1]}`).not.toContain('You');
   });
 
+  it('marks the bot, and only the bot, in a bot room', () => {
+    const bots = (refs: ReturnType<typeof refsFixture>) =>
+      [refs.playerTop, refs.playerBottom].map(
+        (row) => row.querySelector('.clock-bot-badge')?.textContent ?? null,
+      );
+    for (const clock of [armedClock, null]) {
+      const { chrome, refs } = chromeHarness({
+        roomMode: 'pve',
+        clock,
+        timeControl,
+        seatDisplayNames: { white: 'brian', red: 'Fairy-Stockfish Level 2' },
+        seatProfiles: { white: { handle: 'brian' } },
+      });
+      chrome.renderClocks();
+      chrome.renderMeta();
+      expect(bots(refs)).toEqual(['BOT', null]);
+      expect(refs.gameInfo.querySelectorAll('.game-meta-card__bot')).toHaveLength(1);
+    }
+    // A person's room never carries it, whatever the seats are called.
+    const { chrome, refs } = chromeHarness({
+      clock: armedClock,
+      timeControl,
+      seatDisplayNames: { white: 'brian', red: 'Alice' },
+    });
+    chrome.renderClocks();
+    chrome.renderMeta();
+    expect(bots(refs)).toEqual([null, null]);
+    expect(refs.gameInfo.querySelector('.game-meta-card__bot')).toBeNull();
+  });
+
   // Rounded to minutes, 0:30+0 read "1+0" and 1:30+5 read "2+5" (#1375).
   it.each([
     [30_000, 0, '0:30+0'],

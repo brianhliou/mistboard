@@ -502,6 +502,25 @@ export function createTenantRoomChrome<C extends string>(
     return color === ctx.seat() ? 'bottom' : 'top';
   }
 
+  /** A bot's seat in a two-seat bot room. A person's seat there has a member
+   *  handle, or no server name at all (a guest reads "You" or "Guest"). */
+  function isBotSeat(color: C): boolean {
+    if (ctx.roomMode() !== 'pve' || tenant.colors.length !== 2 || color === ctx.seat()) {
+      return false;
+    }
+    return Boolean(ctx.seatDisplayNames()[color]) && !ctx.seatProfiles()[color]?.handle;
+  }
+
+  /** Says a bot is a bot beside its name: "Fairy-Stockfish Level 2" alone could
+   *  be a person's name to someone who never picked it (bot-stand-in.ts). */
+  function appendBotBadge(playerLine: HTMLElement, color: C): void {
+    if (!isBotSeat(color)) return;
+    const badge = document.createElement('span');
+    badge.className = 'clock-bot-badge';
+    badge.textContent = t('watch.botBadge');
+    playerLine.append(badge);
+  }
+
   function appendSeatTags(playerLine: HTMLElement, color: C): void {
     for (const tag of tenant.seatTags?.(color) ?? []) {
       const el = document.createElement('span');
@@ -596,6 +615,7 @@ export function createTenantRoomChrome<C extends string>(
             'clock-name',
           ),
         );
+        appendBotBadge(playerLine, color);
         appendSeatTags(playerLine, color);
         if (isTurn) {
           const toMove = document.createElement('span');
@@ -659,6 +679,7 @@ export function createTenantRoomChrome<C extends string>(
           'clock-name',
         ),
       );
+      appendBotBadge(playerLine, color);
       appendSeatTags(playerLine, color);
       const toMove = document.createElement('span');
       toMove.className = 'clock-to-move';
@@ -900,6 +921,7 @@ export function createTenantRoomChrome<C extends string>(
           profile: serverName ? profileTargetFor(ctx.seatProfiles()[color]) : null,
           ...(cardName !== serverName && serverName ? { fullName: serverName } : {}),
           name,
+          isEngine: isBotSeat(color),
         };
       }),
       status: statusLine,
