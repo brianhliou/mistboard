@@ -1,6 +1,8 @@
 import pg from 'pg';
+import { createDbProbe, type DbWaitLog, startDbWaitMonitor } from './db-wait-monitor.js';
 
 let pool: pg.Pool | null = null;
+let stopWaitMonitor: (() => void) | null = null;
 
 // Per-session resource ceilings for batch workers. A long-running fleet
 // hammering one query deserves a blast radius; the live server wants neither of
@@ -112,8 +114,22 @@ export async function probeDb(): Promise<boolean> {
   }
 }
 
+/** Log long waits on this pool with their likely cause (db-wait-monitor.ts).
+ *  For the live server only: it holds one extra connection. Ends with close(). */
+export function monitorWaits(connectionString: string, log: DbWaitLog): void {
+  if (stopWaitMonitor) return;
+  const { probe, close: closeProbe } = createDbProbe(connectionString);
+  const stop = startDbWaitMonitor({ pool: getPool(), probe, log });
+  stopWaitMonitor = () => {
+    stop();
+    closeProbe();
+  };
+}
+
 export async function close(): Promise<void> {
   if (!pool) return;
+  stopWaitMonitor?.();
+  stopWaitMonitor = null;
   await pool.end();
   pool = null;
 }

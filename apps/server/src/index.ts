@@ -538,6 +538,10 @@ async function initPersistence(): Promise<void> {
     await client.end();
   }
   persistence.init(databaseUrl);
+  // MISTBOARD_DB_WAIT_MONITOR=off turns the wait log off without a release.
+  if (process.env.MISTBOARD_DB_WAIT_MONITOR !== 'off') {
+    persistence.monitorWaits(databaseUrl, (fields, message) => logger.warn(fields, message));
+  }
   // Achievements follow game ends, puzzle attempts and forum posts; the
   // writers emit after commit and the evaluation runs off their path.
   installAchievementEvaluator(
