@@ -212,3 +212,22 @@ describe('rejected sign-in CTA (return-to-invite, issue #22)', () => {
     }
   });
 });
+
+describe('a bot that failed to move', () => {
+  const finished = (winner: 'white' | 'black'): PlayerView => ({
+    ...playingView(),
+    status: { type: 'finished', winner, reason: 'abandonment' },
+  });
+  afterEach(() => {
+    liveState.roomMode = 'pvp';
+  });
+
+  it('is named as the reason the person won, never as leaving', () => {
+    liveState.connectionState = 'connected';
+    liveState.roomMode = 'pve';
+    liveState.seat = 'white';
+    expect(actionTitle(finished('white'))).toBe('You won');
+    expect(actionBody(finished('white'))).toBe('The bot failed to move.');
+    expect(actionBody(finished('black'))).toBe('You forfeited.');
+  });
+});

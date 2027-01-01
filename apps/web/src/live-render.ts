@@ -84,6 +84,7 @@ import {
   boardStatusLabel,
   boardStatusTone,
   connectionNoticeMode,
+  liveBotFailedToMove,
   modeLabel,
   preBoardLoading,
   reasonPhraseLabel,
@@ -411,7 +412,9 @@ function renderActionStatus(view: PlayerView | null): void {
 // result block's summary at the end of the move list. The reason goes through
 // the same keyed phrases as live-status.
 function finishedStatusLine(status: Extract<PlayerView['status'], { type: 'finished' }>): string {
-  const reason = reasonPhraseLabel(status.reason);
+  const reason = liveBotFailedToMove(status)
+    ? t('result.botFailedToMove')
+    : reasonPhraseLabel(status.reason);
   return status.winner
     ? t('result.colorVictorious', {
         color: status.winner === 'white' ? t('setup.white') : t('setup.black'),

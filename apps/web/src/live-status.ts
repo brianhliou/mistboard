@@ -1,5 +1,6 @@
 import type { Color, GameEndReason, PlayerView } from '@mistboard/game';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
+import { botFailedToMove } from './bot-failure.js';
 import { gameLoadingLabel, gameLoadingPhase } from './game-loading.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import type { ConnectionNoticeTier, InfoTone, PlayableSeat, Seat } from './live-state.js';
@@ -193,6 +194,17 @@ function resultTitle(winner: Color | null): string {
   return t('result.draw');
 }
 
+/** The engine gave no usable move and the person won by it (bot-failure.ts). */
+export function liveBotFailedToMove(status: PlayerView['status'] | null | undefined): boolean {
+  if (status?.type !== 'finished') return false;
+  return botFailedToMove({
+    mode: liveState.roomMode,
+    status,
+    viewerSeat: liveState.seat,
+    seatProfiles: liveState.seatProfiles,
+  });
+}
+
 function finishedTitle(winner: Color | null): string {
   const seat = liveState.seat;
   if (seat === 'white' || seat === 'black') {
@@ -203,6 +215,8 @@ function finishedTitle(winner: Color | null): string {
 }
 
 function finishedBody(winner: Color | null, reason: GameEndReason): string {
+  if (liveBotFailedToMove({ type: 'finished', winner, reason }))
+    return t('result.reasonOnly', { reason: t('result.botFailedToMove') });
   const reasonPhrase = reasonPhraseLabel(reason);
   const seat = liveState.seat;
   if (seat === 'white' || seat === 'black') {
@@ -211,8 +225,9 @@ function finishedBody(winner: Color | null, reason: GameEndReason): string {
     if (reason === 'resignation')
       return youWon ? t('result.opponentResigned') : t('result.youResigned');
     if (reason === 'timeout') return youWon ? t('result.opponentTimeout') : t('result.youTimeout');
+    // The bot's own failure is told above, so this is the person leaving.
     if (reason === 'abandonment' && liveState.roomMode === 'pve') {
-      return youWon ? t('result.engineForfeited') : t('result.youForfeited');
+      return t('result.youForfeited');
     }
     return youWon
       ? t('result.youWonBy', { reason: reasonPhrase })

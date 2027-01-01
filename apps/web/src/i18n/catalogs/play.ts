@@ -398,7 +398,7 @@ export const EN_PLAY = {
   'result.youResigned': 'You resigned.',
   'result.opponentTimeout': 'Opponent ran out of time.',
   'result.youTimeout': 'You ran out of time.',
-  'result.engineForfeited': 'The engine forfeited.',
+  'result.botFailedToMove': 'The bot failed to move',
   'result.youForfeited': 'You forfeited.',
   // Outcome sentences are whole-sentence keys, not fragments: a translator
   // cannot reorder '{subject} won by {reason}' if the subject and the reason

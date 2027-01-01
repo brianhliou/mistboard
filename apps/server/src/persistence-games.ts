@@ -144,9 +144,10 @@ export type GameSummary = {
   initialMs?: number | null;
   incrementMs?: number | null;
   // A terminal state the kernel finished but that must NOT be recorded as a
-  // completed game with a winner. The only current case is an engine failure:
-  // the kernel finishes the room as an abandonment so live clients see an end,
-  // but a bot cannot abandon, so the ROW is an abort with no result.
+  // completed game with a winner. The only current case is an engine failure
+  // with no person in the game: the kernel finishes the room as an abandonment
+  // so live clients see an end, but the ROW is an abort with no result. A bot
+  // that fails against a person loses instead (engine-failure-abort.ts).
   //
   // This rides recordGameEnd rather than abortRunningGame on purpose.
   // abortRunningGame is `UPDATE ... WHERE status = 'running'`, and most tenants

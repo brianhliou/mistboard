@@ -17,7 +17,6 @@ import {
   rapfiPlySeed,
   selectRapfiMove,
 } from '@mistboard/game';
-import { ENGINE_FAILURE_ABORTED_REASON } from './engine-failure-abort.js';
 import {
   type GomokuEngineContext,
   type GomokuMoveProvider,
@@ -156,6 +155,17 @@ afterEach(() => {
   if (totalCap === undefined) delete process.env.MISTBOARD_ENGINE_MAX_PROCESSES;
   else process.env.MISTBOARD_ENGINE_MAX_PROCESSES = totalCap;
 });
+
+// A bot that gives no usable move loses to the person, with the failure named.
+function assertBotLost(room: Parameters<typeof gomokuWs.handleConnection>[3]) {
+  const status = room.projection.state.status;
+  assert.equal(status.type, 'finished');
+  const summary = buildTenantGameSummary(gomokuTenant, room);
+  assert.equal(summary.termination, 'engine-failure');
+  assert.equal(summary.result, status.winner === 'black' ? 'black-wins' : 'white-wins');
+  assert.equal(room.projection.seats[status.winner as GomokuColor], 'human-player');
+  assert.equal(summary.abortedAs, undefined);
+}
 
 function fixture(
   seat: GomokuColor = 'black',
@@ -542,7 +552,7 @@ test('a process ignoring END is killed before releasing its slot', async () => {
   assert.equal(engine.counts().active, 0);
 });
 
-test('engine errors, illegal moves and missing candidate output use the shared engine-failure abort', async () => {
+test('engine errors, illegal moves and missing candidate output lose the game through the shared engine-failure rule', async () => {
   for (const output of ['ERROR unavailable network', '99,99', '5,6']) {
     const opening = GOMOKU_OPENINGS[0]!;
     const { room, ctx, broadcasts } = fixture(
@@ -557,11 +567,8 @@ test('engine errors, illegal moves and missing candidate output use the shared e
     assert.equal(room.projection.state.status.type, 'finished');
     assert.equal(room.events.at(-1)?.type, 'seat-forfeited');
     assert.deepEqual(broadcasts, ['seat-forfeited']);
-    assert.deepEqual(buildTenantGameSummary(gomokuTenant, room).abortedAs, {
-      termination: 'engine-failure',
-      abortedReason: ENGINE_FAILURE_ABORTED_REASON,
-    });
-    assert.equal(engine.commands.length, 2, 'retry once before aborting');
+    assertBotLost(room);
+    assert.equal(engine.commands.length, 2, 'retry once before forfeiting');
     assert.equal(engine.counts().active, 0);
   }
 });
@@ -816,10 +823,7 @@ test('a short bot clock cuts the retry watchdog to fit and leaves no third attem
   // Both hung; with too little clock for a third START the move fails closed.
   assert.equal(engine.commands.length, 2);
   assert.equal(room.events.at(-1)?.type, 'seat-forfeited');
-  assert.deepEqual(buildTenantGameSummary(gomokuTenant, room).abortedAs, {
-    termination: 'engine-failure',
-    abortedReason: ENGINE_FAILURE_ABORTED_REASON,
-  });
+  assertBotLost(room);
 });
 
 test('the retry START watchdog never outlasts the bot clock', () => {
@@ -831,7 +835,7 @@ test('the retry START watchdog never outlasts the bot clock', () => {
   assert.equal(rapfiRetryStartTimeoutMs(leastMs - 1, 40), null);
 });
 
-test('infrastructure failure aborts results before and after either bot seat has moved', async () => {
+test("infrastructure failure is the bot's loss before and after either bot seat has moved", async () => {
   for (const seat of ['black', 'white'] as const) {
     for (const played of [false, true]) {
       for (const error of [
@@ -862,10 +866,7 @@ test('infrastructure failure aborts results before and after either bot seat has
         });
         assert.equal(calls, 2, error);
         assert.equal(room.events.at(-1)?.type, 'seat-forfeited', error);
-        assert.deepEqual(buildTenantGameSummary(gomokuTenant, room).abortedAs, {
-          termination: 'engine-failure',
-          abortedReason: ENGINE_FAILURE_ABORTED_REASON,
-        });
+        assertBotLost(room);
         assert.equal(buildTenantGameSummary(gomokuTenant, room).rated, false);
       }
     }

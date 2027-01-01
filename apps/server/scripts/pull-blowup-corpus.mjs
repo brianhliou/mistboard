@@ -2,7 +2,7 @@
  * Pull "blow-up corpus" candidates from the dev Postgres into a target dir.
  *
  * A blow-up game is one where the engine forfeited mid-game (termination =
- * 'abandonment' + last event = seat-forfeited on the engine seat). These are
+ * 'engine-failure', or 'abandonment' on old rows, + last event = seat-forfeited on the engine seat). These are
  * the seed cases for the bounded-belief workstream — see
  * mistboard-engine/lab/corpora/blowup/README.md.
  *
@@ -99,7 +99,7 @@ try {
      FROM games g
      LEFT JOIN eve_games e ON e.game_id = g.room_id
      WHERE g.status = 'completed'
-       ${args.allResults ? '' : "AND g.termination = 'abandonment'"}
+       ${args.allResults ? '' : "AND g.termination IN ('engine-failure', 'abandonment')"}
        AND (
          g.white_client = $1
          OR g.black_client = $1

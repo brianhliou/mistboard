@@ -29,7 +29,6 @@ import {
   chineseCheckersMoveFromMessage,
   chineseCheckersTenant,
 } from './chinese-checkers-tenant.js';
-import { ENGINE_FAILURE_ABORTED_REASON } from './engine-failure-abort.js';
 import { LOW_CLOCK, lowClockEmergencyMs, lowClockOverheadMs } from './engine-low-clock.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
@@ -168,7 +167,7 @@ test('with shared pacing off, a reply still waits a beat that shrinks with the c
 // Planted failure: the referee checks every bot reply. A searcher that returns
 // an illegal move (here the human's own piece, then a hole it cannot reach)
 // must never land as a move; it ends the game as an engine failure.
-test('an illegal bot reply is refused and aborts as an engine failure', async () => {
+test('an illegal bot reply is refused and loses the game as an engine failure', async () => {
   const start = createChineseCheckersRoomState('x', CHINESE_CHECKERS_DEFAULT_RULES);
   const blueFrom = start.board.indexOf('blue');
   const redFrom = start.board.indexOf('red');
@@ -183,10 +182,10 @@ test('an illegal bot reply is refused and aborts as an engine failure', async ()
     assert.equal(room.projection.state.ply, 0, `${move.from}-${move.to} landed`);
     assert.equal(room.events.at(-1)?.type, 'seat-forfeited');
     assert.deepEqual(broadcasts, ['seat-forfeited']);
-    assert.deepEqual(buildTenantGameSummary(chineseCheckersTenant, room).abortedAs, {
-      termination: 'engine-failure',
-      abortedReason: ENGINE_FAILURE_ABORTED_REASON,
-    });
+    const summary = buildTenantGameSummary(chineseCheckersTenant, room);
+    assert.equal(summary.termination, 'engine-failure');
+    assert.equal(summary.result, 'blue-wins');
+    assert.equal(summary.abortedAs, undefined);
   }
 });
 

@@ -476,7 +476,7 @@ export const ZH_HANS_REVIEW = {
   'replay.endDraw': '和棋',
   'replay.endGeneralCaptured': '将帅被擒',
   'replay.endResignation': '认输',
-  'replay.endEngineFailure': '引擎故障',
+  'replay.endEngineFailure': '机器人故障',
   'replay.endWorkerAborted': '引擎中止',
   'replay.endServerRestarted': '服务器重启',
   'replay.endAbandoned': '弃局',

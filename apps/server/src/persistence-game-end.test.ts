@@ -8,19 +8,19 @@ import {
 } from './persistence-test-support.js';
 
 definePersistenceTests('game end', () => {
-  // #296: an engine cannot abandon, so an engine failure must not persist as a
-  // completed game with a winner. It rides recordGameEnd rather than
+  // An engine failure with no person in the game must not persist as a completed
+  // game with a winner (engine-failure-abort.ts). It rides recordGameEnd rather than
   // abortRunningGame because abortRunningGame is UPDATE ... WHERE status =
   // 'running', and most tenants omit recordGameStart, so there is no row for it
   // to touch -- and it writes no game_participants either, so routing an engine
   // failure to it would drop the game out of the database entirely.
-  test('recordGameEnd persists an engine failure as an abort with no result, keeping participants', async () => {
+  test('recordGameEnd persists a bot-v-bot engine failure as an abort with no result, keeping participants', async () => {
     const now = new Date();
     await recordGameEnd('engine-failure-room', {
       variant: 'dark-xiangqi',
-      mode: 'pve' as const,
-      // The kernel finished the room as an abandonment win for the human; that
-      // is what live clients saw, and it must NOT be what the row says.
+      mode: 'eve' as const,
+      // The kernel finished the room as an abandonment win for the other
+      // engine, and that must NOT be what the row says.
       result: 'red-wins' as const,
       termination: 'abandonment' as const,
       plyCount: 11,
@@ -34,9 +34,9 @@ definePersistenceTests('game end', () => {
       participants: [
         {
           color: 'red' as const,
-          subjectType: 'user' as const,
+          subjectType: 'engine-version' as const,
           subjectId: null,
-          displayName: 'someone',
+          displayName: 'Misty DXQ 1.0',
           visibility: 'public' as const,
         },
         {
@@ -81,6 +81,36 @@ definePersistenceTests('game end', () => {
     } finally {
       await client.end();
     }
+  });
+
+  // The person's page and the saved row agree: the game is theirs, read back
+  // like any finished game, with the failure still on the row to count.
+  test('recordGameEnd persists a bot failure against a person as their win', async () => {
+    const now = new Date();
+    const seat = { subjectId: null, visibility: 'public' as const };
+    await recordGameEnd('bot-failed-room', {
+      variant: 'dark-chess',
+      mode: 'pve',
+      result: 'white-wins',
+      termination: 'engine-failure',
+      plyCount: 11,
+      startedAt: now,
+      endedAt: now,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      participants: [
+        { ...seat, color: 'white', subjectType: 'guest', displayName: 'Guest' },
+        { ...seat, color: 'black', subjectType: 'engine-version', displayName: 'Misty' },
+      ],
+    });
+    // getGameSummary returns completed rows only, which is what made the
+    // analysis route answer 404 for these games.
+    const saved = await getGameSummary('bot-failed-room');
+    assert.equal(saved?.result, 'white-wins');
+    assert.equal(saved?.termination, 'engine-failure');
   });
 
   test('recordGameEnd is idempotent', async () => {

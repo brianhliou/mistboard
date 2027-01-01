@@ -97,6 +97,16 @@ test('final reveal requires consistent persisted finalization and exposes only o
   }
   assert.doesNotMatch(response.body, /"setup"|"history"|"events"/);
 });
+test('a game the bot failed in reveals like any other finished game', async () => {
+  const log: BanqiEvent[] = [
+    ...events.slice(0, -1),
+    { type: 'seat-forfeited', at: 5, roomId: id, color: 'black' },
+  ];
+  const failed: RecentEveGameRecord = { ...record(log), termination: 'engine-failure' };
+  assert.equal((await request(failed, log)).status, 200);
+  // The cause is accepted for a forfeit only: a resignation is not a bot failure.
+  assert.equal((await request({ ...record(), termination: 'engine-failure' })).status, 404);
+});
 test('summary and event-log races, private provider games and mismatches never disclose identities', async () => {
   const badRecords: (RecentEveGameRecord | null)[] = [
     null,

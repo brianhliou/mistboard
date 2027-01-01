@@ -38,6 +38,7 @@ import {
   weeklyPeriodEnd,
 } from './mistboard-readout.js';
 import {
+  botFailedToMove,
   botLostOnTime,
   botSeat,
   COUNTED_USER,
@@ -829,7 +830,8 @@ export async function collectReach(
        ORDER BY s.subject_type, s.subject_id, g.ended_at, s.room_id
      ), first_bot AS (
        SELECT f.week,
-         g.termination IS DISTINCT FROM 'timeout' AS not_timed_out,
+         g.termination IS DISTINCT FROM 'timeout' AND NOT ${botFailedToMove('g')}
+           AS not_timed_out,
          ${seatWonGame('p', 'g')} AS won
        FROM first_games f
        JOIN games g ON g.room_id = f.room_id
@@ -1359,10 +1361,11 @@ async function collectKatagoJungle(
 // variant, over the window. Three durable marks, one per way the bots fail:
 // a `live-engine-decision` with failed_closed true (the resigning bots, queued
 // before the resignation and flushed at game end), termination
-// 'engine-failure' (the forfeiting bots that engineFailureAbort voids: Gomoku,
-// Fog Xiangqi, the chess-stack fog bots), and an abort whose reason is
-// 'engine-unavailable' (Duck Xiangqi's opening abort, on the row its game start
-// wrote). A game counts as aborted when its row says so, else resigned. The
+// 'engine-failure' (the forfeiting bots, engine-failure-abort.ts: Gomoku,
+// Fog Xiangqi, the chess-stack fog bots; lost since 2027-01-01, voided before),
+// and an abort whose reason is 'engine-unavailable' (Duck Xiangqi's opening
+// abort, on the row its game start wrote). A game counts as aborted when its row
+// says so, else as one the bot lost (resignedRoomIds, by either mark). The
 // population is pveBotGameEnded, not COUNTED_GAME: an engine that fails on its
 // first move leaves a game neither side finished. Lists are the newest
 // BOT_TIME_LOSS_ROOM_ID_CAP per variant and outcome, oldest first.

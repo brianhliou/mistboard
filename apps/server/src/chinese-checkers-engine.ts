@@ -235,7 +235,7 @@ export async function playChineseCheckersEngineMoveIfReady(
     await drainWrites(room);
     if (!turn.current()) return;
     // An engine that cannot answer forfeits through the engine-failure path
-    // (engineFailureAbort): recorded as a failure, never a win for the human.
+    // (engineFailureOutcome): the bot loses, recorded as an engine failure.
     const event = move
       ? { type: 'move-played' as const, at: Date.now(), roomId: room.id, color: seat, move }
       : { type: 'seat-forfeited' as const, at: Date.now(), roomId: room.id, color: seat };

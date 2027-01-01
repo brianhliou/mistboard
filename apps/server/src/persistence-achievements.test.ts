@@ -113,6 +113,7 @@ async function seedGame(
     ply?: number;
     rated?: boolean;
     result?: string;
+    termination?: string;
     endedAt: string;
     seats: Array<Seat & { eloAfter?: number }>;
   },
@@ -120,7 +121,7 @@ async function seedGame(
   await sql(
     `INSERT INTO games (room_id, variant, result, termination, ply_count, started_at, ended_at,
        mode, status, visibility, rated)
-     VALUES ($1, $2, CASE WHEN $6 = 'aborted' THEN NULL ELSE $8 END, 'resignation', $3, $4::timestamptz - interval '10 minutes', $4,
+     VALUES ($1, $2, CASE WHEN $6 = 'aborted' THEN NULL ELSE $8 END, $9, $3, $4::timestamptz - interval '10 minutes', $4,
        $5, $6, 'public', $7)`,
     [
       roomId,
@@ -131,6 +132,7 @@ async function seedGame(
       opts.status ?? 'completed',
       opts.rated ?? false,
       opts.result ?? 'red-wins',
+      opts.termination ?? 'resignation',
     ],
   );
   for (const seat of opts.seats) {
@@ -365,6 +367,7 @@ definePersistenceTests('achievements', () => {
         },
         { id: 'short', ply: 1 },
         { id: 'aborted', status: 'aborted' as const },
+        { id: 'bot_failed', termination: 'engine-failure' },
         { id: 'prelaunch', endedAt: '2026-05-31T10:00:00Z' },
         // The badges close at midnight Pacific on 2026-12-08; the bots stay.
         { id: 'after_close', endedAt: '2026-12-08T08:00:00Z' },
@@ -1014,6 +1017,23 @@ definePersistenceTests('achievements', () => {
     await sql(
       `INSERT INTO events (room_id, seq, type, payload) VALUES ('xq_undo', 9, 'position-restored', '{}')`,
     );
+    // Nor does a win because the bot failed to move.
+    await seedGame('xq_bot_failed', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'red-wins',
+      termination: 'engine-failure',
+      endedAt: '2026-12-09T14:00:00Z',
+      seats: [
+        user('u_bob', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'fairy-stockfish-level-2',
+          engineId: 'fairy-stockfish-xiangqi-level-2',
+        },
+      ],
+    });
     // Banqi multi-level Misty uses engine_id ('misty-banqi' = Level 7).
     await seedGame('bq_l7', {
       variant: 'banqi',
@@ -1090,7 +1110,7 @@ definePersistenceTests('achievements', () => {
         (a) => a.userId === 'u_bob' && a.achievementId.startsWith('bot-ladder-'),
       ).length,
       0,
-      'off-ladder bot, loss, a win after an undo, and ladderless variant award nothing',
+      'off-ladder bot, loss, a win after an undo, a bot failure and ladderless variant award nothing',
     );
     const aliceLadders = (await ledger()).filter(
       (row) => row.user === 'u_alice' && row.id.startsWith('bot-ladder-'),

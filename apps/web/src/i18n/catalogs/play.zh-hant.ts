@@ -645,7 +645,7 @@ export const ZH_HANT_PLAY = {
   'result.youResigned': '你認輸了。',
   'result.opponentTimeout': '對手逾時。',
   'result.youTimeout': '你逾時了。',
-  'result.engineForfeited': '引擎判負。',
+  'result.botFailedToMove': '機器人未能走棋',
   'result.youForfeited': '你被判負了。',
   'result.youWonBy': '你以{reason}獲勝。',
   'result.opponentWonBy': '對手以{reason}獲勝。',

@@ -476,8 +476,9 @@ export function botSeat(participantsAlias = 'p'): string {
 // A person's PvE game against a first-party bot that ended, completed or
 // aborted, at any length: the population the readout's bot-engine-failures
 // rule searches. Looser than countedHumanGame on purpose: an engine that fails
-// on its first move leaves a game where only one side moved (or none), and a
-// failure the server turns into an abort leaves status 'aborted'. Still
+// on its first move leaves a game where only one side moved (or none), and an
+// opening the server voids (or a failure from before 2027-01-01, when every one
+// was voided) leaves status 'aborted'. Still
 // launch-dated, internal corpora and stats-excluded seats out, a person seated
 // (humanSeatExists, so the prod smoke probes' aborted rooms stay out), and a
 // bot seated. Games alias as above.
@@ -549,4 +550,12 @@ export function usedUndo(gamesAlias = 'g'): string {
   return `EXISTS (
     SELECT 1 FROM events undo_event
     WHERE undo_event.room_id = ${gamesAlias}.room_id AND undo_event.type = 'position-restored')`;
+}
+
+// The bot lost because its engine gave no usable move (engine-failure-abort.ts).
+// As with an undo, the game counts as played and as the person's win, but it
+// does not say who is stronger: win rates against bots and the level badges
+// leave it out. Not "the person abandoned", which stays a real loss.
+export function botFailedToMove(gamesAlias = 'g'): string {
+  return `${gamesAlias}.termination IS NOT DISTINCT FROM 'engine-failure'`;
 }

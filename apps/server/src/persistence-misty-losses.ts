@@ -1,6 +1,6 @@
 import type { Color, GameEvent } from '@mistboard/game';
 import type { MistyDecisionRecord, MistyLossGame } from './misty-loss-report.js';
-import { countedHumanGame, seatWonGame } from './persistence-counted-games.js';
+import { botFailedToMove, countedHumanGame, seatWonGame } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
 import { LIVE_ENGINE_DECISION_ARTIFACT_TYPE } from './persistence-game-lifecycle.js';
 
@@ -31,6 +31,7 @@ export async function loadMistyLosses(
      WHERE ${countedHumanGame('g')}
        AND g.variant = 'dark-chess' AND g.mode = 'pve'
        AND h.subject_type IN ('user', 'guest') AND ${seatWonGame('h', 'g')}
+       AND NOT ${botFailedToMove('g')}
        AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
          OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))
        AND g.ended_at >= $1 AND g.ended_at < $2

@@ -5,7 +5,7 @@
 // net, or when KataGo cannot answer a move after one retry, searchGoBotMove
 // throws GoKatagoUnavailableError and server-go-bots.ts ends the game as an
 // engine failure (aborted before both sides have moved, else forfeited by the
-// bot and recorded as an engine failure, never a win). There is no weaker
+// bot and recorded as a loss by engine failure). There is no weaker
 // stand-in. The level table and the GTP dialect live in @mistboard/game
 // (go-katago.ts), shared with the ladder script that measured them.
 //

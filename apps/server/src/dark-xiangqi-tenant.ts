@@ -30,7 +30,7 @@ import {
   type XiangqiSquare,
   xiangqiCaptureLedger,
 } from '@mistboard/game';
-import { engineFailureAbort } from './engine-failure-abort.js';
+import { engineFailureOutcome } from './engine-failure-abort.js';
 import { engineVersionDisplayName, isDarkXiangqiEngineClientId } from './engines/registry.js';
 import { darkXiangqiEnabled } from './feature-flags.js';
 import type * as persistence from './persistence.js';
@@ -371,8 +371,9 @@ export function buildDarkXiangqiGameSummary(room: DarkXiangqiTenantRoom): persis
     rated,
     visibility,
     participants,
-    // An engine cannot abandon: record the failure, not a win for the human.
-    abortedAs: engineFailureAbort({
+    // An engine cannot abandon: a bot that failed to move lost to the person.
+    ...engineFailureOutcome({
+      mode,
       engineSeat,
       winner: status.winner,
       reason: status.reason,

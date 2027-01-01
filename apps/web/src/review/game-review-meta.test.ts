@@ -88,6 +88,24 @@ describe('reviewOutcomeLine', () => {
     );
   });
 
+  it('says the bot failed to move, in every served language', async () => {
+    const { ensureLocaleCatalog } = await import('../i18n/catalog.js');
+    const line = () => reviewOutcomeLine(gameOutcome('white-wins'), 'engine-failure', null);
+    expect(line()).toBe('The bot failed to move • White is victorious');
+    try {
+      for (const [locale, path, text] of [
+        ['zh-Hans', '/zh-hans/', '机器人未能走棋 • 白方获胜'],
+        ['zh-Hant', '/zh-hant/', '機器人未能走棋 • 白方獲勝'],
+      ] as const) {
+        await ensureLocaleCatalog(locale);
+        window.history.pushState(null, '', path);
+        expect(line()).toBe(text);
+      }
+    } finally {
+      window.history.pushState(null, '', '/');
+    }
+  });
+
   it('formats draws as "Draw • <reason>"', () => {
     expect(reviewOutcomeLine({ draw: true }, 'no-progress', null)).toBe('Draw • No progress');
     expect(reviewOutcomeLine({ draw: true }, '', null)).toBe('Draw');

@@ -1,4 +1,5 @@
 import {
+  botFailedToMove,
   bothSidesMoved,
   botSeat,
   COUNTED_USER,
@@ -539,12 +540,12 @@ async function collectHeadline(
 // (the person or the bot) and whether moving first wins. A seat wins on its
 // colour's result (seatWonGame); the mover colours come from the room's
 // move-played events, so a variant whose first colour is not white (red in
-// xiangqi, the flipper in banqi) needs no table of its own. A game with an undo
-// counts as a game and in neither share.
+// xiangqi, the flipper in banqi) needs no table of its own. A game with an undo,
+// or one the bot lost by failing to move, counts as a game and in neither share.
 async function collectVariantOutcomes(db: Queryable, now: Date): Promise<AdminVariantOutcome[]> {
   const botGame = `g.mode = 'pve' AND EXISTS (
     SELECT 1 FROM game_participants bp WHERE bp.game_id = g.room_id AND ${botSeat('bp')})
-    AND NOT ${usedUndo('g')}`;
+    AND NOT ${usedUndo('g')} AND NOT ${botFailedToMove('g')}`;
   const humanWon = `EXISTS (
     SELECT 1 FROM game_participants hp WHERE hp.game_id = g.room_id
       AND NOT ${botSeat('hp')} AND ${seatWonGame('hp', 'g')})`;
@@ -573,6 +574,7 @@ async function collectVariantOutcomes(db: Queryable, now: Date): Promise<AdminVa
      LEFT JOIN LATERAL (
        SELECT e.payload->>'color' AS color FROM events e
        WHERE e.room_id = g.room_id AND e.type = 'move-played' AND NOT ${usedUndo('g')}
+         AND NOT ${botFailedToMove('g')}
        ORDER BY e.seq LIMIT 1
      ) fm ON true
      LEFT JOIN LATERAL (
