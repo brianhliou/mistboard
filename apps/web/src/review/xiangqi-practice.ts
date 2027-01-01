@@ -32,7 +32,7 @@ import {
 } from '@mistboard/game';
 import { currentXiangqiNotationStyle } from '../xiangqi-notation.js';
 import type { CevalHandle } from './engine/ceval-types.js';
-import type { PracticeConfig, PracticeEval } from './practice-play.js';
+import type { PracticeConfig, PracticeEval, PracticeMover } from './practice-play.js';
 import { fetchXiangqiTablebase } from './xiangqi-tablebase-client.js';
 
 /** How long practice waits on the tablebase before grading by the engine alone.
@@ -208,11 +208,7 @@ export interface XiangqiPracticeOptions {
   /** Injected so tests can drive the runner with a scripted engine. */
   evaluate: (truth: XiangqiGameState) => Promise<PracticeEval>;
   /** Notified as each ply lands; see `PracticeConfig.onMovePlayed`. */
-  onMovePlayed?: (
-    move: XiangqiMove,
-    parentTruth: XiangqiGameState,
-    by: 'learner' | 'defender',
-  ) => void;
+  onMovePlayed?: (move: XiangqiMove, parentTruth: XiangqiGameState, by: PracticeMover) => void;
   /** See `PracticeConfig.onMovePassed`. */
   onMovePassed?: () => void;
   /** See `PracticeConfig.onEngineFailed`. */

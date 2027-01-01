@@ -5,8 +5,8 @@
  *
  * The studies are pointed at by curated slug, and every shared link and every
  * learner's solved count is keyed to their ids and chapter ids, so a set that
- * changes is updated, never re-created: chapters it has are matched by name and
- * rewritten only where they differ, chapters it lacks are added, the order is
+ * changes is updated, never re-created: chapters it has are matched by position
+ * (then by name) and rewritten only where they differ, chapters it lacks are added, the order is
  * reset, and chapters the definition does not know are reported and left at the
  * end. A set whose slug resolves to no study (a fresh database) is created.
  * Idempotent: a second run reports every chapter unchanged and writes nothing.
@@ -97,12 +97,41 @@ export function chapterChanges(
   const body = practiceChapterBody(chapter);
   return {
     content:
-      canon(stored.i18n ?? {}) !== canon(body.i18n ?? {}) ||
+      stored.name !== body.name ||
+      canon(stored.i18n ?? {}) !== canon(body.i18n) ||
       stored.root?.rootFen !== body.root.rootFen ||
       canon(stored.root?.root) !== canon(body.root.root),
     orientation: stored.orientation !== body.orientation,
     practice: stored.practice !== true || stored.practiceGoal !== chapter.goal,
   };
+}
+
+/**
+ * Which stored chapter is which exercise: by its position, which a rename leaves
+ * alone, then by name for a chapter whose position was corrected. Each stored
+ * chapter is taken once, so a hand-made copy of an exercise stays an extra.
+ */
+export function matchStoredChapters(
+  set: Pick<EndgamePracticeSet, 'chapters'>,
+  stored: readonly StoredChapter[],
+): Map<string, StoredChapter> {
+  const matched = new Map<string, StoredChapter>();
+  const free = new Set(stored);
+  const take = (chapter: EndgamePracticeChapter, same: (candidate: StoredChapter) => boolean) => {
+    if (matched.has(chapter.id)) return;
+    const found = [...free].find(same);
+    if (!found) return;
+    free.delete(found);
+    matched.set(chapter.id, found);
+  };
+  for (const chapter of set.chapters) {
+    take(chapter, (candidate) => candidate.root?.rootFen === chapter.fen);
+  }
+  for (const chapter of set.chapters) {
+    const { name } = practiceChapterBody(chapter);
+    take(chapter, (candidate) => candidate.name === name);
+  }
+  return matched;
 }
 
 function setMeta(slug: string) {
@@ -201,18 +230,12 @@ async function update(
     if (apply) await patchOk(session, `/api/studies/${studyId}`, meta, `update ${set.slug}`);
   }
 
-  const byName = new Map<string, StoredChapter>();
-  for (const stored of detail.chapters) {
-    if (byName.has(stored.name)) {
-      throw new Error(`${set.slug} has two chapters named "${stored.name}"; cannot match by name`);
-    }
-    byName.set(stored.name, stored);
-  }
+  const matched = matchStoredChapters(set, detail.chapters);
 
   const order: string[] = [];
   for (const [index, chapter] of set.chapters.entries()) {
     const body = practiceChapterBody(chapter);
-    const stored = byName.get(body.name);
+    const stored = matched.get(chapter.id);
     const label = `  ${String(index + 1).padStart(2)}. ${chapter.goal.padEnd(10)} ${body.name}`;
     if (!stored) {
       console.log(`${label}  [add]`);
@@ -241,7 +264,7 @@ async function update(
       await patchOk(
         session,
         path,
-        { name: body.name, i18n: body.i18n ?? {}, root: body.root, baseVersion: stored.version },
+        { name: body.name, i18n: body.i18n, root: body.root, baseVersion: stored.version },
         `rewrite ${chapter.id}`,
       );
     }
@@ -258,10 +281,10 @@ async function update(
     console.log(`      left alone (not in the definition): ${extra.name}`);
   const desired = apply
     ? [...order, ...extras.map((c) => c.id)]
-    : set.chapters.map((c) => practiceChapterBody(c).name);
+    : set.chapters.map((c) => matched.get(c.id)?.id ?? c.id);
   const current = apply
     ? detail.chapters.map((c) => c.id)
-    : detail.chapters.filter((c) => !extras.includes(c)).map((c) => c.name);
+    : detail.chapters.filter((c) => !extras.includes(c)).map((c) => c.id);
   if (canon(desired) !== canon(current)) {
     console.log('  chapter order: reset');
     writes += 1;

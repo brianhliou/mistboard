@@ -26,7 +26,6 @@ import './xiangqi-postgame.css';
 import './review/practice.css';
 import './study.css';
 import './study-index.css';
-import type { XiangqiPieceRole } from '@mistboard/game';
 import {
   deepCloneJson,
   normalizeStartFen,
@@ -40,6 +39,8 @@ import {
 } from './embed/embed-score-chart.js';
 import { embedScoreSeatColors, studyScoreSeatColors } from './embed/embed-score-seat-colors.js';
 import { isFlipSeatVariant } from './flip-seat-ink.js';
+import { practiceChapterNote, practiceGroupHeadings, practiceRail } from './practice-rail.js';
+import { loadSolvedExercises } from './practice-solved-storage.js';
 import { buildStudyChat } from './review/spectator-chat.js';
 import { fetchStudyChapterAnalysis } from './review/study-analysis.js';
 import { fetchStudyChapterDecisions } from './review/study-decisions.js';
@@ -88,7 +89,6 @@ import {
 import { buildGameRowLabel, gameCoachContext, gameRowParts } from './study-game-row.js';
 import { createStudyPhone, type StudyPhoneHandle } from './study-phone.js';
 import { buildStudyThumbnail } from './study-thumbnails.js';
-import { renderXiangqiPiece } from './xiangqi-pieces.js';
 
 type StudyDto = {
   id: string;
@@ -201,29 +201,6 @@ async function loadStudy(studyId: string): Promise<LoadResult> {
   return { ok: true, study: body.study, chapters: body.chapters };
 }
 
-/**
- * The opening sentence of a study description, for the rail card's tagline slot.
- *
- * A description is written to be read in full on the index; the rail wants the
- * one line that says what the set is. Falls back to the whole string when there
- * is no sentence break, rather than cutting mid-word.
- */
-/** The piece an endgame set's rail header illustrates. Mirrors practice-index. */
-function railPieceForSlug(slug: string | null | undefined): XiangqiPieceRole {
-  if (!slug) return 'general';
-  if (slug.includes('chariot')) return 'chariot';
-  if (slug.includes('horse')) return 'horse';
-  if (slug.includes('cannon')) return 'cannon';
-  if (slug.includes('soldier')) return 'soldier';
-  return 'general';
-}
-
-function firstSentence(text: string): string {
-  const trimmed = text.trim();
-  const stop = trimmed.indexOf('. ');
-  return stop === -1 ? trimmed : trimmed.slice(0, stop + 1);
-}
-
 function renderStudy(
   root: HTMLElement,
   study: StudyDto,
@@ -233,6 +210,11 @@ function renderStudy(
   if (chapters.length === 0) {
     renderError(root, 415);
     return Promise.resolve();
+  }
+  // Exercises solved in this browser count beside the ones on the account.
+  const solvedHere = loadSolvedExercises();
+  for (const chapter of chapters) {
+    if (chapter.practice && solvedHere.has(chapter.id)) chapter.solved = true;
   }
   let activeId = chapters.some((chapter) => chapter.id === initialChapterId)
     ? initialChapterId!
@@ -758,10 +740,12 @@ function renderStudy(
       asLearner = false,
       chapterLabel?: StudyRailActions['chapterLabel'],
       groupHeading?: StudyRailActions['groupHeading'],
+      chapterNote?: StudyRailActions['chapterNote'],
     ): HTMLElement =>
       buildStudyRail(asLearner ? learnerView : study, chapters, activeId, status, {
         ...(chapterLabel ? { chapterLabel } : {}),
         ...(groupHeading ? { groupHeading } : {}),
+        ...(chapterNote ? { chapterNote } : {}),
         onSwitch: switchTo,
         onAdd: addChapter,
         chapterHref: (id) => studyChapterPath(study.id, id, window.location.pathname),
@@ -802,12 +786,16 @@ function renderStudy(
         : undefined;
 
     if (!reuseShell) root.replaceChildren(buildNav());
+    const practiceHeadings = practiceGroupHeadings(chapters);
+    const practiceHeading = ({ id }: { id: string }): string | null =>
+      practiceHeadings.get(id) ?? null;
     const phoneEventGroups = chapterEventGroups(chapters);
     const phone = createStudyPhone({
       studyTitle: localizedStudyName(study.name, study.i18n),
       chapters,
       activeId: chapter.id,
-      groupHeading: (id) => phoneEventGroups.get(id) ?? null,
+      groupHeading: (id) => phoneEventGroups.get(id) ?? practiceHeadings.get(id) ?? null,
+      chapterNote: practiceChapterNote,
       chapterHref: (id) => studyChapterPath(study.id, id, window.location.pathname),
       onSwitch: (id) => void switchTo(id),
     });
@@ -822,55 +810,16 @@ function renderStudy(
     if (practiceGoal && gamebookable && (!study.isOwner || previewMode)) {
       const aside = document.createElement('div');
       aside.className = 'study-aside';
-      // The rail is a SECTION of a surrounding panel, not a standalone box: it
-      // carries only a border-top and expects a card to supply the border,
-      // background and radius (study.css: `.review-info-card .study-chapters`).
-      // Mounted bare it renders as naked rows floating on the page. Wrap it the
-      // way the review page does, with the set's name as the card's header --
-      // which is also where lichess puts it, instead of a centred page title.
-      const railCard = document.createElement('section');
-      railCard.className = 'practice__panel practice__rail-card';
-      const railHead = document.createElement('header');
-      railHead.className = 'practice__rail-head';
-      // An emblem beside the title, matching the /practice card the reader just
-      // clicked and the illustration lichess puts in this slot. Derived from the
-      // slug rather than stored: an endgame set is named for its piece.
-      const railIcon = document.createElement('div');
-      railIcon.className = 'practice__rail-icon';
-      railIcon.innerHTML = renderXiangqiPiece(
-        { color: 'red', role: railPieceForSlug(study.slug) },
-        { size: 44 },
-      );
-      const railText = document.createElement('div');
-      railText.className = 'practice__rail-headtext';
-      const railTitle = document.createElement('h2');
-      railTitle.className = 'practice__rail-title';
-      railTitle.textContent = localizedStudyName(study.name, study.i18n);
-      const railSub = document.createElement('p');
-      railSub.className = 'practice__rail-sub';
-      // The SET's tagline, not the current chapter's name. The chapter name is
-      // already the highlighted row two lines below, and repeating it here spent
-      // three wrapped lines saying nothing new. lichess puts a short standing
-      // blurb in this slot ("Pin it to win it").
-      railSub.textContent = firstSentence(localizedStudyDescription(study.description, study.i18n));
-      // A set on the /practice shelf (only those carry a slug) says so, and
-      // leads back to it: the reader came from that index.
-      const practiceHref = study.slug ? localizedHref('/practice') : null;
-      if (practiceHref) {
-        const back = document.createElement('a');
-        back.className = 'practice__rail-back';
-        back.href = practiceHref;
-        back.textContent = `‹ ${t('practice.allSets')}`;
-        railText.append(back);
-      }
-      railText.append(railTitle, railSub);
-      railHead.append(railIcon, railText);
       // Always the learner's rail here: this branch only renders when the reader
       // is not the owner, or when the owner asked to preview.
-      railCard.append(railHead, rail(statusSpan(false), true));
+      const railCard = practiceRail(
+        study,
+        chapters,
+        rail(statusSpan(false), true, undefined, practiceHeading, practiceChapterNote),
+      );
       // Rail only, no chat: a practice chapter is a solo drill against the
       // engine, and the chat panel rendered as an empty box under the rail.
-      aside.append(railCard);
+      aside.append(railCard.card);
       // Dynamic: the practice player pulls in the client engine, and a study
       // view that never opens a practice chapter should not pay for it.
       const practiceNav = buildNav();
@@ -892,7 +841,11 @@ function renderStudy(
             // Omitted on the last chapter, so the button is not offered at all
             // rather than offered and inert.
             ...(nextChapter ? { onNext: () => void switchTo(nextChapter.id) } : {}),
-            ...(practiceHref ? { doneHref: practiceHref } : {}),
+            ...(railCard.practiceHref ? { doneHref: railCard.practiceHref } : {}),
+            onSolved: () => {
+              chapter.solved = true;
+              railCard.markSolved(chapter.id);
+            },
           });
           // The player replaced the root's children; put the phone chrome back.
           if (activePhone === phone) {

@@ -114,6 +114,9 @@ export interface XiangqiPracticeOptions {
    *  where every learner blunders on move one is MISCALIBRATED rather than
    *  unused, and the two are indistinguishable in a completion count alone. */
   onFailed?: (verdict: PracticeVerdict | 'defeat', moves: number) => void;
+  /** Called when the learner asks to be shown the solution, with the number of
+   *  moves they had played by then. */
+  onSolutionShown?: (moves: number) => void;
   /**
    * Where a GUEST signs in, asked at solve time; undefined for a signed-in
    * learner. A guest's solve is not saved (the server drops it by design), so
@@ -208,8 +211,14 @@ export function mountXiangqiPractice(
         // A new move returns a reader who was looking back to the live position.
         // The defender's move glides the way a live opponent's does; the
         // learner's own move was just dragged or clicked into place.
+        // The solution plays on by itself, so it leaves a reader who stepped
+        // back to study a move where they are.
+        if (by === 'solution' && browsing()) {
+          renderPanel();
+          return;
+        }
         viewing = null;
-        render({ glide: by === 'defender' });
+        render({ glide: by !== 'learner' });
       },
       onMovePassed: () => render(),
       onEngineFailed: () => renderPanel(),
@@ -382,7 +391,8 @@ export function mountXiangqiPractice(
   doneLink.className = 'gamebook__btn gamebook__btn--primary practice__done-link';
   doneLink.textContent = t('practice.allSets');
   if (opts.doneHref) doneLink.href = opts.doneHref;
-  controls.append(hintBtn, restartBtn, nextBtn, doneLink);
+  const solutionBtn = button(t('practice.viewSolution'), 'gamebook__btn practice__solution');
+  controls.append(hintBtn, solutionBtn, restartBtn, nextBtn, doneLink);
   coach.append(coachStrip, bubble);
   coach.append(controls);
   // Guest only, after a solve: the progress they just made is not kept.
@@ -500,6 +510,15 @@ export function mountXiangqiPractice(
   hintBtn.addEventListener('click', () => {
     session.hint();
     render();
+  });
+  solutionBtn.addEventListener('click', () => {
+    missLine = null;
+    viewing = null;
+    interactive.clearSelection();
+    opts.onSolutionShown?.(session.view().movesPlayed);
+    const shown = session.showSolution();
+    render();
+    void shown.then(() => render());
   });
   nextBtn.addEventListener('click', () => {
     opts.onNext?.();
@@ -745,6 +764,12 @@ export function mountXiangqiPractice(
       engineNoticeText.textContent = thinkingLine();
     } else if (view.phase === 'failed') {
       feedback.textContent = failureLine(view);
+    } else if (view.phase === 'solution') {
+      feedback.textContent = t('practice.showingSolution');
+    } else if (view.phase === 'shown') {
+      feedback.textContent = t(
+        view.solutionReached ? 'practice.solutionShown' : 'practice.solutionStopped',
+      );
     } else if (view.phase === 'success') {
       feedback.textContent = t('practice.solved');
     } else if (view.phase === 'defeat') {
@@ -769,12 +794,14 @@ export function mountXiangqiPractice(
     }
 
     hintBtn.hidden = !view.hintAvailable || busy;
+    solutionBtn.hidden = hintBtn.hidden;
     // Restart stays available for the whole run, not only at the end: a learner
     // who has wandered into a lost-but-not-yet-failed position should not have
     // to play it out to start again.
     restartBtn.hidden = busy || view.movesPlayed === 0;
-    nextBtn.hidden = view.phase !== 'success' || !opts.onNext;
-    doneLink.hidden = view.phase !== 'success' || !!opts.onNext || !opts.doneHref;
+    const over = view.phase === 'success' || view.phase === 'shown';
+    nextBtn.hidden = !over || !opts.onNext;
+    doneLink.hidden = !over || !!opts.onNext || !opts.doneHref;
   }
 
   function renderMoves(view: PracticeView, shown: number): void {

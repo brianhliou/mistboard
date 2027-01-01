@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  endgamePracticeName,
+  PRACTICE_HARD_BOARDS,
   PRACTICE_LEAD,
   PRACTICE_OFF_PAGE_SLUGS,
   PRACTICE_SECTIONS,
   practiceCatalogSlugs,
+  XIANGQI_ENDGAME_PRACTICE_NAMES,
   XIANGQI_ENDGAME_PRACTICE_SLUGS,
   xiangqiEndgamePracticeRouteFromPath,
   xiangqiEndgamePracticeSets,
@@ -54,4 +57,31 @@ test('the lead position is the draw its link opens', () => {
   assert.equal(route?.chapter.fen, PRACTICE_LEAD.board);
   assert.equal(route?.chapter.orientation, PRACTICE_LEAD.orientation);
   assert.match(route?.chapter.goal ?? '', /^draw/);
+});
+
+test('the Hard marks are the last three chariot wins', () => {
+  const chariot = xiangqiEndgamePracticeSets().find((set) => set.slug === 'endgames-chariot');
+  const wins = chariot?.chapters.filter((chapter) => chapter.goal === 'mate') ?? [];
+  assert.deepEqual(
+    wins.slice(-3).map((chapter) => chapter.fen),
+    PRACTICE_HARD_BOARDS,
+  );
+});
+
+test('every exercise has a name that says how it ends, and no name is left over', () => {
+  const chapters = xiangqiEndgamePracticeSets().flatMap((set) => set.chapters);
+  assert.deepEqual(
+    Object.keys(XIANGQI_ENDGAME_PRACTICE_NAMES).sort(),
+    chapters.map((chapter) => chapter.id).sort(),
+  );
+  for (const chapter of chapters) {
+    const name = endgamePracticeName(chapter.id);
+    const win = chapter.goal === 'mate';
+    assert.match(name.en, win ? /\bbeats?\b/ : /\bholds?\b/, chapter.id);
+    assert.doesNotMatch(name.en, /\p{Script=Han}/u, chapter.id);
+    assert.ok(name.en.length <= 60, `${chapter.id}: ${name.en.length} characters`);
+    for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
+      assert.match(name[lang], win ? /胜|勝/ : /守和/, `${chapter.id} ${lang}`);
+    }
+  }
 });

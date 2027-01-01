@@ -425,6 +425,43 @@
   padding-bottom: 0.18rem;
 }
 
+/* More exercises below: the last rows fade out under an arrow. The row itself
+   has no height, so it adds nothing to a list that fits. */
+.practice__rail-more {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  height: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.practice__rail-more::before,
+.practice__rail-more::after {
+  position: absolute;
+  bottom: 0;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  content: "";
+}
+.practice__rail-more::before {
+  inset-inline: 0;
+  height: 64px;
+  background: linear-gradient(transparent, var(--site-panel, var(--site-surface)) 65%);
+}
+.practice__rail-more::after {
+  bottom: 12px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border: solid var(--site-accent);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+.practice__rail-more.is-shown::before,
+.practice__rail-more.is-shown::after {
+  opacity: 1;
+}
+
 /* The coach strip carries real colour, the way lichess's green bar does: it is
    the one band that says the engine is live, and a dark-on-dark strip loses it. */
 .practice__coach-strip {

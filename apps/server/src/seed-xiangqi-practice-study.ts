@@ -27,12 +27,13 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { EndgameEntry, EndgamePracticeChapter, EndgamePracticeSetSlug } from '@mistboard/game';
 import {
-  ENDGAME_STUDY_LANGS,
-  localizedChapterName,
-  localizedPracticeComment,
-} from './xiangqi-endgame-study-i18n.js';
+  type EndgameEntry,
+  type EndgamePracticeChapter,
+  type EndgamePracticeSetSlug,
+  endgamePracticeName,
+} from '@mistboard/game';
+import { ENDGAME_STUDY_LANGS, localizedPracticeComment } from './xiangqi-endgame-study-i18n.js';
 
 /**
  * One study PER PIECE FAMILY rather than one long study: it is what makes the
@@ -82,36 +83,11 @@ export const PRACTICE_SETS: {
 ];
 
 /**
- * The row label in the chapter rail.
- *
- * Deliberately NOT "<attacker> beats <defender>". That phrasing did two things
- * wrong at once: it put the ANSWER in the title of an exercise whose whole
- * question is whether the position wins, and it made every row long enough to be
- * truncated in the rail. lichess's rows read "Exploit the pin #3" -- short enough
- * to be read at a glance, and silent about the result.
- *
- * The matchup alone is the useful label; the verdict is the goal, and the goal is
- * stated under the board once the exercise is open.
+ * The matchup, for an exercise with no words of its own to open on. The corpus
+ * glosses two of them in Chinese, which an English reader cannot use.
  */
-export function practiceChapterName(entry: EndgameEntry): string {
-  return `${entry.attacker} vs ${entry.defender}`;
-}
-
-/**
- * Per-locale overrides for one chapter, in the shape study-i18n.ts reads.
- *
- * Built from the same dictionaries the reading study uses, so these five studies
- * and `tOceiaI7` say the same thing in Chinese about the same position. Omitting
- * a locale is the correct degrade: `localizedChapterName` returns null rather
- * than a half-translated name, and the reader gets the English one.
- */
-export function practiceChapterI18n(entry: EndgameEntry): Record<string, { name: string }> {
-  const out: Record<string, { name: string }> = {};
-  for (const lang of ENDGAME_STUDY_LANGS) {
-    const name = localizedChapterName(entry, lang);
-    if (name) out[lang] = { name };
-  }
-  return out;
+function practiceMatchup(entry: EndgameEntry): string {
+  return `${entry.attacker} vs ${entry.defender}`.replace(/\s*\([^)]*\p{Script=Han}[^)]*\)/gu, '');
 }
 
 function practiceCommentI18n(entry: EndgameEntry): Record<string, string> {
@@ -133,7 +109,7 @@ function practiceCommentI18n(entry: EndgameEntry): Record<string, string> {
  */
 export function practiceChapterBody(chapter: EndgamePracticeChapter): {
   name: string;
-  i18n?: Record<string, { name: string }>;
+  i18n: Record<string, { name: string }>;
   variant: 'xiangqi';
   orientation: 'red' | 'black';
   root: {
@@ -146,7 +122,7 @@ export function practiceChapterBody(chapter: EndgamePracticeChapter): {
   };
 } {
   const { entry } = chapter;
-  const i18n = practiceChapterI18n(entry);
+  const name = endgamePracticeName(chapter.id);
   const comment = chapter.brief
     ? {
         text: chapter.brief.en,
@@ -157,13 +133,13 @@ export function practiceChapterBody(chapter: EndgamePracticeChapter): {
     : (() => {
         const commentI18n = practiceCommentI18n(entry);
         return {
-          text: entry.note ?? practiceChapterName(entry),
+          text: entry.note ?? practiceMatchup(entry),
           ...(Object.keys(commentI18n).length > 0 ? { i18n: commentI18n } : {}),
         };
       })();
   return {
-    name: practiceChapterName(entry),
-    ...(Object.keys(i18n).length > 0 ? { i18n } : {}),
+    name: name.en,
+    i18n: Object.fromEntries(ENDGAME_STUDY_LANGS.map((lang) => [lang, { name: name[lang] }])),
     variant: 'xiangqi',
     // The learner plays the side with something to prove, NOT whoever happens to
     // move first: Red converts a win, Black holds a draw. Orienting to the side

@@ -94,3 +94,14 @@ export const PRACTICE_OFF_PAGE_SLUGS: readonly string[] = ['endgames-insufficien
 export function practiceCatalogSlugs(): string[] {
   return PRACTICE_SECTIONS.flatMap((section) => section.cards.map((card) => card.slug));
 }
+
+/**
+ * Root positions the exercise list marks Hard: the last three chariot wins,
+ * which take far longer to convert than the four before them. FENs, not ids,
+ * because a study chapter carries its position and not its corpus id.
+ */
+export const PRACTICE_HARD_BOARDS: readonly string[] = [
+  '4k1b2/9/4n3b/4R4/9/9/9/9/4K4/9 r - - 0 1',
+  '3aka3/9/2n6/9/9/R8/9/9/9/5K3 r - - 0 1',
+  '2b1ka3/4a4/2n1b1n2/9/9/3R1R3/9/9/9/4K4 r - - 0 1',
+];

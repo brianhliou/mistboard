@@ -601,3 +601,41 @@ test('a failed engine says so over the board, and trying again picks the move up
   expect(handle.view().movesPlayed, 'the move made while it was down counts').toBe(1);
   expect(text(host, '.gamebook__feedback')).toBe('Good. Keep going.');
 });
+
+test('View solution plays the exercise out without counting as a solve', async () => {
+  const row = entry('soldier-vs-bare-general');
+  const host = document.createElement('div');
+  const solved = vi.fn();
+  const shown = vi.fn();
+  const next = vi.fn();
+  const handle = mountXiangqiPractice(host, {
+    initialTruth: endgameEntryState(row),
+    // A draw held for two moves, so any engine gets there.
+    goal: { kind: 'draw', moves: 2 },
+    orientation: row.turn,
+    evaluate: steady(0),
+    replyDelayMs: 0,
+    onSolved: solved,
+    onSolutionShown: shown,
+    onNext: next,
+  });
+  await handle.ready();
+  expect(hidden(host, 'View solution')).toBe(false);
+  const button = [...host.querySelectorAll('button')].find(
+    (candidate) => candidate.textContent === 'View solution',
+  );
+  button?.click();
+  expect(text(host, '.gamebook__feedback')).toBe('The computer is playing both sides.');
+  expect(hidden(host, 'Hint')).toBe(true);
+  await vi.waitFor(() => expect(handle.view().phase).toBe('shown'));
+  await vi.waitFor(() =>
+    expect(text(host, '.gamebook__feedback')).toBe(
+      'That is one way to do it. Restart to play it yourself.',
+    ),
+  );
+  expect(hidden(host, 'View solution')).toBe(true);
+  expect(hidden(host, 'Next exercise')).toBe(false);
+  expect(host.querySelector('.practice__moves')?.textContent).not.toContain('✓');
+  expect(shown).toHaveBeenCalledExactlyOnceWith(0);
+  expect(solved).not.toHaveBeenCalled();
+});

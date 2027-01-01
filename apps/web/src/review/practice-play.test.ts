@@ -1,6 +1,11 @@
 import type { PracticeGoal, PracticeTermination } from '@mistboard/game';
 import { expect, test, vi } from 'vitest';
-import { createPracticeSession, type PracticeConfig, type PracticeEval } from './practice-play.js';
+import {
+  createPracticeSession,
+  type PracticeConfig,
+  type PracticeEval,
+  type PracticeMover,
+} from './practice-play.js';
 
 // Thin assertion helpers so each check can carry the sentence explaining WHY it
 // holds; vitest takes the message as expect()'s second argument.
@@ -31,13 +36,13 @@ interface FakeGame {
 }
 
 /** One ply as the runner announced it, for the sound/repaint hook's tests. */
-type Ply = { move: string; parent: string; by: 'learner' | 'defender' };
+type Ply = { move: string; parent: string; by: PracticeMover };
 
 function harness(
   game: FakeGame,
   goal: PracticeGoal,
   start: Truth = { moves: [], turn: 'learner' },
-  onMovePlayed?: (move: string, parentTruth: Truth, by: 'learner' | 'defender') => void,
+  onMovePlayed?: (move: string, parentTruth: Truth, by: PracticeMover) => void,
   overrides: Partial<
     Pick<PracticeConfig<string, Truth>, 'evaluate' | 'minReplyDelayMs' | 'onEngineFailed'>
   > = {},
@@ -764,4 +769,61 @@ test('an answer from before a restart does not reach the new run', async () => {
   answers[1]!.resolve(ev(300, 'a1'));
   await restarted;
   expect(session.view().hintAvailable).toBe(true);
+});
+
+test('showing the solution plays both sides to the goal, and is not a solve', async () => {
+  const plies: Ply[] = [];
+  const { session } = harness(
+    {
+      evals: {
+        '': ev(300, 'a1'),
+        a1: ev(-900, 'd1'),
+        'a1 d1': ev(900, 'a2'),
+        'a1 d1 a2': ev(null, null),
+      },
+      terminal: { 'a1 d1 a2': 'learner-wins' },
+    },
+    { kind: 'mate' },
+    undefined,
+    (move, parent, by) => plies.push({ move, parent: key(parent), by }),
+  );
+  await session.start();
+  const showing = session.showSolution();
+  expectBe(session.view().phase, 'solution');
+  expectBe(session.view().awaitingMove, false);
+  await showing;
+  const view = session.view();
+  expectBe(view.phase, 'shown');
+  expectBe(view.solutionReached, true);
+  expectBe(view.moves.join(' '), 'A1 D1 A2');
+  // None of them was the learner's, so none is marked right.
+  expectBe(view.passed, 0);
+  expectOk(plies.every((ply) => ply.by === 'solution'));
+  expectBe(await session.attempt('L'), 'invalid');
+});
+
+test('a solution the engine cannot finish says so', async () => {
+  const { session } = harness(
+    { evals: { '': ev(300, 'a1'), a1: ev(-300, null) } },
+    { kind: 'mate' },
+  );
+  await session.start();
+  await session.showSolution();
+  expectBe(session.view().phase, 'shown');
+  expectBe(session.view().solutionReached, false);
+});
+
+test('restarting stops a solution that is still playing', async () => {
+  const answer = deferred<PracticeEval>();
+  const { session } = harness({ evals: {} }, { kind: 'mate' }, undefined, undefined, {
+    evaluate: (truth) =>
+      truth.moves.length === 0 ? Promise.resolve(ev(300, 'a1')) : answer.promise,
+  });
+  await session.start();
+  const showing = session.showSolution();
+  await session.reset();
+  answer.resolve(ev(-300, 'd1'));
+  await showing;
+  expectBe(session.view().phase, 'play');
+  expectBe(session.view().moves.length, 0);
 });
