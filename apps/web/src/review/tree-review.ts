@@ -1331,7 +1331,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // projected view the single board shows. Built once for fog (multi-view)
   // variants and synced on every render; absent for single-view variants.
   const povToggle = multiBoard ? buildPovToggle() : null;
-  if (povToggle) wrap.append(povToggle.el);
+  if (povToggle) {
+    // The row goes under the bottom seat bar, which stays flush with the board
+    // (seat-labels.css).
+    wrap.classList.add('review-board-wrap--pov');
+    wrap.append(povToggle.el);
+  }
 
   function buildPovToggle(): { el: HTMLElement; sync: () => void } {
     const secondaries = projectionShape.filter((pv) => pv.key !== truthKey);

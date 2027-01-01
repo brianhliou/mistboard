@@ -16,7 +16,9 @@ const move = (uci: string): XiangqiMove => {
 
 const SAMPLE_MOVES = ['b3b4', 'b8b7', 'h3h4'].map(move);
 
-function mountFog(): HTMLElement {
+type FogOptions = Partial<Parameters<typeof mountDarkXiangqiReview>[1]>;
+
+function mountFog(extra: FogOptions = {}): HTMLElement {
   const root = document.createElement('div');
   document.body.append(root);
   mountDarkXiangqiReview(root, {
@@ -25,11 +27,24 @@ function mountFog(): HTMLElement {
     summary: '',
     moves: SAMPLE_MOVES,
     analysis: null,
+    ...extra,
   });
   return root;
 }
 
 describe('fog review perspective toggle', () => {
+  it('sits under the bottom seat bar, which stays flush with the board', () => {
+    const root = mountFog({ players: { red: 'Ann', black: 'Bo' }, seatLabels: true });
+    const wrap = root.querySelector('.review-board-wrap--seated')!;
+    // seat-labels.css puts the bar in the flow for this class.
+    expect(wrap.classList.contains('review-board-wrap--pov')).toBe(true);
+    const rows = [...wrap.children];
+    const bar = rows.findIndex((el) => el.classList.contains('review-seat--bottom'));
+    const pov = rows.findIndex((el) => el.classList.contains('review-pov'));
+    expect(bar).toBeGreaterThan(0);
+    expect(pov).toBeGreaterThan(bar);
+  });
+
   it('renders one board plus a Red | Truth | Black toggle, defaulting to Truth', () => {
     const root = mountFog();
 
