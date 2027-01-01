@@ -3,94 +3,86 @@ import { prerenderMount } from './prerender-copy.js';
 // /practice — the front door for engine-adjudicated exercises.
 //
 // A curated shelf, not a directory: the server resolves a hardcoded catalogue
-// (@mistboard/game practice-catalog.ts) and returns sections of cards in
-// teaching order. This page's job is to render that shelf and get out of the way.
+// (@mistboard/game practice-catalog.ts) and returns the sets in teaching order.
+// Each set is drawn as one of its own positions with how many of its exercises
+// are wins and how many are draws to hold, because that question (win or draw?)
+// is what the page teaches. Redrawn 2027-01-01; before that it was the /learn
+// tile shelf, whose stock icons said nothing about endgames.
 //
-// Uses the SAME tile-map shell as /learn/xiangqi (tile-map.css, and the one card
-// builder in tile-map.ts): sticky sidebar with an emblem and a progress bar,
-// letterspaced section headings, a grid of compact cards with a folded corner
-// ribbon. The two pages are the same kind of
-// thing -- a shelf of sets you work through -- and lichess draws its /learn and
-// /practice indexes the same way for the same reason. Building a second card
-// language here would make two surfaces that do one job look like two products.
-//
-// Localized from two sources, which is the thing to keep straight here. A
-// card's TITLE comes from the study the card points at, which carries its own
-// per-locale name, with the catalogue's English as the fallback: reading it off
-// the catalogue instead is what left this shelf in English while every study
-// behind it was translated. The SUBTITLE is shelf copy, a few words in lichess's
-// manner, so it comes from the app catalog by slug (the study's description is
-// the long form and stays on the study page); everything else on the page is
-// app-catalog chrome too.
+// A set's TITLE comes from the study it opens, which carries its own per-locale
+// name, with the catalogue's English as the fallback: reading it off the
+// catalogue instead is what once left this shelf in English while every study
+// behind it was translated. Everything else is app-catalog copy.
 
-import type { XiangqiPieceRole } from '@mistboard/game';
-import { type I18nKey, t } from './i18n/catalog.js';
+import {
+  getStandardXiangqiPlayerView,
+  PRACTICE_LEAD,
+  parseStandardXiangqiFen,
+  type XiangqiColor,
+} from '@mistboard/game';
+import { t } from './i18n/catalog.js';
+import { localizedHref } from './i18n/locale.js';
+import { loadSolvedExercises } from './practice-solved-storage.js';
 import { buildNav } from './site-shell.js';
 import { localizedStudyName } from './study-i18n.js';
-import { buildTileMapCard, type TileMapRibbon, type TileMapState } from './tile-map.js';
-import { renderXiangqiPiece } from './xiangqi-pieces.js';
-import './tile-map.css';
+import { renderXiangqiBoardSvg } from './xiangqi-board.js';
+import './live-xiangqi.css';
 import './practice-index.css';
+
+export interface PracticeExerciseDto {
+  /** Chapter id. */
+  id: string;
+  /** The learner holds a draw; otherwise converts a win. */
+  hold: boolean;
+  /** Solved by the signed-in reader. A guest's are kept in the browser. */
+  solved: boolean;
+}
 
 export interface PracticeCardDto {
   slug: string;
   /** The catalogue's English, the fallback when the study has no text for this
    *  reader's locale. */
   title: string;
-  blurb: string;
-  /** The study's own name and description, and its locale overlay. Optional
-   *  because a client cached before this shipped will not have them. */
+  level: 'start' | 'harder';
+  /** FEN of the position the card draws. */
+  board: string;
+  /** The study's own name, and its locale overlay. */
   name?: string;
-  description?: string;
   i18n?: unknown;
   studyId: string;
-  exerciseCount: number;
-  solvedCount: number;
-}
-
-/** The shelf subtitle for each catalogue slug. A slug missing here shows the
- *  catalogue's English, which is untranslated but correct. */
-const CARD_SUBTITLE_KEYS: Record<string, I18nKey> = {
-  'endgames-soldier': 'practice.card.soldier',
-  'endgames-chariot': 'practice.card.chariot',
-  'endgames-horse': 'practice.card.horse',
-  'endgames-cannon': 'practice.card.cannon',
-  'endgames-insufficient': 'practice.card.insufficient',
-};
-
-/** A card's title and subtitle for the current locale.
- *
- *  The study's own name wins when it has one, because that is what the page the
- *  card opens is called; a study that is renamed renames its card. */
-function cardText(entry: PracticeCardDto): { title: string; subtitle: string } {
-  const key = CARD_SUBTITLE_KEYS[entry.slug];
-  return {
-    title: entry.name ? localizedStudyName(entry.name, entry.i18n) : entry.title,
-    subtitle: key ? t(key) : entry.blurb,
-  };
-}
-
-/** The heading for a catalogue section, by id.
- *
- *  A map rather than a key built by interpolation: `t` returns undefined for a
- *  key that is not in the catalog, so a constructed key would render the word
- *  "undefined" the first time someone adds a section. A missing id here falls
- *  back to the English the server sent, which is untranslated but correct.
- *  Keyed at all, rather than translated in the catalogue, so packages/game keeps
- *  holding ids and English and does not become a third dictionary. */
-const SECTION_TITLE_KEYS: Record<string, I18nKey> = {
-  endgames: 'practice.section.endgames',
-};
-
-function sectionTitle(section: PracticeSectionDto): string {
-  const key = SECTION_TITLE_KEYS[section.id];
-  return key ? t(key) : section.title;
+  exercises: PracticeExerciseDto[];
 }
 
 export interface PracticeSectionDto {
   id: string;
   title: string;
   cards: PracticeCardDto[];
+}
+
+/** A card with its counts, browser solves included. */
+export interface PracticeSetProgress {
+  card: PracticeCardDto;
+  win: number;
+  hold: number;
+  solved: number;
+  /** The first exercise not solved yet, or null when the set is finished. */
+  next: string | null;
+}
+
+export function practiceSetProgress(
+  card: PracticeCardDto,
+  solvedHere: ReadonlySet<string>,
+): PracticeSetProgress {
+  const isSolved = (exercise: PracticeExerciseDto) =>
+    exercise.solved || solvedHere.has(exercise.id);
+  const hold = card.exercises.filter((exercise) => exercise.hold).length;
+  return {
+    card,
+    win: card.exercises.length - hold,
+    hold,
+    solved: card.exercises.filter(isSolved).length,
+    next: card.exercises.find((exercise) => !isSolved(exercise))?.id ?? null,
+  };
 }
 
 export function mountPracticeIndex(root: HTMLElement): void {
@@ -111,155 +103,193 @@ async function load(): Promise<PracticeSectionDto[]> {
 }
 
 function render(root: HTMLElement, sections: PracticeSectionDto[]): void {
-  const page = document.createElement('div');
-  page.className = 'learn-xq learn-xq--map practice-index';
+  const solvedHere = loadSolvedExercises();
+  const sets = sections
+    .flatMap((section) => section.cards)
+    .map((card) => practiceSetProgress(card, solvedHere));
 
-  page.append(sidebar(sections));
-
-  const main = document.createElement('main');
-  main.className = 'learn-xq-map-main';
-
-  if (sections.length === 0) {
-    main.append(notice(t('practice.empty')));
-  }
-  const next = nextPracticeSlug(sections);
-  for (const section of sections) {
-    const block = document.createElement('section');
-    block.className = 'learn-xq-categ';
-    const heading = document.createElement('h2');
-    heading.textContent = sectionTitle(section);
-    const grid = document.createElement('div');
-    grid.className = 'learn-xq-tile-grid';
-    for (const entry of section.cards) grid.append(tile(entry, entry.slug === next));
-    block.append(heading, grid);
-    main.append(block);
-  }
-
-  page.append(main);
+  const page = document.createElement('main');
+  page.className = 'practice-index';
+  page.append(hero(sets));
+  page.append(sets.length > 0 ? shelf(sets) : notice(t('practice.empty')));
+  page.append(footer());
   root.replaceChildren(buildNav(), page);
 }
 
-function sidebar(sections: PracticeSectionDto[]): HTMLElement {
-  const side = document.createElement('aside');
-  side.className = 'learn-xq-side-card';
+function hero(sets: PracticeSetProgress[]): HTMLElement {
+  const block = document.createElement('div');
+  block.className = 'practice-index__hero';
+  block.append(intro(sets));
+  // The position at the top is an exercise in the chariot set; without the set
+  // its link leads nowhere.
+  if (sets.some((set) => PRACTICE_LEAD.path.startsWith(`/practice/${set.card.slug}/`))) {
+    block.append(leadPosition());
+  }
+  return block;
+}
 
-  const illus = document.createElement('div');
-  illus.className = 'learn-xq-mascot';
-  illus.innerHTML = renderXiangqiPiece({ color: 'red', role: 'chariot' }, { size: 96 });
-
+function intro(sets: PracticeSetProgress[]): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'practice-index__intro';
   const title = document.createElement('h1');
-  title.textContent = t('practice.title');
-  const sub = document.createElement('p');
-  // Says what the surface actually is, because it is not the puzzle page: a
-  // learner who expects a puzzle will read a failed conversion as a broken one.
-  sub.textContent = t('practice.subtitle');
-  side.append(illus, title, sub);
+  title.textContent = t('practice.section.endgames');
+  const lead = document.createElement('p');
+  lead.className = 'practice-index__lead';
+  lead.textContent = t('practice.lead');
+  box.append(title, lead);
 
-  // The same progress bar /learn uses, reading from practice progress.
-  const total = sections.reduce(
-    (sum, section) => sum + section.cards.reduce((n, card) => n + card.exerciseCount, 0),
-    0,
-  );
-  const solved = sections.reduce(
-    (sum, section) => sum + section.cards.reduce((n, card) => n + card.solvedCount, 0),
-    0,
-  );
-  if (total > 0) {
-    const pct = Math.round((solved / total) * 100);
-    const bar = document.createElement('div');
-    bar.className = 'learn-xq-progress-bar';
-    const fill = document.createElement('div');
-    fill.className = 'learn-xq-progress-fill';
-    fill.style.width = `${pct}%`;
-    const label = document.createElement('span');
-    label.textContent = t('practice.progress', { pct });
-    bar.append(fill, label);
-    side.append(bar);
+  const sum = (pick: (set: PracticeSetProgress) => number) =>
+    sets.reduce((total, set) => total + pick(set), 0);
+  const total = sum((set) => set.card.exercises.length);
+  if (total === 0) return box;
+  lead.textContent += ` ${t('practice.leadCounts', {
+    total,
+    win: sum((set) => set.win),
+    hold: sum((set) => set.hold),
+  })}`;
 
-    const count = document.createElement('p');
-    count.className = 'practice-index__total';
-    count.textContent = t('practice.solvedOfTotal', { solved, total });
-    side.append(count);
+  const go = document.createElement('div');
+  go.className = 'practice-index__go';
+  const solved = sum((set) => set.solved);
+  const next = sets.find((set) => set.next !== null);
+  if (next) {
+    const button = document.createElement('a');
+    button.className = 'practice-index__start';
+    button.href = setHref(next);
+    button.textContent =
+      solved === 0 && next.card.slug === 'endgames-soldier'
+        ? t('practice.startSoldier')
+        : t('practice.continueSet', { set: setTitle(next.card) });
+    go.append(button);
   }
-  return side;
+  const progress = document.createElement('span');
+  progress.className = 'practice-index__progress';
+  progress.textContent = t('practice.solvedOfTotal', { solved, total });
+  go.append(progress);
+  box.append(go);
+  return box;
 }
 
-/** How a card reads: its state and what its corner ribbon says. */
-export interface PracticeTileState {
-  state: TileMapState;
-  ribbon: 'done' | 'progress' | 'play' | 'count';
+function leadPosition(): HTMLElement {
+  const figure = document.createElement('div');
+  figure.className = 'practice-index__figure';
+  const caption = document.createElement('p');
+  caption.className = 'practice-index__caption';
+  const claim = document.createElement('b');
+  claim.textContent = t('practice.claim');
+  const link = document.createElement('a');
+  link.href = PRACTICE_LEAD.path;
+  link.textContent = t('practice.tryIt');
+  caption.append(claim, ` ${t('practice.claimRest')} `, link);
+  figure.append(board(PRACTICE_LEAD.board, PRACTICE_LEAD.orientation), caption);
+  return figure;
 }
 
-/**
- * A card's state from its counts, lichess's practice rule plus its /learn
- * "Play!" marker: finished is done; started is ongoing ("3 / 11"); the next set
- * to do, not yet started, is ongoing too and says "Play!"; any other untouched
- * set is future and shows its size ("0 / 9"). Ongoing is what carries the accent
- * ring and the progress line.
- */
-export function practiceTileState(
-  card: Pick<PracticeCardDto, 'solvedCount' | 'exerciseCount'>,
-  isNext: boolean,
-): PracticeTileState {
-  if (card.exerciseCount > 0 && card.solvedCount >= card.exerciseCount) {
-    return { state: 'done', ribbon: 'done' };
+function shelf(sets: PracticeSetProgress[]): HTMLElement {
+  const grid = document.createElement('div');
+  grid.className = 'practice-index__sets';
+  for (const level of ['start', 'harder'] as const) {
+    const inLevel = sets.filter((set) => set.card.level === level);
+    if (inLevel.length === 0) continue;
+    const group = document.createElement('section');
+    group.className = 'practice-index__level';
+    const label = document.createElement('h2');
+    label.textContent = t(level === 'start' ? 'practice.level.start' : 'practice.level.harder');
+    const row = document.createElement('div');
+    row.className = 'practice-index__row';
+    row.append(...inLevel.map(setCard));
+    group.append(label, row);
+    grid.append(group);
   }
-  if (card.solvedCount > 0) return { state: 'ongoing', ribbon: 'progress' };
-  if (isNext) return { state: 'ongoing', ribbon: 'play' };
-  return { state: 'future', ribbon: 'count' };
+  return grid;
 }
 
-/**
- * The next set to do: the first card in teaching order that is not finished.
- * Null when every set is done (or the shelf is empty).
- */
-export function nextPracticeSlug(sections: PracticeSectionDto[]): string | null {
-  for (const section of sections) {
-    for (const card of section.cards) {
-      if (practiceTileState(card, false).state !== 'done') return card.slug;
-    }
+function setTitle(card: PracticeCardDto): string {
+  return card.name ? localizedStudyName(card.name, card.i18n) : card.title;
+}
+
+/** A started set opens where the reader stopped; any other opens at its start. */
+function setHref(set: PracticeSetProgress): string {
+  const study = `/study/${encodeURIComponent(set.card.studyId)}`;
+  return set.solved > 0 && set.next ? `${study}/${encodeURIComponent(set.next)}` : study;
+}
+
+function setCard(set: PracticeSetProgress): HTMLElement {
+  const link = document.createElement('a');
+  link.className = 'practice-index__set';
+  link.href = setHref(set);
+  const title = document.createElement('h3');
+  title.textContent = setTitle(set.card);
+
+  // Red wins, black holds: the colours of the side the learner plays.
+  const bar = document.createElement('div');
+  bar.className = 'practice-index__bar';
+  bar.setAttribute('aria-hidden', 'true');
+  for (const [kind, count] of [
+    ['win', set.win],
+    ['hold', set.hold],
+  ] as const) {
+    if (count === 0) continue;
+    const part = document.createElement('i');
+    part.className = `practice-index__bar-${kind}`;
+    part.style.flexGrow = String(count);
+    bar.append(part);
   }
-  return null;
+
+  const counts = document.createElement('p');
+  counts.className = 'practice-index__counts';
+  counts.append(...boldNumbers(t('practice.winHold', { win: set.win, hold: set.hold })));
+  link.append(board(set.card.board, 'red'), title, bar, counts);
+
+  if (set.solved > 0) {
+    const solved = document.createElement('p');
+    solved.className = 'practice-index__solved';
+    const total = set.card.exercises.length;
+    solved.textContent = `${set.solved === total ? '✓ ' : ''}${t('practice.solvedOfTotal', {
+      solved: set.solved,
+      total,
+    })}`;
+    link.append(solved);
+  }
+  return link;
 }
 
-function tile(entry: PracticeCardDto, isNext: boolean): HTMLElement {
-  const { state, ribbon } = practiceTileState(entry, isNext);
-  const copy = cardText(entry);
-  const count = `${entry.solvedCount} / ${entry.exerciseCount}`;
-  const ribbonSpec: TileMapRibbon =
-    ribbon === 'done'
-      ? { variant: 'done', text: t('practice.ribbon.done') }
-      : ribbon === 'play'
-        ? { variant: 'ongoing', text: t('practice.ribbon.play') }
-        : { variant: ribbon === 'progress' ? 'ongoing' : 'future', text: count };
-  return buildTileMapCard({
-    href: `/study/${encodeURIComponent(entry.studyId)}`,
-    state,
-    illustration: renderXiangqiPiece(
-      { color: 'red', role: pieceForSlug(entry.slug) },
-      { size: 46 },
-    ),
-    title: copy.title,
-    subtitle: copy.subtitle,
-    ribbon: ribbonSpec,
-    progress: entry.exerciseCount > 0 ? entry.solvedCount / entry.exerciseCount : 0,
+function boldNumbers(text: string): Node[] {
+  return text.split(/(\d+)/).map((part) => {
+    if (!/^\d+$/.test(part)) return document.createTextNode(part);
+    const bold = document.createElement('b');
+    bold.textContent = part;
+    return bold;
   });
 }
 
-/**
- * The piece a card's illustration shows.
- *
- * Driven off the slug rather than stored in the catalogue: every endgame set is
- * named for the piece that defines it, so the mapping is already implied and a
- * second place to state it is a second place to get it wrong. An unrecognised
- * slug falls back to the general, which is the piece every xiangqi position has.
- */
-function pieceForSlug(slug: string): XiangqiPieceRole {
-  if (slug.includes('chariot')) return 'chariot';
-  if (slug.includes('horse')) return 'horse';
-  if (slug.includes('cannon')) return 'cannon';
-  if (slug.includes('soldier')) return 'soldier';
-  return 'general';
+function board(fen: string, orientation: XiangqiColor): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'practice-index__board';
+  // Decoration beside text that names the set; the SVG has no useful reading.
+  box.setAttribute('aria-hidden', 'true');
+  const parsed = parseStandardXiangqiFen(fen);
+  if (!parsed.ok) return box;
+  const view = getStandardXiangqiPlayerView(parsed.state, orientation);
+  box.innerHTML = renderXiangqiBoardSvg({ ...view, legalMoves: [] }, orientation, {
+    coordinates: false,
+  });
+  return box;
+}
+
+function footer(): HTMLElement {
+  const foot = document.createElement('div');
+  foot.className = 'practice-index__foot';
+  for (const [href, text] of [
+    ['/blog/xiangqi-endgames', t('practice.fullTable')],
+    ['/editor/xiangqi', t('practice.ownPosition')],
+  ] as const) {
+    const link = document.createElement('a');
+    link.href = localizedHref(href);
+    link.textContent = text;
+    foot.append(link);
+  }
+  return foot;
 }
 
 function notice(text: string): HTMLElement {
@@ -271,6 +301,6 @@ function notice(text: string): HTMLElement {
 
 export function renderPracticeShellForPrerender(locale: Locale): Promise<string> {
   return prerenderMount(locale, (root) => {
-    root.append(sidebar([]));
+    root.append(intro([]));
   });
 }

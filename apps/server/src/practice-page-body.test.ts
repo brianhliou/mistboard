@@ -18,23 +18,28 @@ test('practice mirrors the anonymous shelf, catalog order, counts and localized 
   })).reverse();
   const en = practicePageBody(studies, 'en');
   assert.ok(en.indexOf('Soldier endgames') < en.indexOf('Chariot endgames'));
-  assert.match(en, /0 of 35 solved/);
-  assert.match(en, /href="\/study\/CrawlerPractice0"/);
-  assert.match(en, /It never moves back<\/p>Play!/);
-  assert.match(en, /Wins on its own<\/p>0 \/ 6/);
-  assert.doesNotMatch(en, /UNSHOWN_DESCRIPTION/);
+  assert.match(en, /<h1>Basic endgames<\/h1>/);
+  assert.match(en, /Learn 26 standard positions .*: 16 to win, 10 to hold\./);
+  assert.match(en, /0 of 26 solved/);
+  assert.match(en, /href="\/study\/CrawlerPractice0">Soldier endgames<\/a><p>4 to win, 1 to hold/);
+  assert.ok(en.indexOf('Start here') < en.indexOf('Soldier endgames'));
+  assert.ok(en.indexOf('Chariot endgames') < en.indexOf('Harder'));
+  assert.ok(en.indexOf('Harder') < en.indexOf('Horse endgames'));
+  assert.match(en, /A lone chariot cannot break the full defence/);
+  assert.match(en, /href="\/blog\/xiangqi-endgames"/);
+  assert.doesNotMatch(en, /UNSHOWN_DESCRIPTION|Not enough to win/);
   for (const locale of ['zh-Hans', 'zh-Hant'] as const) {
     const body = practicePageBody(studies, locale);
     assert.match(body, /基本殘局|基本残局/);
-    assert.match(body, /兵不能后退|兵不能後退/);
-    assert.doesNotMatch(body, /Soldier endgames|It never moves back/);
+    assert.match(body, /4 个取胜，1 个守和|4 個取勝，1 個守和/);
+    assert.match(body, /href="\/zh-han[st]\/blog\/xiangqi-endgames"/);
+    assert.doesNotMatch(body, /Soldier endgames|to win/);
   }
   const missing = practicePageBody(
-    studies.filter((s) => s.slug !== 'endgames-soldier'),
+    studies.filter((s) => s.slug !== 'endgames-chariot'),
     'en',
   );
-  assert.doesNotMatch(missing, /Soldier endgames/);
-  assert.match(missing, /Wins on its own<\/p>Play!/);
+  assert.doesNotMatch(missing, /Chariot endgames|A lone chariot/);
   assert.match(practicePageBody([], 'en'), /No practice sets are published yet/);
   const escaped = practicePageBody([{ ...studies[0]!, name: '<script>name</script>' }], 'en');
   assert.match(escaped, /&lt;script&gt;name/);
@@ -48,9 +53,9 @@ test('practice uses exactly the API resolving query, never loading for another r
   };
   assert.equal(await practiceRouteBody('/practice/position', load), null);
   assert.deepEqual(calls, []);
-  assert.match((await practiceRouteBody('/zh-hant/practice', load))!, /與引擎對弈/);
+  assert.match((await practiceRouteBody('/zh-hant/practice', load))!, /是勝還是和/);
   assert.deepEqual(calls, [practiceCatalogSlugs()]);
-  assert.match((await practiceRouteBody('/practice/', load))!, /against the engine/);
+  assert.match((await practiceRouteBody('/practice/', load))!, /against the computer/);
   assert.equal(calls.length, 2, 'the API has no cache; each request sees the current shelf');
 });
 

@@ -73,7 +73,7 @@ const renderers = [
   [renderForumEtiquetteShellForPrerender, 'forum.etiquetteLede', '/forum/etiquette'],
   [renderImportShellForPrerender, 'review.import.lede', '/import'],
   [renderGamesSearchShellForPrerender, 'historical.heading', '/games/search'],
-  [renderPracticeShellForPrerender, 'practice.subtitle', '/practice'],
+  [renderPracticeShellForPrerender, 'practice.lead', '/practice'],
   [renderThanksShellForPrerender, 'thanks.intro', '/thanks'],
 ] as const;
 

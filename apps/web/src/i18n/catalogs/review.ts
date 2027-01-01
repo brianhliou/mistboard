@@ -699,14 +699,24 @@ export const EN_REVIEW = {
   // text (study-i18n.ts). These are the chrome around them, plus the section
   // heading, which is keyed by the catalogue's section id so the catalogue in
   // packages/game stays a list of ids and English rather than a third dictionary.
-  'practice.title': 'Practice',
-  'practice.subtitle': 'against the engine',
   'practice.loading': 'Loading practice…',
   'practice.failed': 'Practice could not be loaded.',
   'practice.empty': 'No practice sets are published yet.',
-  'practice.progress': 'Progress: {pct}%',
   'practice.solvedOfTotal': '{solved} of {total} solved',
   'practice.section.endgames': 'Basic endgames',
+  'practice.lead': 'Few pieces are left. Is it a win or a draw?',
+  'practice.leadCounts':
+    'Learn {total} standard positions by playing them out against the computer: {win} to win, {hold} to hold.',
+  'practice.startSoldier': 'Start with the soldier',
+  'practice.continueSet': 'Continue: {set}',
+  'practice.claim': 'A lone chariot cannot break the full defence.',
+  'practice.claimRest': 'It is a draw, if you hold it correctly.',
+  'practice.tryIt': 'Try it',
+  'practice.level.start': 'Start here',
+  'practice.level.harder': 'Harder',
+  'practice.winHold': '{win} to win, {hold} to hold',
+  'practice.fullTable': 'Which endgames win and which draw: the full table',
+  'practice.ownPosition': 'Set up your own position',
   'practice.position.title': 'Play out a position',
   'practice.position.badFen': 'This link does not hold a xiangqi position the board can read.',
   'practice.position.finished': 'This position is already over: there is no move left to play.',
@@ -716,13 +726,6 @@ export const EN_REVIEW = {
   'practice.position.toEditor': 'Set up a position in the board editor',
   'practice.position.youPlay': 'You play {side} against the engine.',
   'practice.position.backToArticle': 'Back to the article',
-  'practice.ribbon.done': 'Done',
-  'practice.ribbon.play': 'Play!',
-  'practice.card.soldier': 'It never moves back',
-  'practice.card.chariot': 'Wins on its own',
-  'practice.card.horse': 'Mind the blocked leg',
-  'practice.card.cannon': 'Needs a screen',
-  'practice.card.insufficient': 'Hold the draw',
   // The practice PLAYER: the panel around the exercise board. Split from the
   // /practice shelf keys above because they are different surfaces, but they ride
   // the same domain since a practice chapter is opened inside the study shell.

@@ -113,12 +113,15 @@ function setMeta(slug: string) {
 }
 
 async function catalogueIds(session: Session): Promise<Map<string, string>> {
-  const catalogue = await json<{ sections: { cards: { slug: string; studyId: string }[] }[] }>(
+  type SetRef = { slug: string; studyId: string };
+  const catalogue = await json<{ sections: { cards: SetRef[] }[]; offPage?: SetRef[] }>(
     await session.get('/api/practice'),
     'GET /api/practice',
   );
   return new Map(
-    catalogue.sections.flatMap((section) => section.cards.map((c) => [c.slug, c.studyId])),
+    [...catalogue.sections.flatMap((section) => section.cards), ...(catalogue.offPage ?? [])].map(
+      (c) => [c.slug, c.studyId],
+    ),
   );
 }
 

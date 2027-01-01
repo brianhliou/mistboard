@@ -494,7 +494,6 @@ export {
 export {
   recordPracticeSolved,
   solvedChapterIds,
-  solvedCountsByStudy,
 } from './persistence-practice.js';
 export type { ProfileActivity } from './persistence-profile-activity.js';
 export { getUserProfileActivity } from './persistence-profile-activity.js';

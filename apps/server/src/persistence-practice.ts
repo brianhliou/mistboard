@@ -46,28 +46,3 @@ export async function solvedChapterIds(
   );
   return new Set(rows.map((row) => row.chapter_id));
 }
-
-/**
- * How many practice chapters this user has solved, per study.
- *
- * Counted in the database rather than by fetching every chapter id and
- * intersecting in the route: the index asks this for every card at once, and the
- * join is what the table's user index exists for.
- */
-export async function solvedCountsByStudy(
-  userId: string,
-  studyIds: readonly string[],
-): Promise<Map<string, number>> {
-  if (!isInitialized() || studyIds.length === 0) return new Map();
-  const { rows } = await getPool().query<{ study_id: string; solved: string }>(
-    `SELECT c.study_id, count(*) AS solved
-       FROM practice_progress p
-       JOIN study_chapters c ON c.id = p.chapter_id
-      WHERE p.user_id = $1
-        AND c.study_id = ANY($2::text[])
-        AND c.practice
-      GROUP BY c.study_id`,
-    [userId, [...studyIds]],
-  );
-  return new Map(rows.map((row) => [row.study_id, Number.parseInt(row.solved, 10) || 0]));
-}

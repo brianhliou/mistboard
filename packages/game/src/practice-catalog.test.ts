@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  PRACTICE_LEAD,
+  PRACTICE_OFF_PAGE_SLUGS,
   PRACTICE_SECTIONS,
   practiceCatalogSlugs,
   XIANGQI_ENDGAME_PRACTICE_SLUGS,
+  xiangqiEndgamePracticeRouteFromPath,
+  xiangqiEndgamePracticeSets,
 } from './index.js';
 
 test('every catalogue slug is unique', () => {
@@ -21,36 +25,33 @@ test('slugs match the format the admin route accepts', () => {
   }
 });
 
-test('every card carries a title and a blurb', () => {
-  for (const section of PRACTICE_SECTIONS) {
-    assert.ok(section.title.trim(), `section ${section.id} has no title`);
-    for (const card of section.cards) {
-      assert.ok(card.title.trim(), `${card.slug} has no title`);
-      assert.ok(card.blurb.trim(), `${card.slug} has no blurb`);
-    }
-  }
-});
-
-test('the endgame section lists exactly the sets the seeder writes, in shelf order', () => {
-  // The catalogue and the set definitions are two lists naming the same five
-  // studies. A set defined and not listed is a study nobody can reach; a card
-  // with no set behind it resolves to nothing and drops off the shelf.
+test('every seeded set is on the page or named as off it, in shelf order', () => {
+  // The catalogue and the set definitions are two lists naming the same studies.
+  // A set in neither list is a study nobody can reach; a card with no set behind
+  // it resolves to nothing and drops off the shelf.
   const endgames = PRACTICE_SECTIONS.find((section) => section.id === 'endgames');
   assert.ok(endgames, 'the endgames section should exist');
   assert.deepEqual(
-    endgames.cards.map((card) => card.slug),
+    [...endgames.cards.map((card) => card.slug), ...PRACTICE_OFF_PAGE_SLUGS],
     XIANGQI_ENDGAME_PRACTICE_SLUGS,
   );
 });
 
-test('every card subtitle is a short line, not a sentence', () => {
-  // The shelf is title plus one line in lichess's manner ("Pin it to win it").
-  // A blurb that grows into a description wraps beside the icon at desktop
-  // width; the long form belongs to the study page.
-  for (const section of PRACTICE_SECTIONS) {
-    for (const card of section.cards) {
-      assert.ok(card.blurb.length <= 32, `${card.slug}: "${card.blurb}" is over 32 characters`);
-      assert.ok(!/[.;:]$/.test(card.blurb), `${card.slug}: a subtitle is not a sentence`);
-    }
+test('every card draws a position from its own set', () => {
+  const sets = new Map(xiangqiEndgamePracticeSets().map((set) => [set.slug as string, set]));
+  for (const card of PRACTICE_SECTIONS.flatMap((section) => section.cards)) {
+    assert.ok(card.title.trim(), `${card.slug} has no title`);
+    const fens = sets.get(card.slug)?.chapters.map((chapter) => chapter.fen) ?? [];
+    assert.ok(
+      fens.includes(card.board),
+      `${card.slug}: the card's board is not one of its exercises`,
+    );
   }
+});
+
+test('the lead position is the draw its link opens', () => {
+  const route = xiangqiEndgamePracticeRouteFromPath(PRACTICE_LEAD.path);
+  assert.equal(route?.chapter.fen, PRACTICE_LEAD.board);
+  assert.equal(route?.chapter.orientation, PRACTICE_LEAD.orientation);
+  assert.match(route?.chapter.goal ?? '', /^draw/);
 });
