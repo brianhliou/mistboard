@@ -7,6 +7,7 @@ import {
   type GoMoveRecord,
   type GoScore,
 } from '@mistboard/game';
+import { loadCachedCurrentUser } from './account-nav.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { gameOutcome, variantDisplayLabel } from './game-display.js';
 import { goOffered } from './go-access.js';
@@ -27,6 +28,7 @@ import {
   reviewOutcomeLine,
 } from './review/game-review-meta.js';
 import { goAnalysisHref, mountGoReview } from './review/go-review.js';
+import { retroSideForViewer } from './review/retro-side.js';
 import { downloadRow } from './review/underboard-tabs.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
@@ -109,6 +111,8 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
   }
   message(t('replay.loadingGame'));
   try {
+    // Who is reading decides whose mistakes Learn opens on; never a reason to fail.
+    const viewerLoad = loadCachedCurrentUser().catch(() => null);
     const response = await fetch(`/api/go/games/${encodeURIComponent(roomId)}`);
     if (!response.ok) {
       message(
@@ -192,9 +196,14 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
         { firstMover: 'red' },
       );
     };
+    const viewer = await viewerLoad;
     const signedIn = isLikelySignedIn();
     root.replaceChildren(buildNav());
     const review = mountGoReview(root, {
+      // Open information: every reader may review either side's mistakes, starting
+      // from their own seat when they played.
+      retroSide: retroSideForViewer(postgame.game.players, viewer, 'black', 'white'),
+      retroBothSides: true,
       pageClassName: 'go-review',
       ariaLabel: t('replay.postgameReview'),
       title: variant,
@@ -229,7 +238,9 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
           gameImageLink(roomId, currentLocale()),
         ]),
       ],
-      // The server analyses with KataGo on request; the page never runs an engine.
+      // KataGo in the browser, off until the reader turns it on.
+      localAnalysis: true,
+      // The whole game is analysed by the server's KataGo, on request.
       analysis: {
         requestLabel: signedIn
           ? t('replay.requestComputerAnalysis')

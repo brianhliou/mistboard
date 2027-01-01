@@ -64,7 +64,14 @@ const SYMMETRIC_LINE =
 describe('parseKatagoInfoLine', () => {
   it('reads the best move, its win rate, its line and the tree size', () => {
     expect(parseKatagoInfoLine(REAL_LINE)).toEqual({
-      moves: [{ move: 'D6', winrate: 0.995463, pv: ['D6', 'E6', 'D7', 'E7', 'G3', 'D4'] }],
+      moves: [
+        {
+          move: 'D6',
+          winrate: 0.995463,
+          scoreLead: 15.1263,
+          pv: ['D6', 'E6', 'D7', 'E7', 'G3', 'D4'],
+        },
+      ],
       rootVisits: 60,
     });
   });
@@ -75,10 +82,11 @@ describe('parseKatagoInfoLine', () => {
         {
           move: 'D3',
           winrate: 0.517219,
+          scoreLead: 0.0451584,
           pv: ['D3', 'F3', 'C3', 'G5', 'D7', 'C7', 'C6', 'D6', 'E6', 'B6', 'D5'],
         },
-        { move: 'C6', winrate: 0.487916, pv: ['C6', 'E3', 'F3', 'F2', 'F4'] },
-        { move: 'D7', winrate: 0.441742, pv: ['D7', 'G6'] },
+        { move: 'C6', winrate: 0.487916, scoreLead: -0.157244, pv: ['C6', 'E3', 'F3', 'F2', 'F4'] },
+        { move: 'D7', winrate: 0.441742, scoreLead: -0.442887, pv: ['D7', 'G6'] },
       ],
       rootVisits: 87,
     });
@@ -121,6 +129,7 @@ describe('katagoUpdate', () => {
           multipv: 1,
           depth: 11,
           scoreCp: goWinRateToCevalCp(0.517219),
+          scoreLead: 0.0451584,
           mate: null,
           pvUci: ['D3', 'F3', 'C3', 'G5', 'D7', 'C7', 'C6', 'D6', 'E6', 'B6', 'D5'],
         },
@@ -128,6 +137,7 @@ describe('katagoUpdate', () => {
           multipv: 2,
           depth: 5,
           scoreCp: goWinRateToCevalCp(0.487916),
+          scoreLead: -0.157244,
           mate: null,
           pvUci: ['C6', 'E3', 'F3', 'F2', 'F4'],
         },
@@ -135,6 +145,7 @@ describe('katagoUpdate', () => {
           multipv: 3,
           depth: 2,
           scoreCp: goWinRateToCevalCp(0.441742),
+          scoreLead: -0.442887,
           mate: null,
           pvUci: ['D7', 'G6'],
         },

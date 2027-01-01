@@ -3,6 +3,7 @@ import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
+  type ChineseCheckersRoomState,
   type ChineseCheckersRules,
   type ChineseCheckersSide,
   chineseCheckersRulesAsServed,
@@ -16,8 +17,10 @@ import { t } from './i18n/catalog.js';
 import { profileTargetFor } from './profile-link.js';
 import {
   chineseCheckersAnalysisHref,
+  chineseCheckersReviewPosition,
   mountChineseCheckersReview,
 } from './review/chinese-checkers-review.js';
+import { makeChineseCheckersTreeAdapter } from './review/chinese-checkers-tree-adapter.js';
 import {
   computeGameAnalysis,
   fetchCachedGameAnalysis,
@@ -172,6 +175,25 @@ export function checkedChineseCheckersAnalysis(
   );
 }
 
+/** "Analyse from here" for a position of the review. On the record it carries the
+ *  moves that reached it; off it (an engine line played out, a better line of the
+ *  stored analysis) the ply names no recorded move, so it carries the position. */
+export function chineseCheckersAnalyseFromHereHref(
+  truth: ChineseCheckersRoomState,
+  model: { moves: readonly ChineseCheckersMove[]; rules: ChineseCheckersRules },
+): string {
+  const adapter = makeChineseCheckersTreeAdapter(model.rules);
+  const moves = model.moves.slice(0, truth.ply);
+  const recorded = moves.reduce(
+    (state, move) => adapter.applyMove(state, move),
+    adapter.initialTruth(),
+  );
+  const position = chineseCheckersReviewPosition(truth);
+  if (truth.ply === moves.length && chineseCheckersReviewPosition(recorded) === position)
+    return chineseCheckersAnalysisHref(moves);
+  return `/analysis/chinese-checkers?fen=${encodeURIComponent(position)}`;
+}
+
 /** /chinese-checkers/game/:id (#1232). Reached only with the build flag on; the
  *  server's record route answers 404 with its own flag off. */
 export async function mountChineseCheckersPostgame(
@@ -245,8 +267,7 @@ export async function mountChineseCheckersPostgame(
         black: model.blue ? profileTargetFor(model.blue) : null,
       },
       urlPly: true,
-      // The review steps the record only, so a node's ply indexes the mainline.
-      analyseFromHere: (truth) => chineseCheckersAnalysisHref(model.moves.slice(0, truth.ply)),
+      analyseFromHere: (truth) => chineseCheckersAnalyseFromHereHref(truth, model),
       // The stored whole-game analysis; its routes sit behind the same flag.
       // Scores, the chart and move grades on this variant's fitted curve.
       analysis: {

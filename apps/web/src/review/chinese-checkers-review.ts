@@ -45,9 +45,9 @@ export type ChineseCheckersReviewConfig = TreeReviewConfig<
   ChineseCheckersMove,
   ChineseCheckersRoomState
 > & {
-  /** The analysis board: both sides are moved by hand and the engine panel
-   *  runs the variant's search in a worker. Off: the finished-game review,
-   *  which only steps the record. */
+  /** The analysis board: both sides are moved by hand, and the engine switch is
+   *  remembered. Off: the finished-game review, whose board takes no input and
+   *  whose engine starts off on every open. Both run the same browser engine. */
   analysisBoard?: boolean;
   /** The rules the game is played under: a finished game's as served, today's
    *  defaults on the analysis board and in a study. */
@@ -152,9 +152,10 @@ export function animateChineseCheckersReviewMove(
  *  stored analysis's scores (move list and advantage chart) once it is loaded,
  *  and its move grades on this variant's own fitted win-chance curve
  *  (CHINESE_CHECKERS_WIN_PCT_K): a graded move's better move is drawn as an
- *  arrow on the position it was missed from. With `analysisBoard` it is the
+ *  arrow on the position it was missed from. The engine panel is off until the
+ *  reader turns it on, as on every finished game. With `analysisBoard` it is the
  *  analysis board instead: the side to move plays on the board and the engine
- *  panel runs; a study chapter mounts it that way too, from its own root.
+ *  switch is remembered; a study chapter mounts it that way too, from its own root.
  *  Mounted only by flag-gated routes. */
 export function mountChineseCheckersReview(
   root: HTMLElement,
@@ -170,24 +171,22 @@ export function mountChineseCheckersReview(
     ChineseCheckersBoardMarker
   > = {
     adapter: makeChineseCheckersTreeAdapter(rules),
-    ...(analysisBoard ? { fen: chineseCheckersReviewPosition } : {}),
-    engine: analysisBoard
-      ? {
-          panelVariant: 'chinesecheckers',
-          positionMode: 'fen',
-          fen: chineseCheckersCevalPosition,
-          canEvaluatePosition: (truth) => truth.status.type === 'playing',
-          formatPvMove: (uci) => uci,
-          // The line's first move as an arrow; every move travels, so no
-          // markers. Nothing is drawn while the engine is off.
-          engineArrowsFromLines: chineseCheckersEngineArrows,
-          bestMoveArrow: chineseCheckersBestMoveArrow,
-          showStoredBestWhenOff: false,
-        }
-      : null,
-    // No local engine on the finished-game review: the stored analysis's better
-    // move is drawn from the position a graded move was played from.
-    ...(analysisBoard ? {} : { storedBest: { bestMoveArrow: chineseCheckersBestMoveArrow } }),
+    // The Share box's position: the engine's own input carries extra fields.
+    fen: chineseCheckersReviewPosition,
+    engine: {
+      panelVariant: 'chinesecheckers',
+      positionMode: 'fen',
+      fen: chineseCheckersCevalPosition,
+      canEvaluatePosition: (truth) => truth.status.type === 'playing',
+      formatPvMove: (uci) => uci,
+      // The line's first move as an arrow; every move travels, so no markers.
+      engineArrowsFromLines: chineseCheckersEngineArrows,
+      bestMoveArrow: chineseCheckersBestMoveArrow,
+      // With the engine off, a finished game draws the stored analysis's better
+      // move from the position a graded move was played from. The analysis board
+      // draws nothing.
+      showStoredBestWhenOff: !analysisBoard,
+    },
     hideAcpl: true,
     // Scores in rows ("+6.1"), and glyphs on this game's own win curve: the
     // chess scale reads nearly every line "=" (#1232).

@@ -73,6 +73,10 @@ export interface EnginePanel {
    *  search to grade a try). Fires onToggle like a click would; a no-op when
    *  the engine is unsupported in this browser or already in that state. */
   setOn(next: boolean): void;
+  /** Search another position once with the panel's own settings and return its
+   *  best line, painting nothing. For when the panel's search is over: it shares
+   *  the engine, so a new position on the panel cuts it off (null). */
+  readLine?(input: EnginePanelEval['input']): Promise<CevalLine | null>;
   /** Switch threat mode (#1284) as the head's Threat button does (the `x`
    *  shortcut): on also switches the engine on. A no-op where the position has
    *  no threat to show or the side to move is in check. */
@@ -110,6 +114,9 @@ export interface EnginePanelOptions {
    *  whenever the output clears — toggle off, or a position change before new
    *  results arrive. Drives the on-board PV arrows. */
   onLines?: (lines: CevalLine[] | null, meta?: EngineLinesMeta) => void;
+  /** Fires when the engine fails to load or a search dies: the position on
+   *  screen gets no (more) lines from it. */
+  onFailed?: () => void;
   /** Threat mode (#1284): what the other side would play if it were its turn.
    *  Asked on every setPosition, for the position just set: the same position
    *  with the side to move switched, `{ inCheck: true }` when the side to move
@@ -150,6 +157,11 @@ export interface EngineLinesMeta {
   /** Searched with the side to move switched (#1284): the other side's threat,
    *  never a line to play from the position on screen. */
   readonly threat: boolean;
+  /** Nodes (visits, for KataGo) behind the lines so far. */
+  readonly nodes: number;
+  /** The search is over: these lines are its answer, and no more will come for
+   *  this position unless the reader asks for a deeper one. */
+  readonly final: boolean;
 }
 
 /** The threat search for a position (#1284): the engine FEN with the other
@@ -592,7 +604,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
     paintLines();
-    opts.onLines?.(update.lines, { threat });
+    opts.onLines?.(update.lines, { threat, nodes: update.nodes, final: searchEnded });
   }
 
   function paintLines(): void {
@@ -853,6 +865,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           if (limitMs !== null) {
             setProgress(1);
             setDeeperShown(cevalSupportsInfinite(opts.variant));
+            opts.onLines?.(final.lines, { threat, nodes: final.nodes, final: true });
           } else {
             // An unlimited search that came back is finished: stop saying it runs.
             searchEnded = true;
@@ -880,6 +893,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         reportEngineFailure('search', err);
         setProgress(null);
         sub.textContent = engineFailureText('engine.error', err);
+        if (!threat) opts.onFailed?.();
       });
   }
 
@@ -1037,8 +1051,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       })
       .catch((err: unknown) => {
         reportEngineFailure('load', err);
-        if (on && load === loadGeneration)
+        if (on && load === loadGeneration) {
           sub.textContent = engineFailureText('engine.unavailable', err);
+          opts.onFailed?.();
+        }
       });
   }
 
@@ -1110,6 +1126,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       if (!supported || on === next) return;
       if (next) turnOn();
       else turnOff();
+    },
+    async readLine(input) {
+      if (!on || !handle || unlimited() || searchMs === null) return null;
+      const generation = searchGeneration;
+      try {
+        const { lines: read } = await handle.evaluate({
+          ...input,
+          movesUci: [...input.movesUci],
+          multiPv,
+          searchMs,
+          ...(threads !== undefined ? { threads } : {}),
+          ...(hashMb !== undefined ? { hashMb } : {}),
+          onUpdate: () => {},
+        });
+        return generation === searchGeneration ? (read[0] ?? null) : null;
+      } catch {
+        return null;
+      }
     },
     toggleThreat() {
       setThreat(!threatOn);

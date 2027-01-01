@@ -90,6 +90,8 @@ const MISTY_CONFIGS: Record<string, MistyEngineConfig> = {
     moduleName: 'jungle_wasm',
     engineName: 'MistyJungle',
     nodesForEffort: MISTY_EFFORT_NODES,
+    // The report's scale, so the panel and the game report read the same.
+    centipawnScale: true,
   },
   // Fanfanqi. Its search keeps an exact value only for the best root move, so it reports
   // one line. Its score is the server analysis's cp (a won game is 10000), drawn on the
@@ -131,7 +133,7 @@ export function isMistyCevalVariant(variant: CevalVariant): boolean {
 }
 
 /** Misty variants whose score is the normalized value * 1000 (shown /1000). MistyFFQ
- *  reports a centipawn-like score and is shown like Fairy-Stockfish's. */
+ *  and MistyJungle report a centipawn-like score, shown like Fairy-Stockfish's. */
 export function usesMistyScoreScale(variant: CevalVariant): boolean {
   return isMistyCevalVariant(variant) && !MISTY_CONFIGS[variant]?.centipawnScale;
 }

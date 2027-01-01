@@ -100,6 +100,8 @@ describe('MistyFFQ (ffq-banqi)', () => {
     // The server's FFQ analysis stores centipawns (a won game is 10000), not Misty's
     // banqi score scale, and the root search ranks only its best move.
     expect(usesMistyScoreScale('ffq-banqi')).toBe(false);
+    // Jungle reads on its report's scale: +3.0 in both places, never +0.30 here.
+    expect(usesMistyScoreScale('jungle')).toBe(false);
     expect(usesMistyScoreScale('banqi')).toBe(true);
     const engine = new MistyCeval('ffq-banqi');
     expect(engine.winK).toBe(FFQ_BANQI_WIN_PCT_K);

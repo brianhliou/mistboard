@@ -15,6 +15,7 @@ import type { NodeShape } from './game-tree.js';
 import { createGoReviewBoard } from './go-review-board.js';
 import { type GoCountAt, type GoReviewView, makeGoTreeAdapter } from './go-tree-adapter.js';
 import { analysisHref } from './position-links.js';
+import { GO_RETRO_GRADING } from './retro-grading.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -33,9 +34,14 @@ export type GoReviewConfig = TreeReviewConfig<GoMove, GoState> & {
    *  saved from the review keeps it in the chapter's root position. A chapter
    *  with a parsed root carries its komi in that root. */
   komi?: number;
-  /** The analysis board: the side to move plays on the board and the engine
-   *  panel runs the Go bot's own search in a worker (go-ceval.ts). */
+  /** The analysis board: the side to move plays on the board, and the engine
+   *  panel is on the page (`localAnalysis`). */
   analysisBoard?: boolean;
+  /** Put the browser engine on the page: KataGo in a worker, with the Go bot's
+   *  own search standing in where the browser cannot run it (katago-ceval.ts).
+   *  It is off, and downloads nothing, until the reader turns it on. A study
+   *  leaves it out and shows its stored analysis only. */
+  localAnalysis?: boolean;
 };
 
 const ENGINE_CHOICE = 'mistboard.review.go.localEngine';
@@ -96,7 +102,14 @@ function goLineMarker(pv: readonly string[] | undefined, size: GoState['size']):
  *  analysis board (variant-analysis.ts). All are public since Go's launch; the
  *  server's Go flag (go-access.ts) still hides them when it is switched off. */
 export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeReviewHandle {
-  const { dead = [], countAt = 'every', komi, analysisBoard = false, ...treeConfig } = config;
+  const {
+    dead = [],
+    countAt = 'every',
+    komi,
+    analysisBoard = false,
+    localAnalysis = analysisBoard,
+    ...treeConfig
+  } = config;
   const chapterRoot =
     config.root?.truth ?? (komi === undefined ? undefined : createGoState({ size: 9, komi }));
   const adapter = makeGoTreeAdapter(chapterRoot, dead, countAt);
@@ -110,9 +123,10 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     GoBoardMarker
   > = {
     adapter,
-    // A chapter's or a game's analysis is stored; only the analysis board runs
-    // a live search, the Go bot's own (no KataGo in the browser).
-    engine: analysisBoard
+    // A finished game shows KataGo's stored analysis from the server, and the
+    // reader can search any position in the browser as well. A chapter shows its
+    // stored analysis alone.
+    engine: localAnalysis
       ? {
           panelVariant: 'go',
           positionMode: 'fen',
@@ -120,11 +134,12 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
           canEvaluatePosition: (truth) => truth.phase === 'play',
           formatPvMove: (uci) => uci,
           // The best line as numbered stones, played out on the board in its
-          // players' colours (a pass takes a number and no stone). Nothing is
-          // drawn while the engine is off.
+          // players' colours (a pass takes a number and no stone).
           engineMarkersFromLines: (lines: CevalLine[]) => goLineMarker(lines[0]?.pvUci, size),
           bestMoveMarker: (best) => bestPointMarker(best, size),
-          showStoredBestWhenOff: false,
+          // With the engine off, a finished game still rings the stored
+          // analysis's better point; the analysis board draws nothing.
+          showStoredBestWhenOff: !analysisBoard,
         }
       : null,
     // cp is a win rate here, not material.
@@ -135,8 +150,9 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     // The site's Coordinates setting repaints the board as it changes.
     appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
     formatBestMove: (best) => best,
-    // The stored analysis's better point, ringed on the position a judged move
-    // was played from. A pass has no point; the advice text names it.
+    // The same ring on a page with no engine (a study): the stored better
+    // point, on the position a judged move was played from. A pass has no point;
+    // the advice text names it.
     storedBest: {
       bestMoveMarker: (best) => bestPointMarker(best, size),
     },
@@ -146,6 +162,13 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
       move.type === 'place'
         ? { kind: 'glyph', point: move.point, text: glyph.text, tone: glyph.tone }
         : null,
+    // A placed stone has no origin, so the mistake is ringed on its point. Two
+    // passes end the play without a result: the count comes after.
+    retro: {
+      moveSquares: () => null,
+      grading: GO_RETRO_GRADING,
+      winner: () => undefined,
+    },
     boardHostClassName: 'go-review-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.goBoard'),
@@ -173,7 +196,7 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     firstMover: (chapterRoot?.turn ?? 'black') === 'white' ? 'black' : 'red',
     ...(komiRoot ? { root: komiRoot } : {}),
     ...treeConfig,
-    ...(analysisBoard
+    ...(localAnalysis
       ? { localEngine: { enabled: readEngineChoice(), onToggle: writeEngineChoice } }
       : {}),
   });

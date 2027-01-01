@@ -38,8 +38,18 @@ describe('Crazyhouse Xiangqi postgame review', () => {
     document.body.replaceChildren();
   });
 
-  async function mounted(analysis: unknown = null): Promise<HTMLElement> {
+  async function mounted(analysis: unknown = null, handle?: string): Promise<HTMLElement> {
     const fixture = postgameFixture();
+    const { setAccountNavUser } = await import('./account-nav.js');
+    setAccountNavUser(handle ? ({ handle } as Parameters<typeof setAccountNavUser>[0]) : null);
+    if (handle)
+      fixture.game.players![1] = {
+        color: 'black',
+        name: 'Bob',
+        rating: null,
+        kind: 'account',
+        handle,
+      };
     const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/analysis')) {
@@ -173,6 +183,65 @@ describe('Crazyhouse Xiangqi postgame review', () => {
       (el) => el.textContent,
     );
     expect(suffixes).toContain('??');
+  });
+
+  it('hangs the whole better line under a mistake, drops included', async () => {
+    const pv = ['N@e6', 'e7e6', 'h1g3', 'A@e9', 'b1c3'];
+    const root = await mounted({
+      engineId: 'fairy-stockfish-crazyhouse-xiangqi-analysis@0.1.0',
+      depth: 12,
+      plies: [
+        { ply: 0, cp: 20, mate: null, best: 'h3h10' },
+        { ply: 1, cp: 30, mate: null, best: 'i10h10' },
+        { ply: 2, cp: 10, mate: null, best: 'N@e6', pv },
+        { ply: 3, cp: -900, mate: null, best: 'C@e8' },
+        { ply: 4, cp: -900, mate: null, best: null },
+      ],
+    });
+    const line = [...root.querySelectorAll('.move-tree__variation .review-move-list__move')].map(
+      (el) => el.textContent?.trim() ?? '',
+    );
+    expect(line).toHaveLength(pv.length);
+    expect(line[0]).toContain('N@e6');
+    expect(line[3]).toContain('A@e9');
+  });
+
+  it('names an elephant drop in the note as the move list does', async () => {
+    const root = await mounted({
+      engineId: 'fairy-stockfish-crazyhouse-xiangqi-analysis@0.1.0',
+      depth: 12,
+      plies: [
+        { ply: 0, cp: 20, mate: null, best: 'h3h10' },
+        { ply: 1, cp: 30, mate: null, best: 'i10h10' },
+        { ply: 2, cp: 10, mate: null, best: 'B@e5' },
+        { ply: 3, cp: -900, mate: null, best: 'C@e8' },
+        { ply: 4, cp: -900, mate: null, best: null },
+      ],
+    });
+    expect(root.textContent).toContain('E@e5 was best');
+    expect(root.textContent).not.toContain('B@e5');
+  });
+
+  it('opens Learn on the side its reader played, and rings the drop that lost', async () => {
+    const root = await mounted(
+      {
+        engineId: 'fairy-stockfish-crazyhouse-xiangqi-analysis@0.1.0',
+        depth: 12,
+        plies: [
+          { ply: 0, cp: 20, mate: null, best: 'h3h10' },
+          { ply: 1, cp: 30, mate: null, best: 'i10h10' },
+          { ply: 2, cp: 10, mate: null, best: 'N@e5' },
+          { ply: 3, cp: 40, mate: null, best: 'C@e6' },
+          { ply: 4, cp: 900, mate: null, best: 'e5f7' },
+        ],
+      },
+      'bob',
+    );
+    const learn = root.querySelector<HTMLButtonElement>('.analysis-summary__learn');
+    expect(learn?.textContent).toBe("Review Black's mistakes");
+    learn!.click();
+    expect(root.querySelector('.retro-box')?.textContent).toContain('Find a better move for Black');
+    expect(root.querySelector('.engine-marker--played-blunder')).not.toBeNull();
   });
 
   it('has the local engine panel (the browser Fairy-Stockfish)', async () => {

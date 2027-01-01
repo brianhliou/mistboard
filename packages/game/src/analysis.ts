@@ -178,6 +178,13 @@ export const CHINESE_CHECKERS_CLASSIC_WIN_PCT_K = 0.03365;
 // --generate (or --rescore on its output), then --fit.
 export const CHINESE_CHECKERS_WIN_PCT_K = 0.027064;
 
+// Misty's Duck Xiangqi engine reports two scales: its net's centipawns, which the
+// server's analysis stores (`misty-duck-xiangqi-analysis@...`, net 1ffb88d8), and
+// its hand evaluation's, which the browser build runs on. Each was fitted on the
+// results of the engine's own games; a new net needs a new fit.
+export const MISTY_DUCK_NET_WIN_PCT_K = 1 / 414.2;
+export const MISTY_DUCK_HAND_EVAL_WIN_PCT_K = 1 / 652.9;
+
 /**
  * The logistic win-curve constant for an analysis stored under `engineId`.
  * AB-JChess ids pick the curve of the net they name; Rapfi has its own scale.
@@ -196,6 +203,7 @@ export function winPercentK(engineId: string | null | undefined): number {
     return CHINESE_CHECKERS_CLASSIC_WIN_PCT_K;
   if (engineId?.startsWith('cc-analysis@')) return CHINESE_CHECKERS_WIN_PCT_K;
   if (engineId?.startsWith('rapfi-')) return RAPFI_WIN_PCT_K;
+  if (engineId?.startsWith('misty-duck-xiangqi-analysis@')) return MISTY_DUCK_NET_WIN_PCT_K;
   if (!engineId?.startsWith('ab-jchess')) return WIN_PCT_K;
   return ABJCHESS_JQE_SCALE_NETS.some((net) => engineId.includes(`+${net}+`))
     ? ABJCHESS_20261031_WIN_PCT_K

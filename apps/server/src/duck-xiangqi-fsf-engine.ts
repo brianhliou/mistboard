@@ -346,12 +346,13 @@ export async function duckXiangqiFsfLiveMove(
  * depth 12 takes 36.3 s on the same kind of line and Fortress 9.0 s, so depth 8
  * keeps a duck game inside the range the site already serves.
  */
-export const DUCK_XIANGQI_ANALYSIS_DEPTH = 8;
+export const DUCK_XIANGQI_FSF_ANALYSIS_DEPTH = 8;
 
-// The cache engine_id for the analysis sweep. Deliberately NOT a playable tier id
+// The cache engine_id for this sweep, the one a box without Misty's engine runs
+// (duck-xiangqi-analysis.ts). Deliberately NOT a playable tier id
 // (those key on strength, irrelevant to a fixed-depth eval); version-suffixed so
 // an engine/.ini change invalidates the cached evals.
-export const DUCK_XIANGQI_ANALYSIS_ENGINE_ID = `fairy-stockfish-duck-xiangqi-analysis@${DUCK_XIANGQI_FSF_ENGINE_VERSION}`;
+export const DUCK_XIANGQI_FSF_ANALYSIS_ENGINE_ID = `fairy-stockfish-duck-xiangqi-analysis@${DUCK_XIANGQI_FSF_ENGINE_VERSION}`;
 
 export type DuckXiangqiPositionEval = {
   /** Centipawns from RED's POV (positive = Red better); null when mate is set. */
@@ -369,7 +370,10 @@ export type DuckXiangqiPositionEval = {
 // move after an odd number of plies; flip the sign then. `mate 0` (side to move
 // has lost: its general was captured, or it has no turn) can't carry a sign, so
 // encode it as a decisive cp for the other side.
-function redPovEval(evaluation: UciEval, plyCount: number): DuckXiangqiPositionEval {
+export function duckXiangqiRedPovEval(
+  evaluation: UciEval,
+  plyCount: number,
+): DuckXiangqiPositionEval {
   const sign = plyCount % 2 === 0 ? 1 : -1;
   const pv = evaluation.pv?.length ? { pv: evaluation.pv } : {};
   if (evaluation.mate === 0) {
@@ -394,11 +398,11 @@ function redPovEval(evaluation: UciEval, plyCount: number): DuckXiangqiPositionE
  * Holds one DEDICATED analysis-pool slot, so a sweep never competes with live
  * bot moves; the session is always killed on the way out.
  */
-export async function withDuckXiangqiAnalysisSession<T>(
+export async function withDuckXiangqiFsfAnalysisSession<T>(
   fn: (evaluate: (moves: string[]) => Promise<DuckXiangqiPositionEval>) => Promise<T>,
   opts: { depth?: number } = {},
 ): Promise<T> {
-  const depth = Math.max(1, Math.floor(opts.depth ?? DUCK_XIANGQI_ANALYSIS_DEPTH));
+  const depth = Math.max(1, Math.floor(opts.depth ?? DUCK_XIANGQI_FSF_ANALYSIS_DEPTH));
   const release = await analysisPool.acquire();
   try {
     const { init } = splitFairyStockfishCommands({
@@ -424,7 +428,7 @@ export async function withDuckXiangqiAnalysisSession<T>(
           timeoutMs: 30_000,
           timeoutMessage: 'duck-xiangqi analysis eval timed out',
         });
-        return redPovEval(evaluation, moves.length);
+        return duckXiangqiRedPovEval(evaluation, moves.length);
       });
     } finally {
       session.close();

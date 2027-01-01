@@ -31,7 +31,7 @@ describe('review engine consumers', () => {
     );
   });
 
-  it('keeps Duck review engine-less', () => {
+  it('gives Duck review its own engine, MistyDuck', () => {
     mountDuckXiangqiReview(document.createElement('div'), {
       ariaLabel: 'Duck review',
       title: 'Duck review',
@@ -41,7 +41,9 @@ describe('review engine consumers', () => {
     });
     expect(mountTreeReview).toHaveBeenCalledWith(
       expect.any(HTMLElement),
-      expect.objectContaining({ engine: null }),
+      expect.objectContaining({
+        engine: expect.objectContaining({ panelVariant: 'duckxiangqi' }),
+      }),
       expect.any(Object),
     );
   });

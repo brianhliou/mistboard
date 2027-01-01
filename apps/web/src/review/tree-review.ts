@@ -80,7 +80,13 @@ import {
   trimAlternatives,
 } from './alternatives-pref.js';
 import { choiceGapText } from './choice-gap.js';
-import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
+import {
+  type CevalHandle,
+  type CevalLine,
+  type CevalRequest,
+  type CevalVariant,
+  createCeval,
+} from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
 import {
   isPlayedPoorJudgment,
@@ -143,8 +149,14 @@ import {
   numberedLineText,
   pathKey,
 } from './move-tree.js';
-import { createRetro, type RetroController, type RetroHost, type RetroSide } from './retro.js';
-import { createRetroPanel, type RetroPanel } from './retro-panel.js';
+import {
+  createRetro,
+  type RetroController,
+  type RetroGrading,
+  type RetroHost,
+  type RetroSide,
+} from './retro.js';
+import { createRetroPanel, type RetroPanel, retroReviewLabel } from './retro-panel.js';
 import {
   createReplayModeSection,
   createReviewAutoplay,
@@ -161,6 +173,7 @@ import {
   type ReviewSurface,
 } from './review-layout.js';
 import {
+  type ReviewInk,
   type ReviewSeat,
   type ReviewSeatColors,
   reviewColorForSeat,
@@ -179,6 +192,9 @@ import { actionRow, underboardPanel } from './underboard-tabs.js';
 
 /** Widths where a study's move list is the one-row phone strip (study.css). */
 const STUDY_PHONE_QUERY = '(max-width: 600px)';
+/** The longest one read of the retro box's own engine may take; on a slow phone
+ *  it is graded on the depth it got to. */
+const RETRO_READ_MAX_MS = 3_000;
 
 /** With the live engine ON but before its first lines arrive, a completed
  *  whole-game analysis still knows the best move at every mainline ply — draw
@@ -532,12 +548,30 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  (a notation display-mode change): the tree relabels and the move list
    *  rebuilds. Omit for variants with a single fixed notation. */
   labelsEvent?: string;
-  /** Opt into "Learn from your mistakes" (review/retro.ts). The one thing the
-   *  flow needs from the variant is how to draw the played mistake as a warning
-   *  arrow, so the opt-in IS that mapping: a Move to the board squares it
-   *  travels. Omit for variants whose review has no retry loop (chance moves,
-   *  fog, no local engine). */
-  retro?: { moveSquares(move: Move): { orig: string; dest: string } | null };
+  /** Opt into "Learn from your mistakes" (review/retro.ts). Omit for variants
+   *  whose review has no retry loop (chance moves, fog, no local engine). */
+  retro?: {
+    /** The board squares a move travels, to draw the played mistake as a
+     *  warning arrow. Null for a move with no origin (a placed stone, a piece
+     *  dropped from hand): it is drawn at its one point by
+     *  `playedPoorMoveMarker` instead. */
+    moveSquares(move: Move): { orig: string; dest: string } | null;
+    /** What the played mistake did besides its travel, ringed beside the arrow
+     *  (Duck Xiangqi: the point the duck was put on, which can be the whole
+     *  mistake). */
+    moveMarkers?(move: Move): NodeShape[];
+    /** How the browser engine grades a try, where xiangqi's way does not fit
+     *  its scores or what it reports. */
+    grading?: RetroGrading;
+    /** Who won at a finished position, null for a draw. A finished position
+     *  with no result the rules can read (two passes in Go, before the count)
+     *  is undefined and never counts as a better move. Omit where the move that
+     *  ends the game can only have won it. */
+    winner?(view: View): Color | null | undefined;
+    /** The seats' names in the prompts, where they are not the disc's ink (the
+     *  Jungle family's second side is called Blue). */
+    sideInks?: ReviewSeatColors;
+  };
   /** 'single': the move list gives each move its own numbered row instead of
    *  pairing plies into red/black columns, for a game whose seats do not take
    *  strict turns (Xiangqi Mahjong). Omit for the default pairs. */
@@ -1569,6 +1603,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     ];
   }
 
+  /** The rest of the same mistake: what the variant rings beside the arrow, or,
+   *  where the move has no origin to draw an arrow from, a ring on the point the
+   *  stone or dropped piece landed on. */
+  function retroMarkers(): Marker[] {
+    const bad = retro?.showBadNode();
+    if (!bad?.move) return [];
+    if (presentation.retro?.moveSquares(bad.move)) {
+      return (presentation.retro.moveMarkers?.(bad.move) ?? []).map(presentation.shapeToMarker);
+    }
+    const judgment = analysisMarkByPly.get(bad.ply)?.grade?.judgment ?? 'mistake';
+    return presentation.playedPoorMoveMarker?.(bad.move, judgment) ?? [];
+  }
+
   /** The endpoints of a board arrow, for boards whose arrows carry `from`/`to`
    *  squares (every board renderer does); null for any that do not. */
   function arrowEnds(arrow: Arrow): { from: string; to: string } | null {
@@ -1602,6 +1649,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // Luck under the glyph: when a reveal carries both, the verdict badge stays on top.
     interactive.setMarkers([
       ...engine.markers,
+      ...retroMarkers(),
       ...luckMarkers(),
       ...glyphMarkers(),
       ...shapes.filter((s) => s.kind === 'circle').map(presentation.shapeToMarker),
@@ -1654,11 +1702,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             // The retro grader reads the same stream the panel renders; it may
             // navigate (a verdict jumps back), so it runs before the repaint.
             // Threat lines grade nothing (threat mode is off while retro is open).
-            if (!threat) retro?.onEngineLines(lines);
+            if (!threat) retro?.onEngineLines(lines, meta);
             phoneBar?.syncEngine();
             reviewEngine?.sync();
             paintOverlays();
           },
+          onFailed: () => retro?.onEngineFailed(),
           onEval: recordLocalEval,
           onToggle: (on) => {
             engineOn = on;
@@ -2604,9 +2653,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   /** The side the Learn button opens: the viewer's own seat, else Red, until
    *  the reader picks the other side from the done card. */
   let retroNextSide: RetroSide = config.retroSide ?? 'red';
+  let retroEngine: CevalHandle | null = null;
+  let retroReads: Promise<unknown> = Promise.resolve();
+  /** The colour a side is called in the prompts. */
+  function retroInk(side: RetroSide): ReviewInk {
+    return reviewColorForSeat(side, presentation.retro?.sideInks ?? config.seatColors);
+  }
   /** "Review Red's mistakes": the Learn button names its side when either may be chosen. */
   function retroSideLabel(side: RetroSide): string {
-    return side === 'red' ? t('review.retroReviewRed') : t('review.retroReviewBlack');
+    return retroReviewLabel(retroInk(side));
   }
   /** "12. h3-e3" / "12… h8-e8": the move-tree's own numbering, reused by the
    *  chart readout and the retro prompts so one move reads the same everywhere. */
@@ -2628,6 +2683,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       return;
     }
     const analysis = gameAnalysis;
+    const retroWinner = presentation.retro?.winner;
+    const truthView = (node: Node): View | undefined =>
+      adapter.project(node.truth).find((v) => v.key === truthKey)?.view;
+    closeRetroEngine();
     retroNextSide = side;
     retro = null;
     retroPanel?.el.remove();
@@ -2648,11 +2707,32 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       isCompNode: (node) => compKeys.has(pathKey(tree.pathTo(node))),
       // The seat policy already knows a finished position: nobody is to move.
       isTerminal: (node) => {
-        const view = adapter.project(node.truth).find((v) => v.key === truthKey)?.view;
+        const view = truthView(node);
         return view ? presentation.seatFor(view) === null : false;
       },
+      ...(retroWinner
+        ? {
+            finishedWinPercent: (node: Node, mover: RetroSide) => {
+              const view = truthView(node);
+              const winner = view ? retroWinner(view) : undefined;
+              if (winner === undefined) return 0;
+              if (winner === null) return 50;
+              const slot: RetroSide = winner === presentation.perspective(false) ? 'red' : 'black';
+              return slot === mover ? 100 : 0;
+            },
+          }
+        : {}),
+      grading: presentation.retro?.grading,
       engine: enginePanel
-        ? { supported: enginePanel.supported, ensureOn: () => enginePanel.setOn(true) }
+        ? {
+            supported: enginePanel.supported,
+            ensureOn: () => enginePanel.setOn(true),
+            readLine: async (node: Node) => {
+              const input = engineInputFor(node);
+              return input ? ((await enginePanel.readLine?.(input)) ?? null) : null;
+            },
+            readToDepth: retroReadToDepth,
+          }
         : null,
       redraw: syncRetro,
     };
@@ -2661,6 +2741,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     retroPanel = createRetroPanel(controller, {
       labelFor: plyMoveLabel,
       discInk: reviewColorForSeat(side, config.seatColors),
+      sideInk: retroInk(side),
+      otherInk: retroInk(side === 'red' ? 'black' : 'red'),
       onClose: closeRetro,
       onFlip:
         analysisSurface || retroAnySide
@@ -2678,7 +2760,35 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     renderSummary();
     syncRetro();
   }
+  /** The retro box's own engine (RetroGrading.ownReadDepth), apart from the
+   *  panel's so neither cuts the other's search short. One worker, so reads
+   *  queue. */
+  function retroReadToDepth(node: Node, depth: number): Promise<CevalLine | null> {
+    const input = engineInputFor(node);
+    const variant = presentation.engine?.panelVariant;
+    if (!input || !variant) return Promise.resolve(null);
+    retroEngine ??= createCeval(variant);
+    const engine = retroEngine;
+    const read = retroReads.then(async () => {
+      const { lines } = await engine.evaluate({
+        ...input,
+        movesUci: [...input.movesUci],
+        effort: 'standard',
+        maxDepth: depth,
+        searchMs: RETRO_READ_MAX_MS,
+      });
+      return lines[0] ?? null;
+    });
+    retroReads = read.catch(() => null);
+    return read;
+  }
+  function closeRetroEngine(): void {
+    retroEngine?.dispose();
+    retroEngine = null;
+    retroReads = Promise.resolve();
+  }
   function closeRetro(): void {
+    closeRetroEngine();
     retro = null;
     retroPanel?.el.remove();
     retroPanel = null;
@@ -2690,8 +2800,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   function toggleRetro(): void {
     if (retro) closeRetro();
     else {
-      const side = analysisSurface ? bottomSide() : retroAnySide ? retroNextSide : config.retroSide;
-      if (side != null) openRetro(side);
+      // A board that never turns has no "side they face": the last one picked.
+      const side =
+        analysisSurface && !presentation.fixedOrientation
+          ? bottomSide()
+          : analysisSurface || retroAnySide
+            ? retroNextSide
+            : config.retroSide;
+      if (side == null) return;
+      // On a phone the button sits in the Game info sheet, which covers the
+      // board the exercise is about to use.
+      gameSheet?.close();
+      openRetro(side);
     }
   }
   /** The panel, the engine readout and the move-list hiding all read retro
@@ -4040,6 +4160,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     },
     destroy() {
       mountAbort.abort();
+      closeRetroEngine();
       enginePanel?.dispose();
     },
   };

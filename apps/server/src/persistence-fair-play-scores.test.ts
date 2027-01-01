@@ -1,3 +1,4 @@
+import { duckXiangqiAnalysisKeyInUse } from './duck-xiangqi-engines.js';
 import { getPool } from './persistence-db.js';
 import {
   finishFairPlayEngine,
@@ -11,6 +12,7 @@ import {
   upsertFairPlayScore,
   writeFairPlayCursor,
 } from './persistence-fair-play-scores.js';
+import { loadLatestGameAnalyses } from './persistence-rivalry.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 
 const hourAgo = () => new Date(Date.now() - 60 * 60_000);
@@ -138,6 +140,26 @@ definePersistenceTests('fair-play scores', () => {
     const after = await loadFairPlayEngineInput(queued!);
     assert.equal(after.engineId, 'pikafish-xiangqi-analysis@6');
     assert.equal(after.analysis!.length, 1);
+
+    // Fair play reads a Duck game's turns against one engine, the one in use. A
+    // row the other one stored is not passed off as its answer, even when newer.
+    const duck = duckXiangqiAnalysisKeyInUse().engineId;
+    const superseded = duck.startsWith('misty-')
+      ? 'fairy-stockfish-duck-xiangqi-analysis@0.3.1'
+      : 'misty-duck-xiangqi-analysis@test';
+    const store = (engineId: string, created: string) =>
+      db.query(
+        `INSERT INTO game_analysis (room_id, engine_id, depth, plies, created_at)
+         VALUES ('fps_duck', $1, 8, $2::jsonb, $3::timestamptz)`,
+        [engineId, JSON.stringify([{ ply: 0, cp: 0, mate: null, best: 'b3e3@h9' }]), created],
+      );
+    const duckGame = { ...queued!, gameId: 'fps_duck', variant: 'duck-xiangqi' as const };
+    await store(superseded, '2026-12-30T12:00:00Z');
+    assert.equal((await loadFairPlayEngineInput(duckGame)).analysis, null);
+    assert.equal((await loadLatestGameAnalyses(['fps_duck'])).size, 0);
+    await store(duck, '2026-12-29T12:00:00Z');
+    assert.equal((await loadFairPlayEngineInput(duckGame)).engineId, duck);
+    assert.equal((await loadLatestGameAnalyses(['fps_duck'])).get('fps_duck')?.engineId, duck);
 
     await finishFairPlayEngine(queued!, {
       signals,

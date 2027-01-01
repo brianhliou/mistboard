@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GameAnalysis, PlyEval } from './game-analysis.js';
 import type { GameTreeNode, TreePath } from './game-tree.js';
-import { createRetro, RETRO_GRADE_DEPTH, type RetroHost } from './retro.js';
+import { createRetro, RETRO_GRADE_DEPTH, type RetroGrading, type RetroHost } from './retro.js';
 
 type Node = GameTreeNode<string, string>;
 
@@ -101,6 +101,74 @@ function fixture() {
 const line = (depth: number, scoreCp: number) => [
   { multipv: 1, depth, scoreCp, mate: null, pvUci: ['x'] },
 ];
+
+describe("a try held against the engine's own move", () => {
+  const grading: RetroGrading = {
+    ready: () => false,
+    recheckAgainstBest: true,
+    comparable: (l) => l.scoreCp !== null || l.mate !== null,
+  };
+  const done = { nodes: 1, final: true };
+  /** Black looks for better than b1 from an even position. */
+  function trying(readLine: () => Promise<ReturnType<typeof line>[0] | null>) {
+    const f = fixture();
+    f.host.grading = grading;
+    const read = vi.fn(readLine);
+    f.host.engine = { supported: true, ensureOn: f.ensureOn, readLine: read };
+    const ctrl = f.make('black');
+    const attempt = (id: string) => f.host.navigate(node(id, f.nodes.r1, 2));
+    return { f, ctrl, read, attempt };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('passes a try as good as that move, which the stored read alone would fail', async () => {
+    const { f, ctrl, read, attempt } = trying(async () => line(12, 210)[0]!);
+    attempt('t');
+    ctrl.onEngineLines(line(12, 200), done);
+    expect(ctrl.feedback()).toBe('eval');
+    await settle();
+    expect(read).toHaveBeenCalledWith(f.nodes.sol1);
+    expect(ctrl.feedback()).toBe('win');
+  });
+
+  it('fails a try that falls short of both, and reads the move once per mistake', async () => {
+    const { ctrl, read, attempt } = trying(async () => line(12, 0)[0]!);
+    for (const id of ['t', 'u']) {
+      attempt(id);
+      ctrl.onEngineLines(line(12, 300), done);
+      await settle();
+      expect(ctrl.feedback()).toBe('fail');
+    }
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read again for a try the stored read already passes', () => {
+    const { ctrl, read, attempt } = trying(async () => null);
+    attempt('t');
+    ctrl.onEngineLines(line(12, 0), done);
+    expect(ctrl.feedback()).toBe('win');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the stored read when the engine gives no usable line', async () => {
+    for (const answer of [async () => null, async () => Promise.reject(new Error('gone'))]) {
+      const { ctrl, attempt } = trying(answer);
+      attempt('t');
+      ctrl.onEngineLines(line(12, 200), done);
+      await settle();
+      expect(ctrl.feedback()).toBe('fail');
+    }
+  });
+
+  it('says nothing about a try the reader has left', async () => {
+    const { f, ctrl, attempt } = trying(async () => line(12, 210)[0]!);
+    attempt('t');
+    ctrl.onEngineLines(line(12, 200), done);
+    f.host.go(['r1']);
+    await settle();
+    expect(ctrl.feedback()).toBe('find');
+  });
+});
 
 describe('retro candidates', () => {
   it("lists only the side's mistakes and blunders that have an engine line, and opens on the first", () => {
@@ -245,5 +313,70 @@ describe('retro navigation', () => {
     ctrl.reset();
     expect(ctrl.completion()).toEqual([0, 2]);
     expect(ctrl.current()?.fault.node).toBe(f.nodes.b1);
+  });
+});
+
+describe('retro grading by a variant with its own engine', () => {
+  const search = (nodes: number, final = false) => ({ nodes, final });
+  const free = (f: ReturnType<typeof fixture>, grading: RetroGrading) => {
+    f.host.grading = grading;
+    const ctrl = f.make('black');
+    f.host.navigate(node('try', f.nodes.r1, 2));
+    expect(ctrl.feedback()).toBe('eval');
+    return ctrl;
+  };
+
+  it('asks the variant when a search is good enough, not the depth', () => {
+    const f = fixture();
+    const ctrl = free(f, { ready: (_line, { nodes }) => nodes >= 100 });
+    ctrl.onEngineLines(line(40, 0), search(99));
+    expect(ctrl.feedback()).toBe('eval');
+    ctrl.onEngineLines(line(2, 0), search(100));
+    expect(ctrl.feedback()).toBe('win');
+  });
+
+  it('grades a search that ended short, since nothing deeper is coming', () => {
+    const f = fixture();
+    const ctrl = f.make('black');
+    f.host.navigate(node('try', f.nodes.r1, 2));
+    ctrl.onEngineLines(line(RETRO_GRADE_DEPTH - 4, 0), search(10));
+    expect(ctrl.feedback()).toBe('eval');
+    ctrl.onEngineLines(line(RETRO_GRADE_DEPTH - 4, 0), search(10, true));
+    expect(ctrl.feedback()).toBe('win');
+  });
+
+  it('gives no verdict from a score it cannot compare, or a failed engine', () => {
+    const f = fixture();
+    const ctrl = free(f, { ready: () => true, comparable: () => false });
+    ctrl.onEngineLines(line(20, 0), search(1));
+    expect(ctrl.feedback()).toBe('eval');
+    expect(ctrl.engineUnavailable()).toBe(true);
+    // A new try starts clean, and the engine failing says the same.
+    f.host.navigate(f.nodes.r1);
+    f.host.navigate(node('again', f.nodes.r1, 2));
+    expect(ctrl.engineUnavailable()).toBe(false);
+    ctrl.onEngineFailed();
+    expect(ctrl.engineUnavailable()).toBe(true);
+  });
+
+  it('counts the points a try gives up beside its win rate', () => {
+    const at = (scoreLead: number) => {
+      const f = fixture();
+      // Level before the mistake: the first side leads by nothing.
+      f.host.analysis.evals.find((e) => e.ply === 1)!.scoreLead = 0;
+      const ctrl = free(f, { ready: () => true, maxPointsLost: 2 });
+      ctrl.onEngineLines([{ ...line(1, 0)[0]!, scoreLead }], search(1));
+      return ctrl.feedback();
+    };
+    expect(at(1.5)).toBe('win');
+    expect(at(6)).toBe('fail');
+  });
+
+  it('a try that ends the game is worth its result, not a win by itself', () => {
+    const f = fixture();
+    f.host.finishedWinPercent = () => 0;
+    const ctrl = f.make('black');
+    f.host.navigate(node('mate', f.nodes.r1, 2));
+    expect(ctrl.feedback()).toBe('fail');
   });
 });

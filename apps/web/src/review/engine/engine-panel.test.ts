@@ -76,6 +76,57 @@ it('forwards explicit Jieqi rules, preserves them on retuning and clears them wh
   }
 });
 
+it('reads another position with its own settings, painting nothing (retro)', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+  const answer = (scoreCp: number) => ({
+    depth: 9,
+    seldepth: 9,
+    nodes: 20,
+    nps: 1,
+    lines: [{ multipv: 1, depth: 9, scoreCp, mate: null, pvUci: ['h8'] }],
+  });
+  const evaluate = vi.fn(async (request: ceval.CevalRequest) => {
+    const update = answer(request.movesUci.length === 2 ? 70 : 10);
+    request.onUpdate?.(update);
+    return update;
+  });
+  vi.spyOn(ceval, 'createCeval').mockReturnValue({
+    variant: 'gomoku',
+    preload: async () => {},
+    evaluate,
+    stop: vi.fn(),
+    dispose: vi.fn(),
+  });
+  const onLines = vi.fn();
+  const panel = createEnginePanel({ variant: 'gomoku', onLines });
+  try {
+    // Off: no engine to ask.
+    expect(await panel.readLine?.({ movesUci: ['a1', 'b2'] })).toBeNull();
+    panel.setPosition(['a1']);
+    panel.setOn(true);
+    await vi.advanceTimersByTimeAsync(151);
+    const own = evaluate.mock.lastCall![0];
+    onLines.mockClear();
+    const read = panel.readLine?.({ movesUci: ['a1', 'b2'] });
+    expect((await read)?.scoreCp).toBe(70);
+    expect(evaluate.mock.lastCall![0]).toMatchObject({
+      movesUci: ['a1', 'b2'],
+      multiPv: own.multiPv,
+      searchMs: own.searchMs,
+    });
+    expect(onLines).not.toHaveBeenCalled();
+    // The reader moved on before the answer came.
+    const cut = panel.readLine?.({ movesUci: ['a1', 'b2'] });
+    panel.setPosition(['c3']);
+    expect(await cut).toBeNull();
+  } finally {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+});
+
 // happy-dom is not cross-origin isolated, so cevalSupported() is false here:
 // the panel mounts hidden and disabled and never touches the WASM engine. That still pins
 // the arrow-feed contract on the clear path — onLines(null) fires whenever the
@@ -1453,7 +1504,7 @@ describe('createEnginePanel threat mode (#1284)', () => {
 
       onEval.mockClear();
       last().request.onUpdate?.(update());
-      expect(onLines).toHaveBeenLastCalledWith([LINE], { threat: true });
+      expect(onLines).toHaveBeenLastCalledWith([LINE], expect.objectContaining({ threat: true }));
       // The threat score belongs to no position in the game: never kept.
       expect(onEval).not.toHaveBeenCalled();
     } finally {

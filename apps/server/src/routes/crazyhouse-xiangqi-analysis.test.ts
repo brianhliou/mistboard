@@ -175,6 +175,51 @@ test('analyzeCrazyhouseXiangqiPostgame sends board moves and drops as FSF UCI', 
   assert.equal(result.depth, CRAZYHOUSE_XIANGQI_ANALYSIS_DEPTH);
 });
 
+test('the engine line is stored with its drops, cut where the rules stop it', async () => {
+  const moves: CrazyhouseXiangqiMove[] = LINE.slice(0, 2);
+  const pvs: string[][] = [
+    // From the start: the horse Red drops is the one the line itself captures.
+    ['h3h10', 'i10h10', 'N@e5', 'A@d10'],
+    // Black holds no chariot, so the line ends before that drop.
+    ['i10h10', 'N@e5', 'R@e6', 'e5f7'],
+    // Not the line of the move the review names: `best` stands alone.
+    ['N@e5'],
+  ];
+  const bests = ['h3h10', 'i10h10', 'h1g3'];
+  const { plies } = await analyzeCrazyhouseXiangqiPostgame(
+    { timeline: moves.map((move) => ({ type: 'move-played', move })) },
+    async () => bests.map((best, ply) => ({ ply, cp: 0, mate: null, best, pv: pvs[ply] })),
+  );
+  assert.deepEqual(
+    plies.map((ply) => ply.pv),
+    [['h3h10', 'i10h10', 'N@e5', 'A@d10'], ['i10h10', 'N@e5'], undefined],
+  );
+  assert.deepEqual(
+    plies.map((ply) => ply.best),
+    bests,
+  );
+});
+
+test('an analysis stored before the lines existed is still served', async () => {
+  const cache = memoryCache();
+  const old: SweepPlyEval[] = [
+    { ply: 0, cp: 0, mate: null, best: 'h1g3' },
+    { ply: 1, cp: 500, mate: null, best: 'i10h10' },
+  ];
+  // The literal id rows are stored under. It moves only with the scores (an engine
+  // or .ini bump), and then every stored analysis is recomputed; the lines did not
+  // move it.
+  await cache.save('room-old', 'fairy-stockfish-crazyhouse-xiangqi-analysis@0.1.0', 12, old);
+  const served = await resolveCrazyhouseXiangqiAnalysis(
+    'room-old',
+    oneMovePayload,
+    cache,
+    undefined,
+    false,
+  );
+  assert.deepEqual(served?.plies, old);
+});
+
 test('the analysis position command replays the drop from the start position', () => {
   assert.equal(crazyhouseXiangqiAnalysisPositionCommand([]), 'position startpos');
   assert.equal(
@@ -326,6 +371,8 @@ test('the real stock Fairy-Stockfish scores a position with pieces in hand after
   for (const evaluation of evals) {
     assert.ok(evaluation.cp !== null || evaluation.mate !== null, 'every position is scored');
     assert.ok(evaluation.best, 'and has a best move');
+    assert.equal(evaluation.pv?.[0], evaluation.best, 'which opens the stored line');
+    assert.ok(evaluation.pv!.length > 1, 'and the line goes on');
   }
   // After the drop it is Black to move: Black's best move is a legal board
   // move or a drop from Black's pocket (advisors, elephants, the cannon).

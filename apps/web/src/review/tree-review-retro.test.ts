@@ -168,6 +168,23 @@ describe('learn from your mistakes (mounted)', () => {
       expect(learn(root)?.textContent).toBe("Review Black's mistakes");
     });
 
+    it('leaves the phone Game info sheet it was pressed in, back to the board', async () => {
+      const root = mount({
+        reviewSurface: 'game',
+        retroSide: 'red',
+        metaCard: document.createElement('aside'),
+      });
+      await settle();
+      const sheet = root.querySelector<HTMLElement>('.review-info-sheet')!;
+      root.querySelector<HTMLButtonElement>('[data-move-nav-menu]')!.click();
+      document.querySelector<HTMLButtonElement>('[data-review-info="game"]')!.click();
+      expect(sheet.hidden).toBe(false);
+      expect(sheet.contains(learn(root))).toBe(true);
+      learn(root)!.click();
+      expect(sheet.hidden).toBe(true);
+      expect(box(root)?.textContent).toContain('Find a better move for Red');
+    });
+
     it('starts a player on their own side', async () => {
       const root = mountGame('black');
       await settle();

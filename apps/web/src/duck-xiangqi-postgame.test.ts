@@ -1,9 +1,10 @@
 // The Duck Xiangqi postgame is the shared tree review (the Atomic and Fog
 // Xiangqi surface), not the snapshot step-through page it replaced (until
 // 2026-11-28): move tree, meta card with favorite, spectator chat, Share &
-// export, the duck on every ply, no engine panel (no browser engine, #601), and
-// the server's whole-game analysis: a cached sweep loads on open, a signed-in
-// reader can request one, a signed-out reader gets the sign-in link.
+// export, the duck on every ply, the browser's MistyDuck in the engine panel
+// (switched off until the reader asks), and the server's whole-game analysis: a
+// cached sweep loads on open, a signed-in reader can request one, a signed-out
+// reader gets the sign-in link.
 import {
   applyDuckXiangqiTurn,
   createInitialDuckXiangqiState,
@@ -23,6 +24,12 @@ import type { XiangqiGameAnalysisResponse } from './review/game-analysis.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
 
 const ROOM_ID = 'dkx_postgame';
+
+const { viewer } = vi.hoisted(() => ({ viewer: { handle: null as string | null } }));
+vi.mock('./account-nav.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./account-nav.js')>()),
+  loadCachedCurrentUser: async () => (viewer.handle ? { handle: viewer.handle } : null),
+}));
 
 // Two real turns through the kernel, so the fixture's per-ply snapshots carry
 // the duck exactly as the server would send them.
@@ -47,9 +54,14 @@ describe('Duck Xiangqi postgame review', () => {
   });
 
   async function mounted(
-    options: { analysis?: XiangqiGameAnalysisResponse; signedIn?: boolean } = {},
+    options: {
+      analysis?: XiangqiGameAnalysisResponse;
+      signedIn?: boolean;
+      viewerHandle?: string;
+    } = {},
   ): Promise<{ root: HTMLElement; fetchSpy: ReturnType<typeof vi.fn> }> {
     setResolvedSignedIn(options.signedIn ?? true);
+    viewer.handle = options.viewerHandle ?? null;
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === `/api/duck-xiangqi/games/${ROOM_ID}`) return jsonResponse(postgameFixture());
@@ -110,16 +122,49 @@ describe('Duck Xiangqi postgame review', () => {
     expect(root.textContent).toContain('Black player');
   });
 
-  it('has no engine: no engine panel and no eval gauge, and opening only reads the cache', async () => {
+  it('offers the browser engine, starts nothing on open, and only reads the cache', async () => {
+    const started = vi.fn();
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor(url: string) {
+          started(url);
+        }
+        postMessage(): void {}
+        terminate(): void {}
+      },
+    );
     const { root, fetchSpy } = await mounted();
-    expect(root.querySelector('.engine-panel')).toBeNull();
-    expect(root.querySelector('.eval-gauge')).toBeNull();
+    expect(root.querySelector('.engine-panel')?.textContent).toContain('MistyDuck');
+    expect(started).not.toHaveBeenCalled();
     // The cached analysis is read (a GET that never computes); nothing is requested.
     expect(fetchSpy).toHaveBeenCalledWith(
       `/api/duck-xiangqi/games/${ROOM_ID}/analysis`,
       expect.objectContaining({ method: 'GET' }),
     );
     expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('runs no engine for a game the server says is not finished', async () => {
+    const started = vi.fn();
+    vi.stubGlobal('Worker', started);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'not_found' }, 404)),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountDuckXiangqiPostgame(root, ROOM_ID);
+    await flushPromises();
+    expect(root.querySelector('.engine-panel')).toBeNull();
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it("offers either side's mistakes, starting from the reader's own seat", async () => {
+    const { root } = await mounted({ analysis: ANALYSIS, viewerHandle: 'blackseat' });
+    const learn = root.querySelector('.analysis-summary__learn');
+    expect(learn?.textContent).toBe("Review Black's mistakes");
   });
 
   it('offers a signed-in reader the request button when the game has no analysis', async () => {
@@ -257,7 +302,13 @@ function postgameFixture(): DuckXiangqiPostgameResponse {
       incrementMs: 5000,
       players: [
         { color: 'red', name: 'Red player', rating: null, kind: 'guest' },
-        { color: 'black', name: 'Black player', rating: null, kind: 'guest' },
+        {
+          color: 'black',
+          name: 'Black player',
+          rating: null,
+          kind: 'account',
+          handle: 'blackseat',
+        },
       ],
     },
     state: {

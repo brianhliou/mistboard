@@ -72,6 +72,42 @@ describe('Jungle postgame page', () => {
     expect(analyseButton?.textContent).toContain('Sign in to request analysis');
   });
 
+  it('opens Learn on the side its reader played, called Blue', async () => {
+    const payload = postgameFixture() as ReturnType<typeof postgameFixture> & {
+      game: { players?: unknown };
+    };
+    payload.game.players = [
+      { color: 'red', name: 'Alice', kind: 'account', handle: 'alice' },
+      { color: 'black', name: 'Bob', kind: 'account', handle: 'bob' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/analysis'))
+          return jsonResponse({
+            engineId: 'misty-jungle-analysis@test',
+            depth: 1,
+            plies: [
+              { ply: 0, cp: 0, mate: null, best: 'g3g4' },
+              { ply: 1, cp: 0, mate: null, best: 'a7a6' },
+            ],
+          });
+        return jsonResponse(payload);
+      }),
+    );
+    const { setAccountNavUser } = await import('./account-nav.js');
+    setAccountNavUser({ handle: 'bob' } as Parameters<typeof setAccountNavUser>[0]);
+    const root = document.createElement('div');
+    mountJunglePostgame(root, 'jgl_postgame');
+    await vi.waitFor(() =>
+      expect(root.querySelector('.analysis-summary__learn')?.textContent).toBe(
+        "Review Blue's mistakes",
+      ),
+    );
+    setAccountNavUser(null);
+  });
+
   it('steps through plies with the arrow keys', async () => {
     const fetchSpy = vi.fn(async () => jsonResponse(postgameFixture()));
     vi.stubGlobal('fetch', fetchSpy);

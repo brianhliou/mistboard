@@ -147,14 +147,14 @@ describe('played poor-move arrows with local engine ON', () => {
     expect(arrowLayer(root)).toContain('xq-arrow--played-blunder');
 
     // Threat mode active (searching, then lines arrived): never draws played poor-move arrow.
-    panel.onLines?.(null, { threat: true });
+    panel.onLines?.(null, { threat: true, nodes: 0, final: false });
     expect(arrowLayer(root)).toBe('');
-    panel.onLines?.([line(1, ['h8e8'], 200)], { threat: true });
+    panel.onLines?.([line(1, ['h8e8'], 200)], { threat: true, nodes: 0, final: false });
     expect(arrowLayer(root)).toContain('xq-arrow--threat');
     expect(arrowLayer(root)).not.toContain('xq-arrow--played-blunder');
 
     // Leaving Threat mode restores live PV1 + played poor-move arrow.
-    panel.onLines?.([line(1, ['h3e3'], 250)], { threat: false });
+    panel.onLines?.([line(1, ['h3e3'], 250)], { threat: false, nodes: 0, final: false });
     expect(arrowLayer(root)).toContain('xq-arrow--pv1');
     expect(arrowLayer(root)).toContain('xq-arrow--played-blunder');
 

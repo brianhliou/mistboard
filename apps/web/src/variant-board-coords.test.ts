@@ -244,7 +244,8 @@ describe('Duck Xiangqi board aspect', () => {
       vi.stubGlobal('fetch', async () => jsonResponse(duckPostgameFixture()));
       const root = document.createElement('div');
       mountDuckXiangqiPostgame(root, DUCK_ROOM);
-      await flushPromises();
+      // The page asks who is reading as well as for the game before it mounts.
+      await vi.waitFor(() => expect(root.querySelector('.dxq-postgame__board')).not.toBeNull());
       // The tree review's board host; the layout sizes the board through the
       // cluster's --uni-board-aspect (written to four decimals).
       const host = root.querySelector<HTMLElement>('.dxq-postgame__board');
@@ -431,12 +432,6 @@ function jsonResponse(body: unknown): Response {
     status: 200,
     headers: { 'content-type': 'application/json' },
   });
-}
-
-async function flushPromises(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) {
-    await Promise.resolve();
-  }
 }
 
 // The editor lays transparent click targets over the board from its own

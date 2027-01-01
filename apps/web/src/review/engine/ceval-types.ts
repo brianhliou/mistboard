@@ -8,7 +8,7 @@ import type { JieqiAdjudicationRule } from '@mistboard/game';
 
 /** Variants a client engine can evaluate. `xiangqi` uses Pikafish,
  *  `fortressxiangqi`/`atomicxiangqi`/`crazyhousexiangqi`/`chess` use Fairy-Stockfish, `jieqi` uses
- *  PikaJieQi, `gomoku` uses Rapfi, and the remaining variants use Misty. createCeval() dispatches to
+ *  PikaJieQi, `gomoku` uses Rapfi, `duckxiangqi` uses MistyDuck, and the remaining variants use Misty. createCeval() dispatches to
  *  the appropriate backend. */
 export type CevalVariant =
   | 'xiangqi'
@@ -20,6 +20,8 @@ export type CevalVariant =
   | 'chess'
   | 'jieqi'
   | 'gomoku'
+  // Duck Xiangqi on MistyDuck, its own search and net, in a Web Worker.
+  | 'duckxiangqi'
   // Chinese checkers on MistyChineseCheckers, its alpha-beta search, in a Web Worker (#1232).
   | 'chinesecheckers'
   // Go on MistyGo, the site's Monte Carlo search, in a Web Worker.
@@ -109,6 +111,8 @@ export interface CevalLine {
   scoreCp: number | null;
   /** Signed moves-to-mate (forced five for Gomoku), side-to-move POV; null otherwise. */
   mate: number | null;
+  /** KataGo only: the score lead in points this line leads to, side-to-move POV. */
+  scoreLead?: number;
   /** Principal variation, engine UCI (canonical a1-o15 placements for Gomoku). */
   pvUci: string[];
 }

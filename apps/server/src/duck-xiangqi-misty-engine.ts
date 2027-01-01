@@ -22,7 +22,13 @@
 
 import { accessSync, constants, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { UciEnginePool, type UciEval, UciWarmSessionCache } from './uci-engine-harness.js';
+import { type DuckXiangqiPositionEval, duckXiangqiRedPovEval } from './duck-xiangqi-fsf-engine.js';
+import {
+  UciEnginePool,
+  UciEngineSession,
+  type UciEval,
+  UciWarmSessionCache,
+} from './uci-engine-harness.js';
 
 /**
  * The engine build recorded per game and in the registry's configHash: the
@@ -112,7 +118,11 @@ export function mistyDuckNetPath(): string {
 
 /** Whether this box can seat the level: the binary and its net are both here. */
 export function mistyDuckEngineAvailable(engineId: string | undefined): boolean {
-  if (!mistyDuckEngineTierFor(engineId)) return false;
+  return mistyDuckEngineTierFor(engineId) !== null && mistyDuckInstalled();
+}
+
+/** Whether her binary and net are both on this box. */
+export function mistyDuckInstalled(): boolean {
   try {
     mistyDuckEnginePath();
     mistyDuckNetPath();
@@ -193,6 +203,77 @@ export async function mistyDuckLiveEngineMove(
           timeoutMessage: 'misty duck-xiangqi move timed out',
         }),
     );
+  } finally {
+    release();
+  }
+}
+
+// ── Whole-game analysis of a finished game ───────────────────────────────────
+
+/** The node budget behind each position of a finished game's analysis, the same
+ *  one Level 8 thinks with. Finished games (387 positions) took 0.55 s a
+ *  position on a laptop, 33 s for a 60-turn game, against 0.60 s and 37 s for the
+ *  Fairy-Stockfish pass on the same machine (2026-12-30). */
+export const MISTY_DUCK_ANALYSIS_NODES = 1_500_000;
+
+/** Only the cache key's third part, which has to stay put: the real dial is the
+ *  node budget, and that is in the engine id. */
+export const MISTY_DUCK_ANALYSIS_DEPTH = 8;
+
+/**
+ * The cache engine_id of her analysis. A new build, net or budget is a new id, so
+ * a game stored under an older one is analysed again when next asked for. The
+ * prefix picks the win curve its scores are read on (winPercentK), which was
+ * fitted to THIS net: a new net needs its own fit before it is served.
+ */
+export const MISTY_DUCK_ANALYSIS_ENGINE_ID = `misty-duck-xiangqi-analysis@${MISTY_DUCK_ENGINE_VERSION}+net-${MISTY_DUCK_NET_VERSION}+nodes-${MISTY_DUCK_ANALYSIS_NODES}`;
+
+// Its own pool, one process: a sweep holds its engine for the whole game, which
+// on the live pool would keep a bot waiting for its move.
+const analysisPool = new UciEnginePool({
+  name: 'duck-xiangqi-misty-analysis',
+  maxProcessesEnvVar: 'MISTBOARD_MISTY_DUCK_ANALYSIS_MAX_PROCESSES',
+  queueTimeoutEnvVar: 'MISTBOARD_MISTY_DUCK_ANALYSIS_QUEUE_TIMEOUT_MS',
+  defaultMaxProcesses: 1,
+  defaultQueueTimeoutMs: 30_000,
+  queueTimeoutMessage: 'misty duck-xiangqi analysis queue timed out',
+});
+
+/**
+ * Run `fn` with a position evaluator backed by one process, spawned and given its
+ * net once for the whole game. Like a live seat it is ready only once the engine
+ * has named the net it loaded, so a broken net fails the analysis instead of
+ * storing the hand evaluation's scores under the net's id. `moves` are the shared
+ * duck tokens; the scores come back from Red's side.
+ */
+export async function withMistyDuckAnalysisSession<T>(
+  fn: (evaluate: (moves: string[]) => Promise<DuckXiangqiPositionEval>) => Promise<T>,
+): Promise<T> {
+  const release = await analysisPool.acquire();
+  try {
+    const session = new UciEngineSession({
+      bin: mistyDuckEnginePath(),
+      name: 'duck-xiangqi-misty-analysis',
+      ...mistyDuckInit(mistyDuckNetPath()),
+    });
+    try {
+      await session.ready();
+      return await fn(async (moves) => {
+        const evaluation = await session.evalPosition({
+          positionCommand: `position startpos${moves.length > 0 ? ` moves ${moves.join(' ')}` : ''}`,
+          goCommand: `go nodes ${MISTY_DUCK_ANALYSIS_NODES}`,
+          timeoutMs: 30_000,
+          timeoutMessage: 'misty duck-xiangqi analysis eval timed out',
+        });
+        // The budget can end part way through a deeper pass whose first turn has
+        // already changed. The score and the line are the last finished pass's,
+        // so the better turn shown is that line's own first turn.
+        const best = evaluation.pv?.[0] ?? evaluation.best;
+        return duckXiangqiRedPovEval({ ...evaluation, best }, moves.length);
+      });
+    } finally {
+      session.close();
+    }
   } finally {
     release();
   }

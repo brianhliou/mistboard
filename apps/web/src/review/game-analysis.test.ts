@@ -1,4 +1,4 @@
-import { accuracyPercent } from '@mistboard/game';
+import { accuracyPercent, goReadJudgment } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { decisionView as banqiDecisionView } from './banqi-decisions.js';
 import {
@@ -83,6 +83,30 @@ describe('computeGameAnalysis', () => {
     // Black lost nothing, and a record without score leads keeps the old reading.
     expect(byPoints.red.accuracy).toBe(100);
     expect(record(false).black.accuracy).toBe(100);
+  });
+
+  it('grades a Go move exactly as the server does when it picks the lines to deepen', () => {
+    // The server's line pass (go-analysis.ts) reads goReadJudgment; a grade it
+    // sees and this page does not would deepen the wrong positions.
+    const reads: { cp: number; scoreLead: number }[] = [];
+    for (const cp of [-990, -400, -60, 0, 110, 250, 700]) {
+      for (const scoreLead of [-14, -4, -1, 0, 3, 9]) reads.push({ cp, scoreLead });
+    }
+    for (const before of reads) {
+      for (const after of reads) {
+        const plies = [before, after, before].map((read, ply) => ({
+          ply,
+          ...read,
+          mate: null,
+          best: null,
+        }));
+        const graded = computeGameAnalysis({ engineId: 'katago-go-analysis@3', depth: 0, plies });
+        expect(graded.moves.map((move) => move.judgment)).toEqual([
+          goReadJudgment(before, after, true),
+          goReadJudgment(after, before, false),
+        ]);
+      }
+    }
   });
 
   it('grades a close Go game on win chance when a small point loss swings it', () => {

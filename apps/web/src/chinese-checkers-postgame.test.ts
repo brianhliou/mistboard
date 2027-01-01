@@ -24,9 +24,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type ChineseCheckersPostgameResponse,
   checkedChineseCheckersAnalysis,
+  chineseCheckersAnalyseFromHereHref,
   chineseCheckersPostgameModel,
 } from './chinese-checkers-postgame.js';
+import { chineseCheckersReviewPosition } from './review/chinese-checkers-review.js';
 import { makeChineseCheckersTreeAdapter } from './review/chinese-checkers-tree-adapter.js';
+import type * as ceval from './review/engine/ceval.js';
 import { computeGameAnalysis } from './review/game-analysis.js';
 import { createGameTree } from './review/game-tree.js';
 
@@ -341,6 +344,7 @@ describe('Chinese checkers finished-game page', () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.doUnmock('./review/engine/ceval.js');
     document.body.replaceChildren();
   });
 
@@ -560,6 +564,69 @@ describe('Chinese checkers finished-game page', () => {
     arrowKey('ArrowRight');
     expect(shownHoles(root)).toEqual(occupied(replayedBoards(fixture())[1]!));
     expect(bestArrows()).toHaveLength(0);
+  });
+
+  it('runs the browser engine on a finished game only once the reader turns it on', async () => {
+    // The analysis board's remembered choice does not start it here.
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) =>
+        key === 'mistboard.review.chinesecheckers.localEngine' ? 'on' : null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 6,
+      seldepth: 6,
+      nodes: 20_000,
+      nps: 1_000_000,
+      lines: [{ multipv: 1, depth: 6, scoreCp: 40, mate: null, pvUci: ['m4-k8'] }],
+    }));
+    // doMock, not a spy: mount() resets the modules, so a spy would sit on a stale copy.
+    vi.doMock('./review/engine/ceval.js', async (importActual) => ({
+      ...(await importActual<typeof ceval>()),
+      cevalSupported: () => true,
+      createCeval: () => ({
+        variant: 'chinesecheckers',
+        preload: async () => {},
+        evaluate,
+        stop: vi.fn(),
+        dispose: vi.fn(),
+      }),
+    }));
+    const { root } = await mount(fixture());
+    const power = await vi.waitFor(() => {
+      const el = root.querySelector<HTMLButtonElement>('.engine-panel__switch');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    arrowKey('Home');
+    expect(evaluate).not.toHaveBeenCalled();
+    power.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    // The start of this game, under the rules it was played by.
+    const { homeDeadlineMove, winRule } = CHINESE_CHECKERS_DEFAULT_RULES;
+    expect(evaluate.mock.lastCall![0].initialFen).toMatch(
+      new RegExp(` 0 ${homeDeadlineMove} ${winRule}$`),
+    );
+  });
+
+  it('"Analyse from here" carries the record, or the position once off it', () => {
+    const model = chineseCheckersPostgameModel(fixture(), ROOM);
+    const adapter = makeChineseCheckersTreeAdapter(model.rules);
+    const recorded = adapter.applyMove(adapter.initialTruth(), model.moves[0]!);
+    expect(chineseCheckersAnalyseFromHereHref(recorded, model)).toBe(
+      `/analysis/chinese-checkers?moves=${formatChineseCheckersMove(model.moves[0]!)}`,
+    );
+    // Another first move, as an engine line played out reaches: same ply, not the record.
+    const other = getChineseCheckersLegalMoves(
+      chineseCheckersKernelState(adapter.initialTruth()),
+    ).find(
+      (move) => formatChineseCheckersMove(move) !== formatChineseCheckersMove(model.moves[0]!),
+    )!;
+    const off = adapter.applyMove(adapter.initialTruth(), other);
+    const url = new URL(chineseCheckersAnalyseFromHereHref(off, model), 'https://example.test');
+    expect(url.searchParams.get('moves')).toBeNull();
+    expect(url.searchParams.get('fen')).toBe(chineseCheckersReviewPosition(off));
   });
 
   it('offers a request on a miss', async () => {

@@ -34,6 +34,7 @@ import {
 import type { NodeShape } from './game-tree.js';
 import { jungleTreeAdapter } from './jungle-tree-adapter.js';
 import { formatJungleEngineMove } from './move-advice-text.js';
+import { JUNGLE_RETRO_GRADING } from './retro-grading.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -97,6 +98,12 @@ const junglePresentation: TreePresentation<
   // The Jungle family brands its navy ink "Blue" (internal ink id stays 'black').
   seatInkLabel: (ink) => (ink === 'black' ? t('setup.blue') : null),
   playedPoorMoveArrow,
+  retro: {
+    moveSquares: (move) => ({ orig: move.from, dest: move.to }),
+    grading: JUNGLE_RETRO_GRADING,
+    winner: (view) => (view.status.type === 'finished' ? view.status.winner : undefined),
+    sideInks: { red: 'red', black: 'blue' },
+  },
   seatCaptures: (host, view, rootView, owner) => {
     if (owner !== 'red' && owner !== 'black') return;
     fillCapturedPoolWith(
