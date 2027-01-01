@@ -32,7 +32,7 @@ const healthyFacts: MistboardReadoutFacts = {
   },
   puzzles: null,
   mining: null,
-  engines: { tasks: {}, failedTasks: 0, activeWorkers: 1, staleWorkers: 0 },
+  engines: { tasks: {}, failedTasks: 0, unclaimedTasks: 0 },
 };
 
 function report(trigger: MistboardReadoutTrigger, facts: MistboardReadoutFacts = healthyFacts) {

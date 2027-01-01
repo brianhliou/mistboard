@@ -45,6 +45,8 @@ const PRODUCT_ABORT_SHARE_FLOOR = 30;
 // Engine task failures are a windowed rate (they age out of the period), so
 // unlike the latching counters below they can be judged on level.
 const ENGINE_FAILED_TASK_FLOOR = 5;
+// The worker runs hourly: three missed runs is a stopped queue, not a wait.
+export const UNCLAIMED_TASK_HOURS = 3;
 
 export type MistboardReadoutTrigger = 'daily' | 'weekly' | 'manual';
 export type MistboardReadoutVerdict = 'healthy' | 'watch' | 'action' | 'blocked' | 'unknown';
@@ -242,8 +244,9 @@ export type MistboardReadoutMining = {
 export type MistboardReadoutEngines = {
   tasks: Record<string, number>;
   failedTasks: number;
-  staleWorkers: number;
-  activeWorkers: number;
+  // Tasks the worker should have taken by now. Absent on old reports, which
+  // counted worker heartbeats instead.
+  unclaimedTasks?: number;
   // Absent on old reports. Each row is the latest published variant/time-class snapshot.
   staleRatings?: StaleBotRating[];
   heldRatings?: HeldBotRating[];
@@ -909,30 +912,25 @@ function previousAbortShare(previousReport: MistboardReadoutV1 | null): number {
   return terminal > 0 ? aborted / terminal : 0;
 }
 
-// Both counters below are levels that can latch: a hard-crashed worker leaves a
-// running row whose heartbeat never advances, and a dead shard holds its lease
+// Stale mining leases are a level that can latch: a dead shard holds its lease
 // forever. Alerting on the level would recreate exactly the stuck-action
-// problem this file just fixed, so alert on the increase.
+// problem this file just fixed, so alert on the increase. Unclaimed engine tasks
+// alert on the level: they are games still owed, and the alert ends by itself
+// when a worker takes them.
 function operationsActions(
   facts: MistboardReadoutFacts,
   previousReport: MistboardReadoutV1 | null,
 ): MistboardReadoutAction[] {
   const actions: MistboardReadoutAction[] = [];
   const engines = facts.engines;
-  if (
-    engines &&
-    grewSinceLastReport(
-      previousReport?.engines?.staleWorkers,
-      engines.staleWorkers,
-      previousReport !== null && previousReport.engines === null,
-    )
-  ) {
+  const unclaimed = engines?.unclaimedTasks ?? 0;
+  if (unclaimed > 0) {
     actions.push({
-      code: 'engine-workers-stale',
+      code: 'engine-tasks-unclaimed',
       severity: 'action',
-      dedupeKey: `engine-workers-stale:${engines.staleWorkers}`,
+      dedupeKey: `engine-tasks-unclaimed:${unclaimed}`,
       ownerIssue: null,
-      text: `${engines.staleWorkers} engine worker${engines.staleWorkers === 1 ? '' : 's'} stopped heartbeating while still marked running.`,
+      text: `${unclaimed} bot game${unclaimed === 1 ? ' has' : 's have'} waited over ${UNCLAIMED_TASK_HOURS} hours for the engine worker, which runs every hour.`,
     });
   }
   if (engines && engines.failedTasks >= ENGINE_FAILED_TASK_FLOOR) {
@@ -1648,16 +1646,13 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
   if (!report.engines) lines.push('- Engine status unavailable.');
   else if (isBackfilled(report, 'engineWorkers')) {
     lines.push(
-      `- Engines: ${report.engines.failedTasks} failed tasks in the week; workers ${BACKFILL_UNAVAILABLE_TEXT}`,
+      `- Engines: ${report.engines.failedTasks} failed tasks in the week; waiting tasks ${BACKFILL_UNAVAILABLE_TEXT}`,
     );
-  } else if (
-    Object.values(report.engines.tasks).reduce((sum, count) => sum + count, 0) === 0 &&
-    report.engines.activeWorkers === 0
-  ) {
+  } else if (Object.values(report.engines.tasks).reduce((sum, count) => sum + count, 0) === 0) {
     lines.push('- Engines: idle, no queued work.');
   } else {
     lines.push(
-      `- Engines: ${report.engines.activeWorkers} active workers, ${report.engines.failedTasks} failed tasks, ${report.engines.staleWorkers} stale workers`,
+      `- Engines: ${report.engines.tasks.queued ?? 0} queued tasks, ${report.engines.failedTasks} failed tasks, ${report.engines.unclaimedTasks ?? 0} waiting over ${UNCLAIMED_TASK_HOURS} hours`,
     );
   }
   for (const rating of report.engines?.staleRatings ?? []) {

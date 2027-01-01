@@ -35,6 +35,7 @@ import {
   readoutPeriods,
   readoutSnapshotKey,
   SUPPORTED_MISTBOARD_READOUT_SCHEMA_VERSIONS,
+  UNCLAIMED_TASK_HOURS,
   weeklyPeriodEnd,
 } from './mistboard-readout.js';
 import {
@@ -1409,15 +1410,21 @@ async function collectBotEngineFailures(
 
 // Tasks are the ones queued or running now plus the ones that finished inside
 // the period, capped at its end so a late or backfilled weekly reports its own
-// week. Workers and stale ratings are the live state; a backfill leaves them
-// out (there is no record of who was heartbeating last Monday).
+// week. Waiting tasks and stale ratings are the live state; a backfill leaves
+// them out (there is no record of what was waiting last Monday).
+//
+// The worker is an hourly job, so a missing heartbeat says nothing. A task counts
+// as unclaimed when it has waited UNCLAIMED_TASK_HOURS and nothing at or ahead of
+// its place in line (claimNextEngineGameTask's order) was started in that time. So
+// a long batch that is being worked through is quiet, while a game the worker
+// keeps passing over (its engine binary is missing) still counts.
 export async function collectEngines(
   db: Queryable,
   at: { asOf: Date; now: Date; backfill?: boolean },
 ): Promise<MistboardReadoutEngines> {
   const { periodStart, periodEnd } = readoutPeriods(at.asOf);
   const backfill = at.backfill === true;
-  const [tasks, workers, staleRatings] = await Promise.all([
+  const [tasks, unclaimed, staleRatings] = await Promise.all([
     db.query<{ status: string; count: number }>(
       `SELECT status, count(*)::int AS count
        FROM engine_game_tasks
@@ -1427,19 +1434,21 @@ export async function collectEngines(
       [periodStart, periodEnd, backfill],
     ),
     backfill
-      ? Promise.resolve({ rows: [{ active_workers: 0, stale_workers: 0 }] })
-      : db.query<{ active_workers: number; stale_workers: number }>(
-          `SELECT
-         count(*) FILTER (
-           WHERE status IN ('running', 'draining')
-             AND heartbeat_at >= $1::timestamptz - interval '2 minutes'
-         )::int AS active_workers,
-         count(*) FILTER (
-           WHERE status IN ('running', 'draining')
-             AND heartbeat_at < $1::timestamptz - interval '2 minutes'
-         )::int AS stale_workers
-       FROM engine_worker_runs`,
-          [at.now],
+      ? Promise.resolve({ rows: [{ count: 0 }] })
+      : db.query<{ count: number }>(
+          `SELECT count(*)::int AS count
+       FROM engine_game_tasks waiting
+       WHERE waiting.status = 'queued'
+         AND waiting.scheduled_at < $1::timestamptz - $2::int * interval '1 hour'
+         AND NOT EXISTS (
+           SELECT 1
+           FROM engine_game_tasks ahead
+           WHERE ahead.started_at >= $1::timestamptz - $2::int * interval '1 hour'
+             AND (ahead.priority > waiting.priority
+               OR (ahead.priority = waiting.priority
+                 AND ahead.scheduled_at <= waiting.scheduled_at))
+         )`,
+          [at.now, UNCLAIMED_TASK_HOURS],
         ),
     backfill
       ? Promise.resolve([])
@@ -1452,8 +1461,7 @@ export async function collectEngines(
   return {
     tasks: taskMap,
     failedTasks: taskMap.failed ?? 0,
-    activeWorkers: workers.rows[0]?.active_workers ?? 0,
-    staleWorkers: workers.rows[0]?.stale_workers ?? 0,
+    unclaimedTasks: unclaimed.rows[0]?.count ?? 0,
     staleRatings,
   };
 }

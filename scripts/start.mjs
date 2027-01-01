@@ -5,10 +5,13 @@ const processKind = process.env.MISTBOARD_PROCESS ?? 'web';
 const workerProcess = serviceName === 'engine-worker' || processKind === 'worker';
 // The fog-only engine service: no DB, no loops, so its host can sleep it.
 const fogEngineProcess = serviceName === 'fog-engine' || processKind === 'fog-engine';
+// `--drain` is the scheduled job: play the queued games and exit. Without it the
+// worker is the always-on service. Chosen by the service's start command.
+const workerMode = process.argv.includes('--drain') ? '--drain' : '--loop';
 const args = fogEngineProcess
   ? ['apps/server/dist/fog-engine-main.js']
   : workerProcess
-    ? ['apps/server/dist/worker.js', '--execute', '--loop']
+    ? ['apps/server/dist/worker.js', '--execute', workerMode]
     : ['apps/server/dist/main.js'];
 
 // Trial, 2026-12-26: the web process grows from about 0.6 GB after a restart to

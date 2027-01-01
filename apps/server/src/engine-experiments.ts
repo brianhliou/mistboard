@@ -491,6 +491,58 @@ export async function releaseEngineGameTaskClaim(
   return mapTask(rows[0]!);
 }
 
+/**
+ * Give up a claimed task and the game it is playing, as one change. The same end
+ * state the stale-claim cleanup reaches once the lease runs out, without the wait.
+ */
+export async function abortClaimedEngineGameTask(
+  pool: pg.Pool,
+  taskId: string,
+  claimToken: string,
+  reason: string,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<Pick<EngineGameTaskRow, 'job_id' | 'game_id'>>(
+      `UPDATE engine_game_tasks
+       SET status = 'aborted',
+           claim_token = NULL,
+           claim_expires_at = NULL,
+           heartbeat_at = NULL,
+           finished_at = now(),
+           failure_reason = $3
+       WHERE id = $1
+         AND claim_token = $2
+         AND status = 'running'
+       RETURNING job_id, game_id`,
+      [taskId, claimToken, reason],
+    );
+    const task = rows[0];
+    if (!task) throw new Error(`task ${taskId} is not claimed by this worker`);
+    if (task.game_id) {
+      await client.query(
+        `UPDATE games
+         SET status = 'aborted',
+             result = NULL,
+             termination = 'worker-aborted',
+             ended_at = now(),
+             aborted_reason = $2
+         WHERE room_id = $1
+           AND status = 'running'`,
+        [task.game_id, reason],
+      );
+    }
+    await reconcileExperimentJob(client, task.job_id);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function finishEngineGameTask(
   db: Queryable,
   taskId: string,

@@ -69,6 +69,7 @@
     "worker": "npm run worker --workspace=@mistboard/server",
     "worker:execute": "npm run worker:execute --workspace=@mistboard/server",
     "worker:service": "npm run worker:service --workspace=@mistboard/server",
+    "worker:drain": "npm run worker:drain --workspace=@mistboard/server",
     "worker:dev": "npm run worker:dev --workspace=@mistboard/server",
     "worker:dev:execute": "npm run worker:dev:execute --workspace=@mistboard/server",
     "worker:dev:service": "npm run worker:dev:service --workspace=@mistboard/server",

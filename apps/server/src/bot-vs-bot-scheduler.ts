@@ -3,8 +3,9 @@
 // before it). Each tick, for every planned variant, tops that variant's queue up
 // to its in-flight limit rather than blindly enqueueing, and spaces its games to
 // its daily cap, so the /watch Engines channel stays populated without
-// unbounded growth. The worker (engine-worker service) runs the games and
-// persists them as mode='eve'; this module only enqueues.
+// unbounded growth. The worker (engine-worker, an hourly job) runs the games and
+// persists them as mode='eve'; this module only enqueues. A queued game waits up
+// to an hour for the next run, and nothing expires it.
 //
 // Gated by botVsBotEnabled() (read at tick time so ops can flip it without a
 // restart). Generation is deliberately independent of the variant launch flags,
@@ -18,7 +19,7 @@
 // A variant whose engine is a binary the worker may lack (banqi, jungle) queues
 // its games with that capability required, so a worker without the binary never
 // claims them: they wait (and, holding the in-flight slot, stop more being
-// queued) instead of failing every 15 minutes.
+// queued) instead of failing on every run. The daily readout reports them.
 //
 // Ratings: only a plan with a random-floor anchor and at least two rungs can
 // stamp a rating_policy. Jungle has no floor, so its scheduled games never
@@ -483,7 +484,12 @@ export function createBotVsBotScheduler(
     // (success OR failure), so a persistently-failing pairing can't hammer the
     // queue every tick while still recovering far sooner than the daily interval.
     const lastAttempt = await deps.lastEnqueueAt(plan.variant);
-    if (lastAttempt !== null && now - lastAttempt < RETRY_COOLDOWN_MS) return;
+    // A game still waiting for the worker's next run has not failed, so the next
+    // one keeps the full daily spacing: the 15-minute floor alone queued a second
+    // game beside it and played both, twice the daily cap.
+    const sinceAttemptMs =
+      active > 0 ? Math.max(minIntervalMs, RETRY_COOLDOWN_MS) : RETRY_COOLDOWN_MS;
+    if (lastAttempt !== null && now - lastAttempt < sinceAttemptMs) return;
 
     const { lane, pairing } = chooseGame(plan, deps.random);
     await deps.enqueueGame({

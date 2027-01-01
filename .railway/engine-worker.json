@@ -52,9 +52,11 @@
     ]
   },
   "deploy": {
-    "healthcheckPath": "/health",
-    "healthcheckTimeout": 120,
+    "cronSchedule": "17 * * * *",
+    "restartPolicyType": "NEVER",
+    "healthcheckPath": null,
+    "healthcheckTimeout": null,
     "drainingSeconds": 75,
-    "startCommand": "node scripts/start.mjs"
+    "startCommand": "node scripts/start.mjs --drain"
   }
 }

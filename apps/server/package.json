@@ -57,6 +57,7 @@
     "worker": "node dist/worker.js",
     "worker:execute": "node dist/worker.js --execute",
     "worker:service": "node dist/worker.js --execute --loop",
+    "worker:drain": "node dist/worker.js --execute --drain",
     "worker:dev": "tsx src/worker.ts",
     "worker:dev:execute": "tsx src/worker.ts --execute",
     "worker:dev:service": "tsx src/worker.ts --execute --loop",
