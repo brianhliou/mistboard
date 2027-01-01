@@ -137,6 +137,24 @@
   border-radius: 0 0 var(--review-board-left-radius, 10px) var(--review-board-left-radius, 10px);
 }
 
+/* Fog review adds a perspective row (.review-pov) to this wrap. The bottom bar
+   joins the flow between the board and that row, flush with the board, so the
+   order is board, bar, row, underboard. The wrap's own row gap and the margin
+   it reserves for an absolute bar both go; one class more than the rules that
+   set them, so this wins in either bundle order. */
+.review-board-wrap--seated.review-board-wrap--pov {
+  row-gap: 0;
+  margin-bottom: 0;
+}
+
+.review-board-wrap--seated.review-board-wrap--pov > .review-seat--bottom {
+  position: static;
+}
+
+.review-board-wrap--seated.review-board-wrap--pov > .review-pov {
+  margin-top: 6px;
+}
+
 /* The bar is 28px and the 26px discs sit 1px in from its edges,
    so the count badge tucks in flush with the disc's bottom instead of
    overhanging 2px: an overhang would poke past the bar onto the board. */
