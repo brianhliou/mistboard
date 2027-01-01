@@ -81,6 +81,7 @@ export const jungleEveAdapter: VariantEveAdapter<
         visits: katago.visits,
         movetimeCapMs: opts.movetimeMs,
         state,
+        history: states,
       });
     }
     return jungleLiveEngineMove(engineId, fen, {

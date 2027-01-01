@@ -260,14 +260,21 @@ export type JungleEngineMoveProvider = (
   opts: { nodes?: number; movetimeCapMs?: number; repSeedFens?: readonly string[]; seed?: number },
 ) => Promise<UciEval>;
 
-/** KataGo's provider: our full-board FEN and the side to move. Its loop rule is
- *  NONE and it knows no repetition draw, and `setfen` restarts its no-capture
- *  count, so it also gets the game state (required): the repetition guard reads
- *  its positionCounts and the engine is told its progressClock. Tests inject a stub. */
+/** KataGo's provider: our full-board FEN and the side to move. `setfen` restarts
+ *  the engine's no-capture count and holds no history, so it also gets the game
+ *  state and every position before it (both required): the engine replays the
+ *  moves since the last capture to count repeats (katagoReplayFromHistory), the
+ *  repetition guard reads positionCounts, and the engine is told the
+ *  progressClock. Tests inject a stub. */
 export type KatagoJungleMoveProvider = (
   fen: string,
   mover: JungleColor,
-  opts: { visits: number; movetimeCapMs: number; state: JungleGameState },
+  opts: {
+    visits: number;
+    movetimeCapMs: number;
+    state: JungleGameState;
+    history: readonly JungleGameState[];
+  },
 ) => Promise<KatagoJungleEval>;
 
 export async function playJungleEngineMoveIfReady(
@@ -335,6 +342,7 @@ export async function playJungleEngineMoveIfReady(
             visits: katagoTier.visits,
             movetimeCapMs,
             state: room.projection.state,
+            history: jungleStatesForRoom(room),
           });
           process = result.process;
           timing = result.katago;
@@ -726,6 +734,11 @@ async function playJungleSearchedEngineMove(
  * single source for the engine wire context and matches postgame analysis.
  */
 function jungleRepSeedFensForRoom(room: JungleEngineRoom): string[] {
+  return jungleRepSeedFens(jungleStatesForRoom(room));
+}
+
+/** Every position of the room's game from the canonical event tape, start first. */
+function jungleStatesForRoom(room: JungleEngineRoom): JungleGameState[] {
   let state = createInitialJungleState(room.id);
   const states: JungleGameState[] = [state];
   for (const event of room.events) {
@@ -733,7 +746,7 @@ function jungleRepSeedFensForRoom(room: JungleEngineRoom): string[] {
     state = applyJungleMove(state, event.move);
     states.push(state);
   }
-  return jungleRepSeedFens(states);
+  return states;
 }
 
 export function chooseJungleEngineMove(

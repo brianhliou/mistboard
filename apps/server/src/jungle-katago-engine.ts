@@ -27,16 +27,23 @@
 // the total engine-process cap meanwhile. Nothing is carried between moves:
 // every move clears the board and the search cache and sets the full position.
 //
-// Repetition is ours to watch, not the engine's. KataGomo knows no "third
-// occurrence is a draw" rule: its loop rules (game/rules.h LOOPRULE_*) are
-// square-count violations the repeating side LOSES, and the seat runs
-// loopRule NONE so the kernel governs. Under NONE the engine reads no history
-// (nninputs.cpp feeds 0 planes of it, gamelogic.cpp checks nothing), so sending
-// the game's moves would change no search. Instead each stage runs
-// kata-genmove_analyze (the same search as genmove, plus its candidate list and
-// win estimate), and when the move it picks lets the game be drawn by
-// repetition while it thinks it is winning, katagoJungleMove plays its best
-// alternative that does not (see katagoJungleMove).
+// The third-repetition draw is the engine's to see, through our patch.
+// Upstream KataGomo knows no "third occurrence is a draw" rule: its loop rules
+// (game/rules.h LOOPRULE_*) are square-count violations the repeating side
+// LOSES, and the seat runs loopRule NONE, the setting the net was trained and
+// matched under, under which the net reads no history at all. The build carries
+// katago-jungle.patch (repo root; #1452), which adds a separate rule,
+// `repetitiondraw N`: search scores the Nth occurrence of a position (same
+// pieces, same side to move) as a draw, counting the moves it was given and its
+// own search path. It changes no net input. So every move sets
+// `kata-set-rule repetitiondraw 3`, then the position after the game's last
+// capture (no earlier position can recur, since captures remove pieces) and
+// `play`s each move since (katagoReplayFromHistory), and the search sees every
+// repeat the kernel counts. The repetition guard below stays as a backstop: each
+// stage runs kata-genmove_analyze (the same search as genmove, plus its
+// candidate list and win estimate), and when the move it picks still lets the
+// game be drawn by repetition while it thinks it is winning, katagoJungleMove
+// plays its best alternative that does not (see katagoJungleMove).
 //
 // The 200-ply no-capture draw is the engine's to see, and we tell it where the
 // game stands. The fork has the rule natively (Rules.maxmovesNoCapture, default
@@ -44,8 +51,9 @@
 // but `setfen` starts its count at zero, so a bare position always looked 200
 // plies from the draw: the bot drifted into no-progress draws it was winning
 // (guard match game 5, 2026-12-16: won from ply 117, declined captures for 60
-// plies, drawn at 318). Every move now sends `mc <plies left>` from the game's
-// progressClock before the position (katagoNoCaptureLimit).
+// plies, drawn at 318). Every move now sends `mc <plies left>` before the
+// position (katagoNoCaptureLimit), counted at the position it sets: with the
+// moves replayed after it, the engine's count reaches the game's.
 // Decided 2026-11-25: no weaker engine stands in when the clock is short; the
 // shared process is the fix, and 1+1 stays on offer.
 //
@@ -67,6 +75,7 @@ import { resolve } from 'node:path';
 import {
   applyJungleMove,
   DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT,
+  DEFAULT_JUNGLE_REPETITION_DRAW_COUNT,
   engineUciToJungleMove,
   fromKatagoVertex,
   getJungleLegalMoves,
@@ -74,6 +83,8 @@ import {
   type JungleColor,
   type JungleGameState,
   type JungleSquare,
+  junglePositionRepetitionKey,
+  jungleStateToEngineFen,
   katagoGenmoveColor,
   toKatagoFen,
   toKatagoVertex,
@@ -97,10 +108,11 @@ export const KATAGO_JUNGLE_ENGINE_ID = 'katago-jungle';
  * (`guard3`: the repetition guard, gated on score from guard3, and the
  * no-capture count, 2026-12-16; `guard4`: the guard keeps the repeat when its
  * best alternative scores more than KATAGO_REPETITION_MAX_DROP below it,
- * 2026-12-17). Bump it
+ * 2026-12-17; `guard5`: the build carries katago-jungle.patch and every move
+ * replays the game since its last capture under `repetitiondraw 3`, #1452). Bump it
  * when any of them moves; bot-engine-versions.ts parses it.
  */
-export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard4';
+export const KATAGO_JUNGLE_ENGINE_VERSION = 'animalchess2025-f7743af9-b10c384-20260228-guard5';
 
 /** The GTP config the seat runs, in this directory (railpack also loads it). */
 export const KATAGO_JUNGLE_CONFIG_FILE = 'katago-jungle-gtp.cfg';
@@ -263,11 +275,73 @@ export function katagoNoCaptureLimit(state: JungleGameState | null): number {
   return Math.max(1, DEFAULT_JUNGLE_PROGRESS_CLOCK_LIMIT - state.progressClock);
 }
 
+/** The occurrence of a position the patched engine scores as a draw: the
+ *  kernel's, sent every move as `kata-set-rule repetitiondraw` (#1452). */
+export const KATAGO_REPETITION_DRAW_COUNT = DEFAULT_JUNGLE_REPETITION_DRAW_COUNT;
+
+/** One move the engine replays after the position it is set to. */
+export type KatagoReplayMove = { mover: JungleColor; from: JungleSquare; to: JungleSquare };
+
+/** The position to set and the moves to replay after it, so the engine's
+ *  repetition count matches the kernel's. */
+export type KatagoReplay = {
+  /** Our engine FEN of the position after the game's last capture, or its start. */
+  baseFen: string;
+  moves: KatagoReplayMove[];
+  /** `mc` at that position: what the kernel's 200 had left there. */
+  noCaptureLimit: number;
+};
+
+/**
+ * Where to start the engine and what to replay, from every position of the
+ * game up to and including `state`. The start is the position after the last
+ * capture: a capture removes a piece for good, so nothing before it can occur
+ * again, and the replay stays under 200 plies (the no-capture draw ends the
+ * game first). `mc` is set for that start, and the replayed plies bring the
+ * engine's count to the game's, as in katagoNoCaptureLimit.
+ *
+ * Null when the history does not lead to `state` ply by ply (a gap, a missing
+ * move, a different last position): the caller then sets the bare position, as
+ * before the patch, rather than give the engine a wrong count.
+ */
+export function katagoReplayFromHistory(
+  state: JungleGameState,
+  history: readonly JungleGameState[],
+): KatagoReplay | null {
+  const last = history[history.length - 1];
+  if (
+    !last ||
+    last.progressClock !== state.progressClock ||
+    junglePositionRepetitionKey(last) !== junglePositionRepetitionKey(state)
+  ) {
+    return null;
+  }
+  let base = history.length - 1;
+  while (base > 0 && history[base]!.progressClock !== 0) base -= 1;
+  const moves: KatagoReplayMove[] = [];
+  for (let i = base + 1; i < history.length; i += 1) {
+    const before = history[i - 1]!;
+    const after = history[i]!;
+    if (
+      before.status.type !== 'playing' ||
+      !after.lastMove ||
+      after.progressClock !== before.progressClock + 1
+    ) {
+      return null;
+    }
+    moves.push({ mover: before.status.turn, from: after.lastMove.from, to: after.lastMove.to });
+  }
+  const start = history[base]!;
+  const noCaptureLimit = katagoNoCaptureLimit(start);
+  if (moves.length >= noCaptureLimit) return null;
+  return { baseFen: jungleStateToEngineFen(start), moves, noCaptureLimit };
+}
+
 /**
  * The GTP exchange for one move on the shared process: wipe what the last move
- * left (board, history, search tree), set the budget, the no-capture count and
- * the full position, then the two stages. No `quit`: the process stays for the
- * next move.
+ * left (board, history, search tree), set the budget, the repetition rule, the
+ * no-capture count and the full position, replay the moves since it, then the
+ * two stages. No `quit`: the process stays for the next move.
  */
 export function katagoMoveCommands(
   fen: string,
@@ -281,6 +355,9 @@ export function katagoMoveCommands(
     noCaptureLimit: number;
     /** Pieces (our squares) the first stage may not pick: the repetition re-search. */
     avoidFrom?: readonly JungleSquare[];
+    /** Moves played after `fen`, replayed in order so the engine counts repeats
+     *  (katagoReplayFromHistory); `mover` is the side to move after them. */
+    replay?: readonly KatagoReplayMove[];
   },
 ): string[] {
   const { board, side } = toKatagoFen(fen);
@@ -296,16 +373,23 @@ export function katagoMoveCommands(
       : '';
   // maxVisits is the strength dial; maxTime is the ceiling, per genmove. Both are
   // set per call rather than baked into the config, so a tier is one place.
-  // `mc` rebuilds the engine's position from scratch (gtp.cpp setRules), so it
-  // goes before setfen, never after it.
+  // `mc` and `kata-set-rule` rebuild the engine's position from scratch
+  // (gtp.cpp setRules), so they go before setfen, never after it. Each `play`
+  // is one stage, as a genmove is: the piece, then its square.
   const noCaptureLimit = Math.max(1, Math.floor(opts.noCaptureLimit));
+  const replay = (opts.replay ?? []).flatMap((move) => {
+    const c = katagoGenmoveColor(move.mover);
+    return [`play ${c} ${toKatagoVertex(move.from)}`, `play ${c} ${toKatagoVertex(move.to)}`];
+  });
   return [
     'clear_board',
     'clear_cache',
     `kata-set-param maxVisits ${opts.visits}`,
     `kata-set-param maxTime ${stage.toFixed(3)}`,
+    `kata-set-rule repetitiondraw ${KATAGO_REPETITION_DRAW_COUNT}`,
     `mc ${noCaptureLimit}`,
     `setfen ${board} ${side}`,
+    ...replay,
     `kata-genmove_analyze ${colour}${avoid}`,
     `kata-genmove_analyze ${colour}`,
   ];
@@ -471,9 +555,6 @@ export function katagoPlayedCandidate(
   return pick(stageTwo) ?? pick(stageOne) ?? null;
 }
 
-/** The setup commands before the two genmoves; a refusal of any is no move. */
-const SETUP_COMMANDS = 6;
-
 export type KatagoJungleResult = {
   /** The move in our coordinates ("a1b1"), or null when the engine passed,
    *  resigned, refused the position or answered with something that is not a square. */
@@ -587,7 +668,10 @@ function stagesOf(result: KatagoRequestOutcome): {
   one: KatagoStageAnalysis;
   two: KatagoStageAnalysis;
 } {
-  const refused = result.replies.slice(0, SETUP_COMMANDS).some((reply) => reply.startsWith('?'));
+  // Everything before the two genmoves is setup (rules, position, replay); a
+  // refusal of any is no move. A binary without katago-jungle.patch refuses
+  // `kata-set-rule repetitiondraw`, so it fails here, loudly, every move.
+  const refused = result.replies.slice(0, -2).some((reply) => reply.startsWith('?'));
   if (refused)
     return {
       best: null,
@@ -624,7 +708,11 @@ function stagesOf(result: KatagoRequestOutcome): {
  * The state also sets the engine's no-capture count (katagoNoCaptureLimit), so
  * it is required: a caller that forgot it would get a bot blind to both draws.
  * `null` says there is no game behind the position (a benchmark, a probe): no
- * repetition guard, and a fresh count of 200.
+ * repetition guard, and a fresh count of 200. With `history` (every position of
+ * the game up to `state`) the engine is set to the position after the last
+ * capture and replays the moves since, so its own search scores a third
+ * occurrence as the draw it is; without it, or when it does not lead to
+ * `state`, the engine gets the bare position and only the guard sees repeats.
  */
 export async function katagoJungleMove(
   fen: string,
@@ -634,17 +722,24 @@ export async function katagoJungleMove(
   const visits = opts.visits ?? 150;
   const movetimeCapMs = opts.movetimeCapMs ?? 6_000;
   const session = opts.session ?? katagoJungleSession();
-  const noCaptureLimit = katagoNoCaptureLimit(opts.state);
+  const replay =
+    opts.state && opts.history ? katagoReplayFromHistory(opts.state, opts.history) : null;
+  if (opts.state && opts.history && !replay) {
+    logger.warn({ kind: 'katago_jungle_history_mismatch', plies: opts.history.length });
+  }
+  const positionFen = replay?.baseFen ?? fen;
+  const noCaptureLimit = replay?.noCaptureLimit ?? katagoNoCaptureLimit(opts.state);
   // The stage time is set when the move reaches the process, from what is left
   // of its budget: the seat's clock is charged the wall time, wait included.
   const ask = (spentMs: number, avoidFrom?: readonly JungleSquare[]) =>
     session.request(({ waitedMs }) => ({
-      commands: katagoMoveCommands(fen, mover, {
+      commands: katagoMoveCommands(positionFen, mover, {
         visits,
         movetimeCapMs,
         waitedMs: spentMs + waitedMs,
         noCaptureLimit,
         avoidFrom,
+        replay: replay?.moves,
       }),
       deadlineMs:
         Math.round(katagoStageSecondsForMove(movetimeCapMs, spentMs + waitedMs) * 1000) * 2 +
@@ -762,6 +857,9 @@ export type KatagoJungleMoveOptions = {
   session?: KatagoJungleSession;
   /** The game the position is from, or null for a bare position (see katagoJungleMove). */
   state: JungleGameState | null;
+  /** Every position of that game from its start to `state` inclusive; the
+   *  engine replays the moves since the last capture (katagoReplayFromHistory). */
+  history?: readonly JungleGameState[];
 };
 
 /** What the jungle seat and the EvE runner record for a KataGo move. */

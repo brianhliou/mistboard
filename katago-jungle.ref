@@ -18,6 +18,13 @@ f7743af9e29bdc27c1dcef17e42086edf07cb076
 # to the site running the engine with that net (hzyhhzy/KataGomo#12,
 # "Agree, no problem"), credited.
 #
+# Built with katago-jungle.patch applied (mistboard#1452): a rule
+# `repetitiondraw N`, set over GTP with `kata-set-rule repetitiondraw 3`, under
+# which search scores the third occurrence of a position (same pieces, same side
+# to move) as a draw, counting the moves the driver replays and the search path.
+# It changes no net input, so the loop rule stays NONE, the setting the net was
+# trained and matched under. Without the patch KataGomo has no rule for it.
+#
 # Eigen CPU backend, built with AVX2/FMA (engine-assets.sh KATA_CMAKE_FLAGS): its
 # strength is the net, and prod web's EPYC has avx2 (checked for AB-JChess,
 # 2026-09-30). Linked static, so the image's glibc does not matter.

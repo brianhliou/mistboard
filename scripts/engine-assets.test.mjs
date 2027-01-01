@@ -68,6 +68,27 @@ test('the unchanged upstream Pikafish pin applies the supplied CC0 patch before 
   assert.ok(build.indexOf('sf_make "$work/pikafish/src"') > apply);
 });
 
+test('KataGomo applies the repetition-draw patch before cmake, and verify refuses a build without it', () => {
+  const patch = 'katago-jungle.patch';
+  assert.ok(recipeInputs().includes(patch));
+  assert.ok(patches.includes(patch), 'the patch ships in the archive');
+  const build = recipe.slice(recipe.indexOf('  ref=$(pin katago-jungle.ref)'));
+  const fetch = build.indexOf(
+    'fetch_source "$work/katago-jungle" https://github.com/hzyhhzy/KataGomo.git "$ref"',
+  );
+  const apply = build.indexOf('git -C "$work/katago-jungle" apply "$ROOT/katago-jungle.patch"');
+  assert.ok(fetch >= 0 && apply > fetch);
+  assert.ok(build.indexOf('cmake -S "$work/katago-jungle/cpp"') > apply);
+  // The driver sends `kata-set-rule repetitiondraw 3`, which an unpatched
+  // binary refuses; verify looks for the option name in the binary.
+  assert.match(recipe, /grep -q repetitiondraw "\$bin\/katago-jungle"/);
+  const text = readFileSync(resolve(repoRoot, patch), 'utf8');
+  assert.match(text, /key == "repetitiondraw"/);
+  assert.match(text, /^\+\s*if\(hist\.rules\.repetitionDraw > 0\)/m);
+  // Search only: the patch must not touch what the net reads.
+  assert.doesNotMatch(text, /^diff --git a\/cpp\/neuralnet\//m);
+});
+
 test('the Pikafish licence is copied from the file upstream ships at the pin', () => {
   // Pikafish 6a59ee2f has Copying.txt at its root and no COPYING; copying the
   // wrong name failed the 2026-11-10 engines build at packaging, after compiling.

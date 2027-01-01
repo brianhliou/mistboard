@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  applyJungleMove,
   createInitialJungleState,
+  engineUciToJungleMove,
   getJungleLegalMoves,
   type JungleColor,
   type JungleGameState,
@@ -22,6 +24,7 @@ import {
   KATAGO_JUNGLE_ENGINE_ID,
   KATAGO_JUNGLE_ENGINE_VERSION,
   katagoJungleAvailable,
+  katagoReplayFromHistory,
 } from './jungle-katago-engine.js';
 import {
   isJungleEngineClientId,
@@ -193,4 +196,47 @@ test('it is not the engine to move on the human turn', async () => {
 
   assert.equal(calls.length, 0);
   assert.deepEqual(appended, []);
+});
+
+test('the seat hands KataGo the game so far, rebuilt from the event tape (#1452)', async () => {
+  // The engine replays the moves since the last capture to count repeats, so
+  // the provider gets every position from the start to the one it moves from.
+  let state = createInitialJungleState(ROOM_ID);
+  const events: Array<{
+    type: 'move-played';
+    move: NonNullable<ReturnType<typeof engineUciToJungleMove>>;
+  }> = [];
+  for (const uci of ['a3a4', 'g9g8', 'b2c2', 'g8g9']) {
+    const move = engineUciToJungleMove(uci);
+    assert.ok(move, uci);
+    state = applyJungleMove(state, move);
+    events.push({ type: 'move-played', move });
+  }
+  const { room, ctx, appended } = fixture(state);
+  (room as { events: unknown[] }).events = events;
+  const histories: Array<readonly JungleGameState[]> = [];
+  const provider: KatagoJungleMoveProvider = async (_fen, _mover, opts) => {
+    histories.push(opts.history);
+    return {
+      best: jungleMoveToEngineUci(getJungleLegalMoves(state)[0]!),
+      cp: null,
+      mate: null,
+      depth: 0,
+      timeMs: 1,
+    };
+  };
+
+  await withAssets(true, () =>
+    playJungleEngineMoveIfReady(ctx as never, room as never, undefined, provider),
+  );
+
+  assert.deepEqual(
+    appended.map((event) => event.type),
+    ['move-played'],
+  );
+  assert.equal(histories.length, 1);
+  assert.equal(histories[0]!.length, 5, 'the start and four plies');
+  const replay = katagoReplayFromHistory(state, histories[0]!);
+  assert.ok(replay, 'the history leads to the position the seat moves from');
+  assert.equal(replay.moves.length, 4);
 });

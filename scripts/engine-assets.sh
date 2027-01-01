@@ -66,7 +66,7 @@ PIKAFISH_NET_SHA256=c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d5
 # Every file whose content decides the binaries. The workflow's push paths and
 # the Railway watch patterns list the same files; scripts/engine-assets.test.mjs
 # fails if they drift apart.
-RECIPE_INPUTS="fairy-stockfish-xiangqi.ref fairy-stockfish-duck-xiangqi.ref fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.ref fairy-stockfish-atomic-xiangqi.patch stockfish.ref pikafish-jieqi.ref pikafish.ref pikafish-cc0-net.patch ab-jchess.ref katago-jungle.ref katago-go.ref jqe.ref rapfi.ref scripts/rapfi-assets.mjs"
+RECIPE_INPUTS="fairy-stockfish-xiangqi.ref fairy-stockfish-duck-xiangqi.ref fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.ref fairy-stockfish-atomic-xiangqi.patch stockfish.ref pikafish-jieqi.ref pikafish.ref pikafish-cc0-net.patch ab-jchess.ref katago-jungle.ref katago-jungle.patch katago-go.ref jqe.ref rapfi.ref scripts/rapfi-assets.mjs"
 BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-atomic-xiangqi stockfish pikafish-jieqi pikafish ab-jchess katago-jungle katago-go jqe rapfi"
 # The release is public, so it is distribution: every archive carries the
 # licence texts (GPL-3.0 sections 4 to 6, the MIT notice clause), our patches,
@@ -78,7 +78,7 @@ BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-a
 # file, so theirs is the licence header of the source file (licence_header).
 # katago-go-<lib> are the same six libraries at the versions KataGo 1.18.2 uses.
 NOTICES="COPYING jieqi-net-LICENSE jqe-LICENSE katago-jungle-LICENSE katago-jungle-half-LICENSE.txt katago-jungle-filesystem-LICENSE katago-jungle-nlohmann-json-LICENSE katago-jungle-tclap-COPYING katago-jungle-httplib-LICENSE katago-jungle-sha2-LICENSE katago-go-LICENSE katago-go-half-LICENSE.txt katago-go-filesystem-LICENSE katago-go-nlohmann-json-LICENSE katago-go-tclap-COPYING katago-go-httplib-LICENSE katago-go-sha2-LICENSE ab-jchess-LICENSE-jqe-MIT.txt ab-jchess-THIRD_PARTY_NOTICES.md"
-PATCHES="pikafish-cc0-net.patch fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.patch"
+PATCHES="pikafish-cc0-net.patch fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.patch katago-jungle.patch"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
@@ -194,7 +194,8 @@ https://github.com/$RELEASE_REPO/tree/$t
   Its network is not in this archive.
 - \`katago-jungle\`: KataGomo (AnimalChess2025), built on KataGo, MIT
   (\`katago-jungle-LICENSE\`).
-  Source: https://github.com/hzyhhzy/KataGomo/tree/$(pin katago-jungle.ref) (unmodified).
+  Source: https://github.com/hzyhhzy/KataGomo/tree/$(pin katago-jungle.ref)
+  plus \`katago-jungle.patch\` (a third-repetition draw rule for its search).
   It compiles in these libraries, each under its own notice, from that commit:
   half 2.1.0, MIT (\`katago-jungle-half-LICENSE.txt\`); filesystem 1.5.8, MIT
   (\`katago-jungle-filesystem-LICENSE\`); nlohmann json 3.8.0, MIT
@@ -347,8 +348,11 @@ build() {
   # from Kouza's Dandelion release by railpack.json and never packaged here
   # (katago-jungle.ref says why). Needs cmake, libeigen3-dev and zlib1g-dev.
   ref=$(pin katago-jungle.ref)
-  log "katago-jungle @ $ref (hzyhhzy/KataGomo AnimalChess2025, Eigen, avx2)"
+  log "katago-jungle @ $ref + katago-jungle.patch (hzyhhzy/KataGomo AnimalChess2025, Eigen, avx2)"
   fetch_source "$work/katago-jungle" https://github.com/hzyhhzy/KataGomo.git "$ref"
+  # The rule `repetitiondraw N` (kata-set-rule): search scores the Nth
+  # occurrence of a position as a draw. Net inputs are unchanged.
+  git -C "$work/katago-jungle" apply "$ROOT/katago-jungle.patch" || die "katago-jungle.patch does not apply to $ref"
   # shellcheck disable=SC2086
   cmake -S "$work/katago-jungle/cpp" -B "$work/katago-jungle/build" $KATA_CMAKE_FLAGS >/dev/null
   cmake --build "$work/katago-jungle/build" -j"$JOBS" >/dev/null
@@ -545,10 +549,12 @@ verify() {
   pikafish_bench_ok "$bin"
   uci_ok "$bin/ab-jchess" ab-jchess 'id name AB JChess'
   # GTP, not UCI, and nothing to search without its net (the railpack net step
-  # loads it and plays a move); here the build must be the Eigen one with AVX2.
+  # loads it and plays a move); here the build must be the Eigen one with AVX2,
+  # carrying katago-jungle.patch (the driver sends `kata-set-rule repetitiondraw`).
   "$bin/katago-jungle" version | grep -q 'Using Eigen(CPU) backend' &&
     "$bin/katago-jungle" version | grep -q 'Compiled with AVX2' &&
-    log "katago-jungle ok" || die "katago-jungle: not an Eigen AVX2 build of KataGo"
+    grep -q repetitiondraw "$bin/katago-jungle" &&
+    log "katago-jungle ok" || die "katago-jungle: not an Eigen AVX2 build of KataGo with katago-jungle.patch"
   "$bin/katago-go" version | grep -q 'KataGo v1.18.2' &&
     "$bin/katago-go" version | grep -q 'Using Eigen(CPU) backend' &&
     "$bin/katago-go" version | grep -q 'Compiled with AVX2' &&
