@@ -8,7 +8,7 @@
 // fails on a word missing here, so a new route is named the day it lands.
 export const HTTP_ROUTE_WORDS: ReadonlySet<string> = new Set(
   `abandon accept account accounts achievements activity admin analysis annotations api
-  approve artifacts atomic-xiangqi attempt auth banqi block blocks boards bots broadcast
+  approve artifacts atomic-xiangqi attempt auth banqi block blocks boards bot-results bots broadcast
   broadcast-push broadcasts calendar categories category chapters chat checkout
   chinese-checkers classical close closure club coaches complete config confirm correspondence
   crazyhouse-xiangqi crosstable current daily dark-xiangqi dashboard data decisions decline
