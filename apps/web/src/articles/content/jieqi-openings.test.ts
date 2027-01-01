@@ -35,6 +35,16 @@ describe('jieqi openings article: what the words claim about the run', () => {
     }
   });
 
+  it('the edge soldier still leads with four times the thinking, and only with both engines or jqe', () => {
+    const more = run.moreThinking;
+    expect(more.nodesPerMove).toBe(4 * run.nodesPerMove);
+    expect(more.games).toBe(more.deals * 4);
+    const gap = more.edgeSoldierGapToPush;
+    expect(gap.both[0]!).toBeGreaterThan(gap.both[1]!);
+    expect(gap.jqe[0]!).toBeGreaterThan(gap.jqe[1]!);
+    expect(gap.abj[0]!).toBeLessThan(gap.abj[1]!);
+  });
+
   it('push against crossed cannon: three clear, one level, one leaning, advisor the exception', () => {
     const push = O.soldierPush.flip;
     const cannon = O.crossedCannon.flip;

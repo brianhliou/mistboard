@@ -940,5 +940,25 @@
       62.4,
       2.8
     ]
+  },
+  "moreThinking": {
+    "source": "AWS run jieqi-top2-1231, 2026-12-31",
+    "games": 15600,
+    "nodesPerMove": 800000,
+    "deals": 3900,
+    "edgeSoldierGapToPush": {
+      "both": [
+        2.0,
+        1.5
+      ],
+      "abj": [
+        1.2,
+        2.0
+      ],
+      "jqe": [
+        2.8,
+        2.0
+      ]
+    }
   }
 }

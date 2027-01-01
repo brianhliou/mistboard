@@ -11,6 +11,7 @@ import runJson from './jieqi-openings-run.json' with { type: 'json' };
 
 type Role = 'soldier' | 'chariot' | 'cannon' | 'horse' | 'elephant' | 'advisor';
 const O = runJson.openings;
+const MORE = runJson.moreThinking;
 const score = (v: number[]): string => `${v[0]!.toFixed(1)}%`;
 const games = runJson.games.toLocaleString('en-US');
 const ROLES: [Role, string, string][] = [
@@ -44,8 +45,9 @@ export const jieqiOpeningsArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-09-04',
-  updatedAt: '2026-12-29',
-  updateNote: `Rewritten around ${games} engine games. The first version reported what strong players believe.`,
+  updatedAt: '2027-01-02',
+  updateNote:
+    'Added a second run of the top two first moves, with four times the thinking. The edge soldier still leads.',
   audience:
     'Jieqi and xiangqi players who want to know what the first move is worth, and English speakers who cannot read the Chinese discussions.',
   thumbnail: { kind: 'svg', svg: JIEQI_RULES_THUMBNAIL },
@@ -115,7 +117,7 @@ export const jieqiOpeningsArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: `Its lead over the soldier push is small: ${O.edgeSoldier.gapToPush.both[0]!.toFixed(1)} points, give or take ${O.edgeSoldier.gapToPush.both[1]!.toFixed(1)}. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.`,
+          text: `Its lead over the soldier push is small: ${O.edgeSoldier.gapToPush.both[0]!.toFixed(1)} points, give or take ${O.edgeSoldier.gapToPush.both[1]!.toFixed(1)}. We replayed the top two on ${MORE.deals.toLocaleString('en-US')} of the same shuffles with four times the thinking, and the edge soldier still led by ${MORE.edgeSoldierGapToPush.both[0]!.toFixed(1)} points, give or take ${MORE.edgeSoldierGapToPush.both[1]!.toFixed(1)}. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.`,
         },
       ],
     },

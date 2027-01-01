@@ -5427,8 +5427,8 @@ const ZH_HANS: Record<string, string> = {
     '后两列是红方得分率，由每个引擎分别执双方对下得出，和棋算半分。每个数字的误差约为上下 1.3 个百分点。评价来自知乎上最大的揭棋讨论，作者是一位下过四百多盘的棋友。',
   'Players mark the edge soldier down because a horse that turns up there is stuck on the side of the board. When a horse did turn up there, Red still scored 52.2%.':
     '棋友们看低边兵，是因为在那里翻出的马会困在棋盘边上。但真的翻出马时，红方得分率仍有 52.2%。',
-  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
-    '它对仙人指路的领先很小：1.6 个百分点，误差上下 1.3。只看 AB-JChess 的话，两者太接近，分不出高下。选哪一步都稳妥，而且在两个引擎手里都胜过过河炮。',
+  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. We replayed the top two on 3,900 of the same shuffles with four times the thinking, and the edge soldier still led by 2.0 points, give or take 1.5. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
+    '它对仙人指路的领先很小：1.6 个百分点，误差上下 1.3。我们用其中 3,900 个相同的随机布子，以四倍的思考量重下了前两名，边兵仍然领先 2.0 个百分点，误差上下 1.5。只看 AB-JChess 的话，两者太接近，分不出高下。选哪一步都稳妥，而且在两个引擎手里都胜过过河炮。',
   'Soldier push or crossed cannon': '仙人指路还是过河炮',
   'One highly rated player went further and compared the top two on the list for every piece that could turn up. Their verdict was the soldier push every time except on an advisor.':
     '一位高分棋友更进一步，按可能翻出的每种子逐一比较了排序中的前两名。结论是除了翻出仕以外，都选仙人指路。',
@@ -5475,8 +5475,8 @@ const ZH_HANS: Record<string, string> = {
   'b10-a8': 'b10-a8',
   'a7-a6': 'a7-a6',
   'c7-c6': 'c7-c6',
-  'Rewritten around 69,594 engine games. The first version reported what strong players believe.':
-    '以 69,594 盘引擎对局为基础重写。第一版介绍的是高手的看法。',
+  'Added a second run of the top two first moves, with four times the thinking. The edge soldier still leads.':
+    '新增第二轮测试：前两名的第一步以四倍的思考量重下。边兵仍然领先。',
   'Jieqi Openings, Tested': '揭棋开局实测',
   'Jieqi on Mistboard': 'Mistboard 上的揭棋',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
@@ -13940,8 +13940,8 @@ const ZH_HANT: Record<string, string> = {
     '後兩列是紅方得分率，由每個引擎分別執雙方對下得出，和棋算半分。每個數字的誤差約為上下 1.3 個百分點。評價來自知乎上最大的揭棋討論，作者是一位下過四百多盤的棋友。',
   'Players mark the edge soldier down because a horse that turns up there is stuck on the side of the board. When a horse did turn up there, Red still scored 52.2%.':
     '棋友們看低邊兵，是因為在那裡翻出的馬會困在棋盤邊上。但真的翻出馬時，紅方得分率仍有 52.2%。',
-  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
-    '它對仙人指路的領先很小：1.6 個百分點，誤差上下 1.3。只看 AB-JChess 的話，兩者太接近，分不出高下。選哪一步都穩妥，而且在兩個引擎手裡都勝過過河炮。',
+  'Its lead over the soldier push is small: 1.6 points, give or take 1.3. We replayed the top two on 3,900 of the same shuffles with four times the thinking, and the edge soldier still led by 2.0 points, give or take 1.5. With AB-JChess alone the two are too close to separate. Either move is a sound choice, and both beat the crossed cannon with both engines.':
+    '它對仙人指路的領先很小：1.6 個百分點，誤差上下 1.3。我們用其中 3,900 個相同的隨機布子，以四倍的思考量重下了前兩名，邊兵仍然領先 2.0 個百分點，誤差上下 1.5。只看 AB-JChess 的話，兩者太接近，分不出高下。選哪一步都穩妥，而且在兩個引擎手裡都勝過過河炮。',
   'Soldier push or crossed cannon': '仙人指路還是過河炮',
   'One highly rated player went further and compared the top two on the list for every piece that could turn up. Their verdict was the soldier push every time except on an advisor.':
     '一位高分棋友更進一步，按可能翻出的每種子逐一比較了排序中的前兩名。結論是除了翻出仕以外，都選仙人指路。',
@@ -13988,8 +13988,8 @@ const ZH_HANT: Record<string, string> = {
   'b10-a8': 'b10-a8',
   'a7-a6': 'a7-a6',
   'c7-c6': 'c7-c6',
-  'Rewritten around 69,594 engine games. The first version reported what strong players believe.':
-    '以 69,594 盤引擎對局為基礎重寫。第一版介紹的是高手的看法。',
+  'Added a second run of the top two first moves, with four times the thinking. The edge soldier still leads.':
+    '新增第二輪測試：前兩名的第一步以四倍的思考量重下。邊兵仍然領先。',
   'Jieqi Openings, Tested': '揭棋開局實測',
   'Jieqi on Mistboard': 'Mistboard 上的揭棋',
   'Every piece but the two generals starts face-down and shuffled. Neither player knows their own.':
