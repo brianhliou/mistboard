@@ -89,6 +89,14 @@ const OFFERS = {
     source: ['https://github.com/brianhliou/misty-banqi'],
     served: [],
   },
+  // MIT owes no source offer, and this engine's repository is not public yet.
+  'misty-duck-xiangqi': {
+    license: 'LICENSE.txt',
+    text: MIT,
+    notice: 'README.md',
+    source: ['LICENSE.txt', 'build-misty-duck-xiangqi-wasm.sh', '63b05967'],
+    served: ['worker.js'],
+  },
   'misty-ffq-banqi': {
     license: 'LICENSE.txt',
     text: MIT,
