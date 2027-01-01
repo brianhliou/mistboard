@@ -8,6 +8,7 @@ import { tryHandle } from './meta.js';
 // (decided 2026-12-02), so its gate is what keeps that split private.
 async function getAdminStats(
   headers: Record<string, string>,
+  path: string,
 ): Promise<{ status: number | null; body: string }> {
   const capture = { status: null as number | null, body: '' };
   const request = { method: 'GET', headers } as unknown as IncomingMessage;
@@ -24,8 +25,8 @@ async function getAdminStats(
     {} as HttpApiContext,
     request,
     response,
-    '/api/stats/admin',
-    new URL('https://mistboard.com/api/stats/admin'),
+    path,
+    new URL(path, 'https://mistboard.com'),
   );
   assert.equal(handled, true);
   return capture;
@@ -36,11 +37,12 @@ test('/api/stats/admin refuses a visitor with no admin session or token in produ
   process.env.NODE_ENV = 'production';
   try {
     const attempts: Array<Record<string, string>> = [{}, { authorization: 'Bearer not-the-token' }];
-    for (const headers of attempts) {
-      const { status, body } = await getAdminStats(headers);
-      assert.equal(status, 401);
-      assert.deepEqual(JSON.parse(body), { error: 'unauthorized' });
-      assert.equal(body.includes('humanGamesByMode'), false);
+    for (const path of ['/api/stats/admin', '/api/stats/admin/variant-outcomes']) {
+      for (const headers of attempts) {
+        const { status, body } = await getAdminStats(headers, path);
+        assert.equal(status, 401, path);
+        assert.deepEqual(JSON.parse(body), { error: 'unauthorized' });
+      }
     }
   } finally {
     if (previous === undefined) delete process.env.NODE_ENV;
