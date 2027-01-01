@@ -1,27 +1,6 @@
-/* The trainer ends with the board; transport controls sit beneath both. Only
-   the middle move track scrolls, including after the local engine is mounted. */
-@media (min-width: 981px) {
-  .puzzles-shell .puzzle-side-panel {
-    height: calc(var(--puzzle-board-height, var(--puzzle-surface-size)) + 52px);
-    grid-template-rows: minmax(0, 1fr) 44px;
-    overflow: visible;
-  }
-  .puzzles-shell .puzzle-side-panel > .puzzle-actions {
-    display: none;
-  }
-  .puzzles-shell .puzzle-side-panel > .puzzle-move-nav {
-    display: grid;
-    background: transparent;
-    border: 0;
-  }
-  .puzzles-shell .puzzle-move-nav > .move-nav-bar__button {
-    height: 44px;
-  }
-  .puzzles-shell .puzzle-continue-button svg {
-    width: 38px;
-    height: 38px;
-  }
-}
+/* The lines under a move. The practice exercises' move list loads this file
+   too, so the trainer's own layout stays out of it (side-panel.css): the build
+   refuses a baked page whose layout rules sit in a stylesheet it does not link. */
 .puzzle-move-variations {
   padding: 5px 12px;
   border-block: 1px solid var(--site-border-soft);

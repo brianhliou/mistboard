@@ -1,0 +1,24 @@
+/* The trainer ends with the board; transport controls sit beneath both. Only
+   the middle move track scrolls, including after the local engine is mounted. */
+@media (min-width: 981px) {
+  .puzzles-shell .puzzle-side-panel {
+    height: calc(var(--puzzle-board-height, var(--puzzle-surface-size)) + 52px);
+    grid-template-rows: minmax(0, 1fr) 44px;
+    overflow: visible;
+  }
+  .puzzles-shell .puzzle-side-panel > .puzzle-actions {
+    display: none;
+  }
+  .puzzles-shell .puzzle-side-panel > .puzzle-move-nav {
+    display: grid;
+    background: transparent;
+    border: 0;
+  }
+  .puzzles-shell .puzzle-move-nav > .move-nav-bar__button {
+    height: 44px;
+  }
+  .puzzles-shell .puzzle-continue-button svg {
+    width: 38px;
+    height: 38px;
+  }
+}
