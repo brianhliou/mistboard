@@ -7,6 +7,7 @@ import {
   createStandardXiangqiStateFromSetup,
   getStandardXiangqiLegalMoves,
   getStandardXiangqiPlayerView,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
   STANDARD_XIANGQI_WXF_RULE,
   type StandardXiangqiGameState,
   type XiangqiMove,
@@ -48,6 +49,7 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
 });
 
 const WXF = { progressClockLimit: 120, adjudicationRule: STANDARD_XIANGQI_WXF_RULE };
+const OWN_MOVE = { progressClockLimit: 120, adjudicationRule: STANDARD_XIANGQI_OWN_MOVE_RULE };
 const OLD = { progressClockLimit: 120 };
 
 function gameMoves(roomPrefix: string): string[] {
@@ -83,7 +85,25 @@ const CHASE_LAST = CHASE.at(-1)!;
 // is Red's own third repetition.
 const CHECK_BEFORE = gameMoves('xq_b09b399a').slice(0, -1);
 
+// Games the other side's reply brought to a third repetition. In a new room they
+// go on, and the side at fault loses by making its next cycle move.
+const CONTINUED = [
+  { id: 'xq_483eaf3b', seat: 'black', repeat: 'i8i9', loss: 'perpetual-chase' },
+  { id: 'xq_c88859f5', seat: 'black', repeat: 'c8e7', loss: 'perpetual-chase' },
+  { id: 'xq_b2812ea3', seat: 'black', repeat: 'b2b1', loss: 'perpetual-check' },
+  { id: 'xq_5f87ed3d', seat: 'red', repeat: 'f8f9', loss: 'perpetual-check' },
+] as const;
+
 describe('xiangqiRepetitionLossForMove', () => {
+  it.each(CONTINUED)('$id: names the loss after the game went on past a third repetition', (c) => {
+    const { state, moves } = play(OWN_MOVE, gameMoves(c.id));
+    expect(state.status).toEqual({ type: 'playing', turn: c.seat });
+    const view = getStandardXiangqiPlayerView(state, c.seat);
+    expect(xiangqiRepetitionLossForMove(view, moves, legal(state, c.repeat))).toBe(c.loss);
+    const other = getStandardXiangqiLegalMoves(state).find((m) => m.from + m.to !== c.repeat)!;
+    expect(xiangqiRepetitionLossForMove(view, moves, other)).toBeNull();
+  });
+
   it('names a perpetual chase loss for the move that completes it', () => {
     const { state, moves } = play(WXF, CHASE_BEFORE);
     const view = getStandardXiangqiPlayerView(state, 'red');
@@ -126,13 +146,16 @@ describe('xiangqiRepetitionLossForMove', () => {
 
 let client: TenantSocketClientOptions;
 
-function snapshot(setup: unknown, tokens: readonly string[]) {
+function snapshot(setup: unknown, tokens: readonly string[], seat: 'red' | 'black' = 'red') {
   const { state, moves } = play(setup, tokens);
-  const view = getStandardXiangqiPlayerView(state, 'red');
+  const view = getStandardXiangqiPlayerView(state, seat);
   client.applySnapshot({
     type: 'snapshot',
-    seat: 'red',
-    seats: { red: 'test-client', black: 'other-client' },
+    seat,
+    seats:
+      seat === 'red'
+        ? { red: 'test-client', black: 'other-client' }
+        : { red: 'other-client', black: 'test-client' },
     roomMode: 'pvp',
     state: view,
     events: [
@@ -222,6 +245,18 @@ describe('live xiangqi repetition prompt', () => {
       'Lose by perpetual check?',
     );
     expect(moves()).toEqual([]);
+  });
+
+  it.each(CONTINUED)('$id: asks before the repeat that loses in a new room', (c) => {
+    snapshot(OWN_MOVE, gameMoves(c.id), c.seat);
+    const [, a, b] = /^([a-i]\d+)([a-i]\d+)$/.exec(c.repeat)!;
+    attempt('tap', a!, b!);
+    expect(document.querySelector('dialog[open] .confirm-dialog-title')?.textContent).toBe(
+      c.loss === 'perpetual-check' ? 'Lose by perpetual check?' : 'Lose by perpetual chase?',
+    );
+    expect(moves()).toEqual([]);
+    dialogButton('confirm').click();
+    expect(moves()).toEqual([{ type: 'move', from: a, to: b }]);
   });
 
   it('with the confirm setting off, the move goes at once', async () => {

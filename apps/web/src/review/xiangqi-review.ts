@@ -12,7 +12,9 @@
 import {
   classifyXiangqiMove,
   fsfUciToXiangqiSquares,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
   type StandardXiangqiPlayerView,
+  standardXiangqiAdjudicationRule,
   standardXiangqiCheckedGeneral,
   standardXiangqiEngineFen,
   type XiangqiColor,
@@ -204,6 +206,13 @@ export function xiangqiThreatFen(state: XiangqiGameState): string | null {
   return fields.join(' ');
 }
 
+function lostByRepetition({ status }: XiangqiGameState): boolean {
+  return (
+    status.type === 'finished' &&
+    (status.reason === 'chasing' || status.reason === 'perpetual-chase')
+  );
+}
+
 export function mountXiangqiReview(
   root: HTMLElement,
   config: XiangqiReviewConfig,
@@ -224,9 +233,21 @@ export function mountXiangqiReview(
       : (config.explorer ?? xiangqiOpeningExplorer(withTablebase));
   // A record's event played on past a repetition our rules would have ended, so the moves
   // into a rule verdict go ungraded there; a game played here keeps its grades.
+  // Under 'wxf-v2' the verdict binds only on the offender's own move, so there only the
+  // move that lost by it is graded.
+  const rule = standardXiangqiAdjudicationRule(config.root?.truth);
   const presentation = config.record
     ? { ...xiangqiPresentation, adapter: xiangqiRecordTreeAdapter, ruleVerdictsEnforced: false }
-    : xiangqiPresentation;
+    : rule === STANDARD_XIANGQI_OWN_MOVE_RULE
+      ? {
+          ...xiangqiPresentation,
+          ruleVerdictsEnforced: false,
+          engine: xiangqiPresentation.engine && {
+            ...xiangqiPresentation.engine,
+            ruleWaitsForOwnMove: { lostBy: lostByRepetition },
+          },
+        }
+      : xiangqiPresentation;
   return mountTreeReview(root, presentation, { ...config, explorer });
 }
 

@@ -12,6 +12,7 @@ import {
   type MoveJudgment,
   moveJudgment,
   winPercent,
+  type XiangqiRuleVerdict,
 } from '@mistboard/game';
 import {
   type AnalysisJobPollOptions,
@@ -46,9 +47,9 @@ export type PlyEval = {
   unstable?: boolean;
   /** `mate` is a rule verdict, not a checkmate: the engine scored a repetition under
    *  perpetual check as a loss for the checker ("mate 1" on a position where nobody is
-   *  mated). Tagged by the server sweep, or on the client from the moves for rows cached
+   *  mated), or a perpetual chase in a game whose rule waits for the chaser's own move. Tagged by the server sweep, or on the client from the moves for rows cached
    *  before the tag (xiangqiRuleMate). The move list shows the rule instead of "#1". */
-  rule?: 'perpetual-check';
+  rule?: XiangqiRuleVerdict;
   /** Go only (KataGo, engineId `katago-go…`): the first seat's score lead in points, same
    *  POV as `cp`. When both plies around a move carry it, the move is graded on the points
    *  the mover gave up (go-analysis.ts), not on its win-chance drop. */
@@ -114,7 +115,9 @@ export type GameAnalysis = {
   bestPlayedPlies: number[];
   /** 1-based plies left ungraded because they touch a rule-verdict eval (`rule`) on a record
    *  whose event did not enforce the rule (a broadcast, an imported or pasted game): the swing
-   *  there is a loss the players were never held to. Absent or empty where the rule applies. */
+   *  there is a loss the players were never held to. Also set on a game played here whose rule
+   *  waits for the offender's own move, except on the move that lost by it. Absent or empty
+   *  where every rule verdict is the result. */
   rulePlies?: number[];
   red: PlayerAnalysis;
   black: PlayerAnalysis;
@@ -199,6 +202,10 @@ export function computeGameAnalysis(
      *  reaches or leaves a rule-verdict eval is then ungraded, like an unstable one. Default
      *  true (a game played here, where the verdict is the real result). */
     ruleVerdictsEnforced?: boolean;
+    /** The ply that lost the game by the rule, graded even with ruleVerdictsEnforced false. */
+    ruleLossPly?: number | null;
+    /** The rule plies an earlier pass already decided, kept as they are on a regrade. */
+    rulePlies?: readonly number[];
   },
 ): GameAnalysis {
   const firstMover = opts?.firstMover ?? 'red';
@@ -235,13 +242,14 @@ export function computeGameAnalysis(
   // rules, which the source event did not apply (play went on). Grading the move that walked
   // into it as a blunder, or the reply that would complete it as throwing away a mate, judges
   // the players by a rule they were not held to, so both moves that touch it go unjudged.
-  const rulePlies = new Set<number>();
+  const rulePlies = new Set<number>(opts?.rulePlies);
   if (opts?.ruleVerdictsEnforced === false) {
     evals.forEach((evaluation, index) => {
       if (!evaluation.rule) return;
       if (index >= 1) rulePlies.add(index);
       if (index + 1 < evals.length) rulePlies.add(index + 1);
     });
+    if (opts.ruleLossPly != null) rulePlies.delete(opts.ruleLossPly);
   }
   // A chance ply stays chance-graded even if the reveal it chose was the engine's pick — its
   // decomposition (mergeDecisionAnalysis) owns that grade, and a flat 100 would overwrite it.
@@ -383,19 +391,20 @@ export function regradeBestPlayed(
     {
       firstMover: analysis.moves[0]?.mover ?? 'red',
       bestPlayedPlies,
-      ruleVerdictsEnforced: !analysis.rulePlies?.length,
+      rulePlies: analysis.rulePlies,
     },
   );
 }
 
 /** Re-grade an analysis over evals the caller tagged with rule verdicts (`rule`), which the
  *  review can only do against its move tree. `enforced` false (a record) leaves the moves that
- *  touch a rule eval ungraded; true keeps the grades and only the label changes. Returns the
- *  same object when nothing is tagged. */
+ *  touch a rule eval ungraded, except `ruleLossPly`; true keeps the grades and only the label
+ *  changes. Returns the same object when nothing is tagged. */
 export function withRuleVerdicts(
   analysis: GameAnalysis,
   evals: PlyEval[],
   enforced: boolean,
+  ruleLossPly: number | null = null,
 ): GameAnalysis {
   if (!evals.some((entry) => entry.rule)) return analysis;
   if (enforced) return { ...analysis, evals };
@@ -410,6 +419,7 @@ export function withRuleVerdicts(
       firstMover: analysis.moves[0]?.mover ?? 'red',
       bestPlayedPlies: new Set(analysis.bestPlayedPlies),
       ruleVerdictsEnforced: false,
+      ruleLossPly,
     },
   );
 }

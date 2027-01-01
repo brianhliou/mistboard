@@ -1,6 +1,8 @@
 import {
   createInitialJieqiState,
   JIEQI_ADJUDICATION_RULE,
+  type JieqiMove,
+  type JieqiPieceRole,
   jieqiHomeSquares,
   jieqiStateToDealtFen,
   jieqiTruthView,
@@ -115,6 +117,41 @@ describe('review captured pool', () => {
 });
 
 describe('Jieqi review adjudication provenance', () => {
+  // The line of apps/server/src/jieqi-own-move.test.ts: Black's chariot checks on
+  // every turn of the cycle, and Red's king step brings the position back a third time.
+  it('steps through a jqe-v2 game past a third occurrence the other side completed', () => {
+    const roles = (line: string) => line.split(' ') as JieqiPieceRole[];
+    const deal = {
+      red: roles(
+        'soldier elephant chariot soldier horse soldier cannon soldier soldier chariot horse cannon advisor elephant advisor',
+      ),
+      black: roles(
+        'horse soldier soldier soldier chariot advisor soldier cannon cannon elephant chariot soldier advisor horse elephant',
+      ),
+    };
+    const cycle = 'b2-b1 d1-d2 b1-b2 d2-d1';
+    const line = (
+      'c4-c5 c10-e8 b3-b6 i7-i6 b1-c3 h8-h1 c5-a5 b10-a8 a5-a8 a10-a8 h3-h9 h1-g1 h9-a9 a8-a4 ' +
+      'a1-a4 g1-f1 i1-f1 i6-i4 e4-e5 i4-g4 d1-e2 g4-c4 c1-e3 c4-a4 e3-d3 a4-b4 e1-d1 b4-b2 b6-b7 ' +
+      `${cycle} ${cycle} b2-b1`
+    ).split(' ');
+    const endsAt = (adjudicationRule: 'jqe-v1' | 'jqe-v2') => {
+      const adapter = makeJieqiTreeAdapter('jq_v2_tree', deal, { adjudicationRule });
+      let truth = adapter.initialTruth();
+      for (const [index, token] of line.entries()) {
+        const [from, to] = token.split('-');
+        const move = { from, to } as JieqiMove;
+        expect(adapter.isLegal(truth, move), token).toBe(true);
+        truth = adapter.applyMove(truth, move);
+        if (truth.status.type === 'finished') return [index + 1, truth.status];
+      }
+      return null;
+    };
+    const lost = { type: 'finished', winner: 'red', reason: 'chasing' };
+    expect(endsAt('jqe-v2')).toEqual([line.length, lost]);
+    expect(endsAt('jqe-v1')).toEqual([line.length - 1, lost]);
+  });
+
   it('retains legacy for an unstamped game and carries the current stamp through replay', () => {
     const legacy = makeJieqiTreeAdapter('jq_provenance', STANDARD_JIEQI_DEAL);
     const current = makeJieqiTreeAdapter('jq_provenance', STANDARD_JIEQI_DEAL, {
@@ -123,7 +160,7 @@ describe('Jieqi review adjudication provenance', () => {
     const oldRoot = legacy.initialTruth();
     const newRoot = current.initialTruth();
     expect(oldRoot.adjudicationRule).toBeUndefined();
-    expect(newRoot.adjudicationRule).toBe('jqe-v1');
+    expect(newRoot.adjudicationRule).toBe('jqe-v2');
     // Public projections disclose neither hidden identities nor rule bookkeeping.
     expect(JSON.stringify(current.project(newRoot))).toBe(JSON.stringify(legacy.project(oldRoot)));
     expect(JSON.stringify(current.project(newRoot))).not.toMatch(
@@ -133,7 +170,7 @@ describe('Jieqi review adjudication provenance', () => {
     const oldAfter = legacy.applyMove({ ...oldRoot, noCaptureClock: 79 }, move);
     const newAfter = current.applyMove({ ...newRoot, noCaptureClock: 79 }, move);
     expect(oldAfter.status.type).toBe('playing');
-    expect(newAfter.adjudicationRule).toBe('jqe-v1');
+    expect(newAfter.adjudicationRule).toBe('jqe-v2');
     expect(newAfter.status).toEqual({ type: 'finished', winner: null, reason: 'no-capture-clock' });
     expect(newRoot.noCaptureClock).toBe(0);
   });

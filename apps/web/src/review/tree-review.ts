@@ -114,6 +114,7 @@ import { pvMoveListLabels } from './engine/pv-move-list-labels.js';
 import {
   formatRuleEvalShort,
   formatRuleEvalTitle,
+  ruleOwnMoveNote,
   ruleRecordNote,
 } from './engine/rule-eval-format.js';
 import { installFaceDownPeek } from './face-down-faces.js';
@@ -337,7 +338,11 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
     root: Truth;
     history: readonly Move[];
     entry: PlyEval;
-  }): 'perpetual-check' | null;
+  }): PlyEval['rule'] | null;
+  /** For a game played here whose repetition rule waits for the offender's own move (set with
+   *  ruleVerdictsEnforced false): whether a final position is that loss. The move that made it
+   *  keeps its grade, and the ungraded moves say why play went on. */
+  ruleWaitsForOwnMove?: { lostBy(truth: Truth): boolean };
   /** On-board arrows for live MultiPV lines. Omit while a board renderer has no
    *  overlay capability; the engine panel then hides its arrow setting. */
   engineArrowsFromLines?(lines: CevalLine[]): Arrow[];
@@ -956,7 +961,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   /** One whole-game eval as the move list, chart and phone readout write it: a rule
    *  verdict in words, never as the "#1" its mate score would format to. */
   const entryEvalText = (entry: Pick<PlyEval, 'cp' | 'mate' | 'rule'>): string =>
-    entry.rule ? formatRuleEvalShort() : evalText(entry.cp, entry.mate);
+    entry.rule ? formatRuleEvalShort(entry.rule) : evalText(entry.cp, entry.mate);
+  const ruleVerdictNote = (rule: PlyEval['rule']): string =>
+    presentation.engine?.ruleWaitsForOwnMove ? ruleOwnMoveNote(rule) : ruleRecordNote();
   type Node = GameTreeNode<Move, Truth>;
   type Tree = GameTree<Move, Truth, View>;
   const { adapter } = presentation;
@@ -3517,8 +3524,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   function withRuleTags(raw: GameAnalysis): GameAnalysis {
     const judge = presentation.engine?.ruleVerdict;
     let evals = raw.evals;
+    const nodes = mainlineNodes();
     if (judge && evals.some((entry) => entry.mate != null && !entry.rule)) {
-      const nodes = mainlineNodes();
       const root = nodes[0]?.truth;
       const moves: Move[] = [];
       for (const node of nodes.slice(1)) {
@@ -3533,7 +3540,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         });
       }
     }
-    return withRuleVerdicts(raw, evals, presentation.ruleVerdictsEnforced !== false);
+    const end = nodes.at(-1)?.truth;
+    const lostByRule =
+      end !== undefined && (presentation.engine?.ruleWaitsForOwnMove?.lostBy(end) ?? false);
+    return withRuleVerdicts(
+      raw,
+      evals,
+      presentation.ruleVerdictsEnforced !== false,
+      lostByRule ? nodes.length - 1 : null,
+    );
   }
 
   function applyAnalysis(untagged: GameAnalysis): void {
@@ -3701,8 +3716,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         }
         if (mark.grade) gradePlyByPathKey.set(nodeKey, ply);
         const evalShown = entry && presentation.moveEvalVisible?.(node.truth) !== false;
-        // A record's move that walked into a rule verdict the event never applied: left
-        // ungraded (computeGameAnalysis), with the reason where the grade would have been.
+        // A move that walked into a rule verdict nobody was held to (a record's event never
+        // applied it, or our rule waits for the offender's own move): left ungraded
+        // (computeGameAnalysis), with the reason where the grade would have been.
         const ruleNote = entry?.rule && rulePlies.has(ply) && !mark.comment;
         // A graded move already says what was best in its advice row.
         const choiceGap =
@@ -3713,10 +3729,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           suffix: mark.suffix,
           suffixClass: mark.suffixClass,
           eval: evalShown ? entryEvalText(entry) : undefined,
-          ...(evalShown && entry.rule ? { evalTitle: formatRuleEvalTitle(entry.mate) } : {}),
+          ...(evalShown && entry.rule
+            ? { evalTitle: formatRuleEvalTitle(entry.mate, entry.rule) }
+            : {}),
           // A deeper local search may take the eval slot; a rule verdict never yields.
           ...(evalShown && !entry.rule && gameAnalysis ? { evalDepth: gameAnalysis.depth } : {}),
-          comment: hidden ? undefined : ruleNote ? ruleRecordNote() : mark.comment,
+          comment: hidden ? undefined : ruleNote ? ruleVerdictNote(entry.rule) : mark.comment,
           commentClass: mark.commentClass,
           ...(luck === undefined
             ? {}

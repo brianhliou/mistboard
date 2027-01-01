@@ -3,9 +3,10 @@
  * walking into a draw (or a loss) that only the rules impose.
  *
  * The engines search under Pikafish's xiangqi repetition rules, which the
- * repetition window (server-jieqi-engine.ts) switches on. Games stamped
- * jqe-v1 (variants-jieqi.ts) also lose a sole perpetual chase and draw at 80
- * capture-free plies, close to the engines' view. Unstamped games adjudicate
+ * repetition window (server-jieqi-engine.ts) switches on. Stamped games
+ * (variants-jieqi.ts) also lose a sole perpetual chase and draw at 80
+ * capture-free plies, close to the engines' view; under jqe-v2 only on the
+ * offender's own move, so a reply never loses there. Unstamped games adjudicate
  * only perpetual CHECK, so there a bot facing a repeating chase scores the
  * repetition as a win and steps back into a draw; any other threefold is a
  * draw, as is the 120-ply no-capture clock. On 2026-10-06 and 10-07 AB-JChess

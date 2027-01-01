@@ -55,6 +55,8 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-22',
+  updatedAt: '2026-12-30',
+  updateNote: 'A player on Mistboard now loses by perpetual check or chase only on their own move. The three losing examples play one move further to show it.',
   thumbnail: { kind: 'svg', svg: CHASE_RULE_THUMBNAIL },
   boardFamily: 'xiangqi',
   game: 'xiangqi',
@@ -242,7 +244,7 @@ export const xiangqiPerpetualCheckAndChaseArticle: Article = {
         {
           kind: 'note',
           label: 'On Mistboard',
-          text: 'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, and before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.',
+          text: 'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, but a player loses only on their own move: if the other player makes the third repetition, the game goes on. Before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.',
         },
         {
           kind: 'cta',

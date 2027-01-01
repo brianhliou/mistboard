@@ -12,7 +12,7 @@ import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  applyStandardXiangqiMove,
+  applyXiangqiRecordMove,
   parseStandardXiangqiFen,
   standardXiangqiFen,
 } from '@mistboard/game';
@@ -64,11 +64,15 @@ const ZH = {
     '将退回。局面和开始时一样。',
     '將退回。局面和開始時一樣。',
   ],
-  'The same position for the third time. Every Red move was a check, so Red has to play something else or lose (rule 20.1).':
+  'The same position for the third time. Every Red move was a check, so Red must now play something else (rule 20.1).':
     [
-      '同一局面第三次出现。红方每步都是将军，所以红方必须变着，否则判负（第 20.1 条）。',
-      '同一局面第三次出現。紅方每步都是將軍，所以紅方必須變著，否則判負（第 20.1 條）。',
+      '同一局面第三次出现。红方每步都是将军，所以红方现在必须变着（第 20.1 条）。',
+      '同一局面第三次出現。紅方每步都是將軍，所以紅方現在必須變著（第 20.1 條）。',
     ],
+  'Red checks again and repeats the position once more, so Red loses.': [
+    '红方再次将军，局面又一次重复，所以红方判负。',
+    '紅方再次將軍，局面又一次重複，所以紅方判負。',
+  ],
   // wxf-33
   'The chariot attacks the cannon on i1. No black piece can take back on i1, so this threatens to win the cannon for free.':
     [
@@ -81,11 +85,15 @@ const ZH = {
     '車跟上。h1 同樣沒有子保護。',
   ],
   'The cannon runs back to i1.': ['炮逃回 i1。', '炮逃回 i1。'],
-  'The same position for the third time. Red attacked the same unguarded cannon on every move, a perpetual chase, so Red has to play something else or lose (rule 20.3). Black was only running away, which is allowed.':
+  'The same position for the third time. Red attacked the same unguarded cannon on every move, a perpetual chase, so Red must now play something else (rule 20.3). Black was only running away, which is allowed.':
     [
-      '同一局面第三次出现。红方每步都攻击同一个无根的炮，这是长捉，所以红方必须变着，否则判负（第 20.3 条）。黑方只是在逃，这是允许的。',
-      '同一局面第三次出現。紅方每步都攻擊同一個無根的炮，這是長捉，所以紅方必須變著，否則判負（第 20.3 條）。黑方只是在逃，這是允許的。',
+      '同一局面第三次出现。红方每步都攻击同一个无根的炮，这是长捉，所以红方现在必须变着（第 20.3 条）。黑方只是在逃，这是允许的。',
+      '同一局面第三次出現。紅方每步都攻擊同一個無根的炮，這是長捉，所以紅方現在必須變著（第 20.3 條）。黑方只是在逃，這是允許的。',
     ],
+  'Red attacks the cannon again and repeats the position once more, so Red loses.': [
+    '红方再次攻击这个炮，局面又一次重复，所以红方判负。',
+    '紅方再次攻擊這個炮，局面又一次重複，所以紅方判負。',
+  ],
   // wxf-12
   'The cannon now aims up the e-file at the general. The advisor on e9 cannot leave without exposing it, so it no longer guards the cannon on d8, and Red’s chariot on c8 threatens to take that cannon. This move is a chase.':
     [
@@ -189,10 +197,15 @@ const ZH = {
   'The chariot steps aside to b5.': ['车让到 b5。', '車讓到 b5。'],
   'The horse attacks it again.': ['马再次攻击它。', '馬再次攻擊它。'],
   'The chariot goes back to c5.': ['车回到 c5。', '車回到 c5。'],
-  'The same position for the third time. A horse may not chase a chariot forever, even a guarded one, so under the WXF rules Black has to play something else or lose (rule 20.6). This game was played before Mistboard applied the chase rule and was scored a draw.':
+  'The same position for the third time. A horse may not chase a chariot forever, even a guarded one, so under the WXF rules Black must now play something else (rule 20.6). The game ended here as a draw, before Mistboard applied the chase rule.':
     [
-      '同一局面第三次出现。马不能无休止地捉车，即使车有根也不行，所以按 WXF 规则，黑方必须变着，否则判负（第 20.6 条）。这盘棋下于 Mistboard 实行长捉规则之前，当时判为和棋。',
-      '同一局面第三次出現。馬不能無休止地捉車，即使車有根也不行，所以按 WXF 規則，黑方必須變著，否則判負（第 20.6 條）。這盤棋下於 Mistboard 實行長捉規則之前，當時判為和棋。',
+      '同一局面第三次出现。马不能无休止地捉车，即使车有根也不行，所以按 WXF 规则，黑方现在必须变着（第 20.6 条）。这盘棋下于 Mistboard 实行长捉规则之前，到这里判为和棋。',
+      '同一局面第三次出現。馬不能無休止地捉車，即使車有根也不行，所以按 WXF 規則，黑方現在必須變著（第 20.6 條）。這盤棋下於 Mistboard 實行長捉規則之前，到這裡判為和棋。',
+    ],
+  'This move was not played in the game. Black attacks the chariot again and repeats the position once more, so Black loses.':
+    [
+      '对局中没有走这一步。黑方再次攻击车，局面又一次重复，所以黑方判负。',
+      '對局中沒有走這一步。黑方再次攻擊車，局面又一次重複，所以黑方判負。',
     ],
 };
 
@@ -217,8 +230,9 @@ const comment = (text) => ({ text, i18n: overlay((k) => zh(text)[k]) });
 /**
  * Each chapter: a position, the moves before the cycle (`lead`), one cycle,
  * and how many cycles to play. `notes` is keyed by ply from the chapter's
- * start; a ply with no note shows the bare move. The last ply is always the
- * third time the position stands on the board.
+ * start; a ply with no note shows the bare move. A draw ends when the position
+ * stands on the board for the third time. A loss runs one move further: the
+ * side at fault loses only by repeating again on its own move.
  */
 export const CHAPTERS = [
   {
@@ -236,7 +250,8 @@ export const CHAPTERS = [
       4: 'The general steps back. The position is the same as at the start.',
       5: 'Check.',
       7: 'Check.',
-      8: 'The same position for the third time. Every Red move was a check, so Red has to play something else or lose (rule 20.1).',
+      8: 'The same position for the third time. Every Red move was a check, so Red must now play something else (rule 20.1).',
+      9: 'Red checks again and repeats the position once more, so Red loses.',
     },
   },
   {
@@ -251,7 +266,8 @@ export const CHAPTERS = [
       2: 'The cannon runs to h1.',
       3: 'The chariot follows. Nothing guards h1 either.',
       4: 'The cannon runs back to i1.',
-      8: 'The same position for the third time. Red attacked the same unguarded cannon on every move, a perpetual chase, so Red has to play something else or lose (rule 20.3). Black was only running away, which is allowed.',
+      8: 'The same position for the third time. Red attacked the same unguarded cannon on every move, a perpetual chase, so Red must now play something else (rule 20.3). Black was only running away, which is allowed.',
+      9: 'Red attacks the cannon again and repeats the position once more, so Red loses.',
     },
   },
   {
@@ -351,7 +367,8 @@ export const CHAPTERS = [
       2: 'The chariot steps aside to b5.',
       3: 'The horse attacks it again.',
       4: 'The chariot goes back to c5.',
-      8: 'The same position for the third time. A horse may not chase a chariot forever, even a guarded one, so under the WXF rules Black has to play something else or lose (rule 20.6). This game was played before Mistboard applied the chase rule and was scored a draw.',
+      8: 'The same position for the third time. A horse may not chase a chariot forever, even a guarded one, so under the WXF rules Black must now play something else (rule 20.6). The game ended here as a draw, before Mistboard applied the chase rule.',
+      9: 'This move was not played in the game. Black attacks the chariot again and repeats the position once more, so Black loses.',
     },
   },
 ];
@@ -364,9 +381,11 @@ function start(c) {
   return parsed.state;
 }
 
-/** The chapter's moves: the lead, then enough cycles for a third repetition. */
+/** The chapter's moves: the lead, enough cycles for a third repetition, then in
+ *  a loss the move that repeats again. */
 export function chapterMoves(c) {
-  return [...(c.lead ?? []), ...c.cycle, ...c.cycle];
+  const again = c.result === '1/2-1/2' ? [] : [c.cycle[0]];
+  return [...(c.lead ?? []), ...c.cycle, ...c.cycle, ...again];
 }
 
 function tree(c) {
@@ -379,7 +398,7 @@ function tree(c) {
   chapterMoves(c).forEach((uci, i) => {
     const m = TOKEN.exec(uci);
     if (!m) throw new Error(`${c.id}: bad move ${uci}`);
-    const next = applyStandardXiangqiMove(state, { from: m[1], to: m[2] });
+    const next = applyXiangqiRecordMove(state, { from: m[1], to: m[2] });
     if (next === state) throw new Error(`${c.id}: illegal ${uci} at ply ${i + 1}`);
     state = next;
     const note = c.notes[i + 1];

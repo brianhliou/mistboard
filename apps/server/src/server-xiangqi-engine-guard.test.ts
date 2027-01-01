@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   applyStandardXiangqiRuledMove,
   getStandardXiangqiLegalMoves,
+  STANDARD_XIANGQI_WXF_RULE,
   type XiangqiGameState,
   type XiangqiMove,
 } from '@mistboard/game';
@@ -37,8 +38,10 @@ function legalMove(state: XiangqiGameState, token: string): XiangqiMove {
 const CHASE_LINE =
   'h1g3 h10g8 b3b5 b8e8 b5g5 h8h6 g5g8 i10i8 g8g9 h6i6 h3i3 i6i3 i1i3 i8i9 g9g8 i9i8 g8g9 i8i9 g9g8';
 
+const WXF_V1 = { progressClockLimit: 120, adjudicationRule: STANDARD_XIANGQI_WXF_RULE };
+
 test('the guard keeps a bot out of a perpetual chase loss in a wxf-v1 room', () => {
-  const state = play(xiangqiTenant.rules.createSetup?.(), CHASE_LINE);
+  const state = play(WXF_V1, CHASE_LINE);
   assert.equal(state.status.type === 'playing' && state.status.turn, 'black');
   const chosen = legalMove(state, 'i9i8');
   // The loss the guard has to see: Red's reply ends the game on the chase.
@@ -51,6 +54,30 @@ test('the guard keeps a bot out of a perpetual chase loss in a wxf-v1 room', () 
   assert.notDeepEqual(guarded, chosen);
   const next = applyStandardXiangqiRuledMove(state, guarded);
   assert.equal(next.status.type, 'playing');
+});
+
+test('in a new room the guard avoids only the repeat the bot would make itself', () => {
+  const state = play(xiangqiTenant.rules.createSetup?.(), CHASE_LINE);
+  // Red's reply completes the repetition, and the game goes on: nothing to avoid.
+  const chosen = legalMove(state, 'i9i8');
+  const legal = getStandardXiangqiLegalMoves(state);
+  assert.deepEqual(guardXiangqiEngineMove(state, chosen, legal), chosen);
+
+  // From there i8i9 repeats on Black's own move and loses, so the guard varies.
+  const continued = play(xiangqiTenant.rules.createSetup?.(), `${CHASE_LINE} i9i8 g8g9`);
+  const repeat = legalMove(continued, 'i8i9');
+  assert.deepEqual(applyStandardXiangqiRuledMove(continued, repeat).status, {
+    type: 'finished',
+    winner: 'red',
+    reason: 'perpetual-chase',
+  });
+  const guarded = guardXiangqiEngineMove(
+    continued,
+    repeat,
+    getStandardXiangqiLegalMoves(continued),
+  );
+  assert.notDeepEqual(guarded, repeat);
+  assert.equal(applyStandardXiangqiRuledMove(continued, guarded).status.type, 'playing');
 });
 
 test('a room from before the chase rule still lets the bot repeat a chase to a draw', () => {
@@ -67,7 +94,7 @@ test('a room from before the chase rule still lets the bot repeat a chase to a d
 test('the guard keeps a bot from completing its own perpetual check', () => {
   const line =
     'b1c3 b8e8 h3e3 h8h3 e3e7 f10e9 b3b8 b10c8 i1i3 h3h4 e7e5 a10b10 i3h3 b10b8 h1g3 b8b3 a1a3 b3a3 g3e2 a3b3 c4c5 e10f10 c5c6 c7c6 e2d4 b3c3 c1e3 h10g8 e5i5 i10h10 h3f3 f10e10 i5d5 h4e4 d4e2 c3d3 d5e5 h10h6 f3f9 h6d6 e5d5 d6d5 f9e9 e10f10 e9f9 f10e10 f9e9 e10f10 e9f9 f10e10';
-  for (const setup of [{ progressClockLimit: 120 }, xiangqiTenant.rules.createSetup?.()]) {
+  for (const setup of [{ progressClockLimit: 120 }, WXF_V1, xiangqiTenant.rules.createSetup?.()]) {
     const state = play(setup, line);
     const chosen = legalMove(state, 'f9e9');
     const after = applyStandardXiangqiRuledMove(state, chosen);

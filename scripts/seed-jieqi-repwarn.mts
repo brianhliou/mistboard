@@ -80,7 +80,7 @@ if (
 const line = [...moves(opening), ...moves(cycle), ...moves(cycle).slice(0, 3)];
 let state = createInitialJieqiState('verify', deal, {
   repetition: true,
-  adjudicationRule: 'jqe-v1',
+  adjudicationRule: 'jqe-v2',
 });
 for (const move of line) {
   const next = applyJieqiMove(state, move);
@@ -127,7 +127,7 @@ try {
         roomId,
         at: now,
         gameSpecId: 'jieqi',
-        setup: { ...deal, repetition: true, adjudicationRule: 'jqe-v1' },
+        setup: { ...deal, repetition: true, adjudicationRule: 'jqe-v2' },
         timeControl: { initialMs: 86_400_000, incrementMs: 0 },
       },
       ...(['red', 'black'] as const).map((seat) => ({

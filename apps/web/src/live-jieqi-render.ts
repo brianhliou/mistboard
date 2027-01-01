@@ -169,7 +169,7 @@ export type JieqiBoardRenderOptions = {
   interactive?: boolean;
   selectedSquare?: JieqiSquare | null;
   legalMoves?: readonly JieqiMove[];
-  /** Live own destinations that lose by repetition under jqe-v1. */
+  /** Live own destinations that lose by repetition. */
   repetitionLossPoints?: ReadonlySet<JieqiSquare>;
   pieceSet?: XiangqiPieceSet;
   // While dragging, render the origin as a dim source shadow.

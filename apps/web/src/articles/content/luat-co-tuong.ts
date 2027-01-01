@@ -103,12 +103,12 @@ export const LUAT_CO_TUONG_VI: Record<string, string> = {
   '120 plies (60 moves each) pass without a capture': '120 nước đơn (mỗi bên 60 nước) trôi qua mà không có quân nào bị ăn',
   'Draw.': 'Hòa.',
   // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
-  'The game ends, as a loss or a draw: see Repetition below.':
-    'Ván cờ kết thúc, thua hoặc hòa: xem phần Lặp lại thế cờ bên dưới.',
+  'The game usually ends, as a loss or a draw: see Repetition below.':
+    'Ván cờ thường kết thúc, thua hoặc hòa: xem phần Lặp lại thế cờ bên dưới.',
   'Repetition':
     'Lặp lại thế cờ',
-  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
-    '**Ván cờ kết thúc khi cùng một thế cờ, cùng một bên đến lượt đi, xuất hiện lần thứ ba.** Có bên nào thua hay không tùy vào việc mỗi bên đã đi những nước gì từ lần thứ nhất đến lần thứ ba.',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third. You lose this way only on your own move: if your opponent makes the third repetition, the game goes on, and you lose by repeating again.':
+    '**Ván cờ kết thúc khi cùng một thế cờ, cùng một bên đến lượt đi, xuất hiện lần thứ ba.** Có bên nào thua hay không tùy vào việc mỗi bên đã đi những nước gì từ lần thứ nhất đến lần thứ ba. Bạn chỉ thua theo cách này ở nước đi của chính mình: nếu đối thủ là người tạo ra lần lặp thứ ba, ván cờ tiếp tục, và bạn thua khi lặp lại thêm lần nữa.',
   '**A player who gave check on every one of those moves loses.** This is perpetual check.':
     '**Bên nào chiếu ở mọi nước trong số đó thì thua.** Đây là chiếu mãi.',
   '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
@@ -123,12 +123,12 @@ export const LUAT_CO_TUONG_VI: Record<string, string> = {
     '**Mistboard sẽ hỏi lại trước khi bạn đi một nước thua theo cách này.** Việc hỏi lại theo cài đặt xác nhận các thao tác kết thúc ván của bạn.',
   'Older games':
     'Các ván cũ',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    'Các ván bắt đầu trước ngày 15 tháng 12 năm 2026 chỉ xét chiếu mãi, nên ở những ván đó đuổi bắt lặp lại được tính là hòa. Các ván bắt đầu trước khi có giới hạn 120 nước đơn vẫn giữ giới hạn 60 nước đơn cũ.',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    'Các ván bắt đầu trước ngày 15 tháng 12 năm 2026 chỉ xét chiếu mãi, nên ở những ván đó đuổi bắt lặp lại được tính là hòa. Ở các ván bắt đầu trước ngày 2 tháng 1 năm 2027, bạn cũng thua khi đối thủ tạo ra lần lặp thứ ba. Các ván bắt đầu trước khi có giới hạn 120 nước đơn vẫn giữ giới hạn 60 nước đơn cũ.',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**Chiếu mãi là thua** với bên chiếu, trong khi cờ vua tính là hòa. Đuổi bắt mãi một quân cũng vậy.',
-  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
-    'Không. Nếu thế cờ lặp lại ba lần và một bên chiếu ở mọi nước trong vòng lặp, bên đó thua. Bên nào đuổi bắt cùng một quân ở mọi nước cũng thua như vậy. Các trường hợp còn lại là hòa.',
+  'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    'Không. Bên nào chiếu ở mọi nước và lặp lại thế cờ lần thứ ba thì thua. Bên nào đuổi bắt cùng một quân ở mọi nước cũng thua như vậy. Các trường hợp còn lại là hòa.',
 
   // For chess players
   'For chess players': 'Dành cho người chơi cờ vua',
@@ -233,9 +233,9 @@ export const luatCoTuongArticle = deriveTranslation(xiangqiArticle, {
     game: 'xiangqi',
     publishedAt: '2026-12-01',
     // The source's 11-27 rewrite note describes an edit this page never had;
-    // the 12-15 repetition rule is one it shares.
-    updatedAt: '2026-12-15',
+    // the repetition rule changes are ones it shares.
+    updatedAt: '2026-12-30',
     updateNote:
-      'Luật lặp lại thế cờ nay theo luật WXF: bên đuổi bắt cùng một quân ở mọi nước trong vòng lặp sẽ thua, giống như chiếu mãi. Phần Lặp lại thế cờ mới trình bày chi tiết.',
+      'Nay bạn chỉ thua vì chiếu mãi hoặc đuổi bắt mãi ở nước đi của chính mình: nếu đối thủ tạo ra lần lặp thứ ba, ván cờ tiếp tục.',
   },
 });

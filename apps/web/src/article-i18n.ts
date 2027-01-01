@@ -515,6 +515,8 @@ const ZH_HANS: Record<string, string> = {
   'WHAT EACH PLAYER SEES': '双方各自看到的信息',
   // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
   // Terms follow the xiangqi rules page chase block: 长将/長將, 长捉/長捉, 闲着/閒著, 有根/无根, 变着/變著; 研究 for a study.
+  'A player on Mistboard now loses by perpetual check or chase only on their own move. The three losing examples play one move further to show it.':
+    '在 Mistboard 上，现在只有自己走的一步才会因长将或长捉判负。三个判负的例子各多走了一步来说明。',
   'Perpetual check and chase: the xiangqi repetition rules': '长将与长捉：象棋的重复局面规则',
   'Perpetual check and chase': '长将与长捉',
   'Xiangqi repetition rules: perpetual check and chase': '象棋重复局面规则：长将与长捉',
@@ -612,8 +614,8 @@ const ZH_HANS: Record<string, string> = {
     '出现三次时由棋手提出，然后犯规的一方得到一次警告',
   'In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](https://handbook.fide.com/chapter/E012023), 9.2 and 9.6). Perpetual check is a standard way for a losing player to save the game. In xiangqi that player has to find something else to do, or lose. A chess player new to xiangqi needs one habit: before repeating, ask whether every one of your moves is a check or an attack on the same piece.':
     '在国际象棋里，重复局面不管是谁逼出来的都判和（[国际棋联《国际象棋规则》](https://handbook.fide.com/chapter/E012023)第 9.2 和 9.6 条）。长将是落后一方保住和棋的常用手段。在象棋里，这一方必须另想办法，否则判负。刚学象棋的国际象棋棋手只需要养成一个习惯：重复之前，先问问自己，是不是每一步都在将军，或者都在攻击同一个子。',
-  'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, and before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.':
-    'Mistboard 采用 WXF 规则。线上没有裁判，所以同一局面第三次出现时对局就结束；在你走出会因长将或长捉判负的一步之前，会有提示警告你。规则没有说清的那种情况算和棋。',
+  'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, but a player loses only on their own move: if the other player makes the third repetition, the game goes on. Before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.':
+    'Mistboard 采用 WXF 规则。线上没有裁判，所以同一局面第三次出现时对局就结束，但只有自己走的一步才会判负：如果第三次重复是对方走出来的，对局继续。在你走出会因长将或长捉判负的一步之前，会有提示警告你。规则没有说清的那种情况算和棋。',
   'Play xiangqi against a bot': '和机器人下象棋',
   'Xiangqi rules': '象棋规则',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day. Misty is 它; memory is 内存 / 記憶體, bytes 字节 / 位元組, hash set 哈希集合 / 雜湊集合.
@@ -1488,8 +1490,8 @@ const ZH_HANS: Record<string, string> = {
     '士已经捉了三次。再捉一次，这个局面就会第三次出现，所以规则禁止这一步，叉号标出它不能再走的那一格。圆点标出它还能走的格子，棋局继续。',
   // jieqi rules page, re-cut 2026-11-27: short bolded lists beside before-and-after
   // boards. Machine-drafted in plain short Chinese, not native-reviewed.
-  'The rules are shorter, set out as lists beside the diagrams, with a new board showing how each face-down piece makes its first move.':
-    '规则改短了，改成配图的要点，并新增一张图，说明每个暗子第一步怎么走。',
+  'A player now loses by perpetual check or perpetual chase only on their own move.':
+    '长将或长捉现在只会在自己走的那一步判负。',
   'Every piece but the general starts face-down and makes its first move as the piece whose point it starts on.':
     '除将帅外，所有棋子开局都是暗子。暗子第一步按所在位置原本的棋子走。',
   'That move turns it face-up, and from then on it plays as itself. Advisors may leave the palace and elephants may cross the river.':
@@ -1548,8 +1550,8 @@ const ZH_HANS: Record<string, string> = {
   'Draw. A reveal alone does not reset the count.': '和棋。只翻子不吃子，不会重新计数。',
   'The same position, with the same side to move, comes a third time':
     '同一局面第三次出现，且轮到同一方走',
-  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw.':
-    '循环中每步都将军（长将）的一方判负。否则，若只有一方每步都捉子（长捉），该方判负。其余情况判和。',
+  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw. A player loses this way only on their own move: if the other player brings the position back, the game goes on.':
+    '循环中每步都将军（长将）的一方判负。否则，若只有一方每步都捉子（长捉），该方判负。其余情况判和。只有轮到自己走的那一步才会这样判负：若是对方的一步使局面重现，对局继续。',
   'What counts as a chase': '什么算捉子',
   '**A chase newly attacks an enemy piece**, the same piece every time.':
     '**捉子就是新攻击对方一个子**，而且每次都是同一个。',
@@ -4311,11 +4313,11 @@ const ZH_HANS: Record<string, string> = {
   'Reading xiangqi moves': '怎么读象棋棋谱',
   'Is perpetual check allowed in xiangqi?': '象棋允许长将吗？',
   // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
-  'The game ends, as a loss or a draw: see Repetition below.':
-    '对局结束，判负或判和：见下文「重复局面」。',
+  'The game usually ends, as a loss or a draw: see Repetition below.':
+    '对局通常结束，判负或判和：见下文「重复局面」。',
   Repetition: '重复局面',
-  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
-    '**同一局面在同一方走棋时第三次出现，对局结束。**是否有人判负，取决于从第一次到第三次之间双方各自每步棋走的是什么。',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third. You lose this way only on your own move: if your opponent makes the third repetition, the game goes on, and you lose by repeating again.':
+    '**同一局面在同一方走棋时第三次出现，对局结束。**是否有人判负，取决于从第一次到第三次之间双方各自每步棋走的是什么。只有自己走的一步才会这样判负：如果第三次重复是对方走出来的，对局继续，你再次重复时才判负。',
   '**A player who gave check on every one of those moves loses.** This is perpetual check.':
     '**在这些着法中每步都将军的一方判负。**这就是长将。',
   '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
@@ -4328,12 +4330,12 @@ const ZH_HANS: Record<string, string> = {
     '**先看将，再看捉。**将军的一步棋或应将的一步棋都不算捉。每步都将军的一方判负，即使对方在长捉。双方都长将、都长捉，或都没有，判和。',
   '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
     '**你要走出这样会判负的一步时，Mistboard 会先询问你。**是否询问取决于你「确认结束对局的操作」的设置。',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    '2026 年 12 月 15 日之前开始的对局只判长将，所以在这些对局里反复捉子算和棋。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    '2026 年 12 月 15 日之前开始的对局只判长将，所以在这些对局里反复捉子算和棋。2027 年 1 月 2 日之前开始的对局，第三次重复由对方走出时，你也会判负。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**长将判负**，而在国际象棋里这算和棋。无休止地捉同一个子也判负。',
-  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
-    '不允许。同一局面出现三次时，如果一方在这一循环里每步都将军，这一方判负。每步都捉同一个子的一方同样判负。其他情况判和。',
+  'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    '不允许。每步都将军、并使同一局面第三次出现的一方判负。每步都捉同一个子的一方同样判负。其他情况判和。',
   // seoTitle: drives the localized <title>. Without an entry the zh pages would
   // regress to the English seoTitle, since seoTitle is outside articleProse.
   'Xiangqi Rules: How to Play Chinese Chess': '象棋规则：中国象棋怎么下',
@@ -4420,8 +4422,8 @@ const ZH_HANS: Record<string, string> = {
   'THE HORSE ON C3': 'c3 上的马',
   'CAPTURES BY JUMPING': '跳着吃子',
   'THE CANNON TAKES A HORSE': '炮吃马',
-  'Repetition now follows the WXF rules: a player who chases one piece on every move of a repetition loses, as perpetual check already did. A new Repetition section sets it out.':
-    '重复局面现在按 WXF 规则判定：在一次重复中每步都捉同一个子的一方判负，与长将相同。新的「重复局面」一节有详细说明。',
+  'You now lose by perpetual check or perpetual chase only on your own move: if your opponent makes the third repetition, the game goes on.':
+    '现在只有自己走的一步才会因长将或长捉判负：如果第三次重复是对方走出来的，对局继续。',
 
   // -- Chess primer --
   'Chess Rules': '国际象棋规则',
@@ -8799,6 +8801,8 @@ const ZH_HANT: Record<string, string> = {
   'WHAT EACH PLAYER SEES': '雙方各自看到的資訊',
   // xiangqi-perpetual-check-and-chase: Machine-drafted 2026-12-16, not native-reviewed, from the English signed off that day.
   // Terms follow the xiangqi rules page chase block: 长将/長將, 长捉/長捉, 闲着/閒著, 有根/无根, 变着/變著; 研究 for a study.
+  'A player on Mistboard now loses by perpetual check or chase only on their own move. The three losing examples play one move further to show it.':
+    '在 Mistboard 上，現在只有自己走的一步才會因長將或長捉判負。三個判負的例子各多走了一步來說明。',
   'Perpetual check and chase: the xiangqi repetition rules': '長將與長捉：象棋的重複局面規則',
   'Perpetual check and chase': '長將與長捉',
   'Xiangqi repetition rules: perpetual check and chase': '象棋重複局面規則：長將與長捉',
@@ -8892,8 +8896,8 @@ const ZH_HANT: Record<string, string> = {
     '出現三次時由棋手提出，然後犯規的一方得到一次警告',
   'In chess a repetition is a draw no matter who forces it ([FIDE Laws of Chess](https://handbook.fide.com/chapter/E012023), 9.2 and 9.6). Perpetual check is a standard way for a losing player to save the game. In xiangqi that player has to find something else to do, or lose. A chess player new to xiangqi needs one habit: before repeating, ask whether every one of your moves is a check or an attack on the same piece.':
     '在西洋棋裡，重複局面不管是誰逼出來的都判和（[國際棋聯《西洋棋規則》](https://handbook.fide.com/chapter/E012023)第 9.2 和 9.6 條）。長將是落後一方保住和棋的常用手段。在象棋裡，這一方必須另想辦法，否則判負。剛學象棋的西洋棋棋手只需要養成一個習慣：重複之前，先問問自己，是不是每一步都在將軍，或者都在攻擊同一個子。',
-  'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, and before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.':
-    'Mistboard 採用 WXF 規則。線上沒有裁判，所以同一局面第三次出現時對局就結束；在你走出會因長將或長捉判負的一步之前，會有提示警告你。規則沒有說清的那種情況算和棋。',
+  'Mistboard plays the WXF rules. With no arbiter online, a game ends at the third repetition, but a player loses only on their own move: if the other player makes the third repetition, the game goes on. Before a move that would lose by perpetual check or perpetual chase, a prompt warns the player. The case the rulebook leaves open counts as a draw.':
+    'Mistboard 採用 WXF 規則。線上沒有裁判，所以同一局面第三次出現時對局就結束，但只有自己走的一步才會判負：如果第三次重複是對方走出來的，對局繼續。在你走出會因長將或長捉判負的一步之前，會有提示警告你。規則沒有說清的那種情況算和棋。',
   'Play xiangqi against a bot': '和機器人下象棋',
   'Xiangqi rules': '象棋規則',
   // misty-memory: Machine-drafted 2026-12-15, not native-reviewed, from the English signed off that day. Misty is 它; memory is 内存 / 記憶體, bytes 字节 / 位元組, hash set 哈希集合 / 雜湊集合.
@@ -9728,8 +9732,8 @@ const ZH_HANT: Record<string, string> = {
     '士已經捉了三次。再捉一次，這個局面就會第三次出現，所以規則禁止這一步，叉號標出它不能再走的那一格。圓點標出它還能走的格子，棋局繼續。',
   // jieqi rules page, re-cut 2026-11-27. After the spread, or Simplified overwrites it.
   // Machine-drafted in plain short Chinese, not native-reviewed.
-  'The rules are shorter, set out as lists beside the diagrams, with a new board showing how each face-down piece makes its first move.':
-    '規則改短了，改成配圖的重點，並新增一張圖，說明每顆暗子第一步怎麼走。',
+  'A player now loses by perpetual check or perpetual chase only on their own move.':
+    '長將或長捉現在只會在自己走的那一步判負。',
   'Every piece but the general starts face-down and makes its first move as the piece whose point it starts on.':
     '除將帥外，所有棋子開局都是暗子。暗子第一步按所在位置原本的棋子走。',
   'That move turns it face-up, and from then on it plays as itself. Advisors may leave the palace and elephants may cross the river.':
@@ -9788,8 +9792,8 @@ const ZH_HANT: Record<string, string> = {
   'Draw. A reveal alone does not reset the count.': '和棋。只翻子不吃子，不會重新計數。',
   'The same position, with the same side to move, comes a third time':
     '同一局面第三次出現，且輪到同一方走',
-  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw.':
-    '循環中每步都將軍（長將）的一方判負。否則，若只有一方每步都捉子（長捉），該方判負。其餘情況判和。',
+  'Whoever checked on every turn of the cycle loses. Otherwise, if one player alone chased on every turn, that player loses. Anything else is a draw. A player loses this way only on their own move: if the other player brings the position back, the game goes on.':
+    '循環中每步都將軍（長將）的一方判負。否則，若只有一方每步都捉子（長捉），該方判負。其餘情況判和。只有輪到自己走的那一步才會這樣判負：若是對方的一步使局面重現，對局繼續。',
   'What counts as a chase': '什麼算捉子',
   '**A chase newly attacks an enemy piece**, the same piece every time.':
     '**捉子就是新攻擊對方一顆子**，而且每次都是同一顆。',
@@ -12928,11 +12932,11 @@ const ZH_HANT: Record<string, string> = {
   'Reading xiangqi moves': '怎麼讀象棋棋譜',
   'Is perpetual check allowed in xiangqi?': '象棋允許長將嗎？',
   // WXF chase rule (2026-12-15), machine-drafted, not native-reviewed.
-  'The game ends, as a loss or a draw: see Repetition below.':
-    '對局結束，判負或判和：見下文「重複局面」。',
+  'The game usually ends, as a loss or a draw: see Repetition below.':
+    '對局通常結束，判負或判和：見下文「重複局面」。',
   Repetition: '重複局面',
-  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.':
-    '**同一局面在同一方走棋時第三次出現，對局結束。**是否有人判負，取決於從第一次到第三次之間雙方各自每步棋走的是什麼。',
+  '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third. You lose this way only on your own move: if your opponent makes the third repetition, the game goes on, and you lose by repeating again.':
+    '**同一局面在同一方走棋時第三次出現，對局結束。**是否有人判負，取決於從第一次到第三次之間雙方各自每步棋走的是什麼。只有自己走的一步才會這樣判負：如果第三次重複是對方走出來的，對局繼續，你再次重複時才判負。',
   '**A player who gave check on every one of those moves loses.** This is perpetual check.':
     '**在這些著法中每步都將軍的一方判負。**這就是長將。',
   '**A player who chased the same piece on every one of those moves loses.** To chase a piece is to threaten to capture it on the next move. This is perpetual chase.':
@@ -12945,12 +12949,12 @@ const ZH_HANT: Record<string, string> = {
     '**先看將，再看捉。**將軍的一步棋或應將的一步棋都不算捉。每步都將軍的一方判負，即使對方在長捉。雙方都長將、都長捉，或都沒有，判和。',
   '**Mistboard asks before you play a move that would lose this way.** The question follows your setting for confirming game-ending actions.':
     '**你要走出這樣會判負的一步時，Mistboard 會先詢問你。**是否詢問取決於你「確認結束對局的操作」的設定。',
-  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    '2026 年 12 月 15 日之前開始的對局只判長將，所以在這些對局裡反覆捉子算和棋。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
+  'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.':
+    '2026 年 12 月 15 日之前開始的對局只判長將，所以在這些對局裡反覆捉子算和棋。2027 年 1 月 2 日之前開始的對局，第三次重複由對方走出時，你也會判負。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw. So does chasing one piece forever.':
     '**長將判負**，而在西洋棋裡這算和棋。無休止地捉同一個子也判負。',
-  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
-    '不允許。同一局面出現三次時，如果一方在這一循環裡每步都將軍，這一方判負。每步都捉同一個子的一方同樣判負。其他情況判和。',
+  'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.':
+    '不允許。每步都將軍、並使同一局面第三次出現的一方判負。每步都捉同一個子的一方同樣判負。其他情況判和。',
   'Xiangqi Rules: How to Play Chinese Chess': '象棋規則：象棋怎麼下',
   // xiangqi rules page, re-cut 2026-11-27: short bolded lists beside the diagrams.
   // Machine-drafted in plain short Chinese, not native-reviewed.
@@ -13035,8 +13039,8 @@ const ZH_HANT: Record<string, string> = {
   'THE HORSE ON C3': 'c3 上的馬',
   'CAPTURES BY JUMPING': '跳著吃子',
   'THE CANNON TAKES A HORSE': '砲吃馬',
-  'Repetition now follows the WXF rules: a player who chases one piece on every move of a repetition loses, as perpetual check already did. A new Repetition section sets it out.':
-    '重複局面現在按 WXF 規則判定：在一次重複中每步都捉同一個子的一方判負，與長將相同。新的「重複局面」一節有詳細說明。',
+  'You now lose by perpetual check or perpetual chase only on your own move: if your opponent makes the third repetition, the game goes on.':
+    '現在只有自己走的一步才會因長將或長捉判負：如果第三次重複是對方走出來的，對局繼續。',
 
   // -- Chess primer --
   'Chess Rules': '西洋棋規則',

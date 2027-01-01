@@ -9,6 +9,7 @@
 
 import {
   applyStandardXiangqiMove,
+  applyStandardXiangqiRuledMove,
   applyXiangqiRecordMove,
   createInitialStandardXiangqiState,
   formatXiangqiMove,
@@ -16,7 +17,9 @@ import {
   getStandardXiangqiPlayerView,
   isStandardXiangqiLegalMove,
   resumeAdjudicatedDraw,
+  STANDARD_XIANGQI_OWN_MOVE_RULE,
   type StandardXiangqiPlayerView,
+  standardXiangqiAdjudicationRule,
   type XiangqiGameState,
   type XiangqiMove,
   xiangqiMoveToFsfUci,
@@ -35,7 +38,13 @@ export const xiangqiTreeAdapter: VariantTreeAdapter<
   initialTruth: () => createInitialStandardXiangqiState('analysis'),
   isLegal: (truth, move) =>
     truth.status.type === 'playing' && isStandardXiangqiLegalMove(truth, move),
-  applyMove: (truth, move) => applyStandardXiangqiMove(truth, move),
+  // A 'wxf-v2' room plays on past a third occurrence the side at fault did not
+  // make, so its review needs the room's own ruling to reach the last move. The
+  // review roots such a game at the opening with the room's stamp.
+  applyMove: (truth, move) =>
+    standardXiangqiAdjudicationRule(truth) === STANDARD_XIANGQI_OWN_MOVE_RULE
+      ? applyStandardXiangqiRuledMove(truth, move)
+      : applyStandardXiangqiMove(truth, move),
   project: (truth): ProjectedView<StandardXiangqiPlayerView>[] => [
     {
       key: 'truth',

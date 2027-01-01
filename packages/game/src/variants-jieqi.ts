@@ -21,8 +21,11 @@
 //
 // Persisted setups select adjudication. Unstamped games keep check-only
 // repetition and the 120-ply capture clock. `adjudicationRule: 'jqe-v1'` uses
-// jqe's public-role perpetual chase rule and 80-ply capture clock. Analysis
-// without repetition enabled retains its historical defaults.
+// jqe's public-role perpetual chase rule and 80-ply capture clock. New games are
+// stamped 'jqe-v2': the same judgment and clock, except that a perpetual check
+// or chase is lost only on the offender's own move. When the other side's move
+// brings the position back a third time, the game goes on. Analysis without
+// repetition enabled retains its historical defaults.
 //
 // This module owns canonical state (it knows every true identity). Hidden-info
 // masking lives entirely in getJieqiPlayerView; the server renders that view and
@@ -238,13 +241,17 @@ const HORSE_STEPS: ReadonlyArray<readonly [number, number, number, number]> = [
 
 export const DEFAULT_NO_CAPTURE_PLY_LIMIT = 120;
 export const JIEQI_JQE_NO_CAPTURE_PLY_LIMIT = 80;
-export const JIEQI_ADJUDICATION_RULE = 'jqe-v1' as const;
-export type JieqiAdjudicationRule = typeof JIEQI_ADJUDICATION_RULE;
+/** Every stamp a stored game may carry, oldest first. A stamp's rules never change. */
+export const JIEQI_ADJUDICATION_RULES = ['jqe-v1', 'jqe-v2'] as const;
+export type JieqiAdjudicationRule = (typeof JIEQI_ADJUDICATION_RULES)[number];
+/** The stamp new games get. */
+export const JIEQI_ADJUDICATION_RULE = 'jqe-v2' satisfies JieqiAdjudicationRule;
 
 /** Absent is legacy; every unknown persisted stamp fails closed. */
 export function parseJieqiAdjudicationRule(value: unknown): JieqiAdjudicationRule | undefined {
   if (value === undefined) return undefined;
-  if (value === JIEQI_ADJUDICATION_RULE) return value;
+  const known = JIEQI_ADJUDICATION_RULES.find((rule) => rule === value);
+  if (known) return known;
   throw new Error(`unknown jieqi adjudication rule: ${String(value)}`);
 }
 
@@ -735,6 +742,18 @@ export function applyJieqiMove(
     repeatedThrice = (positionCounts[key] ?? 0) >= 3;
   }
 
+  const result: JieqiGameState = {
+    ...state,
+    board,
+    status: { type: 'playing', turn: next },
+    moveNumber,
+    noCaptureClock,
+    captures,
+    lastMove: move,
+    ...(positionCounts ? { positionCounts, repetitionLog } : {}),
+  };
+  const repetition = repeatedThrice ? jieqiRepetitionStatus(result, rule, turn) : null;
+
   // Order: general capture > checkmate/stalemate > threefold > no-capture clock.
   let status: JieqiGameStatus = { type: 'playing', turn: next };
   if (captured?.role === 'general') {
@@ -744,41 +763,45 @@ export function applyJieqiMove(
     const general = findJieqiGeneral(board, next);
     const inCheck = general ? isAttacked(board, turn, general) : true;
     status = { type: 'finished', winner: turn, reason: inCheck ? 'checkmate' : 'stalemate' };
-  } else if (repeatedThrice) {
-    status = { type: 'finished', winner: null, reason: 'repetition' };
+  } else if (repetition) {
+    status = repetition;
   } else if (noCaptureClock >= limit) {
     status = { type: 'finished', winner: null, reason: 'no-capture-clock' };
   }
 
-  const result: JieqiGameState = {
-    ...state,
-    board,
-    status,
-    moveNumber,
-    noCaptureClock,
-    captures,
-    lastMove: move,
-    ...(positionCounts ? { positionCounts, repetitionLog } : {}),
-  };
-  if (rule && status.type === 'finished' && status.reason === 'repetition') {
-    const checker = jieqiPerpetualCheckLoser(result);
-    if (checker)
-      result.status = { type: 'finished', winner: oppositeJieqiColor(checker), reason: 'chasing' };
-    else {
-      const interval = jieqiRepeatedInterval(result);
-      // jqe's pinned mixed-check convention: any intermittent check draws.
-      const chaser = interval.slice(1).some((entry) => entry.gaveCheck)
-        ? null
-        : jieqiChaseResponsibility(interval);
-      if (chaser)
-        result.status = {
-          type: 'finished',
-          winner: oppositeJieqiColor(chaser),
-          reason: 'perpetual-chase',
-        };
-    }
-  }
+  result.status = status;
   return result;
+}
+
+/**
+ * How a position's third (or later) occurrence ends the game, or null when the
+ * game goes on. Unstamped games report the bare 'repetition' draw; the server
+ * tenant scores their perpetual checks.
+ */
+function jieqiRepetitionStatus(
+  state: JieqiGameState,
+  rule: JieqiAdjudicationRule | undefined,
+  mover: JieqiColor,
+): JieqiGameStatus | null {
+  const draw: JieqiGameStatus = { type: 'finished', winner: null, reason: 'repetition' };
+  if (!rule) return draw;
+  const checker = jieqiPerpetualCheckLoser(state);
+  const interval = jieqiRepeatedInterval(state);
+  // jqe's pinned mixed-check convention: any intermittent check draws.
+  const loser =
+    checker ??
+    (interval.slice(1).some((entry) => entry.gaveCheck)
+      ? null
+      : jieqiChaseResponsibility(interval));
+  if (!loser) return draw;
+  // jqe-v2: you lose only on your own move, so the offender always gets to
+  // choose (and be warned) before the repetition counts against them.
+  if (rule === 'jqe-v2' && loser !== mover) return null;
+  return {
+    type: 'finished',
+    winner: oppositeJieqiColor(loser),
+    reason: checker ? 'chasing' : 'perpetual-chase',
+  };
 }
 
 // ── Perpetual-check adjudication ────────────────────────────────────────────

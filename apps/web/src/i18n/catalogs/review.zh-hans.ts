@@ -1001,6 +1001,15 @@ export const ZH_HANS_REVIEW = {
     '并非将死。引擎把即将出现的重复局面判为黑方胜：按 Mistboard 规则，长将一方判负。',
   'engine.ruleRecordNote':
     '按 Mistboard 规则，此着走成长将重复，应判负；本场比赛未执行此规则，故不评级。',
+  'engine.ruleOwnMoveNote':
+    '长将重复局面。长将一方只有在自己走棋时再次重复才判负，因此对局继续，此着不评级。',
+  'engine.chaseRuleShort': '长捉',
+  'engine.chaseRuleRedWins':
+    '并非将死。引擎把即将出现的重复局面判为红方胜：按 Mistboard 规则，长捉一方判负。',
+  'engine.chaseRuleBlackWins':
+    '并非将死。引擎把即将出现的重复局面判为黑方胜：按 Mistboard 规则，长捉一方判负。',
+  'engine.chaseRuleOwnMoveNote':
+    '长捉重复局面。长捉一方只有在自己走棋时再次重复才判负，因此对局继续，此着不评级。',
   'engine.depth': '深度 {depth}',
   'engine.nodes': '{nodes} 节点',
   'engine.thinking': '思考中…',

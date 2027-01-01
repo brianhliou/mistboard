@@ -32,8 +32,8 @@ export const xiangqiArticle: Article = {
     showSummaryOnPage: false,
     status: 'published',
     publishedAt: '2026-05-26',
-    updatedAt: '2026-12-15',
-    updateNote: 'Repetition now follows the WXF rules: a player who chases one piece on every move of a repetition loses, as perpetual check already did. A new Repetition section sets it out.',
+    updatedAt: '2026-12-30',
+    updateNote: 'You now lose by perpetual check or perpetual chase only on your own move: if your opponent makes the third repetition, the game goes on.',
     tldr: [
       'Red moves first on a board of 9 files and 10 ranks. Generals and advisors stay in their palaces; elephants cannot cross the river.',
       'Cannons capture by jumping exactly one screen. Horses and elephants can be blocked; soldiers gain sideways movement after crossing the river.',
@@ -181,7 +181,7 @@ export const xiangqiArticle: Article = {
               ['You have no legal move and are not in check', 'Stalemate: you lose too.'],
               [
                 'The same position, with the same side to move, comes a third time',
-                'The game ends, as a loss or a draw: see Repetition below.',
+                'The game usually ends, as a loss or a draw: see Repetition below.',
               ],
               ['120 plies (60 moves each) pass without a capture', 'Draw.'],
             ],
@@ -193,7 +193,7 @@ export const xiangqiArticle: Article = {
         blocks: [
           {
             kind: 'paragraph',
-            text: '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third.',
+            text: '**The game ends when the same position, with the same side to move, comes a third time.** Who loses, if anyone, depends on what each side did on its moves between the first time and the third. You lose this way only on your own move: if your opponent makes the third repetition, the game goes on, and you lose by repeating again.',
           },
           {
             kind: 'list',
@@ -212,7 +212,7 @@ export const xiangqiArticle: Article = {
           {
             kind: 'note',
             label: 'Older games',
-            text: 'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. Games started before the 120-ply limit keep their 60-ply limit.',
+            text: 'Games started before 15 December 2026 judge only perpetual check, so a repeated chase there is a draw. In games started before 2 January 2027, you also lose when your opponent makes the third repetition. Games started before the 120-ply limit keep their 60-ply limit.',
           },
         ],
       },
@@ -318,7 +318,7 @@ export const xiangqiArticle: Article = {
               {
                 question: 'Is perpetual check allowed in xiangqi?',
                 answer:
-                  'No. If the position repeats three times and one side checked on every move of the repetition, that side loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.',
+                  'No. A side that gives check on every move and repeats the position a third time loses. A side that chased the same piece on every move loses the same way. Otherwise it is a draw.',
               },
               {
                 question: 'When was xiangqi invented?',

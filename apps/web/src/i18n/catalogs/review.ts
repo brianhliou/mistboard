@@ -1091,6 +1091,15 @@ export const EN_REVIEW = {
     'Not a checkmate. The engine scores the coming repetition as a win for Black: perpetual check loses under Mistboard rules.',
   'engine.ruleRecordNote':
     'Repeats into a perpetual-check loss under Mistboard rules, which this event did not apply. Not graded.',
+  'engine.ruleOwnMoveNote':
+    'Repeats a perpetual check. The checking side loses only if it repeats again on its own move, so play went on. Not graded.',
+  'engine.chaseRuleShort': 'Perpetual',
+  'engine.chaseRuleRedWins':
+    'Not a checkmate. The engine scores the coming repetition as a win for Red: perpetual chase loses under Mistboard rules.',
+  'engine.chaseRuleBlackWins':
+    'Not a checkmate. The engine scores the coming repetition as a win for Black: perpetual chase loses under Mistboard rules.',
+  'engine.chaseRuleOwnMoveNote':
+    'Repeats a perpetual chase. The chasing side loses only if it repeats again on its own move, so play went on. Not graded.',
   'engine.depth': 'Depth {depth}',
   'engine.nodes': '{nodes} nodes',
   'engine.thinking': 'thinking…',
