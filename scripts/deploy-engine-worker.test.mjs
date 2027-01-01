@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { formatLogLine, parseArgs } from './deploy-engine-worker.mjs';
+import { formatLogLine, parseArgs, scheduledRunOutcome } from './deploy-engine-worker.mjs';
 import {
   appendDeployment,
   baselineMatchesDeployment,
@@ -18,6 +18,17 @@ import {
   readBaseline,
 } from './lib/engine-deploy-plan.mjs';
 import { gitFreeEnv } from './lib/git-free-env.mjs';
+
+const ALWAYS_ON = {
+  startCommand: 'node scripts/start.mjs',
+  healthcheckPath: '/health',
+  healthcheckTimeout: 120,
+};
+const HOURLY = {
+  cronSchedule: '17 * * * *',
+  restartPolicyType: 'NEVER',
+  startCommand: 'node scripts/start.mjs --drain',
+};
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -248,7 +259,7 @@ test('argument parsing rejects accidental override, incomplete value and conflic
   }
 });
 
-function fixture(t, { legacyBaseline = false } = {}) {
+function fixture(t, { legacyBaseline = false, deploy = ALWAYS_ON } = {}) {
   const directory = temp(t);
   const repo = join(directory, 'repo');
   const bin = join(directory, 'bin');
@@ -277,6 +288,7 @@ function fixture(t, { legacyBaseline = false } = {}) {
         '/scripts/fetch-release-asset.sh',
       ],
     },
+    deploy,
   });
   mkdirSync(join(repo, '.railway'));
   // A legacy baseline predates the IaC move (#980): only the Config as Code
@@ -317,9 +329,9 @@ function fixture(t, { legacyBaseline = false } = {}) {
   const marker = join(directory, 'railway-up-called');
   executable(
     'railway',
-    `const {writeFileSync,existsSync}=require('node:fs');const a=process.argv.slice(2);const healthy=process.env.ENGINE_TEST_UPLOAD==='healthy';const uploaded=existsSync(${JSON.stringify(marker)});if(a[0]==='status')console.log(JSON.stringify({id:'edd519d3-638e-40da-81b4-a8a70eb7eb94'}));else if(a[0]==='deployment')console.log(JSON.stringify(uploaded&&healthy?[{id:'new-worker',status:'SUCCESS'},{id:'old',status:'SUCCESS'}]:[{id:'old',status:'SUCCESS'}]));else if(a[0]==='up'){writeFileSync(${JSON.stringify(marker)},JSON.stringify(a));process.exit(healthy?0:7);}else if(a[0]==='logs'){writeFileSync(${JSON.stringify(`${marker}.logs`)},JSON.stringify(a));console.log(JSON.stringify({timestamp:new Date(Date.now()+1000).toISOString(),message:'engine_warmup_complete'}));}else process.exit(9);`,
+    `const {writeFileSync,existsSync}=require('node:fs');const a=process.argv.slice(2);const healthy=process.env.ENGINE_TEST_UPLOAD==='healthy';const uploaded=existsSync(${JSON.stringify(marker)});if(a[0]==='status')console.log(JSON.stringify({id:'edd519d3-638e-40da-81b4-a8a70eb7eb94'}));else if(a[0]==='deployment')console.log(JSON.stringify(uploaded&&healthy?[{id:'new-worker',status:'SUCCESS'},{id:'old',status:'SUCCESS'}]:[{id:'old',status:'SUCCESS'}]));else if(a[0]==='up'){writeFileSync(${JSON.stringify(marker)},JSON.stringify(a));process.exit(healthy?0:7);}else if(a[0]==='cron'&&a[1]==='run')writeFileSync(${JSON.stringify(`${marker}.cron`)},JSON.stringify(a));else if(a[0]==='logs'){writeFileSync(${JSON.stringify(`${marker}.logs`)},JSON.stringify(a));const at=new Date(Date.now()+1000).toISOString();const rows=process.env.ENGINE_TEST_RUN_LOGS?JSON.parse(process.env.ENGINE_TEST_RUN_LOGS):[{message:'engine_warmup_complete'}];for(const row of rows)console.log(JSON.stringify({timestamp:at,...row}));}else process.exit(9);`,
   );
-  const run = (ci, args = [], upload = 'fail') =>
+  const run = (ci, args = [], upload = 'fail', runLogs = undefined) =>
     spawnSync(process.execPath, [CLI, ...args], {
       cwd: repo,
       encoding: 'utf8',
@@ -328,6 +340,9 @@ function fixture(t, { legacyBaseline = false } = {}) {
         PATH: `${bin}:${process.env.PATH}`,
         ENGINE_TEST_CI: ci,
         ENGINE_TEST_UPLOAD: upload,
+        ...(runLogs
+          ? { ENGINE_TEST_RUN_LOGS: JSON.stringify(runLogs), DEPLOY_HEALTH_POLL_MS: '20' }
+          : {}),
       },
       timeout: 35_000,
     });
@@ -461,4 +476,52 @@ test('formatLogLine keeps structured markers that Railway leaves out of message'
     '{"timestamp":"2026-11-08T21:35:28.086974538Z","level":"info","message":"Starting Container"}',
   );
   assert.match(plain, /^2026-11-08T21:35:28\.086974538Z .*Starting Container/);
+});
+
+const STARTED = { kind: 'worker_started', drain: true };
+const STOPPED = { kind: 'worker_stopped', processedTasks: 3, reason: 'queue-empty' };
+
+test('an hourly worker is verified by one real run, with no service to warm up', (t) => {
+  const f = fixture(t, { deploy: HOURLY });
+  const result = f.run('green', ['--deploy', ...f.baselineArgs], 'healthy', [STARTED, STOPPED]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /the run finished: 3 game\(s\), queue-empty/);
+  const cron = JSON.parse(readFileSync(`${f.marker}.cron`, 'utf8'));
+  assert.deepEqual(cron.slice(0, 5), ['cron', 'run', '--service', 'engine-worker', '--yes']);
+  assert.ok(cron.includes('production'));
+  const file = join(f.repo, '.git/engine-worker-deployments.jsonl');
+  assert.equal(readBaseline(file).deploymentId, 'new-worker');
+});
+
+test('an hourly deploy fails when the live worker came up as the always-on service', (t) => {
+  const f = fixture(t, { deploy: HOURLY });
+  const result = f.run('green', ['--deploy', ...f.baselineArgs], 'healthy', [
+    { ...STARTED, drain: false },
+  ]);
+  assert.equal(result.status, 4, result.stderr);
+  assert.match(result.stdout, /lacks --drain/);
+});
+
+test('settings that mix the two modes refuse before upload', (t) => {
+  const f = fixture(t, { deploy: { ...HOURLY, startCommand: ALWAYS_ON.startCommand } });
+  const result = f.run('green', ['--deploy', ...f.baselineArgs]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /starts with "node scripts\/start\.mjs --drain"/);
+  assert.equal(existsSync(f.marker), false);
+});
+
+test('a scheduled run is judged by what it logged', () => {
+  const outcome = (...entries) =>
+    scheduledRunOutcome(
+      entries.map((entry) =>
+        formatLogLine(JSON.stringify({ timestamp: '2027-01-01T00:17:00Z', ...entry })),
+      ),
+    );
+  assert.equal(outcome().state, 'waiting');
+  assert.equal(outcome({ message: 'Starting Container' }).state, 'waiting');
+  assert.equal(outcome(STARTED).state, 'waiting', 'started, but the queue not reached yet');
+  assert.equal(outcome({ ...STARTED, drain: 'true' }, { kind: 'worker_task_claimed' }).state, 'ok');
+  assert.equal(outcome(STARTED, { kind: 'worker_failed', error: 'no database' }).state, 'failed');
+  const missing = { kind: 'worker_engine_binaries_missing', capabilities: ['jungle_engine'] };
+  assert.match(outcome(STARTED, missing, STOPPED).notes.join(), /missing: \["jungle_engine"\]/);
 });

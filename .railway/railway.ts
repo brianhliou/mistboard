@@ -40,6 +40,10 @@ export default defineRailway(() => {
 
   // No branch: engine-worker never auto-deploys on push. It deploys only
   // through scripts/deploy-engine-worker.mjs (`railway up`).
+  // It is an hourly cron job that plays the queued bot games and exits. To make
+  // it the always-on service again, change only the deploy block of its JSON:
+  // cronSchedule null, restartPolicyType "ON_FAILURE", healthcheckPath "/health",
+  // healthcheckTimeout 120, startCommand "node scripts/start.mjs".
   const engineWorker = service('engine-worker', {
     source: github('brianhliou/mistboard'),
     build: engineWorkerConfig.build as BuildConfig,

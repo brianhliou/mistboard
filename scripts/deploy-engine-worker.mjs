@@ -25,6 +25,10 @@
 //      move) before `ready` and REFUSE to come up if it can't serve. We poll
 //      the deploy logs for `engine_warmup_ok` + `selftest ok` and FAIL on
 //      `boot_warmup_failed` / timeout, so a refused boot isn't mistaken for OK.
+//      That is the always-on service. As a cron job (`cronSchedule` in
+//      .railway/engine-worker.json) it serves nothing, so the check is one real
+//      run instead: trigger it, then read that the worker started in drain mode
+//      and reached the queue.
 //
 // Usage:
 //   node scripts/deploy-engine-worker.mjs              # check-only (default)
@@ -52,6 +56,7 @@ import {
   readBaseline,
 } from './lib/engine-deploy-plan.mjs';
 import { readEngineHead } from './lib/engine-head.mjs';
+import { engineWorkerDeployIssues, readRailwayServiceConfig } from './lib/railway-config.mjs';
 
 const SERVICE = 'engine-worker';
 // The prod Railway project. `railway up` resolves its target from the CLI's
@@ -66,7 +71,7 @@ const ENGINE_REF = process.env.MISTBOARD_ENGINE_REF ?? 'main';
 const ENGINE_REF_FILE = 'engine.ref';
 const RAILPACK = 'railpack.json';
 const HEALTH_TIMEOUT_MS = Number.parseInt(process.env.DEPLOY_HEALTH_TIMEOUT_MS ?? '900000', 10);
-const HEALTH_POLL_MS = 20_000;
+const HEALTH_POLL_MS = Number.parseInt(process.env.DEPLOY_HEALTH_POLL_MS ?? '20000', 10);
 
 export function main(args = process.argv.slice(2)) {
   const opts = parseArgs(args);
@@ -132,6 +137,7 @@ export function main(args = process.argv.slice(2)) {
     if (opts.deploy) {
       assertLinkedToProdProject();
       assertCleanCandidate(mistboardSha);
+      assertOneDeployMode();
       unlock = lockDeployment(file, record);
     }
     let baseline = readBaseline(file, opts);
@@ -161,9 +167,16 @@ export function main(args = process.argv.slice(2)) {
       console.error('deploy: railway up failed; verify the running revision before retrying.');
       return 3;
     }
-    console.log('\n# boot-health (waiting for self-test + warmup)');
     const deploymentId = newDeploymentId(railwayDeployments(), previousDeployments);
-    const healthy = pollBootHealth(startedAt, deploymentId);
+    const scheduled = Boolean(workerDeploySettings().cronSchedule);
+    console.log(
+      scheduled
+        ? '\n# job check (waiting for the build, then one run)'
+        : '\n# boot-health (waiting for self-test + warmup)',
+    );
+    const healthy = scheduled
+      ? verifyScheduledRun(startedAt, deploymentId)
+      : pollBootHealth(startedAt, deploymentId);
     appendDeployment(file, {
       ...record,
       deploymentId,
@@ -172,10 +185,12 @@ export function main(args = process.argv.slice(2)) {
     });
     attemptStarted = false;
     if (!healthy) {
-      console.error('boot-health: FAILED or timed out. Verify the running pins before retrying.');
+      console.error('deploy check: FAILED or timed out. Verify the running pins before retrying.');
       return 4;
     }
-    console.log(`boot-health: OK. Both deployment SHAs recorded in ${file}.`);
+    console.log(
+      `${scheduled ? 'job check' : 'boot-health'}: OK. Both deployment SHAs recorded in ${file}.`,
+    );
     return 0;
   } catch (error) {
     if (attemptStarted) appendDeployment(file, { ...record, status: 'unknown' });
@@ -233,6 +248,79 @@ function pollBootHealth(startIso, deploymentId) {
     console.log(`  …still booting (${Math.round((deadline - Date.now()) / 1000)}s left)`);
   }
   return false;
+}
+
+function workerDeploySettings() {
+  return readRailwayServiceConfig(process.cwd(), SERVICE).deploy ?? {};
+}
+
+function assertOneDeployMode() {
+  const issues = engineWorkerDeployIssues(workerDeploySettings());
+  if (issues.length > 0) throw new Error(`.railway/engine-worker.json: ${issues.join('; ')}.`);
+}
+
+/**
+ * The deploy check for a cron job: wait for the build, start one run now, and
+ * read from its log that it started as a drain and reached the queue. It does
+ * not wait for the games: a run may play for the better part of an hour.
+ */
+function verifyScheduledRun(startIso, deploymentId) {
+  const deadline = Date.now() + HEALTH_TIMEOUT_MS;
+  let triggered = false;
+  while (Date.now() < deadline) {
+    sleep(HEALTH_POLL_MS);
+    const latest = railwayDeployments()[0];
+    if (latest?.id !== deploymentId)
+      throw new Error('Another worker deployment superseded this upload.');
+    if (latest.status === 'FAILED' || latest.status === 'CRASHED') {
+      console.error(`  Railway reports the deployment ${latest.status}`);
+      return false;
+    }
+    if (!triggered) {
+      if (latest.status === 'SUCCESS') {
+        const run = railway(['cron', 'run', '--service', SERVICE, '--yes']);
+        if (run.status !== 0)
+          throw new Error('Cannot start a run; is the cron schedule applied to the live service?');
+        triggered = true;
+        console.log('  built; started one run');
+      } else console.log(`  …still building (${latest.status})`);
+      continue;
+    }
+    const outcome = scheduledRunOutcome(railwayLogsTail(startIso, deploymentId));
+    for (const line of outcome.notes) console.log(`  ${line}`);
+    if (outcome.state !== 'waiting') return outcome.state === 'ok';
+    console.log(`  …waiting for the run (${Math.round((deadline - Date.now()) / 1000)}s left)`);
+  }
+  return false;
+}
+
+/** What a scheduled run's log lines (formatLogLine) say: ok, failed or waiting. */
+export function scheduledRunOutcome(lines) {
+  const entries = lines.map((line) => JSON.parse(line.slice(line.indexOf(' ') + 1)));
+  const seen = (kind) => entries.find((entry) => entry.kind === kind);
+  const failed = seen('worker_failed');
+  if (failed) return { state: 'failed', notes: [`the worker failed: ${failed.error}`] };
+  const started = seen('worker_started');
+  if (!started) return { state: 'waiting', notes: [] };
+  if (String(started.drain) !== 'true') {
+    return {
+      state: 'failed',
+      notes: ['the worker started as the always-on service: the live start command lacks --drain'],
+    };
+  }
+  const claimed = seen('worker_task_claimed');
+  const stopped = seen('worker_stopped');
+  if (!claimed && !stopped) return { state: 'waiting', notes: [] };
+  const missing = seen('worker_engine_binaries_missing');
+  return {
+    state: 'ok',
+    notes: [
+      stopped
+        ? `the run finished: ${stopped.processedTasks} game(s), ${stopped.reason}`
+        : 'the run is playing queued games',
+      ...(missing ? [`engine binaries missing: ${JSON.stringify(missing.capabilities)}`] : []),
+    ],
+  };
 }
 
 function railwayDeployments() {

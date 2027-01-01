@@ -34,6 +34,49 @@ export function readRailwayServiceConfig(repoRoot, service) {
 }
 
 /**
+ * What is wrong with engine-worker's deploy block, if anything. It runs one of
+ * two ways, and a mix of them fails quietly: a cron that starts the always-on
+ * worker never exits, so Railway skips every later run, and a drain with no
+ * schedule plays the queue once and never again.
+ */
+export function engineWorkerDeployIssues(deploy) {
+  const issues = [];
+  const expect = (ok, message) => {
+    if (!ok) issues.push(message);
+  };
+  if (deploy?.cronSchedule) {
+    expect(
+      deploy.startCommand === 'node scripts/start.mjs --drain',
+      'a scheduled engine-worker starts with "node scripts/start.mjs --drain"',
+    );
+    expect(
+      /^\d+ \* \* \* \*$/.test(deploy.cronSchedule) && !/^0+ /.test(deploy.cronSchedule),
+      'cronSchedule runs once an hour, off the hour',
+    );
+    expect(deploy.restartPolicyType === 'NEVER', 'a job waits for its next run, never a restart');
+    expect(
+      deploy.healthcheckPath == null && deploy.healthcheckTimeout == null,
+      'a job has no HTTP service to health check',
+    );
+  } else {
+    expect(
+      deploy?.startCommand === 'node scripts/start.mjs',
+      'an always-on engine-worker starts with "node scripts/start.mjs"',
+    );
+    expect(deploy?.healthcheckPath === '/health', 'an always-on worker is checked at /health');
+    expect(
+      deploy?.healthcheckTimeout >= 60,
+      'warmup self-tests every engine before binding, so healthcheckTimeout is 60 or more',
+    );
+    expect(
+      deploy?.restartPolicyType == null || deploy.restartPolicyType === 'ON_FAILURE',
+      'an always-on worker restarts after a crash',
+    );
+  }
+  return issues;
+}
+
+/**
  * Every Railway config file in the tree that carries watch patterns: the IaC
  * data files always, and each legacy file while it still exists. Checks that
  * every service watches some path iterate this, so a legacy file cannot drift

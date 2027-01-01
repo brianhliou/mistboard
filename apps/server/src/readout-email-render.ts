@@ -5,6 +5,7 @@ import {
   type MistboardReadoutProduct,
   type MistboardReadoutV1,
   renderReachLines,
+  UNCLAIMED_TASK_HOURS,
 } from './mistboard-readout.js';
 
 const number = (value: number): string => value.toLocaleString('en-US');
@@ -57,7 +58,7 @@ type Action = { state: string; title: string; detail: string; url: string; urgen
 function urgent(action: MistboardReadoutAction): boolean {
   return (
     action.severity === 'blocked' ||
-    /persistence|production|engines-missing|broadcast-boards-unservable|engine-workers-stale/.test(
+    /persistence|production|engines-missing|broadcast-boards-unservable|engine-tasks-unclaimed/.test(
       action.code,
     )
   );
@@ -265,12 +266,12 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
   if (
     report.engines &&
     (report.engines.failedTasks > 0 ||
-      report.engines.staleWorkers > 0 ||
+      (report.engines.unclaimedTasks ?? 0) > 0 ||
       (comparison?.engineFailedTasks != null &&
         report.engines.failedTasks !== comparison.engineFailedTasks))
   ) {
     context.push(
-      `Engine failures: ${number(report.engines.failedTasks)}${comparison?.engineFailedTasks == null ? '' : ` vs ${number(comparison.engineFailedTasks)} at last week's check`}; ${report.engines.staleWorkers} stale workers.`,
+      `Engine failures: ${number(report.engines.failedTasks)}${comparison?.engineFailedTasks == null ? '' : ` vs ${number(comparison.engineFailedTasks)} at last week's check`}; ${report.engines.unclaimedTasks ?? 0} waiting over ${UNCLAIMED_TASK_HOURS} hours.`,
     );
   }
   if (report.collectorErrors.length)

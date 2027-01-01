@@ -26,18 +26,21 @@ test('engine tasks are read for the period being reported, and a backfill reads 
     new Date('2026-11-16T00:00:00Z'),
     true,
   ]);
-  // Workers and stale ratings are the live moment, not the past week.
-  assert.ok(!calls.some((call) => call.sql.includes('engine_worker_runs')));
+  // Waiting tasks and stale ratings are the live moment, not the past week.
+  assert.ok(!calls.some((call) => call.sql.includes("status = 'queued'")));
   assert.equal(calls.length, 1);
 });
 
-test("a live run still counts queued and running tasks and today's workers", async () => {
+test('a live run still counts queued and running tasks and the ones left waiting', async () => {
   const calls: Call[] = [];
   const now = new Date('2026-12-02T10:00:00Z');
   await collectEngines(fakeDb(calls), { asOf: now, now }).catch(() => undefined);
   const tasks = calls.find((call) => call.sql.includes('engine_game_tasks'));
   assert.equal(tasks?.params[2], false);
-  assert.deepEqual(calls.find((call) => call.sql.includes('engine_worker_runs'))?.params, [now]);
+  assert.deepEqual(calls.find((call) => call.sql.includes("waiting.status = 'queued'"))?.params, [
+    now,
+    3,
+  ]);
 });
 
 test('the trend ends at the Monday on or before the period end', async () => {

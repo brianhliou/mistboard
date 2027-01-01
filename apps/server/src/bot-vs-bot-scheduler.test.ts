@@ -181,6 +181,43 @@ test('a FAILED game does not blackhole the day: no success, but retries after th
   assert.equal(later.enqueued.length, 1, 'past cooldown, no success → retry');
 });
 
+test('a game waiting for the hourly worker does not draw a second one beside it', async () => {
+  // dailyMax 2 (12h). Its game was queued 20 min ago and nothing has played it
+  // yet: past the retry cooldown, but it has not failed, it is waiting.
+  const waiting = harness({
+    active: 1,
+    lastSuccess: NOW - 13 * HOUR,
+    lastAt: NOW - 20 * MINUTE,
+    config: () => only({ ...FORCED, dailyMax: 2, targetActive: 2 }),
+  });
+  await createBotVsBotScheduler(waiting.deps).tick();
+  assert.equal(waiting.enqueued.length, 0, 'one game is due and one is queued');
+
+  // A full interval later it still holds only its own slot: the next day's game
+  // is queued beside it, up to the in-flight limit.
+  const nextDue = harness({
+    active: 1,
+    lastSuccess: NOW - 25 * HOUR,
+    lastAt: NOW - 12 * HOUR,
+    config: () => only({ ...FORCED, dailyMax: 2, targetActive: 2 }),
+  });
+  await createBotVsBotScheduler(nextDue.deps).tick();
+  assert.equal(nextDue.enqueued.length, 1);
+});
+
+test('a busy variant still fills its in-flight limit between hourly runs', async () => {
+  // dailyMax 96 (15 min): the spacing is no longer than the cooldown, so games
+  // keep queueing while earlier ones wait for the worker.
+  const { deps, enqueued } = harness({
+    active: 2,
+    lastSuccess: NOW - 40 * MINUTE,
+    lastAt: NOW - 16 * MINUTE,
+    config: () => only({ ...FORCED, dailyMax: 96, targetActive: 3 }),
+  });
+  await createBotVsBotScheduler(deps).tick();
+  assert.equal(enqueued.length, 1);
+});
+
 test('the very first game enqueues immediately (no success, no attempt)', async () => {
   const { deps, enqueued } = harness({
     active: 0,

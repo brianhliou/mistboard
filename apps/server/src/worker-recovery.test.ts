@@ -236,3 +236,158 @@ test('worker refreshes its heartbeat before cleanup after a game longer than two
     false,
   );
 });
+
+type DrainScenario = 'plays-two' | 'hung-game' | 'hung-game-limit-lifted' | 'sigterm';
+
+// The scheduled job, with a game that never ends: what it does then is the
+// whole point of its limits, and no real game can be made to hang on cue.
+async function runDrainScenario(kind: DrainScenario) {
+  let now = 0;
+  const logs: Record<string, unknown>[] = [];
+  const aborted: string[] = [];
+  const stopped: string[][] = [];
+  const handlers = new Map<string, () => void>();
+  let claims = 0;
+  const openTimers = new Set<object>();
+  const fakeProcess = {
+    env: {
+      DATABASE_URL: 'postgres://worker-test.invalid/worker-test',
+      ...(kind === 'hung-game-limit-lifted' ? { WORKER_GAME_MAX_MINUTES: '0' } : {}),
+    } as Record<string, string>,
+    argv: ['node', 'worker.ts', '--execute', '--drain'],
+    pid: 123,
+    exitCode: 0,
+    on: (signal: string, handler: () => void) => handlers.set(signal, handler),
+    exit: () => assert.fail('unexpected process.exit'),
+  };
+  const never = (what: string) => () => assert.fail(`a drain must not start ${what}`);
+  const timer = (run: () => boolean) => {
+    const handle = { unref: () => openTimers.delete(handle) };
+    openTimers.add(handle);
+    const step = () => {
+      if (!openTimers.has(handle)) return;
+      if (run()) openTimers.delete(handle);
+      else setImmediate(step);
+    };
+    setImmediate(step);
+    return handle;
+  };
+  const modules: Record<string, unknown> = {
+    'node:http': { createServer: never('a health listener') },
+    'node:os': { hostname: () => 'test-worker' },
+    pg: {
+      default: {
+        Client: class {
+          async connect() {}
+          async end() {}
+        },
+      },
+    },
+    './worker-db.js': {
+      createWorkerPool: () => ({ end: async () => undefined }),
+      isWorkerDbConnectionError,
+    },
+    './engine-experiments.js': {
+      registerWorkerRun: async () => ({ id: 'run-1' }),
+      heartbeatWorkerRun: async () => ({ id: 'run-1' }),
+      cleanupStaleEngineGameTasks: async () => ({}),
+      claimNextEngineGameTask: async () => {
+        claims += 1;
+        return claims <= 2 ? { id: `task-${claims}`, claimToken: 'claim' } : null;
+      },
+      abortClaimedEngineGameTask: async (
+        _pool: unknown,
+        id: string,
+        _token: string,
+        reason: string,
+      ) => aborted.push(`${id}:${reason}`),
+      finishEngineGameTask: () => assert.fail('a given-up game is aborted, not failed'),
+      stopWorkerRun: async (_pool: unknown, _id: string, ...rest: string[]) => stopped.push(rest),
+    },
+    './engine-runner.js': {
+      runRandomLegalEngineGame: async () => {
+        if (kind === 'plays-two') return { gameId: 'game', status: 'completed', plyCount: 9 };
+        if (kind === 'sigterm') setImmediate(() => handlers.get('SIGTERM')!());
+        if (kind === 'hung-game-limit-lifted') {
+          // Ten hours, then it ends by itself.
+          while (now < 36_000_000) await new Promise((resolve) => setImmediate(resolve));
+          return { gameId: 'game', status: 'completed', plyCount: 9 };
+        }
+        return new Promise(() => undefined);
+      },
+    },
+    './engine-service.js': { startEngineHttpService: never('the HTTP service') },
+    './live-engine-warmup.js': { warmupLiveEnginePools: never('the engine pools') },
+    './migrate.js': { runMigrations: async () => [] },
+    './obs.js': { startObservability: never('the service metrics') },
+    './python-pool.js': { disposeAllPythonPools: () => undefined },
+    './variant-eve-registry.js': { eveWorkerCapabilities: () => ({}) },
+  };
+  await runInNewContext(`(async () => { ${workerSource}\n })()`, {
+    exports: {},
+    require: (name: string) => {
+      assert.ok(Object.hasOwn(modules, name), `unexpected dependency: ${name}`);
+      return modules[name];
+    },
+    process: fakeProcess,
+    console: { log: (line: string) => logs.push(JSON.parse(line)) },
+    Error,
+    Date: class extends Date {
+      static override now() {
+        return now;
+      }
+    },
+    setInterval: (callback: () => void) =>
+      timer(() => {
+        // A minute passes per look, except while the shutdown grace is measured.
+        now += kind === 'sigterm' ? 0 : 60_000;
+        callback();
+        return false;
+      }),
+    clearInterval: (handle: object) => openTimers.delete(handle),
+    setTimeout: (callback: () => void, ms: number) =>
+      timer(() => {
+        now += ms;
+        callback();
+        return true;
+      }),
+    clearTimeout: (handle: object) => openTimers.delete(handle),
+  });
+  const last = logs.find((entry) => entry.kind === 'worker_stopped');
+  return { exitCode: fakeProcess.exitCode, aborted, stopped, claims, last, openTimers, now };
+}
+
+test('a drain plays the queue and exits without the service, the pools or a listener', async () => {
+  const result = await runDrainScenario('plays-two');
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.last?.reason, 'queue-empty');
+  assert.equal(result.last?.processedTasks, 2);
+  assert.deepEqual(result.stopped, [['stopped']], 'the run is closed, not left to go stale');
+  assert.equal(result.openTimers.size, 0, 'no timer holds the process open');
+});
+
+test('a hung game is given up after an hour and the run fails', async () => {
+  const result = await runDrainScenario('hung-game');
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.aborted, ['task-1:game-time-limit']);
+  assert.deepEqual(result.stopped, [['failed', 'game-time-limit']]);
+  assert.equal(result.claims, 1, 'no second game beside the one still running');
+  assert.equal(result.now, 3_600_000);
+  assert.equal(result.openTimers.size, 0);
+});
+
+test('the per-game limit can be lifted', async () => {
+  const result = await runDrainScenario('hung-game-limit-lifted');
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(result.aborted, []);
+});
+
+test('SIGTERM during a game releases its claim and exits cleanly', async () => {
+  const result = await runDrainScenario('sigterm');
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(result.aborted, ['task-1:worker-shutdown']);
+  assert.deepEqual(result.stopped, [['stopped']]);
+  assert.equal(result.last?.reason, 'shutdown');
+  assert.equal(result.claims, 1);
+  assert.equal(result.now, 45_000, 'after the grace, before the drain window closes');
+});

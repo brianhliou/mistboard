@@ -56,7 +56,7 @@ const emptyFacts: MistboardReadoutFacts = {
   product: baseProduct,
   puzzles: null,
   mining: null,
-  engines: { tasks: {}, failedTasks: 0, activeWorkers: 0, staleWorkers: 0 },
+  engines: { tasks: {}, failedTasks: 0, unclaimedTasks: 0 },
 };
 
 function factsWithProduct(overrides: Partial<MistboardReadoutProduct>): MistboardReadoutFacts {
@@ -873,25 +873,38 @@ test('week over week noise at low volume raises nothing', () => {
   assert.equal(halved.actions.length, 0);
 });
 
-test('a stale engine worker alerts on the increase, not on the level', () => {
-  // A hard-crashed worker leaves a running row forever, so a level rule here
-  // would latch exactly like the puzzle checkpoint did.
-  const facts: MistboardReadoutFacts = {
+test('bot games the worker never takes alert until one takes them', () => {
+  const waiting = (unclaimedTasks: number): MistboardReadoutFacts => ({
     ...emptyFacts,
-    engines: { tasks: {}, failedTasks: 0, activeWorkers: 1, staleWorkers: 1 },
-  };
-  const first = reportWith(facts);
+    engines: { tasks: { queued: 4 }, failedTasks: 0, unclaimedTasks },
+  });
+  const first = reportWith(waiting(4));
   assert.equal(first.verdict, 'action');
-  assert.equal(first.actions[0]!.code, 'engine-workers-stale');
+  assert.equal(first.actions[0]!.code, 'engine-tasks-unclaimed');
+  assert.match(first.actions[0]!.text, /4 bot games have waited over 3 hours/);
+  assert.match(renderMistboardReadoutMarkdown(first), /4 queued tasks, .*4 waiting over 3 hours/);
 
-  const second = reportWith(facts, first);
-  assert.equal(second.actions.length, 0);
+  // Still owed the next day, and the count has stopped growing (the scheduler
+  // holds at its in-flight limit), so the alert stays up.
+  assert.equal(reportWith(waiting(4), first).actions[0]!.code, 'engine-tasks-unclaimed');
+  assert.equal(reportWith(waiting(0), first).actions.length, 0, 'it ends once they are played');
+});
 
-  const worse = reportWith(
-    { ...emptyFacts, engines: { tasks: {}, failedTasks: 0, activeWorkers: 1, staleWorkers: 3 } },
-    second,
-  );
-  assert.equal(worse.actions[0]!.code, 'engine-workers-stale');
+test('a queue that is only waiting for the next hourly run raises nothing', () => {
+  const report = reportWith({
+    ...emptyFacts,
+    engines: { tasks: { queued: 5, completed: 50 }, failedTasks: 0, unclaimedTasks: 0 },
+  });
+  assert.equal(report.actions.length, 0);
+});
+
+test('a stored report from before the hourly worker still renders', () => {
+  const old = reportWith({
+    ...emptyFacts,
+    engines: { tasks: { queued: 1 }, failedTasks: 0, activeWorkers: 1, staleWorkers: 2 } as never,
+  });
+  assert.equal(old.actions.length, 0);
+  assert.match(renderMistboardReadoutMarkdown(old), /1 queued tasks, 0 failed tasks, 0 waiting/);
 });
 
 test('an unservable broadcast board alerts on the increase and names the rows', () => {

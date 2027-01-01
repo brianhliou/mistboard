@@ -51,6 +51,9 @@ test('every service data file sets the fields Config as Code migration would dro
       `${service} keeps its test-file negations`,
     );
     assert.ok(deploy.drainingSeconds > 0, `${service} drainingSeconds`);
+    // A cron job has no HTTP service; railway-deploy-config.test.mjs holds the
+    // settings engine-worker needs in each of its two modes.
+    if (deploy.cronSchedule) continue;
     assert.equal(deploy.healthcheckPath, '/health', `${service} healthcheckPath`);
     assert.ok(deploy.healthcheckTimeout > 0, `${service} healthcheckTimeout`);
   }

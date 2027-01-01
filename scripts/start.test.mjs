@@ -19,10 +19,10 @@ const read = 'process.stdout.write(String(process.env.MALLOC_ARENA_MAX))';
 const engine = execFileSync(process.execPath, ['-e', read], { encoding: 'utf8' });
 const own = spawnSync('ps', ['eww', '-o', 'command=', '-p', String(process.pid)], { encoding: 'utf8' });
 const initial = /(?:^|\\s)MALLOC_ARENA_MAX=(\\S+)/.exec(own.stdout)?.[1] ?? 'undefined';
-console.log(JSON.stringify({ entry: require('node:path').basename(__filename), initial, engine }));
+console.log(JSON.stringify({ entry: require('node:path').basename(__filename), initial, engine, args: process.argv.slice(2) }));
 `;
 
-function start(overrides) {
+function start(overrides, args = []) {
   const root = mkdtempSync(join(tmpdir(), 'mistboard-start-'));
   try {
     const dist = join(root, 'apps/server/dist');
@@ -35,7 +35,7 @@ function start(overrides) {
     if (!('RAILWAY_SERVICE_NAME' in overrides)) delete env.RAILWAY_SERVICE_NAME;
     if (!('MISTBOARD_PROCESS' in overrides)) delete env.MISTBOARD_PROCESS;
     return JSON.parse(
-      execFileSync(process.execPath, [startScript], { cwd: root, env, encoding: 'utf8' }),
+      execFileSync(process.execPath, [startScript, ...args], { cwd: root, env, encoding: 'utf8' }),
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -43,7 +43,7 @@ function start(overrides) {
 }
 
 test('web starts with the arena cap and its engines do not inherit it', () => {
-  assert.deepEqual(start({}), { entry: 'main.js', initial: '2', engine: 'undefined' });
+  assert.deepEqual(start({}), { entry: 'main.js', initial: '2', engine: 'undefined', args: [] });
 });
 
 test('a value set on the service wins over the default', () => {
@@ -51,14 +51,22 @@ test('a value set on the service wins over the default', () => {
 });
 
 test('the engine worker and the fog engine start without the cap', () => {
-  for (const [name, entry] of [
-    ['engine-worker', 'worker.js'],
-    ['fog-engine', 'fog-engine-main.js'],
+  for (const [name, entry, args] of [
+    ['engine-worker', 'worker.js', ['--execute', '--loop']],
+    ['fog-engine', 'fog-engine-main.js', []],
   ]) {
     assert.deepEqual(start({ RAILWAY_SERVICE_NAME: name }), {
       entry,
       initial: 'undefined',
       engine: 'undefined',
+      args,
     });
   }
+});
+
+test('--drain makes the engine worker a job, and means nothing to the other services', () => {
+  const args = (name) => start({ RAILWAY_SERVICE_NAME: name }, ['--drain']).args;
+  assert.deepEqual(args('engine-worker'), ['--execute', '--drain']);
+  assert.deepEqual(args('web'), []);
+  assert.deepEqual(args('fog-engine'), []);
 });
