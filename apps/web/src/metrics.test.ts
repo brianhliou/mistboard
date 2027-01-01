@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleCatalog } from './i18n/catalog.js';
 import {
+  type AdminVariantOutcomes,
   type DeployHistoryEntry,
   deployRowCells,
   mountMetrics,
@@ -73,30 +74,6 @@ const adminMetrics = {
   previousActivePlayers28d: 9,
   activePatrons: 3,
   openCorrespondenceSeeks: 5,
-  variantOutcomeDays: 90,
-  variantOutcomes: [
-    {
-      variant: 'xiangqi',
-      games: 40,
-      botGames: 20,
-      humanWins: 5,
-      botWins: 14,
-      moverGames: 40,
-      firstMoverWins: 22,
-      secondMoverWins: 16,
-    },
-    // Nine bot games and nine games with a recorded move: both shares are dashes.
-    {
-      variant: 'jieqi',
-      games: 9,
-      botGames: 9,
-      humanWins: 3,
-      botWins: 6,
-      moverGames: 9,
-      firstMoverWins: 4,
-      secondMoverWins: 5,
-    },
-  ],
   // Includes a deleted id (dark-draft960) that the live-shelf filter drops.
   humanGamesByVariant: { xiangqi: 402, 'dark-xiangqi': 180, 'dark-draft960': 60 },
   // The mode split comes from the admin payload; /api/stats/public has none.
@@ -156,6 +133,33 @@ const adminMetrics = {
   },
 };
 
+const variantOutcomes: AdminVariantOutcomes = {
+  days: 90,
+  variants: [
+    {
+      variant: 'xiangqi',
+      games: 40,
+      botGames: 20,
+      humanWins: 5,
+      botWins: 14,
+      moverGames: 40,
+      firstMoverWins: 22,
+      secondMoverWins: 16,
+    },
+    // Nine bot games and nine games with a recorded move: both shares are dashes.
+    {
+      variant: 'jieqi',
+      games: 9,
+      botGames: 9,
+      humanWins: 3,
+      botWins: 6,
+      moverGames: 9,
+      firstMoverWins: 4,
+      secondMoverWins: 5,
+    },
+  ],
+};
+
 function stubFetch(overrides: Record<string, () => Response> = {}): void {
   vi.stubGlobal(
     'fetch',
@@ -165,6 +169,7 @@ function stubFetch(overrides: Record<string, () => Response> = {}): void {
       if (url === '/api/stats/public') return json(publicStats);
       if (url === '/api/live-stats') return json({ playing: 2, online: 5 });
       if (url === '/api/stats/admin') return json(adminMetrics);
+      if (url === '/api/stats/admin/variant-outcomes') return json(variantOutcomes);
       return json({}, 404);
     }),
   );
@@ -722,10 +727,44 @@ describe('metrics page', () => {
     window.history.replaceState(null, '', '/stats');
   });
 
+  it('draws the Play tab without waiting for the winner table, which fills in or says it failed', async () => {
+    let answer: (response: Response) => void = () => {};
+    const slow = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    stubFetch();
+    const stubbed = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) =>
+        String(input) === '/api/stats/admin/variant-outcomes' ? slow : stubbed(input),
+      ),
+    );
+    const root = mountRoot();
+    await mountMetrics(root, { admin: true });
+    expect(root.querySelector('.metrics-cards')).not.toBeNull();
+    const section = () => root.querySelector('.metrics-variant-outcomes');
+    expect(section()?.textContent).toContain('Loading.');
+    answer(json(variantOutcomes));
+    await vi.waitFor(() => expect(section()?.querySelector('table')).not.toBeNull());
+
+    stubFetch({ '/api/stats/admin/variant-outcomes': () => json({}, 500) });
+    const failed = mountRoot();
+    await mountMetrics(failed, { admin: true });
+    await vi.waitFor(() =>
+      expect(failed.querySelector('.metrics-variant-outcomes')?.textContent).toContain(
+        'Could not load this table',
+      ),
+    );
+  });
+
   it('admin /metrics adds player cards, weekly charts, the per-variant winner table, and an engines block', async () => {
     stubFetch();
     const root = mountRoot();
     await mountMetrics(root, { admin: true });
+    await vi.waitFor(() =>
+      expect(root.querySelector('.metrics-variant-outcomes-table')).not.toBeNull(),
+    );
 
     expect(root.querySelector('.site-section-heading')?.textContent).toBe('Games and players');
     const cardLabels = [...root.querySelectorAll('.metrics-card-label')].map((n) => n.textContent);

@@ -1,5 +1,9 @@
 import { createUser } from './persistence-accounts.js';
-import { collectPvpTimeClassByWeek, getAdminMetrics } from './persistence-admin-metrics.js';
+import {
+  collectPvpTimeClassByWeek,
+  getAdminMetrics,
+  getVariantOutcomes,
+} from './persistence-admin-metrics.js';
 import { getPool } from './persistence-db.js';
 import {
   createAccountSession,
@@ -685,7 +689,7 @@ definePersistenceTests('admin metrics', () => {
     assert.deepEqual(metrics.humanGamesByMode, { pvp: 2, pve: 3 });
     // The window ends at now, so the 07-23 game is out. No move events here, so
     // the mover split has no games behind it.
-    assert.deepEqual(metrics.variantOutcomes, [
+    assert.deepEqual((await getVariantOutcomes(now)).variants, [
       {
         variant: 'xiangqi',
         games: 3,
@@ -902,9 +906,9 @@ definePersistenceTests('admin metrics', () => {
       await moves(roomId, ['black', 'red']);
     }
 
-    const metrics = await getAdminMetrics({ now, weeks: 2 });
-    assert.equal(metrics.variantOutcomeDays, 90);
-    assert.deepEqual(metrics.variantOutcomes, [
+    const outcomes = await getVariantOutcomes(now);
+    assert.equal(outcomes.days, 90);
+    assert.deepEqual(outcomes.variants, [
       {
         variant: 'xiangqi',
         games: 11,

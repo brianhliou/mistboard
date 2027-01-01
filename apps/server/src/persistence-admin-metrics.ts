@@ -128,6 +128,12 @@ export const VARIANT_OUTCOME_DAYS = 90;
 // (games with a recorded move-played event). First mover is the colour of the
 // room's first move-played event, second mover the first colour after it.
 // Draws and other results fall in neither share.
+// Counted games over the last `days` days, one row per variant.
+export interface AdminVariantOutcomes {
+  days: number;
+  variants: AdminVariantOutcome[];
+}
+
 export interface AdminVariantOutcome {
   variant: string;
   games: number;
@@ -178,9 +184,6 @@ export interface AdminMetrics {
   activePatrons: number;
   // Correspondence seeks open at `now` (not expired), by counted creators.
   openCorrespondenceSeeks: number;
-  // Counted games over the last VARIANT_OUTCOME_DAYS days, one row per variant.
-  variantOutcomes: AdminVariantOutcome[];
-  variantOutcomeDays: number;
   humanGamesByVariant: Record<string, number>;
   // Counted games split by mode, same filter as humanGamesByVariant. Admin
   // only: /api/stats/public carries no per-mode split (decided 2026-12-02).
@@ -219,6 +222,41 @@ const SINCE_LAUNCH = sinceLaunch('g');
 const COUNTED_ROW = `NOT ${EXCLUDED_SEAT} AND ${SINCE_LAUNCH} AND (g.mode = 'eve' OR ${bothSidesMoved('g')})`;
 // Start of the oldest week in the window; $1 is `now`, $2 the week count.
 const WINDOW_START = `date_trunc('week', $1::timestamptz) - ($2::int - 1) * INTERVAL '1 week'`;
+
+// One run at a time: a reload or a second tab joins the run already going
+// instead of starting the same queries again, and a result younger than keepMs
+// is handed back as it is. A failed run is not kept.
+export function sharedRun<T>(
+  load: () => Promise<T>,
+  keepMs = 0,
+  clock: () => number = Date.now,
+): () => Promise<T> {
+  let run: Promise<T> | null = null;
+  let kept: { value: T; until: number } | null = null;
+  return () => {
+    if (kept && clock() < kept.until) return Promise.resolve(kept.value);
+    run ??= load()
+      .then((value) => {
+        if (keepMs > 0) kept = { value, until: clock() + keepMs };
+        return value;
+      })
+      .finally(() => {
+        run = null;
+      });
+    return run;
+  };
+}
+
+// Every Ops tab asks for these numbers.
+export const getCurrentAdminMetrics = sharedRun<AdminMetrics>(() => getAdminMetrics());
+
+// Who moved first is read from the events of every counted game in the window,
+// so this takes half a minute. It has its own request and its own hour-long
+// copy; no other number waits for it.
+export const getCurrentVariantOutcomes = sharedRun<AdminVariantOutcomes>(
+  () => getVariantOutcomes(),
+  60 * 60_000,
+);
 
 export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promise<AdminMetrics> {
   const now = options.now ?? new Date();
@@ -456,13 +494,11 @@ async function collectHeadline(
     | 'previousActivePlayers28d'
     | 'activePatrons'
     | 'openCorrespondenceSeeks'
-    | 'variantOutcomes'
-    | 'variantOutcomeDays'
     | 'humanGamesByVariant'
     | 'humanGamesByMode'
   >
 > {
-  const [scalar, variantOutcomes, byVariant, byMode] = await Promise.all([
+  const [scalar, byVariant, byMode] = await Promise.all([
     db.query<{
       accounts: number;
       accounts_last7d: number;
@@ -506,7 +542,6 @@ async function collectHeadline(
               AND ${countedAuthor('creator_user_id')})::int AS open_seeks`,
       [now, PATRON_ACTIVE_STATUSES],
     ),
-    collectVariantOutcomes(db, now),
     db.query<{ variant: string; n: number }>(
       `SELECT variant, count(*)::int AS n FROM games g WHERE ${HUMAN_GAME}
        GROUP BY variant ORDER BY n DESC, variant ASC`,
@@ -528,8 +563,6 @@ async function collectHeadline(
     previousActivePlayers28d: row?.previous_active_28d ?? 0,
     activePatrons: row?.active_patrons ?? 0,
     openCorrespondenceSeeks: row?.open_seeks ?? 0,
-    variantOutcomes,
-    variantOutcomeDays: VARIANT_OUTCOME_DAYS,
     humanGamesByVariant: Object.fromEntries(byVariant.rows.map((r) => [r.variant, r.n])),
     humanGamesByMode: { pvp: modeCount('pvp'), pve: modeCount('pve') },
   };
@@ -541,7 +574,8 @@ async function collectHeadline(
 // move-played events, so a variant whose first colour is not white (red in
 // xiangqi, the flipper in banqi) needs no table of its own. A game with an undo
 // counts as a game and in neither share.
-async function collectVariantOutcomes(db: Queryable, now: Date): Promise<AdminVariantOutcome[]> {
+export async function getVariantOutcomes(now = new Date()): Promise<AdminVariantOutcomes> {
+  const db = getPool() as unknown as Queryable;
   const botGame = `g.mode = 'pve' AND EXISTS (
     SELECT 1 FROM game_participants bp WHERE bp.game_id = g.room_id AND ${botSeat('bp')})
     AND NOT ${usedUndo('g')}`;
@@ -588,7 +622,7 @@ async function collectVariantOutcomes(db: Queryable, now: Date): Promise<AdminVa
      ORDER BY games DESC, g.variant ASC`,
     [now, VARIANT_OUTCOME_DAYS],
   );
-  return result.rows.map((r) => ({
+  const variants = result.rows.map((r) => ({
     variant: r.variant,
     games: r.games,
     botGames: r.bot_games,
@@ -598,6 +632,7 @@ async function collectVariantOutcomes(db: Queryable, now: Date): Promise<AdminVa
     firstMoverWins: r.first_mover_wins,
     secondMoverWins: r.second_mover_wins,
   }));
+  return { days: VARIANT_OUTCOME_DAYS, variants };
 }
 
 async function collectEngines(db: Queryable, now: Date): Promise<AdminMetricsEngines> {

@@ -97,7 +97,8 @@ export type AdminMetricsWeek = {
   internalGames: number;
 };
 
-// Mirrors AdminVariantOutcome in persistence-admin-metrics.ts.
+// Mirrors AdminVariantOutcomes in persistence-admin-metrics.ts.
+export type AdminVariantOutcomes = { days: number; variants: AdminVariantOutcome[] };
 export type AdminVariantOutcome = {
   variant: string;
   games: number;
@@ -127,8 +128,6 @@ export type AdminMetrics = {
   previousActivePlayers28d: number;
   activePatrons: number;
   openCorrespondenceSeeks: number;
-  variantOutcomes: AdminVariantOutcome[];
-  variantOutcomeDays: number;
   humanGamesByVariant: Record<string, number>;
   // Optional so a server without it (mid-deploy) still renders the page.
   humanGamesByMode?: { pvp: number; pve: number };
@@ -311,10 +310,7 @@ async function mountAdminMetrics(root: HTMLElement): Promise<void> {
   if (variants.length) lifetime.push(buildBreakdownSection('Games by variant', variants));
   const modes = admin.humanGamesByMode ? modeEntries(admin.humanGamesByMode, locale) : [];
   if (modes.length) lifetime.push(buildBreakdownSection('Games by mode', modes));
-  if (admin.variantOutcomes?.length)
-    lifetime.push(
-      buildVariantOutcomesSection(admin.variantOutcomes, admin.variantOutcomeDays, locale),
-    );
+  if (tab === 'play') lifetime.push(loadVariantOutcomesSection(locale));
   const parts: HTMLElement[] = [];
   if (tab === 'play')
     parts.push(
@@ -1164,6 +1160,23 @@ export function outcomeShareCell(
   return `${names[0]} ${pct(wins[0])} · ${names[1]} ${pct(wins[1])} (n=${n})`;
 }
 
+// Its request takes about half a minute the first time in an hour, so the page
+// is drawn without it and the table takes this section's place when it comes.
+function loadVariantOutcomesSection(locale: Locale): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'metrics-section metrics-variant-outcomes';
+  const note = document.createElement('p');
+  note.className = 'metrics-section-note';
+  note.textContent = 'Loading. This one reads every game of the last 90 days.';
+  section.append(sectionHeading('Who wins, by variant'), note);
+  void fetchVariantOutcomes().then((outcomes) => {
+    if (!outcomes) note.textContent = 'Could not load this table. Reload to try again.';
+    else if (outcomes.variants.length === 0) note.textContent = 'No counted games yet.';
+    else section.replaceWith(buildVariantOutcomesSection(outcomes.variants, outcomes.days, locale));
+  });
+  return section;
+}
+
 function buildVariantOutcomesSection(
   rows: AdminVariantOutcome[],
   days: number,
@@ -1373,6 +1386,17 @@ async function fetchDeployHistory(): Promise<DeployHistoryEntry[] | null> {
 }
 
 class AdminMetricsAccessError extends Error {}
+async function fetchVariantOutcomes(): Promise<AdminVariantOutcomes | null> {
+  try {
+    const response = await fetch('/api/stats/admin/variant-outcomes', {
+      credentials: 'same-origin',
+    });
+    return response.ok ? ((await response.json()) as AdminVariantOutcomes) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchAdminMetrics(): Promise<AdminMetrics> {
   const response = await fetch('/api/stats/admin', { credentials: 'same-origin' });
   if (response.status === 401 || response.status === 403) throw new AdminMetricsAccessError();

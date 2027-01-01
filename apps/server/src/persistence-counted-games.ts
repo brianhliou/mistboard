@@ -545,6 +545,8 @@ export function seatWonGame(participantsAlias = 'p', gamesAlias = 'g'): string {
 // The player took back at least one move against the bot (variant-tenant/undo.ts).
 // The game still counts as played, and as theirs; it does not say who is
 // stronger, so win rates against bots and the level badges leave it out.
+// The type check is events_position_restored_idx's WHERE (migration 249): keep the
+// two in step, or this reads every event of every game it is asked about.
 export function usedUndo(gamesAlias = 'g'): string {
   return `EXISTS (
     SELECT 1 FROM events undo_event
