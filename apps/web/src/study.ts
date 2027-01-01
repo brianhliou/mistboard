@@ -853,6 +853,16 @@ function renderStudy(
       // three wrapped lines saying nothing new. lichess puts a short standing
       // blurb in this slot ("Pin it to win it").
       railSub.textContent = firstSentence(localizedStudyDescription(study.description, study.i18n));
+      // A set on the /practice shelf (only those carry a slug) says so, and
+      // leads back to it: the reader came from that index.
+      const practiceHref = study.slug ? localizedHref('/practice') : null;
+      if (practiceHref) {
+        const back = document.createElement('a');
+        back.className = 'practice__rail-back';
+        back.href = practiceHref;
+        back.textContent = `‹ ${t('practice.allSets')}`;
+        railText.append(back);
+      }
       railText.append(railTitle, railSub);
       railHead.append(railIcon, railText);
       // Always the learner's rail here: this branch only renders when the reader
@@ -882,6 +892,7 @@ function renderStudy(
             // Omitted on the last chapter, so the button is not offered at all
             // rather than offered and inert.
             ...(nextChapter ? { onNext: () => void switchTo(nextChapter.id) } : {}),
+            ...(practiceHref ? { doneHref: practiceHref } : {}),
           });
           // The player replaced the root's children; put the phone chrome back.
           if (activePhone === phone) {

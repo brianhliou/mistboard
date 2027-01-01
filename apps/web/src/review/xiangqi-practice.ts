@@ -43,7 +43,7 @@ export const PRACTICE_TABLEBASE_TIMEOUT_MS = 4500;
 /** The pause between the learner's move landing and the engine's reply, so the
  *  two plies read as two moves rather than one jump. Same order as lichess
  *  practice; measured from the learner's move, so search time counts toward it. */
-export const PRACTICE_REPLY_DELAY_MS = 400;
+export const PRACTICE_REPLY_DELAY_MS = 500;
 
 export type XiangqiTablebaseLookupFn = (
   truth: XiangqiGameState,
@@ -213,6 +213,8 @@ export interface XiangqiPracticeOptions {
     parentTruth: XiangqiGameState,
     by: 'learner' | 'defender',
   ) => void;
+  /** See `PracticeConfig.onMovePassed`. */
+  onMovePassed?: () => void;
   /** See `PracticeConfig.onEngineFailed`. */
   onEngineFailed?: () => void;
   /** See `PracticeConfig.minReplyDelayMs`; defaults to PRACTICE_REPLY_DELAY_MS. */
@@ -243,6 +245,7 @@ export function xiangqiPracticeConfig(
       formatXiangqiMove(parentTruth, move, currentXiangqiNotationStyle()),
     evaluate: options.evaluate,
     onMovePlayed: options.onMovePlayed,
+    onMovePassed: options.onMovePassed,
     onEngineFailed: options.onEngineFailed,
     minReplyDelayMs: options.minReplyDelayMs ?? PRACTICE_REPLY_DELAY_MS,
   };

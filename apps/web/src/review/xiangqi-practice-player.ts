@@ -26,9 +26,26 @@ import {
 } from '@mistboard/game';
 import { attachBoardResizeGrip, restoreBoardScale } from '../board-resize.js';
 import { t } from '../i18n/catalog.js';
+import {
+  createLiveFinishBadges,
+  finishBadgesForResult,
+  generalSquareOn,
+  type LiveFinishBadges,
+} from '../live-finish-badges.js';
 import { initLiveSound, playSound } from '../live-sound.js';
 import { soundForOwnXiangqiMove } from '../live-xiangqi-sound.js';
-import { animateXiangqiBoardMove, createXiangqiInteractiveBoard } from '../xiangqi-board.js';
+import {
+  moveColorAt,
+  type PuzzleMoveRowCells,
+  puzzleMoveRow,
+  puzzleMoveRowNumber,
+  puzzleVariationBlock,
+} from '../puzzles/move-rows.js';
+import {
+  animateXiangqiBoardMove,
+  createXiangqiInteractiveBoard,
+  type XiangqiBoardMarker,
+} from '../xiangqi-board.js';
 import { renderXiangqiPiece } from '../xiangqi-pieces.js';
 import type { CevalLoadProgress } from './engine/ceval-types.js';
 import { fitGamebookToViewport } from './gamebook-fit.js';
@@ -45,7 +62,18 @@ import { xiangqiTreeAdapter } from './xiangqi-tree-adapter.js';
  *  Mistboard board uses to say "look here". */
 const HINT_COLOR = '#d8a01d';
 
+/** How long a wrong move stays on the board under its ✗ before it slides back,
+ *  and the wait before the mated general is struck through: the puzzle page's
+ *  own timings (WRONG_HOLD_MS, MATE_SLASH_DELAY_MS in puzzles.ts). */
+const WRONG_HOLD_MS = 700;
+const MATE_SLASH_DELAY_MS = 250;
+
 import './gamebook.css';
+// The move list is the puzzle page's own (puzzles/move-rows.ts), so it is
+// dressed by the same rules, in the order puzzles.css loads them.
+import '../puzzles/styles/move-marks.css';
+import '../puzzles/styles/moves.css';
+import '../puzzles/styles/variations.css';
 import './practice.css';
 
 export interface XiangqiPracticeOptions {
@@ -75,6 +103,8 @@ export interface XiangqiPracticeOptions {
    *  has no notion of a next; the button is then not offered at all rather than
    *  offered and inert. */
   onNext?: () => void;
+  /** Where the last exercise of a set leads once it is solved. */
+  doneHref?: string;
   /** Called once, the first time the learner solves this exercise, with the
    *  number of moves they took. The caller persists it; failures are the
    *  caller's to swallow, because losing a progress write must never interrupt
@@ -103,6 +133,8 @@ export interface XiangqiPracticeOptions {
   /** Pause before the engine's reply; defaults to PRACTICE_REPLY_DELAY_MS. A
    *  test seam: a scripted engine has no reason to wait. */
   replyDelayMs?: number;
+  /** How long a wrong move shows before it is taken back; a test seam too. */
+  wrongHoldMs?: number;
 }
 
 export interface XiangqiPracticeHandle {
@@ -179,19 +211,33 @@ export function mountXiangqiPractice(
         viewing = null;
         render({ glide: by === 'defender' });
       },
+      onMovePassed: () => render(),
       onEngineFailed: () => renderPanel(),
     }),
   );
 
   const viewOf = (truth: XiangqiGameState): StandardXiangqiPlayerView =>
     xiangqiTreeAdapter.project(truth)[0]!.view;
-  const currentView = (): StandardXiangqiPlayerView => viewOf(session.truth());
   // Index into session.line() of a position the reader stepped back to, or null
   // for the live position. Looking back never changes the attempt: the board is
   // read-only there, and the next move snaps it live again.
   let viewing: number | null = null;
   // The line position last painted, so a one-step move can glide.
   let painted = -1;
+  // The position on the board now. A repaint replaces the whole board, and with
+  // it a piece that is still sliding, so a position already up is left alone.
+  let paintedTruth: XiangqiGameState | null = null;
+  let paintedMove: StandardXiangqiPlayerView['lastMove'];
+  // Moves tried and taken back, for the ✗ rows of the move list.
+  let wrongTries: { ply: number; label: string }[] = [];
+  // What was wrong with the move just taken back; it stays up until the next one.
+  let missLine: string | null = null;
+  let takeBackTimer: ReturnType<typeof setTimeout> | null = null;
+  let finishBadges: LiveFinishBadges | null = null;
+  // Who opens the line: the learner, unless the exercise starts on the defender.
+  const firstColor: XiangqiColor =
+    opts.initialTruth.status.type === 'playing' ? opts.initialTruth.status.turn : opts.orientation;
+  const learnerOffset = firstColor === opts.orientation ? 0 : 1;
   const shownIndex = (): number => viewing ?? session.line().length - 1;
   const browsing = (): boolean => viewing !== null;
 
@@ -290,7 +336,7 @@ export function mountXiangqiPractice(
   // The played line. A study chapter has a move list; an exercise has none, so
   // without this a learner who has just failed cannot see what they played.
   const movesEl = document.createElement('ol');
-  movesEl.className = 'practice__moves';
+  movesEl.className = 'practice__moves puzzle-move-list';
   side.append(movesEl);
   // Step through the attempt, as any move list does. Arrow keys do the same.
   const stepper = document.createElement('div');
@@ -330,10 +376,13 @@ export function mountXiangqiPractice(
   const controls = document.createElement('div');
   controls.className = 'gamebook__controls';
   const hintBtn = button(t('practice.hint'), 'gamebook__btn');
-  const retryBtn = button(t('practice.takeItBack'), 'gamebook__btn gamebook__btn--primary');
   const restartBtn = button(t('practice.restart'), 'gamebook__btn');
   const nextBtn = button(t('practice.nextExercise'), 'gamebook__btn gamebook__btn--primary');
-  controls.append(hintBtn, retryBtn, restartBtn, nextBtn);
+  const doneLink = document.createElement('a');
+  doneLink.className = 'gamebook__btn gamebook__btn--primary practice__done-link';
+  doneLink.textContent = t('practice.allSets');
+  if (opts.doneHref) doneLink.href = opts.doneHref;
+  controls.append(hintBtn, restartBtn, nextBtn, doneLink);
   coach.append(coachStrip, bubble);
   coach.append(controls);
   // Guest only, after a solve: the progress they just made is not kept.
@@ -370,7 +419,9 @@ export function mountXiangqiPractice(
 
   const interactive = createXiangqiInteractiveBoard({
     board: boardEl,
-    getInteractionView: () => currentView(),
+    // The position being shown, not the live one: a click while looking back
+    // redraws the board from this view, and must not jump it to the live move.
+    getInteractionView: () => viewOf(session.line()[shownIndex()]!),
     getPerspective: () => opts.orientation,
     seatFor: () => (session.view().awaitingMove && !busy && !browsing() ? opts.orientation : null),
     enabled: () => session.view().awaitingMove && !busy && !browsing(),
@@ -382,13 +433,41 @@ export function mountXiangqiPractice(
   async function attempt(move: { from: string; to: string }): Promise<void> {
     if (busy) return;
     busy = true;
-    render();
+    missLine = null;
+    renderPanel();
     try {
       await session.attempt(move as never);
     } finally {
       busy = false;
     }
     render();
+    if (session.view().phase === 'failed') await takeBack();
+  }
+
+  /** A wrong move stands under its ✗ for a moment, then slides back, and the
+   *  learner is on the move again: the puzzle page's flow, not a dead end with
+   *  a button to press. */
+  function takeBack(): Promise<void> {
+    const view = session.view();
+    missLine = failureLine(view);
+    wrongTries.push({ ply: view.moves.length - 1, label: view.moves.at(-1)! });
+    renderPanel();
+    return new Promise((resolve) => {
+      takeBackTimer = setTimeout(() => {
+        takeBackTimer = null;
+        session.retry();
+        viewing = null;
+        render({ glide: true });
+        resolve();
+      }, opts.wrongHoldMs ?? WRONG_HOLD_MS);
+    });
+  }
+
+  function forgetTries(): void {
+    if (takeBackTimer !== null) clearTimeout(takeBackTimer);
+    takeBackTimer = null;
+    wrongTries = [];
+    missLine = null;
   }
 
   function stepTo(index: number): void {
@@ -403,22 +482,23 @@ export function mountXiangqiPractice(
   nextStepBtn.addEventListener('click', () => stepTo(shownIndex() + 1));
   const onKey = (event: KeyboardEvent): void => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const target = {
+      ArrowLeft: shownIndex() - 1,
+      ArrowRight: shownIndex() + 1,
+      ArrowUp: 0,
+      ArrowDown: session.line().length - 1,
+    }[event.key];
+    if (target === undefined) return;
     const el = event.target instanceof Element ? event.target : null;
     if (el?.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (!wrap.isConnected) return;
     event.preventDefault();
-    stepTo(shownIndex() + (event.key === 'ArrowLeft' ? -1 : 1));
+    stepTo(target);
   };
   document.addEventListener('keydown', onKey);
 
   hintBtn.addEventListener('click', () => {
     session.hint();
-    render();
-  });
-  retryBtn.addEventListener('click', () => {
-    session.retry();
-    viewing = null;
     render();
   });
   nextBtn.addEventListener('click', () => {
@@ -431,6 +511,8 @@ export function mountXiangqiPractice(
   });
   restartBtn.addEventListener('click', () => {
     viewing = null;
+    forgetTries();
+    interactive.clearSelection();
     // reset() replaces the line before its first await, so paint the fresh start
     // position now. `painted` indexes the painted line; left on the old one, a
     // defender's opening reply read it as a step back and projected past the
@@ -439,6 +521,14 @@ export function mountXiangqiPractice(
     render();
     void resetting.then(openingLanded);
   });
+
+  /** What the coach says about a move that ended the attempt. */
+  function failureLine(view: PracticeView): string {
+    if (view.tooSlow && opts.goal.moves !== undefined) {
+      return t('practice.tooSlow', { moves: opts.goal.moves });
+    }
+    return verdictLine(view);
+  }
 
   /** What the coach says about the move just graded. */
   function verdictLine(view: PracticeView): string {
@@ -494,16 +584,22 @@ export function mountXiangqiPractice(
     if (viewing !== null && viewing >= line.length - 1) viewing = null;
     const shown = shownIndex();
     const shownView = viewOf(line[shown]!);
-    interactive.render(shownView, opts.orientation);
+    if (paintedTruth !== line[shown]) {
+      interactive.render(shownView, opts.orientation);
+      paintedTruth = line[shown]!;
+    }
     // One step forward glides the move just reached; one step back glides the
     // move being undone back to where it came from.
     if (paint.glide && shown === painted + 1 && shownView.lastMove) {
       animateXiangqiBoardMove(boardEl, shownView.lastMove, opts.orientation);
     } else if (paint.glide && shown === painted - 1) {
-      const undone = viewOf(line[painted]!).lastMove;
+      // A taken-back move is no longer on the line; its position was painted last.
+      const undone = line[painted] ? viewOf(line[painted]!).lastMove : paintedMove;
       if (undone) animateXiangqiBoardMove(boardEl, undone, opts.orientation, { reverse: true });
     }
     painted = shown;
+    paintedMove = shownView.lastMove;
+    paintMateSlash(line[shown]!, shown === line.length - 1);
     wrap.classList.toggle('practice--browsing', browsing());
 
     // Hints are DRAWN, the way lila does them: first click rings the square to
@@ -512,7 +608,7 @@ export function mountXiangqiPractice(
     hintText.textContent = '';
     const hint = browsing() ? null : view.hint;
     if (!hint) {
-      interactive.setMarkers([]);
+      interactive.setMarkers(moveMarks(view, shown, shownView));
       interactive.setArrows([]);
     } else {
       const from = fsfUciToXiangqiSquares(hint.uci);
@@ -546,6 +642,54 @@ export function mountXiangqiPractice(
     }
 
     renderPanel();
+  }
+
+  /** ✗ on a move about to be taken back, ✓ on a move of the learner's that kept
+   *  the goal: the puzzle page's badges. None on the defender's moves. */
+  function moveMarks(
+    view: PracticeView,
+    shown: number,
+    shownView: StandardXiangqiPlayerView,
+  ): XiangqiBoardMarker[] {
+    const mark = learnerMark(view, shown - 1);
+    if (!mark || !shownView.lastMove) return [];
+    return [
+      {
+        square: shownView.lastMove.to,
+        kind: 'glyph',
+        icon: mark === 'right' ? 'check' : 'cross',
+        className: mark === 'right' ? 'xq-marker--good' : 'xq-marker--blunder',
+      },
+    ];
+  }
+
+  /** The grade of the line's move at `ply`, when it is the learner's and has one. */
+  function learnerMark(view: PracticeView, ply: number): 'right' | 'wrong' | undefined {
+    if (ply < 0 || ply % 2 !== learnerOffset) return undefined;
+    if ((ply - learnerOffset) / 2 < view.passed) return 'right';
+    return view.phase === 'failed' ? 'wrong' : undefined;
+  }
+
+  /** The mated general struck through, as the game rooms and puzzles show it. */
+  function paintMateSlash(truth: XiangqiGameState, atEnd: boolean): void {
+    const status = truth.status;
+    if (!atEnd || status.type !== 'finished' || status.reason !== 'checkmate' || !status.winner) {
+      finishBadges?.destroy();
+      finishBadges = null;
+      return;
+    }
+    if (finishBadges) return;
+    const board = viewOf(truth).board;
+    const badges = finishBadgesForResult({
+      variant: 'xiangqi',
+      colors: ['red', 'black'] as const,
+      winner: status.winner,
+      reason: 'checkmate',
+      generalSquare: (color) => generalSquareOn(board, color),
+    });
+    if (badges.length === 0) return;
+    finishBadges = createLiveFinishBadges(boardFrame, boardEl);
+    finishBadges.play('practice', badges, { delayMs: MATE_SLASH_DELAY_MS });
   }
 
   /** Everything but the board. */
@@ -600,11 +744,15 @@ export function mountXiangqiPractice(
       feedback.textContent = thinkingLine();
       engineNoticeText.textContent = thinkingLine();
     } else if (view.phase === 'failed') {
-      feedback.textContent = verdictLine(view);
+      feedback.textContent = failureLine(view);
     } else if (view.phase === 'success') {
       feedback.textContent = t('practice.solved');
     } else if (view.phase === 'defeat') {
-      feedback.textContent = t('practice.notHoldable');
+      feedback.textContent = t(
+        opts.goal.kind === 'draw' ? 'practice.notHoldable' : 'practice.winGone',
+      );
+    } else if (missLine !== null) {
+      feedback.textContent = missLine;
     } else if (view.movesPlayed === 0) {
       feedback.textContent = t('practice.yourMove');
     } else {
@@ -615,35 +763,56 @@ export function mountXiangqiPractice(
     prevBtn.disabled = shown === 0;
     nextStepBtn.disabled = !browsing();
     stepper.hidden = view.moves.length === 0;
+    if (missLine !== null && state === 'play') {
+      coach.dataset.state = 'failed';
+      side.dataset.state = 'failed';
+    }
 
     hintBtn.hidden = !view.hintAvailable || busy;
-    retryBtn.hidden = view.phase !== 'failed';
     // Restart stays available for the whole run, not only at the end: a learner
     // who has wandered into a lost-but-not-yet-failed position should not have
     // to play it out to start again.
     restartBtn.hidden = busy || view.movesPlayed === 0;
     nextBtn.hidden = view.phase !== 'success' || !opts.onNext;
+    doneLink.hidden = view.phase !== 'success' || !!opts.onNext || !opts.doneHref;
   }
 
   function renderMoves(view: PracticeView, shown: number): void {
-    movesEl.replaceChildren();
-    for (const [index, label] of view.moves.entries()) {
-      const li = document.createElement('li');
-      li.className = 'practice__move';
-      if (index + 1 === shown) li.classList.add('is-current');
-      // Even indices are the learner's moves (they always move first from the
-      // exercise's start; an exercise that opens on the defender plays that
-      // reply before the learner is handed the board, so the log still starts
-      // with whoever moved first).
-      li.classList.add(index % 2 === 0 ? 'practice__move--learner' : 'practice__move--defender');
-      const moveBtn = button(label, 'practice__move-button');
-      moveBtn.addEventListener('click', () => stepTo(index + 1));
-      li.append(moveBtn);
-      movesEl.append(li);
+    const rows = new Map<number, PuzzleMoveRowCells>();
+    for (const [ply, label] of view.moves.entries()) {
+      const mark = learnerMark(view, ply);
+      // The failed move is listed once, as the ✗ row it is about to become.
+      if (mark === 'wrong' && missLine !== null) continue;
+      const number = puzzleMoveRowNumber(firstColor, ply);
+      const row = rows.get(number) ?? {};
+      row[moveColorAt(firstColor, ply)] = {
+        label,
+        active: ply + 1 === shown,
+        viewPly: ply + 1,
+        ...(mark ? { mark } : {}),
+      };
+      rows.set(number, row);
     }
-    movesEl.hidden = view.moves.length === 0;
+    const tries = new Map<number, PuzzleMoveRowCells[]>();
+    const seen = new Set<string>();
+    for (const { ply, label } of wrongTries) {
+      if (seen.has(`${ply}:${label}`)) continue;
+      seen.add(`${ply}:${label}`);
+      const number = puzzleMoveRowNumber(firstColor, ply);
+      const cell = { label, active: false, mark: 'wrong' as const };
+      tries.set(number, [...(tries.get(number) ?? []), { [moveColorAt(firstColor, ply)]: cell }]);
+    }
+    movesEl.replaceChildren();
+    const numbers = [...new Set([...rows.keys(), ...tries.keys()])].sort((a, b) => a - b);
+    for (const number of numbers) {
+      const row = rows.get(number);
+      if (row) movesEl.append(puzzleMoveRow(number, row, firstColor, stepTo));
+      const attempts = tries.get(number);
+      if (attempts) movesEl.append(puzzleVariationBlock(number, attempts));
+    }
+    movesEl.hidden = numbers.length === 0;
     // Keep the shown move in view: a column on desktop, one row on a phone.
-    const current = movesEl.querySelector<HTMLElement>('.is-current');
+    const current = movesEl.querySelector<HTMLElement>('.puzzle-move-cell--active');
     if (current && browsing()) {
       current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     } else {
@@ -693,6 +862,8 @@ export function mountXiangqiPractice(
     destroy: () => {
       // The interactive board has no teardown of its own (its listeners live on
       // the elements it renders), so dropping the subtree is the whole cleanup.
+      forgetTries();
+      finishBadges?.destroy();
       document.removeEventListener('keydown', onKey);
       root.replaceChildren();
     },

@@ -65,6 +65,7 @@ function collapsing(beforeCp: number, afterCp: number) {
 function mount(
   evaluate: (t: XiangqiGameState) => Promise<PracticeEval>,
   goal: PracticeGoal = MATE,
+  wrongHoldMs = 0,
 ) {
   const row = entry('soldier-vs-bare-general');
   const host = document.createElement('div');
@@ -74,6 +75,7 @@ function mount(
     orientation: row.turn,
     evaluate,
     replyDelayMs: 0,
+    wrongHoldMs,
     title: 'Basic endgames',
     summary: row.attacker,
   });
@@ -149,40 +151,93 @@ test('a sound move is accepted and play continues against the engine', async () 
   expect(handle.view().phase).toBe('play');
   expect(handle.view().movesPlayed).toBe(1);
   expect(text(host, '.gamebook__feedback')).toBe('Good. Keep going.');
-  expect(hidden(host, 'Take it back'), 'no take-back is offered after a sound move').toBe(true);
+  // Listed as the puzzle page lists it: numbered, the found move marked right.
+  expect(text(host, '.puzzle-move-number')).toBe('1');
+  expect(host.querySelectorAll('.puzzle-move-cell--right').length).toBe(1);
+  expect(host.querySelector('.puzzle-move-variation'), 'nothing was tried wrong').toBeNull();
 });
 
-test('a move that throws the win away fails, explains, and offers a take-back', async () => {
-  const { host, handle } = mount(collapsing(900, 0));
+test('a move that throws the win away is marked wrong on the board while it stands', async () => {
+  const { host, handle } = mount(collapsing(900, 0), MATE, 60);
   await handle.ready();
 
   const first = getStandardXiangqiLegalMoves(
     endgameEntryState(entry('soldier-vs-bare-general')),
   )[0]!;
-  await handle.play(first);
+  const played = handle.play(first);
+  await vi.waitFor(() => expect(handle.view().phase).toBe('failed'));
 
-  expect(handle.view().phase).toBe('failed');
   expect(text(host, '.gamebook__feedback')).toContain('throws it away');
-  expect(hidden(host, 'Take it back')).toBe(false);
+  expect(host.querySelector('.xq-marker--blunder'), 'the move wears a cross').not.toBeNull();
   expect(handle.view().awaitingMove, 'the board is closed until the move is taken back').toBe(
     false,
   );
+  await played;
+  expect(host.querySelector('.xq-marker--blunder'), 'gone with the move').toBeNull();
 });
 
-test('take-back returns the learner to the position before the failing move', async () => {
+test('a wrong move takes itself back, and stays in the move list with its reason', async () => {
   const { host, handle } = mount(collapsing(900, 0));
   await handle.ready();
+  const start = host.querySelector('.gamebook__board')!.innerHTML;
   const first = getStandardXiangqiLegalMoves(
     endgameEntryState(entry('soldier-vs-bare-general')),
   )[0]!;
   await handle.play(first);
 
-  const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Take it back')!;
-  retry.click();
-
+  // No button to press: the learner is on the move again, where they stood.
   expect(handle.view().phase).toBe('play');
   expect(handle.view().movesPlayed).toBe(0);
-  expect(hidden(host, 'Take it back')).toBe(true);
+  expect(host.querySelector('.gamebook__board')!.innerHTML).toBe(start);
+  expect(text(host, '.gamebook__feedback')).toContain('throws it away');
+  expect(host.querySelectorAll('.puzzle-move-variation').length).toBe(1);
+  expect(text(host, '.puzzle-move-variation')).toContain('✗');
+
+  // The same wrong move again is not listed twice; a restart clears the list.
+  await handle.play(first);
+  expect(host.querySelectorAll('.puzzle-move-variation').length).toBe(1);
+  [...host.querySelectorAll('button')].find((b) => b.textContent === 'Restart')?.click();
+  expect(host.querySelectorAll('.puzzle-move-variation').length).toBe(0);
+  expect(text(host, '.gamebook__feedback')).toBe('Your move.');
+});
+
+test('a winning move that is too slow for "mate in N" is a wrong move, not the end', async () => {
+  // Mate in 2 before the move, still mate in 2 after it: won, but one move late.
+  const evaluate = async (truth: XiangqiGameState): Promise<PracticeEval> => {
+    const best = getStandardXiangqiLegalMoves(truth)[0];
+    const red = truth.status.type === 'playing' && truth.status.turn === 'red';
+    return { cp: null, mate: red ? 2 : -2, bestUci: best ? xiangqiMoveToFsfUci(best) : null };
+  };
+  const { host, handle } = mount(evaluate, { kind: 'mate', moves: 2 });
+  await handle.ready();
+  await handle.play(
+    getStandardXiangqiLegalMoves(endgameEntryState(entry('soldier-vs-bare-general')))[0]!,
+  );
+  expect(handle.view().phase).toBe('play');
+  expect(handle.view().movesPlayed).toBe(0);
+  expect(text(host, '.gamebook__feedback')).toBe('That is not mate in 2. Try another move.');
+});
+
+test('grading a move does not repaint a board that already shows it', async () => {
+  // The repaint replaces the board's markup, and with it a piece that is still
+  // sliding: the defender's reply was cut off 6 ms into its 250 ms glide.
+  const { host, handle } = mount(steady(700));
+  await handle.ready();
+  const boardEl = host.querySelector('.gamebook__board')!;
+  let svg: Element | null = null;
+  let afterReply: Element | null = null;
+  const observer = new MutationObserver(() => {
+    svg = boardEl.firstElementChild;
+    if (handle.view().moves.length === 2) afterReply ??= svg;
+  });
+  observer.observe(boardEl, { childList: true });
+  await handle.play(
+    getStandardXiangqiLegalMoves(endgameEntryState(entry('soldier-vs-bare-general')))[0]!,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  observer.disconnect();
+  expect(afterReply, 'the reply was painted').not.toBeNull();
+  expect(boardEl.firstElementChild, 'and never painted over').toBe(afterReply);
 });
 
 test('the hint is drawn on the board, escalating from a ring to an arrow', async () => {
@@ -317,13 +372,12 @@ test('a failure is reported once per attempt, with its verdict', async () => {
 
   const move = getStandardXiangqiLegalMoves(endgameEntryState(row))[0]!;
   await handle.play(move);
-  expect(handle.view().phase, 'the fake must actually fail the attempt').toBe('failed');
   expect(failures.length).toBe(1);
   expect(failures[0]?.verdict).toBe('blunder');
 
-  // Asking for a hint re-renders the SAME failed state; a report keyed on the
-  // phase rather than the transition into it would count that as a second
-  // failure and inflate the difficulty signal.
+  // The failed state is rendered more than once before the move is taken back; a
+  // report keyed on the phase rather than the transition into it would count
+  // those as more failures and inflate the difficulty signal.
   const hintBtn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Hint');
   hintBtn?.click();
   expect(failures.length, 'one failure, one report').toBe(1);
@@ -342,7 +396,7 @@ test('the learner sees their own move while the engine is still thinking', async
     orientation: row.turn,
     replyDelayMs: 0,
     evaluate: async (truth) => {
-      shownAtSearch.push(host.querySelectorAll('.practice__move').length);
+      shownAtSearch.push(host.querySelectorAll('.puzzle-move-cell--jump').length);
       return engine(truth);
     },
   });
@@ -452,12 +506,12 @@ test('a dismissed sign-in prompt stays dismissed for the session', async () => {
   window.sessionStorage.clear();
 });
 
-test('a draw the engine reads as lost ends the run and is reported as a failure', async () => {
+test('a move that lets a draw drift out of reach is taken back and reported as a failure', async () => {
   // Chapter hc6LmrOG/MyIZ3XSd (chariot vs the full defence, "draw in 15"),
   // learner Black. The engine reads the learner's start as unclear (-120) and
   // the position after their move as lost (-400), with no tablebase answer:
-  // the goal check ends the run in defeat. That ending used to report nothing,
-  // so a draw chapter could log starts and never an outcome.
+  // the goal check fails the move. That ending used to report nothing, so a
+  // draw chapter could log starts and never an outcome.
   const parsed = parseStandardXiangqiFen('2b1ka3/4a4/4b4/9/9/4R4/9/9/9/4K4 r - - 0 1');
   if (!parsed.ok) throw new Error('bad fen');
   const failures: { verdict: string; moves: number }[] = [];
@@ -487,8 +541,9 @@ test('a draw the engine reads as lost ends the run and is reported as a failure'
     getStandardXiangqiLegalMoves(parsed.state)[0]!,
   );
   await handle.play(getStandardXiangqiLegalMoves(opened)[0]!);
-  expect(handle.view().phase, 'the fake must actually end the run').toBe('defeat');
-  expect(failures).toEqual([{ verdict: 'defeat', moves: 1 }]);
+  expect(handle.view().phase, 'the learner may try another move').toBe('play');
+  expect(handle.view().movesPlayed).toBe(0);
+  expect(failures).toEqual([{ verdict: 'mistake', moves: 1 }]);
 });
 
 test('only a single-position mount takes the phone one-screen layout', async () => {

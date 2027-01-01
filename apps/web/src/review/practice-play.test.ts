@@ -591,9 +591,9 @@ test("the reply waits out the pause, counted from the learner's move rather than
       (_move, _parent, by) => plies.push({ by, at: Date.now() }),
       {
         minReplyDelayMs: 400,
-        // A 300ms search: shorter than the pause, so the reply must still wait.
+        // A 100ms search: shorter than the pause, so the reply must still wait.
         evaluate: (truth) =>
-          new Promise((resolve) => setTimeout(() => resolve(evals[key(truth)]!), 300)),
+          new Promise((resolve) => setTimeout(() => resolve(evals[key(truth)]!), 100)),
       },
     );
     const started = session.start();
@@ -609,6 +609,41 @@ test("the reply waits out the pause, counted from the learner's move rather than
     await vi.advanceTimersByTimeAsync(300);
     await attempt;
     expectBe(session.view().phase, 'play');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a slow search still leaves the right move standing before the reply', async () => {
+  vi.useFakeTimers();
+  try {
+    const evals: Record<string, PracticeEval> = {
+      '': ev(300, 'a1'),
+      L: ev(-320, 'd1'),
+      'L d1': ev(310, 'a2'),
+    };
+    const plies: { by: string; at: number }[] = [];
+    const { session } = harness(
+      { evals },
+      WIN,
+      undefined,
+      (_move, _parent, by) => plies.push({ by, at: Date.now() }),
+      {
+        minReplyDelayMs: 400,
+        evaluate: (truth) =>
+          new Promise((resolve) => setTimeout(() => resolve(evals[key(truth)]!), 1000)),
+      },
+    );
+    const started = session.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    await started;
+    const attempt = session.attempt('L');
+    await vi.advanceTimersByTimeAsync(1100);
+    expectBe(session.view().passed, 1, 'graded right, and standing');
+    expectBe(plies.length, 1, 'not answered yet');
+    await vi.advanceTimersByTimeAsync(2000);
+    await attempt;
+    expectBe(plies[1]!.at - plies[0]!.at, 1250, 'the search, then a moment for the mark');
   } finally {
     vi.useRealTimers();
   }

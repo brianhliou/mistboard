@@ -51,6 +51,8 @@ export interface MountPracticeChapterOptions {
   nav?: HTMLElement;
   progress?: { index: number; total: number };
   onNext?: () => void;
+  /** Where the last exercise leads once solved. */
+  doneHref?: string;
   /** Chapter id, so a solve can be recorded against it. */
   chapterId?: string;
   /** Study id, for the analytics events only. */
@@ -122,6 +124,7 @@ export function mountPracticeChapter(
     })(),
     ...(opts.progress === undefined ? {} : { progress: opts.progress }),
     ...(opts.onNext === undefined ? {} : { onNext: opts.onNext }),
+    ...(opts.doneHref === undefined ? {} : { doneHref: opts.doneHref }),
     // A guest's solve is dropped server-side, so after one the panel offers
     // sign-in, returning to this chapter (the current URL) afterwards.
     guestSignInHref: () => (isLikelySignedIn() ? undefined : loginHrefForCurrentPage()),
