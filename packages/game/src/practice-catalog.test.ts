@@ -6,7 +6,6 @@ import {
   PRACTICE_LEAD,
   PRACTICE_OFF_PAGE_SLUGS,
   PRACTICE_SECTIONS,
-  PRACTICE_TOTALS,
   practiceCatalogSlugs,
   XIANGQI_ENDGAME_PRACTICE_NAMES,
   XIANGQI_ENDGAME_PRACTICE_SLUGS,
@@ -51,15 +50,6 @@ test('every card draws a position from its own set', () => {
       `${card.slug}: the card's board is not one of its exercises`,
     );
   }
-});
-
-test('the totals quoted on other pages are what the page holds', () => {
-  const onPage = new Set(practiceCatalogSlugs());
-  const sets = xiangqiEndgamePracticeSets().filter((set) => onPage.has(set.slug));
-  assert.deepEqual(PRACTICE_TOTALS, {
-    positions: sets.reduce((sum, set) => sum + set.chapters.length, 0),
-    sets: sets.length,
-  });
 });
 
 test('the lead position is the draw its link opens', () => {

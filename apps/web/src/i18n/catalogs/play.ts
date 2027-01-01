@@ -658,10 +658,6 @@ export const EN_PLAY = {
   'puzzle.themeMixName': 'Healthy mix',
   'puzzle.themeMixDesc':
     'Every theme shuffled together, as positions come up in a real game: no hint of what is coming.',
-  'puzzle.themePractice': 'Practice: Basic endgames',
-  'puzzle.themePracticeDesc':
-    'Play a whole ending against the computer, to the win or the draw. {positions} positions in {sets} sets.',
-  'puzzle.themePracticeOpen': 'Open practice',
   'puzzle.themeGroupMotif': 'Mate patterns',
   'puzzle.themeGroupMate': 'Mates',
   'puzzle.themeGroupPhase': 'Phases',
