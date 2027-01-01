@@ -128,7 +128,7 @@ export const taiwanXiangqiChampionship2026Article: Article = {
     },
     {
       kind: 'paragraph',
-      text: 'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu had been [the strongest player outside mainland China for two decades](/blog/xiangqi-world-championship) and was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year\'s was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.',
+      text: 'The event began in 2023 [in memory of Wu Guilin](https://news.ltn.com.tw/news/life/breakingnews/4403340), who had died the year before. Wu, [a regular at the World Championship](/blog/xiangqi-world-championship), was a ninth dan, the highest grade. Taiwan has had no active ninth dan since. This year\'s was [hosted by the xiangqi society](https://www.lifetoutiao.news/351703/) that Zhu Qitai leads.',
     },
     {
       kind: 'paragraph',

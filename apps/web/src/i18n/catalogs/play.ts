@@ -1249,7 +1249,7 @@ export const EN_PLAY = {
   'lobby.personLineGomoku': 'Five in a row wins',
   'lobby.personLineJungle': 'Eight animals race for the den',
   'lobby.personLineBanqi': 'Half a board, every piece face down',
-  'lobby.personLineFfqBanqi': 'The mainland way to play banqi',
+  'lobby.personLineFfqBanqi': 'Banqi with 60 life points a side',
   'lobby.personLineGo': 'Surround more of the 9x9 board',
   'lobby.personLineThreeKingdomsBanqi': 'Face-down banqi, first to 100 points',
   'lobby.personLineDuckXiangqi': 'Move a piece, then move the duck',
