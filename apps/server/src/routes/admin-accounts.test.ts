@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
+import { duckXiangqiAnalysisKeyInUse } from '../duck-xiangqi-engines.js';
 import {
   ADMIN_ACCOUNT_SORTS,
   type AdminAccountRow,
@@ -297,7 +298,11 @@ test('fair-play summary HTTP success decodes the account id and serializes empty
   assert.equal(payload.accountId, 'user sample');
   assert.equal(payload.gamesConsidered, 0);
   assert.deepEqual(payload.account.topMoveMatch, { matches: 0, samples: 0, rate: null });
-  assert.deepEqual(queries, [['user sample'], ['user sample', 40]]);
+  // The third value picks which Duck Xiangqi analysis counts (the engine in use).
+  assert.deepEqual(queries, [
+    ['user sample'],
+    ['user sample', 40, duckXiangqiAnalysisKeyInUse().engineId],
+  ]);
 });
 
 test('fair-play summary rejects a malformed account id before any query', async (t) => {
