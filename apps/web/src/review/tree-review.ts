@@ -67,6 +67,7 @@ import {
   type PhoneAnalysisContent,
   type PhoneAnalysisSlot,
 } from './review-phone-analysis.js';
+import { studyMoveNote } from './study-judgment-note.js';
 // Brush colours for the node's user-drawn shapes. Imported here, not only
 // from the editor: the board draws shapes on surfaces that hide the panel.
 import '../variant-tenant/board-annotations.css';
@@ -2520,7 +2521,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const authoredComment =
       config.reviewSurface === 'study' && currentPath.length === 0
         ? ''
-        : (displayComment(currentNode().annotations?.comments?.[0]) ?? '');
+        : (studyMoveNote(currentNode())?.text ?? '');
     if (studyNote) {
       const hasNotes = (node: typeof tree.root): boolean =>
         Boolean(node.parent && displayComment(node.annotations?.comments?.[0])?.trim()) ||
@@ -3058,7 +3059,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         tag.textContent = 'main line';
         row.append(tag);
       }
-      const snippet = displayComment(child.annotations?.comments?.[0]);
+      const snippet = studyMoveNote(child)?.text;
       if (snippet) {
         const note = document.createElement('span');
         note.className = 'review-var-picker__snippet';
@@ -3660,10 +3661,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // the phone strip, the move cell carries a small bubble marker and the text
     // shows in the comment panel when the cursor reaches the node.
     if (studyNotesInline()) {
-      const text = displayComment(node.annotations?.comments?.[0])?.trim();
-      if (text && node.parent) {
+      const note = node.parent ? studyMoveNote(node) : null;
+      if (note) {
         const key = pathKey(tree.pathTo(node));
-        map.set(key, { ...map.get(key), comment: text, commentClass: 'user' });
+        map.set(key, {
+          ...map.get(key),
+          comment: note.text,
+          commentClass: note.judgment ?? 'user',
+        });
       }
     } else if (node.annotations?.comments?.[0]?.text && node.parent) {
       const key = pathKey(tree.pathTo(node));
@@ -3964,6 +3969,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         // the move list (rebuild drops the highlight, so re-mark the path) and
         // re-render so the import box's display-notation mirror follows.
         tree.relabel();
+        // A study's graded note quotes the better move by its label.
+        refreshMoveTreeAnnotations();
         moveTree.rebuild();
         moveTree.setCurrent(currentPath);
         render();

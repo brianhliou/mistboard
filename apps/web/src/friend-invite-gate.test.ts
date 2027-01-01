@@ -651,6 +651,13 @@ describe('the invite card over the board', () => {
     );
   });
 
+  it('fills the Copy link button itself, since no side-column rule reaches the card', () => {
+    const css = readFileSync(resolve(__dirname, 'friend-link-block.css'), 'utf8');
+    const fill = css.match(/\.friend-link-buttons > button\.primary \{([^}]*)\}/);
+    expect(fill?.[1]).toContain('background: var(--site-accent-fill');
+    expect(fill?.[1]).toContain('color: var(--site-on-accent)');
+  });
+
   it('hides the waiting notice behind the phone sheet only while the sheet is open', () => {
     const css = readFileSync(resolve(__dirname, 'friend-link-block.css'), 'utf8');
     const phone = css.slice(css.indexOf('@media (max-width: 600px)'));

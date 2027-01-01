@@ -68,6 +68,7 @@ import { openChapterDialog } from './study-chapter-dialog.js';
 import {
   buildChapterGameRow,
   chapterEventGroups,
+  chapterResultCard,
   displayEventName,
   studyGamesSummary,
 } from './study-chapter-games.js';
@@ -1138,6 +1139,12 @@ function renderStudy(
             };
           })()
         : {}),
+      ...(() => {
+        // Lessons and drills end on the exercise, not on the game's score.
+        if (chapter.gamebook || chapter.practice) return {};
+        const result = chapterResultCard(localizedChapterTags(chapter.tags ?? {}, chapter.i18n));
+        return result ? { result } : {};
+      })(),
       // The captures beside the board do not wait for names: a chapter saved from a
       // game has none. Lesson and practice chapters are drills and stay plain.
       captureStrips: !chapter.gamebook && !chapter.practice,

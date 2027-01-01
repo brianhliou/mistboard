@@ -16,7 +16,7 @@ const ALLOWED = new Set([
   // The /play-brian page, its meta and its share card.
   'apps/server/src/server-static-pages.ts',
   'apps/server/src/og-correspondence.ts',
-  // The host card's title, "Play Brian H. Liou" (HOST_NAME).
+  // The "Play Brian H. Liou" button and titles (HOST_NAME).
   'apps/web/src/correspondence-host.ts',
   // Author credits: the about bio and thanks credits, the club organizer
   // line, designer credits and article bylines.

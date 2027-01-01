@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,22 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scriptPath = join(repoRoot, 'scripts/fetch-private-net.sh');
 const scriptText = readFileSync(scriptPath, 'utf8');
 const NETS = [
+  {
+    // An engine, not a net: private like its net, and installed executable.
+    NAME: 'duck-xiangqi-engine',
+    TAG: 'duck-g8',
+    ASSET: 'misty-duck-linux-x64',
+    NET: 'duck-xiangqi-engine',
+    SHA: '7220bb38e2530b4e9ac848c8dc7b22682253ad187d6a3243259e06ed4f8c6c45',
+    MODE: 0o755,
+  },
+  {
+    NAME: 'duck-xiangqi-net',
+    TAG: 'duck-g8',
+    ASSET: 'duck-g8.dxnn',
+    NET: 'duck-xiangqi.dxnn',
+    SHA: '1ffb88d8d311b234b086dd5e7b4065e7a1b4e36d37e8730dbd4a8a5cce522237',
+  },
   {
     NAME: 'jungle-flip-net',
     TAG: 'jungle-flip-r6',
@@ -43,7 +60,15 @@ const NETS = [
     SHA: '03e7052b0c5178bd1a683bc38ec9a9f0c41177367b6891f8e697dd95876e413e',
   },
 ];
-for (const { NAME, TAG, ASSET, NET, SHA } of NETS) {
+// The order railpack runs them in, straight after the TK engine.
+const RAILPACK_ORDER = [
+  'three-kingdoms-banqi-net',
+  'banqi-net',
+  'jungle-flip-net',
+  'duck-xiangqi-engine',
+  'duck-xiangqi-net',
+];
+for (const { NAME, TAG, ASSET, NET, SHA, MODE = 0o644 } of NETS) {
   const TOKEN = 'synthetic-private-net-token-for-leak-test';
   const FIXTURE = Buffer.from('test-only private net bytes\n');
   const API = 'https://api.github.com/repos/brianhliou/mistboard-nets/releases';
@@ -147,6 +172,7 @@ out.write_bytes(pathlib.Path(os.environ[source]).read_bytes())
     assert.equal(result.stdout.trim(), `${NAME}-fetched-${TAG}-sha256-ok`);
     assert.equal(result.stderr, '');
     assert.deepEqual(readFileSync(join(box.bin, NET)), FIXTURE);
+    assert.equal(statSync(join(box.bin, NET)).mode & 0o777, MODE);
     assert.deepEqual(readdirSync(box.bin), [NET], 'temporary header directory removed');
     const calls = requests(box);
     assert.deepEqual(
@@ -236,7 +262,7 @@ out.write_bytes(pathlib.Path(os.environ[source]).read_bytes())
     );
     assert.ok(engine >= 0);
     assert.equal(
-      commands[engine + (NAME === 'jungle-flip-net' ? 3 : NAME === 'banqi-net' ? 2 : 1)],
+      commands[engine + 1 + RAILPACK_ORDER.indexOf(NAME)],
       `sh /app/scripts/fetch-private-net.sh /app/bin ${NAME}`,
     );
     const pin = scriptText.match(new RegExp(`^  ${NAME}\\)\\n([\\s\\S]*?);;`, 'm'))?.[1];
@@ -249,3 +275,23 @@ out.write_bytes(pathlib.Path(os.environ[source]).read_bytes())
     assert.ok(pkg.scripts['test:tooling'].includes('node --test scripts/*.test.mjs'));
   });
 }
+
+test('Duck Xiangqi installs its engine and net independently, under the names the server looks for', () => {
+  const provider = readFileSync(
+    join(repoRoot, 'apps/server/src/duck-xiangqi-misty-engine.ts'),
+    'utf8',
+  );
+  assert.ok(provider.includes("'/app/bin/duck-xiangqi-engine'"));
+  const net = NETS.find(({ NAME }) => NAME === 'duck-xiangqi-net');
+  assert.ok(provider.includes(`MISTY_DUCK_NET_VERSION = '${net.SHA.slice(0, 8)}'`));
+  // Separate build commands, each exiting 0 when it cannot fetch: either file can
+  // be missing with the build green, and the server then hides the level
+  // (duck-xiangqi-misty-engine.test.ts).
+  const { commands } = JSON.parse(readFileSync(join(repoRoot, 'railpack.json'), 'utf8')).steps
+    .build;
+  assert.equal(
+    commands.filter((command) => typeof command === 'string' && command.includes('duck-xiangqi-'))
+      .length,
+    2,
+  );
+});

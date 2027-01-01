@@ -30,9 +30,10 @@ import { openingFrame, otherSeat, type Pace, type PlayOpening } from './opening-
 import { loadPlayCopy, loadPlayOpening } from './play-assets.js';
 import { firstLadder, rungIndex, rungTarget, servedLadder, startingRung } from './play-bots.js';
 import { type PlayCopy, taglineFor } from './play-copy.js';
+import { buildPlayInvite } from './play-invite.js';
 import { askedLevel } from './play-links.js';
 import { PLAY_ROUTE_CLASS, playDestination } from './play-parts.js';
-import { playPageIsOn } from './play-switch.js';
+import { playPageIsOn, playPageTakesFriends } from './play-switch.js';
 
 // /play/<game>: the game itself, on the board, from the first paint. There is
 // one play surface on Mistboard and this is it: the board, the clocks and the
@@ -381,6 +382,22 @@ function buildPanel(
   note.textContent = noteText;
   setup.append(note, level, start);
 
+  // Not while a game against the computer is on: the setup above is put away
+  // then too, and nothing here should walk out of that game.
+  const invite = document.createElement('div');
+  invite.className = 'play-panel__invite';
+  invite.hidden = true;
+  const offerInvite = (offered: boolean, again = false): void => {
+    if (offered === !invite.hidden && !again) return;
+    invite.hidden = !offered;
+    invite.replaceChildren(...(offered ? [buildPlayInvite(page, locale)] : []));
+  };
+  // Back from the friend room, the browser can restore this page as it was
+  // left, with the button still pressed.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && !invite.hidden) offerInvite(true, true);
+  });
+
   const links = document.createElement('p');
   links.className = 'play-panel__links';
   const howTo = document.createElement('a');
@@ -390,7 +407,7 @@ function buildPanel(
 
   const after = buildAfterGame(page, locale);
   after.hidden = true;
-  el.append(head, setup, links, after);
+  el.append(head, setup, invite, links, after);
 
   const show = (state: PanelState): void => {
     // On the room, not the panel: play-page.css also hides what a room that is
@@ -402,6 +419,9 @@ function buildPanel(
     start.textContent =
       state === 'opening' && !onBoard ? t('play.page.starting', {}, locale) : startLabel;
     start.hidden = state === 'off';
+    offerInvite(
+      (state === 'waiting' || state === 'failed') && playPageTakesFriends(page.gameSpecId),
+    );
     note.textContent =
       state === 'failed' || state === 'off' ? t(`play.page.${state}`, {}, locale) : noteText;
   };
@@ -411,6 +431,7 @@ function buildPanel(
     show,
     status: (status) => {
       after.hidden = status !== 'finished';
+      offerInvite(status !== 'playing' && playPageTakesFriends(page.gameSpecId));
       if (status === 'finished') track('play_page_finished', { slug: page.slug });
     },
     setLadder: fill,

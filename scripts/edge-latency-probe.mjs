@@ -3,7 +3,7 @@
 // city by city, against the direct Railway host the game socket uses.
 //
 // Runs Globalping HTTP probes (free, no key) from ~25 cities against
-// /api/ping on both hosts, reusing the same probes for every round so the two
+// /api/globalping-ping on both hosts, reusing the same probes for every round so the two
 // paths are compared on identical machines. Reports per city the median
 // time-to-first-byte after TLS (server + backhaul, the part a warm browser
 // connection pays on every request), the Cloudflare colo that answered (the
@@ -19,6 +19,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const API = 'https://api.globalping.io/v1/measurements';
+// Same answer as /api/ping. From 2027-02-22 Globalping refuses a custom path
+// without a token unless its last part starts with `globalping-`.
+const PING_PATH = '/api/globalping-ping';
 const HOSTS = { apex: 'mistboard.com', direct: 'socket.mistboard.com' };
 const LOCATIONS = [
   { magic: 'Seattle', limit: 2 },
@@ -60,7 +63,7 @@ async function measure(target, locations) {
       type: 'http',
       target,
       locations,
-      measurementOptions: { protocol: 'HTTPS', request: { path: '/api/ping', method: 'GET' } },
+      measurementOptions: { protocol: 'HTTPS', request: { path: PING_PATH, method: 'GET' } },
     }),
   });
   if (!res.ok) throw new Error(`globalping POST ${res.status}: ${await res.text()}`);

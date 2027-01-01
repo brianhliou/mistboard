@@ -1,0 +1,126 @@
+.puzzle-source-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--site-border);
+  text-underline-offset: 2px;
+}
+
+.puzzle-source-link:hover {
+  color: var(--site-link);
+  text-decoration-color: currentColor;
+}
+
+/* The card's one way to the game: "Review game" to our board page, or the
+   archive credit off-site. One line, no underline until hovered, and an arrow
+   that says where it goes (right: stays here; up-right: leaves the site). The
+   arrows are CSS content with empty alt text, so link text and screen readers
+   read only the words. */
+.puzzle-source-action {
+  margin-top: 4px;
+}
+
+.puzzle-source-action a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  color: inherit;
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.puzzle-source-review a {
+  color: var(--site-heading);
+  font-weight: 500;
+}
+
+.puzzle-source-review a::after {
+  content: "\2192" / "";
+}
+
+.puzzle-source-credit a::after {
+  content: "\2197" / "";
+  font-size: 0.9em;
+}
+
+.puzzle-source-review.puzzle-source-action--locked {
+  color: var(--site-muted);
+}
+
+.puzzle-source-action a:hover,
+.puzzle-source-action a:focus-visible {
+  color: var(--site-link);
+  text-decoration: underline;
+}
+
+.puzzle-source-player {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.puzzle-source-disc {
+  --seat-disc-size: 10px;
+}
+
+.puzzle-source-player-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.puzzle-source-result {
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--site-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-info-divider {
+  width: 100%;
+  height: 1px;
+  margin: 7px 0;
+  border: 0;
+  background: var(--site-border-soft);
+}
+
+/* The event gets its own row below "From game", with room for two lines.
+   The tooltip keeps the complete event when it is longer still. */
+.puzzle-source-event {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the board the info card runs at lichess's density (#717): 14px
+   lines, the players and the goal a step smaller, a 40px icon. */
+.puzzles-sidebar .puzzle-info-row {
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
+
+.puzzles-sidebar .puzzle-info-icon,
+.puzzles-sidebar .puzzle-target-avatar,
+.puzzles-sidebar .puzzle-info-icon .variant-marker {
+  width: 40px;
+  height: 40px;
+}
+
+.puzzles-sidebar .puzzle-info-copy {
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.puzzles-sidebar .puzzle-info-copy > span:first-child {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.puzzles-sidebar .puzzle-source-player,
+.puzzles-sidebar .puzzle-info-goal {
+  font-size: 13px;
+}

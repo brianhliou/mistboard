@@ -176,7 +176,7 @@ describe('the Play Brian window: picking', () => {
     server();
     const tracked = vi.spyOn(analytics, 'track');
     await open();
-    expect(dialog().querySelector('h2')?.textContent).toBe('Play Brian');
+    expect(dialog().querySelector('h2')?.textContent).toBe('Play Brian Liou');
     expect(dialog().textContent).toContain(
       "I built Mistboard, and I play the people who use it. It's a correspondence game, so I'll answer when I'm next on.",
     );

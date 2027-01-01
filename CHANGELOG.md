@@ -15,6 +15,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Duck Xiangqi has a new top bot, Misty Level 8, which runs on our own engine ([778175d2](https://github.com/brianhliou/mistboard/commit/778175d2))
+- Invite a friend from any game's play page. One press gives you a link to send ([778175d2](https://github.com/brianhliou/mistboard/commit/778175d2))
 - Play a person on the homepage now shows one game large with Live and Correspondence, and you can make your first move against Brian before signing in ([a543dab0](https://github.com/brianhliou/mistboard/commit/a543dab0))
 - The Go, Chinese checkers and Xiangqi Mahjong computers can be played at faster clocks, because they now think within the time their clock allows ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
 - Computer opponents are offered only at clocks they can play out, and the setup window says why when it adds seconds a move ([40c3fe6a](https://github.com/brianhliou/mistboard/commit/40c3fe6a))
@@ -103,6 +105,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Marked moves now say the better move in plain words with the line in the mistake's colour, and a game's result closes its move list ([778175d2](https://github.com/brianhliou/mistboard/commit/778175d2))
 - Each xiangqi team has one page under Players, whatever name its events print ([75f899ff](https://github.com/brianhliou/mistboard/commit/75f899ff))
 - Review shows the wrong move that was played, faded, beside the better one, with rings instead of arrows on Go and Gomoku ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - Signed-out players see an example analysis above the sign-in button on a finished game with no analysis yet ([ce1099a3](https://github.com/brianhliou/mistboard/commit/ce1099a3))
@@ -165,6 +168,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The button to play the site's author now shows the full name, Brian H. Liou ([778175d2](https://github.com/brianhliou/mistboard/commit/778175d2))
 - The contact and about pages have a button to message Brian directly, and the contact page separates that from writing to the site ([788f9993](https://github.com/brianhliou/mistboard/commit/788f9993))
 - On the desktop home page, the last game's own row now carries Play again with its bot and pace, so all eight games stay listed ([7b2cf166](https://github.com/brianhliou/mistboard/commit/7b2cf166))
 - Eight blog posts show a new picture card, seven of them in place of their text card ([da1c7982](https://github.com/brianhliou/mistboard/commit/da1c7982))

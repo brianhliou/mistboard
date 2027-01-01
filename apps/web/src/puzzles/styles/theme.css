@@ -1,0 +1,19 @@
+/* Light theme only: lichess-style warm-gray puzzle palette. In dark theme the
+   page falls through to the normal dark site variables from app-base.css. */
+:root:not([data-effective-theme="dark"]) body:has(.puzzles-shell) {
+  color-scheme: light;
+  --site-bg: hsl(42, 7%, 91%);
+  --site-bg-soft: hsl(42, 7%, 88%);
+  --site-text: hsl(0, 0%, 32%);
+  --site-heading: hsl(0, 0%, 24%);
+  --site-muted: hsl(0, 0%, 49%);
+  --site-panel: #ffffff;
+  --site-panel-soft: hsl(0, 0%, 96%);
+  --site-border: hsl(0, 0%, 82%);
+  --site-border-soft: hsl(0, 0%, 88%);
+  --site-nav-bg: var(--site-bg);
+  --site-nav-border: transparent;
+  --site-shadow: rgba(0, 0, 0, 0.16);
+
+  background: var(--site-page-gradient);
+}

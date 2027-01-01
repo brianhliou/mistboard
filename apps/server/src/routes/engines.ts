@@ -1,6 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentAccountUser } from '../account-session.js';
 import { BANQI_PLAYABLE_ENGINES, banqiEngineAvailable } from '../banqi-engine.js';
+import {
+  MISTY_DUCK_PLAYABLE_ENGINES,
+  mistyDuckEngineAvailable,
+} from '../duck-xiangqi-misty-engine.js';
 import { playableLiveEngines } from './../engine-registry.js';
 import { ffqBanqiAdmits } from '../ffq-banqi-access.js';
 import {
@@ -104,6 +108,11 @@ export async function tryHandle(
       familyName: 'Misty',
       kind: 'container',
     }));
+  // The levels a server may lack, not the whole picker: the Fairy-Stockfish
+  // levels need no roster. Empty where Misty's binary or net is not installed.
+  const duckXiangqiEngines = MISTY_DUCK_PLAYABLE_ENGINES.filter((tier) =>
+    mistyDuckEngineAvailable(tier.id),
+  ).map((tier) => ({ id: tier.id, name: tier.name, familyName: 'Misty', kind: 'container' }));
   writeJson(
     response,
     200,
@@ -112,6 +121,7 @@ export async function tryHandle(
       ...(ffqBanqiEngines ? { ffqBanqiEngines } : {}),
       banqiEngines,
       jungleFlipEngines,
+      duckXiangqiEngines,
       jungleEngines: JUNGLE_PLAYABLE_ENGINE_IDS.filter(isJunglePlayableEngineClientId).map(
         (id) => ({
           id,

@@ -31,6 +31,7 @@ import {
   banqiEngineDisplayName,
   banqiEngineTierFor,
 } from './banqi-engine.js';
+import { MISTY_DUCK_PLAYABLE_ENGINES } from './duck-xiangqi-misty-engine.js';
 import {
   FFQ_BANQI_ALL_ENGINE_TIERS,
   FFQ_BANQI_PLAYABLE_ENGINES,
@@ -92,6 +93,7 @@ const MISTY_LEVEL_TIERS: Readonly<
   jungle: JUNGLE_PLAYABLE_MISTY_TIERS,
   'three-kingdoms-banqi': THREE_KINGDOMS_BANQI_PLAYABLE_ENGINES,
   'ffq-banqi': [...FFQ_BANQI_PLAYABLE_ENGINES, ...FFQ_BANQI_RELEVELLED_TIERS],
+  'duck-xiangqi': MISTY_DUCK_PLAYABLE_ENGINES,
 };
 
 /** The variants whose Misty seats record a level (game_participants.bot_level):
@@ -188,6 +190,8 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
       'xiangqi-mahjong': 'misty-xiangqi-mahjong',
       'ffq-banqi': 'misty-ffq-banqi-level-4',
       'three-kingdoms-banqi': 'misty-three-kingdoms-banqi-level-4',
+      // Her one level in this game so far, beside the Fairy-Stockfish ladder.
+      'duck-xiangqi': 'misty-duck-xiangqi-level-8',
     },
     defaultGameSpecId: 'dark-chess',
     attributionEngineIds: [
@@ -223,6 +227,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
         threeKingdomsBanqiEngineDisplayName(tier.id),
       ]),
       ...BANQI_PLAYABLE_ENGINES.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
+      ...MISTY_DUCK_PLAYABLE_ENGINES.map((tier) => [tier.id, tier.name]),
       ...JUNGLE_FLIP_PLAYABLE_ENGINES.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
       ['misty-jungle-flip-level-7', 'Misty Level 7'],
     ]),

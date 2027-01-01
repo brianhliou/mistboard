@@ -1,0 +1,103 @@
+/* Storm owns its two tracks. Puzzle identity, title and move history never
+   participate in sizing a live run's panel. */
+.puzzles-page > .puzzles-shell.puzzle-storm-shell {
+  overflow: auto;
+}
+
+/* The board sits on the page's centre line: an empty first track mirrors the
+   panel's track, both flexible, so they split what the board leaves equally.
+   The panel's track keeps a 360px floor, so where the width runs short the
+   empty track gives way first and the board drifts left instead of squeezing
+   the panel; board and panel keep the sizes the two-track grid gave them. */
+.puzzles-shell.puzzle-storm-shell .puzzles-layout {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(320px, var(--puzzle-board-track))
+    minmax(360px, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  gap: 12px;
+}
+
+.puzzle-storm-shell .puzzles-sidebar {
+  display: none;
+}
+
+.puzzles-shell.puzzle-storm-shell .puzzle-board {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* The review header waits in the panel's place until its board loads. */
+.puzzles-shell.puzzle-storm-shell .puzzle-detail > .puzzle-storm-review {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+  max-width: 360px;
+}
+
+/* The panel is as tall as what it holds: every row has a fixed height, so it
+   keeps its size between puzzles without stretching to the board. */
+.puzzles-shell.puzzle-storm-shell .puzzle-side-panel {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 360px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  max-height: var(--puzzle-board-height, var(--puzzle-surface-size));
+  gap: 0;
+  overflow: auto;
+}
+
+.puzzles-shell.puzzle-storm-shell .puzzle-trainer-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.puzzle-storm-shell .puzzle-moves,
+.puzzle-storm-shell .puzzle-actions,
+.puzzle-storm-shell:not(.puzzle-storm-reviewing) .puzzle-side-panel > .puzzle-move-nav {
+  display: none;
+}
+
+.puzzle-storm-feedback,
+.puzzle-storm-results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 20px;
+  color: var(--site-text);
+  background: var(--site-panel);
+}
+
+.puzzle-storm-feedback h1,
+.puzzle-storm-results h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.puzzle-storm-status {
+  height: 20px;
+  margin: 6px 0 0;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.puzzle-storm-shell [data-storm-clock] {
+  color: var(--site-heading);
+  font-size: 64px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}

@@ -94,6 +94,7 @@ test('every finished response is counted by group and status class, an abort as 
   answer('GET', '/game/a', 302, 5);
   answer('GET', '/assets/a.js', 200, 2);
   answer('GET', '/api/ping', 200, 1);
+  answer('GET', '/api/globalping-ping', 200, 1);
   answer('GET', '/api/games/d', 200, 99, 'close'); // client went away first
 
   const { groups, window } = counters.snapshot(10_000);
@@ -104,10 +105,10 @@ test('every finished response is counted by group and status class, an abort as 
   assert.equal(groups.api.maxMs, 50);
   assert.equal(groups.page.byClass['3xx'], 1);
   assert.equal(groups.static.byClass['2xx'], 1);
-  assert.equal(groups.heartbeat.requests, 1);
+  assert.equal(groups.heartbeat.requests, 2);
   assert.deepEqual(window, {
     windowMs: 5 * 60_000,
-    responses: 7,
+    responses: 8,
     serverErrors: 1,
     apiRequests: 4,
     apiAtOrOverP95Limit: 0,
@@ -118,7 +119,7 @@ test('every finished response is counted by group and status class, an abort as 
   assert.equal(fields.http_api_5xx_tick, 1);
   assert.equal(fields.http_api_aborted_tick, 1);
   assert.equal(fields.http_api_p95_ms, 50);
-  assert.equal(fields.http_heartbeat_tick, 1);
+  assert.equal(fields.http_heartbeat_tick, 2);
   assert.equal(fields.http_static_max_ms, 2);
 
   // The next tick starts empty; the window still holds the last one.

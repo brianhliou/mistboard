@@ -1,0 +1,149 @@
+.puzzle-rating-prompt {
+  box-sizing: border-box;
+  border: 1px solid var(--site-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--site-panel);
+}
+
+/* The last few puzzles as ticks, higher for harder, then the rating. --at is a
+   rating's place on the card's scale, 0 at the bottom and 1 at the top. */
+.puzzle-rating-chart {
+  --puzzle-chart-height: 71px;
+  --puzzle-chart-range: 35px;
+  --puzzle-chart-solved: #2b8a57;
+  --puzzle-chart-missed: #b03636;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  column-gap: 18px;
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+:root[data-effective-theme="dark"] .puzzle-rating-chart {
+  --puzzle-chart-solved: #2f9460;
+  --puzzle-chart-missed: #c04545;
+}
+
+.puzzle-rating-chart--known {
+  --puzzle-chart-height: 104px;
+  --puzzle-chart-range: 68px;
+}
+
+.puzzle-rating-chart-plot {
+  display: flex;
+  height: var(--puzzle-chart-height);
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--site-border);
+}
+
+.puzzle-rating-chart-puzzle {
+  --puzzle-chart-mark: var(--puzzle-chart-solved);
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.puzzle-rating-chart-puzzle--missed {
+  --puzzle-chart-mark: var(--puzzle-chart-missed);
+}
+
+.puzzle-rating-chart-puzzle::before {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(11px + var(--at) * var(--puzzle-chart-range));
+  background: var(--puzzle-chart-mark);
+  content: "";
+  opacity: 0.35;
+}
+
+.puzzle-rating-chart-mark {
+  position: absolute;
+  bottom: calc(1px + var(--at) * var(--puzzle-chart-range));
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--puzzle-chart-mark);
+}
+
+.puzzle-rating-chart-mark svg {
+  display: block;
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+/* The card's own colour behind the digits, so the rating's dashed line never
+   runs through them. */
+.puzzle-rating-chart-value {
+  position: absolute;
+  bottom: calc(22px + var(--at) * var(--puzzle-chart-range));
+  left: 50%;
+  padding-inline: 2px;
+  background: var(--site-panel);
+  color: var(--site-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  transform: translateX(-50%);
+}
+
+.puzzle-rating-chart-puzzle--hardest .puzzle-rating-chart-value {
+  color: var(--site-heading);
+  font-weight: 700;
+}
+
+/* Named, not auto-placed: with the rating's box out of the flow the caption
+   would take the free cell beside the plot and sit under the badge. */
+.puzzle-rating-chart-caption {
+  grid-column: 1;
+  color: var(--site-muted);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.puzzle-rating-chart-yours {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  grid-template-rows: minmax(0, 1fr) 17px;
+  min-width: 0;
+}
+
+.puzzle-rating-chart-yours strong {
+  display: grid;
+  place-items: center;
+  margin-top: 8px;
+  border: 1.5px dashed var(--site-accent);
+  border-radius: 8px;
+  color: var(--site-accent);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.puzzle-rating-chart--known::before {
+  position: absolute;
+  top: calc(var(--puzzle-chart-height) - 12px - var(--at) * var(--puzzle-chart-range));
+  right: 76px;
+  left: 0;
+  border-top: 1px dashed var(--site-accent);
+  content: "";
+}
+
+.puzzle-rating-chart--known .puzzle-rating-chart-yours {
+  position: absolute;
+  top: calc(var(--puzzle-chart-height) - 28px - var(--at) * var(--puzzle-chart-range));
+  right: 0;
+  width: 76px;
+  grid-template-rows: 32px 17px;
+  row-gap: 2px;
+}

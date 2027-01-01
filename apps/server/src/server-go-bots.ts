@@ -83,7 +83,8 @@ const TOP_CAP_FROM_GAME_MS = 10 * 60_000;
  * net makes slow: 2 to 5 s past a 1.5 s search on a loaded M3 Max
  * (2026-12-17). The old 2x limit killed level 8 at that pass in 13 of 20 won
  * blitz games against level 7 (then 100 visits), and 4 s of room still lost
- * 8 of 12. The limit is only the hung-engine kill, so the cost is a slower
+ * 8 of 12. Since 2027-01-01 that work shares one search's time
+ * (SEARCHES_AFTER_PASS in go-katago-engine.ts); the room stays as a margin. The limit is only the hung-engine kill, so the cost is a slower
  * kill, never a longer search. */
 export const GO_TOP_PASS_HEADROOM_MS = 10_000;
 const TOP_CAP_TO_GAME_MS = 30 * 60_000;

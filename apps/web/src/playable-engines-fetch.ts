@@ -1,11 +1,13 @@
 // The one reader of /api/engines/playable that writes the runtime bot rosters
-// (Three Kingdoms Banqi, Fanfanqi, Jungle, Flip Jungle's net tier). Several
+// (Three Kingdoms Banqi, Fanfanqi, Jungle, Flip Jungle's net tier, Misty's Duck
+// Xiangqi). Several
 // callers fetch it at once (the landing's retry loop, its focus refetch, the
 // Play dialog opened from another page, a rules page), and on a phone resume
 // their answers can settle in any order. So:
 //   - a failed request never touches a roster: the last good list stays;
 //   - a successful answer is applied only if no newer request's answer has
 //     been applied already, so a slow older response cannot undo a newer one.
+import { setDuckXiangqiEngineOptions } from './duck-xiangqi-engine-access.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import {
@@ -21,6 +23,7 @@ export interface PlayableEnginesResponse {
   threeKingdomsBanqiEngines?: WebTenantEngineOption[];
   jungleEngines?: WebTenantEngineOption[];
   jungleFlipEngines?: WebTenantEngineOption[];
+  duckXiangqiEngines?: WebTenantEngineOption[];
 }
 
 let requestSeq = 0;
@@ -55,6 +58,7 @@ export async function fetchPlayableEngines(): Promise<PlayableEnginesResponse | 
     setFFQBanqiEngineOptions(data.ffqBanqiEngines ?? []);
     setJungleFlipEngineOptions(data.jungleFlipEngines ?? []);
     setJungleEngineOptions(data.jungleEngines ?? []);
+    setDuckXiangqiEngineOptions(data.duckXiangqiEngines ?? []);
     if (data.engines && data.engines.length > 0) playableEngines = data.engines;
   }
   return data;

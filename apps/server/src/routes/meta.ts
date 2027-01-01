@@ -64,7 +64,10 @@ export async function tryHandle(
     return true;
   }
 
-  if (pathname === '/api/ping') {
+  // The second path is the same answer for scripts/edge-latency-probe.mjs:
+  // Globalping only probes a custom path without a token when its last part
+  // starts with `globalping-` (#1494).
+  if (pathname === '/api/ping' || pathname === '/api/globalping-ping') {
     if (!requireMethod(request, response, 'GET')) return true;
     // Round-trip probe for the account dropdown's connection footer. The client
     // times the request for PING; `lagMs` is the server's event-loop lag for the

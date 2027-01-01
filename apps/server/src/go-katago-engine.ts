@@ -83,6 +83,12 @@ export const GO_KATAGO_RETRY_MIN_MS = 250;
 const START_TIMEOUT_MS = 30_000;
 /** KataGo's own search clock stops this far inside the hard deadline. */
 const SEARCH_TIME_SHARE = 0.75;
+/** After the opponent's pass KataGo may run up to three more full searches to
+ * settle whether to pass back, each with its own maxTime. Level 8 spends all of
+ * its time on every one: at 30+20 that was 4 x 4.5 s against a 16 s kill, and
+ * the bot failed in games that were over (four prod games, 2027-01-01). So the
+ * four share one search's time. The other nets stop on visits. */
+const SEARCHES_AFTER_PASS = 4;
 /** KataGo's own clock on each dead-stone read (100 visits). */
 const DEAD_READ_SECONDS = 0.4;
 
@@ -229,7 +235,9 @@ export class GoKatagoSession {
     return this.enqueue(async () => {
       await this.ensureStarted(deadline);
       const searchFor = Math.min(searchMs, deadline - Date.now());
-      const searchSeconds = Math.max(0.05, (searchFor * SEARCH_TIME_SHARE) / 1000);
+      const answersPass = state.moves[state.moves.length - 1]?.type === 'pass';
+      const searches = spec.net === 'kata9x9' && answersPass ? SEARCHES_AFTER_PASS : 1;
+      const searchSeconds = Math.max(0.05, (searchFor * SEARCH_TIME_SHARE) / searches / 1000);
       const setup = [
         ...goKatagoSyncCommands(state),
         ...goKatagoParamCommands(spec, state, mainNet),

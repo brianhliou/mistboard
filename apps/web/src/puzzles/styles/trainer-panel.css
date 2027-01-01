@@ -1,0 +1,79 @@
+.puzzle-trainer-panel {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Post-completion: the engine control bar fuses onto the top of the move list,
+   matching the analysis/review board's analyse table (engine head over the move
+   rows in one connected box). The bar becomes a third grid row above the moves;
+   its own card chrome is stripped so only a hairline divider separates it. */
+.puzzle-trainer-panel--analysis {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.puzzle-trainer-panel--analysis > .engine-panel {
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--site-border);
+  background: transparent;
+}
+
+.puzzle-trainer-panel--analysis > .engine-panel .engine-panel__head {
+  border-radius: 0;
+}
+
+.puzzle-left-card {
+  display: grid;
+  gap: 12px;
+  padding: 17px 20px;
+}
+
+.puzzle-replay-side {
+  gap: 10px;
+}
+
+.puzzle-replay-side__back {
+  color: var(--site-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.puzzle-replay-side__back:hover,
+.puzzle-replay-side__back:focus-visible {
+  color: var(--site-text);
+}
+
+.puzzle-replay-side__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.puzzle-replay-side__bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--site-border-soft);
+}
+
+.puzzle-replay-side__bar > span {
+  display: block;
+  height: 100%;
+  background: #629924;
+  transition: width 0.3s ease;
+}
+
+.puzzle-replay-side__count {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The puzzle page's column sits beside the board and should end near its
+   bottom edge (#717), so its cards run tighter than the streak's. */
+.puzzles-sidebar .puzzle-left-card {
+  gap: 10px;
+  padding: 12px 16px;
+}

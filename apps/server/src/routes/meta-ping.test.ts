@@ -5,7 +5,10 @@ import { pingCorsAllowOrigin } from '../server-policy.js';
 import type { HttpApiContext } from './lib.js';
 import { tryHandle } from './meta.js';
 
-async function ping(headers: Record<string, string>): Promise<Record<string, unknown>> {
+async function ping(
+  headers: Record<string, string>,
+  path = '/api/ping',
+): Promise<Record<string, unknown>> {
   let written: Record<string, unknown> = {};
   const request = { method: 'GET', headers } as unknown as IncomingMessage;
   const response = {
@@ -15,8 +18,8 @@ async function ping(headers: Record<string, string>): Promise<Record<string, unk
     },
     end() {},
   } as unknown as ServerResponse;
-  const url = new URL('https://socket.mistboard.com/api/ping');
-  const handled = await tryHandle({} as HttpApiContext, request, response, '/api/ping', url);
+  const url = new URL(path, 'https://socket.mistboard.com');
+  const handled = await tryHandle({} as HttpApiContext, request, response, path, url);
   assert.equal(handled, true);
   return written;
 }
@@ -35,6 +38,12 @@ test('/api/ping lets the site read it cross-origin, and only the site', async ()
   assert.equal(foreign['cache-control'], 'no-store');
   const sameOrigin = await ping({ host: 'mistboard.com' });
   assert.equal(sameOrigin['access-control-allow-origin'], undefined);
+});
+
+// #1494: the latency probe's path must keep answering like /api/ping.
+test('/api/globalping-ping answers like /api/ping', async () => {
+  const headers = await ping({ host: 'mistboard.com' }, '/api/globalping-ping');
+  assert.equal(headers['cache-control'], 'no-store');
 });
 
 test('pingCorsAllowOrigin also accepts the origins the socket is configured for', () => {

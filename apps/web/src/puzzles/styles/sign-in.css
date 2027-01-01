@@ -1,0 +1,70 @@
+a.puzzle-streak-signin:hover,
+.puzzle-quiet-link:hover {
+  color: var(--site-accent);
+}
+
+.puzzle-signin-cta {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.puzzle-signin-cta-lead {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
+.puzzle-signin-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.puzzle-signin-cta-register,
+.puzzle-signin-cta-login,
+.puzzle-streak-tally a.puzzle-streak-signin {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border-radius: 7px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.puzzle-signin-cta-register {
+  background: var(--site-accent-fill, var(--site-accent));
+  color: var(--site-on-accent);
+  box-shadow: 0 1px 2px color-mix(in srgb, black 18%, transparent);
+}
+
+.puzzle-signin-cta-register:hover,
+.puzzle-signin-cta-register:focus-visible {
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
+  color: var(--site-on-accent);
+}
+
+.puzzle-signin-cta-login,
+.puzzle-streak-tally a.puzzle-streak-signin {
+  border: 1px solid color-mix(in srgb, var(--site-accent) 45%, transparent);
+  color: var(--site-accent);
+}
+
+.puzzle-signin-cta-login:hover,
+.puzzle-signin-cta-login:focus-visible,
+.puzzle-streak-tally a.puzzle-streak-signin:hover {
+  background: color-mix(in srgb, var(--site-accent) 8%, transparent);
+  color: var(--site-accent);
+}
+
+.puzzle-streak-tally a.puzzle-streak-signin {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.puzzle-streak-side {
+  justify-items: start;
+}

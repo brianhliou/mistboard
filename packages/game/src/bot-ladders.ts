@@ -200,6 +200,12 @@ export const BOT_LADDERS: readonly BotLadderDefinition[] = [
         matchBotIds: [`fairy-stockfish-level-${level}`],
       }),
     ),
+    {
+      engineId: 'misty-duck-xiangqi-level-8',
+      name: 'Misty Level 8',
+      shortLabel: 'Misty',
+      matchBotIds: ['misty'],
+    },
   ]),
   buildLadder(CRAZYHOUSE_XIANGQI_SPEC_ID, [
     ...LEVELS_1_TO_8.map(

@@ -1,5 +1,6 @@
 import './play-page.css';
 import { PLAY_PAGES, type PlayPageSlug } from '@mistboard/game/play-pages';
+import { track } from '../analytics.js';
 import { variantDisplayLabel } from '../game-display.js';
 import { currentLocale, type Locale, localizedHref } from '../i18n/locale.js';
 import { isLikelySignedIn } from '../signed-in-state.js';
@@ -45,11 +46,19 @@ function buildPlayIndex(locale: Locale): HTMLElement {
   h2.textContent = copy.people.heading;
   const row = document.createElement('div');
   row.className = 'play-further__row';
-  row.append(
-    playDestination('/?play=lobby', copy.people.lobby, copy.people.lobbySub, locale),
-    playDestination('/?play=friend', copy.people.friend, copy.people.friendSub, locale),
-    playDestination('/rules', copy.people.rules, copy.people.rulesSub, locale),
-  );
+  const { people: words } = copy;
+  const links: readonly [cta: string, href: string, text: string, sub: string][] = [
+    ['person', '/?play=lobby', words.lobby, words.lobbySub],
+    ['friend', '/?play=friend', words.friend, words.friendSub],
+    ['rules', '/rules', words.rules, words.rulesSub],
+  ];
+  for (const [cta, href, text, sub] of links) {
+    const a = playDestination(href, text, sub, locale);
+    a.addEventListener('click', () =>
+      track('play_page_link', { slug: 'index', cta, from: 'index' }),
+    );
+    row.append(a);
+  }
   people.append(h2, row);
   main.append(people);
   return main;

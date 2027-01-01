@@ -12,11 +12,8 @@ import {
   type DuckXiangqiTurn,
   getDuckXiangqiLegalTurns,
 } from '@mistboard/game';
-import {
-  DUCK_XIANGQI_RANDOM_ENGINE_ID,
-  duckXiangqiEngineTierFor,
-  duckXiangqiLiveEngineMove,
-} from './duck-xiangqi-fsf-engine.js';
+import { duckXiangqiEngineTierFor, duckXiangqiLiveEngineMove } from './duck-xiangqi-engines.js';
+import { DUCK_XIANGQI_RANDOM_ENGINE_ID } from './duck-xiangqi-fsf-engine.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import {
   duckXiangqiTurnToFsfUci,

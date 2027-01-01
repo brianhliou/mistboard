@@ -1,0 +1,121 @@
+@media (max-width: 980px) {
+  .puzzles-shell .puzzle-phone-menu .puzzle-pm-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--site-border);
+    color: var(--site-text);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.25;
+  }
+
+  .puzzles-shell .puzzle-pm-rows > .puzzle-pm-row:last-child {
+    border-bottom: 0;
+  }
+
+  .puzzles-shell .puzzle-pm-row--browse-themes > a {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    border-radius: 4px;
+    color: var(--site-text);
+    text-decoration: none;
+  }
+
+  .puzzles-shell .puzzle-pm-row--browse-themes > a::after {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-top: 2px solid var(--site-muted);
+    border-right: 2px solid var(--site-muted);
+    transform: rotate(45deg);
+    content: "";
+  }
+
+  .puzzles-shell .puzzle-pm-row--browse-themes > a:is(:hover, :focus-visible) {
+    background: var(--site-panel-soft);
+    color: var(--site-accent);
+  }
+
+  .puzzles-shell .puzzle-pm-row__text {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .puzzles-shell .puzzle-pm-row__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .puzzles-shell .puzzle-phone-menu select.puzzle-select {
+    flex: 1 1 0;
+    max-width: 80%;
+    min-height: 44px;
+  }
+
+  .puzzles-shell .puzzle-pm-row__sub {
+    overflow: hidden;
+    color: var(--site-muted);
+    font-size: 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .puzzles-shell .puzzle-pm-row__rating {
+    color: var(--site-text);
+    font-weight: 700;
+  }
+
+  /* One switch look in the sheet: the rows' switches take the engine
+     switch's size and accent, so the engine row does not read as a
+     different control. */
+  .puzzles-shell .puzzle-phone-menu .puzzle-toggle-switch {
+    width: 42px;
+  }
+
+  .puzzles-shell .puzzle-phone-menu .puzzle-toggle input:checked + .puzzle-toggle-switch {
+    background: var(--site-accent);
+  }
+
+  .puzzles-shell .puzzle-phone-menu .puzzle-toggle input:checked + .puzzle-toggle-switch::after {
+    transform: translateX(18px);
+  }
+
+  .puzzles-shell .puzzle-pm-row--themes > .puzzle-pm-row__label {
+    flex: 0 0 auto;
+  }
+
+  .puzzles-shell .puzzle-pm-row--themes > .puzzle-tags {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 4px;
+    min-width: 0;
+    max-height: 42px;
+  }
+
+  /* Slimmer chips than the sidebar's, so two lines fit the 48px row. */
+  .puzzles-shell .puzzle-pm-row--themes .puzzle-tag {
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+
+  /* The engine panel, lent in, is one row: [Pikafish / status] … [eval]
+     [gear] [switch]. Its lines stay out of the sheet; the gear opens a
+     sub-view (its settings in the flow, then the lines) that hides the rows
+     below it. */
+  .puzzles-shell .puzzle-phone-menu > .engine-panel {
+    border: 0;
+    border-bottom: 1px solid var(--site-border);
+    border-radius: 0;
+    background: transparent;
+  }
+}

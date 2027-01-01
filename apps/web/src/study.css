@@ -1314,6 +1314,7 @@
     gap: 6px;
     margin: 0;
     padding: 0 8px;
+    border-top: 0;
   }
   .review-shell--study .review-rail-main .review-move-list__rows .move-tree__result-label {
     margin: 0;

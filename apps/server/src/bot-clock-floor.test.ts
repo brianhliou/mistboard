@@ -33,6 +33,7 @@ import { BANQI_PLAYABLE_ENGINES } from './banqi-engine.js';
 import { chineseCheckersRooms } from './chinese-checkers-registration.js';
 import { CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES } from './crazyhouse-xiangqi-fsf-engine.js';
 import { DUCK_XIANGQI_PLAYABLE_ENGINES } from './duck-xiangqi-fsf-engine.js';
+import { MISTY_DUCK_PLAYABLE_ENGINES } from './duck-xiangqi-misty-engine.js';
 import { LOW_CLOCK_OVERHEAD_MS, lowClockOverheadMs } from './engine-low-clock.js';
 import { playableLiveEngines } from './engines/registry.js';
 import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
@@ -181,6 +182,7 @@ function playableBots(): Bot[] {
     ...inGame('xiangqi', [...ids(XIANGQI_PLAYABLE_ENGINES), XIANGQI_WORST_ENGINE_ID]),
     ...inGame('jieqi', ids(JIEQI_PLAYABLE_ENGINES)),
     ...inGame('duck-xiangqi', ids(DUCK_XIANGQI_PLAYABLE_ENGINES)),
+    ...inGame('duck-xiangqi', ids(MISTY_DUCK_PLAYABLE_ENGINES)),
     ...inGame('crazyhouse-xiangqi', ids(CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES)),
     ...inGame('atomic-xiangqi', ids(ATOMIC_XIANGQI_PLAYABLE_ENGINES)),
     ...inGame('fortress-xiangqi', ids(FORTRESS_XIANGQI_PLAYABLE_ENGINES)),

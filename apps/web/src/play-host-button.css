@@ -39,7 +39,7 @@
   cursor: pointer;
 }
 
-.play-host-button:hover {
+.play-host-button:not(:disabled):hover {
   background: var(--site-accent-soft);
 }
 
@@ -76,6 +76,21 @@
   line-height: 1.4;
 }
 
+/* The host's own view: there, so he remembers what visitors see, but off. */
+.play-host-button:disabled {
+  box-shadow: inset 0 0 0 1.5px var(--site-border);
+  cursor: default;
+}
+
+.play-host-button:disabled .play-host-button-title {
+  color: var(--site-muted);
+}
+
+.play-host-button:disabled .play-host-button-photo {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
 /* The phone home: Play a game's 54px, its text centred, no second line. */
 @media (max-width: 719px) {
   .play-host-slot {
@@ -99,7 +114,7 @@
       opacity 100ms ease-out;
   }
 
-  .play-host-button:active {
+  .play-host-button:not(:disabled):active {
     opacity: 0.8;
     transform: scale(0.98);
   }
@@ -119,7 +134,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .play-host-button:active {
+    .play-host-button:not(:disabled):active {
       transform: none;
     }
   }

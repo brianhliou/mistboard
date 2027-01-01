@@ -1,0 +1,59 @@
+@media (max-width: 520px) {
+  .puzzle-board .puzzle-xiangqi-board,
+  .puzzle-board-shell {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .puzzle-info-row {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .puzzle-info-icon,
+  .puzzle-target-avatar,
+  .puzzle-info-icon .variant-marker {
+    width: 44px;
+    height: 44px;
+  }
+
+  .puzzle-assist-next-label {
+    display: none;
+  }
+
+  .puzzle-assist-next-label-short {
+    display: inline;
+  }
+
+  .puzzles-shell .puzzle-assist-row:has(> .puzzle-assist-next) {
+    max-width: 180px;
+  }
+
+  .puzzles-shell .puzzle-assist-row > .puzzle-assist-next {
+    flex: none;
+  }
+
+  .puzzle-feedback {
+    grid-template-columns: 60px minmax(0, 1fr);
+    padding: 18px 20px;
+  }
+
+  .puzzle-feedback-icon {
+    width: 50px;
+    height: 50px;
+    font-size: 44px;
+  }
+
+  .puzzle-feedback-title {
+    font-size: 21px;
+  }
+
+  .puzzle-solved-panel h2 {
+    font-size: 24px;
+  }
+
+  .puzzle-continue-button {
+    font-size: 15px;
+    min-height: 52px;
+  }
+}

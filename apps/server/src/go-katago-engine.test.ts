@@ -29,6 +29,7 @@ import {
   warmGoDeadRead,
   warmGoKatago,
 } from './go-katago-engine.js';
+import { goBotMoveBudget } from './server-go-bots.js';
 
 const RULES_OK =
   '{"friendlyPassOk":true,"hasButton":false,"ko":"POSITIONAL","scoring":"AREA","suicide":false,"tax":"NONE","whiteHandicapBonus":"N"}';
@@ -353,6 +354,36 @@ test('the human process loads the human model beside the small net', () => {
     `${GO_KATAGO_TOP_THREADS_OVERRIDE},searchRandSeed=x`,
   ]);
   assert.ok(!goKatagoProcessArgs(top, 'large').join(' ').includes('numSearchThreads'));
+});
+
+test('level 8 answers a pass inside its kill limit, at every clock', async () => {
+  // KataGo can run four full searches before passing back (prod games of
+  // 2027-01-01: 18 s at 30+20, past the 16 s kill).
+  const clocks = [
+    { initialMs: 3 * 60_000, incrementMs: 2_000 },
+    { initialMs: 10 * 60_000, incrementMs: 5_000 },
+    { initialMs: 30 * 60_000, incrementMs: 20_000 },
+    { initialMs: null, incrementMs: 0 },
+  ];
+  for (const { initialMs, incrementMs } of clocks) {
+    const clock = { initialMs, incrementMs, remainingMs: initialMs, correspondence: false };
+    const budget = goBotMoveBudget(clock, { roomId: 'go_x', ply: 40, engineId: 'x', level: 8 });
+    const fake = fakeKatago();
+    const session = new GoKatagoSession('kata9x9', fake.spawner);
+    const seconds = async (state: GoState) => {
+      await session.genmove(state, spec(8), budget.limitMs, false, budget.searchMs);
+      const line = fake.commands.filter((command) => command.includes(' maxTime ')).at(-1);
+      return Number(line?.split(' ').at(-1));
+    };
+    const search = await seconds(play(empty(), 'A1'));
+    const answer = await seconds(afterPass('A1'));
+    session.close();
+    assert.ok(search * 1000 > budget.searchMs * 0.7, 'an ordinary move keeps its full search');
+    assert.ok(
+      4 * answer * 1000 < budget.limitMs / 2,
+      `${initialMs}: 4 x ${answer} s against ${budget.limitMs} ms`,
+    );
+  }
 });
 
 test('a move reports the visits KataGo searched and its win rate for the side to move', async () => {

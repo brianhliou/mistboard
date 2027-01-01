@@ -7,12 +7,12 @@
 // strip. The arrows are the review boards' shared move-nav bar
 // (puzzlePhoneMoveNav); desktop keeps .puzzle-actions. These pin all of it, and
 // the post-solve focus that must not centre the CTA.
-import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PuzzleSummary } from './puzzles/adapter.js';
 import { keepActivePuzzleMoveInView } from './puzzles/move-list.js';
 import { puzzlePhoneMenuHead, puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
 import type { QueuePanelProps } from './puzzles/queue-panel.js';
+import { puzzlesStylesheet, puzzlesStylesheetParts } from './puzzles/test-stylesheet.js';
 import {
   focusPuzzleNext,
   type PuzzleScrub,
@@ -22,9 +22,16 @@ import {
 } from './puzzles.js';
 
 // Whitespace collapsed: Biome wraps long selectors over several lines.
-const css = readFileSync('src/puzzles.css', 'utf8').replace(/\s+/g, ' ');
-const phone = css.slice(css.indexOf('@media (max-width: 980px)'));
-const phoneBlock = phone.slice(0, phone.indexOf('@media', 10));
+const css = puzzlesStylesheet().replace(/\s+/g, ' ');
+const phoneBlock = puzzlesStylesheetParts(
+  'phone-layout',
+  'phone-feedback',
+  'phone-moves',
+  'phone-menu',
+  'phone-menu-rows',
+  'phone-menu-engine',
+  'phone-report',
+).replace(/\s+/g, ' ');
 const desktop = css.slice(0, css.indexOf('@media (max-width: 980px)'));
 
 afterEach(() => {
@@ -73,7 +80,7 @@ describe('puzzle phone stack', () => {
       /\.puzzles-shell \.puzzle-move-list \{ display: flex;[^}]*max-height: none;[^}]*overflow-x: auto; overflow-y: hidden;/,
     );
     expect(phoneBlock).toMatch(
-      /\.puzzles-shell \.puzzle-move-empty, \.puzzles-shell \.puzzle-move-item \{ display: flex; flex: none;[^}]*white-space: nowrap;/,
+      /\.puzzles-shell \.puzzle-move-item \{ display: flex; flex: none;[^}]*white-space: nowrap;/,
     );
     expect(phoneBlock).not.toContain('max-height: 140px');
     expect(desktop).not.toContain('.puzzle-side-panel > .puzzle-actions');
@@ -130,8 +137,10 @@ describe('puzzle phone stack', () => {
 // strip (task, feedback, Hint and Solution, Next puzzle) sit under it, so a
 // player never scrolls to solve.
 describe('puzzle phone first screen', () => {
-  const portrait = css.slice(css.indexOf('@media (max-width: 980px) and (orientation: portrait)'));
-  const portraitBlock = portrait.slice(0, portrait.indexOf('@media', 10));
+  const portraitBlock = puzzlesStylesheetParts('phone-portrait', 'phone-portrait-panel').replace(
+    /\s+/g,
+    ' ',
+  );
   const narrow = css.slice(css.indexOf('@media (max-width: 520px)'));
   const narrowBlock = narrow.slice(0, narrow.indexOf('@media', 10));
 

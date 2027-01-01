@@ -1,0 +1,64 @@
+a.puzzle-streak-chip:hover {
+  filter: brightness(1.12);
+}
+
+a.puzzle-streak-chip:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -4px;
+}
+
+.puzzle-streak-feedback .puzzle-continue-button {
+  min-height: 44px;
+  margin: 0;
+}
+
+.puzzle-streak-tally {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.puzzle-streak-tally .puzzle-streak-count {
+  gap: 6px;
+}
+
+.puzzle-streak-tally .puzzle-streak-count strong {
+  font-size: 24px;
+}
+
+.puzzle-streak-tally .puzzle-streak-count span {
+  font-size: 12px;
+}
+
+.puzzle-streak-over {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-height: 0;
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--site-border-soft);
+  background: color-mix(in srgb, #b03636 6%, var(--site-panel));
+  color: var(--site-text);
+  overflow: auto;
+}
+
+/* Game over is taller than the prompt row's 240px cap: it takes the room it
+   needs and the move list above gives way. */
+.puzzle-trainer-panel:has(> .puzzle-streak-over) {
+  grid-template-rows: minmax(120px, 1fr) auto;
+}
+
+.puzzle-streak-over-title {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.puzzle-streak-over .puzzle-continue-button {
+  min-height: 52px;
+  margin-top: 4px;
+  font-size: 16px;
+}

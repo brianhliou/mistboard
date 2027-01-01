@@ -3,6 +3,7 @@ import { maybeGameSpecForId } from '@mistboard/game';
 import { getCachedPublicBots } from '../bot-directory-cache.js';
 import { botEngineVersion } from '../bot-engine-versions.js';
 import { isBotSpecPlayable, parsePublicBotId } from '../bot-profile-policy.js';
+import { mistyDuckEngineAvailable, mistyDuckEngineTierFor } from '../duck-xiangqi-misty-engine.js';
 import { ffqBanqiEngineAvailable, isFFQBanqiEngineClientId } from '../ffq-banqi-engine.js';
 import { firstPartyBotForId } from '../first-party-bots.js';
 import { parseGamePageCursor } from '../game-page-cursor.js';
@@ -67,6 +68,9 @@ export function botPlayOptions(bot: BotPlayFields): BotPlayOption[] {
     // A missing private net must never advertise the neural rung at all.
     if (jungleFlipEngineTierFor(engineId)?.evaluation === 'nnue' && jungleFlipNetPath() === null)
       continue;
+    // Nor Misty's Duck Xiangqi without her binary and net: her one level is
+    // extra to that game's own ladder, so nothing is missing where it is absent.
+    if (mistyDuckEngineTierFor(engineId) && !mistyDuckEngineAvailable(engineId)) continue;
     // An engine the box cannot run is unplayable, not missing: AB-JChess and KataGo
     // need their binary and net (jieqi-engine.ts, jungle-katago-engine.ts), and
     // Misty's Flip Jungle its binary, which a dev box usually lacks; the variant

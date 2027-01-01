@@ -1,0 +1,121 @@
+.puzzle-report-dialog::backdrop {
+  background: rgba(15, 30, 24, 0.42);
+}
+.puzzle-report-sheet {
+  padding: 22px 22px 18px;
+}
+.puzzle-report-dialog .puzzle-report-title {
+  margin: 0 0 4px;
+  padding: 0;
+  color: var(--site-heading);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.puzzle-report-form {
+  display: grid;
+  gap: 14px;
+}
+.puzzle-report-form[hidden] {
+  display: none;
+}
+.puzzle-report-reasons {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.puzzle-report-legend {
+  margin: 0 0 10px;
+  padding: 0;
+  color: var(--site-muted);
+  font-size: 0.92rem;
+}
+.puzzle-report-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.puzzle-report-choice:hover {
+  border-color: color-mix(in srgb, var(--site-accent) 45%, var(--site-border));
+}
+.puzzle-report-choice:has(input:checked) {
+  border-color: var(--site-accent);
+  background: var(--site-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--site-accent);
+}
+.puzzle-report-choice:has(input:focus-visible) {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 1px;
+}
+.puzzle-report-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--site-accent);
+  cursor: pointer;
+}
+.puzzle-report-choice input:focus-visible {
+  outline: 0;
+}
+.puzzle-report-choice-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.puzzle-report-choice-label {
+  color: var(--site-heading);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.puzzle-report-choice-hint {
+  color: var(--site-muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.puzzle-report-note {
+  display: grid;
+  gap: 6px;
+}
+.puzzle-report-note-label {
+  color: var(--site-muted);
+  font-size: 0.85rem;
+}
+.puzzle-report-note textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+.puzzle-report-note textarea::placeholder {
+  color: var(--site-muted);
+}
+.puzzle-report-note textarea:focus-visible {
+  border-color: var(--site-accent);
+  outline: 3px solid var(--site-focus);
+}
+.puzzle-report-error {
+  margin: 0;
+  color: #b4504f;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}

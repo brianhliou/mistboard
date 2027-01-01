@@ -4,7 +4,7 @@
 // and shows the current node's text in its reading panel. Right-arrow at a
 // branch point opens the variation picker (up/down select, right descends).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pinXiangqiNotation } from '../xiangqi-notation.js';
+import { pinXiangqiNotation, xiangqiNotationChangedEvent } from '../xiangqi-notation.js';
 import type { SerializedTree } from './tree-serialize.js';
 import { mountXiangqiReview } from './xiangqi-review.js';
 
@@ -403,6 +403,76 @@ describe('study move-note slot (phone strip)', () => {
     editor.value = '';
     editor.dispatchEvent(new Event('input'));
     expect(panel.hidden).toBe(true);
+    root.remove();
+  });
+});
+
+describe('a grade our analysis wrote on a study move', () => {
+  const GRADED: SerializedTree = {
+    version: 1,
+    root: {
+      children: [
+        {
+          uci: 'h3e3',
+          annotations: {
+            glyphs: [6],
+            comments: [
+              {
+                text: 'inaccuracy: 6.0 win% given up, eval +4.01 after. The engine wanted the line in the sibling branch.',
+              },
+            ],
+          },
+          children: [{ uci: 'h8e8', children: [] }],
+        },
+        { uci: 'b3e3', children: [] },
+      ],
+    },
+  };
+
+  it('reads as the grade and the better move, in the grade colour, above its line', () => {
+    const root = mount(GRADED, true);
+    const row = root.querySelector<HTMLElement>('.move-tree__comment');
+    expect(row?.textContent).toBe('Inaccuracy. b3-e3 was best.');
+    expect(row?.classList.contains('move-tree__comment--inaccuracy')).toBe(true);
+    expect(row?.nextElementSibling?.classList.contains('move-tree__variation')).toBe(true);
+    expect(root.textContent).not.toContain('sibling branch');
+    root.remove();
+  });
+
+  it('follows the notation the reader switches to', () => {
+    const root = mount(GRADED, true);
+    pinXiangqiNotation('algebraic');
+    window.dispatchEvent(new CustomEvent(xiangqiNotationChangedEvent));
+    expect(root.querySelector('.move-tree__comment')?.textContent).toBe(
+      'Inaccuracy. Cbe3 was best.',
+    );
+    root.remove();
+  });
+
+  it('says the same in the phone slot', () => {
+    stubStudyPhone();
+    const root = mount(GRADED, true);
+    key('ArrowLeft');
+    expect(root.textContent).toContain('Inaccuracy. b3-e3 was best.');
+    expect(root.textContent).not.toContain('sibling branch');
+    root.remove();
+  });
+
+  it('names no better move when the sentence promises no line', () => {
+    const tree = structuredClone(GRADED);
+    tree.root.children![0]!.annotations!.comments![0]!.text =
+      'blunder: 30.0 win% given up, eval mate in 4 after.';
+    const root = mount(tree, true);
+    const row = root.querySelector<HTMLElement>('.move-tree__comment--blunder');
+    expect(row?.textContent).toBe('Blunder.');
+    root.remove();
+  });
+
+  it('leaves an author note that mentions a mistake as written', () => {
+    const tree = structuredClone(GRADED);
+    tree.root.children![0]!.annotations!.comments![0]!.text = 'mistake: Red forgets the horse.';
+    const root = mount(tree, true);
+    expect(inlineNotes(root)).toEqual(['mistake: Red forgets the horse.']);
     root.remove();
   });
 });
