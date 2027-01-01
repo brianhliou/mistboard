@@ -102,6 +102,7 @@ export function definePersistenceTests(area: string, registerTests: () => void):
            forum_translations,
            forum_topic_watches,
            forum_post_quotes,
+           forum_post_mentions,
            forum_posts,
            forum_topics,
            bot_rating_snapshots,

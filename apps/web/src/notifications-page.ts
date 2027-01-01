@@ -61,6 +61,7 @@ type HistoryItem = { at: string; unread: boolean } & (
       title: string;
       by: string | null;
       quotesMe: boolean;
+      tagsMe: boolean;
     }
   | {
       kind: 'seek-expired';
@@ -317,10 +318,12 @@ export function historyEntry(
       return {
         label: item.quotesMe
           ? t('notifications.forumQuoted', { name }, locale)
-          : t('notifications.forumReplied', { name }, locale),
+          : item.tagsMe
+            ? t('notifications.forumTagged', { name }, locale)
+            : t('notifications.forumReplied', { name }, locale),
         detail: item.title,
         href: `/forum/redirect/post/${encodeURIComponent(item.postId)}`,
-        kind: item.quotesMe ? 'quote' : 'reply',
+        kind: item.quotesMe ? 'quote' : item.tagsMe ? 'mention' : 'reply',
       };
     }
     case 'seek-expired':

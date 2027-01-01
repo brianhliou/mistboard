@@ -4,6 +4,9 @@ import {
   type EmbedTarget,
   embedPathForTarget,
   embedTargetFromUrl,
+  forumTextParts,
+  isForumQuoteLine,
+  mentionMatches,
   OEMBED_ENDPOINT,
 } from '@mistboard/game';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
@@ -12,7 +15,6 @@ import { appendForumLocale, translationNeeded } from './forum-language.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { prependTitleBadge } from './player-titles.js';
-import { matchesNotAfter } from './regex-not-after.js';
 import { formatDate, formatDateTime, timeAgo } from './relative-time.js';
 import {
   type AuthUser,
@@ -420,8 +422,9 @@ export async function mountForumTopic(root: HTMLElement, topicId: string): Promi
 
   shell.append(panel);
   revealLinkedPost(shell);
-  // Read receipt for the bell: the watcher has now seen this page of replies.
-  if (user && topic.viewer?.watching) markTopicSeen(topic.id);
+  // Read receipt for the bell: a watcher has now seen this page of replies, and
+  // anyone tagged in the thread has seen the tag.
+  if (user) markTopicSeen(topic.id);
 }
 
 export async function mountForumPostRedirect(root: HTMLElement, postId: string): Promise<void> {
@@ -1911,7 +1914,7 @@ function postBodyNodes(text: string): HTMLElement[] {
 
   let embeds = 0;
   for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith('>')) {
+    if (isForumQuoteLine(line)) {
       flushParagraph();
       quoteLines.push(line.replace(/^>\s?/, ''));
       continue;
@@ -2024,31 +2027,21 @@ async function hydrateForumEmbed(figure: HTMLElement, embed: ForumEmbed): Promis
 }
 
 function appendLinkedText(parent: HTMLElement, text: string): void {
-  const urlPattern = /\bhttps?:\/\/[^\s<>"']+/gi;
-  let cursor = 0;
-  for (const match of text.matchAll(urlPattern)) {
-    const rawUrl = match[0];
-    const start = match.index ?? 0;
-    const { urlText, trailingText } = trimLinkedUrl(rawUrl);
-    if (start > cursor) appendMentionedText(parent, text.slice(cursor, start));
-    const link = forumPostLink(urlText);
-    parent.append(link ?? document.createTextNode(urlText));
+  for (const part of forumTextParts(text)) {
+    if (part.kind === 'text') {
+      appendMentionedText(parent, part.text);
+      continue;
+    }
+    const { urlText, trailingText } = trimLinkedUrl(part.text);
+    parent.append(forumPostLink(urlText) ?? document.createTextNode(urlText));
     if (trailingText) parent.append(document.createTextNode(trailingText));
-    cursor = start + rawUrl.length;
   }
-  if (cursor < text.length) appendMentionedText(parent, text.slice(cursor));
 }
 
 // An @handle in prose links to that player's profile, the way lichess's forum
-// does. The handle must not follow a word character, so an email address stays
-// text; URLs are linked before this runs, so an @ inside one is never touched.
-// No lookup: a handle that names nobody opens the profile page's not-found.
-const MENTION_PATTERN = /@([a-zA-Z0-9_-]{1,40})(?![\w-])/g;
-
-export function mentionMatches(text: string): RegExpExecArray[] {
-  return matchesNotAfter(text, MENTION_PATTERN, /[\w@/.]/);
-}
-
+// does. What counts as one is mentionMatches in @mistboard/game, which the
+// server also reads to notify the player. No lookup here: a handle that names
+// nobody opens the profile page's not-found.
 function appendMentionedText(parent: HTMLElement, text: string): void {
   let cursor = 0;
   for (const match of mentionMatches(text)) {
@@ -3010,8 +3003,7 @@ async function submitTopicWatch(topicId: string, watching: boolean): Promise<boo
   return data.watching === true;
 }
 
-// Fire-and-forget: the server no-ops for non-watchers, and a lost call only
-// means the badge clears one visit later.
+// Fire-and-forget: a lost call only means the badge clears one visit later.
 function markTopicSeen(topicId: string): void {
   void fetch(`/api/forum/topics/${encodeURIComponent(topicId)}/seen`, {
     method: 'POST',

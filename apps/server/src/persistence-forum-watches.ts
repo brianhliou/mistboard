@@ -18,6 +18,7 @@
 
 import type pg from 'pg';
 import { getPool } from './persistence-db.js';
+import { markForumMentionsSeen } from './persistence-forum-mentions.js';
 
 export type WatchForumTopicResult =
   | { ok: true; watching: boolean }
@@ -37,6 +38,7 @@ export async function ensureForumTopicWatch(
   input: { accountId: string; topicId: string; now: Date },
 ): Promise<void> {
   await client.query(UPSERT_WATCH_SQL, [input.accountId, input.topicId, input.now]);
+  await markForumMentionsSeen(client, input);
 }
 
 export async function watchForumTopic(input: {
@@ -55,6 +57,7 @@ export async function watchForumTopic(input: {
     [input.accountId, input.topicId, input.now],
   );
   if (!rowCount) return { ok: false, error: 'topic_not_found' };
+  await markForumMentionsSeen(getPool(), input);
   return { ok: true, watching: true };
 }
 
@@ -85,9 +88,10 @@ export async function isWatchingForumTopic(accountId: string, topicId: string): 
   return rows.length > 0;
 }
 
-// The topic page calls this after it renders. A no-op for non-watchers (no row
-// to advance) and never moves the watermark backwards, so a stale tab cannot
-// un-read a thread.
+// The topic page calls this after it renders. Advances the watch row, if there
+// is one, and reads any tag of this account in the thread (248), which needs no
+// watch. Never moves a watermark backwards, so a stale tab cannot un-read a
+// thread.
 export async function markForumTopicSeen(input: {
   accountId: string;
   topicId: string;
@@ -99,4 +103,5 @@ export async function markForumTopicSeen(input: {
      WHERE account_id = $1 AND topic_id = $2 AND seen_at < $3`,
     [input.accountId, input.topicId, input.now],
   );
+  await markForumMentionsSeen(getPool(), input);
 }

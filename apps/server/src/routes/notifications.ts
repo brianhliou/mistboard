@@ -75,6 +75,7 @@ export type ForumWatchNotificationJson = {
   unread: number;
   firstUnreadPostId: string;
   quote: { postId: string; by: string | null } | null;
+  mention: { postId: string; by: string | null } | null;
 };
 
 // The bell payload: every count, plus the per-topic rows behind forumTopics
@@ -101,6 +102,7 @@ export type NotificationHistoryItemJson = { at: string; unread: boolean } & (
       title: string;
       by: string | null;
       quotesMe: boolean;
+      tagsMe: boolean;
     }
   | ({ kind: 'seek-expired' } & SeekExpiryNotificationJson)
   | ({ kind: 'correspondence-ended' } & CorrespondenceEndedNotificationJson)
@@ -328,6 +330,7 @@ export async function notificationHistoryFor(
         title: post.title,
         by: post.by,
         quotesMe: post.quotesMe,
+        tagsMe: post.tagsMe,
       }),
     ),
     ...feeds.seekExpiries.map(

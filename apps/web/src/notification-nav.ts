@@ -42,6 +42,7 @@ export type NotificationKind =
   | 'follower'
   | 'reply'
   | 'quote'
+  | 'mention'
   | 'expired'
   | 'ended'
   | 'achievement';
@@ -86,6 +87,8 @@ export type ForumWatchNotification = {
   // Set when one of the unread posts quotes the user: the row says who and
   // links to the quoting post instead of the oldest unread reply.
   quote: { postId: string; by: string | null } | null;
+  // The same when the newest such post tags them. Never set beside quote.
+  mention: { postId: string; by: string | null } | null;
 };
 
 // One public board seek of yours that lapsed with no taker, with its terms so
@@ -308,14 +311,20 @@ export const forumNotificationSource: NotificationSource = {
     if (count === 0) return { count: 0, entries: [] };
     // The action leads and the topic title sits under it, muted and clamped,
     // so a long title never wraps the row to three bold lines.
-    const entries: NotificationEntry[] = counts.forumWatched.map((row) => ({
-      label: row.quote
-        ? t('notifications.forumQuoted', { name: row.quote.by ?? t('notifications.someone') })
-        : `${row.unread} new ${plural(row.unread, 'reply', 'replies')}`,
-      detail: row.title,
-      href: `/forum/redirect/post/${encodeURIComponent(row.quote?.postId ?? row.firstUnreadPostId)}`,
-      kind: row.quote ? 'quote' : 'reply',
-    }));
+    const entries: NotificationEntry[] = counts.forumWatched.map((row) => {
+      const addressed = row.quote ?? row.mention;
+      const name = addressed?.by ?? t('notifications.someone');
+      return {
+        label: row.quote
+          ? t('notifications.forumQuoted', { name })
+          : row.mention
+            ? t('notifications.forumTagged', { name })
+            : `${row.unread} new ${plural(row.unread, 'reply', 'replies')}`,
+        detail: row.title,
+        href: `/forum/redirect/post/${encodeURIComponent(addressed?.postId ?? row.firstUnreadPostId)}`,
+        kind: row.quote ? 'quote' : row.mention ? 'mention' : 'reply',
+      };
+    });
     const more = count - entries.length;
     if (more > 0) {
       entries.push({
@@ -763,17 +772,18 @@ function readForumWatched(value: unknown): ForumWatchNotification[] {
       title: row.title,
       unread: Math.floor(row.unread),
       firstUnreadPostId: row.firstUnreadPostId,
-      quote: readQuote(row.quote),
+      quote: readPostBy(row.quote),
+      mention: readPostBy(row.mention),
     });
   }
   return rows;
 }
 
-function readQuote(value: unknown): ForumWatchNotification['quote'] {
+function readPostBy(value: unknown): { postId: string; by: string | null } | null {
   if (!value || typeof value !== 'object') return null;
-  const quote = value as Record<string, unknown>;
-  if (typeof quote.postId !== 'string') return null;
-  return { postId: quote.postId, by: typeof quote.by === 'string' ? quote.by : null };
+  const post = value as Record<string, unknown>;
+  if (typeof post.postId !== 'string') return null;
+  return { postId: post.postId, by: typeof post.by === 'string' ? post.by : null };
 }
 
 // Opening the panel is the read receipt for every watermarked source. Fires
@@ -1103,6 +1113,10 @@ const KIND_ICONS: Record<NotificationKind | 'generic', string> = {
   reply: icon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
   quote: icon(
     '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8v3"/><path d="M12 8v3"/>',
+  ),
+  // An at sign.
+  mention: icon(
+    '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
   ),
   expired: icon(
     '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',

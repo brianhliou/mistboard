@@ -141,6 +141,7 @@ export const EN_COMMUNITY = {
   'notifications.signedOutHint':
     'Your account keeps achievements, new followers, forum replies and finished correspondence games for {days} days.',
   'notifications.forumQuoted': '{name} quoted you',
+  'notifications.forumTagged': '{name} tagged you',
   'notifications.forumReplied': '{name} replied',
   'notifications.someone': 'Someone',
   'following.intro': 'Players you follow.',

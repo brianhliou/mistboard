@@ -124,7 +124,7 @@ export const ZH_HANS_ACCOUNT = {
   'account.notificationDirectMessages': '私信',
   'account.notificationCorrespondenceTurn': '需要你走棋的通信棋对局',
   'account.notificationChallenges': '等待你回应的挑战',
-  'account.notificationForum': '论坛：你关注主题的回复，以及引用你的帖子',
+  'account.notificationForum': '论坛：你关注主题的回复，以及引用或提到你的帖子',
   'account.notificationFollowers': '新粉丝',
   'account.notificationCorrespondenceDeadline': '通信棋截止时间提醒',
   'account.notificationCorrespondenceStart': '通信棋挑战、对局开始和结果',

@@ -486,6 +486,7 @@ definePersistenceTests('notifications', () => {
       'kind',
       'postId',
       'quotesMe',
+      'tagsMe',
       'title',
       'topicId',
       'unread',

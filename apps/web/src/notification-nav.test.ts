@@ -76,6 +76,7 @@ function watchedRow(overrides: Partial<ForumWatchNotification> = {}): ForumWatch
     unread: 2,
     firstUnreadPostId: 'post_strategy_reply',
     quote: null,
+    mention: null,
     ...overrides,
   };
 }
@@ -376,6 +377,26 @@ describe('notification nav', () => {
         }),
       ).entries[0]?.label,
     ).toBe('Someone quoted you');
+  });
+
+  it('says who tagged you once, however many replies are unread, and links to that post', () => {
+    const snapshot = forumNotificationSource.read(
+      counts({
+        forumTopics: 1,
+        forumWatched: [watchedRow({ unread: 3, mention: { postId: 'post_tag', by: 'Bob' } })],
+      }),
+    );
+    expect(snapshot).toEqual({
+      count: 1,
+      entries: [
+        {
+          label: 'Bob tagged you',
+          detail: 'Scouting the center',
+          href: '/forum/redirect/post/post_tag',
+          kind: 'mention',
+        },
+      ],
+    });
   });
 
   it('singularizes the follower, reply and challenge rows', () => {

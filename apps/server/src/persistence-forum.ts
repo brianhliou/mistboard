@@ -4,6 +4,7 @@ import { forumExcerpt } from './forum-excerpt.js';
 import type { AccountRole } from './persistence-accounts.js';
 import { linkableIdentitySql } from './persistence-correspondence-seeks.js';
 import { getPool, withTransaction } from './persistence-db.js';
+import { syncForumPostMentions } from './persistence-forum-mentions.js';
 import { ensureForumTopicWatch, isWatchingForumTopic } from './persistence-forum-watches.js';
 import type { PlayerTitle } from './persistence-titles.js';
 import { splitUserSearch } from './user-search.js';
@@ -540,6 +541,14 @@ export async function createForumTopic(input: {
       topicId: input.id,
       now: input.now,
     });
+    await syncForumPostMentions(client, {
+      postId: input.postId,
+      authorAccountId: input.authorAccountId,
+      editorAccountId: input.authorAccountId,
+      previousBodyText: '',
+      bodyText: input.bodyText,
+      now: input.now,
+    });
     return { ok: true };
   });
   if (!result.ok) return result;
@@ -617,6 +626,14 @@ export async function addForumPost(input: {
         [input.id, quotedPostIds, input.topicId, input.now],
       );
     }
+    await syncForumPostMentions(client, {
+      postId: input.id,
+      authorAccountId: input.authorAccountId,
+      editorAccountId: input.authorAccountId,
+      previousBodyText: '',
+      bodyText: input.bodyText,
+      now: input.now,
+    });
     const post = postFromRow(rows[0]!);
     return { ok: true, post };
   });
@@ -637,9 +654,10 @@ export async function updateForumPost(input: {
     const { rows: targets } = await client.query<{
       author_account_id: string;
       topic_id: string;
+      body_text: string;
       locked_at: Date | null;
     }>(
-      `SELECT p.author_account_id, p.topic_id, t.locked_at
+      `SELECT p.author_account_id, p.topic_id, p.body_text, t.locked_at
        FROM forum_posts p
        JOIN forum_topics t ON t.id = p.topic_id
        WHERE p.id = $1
@@ -680,6 +698,14 @@ export async function updateForumPost(input: {
        WHERE id = $1`,
       [target.topic_id, input.now],
     );
+    await syncForumPostMentions(client, {
+      postId: input.postId,
+      authorAccountId: target.author_account_id,
+      editorAccountId: input.editorAccountId,
+      previousBodyText: target.body_text,
+      bodyText: input.bodyText,
+      now: input.now,
+    });
     return { ok: true, post: postFromRow(rows[0]!) };
   });
 }

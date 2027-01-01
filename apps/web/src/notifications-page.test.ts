@@ -41,6 +41,7 @@ const HISTORY: NotificationHistory = {
       title: 'Opening ideas',
       by: 'Bob',
       quotesMe: true,
+      tagsMe: false,
     },
     {
       kind: 'follower',
@@ -138,6 +139,7 @@ describe('/notifications page', () => {
             items: [
               { ...HISTORY.items[0], quotesMe: false, by: null },
               { ...HISTORY.items[0], postId: 'post_2', quotesMe: true, by: null },
+              { ...HISTORY.items[0], postId: 'post_3', quotesMe: false, tagsMe: true },
             ],
           }),
           { status: 200 },
@@ -148,7 +150,9 @@ describe('/notifications page', () => {
     expect(pageRows(root, 'new').map((row) => row.label)).toEqual([
       'Someone replied',
       'Someone quoted you',
+      'Bob tagged you',
     ]);
+    expect(pageRows(root, 'new')[2]?.href).toBe('/forum/redirect/post/post_3');
   });
 
   it('marks all as read through the bell watermarks, then clears the dots in place', async () => {
@@ -265,6 +269,7 @@ describe('unreadBellCount', () => {
     title: 'Opening ideas',
     by: 'Bob',
     quotesMe: false,
+    tagsMe: false,
   });
 
   it('counts in the bell units: one per achievement family and one per forum topic', () => {

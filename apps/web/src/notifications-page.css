@@ -185,6 +185,7 @@
 
 .notifications-row[data-kind="reply"],
 .notifications-row[data-kind="quote"],
+.notifications-row[data-kind="mention"],
 .notifications-row[data-kind="move"],
 .notifications-row[data-kind="challenge"],
 .notifications-row[data-kind="message"],

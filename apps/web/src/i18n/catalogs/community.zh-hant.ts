@@ -117,6 +117,7 @@ export const ZH_HANT_COMMUNITY = {
   'notifications.signedOutHint':
     '你的帳號會保留最近 {days} 天的成就、新關注者、論壇回覆和已結束的通信對局。',
   'notifications.forumQuoted': '{name} 引用了你',
+  'notifications.forumTagged': '{name} 提到了你',
   'notifications.forumReplied': '{name} 回覆了',
   'notifications.someone': '有人',
   'following.intro': '你關注的玩家。',
