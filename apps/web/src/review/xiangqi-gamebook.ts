@@ -252,7 +252,7 @@ export function mountXiangqiGamebook(root: HTMLElement, opts: XiangqiGamebookOpt
       if (result === 'invalid') return;
       if (result === 'good') {
         // Usually the mainline move; a finishing move may be an accepted alternative.
-        const key = xiangqiTreeAdapter.moveKey(move);
+        const key = xiangqiRecordTreeAdapter.moveKey(move);
         const played = parent.children.find((child) => child.id === key) ?? parent.children[0]!;
         // As on the puzzle page, the move that solves the line sounds the solve
         // in place of its own move sound (renderCoach plays it once).
