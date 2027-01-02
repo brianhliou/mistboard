@@ -11,6 +11,21 @@ What changed on mistboard.com, month by month, newest first.
   docs-only commits do not.
 - The file starts at 2026-09-11. Earlier history is in `git log`.
 
+## 2027-01
+
+### Playing
+
+- In xiangqi and jieqi you now lose by perpetual check or perpetual chase only on your own move. If your opponent makes the third repetition, the game goes on and you are warned before a repeat that loses ([4dd9332c](https://github.com/brianhliou/mistboard/commit/4dd9332c))
+
+### Watching and review
+
+- Computer analysis of finished Duck Xiangqi games now runs on Misty's own engine, so mistakes, best moves and Learn from your mistakes agree with each other far more often ([4dd9332c](https://github.com/brianhliou/mistboard/commit/4dd9332c))
+
+### Fixed
+
+- Jumping to a game's last move now shows its result without scrolling ([4dd9332c](https://github.com/brianhliou/mistboard/commit/4dd9332c))
+- Go: Misty Level 8 now answers your pass in time in long games, so finished games are scored instead of called off ([4dd9332c](https://github.com/brianhliou/mistboard/commit/4dd9332c))
+
 ## 2026-12
 
 ### Playing
