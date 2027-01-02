@@ -32,7 +32,7 @@ import {
 } from '@mistboard/game';
 import { currentXiangqiNotationStyle } from '../xiangqi-notation.js';
 import type { CevalHandle } from './engine/ceval-types.js';
-import type { PracticeConfig, PracticeEval } from './practice-play.js';
+import type { PracticeConfig, PracticeEval, PracticeMover } from './practice-play.js';
 import { fetchXiangqiTablebase } from './xiangqi-tablebase-client.js';
 
 /** How long practice waits on the tablebase before grading by the engine alone.
@@ -43,7 +43,7 @@ export const PRACTICE_TABLEBASE_TIMEOUT_MS = 4500;
 /** The pause between the learner's move landing and the engine's reply, so the
  *  two plies read as two moves rather than one jump. Same order as lichess
  *  practice; measured from the learner's move, so search time counts toward it. */
-export const PRACTICE_REPLY_DELAY_MS = 400;
+export const PRACTICE_REPLY_DELAY_MS = 500;
 
 export type XiangqiTablebaseLookupFn = (
   truth: XiangqiGameState,
@@ -208,11 +208,9 @@ export interface XiangqiPracticeOptions {
   /** Injected so tests can drive the runner with a scripted engine. */
   evaluate: (truth: XiangqiGameState) => Promise<PracticeEval>;
   /** Notified as each ply lands; see `PracticeConfig.onMovePlayed`. */
-  onMovePlayed?: (
-    move: XiangqiMove,
-    parentTruth: XiangqiGameState,
-    by: 'learner' | 'defender',
-  ) => void;
+  onMovePlayed?: (move: XiangqiMove, parentTruth: XiangqiGameState, by: PracticeMover) => void;
+  /** See `PracticeConfig.onMovePassed`. */
+  onMovePassed?: () => void;
   /** See `PracticeConfig.onEngineFailed`. */
   onEngineFailed?: () => void;
   /** See `PracticeConfig.minReplyDelayMs`; defaults to PRACTICE_REPLY_DELAY_MS. */
@@ -243,6 +241,7 @@ export function xiangqiPracticeConfig(
       formatXiangqiMove(parentTruth, move, currentXiangqiNotationStyle()),
     evaluate: options.evaluate,
     onMovePlayed: options.onMovePlayed,
+    onMovePassed: options.onMovePassed,
     onEngineFailed: options.onEngineFailed,
     minReplyDelayMs: options.minReplyDelayMs ?? PRACTICE_REPLY_DELAY_MS,
   };

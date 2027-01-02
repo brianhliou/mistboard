@@ -53,12 +53,14 @@ const AUTO_ADVANCE_DELAY_MS = 1800;
 const SPARKLE_MS = 500;
 const SCORE_COUNT_UP_MS = 900;
 
-// "What next?" funnel tiles (map bottom). Watch takes lichess's Practice slot.
+// "What next?" funnel tiles (map bottom). Basic endgames is lichess's Practice tile.
 const WHAT_NEXT_TILES: {
   title: string;
   subtitle: string;
   href: string;
-  glyph: string;
+  /** Drawn as text, unless `piece` is set. */
+  glyph?: string;
+  piece?: XiangqiPieceRole;
   /** Renders in the done state, ribbon and all, once the visitor has an account.
    *  Only Register can be finished: every other tile is somewhere to go, not a
    *  thing to complete. Asking a signed-in player to register reads as though
@@ -77,6 +79,12 @@ const WHAT_NEXT_TILES: {
     subtitle: 'learn.xiangqi.next.puzzlesSub',
     href: '/puzzles',
     glyph: '🎯',
+  },
+  {
+    title: 'learn.xiangqi.next.endgames',
+    subtitle: 'learn.xiangqi.next.endgamesSub',
+    href: '/practice',
+    piece: 'soldier',
   },
   {
     title: 'learn.xiangqi.next.playPeople',
@@ -661,8 +669,9 @@ function buildLearnWhatNextSection(signedIn: boolean): HTMLElement {
       buildTileMapCard({
         href: item.href,
         state: done ? 'done' : 'link',
-        illustration: item.glyph,
-        illustrationClass: 'learn-xq-tile-glyph',
+        ...(item.piece
+          ? { illustration: pieceSvg(item.piece, 46) }
+          : { illustration: item.glyph ?? '', illustrationClass: 'learn-xq-tile-glyph' }),
         title: learnCopy(item.title),
         subtitle: learnCopy(item.subtitle),
         // Same anatomy a finished stage uses: the folded corner ribbon is what

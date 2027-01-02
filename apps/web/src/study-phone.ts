@@ -19,7 +19,12 @@ import {
 } from './study-chapter-games.js';
 import { localizedStudyName } from './study-i18n.js';
 
-export type StudyPhoneChapter = GameChapter & { name: string; gamebook?: boolean };
+export type StudyPhoneChapter = GameChapter & {
+  name: string;
+  gamebook?: boolean;
+  /** Practice exercise this reader has already solved. */
+  solved?: boolean;
+};
 
 export interface StudyPhoneOptions {
   studyTitle: string;
@@ -27,6 +32,8 @@ export interface StudyPhoneOptions {
   activeId: string;
   /** The event heading that opens a group before this chapter, if any. */
   groupHeading: (id: string) => string | null;
+  /** A short mark after a row's name ("Hard" on an exercise). Null for none. */
+  chapterNote?: (chapter: StudyPhoneChapter) => string | null;
   chapterHref: (id: string) => string;
   onSwitch: (id: string) => void;
 }
@@ -207,7 +214,8 @@ export function createStudyPhone(options: StudyPhoneOptions): StudyPhoneHandle {
     }
     const num = document.createElement('span');
     num.className = 'study-sheet__num';
-    num.textContent = String(position + 1);
+    num.textContent = chapter.solved ? '✓' : String(position + 1);
+    if (chapter.solved) num.classList.add('study-chapters__num--solved');
     const name = chapterLabel(chapter);
     const game = chapterLabels.get(chapter.id);
     if (game) {
@@ -218,6 +226,13 @@ export function createStudyPhone(options: StudyPhoneOptions): StudyPhoneHandle {
       label.className = 'study-sheet__name';
       label.textContent = name;
       link.append(num, label);
+      const note = options.chapterNote?.(chapter);
+      if (note) {
+        const mark = document.createElement('span');
+        mark.className = 'study-chapters__note';
+        mark.textContent = note;
+        link.append(mark);
+      }
     }
     link.addEventListener('click', (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {

@@ -10,6 +10,7 @@ import type { PracticeGoal, XiangqiColor, XiangqiGameState } from '@mistboard/ga
 import { createInitialXiangqiState, parseStandardXiangqiFen } from '@mistboard/game';
 import { track } from '../analytics.js';
 import { loginHrefForCurrentPage } from '../auth-redirect.js';
+import { saveSolvedExercise } from '../practice-solved-storage.js';
 import { isLikelySignedIn } from '../signed-in-state.js';
 import { displayComment } from '../study-i18n.js';
 import { createXiangqiPracticeEngine } from './xiangqi-practice-engine.js';
@@ -51,10 +52,14 @@ export interface MountPracticeChapterOptions {
   nav?: HTMLElement;
   progress?: { index: number; total: number };
   onNext?: () => void;
+  /** Where the last exercise leads once solved. */
+  doneHref?: string;
   /** Chapter id, so a solve can be recorded against it. */
   chapterId?: string;
   /** Study id, for the analytics events only. */
   studyId?: string;
+  /** Called once when the exercise is solved, so the page can tick it. */
+  onSolved?: () => void;
 }
 
 /**
@@ -122,6 +127,7 @@ export function mountPracticeChapter(
     })(),
     ...(opts.progress === undefined ? {} : { progress: opts.progress }),
     ...(opts.onNext === undefined ? {} : { onNext: opts.onNext }),
+    ...(opts.doneHref === undefined ? {} : { doneHref: opts.doneHref }),
     // A guest's solve is dropped server-side, so after one the panel offers
     // sign-in, returning to this chapter (the current URL) afterwards.
     guestSignInHref: () => (isLikelySignedIn() ? undefined : loginHrefForCurrentPage()),
@@ -139,11 +145,22 @@ export function mountPracticeChapter(
             // the moment the learner just succeeded, and there is nothing
             // useful to tell them about it -- the next page load simply will
             // not show the tick.
+            // Kept in the browser too: the server drops a guest's.
+            if (opts.chapterId !== undefined) saveSolvedExercise(opts.chapterId);
+            opts.onSolved?.();
             void fetch('/api/practice/complete', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ chapterId: opts.chapterId, moves }),
             }).catch(() => {});
+          },
+          onSolutionShown: (moves: number) => {
+            track('practice_solution_shown', {
+              ...(opts.studyId === undefined ? {} : { studyId: opts.studyId }),
+              chapterId: opts.chapterId,
+              goal: opts.goal.kind,
+              moves,
+            });
           },
           onFailed: (verdict: string, moves: number) => {
             track('practice_failed', {

@@ -14,7 +14,7 @@
 // visitor having to.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { PRACTICE_SECTIONS, practiceCatalogSlugs } from '@mistboard/game';
+import { PRACTICE_OFF_PAGE_SLUGS, PRACTICE_SECTIONS, practiceCatalogSlugs } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
 import * as persistence from './../persistence.js';
 import { readJsonBody, requireMethod, requirePersistence, writeJson } from './lib.js';
@@ -56,18 +56,21 @@ export async function tryHandle(
     return true;
   }
 
-  const resolved = await persistence.getPracticeStudiesBySlug(practiceCatalogSlugs());
+  const resolved = await persistence.getPracticeStudiesBySlug([
+    ...practiceCatalogSlugs(),
+    ...PRACTICE_OFF_PAGE_SLUGS,
+  ]);
   const bySlug = new Map(resolved.map((study) => [study.slug, study]));
 
   // Progress for the signed-in reader, in one query for the whole shelf rather
   // than one per card.
   const viewer = await currentAccountUser(request);
-  const solvedByStudy = viewer
-    ? await persistence.solvedCountsByStudy(
+  const solvedIds = viewer
+    ? await persistence.solvedChapterIds(
         viewer.id,
-        resolved.map((study) => study.id),
+        resolved.flatMap((study) => study.exercises.map((exercise) => exercise.id)),
       )
-    : new Map<string, number>();
+    : new Set<string>();
 
   const sections = PRACTICE_SECTIONS.map((section) => ({
     id: section.id,
@@ -81,7 +84,8 @@ export async function tryHandle(
           // The catalogue's English, kept as the fallback a card renders when a
           // study has no text of its own for the reader's locale.
           title: card.title,
-          blurb: card.blurb,
+          level: card.level,
+          board: card.board,
           // The study's OWN name and description, plus its locale overlay. The
           // card names a study, so it should say what that study is called: this
           // response already loaded the overlay and then dropped it, which left
@@ -91,13 +95,23 @@ export async function tryHandle(
           i18n: study.i18n,
           studyId: study.id,
           exerciseCount: study.exerciseCount,
-          solvedCount: solvedByStudy.get(study.id) ?? 0,
+          solvedCount: study.exercises.filter((exercise) => solvedIds.has(exercise.id)).length,
+          exercises: study.exercises.map((exercise) => ({
+            ...exercise,
+            solved: solvedIds.has(exercise.id),
+          })),
         },
       ];
     }),
   })).filter((section) => section.cards.length > 0);
 
   const missing = practiceCatalogSlugs().filter((slug) => !bySlug.has(slug));
-  writeJson(response, 200, { sections, missing });
+  // Not on the page, but still reachable by link, so the deep-link resolver and
+  // the seeder need to find them.
+  const offPage = PRACTICE_OFF_PAGE_SLUGS.flatMap((slug) => {
+    const study = bySlug.get(slug);
+    return study ? [{ slug, studyId: study.id }] : [];
+  });
+  writeJson(response, 200, { sections, offPage, missing });
   return true;
 }

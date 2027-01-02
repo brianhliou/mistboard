@@ -597,7 +597,12 @@ export type PracticeStudySummary = {
    *  practice chapters rather than all chapters so a stray note chapter in a
    *  curated study cannot inflate it. */
   exerciseCount: number;
+  /** Those chapters in study order, and whether the learner holds a draw
+   *  (the rest are wins). */
+  exercises: PracticeExercise[];
 };
+
+export type PracticeExercise = { id: string; hold: boolean };
 
 /**
  * Resolve curated slugs to studies, in ONE query rather than per card.
@@ -618,11 +623,18 @@ export async function getPracticeStudiesBySlug(
     name: string;
     description: string;
     i18n: Record<string, unknown> | null;
-    exercise_count: string;
+    exercises: PracticeExercise[];
   }>(
     `SELECT s.slug, s.id, s.name, s.description, s.i18n,
-            (SELECT count(*) FROM study_chapters c
-               WHERE c.study_id = s.id AND c.practice) AS exercise_count
+            (SELECT coalesce(
+                      json_agg(
+                        json_build_object(
+                          'id', c.id,
+                          'hold', coalesce(c.practice_goal LIKE 'draw%', false)
+                        ) ORDER BY c.ordinal, c.id),
+                      '[]'::json)
+               FROM study_chapters c
+              WHERE c.study_id = s.id AND c.practice) AS exercises
        FROM studies s
       WHERE s.slug = ANY($1::text[])
         AND s.visibility <> 'private'`,
@@ -634,7 +646,8 @@ export async function getPracticeStudiesBySlug(
     name: row.name,
     description: row.description,
     i18n: row.i18n ?? {},
-    exerciseCount: Number.parseInt(row.exercise_count, 10) || 0,
+    exerciseCount: row.exercises.length,
+    exercises: row.exercises,
   }));
 }
 

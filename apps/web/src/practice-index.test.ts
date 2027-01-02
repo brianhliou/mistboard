@@ -1,11 +1,25 @@
 import { PRACTICE_SECTIONS } from '@mistboard/game';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   mountPracticeIndex,
-  nextPracticeSlug,
-  type PracticeSectionDto,
-  practiceTileState,
+  type PracticeCardDto,
+  type PracticeExerciseDto,
+  practiceSetProgress,
 } from './practice-index.js';
+import { saveSolvedExercise } from './practice-solved-storage.js';
+
+function memoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage());
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,240 +27,140 @@ afterEach(() => {
   window.history.replaceState({}, '', '/');
 });
 
-// The shelf is the surface that was English while every study behind it was
-// translated, so what is asserted here is where each string comes FROM: a card
-// names a study and must say what that study is called, in the reader's locale.
-
-function jsonResponse(body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  });
+/** `wins` wins then `holds` draws, the first `solved` of them solved. */
+function exercises(prefix: string, wins: number, holds: number, solved = 0): PracticeExerciseDto[] {
+  return Array.from({ length: wins + holds }, (_, i) => ({
+    id: `${prefix}${i + 1}`,
+    hold: i >= wins,
+    solved: i < solved,
+  }));
 }
 
-function practiceResponse(card: Record<string, unknown>): Response {
-  return jsonResponse({
-    sections: [
-      {
-        id: 'endgames',
-        title: 'Basic endgames',
-        cards: [
-          {
-            slug: 'endgames-horse',
-            title: 'Horse endgames',
-            blurb: 'Mind the blocked leg',
-            studyId: 'PNqQaTM6',
-            exerciseCount: 6,
-            solvedCount: 0,
-            ...card,
-          },
-        ],
-      },
-    ],
-  });
+const CARDS = PRACTICE_SECTIONS.flatMap((section) => section.cards);
+
+function card(slug: string, patch: Partial<PracticeCardDto> = {}): PracticeCardDto {
+  const entry = CARDS.find((candidate) => candidate.slug === slug);
+  if (!entry) throw new Error(`no card ${slug}`);
+  return { ...entry, studyId: `id-${slug}`, exercises: exercises(slug, 2, 1), ...patch };
 }
 
-async function mount(response: Response): Promise<HTMLElement> {
+async function mount(cards: PracticeCardDto[]): Promise<HTMLElement> {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => response),
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ sections: [{ id: 'endgames', title: 'Basic endgames', cards }] }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    ),
   );
   const root = document.createElement('div');
   document.body.append(root);
   mountPracticeIndex(root);
-  await vi.waitFor(() => expect(root.querySelector('.learn-xq-tile h3')).not.toBeNull());
+  await vi.waitFor(() => expect(root.querySelector('.practice-index')).not.toBeNull());
   return root;
 }
 
-describe('practice shelf', () => {
-  it("names a card after its study, but keeps the shelf's short subtitle", async () => {
-    // The study's description is a paragraph for the study page; the card is a
-    // title and a few words, and must not grow back into the description.
-    const root = await mount(
-      practiceResponse({
-        name: 'Horse endgames, renamed',
-        description: 'The horse is slow and its leg can be blocked. Converting is timing.',
-      }),
+const text = (root: HTMLElement, selector: string) => root.querySelector(selector)?.textContent;
+const href = (root: HTMLElement, selector: string) =>
+  root.querySelector(selector)?.getAttribute('href');
+
+describe('practice page', () => {
+  it('states the question, the totals and where to start', async () => {
+    const root = await mount([card('endgames-soldier'), card('endgames-chariot')]);
+    expect(text(root, 'h1')).toBe('Basic endgames');
+    expect(text(root, '.practice-index__lead')).toBe(
+      'Few pieces are left. Is it a win or a draw? 2 sets, 6 standard positions to play out against the computer: 4 to win, 2 to hold.',
     );
-    expect(root.querySelector('.learn-xq-tile h3')?.textContent).toBe('Horse endgames, renamed');
-    expect(root.querySelector('.learn-xq-tile p')?.textContent).toBe('Mind the blocked leg');
+    expect(text(root, '.practice-index__start')).toBe('Start the first set');
+    expect(href(root, '.practice-index__start')).toBe('/study/id-endgames-soldier');
+    expect(text(root, '.practice-index__progress')).toBe('0 of 6 solved');
   });
 
-  it("renders the study's own locale overlay", async () => {
+  it('groups the sets by level and gives each a board and its win and draw counts', async () => {
+    const root = await mount(CARDS.map((entry) => card(entry.slug)));
+    const levels = [...root.querySelectorAll('.practice-index__level')].map((level) => [
+      level.querySelector('h2')?.textContent,
+      ...[...level.querySelectorAll('h3')].map((title) => title.textContent),
+    ]);
+    expect(levels).toEqual([
+      ['Start here', 'Soldier endgames', 'Chariot endgames'],
+      ['Harder', 'Horse endgames', 'Cannon endgames'],
+    ]);
+    for (const set of root.querySelectorAll('.practice-index__set')) {
+      expect(set.querySelector('.practice-index__board svg')).not.toBeNull();
+      expect(set.querySelector('.practice-index__counts')?.textContent).toBe('2 to win, 1 to hold');
+    }
+    expect(root.textContent).not.toContain('Not enough to win');
+  });
+
+  it("names a set after its study, in the reader's locale", async () => {
     window.history.replaceState({}, '', '/zh-hans/practice');
-    const root = await mount(
-      practiceResponse({
+    const root = await mount([
+      card('endgames-horse', {
         name: 'Horse endgames',
-        description: 'Slow, and blockable',
-        i18n: {
-          'zh-Hans': { name: '马类残局', description: '马走得慢，还会被蹩腿。' },
-          'zh-Hant': { name: '馬類殘局', description: '馬走得慢，還會被蹩腿。' },
-        },
+        i18n: { 'zh-Hans': { name: '马类残局' } },
       }),
+    ]);
+    expect(text(root, '.practice-index__set h3')).toBe('马类残局');
+    expect(text(root, '.practice-index__counts')).toBe('2 个取胜，1 个守和');
+  });
+
+  it('opens the lead position, and links the full table and the editor', async () => {
+    const root = await mount([card('endgames-chariot')]);
+    expect(href(root, '.practice-index__caption a')).toBe(
+      '/practice/endgames-chariot/chariot-vs-full-defence',
     );
-    expect(root.querySelector('.learn-xq-tile h3')?.textContent).toBe('马类残局');
-    expect(root.querySelector('.learn-xq-tile p')?.textContent).toBe('当心蹩马腿');
+    const links = [...root.querySelectorAll('.practice-index__foot a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/blog/xiangqi-endgames',
+      '/editor/xiangqi',
+    ]);
+    // Without the chariot set the lead position has nothing to open.
+    const without = await mount([card('endgames-horse')]);
+    expect(without.querySelector('.practice-index__figure')).toBeNull();
   });
 
-  it('falls back to the catalogue when the response carries no study text', async () => {
-    // A client cached before the study text was added to /api/practice. It gets
-    // the English card rather than a blank one.
-    const root = await mount(practiceResponse({}));
-    expect(root.querySelector('.learn-xq-tile h3')?.textContent).toBe('Horse endgames');
-    expect(root.querySelector('.learn-xq-tile p')?.textContent).toBe('Mind the blocked leg');
+  it('continues at the first unsolved exercise, skipping finished sets', async () => {
+    const root = await mount([
+      card('endgames-soldier', { exercises: exercises('s', 2, 1, 3) }),
+      card('endgames-chariot', { exercises: exercises('c', 2, 1, 1) }),
+    ]);
+    expect(text(root, '.practice-index__start')).toBe('Continue: Chariot endgames');
+    expect(href(root, '.practice-index__start')).toBe('/study/id-endgames-chariot/c2');
+    const solved = [...root.querySelectorAll('.practice-index__solved')].map((p) => p.textContent);
+    expect(solved).toEqual(['✓ 3 of 3 solved', '1 of 3 solved']);
   });
 
-  it('falls back to the served English for a section id it has no key for', async () => {
-    const root = await mount(
-      jsonResponse({
-        sections: [
-          {
-            id: 'openings',
-            title: 'Openings',
-            cards: [
-              {
-                slug: 'openings-cannon',
-                title: 'Cannon openings',
-                blurb: 'blurb',
-                studyId: 'x',
-                exerciseCount: 1,
-                solvedCount: 0,
-              },
-            ],
-          },
-        ],
-      }),
-    );
-    expect(root.querySelector('.learn-xq-categ h2')?.textContent).toBe('Openings');
-    // And a slug with no subtitle key shows the catalogue's English.
-    expect(root.querySelector('.learn-xq-tile p')?.textContent).toBe('blurb');
+  it("counts a guest's solves kept in this browser", async () => {
+    saveSolvedExercise('s1');
+    saveSolvedExercise('s1');
+    const root = await mount([card('endgames-soldier', { exercises: exercises('s', 2, 1) })]);
+    expect(text(root, '.practice-index__progress')).toBe('1 of 3 solved');
+    expect(href(root, '.practice-index__set')).toBe('/study/id-endgames-soldier/s2');
   });
 
-  it("renders every catalogue card's English subtitle as the catalogue states it", async () => {
-    // The English lives twice, in the catalogue (the fallback) and in the app
-    // catalog (the localized key); this keeps them the same words.
-    const sections = PRACTICE_SECTIONS.map((section) => ({
-      ...section,
-      cards: section.cards.map((card) => ({
-        ...card,
-        studyId: card.slug,
-        exerciseCount: 4,
-        solvedCount: 0,
-      })),
-    }));
-    const root = await mount(jsonResponse({ sections }));
-    const shown = [...root.querySelectorAll('.learn-xq-tile p')].map((p) => p.textContent);
-    expect(shown).toEqual(PRACTICE_SECTIONS.flatMap((s) => s.cards.map((card) => card.blurb)));
+  it('offers no start button once everything is solved', async () => {
+    const root = await mount([card('endgames-soldier', { exercises: exercises('s', 2, 1, 3) })]);
+    expect(root.querySelector('.practice-index__start')).toBeNull();
+    expect(text(root, '.practice-index__progress')).toBe('3 of 3 solved');
   });
 
-  it('does not link the rail off to the blog', async () => {
-    // Practice is linked FROM the endgames article; it does not send a learner
-    // back out to it.
-    const root = await mount(practiceResponse({}));
-    const side = root.querySelector('.learn-xq-side-card');
-    expect(side).not.toBeNull();
-    expect(side?.querySelector('a')).toBeNull();
-    expect(root.querySelector('a[href*="/blog/"]')).toBeNull();
-  });
-
-  it('marks the first card Play! with the ring, and shows the rest by size', async () => {
-    const root = await mount(
-      jsonResponse({
-        sections: [
-          {
-            id: 'endgames',
-            title: 'Basic endgames',
-            cards: [
-              {
-                slug: 'endgames-soldier',
-                title: 'A',
-                blurb: 'a',
-                studyId: 'a',
-                exerciseCount: 16,
-                solvedCount: 0,
-              },
-              {
-                slug: 'endgames-chariot',
-                title: 'B',
-                blurb: 'b',
-                studyId: 'b',
-                exerciseCount: 14,
-                solvedCount: 0,
-              },
-            ],
-          },
-        ],
-      }),
-    );
-    const [first, second] = root.querySelectorAll<HTMLElement>('.learn-xq-tile');
-    expect(first?.classList.contains('learn-xq-tile--ongoing')).toBe(true);
-    expect(first?.querySelector('.learn-xq-ribbon')?.textContent).toBe('Play!');
-    expect(first?.querySelector('.learn-xq-tile-ring')).not.toBeNull();
-    // Nothing solved yet, so no progress line to draw.
-    expect(first?.querySelector('.learn-xq-tile-line')).toBeNull();
-    expect(second?.classList.contains('learn-xq-tile--future')).toBe(true);
-    expect(second?.querySelector('.learn-xq-ribbon')?.textContent).toBe('0 / 14');
-    expect(second?.querySelector('.learn-xq-tile-ring')).toBeNull();
-  });
-
-  it('draws the progress line on a set in progress, filled to the solved share', async () => {
-    const root = await mount(practiceResponse({ solvedCount: 3 }));
-    const card = root.querySelector<HTMLElement>('.learn-xq-tile');
-    expect(card?.classList.contains('learn-xq-tile--ongoing')).toBe(true);
-    expect(card?.querySelector('.learn-xq-ribbon')?.textContent).toBe('3 / 6');
-    expect(card?.querySelector<HTMLElement>('.learn-xq-tile-line-fill')?.style.width).toBe('50%');
-  });
-
-  it('says Done on a finished set, with no ring', async () => {
-    const root = await mount(practiceResponse({ solvedCount: 6 }));
-    const card = root.querySelector<HTMLElement>('.learn-xq-tile');
-    expect(card?.classList.contains('learn-xq-tile--done')).toBe(true);
-    expect(card?.querySelector('.learn-xq-ribbon')?.textContent).toBe('Done');
-    expect(card?.querySelector('.learn-xq-tile-ring')).toBeNull();
+  it('says so when no set resolves', async () => {
+    const root = await mount([]);
+    expect(text(root, '.practice-index__notice')).toBe('No practice sets are published yet.');
   });
 });
 
-describe('practiceTileState', () => {
-  it('reads done, in progress, next and untouched from the counts', () => {
-    expect(practiceTileState({ solvedCount: 6, exerciseCount: 6 }, false)).toEqual({
-      state: 'done',
-      ribbon: 'done',
+describe('practiceSetProgress', () => {
+  it('does not count an exercise solved both here and on the account twice', () => {
+    const set = card('endgames-soldier', { exercises: exercises('s', 2, 1, 1) });
+    expect(practiceSetProgress(set, new Set(['s1', 's3', 'elsewhere']))).toMatchObject({
+      win: 2,
+      hold: 1,
+      solved: 2,
+      next: 's2',
     });
-    expect(practiceTileState({ solvedCount: 2, exerciseCount: 6 }, false)).toEqual({
-      state: 'ongoing',
-      ribbon: 'progress',
-    });
-    // In progress outranks "next": a started set shows its count, not Play!.
-    expect(practiceTileState({ solvedCount: 2, exerciseCount: 6 }, true)).toEqual({
-      state: 'ongoing',
-      ribbon: 'progress',
-    });
-    expect(practiceTileState({ solvedCount: 0, exerciseCount: 6 }, true)).toEqual({
-      state: 'ongoing',
-      ribbon: 'play',
-    });
-    expect(practiceTileState({ solvedCount: 0, exerciseCount: 6 }, false)).toEqual({
-      state: 'future',
-      ribbon: 'count',
-    });
-    // An empty set is never "done".
-    expect(practiceTileState({ solvedCount: 0, exerciseCount: 0 }, false).state).toBe('future');
-  });
-
-  it('picks the first unfinished card in teaching order as next', () => {
-    const card = (slug: string, solvedCount: number) => ({
-      slug,
-      title: slug,
-      blurb: slug,
-      studyId: slug,
-      exerciseCount: 4,
-      solvedCount,
-    });
-    const sections: PracticeSectionDto[] = [
-      { id: 'a', title: 'A', cards: [card('one', 4), card('two', 1)] },
-      { id: 'b', title: 'B', cards: [card('three', 0)] },
-    ];
-    expect(nextPracticeSlug(sections)).toBe('two');
-    expect(nextPracticeSlug([{ id: 'a', title: 'A', cards: [card('one', 4)] }])).toBeNull();
   });
 });

@@ -53,6 +53,9 @@ export interface PracticeEval {
 
 export type PracticeExactResult = 'win' | 'draw' | 'loss';
 
+/** Who played a ply: 'solution' is either side while the solution is shown. */
+export type PracticeMover = 'learner' | 'defender' | 'solution';
+
 /** What the tablebase said about the learner's last move, when it graded it. */
 export type PracticeTablebaseOutcome = 'keepsWin' | 'holdsDraw' | 'throwsWin' | 'loses';
 
@@ -65,8 +68,14 @@ export type PracticePhase =
   | 'failed'
   /** Goal achieved. */
   | 'success'
-  /** The exercise ended against the learner (mated, or the goal became unreachable). */
-  | 'defeat';
+  /** The exercise ended against the learner with no move of theirs to take back
+   *  (the defender's reply ended it, or the defender had none). */
+  | 'defeat'
+  /** The engine is playing both sides to show the learner how it goes. */
+  | 'solution'
+  /** It has finished showing. Never a solve; `solutionReached` says whether it
+   *  got to the goal. */
+  | 'shown';
 
 export interface PracticeView {
   phase: PracticePhase;
@@ -106,6 +115,13 @@ export interface PracticeView {
    */
   graded: 'tablebase' | 'engine' | null;
   tablebase: PracticeTablebaseOutcome | null;
+  /** How many of the learner's moves on the board were graded as keeping the
+   *  goal. The one just played is not counted until its grade is in. */
+  passed: number;
+  /** The failed move still wins, only not inside the goal's move budget. */
+  tooSlow: boolean;
+  /** The solution just shown ended in the goal. */
+  solutionReached: boolean;
 }
 
 export interface PracticeConfig<M, T> {
@@ -145,11 +161,15 @@ export interface PracticeConfig<M, T> {
    * seam for both, and it is optional so the state machine stays testable
    * against a fake engine with nothing attached.
    */
-  onMovePlayed?(move: M, parentTruth: T, by: 'learner' | 'defender'): void;
+  onMovePlayed?(move: M, parentTruth: T, by: PracticeMover): void;
+  /** The learner's move kept the goal and the defender is about to answer: the
+   *  moment to mark it right, before the position changes again. */
+  onMovePassed?(): void;
   /**
    * The defender's reply lands no sooner than this many ms after the learner's
    * move did (lichess practice pauses the same way). Measured from the learner's
-   * move, so a slow evaluation does not add to it. 0 / absent = no pause.
+   * move, so a slow evaluation adds at most PASS_HOLD_MS to it, the time the
+   * "right" mark needs to be seen. 0 / absent = no pause.
    */
   minReplyDelayMs?: number;
 }
@@ -173,6 +193,11 @@ export interface PracticeSession<M, T> {
   attempt(move: M): Promise<PracticeVerdict | 'invalid'>;
   /** Ask for a hint; call twice to escalate from the origin square to the move. */
   hint(): void;
+  /**
+   * Play the exercise out from here, the engine moving both sides, until the
+   * goal is met. It is not a solve. Resolves when it stops; `reset()` stops it.
+   */
+  showSolution(): Promise<void>;
   /** Take back a failed move and stand again at the position before it. */
   retry(): void;
   /** Restart from the exercise's start position. */
@@ -188,11 +213,24 @@ export interface PracticeSession<M, T> {
   line(): readonly T[];
 }
 
+/** The least time a move graded right stands before the defender answers it. */
+const PASS_HOLD_MS = 250;
+
+/** The least time a move of the solution stands, in reply delays: two moves in a
+ *  row have to be read, where a reply follows a move the learner knows. */
+const SOLUTION_PACE = 1.6;
+
+/** Where showing a solution gives up. The longest win on the shelf with a known
+ *  distance is 49 plies, and an engine at practice depth wanders on the way. */
+const SOLUTION_MAX_PLIES = 120;
+
 interface Frame<T> {
   truth: T;
   /** Learner-POV evaluation of this position. */
   evaluation: PracticeEval | null;
   movesPlayed: number;
+  /** Learner moves on the line graded as keeping the goal. */
+  passed: number;
   /** The line that reached this position. Carried ON the frame so retry and
    *  reset restore it by restoring the frame, with no separate bookkeeping to
    *  fall out of step with the board. */
@@ -212,6 +250,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     truth: config.initialTruth,
     evaluation: null,
     movesPlayed: 0,
+    passed: 0,
     moves: [],
     line: [config.initialTruth],
   };
@@ -222,6 +261,8 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
   let hintLevel = 0;
   let graded: PracticeView['graded'] = null;
   let tablebaseOutcome: PracticeTablebaseOutcome | null = null;
+  let tooSlow = false;
+  let solutionReached = false;
   /** Counts starts. An async chain that began before a reset compares its own
    *  number and stops, so a late engine answer cannot write into the new run. */
   let run = 0;
@@ -362,6 +403,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       truth: replied,
       evaluation: null,
       movesPlayed: frame.movesPlayed,
+      passed: frame.passed,
       moves: [...frame.moves, config.moveLabel(reply, parent)],
       line: [...frame.line, replied],
     };
@@ -372,8 +414,41 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
 
   /** Hold the defender's reply until `minReplyDelayMs` after the learner moved. */
   async function replyPause(movedAt: number): Promise<void> {
-    const remaining = (config.minReplyDelayMs ?? 0) - (Date.now() - movedAt);
+    const pause = config.minReplyDelayMs ?? 0;
+    const remaining = Math.max(pause - (Date.now() - movedAt), Math.min(pause, PASS_HOLD_MS));
     if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+  }
+
+  /** The learner's move ended the attempt: keep the position before it, so they
+   *  can stand there again. */
+  function failMove(before: Frame<T>): void {
+    previous = before;
+    phase = 'failed';
+  }
+
+  /** A move that kept the goal: settle it, then let the defender answer. */
+  async function playOn(before: Frame<T>, mine: number, movedAt: number): Promise<void> {
+    if (await settle(mine)) {
+      // The goal can also be missed by a move that stays inside its result
+      // class: a mate that now takes longer than the budget, a draw that drifted
+      // out of its band. That is a wrong move like any other, so it is taken
+      // back like one rather than ending the exercise.
+      if (run === mine && phase === 'success') frame.passed += 1;
+      if (run === mine && phase === 'defeat') {
+        const mate = frame.evaluation?.mate ?? null;
+        tooSlow = config.goal.kind !== 'draw' && mate !== null && mate > 0;
+        tablebaseOutcome = null;
+        verdict = 'mistake';
+        failMove(before);
+      }
+      return;
+    }
+    frame.passed += 1;
+    config.onMovePassed?.();
+    await replyPause(movedAt);
+    if (await playDefender(mine)) return;
+    if (await settle(mine)) return;
+    phase = 'play';
   }
 
   async function start(): Promise<void> {
@@ -410,11 +485,13 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     const before = frame;
     phase = 'thinking';
     hintLevel = 0;
+    tooSlow = false;
     const played = config.applyMove(before.truth, move);
     frame = {
       truth: played,
       evaluation: null,
       movesPlayed: before.movesPlayed + 1,
+      passed: before.passed,
       moves: [...before.moves, config.moveLabel(move, before.truth)],
       line: [...before.line, played],
     };
@@ -459,6 +536,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     const termination = config.termination(frame.truth, config.learner);
     if (termination !== 'none' && adjudicate() === 'success') {
       verdict = 'good';
+      frame.passed += 1;
       phase = 'success';
       return verdict;
     }
@@ -466,17 +544,12 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     if (exact) {
       if (exact === 'throwsWin' || exact === 'loses') {
         verdict = exact === 'loses' ? 'blunder' : 'mistake';
-        previous = before;
-        phase = 'failed';
+        failMove(before);
         return verdict;
       }
       // Kept the win or held the draw: a pass, whatever the curve made of it.
       verdict = 'good';
-      if (await settle(mine)) return verdict;
-      await replyPause(movedAt);
-      if (await playDefender(mine)) return verdict;
-      if (await settle(mine)) return verdict;
-      phase = 'play';
+      await playOn(before, mine, movedAt);
       return verdict;
     }
 
@@ -491,8 +564,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       // Say it lost the win even when the number barely moved, so the label the
       // learner reads matches the fact that the attempt just ended.
       if (verdict === 'good' || verdict === 'inaccuracy') verdict = 'mistake';
-      previous = before;
-      phase = 'failed';
+      failMove(before);
       return verdict;
     }
 
@@ -502,12 +574,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     // position routinely produces a double-digit drop that means nothing here.
     if (verdict === 'mistake' || verdict === 'blunder') verdict = 'inaccuracy';
 
-    if (await settle(mine)) return verdict;
-
-    await replyPause(movedAt);
-    if (await playDefender(mine)) return verdict;
-    if (await settle(mine)) return verdict;
-    phase = 'play';
+    await playOn(before, mine, movedAt);
     return verdict;
   }
 
@@ -517,6 +584,46 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     hintLevel = Math.min(hintLevel + 1, 2);
   }
 
+  async function showSolution(): Promise<void> {
+    if (phase !== 'play') return;
+    const mine = run;
+    phase = 'solution';
+    hintLevel = 0;
+    verdict = null;
+    graded = null;
+    tablebaseOutcome = null;
+    solutionReached = false;
+    if (frame.ready) await frame.ready;
+    for (let ply = 0; run === mine && ply < SOLUTION_MAX_PLIES; ply++) {
+      const parent = frame;
+      const best = parent.evaluation?.bestUci ?? null;
+      const move = best === null ? null : config.fromUci(best, parent.truth);
+      if (move === null || !config.isLegal(parent.truth, move)) break;
+      const truth = config.applyMove(parent.truth, move);
+      const byLearner = config.sideToMove(parent.truth) === config.learner;
+      frame = {
+        truth,
+        evaluation: null,
+        movesPlayed: parent.movesPlayed + (byLearner ? 1 : 0),
+        passed: parent.passed,
+        moves: [...parent.moves, config.moveLabel(move, parent.truth)],
+        line: [...parent.line, truth],
+      };
+      config.onMovePlayed?.(move, parent.truth, 'solution');
+      const movedAt = Date.now();
+      await evaluateInto(frame, mine);
+      if (run !== mine) return;
+      await exactSettled(frame);
+      if (run !== mine) return;
+      const outcome = adjudicate();
+      if (outcome === 'success') solutionReached = true;
+      if (outcome !== 'ongoing') break;
+      const remaining = (config.minReplyDelayMs ?? 0) * SOLUTION_PACE - (Date.now() - movedAt);
+      if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+    }
+    if (run === mine) phase = 'shown';
+  }
+
   function retry(): void {
     if (phase !== 'failed' || previous === null) return;
     frame = previous;
@@ -524,6 +631,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     verdict = null;
     graded = null;
     tablebaseOutcome = null;
+    tooSlow = false;
     hintLevel = 0;
     phase = 'play';
   }
@@ -533,6 +641,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       truth: config.initialTruth,
       evaluation: null,
       movesPlayed: 0,
+      passed: 0,
       moves: [],
       line: [config.initialTruth],
     };
@@ -540,6 +649,8 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     verdict = null;
     graded = null;
     tablebaseOutcome = null;
+    tooSlow = false;
+    solutionReached = false;
     hintLevel = 0;
     await start();
   }
@@ -563,6 +674,9 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
       hint: hintView,
       graded,
       tablebase: tablebaseOutcome,
+      passed: frame.passed,
+      tooSlow,
+      solutionReached,
     };
   }
 
@@ -572,6 +686,7 @@ export function createPracticeSession<M, T>(config: PracticeConfig<M, T>): Pract
     start,
     attempt,
     hint,
+    showSolution,
     retry,
     reset,
     resumeEngine,

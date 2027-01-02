@@ -389,5 +389,9 @@ export const CRAWLER_PRACTICE_STUDIES: PracticeStudySummary[] = PRACTICE_SECTION
       description: '',
       i18n: PRACTICE_SET_I18N[card.slug] ?? {},
       exerciseCount: 5 + i,
+      exercises: Array.from({ length: 5 + i }, (_, n) => ({
+        id: `CrawlerPractice${i}-${n}`,
+        hold: n >= 4,
+      })),
     })),
 );

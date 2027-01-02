@@ -31,6 +31,7 @@
 @import "./puzzles/styles/phone-narrow.css";
 @import "./puzzles/styles/themes-index.css";
 @import "./puzzles/styles/streak-prompt.css";
+@import "./puzzles/styles/side-panel.css";
 @import "./puzzles/styles/variations.css";
 @import "./puzzles/styles/report.css";
 @import "./puzzles/styles/report-dialog.css";

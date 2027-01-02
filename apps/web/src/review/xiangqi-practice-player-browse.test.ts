@@ -51,28 +51,28 @@ async function playedOnce() {
 
 const board = (host: HTMLElement): string =>
   host.querySelector('.gamebook__board')?.innerHTML ?? '';
-const moveButtons = (host: HTMLElement): HTMLButtonElement[] => [
-  ...host.querySelectorAll<HTMLButtonElement>('.practice__move-button'),
+const moveCells = (host: HTMLElement): HTMLElement[] => [
+  ...host.querySelectorAll<HTMLElement>('.puzzle-move-cell--jump'),
 ];
 const steps = (host: HTMLElement): HTMLButtonElement[] => [
   ...host.querySelectorAll<HTMLButtonElement>('.practice__step'),
 ];
 
-test('a played move is a button that shows the board as it stood then', async () => {
+test('a played move, clicked, shows the board as it stood then', async () => {
   const { host } = await playedOnce();
   const live = board(host);
-  const buttons = moveButtons(host);
+  const buttons = moveCells(host);
   expect(buttons.length, 'the learner move and the reply are both listed').toBe(2);
 
   buttons[0]!.click();
   expect(board(host)).not.toBe(live);
   expect(host.querySelector('.practice--browsing')).not.toBeNull();
-  expect(host.querySelector('.practice__move.is-current')?.textContent).toBe(
+  expect(host.querySelector('.puzzle-move-cell--active')?.textContent).toBe(
     buttons[0]!.textContent,
   );
 
   // The newest move takes the reader back to the live board.
-  moveButtons(host)[1]!.click();
+  moveCells(host)[1]!.click();
   expect(board(host)).toBe(live);
   expect(host.querySelector('.practice--browsing')).toBeNull();
 });
@@ -84,7 +84,7 @@ test('back and forward step one move, and stop at either end', async () => {
   prev!.click();
   prev!.click();
   expect(prev!.disabled, 'the start position has nothing behind it').toBe(true);
-  expect(host.querySelector('.practice__move.is-current')).toBeNull();
+  expect(host.querySelector('.puzzle-move-cell--active')).toBeNull();
   next!.click();
   next!.click();
   expect(host.querySelector('.practice--browsing')).toBeNull();
@@ -153,13 +153,14 @@ test('restart after a failed first move, on an exercise the defender opens, repl
   });
   await handle.ready();
   expect(handle.view().phase).toBe('play');
-  expect(moveButtons(host).length, 'the defender opened').toBe(1);
+  expect(moveCells(host).length, 'the defender opened').toBe(1);
 
   collapse = true;
   await handle.play(getStandardXiangqiLegalMoves(afterReply)[0]!);
   collapse = false;
-  expect(handle.view().phase).toBe('failed');
-  expect(moveButtons(host).length).toBe(2);
+  expect(handle.view().phase, 'the failed move was taken back').toBe('play');
+  expect(moveCells(host).length, 'the opening reply stays').toBe(1);
+  expect(host.querySelectorAll('.puzzle-move-variation').length).toBe(1);
 
   const errors: unknown[] = [];
   const onError = (event: PromiseRejectionEvent | ErrorEvent): void => {
@@ -175,5 +176,5 @@ test('restart after a failed first move, on an exercise the defender opens, repl
 
   expect(errors).toEqual([]);
   expect(handle.view().movesPlayed).toBe(0);
-  expect(moveButtons(host).length, 'the defender opened again').toBe(1);
+  expect(moveCells(host).length, 'the defender opened again').toBe(1);
 });

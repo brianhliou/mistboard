@@ -16,7 +16,8 @@ import { xiangqiEndgamePracticeRouteFromPath } from '@mistboard/game';
 
 type FetchJson = (url: string) => Promise<unknown>;
 
-type Catalogue = { sections?: { cards?: { slug?: string; studyId?: string }[] }[] };
+type CatalogueSet = { slug?: string; studyId?: string };
+type Catalogue = { sections?: { cards?: CatalogueSet[] }[]; offPage?: CatalogueSet[] };
 type StudyDetail = { chapters?: { id?: string; root?: { rootFen?: string } }[] };
 
 export const PRACTICE_SHELF_HREF = '/practice';
@@ -32,9 +33,10 @@ export async function resolvePracticeChapterHref(
   let studyId: string | undefined;
   try {
     const catalogue = (await fetchJson('/api/practice')) as Catalogue;
-    studyId = (catalogue.sections ?? [])
-      .flatMap((section) => section.cards ?? [])
-      .find((card) => card.slug === route.slug)?.studyId;
+    studyId = [
+      ...(catalogue.sections ?? []).flatMap((section) => section.cards ?? []),
+      ...(catalogue.offPage ?? []),
+    ].find((card) => card.slug === route.slug)?.studyId;
   } catch {
     return PRACTICE_SHELF_HREF;
   }

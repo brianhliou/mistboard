@@ -206,6 +206,23 @@
   overflow-wrap: anywhere;
 }
 
+/* A mark after the name: "Hard" on an exercise. */
+.study-chapters__note {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: #b4462f;
+  font-size: 0.7rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+:root[data-effective-theme="dark"] .study-chapters__note {
+  color: #e58a72;
+}
+
 /* The study's variant, named once in the chapters header (a study is
    single-variant, so it does not belong on every row). */
 .study-chapters__variant {
@@ -1105,7 +1122,7 @@
   top: 0;
   z-index: 1;
   padding: 0.45rem 14px 0.2rem;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--site-muted);

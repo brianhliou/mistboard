@@ -19,12 +19,12 @@ export interface PracticeCard {
   /** Card title, the fallback when the study has no name of its own; the card
    *  normally shows the study's name, which is what the page it opens is called. */
   title: string;
-  /** The subtitle under the title, in lichess's manner ("It moves in straight
-   *  lines", "Pin it to win it"): a few words, never a sentence, short enough to
-   *  stay on one line beside the icon at desktop width. The study's own
-   *  description is the long form and stays on the study page. Localized in the
-   *  web app by slug (practice-index.ts); this is the English. */
-  blurb: string;
+  /** Which row of the page the set sits in. Decided 2027-01-01 from solve rates:
+   *  about two in three soldier and chariot wins are solved, under one in three
+   *  horse and cannon wins. */
+  level: 'start' | 'harder';
+  /** The position its card draws, one of the set's own exercises. */
+  board: string;
 }
 
 export interface PracticeSection {
@@ -51,33 +51,57 @@ export const PRACTICE_SECTIONS: readonly PracticeSection[] = [
       {
         slug: 'endgames-soldier',
         title: 'Soldier endgames',
-        blurb: 'It never moves back',
+        level: 'start',
+        board: '2b1ka3/4a4/4b4/2P1P1P2/9/9/9/9/9/4K4 r - - 0 1',
       },
       {
         slug: 'endgames-chariot',
         title: 'Chariot endgames',
-        blurb: 'Wins on its own',
+        level: 'start',
+        board: '2b1ka3/4a4/2n1b1n2/9/9/3R1R3/9/9/9/4K4 r - - 0 1',
       },
       {
         slug: 'endgames-horse',
         title: 'Horse endgames',
-        blurb: 'Mind the blocked leg',
+        level: 'harder',
+        board: '3k5/9/5N3/9/2b6/9/9/9/4K4/9 r - - 0 1',
       },
       {
         slug: 'endgames-cannon',
         title: 'Cannon endgames',
-        blurb: 'Needs a screen',
-      },
-      {
-        slug: 'endgames-insufficient',
-        title: 'Not enough to win',
-        blurb: 'Hold the draw',
+        level: 'harder',
+        board: '2b1ka3/4a4/4b4/9/9/1C5C1/9/9/4A4/4K4 r - - 0 1',
       },
     ],
   },
 ];
 
+/** The position at the top of the page: a draw the learner holds as Black. */
+export const PRACTICE_LEAD = {
+  path: '/practice/endgames-chariot/chariot-vs-full-defence',
+  board: '2b1ka3/4a4/4b4/9/9/4R4/9/9/9/4K4 r - - 0 1',
+  orientation: 'black',
+} as const;
+
+/**
+ * Sets that exist and keep their links but are not on the page. "Not enough to
+ * win" left it on 2027-01-01: its three draws need no technique. The endgames
+ * article still links two of them.
+ */
+export const PRACTICE_OFF_PAGE_SLUGS: readonly string[] = ['endgames-insufficient'];
+
 /** Every slug the catalogue references, for a single resolving query. */
 export function practiceCatalogSlugs(): string[] {
   return PRACTICE_SECTIONS.flatMap((section) => section.cards.map((card) => card.slug));
 }
+
+/**
+ * Root positions the exercise list marks Hard: the last three chariot wins,
+ * which take far longer to convert than the four before them. FENs, not ids,
+ * because a study chapter carries its position and not its corpus id.
+ */
+export const PRACTICE_HARD_BOARDS: readonly string[] = [
+  '4k1b2/9/4n3b/4R4/9/9/9/9/4K4/9 r - - 0 1',
+  '3aka3/9/2n6/9/9/R8/9/9/9/5K3 r - - 0 1',
+  '2b1ka3/4a4/2n1b1n2/9/9/3R1R3/9/9/9/4K4 r - - 0 1',
+];

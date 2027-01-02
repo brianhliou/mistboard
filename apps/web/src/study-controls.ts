@@ -54,6 +54,8 @@ export type StudyRailActions = {
   /** A small header to insert above a row, opening a run of chapters (a game
    *  study's event). Null for no header. */
   groupHeading?: (chapter: ChapterControlModel) => string | null;
+  /** A short mark after a row's name ("Hard" on an exercise). Null for none. */
+  chapterNote?: (chapter: ChapterControlModel) => string | null;
 };
 
 export function buildStudyRail(
@@ -266,6 +268,13 @@ export function buildStudyRail(
     // A custom label is laid out for the eye; the name says it in words.
     if (custom) link.setAttribute('aria-label', `${index + 1}. ${chapterLabel}`);
     link.append(num, name);
+    const note = actions.chapterNote?.(chapter);
+    if (note) {
+      const mark = document.createElement('span');
+      mark.className = 'study-chapters__note';
+      mark.textContent = note;
+      link.append(mark);
+    }
     link.addEventListener('click', (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;

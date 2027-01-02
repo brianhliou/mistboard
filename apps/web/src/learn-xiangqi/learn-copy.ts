@@ -54,6 +54,8 @@ const CHROME_COPY: Record<string, string> = {
   'learn.xiangqi.next.registerSub': 'Rated games, a puzzle rating, a profile',
   'learn.xiangqi.next.puzzles': 'Puzzles',
   'learn.xiangqi.next.puzzlesSub': 'Sharpen your tactics',
+  'learn.xiangqi.next.endgames': 'Basic endgames',
+  'learn.xiangqi.next.endgamesSub': 'Which endings win, which draw',
   'learn.xiangqi.next.playPeople': 'Play people',
   'learn.xiangqi.next.playPeopleSub': 'Opponents from around the world',
   'learn.xiangqi.next.playMachine': 'Play machine',
