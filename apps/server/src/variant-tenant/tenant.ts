@@ -413,6 +413,10 @@ export type TenantRuntimeRoom<
   // itself is derived from projection.seats (its slot holds an engine clientId),
   // so it survives hydration without a dedicated field.
   engineTimer: ReturnType<typeof setTimeout> | null;
+  // PvE: the position a bot owes a move in while its engine process loads. The
+  // clock and first-move timers stay off for exactly this state object (#1495),
+  // so any event that changes the position arms them again by itself.
+  engineLoadingState?: State;
   // Legacy single-engine alias. Seat-aware callers use engineReservationIds;
   // EvE never has a single reservation. Kept current by seat-scoped renewal.
   engineReservationId: string | null;

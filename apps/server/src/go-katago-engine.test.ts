@@ -431,9 +431,12 @@ test("warming starts only the level's own process, and a failed start is not thr
   await warmGoKatago(4, new GoKatagoProvider(new Set(['small', 'human']), broken.spawner));
   const slow = fakeKatago({ startMs: 300 });
   const slowProvider = new GoKatagoProvider(new Set(['small', 'human']), slow.spawner);
-  const started = Date.now();
-  await warmGoKatago(4, slowProvider, 50);
-  assert.ok(Date.now() - started < 250, 'the wait is capped');
+  assert.equal(slowProvider.loadState(4), 'stopped');
+  const warming = warmGoKatago(4, slowProvider);
+  assert.equal(slowProvider.loadState(4), 'starting');
+  assert.equal(await warming, true, 'a slow load is waited out');
+  assert.equal(slowProvider.loadState(4), 'up');
+  assert.equal(slowProvider.loadState(8), null, 'no net for the level');
   slowProvider.close();
 });
 
